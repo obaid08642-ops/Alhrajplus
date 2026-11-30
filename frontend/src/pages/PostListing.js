@@ -502,6 +502,78 @@ export default function PostListing() {
         } finally { setAiBusy(false); }
     };
 
+
+    // Extract still frames from a local video file (batch 5: AI video listing).
+    // Frames are grabbed client-side and fed to the existing image autofill —
+    // no server-side ffmpeg needed, and the video itself still uploads to
+    // Cloudinary through the normal path and stays attached to the listing.
+    const extractVideoFrames = (file, fractions = [0.25, 0.5, 0.75]) => new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const video = document.createElement("video");
+        video.muted = true; video.playsInline = true; video.preload = "auto";
+        const frames = [];
+        const cleanup = () => URL.revokeObjectURL(url);
+        video.onerror = () => { cleanup(); reject(new Error("video load failed")); };
+        video.onloadedmetadata = async () => {
+            try {
+                const scale = Math.min(1, 1024 / (video.videoWidth || 1024));
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.round((video.videoWidth || 1024) * scale);
+                canvas.height = Math.round((video.videoHeight || 768) * scale);
+                const ctx = canvas.getContext("2d");
+                for (const frac of fractions) {
+                    await new Promise((res) => {
+                        const onSeeked = () => { video.removeEventListener("seeked", onSeeked); res(); };
+                        video.addEventListener("seeked", onSeeked);
+                        video.currentTime = Math.max(0.1, (video.duration || 1) * frac);
+                    });
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    frames.push(canvas.toDataURL("image/jpeg", 0.85));
+                }
+                cleanup(); resolve(frames);
+            } catch (e) { cleanup(); reject(e); }
+        };
+        video.src = url;
+    });
+
+    const sellWithAIVideo = async (file) => {
+        if (!file) return;
+        if (file.size > 60 * 1024 * 1024) { alert(tr("حجم الفيديو كبير جداً (الحد الأقصى 60MB)")); return; }
+        setAiBusy(true); setErr("");
+        try {
+            const frames = await extractVideoFrames(file);
+            if (!frames.length) throw new Error("no frames");
+            let data = null, usedFrame = null, lastErr = null;
+            for (const frame of [frames[1], frames[0], frames[2]].filter(Boolean)) {
+                try { ({ data } = await api.post("/ai/listing-autofill", { image_base64: frame })); usedFrame = frame; break; }
+                catch (e) { lastErr = e; }
+            }
+            if (!data) throw lastErr || new Error("autofill failed");
+            const videoUrl = await uploadVideo(file, () => {});
+            let coverUrl = null;
+            try {
+                const blob = await (await fetch(usedFrame)).blob();
+                coverUrl = await uploadImage(new File([blob], "video-cover.jpg", { type: "image/jpeg" }));
+            } catch (_) { /* cover is best-effort */ }
+            const midPrice = data.suggested_price_min && data.suggested_price_max
+                ? Math.round((data.suggested_price_min + data.suggested_price_max) / 2)
+                : "";
+            setForm((f) => ({
+                ...f,
+                category: data.category_key || f.category,
+                title: data.title || f.title,
+                description: data.description || f.description,
+                price: midPrice ? String(midPrice) : f.price,
+                videos: videoUrl ? [videoUrl, ...f.videos] : f.videos,
+                images: coverUrl ? [coverUrl, ...f.images] : f.images,
+            }));
+            setStep(2);
+            alert(tr("✨ تم إنشاء الإعلان من الفيديو! راجع التفاصيل وعدّل ما تشاء."));
+        } catch (e) {
+            setErr(formatApiError(e.response?.data?.detail) || tr("فشل تحليل الفيديو بالذكاء الاصطناعي"));
+        } finally { setAiBusy(false); }
+    };
+
     const canNext = () => {
         // Step 1 auto-advances on card click; skip the "category required" gate here.
         if (step === 1) return true;
@@ -552,6 +624,24 @@ export default function PostListing() {
                                 </div>
                             </div>
                             <CameraIcon className="w-6 h-6 text-[#4FB6E6] shrink-0" />
+                        </div>
+                    </label>
+
+                    <label data-testid="sell-with-ai-video-btn" className={`block relative overflow-hidden rounded-2xl border-2 border-[#D4AF37] bg-gradient-to-br from-[#D4AF37]/15 to-[#4FB6E6]/10 p-4 mb-5 cursor-pointer hover:shadow-lg hover:scale-[1.01] transition-all ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
+                        <input type="file" accept="video/*" className="hidden" onChange={(e) => sellWithAIVideo(e.target.files?.[0])} />
+                        <div className="flex items-center gap-3">
+                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37] to-[#B8912A] flex items-center justify-center shrink-0 shadow-lg">
+                                {aiBusy ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <Video className="w-6 h-6 text-white" />}
+                            </div>
+                            <div className="flex-1">
+                                <div className="font-arabic font-black text-base text-[var(--text)] flex items-center gap-1.5">
+                                    {tr("بِع بفيديو قصير")} <span className="bg-[#D4AF37] text-white text-[9px] px-1.5 py-0.5 rounded-full font-bold">AI</span>
+                                </div>
+                                <div className="font-arabic-body text-xs text-[var(--text-muted)] mt-0.5">
+                                    {aiBusy ? tr("جارٍ تحليل الفيديو...") : tr("ارفع فيديو للمنتج وسنستخرج منه العنوان والوصف والسعر تلقائيًا")}
+                                </div>
+                            </div>
+                            <Video className="w-6 h-6 text-[#D4AF37] shrink-0" />
                         </div>
                     </label>
 
