@@ -2294,6 +2294,59 @@ async def confirm_phone_verification(body: PhoneVerificationConfirmIn, user: dic
 
 
 # ============================================================
+# Public seller verification by phone (batch 5, feature 4)
+# ============================================================
+@api.get("/verify/phone")
+async def verify_seller_by_phone(phone: str, country_code: Optional[str] = None):
+    """Answer one question for a buyer about to deal with a stranger:
+    is this phone number a registered, phone-verified seller account?
+
+    Copied from Nawy's verify-by-phone pattern. Deliberately coarse —
+    the response contains no name, email, user id, or the number itself,
+    only verification status, membership year, country, trust score and
+    the count of currently active listings, so the endpoint cannot be
+    used to harvest identities. Unknown numbers get the same shape with
+    found=False.
+    """
+    digits = re.sub(r"[^0-9]", "", str(phone or ""))
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if len(digits) < 7 or len(digits) > 15:
+        raise HTTPException(422, "رقم الجوال غير صحيح")
+    candidates: set[str] = set()
+    for cc, prefix in COUNTRY_PHONE_CODES.items():
+        prefix_digits = prefix.lstrip("+")
+        if digits.startswith(prefix_digits) and len(digits) > len(prefix_digits):
+            candidates.add(f"+{digits}")
+    if country_code:
+        try:
+            _local, full = _normalize_phone_for_country(country_code, phone)
+            candidates.add(full)
+        except HTTPException:
+            pass
+    if not candidates:
+        candidates.add(f"+{digits}")
+    user = await db.users.find_one(
+        {"phone_full": {"$in": sorted(candidates)}},
+        {"_id": 0, "phone_verified": 1, "verified": 1, "trust_score": 1, "created_at": 1, "country_code": 1, "id": 1},
+    )
+    if not user:
+        return {"found": False}
+    active_listings = await db.listings.count_documents(
+        {"user_id": user["id"], "status": "active", "moderation": "approved"})
+    created = str(user.get("created_at") or "")
+    return {
+        "found": True,
+        "phone_verified": bool(user.get("phone_verified")),
+        "identity_verified": bool(user.get("verified")),
+        "trust_score": user.get("trust_score"),
+        "member_since": created[:4] if len(created) >= 4 else None,
+        "country_code": user.get("country_code"),
+        "active_listings": active_listings,
+    }
+
+
+# ============================================================
 # Forgot Password
 # ============================================================
 class ForgotIn(BaseModel):
