@@ -152,6 +152,7 @@ export function SearchPage() {
                 // Log a search event so the smart-notif worker can re-engage the user
                 // if they bounce. Fire-and-forget; ignore errors for guests / aborts.
                 if (q && q.trim().length >= 2) {
+                    api.post("/search/log", { query: q.trim(), country_code: country || "SA", results: nextItems.length }).catch(() => {});
                     api.post("/users/me/search-event", {
                         query: q.trim(),
                         city: user?.city || "",
