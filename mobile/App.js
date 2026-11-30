@@ -25,7 +25,7 @@ if (typeof global !== "undefined" && global.ErrorUtils && !global.__APP_CRASH_TR
     });
 }
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavigationContainer, useNavigationContainerRef } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -82,18 +82,6 @@ function deviceLanguageIsRTL() {
     }
 }
 
-try {
-    // AsyncStorage cannot be read synchronously, so the first direction uses
-    // the device language. A saved manual preference replaces it as soon as
-    // storage resolves; unknown devices deterministically fall back to Arabic.
-    AsyncStorage.getItem("hp_lang").then((saved) => {
-        const wantRTL = saved === "ar" || saved === "ur" || (!saved && deviceLanguageIsRTL());
-        if (I18nManager.isRTL !== wantRTL) {
-            I18nManager.allowRTL(wantRTL);
-            I18nManager.forceRTL(wantRTL);
-        }
-    }).catch(() => {});
-} catch (_) {}
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -254,20 +242,47 @@ function Navigation() {
     );
 }
 
+// Direction gate: hold the first frame until the saved language is known
+// and I18nManager is set, so the UI never paints LTR and then flips to RTL
+// after mount (the pre-fix behaviour). The native splash covers this brief
+// wait; forceRTL before first mount applies cleanly without a reload.
+function DirectionGate({ children }) {
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+        let alive = true;
+        (async () => {
+            try {
+                const saved = await AsyncStorage.getItem("hp_lang");
+                const wantRTL = saved === "ar" || saved === "ur" || (!saved && deviceLanguageIsRTL());
+                if (I18nManager.isRTL !== wantRTL) {
+                    I18nManager.allowRTL(wantRTL);
+                    I18nManager.forceRTL(wantRTL);
+                }
+            } catch (_) {}
+            if (alive) setReady(true);
+        })();
+        return () => { alive = false; };
+    }, []);
+    if (!ready) return <View style={{ flex: 1, backgroundColor: "#FFFFFF" }} />;
+    return children;
+}
+
 export default function App() {
     return (
         <ErrorBoundary>
             <SafeAreaProvider>
-                <I18nProvider>
-                    <ThemeModeProvider>
-                        <AuthProvider>
-                            <CountryProvider>
-                                <Navigation />
-                                <ThemedStatusBar />
-                            </CountryProvider>
-                        </AuthProvider>
-                    </ThemeModeProvider>
-                </I18nProvider>
+                <DirectionGate>
+                    <I18nProvider>
+                        <ThemeModeProvider>
+                            <AuthProvider>
+                                <CountryProvider>
+                                    <Navigation />
+                                    <ThemedStatusBar />
+                                </CountryProvider>
+                            </AuthProvider>
+                        </ThemeModeProvider>
+                    </I18nProvider>
+                </DirectionGate>
             </SafeAreaProvider>
         </ErrorBoundary>
     );
