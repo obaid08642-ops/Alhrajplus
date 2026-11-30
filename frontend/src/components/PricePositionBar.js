@@ -35,7 +35,7 @@ export default function PricePositionBar({ listingId }) {
             <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="font-arabic font-black text-sm text-[var(--text)]">{tr("السعر مقارنة بالسوق")}</span>
                 <span className={`font-arabic font-black text-sm ${BAND_STYLES[position.band] || BAND_STYLES.fair}`}>
-                    {Math.round(pct)}٪
+                    {Math.round(pct)}%
                 </span>
             </div>
             <div className="relative h-2.5 rounded-full bg-gradient-to-l from-emerald-400 via-sky-400 to-amber-400" dir="ltr">
