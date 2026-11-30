@@ -397,9 +397,9 @@ export default function PostListing() {
             });
             if (data.suggested_min) {
                 setForm((f) => ({ ...f, price: String(Math.round((data.suggested_min + data.suggested_max) / 2)) }));
-                toast.success(data.note, { description: `نطاق السوق: ${data.suggested_min.toLocaleString()} - ${data.suggested_max.toLocaleString()}` });
+                toast.success(data.note, { description: `${tr("نطاق السوق")}: ${data.suggested_min.toLocaleString()} - ${data.suggested_max.toLocaleString()}` });
             } else {
-                toast.info(data.note || "لا توجد بيانات كافية");
+                toast.info(data.note || tr("لا توجد بيانات كافية"));
             }
         } catch (_) { toast.error(tr("تعذر اقتراح السعر")); }
     };
