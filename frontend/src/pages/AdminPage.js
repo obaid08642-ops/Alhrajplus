@@ -1105,7 +1105,7 @@ function NotificationsPanel() {
             setResult(data);
             setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, url: "", image: "" });
         } catch (e) {
-            toast.error(e.response?.data?.detail || "تعذر الإرسال");
+            toast.error(e.response?.data?.detail || tr("تعذر الإرسال"));
         } finally { setBusy(false); }
     };
 

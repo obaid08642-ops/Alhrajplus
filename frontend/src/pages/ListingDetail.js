@@ -315,11 +315,11 @@ export default function ListingDetail() {
         if (!confirm(tr("سيتم إعادة نشر الإعلان في أعلى القائمة. متابعة؟"))) return;
         try {
             const { data } = await api.post(`/listings/${listing.id}/republish`);
-            toast.success(data.message || "تم التجديد");
+            toast.success(data.message || tr("تم التجديد"));
             const r = await api.get(`/listings/${listing.id}`);
             setListing(r.data);
         } catch (e) {
-            toast.error(e.response?.data?.detail || "تعذر التجديد");
+            toast.error(e.response?.data?.detail || tr("تعذر التجديد"));
         }
     };
 
@@ -330,7 +330,7 @@ export default function ListingDetail() {
             toast.success(tr("✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك الحراج بلس!"));
             nav("/profile");
         } catch (e) {
-            toast.error(e.response?.data?.detail || "تعذر التحديث");
+            toast.error(e.response?.data?.detail || tr("تعذر التحديث"));
         }
     };
 
@@ -341,10 +341,10 @@ export default function ListingDetail() {
                 await api.post(`/listings/${listing.id}/mark-sold`);
             }
             await api.delete(`/listings/${listing.id}`);
-            toast.success(sold ? "✅ شكراً، نتمنى لك بيعاً موفقاً دائماً!" : "تم حذف الإعلان");
+            toast.success(sold ? tr("✅ شكراً، نتمنى لك بيعاً موفقاً دائماً!") : tr("تم حذف الإعلان"));
             nav("/profile");
         } catch (e) {
-            toast.error(e.response?.data?.detail || "تعذر الحذف");
+            toast.error(e.response?.data?.detail || tr("تعذر الحذف"));
         }
     };
 
