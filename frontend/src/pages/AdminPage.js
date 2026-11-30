@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
 import { canAccessAdmin } from "@/lib/accessControl";
+import ControlsPanel from "@/components/admin/ControlsPanel";
 
 const ECONOMY_DEFAULTS = { welcome_coins: 10, referral_coins: 25, share_open_coins: 2, referral_enabled: true, share_rewards_enabled: true, boost_products: [] };
 
@@ -41,6 +42,7 @@ export default function AdminPage() {
         { key: "geo", label: tr("المدن والأحياء"), icon: SearchIcon },
         { key: "logs", label: tr("سجلات الأدمن"), icon: Shield },
         { key: "theme", label: tr("الهوية البصرية"), icon: Palette },
+        { key: "controls", label: tr("تحكمات الموقع"), icon: Shield },
         { key: "buy_requests", label: tr("طلبات الشراء"), icon: ShoppingBag },
         { key: "support", label: tr("تذاكر الدعم"), icon: LifeBuoy },
         { key: "ai", label: tr("مزودو الذكاء الاصطناعي"), icon: Sparkles },
@@ -81,6 +83,7 @@ export default function AdminPage() {
             {tab === "geo" && <GeoPanel />}
             {tab === "logs" && <LogsPanel />}
             {tab === "theme" && <ThemePanel />}
+            {tab === "controls" && <ControlsPanel />}
             {tab === "buy_requests" && <AdminBuyRequestsPanel />}
             {tab === "support" && <AdminSupportPanel />}
             {tab === "ai" && <AIProvidersPanel />}
