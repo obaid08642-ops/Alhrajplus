@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
 import { canAccessAdmin } from "@/lib/accessControl";
+import { toast } from "sonner";
 
 const ECONOMY_DEFAULTS = { welcome_coins: 10, referral_coins: 25, share_open_coins: 2, referral_enabled: true, share_rewards_enabled: true, boost_products: [] };
 
@@ -420,8 +421,8 @@ function SEOPanel() {
         setBusy(true);
         try {
             await api.post("/admin/seo", seo);
-            alert(tr("✅ تم حفظ إعدادات SEO"));
-        } catch (_) { alert(tr("فشل الحفظ")); } finally { setBusy(false); }
+            toast.success(tr("✅ تم حفظ إعدادات SEO"));
+        } catch (_) { toast.error(tr("فشل الحفظ")); } finally { setBusy(false); }
     };
     if (!seo) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
     return (
@@ -736,9 +737,9 @@ function ListingLifecyclePanel() {
         const label = explicit.length ? `${explicit.length} ${tr("إعلان محدد")}` : `${tr("كل الإعلانات الأقدم من")} ${ageDays} ${tr("يومًا")}`;
         if (!window.confirm(`${tr("سيتم حذف")} ${label} ${tr("نهائيًا من قاعدة البيانات وجدولة حذف الصور والفيديوهات من Cloudinary. هل أنت متأكد؟")}`)) return;
         setBusy(true);
-        try { const { data } = await api.post("/admin/listings/bulk-delete", explicit.length ? { ids: explicit } : { older_than_days: ageDays, status }); alert(`${tr("تم حذف")} ${data.deleted} ${tr("إعلان")}. ${tr("تمت جدولة")} ${data.media_queued} ${tr("وسيط")}.`); await load(); } catch (e) { alert(e.response?.data?.detail || tr("تعذر الحذف الجماعي")); } finally { setBusy(false); }
+        try { const { data } = await api.post("/admin/listings/bulk-delete", explicit.length ? { ids: explicit } : { older_than_days: ageDays, status }); toast.error(`${tr("تم حذف")} ${data.deleted} ${tr("إعلان")}. ${tr("تمت جدولة")} ${data.media_queued} ${tr("وسيط")}.`); await load(); } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر الحذف الجماعي")); } finally { setBusy(false); }
     };
-    const preview = async () => { try { const { data } = await api.post("/admin/listings/bulk-delete", { older_than_days: ageDays, status, dry_run: true }); alert(`${tr("عدد الإعلانات المطابقة")}: ${data.matched}`); } catch (e) { alert(e.response?.data?.detail || tr("تعذر المعاينة")); } };
+    const preview = async () => { try { const { data } = await api.post("/admin/listings/bulk-delete", { older_than_days: ageDays, status, dry_run: true }); toast.error(`${tr("عدد الإعلانات المطابقة")}: ${data.matched}`); } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر المعاينة")); } };
     return <div className="space-y-4" data-testid="listing-lifecycle-panel">
         <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("عمر الإعلانات وتنظيف التخزين")}</h2><p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{tr("الإعلان لا تنتهي صلاحيته تلقائيًا؛ هذه أدوات مراجعة وحذف يدوية تحت تحكم الإدارة.")}</p><div className="flex flex-wrap gap-2 mt-4"><select value={ageDays} onChange={(e) => setAgeDays(Number(e.target.value))} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm"><option value={30}>أقدم من شهر</option><option value={60}>أقدم من شهرين</option><option value={180}>أقدم من 6 أشهر</option><option value={365}>أقدم من سنة</option><option value={1825}>أقدم من 5 سنوات</option></select><select value={status} onChange={(e) => setStatus(e.target.value)} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm"><option value="">كل الحالات</option><option value="active">نشط</option><option value="sold">مباع</option><option value="paused">موقوف</option></select><button onClick={preview} className="px-3 py-2 rounded-xl border border-[var(--border)] text-sm font-arabic">{tr("معاينة المطابق")}</button><button onClick={remove} disabled={busy || (!items.length && !selected.size)} className="px-3 py-2 rounded-xl bg-red-600 text-white text-sm font-arabic font-bold disabled:opacity-50">{busy ? tr("جاري الحذف...") : tr("حذف جماعي")}</button></div></div>
         <div className="flex items-center justify-between text-xs text-[var(--text-muted)] font-arabic-body"><span>{loading ? tr("جاري التحميل...") : `${total} ${tr("إعلان مطابق")}`}</span><button onClick={() => setSelected(new Set(items.map((x) => x.id)))} className="underline">{tr("تحديد الصفحة")}</button></div>
@@ -1066,11 +1067,11 @@ function NotificationsPanel() {
     useEffect(() => { loadSchedules(); }, []);
 
     const scheduleSend = async () => {
-        if (!form.title || !form.body) { alert(tr("املأ العنوان والنص")); return; }
-        if (!schedAt) { alert(tr("اختر تاريخ ووقت الإرسال")); return; }
+        if (!form.title || !form.body) { toast.error(tr("املأ العنوان والنص")); return; }
+        if (!schedAt) { toast.error(tr("اختر تاريخ ووقت الإرسال")); return; }
         const sendDate = new Date(schedAt);
         if (Number.isNaN(sendDate.getTime()) || sendDate <= new Date()) {
-            alert(tr("اختر وقتاً مستقبلياً")); return;
+            toast.error(tr("اختر وقتاً مستقبلياً")); return;
         }
         setSchedBusy(true);
         try {
@@ -1081,9 +1082,9 @@ function NotificationsPanel() {
             setSchedAt("");
             setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, url: "", image: "" });
             await loadSchedules();
-            alert(tr("تم جدولة الإشعار ✅"));
+            toast.success(tr("تم جدولة الإشعار ✅"));
         } catch (e) {
-            alert(e.response?.data?.detail || tr("تعذرت الجدولة"));
+            toast.error(e.response?.data?.detail || tr("تعذرت الجدولة"));
         } finally { setSchedBusy(false); }
     };
 
@@ -1092,11 +1093,11 @@ function NotificationsPanel() {
         try {
             await api.delete(`/admin/notifications/schedule/${sid}`);
             await loadSchedules();
-        } catch (_) { alert(tr("فشل الإلغاء")); }
+        } catch (_) { toast.error(tr("فشل الإلغاء")); }
     };
 
     const send = async () => {
-        if (!form.title || !form.body) { alert(tr("املأ العنوان والنص")); return; }
+        if (!form.title || !form.body) { toast.error(tr("املأ العنوان والنص")); return; }
         if (!window.confirm(`سيتم إرسال هذا الإشعار للمستخدمين (${form.target}). متابعة؟`)) return;
         setBusy(true);
         try {
@@ -1104,7 +1105,7 @@ function NotificationsPanel() {
             setResult(data);
             setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, url: "", image: "" });
         } catch (e) {
-            alert(e.response?.data?.detail || "تعذر الإرسال");
+            toast.error(e.response?.data?.detail || "تعذر الإرسال");
         } finally { setBusy(false); }
     };
 
@@ -1113,9 +1114,9 @@ function NotificationsPanel() {
         try {
             const { data } = await api.get("/admin/notifications/ai-suggest");
             setSuggestions(data.suggestions || []);
-            if (!data.suggestions?.length) alert(tr("لم يتم توليد اقتراحات"));
+            if (!data.suggestions?.length) toast.error(tr("لم يتم توليد اقتراحات"));
         } catch (_) {
-            alert(tr("تعذر توليد الاقتراحات"));
+            toast.error(tr("تعذر توليد الاقتراحات"));
         } finally { setSuggesting(false); }
     };
 
@@ -1124,9 +1125,9 @@ function NotificationsPanel() {
         setTesting(true);
         try {
             const { data } = await api.post("/admin/notifications/test");
-            alert(`${tr("✅ تم إرسال الإشعار التجريبي إلى حسابك")}\n\nExpo: ${data?.push?.expo ?? 0}  •  Web: ${data?.push?.web ?? 0}`);
+            toast.success(`${tr("✅ تم إرسال الإشعار التجريبي إلى حسابك")}\n\nExpo: ${data?.push?.expo ?? 0}  •  Web: ${data?.push?.web ?? 0}`);
         } catch (e) {
-            alert(e?.response?.data?.detail || tr("تعذر إرسال الإشعار التجريبي"));
+            toast.error(e?.response?.data?.detail || tr("تعذر إرسال الإشعار التجريبي"));
         } finally { setTesting(false); }
     };
 
@@ -1394,14 +1395,14 @@ function GeoPanel() {
             });
             setNewCity({ name_ar: "", name_en: "", districts: "" });
             await load();
-        } catch (e) { alert(e.response?.data?.detail || tr("فشل الإضافة")); }
+        } catch (e) { toast.error(e.response?.data?.detail || tr("فشل الإضافة")); }
         finally { setBusy(false); }
     };
 
     const removeCity = async (name) => {
         if (!window.confirm(tr("حذف المدينة:") + " " + name + "؟")) return;
         try { await api.post("/admin/geo/cities/remove", { country_code: selCountry, name_ar: name }); await load(); }
-        catch (e) { alert(e.response?.data?.detail || tr("فشل الحذف")); }
+        catch (e) { toast.error(e.response?.data?.detail || tr("فشل الحذف")); }
     };
 
     const addDistrict = async () => {
@@ -1412,7 +1413,7 @@ function GeoPanel() {
             });
             setNewDistrict("");
             await load();
-        } catch (e) { alert(e.response?.data?.detail || tr("فشل")); }
+        } catch (e) { toast.error(e.response?.data?.detail || tr("فشل")); }
     };
 
     const removeDistrict = async (d) => {
@@ -1422,7 +1423,7 @@ function GeoPanel() {
                 country_code: selCountry, city_name_ar: selCity, remove: [d],
             });
             await load();
-        } catch (e) { alert(e.response?.data?.detail || tr("فشل")); }
+        } catch (e) { toast.error(e.response?.data?.detail || tr("فشل")); }
     };
 
     return (
@@ -1567,7 +1568,7 @@ function BannedWordsPanel() {
             setNewWord("");
             await load();
         } catch (err) {
-            alert(err?.response?.data?.detail || tr("تعذرت الإضافة"));
+            toast.error(err?.response?.data?.detail || tr("تعذرت الإضافة"));
         } finally { setBusy(false); }
     };
 

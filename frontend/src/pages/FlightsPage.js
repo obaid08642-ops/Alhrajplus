@@ -1,6 +1,7 @@
 import { Plane, MapPin, Calendar, Users, Search, ExternalLink, Globe, BadgeCheck } from "lucide-react";
 import { useState, useMemo } from "react";
 import { tr } from "@/contexts/I18nContext";
+import { toast } from "sonner";
 
 // Comprehensive global airport database (IATA + Arabic names)
 const AIRPORTS = [
@@ -200,8 +201,8 @@ export default function FlightsPage() {
     };
 
     const search = (provider) => {
-        if (!from || !to || !date) { alert(tr("الرجاء اختيار المطار والتاريخ")); return; }
-        if (from === to) { alert(tr("لا يمكن أن يكون مطار المغادرة والوصول متشابهين")); return; }
+        if (!from || !to || !date) { toast.error(tr("الرجاء اختيار المطار والتاريخ")); return; }
+        if (from === to) { toast.error(tr("لا يمكن أن يكون مطار المغادرة والوصول متشابهين")); return; }
         const links = buildLinks();
         window.open(links[provider], "_blank");
     };

@@ -17,6 +17,7 @@ import { ListingSEO } from "@/components/SEO";
 import PriceBadge from "@/components/PriceBadge";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 import { trackEvent } from "@/lib/analytics";
+import { toast } from "sonner";
 
 // Fix leaflet default icon
 delete L.Icon.Default.prototype._getIconUrl;
@@ -179,7 +180,7 @@ export default function ListingDetail() {
         try {
             const { data } = await api.post(`/sellers/${listing.user_id}/follow`);
             setFollowing(!!data.following);
-        } catch (_) { alert(tr("تعذر تنفيذ الإجراء")); }
+        } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
     };
     const toggleWatch = async () => {
         if (!user) return nav("/login");
@@ -190,9 +191,9 @@ export default function ListingDetail() {
             } else {
                 await api.post(`/watches`, { listing_id: listing.id, target_price: listing.price });
                 setWatching(true);
-                alert(tr("✅ تم تفعيل تنبيه الأسعار. ستتلقى إشعاراً عند تخفيض السعر."));
+                toast.success(tr("✅ تم تفعيل تنبيه الأسعار. ستتلقى إشعاراً عند تخفيض السعر."));
             }
-        } catch (_) { alert(tr("تعذر تنفيذ الإجراء")); }
+        } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
     };
 
     if (!listing) return (
@@ -296,7 +297,7 @@ export default function ListingDetail() {
         e.preventDefault();
         if (!user) return nav("/login");
         const amount = Number(offerAmount);
-        if (!Number.isFinite(amount) || amount <= 0) return alert(tr("أدخل قيمة عرض صحيحة"));
+        if (!Number.isFinite(amount) || amount <= 0) return toast.error(tr("أدخل قيمة عرض صحيحة"));
         setOfferSaving(true);
         try {
             const client_offer_id = globalThis.crypto?.randomUUID?.() || `web-offer-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -304,9 +305,9 @@ export default function ListingDetail() {
             setShowOffer(false);
             setOfferAmount("");
             setOfferMessage("");
-            alert(tr("تم إرسال عرضك للبائع بنجاح"));
+            toast.success(tr("تم إرسال عرضك للبائع بنجاح"));
         } catch (e) {
-            alert(e.response?.data?.detail || tr("تعذر إرسال العرض"));
+            toast.error(e.response?.data?.detail || tr("تعذر إرسال العرض"));
         } finally { setOfferSaving(false); }
     };
 
@@ -314,11 +315,11 @@ export default function ListingDetail() {
         if (!confirm(tr("سيتم إعادة نشر الإعلان في أعلى القائمة. متابعة؟"))) return;
         try {
             const { data } = await api.post(`/listings/${listing.id}/republish`);
-            alert(data.message || "تم التجديد");
+            toast.success(data.message || "تم التجديد");
             const r = await api.get(`/listings/${listing.id}`);
             setListing(r.data);
         } catch (e) {
-            alert(e.response?.data?.detail || "تعذر التجديد");
+            toast.error(e.response?.data?.detail || "تعذر التجديد");
         }
     };
 
@@ -326,10 +327,10 @@ export default function ListingDetail() {
         if (!confirm(tr("هل تم بيع المنتج فعلاً؟ سيتم إخفاء الإعلان من القائمة العامة."))) return;
         try {
             await api.post(`/listings/${listing.id}/mark-sold`);
-            alert(tr("✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك الحراج بلس!"));
+            toast.success(tr("✅ تم تحديد الإعلان كمباع. شكراً لاستخدامك الحراج بلس!"));
             nav("/profile");
         } catch (e) {
-            alert(e.response?.data?.detail || "تعذر التحديث");
+            toast.error(e.response?.data?.detail || "تعذر التحديث");
         }
     };
 
@@ -340,10 +341,10 @@ export default function ListingDetail() {
                 await api.post(`/listings/${listing.id}/mark-sold`);
             }
             await api.delete(`/listings/${listing.id}`);
-            alert(sold ? "✅ شكراً، نتمنى لك بيعاً موفقاً دائماً!" : "تم حذف الإعلان");
+            toast.success(sold ? "✅ شكراً، نتمنى لك بيعاً موفقاً دائماً!" : "تم حذف الإعلان");
             nav("/profile");
         } catch (e) {
-            alert(e.response?.data?.detail || "تعذر الحذف");
+            toast.error(e.response?.data?.detail || "تعذر الحذف");
         }
     };
 
@@ -363,7 +364,7 @@ export default function ListingDetail() {
 
     const handleBoost = async () => {
         if (!boostProductId) {
-            alert(tr("لا توجد باقات ترويج مفعّلة حالياً"));
+            toast.error(tr("لا توجد باقات ترويج مفعّلة حالياً"));
             return;
         }
         setBoostBusy(true);
@@ -371,9 +372,9 @@ export default function ListingDetail() {
             const key = `boost_${listing.id}_${boostProductId}_${Date.now()}`;
             const { data } = await api.post(`/listings/${listing.id}/boost`, { product_id: boostProductId, idempotency_key: key });
             setListing((current) => current ? { ...current, is_boosted: !!data?.is_boosted, boost_until: data?.boost_until || current.boost_until, boost_product_id: data?.product_id || boostProductId } : current);
-            alert(tr("تم ترويج الإعلان بنجاح"));
+            toast.success(tr("تم ترويج الإعلان بنجاح"));
         } catch (e) {
-            alert(e?.response?.data?.detail || tr("تعذر الترويج؛ تحقق من رصيد Coins."));
+            toast.error(e?.response?.data?.detail || tr("تعذر الترويج؛ تحقق من رصيد Coins."));
         } finally {
             setBoostBusy(false);
         }
@@ -389,9 +390,9 @@ export default function ListingDetail() {
             await api.post(`/listings/${listing.id}/${isPaused ? "resume" : "pause"}`);
             const r = await api.get(`/listings/${listing.id}`);
             setListing(r.data);
-            alert(isPaused ? tr("✓ تم استئناف الإعلان") : tr("⏸️ تم إيقاف الإعلان مؤقتاً"));
+            toast.success(isPaused ? tr("✓ تم استئناف الإعلان") : tr("⏸️ تم إيقاف الإعلان مؤقتاً"));
         } catch (e) {
-            alert(e.response?.data?.detail || tr("تعذر التحديث"));
+            toast.error(e.response?.data?.detail || tr("تعذر التحديث"));
         }
     };
 
@@ -481,7 +482,7 @@ export default function ListingDetail() {
                                         await navigator.share(shareData);
                                     } else {
                                         await navigator.clipboard.writeText(url);
-                                        alert(tr("✅ تم نسخ رابط الإعلان"));
+                                        toast.success(tr("✅ تم نسخ رابط الإعلان"));
                                     }
                                 } catch (_) {}
                             }} className="px-3 h-10 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center gap-2 text-[var(--text-muted)] hover:text-[var(--primary)] font-arabic-body text-sm font-bold whitespace-nowrap" title={tr("مشاركة الإعلان")}><Share2 className="w-4 h-4" /><span>{tr("مشاركة الإعلان")}</span></button>
