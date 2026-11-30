@@ -678,11 +678,11 @@ async def _og_listing_share(listing_id: str, country_code: Optional[str] = None)
     title = html_escape(raw_title, quote=True)
     desc = html_escape(raw_desc, quote=True)
     images = doc.get("images") or []
-    image = images[0] if images else "https://alhraj.online/og-image.png"
+    image = images[0] if images else "https://www.alhraj.online/og-image.png"
     price = doc.get("price")
     currency = doc.get("currency_code") or doc.get("currency") or "SAR"
     city = doc.get("city") or ""
-    spa_url = _listing_canonical_url(doc) or f"https://alhraj.online/listing/{listing_id}"
+    spa_url = _listing_canonical_url(doc) or f"https://www.alhraj.online/listing/{listing_id}"
     price_line = f"{price:,.0f} {currency}" if isinstance(price, (int, float)) and price > 0 else ""
     city = html_escape(str(city), quote=True)
     image = html_escape(str(image), quote=True)
