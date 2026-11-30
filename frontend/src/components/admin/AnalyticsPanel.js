@@ -15,21 +15,21 @@ export default function AnalyticsPanel() {
     if (!report) return <div className="p-6 text-center font-arabic">{tr("تحميل تحليلات CRM...")}</div>;
     const funnel = report.funnel || {};
     const funnelRows = [
-        ["page_view", "مشاهدات الصفحات"],
-        ["search", "عمليات البحث"],
-        ["listing_view", "مشاهدات الإعلانات"],
-        ["contact_seller", "تواصل مع البائع"],
-        ["chat_started", "بدء المحادثات"],
-        ["listing_created", "إنشاء إعلان"],
-        ["listing_published", "نشر إعلان"],
-        ["referral_link_open", "فتح رابط الإحالة"],
-        ["referral_qualified", "إحالات مؤهلة"],
-        ["share_created", "روابط مشاركة منشأة"],
-        ["share_opened", "مشاركات مفتوحة"],
-        ["share_qualified", "مشاركات مؤهلة"],
-        ["boost_purchased", "عمليات ترويج"],
-        ["coins_earned", "Coins مكتسبة"],
-        ["coins_spent", "Coins مصروفة"],
+        ["page_view", tr("مشاهدات الصفحات")],
+        ["search", tr("عمليات البحث")],
+        ["listing_view", tr("مشاهدات الإعلانات")],
+        ["contact_seller", tr("تواصل مع البائع")],
+        ["chat_started", tr("بدء المحادثات")],
+        ["listing_created", tr("إنشاء إعلان")],
+        ["listing_published", tr("نشر إعلان")],
+        ["referral_link_open", tr("فتح رابط الإحالة")],
+        ["referral_qualified", tr("إحالات مؤهلة")],
+        ["share_created", tr("روابط مشاركة منشأة")],
+        ["share_opened", tr("مشاركات مفتوحة")],
+        ["share_qualified", tr("مشاركات مؤهلة")],
+        ["boost_purchased", tr("عمليات ترويج")],
+        ["coins_earned", tr("Coins مكتسبة")],
+        ["coins_spent", tr("Coins مصروفة")],
     ];
     const maxEvent = Math.max(1, ...(report.event_counts || []).map((x) => x.count || 0));
     const eventCount = (key) => Number(funnel[key] || (report.event_counts || []).find((row) => row.event === key)?.count || 0);
@@ -41,7 +41,7 @@ export default function AnalyticsPanel() {
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("بيانات مجهولة/محدودة عن الزوار والمستخدمين والإعلانات")}</p>
                 </div>
                 <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm">
-                    <option value={7}>7 أيام</option><option value={30}>30 يومًا</option><option value={90}>90 يومًا</option>
+                    <option value={7}>{tr("7 أيام")}</option><option value={30}>{tr("30 يومًا")}</option><option value={90}>{tr("90 يومًا")}</option>
                 </select>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

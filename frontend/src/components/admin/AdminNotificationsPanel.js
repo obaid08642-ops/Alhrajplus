@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { toast } from "sonner";
 import { Bell, Sparkles } from "lucide-react";
 
 export default function AdminNotificationsPanel() {
@@ -53,14 +54,14 @@ export default function AdminNotificationsPanel() {
 
     const send = async () => {
         if (!form.title || !form.body) { alert(tr("املأ العنوان والنص")); return; }
-        if (!window.confirm(`سيتم إرسال هذا الإشعار للمستخدمين (${form.target}). متابعة؟`)) return;
+        if (!window.confirm(`${tr("سيتم إرسال هذا الإشعار للمستخدمين")} (${form.target}). ${tr("متابعة؟")}`)) return;
         setBusy(true);
         try {
             const { data } = await api.post("/admin/notifications/broadcast", form);
             setResult(data);
             setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, url: "", image: "" });
         } catch (e) {
-            alert(e.response?.data?.detail || "تعذر الإرسال");
+            toast.error(e.response?.data?.detail || tr("تعذر الإرسال"));
         } finally { setBusy(false); }
     };
 
@@ -95,7 +96,7 @@ export default function AdminNotificationsPanel() {
                 </div>
                 {result && (
                     <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-3 text-sm font-arabic-body mb-3">
-                        ✅ تم إرسال الإشعار إلى {result.sent} مستخدم ({result.target})
+                        ✅ {tr("تم إرسال الإشعار إلى")} {result.sent} {tr("مستخدم")} ({result.target})
                     </div>
                 )}
                 <div className="space-y-3">
@@ -152,10 +153,10 @@ export default function AdminNotificationsPanel() {
                     </div>
                     <div className="flex gap-2 flex-wrap">
                         <button data-testid="notif-send" onClick={send} disabled={busy} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm flex items-center gap-2 disabled:opacity-50">
-                            <Bell className="w-4 h-4" /> {busy ? "جاري الإرسال..." : "إرسال للجميع"}
+                            <Bell className="w-4 h-4" /> {busy ? tr("جاري الإرسال...") : tr("إرسال للجميع")}
                         </button>
                         <button data-testid="notif-ai-suggest" onClick={suggest} disabled={suggesting} className="bg-gradient-to-r from-[var(--primary)] to-[var(--accent)] text-white px-5 py-2.5 rounded-full font-arabic font-bold text-sm flex items-center gap-2 disabled:opacity-50">
-                            <Sparkles className="w-4 h-4" /> {suggesting ? "AI يفكر..." : "اقتراحات AI"}
+                            <Sparkles className="w-4 h-4" /> {suggesting ? tr("AI يفكر...") : tr("اقتراحات AI")}
                         </button>
                         <button data-testid="notif-test-btn" onClick={sendTest} disabled={testing} className="bg-[var(--success)] text-white px-5 py-2.5 rounded-full font-arabic font-bold text-sm flex items-center gap-2 disabled:opacity-50" title={tr("إرسال إشعار تجريبي لحسابك فقط")}>
                             <Bell className="w-4 h-4" /> {testing ? tr("جاري...") : tr("إشعار تجريبي")}
@@ -179,7 +180,7 @@ export default function AdminNotificationsPanel() {
             {suggestions.length > 0 && (
                 <div className="bg-gradient-to-br from-[var(--primary)]/10 to-[var(--accent)]/10 rounded-2xl p-4 border border-[var(--primary)]/30">
                     <h3 className="font-arabic font-black text-base text-[var(--text)] mb-2 flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-[var(--primary)]" /> اقتراحات الذكاء الاصطناعي
+                        <Sparkles className="w-4 h-4 text-[var(--primary)]" /> {tr("اقتراحات الذكاء الاصطناعي")}
                     </h3>
                     <div className="space-y-2">
                         {suggestions.map((s, i) => (
