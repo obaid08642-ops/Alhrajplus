@@ -1,11 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800;900&family=Tajawal:wght@300;400;500;700;800&family=Outfit:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 html {
-    direction: rtl;
+    /* Direction comes from the <html dir> attribute (set per language by I18nContext).
+       Forcing direction: rtl here broke LTR languages. */
     /* Prevent horizontal scroll on mobile + clip edges */
     overflow-x: hidden;
     -webkit-text-size-adjust: 100%;
@@ -221,7 +221,7 @@ code {
     text-align: center;
     line-height: 1;
     min-width: 42px;
-    font-family: "Cairo", "Tajawal", system-ui, sans-serif;
+    font-family: "Tajawal", system-ui, sans-serif;
 }
 .hologram-pin .hp-price {
     font-weight: 900;
