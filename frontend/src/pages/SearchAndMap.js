@@ -11,6 +11,7 @@ import { useFeatureFlag } from "@/contexts/FeatureFlagsContext";
 import ListingCard from "@/components/listings/ListingCard";
 import LocationPicker from "@/components/LocationPicker";
 import { Search as SearchIcon, Mic, Image as ImageIcon, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -235,11 +236,11 @@ export function SearchPage() {
     const searchByImage = async (file) => {
         if (!file || imageBusy) return;
         if (!file.type?.startsWith("image/")) {
-            alert(tr("اختر ملف صورة صالحًا"));
+            toast.error(tr("اختر ملف صورة صالحًا"));
             return;
         }
         if (file.size > 5 * 1024 * 1024) {
-            alert(tr("حجم الصورة يجب ألا يتجاوز 5 MB"));
+            toast.error(tr("حجم الصورة يجب ألا يتجاوز 5 MB"));
             return;
         }
         setImageBusy(true);
@@ -254,7 +255,7 @@ export function SearchPage() {
             if (!data?.query) throw new Error("empty image query");
             updateQueryFromAssist(data.query);
         } catch (error) {
-            alert(error?.response?.data?.detail || tr("تعذر تحليل الصورة؛ حاول مرة أخرى"));
+            toast.error(error?.response?.data?.detail || tr("تعذر تحليل الصورة؛ حاول مرة أخرى"));
         } finally {
             setImageBusy(false);
             if (imageInputRef.current) imageInputRef.current.value = "";
@@ -366,10 +367,10 @@ export function MapPage() {
     }, [country, categoryFilter]);
 
     const locate = () => {
-        if (!navigator.geolocation) { alert(tr("المتصفح لا يدعم تحديد الموقع")); return; }
+        if (!navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
         navigator.geolocation.getCurrentPosition(
             (pos) => setMyPos([pos.coords.latitude, pos.coords.longitude]),
-            () => alert(tr("تعذر الوصول للموقع"))
+            () => toast.error(tr("تعذر الوصول للموقع"))
         );
     };
 

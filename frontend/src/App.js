@@ -14,6 +14,7 @@ import TopBar from "@/components/layout/TopBar";
 import BottomNav from "@/components/layout/BottomNav";
 import SplashScreen from "@/components/SplashScreen";
 import SmartAppBanner from "@/components/SmartAppBanner";
+import { Toaster } from "sonner";
 import AuthCallback from "@/components/AuthCallback";
 import CountryPicker from "@/components/CountryPicker";
 import HomePage from "@/pages/HomePage";
@@ -96,6 +97,7 @@ function Layout({ children, hideNav = false }) {
             {!hideNav && <SmartAppBanner />}
             {!hideNav && <TopBar />}
             {children}
+            <Toaster position="top-center" richColors />
             {!hideNav && <BottomNav />}
         </div>
     );
