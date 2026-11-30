@@ -7,14 +7,14 @@ export default function StatsPanel() {
     useEffect(() => { api.get("/admin/stats").then(({ data }) => setStats(data)); }, []);
     if (!stats) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
     const items = [
-        { label: "إجمالي المستخدمين", value: stats.users },
-        { label: "مستخدمون جدد (24س)", value: stats.new_users_24h },
-        { label: "إجمالي الإعلانات", value: stats.listings },
-        { label: "إعلانات نشطة", value: stats.active_listings },
-        { label: "بانتظار المراجعة", value: stats.pending_moderation, danger: true },
-        { label: "بلاغات مفتوحة", value: stats.open_reports, danger: true },
-        { label: "إجمالي المشاهدات", value: stats.total_views || 0 },
-        { label: "إجمالي النقرات", value: stats.total_clicks || 0 },
+        { label: tr("إجمالي المستخدمين"), value: stats.users },
+        { label: tr("مستخدمون جدد (24س)"), value: stats.new_users_24h },
+        { label: tr("إجمالي الإعلانات"), value: stats.listings },
+        { label: tr("إعلانات نشطة"), value: stats.active_listings },
+        { label: tr("بانتظار المراجعة"), value: stats.pending_moderation, danger: true },
+        { label: tr("بلاغات مفتوحة"), value: stats.open_reports, danger: true },
+        { label: tr("إجمالي المشاهدات"), value: stats.total_views || 0 },
+        { label: tr("إجمالي النقرات"), value: stats.total_clicks || 0 },
     ];
     const daily = stats.daily_7d || [];
     const maxL = Math.max(1, ...daily.map((d) => d.listings || 0));
@@ -36,8 +36,8 @@ export default function StatsPanel() {
                         {daily.map((d) => (
                             <div key={d.date} className="flex-1 flex flex-col items-center gap-1">
                                 <div className="w-full flex flex-col-reverse h-full gap-0.5">
-                                    <div className="bg-[var(--primary)] rounded-t" style={{ height: `${(d.listings / maxL) * 60}%` }} title={`${d.listings} إعلان`}></div>
-                                    <div className="bg-[var(--accent)] rounded-t opacity-70" style={{ height: `${(d.views / maxV) * 40}%` }} title={`${d.views} مشاهدة`}></div>
+                                    <div className="bg-[var(--primary)] rounded-t" style={{ height: `${(d.listings / maxL) * 60}%` }} title={`${d.listings} ${tr("إعلان")}`}></div>
+                                    <div className="bg-[var(--accent)] rounded-t opacity-70" style={{ height: `${(d.views / maxV) * 40}%` }} title={`${d.views} ${tr("مشاهدة")}`}></div>
                                 </div>
                                 <div className="text-[9px] text-[var(--text-muted)] font-latin">{d.date.slice(5)}</div>
                             </div>

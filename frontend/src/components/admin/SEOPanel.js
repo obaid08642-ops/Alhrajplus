@@ -8,9 +8,9 @@ export default function SEOPanel() {
     const [busy, setBusy] = useState(false);
     useEffect(() => {
         api.get("/admin/seo").then(({ data }) => setSeo(data)).catch(() => setSeo({
-            site_title: "الحراج بلس | بيع و اشتري",
-            site_description: "أكبر سوق رقمي للخليج العربي",
-            meta_keywords: "حراج, بيع, شراء, السعودية, الخليج",
+            site_title: "الحراج بلس | بيع و اشتري", // i18n-data: stored site content default, admin-editable
+            site_description: "أكبر سوق رقمي للخليج العربي", // i18n-data: stored site content default, admin-editable
+            meta_keywords: "حراج, بيع, شراء, السعودية, الخليج", // i18n-data: stored site content default, admin-editable
             og_image: "/logo-haraj.png",
             sitemap_url: "/sitemap.xml",
             robots_txt: "User-agent: *\nAllow: /",
