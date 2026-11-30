@@ -1,0 +1,36 @@
+"""Batch 5, feature 2: price-position computation."""
+from price_position import MIN_SAMPLES, compute_price_position
+
+
+def test_too_few_samples_returns_none():
+    assert compute_price_position(100, [90, 110], "country_category") is None
+    assert compute_price_position(100, [90] * (MIN_SAMPLES - 1), "x") is None
+
+
+def test_cheapest_is_deal_band():
+    pos = compute_price_position(50, [100, 110, 120, 130, 140, 150, 160, 170], "city_subcategory")
+    assert pos["band"] == "deal"
+    assert pos["percentile"] == 0.0
+    assert pos["samples"] == 8
+    assert pos["scope"] == "city_subcategory"
+
+
+def test_most_expensive_is_high_band():
+    pos = compute_price_position(500, [100, 110, 120, 130, 140, 150, 160, 170], "country_category")
+    assert pos["band"] == "high"
+    assert pos["percentile"] == 100.0
+
+
+def test_median_price_lands_fair_with_midrank_percentile():
+    prices = [100, 200, 300, 400, 500, 600, 700, 800]
+    pos = compute_price_position(400, prices, "country_subcategory")
+    # 3 below + 0.5 * 1 equal = 3.5 / 8 = 43.75
+    assert pos["percentile"] == 43.8 or pos["percentile"] == 43.75
+    assert pos["band"] == "fair"
+    assert pos["median"] == 400.0 or pos["median"] == 500.0
+
+
+def test_invalid_inputs_return_none():
+    assert compute_price_position(0, [100] * 10, "x") is None
+    assert compute_price_position(None, [100] * 10, "x") is None
+    assert compute_price_position(100, [0, -5, None] * 4, "x") is None

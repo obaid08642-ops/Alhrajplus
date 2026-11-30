@@ -49,6 +49,7 @@ from country_policy import (
     is_city_known_for_country,
 )
 from i18n_data import localize_categories, t_option, t_category
+from price_position import compute_price_position
 from search_engine import (
     normalize_arabic,
     build_search_blob,
@@ -3435,6 +3436,42 @@ async def price_badge(listing_id: str):
     return {"badge": "fair", "label": "سعر مناسب",
             "sub": f"ضمن متوسط السوق ({int(avg):,})",
             "color": "blue", "icon": "✓", "samples": len(prices)}
+
+
+# ============================================================
+# Price position — this listing's price inside the comparable distribution
+# ============================================================
+@api.get("/listings/{listing_id}/price-position")
+async def listing_price_position(listing_id: str):
+    """Full distribution context for the price-position bar (batch 5).
+
+    Comparables widen until the sample is big enough: same city +
+    subcategory, then country + subcategory, then country + category.
+    Returns {"position": None} when no scope reaches the minimum sample,
+    so the UI can simply hide the bar instead of showing noise.
+    """
+    listing = await db.listings.find_one(
+        {"id": listing_id},
+        {"_id": 0, "price": 1, "category": 1, "subcategory": 1, "city": 1, "country_code": 1},
+    )
+    if not listing or not listing.get("price"):
+        return {"position": None}
+    base: dict = {"status": "active", "moderation": "approved", "price": {"$gt": 0}, "id": {"$ne": listing_id}}
+    if listing.get("country_code"):
+        base["country_code"] = listing["country_code"]
+    scopes: list[tuple[str, dict]] = []
+    if listing.get("subcategory") and listing.get("city"):
+        scopes.append(("city_subcategory", {**base, "subcategory": listing["subcategory"], "city": listing["city"]}))
+    if listing.get("subcategory"):
+        scopes.append(("country_subcategory", {**base, "subcategory": listing["subcategory"]}))
+    scopes.append(("country_category", {**base, "category": listing["category"]}))
+    for scope, query in scopes:
+        cursor = db.listings.find(query, {"_id": 0, "price": 1}).limit(500)
+        items = await cursor.to_list(length=500)
+        position = compute_price_position(listing["price"], [i.get("price") for i in items], scope)
+        if position is not None:
+            return {"position": position}
+    return {"position": None}
 
 
 # ============================================================

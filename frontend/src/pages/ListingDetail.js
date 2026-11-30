@@ -15,6 +15,7 @@ import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
 import { ListingSEO } from "@/components/SEO";
 import PriceBadge from "@/components/PriceBadge";
+import PricePositionBar from "@/components/PricePositionBar";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 import { trackEvent } from "@/lib/analytics";
 
@@ -498,6 +499,7 @@ export default function ListingDetail() {
                             )}
                         </div>
                         {listing.price && <div className="mb-3"><PriceBadge listingId={listing.id} variant="full" /></div>}
+                        {listing.price && <div className="mb-3"><PricePositionBar listingId={listing.id} /></div>}
                         <div className="flex flex-wrap gap-3 text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">
                             <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</span>
                             <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {ts.toLocaleDateString("ar")}</span>
