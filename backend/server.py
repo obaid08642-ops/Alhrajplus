@@ -43,6 +43,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from seed_data import COUNTRIES, CATEGORIES, DEFAULT_THEME
 from country_policy import (
     country_code_or_default,
+    country_code_strict,
     supported_country_codes,
     normalize_location,
     normalize_currency,
@@ -3669,7 +3670,16 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     # The account's persisted country is the server-side active-country boundary.
     # A client may echo it in body.country_code, but cannot use that field to post
     # into a different marketplace without first switching its account preference.
-    profile_cc = country_code_or_default(user.get("country_code"), "SA")
+    # A stored profile country that is present but unsupported is corrupt
+    # legacy data: refuse the write instead of silently posting into SA.
+    stored_cc = str(user.get("country_code") or "").upper().strip()
+    if stored_cc:
+        try:
+            profile_cc = country_code_strict(stored_cc)
+        except ValueError:
+            raise HTTPException(422, "دولة حسابك غير مدعومة — حدّث دولتك من الإعدادات قبل النشر")
+    else:
+        profile_cc = country_code_or_default(user.get("country_code"), "SA")
     requested_cc = str(body.country_code or "").upper().strip()
     if requested_cc and requested_cc not in supported_country_codes():
         raise HTTPException(422, "يرجى اختيار دولة مدعومة قبل النشر")
