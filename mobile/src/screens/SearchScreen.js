@@ -228,7 +228,8 @@ export default function SearchScreen({
       if (query) {
         try {
           await api.post("/search/log", {
-            query
+            query,
+            results: (data?.items || []).length
           });
         } catch (_) {}
         // Also save a re-engageable search event (smart notifications).
