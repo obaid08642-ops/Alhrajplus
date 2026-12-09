@@ -1,3 +1,4 @@
+import InsightsPanel from "@/components/admin/InsightsPanel";
 import { useCallback, useEffect, useState } from "react";
 import ControlsPanel from "@/components/admin/ControlsPanel";
 import { useNavigate, Link } from "react-router-dom";
@@ -58,6 +59,7 @@ export default function AdminPage() {
         { key: "users", label: tr("المستخدمون"), icon: Users },
         { key: "controls", label: tr("تحكمات الموقع"), icon: Shield },
         { key: "reports", label: tr("البلاغات"), icon: Flag },
+        { key: "insights", label: tr("تقارير السوق"), icon: BarChart3 },
         { key: "finance", label: tr("المالية"), icon: DollarSign },
         { key: "seo", label: tr("SEO"), icon: SearchIcon },
         { key: "monitoring", label: tr("المراقبة والتنبيهات"), icon: Monitor },
@@ -99,6 +101,7 @@ export default function AdminPage() {
             {tab === "users" && <UsersPanel />}
             {tab === "controls" && <ControlsPanel />}
             {tab === "reports" && <ReportsPanel />}
+            {tab === "insights" && <InsightsPanel />}
             {tab === "finance" && <FinancePanel />}
             {tab === "seo" && <SEOPanel />}
             {tab === "monitoring" && <MonitoringPanel />}
