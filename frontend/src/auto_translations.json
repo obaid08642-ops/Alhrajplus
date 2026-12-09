@@ -6,6 +6,20 @@
     "bn": "মানচিত্রে অনুসন্ধান...",
     "fr": "Recherche sur la carte..."
   },
+  "متاح الآن": {
+    "en": "Available now",
+    "ur": "ابھی دستیاب ہے",
+    "hi": "अभी उपलब्ध है",
+    "bn": "এখন উপলব্ধ",
+    "fr": "Disponible maintenant"
+  },
+  "تأكيد التوفر": {
+    "en": "Confirm availability",
+    "ur": "دستیابی کی تصدیق کریں",
+    "hi": "उपलब्धता की पुष्टि करें",
+    "bn": "উপলব্ধতা নিশ্চিত করুন",
+    "fr": "Confirmer la disponibilité"
+  },
   "لا نتائج — جرّب كلمة أخرى": {
     "en": "No results — try another word",
     "ur": "کوئی نتیجہ نہیں — کوئی اور لفظ آزمائیں",
