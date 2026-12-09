@@ -45,6 +45,8 @@ export default function ListingCard({ listing, compact = true }) {
     };
 
     const ts = listing.created_at ? new Date(listing.created_at) : null;
+    const confirmedAt = listing.availability_confirmed_at ? new Date(listing.availability_confirmed_at) : null;
+    const availabilityFresh = Boolean(confirmedAt && (Date.now() - confirmedAt.getTime()) < 7 * 24 * 3600 * 1000);
     const timeAgo = ts ? formatTimeAgo(ts, lang) : "";
     const numberLocale = lang === "ar" ? "ar-SA" : lang === "fr" ? "fr-FR" : lang === "tr" ? "tr-TR" : "en-US";
 
@@ -67,6 +69,11 @@ export default function ListingCard({ listing, compact = true }) {
                 {listing.verified && (
                     <span className="absolute top-2 left-2 bg-[var(--primary)]/95 text-[var(--primary-fg)] rounded-full px-2 py-0.5 text-[9px] font-black font-arabic flex items-center gap-1">
                         <Star className="w-2.5 h-2.5 fill-current" /> {tr("موثّق")}
+                    </span>
+                )}
+                {availabilityFresh && (
+                    <span className={`absolute ${listing.ai_badge === "good" ? "bottom-9" : "bottom-2"} left-2 bg-emerald-600/95 text-white rounded-full px-2 py-0.5 text-[9px] font-black font-arabic flex items-center gap-1`}>
+                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /> {tr("متاح الآن")}
                     </span>
                 )}
                 {listing.ai_badge === "good" && (
