@@ -40,12 +40,27 @@ class AppErrorBoundary extends React.Component {
   render() {
     if (!this.state.hasError) return this.props.children;
     const message = this.state.error?.message || "Unknown runtime error";
+    // This boundary renders OUTSIDE the i18n provider (it wraps the whole
+    // app), so it reads the persisted language itself. Strings mirror the
+    // canonical translation table.
+    const CRASH_STRINGS = {
+      ar: { title: "حدث خطأ غير متوقع", body: "تعذر تحميل هذه الصفحة. حاول إعادة المحاولة، وإذا استمرت المشكلة تواصل مع الدعم.", retry: "إعادة المحاولة" },
+      en: { title: "Something went wrong", body: "This page could not be loaded. Please try again, and if the problem persists, contact support.", retry: "Try again" },
+      ur: { title: "کچھ غلط ہو گیا", body: "یہ صفحہ لوڈ نہیں ہو سکا۔ دوبارہ کوشش کریں، اور مسئلہ برقرار رہے تو سپورٹ سے رابطہ کریں۔", retry: "دوبارہ کوشش کریں" },
+      hi: { title: "कुछ गलत हो गया", body: "यह पेज लोड नहीं हो सका। कृपया फिर कोशिश करें, और समस्या बनी रहे तो सहायता से संपर्क करें।", retry: "फिर कोशिश करें" },
+      bn: { title: "কিছু ভুল হয়েছে", body: "এই পেজটি লোড করা যায়নি। আবার চেষ্টা করুন, এবং সমস্যা থাকলে সহায়তায় যোগাযোগ করুন।", retry: "আবার চেষ্টা করুন" },
+      fr: { title: "Un problème est survenu", body: "Impossible de charger cette page. Réessayez, et si le problème persiste, contactez l'assistance.", retry: "Réessayer" },
+    };
+    let lang = "ar";
+    try { lang = localStorage.getItem("hp_lang") || "ar"; } catch { /* keep Arabic default */ }
+    const s = CRASH_STRINGS[lang] || CRASH_STRINGS.ar;
+    const dir = lang === "ar" || lang === "ur" ? "rtl" : "ltr";
     return (
-      <main dir="rtl" style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#f1f6fa", color: "#0f172a", fontFamily: "system-ui, sans-serif" }}>
+      <main dir={dir} style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#f1f6fa", color: "#0f172a", fontFamily: "system-ui, sans-serif" }}>
         <section style={{ maxWidth: 520, textAlign: "center", background: "white", borderRadius: 20, padding: 28, boxShadow: "0 12px 40px rgba(15,23,42,.12)" }}>
-          <h1 style={{ margin: "0 0 10px", fontSize: 22 }}>حدث خطأ غير متوقع</h1>
-          <p style={{ margin: "0 0 18px", color: "#64748b", lineHeight: 1.7 }}>تعذر تحميل هذه الصفحة. حاول إعادة المحاولة، وإذا استمرت المشكلة تواصل مع الدعم.</p>
-          <button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 999, padding: "11px 22px", cursor: "pointer", background: "#4fb6e6", color: "white", fontWeight: 700 }}>إعادة المحاولة</button>
+          <h1 style={{ margin: "0 0 10px", fontSize: 22 }}>{s.title}</h1>
+          <p style={{ margin: "0 0 18px", color: "#64748b", lineHeight: 1.7 }}>{s.body}</p>
+          <button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 999, padding: "11px 22px", cursor: "pointer", background: "#4fb6e6", color: "white", fontWeight: 700 }}>{s.retry}</button>
           {process.env.NODE_ENV !== "production" && <pre style={{ marginTop: 18, textAlign: "left", whiteSpace: "pre-wrap", fontSize: 11, color: "#b91c1c" }}>{message}</pre>}
         </section>
       </main>

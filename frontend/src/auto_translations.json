@@ -5879,6 +5879,20 @@
     "bn": "রিপোর্ট পাঠান",
     "fr": "Envoyer le signalement"
   },
+  "حدث خطأ غير متوقع": {
+    "en": "Something went wrong",
+    "ur": "کچھ غلط ہو گیا",
+    "hi": "कुछ गलत हो गया",
+    "bn": "কিছু ভুল হয়েছে",
+    "fr": "Un problème est survenu"
+  },
+  "تعذر تحميل هذه الصفحة. حاول إعادة المحاولة، وإذا استمرت المشكلة تواصل مع الدعم.": {
+    "en": "This page could not be loaded. Please try again, and if the problem persists, contact support.",
+    "ur": "یہ صفحہ لوڈ نہیں ہو سکا۔ دوبارہ کوشش کریں، اور مسئلہ برقرار رہے تو سپورٹ سے رابطہ کریں۔",
+    "hi": "यह पेज लोड नहीं हो सका। कृपया फिर कोशिश करें, और समस्या बनी रहे तो सहायता से संपर्क करें।",
+    "bn": "এই পেজটি লোড করা যায়নি। আবার চেষ্টা করুন, এবং সমস্যা থাকলে সহায়তায় যোগাযোগ করুন।",
+    "fr": "Impossible de charger cette page. Réessayez, et si le problème persiste, contactez l'assistance."
+  },
   "إرسال الرمز": {
     "en": "Send code",
     "ur": "کوڈ بھیجیں",
