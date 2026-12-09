@@ -31,10 +31,11 @@ COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
 # 2. Install emergentintegrations from Emergent's public CloudFront index.
-#    `|| true` so the build never fails if the index is unreachable —
-#    AI endpoints will return 503 in that case but the server still runs.
+#    Audit P1: the previous `|| true` let images build "successfully" with no
+#    working AI integration, discovered only when a user hit an AI endpoint.
+#    The build now fails loudly if the library cannot be installed.
 RUN pip install --no-cache-dir emergentintegrations \
-    --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/ || true
+    --extra-index-url https://d33sy5i8bnduwe.cloudfront.net/simple/
 
 # 3. Copy application code and drop privileges for the runtime process.
 COPY backend/ /app/backend/

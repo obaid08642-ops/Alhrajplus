@@ -33,9 +33,28 @@ def supported_country_codes() -> set[str]:
 
 
 def country_code_or_default(value: Optional[str], default: str = "SA") -> str:
+    """Read-path helper: fall back for missing/legacy values.
+
+    Write paths must use country_code_strict instead — silently turning an
+    explicitly supplied, unsupported country into the default market writes
+    a listing into the wrong country (audit P0).
+    """
     requested = _clean(value).upper()
     fallback = _clean(default).upper() or "SA"
     return requested if requested in supported_country_codes() else fallback
+
+
+def country_code_strict(value: Optional[str]) -> str:
+    """Return the normalised code or raise for any supplied-but-unsupported value.
+
+    None/blank means "not supplied" and also raises city-style: callers that
+    treat absence as an error decide that themselves; this helper never
+    invents a market.
+    """
+    requested = _clean(value).upper()
+    if requested not in supported_country_codes():
+        raise ValueError("unsupported_country")
+    return requested
 
 
 def country_rules(country_code: str) -> CountryRules:

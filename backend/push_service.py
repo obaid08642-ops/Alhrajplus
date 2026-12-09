@@ -26,18 +26,24 @@ EXPO_API = "https://exp.host/--/api/v2/push/send"
 EXPO_ACCESS_TOKEN = os.environ.get("EXPO_ACCESS_TOKEN", "").strip()
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
 VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").replace("\\n", "\n").strip()
-VAPID_CLAIM_EMAIL = os.environ.get("VAPID_CLAIM_EMAIL", "mailto:admin@alhrajplus.com").strip()
+VAPID_CLAIM_EMAIL = os.environ.get("VAPID_CLAIM_EMAIL", "mailto:admin@alhraj.online").strip()
 
 
 # ---------- Expo ----------
-async def _send_expo(tokens: list[str], title: str, body: str, data: dict, image: Optional[str] = None) -> int:
+async def _send_expo(tokens: list[str], title: str, body: str, data: dict, image: Optional[str] = None) -> tuple[int, list[str]]:
+    """Send via Expo and return (accepted_count, dead_tokens).
+
+    Audit P1: the previous implementation incremented the counter by chunk
+    size without ever reading Expo's response, so every delivery metric was
+    fabricated and DeviceNotRegistered tokens accumulated forever. Expo
+    returns one ticket per message; only "ok" tickets count as sent, and
+    DeviceNotRegistered tokens are returned so the caller can delete them.
+    """
     if not tokens:
-        return 0
-    # Expo accepts up to 100 messages per request.
+        return 0, []
     sent = 0
+    dead: list[str] = []
     chunks = [tokens[i : i + 100] for i in range(0, len(tokens), 100)]
-    # Build headers — include Authorization with EXPO_ACCESS_TOKEN when set
-    # (required for enhanced security project tokens; ignored on public projects).
     expo_headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if EXPO_ACCESS_TOKEN:
         expo_headers["Authorization"] = f"Bearer {EXPO_ACCESS_TOKEN}"
@@ -53,18 +59,30 @@ async def _send_expo(tokens: list[str], title: str, body: str, data: dict, image
                 "channelId": "default",
             }
             if image:
-                # iOS rich notifications (mutable-content + attachment) + Android big-picture.
                 m["richContent"] = {"image": image}
                 m["mutableContent"] = True
             return m
         messages = [_msg(t) for t in chunk]
         try:
             async with httpx.AsyncClient(timeout=15.0) as cx:
-                await cx.post(EXPO_API, json=messages, headers=expo_headers)
-            sent += len(chunk)
+                resp = await cx.post(EXPO_API, json=messages, headers=expo_headers)
+            if resp.status_code != 200:
+                logger.warning(f"[push.expo] HTTP {resp.status_code}; chunk of {len(chunk)} not counted")
+                continue
+            tickets = (resp.json() or {}).get("data") or []
+            if len(tickets) != len(chunk):
+                logger.warning(f"[push.expo] ticket count {len(tickets)} != chunk {len(chunk)}; counting tickets only")
+            for token, ticket in zip(chunk, tickets):
+                if (ticket or {}).get("status") == "ok":
+                    sent += 1
+                else:
+                    err = ((ticket or {}).get("details") or {}).get("error")
+                    if err == "DeviceNotRegistered":
+                        dead.append(token)
+                    logger.warning(f"[push.expo] ticket error for token: {err or (ticket or {}).get('message')}")
         except Exception as e:
             logger.warning(f"[push.expo] {e}")
-    return sent
+    return sent, dead
 
 
 # ---------- Web Push (VAPID) ----------
@@ -98,21 +116,26 @@ class _WebPushGone(Exception):
 
 
 async def _send_web(subscriptions: list[dict], payload: dict, on_gone=None) -> int:
-    sent = 0
-    for sub in subscriptions:
+    # Bounded concurrency (audit P1): the old sequential loop made large
+    # broadcasts O(n) blocking fan-outs. 20 in flight is safe for providers.
+    sem = asyncio.Semaphore(20)
+
+    async def _one(sub) -> bool:
         if not sub or "endpoint" not in sub:
-            continue
-        try:
-            ok = await asyncio.to_thread(_send_web_sync, sub, payload)
-            if ok:
-                sent += 1
-        except _WebPushGone:
-            if on_gone:
-                try:
-                    await on_gone(sub.get("endpoint"))
-                except Exception:
-                    pass
-    return sent
+            return False
+        async with sem:
+            try:
+                return bool(await asyncio.to_thread(_send_web_sync, sub, payload))
+            except _WebPushGone:
+                if on_gone:
+                    try:
+                        await on_gone(sub.get("endpoint"))
+                    except Exception:
+                        pass
+                return False
+
+    results = await asyncio.gather(*(_one(sub) for sub in subscriptions))
+    return sum(1 for ok in results if ok)
 
 
 # ---------- Unified ----------
@@ -167,11 +190,16 @@ async def send_push_to_users(
     async def _on_gone(endpoint: str):
         await db.push_tokens.delete_one({"kind": "web", "web_subscription.endpoint": endpoint})
 
-    expo_sent, web_sent = await asyncio.gather(
+    (expo_sent, expo_dead), web_sent = await asyncio.gather(
         _send_expo(expo_tokens, title, body, payload_data, image=image),
         _send_web(web_subs, {"title": title, "body": body, "url": url, "image": image, "data": payload_data}, _on_gone),
     )
-    return {"expo": expo_sent, "web": web_sent}
+    if expo_dead:
+        try:
+            await db.push_tokens.delete_many({"kind": "expo", "expo_token": {"$in": expo_dead}})
+        except Exception:
+            logger.warning("[push.expo] failed to prune dead tokens")
+    return {"expo": expo_sent, "web": web_sent, "expo_dead_tokens_removed": len(expo_dead)}
 
 
 def generate_vapid_keys() -> dict:
