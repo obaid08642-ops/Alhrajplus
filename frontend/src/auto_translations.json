@@ -5249,6 +5249,104 @@
     "bn": "ভিডিও স্টোরি আপলোড করুন",
     "fr": "Télécharger une story vidéo"
   },
+  "مركز التقارير": {
+    "en": "Reports center",
+    "ur": "رپورٹس سینٹر",
+    "hi": "रिपोर्ट केंद्र",
+    "bn": "রিপোর্ট কেন্দ্র",
+    "fr": "Centre de rapports"
+  },
+  "تعذر تحميل مركز التقارير": {
+    "en": "Could not load the reports center",
+    "ur": "رپورٹس سینٹر لوڈ نہیں ہو سکا",
+    "hi": "रिपोर्ट केंद्र लोड नहीं हो सका",
+    "bn": "রিপোর্ট কেন্দ্র লোড করা যায়নি",
+    "fr": "Impossible de charger le centre de rapports"
+  },
+  "نشاط المنصة": {
+    "en": "Platform activity",
+    "ur": "پلیٹ فارم کی سرگرمی",
+    "hi": "प्लेटफ़ॉर्म गतिविधि",
+    "bn": "প্ল্যাটফর্ম কার্যকলাপ",
+    "fr": "Activité de la plateforme"
+  },
+  "المراسلات": {
+    "en": "Messaging",
+    "ur": "پیغام رسانی",
+    "hi": "संदेश",
+    "bn": "বার্তা",
+    "fr": "Messagerie"
+  },
+  "إجمالي الرسائل": {
+    "en": "Total messages",
+    "ur": "کل پیغامات",
+    "hi": "कुल संदेश",
+    "bn": "মোট বার্তা",
+    "fr": "Messages au total"
+  },
+  "رسائل الفترة": {
+    "en": "Messages in period",
+    "ur": "مدت کے پیغامات",
+    "hi": "अवधि के संदेश",
+    "bn": "সময়কালের বার্তা",
+    "fr": "Messages de la période"
+  },
+  "أُرسلت": {
+    "en": "Sent",
+    "ur": "بھیجی گئیں",
+    "hi": "भेजी गईं",
+    "bn": "পাঠানো হয়েছে",
+    "fr": "Envoyées"
+  },
+  "قُرئت": {
+    "en": "Read",
+    "ur": "پڑھی گئیں",
+    "hi": "पढ़ी गईं",
+    "bn": "পড়া হয়েছে",
+    "fr": "Lues"
+  },
+  "نسبة القراءة %": {
+    "en": "Read rate %",
+    "ur": "پڑھنے کی شرح %",
+    "hi": "पढ़ने की दर %",
+    "bn": "পড়ার হার %",
+    "fr": "Taux de lecture %"
+  },
+  "إشراف الإعلانات": {
+    "en": "Listing moderation",
+    "ur": "فہرست کی نگرانی",
+    "hi": "लिस्टिंग मॉडरेशन",
+    "bn": "তালিকা মডারেশন",
+    "fr": "Modération des annonces"
+  },
+  "موافقات الفترة": {
+    "en": "Approvals in period",
+    "ur": "مدت کی منظوریاں",
+    "hi": "अवधि की स्वीकृतियाँ",
+    "bn": "সময়কালের অনুমোদন",
+    "fr": "Approbations de la période"
+  },
+  "رفض الفترة": {
+    "en": "Rejections in period",
+    "ur": "مدت کی مستردیاں",
+    "hi": "अवधि की अस्वीकृतियाँ",
+    "bn": "সময়কালের প্রত্যাখ্যান",
+    "fr": "Rejets de la période"
+  },
+  "جدد في الفترة": {
+    "en": "New in period",
+    "ur": "مدت میں نئے",
+    "hi": "अवधि में नए",
+    "bn": "সময়কালে নতুন",
+    "fr": "Nouveaux sur la période"
+  },
+  "حسابات موثقة": {
+    "en": "Verified accounts",
+    "ur": "تصدیق شدہ اکاؤنٹس",
+    "hi": "सत्यापित खाते",
+    "bn": "যাচাইকৃত অ্যাকাউন্ট",
+    "fr": "Comptes vérifiés"
+  },
   "الإعلان غير موجود": {
     "en": "Listing not found",
     "ur": "اشتہار نہیں ملا",

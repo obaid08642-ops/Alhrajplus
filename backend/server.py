@@ -8061,6 +8061,69 @@ async def admin_listing_quality_report():
     }
 
 
+async def _group_counts(collection, field: str, match: Optional[dict] = None) -> dict:
+    pipeline = []
+    if match:
+        pipeline.append({"$match": match})
+    pipeline.append({"$group": {"_id": f"${field}", "count": {"$sum": 1}}})
+    rows = await collection.aggregate(pipeline).to_list(length=500)
+    return {str(r.get("_id")): int(r.get("count") or 0) for r in rows if r.get("_id") is not None}
+
+
+@admin_router.get("/reports/center")
+async def admin_reports_center(days: int = 14):
+    """Reports center: every major activity area of the site and the app in
+    one payload — platform events, messaging, support, buy requests,
+    notifications and moderation — computed from live collections."""
+    days = max(1, min(days, 90))
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    in_period = {"created_at": {"$gte": since}}
+
+    by_event = await _group_counts(db.analytics_events, "event", in_period)
+    daily_rows = await db.analytics_events.aggregate([
+        {"$match": in_period},
+        {"$project": {"date": {"$substrBytes": ["$created_at", 0, 10]}}},
+        {"$group": {"_id": "$date", "count": {"$sum": 1}}},
+        {"$sort": {"_id": 1}},
+    ]).to_list(length=200)
+    daily = [{"date": r.get("_id"), "events": int(r.get("count") or 0)} for r in daily_rows]
+
+    support_by_status = await _group_counts(db.support_tickets, "status")
+    buy_by_status = await _group_counts(db.buy_requests, "status")
+    moderation_by_status = await _group_counts(db.listings, "moderation")
+
+    notif_total = await db.notifications.count_documents({})
+    notif_read = await db.notifications.count_documents({"read": True})
+    approvals = await db.admin_logs.count_documents({"action": "listing_approve", "ts": {"$gte": since}})
+    rejections = await db.admin_logs.count_documents({"action": "listing_reject", "ts": {"$gte": since}})
+
+    return {
+        "days": days,
+        "activity": {"by_event": by_event, "daily": daily, "total_events": sum(by_event.values())},
+        "messaging": {
+            "messages_total": await db.messages.count_documents({}),
+            "messages_in_period": await db.messages.count_documents({"ts": {"$gte": since}}),
+            "conversations_total": await db.conversations.count_documents({}),
+        },
+        "support": {"by_status": support_by_status, "total": sum(support_by_status.values())},
+        "buy_requests": {"by_status": buy_by_status, "total": sum(buy_by_status.values())},
+        "notifications": {
+            "sent": notif_total,
+            "read": notif_read,
+            "read_rate": round((notif_read / notif_total) * 100, 1) if notif_total else 0.0,
+        },
+        "moderation": {
+            "by_status": moderation_by_status,
+            "approvals_in_period": approvals,
+            "rejections_in_period": rejections,
+        },
+        "users": {
+            "new_in_period": await db.users.count_documents(in_period),
+            "verified": await db.users.count_documents({"verified": True}),
+        },
+    }
+
+
 @admin_router.get("/listings/pending")
 async def admin_pending():
     return await db.listings.find({"moderation": "pending"}, {"_id": 0}).sort("created_at", -1).to_list(length=200)
