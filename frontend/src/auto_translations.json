@@ -6,47 +6,19 @@
     "bn": "মানচিত্রে অনুসন্ধান...",
     "fr": "Recherche sur la carte..."
   },
-  "بِع بفيديو قصير": {
-    "en": "Sell with a short video",
-    "ur": "مختصر ویڈیو سے بیچیں",
-    "hi": "छोटे वीडियो से बेचें",
-    "bn": "ছোট ভিডিও দিয়ে বিক্রি করুন",
-    "fr": "Vendre avec une courte vidéo"
+  "متاح الآن": {
+    "en": "Available now",
+    "ur": "ابھی دستیاب ہے",
+    "hi": "अभी उपलब्ध है",
+    "bn": "এখন উপলব্ধ",
+    "fr": "Disponible maintenant"
   },
-  "ارفع فيديو للمنتج وسنستخرج منه العنوان والوصف والسعر تلقائيًا": {
-    "en": "Upload a product video and we will extract the title, description and price automatically",
-    "ur": "پروڈکٹ کی ویڈیو اپ لوڈ کریں، عنوان، تفصیل اور قیمت خودکار طور پر نکالی جائے گی",
-    "hi": "प्रोडक्ट का वीडियो अपलोड करें, शीर्षक, विवरण और कीमत अपने आप निकाली जाएगी",
-    "bn": "পণ্যের ভিডিও আপলোড করুন, শিরোনাম, বিবরণ ও দাম স্বয়ংক্রিয়ভাবে বের করা হবে",
-    "fr": "Importez une vidéo du produit, le titre, la description et le prix seront extraits automatiquement"
-  },
-  "جارٍ تحليل الفيديو...": {
-    "en": "Analyzing the video...",
-    "ur": "ویڈیو کا تجزیہ ہو رہا ہے...",
-    "hi": "वीडियो का विश्लेषण हो रहा है...",
-    "bn": "ভিডিও বিশ্লেষণ করা হচ্ছে...",
-    "fr": "Analyse de la vidéo..."
-  },
-  "✨ تم إنشاء الإعلان من الفيديو! راجع التفاصيل وعدّل ما تشاء.": {
-    "en": "✨ Listing created from your video! Review the details and edit as you like.",
-    "ur": "✨ آپ کی ویڈیو سے اشتہار بن گیا! تفصیلات دیکھیں اور چاہیں تو ترمیم کریں۔",
-    "hi": "✨ आपके वीडियो से विज्ञापन बन गया! विवरण जांचें और चाहें तो बदलें।",
-    "bn": "✨ আপনার ভিডিও থেকে বিজ্ঞাপন তৈরি! বিবরণ দেখুন ও ইচ্ছেমতো বদলান।",
-    "fr": "✨ Annonce créée depuis votre vidéo ! Vérifiez les détails et modifiez à volonté."
-  },
-  "فشل تحليل الفيديو بالذكاء الاصطناعي": {
-    "en": "AI video analysis failed",
-    "ur": "AI ویڈیو تجزیہ ناکام",
-    "hi": "AI वीडियो विश्लेषण विफल",
-    "bn": "AI ভিডিও বিশ্লেষণ ব্যর্থ",
-    "fr": "Échec de l'analyse vidéo par IA"
-  },
-  "حجم الفيديو كبير جداً (الحد الأقصى 60MB)": {
-    "en": "Video is too large (max 60MB)",
-    "ur": "ویڈیو بہت بڑی ہے (حد 60MB)",
-    "hi": "वीडियो बहुत बड़ा है (अधिकतम 60MB)",
-    "bn": "ভিডিও খুব বড় (সর্বোচ্চ 60MB)",
-    "fr": "Vidéo trop volumineuse (max 60 Mo)"
+  "تأكيد التوفر": {
+    "en": "Confirm availability",
+    "ur": "دستیابی کی تصدیق کریں",
+    "hi": "उपलब्धता की पुष्टि करें",
+    "bn": "উপলব্ধতা নিশ্চিত করুন",
+    "fr": "Confirmer la disponibilité"
   },
   "لا نتائج — جرّب كلمة أخرى": {
     "en": "No results — try another word",
@@ -2840,6 +2812,48 @@
     "hi": "अल-अहसा",
     "bn": "আল-আহসা",
     "fr": "Al-Hasa"
+  },
+  "بِع بفيديو قصير": {
+    "en": "Sell with a short video",
+    "ur": "مختصر ویڈیو سے بیچیں",
+    "hi": "छोटे वीडियो से बेचें",
+    "bn": "ছোট ভিডিও দিয়ে বিক্রি করুন",
+    "fr": "Vendre avec une courte vidéo"
+  },
+  "ارفع فيديو للمنتج وسنستخرج منه العنوان والوصف والسعر تلقائيًا": {
+    "en": "Upload a product video and we will extract the title, description and price automatically",
+    "ur": "پروڈکٹ کی ویڈیو اپ لوڈ کریں، عنوان، تفصیل اور قیمت خودکار طور پر نکالی جائے گی",
+    "hi": "प्रोडक्ट का वीडियो अपलोड करें, शीर्षक, विवरण और कीमत अपने आप निकाली जाएगी",
+    "bn": "পণ্যের ভিডিও আপলোড করুন, শিরোনাম, বিবরণ ও দাম স্বয়ংক্রিয়ভাবে বের করা হবে",
+    "fr": "Importez une vidéo du produit, le titre, la description et le prix seront extraits automatiquement"
+  },
+  "جارٍ تحليل الفيديو...": {
+    "en": "Analyzing the video...",
+    "ur": "ویڈیو کا تجزیہ ہو رہا ہے...",
+    "hi": "वीडियो का विश्लेषण हो रहा है...",
+    "bn": "ভিডিও বিশ্লেষণ করা হচ্ছে...",
+    "fr": "Analyse de la vidéo..."
+  },
+  "✨ تم إنشاء الإعلان من الفيديو! راجع التفاصيل وعدّل ما تشاء.": {
+    "en": "✨ Listing created from your video! Review the details and edit as you like.",
+    "ur": "✨ آپ کی ویڈیو سے اشتہار بن گیا! تفصیلات دیکھیں اور چاہیں تو ترمیم کریں۔",
+    "hi": "✨ आपके वीडियो से विज्ञापन बन गया! विवरण जांचें और चाहें तो बदलें।",
+    "bn": "✨ আপনার ভিডিও থেকে বিজ্ঞাপন তৈরি! বিবরণ দেখুন ও ইচ্ছেমতো বদলান।",
+    "fr": "✨ Annonce créée depuis votre vidéo ! Vérifiez les détails et modifiez à volonté."
+  },
+  "فشل تحليل الفيديو بالذكاء الاصطناعي": {
+    "en": "AI video analysis failed",
+    "ur": "AI ویڈیو تجزیہ ناکام",
+    "hi": "AI वीडियो विश्लेषण विफल",
+    "bn": "AI ভিডিও বিশ্লেষণ ব্যর্থ",
+    "fr": "Échec de l'analyse vidéo par IA"
+  },
+  "حجم الفيديو كبير جداً (الحد الأقصى 60MB)": {
+    "en": "Video is too large (max 60MB)",
+    "ur": "ویڈیو بہت بڑی ہے (حد 60MB)",
+    "hi": "वीडियो बहुत बड़ा है (अधिकतम 60MB)",
+    "bn": "ভিডিও খুব বড় (সর্বোচ্চ 60MB)",
+    "fr": "Vidéo trop volumineuse (max 60 Mo)"
   },
   "البحرين": {
     "en": "Bahrain",
