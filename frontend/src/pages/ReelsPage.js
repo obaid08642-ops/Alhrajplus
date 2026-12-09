@@ -5,6 +5,7 @@ import { Heart, MessageCircle, Share2, ChevronUp, ChevronDown, Volume2, VolumeX,
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
+import { toast } from "sonner";
 
 export default function ReelsPage() {
     const nav = useNavigate();
@@ -92,7 +93,7 @@ export default function ReelsPage() {
                 await navigator.share({ title: l.title, text: `${l.title} - الحراج بلس`, url });
             } else {
                 await navigator.clipboard.writeText(url);
-                alert(tr("✅ تم نسخ رابط الإعلان"));
+                toast.success(tr("✅ تم نسخ رابط الإعلان"));
             }
         } catch (_) {}
     };

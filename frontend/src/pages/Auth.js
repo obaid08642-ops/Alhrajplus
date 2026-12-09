@@ -4,6 +4,7 @@ import { Eye, EyeOff, Mail, Lock, User, Phone, Globe, MapPin, ArrowLeft, Gift } 
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import api, { formatApiError } from "@/lib/api";
+import { toast } from "sonner";
 
 // Floating language switcher for the unauthenticated screens. Placed at the top-
 // left of every Auth card so visitors can pick their language before signing in.
@@ -49,10 +50,10 @@ async function startGoogleLogin() {
         if (data?.auth_url) {
             window.location.href = data.auth_url;
         } else {
-            alert(tr("تعذر بدء تسجيل الدخول بـ Google"));
+            toast.error(tr("تعذر بدء تسجيل الدخول بـ Google"));
         }
     } catch (e) {
-        alert(tr("Google OAuth غير مُعد على الخادم. تواصل مع الدعم."));
+        toast.error(tr("Google OAuth غير مُعد على الخادم. تواصل مع الدعم."));
     }
 }
 
@@ -69,7 +70,7 @@ function SocialLoginButtons() {
             const { data } = await api.get("/auth/x/start");
             window.location.href = data.auth_url;
         } catch (e) {
-            alert(tr("تعذر بدء تسجيل الدخول بـ X — تأكد من إعدادات Developer Portal"));
+            toast.error(tr("تعذر بدء تسجيل الدخول بـ X — تأكد من إعدادات Developer Portal"));
         }
     };
     const startSnap = async () => {
@@ -77,7 +78,7 @@ function SocialLoginButtons() {
             const { data } = await api.get("/auth/snapchat/start");
             window.location.href = data.auth_url;
         } catch (e) {
-            alert(tr("تعذر بدء تسجيل الدخول بـ Snapchat. تأكد من إعدادات Snap Developer Portal."));
+            toast.error(tr("تعذر بدء تسجيل الدخول بـ Snapchat. تأكد من إعدادات Snap Developer Portal."));
         }
     };
     const startApple = async () => {
@@ -86,10 +87,10 @@ function SocialLoginButtons() {
             if (data?.auth_url) {
                 window.location.href = data.auth_url;
             } else {
-                alert(tr("تعذر بدء تسجيل الدخول بـ Apple"));
+                toast.error(tr("تعذر بدء تسجيل الدخول بـ Apple"));
             }
         } catch (e) {
-            alert(tr("Apple Sign In غير مُعد على الخادم. تواصل مع الدعم."));
+            toast.error(tr("Apple Sign In غير مُعد على الخادم. تواصل مع الدعم."));
         }
     };
     return (

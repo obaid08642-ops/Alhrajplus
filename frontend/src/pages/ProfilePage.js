@@ -9,6 +9,7 @@ import { Heart, ListIcon, LogOut, Star, Edit3, Trash2, Gift, Copy, Award, Settin
 import { detectPlatform, storeUrlFor, STORE_URLS } from "@/lib/platform";
 import { adminMfaEnrollmentRequired, canAccessAdmin } from "@/lib/accessControl";
 import ListingCard from "@/components/listings/ListingCard";
+import { toast } from "sonner";
 
 // Bold country card — primary entry point for changing country (per UX spec).
 function CountryCard() {
@@ -123,7 +124,7 @@ export default function ProfilePage() {
         try {
             await api.patch(`/listing-offers/${offer.id}`, { action, counter_amount });
             setOffers((items) => items.map((item) => item.id === offer.id ? { ...item, status: action === "accept" ? "accepted" : action === "reject" ? "rejected" : "countered", amount: counter_amount || item.amount } : item));
-        } catch (e) { alert(e.response?.data?.detail || tr("تعذر تحديث العرض")); }
+        } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر تحديث العرض")); }
         finally { setOfferBusy(""); }
     };
 
@@ -191,7 +192,7 @@ export default function ProfilePage() {
                         <button data-testid="copy-referral-btn" onClick={() => {
                             const link = `${window.location.origin}/register?ref=${referral.code}`;
                             navigator.clipboard.writeText(link);
-                            alert(tr("تم نسخ رابط الدعوة ✅"));
+                            toast.success(tr("تم نسخ رابط الدعوة ✅"));
                         }} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs flex items-center gap-1">
                             <Copy className="w-3.5 h-3.5" /> {t("copy_link")}
                         </button>

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { toast } from "sonner";
 
 export default function GeoPanel() {
     const [countries, setCountries] = useState([]);
@@ -40,14 +41,14 @@ export default function GeoPanel() {
             });
             setNewCity({ name_ar: "", name_en: "", districts: "" });
             await load();
-        } catch (e) { alert(e.response?.data?.detail || tr("فشل الإضافة")); }
+        } catch (e) { toast.error(e.response?.data?.detail || tr("فشل الإضافة")); }
         finally { setBusy(false); }
     };
 
     const removeCity = async (name) => {
         if (!window.confirm(tr("حذف المدينة:") + " " + name + "؟")) return;
         try { await api.post("/admin/geo/cities/remove", { country_code: selCountry, name_ar: name }); await load(); }
-        catch (e) { alert(e.response?.data?.detail || tr("فشل الحذف")); }
+        catch (e) { toast.error(e.response?.data?.detail || tr("فشل الحذف")); }
     };
 
     const addDistrict = async () => {
@@ -58,7 +59,7 @@ export default function GeoPanel() {
             });
             setNewDistrict("");
             await load();
-        } catch (e) { alert(e.response?.data?.detail || tr("فشل")); }
+        } catch (e) { toast.error(e.response?.data?.detail || tr("فشل")); }
     };
 
     const removeDistrict = async (d) => {
@@ -68,7 +69,7 @@ export default function GeoPanel() {
                 country_code: selCountry, city_name_ar: selCity, remove: [d],
             });
             await load();
-        } catch (e) { alert(e.response?.data?.detail || tr("فشل")); }
+        } catch (e) { toast.error(e.response?.data?.detail || tr("فشل")); }
     };
 
     return (

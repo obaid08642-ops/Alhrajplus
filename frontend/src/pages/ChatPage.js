@@ -12,6 +12,7 @@ import VoiceCallModal from "@/components/VoiceCallModal";
 import { useChatSocket } from "@/lib/useChatSocket";
 import { playNotificationSound } from "@/lib/notificationSound";
 import "@/styles/chat.css";
+import { toast } from "sonner";
 
 /** Format a timestamp into "اليوم"، "أمس"، or "DD/MM/YYYY". */
 function dateLabel(iso, lang = "ar") {
@@ -668,14 +669,14 @@ export default function ChatPage() {
                 if (type === "voice") send({ voice: out.secure_url });
                 else send({ image: out.secure_url });
             }
-        } catch (_) { alert(tr("فشل الرفع")); }
+        } catch (_) { toast.error(tr("فشل الرفع")); }
     };
     const sendLocation = () => {
-        if (!navigator.geolocation) { alert(tr("المتصفح لا يدعم تحديد الموقع")); return; }
+        if (!navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
         if (!window.confirm(tr("شارك موقعك فقط بعد الاتفاق على الصفقة. هل تريد المتابعة؟"))) return;
         navigator.geolocation.getCurrentPosition(
             (pos) => send({ text: "📍 موقعي", location: { lat: pos.coords.latitude, lng: pos.coords.longitude } }),
-            () => alert(tr("تعذر الوصول للموقع"))
+            () => toast.error(tr("تعذر الوصول للموقع"))
         );
     };
     const startRecord = async () => {
@@ -690,7 +691,7 @@ export default function ChatPage() {
                 stream.getTracks().forEach((t) => t.stop());
             };
             mr.start(); recorderRef.current = mr; setRecording(true);
-        } catch (_) { alert(tr("تعذر الوصول للميكروفون")); }
+        } catch (_) { toast.error(tr("تعذر الوصول للميكروفون")); }
     };
     const stopRecord = () => { recorderRef.current?.stop(); recorderRef.current = null; setRecording(false); };
 
@@ -700,7 +701,7 @@ export default function ChatPage() {
         try {
             const { data } = await api.post("/ai/translate", { text: m.text, target_lang: lang });
             setTranslations((tr2) => ({ ...tr2, [m.id]: data.text }));
-        } catch (_) { alert(tr("تعذرت الترجمة")); }
+        } catch (_) { toast.error(tr("تعذرت الترجمة")); }
         finally { setTranslating(null); }
     };
 

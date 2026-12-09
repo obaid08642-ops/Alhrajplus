@@ -6,6 +6,7 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import NotificationsPanel from "@/components/NotificationsPanel";
+import { toast } from "sonner";
 
 function MfaSecurityPanel() {
     const { tr } = useI18n();
@@ -50,8 +51,8 @@ export function SettingsPage() {
         if (!window.confirm(tr("سيتم تعطيل حسابك. هل أنت متأكد؟"))) return;
         try {
             await api.post("/auth/request-account-deletion");
-            alert(tr("تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة."));
-        } catch (_) { alert(tr("تعذر إرسال الطلب")); }
+            toast.success(tr("تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة."));
+        } catch (_) { toast.error(tr("تعذر إرسال الطلب")); }
     };
 
     return (
