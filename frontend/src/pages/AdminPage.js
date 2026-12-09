@@ -19,9 +19,9 @@ import VisitorsPanel from "@/components/admin/VisitorsPanel";
 import ReferralsPanel from "@/components/admin/ReferralsPanel";
 import LogsPanel from "@/components/admin/LogsPanel";
 import ThemePanel from "@/components/admin/ThemePanel";
-import { toast } from "sonner";
 
 const ECONOMY_DEFAULTS = { welcome_coins: 10, referral_coins: 25, share_open_coins: 2, referral_enabled: true, share_rewards_enabled: true, boost_products: [] };
+import { toast } from "sonner";
 
 export default function AdminPage() {
     const { user, loading } = useAuth();
