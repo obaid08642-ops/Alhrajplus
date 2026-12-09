@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { toast } from "sonner";
 import { Flag, Trash2 } from "lucide-react";
 
 export default function BannedWordsPanel() {
@@ -33,7 +34,7 @@ export default function BannedWordsPanel() {
             setNewWord("");
             await load();
         } catch (err) {
-            alert(err?.response?.data?.detail || tr("تعذرت الإضافة"));
+            toast.error(err?.response?.data?.detail || tr("تعذرت الإضافة"));
         } finally { setBusy(false); }
     };
 

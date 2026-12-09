@@ -23,11 +23,11 @@ export default function AdminNotificationsPanel() {
     useEffect(() => { loadSchedules(); }, []);
 
     const scheduleSend = async () => {
-        if (!form.title || !form.body) { alert(tr("املأ العنوان والنص")); return; }
-        if (!schedAt) { alert(tr("اختر تاريخ ووقت الإرسال")); return; }
+        if (!form.title || !form.body) { toast.error(tr("املأ العنوان والنص")); return; }
+        if (!schedAt) { toast.error(tr("اختر تاريخ ووقت الإرسال")); return; }
         const sendDate = new Date(schedAt);
         if (Number.isNaN(sendDate.getTime()) || sendDate <= new Date()) {
-            alert(tr("اختر وقتاً مستقبلياً")); return;
+            toast.error(tr("اختر وقتاً مستقبلياً")); return;
         }
         setSchedBusy(true);
         try {
@@ -38,9 +38,9 @@ export default function AdminNotificationsPanel() {
             setSchedAt("");
             setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, url: "", image: "" });
             await loadSchedules();
-            alert(tr("تم جدولة الإشعار ✅"));
+            toast.success(tr("تم جدولة الإشعار ✅"));
         } catch (e) {
-            alert(e.response?.data?.detail || tr("تعذرت الجدولة"));
+            toast.error(e.response?.data?.detail || tr("تعذرت الجدولة"));
         } finally { setSchedBusy(false); }
     };
 
@@ -49,11 +49,11 @@ export default function AdminNotificationsPanel() {
         try {
             await api.delete(`/admin/notifications/schedule/${sid}`);
             await loadSchedules();
-        } catch (_) { alert(tr("فشل الإلغاء")); }
+        } catch (_) { toast.error(tr("فشل الإلغاء")); }
     };
 
     const send = async () => {
-        if (!form.title || !form.body) { alert(tr("املأ العنوان والنص")); return; }
+        if (!form.title || !form.body) { toast.error(tr("املأ العنوان والنص")); return; }
         if (!window.confirm(`${tr("سيتم إرسال هذا الإشعار للمستخدمين")} (${form.target}). ${tr("متابعة؟")}`)) return;
         setBusy(true);
         try {
@@ -70,9 +70,9 @@ export default function AdminNotificationsPanel() {
         try {
             const { data } = await api.get("/admin/notifications/ai-suggest");
             setSuggestions(data.suggestions || []);
-            if (!data.suggestions?.length) alert(tr("لم يتم توليد اقتراحات"));
+            if (!data.suggestions?.length) toast.error(tr("لم يتم توليد اقتراحات"));
         } catch (_) {
-            alert(tr("تعذر توليد الاقتراحات"));
+            toast.error(tr("تعذر توليد الاقتراحات"));
         } finally { setSuggesting(false); }
     };
 
@@ -81,9 +81,9 @@ export default function AdminNotificationsPanel() {
         setTesting(true);
         try {
             const { data } = await api.post("/admin/notifications/test");
-            alert(`${tr("✅ تم إرسال الإشعار التجريبي إلى حسابك")}\n\nExpo: ${data?.push?.expo ?? 0}  •  Web: ${data?.push?.web ?? 0}`);
+            toast.success(`${tr("✅ تم إرسال الإشعار التجريبي إلى حسابك")}\n\nExpo: ${data?.push?.expo ?? 0}  •  Web: ${data?.push?.web ?? 0}`);
         } catch (e) {
-            alert(e?.response?.data?.detail || tr("تعذر إرسال الإشعار التجريبي"));
+            toast.error(e?.response?.data?.detail || tr("تعذر إرسال الإشعار التجريبي"));
         } finally { setTesting(false); }
     };
 

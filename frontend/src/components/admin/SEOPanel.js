@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { toast } from "sonner";
 import { SearchIcon } from "lucide-react";
 
 export default function SEOPanel() {
@@ -21,8 +22,8 @@ export default function SEOPanel() {
         setBusy(true);
         try {
             await api.post("/admin/seo", seo);
-            alert(tr("✅ تم حفظ إعدادات SEO"));
-        } catch (_) { alert(tr("فشل الحفظ")); } finally { setBusy(false); }
+            toast.success(tr("✅ تم حفظ إعدادات SEO"));
+        } catch (_) { toast.error(tr("فشل الحفظ")); } finally { setBusy(false); }
     };
     if (!seo) return <div className="p-6 text-center font-arabic">{tr("تحميل...")}</div>;
     return (
