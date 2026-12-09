@@ -5809,6 +5809,48 @@
     "bn": "আপনার অ্যাকাউন্ট রক্ষা করতে একটি প্রমাণীকরণ অ্যাপ যোগ করুন",
     "fr": "Ajoutez une application d'authentification pour protéger votre compte"
   },
+  "كل الدول": {
+    "en": "All countries",
+    "ur": "تمام ممالک",
+    "hi": "सभी देश",
+    "bn": "সব দেশ",
+    "fr": "Tous les pays"
+  },
+  "نظرة الدولة": {
+    "en": "Country view",
+    "ur": "ملک کا جائزہ",
+    "hi": "देश दृश्य",
+    "bn": "দেশের চিত্র",
+    "fr": "Vue du pays"
+  },
+  "مستخدمون جدد (7 أيام)": {
+    "en": "New users (7 days)",
+    "ur": "نئے صارفین (7 دن)",
+    "hi": "नए उपयोगकर्ता (7 दिन)",
+    "bn": "নতুন ব্যবহারকারী (7 দিন)",
+    "fr": "Nouveaux utilisateurs (7 j)"
+  },
+  "مزادات نشطة": {
+    "en": "Active auctions",
+    "ur": "فعال نیلامیاں",
+    "hi": "सक्रिय नीलामियाँ",
+    "bn": "সক্রিয় নিলাম",
+    "fr": "Enchères actives"
+  },
+  "إعلانات مباعة": {
+    "en": "Sold listings",
+    "ur": "فروخت شدہ اشتہارات",
+    "hi": "बिके विज्ञापन",
+    "bn": "বিক্রিত বিজ্ঞাপন",
+    "fr": "Annonces vendues"
+  },
+  "أحداث (7 أيام)": {
+    "en": "Events (7 days)",
+    "ur": "واقعات (7 دن)",
+    "hi": "इवेंट (7 दिन)",
+    "bn": "ইভেন্ট (7 দিন)",
+    "fr": "Événements (7 j)"
+  },
   "أضف هذا المفتاح في تطبيق المصادقة ثم أدخل الرمز:": {
     "en": "Add this key in your authenticator app, then enter the code:",
     "ur": "یہ کلید اپنے تصدیقی ایپ میں شامل کریں، پھر کوڈ درج کریں:",

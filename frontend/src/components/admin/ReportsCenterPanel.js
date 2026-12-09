@@ -35,12 +35,12 @@ function Chips({ map }) {
     );
 }
 
-export default function ReportsCenterPanel() {
+export default function ReportsCenterPanel({ country = "ALL" }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(false);
     const load = useCallback(() => {
-        api.get("/admin/reports/center?days=14").then(({ data }) => { setData(data); setError(false); }).catch(() => setError(true));
-    }, []);
+        api.get(`/admin/reports/center?days=14${country && country !== "ALL" ? `&country_code=${country}` : ""}`).then(({ data }) => { setData(data); setError(false); }).catch(() => setError(true));
+    }, [country]);
     useEffect(() => { load(); }, [load]);
 
     if (error) return <div className="p-6 text-center font-arabic text-[var(--danger)]">{tr("تعذر تحميل مركز التقارير")}</div>;

@@ -8072,18 +8072,60 @@ async def _group_counts(collection, field: str, match: Optional[dict] = None) ->
     return {str(r.get("_id")): int(r.get("count") or 0) for r in rows if r.get("_id") is not None}
 
 
+@admin_router.get("/country-overview")
+async def admin_country_overview(country_code: str):
+    """One market's control-room numbers: users, listings, auctions, buy
+    requests and platform events for exactly one country — the dashboard's
+    multi-country lens. Records without a country dimension are not
+    attributed to any market."""
+    cc = (country_code or "").upper().strip()
+    if cc not in supported_country_codes():
+        raise HTTPException(422, "unsupported country_code")
+    since7 = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    cq = {"country_code": cc}
+    buy_by_status = await _group_counts(db.buy_requests, "status", cq)
+    events_by_type = await _group_counts(db.analytics_events, "event", {**cq, "created_at": {"$gte": since7}})
+    return {
+        "country_code": cc,
+        "currency": normalize_currency(cc, None)[1],
+        "users": {
+            "total": await db.users.count_documents(cq),
+            "new_7d": await db.users.count_documents({**cq, "created_at": {"$gte": since7}}),
+            "verified": await db.users.count_documents({**cq, "verified": True}),
+        },
+        "listings": {
+            "total": await db.listings.count_documents(cq),
+            "active": await db.listings.count_documents({**cq, "status": "active"}),
+            "pending_moderation": await db.listings.count_documents({**cq, "moderation": "pending"}),
+            "auctions_active": await db.listings.count_documents({**cq, "category": "auctions", "status": "active"}),
+            "sold": await db.listings.count_documents({**cq, "status": "sold"}),
+            "created_7d": await db.listings.count_documents({**cq, "created_at": {"$gte": since7}}),
+        },
+        "buy_requests": {"by_status": buy_by_status, "total": sum(buy_by_status.values())},
+        "events": {"last_7d": sum(events_by_type.values()), "by_event": events_by_type},
+    }
+
+
 @admin_router.get("/reports/center")
-async def admin_reports_center(days: int = 14):
+async def admin_reports_center(days: int = 14, country_code: Optional[str] = None):
     """Reports center: every major activity area of the site and the app in
     one payload — platform events, messaging, support, buy requests,
-    notifications and moderation — computed from live collections."""
+    notifications and moderation — computed from live collections.
+
+    With country_code, the sections whose records carry a country (activity
+    events, buy requests, listing moderation, user signups) are scoped to
+    that one market; sections without a country dimension (messaging,
+    support, notifications, admin-log approvals) stay platform-wide."""
     days = max(1, min(days, 90))
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     in_period = {"created_at": {"$gte": since}}
+    cc = country_code_or_default(country_code) if (country_code or "").strip() else None
+    ccq = {"country_code": cc} if cc else {}
+    ev_period = {**in_period, **ccq}
 
-    by_event = await _group_counts(db.analytics_events, "event", in_period)
+    by_event = await _group_counts(db.analytics_events, "event", ev_period)
     daily_rows = await db.analytics_events.aggregate([
-        {"$match": in_period},
+        {"$match": ev_period},
         {"$project": {"date": {"$substrBytes": ["$created_at", 0, 10]}}},
         {"$group": {"_id": "$date", "count": {"$sum": 1}}},
         {"$sort": {"_id": 1}},
@@ -8091,8 +8133,8 @@ async def admin_reports_center(days: int = 14):
     daily = [{"date": r.get("_id"), "events": int(r.get("count") or 0)} for r in daily_rows]
 
     support_by_status = await _group_counts(db.support_tickets, "status")
-    buy_by_status = await _group_counts(db.buy_requests, "status")
-    moderation_by_status = await _group_counts(db.listings, "moderation")
+    buy_by_status = await _group_counts(db.buy_requests, "status", ccq or None)
+    moderation_by_status = await _group_counts(db.listings, "moderation", ccq or None)
 
     notif_total = await db.notifications.count_documents({})
     notif_read = await db.notifications.count_documents({"read": True})
@@ -8120,9 +8162,10 @@ async def admin_reports_center(days: int = 14):
             "rejections_in_period": rejections,
         },
         "users": {
-            "new_in_period": await db.users.count_documents(in_period),
-            "verified": await db.users.count_documents({"verified": True}),
+            "new_in_period": await db.users.count_documents(ev_period),
+            "verified": await db.users.count_documents({"verified": True, **ccq}),
         },
+        "country_code": cc,
     }
 
 
