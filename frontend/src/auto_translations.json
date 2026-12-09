@@ -349,6 +349,41 @@
     "bn": "ব্রাউজার ভয়েস সার্চ সমর্থন করে না। আধুনিক Chrome বা Safari ব্যবহার করে দেখুন",
     "fr": "Votre navigateur ne prend pas en charge la recherche vocale. Essayez Chrome ou un Safari récent."
   },
+  "طلبات السوق": {
+    "en": "Market requests",
+    "ur": "مارکیٹ کی درخواستیں",
+    "hi": "बाज़ार अनुरोध",
+    "bn": "বাজারের অনুরোধ",
+    "fr": "Demandes du marché"
+  },
+  "طلباتي": {
+    "en": "My requests",
+    "ur": "میری درخواستیں",
+    "hi": "मेरे अनुरोध",
+    "bn": "আমার অনুরোধ",
+    "fr": "Mes demandes"
+  },
+  "رد على الطلب": {
+    "en": "Respond",
+    "ur": "جواب دیں",
+    "hi": "जवाब दें",
+    "bn": "জবাব দিন",
+    "fr": "Répondre"
+  },
+  "اكتب ردك للبائع أو المشتري": {
+    "en": "Write your reply",
+    "ur": "اپنا جواب لکھیں",
+    "hi": "अपना जवाब लिखें",
+    "bn": "আপনার জবাব লিখুন",
+    "fr": "Écrivez votre réponse"
+  },
+  "تم إرسال ردك": {
+    "en": "Your reply was sent",
+    "ur": "آپ کا جواب بھیج دیا گیا",
+    "hi": "आपका जवाब भेज दिया गया",
+    "bn": "আপনার জবাব পাঠানো হয়েছে",
+    "fr": "Votre réponse a été envoyée"
+  },
   "كلمة المرور ضعيفة. استخدم أحرف كبيرة وصغيرة وأرقام ورموز.": {
     "en": "Weak password. Use uppercase and lowercase letters, numbers, and symbols.",
     "ur": "پاس ورڈ کمزور ہے۔ بڑے اور چھوٹے حروف، اعداد اور علامات استعمال کریں۔",

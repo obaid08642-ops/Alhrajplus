@@ -1384,6 +1384,11 @@ class BuyRequestIn(BaseModel):
     country_code: str = Field(default="SA", min_length=2, max_length=3)
     expires_at: Optional[str] = None
 
+class BuyRequestRespondIn(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    listing_id: Optional[str] = Field(default=None, max_length=80)
+
+
 class ResumeIn(BaseModel):
     resume_url: str = Field(min_length=8, max_length=2000)
     file_name: str = Field(default="resume", max_length=180)
@@ -6659,6 +6664,54 @@ async def delete_buy_request(request_id: str, user: dict = Depends(get_current_u
         raise HTTPException(404, "Buy request not found")
     await db.buy_request_matches.delete_many({"request_id": request_id})
     return {"success": True, "id": request_id}
+
+@api.post("/buy-requests/{request_id}/respond")
+async def respond_buy_request(request_id: str, body: BuyRequestRespondIn, user: dict = Depends(get_current_user)):
+    """A seller responds to an open buy request (batch 5 completion).
+
+    The CRUD for buy requests already existed, but nothing let a seller
+    answer one — buy_request_matches was only ever cleaned up, never
+    written. This creates the match and notifies the requester; contact
+    then continues in chat. No money flows through the platform.
+    """
+    req = await db.buy_requests.find_one({"id": request_id}, {"_id": 0})
+    if not req:
+        raise HTTPException(404, "Buy request not found")
+    if req.get("status") != "open":
+        raise HTTPException(409, "Buy request is not open")
+    if str(req.get("expires_at") or "") <= datetime.now(timezone.utc).isoformat():
+        raise HTTPException(409, "Buy request has expired")
+    if req.get("user_id") == user["id"]:
+        raise HTTPException(400, "You cannot respond to your own buy request")
+    listing = None
+    if body.listing_id:
+        listing = await db.listings.find_one({"id": body.listing_id}, {"_id": 0, "user_id": 1, "title": 1})
+        if not listing:
+            raise HTTPException(404, "Listing not found")
+        if listing.get("user_id") != user["id"]:
+            raise HTTPException(403, "You can only offer your own listing")
+    duplicate = await db.buy_request_matches.find_one(
+        {"request_id": request_id, "responder_id": user["id"], "listing_id": body.listing_id or None}, {"_id": 0, "id": 1})
+    if duplicate:
+        raise HTTPException(409, "You already responded to this request")
+    match = {
+        "id": str(uuid.uuid4()), "request_id": request_id, "responder_id": user["id"],
+        "listing_id": body.listing_id or None, "message": body.message.strip(),
+        "status": "sent", "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.buy_request_matches.insert_one(match)
+    try:
+        await _send_user_notification(
+            req["user_id"],
+            "📩 رد جديد على طلب الشراء",
+            f"ردّ بائع على طلبك «{(req.get('title') or '')[:60]}»: {body.message.strip()[:120]}",
+            "buy_request_response", "/buy-requests",
+            {"request_id": request_id, "match_id": match["id"], "listing_id": body.listing_id or ""},
+        )
+    except Exception:
+        pass
+    return {k: v for k, v in match.items() if k != "_id"}
+
 
 @api.put("/users/me/resume")
 async def save_resume(body: ResumeIn, user: dict = Depends(get_current_user)):
