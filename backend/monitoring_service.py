@@ -1,0 +1,138 @@
+"""Platform monitoring service — extracted from server.py (batch 4 split).
+
+Runs bounded, read-only public and dependency checks (Mongo ping, Redis
+status, IndexNow queue drain, public HTTP/schema probes), persists a compact
+history, and emails an alert only on a healthy<->unhealthy transition.
+
+Dependencies are passed in by server.py's thin wrappers so the historical
+module-level patch points (server.db, server._redis_status, the IndexNow
+helpers) keep working for callers and tests.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from html import escape as html_escape
+from urllib.parse import quote
+
+import httpx
+import resend
+
+logger = logging.getLogger(__name__)
+
+_MONITOR_TIMEOUT_SECONDS = 10.0
+_MONITOR_LATENCY_WARNING_MS = 4000
+
+
+def monitor_alert_recipient() -> str:
+    return (os.environ.get("MONITORING_ALERT_EMAIL") or os.environ.get("ADMIN_EMAIL") or "").strip()
+
+
+async def monitor_http_check(client: httpx.AsyncClient, name: str, url: str, required_text: str = "") -> dict:
+    started = time.perf_counter()
+    try:
+        response = await client.get(url, headers={"User-Agent": "HarajPlus-Monitor/1.0"})
+        latency_ms = round((time.perf_counter() - started) * 1000, 1)
+        valid = response.status_code == 200 and (not required_text or required_text in response.text)
+        warning = valid and latency_ms > _MONITOR_LATENCY_WARNING_MS
+        return {
+            "name": name, "ok": valid, "warning": warning, "status_code": response.status_code,
+            "latency_ms": latency_ms,
+            "detail": "slow" if warning else ("ok" if valid else "unexpected response"),
+        }
+    except httpx.HTTPError as exc:
+        return {"name": name, "ok": False, "warning": False, "status_code": None, "latency_ms": None, "detail": f"network error: {type(exc).__name__}"}
+
+
+async def run_platform_monitoring(db, *, site_url: str, redis_status: str, flush_indexnow, indexnow_summary, listing_seo_ref) -> dict:
+    """Run bounded, read-only public and dependency checks for Admin and cron.
+
+    This never changes a listing or calls a search-engine indexing API.  It checks
+    what an external visitor can retrieve, then records only the compact result.
+    """
+    checked_at = datetime.now(timezone.utc).isoformat()
+    checks = []
+    try:
+        await db.command("ping")
+        checks.append({"name": "mongo", "ok": True, "warning": False, "status_code": None, "latency_ms": None, "detail": "ok"})
+    except Exception as exc:
+        checks.append({"name": "mongo", "ok": False, "warning": False, "status_code": None, "latency_ms": None, "detail": type(exc).__name__})
+    checks.append({"name": "redis", "ok": redis_status == "on", "warning": redis_status != "on", "status_code": None, "latency_ms": None, "detail": redis_status})
+
+    # Deterministically drain a bounded number of persisted IndexNow events.
+    # Failures remain queued with backoff; monitoring does not expose URL or key data.
+    try:
+        indexnow_delivery = await flush_indexnow(db, limit=20)
+        indexnow_summary = await indexnow_summary(db)
+        checks.append({
+            "name": "indexnow_delivery",
+            "ok": indexnow_summary["failed"] == 0,
+            "warning": bool(indexnow_summary["pending"] or indexnow_summary["processing"]),
+            "status_code": None,
+            "latency_ms": None,
+            "detail": {**indexnow_delivery, **indexnow_summary},
+        })
+    except Exception as exc:
+        checks.append({"name": "indexnow_delivery", "ok": False, "warning": False, "status_code": None, "latency_ms": None, "detail": type(exc).__name__})
+
+    site = site_url
+    async with httpx.AsyncClient(timeout=_MONITOR_TIMEOUT_SECONDS, follow_redirects=True) as client:
+        checks.append(await monitor_http_check(client, "api_health", f"{site}/api/health", '"status"'))
+        checks.append(await monitor_http_check(client, "robots", f"{site}/robots.txt", "Sitemap:"))
+        checks.append(await monitor_http_check(client, "sitemap", f"{site}/sitemap.xml", "<sitemapindex"))
+        try:
+            sample = await db.listings.find_one({"status": "active", "moderation": "approved"}, {"_id": 0, "id": 1, "slug": 1})
+        except Exception:
+            sample = None
+        if sample:
+            ref = quote(listing_seo_ref(sample), safe="-._~")
+            started = time.perf_counter()
+            try:
+                response = await client.get(f"{site}/listing/{ref}", headers={"User-Agent": "OAI-SearchBot/1.0"})
+                body = response.text
+                latency_ms = round((time.perf_counter() - started) * 1000, 1)
+                valid = response.status_code == 200 and 'application/ld+json' in body and 'BreadcrumbList' in body
+                checks.append({"name": "listing_schema", "ok": valid, "warning": valid and latency_ms > _MONITOR_LATENCY_WARNING_MS, "status_code": response.status_code, "latency_ms": latency_ms, "detail": "ok" if valid else "schema missing"})
+            except httpx.HTTPError as exc:
+                checks.append({"name": "listing_schema", "ok": False, "warning": False, "status_code": None, "latency_ms": None, "detail": f"network error: {type(exc).__name__}"})
+        else:
+            checks.append({"name": "listing_schema", "ok": True, "warning": True, "status_code": None, "latency_ms": None, "detail": "no approved public listing sample"})
+
+    failed = [item for item in checks if not item["ok"]]
+    warnings = [item for item in checks if item.get("warning")]
+    return {
+        "checked_at": checked_at,
+        "status": "down" if failed else ("degraded" if warnings else "healthy"),
+        "checks": checks,
+        "failed_count": len(failed),
+        "warning_count": len(warnings),
+    }
+
+
+async def record_monitoring_result(db, result: dict, notify: bool = True, *, resend_api_key: str = "", sender_email: str = "") -> dict:
+    """Persist a compact check history and email only on a status transition."""
+    previous = await db.monitoring_runs.find_one({}, {"_id": 0, "status": 1}, sort=[("checked_at", -1)])
+    should_alert = bool(notify and result["status"] != "healthy" and previous and previous.get("status") == "healthy")
+    should_recover = bool(notify and result["status"] == "healthy" and previous and previous.get("status") in {"down", "degraded"})
+    result["alert_sent"] = False
+    result["recovery_sent"] = False
+    recipient = monitor_alert_recipient()
+    if (should_alert or should_recover) and resend_api_key and recipient:
+        subject = "🚨 تنبيه مراقبة الحراج بلس" if should_alert else "✅ عادت خدمات الحراج بلس للعمل"
+        rows = "".join(f"<li><strong>{html_escape(check['name'])}</strong>: {html_escape(str(check['detail']))}</li>" for check in result["checks"] if not check["ok"] or check.get("warning")) or "<li>جميع الفحوص سليمة.</li>"
+        try:
+            await asyncio.to_thread(resend.Emails.send, {
+                "from": sender_email, "to": [recipient], "subject": subject,
+                "html": f'<div dir="rtl" style="font-family:Arial,sans-serif"><h2>{subject}</h2><p>الحالة: <strong>{result["status"]}</strong></p><ul>{rows}</ul><p>وقت الفحص UTC: {html_escape(result["checked_at"])}</p></div>',
+            })
+            result["alert_sent"] = should_alert
+            result["recovery_sent"] = should_recover
+        except Exception as exc:
+            logger.error("[monitoring] failed to send alert email: %s", exc)
+    await db.monitoring_runs.insert_one({"id": f"monitor_{uuid.uuid4().hex}", **result})
+    await db.monitoring_runs.delete_many({"checked_at": {"$lt": (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()}})
+    return result

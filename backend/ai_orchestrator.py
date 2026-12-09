@@ -101,7 +101,32 @@ class AIOrchestrator:
         self.db = db
         self._cursor = 0
         self._lock = asyncio.Lock()
+        # Cooldowns use wall-clock epoch seconds and are mirrored to Mongo
+        # (audit P1): in-process-only state meant every instance/restart had
+        # its own view, so a provider in cooldown on one worker kept receiving
+        # traffic — and failing — on the others.
         self._cooldown_until: dict[str, float] = {}
+
+    async def _load_persisted_cooldowns(self) -> None:
+        try:
+            doc = await self.db.ai_provider_state.find_one({"id": "cooldowns"}, {"_id": 0}) or {}
+            now = time.time()
+            for name, until in (doc.get("until") or {}).items():
+                if float(until or 0) > now:
+                    self._cooldown_until[str(name)] = float(until)
+        except Exception:
+            pass
+
+    async def _persist_cooldown(self, name: str, until: float | None) -> None:
+        try:
+            if until:
+                await self.db.ai_provider_state.update_one(
+                    {"id": "cooldowns"}, {"$set": {f"until.{name}": until}}, upsert=True)
+            else:
+                await self.db.ai_provider_state.update_one(
+                    {"id": "cooldowns"}, {"$unset": {f"until.{name}": ""}}, upsert=True)
+        except Exception:
+            pass
 
     async def _admin_config(self) -> dict:
         try:
@@ -259,8 +284,9 @@ class AIOrchestrator:
         fallback_enabled = bool(override.get("fallback_enabled", True))
         quota_threshold = max(0.0, min(float(override.get("quota_threshold_pct", 100) or 100), 100.0))
         cooldown_seconds = max(0, min(int(override.get("cooldown_seconds", 60) or 60), 86400))
+        await self._load_persisted_cooldowns()
         for provider in providers[:max_attempts]:
-            if self._cooldown_until.get(provider.name, 0.0) > time.monotonic():
+            if self._cooldown_until.get(provider.name, 0.0) > time.time():
                 await self._record(request_id, operation, provider, status="cooldown_skipped", started=time.monotonic(), error="provider_cooldown")
                 continue
             quota_reason = await self._quota_reason(provider, quota_threshold)
@@ -276,13 +302,15 @@ class AIOrchestrator:
                 if not text:
                     raise RuntimeError("empty provider response")
                 self._cooldown_until.pop(provider.name, None)
+                await self._persist_cooldown(provider.name, None)
                 await self._record(request_id, operation, provider, status="success", started=started, prompt_tokens=pt, completion_tokens=ct)
                 return {"request_id": request_id, "provider": provider.name, "model": provider.model, "text": text, "attempts": attempts + [{"provider": provider.name, "status": "success"}], "fallback": bool(attempts), "original_provider": attempts[0]["provider"] if attempts else provider.name}
             except Exception as exc:
                 message = str(exc)
                 attempts.append({"provider": provider.name, "status": "failed", "error": message[:300]})
                 if cooldown_seconds:
-                    self._cooldown_until[provider.name] = time.monotonic() + cooldown_seconds
+                    self._cooldown_until[provider.name] = time.time() + cooldown_seconds
+                    await self._persist_cooldown(provider.name, self._cooldown_until[provider.name])
                 await self._record(request_id, operation, provider, status="failed", started=started, error=message)
                 logger.warning("AI provider %s failed for %s: %s", provider.name, operation, message)
                 if not fallback_enabled:

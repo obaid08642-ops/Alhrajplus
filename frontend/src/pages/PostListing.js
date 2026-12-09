@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import imageCompression from "browser-image-compression";
 import api, { formatApiError } from "@/lib/api";
@@ -92,7 +93,7 @@ export default function PostListing() {
                 show_phone: data.show_phone !== false,
                 contact_phone: data.contact_phone || "",
             });
-        }).catch(() => alert(tr("تعذر تحميل الإعلان")));
+        }).catch(() => toast.error(tr("تعذر تحميل الإعلان")));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editId]);
 
@@ -396,11 +397,11 @@ export default function PostListing() {
             });
             if (data.suggested_min) {
                 setForm((f) => ({ ...f, price: String(Math.round((data.suggested_min + data.suggested_max) / 2)) }));
-                alert(`💡 ${data.note}\nنطاق السوق: ${data.suggested_min.toLocaleString()} - ${data.suggested_max.toLocaleString()}`);
+                toast.success(data.note, { description: `${tr("نطاق السوق")}: ${data.suggested_min.toLocaleString()} - ${data.suggested_max.toLocaleString()}` });
             } else {
-                alert(data.note || "لا توجد بيانات كافية");
+                toast.info(data.note || tr("لا توجد بيانات كافية"));
             }
-        } catch (_) { alert(tr("تعذر اقتراح السعر")); }
+        } catch (_) { toast.error(tr("تعذر اقتراح السعر")); }
     };
 
     // Sell-with-AI: upload image and auto-fill listing fields
@@ -471,7 +472,7 @@ export default function PostListing() {
 
     const sellWithAI = async (file) => {
         if (!file) return;
-        if (file.size > 8 * 1024 * 1024) { alert(tr("حجم الصورة كبير جداً (الحد الأقصى 8MB)")); return; }
+        if (file.size > 8 * 1024 * 1024) { toast.error(tr("حجم الصورة كبير جداً (الحد الأقصى 8MB)")); return; }
         setAiBusy(true); setErr("");
         try {
             // Upload image to cloudinary first
@@ -496,7 +497,7 @@ export default function PostListing() {
                 images: imageUrl ? [imageUrl, ...f.images] : f.images,
             }));
             setStep(2);
-            alert(tr("✨ تم تعبئة الإعلان بالذكاء الاصطناعي! راجع التفاصيل وعدّل ما تشاء."));
+            toast.success(tr("✨ تم تعبئة الإعلان بالذكاء الاصطناعي! راجع التفاصيل وعدّل ما تشاء."));
         } catch (e) {
             setErr(formatApiError(e.response?.data?.detail) || tr("فشل تحليل الصورة بالذكاء الاصطناعي"));
         } finally { setAiBusy(false); }
@@ -1035,10 +1036,10 @@ export default function PostListing() {
                     <div className="flex items-center justify-between gap-2">
                         <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary)]" />{tr(" حدد الموقع")}</h2>
                         <button type="button" data-testid="use-my-location-btn" onClick={() => {
-                            if (!navigator.geolocation) { alert(tr("المتصفح لا يدعم تحديد الموقع")); return; }
+                            if (!navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
                             navigator.geolocation.getCurrentPosition(
                                 (pos) => setForm((f) => ({ ...f, lat: pos.coords.latitude, lng: pos.coords.longitude })),
-                                () => alert(tr("تعذر الوصول للموقع. تأكد من السماح بالموقع"))
+                                () => toast.error(tr("تعذر الوصول للموقع. تأكد من السماح بالموقع"))
                             );
                         }} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-bold flex items-center gap-1 font-arabic">
                             <Locate className="w-3.5 h-3.5" /> {t("use_my_location")}
