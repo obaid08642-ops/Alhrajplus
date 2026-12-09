@@ -3351,8 +3351,10 @@ class PriceSuggestIn(BaseModel):
 @api.post("/ai/price-suggest")
 async def ai_price_suggest(body: PriceSuggestIn):
     q: dict = {"category": body.category, "status": "active", "moderation": "approved", "price": {"$gt": 0}}
-    if body.country_code:
-        q["country_code"] = body.country_code
+    # Price statistics are never global: mixing currencies/markets produces a
+    # meaningless average. Missing/invalid selection follows the platform
+    # default, exactly like public discovery.
+    q["country_code"] = country_code_or_default(body.country_code)
     cursor = db.listings.find(q, {"_id": 0, "price": 1}).limit(100)
     items = await cursor.to_list(length=100)
     if len(items) < 2:
@@ -7021,8 +7023,8 @@ async def market_based_price_suggest(body: MarketPriceIn):
     q = {"status": "active", "category": body.category, "price": {"$gt": 0}}
     if body.subcategory:
         q["subcategory"] = body.subcategory
-    if body.country_code:
-        q["country_code"] = body.country_code
+    # Never global (see ai_price_suggest): default to the platform country.
+    q["country_code"] = country_code_or_default(body.country_code)
     cf = body.custom_fields or {}
     # Match key category-defining fields when present.
     for key in ("phone_brand", "phone_model", "car_brand", "car_model",
@@ -7057,7 +7059,7 @@ async def market_based_price_suggest(body: MarketPriceIn):
     if not samples:
         return {"confidence": "none", "sample_size": 0,
                 "p25": None, "median": None, "p75": None,
-                "suggested": None, "currency": "SAR",
+                "suggested": None, "currency": normalize_currency(q["country_code"], None)[1],
                 "method": "market-aggregation",
                 "note": "لا توجد إعلانات مشابهة كافية في السوق حالياً."}
 
