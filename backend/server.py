@@ -1576,27 +1576,6 @@ async def _put_control(key: str, value: dict, user: dict) -> dict:
     return value
 
 
-@admin_router.get("/controls/{key}")
-async def get_site_control(key: str):
-    if key not in ("catalog", "countries", "banner", "moderation"):
-        raise HTTPException(404, "Unknown control")
-    return {"key": key, "value": await _get_control(key)}
-
-
-@admin_router.put("/controls/{key}")
-async def put_site_control(key: str, body: dict, user: dict = Depends(require_admin)):
-    if key not in ("catalog", "countries", "banner", "moderation"):
-        raise HTTPException(404, "Unknown control")
-    value = body.get("value", body)
-    if not isinstance(value, dict):
-        raise HTTPException(422, "value must be an object")
-    return {"key": key, "value": await _put_control(key, value, user)}
-
-
-@api.get("/site/banner")
-async def get_site_banner():
-    """Public announcement/maintenance banner set from the admin panel."""
-    return public_banner(await _get_control("banner"))
 
 
 @api.get("/meta/categories")
@@ -7773,6 +7752,29 @@ async def _analytics_event(event: str, *, user_id: Optional[str] = None, visitor
 # Admin endpoints
 # ============================================================
 admin_router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
+
+
+@admin_router.get("/controls/{key}")
+async def get_site_control(key: str):
+    if key not in ("catalog", "countries", "banner", "moderation"):
+        raise HTTPException(404, "Unknown control")
+    return {"key": key, "value": await _get_control(key)}
+
+
+@admin_router.put("/controls/{key}")
+async def put_site_control(key: str, body: dict, user: dict = Depends(require_admin)):
+    if key not in ("catalog", "countries", "banner", "moderation"):
+        raise HTTPException(404, "Unknown control")
+    value = body.get("value", body)
+    if not isinstance(value, dict):
+        raise HTTPException(422, "value must be an object")
+    return {"key": key, "value": await _put_control(key, value, user)}
+
+
+@api.get("/site/banner")
+async def get_site_banner():
+    """Public announcement/maintenance banner set from the admin panel."""
+    return public_banner(await _get_control("banner"))
 
 
 @admin_router.get("/analytics/overview")
