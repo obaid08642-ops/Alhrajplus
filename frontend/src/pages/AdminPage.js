@@ -12,6 +12,7 @@ import UsersPanel from "@/components/admin/UsersPanel";
 import AdminNotificationsPanel from "@/components/admin/AdminNotificationsPanel";
 import AdsPanel from "@/components/admin/AdsPanel";
 import GeoPanel from "@/components/admin/GeoPanel";
+import InsightsPanel from "@/components/admin/InsightsPanel";
 
 const ECONOMY_DEFAULTS = { welcome_coins: 10, referral_coins: 25, share_open_coins: 2, referral_enabled: true, share_rewards_enabled: true, boost_products: [] };
 
@@ -30,6 +31,7 @@ export default function AdminPage() {
     const tabs = [
         { key: "stats", label: tr("الإحصائيات"), icon: BarChart3 },
         { key: "analytics", label: tr("تحليلات CRM"), icon: BarChart3 },
+        { key: "insights", label: tr("تقارير السوق"), icon: BarChart3 },
         { key: "visitors", label: tr("الزوار المباشرون"), icon: Monitor },
         { key: "referrals", label: tr("الإحالات والنمو"), icon: Gift },
         { key: "economy", label: tr("الاقتصاد والترويج"), icon: DollarSign },
@@ -70,6 +72,7 @@ export default function AdminPage() {
 
             {tab === "stats" && <StatsPanel />}
             {tab === "analytics" && <AnalyticsPanel />}
+            {tab === "insights" && <InsightsPanel />}
             {tab === "visitors" && <VisitorsPanel />}
             {tab === "referrals" && <ReferralsPanel />}
             {tab === "economy" && <EconomyPanel />}

@@ -7723,6 +7723,90 @@ async def admin_stats():
         "daily_7d": daily,
     }
 
+@admin_router.get("/reports/search")
+async def admin_search_report(country_code: Optional[str] = None):
+    """Search demand report: top terms + zero-result terms (admin pack 1).
+
+    Counts come from search_terms: `count` is the all-time submit
+    counter, `zero_count`/`hit_count` are incremented by results-aware
+    logs from the search pages, so the zero share is computed only over
+    searches that reported a result count.
+    """
+    query = {}
+    if country_code:
+        query["country_code"] = country_code.upper()
+    rows = await db.search_terms.find(query, {"_id": 0}).sort("count", -1).limit(500).to_list(length=500)
+    total_searches = sum(int(r.get("count") or 0) for r in rows)
+    zero_total = sum(int(r.get("zero_count") or 0) for r in rows)
+    hit_total = sum(int(r.get("hit_count") or 0) for r in rows)
+    reported = zero_total + hit_total
+    top_terms = [{"q": r.get("q"), "count": int(r.get("count") or 0)} for r in rows[:20]]
+    zero_terms = sorted(
+        ({"q": r.get("q"), "zero_count": int(r.get("zero_count") or 0), "count": int(r.get("count") or 0)}
+         for r in rows if int(r.get("zero_count") or 0) > 0),
+        key=lambda x: -x["zero_count"],
+    )[:20]
+    return {
+        "total_searches": total_searches,
+        "distinct_terms": len(rows),
+        "zero_result_searches": zero_total,
+        "zero_share_pct": round(100.0 * zero_total / reported, 1) if reported else None,
+        "top_terms": top_terms,
+        "zero_terms": zero_terms,
+    }
+
+
+@admin_router.get("/reports/funnel")
+async def admin_funnel_report(days: int = Query(30, ge=1, le=90)):
+    """Conversion funnel from analytics_events + offers (admin pack 1)."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    steps = []
+    for key, event in [
+        ("searches", "search"), ("listing_views", "listing_view"),
+        ("contact_seller", "contact_seller"), ("chats_started", "chat_started"),
+        ("favorites", "favorite_added"),
+    ]:
+        n = await db.analytics_events.count_documents({"event": event, "created_at": {"$gte": cutoff}})
+        steps.append({"key": key, "count": n})
+    offers = await db.listing_offers.count_documents({"created_at": {"$gte": cutoff}})
+    steps.append({"key": "offers", "count": offers})
+    base = steps[0]["count"] or 0
+    for i, step in enumerate(steps):
+        step["pct_of_searches"] = round(100.0 * step["count"] / base, 1) if base else None
+        if i:
+            prev = steps[i - 1]["count"]
+            step["pct_of_previous"] = round(100.0 * step["count"] / prev, 1) if prev else None
+    return {"days": days, "steps": steps}
+
+
+@admin_router.get("/reports/listing-quality")
+async def admin_listing_quality_report():
+    """Current catalogue health snapshot (admin pack 1)."""
+    base = {"status": "active", "moderation": "approved"}
+    total = await db.listings.count_documents(base)
+    no_images = await db.listings.count_documents({**base, "$or": [{"images": {"$exists": False}}, {"images": {"$size": 0}}]})
+    no_price = await db.listings.count_documents({**base, "$or": [{"price": {"$exists": False}}, {"price": {"$lte": 0}}]})
+    never_viewed = await db.listings.count_documents({**base, "$or": [{"views": {"$exists": False}}, {"views": {"$lte": 0}}]})
+    with_video = await db.listings.count_documents({**base, "videos.0": {"$exists": True}})
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat()
+    stale = await db.listings.count_documents({**base, "created_at": {"$lt": cutoff}, "$or": [{"views": {"$exists": False}}, {"views": {"$lt": 5}}]})
+    sample = await db.listings.find(base, {"_id": 0, "images": 1}).limit(1000).to_list(length=1000)
+    avg_images = round(sum(len(x.get("images") or []) for x in sample) / len(sample), 2) if sample else None
+
+    def pct(n):
+        return round(100.0 * n / total, 1) if total else None
+
+    return {
+        "active_listings": total,
+        "no_images": no_images, "no_images_pct": pct(no_images),
+        "no_price": no_price, "no_price_pct": pct(no_price),
+        "never_viewed": never_viewed, "never_viewed_pct": pct(never_viewed),
+        "with_video": with_video, "with_video_pct": pct(with_video),
+        "stale_60d_low_views": stale, "stale_pct": pct(stale),
+        "avg_images": avg_images,
+    }
+
+
 @admin_router.get("/listings/pending")
 async def admin_pending():
     return await db.listings.find({"moderation": "pending"}, {"_id": 0}).sort("created_at", -1).to_list(length=200)
@@ -9370,6 +9454,7 @@ async def rate_seller(seller_id: str, body: RatingIn, user: dict = Depends(get_c
 class SearchLogIn(BaseModel):
     query: str
     country_code: Optional[str] = None
+    results: Optional[int] = None
 
 
 @api.post("/search/log")
@@ -9382,11 +9467,23 @@ async def log_search(body: SearchLogIn, request: Request, country_code: Optional
     cc = country_code_or_default(body.country_code or country_code)
     # Trending is market-scoped. Never aggregate a query from one country into
     # another country's discovery surface.
-    await db.search_terms.update_one(
-        {"country_code": cc, "q_lower": q.lower()},
-        {"$inc": {"count": 1}, "$set": {"last_seen": now, "q": q, "country_code": cc}},
-        upsert=True,
-    )
+    if body.results is None:
+        # Submit-time log (no result count known): trending counter only.
+        await db.search_terms.update_one(
+            {"country_code": cc, "q_lower": q.lower()},
+            {"$inc": {"count": 1}, "$set": {"last_seen": now, "q": q, "country_code": cc}},
+            upsert=True,
+        )
+    else:
+        # Results-aware log from the search page: tracks zero-result demand
+        # for the admin search report without double-counting trending —
+        # the submit-time log already incremented `count`.
+        inc = {"zero_count": 1} if int(body.results) <= 0 else {"hit_count": 1}
+        await db.search_terms.update_one(
+            {"country_code": cc, "q_lower": q.lower()},
+            {"$inc": inc, "$set": {"last_seen": now, "q": q, "country_code": cc, "last_results": int(body.results)}},
+            upsert=True,
+        )
     # personal history (if authed)
     user = await _get_user_from_cookie(request)
     if user:
