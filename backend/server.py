@@ -7721,6 +7721,93 @@ async def _analytics_event(event: str, *, user_id: Optional[str] = None, visitor
 admin_router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
 
+class TeamRoleIn(BaseModel):
+    role: str = Field(pattern="^(admin|user)$")
+
+
+@admin_router.get("/overview")
+async def admin_overview():
+    """Unified dashboard home: KPIs, 7-day trend, action queues, points
+    economy, recent admin activity — one payload for the overview panel."""
+    stats = await admin_stats()
+    since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    coins_agg = await db.coins_ledger.aggregate([
+        {"$match": {"created_at": {"$gte": since}}},
+        {"$group": {"_id": None, "issued": {"$sum": {"$cond": [{"$gt": ["$amount", 0]}, "$amount", 0]}}, "spent": {"$sum": {"$cond": [{"$lt": ["$amount", 0]}, {"$abs": "$amount"}, 0]}}}},
+    ]).to_list(length=1)
+    coins = coins_agg[0] if coins_agg else {"issued": 0, "spent": 0}
+    pending = await db.listings.find(
+        {"moderation": "pending"},
+        {"_id": 0, "id": 1, "title": 1, "category": 1, "country_code": 1, "created_at": 1, "user_id": 1},
+    ).sort("created_at", -1).limit(5).to_list(length=5)
+    open_reports = await db.reports.find(
+        {"status": "open"},
+        {"_id": 0, "id": 1, "reason": 1, "type": 1, "listing_id": 1, "created_at": 1},
+    ).sort("created_at", -1).limit(5).to_list(length=5)
+    recent_actions = await db.admin_logs.find({}, {"_id": 0}).sort("ts", -1).limit(10).to_list(length=10)
+    return {
+        "kpis": {
+            "users": stats["users"],
+            "new_users_24h": stats["new_users_24h"],
+            "active_listings": stats["active_listings"],
+            "pending_moderation": stats["pending_moderation"],
+            "open_reports": stats["open_reports"],
+            "messages_24h": stats["messages_24h"],
+            "total_views": stats["total_views"],
+            "total_clicks": stats["total_clicks"],
+            "coins_issued_7d": int(coins.get("issued") or 0),
+            "coins_spent_7d": int(coins.get("spent") or 0),
+        },
+        "daily_7d": stats["daily_7d"],
+        "top_categories": stats["top_categories"],
+        "top_keywords": stats["top_keywords"],
+        "queues": {"pending_listings": pending, "open_reports": open_reports},
+        "recent_actions": recent_actions,
+    }
+
+
+@admin_router.get("/team")
+async def admin_team():
+    """Team & permissions: every account holding the admin role, with MFA state."""
+    rows = await db.users.find(
+        {"role": "admin"},
+        {"_id": 0, "id": 1, "name": 1, "email": 1, "role": 1, "mfa_enabled": 1, "verified": 1, "created_at": 1},
+    ).sort("created_at", 1).to_list(length=200)
+    return {"admins": rows, "count": len(rows)}
+
+
+@admin_router.post("/team/{uid}/role")
+async def admin_set_role(uid: str, body: TeamRoleIn, user: dict = Depends(require_admin)):
+    """Grant or revoke the admin role. Guarded: an admin cannot revoke their
+    own role, and the last remaining admin cannot be revoked. Audited."""
+    target = await db.users.find_one({"id": uid}, {"_id": 0, "id": 1, "role": 1, "email": 1})
+    if not target:
+        raise HTTPException(404, "المستخدم غير موجود")
+    if body.role == "user" and target.get("role") == "admin":
+        if uid == user["id"]:
+            raise HTTPException(400, "لا يمكنك إزالة صلاحية الأدمن عن نفسك")
+        admins = await db.users.count_documents({"role": "admin"})
+        if admins <= 1:
+            raise HTTPException(400, "لا يمكن إزالة آخر أدمن في المنصة")
+    await db.users.update_one({"id": uid}, {"$set": {"role": body.role}})
+    await _admin_log(user["id"], "role_grant" if body.role == "admin" else "role_revoke", uid, {"role": body.role})
+    return {"success": True, "user_id": uid, "role": body.role}
+
+
+@admin_router.post("/team/grant-by-email")
+async def admin_grant_by_email(body: dict, user: dict = Depends(require_admin)):
+    """Grant the admin role by account email (team onboarding). Audited."""
+    email = str(body.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(422, "البريد الإلكتروني مطلوب")
+    target = await db.users.find_one({"email": email}, {"_id": 0, "id": 1, "role": 1})
+    if not target:
+        raise HTTPException(404, "المستخدم غير موجود")
+    await db.users.update_one({"id": target["id"]}, {"$set": {"role": "admin"}})
+    await _admin_log(user["id"], "role_grant", target["id"], {"role": "admin", "via": "email"})
+    return {"success": True, "user_id": target["id"], "role": "admin"}
+
+
 @admin_router.get("/analytics/overview")
 async def admin_analytics_overview(days: int = 7):
     days = max(1, min(days, 90))
