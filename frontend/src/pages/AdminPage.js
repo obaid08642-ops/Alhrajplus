@@ -4,7 +4,7 @@ import ControlsPanel from "@/components/admin/ControlsPanel";
 import { useNavigate, Link } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy } from "lucide-react";
+import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
 import { canAccessAdmin } from "@/lib/accessControl";
 import AnalyticsPanel from "@/components/admin/AnalyticsPanel";
@@ -40,6 +40,7 @@ export default function AdminPage() {
     const { user, loading } = useAuth();
     const nav = useNavigate();
     const [tab, setTab] = useState("overview");
+    const [navOpen, setNavOpen] = useState(false);
 
     useEffect(() => {
         if (!loading && !canAccessAdmin(user)) nav("/");
@@ -79,49 +80,96 @@ export default function AdminPage() {
         { key: "ai", label: tr("مزودو الذكاء الاصطناعي"), icon: Sparkles },
     ];
 
-    return (
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
-            <h1 className="font-arabic font-black text-2xl sm:text-3xl text-[var(--text)] mb-1 flex items-center gap-2">
-                <Shield className="w-6 h-6 text-[var(--accent)]" /> لوحة الإدارة
-            </h1>
-            <p className="text-sm text-[var(--text-muted)] font-arabic-body mb-5">{tr("إدارة كاملة لمنصة الحراج بلس")}</p>
+    const groups = [
+        { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
+        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
+        { title: tr("النمو والتقارير"), keys: ["referrals", "economy", "finance", "insights", "reports_center"] },
+        { title: tr("النظام والتحكم"), keys: ["controls", "banned_words", "notifications", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
+    ];
+    const byKey = Object.fromEntries(tabs.map((t) => [t.key, t]));
+    const current = byKey[tab];
 
-            <div className="flex gap-2 overflow-x-auto no-scrollbar mb-5 pb-2">
-                {tabs.map((tb) => (
-                    <button key={tb.key} data-testid={`admin-tab-${tb.key}`} onClick={() => setTab(tb.key)} className={`shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full font-arabic font-bold text-sm border ${tab === tb.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
-                        <tb.icon className="w-4 h-4" /> {tb.label}
-                    </button>
-                ))}
+    return (
+        <div className="min-h-screen bg-[var(--bg)]" data-testid="admin-shell">
+            {/* Mobile top bar */}
+            <div className="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[#0A1128] text-white">
+                <button onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} className="p-1.5 rounded-lg hover:bg-white/10" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
+                <Shield className="w-5 h-5 text-[#D4AF37]" />
+                <span className="font-arabic font-black text-sm">{tr("لوحة التحكم")}</span>
+                <span className="text-white/50 text-xs font-arabic-body truncate">{current?.label}</span>
             </div>
 
-            {tab === "overview" && <OverviewPanel />}
-            {tab === "stats" && <StatsPanel />}
-            {tab === "analytics" && <AnalyticsPanel />}
-            {tab === "visitors" && <VisitorsPanel />}
-            {tab === "referrals" && <ReferralsPanel />}
-            {tab === "economy" && <EconomyPanel />}
-            {tab === "moderation" && <ModerationPanel />}
-            {tab === "banned_words" && <BannedWordsPanel />}
-            {tab === "listings" && <ListingsPanel />}
-            {tab === "lifecycle" && <ListingLifecyclePanel />}
-            {tab === "data_integrity" && <DataIntegrityPanel />}
-            {tab === "users" && <UsersPanel />}
-            {tab === "team" && <TeamPanel />}
-            {tab === "controls" && <ControlsPanel />}
-            {tab === "reports" && <ReportsPanel />}
-            {tab === "insights" && <InsightsPanel />}
-            {tab === "reports_center" && <ReportsCenterPanel />}
-            {tab === "finance" && <FinancePanel />}
-            {tab === "seo" && <SEOPanel />}
-            {tab === "monitoring" && <MonitoringPanel />}
-            {tab === "notifications" && <AdminNotificationsPanel />}
-            {tab === "ads" && <AdsPanel />}
-            {tab === "geo" && <GeoPanel />}
-            {tab === "logs" && <LogsPanel />}
-            {tab === "theme" && <ThemePanel />}
-            {tab === "buy_requests" && <AdminBuyRequestsPanel />}
-            {tab === "support" && <AdminSupportPanel />}
-            {tab === "ai" && <AIProvidersPanel />}
+            {/* Backdrop (mobile) */}
+            {navOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setNavOpen(false)} />}
+
+            {/* Sidebar — the admin console has its own identity: always-dark
+                navy with a gold accent, independent of the site theme. */}
+            <aside className={`fixed inset-y-0 start-0 z-50 w-72 bg-[#0A1128] text-white flex-col flex ${navOpen ? "" : "max-lg:hidden"}`} data-testid="admin-sidebar">
+                <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/10">
+                    <span className="w-9 h-9 rounded-xl bg-[#D4AF37]/15 flex items-center justify-center"><Shield className="w-5 h-5 text-[#D4AF37]" /></span>
+                    <div className="min-w-0">
+                        <div className="font-arabic font-black leading-tight">{tr("لوحة التحكم")}</div>
+                        <div className="text-[11px] text-white/50 font-arabic-body truncate">{tr("إدارة كاملة لمنصة الحراج بلس")}</div>
+                    </div>
+                    <button onClick={() => setNavOpen(false)} aria-label={tr("القائمة")} className="lg:hidden ms-auto p-1.5 rounded-lg hover:bg-white/10"><X className="w-4 h-4" /></button>
+                </div>
+                <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+                    {groups.map((g) => (
+                        <div key={g.title}>
+                            <div className="px-2 mb-1.5 text-[10px] font-arabic font-bold tracking-wide text-white/40 uppercase">{g.title}</div>
+                            <div className="space-y-0.5">
+                                {g.keys.map((k) => byKey[k]).filter(Boolean).map((tb) => (
+                                    <button key={tb.key} data-testid={`admin-tab-${tb.key}`} onClick={() => { setTab(tb.key); setNavOpen(false); }} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] transition ${tab === tb.key ? "bg-[#D4AF37] text-[#0A1128]" : "text-white/75 hover:bg-white/10 hover:text-white"}`}>
+                                        <tb.icon className="w-4 h-4 shrink-0" /> <span className="truncate">{tb.label}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </nav>
+                <div className="px-4 py-4 border-t border-white/10">
+                    <div className="text-xs font-arabic-body text-white/60 truncate mb-2">{user?.name || user?.email || ""}</div>
+                    <Link to="/" className="flex items-center gap-1.5 text-[13px] font-arabic font-bold text-[#D4AF37] hover:underline"><ArrowUpRight className="w-4 h-4" />{tr("العودة للموقع")}</Link>
+                </div>
+            </aside>
+
+            {/* Content */}
+            <main className="lg:ps-72">
+                <div className="hidden lg:flex items-center gap-3 px-8 py-5">
+                    <LayoutDashboard className="w-5 h-5 text-[var(--accent)]" />
+                    <h1 className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</h1>
+                </div>
+                <div className="px-3 sm:px-6 lg:px-8 pb-24 max-w-[1400px]">
+                {tab === "overview" && <OverviewPanel />}
+                {tab === "stats" && <StatsPanel />}
+                {tab === "analytics" && <AnalyticsPanel />}
+                {tab === "visitors" && <VisitorsPanel />}
+                {tab === "referrals" && <ReferralsPanel />}
+                {tab === "economy" && <EconomyPanel />}
+                {tab === "moderation" && <ModerationPanel />}
+                {tab === "banned_words" && <BannedWordsPanel />}
+                {tab === "listings" && <ListingsPanel />}
+                {tab === "lifecycle" && <ListingLifecyclePanel />}
+                {tab === "data_integrity" && <DataIntegrityPanel />}
+                {tab === "users" && <UsersPanel />}
+                {tab === "team" && <TeamPanel />}
+                {tab === "controls" && <ControlsPanel />}
+                {tab === "reports" && <ReportsPanel />}
+                {tab === "insights" && <InsightsPanel />}
+                {tab === "reports_center" && <ReportsCenterPanel />}
+                {tab === "finance" && <FinancePanel />}
+                {tab === "seo" && <SEOPanel />}
+                {tab === "monitoring" && <MonitoringPanel />}
+                {tab === "notifications" && <AdminNotificationsPanel />}
+                {tab === "ads" && <AdsPanel />}
+                {tab === "geo" && <GeoPanel />}
+                {tab === "logs" && <LogsPanel />}
+                {tab === "theme" && <ThemePanel />}
+                {tab === "buy_requests" && <AdminBuyRequestsPanel />}
+                {tab === "support" && <AdminSupportPanel />}
+                {tab === "ai" && <AIProvidersPanel />}
+                </div>
+            </main>
         </div>
     );
 }
@@ -132,52 +180,10 @@ export default function AdminPage() {
 
 
 
-
-function FinanceCard({ label, value, suffix }) {
-    return (
-        <div className="bg-[var(--surface)] rounded-xl p-3 border border-[var(--border)]">
-            <div className="text-xs font-arabic-body text-[var(--text-muted)]">{label}</div>
-            <div className="font-latin font-black text-xl text-[var(--text)] mt-1">{Number(value).toLocaleString()} {suffix && <span className="text-xs text-[var(--text-muted)]">{suffix}</span>}</div>
-        </div>
-    );
-}
-
-
-
-function SEOField({ label, value, onChange, testid, textarea }) {
-    return (
-        <div>
-            <label className="block text-xs font-arabic font-bold text-[var(--text)] mb-1">{label}</label>
-            {textarea ? (
-                <textarea data-testid={testid} value={value || ""} onChange={(e) => onChange(e.target.value)} rows={3} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl p-2.5 text-sm font-mono" />
-            ) : (
-                <input data-testid={testid} value={value || ""} onChange={(e) => onChange(e.target.value)} className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl p-2.5 text-sm font-arabic-body" />
-            )}
-        </div>
-    );
-}
 
 
 
 // Data integrity tool — always previews first; mutations need confirmation and remain reversible.
 
-function IntegrityMetric({ testId, value, label, danger }) {
-    return <div className={`rounded-2xl p-4 border ${danger ? "border-[var(--danger)] bg-red-500/5" : "border-[var(--border)] bg-[var(--surface)]"}`}><div className="font-latin font-black text-3xl text-[var(--text)]" data-testid={testId}>{Number(value || 0)}</div><div className="text-xs text-[var(--text-muted)] font-arabic-body mt-1">{label}</div></div>;
-}
 
 
-
-
-
-
-function ColorField({ label, value, onChange }) {
-    return (
-        <div>
-            <label className="block text-sm font-bold mb-1 text-[var(--text)]">{label}</label>
-            <div className="flex items-center gap-2">
-                <input type="color" value={value || "#000000"} onChange={(e) => onChange(e.target.value)} className="w-12 h-10 rounded-xl border border-[var(--border)] cursor-pointer" />
-                <input value={value || ""} onChange={(e) => onChange(e.target.value)} className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-mono" />
-            </div>
-        </div>
-    );
-}
