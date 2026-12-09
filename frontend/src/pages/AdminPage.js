@@ -14,6 +14,7 @@ import UsersPanel from "@/components/admin/UsersPanel";
 import AdminNotificationsPanel from "@/components/admin/AdminNotificationsPanel";
 import OverviewPanel from "@/components/admin/OverviewPanel";
 import TeamPanel from "@/components/admin/TeamPanel";
+import ReportsCenterPanel from "@/components/admin/ReportsCenterPanel";
 import AdsPanel from "@/components/admin/AdsPanel";
 import GeoPanel from "@/components/admin/GeoPanel";
 import AIProvidersPanel from "@/components/admin/AIProvidersPanel";
@@ -64,6 +65,7 @@ export default function AdminPage() {
         { key: "controls", label: tr("تحكمات الموقع"), icon: Shield },
         { key: "reports", label: tr("البلاغات"), icon: Flag },
         { key: "insights", label: tr("تقارير السوق"), icon: BarChart3 },
+        { key: "reports_center", label: tr("مركز التقارير"), icon: BarChart3 },
         { key: "finance", label: tr("المالية"), icon: DollarSign },
         { key: "seo", label: tr("SEO"), icon: SearchIcon },
         { key: "monitoring", label: tr("المراقبة والتنبيهات"), icon: Monitor },
@@ -108,6 +110,7 @@ export default function AdminPage() {
             {tab === "controls" && <ControlsPanel />}
             {tab === "reports" && <ReportsPanel />}
             {tab === "insights" && <InsightsPanel />}
+            {tab === "reports_center" && <ReportsCenterPanel />}
             {tab === "finance" && <FinancePanel />}
             {tab === "seo" && <SEOPanel />}
             {tab === "monitoring" && <MonitoringPanel />}
