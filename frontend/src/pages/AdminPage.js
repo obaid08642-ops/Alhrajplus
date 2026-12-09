@@ -41,6 +41,8 @@ export default function AdminPage() {
     const nav = useNavigate();
     const [tab, setTab] = useState("overview");
     const [navOpen, setNavOpen] = useState(false);
+    const [adminCountry, setAdminCountry] = useState(() => { try { return localStorage.getItem("hp_admin_country") || "ALL"; } catch { return "ALL"; } });
+    const pickCountry = (v) => { setAdminCountry(v); try { localStorage.setItem("hp_admin_country", v); } catch {} };
 
     useEffect(() => {
         if (!loading && !canAccessAdmin(user)) nav("/");
@@ -87,6 +89,22 @@ export default function AdminPage() {
         { title: tr("النظام والتحكم"), keys: ["controls", "banned_words", "notifications", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
     ];
     const byKey = Object.fromEntries(tabs.map((t) => [t.key, t]));
+    const ADMIN_COUNTRIES = [
+        { code: "ALL", label: tr("كل الدول") },
+        { code: "SA", label: tr("السعودية") },
+        { code: "AE", label: tr("الإمارات") },
+        { code: "KW", label: tr("الكويت") },
+        { code: "QA", label: tr("قطر") },
+        { code: "BH", label: tr("البحرين") },
+        { code: "OM", label: tr("عُمان") },
+        { code: "EG", label: tr("مصر") },
+    ];
+    const countrySelect = (
+        <select value={adminCountry} onChange={(e) => pickCountry(e.target.value)} data-testid="admin-country-select" className="bg-[#0A1128] text-white border border-white/20 rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none">
+            {ADMIN_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+        </select>
+    );
+
     const current = byKey[tab];
 
     return (
@@ -97,6 +115,7 @@ export default function AdminPage() {
                 <Shield className="w-5 h-5 text-[#D4AF37]" />
                 <span className="font-arabic font-black text-sm">{tr("لوحة التحكم")}</span>
                 <span className="text-white/50 text-xs font-arabic-body truncate">{current?.label}</span>
+                <span className="ms-auto">{countrySelect}</span>
             </div>
 
             {/* Backdrop (mobile) */}
@@ -138,9 +157,10 @@ export default function AdminPage() {
                 <div className="hidden lg:flex items-center gap-3 px-8 py-5">
                     <LayoutDashboard className="w-5 h-5 text-[var(--accent)]" />
                     <h1 className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</h1>
+                    <span className="ms-auto">{countrySelect}</span>
                 </div>
                 <div className="px-3 sm:px-6 lg:px-8 pb-24 max-w-[1400px]">
-                {tab === "overview" && <OverviewPanel />}
+                {tab === "overview" && <OverviewPanel country={adminCountry} />}
                 {tab === "stats" && <StatsPanel />}
                 {tab === "analytics" && <AnalyticsPanel />}
                 {tab === "visitors" && <VisitorsPanel />}
@@ -156,7 +176,7 @@ export default function AdminPage() {
                 {tab === "controls" && <ControlsPanel />}
                 {tab === "reports" && <ReportsPanel />}
                 {tab === "insights" && <InsightsPanel />}
-                {tab === "reports_center" && <ReportsCenterPanel />}
+                {tab === "reports_center" && <ReportsCenterPanel country={adminCountry} />}
                 {tab === "finance" && <FinancePanel />}
                 {tab === "seo" && <SEOPanel />}
                 {tab === "monitoring" && <MonitoringPanel />}

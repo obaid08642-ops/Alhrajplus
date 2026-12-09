@@ -3,12 +3,18 @@ import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Check, X, RefreshCw } from "lucide-react";
 
-export default function OverviewPanel() {
+export default function OverviewPanel({ country = "ALL" }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(false);
+    const [countryData, setCountryData] = useState(null);
     const load = useCallback(() => {
         api.get("/admin/overview").then(({ data }) => { setData(data); setError(false); }).catch(() => setError(true));
-    }, []);
+        if (country && country !== "ALL") {
+            api.get(`/admin/country-overview?country_code=${country}`).then(({ data }) => setCountryData(data)).catch(() => setCountryData(null));
+        } else {
+            setCountryData(null);
+        }
+    }, [country]);
     useEffect(() => { load(); }, [load]);
 
     if (error) return <div className="p-6 text-center font-arabic text-[var(--danger)]">{tr("تعذر تحميل نظرة عامة")}</div>;
@@ -41,6 +47,29 @@ export default function OverviewPanel() {
                 <h2 className="font-arabic font-black text-lg text-[var(--text)]">{tr("نظرة عامة")}</h2>
                 <button onClick={load} className="flex items-center gap-1.5 text-xs font-arabic font-bold bg-[var(--surface)] border border-[var(--border)] rounded-full px-3 py-1.5 text-[var(--text)]"><RefreshCw className="w-3.5 h-3.5" />{tr("تحديث")}</button>
             </div>
+
+            {countryData && (
+                <div className="bg-[var(--surface)] border border-[#D4AF37]/50 rounded-2xl p-4" data-testid="overview-country">
+                    <div className="font-arabic font-black text-sm text-[var(--text)] mb-3">{tr("نظرة الدولة")} — {countryData.country_code} · {countryData.currency}</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {[
+                            { label: tr("إجمالي المستخدمين"), value: countryData.users?.total },
+                            { label: tr("مستخدمون جدد (7 أيام)"), value: countryData.users?.new_7d },
+                            { label: tr("إعلانات نشطة"), value: countryData.listings?.active },
+                            { label: tr("بانتظار المراجعة"), value: countryData.listings?.pending_moderation, danger: true },
+                            { label: tr("مزادات نشطة"), value: countryData.listings?.auctions_active },
+                            { label: tr("إعلانات مباعة"), value: countryData.listings?.sold },
+                            { label: tr("طلبات الشراء"), value: countryData.buy_requests?.total },
+                            { label: tr("أحداث (7 أيام)"), value: countryData.events?.last_7d },
+                        ].map((c) => (
+                            <div key={c.label} className="bg-[var(--surface-elevated)] rounded-xl p-3 border border-[var(--border)]">
+                                <div className={`font-latin font-black text-xl ${c.danger && c.value ? "text-[var(--danger)]" : "text-[var(--text)]"}`}>{Number(c.value || 0).toLocaleString()}</div>
+                                <div className="text-[11px] font-arabic-body text-[var(--text-muted)] mt-0.5">{c.label}</div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {cards.map((c) => (
