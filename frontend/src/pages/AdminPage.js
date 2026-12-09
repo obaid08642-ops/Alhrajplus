@@ -12,6 +12,8 @@ import ModerationPanel from "@/components/admin/ModerationPanel";
 import ListingsPanel from "@/components/admin/ListingsPanel";
 import UsersPanel from "@/components/admin/UsersPanel";
 import AdminNotificationsPanel from "@/components/admin/AdminNotificationsPanel";
+import OverviewPanel from "@/components/admin/OverviewPanel";
+import TeamPanel from "@/components/admin/TeamPanel";
 import AdsPanel from "@/components/admin/AdsPanel";
 import GeoPanel from "@/components/admin/GeoPanel";
 import AIProvidersPanel from "@/components/admin/AIProvidersPanel";
@@ -36,7 +38,7 @@ const ECONOMY_DEFAULTS = { welcome_coins: 10, referral_coins: 25, share_open_coi
 export default function AdminPage() {
     const { user, loading } = useAuth();
     const nav = useNavigate();
-    const [tab, setTab] = useState("stats");
+    const [tab, setTab] = useState("overview");
 
     useEffect(() => {
         if (!loading && !canAccessAdmin(user)) nav("/");
@@ -46,6 +48,7 @@ export default function AdminPage() {
     if (!canAccessAdmin(user)) return null;
 
     const tabs = [
+        { key: "overview", label: tr("نظرة عامة"), icon: BarChart3 },
         { key: "stats", label: tr("الإحصائيات"), icon: BarChart3 },
         { key: "analytics", label: tr("تحليلات CRM"), icon: BarChart3 },
         { key: "visitors", label: tr("الزوار المباشرون"), icon: Monitor },
@@ -57,6 +60,7 @@ export default function AdminPage() {
         { key: "lifecycle", label: tr("عمر وتنظيف الإعلانات"), icon: Trash2 },
         { key: "data_integrity", label: tr("سلامة البيانات"), icon: Shield },
         { key: "users", label: tr("المستخدمون"), icon: Users },
+        { key: "team", label: tr("الفريق والصلاحيات"), icon: Shield },
         { key: "controls", label: tr("تحكمات الموقع"), icon: Shield },
         { key: "reports", label: tr("البلاغات"), icon: Flag },
         { key: "insights", label: tr("تقارير السوق"), icon: BarChart3 },
@@ -88,6 +92,7 @@ export default function AdminPage() {
                 ))}
             </div>
 
+            {tab === "overview" && <OverviewPanel />}
             {tab === "stats" && <StatsPanel />}
             {tab === "analytics" && <AnalyticsPanel />}
             {tab === "visitors" && <VisitorsPanel />}
@@ -99,6 +104,7 @@ export default function AdminPage() {
             {tab === "lifecycle" && <ListingLifecyclePanel />}
             {tab === "data_integrity" && <DataIntegrityPanel />}
             {tab === "users" && <UsersPanel />}
+            {tab === "team" && <TeamPanel />}
             {tab === "controls" && <ControlsPanel />}
             {tab === "reports" && <ReportsPanel />}
             {tab === "insights" && <InsightsPanel />}
