@@ -5,7 +5,7 @@ import { telLink, whatsappLink, normalizePhone } from "@/lib/phone";
 import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, Star, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Bell, Tag, Box, Gavel, Reply } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import L from "leaflet";
+import L from "@/lib/leafletIcons";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
@@ -18,13 +18,6 @@ import PriceBadge from "@/components/PriceBadge";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 import { trackEvent } from "@/lib/analytics";
 
-// Fix leaflet default icon
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-    iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-    iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-    shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-});
 
 function buildHologramIcon({ price, currency }) {
     const display = price ? Number(price).toLocaleString() : "★";

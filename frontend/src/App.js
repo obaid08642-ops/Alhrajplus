@@ -1,5 +1,6 @@
 import "@/App.css";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Toaster } from "sonner";
 import { useEffect, useState, lazy, Suspense } from "react";
 import { HelmetProvider } from "react-helmet-async";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
@@ -187,6 +188,7 @@ function App() {
                             <FeatureFlagsProvider>
                                 {showSplash && <SplashScreen />}
                                 <BrowserRouter>
+                                    <Toaster position="top-center" richColors closeButton />
                                     <AnalyticsRouteTracker />
                                     <PublicWebMcpBridge />
                                     <AppRouter />
