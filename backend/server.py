@@ -3639,6 +3639,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "favorites": 0,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
+        "availability_confirmed_at": datetime.now(timezone.utc).isoformat(),
     }
     doc["search_blob"] = build_search_blob(doc)
     # Generate SEO-friendly slug. Always include short suffix for uniqueness so
@@ -7136,6 +7137,29 @@ class ListingUpdateIn(BaseModel):
     show_phone: Optional[bool] = None
     contact_phone: Optional[str] = None
     contact_phone_source: Optional[str] = Field(default=None, pattern="^(account|custom)$")
+
+@api.post("/listings/{listing_id}/confirm-availability")
+async def confirm_listing_availability(listing_id: str, user: dict = Depends(get_current_user)):
+    """Availability heartbeat: the seller confirms the item is still available.
+
+    Round-2 competitor research found ghost/bait listings are the top trust
+    complaint on regional classifieds. A one-tap confirmation stamps
+    availability_confirmed_at, which listing cards surface as a freshness
+    badge; stale listings simply lose the badge. No money is held and no
+    listing is hidden — the seller stays in full control.
+    """
+    item = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1, "status": 1})
+    if not item:
+        raise HTTPException(404, "الإعلان غير موجود")
+    if item["user_id"] != user["id"] and user.get("role") != "admin":
+        raise HTTPException(403, "غير مصرح بتأكيد هذا الإعلان")
+    if item.get("status") != "active":
+        raise HTTPException(409, "يمكن تأكيد الإعلانات النشطة فقط")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.listings.update_one({"id": listing_id}, {"$set": {"availability_confirmed_at": now}})
+    _cache_invalidate()
+    return {"ok": True, "availability_confirmed_at": now}
+
 
 @api.put("/listings/{listing_id}")
 async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = Depends(get_current_user)):
