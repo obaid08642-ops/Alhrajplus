@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl, StyleSheet, Alert } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { useNavigation } from "@react-navigation/native";
 import { Wallet, TrendingUp, TrendingDown, Gift, Sparkles, Coins as CoinsIcon, ShieldCheck } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
@@ -9,7 +8,6 @@ import { colors, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 
-const emptyCash = { balance: 0, currency: "SAR", transactions: [] };
 const emptyCoins = { balance: 0, ledger: [] };
 
 export default function WalletScreen() {
@@ -18,7 +16,6 @@ export default function WalletScreen() {
   const { user } = useAuth();
   const { palette } = useThemeMode();
   const nav = useNavigation();
-  const [cash, setCash] = useState(emptyCash);
   const [coins, setCoins] = useState(emptyCoins);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -27,11 +24,7 @@ export default function WalletScreen() {
   const load = useCallback(async () => {
     if (!user) { setLoading(false); return; }
     try {
-      const [walletRes, coinsRes] = await Promise.all([
-        api.get("/wallet/me").catch(() => ({ data: emptyCash })),
-        api.get("/coins/me").catch(() => ({ data: emptyCoins })),
-      ]);
-      setCash({ ...emptyCash, ...(walletRes.data || {}), transactions: Array.isArray(walletRes.data?.transactions) ? walletRes.data.transactions : [] });
+      const coinsRes = await api.get("/coins/me").catch(() => ({ data: emptyCoins }));
       setCoins({ ...emptyCoins, ...(coinsRes.data || {}), ledger: Array.isArray(coinsRes.data?.ledger) ? coinsRes.data.ledger : [] });
     } finally {
       setLoading(false);
@@ -66,15 +59,6 @@ export default function WalletScreen() {
 
   return <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 12, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}>
     <View style={styles.balanceGrid}>
-      <View style={[styles.heroWrap, shadow.card]} testID="cash-wallet-card">
-        <LinearGradient colors={[colors.primary, "#2A8CBD", colors.accent]} style={StyleSheet.absoluteFillObject} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />
-        <View style={styles.heroInner}>
-          <View style={styles.heroRow}><Wallet size={18} color="#fff" /><Text style={styles.heroLabel}>{t("الرصيد النقدي")}</Text></View>
-          <Text style={styles.heroBalance}>{Number(cash.balance || 0).toLocaleString(locale)}</Text>
-          <Text style={styles.heroCurrency}>{cash.currency || "SAR"}</Text>
-          <Text style={styles.cashNotice}>{t("شحن الرصيد النقدي غير متاح حالياً؛ لن يتم إنشاء أي رصيد أو دفعة تلقائياً.")}</Text>
-        </View>
-      </View>
       <View style={[styles.coinsCard, shadow.card]} testID="coins-wallet-card">
         <View style={styles.coinsRow}><CoinsIcon size={19} color="#B7791F" /><Text style={styles.coinsLabel}>{t("رصيد Coins")}</Text></View>
         <Text style={styles.coinsBalance}>{Number(coins.balance || 0).toLocaleString(locale)}</Text>
@@ -91,21 +75,19 @@ export default function WalletScreen() {
 
     <View style={styles.quickRow}>
       <TouchableOpacity onPress={() => nav.navigate("MyListings")} style={[styles.quickCard, { flex: 1 }]}><Sparkles size={22} color={colors.primary} /><Text style={styles.quickTitle}>{t("عزّز إعلاناً")}</Text><Text style={styles.quickSub}>{t("يُخصم من رصيد Coins فقط")}</Text></TouchableOpacity>
-      <View style={[styles.quickCard, { flex: 1, opacity: 0.7 }]} testID="cash-topup-unavailable"><Wallet size={22} color={colors.textMuted} /><Text style={styles.quickTitle}>{t("شحن الرصيد النقدي")}</Text><Text style={styles.quickSub}>{t("غير متاح حتى ربط بوابة دفع حقيقية")}</Text></View>
     </View>
 
     <LedgerSection title={t("سجل Coins")} rows={coins.ledger} loading={loading} locale={locale} />
-    <LedgerSection title={t("سجل الرصيد النقدي")} rows={cash.transactions} loading={loading} locale={locale} cash />
   </ScrollView>;
 }
 
-function LedgerSection({ title, rows, loading, locale, cash = false }) {
-  return <View style={[styles.txWrap, { marginTop: 14 }]}><View style={styles.txHead}><Text style={styles.txHeadText}>{title}</Text></View>{loading ? <ActivityIndicator color={colors.primary} style={{ padding: 24 }} /> : rows.length === 0 ? <Text style={styles.emptyText}>{cash ? "لا توجد عمليات نقدية بعد" : "لا توجد حركات Coins بعد"}</Text> : rows.map((tx, i) => <LedgerRow key={tx.id || i} tx={tx} locale={locale} cash={cash} last={i === rows.length - 1} />)}</View>;
+function LedgerSection({ title, rows, loading, locale }) {
+  return <View style={[styles.txWrap, { marginTop: 14 }]}><View style={styles.txHead}><Text style={styles.txHeadText}>{title}</Text></View>{loading ? <ActivityIndicator color={colors.primary} style={{ padding: 24 }} /> : rows.length === 0 ? <Text style={styles.emptyText}>{t("لا توجد حركات Coins بعد")}</Text> : rows.map((tx, i) => <LedgerRow key={tx.id || i} tx={tx} locale={locale} last={i === rows.length - 1} />)}</View>;
 }
 
-function LedgerRow({ tx, locale, cash, last }) {
+function LedgerRow({ tx, locale, last }) {
   const positive = Number(tx.amount || 0) > 0;
-  return <View style={[styles.txRow, last && { borderBottomWidth: 0 }]} testID={`tx-${tx.id}`}><View style={[styles.txIcon, { backgroundColor: positive ? "#D1FAE5" : "#FEE2E2" }]}>{positive ? <TrendingUp size={16} color="#10B981" /> : <TrendingDown size={16} color="#EF4444" />}</View><View style={{ flex: 1, minWidth: 0 }}><Text style={styles.txDesc} numberOfLines={1}>{tx.description || tx.purpose || tx.type || "—"}</Text><Text style={styles.txDate}>{tx.created_at ? new Date(tx.created_at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : ""}</Text></View><Text style={[styles.txAmount, { color: positive ? "#10B981" : "#EF4444" }]}>{positive ? "+" : ""}{Number(tx.amount || 0).toLocaleString(locale)}{cash ? " SAR" : ""}</Text></View>;
+  return <View style={[styles.txRow, last && { borderBottomWidth: 0 }]} testID={`tx-${tx.id}`}><View style={[styles.txIcon, { backgroundColor: positive ? "#D1FAE5" : "#FEE2E2" }]}>{positive ? <TrendingUp size={16} color="#10B981" /> : <TrendingDown size={16} color="#EF4444" />}</View><View style={{ flex: 1, minWidth: 0 }}><Text style={styles.txDesc} numberOfLines={1}>{tx.description || tx.purpose || tx.type || "—"}</Text><Text style={styles.txDate}>{tx.created_at ? new Date(tx.created_at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : ""}</Text></View><Text style={[styles.txAmount, { color: positive ? "#10B981" : "#EF4444" }]}>{positive ? "+" : ""}{Number(tx.amount || 0).toLocaleString(locale)}</Text></View>;
 }
 
 const styles = StyleSheet.create({

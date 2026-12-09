@@ -43,7 +43,7 @@ export default function UsersPanel() {
                 </select>
             </form>
             {loading ? <div className="p-6 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div> : (
-                <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+                <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-x-auto">
                     <table className="w-full text-sm font-arabic-body">
                         <thead className="bg-[var(--surface-elevated)]">
                             <tr>

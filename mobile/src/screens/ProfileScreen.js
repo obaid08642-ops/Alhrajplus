@@ -27,7 +27,6 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const [stats, setStats] = useState(null);
   const [referral, setReferral] = useState(null);
-  const [walletBalance, setWalletBalance] = useState(null);
   const [coins, setCoins] = useState(null);
   const [phoneBusy, setPhoneBusy] = useState(false);
   const adminMfaRequired = user?.role === "admin" && user?.admin_mfa_required && (!user?.mfa_enabled || !user?.mfa_session_verified);
@@ -35,18 +34,15 @@ export default function ProfileScreen() {
   const load = useCallback(async () => {
     if (!user) return;
     try {
-      const [s, r, w, c] = await Promise.all([api.get("/auth/me/stats").catch(() => ({
+      const [s, r, c] = await Promise.all([api.get("/auth/me/stats").catch(() => ({
         data: null
       })), api.get("/referral/me").catch(() => ({
-        data: null
-      })), api.get("/wallet/me").catch(() => ({
         data: null
       })), api.get("/coins/me").catch(() => ({
         data: null
       }))]);
       setStats(s.data);
       setReferral(r.data);
-      setWalletBalance(w.data?.balance ?? null);
       setCoins(c.data);
     } catch (_) {}
   }, [user]);
@@ -177,23 +173,6 @@ export default function ProfileScreen() {
             </View>
 
             {/* Wallet quick balance */}
-            <TouchableOpacity onPress={() => nav.navigate("Wallet")} style={[s.walletCard, shadow.card]}>
-                <LinearGradient colors={[colors.primary, "#2A8CBD", colors.accent]} style={StyleSheet.absoluteFillObject} start={{
-        x: 0,
-        y: 0
-      }} end={{
-        x: 1,
-        y: 0
-      }} />
-                <View style={s.walletIcon}><Wallet size={22} color="#fff" /></View>
-                <View style={{
-        flex: 1
-      }}>
-                    <Text style={s.walletLabel}>{t("رصيد محفظتي")}</Text>
-                    <Text style={s.walletAmount}>{walletBalance !== null ? Number(walletBalance).toLocaleString() : "—"} <Text style={s.walletCurrency}>{t("ر.س")}</Text></Text>
-                </View>
-                <ChevronLeft size={20} color="#fff" />
-            </TouchableOpacity>
 
             {coins && <TouchableOpacity onPress={() => nav.navigate("Wallet")} style={[s.coinsCard, shadow.card]} testID="profile-coins-card">
                     <View style={s.coinsIcon}><Coins size={22} color="#B7791F" /></View>
