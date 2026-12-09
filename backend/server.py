@@ -43,6 +43,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from seed_data import COUNTRIES, CATEGORIES, DEFAULT_THEME
 from country_policy import (
     country_code_or_default,
+    country_code_strict,
     supported_country_codes,
     normalize_location,
     normalize_currency,
@@ -679,11 +680,11 @@ async def _og_listing_share(listing_id: str, country_code: Optional[str] = None)
     title = html_escape(raw_title, quote=True)
     desc = html_escape(raw_desc, quote=True)
     images = doc.get("images") or []
-    image = images[0] if images else "https://alhraj.online/og-image.png"
+    image = images[0] if images else "https://www.alhraj.online/og-image.png"
     price = doc.get("price")
     currency = doc.get("currency_code") or doc.get("currency") or "SAR"
     city = doc.get("city") or ""
-    spa_url = _listing_canonical_url(doc) or f"https://alhraj.online/listing/{listing_id}"
+    spa_url = _listing_canonical_url(doc) or f"https://www.alhraj.online/listing/{listing_id}"
     price_line = f"{price:,.0f} {currency}" if isinstance(price, (int, float)) and price > 0 else ""
     city = html_escape(str(city), quote=True)
     image = html_escape(str(image), quote=True)
@@ -849,123 +850,35 @@ async def _metrics_endpoint():
 
 # ============================================================
 # Monitoring: API, indexing assets and public listing schema
+# (implementation lives in monitoring_service.py; these wrappers keep the
+# historical server-level names and patch points working)
 # ============================================================
-_MONITOR_TIMEOUT_SECONDS = 10.0
-_MONITOR_LATENCY_WARNING_MS = 4000
-
-
-def _monitor_site_url() -> str:
-    return _public_site_url()
-
-
-def _monitor_alert_recipient() -> str:
-    return (os.environ.get("MONITORING_ALERT_EMAIL") or os.environ.get("ADMIN_EMAIL") or "").strip()
-
-
-async def _monitor_http_check(client: httpx.AsyncClient, name: str, url: str, required_text: str = "") -> dict:
-    started = time.perf_counter()
-    try:
-        response = await client.get(url, headers={"User-Agent": "HarajPlus-Monitor/1.0"})
-        latency_ms = round((time.perf_counter() - started) * 1000, 1)
-        valid = response.status_code == 200 and (not required_text or required_text in response.text)
-        warning = valid and latency_ms > _MONITOR_LATENCY_WARNING_MS
-        return {
-            "name": name, "ok": valid, "warning": warning, "status_code": response.status_code,
-            "latency_ms": latency_ms,
-            "detail": "slow" if warning else ("ok" if valid else "unexpected response"),
-        }
-    except httpx.HTTPError as exc:
-        return {"name": name, "ok": False, "warning": False, "status_code": None, "latency_ms": None, "detail": f"network error: {type(exc).__name__}"}
+from monitoring_service import (  # noqa: E402
+    _MONITOR_LATENCY_WARNING_MS,
+    _MONITOR_TIMEOUT_SECONDS,
+    monitor_alert_recipient as _monitor_alert_recipient,
+    monitor_http_check as _monitor_http_check,
+)
+from monitoring_service import record_monitoring_result as _record_monitoring_service
+from monitoring_service import run_platform_monitoring as _run_platform_monitoring_service
 
 
 async def _run_platform_monitoring() -> dict:
-    """Run bounded, read-only public and dependency checks for Admin and cron.
-
-    This never changes a listing or calls a search-engine indexing API.  It checks
-    what an external visitor can retrieve, then records only the compact result.
-    """
-    checked_at = datetime.now(timezone.utc).isoformat()
-    checks = []
-    try:
-        await db.command("ping")
-        checks.append({"name": "mongo", "ok": True, "warning": False, "status_code": None, "latency_ms": None, "detail": "ok"})
-    except Exception as exc:
-        checks.append({"name": "mongo", "ok": False, "warning": False, "status_code": None, "latency_ms": None, "detail": type(exc).__name__})
-    redis_status = _redis_status() if "_redis_status" in globals() else "off"
-    checks.append({"name": "redis", "ok": redis_status == "on", "warning": redis_status != "on", "status_code": None, "latency_ms": None, "detail": redis_status})
-
-    # Deterministically drain a bounded number of persisted IndexNow events.
-    # Failures remain queued with backoff; monitoring does not expose URL or key data.
-    try:
-        indexnow_delivery = await _flush_indexnow_pending(db, limit=20)
-        indexnow_summary = await _indexnow_queue_summary(db)
-        checks.append({
-            "name": "indexnow_delivery",
-            "ok": indexnow_summary["failed"] == 0,
-            "warning": bool(indexnow_summary["pending"] or indexnow_summary["processing"]),
-            "status_code": None,
-            "latency_ms": None,
-            "detail": {**indexnow_delivery, **indexnow_summary},
-        })
-    except Exception as exc:
-        checks.append({"name": "indexnow_delivery", "ok": False, "warning": False, "status_code": None, "latency_ms": None, "detail": type(exc).__name__})
-
-    site = _monitor_site_url()
-    async with httpx.AsyncClient(timeout=_MONITOR_TIMEOUT_SECONDS, follow_redirects=True) as client:
-        checks.append(await _monitor_http_check(client, "api_health", f"{site}/api/health", '"status"'))
-        checks.append(await _monitor_http_check(client, "robots", f"{site}/robots.txt", "Sitemap:"))
-        checks.append(await _monitor_http_check(client, "sitemap", f"{site}/sitemap.xml", "<sitemapindex"))
-        try:
-            sample = await db.listings.find_one({"status": "active", "moderation": "approved"}, {"_id": 0, "id": 1, "slug": 1})
-        except Exception:
-            sample = None
-        if sample:
-            ref = quote(_listing_seo_ref(sample), safe="-._~")
-            started = time.perf_counter()
-            try:
-                response = await client.get(f"{site}/listing/{ref}", headers={"User-Agent": "OAI-SearchBot/1.0"})
-                body = response.text
-                latency_ms = round((time.perf_counter() - started) * 1000, 1)
-                valid = response.status_code == 200 and 'application/ld+json' in body and 'BreadcrumbList' in body
-                checks.append({"name": "listing_schema", "ok": valid, "warning": valid and latency_ms > _MONITOR_LATENCY_WARNING_MS, "status_code": response.status_code, "latency_ms": latency_ms, "detail": "ok" if valid else "schema missing"})
-            except httpx.HTTPError as exc:
-                checks.append({"name": "listing_schema", "ok": False, "warning": False, "status_code": None, "latency_ms": None, "detail": f"network error: {type(exc).__name__}"})
-        else:
-            checks.append({"name": "listing_schema", "ok": True, "warning": True, "status_code": None, "latency_ms": None, "detail": "no approved public listing sample"})
-
-    failed = [item for item in checks if not item["ok"]]
-    warnings = [item for item in checks if item.get("warning")]
-    return {
-        "checked_at": checked_at,
-        "status": "down" if failed else ("degraded" if warnings else "healthy"),
-        "checks": checks,
-        "failed_count": len(failed),
-        "warning_count": len(warnings),
-    }
+    return await _run_platform_monitoring_service(
+        db,
+        site_url=_public_site_url(),
+        redis_status=_redis_status() if "_redis_status" in globals() else "off",
+        flush_indexnow=_flush_indexnow_pending,
+        indexnow_summary=_indexnow_queue_summary,
+        listing_seo_ref=_listing_seo_ref,
+    )
 
 
 async def _record_monitoring_result(result: dict, notify: bool = True) -> dict:
-    """Persist a compact check history and email only on a status transition."""
-    previous = await db.monitoring_runs.find_one({}, {"_id": 0, "status": 1}, sort=[("checked_at", -1)])
-    should_alert = bool(notify and result["status"] != "healthy" and previous and previous.get("status") == "healthy")
-    should_recover = bool(notify and result["status"] == "healthy" and previous and previous.get("status") in {"down", "degraded"})
-    result["alert_sent"] = False
-    result["recovery_sent"] = False
-    if (should_alert or should_recover) and RESEND_API_KEY and _monitor_alert_recipient():
-        subject = "🚨 تنبيه مراقبة الحراج بلس" if should_alert else "✅ عادت خدمات الحراج بلس للعمل"
-        rows = "".join(f"<li><strong>{html_escape(check['name'])}</strong>: {html_escape(str(check['detail']))}</li>" for check in result["checks"] if not check["ok"] or check.get("warning")) or "<li>جميع الفحوص سليمة.</li>"
-        try:
-            await asyncio.to_thread(resend.Emails.send, {
-                "from": SENDER_EMAIL, "to": [_monitor_alert_recipient()], "subject": subject,
-                "html": f'<div dir="rtl" style="font-family:Arial,sans-serif"><h2>{subject}</h2><p>الحالة: <strong>{result["status"]}</strong></p><ul>{rows}</ul><p>وقت الفحص UTC: {html_escape(result["checked_at"])}</p></div>',
-            })
-            result["alert_sent"] = should_alert
-            result["recovery_sent"] = should_recover
-        except Exception as exc:
-            logger.error("[monitoring] failed to send alert email: %s", exc)
-    await db.monitoring_runs.insert_one({"id": f"monitor_{uuid.uuid4().hex}", **result})
-    await db.monitoring_runs.delete_many({"checked_at": {"$lt": (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()}})
-    return result
+    return await _record_monitoring_service(
+        db, result, notify=notify,
+        resend_api_key=RESEND_API_KEY, sender_email=SENDER_EMAIL,
+    )
 
 
 # ============================================================
@@ -3706,7 +3619,16 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     # The account's persisted country is the server-side active-country boundary.
     # A client may echo it in body.country_code, but cannot use that field to post
     # into a different marketplace without first switching its account preference.
-    profile_cc = country_code_or_default(user.get("country_code"), "SA")
+    # A stored profile country that is present but unsupported is corrupt
+    # legacy data: refuse the write instead of silently posting into SA.
+    stored_cc = str(user.get("country_code") or "").upper().strip()
+    if stored_cc:
+        try:
+            profile_cc = country_code_strict(stored_cc)
+        except ValueError:
+            raise HTTPException(422, "دولة حسابك غير مدعومة — حدّث دولتك من الإعدادات قبل النشر")
+    else:
+        profile_cc = country_code_or_default(user.get("country_code"), "SA")
     requested_cc = str(body.country_code or "").upper().strip()
     if requested_cc and requested_cc not in supported_country_codes():
         raise HTTPException(422, "يرجى اختيار دولة مدعومة قبل النشر")

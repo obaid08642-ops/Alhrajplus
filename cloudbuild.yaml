@@ -5,6 +5,7 @@
 #   _SERVICE_NAME    e.g. haraj-api
 #   _REGION          e.g. me-central1 (Doha)  or  europe-west3 (Frankfurt)
 #   _ARTIFACT_REPO   e.g. haraj-images
+#   _CLOUDINARY_CLOUD_NAME / _X_CLIENT_ID / _SNAPCHAT_CLIENT_ID  (required, no defaults)
 #
 # Required Secret Manager entries (create once in GCP console):
 #   MONGO_URL, JWT_SECRET, GEMINI_API_KEY, CLOUDINARY_API_SECRET,
@@ -17,6 +18,16 @@
 #   3. Concurrency >= 80 (default; do not lower for chat workloads)
 
 steps:
+  # 0. Fail fast: never deploy with placeholder or empty public IDs.
+  #    (Audit P0: this file previously shipped literal YOUR_* values to production.)
+  - name: 'gcr.io/cloud-builders/gcloud'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        for v in "${_CLOUDINARY_CLOUD_NAME}" "${_X_CLIENT_ID}" "${_SNAPCHAT_CLIENT_ID}"; do
+          case "$$v" in ""|YOUR_*) echo "Missing or placeholder substitution value" >&2; exit 1;; esac
+        done
   # 1. Build the container image
   # Using $BUILD_ID (always set) instead of $COMMIT_SHA (only set when
   # triggered from a Git repo) so `gcloud builds submit` works manually too.
@@ -61,7 +72,7 @@ steps:
       # Secrets (kept in Secret Manager, never in env)
       - '--set-secrets=MONGO_URL=MONGO_URL:latest,JWT_SECRET=JWT_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,CLOUDINARY_API_SECRET=CLOUDINARY_API_SECRET:latest,RESEND_API_KEY=RESEND_API_KEY:latest,X_CLIENT_SECRET=X_CLIENT_SECRET:latest,SNAPCHAT_CLIENT_SECRET=SNAPCHAT_CLIENT_SECRET:latest,CRON_SECRET=CRON_SECRET:latest,ADMIN_PASSWORD=ADMIN_PASSWORD:latest'
       # Plain env vars (non-sensitive)
-      - '--set-env-vars=DB_NAME=haraj_plus_db,FRONTEND_URL=https://alhraj.online,CLOUDINARY_CLOUD_NAME=YOUR_CLOUD_NAME,CLOUDINARY_API_KEY=YOUR_KEY,X_CLIENT_ID=YOUR_X_ID,SNAPCHAT_CLIENT_ID=YOUR_SNAP_ID,ADMIN_EMAIL=admin@harajplus.com,RESEND_FROM=Haraj Plus <noreply@alhraj.online>,APP_ENV=production'
+      - '--set-env-vars=DB_NAME=haraj_plus_db,FRONTEND_URL=https://alhraj.online,CLOUDINARY_CLOUD_NAME=${_CLOUDINARY_CLOUD_NAME},CLOUDINARY_API_KEY=YOUR_KEY,X_CLIENT_ID=${_X_CLIENT_ID},SNAPCHAT_CLIENT_ID=${_SNAPCHAT_CLIENT_ID},ADMIN_EMAIL=admin@harajplus.com,RESEND_FROM=Haraj Plus <noreply@alhraj.online>,APP_ENV=production'
 
 images:
   - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_SERVICE_NAME}:${BUILD_ID}'

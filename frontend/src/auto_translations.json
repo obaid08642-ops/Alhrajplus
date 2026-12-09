@@ -293,19 +293,19 @@
     "bn": "ইনবক্স এবং স্প্যাম ফোল্ডার পরীক্ষা করুন। লিঙ্কটি এক ঘণ্টার জন্য বৈধ।",
     "fr": "Vérifiez votre boîte de réception et votre dossier de spam. Le lien est valable une heure."
   },
-  "هل تم الاتفاق على الصفقة وتريد مشاركة موقعك مع البائع/المشتري؟\\n\\n": {
-    "en": "Has the deal been agreed upon and you want to share your location with the seller/buyer?\\n\\n",
-    "ur": "کیا سودے پر اتفاق ہو گیا ہے اور آپ بیچنے والے/خریدار کے ساتھ اپنی لوکیشن شیئر کرنا چاہتے ہیں؟\\n\\n",
+  "هل تم الاتفاق على الصفقة وتريد مشاركة موقعك مع البائع/المشتري؟": {
+    "en": "Has the deal been agreed upon and you want to share your location with the seller/buyer?\n\n",
+    "ur": "کیا سودے پر اتفاق ہو گیا ہے اور آپ بیچنے والے/خریدار کے ساتھ اپنی لوکیشن شیئر کرنا چاہتے ہیں؟\n\n",
     "hi": "क्या सौदा तय हो गया है और क्या आप विक्रेता/खरीदार के साथ अपना स्थान साझा करना चाहते हैं?\n\n",
-    "bn": "চুক্তি কি চূড়ান্ত হয়েছে এবং আপনি কি বিক্রেতা/ক্রেতার সাথে আপনার অবস্থান শেয়ার করতে চান?\\n\\n",
-    "fr": "La transaction a-t-elle été conclue et souhaitez-vous partager votre emplacement avec le vendeur/acheteur ?\\n\\n"
+    "bn": "চুক্তি কি চূড়ান্ত হয়েছে এবং আপনি কি বিক্রেতা/ক্রেতার সাথে আপনার অবস্থান শেয়ার করতে চান?\n\n",
+    "fr": "La transaction a-t-elle été conclue et souhaitez-vous partager votre emplacement avec le vendeur/acheteur ?\n\n"
   },
-  "يفضّل مشاركة موقعك فقط بعد الاتفاق على الصفقة لحماية خصوصيتك.\\n\\n": {
-    "en": "It is preferred to share your location only after agreeing on the deal to protect your privacy.\\n\\n",
-    "ur": "اپنی پرائیویسی کی حفاظت کے لیے سودے پر اتفاق ہونے کے بعد ہی اپنی لوکیشن شیئر کرنا بہتر ہے۔\\n\\n",
+  "يفضّل مشاركة موقعك فقط بعد الاتفاق على الصفقة لحماية خصوصيتك.": {
+    "en": "It is preferred to share your location only after agreeing on the deal to protect your privacy.\n\n",
+    "ur": "اپنی پرائیویسی کی حفاظت کے لیے سودے پر اتفاق ہونے کے بعد ہی اپنی لوکیشن شیئر کرنا بہتر ہے۔\n\n",
     "hi": "आपकी गोपनीयता की सुरक्षा के लिए, सौदे पर सहमत होने के बाद ही अपना स्थान साझा करना बेहतर है।\n\n",
-    "bn": "আপনার গোপনীয়তা রক্ষা করার জন্য শুধুমাত্র চুক্তি চূড়ান্ত হওয়ার পরেই আপনার অবস্থান শেয়ার করা ভালো।\\n\\n",
-    "fr": "Il est préférable de partager votre emplacement uniquement après avoir conclu la transaction pour protéger votre vie privée.\\n\\n"
+    "bn": "আপনার গোপনীয়তা রক্ষা করার জন্য শুধুমাত্র চুক্তি চূড়ান্ত হওয়ার পরেই আপনার অবস্থান শেয়ার করা ভালো।\n\n",
+    "fr": "Il est préférable de partager votre emplacement uniquement après avoir conclu la transaction pour protéger votre vie privée.\n\n"
   },
   "تعذر بدء تسجيل الدخول بـ X — تأكد من إعدادات Developer Portal": {
     "en": "Failed to start X login — Check Developer Portal settings",
@@ -1147,12 +1147,12 @@
     "bn": "গুগল অ্যাকাউন্ট দিয়ে চালিয়ে যান",
     "fr": "Continuer avec un compte Google"
   },
-  "📍 مشاركة الموقع\\n\\n": {
-    "en": "📍 Share location\\n\\n",
-    "ur": "📍 مقام کا اشتراک\\n\\n",
-    "hi": "📍 स्थान साझा करें\\n\\n",
-    "bn": "📍 অবস্থান শেয়ার করুন\\n\\n",
-    "fr": "📍 Partager la localisation\\n\\n"
+  "📍 مشاركة الموقع": {
+    "en": "📍 Share location\n\n",
+    "ur": "📍 مقام کا اشتراک\n\n",
+    "hi": "📍 स्थान साझा करें\n\n",
+    "bn": "📍 অবস্থান শেয়ার করুন\n\n",
+    "fr": "📍 Partager la localisation\n\n"
   },
   "إعلانات بنرات نشطة": {
     "en": "Active banner ads",
@@ -4149,12 +4149,6 @@
     "hi": "AI के साथ बेचें",
     "bn": "কৃত্রিম বুদ্ধিমত্তা দিয়ে বিক্রি করুন",
     "fr": "Vendez avec l'intelligence artificielle."
-  },
-  "📍 مشاركة الموقع\\\\n\\\\n": {
-    "en": "📍 Share Location\\\\n\\\\n",
-    "ur": "📍 مقام کا اشتراک\\\\n\\\\n",
-    "hi": "📍 स्थान साझा करें\\\\n\\\\n",
-    "bn": "📍 অবস্থান শেয়ার করুন\\n\\n"
   },
   "جارٍ تحليل الصورة...": {
     "en": "Analyzing image...",
@@ -8321,48 +8315,6 @@
     "bn": "Payment",
     "fr": "Payment"
   },
-  "السعر: ": {
-    "en": "Price: ",
-    "ur": "Price: ",
-    "hi": "Price: ",
-    "bn": "Price: ",
-    "fr": "Price: "
-  },
-  "الصور: ": {
-    "en": "Images: ",
-    "ur": "Images: ",
-    "hi": "Images: ",
-    "bn": "Images: ",
-    "fr": "Images: "
-  },
-  "العنوان: ": {
-    "en": "Title: ",
-    "ur": "Title: ",
-    "hi": "Title: ",
-    "bn": "Title: ",
-    "fr": "Title: "
-  },
-  "الفئة: ": {
-    "en": "Category: ",
-    "ur": "Category: ",
-    "hi": "Category: ",
-    "bn": "Category: ",
-    "fr": "Category: "
-  },
-  "المدينة: ": {
-    "en": "City: ",
-    "ur": "City: ",
-    "hi": "City: ",
-    "bn": "City: ",
-    "fr": "City: "
-  },
-  "المزادات النشطة ": {
-    "en": "Active auctions ",
-    "ur": "Active auctions ",
-    "hi": "Active auctions ",
-    "bn": "Active auctions ",
-    "fr": "Active auctions "
-  },
   "الميزانية إلى": {
     "en": "Budget to",
     "ur": "Budget to",
@@ -8454,20 +8406,6 @@
     "bn": "Open listing",
     "fr": "Open listing"
   },
-  "كلمة محظورة: ": {
-    "en": "Blocked word: ",
-    "ur": "Blocked word: ",
-    "hi": "Blocked word: ",
-    "bn": "Blocked word: ",
-    "fr": "Blocked word: "
-  },
-  "مبلغ المزايدة ": {
-    "en": "Bid amount ",
-    "ur": "Bid amount ",
-    "hi": "Bid amount ",
-    "bn": "Bid amount ",
-    "fr": "Bid amount "
-  },
   "متابعة البلاغات والأسئلة مع سجل الرسائل": {
     "en": "Track reports and questions with message history",
     "ur": "Track reports and questions with message history",
@@ -8495,20 +8433,6 @@
     "hi": "Request description",
     "bn": "Request description",
     "fr": "Request description"
-  },
-  "❌ تعذّر الإرسال: ": {
-    "en": "❌ Could not send: ",
-    "ur": "❌ Could not send: ",
-    "hi": "❌ Could not send: ",
-    "bn": "❌ Could not send: ",
-    "fr": "❌ Could not send: "
-  },
-  "❌ تعذّر التفعيل: ": {
-    "en": "❌ Could not activate: ",
-    "ur": "❌ Could not activate: ",
-    "hi": "❌ Could not activate: ",
-    "bn": "❌ Could not activate: ",
-    "fr": "❌ Could not activate: "
   },
   "آخر حركة": {
     "en": "Latest activity",
@@ -9006,6 +8930,13 @@
     "hi": "अरबी",
     "bn": "আরবি",
     "fr": "Arabe"
+  },
+  "نطاق السوق": {
+    "en": "Market range",
+    "ur": "مارکیٹ کی حد",
+    "hi": "बाज़ार सीमा",
+    "bn": "বাজারের পরিসর",
+    "fr": "Fourchette du marché"
   },
   "السعر مقارنة بالسوق": {
     "en": "Price vs market",
