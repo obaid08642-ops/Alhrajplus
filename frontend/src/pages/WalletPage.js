@@ -5,7 +5,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { Link } from "react-router-dom";
 
-const emptyCash = { balance: 0, currency: "SAR", transactions: [] };
 const emptyCoins = { balance: 0, ledger: [] };
 
 export default function WalletPage() {
@@ -15,7 +14,8 @@ export default function WalletPage() {
     // null = "not loaded yet / failed to load". A failed request must NEVER be
     // rendered as a real zero balance (audit P0): balances stay unknown until
     // the API actually returns them.
-    const [cash, setCash] = useState(null);
+    // Points-only page (owner decision): the platform holds no money, ever.
+    // The only balance is Coins — virtual rewards spent on promotion.
     const [coins, setCoins] = useState(null);
     const [loadError, setLoadError] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -26,20 +26,9 @@ export default function WalletPage() {
         if (!user) return;
         setLoading(true);
         setLoadError(false);
-        Promise.allSettled([
-            api.get("/wallet/me").then(({ data }) => data),
-            api.get("/coins/me").then(({ data }) => data),
-        ]).then(([walletRes, coinsRes]) => {
-            if (walletRes.status === "fulfilled") {
-                const walletData = walletRes.value;
-                setCash({ ...emptyCash, ...walletData, transactions: Array.isArray(walletData?.transactions) ? walletData.transactions : [] });
-            }
-            if (coinsRes.status === "fulfilled") {
-                const coinsData = coinsRes.value;
-                setCoins({ ...emptyCoins, ...coinsData, ledger: Array.isArray(coinsData?.ledger) ? coinsData.ledger : [] });
-            }
-            if (walletRes.status === "rejected" || coinsRes.status === "rejected") setLoadError(true);
-        }).finally(() => setLoading(false));
+        api.get("/coins/me").then(({ data }) => {
+            setCoins({ ...emptyCoins, ...data, ledger: Array.isArray(data?.ledger) ? data.ledger : [] });
+        }).catch(() => setLoadError(true)).finally(() => setLoading(false));
     };
 
     useEffect(() => { load(); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,23 +61,11 @@ export default function WalletPage() {
 
     return (
         <div className="max-w-3xl mx-auto px-3 sm:px-6 py-4 pb-24" data-testid="wallet-page">
-            <div className="grid gap-4 sm:grid-cols-2 mb-5">
-                <section className="bg-gradient-to-br from-[var(--primary)] via-[var(--primary-hover)] to-[var(--accent)] rounded-3xl p-6 text-[var(--primary-fg)] relative overflow-hidden shadow-2xl" data-testid="cash-wallet-card">
-                    <div className="absolute -top-12 -right-12 w-56 h-56 bg-white/10 rounded-full blur-3xl" />
-                    <div className="relative">
-                        <div className="flex items-center gap-2 mb-2 opacity-90"><Wallet className="w-5 h-5" /><span className="font-arabic-body text-sm">{tr("الرصيد النقدي")}</span></div>
-                        <div className="font-latin font-black text-4xl sm:text-5xl mb-1 tabular-nums" data-testid="wallet-balance">{cash ? Number(cash.balance || 0).toLocaleString(locale) : "—"}</div>
-                        <div className="font-arabic-body text-sm opacity-90">{cash ? (cash.currency === "SAR" ? tr("ريال سعودي") : cash.currency) : ""}</div>
-                        <p className="mt-4 text-xs leading-5 text-white/85 font-arabic-body">{tr("شحن الرصيد النقدي غير متاح حالياً؛ لن يتم إنشاء أي رصيد أو دفعة تلقائياً.")}</p>
-                    </div>
-                </section>
-
-                <section className="bg-gradient-to-br from-amber-50 to-yellow-50 dark:from-amber-900/25 dark:to-yellow-900/15 rounded-3xl p-6 border border-amber-300/50 relative overflow-hidden" data-testid="coins-wallet-card">
-                    <div className="flex items-center gap-2 mb-2"><CoinsIcon className="w-5 h-5 text-amber-700 dark:text-amber-300" /><span className="font-arabic-body text-sm text-[var(--text)]">{tr("رصيد Coins")}</span></div>
-                    <div className="font-latin font-black text-4xl sm:text-5xl mb-1 tabular-nums text-amber-700 dark:text-amber-300" data-testid="coins-balance">{coins ? Number(coins.balance || 0).toLocaleString(locale) : "—"}</div>
-                    <p className="text-xs leading-5 text-[var(--text-muted)] font-arabic-body">{tr("Coins مكافآت افتراضية داخل المنصة وليست ريالاً سعودياً، وتُستخدم للترويج فقط وفق الشروط المتاحة.")}</p>
-                </section>
-            </div>
+            <section className="bg-gradient-to-br from-amber-50 to-yellow-50 dark:from-amber-900/25 dark:to-yellow-900/15 rounded-3xl p-6 border border-amber-300/50 relative overflow-hidden mb-5" data-testid="coins-wallet-card">
+                <div className="flex items-center gap-2 mb-2"><CoinsIcon className="w-5 h-5 text-amber-700 dark:text-amber-300" /><span className="font-arabic-body text-sm text-[var(--text)]">{tr("رصيد Coins")}</span></div>
+                <div className="font-latin font-black text-4xl sm:text-5xl mb-1 tabular-nums text-amber-700 dark:text-amber-300" data-testid="coins-balance">{coins ? Number(coins.balance || 0).toLocaleString(locale) : "—"}</div>
+                <p className="text-xs leading-5 text-[var(--text-muted)] font-arabic-body">{tr("Coins مكافآت افتراضية داخل المنصة وليست ريالاً سعودياً، وتُستخدم للترويج فقط وفق الشروط المتاحة.")}</p>
+            </section>
 
             {loadError && (
                 <div role="alert" data-testid="wallet-load-error" className="bg-[var(--surface)] border border-[var(--danger,#EF4444)] rounded-2xl p-4 mb-5 flex items-center gap-3">
@@ -110,28 +87,23 @@ export default function WalletPage() {
 
             <div className="grid grid-cols-2 gap-3 mb-5">
                 <Link to="/my-listings" data-testid="boost-listing-link" className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] hover:border-[var(--primary)] transition-colors"><Sparkles className="w-6 h-6 text-[var(--primary)] mb-2" /><div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("عزّز إعلاناً")}</div><div className="font-arabic-body text-xs text-[var(--text-muted)]">{tr("يُخصم من رصيد Coins فقط")}</div></Link>
-                <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] opacity-70" data-testid="cash-topup-unavailable"><Wallet className="w-6 h-6 text-[var(--text-muted)] mb-2" /><div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("شحن الرصيد النقدي")}</div><div className="font-arabic-body text-xs text-[var(--text-muted)]">{tr("غير متاح حتى ربط بوابة دفع حقيقية")}</div></div>
+                <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]"><Gift className="w-6 h-6 text-amber-600 mb-2" /><div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("مكافأة الترحيب بالـCoins")}</div><div className="font-arabic-body text-xs text-[var(--text-muted)]">{tr("مكافأة افتراضية اختيارية بعد توثيق الحساب؛ لا تضيف أي رصيد نقدي.")}</div></div>
             </div>
 
-            <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden mb-4">
+            <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
                 <div className="px-4 py-3 border-b border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">{tr("سجل Coins")}</div>
                 {loading ? <div className="p-6 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-[var(--text-muted)]" /></div> : !coins ? <div className="p-7 text-center font-arabic-body text-xs text-[var(--text-muted)]">{tr("تعذر تحميل سجل Coins")}</div> : coins.ledger.length === 0 ? <div className="p-7 text-center font-arabic-body text-xs text-[var(--text-muted)]">{tr("لا توجد حركات Coins بعد")}</div> : <div className="divide-y divide-[var(--border)]">{coins.ledger.map((tx) => <LedgerRow key={tx.id} tx={tx} locale={locale} />)}</div>}
-            </section>
-
-            <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-                <div className="px-4 py-3 border-b border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">{tr("سجل الرصيد النقدي")}</div>
-                {loading ? <div className="p-6 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-[var(--text-muted)]" /></div> : !cash ? <div className="p-7 text-center font-arabic-body text-xs text-[var(--text-muted)]">{tr("تعذر تحميل سجل الرصيد النقدي")}</div> : cash.transactions.length === 0 ? <div className="p-7 text-center font-arabic-body text-xs text-[var(--text-muted)]">{tr("لا توجد عمليات نقدية بعد")}</div> : <div className="divide-y divide-[var(--border)]">{cash.transactions.map((tx) => <LedgerRow key={tx.id} tx={tx} locale={locale} cash />)}</div>}
             </section>
         </div>
     );
 }
 
-function LedgerRow({ tx, locale, cash = false }) {
+function LedgerRow({ tx, locale }) {
     const positive = Number(tx.amount || 0) > 0;
     const description = tx.description || tx.purpose || tx.type || "—";
     return <div className="px-4 py-3 flex items-center gap-3" data-testid={`tx-${tx.id}`}>
         <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${positive ? "bg-emerald-500/15 text-emerald-600" : "bg-red-500/15 text-red-600"}`}>{positive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}</div>
         <div className="flex-1 min-w-0"><div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{description}</div><div className="font-arabic-body text-[10px] text-[var(--text-muted)]">{tx.created_at ? new Date(tx.created_at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : ""}</div></div>
-        <div className={`font-latin font-black text-base tabular-nums ${positive ? "text-emerald-600" : "text-red-600"}`}>{positive ? "+" : ""}{Number(tx.amount || 0).toLocaleString(locale)}{cash ? " SAR" : ""}</div>
+        <div className={`font-latin font-black text-base tabular-nums ${positive ? "text-emerald-600" : "text-red-600"}`}>{positive ? "+" : ""}{Number(tx.amount || 0).toLocaleString(locale)}</div>
     </div>;
 }

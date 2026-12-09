@@ -72,7 +72,7 @@ export default function ListingsPanel() {
             {loading ? <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div> : (
                 <>
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body">{total} {tr("إعلان")}</div>
-                    <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+                    <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-x-auto">
                         <table className="w-full text-sm font-arabic-body">
                             <thead className="bg-[var(--surface-elevated)]">
                                 <tr>

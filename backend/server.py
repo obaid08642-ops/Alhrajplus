@@ -1,4 +1,3 @@
-from site_controls import apply_catalog_overrides, country_disabled, moderation_needs_review, public_banner
 """
 الحراج بلس - Backend FastAPI
 JWT Auth + Listings + Categories + Cities + Chat + Admin + Cloudinary + Ads
@@ -1556,35 +1555,12 @@ async def update_admin_feature_flags(body: dict, user: dict = Depends(require_ad
     return {"flags": _resolved_feature_flags(next_flags), "updated_at": updated_at}
 
 
-async def _get_control(key: str) -> dict:
-    """Read one admin site-control document (db.settings, _key/value)."""
-    try:
-        doc = await db.settings.find_one({"_key": f"control_{key}"}, {"_id": 0, "value": 1})
-        value = doc.get("value") if doc else None
-        return value if isinstance(value, dict) else {}
-    except Exception:
-        return {}
-
-
-async def _put_control(key: str, value: dict, user: dict) -> dict:
-    now = datetime.now(timezone.utc).isoformat()
-    await db.settings.update_one(
-        {"_key": f"control_{key}"},
-        {"$set": {"value": value, "updated_at": now, "updated_by": user.get("id")}},
-        upsert=True,
-    )
-    return value
-
-
-
-
 @api.get("/meta/categories")
 async def get_categories(lang: str = "ar"):
     lang = (lang or "ar").lower().strip()
     if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
         lang = "ar"
-    overrides = await _get_control("catalog")
-    return localize_categories(apply_catalog_overrides(CATEGORIES, overrides), lang)
+    return localize_categories(CATEGORIES, lang)
 
 
 # ============================================================
@@ -1652,9 +1628,8 @@ async def get_countries():
     except Exception:
         pass
     if not overrides:
-        out = list(COUNTRIES)
-    else:
-        out = []
+        return COUNTRIES
+    out = []
     for c in COUNTRIES:
         ov = overrides.get(c["code"])
         if not ov:
@@ -1689,9 +1664,6 @@ async def get_countries():
                 cities[i] = {**city, "districts": dlist}
         merged["cities"] = cities
         out.append(merged)
-    disabled_cc = {str(c).upper() for c in (await _get_control("countries")).get("disabled") or []}
-    if disabled_cc:
-        out = [{**c, "enabled": c["code"] not in disabled_cc} for c in out]
     return out
 
 @api.get("/meta/theme")
@@ -3721,8 +3693,6 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     if requested_cc and requested_cc != profile_cc and user.get("role") != "admin":
         raise HTTPException(409, "غيّر الدولة النشطة أولاً قبل نشر الإعلان")
     effective_cc = requested_cc if user.get("role") == "admin" and requested_cc else profile_cc
-    if user.get("role") != "admin" and country_disabled(effective_cc, await _get_control("countries")):
-        raise HTTPException(422, "هذا السوق متوقف مؤقتًا بقرار الإدارة")
     try:
         canonical_city, canonical_district = normalize_location(effective_cc, body.city, body.district)
         canonical_currency, canonical_currency_code = normalize_currency(effective_cc, body.currency)
@@ -3734,9 +3704,6 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     listing_id = str(uuid.uuid4())
     mod_flags = detect_moderation_flags(f"{body.title} {body.description}")
     is_banned = bool(mod_flags)
-    needs_review = is_banned or moderation_needs_review(user, await _get_control("moderation"))
-    if needs_review and not is_banned:
-        mod_flags = [*mod_flags, "admin_rule:new_seller_review"]
     doc = {
         "id": listing_id,
         "user_id": user["id"],
@@ -3761,7 +3728,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "contact_phone": resolved_contact_phone,
         "contact_phone_source": resolved_contact_source,
         "status": "active",
-        "moderation": "pending" if needs_review else "approved",
+        "moderation": "pending" if is_banned else "approved",
         "moderation_flags": mod_flags,
         "views": 0,
         "favorites": 0,
@@ -7754,29 +7721,6 @@ async def _analytics_event(event: str, *, user_id: Optional[str] = None, visitor
 admin_router = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
 
-@admin_router.get("/controls/{key}")
-async def get_site_control(key: str):
-    if key not in ("catalog", "countries", "banner", "moderation"):
-        raise HTTPException(404, "Unknown control")
-    return {"key": key, "value": await _get_control(key)}
-
-
-@admin_router.put("/controls/{key}")
-async def put_site_control(key: str, body: dict, user: dict = Depends(require_admin)):
-    if key not in ("catalog", "countries", "banner", "moderation"):
-        raise HTTPException(404, "Unknown control")
-    value = body.get("value", body)
-    if not isinstance(value, dict):
-        raise HTTPException(422, "value must be an object")
-    return {"key": key, "value": await _put_control(key, value, user)}
-
-
-@api.get("/site/banner")
-async def get_site_banner():
-    """Public announcement/maintenance banner set from the admin panel."""
-    return public_banner(await _get_control("banner"))
-
-
 @admin_router.get("/analytics/overview")
 async def admin_analytics_overview(days: int = 7):
     days = max(1, min(days, 90))
@@ -11508,50 +11452,23 @@ async def coins_grant(body: CoinsGrantIn, user: dict = Depends(require_admin)):
 
 @api.get("/wallet/me")
 async def wallet_me(user: dict = Depends(get_current_user)):
-    bal = await _wallet_balance(user["id"])
-    txs = await db.wallet_transactions.find(
-        {"user_id": user["id"]}, {"_id": 0}
-    ).sort("created_at", -1).limit(20).to_list(length=20)
-    return {"balance": bal, "currency": "SAR", "transactions": txs}
+    """Retired cash wallet: the platform is points-only and holds no money."""
+    raise HTTPException(410, "تم إيقاف المحفظة النقدية نهائياً؛ المنصة تعمل بالنقاط فقط — رصيدك وحركاتك في /coins/me")
 
 
 @api.get("/wallet/transactions")
 async def wallet_transactions(limit: int = 50, user: dict = Depends(get_current_user)):
-    limit = max(1, min(int(limit or 50), 200))
-    txs = await db.wallet_transactions.find(
-        {"user_id": user["id"]}, {"_id": 0}
-    ).sort("created_at", -1).limit(limit).to_list(length=limit)
-    return txs
+    """Retired cash wallet history: the platform is points-only (see /coins/ledger)."""
+    raise HTTPException(410, "تم إيقاف المحفظة النقدية نهائياً؛ المنصة تعمل بالنقاط فقط — سجل حركاتك في /coins/ledger")
 
 
 @api.post("/wallet/topup")
 async def wallet_topup(body: WalletTopupIn, user: dict = Depends(require_admin)):
-    """Manual cash adjustment for an MFA-verified administrator only.
+    """Retired cash adjustment: the platform holds no money, ever.
 
-    A payment gateway is not connected, so users must never receive or mint a
-    cash balance from this endpoint. The idempotency key prevents an operator or
-    HTTP retry from applying the same adjustment twice.
+    Administrators grant points only, through POST /admin/coins/grant.
     """
-    target = body.target_user_id or user["id"]
-    target_user = await db.users.find_one({"id": target}, {"_id": 0, "id": 1})
-    if not target_user:
-        raise HTTPException(404, "المستخدم غير موجود")
-    existing = await db.wallet_transactions.find_one({"user_id": target, "idempotency_key": body.idempotency_key}, {"_id": 0})
-    if existing:
-        return {"success": True, "duplicate": True, "balance": await _wallet_balance(target), "currency": "SAR", "transaction": existing}
-    changed = await db.users.update_one({"id": target}, {"$inc": {"balance": float(body.amount)}})
-    if not changed.modified_count:
-        raise HTTPException(404, "المستخدم غير موجود")
-    try:
-        tx = await _wallet_log(target, "admin_adjustment", body.amount, body.note or "تعديل نقدي يدوي من الإدارة", idempotency_key=body.idempotency_key)
-    except DuplicateKeyError:
-        await db.users.update_one({"id": target}, {"$inc": {"balance": -float(body.amount)}})
-        existing = await db.wallet_transactions.find_one({"user_id": target, "idempotency_key": body.idempotency_key}, {"_id": 0})
-        if existing:
-            return {"success": True, "duplicate": True, "balance": await _wallet_balance(target), "currency": "SAR", "transaction": existing}
-        raise
-    await _admin_log(user["id"], "wallet_admin_adjustment", target, {"amount": float(body.amount), "idempotency_key": body.idempotency_key})
-    return {"success": True, "balance": await _wallet_balance(target), "currency": "SAR", "transaction": tx}
+    raise HTTPException(410, "تم إيقاف الرصيد النقدي نهائياً؛ المنصة لا تحتفظ بأموال — منح النقاط يتم من أدوات الإدارة الخاصة بالنقاط فقط")
 
 
 @api.post("/wallet/claim-welcome-bonus")
@@ -11625,33 +11542,11 @@ async def get_static_page(slug: str):
 
 @api.post("/wallet/spend")
 async def wallet_spend(body: WalletSpendIn, user: dict = Depends(get_current_user)):
-    if body.purpose.strip().lower() == "boost":
-        raise HTTPException(400, "الترويج يستخدم Coins فقط عبر زر الترويج المخصص")
-    existing = await db.wallet_transactions.find_one({"user_id": user["id"], "idempotency_key": body.idempotency_key}, {"_id": 0})
-    if existing:
-        return {"success": True, "duplicate": True, "balance": await _wallet_balance(user["id"]), "transaction": existing}
-    amount = float(body.amount)
-    # Atomic balance guard: a read-then-write sequence can overspend under
-    # concurrent requests. The conditional increment is the source of truth.
-    changed = await db.users.update_one(
-        {"id": user["id"], "balance": {"$gte": amount}},
-        {"$inc": {"balance": -amount}},
-    )
-    if not changed.modified_count:
-        raise HTTPException(402, f"الرصيد غير كافٍ. رصيدك الحالي: {await _wallet_balance(user['id'])} ر.س")
-    try:
-        tx = await _wallet_log(user["id"], "spend", -amount, body.purpose, body.ref_id, body.idempotency_key)
-    except DuplicateKeyError:
-        await db.users.update_one({"id": user["id"]}, {"$inc": {"balance": amount}})
-        existing = await db.wallet_transactions.find_one({"user_id": user["id"], "idempotency_key": body.idempotency_key}, {"_id": 0})
-        if existing:
-            return {"success": True, "duplicate": True, "balance": await _wallet_balance(user["id"]), "transaction": existing}
-        raise
-    except Exception:
-        await db.users.update_one({"id": user["id"]}, {"$inc": {"balance": amount}})
-        raise
-    new_bal = await _wallet_balance(user["id"])
-    return {"success": True, "balance": new_bal, "transaction": tx}
+    """Retired cash spending: spending is points-only.
+
+    Use POST /coins/spend or the listing boost flow, which charges Coins only.
+    """
+    raise HTTPException(410, "تم إيقاف الإنفاق النقدي نهائياً؛ الإنفاق بالنقاط فقط عبر /coins/spend وزر الترويج")
 
 
 # ============================================================
