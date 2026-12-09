@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Alert, Modal } from "react-native";
 import { ChevronLeft, Globe } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
@@ -117,6 +118,7 @@ function SocialButtons({
 export function LoginScreen({
   navigation
 }) {
+  const insets = useSafeAreaInsets();
   const { t } = useI18n();
   const { palette } = useThemeMode();
   const {
@@ -233,7 +235,7 @@ export function LoginScreen({
       setBusy(false);
     }
   };
-  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: palette.bg }]}>
+  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.wrap, { backgroundColor: palette.bg, paddingTop: insets.top }]}>
             <ScrollView contentContainerStyle={styles.scroll}>
                 <AuthHeader navigation={navigation} />
                 <View style={styles.card}>
