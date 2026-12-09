@@ -28,6 +28,7 @@ INDEXNOW_ENDPOINT = "https://api.indexnow.org/IndexNow"
 INDEXNOW_MAX_URLS = 10_000
 INDEXNOW_MAX_ATTEMPTS = 8
 INDEXNOW_RETRY_BASE_SECONDS = 30
+INDEXNOW_PROCESSING_TIMEOUT_SECONDS = 600  # a claim older than this belongs to a dead worker
 
 
 def _now() -> datetime:
@@ -123,6 +124,17 @@ def enqueue_in_background(db, urls: List[str], host: str, trigger: str = "listin
 
 async def flush_pending(db, limit: int = 20) -> dict[str, int]:
     """Claim and deliver queued events. Safe to call from the protected cron route."""
+    # Reaper (audit P1): a worker that died after claiming an event left it in
+    # "processing" forever — never retried, never failed. Return stale claims
+    # to pending before claiming new work.
+    stale_before = _iso(_now() - timedelta(seconds=INDEXNOW_PROCESSING_TIMEOUT_SECONDS))
+    reap = await db.indexnow_outbox.update_many(
+        {"status": "processing", "processing_started_at": {"$lte": stale_before}},
+        {"$set": {"status": "pending", "next_attempt_at": _iso(_now())}, "$unset": {"processing_started_at": ""}},
+    )
+    reaped = int(getattr(reap, "modified_count", 0) or 0)
+    if reaped:
+        logger.warning("[IndexNow] reaped %d stale processing event(s)", reaped)
     delivered = failed = 0
     for _ in range(max(0, min(int(limit), 100))):
         now = _now()
@@ -158,7 +170,7 @@ async def flush_pending(db, limit: int = 20) -> dict[str, int]:
             {"$set": update, "$unset": {"processing_started_at": ""}},
         )
         failed += 1
-    return {"delivered": delivered, "failed": failed}
+    return {"delivered": delivered, "failed": failed, "reaped": reaped}
 
 
 async def queue_summary(db) -> dict[str, int]:
