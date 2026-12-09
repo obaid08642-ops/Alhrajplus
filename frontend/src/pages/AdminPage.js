@@ -1,5 +1,6 @@
 import InsightsPanel from "@/components/admin/InsightsPanel";
 import { useCallback, useEffect, useState } from "react";
+import ControlsPanel from "@/components/admin/ControlsPanel";
 import { useNavigate, Link } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -56,6 +57,7 @@ export default function AdminPage() {
         { key: "lifecycle", label: tr("عمر وتنظيف الإعلانات"), icon: Trash2 },
         { key: "data_integrity", label: tr("سلامة البيانات"), icon: Shield },
         { key: "users", label: tr("المستخدمون"), icon: Users },
+        { key: "controls", label: tr("تحكمات الموقع"), icon: Shield },
         { key: "reports", label: tr("البلاغات"), icon: Flag },
         { key: "insights", label: tr("تقارير السوق"), icon: BarChart3 },
         { key: "finance", label: tr("المالية"), icon: DollarSign },
@@ -97,6 +99,7 @@ export default function AdminPage() {
             {tab === "lifecycle" && <ListingLifecyclePanel />}
             {tab === "data_integrity" && <DataIntegrityPanel />}
             {tab === "users" && <UsersPanel />}
+            {tab === "controls" && <ControlsPanel />}
             {tab === "reports" && <ReportsPanel />}
             {tab === "insights" && <InsightsPanel />}
             {tab === "finance" && <FinancePanel />}
