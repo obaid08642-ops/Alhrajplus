@@ -728,6 +728,7 @@ export default function ListingDetail() {
                                 <div>
                                     <div className="font-arabic font-bold text-xs text-[var(--text)] mb-1">{t("disclaimer_short")}</div>
                                     <p className="text-[11px] text-[var(--text-muted)] font-arabic-body leading-relaxed">{t("disclaimer_text")}</p>
+                                    <Link to="/verify-seller" className="inline-block mt-2 text-[11px] font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{t("تحقق من البائع برقم الجوال")}</Link>
                                 </div>
                             </div>
                         </div>
