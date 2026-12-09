@@ -6,68 +6,19 @@
     "bn": "মানচিত্রে অনুসন্ধান...",
     "fr": "Recherche sur la carte..."
   },
-  "التحقق من البائع": {
-    "en": "Verify a seller",
-    "ur": "بیچنے والے کی تصدیق",
-    "hi": "विक्रेता सत्यापित करें",
-    "bn": "বিক্রেতা যাচাই করুন",
-    "fr": "Vérifier un vendeur"
+  "متاح الآن": {
+    "en": "Available now",
+    "ur": "ابھی دستیاب ہے",
+    "hi": "अभी उपलब्ध है",
+    "bn": "এখন উপলব্ধ",
+    "fr": "Disponible maintenant"
   },
-  "أدخل رقم جوال البائع للتحقق من حسابه قبل التعامل معه": {
-    "en": "Enter the seller's phone number to check their account before dealing",
-    "ur": "معاملے سے پہلے بیچنے والے کا نمبر درج کرکے اس کا اکاؤنٹ چیک کریں",
-    "hi": "सौदा करने से पहले विक्रेता का नंबर डालकर उसका खाता जांचें",
-    "bn": "লেনদেনের আগে বিক্রেতার নম্বর দিয়ে তার অ্যাকাউন্ট যাচাই করুন",
-    "fr": "Saisissez le numéro du vendeur pour vérifier son compte avant de traiter"
-  },
-  "تحقق الآن": {
-    "en": "Check now",
-    "ur": "ابھی چیک کریں",
-    "hi": "अभी जांचें",
-    "bn": "এখন যাচাই করুন",
-    "fr": "Vérifier"
-  },
-  "حساب مسجل وموثّق": {
-    "en": "Registered, verified account",
-    "ur": "رجسٹرڈ اور تصدیق شدہ اکاؤنٹ",
-    "hi": "पंजीकृत और सत्यापित खाता",
-    "bn": "নিবন্ধিত ও যাচাইকৃত অ্যাকাউন্ট",
-    "fr": "Compte enregistré et vérifié"
-  },
-  "حساب مسجل — الجوال غير موثّق": {
-    "en": "Registered account — phone not verified",
-    "ur": "رجسٹرڈ اکاؤنٹ — فون تصدیق شدہ نہیں",
-    "hi": "पंजीकृत खाता — फ़ोन सत्यापित नहीं",
-    "bn": "নিবন্ধিত অ্যাকাউন্ট — ফোন যাচাই হয়নি",
-    "fr": "Compte enregistré — téléphone non vérifié"
-  },
-  "لا يوجد حساب مسجل بهذا الرقم": {
-    "en": "No account is registered with this number",
-    "ur": "اس نمبر پر کوئی اکاؤنٹ رجسٹرڈ نہیں",
-    "hi": "इस नंबर से कोई खाता पंजीकृत नहीं है",
-    "bn": "এই নম্বরে কোনো অ্যাকাউন্ট নিবন্ধিত নেই",
-    "fr": "Aucun compte n'est enregistré avec ce numéro"
-  },
-  "عضو منذ": {
-    "en": "Member since",
-    "ur": "رکن از",
-    "hi": "सदस्य बने",
-    "bn": "সদস্য হয়েছেন",
-    "fr": "Membre depuis"
-  },
-  "إعلانات نشطة حاليًا": {
-    "en": "currently active listings",
-    "ur": "فی الحال فعال اشتہارات",
-    "hi": "वर्तमान में सक्रिय विज्ञापन",
-    "bn": "বর্তমানে সক্রিয় বিজ্ঞাপন",
-    "fr": "annonces actives actuellement"
-  },
-  "تحقق من البائع برقم الجوال": {
-    "en": "Verify the seller by phone number",
-    "ur": "فون نمبر سے بیچنے والے کی تصدیق کریں",
-    "hi": "फ़ोन नंबर से विक्रेता सत्यापित करें",
-    "bn": "ফোন নম্বরে বিক্রেতা যাচাই করুন",
-    "fr": "Vérifier le vendeur par numéro de téléphone"
+  "تأكيد التوفر": {
+    "en": "Confirm availability",
+    "ur": "دستیابی کی تصدیق کریں",
+    "hi": "उपलब्धता की पुष्टि करें",
+    "bn": "উপলব্ধতা নিশ্চিত করুন",
+    "fr": "Confirmer la disponibilité"
   },
   "لا نتائج — جرّب كلمة أخرى": {
     "en": "No results — try another word",
@@ -2161,6 +2112,69 @@
     "hi": "कोई तस्वीरें नहीं",
     "bn": "কোনো ছবি নেই",
     "fr": "Pas d'images"
+  },
+  "التحقق من البائع": {
+    "en": "Verify a seller",
+    "ur": "بیچنے والے کی تصدیق",
+    "hi": "विक्रेता सत्यापित करें",
+    "bn": "বিক্রেতা যাচাই করুন",
+    "fr": "Vérifier un vendeur"
+  },
+  "أدخل رقم جوال البائع للتحقق من حسابه قبل التعامل معه": {
+    "en": "Enter the seller's phone number to check their account before dealing",
+    "ur": "معاملے سے پہلے بیچنے والے کا نمبر درج کرکے اس کا اکاؤنٹ چیک کریں",
+    "hi": "सौदा करने से पहले विक्रेता का नंबर डालकर उसका खाता जांचें",
+    "bn": "লেনদেনের আগে বিক্রেতার নম্বর দিয়ে তার অ্যাকাউন্ট যাচাই করুন",
+    "fr": "Saisissez le numéro du vendeur pour vérifier son compte avant de traiter"
+  },
+  "تحقق الآن": {
+    "en": "Check now",
+    "ur": "ابھی چیک کریں",
+    "hi": "अभी जांचें",
+    "bn": "এখন যাচাই করুন",
+    "fr": "Vérifier"
+  },
+  "حساب مسجل وموثّق": {
+    "en": "Registered, verified account",
+    "ur": "رجسٹرڈ اور تصدیق شدہ اکاؤنٹ",
+    "hi": "पंजीकृत और सत्यापित खाता",
+    "bn": "নিবন্ধিত ও যাচাইকৃত অ্যাকাউন্ট",
+    "fr": "Compte enregistré et vérifié"
+  },
+  "حساب مسجل — الجوال غير موثّق": {
+    "en": "Registered account — phone not verified",
+    "ur": "رجسٹرڈ اکاؤنٹ — فون تصدیق شدہ نہیں",
+    "hi": "पंजीकृत खाता — फ़ोन सत्यापित नहीं",
+    "bn": "নিবন্ধিত অ্যাকাউন্ট — ফোন যাচাই হয়নি",
+    "fr": "Compte enregistré — téléphone non vérifié"
+  },
+  "لا يوجد حساب مسجل بهذا الرقم": {
+    "en": "No account is registered with this number",
+    "ur": "اس نمبر پر کوئی اکاؤنٹ رجسٹرڈ نہیں",
+    "hi": "इस नंबर से कोई खाता पंजीकृत नहीं है",
+    "bn": "এই নম্বরে কোনো অ্যাকাউন্ট নিবন্ধিত নেই",
+    "fr": "Aucun compte n'est enregistré avec ce numéro"
+  },
+  "عضو منذ": {
+    "en": "Member since",
+    "ur": "رکن از",
+    "hi": "सदस्य बने",
+    "bn": "সদস্য হয়েছেন",
+    "fr": "Membre depuis"
+  },
+  "إعلانات نشطة حاليًا": {
+    "en": "currently active listings",
+    "ur": "فی الحال فعال اشتہارات",
+    "hi": "वर्तमान में सक्रिय विज्ञापन",
+    "bn": "বর্তমানে সক্রিয় বিজ্ঞাপন",
+    "fr": "annonces actives actuellement"
+  },
+  "تحقق من البائع برقم الجوال": {
+    "en": "Verify the seller by phone number",
+    "ur": "فون نمبر سے بیچنے والے کی تصدیق کریں",
+    "hi": "फ़ोन नंबर से विक्रेता सत्यापित करें",
+    "bn": "ফোন নম্বরে বিক্রেতা যাচাই করুন",
+    "fr": "Vérifier le vendeur par numéro de téléphone"
   },
   "لندن جاتويك": {
     "en": "London Gatwick",
