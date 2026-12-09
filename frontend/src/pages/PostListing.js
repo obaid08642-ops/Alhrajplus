@@ -539,7 +539,7 @@ export default function PostListing() {
 
     const sellWithAIVideo = async (file) => {
         if (!file) return;
-        if (file.size > 60 * 1024 * 1024) { alert(tr("حجم الفيديو كبير جداً (الحد الأقصى 60MB)")); return; }
+        if (file.size > 60 * 1024 * 1024) { toast.error(tr("حجم الفيديو كبير جداً (الحد الأقصى 60MB)")); return; }
         setAiBusy(true); setErr("");
         try {
             const frames = await extractVideoFrames(file);
@@ -569,7 +569,7 @@ export default function PostListing() {
                 images: coverUrl ? [coverUrl, ...f.images] : f.images,
             }));
             setStep(2);
-            alert(tr("✨ تم إنشاء الإعلان من الفيديو! راجع التفاصيل وعدّل ما تشاء."));
+            toast.success(tr("✨ تم إنشاء الإعلان من الفيديو! راجع التفاصيل وعدّل ما تشاء."));
         } catch (e) {
             setErr(formatApiError(e.response?.data?.detail) || tr("فشل تحليل الفيديو بالذكاء الاصطناعي"));
         } finally { setAiBusy(false); }
