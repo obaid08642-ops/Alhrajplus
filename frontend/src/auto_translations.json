@@ -6,6 +6,104 @@
     "bn": "মানচিত্রে অনুসন্ধান...",
     "fr": "Recherche sur la carte..."
   },
+  "تحكمات الموقع": {
+    "en": "Site controls",
+    "ur": "سائٹ کنٹرولز",
+    "hi": "साइट नियंत्रण",
+    "bn": "সাইট নিয়ন্ত্রণ",
+    "fr": "Contrôles du site"
+  },
+  "إدارة الفئات": {
+    "en": "Category management",
+    "ur": "زمرہ جات کا انتظام",
+    "hi": "श्रेणी प्रबंधन",
+    "bn": "বিভাগ ব্যবস্থাপনা",
+    "fr": "Gestion des catégories"
+  },
+  "فئات معطلة": {
+    "en": "Disabled categories",
+    "ur": "غیر فعال زمرے",
+    "hi": "अक्षम श्रेणियाँ",
+    "bn": "নিষ্ক্রিয় বিভাগ",
+    "fr": "Catégories désactivées"
+  },
+  "دول متوقفة": {
+    "en": "Paused countries",
+    "ur": "رکی ہوئی منڈیاں",
+    "hi": "रुके हुए देश",
+    "bn": "বিরতি দেওয়া দেশ",
+    "fr": "Pays en pause"
+  },
+  "بانر الإعلانات والصيانة": {
+    "en": "Announcement & maintenance banner",
+    "ur": "اعلان اور مرمت بینر",
+    "hi": "घोषणा और रखरखाव बैनर",
+    "bn": "ঘোষণা ও রক্ষণাবেক্ষণ ব্যানার",
+    "fr": "Bannière d'annonce et de maintenance"
+  },
+  "قواعد المراجعة التلقائية": {
+    "en": "Auto-moderation rules",
+    "ur": "خودکار جائزے کے اصول",
+    "hi": "स्वतः-समीक्षा नियम",
+    "bn": "স্বয়ংক্রিয় পর্যালোচনার নিয়ম",
+    "fr": "Règles de modération automatique"
+  },
+  "مراجعة إعلانات البائعين الجدد يدويًا": {
+    "en": "Manually review new sellers' listings",
+    "ur": "نئے بیچنے والوں کے اشتہارات کا دستی جائزہ",
+    "hi": "नए विक्रेताओं के विज्ञापनों की मैन्युअल समीक्षा",
+    "bn": "নতুন বিক্রেতাদের বিজ্ঞাপন ম্যানুয়ালি পর্যালোচনা",
+    "fr": "Revoir manuellement les annonces des nouveaux vendeurs"
+  },
+  "اشتراط جوال موثّق للإعفاء من المراجعة": {
+    "en": "Require a verified phone to skip review",
+    "ur": "جائزے سے استثنیٰ کے لیے تصدیق شدہ فون ضروری",
+    "hi": "समीक्षा से छूट के लिए सत्यापित फ़ोन आवश्यक",
+    "bn": "পর্যালোচনা এড়াতে যাচাইকৃত ফোন আবশ্যক",
+    "fr": "Exiger un téléphone vérifié pour éviter la revue"
+  },
+  "الحد الأدنى لنقاط الثقة": {
+    "en": "Minimum trust score",
+    "ur": "کم از کم اعتماد اسکور",
+    "hi": "न्यूनतम विश्वास स्कोर",
+    "bn": "সর্বনিম্ন আস্থা স্কোর",
+    "fr": "Score de confiance minimum"
+  },
+  "حفظ التحكمات": {
+    "en": "Save controls",
+    "ur": "کنٹرولز محفوظ کریں",
+    "hi": "नियंत्रण सहेजें",
+    "bn": "নিয়ন্ত্রণ সংরক্ষণ",
+    "fr": "Enregistrer les contrôles"
+  },
+  "تم حفظ التحكمات": {
+    "en": "Controls saved",
+    "ur": "کنٹرولز محفوظ ہو گئے",
+    "hi": "नियंत्रण सहेजे गए",
+    "bn": "নিয়ন্ত্রণ সংরক্ষিত",
+    "fr": "Contrôles enregistrés"
+  },
+  "نص البانر بالعربية": {
+    "en": "Banner text (Arabic)",
+    "ur": "بینر متن (عربی)",
+    "hi": "बैनर पाठ (अरबी)",
+    "bn": "ব্যানারের লেখা (আরবি)",
+    "fr": "Texte de la bannière (arabe)"
+  },
+  "نص البانر بالإنجليزية": {
+    "en": "Banner text (English)",
+    "ur": "بینر متن (انگریزی)",
+    "hi": "बैनर पाठ (अंग्रेज़ी)",
+    "bn": "ব্যানারের লেখা (ইংরেজি)",
+    "fr": "Texte de la bannière (anglais)"
+  },
+  "رابط البانر (اختياري)": {
+    "en": "Banner link (optional)",
+    "ur": "بینر لنک (اختیاری)",
+    "hi": "बैनर लिंक (वैकल्पिक)",
+    "bn": "ব্যানারের লিঙ্ক (ঐচ্ছিক)",
+    "fr": "Lien de la bannière (optionnel)"
+  },
   "لا نتائج — جرّب كلمة أخرى": {
     "en": "No results — try another word",
     "ur": "کوئی نتیجہ نہیں — کوئی اور لفظ آزمائیں",

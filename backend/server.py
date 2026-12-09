@@ -50,6 +50,7 @@ from country_policy import (
     is_city_known_for_country,
 )
 from i18n_data import localize_categories, t_option, t_category
+from site_controls import apply_catalog_overrides, country_disabled, moderation_needs_review, public_banner
 from search_engine import (
     normalize_arabic,
     build_search_blob,
@@ -1549,12 +1550,33 @@ async def update_admin_feature_flags(body: dict, user: dict = Depends(require_ad
     return {"flags": _resolved_feature_flags(next_flags), "updated_at": updated_at}
 
 
+async def _get_control(key: str) -> dict:
+    """Read one admin site-control document (db.settings, _key/value)."""
+    try:
+        doc = await db.settings.find_one({"_key": f"control_{key}"}, {"_id": 0, "value": 1})
+        value = doc.get("value") if doc else None
+        return value if isinstance(value, dict) else {}
+    except Exception:
+        return {}
+
+
+async def _put_control(key: str, value: dict, user: dict) -> dict:
+    now = datetime.now(timezone.utc).isoformat()
+    await db.settings.update_one(
+        {"_key": f"control_{key}"},
+        {"$set": {"value": value, "updated_at": now, "updated_by": user.get("id")}},
+        upsert=True,
+    )
+    return value
+
+
 @api.get("/meta/categories")
 async def get_categories(lang: str = "ar"):
     lang = (lang or "ar").lower().strip()
     if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
         lang = "ar"
-    return localize_categories(CATEGORIES, lang)
+    overrides = await _get_control("catalog")
+    return localize_categories(apply_catalog_overrides(CATEGORIES, overrides), lang)
 
 
 # ============================================================
@@ -1622,8 +1644,9 @@ async def get_countries():
     except Exception:
         pass
     if not overrides:
-        return COUNTRIES
-    out = []
+        out = list(COUNTRIES)
+    else:
+        out = []
     for c in COUNTRIES:
         ov = overrides.get(c["code"])
         if not ov:
@@ -1658,6 +1681,9 @@ async def get_countries():
                 cities[i] = {**city, "districts": dlist}
         merged["cities"] = cities
         out.append(merged)
+    disabled_cc = {str(c).upper() for c in (await _get_control("countries")).get("disabled") or []}
+    if disabled_cc:
+        out = [{**c, "enabled": c["code"] not in disabled_cc} for c in out]
     return out
 
 @api.get("/meta/theme")
@@ -3598,6 +3624,8 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     if requested_cc and requested_cc != profile_cc and user.get("role") != "admin":
         raise HTTPException(409, "غيّر الدولة النشطة أولاً قبل نشر الإعلان")
     effective_cc = requested_cc if user.get("role") == "admin" and requested_cc else profile_cc
+    if user.get("role") != "admin" and country_disabled(effective_cc, await _get_control("countries")):
+        raise HTTPException(422, "هذا السوق متوقف مؤقتًا بقرار الإدارة")
     try:
         canonical_city, canonical_district = normalize_location(effective_cc, body.city, body.district)
         canonical_currency, canonical_currency_code = normalize_currency(effective_cc, body.currency)
@@ -3609,6 +3637,9 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     listing_id = str(uuid.uuid4())
     mod_flags = detect_moderation_flags(f"{body.title} {body.description}")
     is_banned = bool(mod_flags)
+    needs_review = is_banned or moderation_needs_review(user, await _get_control("moderation"))
+    if needs_review and not is_banned:
+        mod_flags = [*mod_flags, "admin_rule:new_seller_review"]
     doc = {
         "id": listing_id,
         "user_id": user["id"],
@@ -3633,7 +3664,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "contact_phone": resolved_contact_phone,
         "contact_phone_source": resolved_contact_source,
         "status": "active",
-        "moderation": "pending" if is_banned else "approved",
+        "moderation": "pending" if needs_review else "approved",
         "moderation_flags": mod_flags,
         "views": 0,
         "favorites": 0,
@@ -7722,6 +7753,29 @@ async def admin_stats():
         "top_keywords": top_keywords,
         "daily_7d": daily,
     }
+
+@admin_router.get("/controls/{key}")
+async def get_site_control(key: str):
+    if key not in ("catalog", "countries", "banner", "moderation"):
+        raise HTTPException(404, "Unknown control")
+    return {"key": key, "value": await _get_control(key)}
+
+
+@admin_router.put("/controls/{key}")
+async def put_site_control(key: str, body: dict, user: dict = Depends(require_admin)):
+    if key not in ("catalog", "countries", "banner", "moderation"):
+        raise HTTPException(404, "Unknown control")
+    value = body.get("value", body)
+    if not isinstance(value, dict):
+        raise HTTPException(422, "value must be an object")
+    return {"key": key, "value": await _put_control(key, value, user)}
+
+
+@api.get("/site/banner")
+async def get_site_banner():
+    """Public announcement/maintenance banner set from the admin panel."""
+    return public_banner(await _get_control("banner"))
+
 
 @admin_router.get("/listings/pending")
 async def admin_pending():

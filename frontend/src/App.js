@@ -15,6 +15,7 @@ import TopBar from "@/components/layout/TopBar";
 import BottomNav from "@/components/layout/BottomNav";
 import SplashScreen from "@/components/SplashScreen";
 import SmartAppBanner from "@/components/SmartAppBanner";
+import SiteBanner from "@/components/SiteBanner";
 import AuthCallback from "@/components/AuthCallback";
 import CountryPicker from "@/components/CountryPicker";
 import HomePage from "@/pages/HomePage";
@@ -94,6 +95,7 @@ function Layout({ children, hideNav = false }) {
     const { isRTL } = useI18n();
     return (
         <div className="min-h-screen bg-[var(--bg)] pb-24" dir={isRTL ? "rtl" : "ltr"}>
+            {!hideNav && <SiteBanner />}
             {!hideNav && <SmartAppBanner />}
             {!hideNav && <TopBar />}
             {children}
