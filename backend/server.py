@@ -51,6 +51,7 @@ from country_policy import (
 )
 from i18n_data import localize_categories, t_option, t_category
 from site_controls import apply_catalog_overrides, country_disabled, moderation_needs_review, public_banner
+from price_position import compute_price_position
 from search_engine import (
     normalize_arabic,
     build_search_blob,
@@ -1384,6 +1385,11 @@ class BuyRequestIn(BaseModel):
     country_code: str = Field(default="SA", min_length=2, max_length=3)
     expires_at: Optional[str] = None
 
+class BuyRequestRespondIn(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    listing_id: Optional[str] = Field(default=None, max_length=80)
+
+
 class ResumeIn(BaseModel):
     resume_url: str = Field(min_length=8, max_length=2000)
     file_name: str = Field(default="resume", max_length=180)
@@ -2230,6 +2236,59 @@ async def confirm_phone_verification(body: PhoneVerificationConfirmIn, user: dic
     await _security_event(user["id"], "phone_verified", meta={"country_code": active_cc})
     verified_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0})
     return {"verified": True, "user": verified_user}
+
+
+# ============================================================
+# Public seller verification by phone (batch 5, feature 4)
+# ============================================================
+@api.get("/verify/phone")
+async def verify_seller_by_phone(phone: str, country_code: Optional[str] = None):
+    """Answer one question for a buyer about to deal with a stranger:
+    is this phone number a registered, phone-verified seller account?
+
+    Copied from Nawy's verify-by-phone pattern. Deliberately coarse —
+    the response contains no name, email, user id, or the number itself,
+    only verification status, membership year, country, trust score and
+    the count of currently active listings, so the endpoint cannot be
+    used to harvest identities. Unknown numbers get the same shape with
+    found=False.
+    """
+    digits = re.sub(r"[^0-9]", "", str(phone or ""))
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if len(digits) < 7 or len(digits) > 15:
+        raise HTTPException(422, "رقم الجوال غير صحيح")
+    candidates: set[str] = set()
+    for cc, prefix in COUNTRY_PHONE_CODES.items():
+        prefix_digits = prefix.lstrip("+")
+        if digits.startswith(prefix_digits) and len(digits) > len(prefix_digits):
+            candidates.add(f"+{digits}")
+    if country_code:
+        try:
+            _local, full = _normalize_phone_for_country(country_code, phone)
+            candidates.add(full)
+        except HTTPException:
+            pass
+    if not candidates:
+        candidates.add(f"+{digits}")
+    user = await db.users.find_one(
+        {"phone_full": {"$in": sorted(candidates)}},
+        {"_id": 0, "phone_verified": 1, "verified": 1, "trust_score": 1, "created_at": 1, "country_code": 1, "id": 1},
+    )
+    if not user:
+        return {"found": False}
+    active_listings = await db.listings.count_documents(
+        {"user_id": user["id"], "status": "active", "moderation": "approved"})
+    created = str(user.get("created_at") or "")
+    return {
+        "found": True,
+        "phone_verified": bool(user.get("phone_verified")),
+        "identity_verified": bool(user.get("verified")),
+        "trust_score": user.get("trust_score"),
+        "member_since": created[:4] if len(created) >= 4 else None,
+        "country_code": user.get("country_code"),
+        "active_listings": active_listings,
+    }
 
 
 # ============================================================
@@ -3374,6 +3433,42 @@ async def price_badge(listing_id: str):
     return {"badge": "fair", "label": "سعر مناسب",
             "sub": f"ضمن متوسط السوق ({int(avg):,})",
             "color": "blue", "icon": "✓", "samples": len(prices)}
+
+
+# ============================================================
+# Price position — this listing's price inside the comparable distribution
+# ============================================================
+@api.get("/listings/{listing_id}/price-position")
+async def listing_price_position(listing_id: str):
+    """Full distribution context for the price-position bar (batch 5).
+
+    Comparables widen until the sample is big enough: same city +
+    subcategory, then country + subcategory, then country + category.
+    Returns {"position": None} when no scope reaches the minimum sample,
+    so the UI can simply hide the bar instead of showing noise.
+    """
+    listing = await db.listings.find_one(
+        {"id": listing_id},
+        {"_id": 0, "price": 1, "category": 1, "subcategory": 1, "city": 1, "country_code": 1},
+    )
+    if not listing or not listing.get("price"):
+        return {"position": None}
+    base: dict = {"status": "active", "moderation": "approved", "price": {"$gt": 0}, "id": {"$ne": listing_id}}
+    if listing.get("country_code"):
+        base["country_code"] = listing["country_code"]
+    scopes: list[tuple[str, dict]] = []
+    if listing.get("subcategory") and listing.get("city"):
+        scopes.append(("city_subcategory", {**base, "subcategory": listing["subcategory"], "city": listing["city"]}))
+    if listing.get("subcategory"):
+        scopes.append(("country_subcategory", {**base, "subcategory": listing["subcategory"]}))
+    scopes.append(("country_category", {**base, "category": listing["category"]}))
+    for scope, query in scopes:
+        cursor = db.listings.find(query, {"_id": 0, "price": 1}).limit(500)
+        items = await cursor.to_list(length=500)
+        position = compute_price_position(listing["price"], [i.get("price") for i in items], scope)
+        if position is not None:
+            return {"position": position}
+    return {"position": None}
 
 
 # ============================================================
@@ -6653,6 +6748,54 @@ async def delete_buy_request(request_id: str, user: dict = Depends(get_current_u
         raise HTTPException(404, "Buy request not found")
     await db.buy_request_matches.delete_many({"request_id": request_id})
     return {"success": True, "id": request_id}
+
+@api.post("/buy-requests/{request_id}/respond")
+async def respond_buy_request(request_id: str, body: BuyRequestRespondIn, user: dict = Depends(get_current_user)):
+    """A seller responds to an open buy request (batch 5 completion).
+
+    The CRUD for buy requests already existed, but nothing let a seller
+    answer one — buy_request_matches was only ever cleaned up, never
+    written. This creates the match and notifies the requester; contact
+    then continues in chat. No money flows through the platform.
+    """
+    req = await db.buy_requests.find_one({"id": request_id}, {"_id": 0})
+    if not req:
+        raise HTTPException(404, "Buy request not found")
+    if req.get("status") != "open":
+        raise HTTPException(409, "Buy request is not open")
+    if str(req.get("expires_at") or "") <= datetime.now(timezone.utc).isoformat():
+        raise HTTPException(409, "Buy request has expired")
+    if req.get("user_id") == user["id"]:
+        raise HTTPException(400, "You cannot respond to your own buy request")
+    listing = None
+    if body.listing_id:
+        listing = await db.listings.find_one({"id": body.listing_id}, {"_id": 0, "user_id": 1, "title": 1})
+        if not listing:
+            raise HTTPException(404, "Listing not found")
+        if listing.get("user_id") != user["id"]:
+            raise HTTPException(403, "You can only offer your own listing")
+    duplicate = await db.buy_request_matches.find_one(
+        {"request_id": request_id, "responder_id": user["id"], "listing_id": body.listing_id or None}, {"_id": 0, "id": 1})
+    if duplicate:
+        raise HTTPException(409, "You already responded to this request")
+    match = {
+        "id": str(uuid.uuid4()), "request_id": request_id, "responder_id": user["id"],
+        "listing_id": body.listing_id or None, "message": body.message.strip(),
+        "status": "sent", "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.buy_request_matches.insert_one(match)
+    try:
+        await _send_user_notification(
+            req["user_id"],
+            "📩 رد جديد على طلب الشراء",
+            f"ردّ بائع على طلبك «{(req.get('title') or '')[:60]}»: {body.message.strip()[:120]}",
+            "buy_request_response", "/buy-requests",
+            {"request_id": request_id, "match_id": match["id"], "listing_id": body.listing_id or ""},
+        )
+    except Exception:
+        pass
+    return {k: v for k, v in match.items() if k != "_id"}
+
 
 @api.put("/users/me/resume")
 async def save_resume(body: ResumeIn, user: dict = Depends(get_current_user)):
