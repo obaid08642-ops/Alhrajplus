@@ -5599,6 +5599,1455 @@
     "bn": "অফার পাঠান",
     "fr": "Envoyer l'offre"
   },
+  "30 يومًا": {
+    "en": "30 days",
+    "ur": "30 دن",
+    "hi": "30 दिन",
+    "bn": "30 দিন",
+    "fr": "30 jours"
+  },
+  "7 أيام": {
+    "en": "7 days",
+    "ur": "7 دن",
+    "hi": "7 दिन",
+    "bn": "7 দিন",
+    "fr": "7 jours"
+  },
+  "90 يومًا": {
+    "en": "90 days",
+    "ur": "90 دن",
+    "hi": "90 दिन",
+    "bn": "90 দিন",
+    "fr": "90 jours"
+  },
+  "API وMongo وRedis وrobots وsitemap وSchema صفحة الإعلان وتسليم IndexNow": {
+    "en": "API, Mongo, Redis, robots, sitemap, listing-page Schema and IndexNow delivery",
+    "ur": "API، Mongo، Redis، robots، sitemap، فہرست صفحہ Schema اور IndexNow ترسیل",
+    "hi": "API, Mongo, Redis, robots, sitemap, लिस्टिंग-पेज Schema और IndexNow डिलीवरी",
+    "bn": "API, Mongo, Redis, robots, sitemap, তালিকা-পৃষ্ঠা Schema এবং IndexNow ডেলিভারি",
+    "fr": "API, Mongo, Redis, robots, sitemap, schéma de page d'annonce et livraison IndexNow"
+  },
+  "App Store": {
+    "en": "App Store",
+    "ur": "App Store",
+    "hi": "App Store",
+    "bn": "App Store",
+    "fr": "App Store"
+  },
+  "AppGallery": {
+    "en": "AppGallery",
+    "ur": "AppGallery",
+    "hi": "AppGallery",
+    "bn": "AppGallery",
+    "fr": "AppGallery"
+  },
+  "Coins مصروفة": {
+    "en": "Coins spent",
+    "ur": "خرچ شدہ Coins",
+    "hi": "खर्च किए गए Coins",
+    "bn": "খরচ হওয়া Coins",
+    "fr": "Coins dépensés"
+  },
+  "Coins مكافآت افتراضية داخل المنصة وليست ريالاً سعودياً، وتُستخدم للترويج فقط وفق الشروط المتاحة.": {
+    "en": "Coins are virtual in-platform rewards, not Saudi riyals, and are used for promotion only under the available terms.",
+    "ur": "Coins پلیٹ فارم کے اندر ورچوئل انعامات ہیں، سعودی ریال نہیں، اور صرف دستیاب شرائط کے تحت پروموشن کے لیے استعمال ہوتے ہیں۔",
+    "hi": "Coins प्लेटफ़ॉर्म के अंदर वर्चुअल रिवॉर्ड हैं, सऊदी रियाल नहीं, और केवल उपलब्ध शर्तों के तहत प्रमोशन के लिए उपयोग होते हैं।",
+    "bn": "Coins প্ল্যাটফর্মের ভিতরে ভার্চুয়াল পুরস্কার, সৌদি রিয়াল নয়, এবং শুধুমাত্র উপলব্ধ শর্তাবলীর অধীনে প্রচারের জন্য ব্যবহৃত হয়।",
+    "fr": "Les Coins sont des récompenses virtuelles internes à la plateforme, pas des riyals saoudiens, et servent uniquement à la promotion selon les conditions disponibles."
+  },
+  "Coins مكتسبة": {
+    "en": "Coins earned",
+    "ur": "حاصل شدہ Coins",
+    "hi": "अर्जित Coins",
+    "bn": "অর্জিত Coins",
+    "fr": "Coins gagnés"
+  },
+  "English name (optional)": {
+    "en": "English name (optional)",
+    "ur": "انگریزی نام (اختیاری)",
+    "hi": "अंग्रेज़ी नाम (वैकल्पिक)",
+    "bn": "ইংরেজি নাম (ঐচ্ছিক)",
+    "fr": "Nom en anglais (optionnel)"
+  },
+  "Google Play": {
+    "en": "Google Play",
+    "ur": "Google Play",
+    "hi": "Google Play",
+    "bn": "Google Play",
+    "fr": "Google Play"
+  },
+  "IndexNow بانتظار الإرسال": {
+    "en": "IndexNow awaiting submission",
+    "ur": "IndexNow جمع کرانے کا منتظر",
+    "hi": "IndexNow सबमिशन की प्रतीक्षा में",
+    "bn": "IndexNow জমা দেওয়ার অপেক্ষায়",
+    "fr": "IndexNow en attente d'envoi"
+  },
+  "IndexNow فشل نهائيًا": {
+    "en": "IndexNow failed permanently",
+    "ur": "IndexNow مستقل طور پر ناکام",
+    "hi": "IndexNow स्थायी रूप से विफल",
+    "bn": "IndexNow স্থায়ীভাবে ব্যর্থ",
+    "fr": "IndexNow a échoué définitivement"
+  },
+  "P95 API (ms)": {
+    "en": "P95 API (ms)",
+    "ur": "P95 API (ms)",
+    "hi": "P95 API (ms)",
+    "bn": "P95 API (ms)",
+    "fr": "P95 API (ms)"
+  },
+  "SEO": {
+    "en": "SEO",
+    "ur": "SEO",
+    "hi": "SEO",
+    "bn": "SEO",
+    "fr": "SEO"
+  },
+  "fallback عند الفشل": {
+    "en": "fallback on failure",
+    "ur": "ناکامی پر fallback",
+    "hi": "विफलता पर fallback",
+    "bn": "ব্যর্থতায় fallback",
+    "fr": "solution de repli en cas d'échec"
+  },
+  "آخر حالات المراقبة": {
+    "en": "Latest monitoring states",
+    "ur": "نگرانی کی تازہ ترین حالتیں",
+    "hi": "नवीनतम निगरानी स्थितियाँ",
+    "bn": "সর্বশেষ পর্যবেক্ষণ অবস্থা",
+    "fr": "Derniers états de surveillance"
+  },
+  "آخر فحص:": {
+    "en": "Last check:",
+    "ur": "آخری جانچ:",
+    "hi": "अंतिम जाँच:",
+    "bn": "সর্বশেষ পরীক্ষা:",
+    "fr": "Dernier contrôle :"
+  },
+  "أخطاء API": {
+    "en": "API errors",
+    "ur": "API خرابیاں",
+    "hi": "API त्रुटियाँ",
+    "bn": "API ত্রুটি",
+    "fr": "Erreurs API"
+  },
+  "أدخل رقم هاتف صالحًا": {
+    "en": "Enter a valid phone number",
+    "ur": "درست فون نمبر درج کریں",
+    "hi": "एक मान्य फ़ोन नंबर दर्ज करें",
+    "bn": "একটি বৈধ ফোন নম্বর লিখুন",
+    "fr": "Saisissez un numéro de téléphone valide"
+  },
+  "أدخل رمز التحقق الصحيح": {
+    "en": "Enter the correct verification code",
+    "ur": "درست تصدیقی کوڈ درج کریں",
+    "hi": "सही सत्यापन कोड दर्ज करें",
+    "bn": "সঠিক যাচাইকরণ কোড লিখুন",
+    "fr": "Saisissez le code de vérification correct"
+  },
+  "أدخل رمز تطبيق المصادقة المكوّن من 6 أرقام أو أحد رموز الاسترداد. ينتهي الطلب خلال 5 دقائق.": {
+    "en": "Enter the 6-digit code from your authenticator app or one of your recovery codes. The request expires in 5 minutes.",
+    "ur": "اپنے تصدیقی ایپ کا 6 ہندسوں کا کوڈ یا اپنا کوئی ریکوری کوڈ درج کریں۔ درخواست 5 منٹ میں ختم ہو جائے گی۔",
+    "hi": "अपने प्रमाणक ऐप का 6-अंकों का कोड या अपना कोई पुनर्प्राप्ति कोड दर्ज करें। अनुरोध 5 मिनट में समाप्त हो जाएगा।",
+    "bn": "আপনার প্রমাণীকরণ অ্যাপের 6-সংখ্যার কোড বা আপনার পুনরুদ্ধার কোডগুলির একটি লিখুন। অনুরোধটি 5 মিনিটে শেষ হয়ে যাবে।",
+    "fr": "Saisissez le code à 6 chiffres de votre application d'authentification ou l'un de vos codes de récupération. La demande expire dans 5 minutes."
+  },
+  "أضف إعلان": {
+    "en": "Add a listing",
+    "ur": "فہرست شامل کریں",
+    "hi": "लिस्टिंग जोड़ें",
+    "bn": "তালিকা যোগ করুন",
+    "fr": "Ajouter une annonce"
+  },
+  "أضف تطبيق مصادقة لحماية حسابك": {
+    "en": "Add an authenticator app to protect your account",
+    "ur": "اپنے اکاؤنٹ کی حفاظت کے لیے تصدیقی ایپ شامل کریں",
+    "hi": "अपने खाते की सुरक्षा के लिए प्रमाणक ऐप जोड़ें",
+    "bn": "আপনার অ্যাকাউন্ট রক্ষা করতে একটি প্রমাণীকরণ অ্যাপ যোগ করুন",
+    "fr": "Ajoutez une application d'authentification pour protéger votre compte"
+  },
+  "أضف هذا المفتاح في تطبيق المصادقة ثم أدخل الرمز:": {
+    "en": "Add this key in your authenticator app, then enter the code:",
+    "ur": "یہ کلید اپنے تصدیقی ایپ میں شامل کریں، پھر کوڈ درج کریں:",
+    "hi": "यह कुंजी अपने प्रमाणक ऐप में जोड़ें, फिर कोड दर्ज करें:",
+    "bn": "এই কীটি আপনার প্রমাণীকরণ অ্যাপে যোগ করুন, তারপর কোডটি লিখুন:",
+    "fr": "Ajoutez cette clé dans votre application d'authentification, puis saisissez le code :"
+  },
+  "إبلاغ": {
+    "en": "Report",
+    "ur": "رپورٹ کریں",
+    "hi": "रिपोर्ट करें",
+    "bn": "রিপোর্ট করুন",
+    "fr": "Signaler"
+  },
+  "إجمالي النقرات": {
+    "en": "Total clicks",
+    "ur": "کل کلکس",
+    "hi": "कुल क्लिक",
+    "bn": "মোট ক্লিক",
+    "fr": "Clics au total"
+  },
+  "إرسال البلاغ": {
+    "en": "Submit report",
+    "ur": "رپورٹ بھیجیں",
+    "hi": "रिपोर्ट भेजें",
+    "bn": "রিপোর্ট পাঠান",
+    "fr": "Envoyer le signalement"
+  },
+  "إرسال الرمز": {
+    "en": "Send code",
+    "ur": "کوڈ بھیجیں",
+    "hi": "कोड भेजें",
+    "bn": "কোড পাঠান",
+    "fr": "Envoyer le code"
+  },
+  "إزالة نموذج 3D": {
+    "en": "Remove 3D model",
+    "ur": "3D ماڈل ہٹائیں",
+    "hi": "3D मॉडल हटाएँ",
+    "bn": "3D মডেল সরান",
+    "fr": "Retirer le modèle 3D"
+  },
+  "إضافة وتوثيق الجوال": {
+    "en": "Add and verify mobile number",
+    "ur": "موبائل نمبر شامل اور تصدیق کریں",
+    "hi": "मोबाइल नंबर जोड़ें और सत्यापित करें",
+    "bn": "মোবাইল নম্বর যোগ করুন এবং যাচাই করুন",
+    "fr": "Ajouter et vérifier le numéro mobile"
+  },
+  "إعلان مكرر أو مزعج": {
+    "en": "Duplicate or spam listing",
+    "ur": "نقل شدہ یا سپام فہرست",
+    "hi": "डुप्लिकेट या स्पैम लिस्टिंग",
+    "bn": "ডুপ্লিকেট বা স্প্যাম তালিকা",
+    "fr": "Annonce en double ou spam"
+  },
+  "إنشاء إعلان": {
+    "en": "Create a listing",
+    "ur": "فہرست بنائیں",
+    "hi": "लिस्टिंग बनाएँ",
+    "bn": "তালিকা তৈরি করুন",
+    "fr": "Créer une annonce"
+  },
+  "إنهاء": {
+    "en": "End",
+    "ur": "ختم کریں",
+    "hi": "समाप्त करें",
+    "bn": "শেষ করুন",
+    "fr": "Terminer"
+  },
+  "اتصال محمي": {
+    "en": "Secure connection",
+    "ur": "محفوظ کنکشن",
+    "hi": "सुरक्षित कनेक्शन",
+    "bn": "নিরাপদ সংযোগ",
+    "fr": "Connexion sécurisée"
+  },
+  "احتيال أو نصب": {
+    "en": "Fraud or scam",
+    "ur": "دھوکہ یا فراڈ",
+    "hi": "धोखाधड़ी या घोटाला",
+    "bn": "প্রতারণা বা জালিয়াতি",
+    "fr": "Fraude ou escroquerie"
+  },
+  "احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.": {
+    "en": "Save your recovery codes now; they will not be shown again.",
+    "ur": "اپنے ریکوری کوڈز ابھی محفوظ کریں؛ یہ دوبارہ ظاہر نہیں ہوں گے۔",
+    "hi": "अपने पुनर्प्राप्ति कोड अभी सहेजें; वे फिर नहीं दिखाए जाएँगे।",
+    "bn": "আপনার পুনরুদ্ধার কোডগুলি এখনই সংরক্ষণ করুন; সেগুলি আর দেখানো হবে না।",
+    "fr": "Enregistrez vos codes de récupération maintenant ; ils ne seront plus affichés."
+  },
+  "اختر باقة": {
+    "en": "Choose a package",
+    "ur": "پیکیج منتخب کریں",
+    "hi": "पैकेज चुनें",
+    "bn": "প্যাকেজ বেছে নিন",
+    "fr": "Choisir un forfait"
+  },
+  "اختر سبب الإبلاغ": {
+    "en": "Choose a report reason",
+    "ur": "رپورٹ کی وجہ منتخب کریں",
+    "hi": "रिपोर्ट का कारण चुनें",
+    "bn": "রিপোর্টের কারণ বেছে নিন",
+    "fr": "Choisissez un motif de signalement"
+  },
+  "استبدال نموذج 3D": {
+    "en": "Replace 3D model",
+    "ur": "3D ماڈل تبدیل کریں",
+    "hi": "3D मॉडल बदलें",
+    "bn": "3D মডেল প্রতিস্থাপন করুন",
+    "fr": "Remplacer le modèle 3D"
+  },
+  "استلم Coins": {
+    "en": "Claim Coins",
+    "ur": "Coins حاصل کریں",
+    "hi": "Coins प्राप्त करें",
+    "bn": "Coins সংগ্রহ করুন",
+    "fr": "Recevoir les Coins"
+  },
+  "اكتب ردك...": {
+    "en": "Write your reply...",
+    "ur": "اپنا جواب لکھیں...",
+    "hi": "अपना जवाब लिखें...",
+    "bn": "আপনার উত্তর লিখুন...",
+    "fr": "Écrivez votre réponse..."
+  },
+  "الأبحاث المحفوظة": {
+    "en": "Saved searches",
+    "ur": "محفوظ تلاشیں",
+    "hi": "सहेजी गई खोजें",
+    "bn": "সংরক্ষিত অনুসন্ধান",
+    "fr": "Recherches enregistrées"
+  },
+  "الارتفاع (px)": {
+    "en": "Height (px)",
+    "ur": "اونچائی (px)",
+    "hi": "ऊँचाई (px)",
+    "bn": "উচ্চতা (px)",
+    "fr": "Hauteur (px)"
+  },
+  "الاقتصاد والترويج": {
+    "en": "Economy & promotion",
+    "ur": "معیشت اور پروموشن",
+    "hi": "अर्थव्यवस्था और प्रमोशन",
+    "bn": "অর্থনীতি ও প্রচার",
+    "fr": "Économie et promotion"
+  },
+  "البحث الصوتي": {
+    "en": "Voice search",
+    "ur": "صوتی تلاش",
+    "hi": "वॉइस खोज",
+    "bn": "ভয়েস অনুসন্ধান",
+    "fr": "Recherche vocale"
+  },
+  "البحث بالصورة": {
+    "en": "Image search",
+    "ur": "تصویر سے تلاش",
+    "hi": "छवि खोज",
+    "bn": "ছবি দিয়ে অনুসন্ধান",
+    "fr": "Recherche par image"
+  },
+  "البيانات سليمة وفق فحص الدولة والمدينة والعملة": {
+    "en": "Data is consistent per the country, city and currency check",
+    "ur": "ڈیٹا ملک، شہر اور کرنسی جانچ کے مطابق درست ہے",
+    "hi": "डेटा देश, शहर और मुद्रा जाँच के अनुसार सही है",
+    "bn": "দেশ, শহর এবং মুদ্রা পরীক্ষা অনুযায়ী ডেটা সঠিক",
+    "fr": "Les données sont cohérentes selon le contrôle pays, ville et devise"
+  },
+  "التراجع عن آخر دفعة": {
+    "en": "Roll back the last batch",
+    "ur": "آخری بیچ واپس لیں",
+    "hi": "अंतिम बैच वापस लें",
+    "bn": "শেষ ব্যাচটি ফিরিয়ে নিন",
+    "fr": "Annuler le dernier lot"
+  },
+  "التكلفة": {
+    "en": "Cost",
+    "ur": "لاگت",
+    "hi": "लागत",
+    "bn": "খরচ",
+    "fr": "Coût"
+  },
+  "الساعات": {
+    "en": "Hours",
+    "ur": "گھنٹے",
+    "hi": "घंटे",
+    "bn": "ঘণ্টা",
+    "fr": "Heures"
+  },
+  "السبب": {
+    "en": "Reason",
+    "ur": "وجہ",
+    "hi": "कारण",
+    "bn": "কারণ",
+    "fr": "Motif"
+  },
+  "العرض (px)": {
+    "en": "Width (px)",
+    "ur": "چوڑائی (px)",
+    "hi": "चौड़ाई (px)",
+    "bn": "প্রস্থ (px)",
+    "fr": "Largeur (px)"
+  },
+  "العروض والمفاوضات": {
+    "en": "Offers & negotiations",
+    "ur": "پیشکشیں اور مذاکرات",
+    "hi": "ऑफ़र और मोलभाव",
+    "bn": "অফার ও দরকষাকষি",
+    "fr": "Offres et négociations"
+  },
+  "العودة إلى المحادثة": {
+    "en": "Back to conversation",
+    "ur": "گفتگو پر واپس",
+    "hi": "बातचीत पर वापस",
+    "bn": "কথোপকথনে ফিরুন",
+    "fr": "Retour à la conversation"
+  },
+  "العودة إلى المكالمة": {
+    "en": "Back to call",
+    "ur": "کال پر واپس",
+    "hi": "कॉल पर वापस",
+    "bn": "কলে ফিরুন",
+    "fr": "Retour à l'appel"
+  },
+  "العودة إلى تسجيل الدخول": {
+    "en": "Back to sign in",
+    "ur": "سائن ان پر واپس",
+    "hi": "साइन इन पर वापस",
+    "bn": "সাইন ইনে ফিরুন",
+    "fr": "Retour à la connexion"
+  },
+  "الـCoins مخصصة للترويج فقط؛ لا توجد مكافآت نقدية أو بوابة شحن.": {
+    "en": "Coins are for promotion only; there are no cash rewards or top-up gateway.",
+    "ur": "Coins صرف پروموشن کے لیے ہیں؛ کوئی نقد انعامات یا ٹاپ اپ گیٹ وے نہیں ہے۔",
+    "hi": "Coins केवल प्रमोशन के लिए हैं; कोई नकद पुरस्कार या टॉप-अप गेटवे नहीं है।",
+    "bn": "Coins শুধুমাত্র প্রচারের জন্য; কোনো নগদ পুরস্কার বা টপ-আপ গেটওয়ে নেই।",
+    "fr": "Les Coins servent uniquement à la promotion ; aucune récompense en espèces ni passerelle de recharge."
+  },
+  "القوة": {
+    "en": "Strength",
+    "ur": "طاقت",
+    "hi": "शक्ति",
+    "bn": "শক্তি",
+    "fr": "Intensité"
+  },
+  "المحادثة": {
+    "en": "Conversation",
+    "ur": "گفتگو",
+    "hi": "बातचीत",
+    "bn": "কথোপকথন",
+    "fr": "Conversation"
+  },
+  "المراقبة والتنبيهات": {
+    "en": "Monitoring & alerts",
+    "ur": "نگرانی اور انتباہات",
+    "hi": "निगरानी और अलर्ट",
+    "bn": "পর্যবেক্ষণ ও সতর্কতা",
+    "fr": "Surveillance et alertes"
+  },
+  "انتهت المكالمة": {
+    "en": "Call ended",
+    "ur": "کال ختم",
+    "hi": "कॉल समाप्त",
+    "bn": "কল শেষ",
+    "fr": "Appel terminé"
+  },
+  "انتهت مكالمة صوتية": {
+    "en": "A voice call ended",
+    "ur": "ایک صوتی کال ختم ہوئی",
+    "hi": "एक वॉइस कॉल समाप्त हुई",
+    "bn": "একটি ভয়েস কল শেষ হয়েছে",
+    "fr": "Un appel vocal s'est terminé"
+  },
+  "باقة الترويج": {
+    "en": "Promotion package",
+    "ur": "پروموشن پیکیج",
+    "hi": "प्रमोशन पैकेज",
+    "bn": "প্রচার প্যাকেজ",
+    "fr": "Forfait de promotion"
+  },
+  "بانتظار الفحص": {
+    "en": "Awaiting review",
+    "ur": "جائزے کا منتظر",
+    "hi": "समीक्षा की प्रतीक्षा में",
+    "bn": "পর্যালোচনার অপেক্ষায়",
+    "fr": "En attente de contrôle"
+  },
+  "بحاجة إلى متابعة": {
+    "en": "Needs follow-up",
+    "ur": "پیروی درکار ہے",
+    "hi": "फ़ॉलो-अप आवश्यक है",
+    "bn": "ফলো-আপ প্রয়োজন",
+    "fr": "Nécessite un suivi"
+  },
+  "بدء المحادثات": {
+    "en": "Chats started",
+    "ur": "شروع شدہ چیٹس",
+    "hi": "शुरू हुई चैट",
+    "bn": "শুরু হওয়া চ্যাট",
+    "fr": "Conversations démarrées"
+  },
+  "تأكيد": {
+    "en": "Confirm",
+    "ur": "تصدیق کریں",
+    "hi": "पुष्टि करें",
+    "bn": "নিশ্চিত করুন",
+    "fr": "Confirmer"
+  },
+  "تأكيد التحقق": {
+    "en": "Confirm verification",
+    "ur": "تصدیق کی تصدیق کریں",
+    "hi": "सत्यापन की पुष्टि करें",
+    "bn": "যাচাইকরণ নিশ্চিত করুন",
+    "fr": "Confirmer la vérification"
+  },
+  "تأكيد وتفعيل": {
+    "en": "Confirm & activate",
+    "ur": "تصدیق اور فعال کریں",
+    "hi": "पुष्टि करें और सक्रिय करें",
+    "bn": "নিশ্চিত করুন এবং সক্রিয় করুন",
+    "fr": "Confirmer et activer"
+  },
+  "تثبيت نسخة الويب على جهازك": {
+    "en": "Install the web version on your device",
+    "ur": "ویب ورژن اپنے آلے پر انسٹال کریں",
+    "hi": "वेब संस्करण अपने डिवाइस पर इंस्टॉल करें",
+    "bn": "ওয়েব সংস্করণ আপনার ডিভাইসে ইনস্টল করুন",
+    "fr": "Installez la version web sur votre appareil"
+  },
+  "تحذيرات": {
+    "en": "Warnings",
+    "ur": "انتباہات",
+    "hi": "चेतावनियाँ",
+    "bn": "সতর্কতা",
+    "fr": "Avertissements"
+  },
+  "تشغيل": {
+    "en": "Run",
+    "ur": "چلائیں",
+    "hi": "चलाएँ",
+    "bn": "চালান",
+    "fr": "Exécuter"
+  },
+  "تصنيف غير صحيح": {
+    "en": "Wrong category",
+    "ur": "غلط زمرہ",
+    "hi": "गलत श्रेणी",
+    "bn": "ভুল বিভাগ",
+    "fr": "Mauvaise catégorie"
+  },
+  "تطبيق مع حفظ نسخة سابقة": {
+    "en": "Apply while keeping a previous copy",
+    "ur": "پچھلی کاپی محفوظ رکھتے ہوئے لاگو کریں",
+    "hi": "पिछली प्रति रखते हुए लागू करें",
+    "bn": "পূর্ববর্তী কপি রেখে প্রয়োগ করুন",
+    "fr": "Appliquer en conservant une copie précédente"
+  },
+  "تعديل الرقم": {
+    "en": "Edit number",
+    "ur": "نمبر تبدیل کریں",
+    "hi": "नंबर बदलें",
+    "bn": "নম্বর পরিবর্তন করুন",
+    "fr": "Modifier le numéro"
+  },
+  "تعذر إرسال البلاغ": {
+    "en": "Could not submit the report",
+    "ur": "رپورٹ بھیجی نہیں جا سکی",
+    "hi": "रिपोर्ट भेजी नहीं जा सकी",
+    "bn": "রিপোর্ট পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer le signalement"
+  },
+  "تعذر إرسال رمز التحقق": {
+    "en": "Could not send the verification code",
+    "ur": "تصدیقی کوڈ بھیجا نہیں جا سکا",
+    "hi": "सत्यापन कोड भेजा नहीं जा सका",
+    "bn": "যাচাইকরণ কোড পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer le code de vérification"
+  },
+  "تعذر إكمال المكالمة. تحقق من اتصال الإنترنت وحاول مرة أخرى.": {
+    "en": "Could not complete the call. Check your internet connection and try again.",
+    "ur": "کال مکمل نہیں ہو سکی۔ اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+    "hi": "कॉल पूरी नहीं हो सकी। अपना इंटरनेट कनेक्शन जाँचें और फिर से प्रयास करें।",
+    "bn": "কলটি সম্পূর্ণ করা যায়নি। আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    "fr": "Impossible de terminer l'appel. Vérifiez votre connexion internet et réessayez."
+  },
+  "تعذر إنشاء معاينة الإصلاح": {
+    "en": "Could not create the fix preview",
+    "ur": "اصلاح کا پیش نظارہ بنایا نہیں جا سکا",
+    "hi": "सुधार पूर्वावलोकन बनाया नहीं जा सका",
+    "bn": "সংশোধনের প্রিভিউ তৈরি করা যায়নি",
+    "fr": "Impossible de créer l'aperçu de correction"
+  },
+  "تعذر استلام مكافأة الـCoins": {
+    "en": "Could not claim the Coins reward",
+    "ur": "Coins انعام حاصل نہیں ہو سکا",
+    "hi": "Coins पुरस्कार प्राप्त नहीं हो सका",
+    "bn": "Coins পুরস্কার সংগ্রহ করা যায়নি",
+    "fr": "Impossible de recevoir la récompense Coins"
+  },
+  "تعذر الترويج؛ تحقق من رصيد Coins.": {
+    "en": "Could not promote; check your Coins balance.",
+    "ur": "پروموشن نہیں ہو سکی؛ اپنا Coins بیلنس چیک کریں۔",
+    "hi": "प्रमोशन नहीं हो सका; अपना Coins बैलेंस जाँचें।",
+    "bn": "প্রচার করা যায়নি; আপনার Coins ব্যালেন্স পরীক্ষা করুন।",
+    "fr": "Promotion impossible ; vérifiez votre solde Coins."
+  },
+  "تعذر التعرف على الصوت. حاول مرة أخرى.": {
+    "en": "Could not recognize speech. Try again.",
+    "ur": "آواز پہچانی نہیں جا سکی۔ دوبارہ کوشش کریں۔",
+    "hi": "वाणी पहचानी नहीं जा सकी। फिर से प्रयास करें।",
+    "bn": "কণ্ঠ চেনা যায়নি। আবার চেষ্টা করুন।",
+    "fr": "Impossible de reconnaître la voix. Réessayez."
+  },
+  "تعذر الوصول إلى الميكروفون. تحقق من إذن المتصفح.": {
+    "en": "Could not access the microphone. Check the browser permission.",
+    "ur": "مائیکروفون تک رسائی نہیں ہو سکی۔ براؤزر کی اجازت چیک کریں۔",
+    "hi": "माइक्रोफ़ोन तक पहुँचा नहीं जा सका। ब्राउज़र अनुमति जाँचें।",
+    "bn": "মাইক্রোফোনে অ্যাক্সেস করা যায়নি। ব্রাউজারের অনুমতি পরীক্ষা করুন।",
+    "fr": "Impossible d'accéder au microphone. Vérifiez l'autorisation du navigateur."
+  },
+  "تعذر بدء التحقق الثنائي": {
+    "en": "Could not start two-factor setup",
+    "ur": "دو عنصری سیٹ اپ شروع نہیں ہو سکا",
+    "hi": "दो-कारक सेटअप शुरू नहीं हो सका",
+    "bn": "দ্বি-ফ্যাক্টর সেটআপ শুরু করা যায়নি",
+    "fr": "Impossible de démarrer la configuration à deux facteurs"
+  },
+  "تعذر تأكيد رمز التحقق": {
+    "en": "Could not confirm the verification code",
+    "ur": "تصدیقی کوڈ کی تصدیق نہیں ہو سکی",
+    "hi": "सत्यापन कोड की पुष्टि नहीं हो सकी",
+    "bn": "যাচাইকরণ কোড নিশ্চিত করা যায়নি",
+    "fr": "Impossible de confirmer le code de vérification"
+  },
+  "تعذر تحديث الإشعارات": {
+    "en": "Could not update notifications",
+    "ur": "اطلاعات اپ ڈیٹ نہیں ہو سکیں",
+    "hi": "सूचनाएँ अपडेट नहीं हो सकीं",
+    "bn": "বিজ্ঞপ্তি আপডেট করা যায়নি",
+    "fr": "Impossible de mettre à jour les notifications"
+  },
+  "تعذر تحميل إعدادات الاقتصاد": {
+    "en": "Could not load economy settings",
+    "ur": "معیشت کی ترتیبات لوڈ نہیں ہو سکیں",
+    "hi": "अर्थव्यवस्था सेटिंग लोड नहीं हो सकीं",
+    "bn": "অর্থনীতির সেটিংস লোড করা যায়নি",
+    "fr": "Impossible de charger les paramètres d'économie"
+  },
+  "تعذر تحميل الإشعارات": {
+    "en": "Could not load notifications",
+    "ur": "اطلاعات لوڈ نہیں ہو سکیں",
+    "hi": "सूचनाएँ लोड नहीं हो सकीं",
+    "bn": "বিজ্ঞপ্তি লোড করা যায়নি",
+    "fr": "Impossible de charger les notifications"
+  },
+  "تعذر تحميل الإعلانات حالياً. تحقق من الاتصال وحاول مرة أخرى.": {
+    "en": "Could not load listings right now. Check your connection and try again.",
+    "ur": "اس وقت فہرستیں لوڈ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+    "hi": "अभी लिस्टिंग लोड नहीं हो सकीं। अपना कनेक्शन जाँचें और फिर से प्रयास करें।",
+    "bn": "এখন তালিকা লোড করা যায়নি। আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    "fr": "Impossible de charger les annonces pour le moment. Vérifiez votre connexion et réessayez."
+  },
+  "تعذر تحميل التعليقات": {
+    "en": "Could not load comments",
+    "ur": "تبصرے لوڈ نہیں ہو سکے",
+    "hi": "टिप्पणियाँ लोड नहीं हो सकीं",
+    "bn": "মন্তব্য লোড করা যায়নি",
+    "fr": "Impossible de charger les commentaires"
+  },
+  "تعذر تحميل الفيديوهات": {
+    "en": "Could not load videos",
+    "ur": "ویڈیوز لوڈ نہیں ہو سکیں",
+    "hi": "वीडियो लोड नहीं हो सके",
+    "bn": "ভিডিও লোড করা যায়নি",
+    "fr": "Impossible de charger les vidéos"
+  },
+  "تعذر تحميل حالة المراقبة": {
+    "en": "Could not load monitoring status",
+    "ur": "نگرانی کی حالت لوڈ نہیں ہو سکی",
+    "hi": "निगरानी स्थिति लोड नहीं हो सकी",
+    "bn": "পর্যবেক্ষণ অবস্থা লোড করা যায়নি",
+    "fr": "Impossible de charger l'état de surveillance"
+  },
+  "تعذر تحميل رصيدك حالياً. رصيدك الحقيقي لم يتغير — حاول مرة أخرى.": {
+    "en": "Could not load your balance right now. Your real balance has not changed — try again.",
+    "ur": "اس وقت آپ کا بیلنس لوڈ نہیں ہو سکا۔ آپ کا اصل بیلنس تبدیل نہیں ہوا — دوبارہ کوشش کریں۔",
+    "hi": "अभी आपका बैलेंस लोड नहीं हो सका। आपका वास्तविक बैलेंस नहीं बदला है — फिर से प्रयास करें।",
+    "bn": "এখন আপনার ব্যালেন্স লোড করা যায়নি। আপনার আসল ব্যালেন্স পরিবর্তন হয়নি — আবার চেষ্টা করুন।",
+    "fr": "Impossible de charger votre solde pour le moment. Votre solde réel n'a pas changé — réessayez."
+  },
+  "تعذر تحميل سجل Coins": {
+    "en": "Could not load the Coins ledger",
+    "ur": "Coins کھاتہ لوڈ نہیں ہو سکا",
+    "hi": "Coins खाता लोड नहीं हो सका",
+    "bn": "Coins খাতা লোড করা যায়নি",
+    "fr": "Impossible de charger l'historique Coins"
+  },
+  "تعذر تحويل التسجيل إلى نص. حاول مرة أخرى.": {
+    "en": "Could not transcribe the recording. Try again.",
+    "ur": "ریکارڈنگ کو متن میں تبدیل نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔",
+    "hi": "रिकॉर्डिंग को टेक्स्ट में बदला नहीं जा सका। फिर से प्रयास करें।",
+    "bn": "রেকর্ডিংকে টেক্সটে রূপান্তর করা যায়নি। আবার চেষ্টা করুন।",
+    "fr": "Impossible de transcrire l'enregistrement. Réessayez."
+  },
+  "تعذر تشغيل الفيديو": {
+    "en": "Could not play the video",
+    "ur": "ویڈیو چلائی نہیں جا سکی",
+    "hi": "वीडियो चलाया नहीं जा सका",
+    "bn": "ভিডিও চালানো যায়নি",
+    "fr": "Impossible de lire la vidéo"
+  },
+  "تعذر تغيير مخرج الصوت في هذا المتصفح. استخدم إعدادات الصوت في الجهاز.": {
+    "en": "Could not change the audio output in this browser. Use the device audio settings.",
+    "ur": "اس براؤزر میں آڈیو آؤٹ پٹ تبدیل نہیں ہو سکی۔ آلے کی آڈیو ترتیبات استعمال کریں۔",
+    "hi": "इस ब्राउज़र में ऑडियो आउटपुट बदला नहीं जा सका। डिवाइस की ऑडियो सेटिंग का उपयोग करें।",
+    "bn": "এই ব্রাউজারে অডিও আউটপুট পরিবর্তন করা যায়নি। ডিভাইসের অডিও সেটিংস ব্যবহার করুন।",
+    "fr": "Impossible de changer la sortie audio dans ce navigateur. Utilisez les paramètres audio de l'appareil."
+  },
+  "تعذر تقييم جاهزية الظهور": {
+    "en": "Could not evaluate visibility readiness",
+    "ur": "نمایاں ہونے کی تیاری کا جائزہ نہیں لیا جا سکا",
+    "hi": "दृश्यता तत्परता का मूल्यांकन नहीं हो सका",
+    "bn": "দৃশ্যমানতার প্রস্তুতি মূল্যায়ন করা যায়নি",
+    "fr": "Impossible d'évaluer la préparation à la visibilité"
+  },
+  "تعذر تنفيذ الفحص": {
+    "en": "Could not run the check",
+    "ur": "جانچ چلائی نہیں جا سکی",
+    "hi": "जाँच चलाई नहीं जा सकी",
+    "bn": "পরীক্ষা চালানো যায়নি",
+    "fr": "Impossible d'exécuter le contrôle"
+  },
+  "تعذر حذف التعليق": {
+    "en": "Could not delete the comment",
+    "ur": "تبصرہ حذف نہیں ہو سکا",
+    "hi": "टिप्पणी हटाई नहीं जा सकी",
+    "bn": "মন্তব্য মোছা যায়নি",
+    "fr": "Impossible de supprimer le commentaire"
+  },
+  "تعذر حفظ الإعدادات. تحقق من حقول المنتجات.": {
+    "en": "Could not save settings. Check the product fields.",
+    "ur": "ترتیبات محفوظ نہیں ہو سکیں۔ مصنوعات کے خانے چیک کریں۔",
+    "hi": "सेटिंग सहेजी नहीं जा सकीं। उत्पाद फ़ील्ड जाँचें।",
+    "bn": "সেটিংস সংরক্ষণ করা যায়নি। পণ্যের ঘরগুলি পরীক্ষা করুন।",
+    "fr": "Impossible d'enregistrer les paramètres. Vérifiez les champs des produits."
+  },
+  "تعطيل": {
+    "en": "Disable",
+    "ur": "غیر فعال کریں",
+    "hi": "अक्षम करें",
+    "bn": "নিষ্ক্রিয় করুন",
+    "fr": "Désactiver"
+  },
+  "تفعيل التحقق بخطوتين": {
+    "en": "Enable two-factor authentication",
+    "ur": "دو مرحلہ تصدیق فعال کریں",
+    "hi": "दो-चरणीय प्रमाणीकरण सक्षम करें",
+    "bn": "দ্বি-ধাপ যাচাইকরণ সক্রিয় করুন",
+    "fr": "Activer l'authentification à deux facteurs"
+  },
+  "تفعيل مكافآت الإحالة": {
+    "en": "Enable referral rewards",
+    "ur": "حوالہ انعامات فعال کریں",
+    "hi": "रेफ़रल पुरस्कार सक्षम करें",
+    "bn": "রেফারেল পুরস্কার সক্রিয় করুন",
+    "fr": "Activer les récompenses de parrainage"
+  },
+  "تفعيل مكافآت فتح المشاركة": {
+    "en": "Enable share-open rewards",
+    "ur": "شیئر کھولنے کے انعامات فعال کریں",
+    "hi": "शेयर-ओपन पुरस्कार सक्षम करें",
+    "bn": "শেয়ার-খোলার পুরস্কার সক্রিয় করুন",
+    "fr": "Activer les récompenses d'ouverture de partage"
+  },
+  "تقدم الفيديوهات": {
+    "en": "Video progress",
+    "ur": "ویڈیو کی پیش رفت",
+    "hi": "वीडियो प्रगति",
+    "bn": "ভিডিওর অগ্রগতি",
+    "fr": "Progression des vidéos"
+  },
+  "تم إرسال الإشعار إلى": {
+    "en": "Notification sent to",
+    "ur": "اطلاع بھیجی گئی",
+    "hi": "सूचना भेजी गई",
+    "bn": "বিজ্ঞপ্তি পাঠানো হয়েছে",
+    "fr": "Notification envoyée à"
+  },
+  "تم إنشاء معاينة آمنة": {
+    "en": "A safe preview was created",
+    "ur": "محفوظ پیش نظارہ بنایا گیا",
+    "hi": "एक सुरक्षित पूर्वावलोकन बनाया गया",
+    "bn": "একটি নিরাপদ প্রিভিউ তৈরি হয়েছে",
+    "fr": "Un aperçu sécurisé a été créé"
+  },
+  "تم استلام بلاغك": {
+    "en": "Your report was received",
+    "ur": "آپ کی رپورٹ موصول ہو گئی",
+    "hi": "आपकी रिपोर्ट प्राप्त हो गई",
+    "bn": "আপনার রিপোর্ট গৃহীত হয়েছে",
+    "fr": "Votre signalement a été reçu"
+  },
+  "تم استلام مكافأة الـCoins": {
+    "en": "Coins reward claimed",
+    "ur": "Coins انعام حاصل ہو گیا",
+    "hi": "Coins पुरस्कार प्राप्त हो गया",
+    "bn": "Coins পুরস্কার সংগৃহীত হয়েছে",
+    "fr": "Récompense Coins reçue"
+  },
+  "تم الإصلاح": {
+    "en": "Fixed",
+    "ur": "درست ہو گیا",
+    "hi": "ठीक हो गया",
+    "bn": "সংশোধিত হয়েছে",
+    "fr": "Corrigé"
+  },
+  "تم التراجع": {
+    "en": "Rolled back",
+    "ur": "واپس لے لیا گیا",
+    "hi": "वापस लिया गया",
+    "bn": "ফিরিয়ে নেওয়া হয়েছে",
+    "fr": "Annulé"
+  },
+  "تم ترويج الإعلان بنجاح": {
+    "en": "Listing promoted successfully",
+    "ur": "فہرست کامیابی سے پروموٹ ہو گئی",
+    "hi": "लिस्टिंग सफलतापूर्वक प्रमोट हुई",
+    "bn": "তালিকা সফলভাবে প্রচারিত হয়েছে",
+    "fr": "Annonce promue avec succès"
+  },
+  "تم تعطيل التحقق الثنائي. سجّل الدخول مرة أخرى.": {
+    "en": "Two-factor authentication was disabled. Sign in again.",
+    "ur": "دو عنصری تصدیق غیر فعال کر دی گئی۔ دوبارہ سائن ان کریں۔",
+    "hi": "दो-कारक प्रमाणीकरण अक्षम कर दिया गया। फिर से साइन इन करें।",
+    "bn": "দ্বি-ফ্যাক্টর প্রমাণীকরণ নিষ্ক্রিয় করা হয়েছে। আবার সাইন ইন করুন।",
+    "fr": "L'authentification à deux facteurs a été désactivée. Reconnectez-vous."
+  },
+  "تم حفظ إعدادات الاقتصاد": {
+    "en": "Economy settings saved",
+    "ur": "معیشت کی ترتیبات محفوظ ہو گئیں",
+    "hi": "अर्थव्यवस्था सेटिंग सहेजी गईं",
+    "bn": "অর্থনীতির সেটিংস সংরক্ষিত হয়েছে",
+    "fr": "Paramètres d'économie enregistrés"
+  },
+  "تم رفض المكالمة": {
+    "en": "Call declined",
+    "ur": "کال مسترد کر دی گئی",
+    "hi": "कॉल अस्वीकार हुई",
+    "bn": "কল প্রত্যাখ্যান করা হয়েছে",
+    "fr": "Appel refusé"
+  },
+  "تنبيه البريد مفعّل": {
+    "en": "Email alerts enabled",
+    "ur": "ای میل انتباہات فعال ہیں",
+    "hi": "ईमेल अलर्ट सक्षम हैं",
+    "bn": "ইমেল সতর্কতা সক্রিয়",
+    "fr": "Alertes e-mail activées"
+  },
+  "تنبيه البريد يحتاج إعداد Resend والبريد الإداري": {
+    "en": "Email alerts need Resend setup and the admin email",
+    "ur": "ای میل انتباہات کے لیے Resend سیٹ اپ اور انتظامی ای میل درکار ہے",
+    "hi": "ईमेल अलर्ट के लिए Resend सेटअप और एडमिन ईमेल आवश्यक है",
+    "bn": "ইমেল সতর্কতার জন্য Resend সেটআপ এবং অ্যাডমিন ইমেল প্রয়োজন",
+    "fr": "Les alertes e-mail nécessitent la configuration Resend et l'e-mail admin"
+  },
+  "جاري التقييم...": {
+    "en": "Evaluating...",
+    "ur": "جائزہ لیا جا رہا ہے...",
+    "hi": "मूल्यांकन हो रहा है...",
+    "bn": "মূল্যায়ন চলছে...",
+    "fr": "Évaluation..."
+  },
+  "جاري الفحص...": {
+    "en": "Checking...",
+    "ur": "جانچ ہو رہی ہے...",
+    "hi": "जाँच हो रही है...",
+    "bn": "পরীক্ষা চলছে...",
+    "fr": "Vérification..."
+  },
+  "جاري تحميل الفيديوهات...": {
+    "en": "Loading videos...",
+    "ur": "ویڈیوز لوڈ ہو رہی ہیں...",
+    "hi": "वीडियो लोड हो रहे हैं...",
+    "bn": "ভিডিও লোড হচ্ছে...",
+    "fr": "Chargement des vidéos..."
+  },
+  "جارٍ الترويج...": {
+    "en": "Promoting...",
+    "ur": "پروموشن ہو رہی ہے...",
+    "hi": "प्रमोशन हो रहा है...",
+    "bn": "প্রচার চলছে...",
+    "fr": "Promotion en cours..."
+  },
+  "جارٍ التسجيل... اضغط لإيقافه.": {
+    "en": "Recording... tap to stop.",
+    "ur": "ریکارڈنگ ہو رہی ہے... روکنے کے لیے دبائیں۔",
+    "hi": "रिकॉर्डिंग हो रही है... रोकने के लिए दबाएँ।",
+    "bn": "রেকর্ডিং চলছে... থামাতে চাপ দিন।",
+    "fr": "Enregistrement... touchez pour arrêter."
+  },
+  "حجم الصورة يجب ألا يتجاوز 5 MB": {
+    "en": "Image size must not exceed 5 MB",
+    "ur": "تصویر کا سائز 5 MB سے زیادہ نہیں ہونا چاہیے",
+    "hi": "छवि का आकार 5 MB से अधिक नहीं होना चाहिए",
+    "bn": "ছবির আকার 5 MB এর বেশি হওয়া যাবে না",
+    "fr": "La taille de l'image ne doit pas dépasser 5 Mo"
+  },
+  "حذف المحادثة لدي": {
+    "en": "Delete conversation for me",
+    "ur": "میرے لیے گفتگو حذف کریں",
+    "hi": "मेरे लिए बातचीत हटाएँ",
+    "bn": "আমার জন্য কথোপকথন মুছুন",
+    "fr": "Supprimer la conversation pour moi"
+  },
+  "حذف لدي": {
+    "en": "Delete for me",
+    "ur": "میرے لیے حذف کریں",
+    "hi": "मेरे लिए हटाएँ",
+    "bn": "আমার জন্য মুছুন",
+    "fr": "Supprimer pour moi"
+  },
+  "حسابي": {
+    "en": "My account",
+    "ur": "میرا اکاؤنٹ",
+    "hi": "मेरा खाता",
+    "bn": "আমার অ্যাকাউন্ট",
+    "fr": "Mon compte"
+  },
+  "حفظ إعدادات الاقتصاد": {
+    "en": "Save economy settings",
+    "ur": "معیشت کی ترتیبات محفوظ کریں",
+    "hi": "अर्थव्यवस्था सेटिंग सहेजें",
+    "bn": "অর্থনীতির সেটিংস সংরক্ষণ করুন",
+    "fr": "Enregistrer les paramètres d'économie"
+  },
+  "حقل مطلوب:": {
+    "en": "Required field:",
+    "ur": "لازمی خانہ:",
+    "hi": "आवश्यक फ़ील्ड:",
+    "bn": "আবশ্যক ঘর:",
+    "fr": "Champ requis :"
+  },
+  "رد": {
+    "en": "Reply",
+    "ur": "جواب",
+    "hi": "जवाब",
+    "bn": "উত্তর",
+    "fr": "Répondre"
+  },
+  "رد على": {
+    "en": "Reply to",
+    "ur": "جواب دیں",
+    "hi": "जवाब दें",
+    "bn": "উত্তর দিন",
+    "fr": "Répondre à"
+  },
+  "رسائلي": {
+    "en": "My messages",
+    "ur": "میرے پیغامات",
+    "hi": "मेरे संदेश",
+    "bn": "আমার বার্তা",
+    "fr": "Mes messages"
+  },
+  "رصيد Coins": {
+    "en": "Coins balance",
+    "ur": "Coins بیلنس",
+    "hi": "Coins बैलेंस",
+    "bn": "Coins ব্যালেন্স",
+    "fr": "Solde Coins"
+  },
+  "رمز التحقق": {
+    "en": "Verification code",
+    "ur": "تصدیقی کوڈ",
+    "hi": "सत्यापन कोड",
+    "bn": "যাচাইকরণ কোড",
+    "fr": "Code de vérification"
+  },
+  "رمز التحقق أو رمز الاسترداد": {
+    "en": "Verification code or recovery code",
+    "ur": "تصدیقی کوڈ یا ریکوری کوڈ",
+    "hi": "सत्यापन कोड या पुनर्प्राप्ति कोड",
+    "bn": "যাচাইকরণ কোড বা পুনরুদ্ধার কোড",
+    "fr": "Code de vérification ou code de récupération"
+  },
+  "رمز التحقق غير صحيح": {
+    "en": "Incorrect verification code",
+    "ur": "تصدیقی کوڈ غلط ہے",
+    "hi": "सत्यापन कोड गलत है",
+    "bn": "যাচাইকরণ কোড ভুল",
+    "fr": "Code de vérification incorrect"
+  },
+  "رمز للتحكم بالحماية": {
+    "en": "Security control code",
+    "ur": "حفاظتی کنٹرول کوڈ",
+    "hi": "सुरक्षा नियंत्रण कोड",
+    "bn": "নিরাপত্তা নিয়ন্ত্রণ কোড",
+    "fr": "Code de contrôle de sécurité"
+  },
+  "رمز من 6 أرقام": {
+    "en": "6-digit code",
+    "ur": "6 ہندسوں کا کوڈ",
+    "hi": "6-अंकों का कोड",
+    "bn": "6-সংখ্যার কোড",
+    "fr": "Code à 6 chiffres"
+  },
+  "روابط مشاركة": {
+    "en": "Share links",
+    "ur": "شیئر لنکس",
+    "hi": "शेयर लिंक",
+    "bn": "শেয়ার লিংক",
+    "fr": "Liens de partage"
+  },
+  "روابط مشاركة منشأة": {
+    "en": "Created share links",
+    "ur": "بنائے گئے شیئر لنکس",
+    "hi": "बनाए गए शेयर लिंक",
+    "bn": "তৈরি শেয়ার লিংক",
+    "fr": "Liens de partage créés"
+  },
+  "رَوِّج": {
+    "en": "Promote",
+    "ur": "پروموٹ کریں",
+    "hi": "प्रमोट करें",
+    "bn": "প্রচার করুন",
+    "fr": "Promouvoir"
+  },
+  "سبب آخر": {
+    "en": "Another reason",
+    "ur": "کوئی اور وجہ",
+    "hi": "कोई अन्य कारण",
+    "bn": "অন্য কারণ",
+    "fr": "Autre motif"
+  },
+  "سبب الإبلاغ عن التعليق": {
+    "en": "Reason for reporting the comment",
+    "ur": "تبصرے کی رپورٹ کی وجہ",
+    "hi": "टिप्पणी की रिपोर्ट का कारण",
+    "bn": "মন্তব্য রিপোর্টের কারণ",
+    "fr": "Motif du signalement du commentaire"
+  },
+  "سجل Coins": {
+    "en": "Coins ledger",
+    "ur": "Coins کھاتہ",
+    "hi": "Coins खाता",
+    "bn": "Coins খাতা",
+    "fr": "Historique Coins"
+  },
+  "سليم": {
+    "en": "Healthy",
+    "ur": "درست",
+    "hi": "ठीक",
+    "bn": "সঠিক",
+    "fr": "Sain"
+  },
+  "سيتم إرسال هذا الإشعار للمستخدمين": {
+    "en": "This notification will be sent to users",
+    "ur": "یہ اطلاع صارفین کو بھیجی جائے گی",
+    "hi": "यह सूचना उपयोगकर्ताओं को भेजी जाएगी",
+    "bn": "এই বিজ্ঞপ্তি ব্যবহারকারীদের কাছে পাঠানো হবে",
+    "fr": "Cette notification sera envoyée aux utilisateurs"
+  },
+  "سيتم استرجاع القيم السابقة لدفعة الإصلاح الأخيرة. متابعة؟": {
+    "en": "The previous values of the last fix batch will be restored. Continue?",
+    "ur": "آخری اصلاحی بیچ کی پچھلی قدریں بحال ہو جائیں گی۔ جاری رکھیں؟",
+    "hi": "अंतिम सुधार बैच के पिछले मान बहाल हो जाएँगे। जारी रखें?",
+    "bn": "শেষ সংশোধন ব্যাচের আগের মানগুলি পুনরুদ্ধার করা হবে। চালিয়ে যাবেন?",
+    "fr": "Les valeurs précédentes du dernier lot de correction seront restaurées. Continuer ?"
+  },
+  "سيتم حذف هذه المحادثة لديك فقط. متابعة؟": {
+    "en": "This conversation will be deleted for you only. Continue?",
+    "ur": "یہ گفتگو صرف آپ کے لیے حذف ہوگی۔ جاری رکھیں؟",
+    "hi": "यह बातचीत केवल आपके लिए हटेगी। जारी रखें?",
+    "bn": "এই কথোপকথন শুধুমাত্র আপনার জন্য মোছা হবে। চালিয়ে যাবেন?",
+    "fr": "Cette conversation sera supprimée pour vous uniquement. Continuer ?"
+  },
+  "سيُحفظ سجل سابق لكل تعديل، وسيتم مسح المدينة المخالفة أو تصحيح العملة فقط. متابعة؟": {
+    "en": "A prior record will be kept for every change, and only the violating city will be cleared or the currency corrected. Continue?",
+    "ur": "ہر تبدیلی کا سابقہ ریکارڈ محفوظ رہے گا، اور صرف خلاف ورزی والا شہر صاف یا کرنسی درست ہوگی۔ جاری رکھیں؟",
+    "hi": "हर बदलाव का पूर्व रिकॉर्ड रखा जाएगा, और केवल उल्लंघन करने वाला शहर साफ़ होगा या मुद्रा सही होगी। जारी रखें?",
+    "bn": "প্রতিটি পরিবর্তনের পূর্ব রেকর্ড রাখা হবে, এবং শুধুমাত্র লঙ্ঘনকারী শহর মোছা হবে বা মুদ্রা সংশোধন করা হবে। চালিয়ে যাবেন?",
+    "fr": "Un enregistrement antérieur sera conservé pour chaque modification, et seule la ville en infraction sera effacée ou la devise corrigée. Continuer ?"
+  },
+  "عطل": {
+    "en": "Outage",
+    "ur": "خرابی",
+    "hi": "खराबी",
+    "bn": "বিভ্রাট",
+    "fr": "Panne"
+  },
+  "عملة لا تطابق الدولة": {
+    "en": "Currency does not match the country",
+    "ur": "کرنسی ملک سے میل نہیں کھاتی",
+    "hi": "मुद्रा देश से मेल नहीं खाती",
+    "bn": "মুদ্রা দেশের সাথে মেলে না",
+    "fr": "La devise ne correspond pas au pays"
+  },
+  "عمليات البحث": {
+    "en": "Searches",
+    "ur": "تلاشیں",
+    "hi": "खोजें",
+    "bn": "অনুসন্ধান",
+    "fr": "Recherches"
+  },
+  "عمليات الترويج": {
+    "en": "Promotions",
+    "ur": "پروموشنز",
+    "hi": "प्रमोशन",
+    "bn": "প্রচার",
+    "fr": "Promotions"
+  },
+  "عمليات ترويج": {
+    "en": "Promotion actions",
+    "ur": "پروموشن کارروائیاں",
+    "hi": "प्रमोशन कार्य",
+    "bn": "প্রচার কার্য",
+    "fr": "Actions de promotion"
+  },
+  "عينة من المخالفات": {
+    "en": "Sample of violations",
+    "ur": "خلاف ورزیوں کا نمونہ",
+    "hi": "उल्लंघनों का नमूना",
+    "bn": "লঙ্ঘনের নমুনা",
+    "fr": "Échantillon d'infractions"
+  },
+  "غير موثّق": {
+    "en": "Not verified",
+    "ur": "غیر تصدیق شدہ",
+    "hi": "असत्यापित",
+    "bn": "যাচাইকৃত নয়",
+    "fr": "Non vérifié"
+  },
+  "فتح الإحالات": {
+    "en": "Referral opens",
+    "ur": "حوالہ کھلنا",
+    "hi": "रेफ़रल खुलना",
+    "bn": "রেফারেল খোলা",
+    "fr": "Ouvertures de parrainage"
+  },
+  "فتح رابط الإحالة": {
+    "en": "Referral link opens",
+    "ur": "حوالہ لنک کھلنا",
+    "hi": "रेफ़रल लिंक खुलना",
+    "bn": "রেফারেল লিংক খোলা",
+    "fr": "Ouvertures du lien de parrainage"
+  },
+  "فحص الآن": {
+    "en": "Check now",
+    "ur": "ابھی جانچیں",
+    "hi": "अभी जाँचें",
+    "bn": "এখনই পরীক্ষা করুন",
+    "fr": "Vérifier maintenant"
+  },
+  "فحوص فاشلة": {
+    "en": "Failed checks",
+    "ur": "ناکام جائزیں",
+    "hi": "विफल जाँचें",
+    "bn": "ব্যর্থ পরীক্ষা",
+    "fr": "Contrôles échoués"
+  },
+  "فشل الإرسال — اضغط لإعادة المحاولة": {
+    "en": "Send failed — tap to retry",
+    "ur": "بھیجنا ناکام — دوبارہ کوشش کے لیے دبائیں",
+    "hi": "भेजना विफल — पुनः प्रयास के लिए दबाएँ",
+    "bn": "পাঠানো ব্যর্থ — আবার চেষ্টা করতে চাপ দিন",
+    "fr": "Échec de l'envoi — touchez pour réessayer"
+  },
+  "فشل التراجع": {
+    "en": "Rollback failed",
+    "ur": "واپسی ناکام",
+    "hi": "वापसी विफल",
+    "bn": "ফিরিয়ে নেওয়া ব্যর্থ",
+    "fr": "Échec de l'annulation"
+  },
+  "فعّل التحقق بخطوتين للدخول إلى لوحة الإدارة": {
+    "en": "Enable two-factor authentication to access the admin dashboard",
+    "ur": "ایڈمن ڈیش بورڈ تک رسائی کے لیے دو مرحلہ تصدیق فعال کریں",
+    "hi": "एडमिन डैशबोर्ड तक पहुँचने के लिए दो-चरणीय प्रमाणीकरण सक्षम करें",
+    "bn": "অ্যাডমিন ড্যাশবোর্ডে প্রবেশের জন্য দ্বি-ধাপ যাচাইকরণ সক্রিয় করুন",
+    "fr": "Activez l'authentification à deux facteurs pour accéder au tableau de bord admin"
+  },
+  "فيديوهات الإعلانات": {
+    "en": "Listing videos",
+    "ur": "فہرست ویڈیوز",
+    "hi": "लिस्टिंग वीडियो",
+    "bn": "তালিকার ভিডিও",
+    "fr": "Vidéos des annonces"
+  },
+  "قائمة المتابعة": {
+    "en": "Watchlist",
+    "ur": "واچ لسٹ",
+    "hi": "वॉचलिस्ट",
+    "bn": "ওয়াচলিস্ট",
+    "fr": "Liste de suivi"
+  },
+  "قصص": {
+    "en": "Stories",
+    "ur": "کہانیاں",
+    "hi": "स्टोरीज़",
+    "bn": "স্টোরি",
+    "fr": "Stories"
+  },
+  "كتم": {
+    "en": "Mute",
+    "ur": "خاموش کریں",
+    "hi": "म्यूट करें",
+    "bn": "মিউট করুন",
+    "fr": "Couper le son"
+  },
+  "لا توجد باقات ترويج مفعّلة حالياً": {
+    "en": "No active promotion packages right now",
+    "ur": "اس وقت کوئی فعال پروموشن پیکیج نہیں",
+    "hi": "अभी कोई सक्रिय प्रमोशन पैकेज नहीं है",
+    "bn": "এখন কোনো সক্রিয় প্রচার প্যাকেজ নেই",
+    "fr": "Aucun forfait de promotion actif pour le moment"
+  },
+  "لا توجد حركات Coins بعد": {
+    "en": "No Coins activity yet",
+    "ur": "ابھی کوئی Coins سرگرمی نہیں",
+    "hi": "अभी कोई Coins गतिविधि नहीं है",
+    "bn": "এখনও কোনো Coins কার্যকলাপ নেই",
+    "fr": "Aucune activité Coins pour le moment"
+  },
+  "لا توجد منتجات؛ أضف منتجاً ثم احفظ.": {
+    "en": "No products; add a product, then save.",
+    "ur": "کوئی مصنوعات نہیں؛ ایک پروڈکٹ شامل کریں، پھر محفوظ کریں۔",
+    "hi": "कोई उत्पाद नहीं; एक उत्पाद जोड़ें, फिर सहेजें।",
+    "bn": "কোনো পণ্য নেই; একটি পণ্য যোগ করুন, তারপর সংরক্ষণ করুন।",
+    "fr": "Aucun produit ; ajoutez un produit, puis enregistrez."
+  },
+  "لا توجد نتائج بعد": {
+    "en": "No results yet",
+    "ur": "ابھی کوئی نتائج نہیں",
+    "hi": "अभी कोई परिणाम नहीं है",
+    "bn": "এখনও কোনো ফলাফল নেই",
+    "fr": "Aucun résultat pour le moment"
+  },
+  "لا ينقل الإصلاح الإعلان بين الدول بالاستنتاج. يصحح العملة المحلية الواضحة فقط ويمسح المدينة المخالفة مع وضعها للمراجعة، بعد حفظ preimage قابل للتراجع.": {
+    "en": "The fix never moves a listing between countries by inference. It only corrects the clear local currency and clears the violating city while flagging it for review, after saving a rollback-able preimage.",
+    "ur": "اصلاح اندازے سے فہرست کو ممالک کے درمیان منتقل نہیں کرتی۔ یہ صرف واضح مقامی کرنسی درست کرتی ہے اور خلاف ورزی والے شہر کو جائزے کے لیے نشان زد کر کے صاف کرتی ہے، قابلِ واپسی preimage محفوظ کرنے کے بعد۔",
+    "hi": "सुधार अनुमान से लिस्टिंग को देशों के बीच नहीं ले जाता। यह केवल स्पष्ट स्थानीय मुद्रा को सही करता है और उल्लंघन करने वाले शहर को समीक्षा के लिए चिह्नित करके साफ़ करता है, वापस लेने योग्य preimage सहेजने के बाद।",
+    "bn": "সংশোধন অনুমান করে তালিকাকে দেশগুলির মধ্যে সরায় না। এটি শুধুমাত্র স্পষ্ট স্থানীয় মুদ্রা সংশোধন করে এবং লঙ্ঘনকারী শহরকে পর্যালোচনার জন্য চিহ্নিত করে মোছে, ফিরিয়ে নেওয়ার যোগ্য preimage সংরক্ষণের পরে।",
+    "fr": "La correction ne déplace jamais une annonce entre pays par déduction. Elle corrige uniquement la devise locale évidente et efface la ville en infraction en la signalant pour examen, après l'enregistrement d'une pré-image annulable."
+  },
+  "للتثبيت على iPhone أو iPad، افتح زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية».": {
+    "en": "To install on iPhone or iPad, open the Share button in Safari, then choose “Add to Home Screen”.",
+    "ur": "iPhone یا iPad پر انسٹال کرنے کے لیے Safari میں شیئر بٹن کھولیں، پھر «ہوم اسکرین میں شامل کریں» منتخب کریں۔",
+    "hi": "iPhone या iPad पर इंस्टॉल करने के लिए Safari में शेयर बटन खोलें, फिर “होम स्क्रीन पर जोड़ें” चुनें।",
+    "bn": "iPhone বা iPad এ ইনস্টল করতে Safari তে শেয়ার বোতাম খুলুন, তারপর «হোম স্ক্রিনে যোগ করুন» বেছে নিন।",
+    "fr": "Pour installer sur iPhone ou iPad, ouvrez le bouton Partager dans Safari, puis choisissez « Ajouter à l'écran d'accueil »."
+  },
+  "لم يتم الرد": {
+    "en": "No reply yet",
+    "ur": "ابھی جواب نہیں",
+    "hi": "अभी जवाब नहीं",
+    "bn": "এখনও উত্তর নেই",
+    "fr": "Pas encore de réponse"
+  },
+  "لم يُنفذ فحص بعد": {
+    "en": "No check has run yet",
+    "ur": "ابھی کوئی جانچ نہیں چلی",
+    "hi": "अभी कोई जाँच नहीं चली",
+    "bn": "এখনও কোনো পরীক্ষা চালানো হয়নি",
+    "fr": "Aucun contrôle n'a encore été exécuté"
+  },
+  "لون شريط التنقل السفلي (اختياري — الافتراضي نفس اللون الأساسي)": {
+    "en": "Bottom navigation bar color (optional — defaults to the primary color)",
+    "ur": "نچلے نیویگیشن بار کا رنگ (اختیاری — بنیادی رنگ ہی ڈیفالٹ ہے)",
+    "hi": "निचले नेविगेशन बार का रंग (वैकल्पिक — डिफ़ॉल्ट प्राथमिक रंग है)",
+    "bn": "নিচের নেভিগেশন বারের রঙ (ঐচ্ছিক — ডিফল্ট প্রাথমিক রঙ)",
+    "fr": "Couleur de la barre de navigation inférieure (optionnel — couleur principale par défaut)"
+  },
+  "متابعاتي": {
+    "en": "My following",
+    "ur": "میری پیروی",
+    "hi": "मेरी फ़ॉलोइंग",
+    "bn": "আমার অনুসরণ",
+    "fr": "Mes abonnements"
+  },
+  "متابعة؟": {
+    "en": "Continue?",
+    "ur": "جاری رکھیں؟",
+    "hi": "जारी रखें?",
+    "bn": "চালিয়ে যাবেন?",
+    "fr": "Continuer ?"
+  },
+  "متصل": {
+    "en": "Online",
+    "ur": "آن لائن",
+    "hi": "ऑनलाइन",
+    "bn": "অনলাইন",
+    "fr": "En ligne"
+  },
+  "محتوى مخالف": {
+    "en": "Violating content",
+    "ur": "خلاف ورزی والا مواد",
+    "hi": "उल्लंघनकारी सामग्री",
+    "bn": "লঙ্ঘনকারী বিষয়বস্তু",
+    "fr": "Contenu en infraction"
+  },
+  "مخالفة قابلة للمراجعة": {
+    "en": "Reviewable violation",
+    "ur": "قابلِ جائزہ خلاف ورزی",
+    "hi": "समीक्षा योग्य उल्लंघन",
+    "bn": "পর্যালোচনাযোগ্য লঙ্ঘন",
+    "fr": "Infraction à examiner"
+  },
+  "مدة وقوة وتكلفة مضبوطة من الخادم، بحد أقصى 10 منتجات.": {
+    "en": "Duration, strength and cost are set by the server, up to 10 products.",
+    "ur": "مدت، طاقت اور لاگت سرور سے مقرر ہے، زیادہ سے زیادہ 10 مصنوعات۔",
+    "hi": "अवधि, शक्ति और लागत सर्वर द्वारा निर्धारित है, अधिकतम 10 उत्पाद।",
+    "bn": "সময়কাল, শক্তি এবং খরচ সার্ভার দ্বারা নির্ধারিত, সর্বোচ্চ 10টি পণ্য।",
+    "fr": "Durée, intensité et coût définis par le serveur, jusqu'à 10 produits."
+  },
+  "مدينة لا تطابق الدولة": {
+    "en": "City does not match the country",
+    "ur": "شہر ملک سے میل نہیں کھاتا",
+    "hi": "शहर देश से मेल नहीं खाता",
+    "bn": "শহর দেশের সাথে মেলে না",
+    "fr": "La ville ne correspond pas au pays"
+  },
+  "مراقبة المنصة والفهرسة": {
+    "en": "Platform & indexing monitoring",
+    "ur": "پلیٹ فارم اور انڈیکسنگ نگرانی",
+    "hi": "प्लेटफ़ॉर्म और इंडेक्सिंग निगरानी",
+    "bn": "প্ল্যাটফর্ম ও ইনডেক্সিং পর্যবেক্ষণ",
+    "fr": "Surveillance de la plateforme et de l'indexation"
+  },
+  "مشاركات مؤهلة": {
+    "en": "Qualified shares",
+    "ur": "اہل شیئرز",
+    "hi": "योग्य शेयर",
+    "bn": "যোগ্য শেয়ার",
+    "fr": "Partages qualifiés"
+  },
+  "مشاركات مفتوحة": {
+    "en": "Opened shares",
+    "ur": "کھلے شیئرز",
+    "hi": "खुले शेयर",
+    "bn": "খোলা শেয়ার",
+    "fr": "Partages ouverts"
+  },
+  "مشاهدات الإعلانات": {
+    "en": "Listing views",
+    "ur": "فہرست کے مناظر",
+    "hi": "लिस्टिंग दृश्य",
+    "bn": "তালিকার দর্শন",
+    "fr": "Vues des annonces"
+  },
+  "مشاهدات الصفحات": {
+    "en": "Page views",
+    "ur": "صفحہ کے مناظر",
+    "hi": "पेज दृश्य",
+    "bn": "পৃষ্ঠা দর্শন",
+    "fr": "Pages vues"
+  },
+  "معاينة آمنة": {
+    "en": "Safe preview",
+    "ur": "محفوظ پیش نظارہ",
+    "hi": "सुरक्षित पूर्वावलोकन",
+    "bn": "নিরাপদ প্রিভিউ",
+    "fr": "Aperçu sécurisé"
+  },
+  "مفعّل لحماية تسجيل الدخول": {
+    "en": "Enabled to protect sign-in",
+    "ur": "سائن ان کی حفاظت کے لیے فعال",
+    "hi": "साइन-इन सुरक्षा के लिए सक्षम",
+    "bn": "সাইন-ইন রক্ষার জন্য সক্রিয়",
+    "fr": "Activé pour protéger la connexion"
+  },
+  "مكافأة افتراضية اختيارية بعد توثيق الحساب؛ لا تضيف أي رصيد نقدي.": {
+    "en": "An optional virtual reward after account verification; it adds no cash balance.",
+    "ur": "اکاؤنٹ کی تصدیق کے بعد ایک اختیاری ورچوئل انعام؛ یہ کوئی نقد بیلنس نہیں بڑھاتا۔",
+    "hi": "खाता सत्यापन के बाद एक वैकल्पिक वर्चुअल पुरस्कार; यह कोई नकद बैलेंस नहीं जोड़ता।",
+    "bn": "অ্যাকাউন্ট যাচাইয়ের পরে একটি ঐচ্ছিক ভার্চুয়াল পুরস্কার; এটি কোনো নগদ ব্যালেন্স যোগ করে না।",
+    "fr": "Une récompense virtuelle optionnelle après vérification du compte ; elle n'ajoute aucun solde en espèces."
+  },
+  "مكافأة الترحيب بالـCoins": {
+    "en": "Coins welcome bonus",
+    "ur": "Coins خوش آمدید بونس",
+    "hi": "Coins स्वागत बोनस",
+    "bn": "Coins স্বাগত বোনাস",
+    "fr": "Bonus de bienvenue Coins"
+  },
+  "مكالمة جارية": {
+    "en": "Ongoing call",
+    "ur": "جاری کال",
+    "hi": "चल रही कॉल",
+    "bn": "চলমান কল",
+    "fr": "Appel en cours"
+  },
+  "مكالمة صوتية آمنة": {
+    "en": "Secure voice call",
+    "ur": "محفوظ صوتی کال",
+    "hi": "सुरक्षित वॉइस कॉल",
+    "bn": "নিরাপদ ভয়েস কল",
+    "fr": "Appel vocal sécurisé"
+  },
+  "مكالمة صوتية صادرة": {
+    "en": "Outgoing voice call",
+    "ur": "باہر جانے والی صوتی کال",
+    "hi": "आउटगोइंग वॉइस कॉल",
+    "bn": "বহির্গামী ভয়েস কল",
+    "fr": "Appel vocal sortant"
+  },
+  "مكالمة صوتية واردة": {
+    "en": "Incoming voice call",
+    "ur": "آنے والی صوتی کال",
+    "hi": "इनकमिंग वॉइस कॉल",
+    "bn": "আগত ভয়েস কল",
+    "fr": "Appel vocal entrant"
+  },
+  "مكالمة فائتة": {
+    "en": "Missed call",
+    "ur": "مسڈ کال",
+    "hi": "छूटी हुई कॉल",
+    "bn": "মিসড কল",
+    "fr": "Appel manqué"
+  },
+  "مكبر الصوت": {
+    "en": "Speaker",
+    "ur": "اسپیکر",
+    "hi": "स्पीकर",
+    "bn": "স্পিকার",
+    "fr": "Haut-parleur"
+  },
+  "منتج": {
+    "en": "Product",
+    "ur": "پروڈکٹ",
+    "hi": "उत्पाद",
+    "bn": "পণ্য",
+    "fr": "Produit"
+  },
+  "منتجات الترويج": {
+    "en": "Promotion products",
+    "ur": "پروموشن مصنوعات",
+    "hi": "प्रमोशन उत्पाद",
+    "bn": "প্রচার পণ্য",
+    "fr": "Produits de promotion"
+  },
+  "مُروَّج": {
+    "en": "Promoted",
+    "ur": "پروموٹ شدہ",
+    "hi": "प्रमोटेड",
+    "bn": "প্রচারিত",
+    "fr": "Promu"
+  },
+  "وثّق حسابك أولاً لإتاحة مكافأة الترحيب بالـCoins إن كانت مفعلة.": {
+    "en": "Verify your account first to unlock the Coins welcome bonus if it is enabled.",
+    "ur": "Coins خوش آمدید بونس فعال ہونے کی صورت میں اسے کھولنے کے لیے پہلے اپنا اکاؤنٹ تصدیق کریں۔",
+    "hi": "Coins स्वागत बोनस सक्षम होने पर उसे अनलॉक करने के लिए पहले अपना खाता सत्यापित करें।",
+    "bn": "Coins স্বাগত বোনাস সক্রিয় থাকলে তা আনলক করতে প্রথমে আপনার অ্যাকাউন্ট যাচাই করুন।",
+    "fr": "Vérifiez d'abord votre compte pour débloquer le bonus de bienvenue Coins s'il est activé."
+  },
+  "وثّق رقمك من الملف الشخصي أو اختر رقمًا مخصصًا لهذا الإعلان": {
+    "en": "Verify your number from your profile, or choose a dedicated number for this listing",
+    "ur": "اپنا نمبر پروفائل سے تصدیق کریں، یا اس فہرست کے لیے مخصوص نمبر منتخب کریں",
+    "hi": "अपना नंबर प्रोफ़ाइल से सत्यापित करें, या इस लिस्टिंग के लिए एक समर्पित नंबर चुनें",
+    "bn": "আপনার নম্বর প্রোফাইল থেকে যাচাই করুন, অথবা এই তালিকার জন্য একটি নির্দিষ্ট নম্বর বেছে নিন",
+    "fr": "Vérifiez votre numéro depuis votre profil, ou choisissez un numéro dédié à cette annonce"
+  },
+  "يلزم توثيق رقم الحساب أولاً": {
+    "en": "The account number must be verified first",
+    "ur": "پہلے اکاؤنٹ نمبر کی تصدیق لازمی ہے",
+    "hi": "पहले खाता नंबर सत्यापित करना आवश्यक है",
+    "bn": "প্রথমে অ্যাকাউন্ট নম্বর যাচাই করা আবশ্যক",
+    "fr": "Le numéro du compte doit d'abord être vérifié"
+  },
+  "يمكن التراجع عن هذه الدفعة": {
+    "en": "This batch can be rolled back",
+    "ur": "اس بیچ کو واپس لیا جا سکتا ہے",
+    "hi": "इस बैच को वापस लिया जा सकता है",
+    "bn": "এই ব্যাচটি ফিরিয়ে নেওয়া যাবে",
+    "fr": "Ce lot peut être annulé"
+  },
+  "يُخصم من رصيد Coins فقط": {
+    "en": "Deducted from the Coins balance only",
+    "ur": "صرف Coins بیلنس سے کٹوتی",
+    "hi": "केवल Coins बैलेंस से कटौती",
+    "bn": "শুধুমাত্র Coins ব্যালেন্স থেকে কাটা হয়",
+    "fr": "Déduit du solde Coins uniquement"
+  },
   "إشعار تجريبي": {
     "en": "Test notification",
     "ur": "ٹیسٹ نوٹیفیکیشن",
