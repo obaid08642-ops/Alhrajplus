@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from country_policy import country_code_or_default, normalize_currency, normalize_location
+from country_policy import country_code_or_default, country_code_strict, normalize_currency, normalize_location
 from search_engine import suggest
 
 
@@ -352,3 +352,11 @@ def test_integrity_repair_is_dry_run_first_and_rollback_restores_preimage(monkey
     assert restored["currency_code"] == "EGP"
     assert "location_needs_review" not in restored
     assert restored["search_blob"] == listing["search_blob"]
+
+
+def test_country_code_strict_accepts_supported_and_rejects_the_rest():
+    assert country_code_strict("eg") == "EG"
+    assert country_code_strict(" SA ") == "SA"
+    for bad in (None, "", "ua", "XX", "usa"):
+        with pytest.raises(ValueError, match="unsupported_country"):
+            country_code_strict(bad)

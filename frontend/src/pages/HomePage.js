@@ -21,6 +21,8 @@ export default function HomePage() {
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
+    const [loadError, setLoadError] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
     const sentinelRef = useRef(null);
     // Dedupe concurrent loadMore() calls — IntersectionObserver can fire twice
     // in rapid succession while the DOM settles. Skip if a fetch is in flight.
@@ -33,6 +35,7 @@ export default function HomePage() {
     useEffect(() => {
         const load = async () => {
             setLoading(true);
+            setLoadError(false);
             setPage(1);
             setHasMore(true);
             try {
@@ -46,8 +49,6 @@ export default function HomePage() {
                 // Never let malformed categories crash the entire application tree.
                 setCategories(Array.isArray(cats.data) ? cats.data : []);
                 const items = Array.isArray(lists.data?.items) ? lists.data.items : [];
-                // eslint-disable-next-line no-console
-                console.info("[HomePage] /listings →", { total: lists.data.total, items: items.length, sample: items[0]?.title });
                 setListings(items);
                 // Preload the first 2 listing images so LCP fires immediately.
                 // We inject <link rel="preload"> tags into <head> (one-shot, no React).
@@ -66,14 +67,13 @@ export default function HomePage() {
                 } catch (_) {}
                 if (items.length < 20 || items.length >= (lists.data.total || 0)) setHasMore(false);
             } catch (e) {
-                // Surface fetch failures in the console so we can tell apart
-                // "API returned []" from "request failed entirely".
-                // eslint-disable-next-line no-console
-                console.error("[HomePage] load failed:", e?.message || e, "BACKEND_URL=", process.env.REACT_APP_BACKEND_URL);
+                // A failed first load is a user-visible state with retry —
+                // never a silent empty feed, and never data in the console.
+                setLoadError(true);
             } finally { setLoading(false); }
         };
         load();
-    }, [country, lang]);
+    }, [country, lang, reloadKey]);
 
     // Infinite scroll — fetches the next 20 when the sentinel scrolls into view
     const loadMore = useCallback(async () => {
@@ -93,7 +93,11 @@ export default function HomePage() {
             setListings((prev) => [...prev, ...next]);
             setPage(page + 1);
             if (next.length < 20) setHasMore(false);
-        } catch (_) { setHasMore(false); }
+        } catch (_) {
+            // Transient network error: keep hasMore so the next sentinel
+            // intersection retries. Ending the feed here silently killed it
+            // for the whole session after a single dropped request.
+        }
         finally { setLoadingMore(false); inflightRef.current = false; }
     }, [country, page, hasMore, loadingMore, loading]);
 
@@ -112,7 +116,16 @@ export default function HomePage() {
             <Hero t={t} />
             <QuickActions />
             <CategoriesStrip categories={categories} t={t} pickName={pickName} expanded={showAllCats} onToggle={() => setShowAllCats(!showAllCats)} />
-            <NearbySection listings={listings} loading={loading} t={t} layout={layout} setLayout={setLayout} loadingMore={loadingMore} hasMore={hasMore} sentinelRef={sentinelRef} />
+            {loadError && !loading ? (
+                <section className="max-w-7xl mx-auto px-3 sm:px-6" data-testid="home-load-error">
+                    <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 text-center">
+                        <p className="font-arabic-body text-sm text-[var(--text-muted)] mb-4">{tr("تعذر تحميل الإعلانات حالياً. تحقق من الاتصال وحاول مرة أخرى.")}</p>
+                        <button onClick={() => setReloadKey((k) => k + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
+                    </div>
+                </section>
+            ) : (
+                <NearbySection listings={listings} loading={loading} t={t} layout={layout} setLayout={setLayout} loadingMore={loadingMore} hasMore={hasMore} sentinelRef={sentinelRef} />
+            )}
             <CTASection t={t} user={user} />
         </div>
     );

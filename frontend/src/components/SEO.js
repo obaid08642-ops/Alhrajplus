@@ -7,7 +7,7 @@ import { Helmet } from "react-helmet-async";
  */
 export function ListingSEO({ listing, language = "ar" }) {
     if (!listing) return null;
-    const SITE = "https://alhraj.online";
+    const SITE = "https://www.alhraj.online";
     // Prefer SEO-friendly slug; fall back to id for older listings.
     const ref = listing.slug || listing.id;
     const baseUrl = `${SITE}/listing/${ref}`;
@@ -108,7 +108,7 @@ export function ListingSEO({ listing, language = "ar" }) {
  * Generic SEO for static pages (Home, Category, About, etc.)
  */
 export function PageSEO({ title, description, keywords, path, image }) {
-    const SITE = "https://alhraj.online";
+    const SITE = "https://www.alhraj.online";
     const url = `${SITE}${path || "/"}`;
     const fullTitle = title ? `${title} | الحراج بلس` : "الحراج بلس | بيع، اشترِ، استأجر، وظّف";
     return (
