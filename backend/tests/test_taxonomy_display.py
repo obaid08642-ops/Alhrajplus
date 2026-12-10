@@ -26,8 +26,10 @@ def _by_key(rows):
 def test_spec_rows_arabic_dialect_and_legacy_values():
     rows = _by_key(tx.listing_spec_rows(EG_CAR, "ar"))
     # Dialect label for Egypt (الفتيس, not القير) + stable key resolved.
+    # Rows also carry group/prominence/order for detail templates.
     assert rows["transmission"] == {
-        "key": "transmission", "label": "الفتيس", "value": "أوتوماتيك"}
+        "key": "transmission", "label": "الفتيس", "value": "أوتوماتيك",
+        "group": "specs", "prominence": "primary", "order": 8}
     # Legacy Arabic brand stays Arabic on Arabic pages; condition legacy
     # Arabic resolves to its label.
     assert rows["brand"]["value"] == "تويوتا"
@@ -43,12 +45,15 @@ def test_spec_rows_arabic_dialect_and_legacy_values():
     assert "empty_note" not in rows
     # Unknown legacy keys are shown humanely, never dropped.
     assert rows["legacy_thing"] == {
-        "key": "legacy_thing", "label": "Legacy Thing", "value": "قيمة"}
+        "key": "legacy_thing", "label": "Legacy Thing", "value": "قيمة",
+        "group": "other", "prominence": "secondary", "order": 999}
 
 
 def test_spec_rows_english_and_saudi_dialect():
     rows = _by_key(tx.listing_spec_rows(EG_CAR, "en"))
-    assert rows["brand"] == {"key": "brand", "label": "Brand", "value": "Toyota"}
+    assert rows["brand"] == {
+        "key": "brand", "label": "Brand", "value": "Toyota",
+        "group": "identity", "prominence": "primary", "order": 0}
     assert rows["transmission"]["value"] == "Automatic"
     assert rows["condition"]["value"] == "Used"
     sa = dict(EG_CAR, country_code="SA")

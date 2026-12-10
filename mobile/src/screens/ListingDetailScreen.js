@@ -10,9 +10,11 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard, { relativeTime } from "../components/ListingCard";
 import AuctionPanelMobile from "../components/AuctionPanelMobile";
+import PublicRepliesMobile from "../components/PublicRepliesMobile";
 import PriceDisplay, { priceInfo, priceLabel, canOfferOrAlert } from "../components/PriceDisplay";
 import Model3DViewerMobile from "../components/Model3DViewerMobile";
 import ListingSpecsMobile, { buildSpecRows } from "../components/ListingSpecsMobile";
+import { buildQuickFacts, formatQuickFactValue, resolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT } from "../listingDetailFacts";
 import { CarFileTrustBlockMobile } from "./MyCarsScreen";
 import { JobDetailSectionsMobile, ApplyModalMobile, isJobListing, isSeekerListing } from "../components/JobSectionsMobile";
 import { trackEvent, getAnalyticsIds } from "../analytics";
@@ -76,6 +78,7 @@ export default function ListingDetailScreen({
   const auctionPanelY = useRef(0);
   const viewedListingId = useRef(null);
   const [commentsY, setCommentsY] = useState(null);
+  const [questionsY, setQuestionsY] = useState(null);
   const SCREEN_W = Dimensions.get("window").width;
   useEffect(() => {
     (async () => {
@@ -142,6 +145,12 @@ export default function ListingDetailScreen({
       } catch (_) {}
     })();
   }, [route.params?.share, route.params?.share_id]);
+
+  useEffect(() => {
+    if (route.params?.focus !== "questions" || questionsY == null || !listing) return;
+    const timer = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, questionsY - 24), animated: true }), 120);
+    return () => clearTimeout(timer);
+  }, [route.params?.focus, questionsY, listing]);
 
   useEffect(() => {
     if (route.params?.focus !== "comments" || commentsY == null || !listing) return;
@@ -398,7 +407,7 @@ export default function ListingDetailScreen({
   const expiresRaw = listing.expires_at || cf.end_date || null;
   const expiresDate = expiresRaw && !Number.isNaN(new Date(expiresRaw).getTime())
     ? new Date(expiresRaw).toLocaleDateString() : null;
-  const catDef = categories.find(c => c.key === listing.category);
+  const catDef = categories.find(c => c.key === resolveDetailCategoryKey(listing.category));
   const typeBadge = listing.category === "jobs"
     ? (cf.post_type === "seeker" ? t("باحث عن عمل") : t("عرض وظيفة"))
     : listing.category === "services"
@@ -408,21 +417,20 @@ export default function ListingDetailScreen({
     : cf.deal_type === "rent" ? t("للإيجار")
     : cf.deal_type === "sale" ? t("للبيع")
     : (catDef?.name || catDef?.name_ar || "");
-  const FACT_KEYS = {
-    cars: ["year", "kilometers", "transmission", "fuel_type"],
-    realestate: ["rooms", "bathrooms", "area_m2", "floor"],
-    jobs: ["employment_type", "workplace_type", "experience", "vacancies", "application_deadline"],
-    phones: ["storage", "condition", "battery_health"],
-    electronics: ["storage", "condition"],
-    services: ["pricing_type", "experience", "service_area"],
-  };
+  // Quick facts: richer per-type strip (curated keys + primary fill,
+  // cap 8) from the shared detail-template builder — same selection
+  // as web; missing values hidden, never placeholder-filled.
   const specRows = buildSpecRows(catDef, listing.subcategory, cf, lang);
-  const factKeys = FACT_KEYS[listing.category]
-    || (catDef?.fields || []).filter(f => f.prominence === "primary").map(f => f.key);
-  const quickFacts = factKeys
-    .map(k => specRows.find(r => r.key === k)).filter(Boolean).slice(0, 6)
-    .map(r => r.key === "application_deadline" && !Number.isNaN(new Date(r.value).getTime())
-      ? { ...r, value: new Date(r.value).toLocaleDateString() } : r);
+  const quickFacts = (() => {
+    const hasCityRow = specRows.some(r => r.key === "city");
+    const facts = buildQuickFacts(listing.category, specRows,
+      listing.city && !hasCityRow
+        ? DETAIL_QUICK_FACT_LIMIT - 1 : DETAIL_QUICK_FACT_LIMIT);
+    if (listing.city && !facts.some(f => f.key === "city")) {
+      facts.push({ key: "city", label: t("المدينة"), value: listing.district ? `${listing.city} - ${listing.district}` : listing.city });
+    }
+    return facts;
+  })();
   const sellerHeading = isSeekerListing(listing)
     ? t("معلومات الباحث عن عمل")
     : isJobListing(listing) ? t("معلومات جهة التوظيف") : t("معلومات البائع");
@@ -593,7 +601,7 @@ export default function ListingDetailScreen({
                 {quickFacts.length > 0 && <View style={styles.factsGrid} testID="listing-quick-facts">
                         {quickFacts.map(f => <View key={f.key} style={styles.factCell}>
                                 <Text style={styles.factLabel}>{f.label}</Text>
-                                <Text style={styles.factValue}>{f.value}</Text>
+                                <Text style={styles.factValue}>{formatQuickFactValue(f, lang)}</Text>
                             </View>)}
                     </View>}
                 {isAuction && <AuctionPanelMobile
@@ -620,6 +628,7 @@ export default function ListingDetailScreen({
                     customFields={listing.custom_fields}
                     lang={lang}
                     title={t("المواصفات")}
+                    countryCode={listing.country_code}
                 />
                 {(!!place || (listing.lat && listing.lng)) && <Text style={styles.sectionTitle}>{t("الموقع")}</Text>}
                 {!!place && <Text style={styles.locationText}>{place}</Text>}
@@ -703,6 +712,7 @@ export default function ListingDetailScreen({
                                 </View>)}
                         </ScrollView>
                     </>}
+                <PublicRepliesMobile listing={listing} navigation={navigation} focusQuestionId={route.params?.questionId} onLayout={(e) => setQuestionsY(e.nativeEvent.layout.y)} />
                 <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}{comments.length ? ` (${comments.length})` : ""}</Text>
                 {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)}><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={setCommentText} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={theme.colors.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError}><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()}><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.commentLogin}><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
                 {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : comments.filter(comment => !comment.parent_id).map(comment => <View key={comment.id} style={[styles.commentCard, route.params?.commentId === comment.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(comment.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}{comments.filter(reply => reply.parent_id === comment.id).map(reply => <View key={reply.id} style={[styles.commentReply, route.params?.commentId === reply.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{reply.author?.name || t("مستخدم")}</Text>{reply.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(reply.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{reply.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(reply)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === reply.user_id ? <TouchableOpacity onPress={() => deleteComment(reply)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(reply)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>)}</View>)}

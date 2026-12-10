@@ -78,7 +78,8 @@ export function routeFromUrl(url) {
     if (m && _navigationRef?.navigate) {
         const params = new URLSearchParams(url.split("?")[1]?.split("#")[0] || "");
         const isComments = /(?:#comments|[?&](?:focus|section)=comments)/i.test(url);
-        _navigationRef.navigate("ListingDetail", { id: m[1], focus: isComments ? "comments" : undefined, commentId: params.get("comment") || undefined, fromNotification: true });
+        const isQuestions = /(?:#questions|[?&](?:focus|section)=questions)/i.test(url);
+        _navigationRef.navigate("ListingDetail", { id: m[1], focus: isQuestions ? "questions" : (isComments ? "comments" : undefined), commentId: params.get("comment") || undefined, questionId: params.get("question") || undefined, fromNotification: true });
         return;
     }
     // Seller profile

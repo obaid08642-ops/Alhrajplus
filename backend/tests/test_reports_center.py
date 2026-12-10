@@ -19,6 +19,13 @@ class _Collection:
         self.rows = [dict(r) for r in rows]
 
     def _match(self, doc, flt):
+        def _get(d, key):
+            cur = d
+            for part in key.split("."):
+                if not isinstance(cur, dict):
+                    return None
+                cur = cur.get(part)
+            return cur
         for k, v in (flt or {}).items():
             if k == "$or":
                 if not any(self._match(doc, sub) for sub in v):
@@ -28,10 +35,13 @@ class _Collection:
                 if not all(self._match(doc, sub) for sub in v):
                     return False
                 continue
-            if isinstance(v, dict) and "$gte" in v:
-                if not (str(doc.get(k) or "") >= str(v["$gte"])):
+            if isinstance(v, dict) and "$in" in v:
+                if _get(doc, k) not in v["$in"]:
                     return False
-            elif doc.get(k) != v:
+            elif isinstance(v, dict) and "$gte" in v:
+                if not (str(_get(doc, k) or "") >= str(v["$gte"])):
+                    return False
+            elif _get(doc, k) != v:
                 return False
         return True
 
@@ -84,6 +94,16 @@ class _DB:
             {"action": "listing_approve", "ts": recent},
             {"action": "listing_reject", "ts": recent},
         ])
+        self.listing_questions = _Collection([
+            {"status": "pending", "country_code": "SA"},
+            {"status": "approved", "country_code": "SA",
+             "answer": {"status": "pending"}},
+        ])
+        self.reports = _Collection([
+            {"target_type": "listing_question", "status": "open",
+             "country_code": "SA"},
+            {"target_type": "listing", "status": "open"},
+        ])
         self.users = _Collection([{"created_at": recent, "verified": True}, {"created_at": recent, "verified": False}])
 
 
@@ -107,3 +127,6 @@ def test_reports_center_payload(db):
     assert out["moderation"]["approvals_in_period"] == 2
     assert out["moderation"]["rejections_in_period"] == 1
     assert out["users"] == {"new_in_period": 2, "verified": 1}
+    assert out["public_replies"] == {"pending_questions": 1,
+                                      "pending_answers": 1,
+                                      "open_reports": 1}

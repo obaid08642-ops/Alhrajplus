@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { telLink, whatsappLink, normalizePhone } from "@/lib/phone";
@@ -13,11 +13,19 @@ import ListingCard from "@/components/listings/ListingCard";
 import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
 import AuctionPanel from "@/components/listings/AuctionPanel";
 import PriceAlertButton from "@/components/listings/PriceAlertButton";
+import PublicReplies from "@/components/listings/PublicReplies";
 import AdSlot from "@/components/listings/AdSlot";
 import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
 import { ListingSEO } from "@/components/SEO";
-import ListingSpecs, { buildSpecRows } from "@/components/ListingSpecs";
+import {
+    buildSpecRows, buildQuickFacts, formatQuickFactValue,
+    resolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT,
+} from "@/lib/listingDetailFacts";
+
+// Grouped spec sections sit below the description: lazy-load the
+// renderer so the gallery/title/price/quick-facts path stays lean.
+const ListingSpecs = lazy(() => import("@/components/ListingSpecs"));
 import CarFileTrustBlock from "@/components/CarFileTrustBlock";
 import PriceDisplay, { resolvePriceDisplay, priceActionsAllowed } from "@/components/listings/PriceDisplay";
 import { JobDetailSections, ApplyModal, isJobListing, isSeekerListing } from "@/components/jobs/JobSections";
@@ -216,7 +224,8 @@ export default function ListingDetail() {
     const images = Array.isArray(listing.images) ? listing.images : [];
     const videos = Array.isArray(listing.videos) ? listing.videos : [];
     const safeCategories = Array.isArray(categories) ? categories : [];
-    const cat = safeCategories.find((c) => c.key === listing.category);
+    const cat = safeCategories.find(
+        (c) => c.key === resolveDetailCategoryKey(listing.category));
     const ts = new Date(listing.created_at);
 
     const startChat = () => {
@@ -412,28 +421,18 @@ export default function ListingDetail() {
         : (listing.status === "expired" || (expiresDate && expiresDate.getTime() <= Date.now()))
             ? tr("هذا الإعلان منتهٍ") : null;
 
-    // Quick facts: type-specific primary fields first, taxonomy labels and
-    // option names resolved by the same builder as the full spec table.
+    // Quick facts: richer per-type strip (curated keys + primary fill,
+    // cap 8) from the shared detail-template builder; labels/options
+    // resolve through the same spec rows as the grouped sections below.
+    // Missing values are hidden, never placeholder-filled.
     const quickFacts = (() => {
         const rows = buildSpecRows(cat, listing.subcategory, listing.custom_fields, lang);
-        const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
-        const preferred = {
-            cars: ["year", "kilometers", "transmission", "fuel_type", "condition"],
-            realestate: ["rooms", "bathrooms", "area_m2", "floor", "furnished"],
-            jobs: ["employment_type", "workplace_type", "experience", "vacancies", "application_deadline"],
-            phones: ["storage", "condition", "battery_health", "warranty"],
-            electronics: ["storage", "condition", "warranty"],
-        }[listing.category] || ["condition"];
-        const skip = new Set(["post_type", "deal_type", "price_mode", "salary_min", "salary_max", "salary_period", "expected_salary"]);
-        let facts = preferred.map((k) => byKey[k]).filter(Boolean);
-        if (facts.length < 3) {
-            const primaryKeys = (cat?.fields || []).filter((f) => f.prominence === "primary").map((f) => f.key);
-            for (const k of primaryKeys) {
-                if (facts.length >= 5) break;
-                if (byKey[k] && !skip.has(k) && !facts.some((f) => f.key === k)) facts.push(byKey[k]);
-            }
-        }
-        facts = facts.slice(0, 6);
+        // City is one of the capped facts, not a ninth: reserve its
+        // slot (and never duplicate a stored city row/key).
+        const hasCityRow = rows.some((r) => r.key === "city");
+        const facts = buildQuickFacts(listing.category, rows,
+            listing.city && !hasCityRow
+                ? DETAIL_QUICK_FACT_LIMIT - 1 : DETAIL_QUICK_FACT_LIMIT);
         if (listing.city && !facts.some((f) => f.key === "city")) {
             facts.push({ key: "city", label: tr("المدينة"), value: listing.district ? `${listing.city} - ${listing.district}` : listing.city });
         }
@@ -630,7 +629,7 @@ export default function ListingDetail() {
                                 {quickFacts.map((fact) => (
                                     <div key={fact.key} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 border border-[var(--border)]">
                                         <div className="text-[11px] text-[var(--text-muted)] font-arabic-body">{fact.label}</div>
-                                        <div className="text-sm font-bold text-[var(--text)] font-arabic truncate">{fact.value}</div>
+                                        <div className="text-sm font-bold text-[var(--text)] font-arabic truncate">{formatQuickFactValue(fact, lang)}</div>
                                     </div>
                                 ))}
                             </div>
@@ -671,14 +670,18 @@ export default function ListingDetail() {
                         <CarFileTrustBlock carFile={listing.car_file} />
                     )}
 
-                    {/* Custom fields — labeled spec table from taxonomy (1H) */}
-                    <ListingSpecs
-                        category={cat}
-                        subcategory={listing.subcategory}
-                        customFields={listing.custom_fields}
-                        lang={lang}
-                        title={tr("المواصفات")}
-                    />
+                    {/* Custom fields — grouped per-type spec sections
+                        from taxonomy (1H), lazy below the description */}
+                    <Suspense fallback={null}>
+                        <ListingSpecs
+                            category={cat}
+                            subcategory={listing.subcategory}
+                            customFields={listing.custom_fields}
+                            lang={lang}
+                            title={tr("المواصفات")}
+                            countryCode={listing.country_code}
+                        />
+                    </Suspense>
 
                     {/* Videos */}
                     {videos.length > 0 && (
@@ -734,6 +737,8 @@ export default function ListingDetail() {
                             </div>
                         </div>
                     )}
+                    {/* Public Replies (moderated Q&A) before comments */}
+                    <PublicReplies listing={listing} />
                     {/* Public comments */}
                     <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                         <div className="flex items-center justify-between mb-4"><h2 className="font-arabic font-bold text-lg text-[var(--text)]">{tr("التعليقات")}</h2><span className="text-xs text-[var(--text-muted)] font-latin">{comments.length}</span></div>
