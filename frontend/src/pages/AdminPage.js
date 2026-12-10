@@ -16,7 +16,7 @@ import OverviewPanel from "@/components/admin/OverviewPanel";
 import TeamPanel from "@/components/admin/TeamPanel";
 import ReportsCenterPanel from "@/components/admin/ReportsCenterPanel";
 import AdsPanel from "@/components/admin/AdsPanel";
-import GeoPanel from "@/components/admin/GeoPanel";
+import LocationsPanel from "@/components/admin/LocationsPanel";
 import AIProvidersPanel from "@/components/admin/AIProvidersPanel";
 import AdminBuyRequestsPanel from "@/components/admin/AdminBuyRequestsPanel";
 import AdminSupportPanel from "@/components/admin/AdminSupportPanel";
@@ -182,7 +182,7 @@ export default function AdminPage() {
                 {tab === "monitoring" && <MonitoringPanel />}
                 {tab === "notifications" && <AdminNotificationsPanel />}
                 {tab === "ads" && <AdsPanel />}
-                {tab === "geo" && <GeoPanel />}
+                {tab === "geo" && <LocationsPanel country={adminCountry} />}
                 {tab === "logs" && <LogsPanel />}
                 {tab === "theme" && <ThemePanel />}
                 {tab === "buy_requests" && <AdminBuyRequestsPanel />}

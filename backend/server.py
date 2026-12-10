@@ -53,9 +53,13 @@ from country_policy import (
     country_code_or_default,
     country_code_strict,
     supported_country_codes,
-    normalize_location,
     normalize_currency,
-    is_city_known_for_country,
+)
+from locations_core import (
+    LocationError as _LocationError,
+    load_index as _load_location_index,
+    location_filter_clause as _location_filter_clause,
+    resolve_location as _resolve_location,
 )
 from i18n_data import localize_categories, t_option, t_category
 from price_position import compute_price_position
@@ -135,7 +139,28 @@ _COUNTRY_POLICY_ERRORS = {
     "city_not_in_country": "المدينة لا تنتمي إلى الدولة المحددة",
     "district_not_in_city": "الحي لا ينتمي إلى المدينة المحددة",
     "currency_not_in_country": "العملة لا تطابق الدولة المحددة",
+    "location_not_found": "الموقع المحدد غير موجود",
+    "location_country_mismatch": "الموقع لا ينتمي إلى دولة الإعلان",
+    "location_parent_mismatch": "الموقع المحدد غير متسق (المدينة/الحي لا يتبعان المنطقة)",
+    "location_ambiguous": "الموقع غامض — حدّد المدينة والحي بدقة",
+    "location_inactive": "الموقع المحدد غير متاح حاليًا",
 }
+
+
+async def _resolve_location_snapshot(country_code, *, region_id=None,
+                                     city_id=None, district_id=None,
+                                     location_id=None, city=None,
+                                     district=None, require_city=True):
+    """Phase 2 (2A): validate location IDs / legacy names against the
+    canonical locations index (DB, seed fallback). 422 on any mismatch."""
+    index = await _load_location_index(db, country_code)
+    try:
+        return _resolve_location(
+            index, country_code, region_id=region_id, city_id=city_id,
+            district_id=district_id, location_id=location_id,
+            city=city, district=district, require_city=require_city)
+    except _LocationError as exc:
+        raise _country_policy_http_error(exc)
 
 
 def _country_policy_http_error(error: ValueError) -> HTTPException:
@@ -1330,7 +1355,13 @@ class ListingIn(BaseModel):
     images: List[str] = Field(default_factory=list, max_length=30)
     videos: List[str] = Field(default_factory=list, max_length=5)
     country_code: Optional[str] = None  # active country at time of post (overrides profile default)
-    city: str
+    # Phase 2 (2A): canonical location IDs; legacy name-only payloads
+    # (city/district) still resolve via aliases.
+    region_id: Optional[str] = None
+    city_id: Optional[str] = None
+    district_id: Optional[str] = None
+    location_id: Optional[str] = None
+    city: Optional[str] = None
     district: Optional[str] = None
     lat: Optional[float] = None
     lng: Optional[float] = None
@@ -1433,6 +1464,10 @@ class BuyRequestIn(BaseModel):
     description: str = Field(default="", max_length=4000)
     budget_min: Optional[float] = Field(default=None, ge=0)
     budget_max: Optional[float] = Field(default=None, ge=0)
+    region_id: Optional[str] = None
+    city_id: Optional[str] = None
+    district_id: Optional[str] = None
+    location_id: Optional[str] = None
     city: str = Field(default="", max_length=120)
     country_code: str = Field(default="SA", min_length=2, max_length=3)
     expires_at: Optional[str] = None
@@ -1760,51 +1795,62 @@ async def get_auth_providers():
 
 @api.get("/meta/countries")
 async def get_countries():
-    """Return the country list with any admin geo overrides merged in.
-    Overrides live in `db.geo_overrides` (one doc per country_code) and let
-    the admin add/remove cities and districts without code changes."""
+    """Country metadata + cities/districts DERIVED from the canonical
+    locations index (Phase 2 slice 2A — seed_data.COUNTRIES no longer
+    carries the city gate; it only supplies phone/currency/flag).
+    Legacy admin geo overrides are still merged for back-compat; new
+    admin editing is /api/locations/admin/nodes."""
     overrides = {}
     try:
         async for d in db.geo_overrides.find({}, {"_id": 0}):
             overrides[d["country_code"]] = d
     except Exception:
         pass
-    if not overrides:
-        return COUNTRIES
     out = []
     for c in COUNTRIES:
-        ov = overrides.get(c["code"])
-        if not ov:
-            out.append(c)
-            continue
-        merged = dict(c)
-        cities = list(c.get("cities") or [])
-        # Apply add_cities (skip duplicates by name_ar)
-        names = {x.get("name_ar") for x in cities if isinstance(x, dict)}
-        for nc in (ov.get("add_cities") or []):
-            if isinstance(nc, dict) and nc.get("name_ar") and nc["name_ar"] not in names:
-                cities.append(nc)
-                names.add(nc["name_ar"])
-        # Apply remove_cities (by name_ar)
-        rm = set(ov.get("remove_cities") or [])
-        if rm:
-            cities = [x for x in cities if x.get("name_ar") not in rm]
-        # Apply per-city district add/remove
-        dist_ov = ov.get("districts") or {}  # {city_name_ar: {"add":[...], "remove":[...]}}
-        if dist_ov:
-            for i, city in enumerate(cities):
-                co = dist_ov.get(city.get("name_ar"))
-                if not co:
-                    continue
-                dlist = list(city.get("districts") or [])
-                for nd in (co.get("add") or []):
-                    if nd and nd not in dlist:
-                        dlist.append(nd)
-                rmd = set(co.get("remove") or [])
-                if rmd:
-                    dlist = [x for x in dlist if x not in rmd]
-                cities[i] = {**city, "districts": dlist}
+        cc = c["code"]
+        index = await _load_location_index(db, cc)
+        cities = []
+        for node in sorted((n for n in index.nodes if n["level"] == "adm2"
+                            and n.get("active", True)),
+                           key=lambda n: (n.get("sort") or 0, n.get("name_ar") or "")):
+            districts = [d.get("name_short_ar") for d in
+                         index.children.get(node["_id"], [])
+                         if d["level"] in ("adm3", "city") and d.get("active", True)]
+            cities.append({
+                "id": node["_id"], "region_id": node.get("parent_id"),
+                "name_ar": node.get("name_short_ar"),
+                "name_en": node.get("name_en"),
+                "districts": districts,
+            })
+        merged = {k: v for k, v in c.items() if k != "cities"}
         merged["cities"] = cities
+        ov = overrides.get(cc)
+        if ov:
+            names = {x.get("name_ar") for x in cities}
+            for nc in (ov.get("add_cities") or []):
+                if isinstance(nc, dict) and nc.get("name_ar") and nc["name_ar"] not in names:
+                    cities.append(nc)
+                    names.add(nc["name_ar"])
+            rm = set(ov.get("remove_cities") or [])
+            if rm:
+                cities = [x for x in cities if x.get("name_ar") not in rm]
+                merged["cities"] = cities
+            dist_ov = ov.get("districts") or {}
+            if dist_ov:
+                for i, city in enumerate(cities):
+                    co = dist_ov.get(city.get("name_ar"))
+                    if not co:
+                        continue
+                    dlist = list(city.get("districts") or [])
+                    for nd in (co.get("add") or []):
+                        if nd and nd not in dlist:
+                            dlist.append(nd)
+                    rmd = set(co.get("remove") or [])
+                    if rmd:
+                        dlist = [x for x in dlist if x not in rmd]
+                    cities[i] = {**city, "districts": dlist}
+                merged["cities"] = cities
         out.append(merged)
     return out
 
@@ -1970,6 +2016,8 @@ class MeUpdateIn(BaseModel):
     name: Optional[str] = None
     phone: Optional[str] = None
     city: Optional[str] = None
+    city_id: Optional[str] = None
+    location_id: Optional[str] = None
     country_code: Optional[str] = None  # 2-letter ISO; restricted to GCC + EG
     avatar_url: Optional[str] = None
     show_phone: Optional[bool] = None  # control whether buyers see the phone
@@ -2000,18 +2048,28 @@ async def update_me(body: MeUpdateIn, user: dict = Depends(get_current_user)):
             if phone_full != user.get("phone_full"):
                 update["phone_verified"] = False
                 update["phone_verified_at"] = None
-    if body.city is not None:
-        raw_city = body.city.strip()
-        if raw_city:
-            try:
-                update["city"] = normalize_location(target_cc, raw_city, None)[0]
-            except ValueError as exc:
-                raise _country_policy_http_error(exc)
+    if body.city is not None or body.city_id or body.location_id:
+        raw_city = (body.city or "").strip()
+        if raw_city or body.city_id or body.location_id:
+            _loc = await _resolve_location_snapshot(
+                target_cc, city_id=body.city_id,
+                location_id=body.location_id, city=raw_city or None)
+            update["city"] = _loc["city"]
+            update["city_id"] = _loc["city_id"]
+            update["region_id"] = _loc["region_id"]
+            update["location_id"] = _loc["location_id"]
         else:
             update["city"] = ""
-    elif body.country_code is not None and user.get("city") and not is_city_known_for_country(target_cc, user.get("city")):
-        # Country changes do not carry a location across borders implicitly.
+            update["city_id"] = None
+            update["region_id"] = None
+            update["location_id"] = None
+    elif body.country_code is not None and user.get("city"):
+        # Country changes never carry a location across borders implicitly
+        # (الرياض exists in both SA and EG — same name, different place).
         update["city"] = ""
+        update["city_id"] = None
+        update["region_id"] = None
+        update["location_id"] = None
     if body.avatar_url is not None:
         update["avatar_url"] = body.avatar_url
     if body.show_phone is not None:
@@ -3877,8 +3935,11 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     auction_end_at: Optional[str] = None
     if body.category == "auctions":
         custom_fields, auction_end_at = _normalize_auction_submission(custom_fields)
+    _loc = await _resolve_location_snapshot(
+        effective_cc, region_id=body.region_id, city_id=body.city_id,
+        district_id=body.district_id, location_id=body.location_id,
+        city=body.city, district=body.district)
     try:
-        canonical_city, canonical_district = normalize_location(effective_cc, body.city, body.district)
         canonical_currency, canonical_currency_code = normalize_currency(effective_cc, body.currency)
     except ValueError as exc:
         raise _country_policy_http_error(exc)
@@ -3904,8 +3965,15 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "images": body.images,
         "videos": body.videos,
         "country_code": effective_cc,
-        "city": canonical_city,
-        "district": canonical_district or None,
+        "region_id": _loc["region_id"],
+        "city_id": _loc["city_id"],
+        "district_id": _loc["district_id"],
+        "location_id": _loc["location_id"],
+        "location_path_ids": _loc["location_path_ids"],
+        "location_path": _loc["location_path"],
+        "region": _loc["region"],
+        "city": _loc["city"],
+        "district": _loc["district"],
         "lat": body.lat,
         "lng": body.lng,
         "show_phone": body.show_phone,
@@ -4278,6 +4346,11 @@ async def list_listings(
     category: Optional[str] = None,
     subcategory: Optional[str] = None,
     city: Optional[str] = None,
+    district: Optional[str] = None,
+    region_id: Optional[str] = None,
+    city_id: Optional[str] = None,
+    district_id: Optional[str] = None,
+    location_id: Optional[str] = None,
     country_code: Optional[str] = None,
     q: Optional[str] = None,
     min_price: Optional[float] = None,
@@ -4333,8 +4406,20 @@ async def list_listings(
     if subcategory:
         query["subcategory"] = {
             "$in": subcategory_match_values(category, subcategory)}
-    if city:
-        query["city"] = city
+    if city or district or region_id or city_id or district_id or location_id:
+        # Phase 2 (2A): filter by canonical location ID incl. descendants;
+        # legacy city/district names dual-read via alias resolution.
+        _cc = country_code_or_default(country_code)
+        _idx = await _load_location_index(db, _cc)
+        _clause = _location_filter_clause(
+            _idx, _cc, region_id=region_id, city_id=city_id,
+            district_id=district_id, location_id=location_id,
+            city=city, district=district)
+        if _clause:
+            if "$or" in _clause:
+                query.setdefault("$and", []).append(_clause)
+            else:
+                query.update(_clause)
     if min_price is not None or max_price is not None:
         pq: dict = {}
         if min_price is not None:
@@ -4385,6 +4470,8 @@ async def list_listings(
         "_id": 0,
         "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
         "currency_code": 1, "category": 1, "subcategory": 1, "city": 1,
+        "district": 1, "region": 1, "region_id": 1, "city_id": 1,
+        "district_id": 1, "location_id": 1,
         "country_code": 1, "images": {"$slice": 1}, "videos": 1, "created_at": 1,
         "views": 1, "favorites": 1, "is_demo": 1, "demo_label": 1,
         "user_id": 1, "status": 1,
@@ -4690,6 +4777,10 @@ async def recent_listings(country_code: Optional[str] = None, user: dict = Depen
 class SavedSearchIn(BaseModel):
     q: str = Field(min_length=1, max_length=200)
     category: Optional[str] = None
+    region_id: Optional[str] = None
+    city_id: Optional[str] = None
+    district_id: Optional[str] = None
+    location_id: Optional[str] = None
     city: Optional[str] = None
     country_code: Optional[str] = None
     min_price: Optional[float] = Field(default=None, ge=0)
@@ -4713,11 +4804,15 @@ async def save_search(body: SavedSearchIn, user: dict = Depends(get_current_user
     if category and category not in {str(item.get("key") or "") for item in CATEGORIES}:
         raise HTTPException(422, "التصنيف غير صالح")
     city = None
-    if body.city and body.city.strip():
-        try:
-            city = normalize_location(active_cc, body.city, None)[0]
-        except ValueError as exc:
-            raise _country_policy_http_error(exc)
+    _loc = {"region_id": None, "city_id": None, "district_id": None,
+            "location_id": None}
+    if (body.city and body.city.strip()) or body.city_id or body.location_id \
+            or body.region_id or body.district_id:
+        _loc = await _resolve_location_snapshot(
+            active_cc, region_id=body.region_id, city_id=body.city_id,
+            district_id=body.district_id, location_id=body.location_id,
+            city=body.city)
+        city = _loc["city"]
     # Validate taxonomy filters at save time so a saved search can never
     # carry a filter the listings endpoint would reject at run time.
     try:
@@ -4729,11 +4824,13 @@ async def save_search(body: SavedSearchIn, user: dict = Depends(get_current_user
     doc = {
         "id": uuid.uuid4().hex, "user_id": user["id"], "q": body.q.strip(),
         "q_lower": body.q.strip().lower(), "category": category, "city": city,
+        "region_id": _loc["region_id"], "city_id": _loc["city_id"],
+        "district_id": _loc["district_id"], "location_id": _loc["location_id"],
         "country_code": active_cc, "min_price": body.min_price, "max_price": body.max_price,
         "custom_fields": body.custom_fields or {},
         "alerts_enabled": bool(body.alerts_enabled), "created_at": now, "updated_at": now,
     }
-    identity = {"user_id": user["id"], "country_code": active_cc, "q_lower": doc["q_lower"], "category": category, "city": city, "min_price": body.min_price, "max_price": body.max_price, "custom_fields": doc["custom_fields"]}
+    identity = {"user_id": user["id"], "country_code": active_cc, "q_lower": doc["q_lower"], "category": category, "city": city, "location_id": doc["location_id"], "min_price": body.min_price, "max_price": body.max_price, "custom_fields": doc["custom_fields"]}
     existing = await db.saved_searches.find_one(identity, {"_id": 0, "id": 1})
     if existing:
         doc["id"] = existing["id"]
@@ -4768,8 +4865,16 @@ async def run_saved_search(sid: str, country_code: Optional[str] = None, limit: 
     if saved.get("subcategory"):
         filters["subcategory"] = {"$in": subcategory_match_values(
             saved.get("category"), saved["subcategory"])}
-    if saved.get("city"):
-        filters["city"] = saved["city"]
+    if saved.get("location_id") or saved.get("city_id") or saved.get("city"):
+        _idx = await _load_location_index(db, active_cc)
+        _clause = _location_filter_clause(
+            _idx, active_cc, region_id=saved.get("region_id"),
+            city_id=saved.get("city_id"), district_id=saved.get("district_id"),
+            location_id=saved.get("location_id"), city=saved.get("city"))
+        if _clause:
+            filters.update(_clause) if "$or" not in _clause else None
+            if "$or" in _clause:
+                filters.setdefault("$and", []).append(_clause)
     if saved.get("min_price") is not None or saved.get("max_price") is not None:
         price = {}
         if saved.get("min_price") is not None:
@@ -6911,12 +7016,21 @@ async def create_buy_request(body: BuyRequestIn, user: dict = Depends(get_curren
             raise HTTPException(400, "Invalid expires_at")
     else:
         expires_at = (now + timedelta(days=30)).isoformat()
+    _loc = {"region_id": None, "city_id": None, "district_id": None,
+            "location_id": None, "city": body.city.strip()}
+    if body.city.strip() or body.city_id or body.location_id or body.region_id:
+        _loc = await _resolve_location_snapshot(
+            country_code, region_id=body.region_id, city_id=body.city_id,
+            district_id=body.district_id, location_id=body.location_id,
+            city=body.city.strip() or None)
     rid = str(uuid.uuid4())
     doc = {
         "id": rid, "user_id": user["id"], "title": body.title.strip(),
         "category": body.category.strip(), "description": body.description.strip(),
         "budget_min": body.budget_min, "budget_max": body.budget_max,
-        "city": body.city.strip(), "country_code": country_code,
+        "city": _loc["city"], "region_id": _loc["region_id"],
+        "city_id": _loc["city_id"], "district_id": _loc["district_id"],
+        "location_id": _loc["location_id"], "country_code": country_code,
         "status": "open", "expires_at": expires_at,
         "created_at": now.isoformat(), "updated_at": now.isoformat(),
     }
@@ -7499,6 +7613,10 @@ class ListingUpdateIn(BaseModel):
     custom_fields: Optional[dict] = None
     images: Optional[List[str]] = None
     videos: Optional[List[str]] = None
+    region_id: Optional[str] = None
+    city_id: Optional[str] = None
+    district_id: Optional[str] = None
+    location_id: Optional[str] = None
     city: Optional[str] = None
     district: Optional[str] = None
     lat: Optional[float] = None
@@ -7549,15 +7667,22 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         raise HTTPException(409, "لا يمكن تغيير دولة الإعلان عبر التعديل")
     if user.get("role") != "admin" and profile_cc != listing_cc:
         raise HTTPException(409, "غيّر الدولة النشطة إلى دولة الإعلان قبل تعديله")
+    _loc_keys = ("region_id", "city_id", "district_id", "location_id",
+                 "city", "district")
+    if any(k in update_data for k in _loc_keys):
+        _loc = await _resolve_location_snapshot(
+            listing_cc,
+            region_id=update_data.get("region_id"),
+            city_id=update_data.get("city_id"),
+            district_id=update_data.get("district_id"),
+            location_id=update_data.get("location_id"),
+            city=update_data.get("city", item.get("city")),
+            district=update_data.get("district", item.get("district")))
+        for _k in ("region_id", "city_id", "district_id", "location_id",
+                   "location_path_ids", "location_path", "region",
+                   "city", "district"):
+            update_data[_k] = _loc[_k]
     try:
-        if "city" in update_data or "district" in update_data:
-            canonical_city, canonical_district = normalize_location(
-                listing_cc,
-                update_data.get("city", item.get("city")),
-                update_data.get("district", item.get("district")),
-            )
-            update_data["city"] = canonical_city
-            update_data["district"] = canonical_district or None
         if "currency" in update_data:
             canonical_currency, canonical_currency_code = normalize_currency(
                 listing_cc, update_data.get("currency"), item.get("currency_code")
@@ -12649,7 +12774,9 @@ app.include_router(api)
 # ============================================================
 try:
     from locations import build_router as _build_locations_router
-    _locations_router = _build_locations_router(db, get_current_user_optional=None)
+    _locations_router = _build_locations_router(
+        db, get_current_user_optional=None,
+        require_admin=require_admin, admin_log=_admin_log)
     app.include_router(_locations_router)
     logger.info("[locations] router mounted at /api/locations")
 except Exception as _e:
@@ -12892,127 +13019,19 @@ async def startup():
         _MEDIA_CLEANUP_TASK = asyncio.create_task(_media_cleanup_retry_worker())
 
     # ───────────────────────────────────────────────────────────────────
-    # Auto-seed the Geonames-backed `locations` collection if it's empty.
-    # On first deploy to a fresh MongoDB, this reads /app/backend/data/EG.txt
-    # (committed to git) and bulk-inserts all 12,247 Egyptian locations
-    # (governorates → markaz → districts → villages) in one shot. Runs in
-    # the background so the server starts listening immediately. Idempotent
-    # — if any rows already exist for EG we skip.
+    # Phase 2 (2A): idempotent import of canonical location seed files
+    # (backend/locations_data/*.json) into `locations`. Upsert by slug
+    # id; admin-edited nodes are never overwritten; nothing is wiped.
     # ───────────────────────────────────────────────────────────────────
     async def _auto_seed_locations():
         try:
-            existing = await db.locations.count_documents({"country": "EG"})
-            master_existing = await db.locations.count_documents({"country": "EG", "source": "master"})
-            # Re-seed if: DB is empty OR DB has only legacy/Geonames rows
-            # (no `source: master` rows yet). This makes the deploy idempotent
-            # even when the previous Geonames seed already populated the DB.
-            if existing > 0 and master_existing > 0:
-                logger.info(f"[locations-seed] EG already has {master_existing} master rows — skipping")
-                return
-            if existing > 0 and master_existing == 0:
-                logger.info(f"[locations-seed] found {existing} legacy EG rows — wiping for master re-seed")
-                await db.locations.delete_many({"country": "EG"})
-            # Prefer the hand-curated master file when present; fall back to
-            # the raw Geonames dump.
-            master_path = os.path.join(os.path.dirname(__file__), "data", "egypt_master.json")
-            geonames_path = os.path.join(os.path.dirname(__file__), "data", "EG.txt")
-            records: list = []
-            if os.path.exists(master_path):
-                from master_egypt_parser import parse_master_file
-                records, stats = parse_master_file(master_path)
-                logger.info(f"[locations-seed] master file parsed: {stats}")
-            elif os.path.exists(geonames_path):
-                from locations import parse_geonames_file, link_parents
-                with open(geonames_path, "r", encoding="utf-8", errors="replace") as f:
-                    raw = f.read()
-                records = parse_geonames_file(raw, "EG")
-                link_parents(records)
-                # Optional AI verification pass
-                try:
-                    from ai_validate_locations import ai_validate_egypt
-                    if os.environ.get("EMERGENT_LLM_KEY"):
-                        logger.info("[locations-seed] running AI validation pass (Gemini)...")
-                        ai_stats = await ai_validate_egypt(records)
-                        logger.info(f"[locations-seed] AI pass complete: {ai_stats}")
-                except Exception as _aie:
-                    logger.warning(f"[locations-seed] AI pass skipped: {_aie}")
-            else:
-                logger.warning(f"[locations-seed] no source file at {master_path} or {geonames_path} — skip")
-                return
-            if not records:
-                logger.warning("[locations-seed] parser returned 0 records — skip")
-                return
-            logger.info(f"[locations-seed] inserting {len(records)} EG records...")
-            try:
-                await db.locations.insert_many(records, ordered=False)
-            except Exception:
-                for r in records:
-                    await db.locations.replace_one({"_id": r["_id"]}, r, upsert=True)
-            await db.locations.create_index([("country", 1), ("level", 1)])
-            await db.locations.create_index([("parent_id", 1)])
-            await db.locations.create_index([("country", 1), ("name", 1)])
-            cnt = await db.locations.count_documents({"country": "EG"})
-            logger.info(f"[locations-seed] ✓ inserted {cnt} EG locations on first boot")
+            from locations_core import import_seed as _import_location_seed
+            counts = await _import_location_seed(db)
+            logger.info("[locations] seed import: %s", counts)
         except Exception as e:
-            logger.exception(f"[locations-seed] failed: {e}")
-
-    # ───────────────────────────────────────────────────────────────────
-    # Auto-seed Gulf countries (SA / AE / KW / QA / BH / OM) from
-    # /app/backend/data/gulf_master.txt. Independent of EG seed — does NOT
-    # touch any EG records. Re-seeds whenever the existing rows lack the
-    # `source: master` marker (legacy Geonames rows) OR when the row-count
-    # differs significantly from the parsed master file (data refresh).
-    # ───────────────────────────────────────────────────────────────────
-    async def _auto_seed_gulf_locations():
-        try:
-            gulf_path = os.path.join(os.path.dirname(__file__), "data", "gulf_master.txt")
-            if not os.path.exists(gulf_path):
-                logger.info(f"[gulf-seed] no source file at {gulf_path} — skip")
-                return
-            from master_gulf_parser import parse_gulf_file
-            records, stats = parse_gulf_file(gulf_path)
-            if not records:
-                logger.warning("[gulf-seed] parser returned 0 records — skip")
-                return
-            logger.info(f"[gulf-seed] master file parsed: {stats}")
-
-            GULF_CCS = ["SA", "AE", "KW", "QA", "BH", "OM"]
-            # Re-seed condition: any of the 6 countries lacks `source: master` rows
-            # or its master-row count drifts from what the parser yields.
-            needs_seed = False
-            target_counts = {cc: sum(1 for r in records if r["country"] == cc) for cc in GULF_CCS}
-            for cc in GULF_CCS:
-                master_n = await db.locations.count_documents({"country": cc, "source": "master"})
-                if master_n != target_counts.get(cc, 0):
-                    needs_seed = True
-                    logger.info(f"[gulf-seed] {cc}: master={master_n}, target={target_counts.get(cc, 0)} → reseed needed")
-                    break
-            if not needs_seed:
-                logger.info("[gulf-seed] all Gulf countries already up-to-date — skipping")
-                return
-
-            # Wipe ONLY the 6 Gulf countries (NEVER touch EG).
-            wipe_filter = {"country": {"$in": GULF_CCS}}
-            wiped = await db.locations.delete_many(wipe_filter)
-            logger.info(f"[gulf-seed] wiped {wiped.deleted_count} legacy Gulf rows")
-
-            logger.info(f"[gulf-seed] inserting {len(records)} Gulf records...")
-            try:
-                await db.locations.insert_many(records, ordered=False)
-            except Exception:
-                for r in records:
-                    await db.locations.replace_one({"_id": r["_id"]}, r, upsert=True)
-            await db.locations.create_index([("country", 1), ("level", 1)])
-            await db.locations.create_index([("parent_id", 1)])
-            await db.locations.create_index([("country", 1), ("name", 1)])
-            for cc in GULF_CCS:
-                cnt = await db.locations.count_documents({"country": cc})
-                logger.info(f"[gulf-seed] ✓ {cc}: {cnt} rows")
-        except Exception as e:
-            logger.exception(f"[gulf-seed] failed: {e}")
+            logger.warning("[locations] seed import failed: %s", e)
 
     asyncio.create_task(_auto_seed_locations())
-    asyncio.create_task(_auto_seed_gulf_locations())
 
     # Seed admin (idempotent)
     existing = await db.users.find_one({"email": ADMIN_EMAIL})

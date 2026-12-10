@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import ListingCard from "@/components/listings/ListingCard";
@@ -10,6 +10,11 @@ import { useCountry } from "@/contexts/CountryContext";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { PageSEO } from "@/components/SEO";
 import TaxonomyFilters, { cfParams, cfFromSearchParams } from "@/components/TaxonomyFilters";
+import LocationPicker from "@/components/LocationPicker";
+import {
+    selectionLeaf, selectionPathLabel, selectionNames,
+    fetchSelectionById, resolveLegacySelection,
+} from "@/lib/locationSelection";
 
 export default function CategoryPage() {
     const { categoryKey } = useParams();
@@ -31,6 +36,9 @@ export default function CategoryPage() {
         days: searchParams.get("days") || "",
     });
     const [cfFilters, setCfFilters] = useState(() => cfFromSearchParams(searchParams));
+    const [locationFilter, setLocationFilter] = useState({});
+    const initialLocationId = searchParams.get("location_id") || "";
+    const initialCityName = searchParams.get("city") || "";
     const [showFilters, setShowFilters] = useState(false);
     const [userLoc, setUserLoc] = useState(null);
 
@@ -44,6 +52,30 @@ export default function CategoryPage() {
             );
         }
     }, [filters.sort]);
+
+    // Preselect location from ?location_id= or legacy ?city= name.
+    const preselectedRef = useRef(false);
+    useEffect(() => {
+        if (!country || preselectedRef.current) return;
+        preselectedRef.current = true;
+        const preselect = initialLocationId
+            ? fetchSelectionById(initialLocationId, country, lang)
+            : initialCityName
+                ? resolveLegacySelection(country, initialCityName, "", lang)
+                : Promise.resolve({});
+        preselect.then((selection) => {
+            if (selection && Object.keys(selection).length) setLocationFilter(selection);
+        }).catch(() => {});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [country]);
+
+    const prevCategoryCountryRef = useRef("");
+    useEffect(() => {
+        if (!country) return;
+        const prev = prevCategoryCountryRef.current;
+        prevCategoryCountryRef.current = country;
+        if (prev && prev !== country) setLocationFilter({});
+    }, [country]);
 
     useEffect(() => {
         api.get("/meta/categories", { params: { lang } }).then(({ data }) => {
@@ -62,7 +94,9 @@ export default function CategoryPage() {
                 };
                 if (country) params.country_code = country;
                 if (filters.subcategory) params.subcategory = filters.subcategory;
-                if (filters.city) params.city = filters.city;
+                const leaf = selectionLeaf(locationFilter);
+                if (leaf?.id) params.location_id = leaf.id;
+                else if (filters.city) params.city = filters.city;
                 if (filters.min_price) params.min_price = filters.min_price;
                 if (filters.max_price) params.max_price = filters.max_price;
                 if (filters.sort) params.sort = filters.sort;
@@ -81,43 +115,49 @@ export default function CategoryPage() {
             } finally { setLoading(false); }
         };
         load();
-    }, [categoryKey, user, filters, cfFilters, userLoc, country, reloadTick]);
+    }, [categoryKey, user, filters, cfFilters, locationFilter, userLoc, country, reloadTick]);
+
+    const syncUrl = (nextFilters, nextCf, nextLocation) => {
+        const params = {};
+        Object.entries(nextFilters).forEach(([key, val]) => {
+            if (!val || key === "city") return;
+            const shortKey = key === "subcategory" ? "sub" : key === "min_price" ? "min" : key === "max_price" ? "max" : key;
+            params[shortKey] = val;
+        });
+        const leaf = selectionLeaf(nextLocation);
+        if (leaf?.id) params.location_id = leaf.id;
+        Object.assign(params, cfParams(nextCf));
+        setSearchParams(params);
+    };
 
     const updateFilter = (k, v) => {
         const newF = { ...filters, [k]: v };
         setFilters(newF);
-        const params = {};
-        Object.entries(newF).forEach(([key, val]) => {
-            if (!val) return;
-            const shortKey = key === "subcategory" ? "sub" : key === "min_price" ? "min" : key === "max_price" ? "max" : key;
-            params[shortKey] = val;
-        });
-        Object.assign(params, cfParams(cfFilters));
-        setSearchParams(params);
+        syncUrl(newF, cfFilters, locationFilter);
     };
 
     const updateCfFilters = (next) => {
         setCfFilters(next);
-        const params = {};
-        Object.entries(filters).forEach(([key, val]) => {
-            if (!val) return;
-            const shortKey = key === "subcategory" ? "sub" : key === "min_price" ? "min" : key === "max_price" ? "max" : key;
-            params[shortKey] = val;
-        });
-        Object.assign(params, cfParams(next));
-        setSearchParams(params);
+        syncUrl(filters, next, locationFilter);
+    };
+
+    const updateLocationFilter = (next) => {
+        setLocationFilter(next);
+        syncUrl(filters, cfFilters, next);
     };
 
     if (!category) return <div className="p-10 text-center font-arabic">{t("loading")}</div>;
 
     const categoryName = pickName(category);
-    const seoPath = `/category/${encodeURIComponent(categoryKey)}${filters.city ? `?city=${encodeURIComponent(filters.city)}` : ""}`;
+    const seoCity = selectionNames(locationFilter).city || filters.city;
+    const seoLeaf = selectionLeaf(locationFilter);
+    const seoPath = `/category/${encodeURIComponent(categoryKey)}${seoLeaf?.id ? `?location_id=${encodeURIComponent(seoLeaf.id)}` : filters.city ? `?city=${encodeURIComponent(filters.city)}` : ""}`;
     return (
         <>
         <PageSEO
-            title={`${categoryName}${filters.city ? ` - ${filters.city}` : ""}${country ? ` | ${country}` : ""}`}
-            description={`${categoryName}${filters.city ? ` في ${filters.city}` : ""}: أحدث الإعلانات والعروض على الحراج بلس.`}
-            keywords={[categoryName, filters.city, country, "إعلانات", "بيع", "شراء"].filter(Boolean).join(", ")}
+            title={`${categoryName}${seoCity ? ` - ${seoCity}` : ""}${country ? ` | ${country}` : ""}`}
+            description={`${categoryName}${seoCity ? ` ${tr("في")} ${seoCity}` : ""}: ${tr("أحدث الإعلانات والعروض على الحراج بلس.")}`}
+            keywords={[categoryName, seoCity, country, tr("إعلانات"), tr("بيع"), tr("شراء")].filter(Boolean).join(", ")}
             path={seoPath}
         />
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
@@ -148,7 +188,6 @@ export default function CategoryPage() {
                 <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-4 grid grid-cols-2 sm:grid-cols-5 gap-3 font-arabic-body">
                     <input data-testid="filter-min-price" type="number" placeholder={tr("السعر من")} value={filters.min_price} onChange={(e) => updateFilter("min_price", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     <input data-testid="filter-max-price" type="number" placeholder={tr("السعر إلى")} value={filters.max_price} onChange={(e) => updateFilter("max_price", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                    <input data-testid="filter-city" type="text" placeholder={tr("المدينة")} value={filters.city} onChange={(e) => updateFilter("city", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     <select data-testid="filter-sort" value={filters.sort} onChange={(e) => updateFilter("sort", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
                         <option value="newest">{tr("الأحدث")}</option>
                         <option value="oldest">{tr("الأقدم")}</option>
@@ -164,6 +203,19 @@ export default function CategoryPage() {
                         <option value="7">{tr("آخر أسبوع")}</option>
                         <option value="30">{tr("آخر شهر")}</option>
                     </select>
+                    <div className="col-span-2 sm:col-span-5">
+                        <LocationPicker country={country || "SA"} value={locationFilter} onChange={updateLocationFilter} />
+                        {Object.keys(locationFilter).length > 0 && (
+                            <div className="flex items-center gap-2 flex-wrap mt-2">
+                                <span data-testid="category-location-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[11px] font-arabic font-bold text-[var(--text)]">
+                                    {selectionPathLabel(locationFilter, lang)}
+                                </span>
+                                <button type="button" data-testid="clear-category-location" onClick={() => updateLocationFilter({})} className="text-[11px] font-arabic text-[var(--danger)] hover:underline">
+                                    {tr("مسح فلتر الموقع")}
+                                </button>
+                            </div>
+                        )}
+                    </div>
                 </div>
             )}
 

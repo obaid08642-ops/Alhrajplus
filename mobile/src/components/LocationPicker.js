@@ -1,42 +1,55 @@
-// LocationPicker — cascading dropdown that walks the user from country
-// → governorate → city → district using the Geonames-backed
-// `/api/locations/children` endpoint. Re-renders automatically when the
-// app language changes (via useI18n key on labels).
+// LocationPicker — cascading picker by canonical location ID (Phase 2, 2C).
 //
-// Props:
-//   value:    { country, adm1, adm2, adm3, city }  ← selected IDs
-//   onChange: (next) => void   (next contains the same shape with names)
-//   country:  optional default ISO2 (e.g. "EG"). If absent, falls back to
-//             the device-detected country.
+// Walks region/governorate → city → district (→ village in Egypt) using
+// GET /api/locations/children (2A): parent_id cascade + server-side `q=`
+// search (Arabic-normalized, alias-aware) inside the modal list, like the
+// TaxonomyFiltersMobile picker pattern. Node names arrive localized via
+// `lang=`; level labels via t().
 //
-// Visual: stacked rows with a label + a tappable chip that opens a Modal
-// listing children of the previously-selected node.
+// Selection shape (value / onChange):
+//   { adm1: node|null, adm2: node|null, adm3: node|null, city: node|null }
+// node = public node from the API ({id, country, level, kind, parent_id,
+// name, name_ar, name_en, name_short_ar, ...}). Parents are kept when a
+// level changes; descendants are cleared. A selection whose nodes belong
+// to another country than `country` is treated as empty (country switch
+// resets — parents also clear their own state on switch).
+//
+// Helpers exported for posting/search:
+//   leafNode(sel)                 deepest selected node
+//   selectionIds(sel)             {region_id, city_id, district_id,
+//                                  location_id, region, city, district}
+//   selectionPathLabel(sel)       region > city > district (node names)
+//   selectionFromPath(path, lang) build selection from /locations/path
+//                                 nodes or a listing's location_path
+//   fetchSelectionById(id, country, lang)  GET /locations/path/{id}
+//   resolveLegacySelection({country, lang, city, district})
+//                                 name-only legacy values → selection
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Modal, TextInput, FlatList, ActivityIndicator, StyleSheet } from "react-native";
-import { ChevronDown, X, Search as SearchIcon, MapPin } from "lucide-react-native";
+import { ChevronDown, X, Search as SearchIcon, MapPin, Check } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import api from "../api";
 
-// 🔒 URL is loaded from EXPO_PUBLIC_BACKEND_URL via the shared `api`
-// instance — never hardcode preview URLs here.
-
-// Country-specific level hierarchies.
-//   • Egypt (EG): adm1=governorate → adm2=city/markaz → adm3=district → city=village (4 levels)
-//   • Saudi (SA): adm1=region      → adm2=city       → adm3=district          (3 levels)
-//   • UAE / Kuwait / Qatar / Bahrain / Oman: adm1=state/emirate/gov/municipality → adm2=city (2 levels)
+// Country-specific level hierarchies (2A kinds in parentheses).
+//   EG: adm1 governorate → adm2 city/markaz → adm3 district → city village
+//   SA: adm1 region → adm2 city → adm3 district
+//   AE: adm1 emirate → adm2 city → adm3 district
+//   KW/BH/OM: adm1 governorate → adm2 city → adm3 district
+//   QA: adm1 municipality → adm2 city → adm3 district
 const LEVELS_BY_COUNTRY = {
   EG: ["adm1", "adm2", "adm3", "city"],
   SA: ["adm1", "adm2", "adm3"],
-  AE: ["adm1", "adm2"],
-  KW: ["adm1", "adm2"],
-  QA: ["adm1", "adm2"],
-  BH: ["adm1", "adm2"],
-  OM: ["adm1", "adm2"],
-  default: ["adm1", "adm2"],
+  AE: ["adm1", "adm2", "adm3"],
+  KW: ["adm1", "adm2", "adm3"],
+  QA: ["adm1", "adm2", "adm3"],
+  BH: ["adm1", "adm2", "adm3"],
+  OM: ["adm1", "adm2", "adm3"],
+  default: ["adm1", "adm2", "adm3"],
 };
+export const LOCATION_LEVELS = ["adm1", "adm2", "adm3", "city"];
 
-function levelsFor(country) {
+export function levelsFor(country) {
   return LEVELS_BY_COUNTRY[country] || LEVELS_BY_COUNTRY.default;
 }
 
@@ -47,155 +60,242 @@ function labelFor(t, country, level) {
     if (level === "adm3") return t("الحي / القسم");
     if (level === "city") return t("القرية / المنطقة");
   }
-  if (country === "SA") {
-    if (level === "adm1") return t("المنطقة");
-    if (level === "adm2") return t("المدينة");
-    if (level === "adm3") return t("الحي");
-  }
-  if (country === "AE") {
-    if (level === "adm1") return t("الإمارة");
-    if (level === "adm2") return t("المدينة");
-  }
-  if (country === "QA") {
-    if (level === "adm1") return t("البلدية");
-    if (level === "adm2") return t("المدينة");
-  }
-  if (country === "KW" || country === "BH" || country === "OM") {
-    if (level === "adm1") return t("المحافظة");
-    if (level === "adm2") return t("المدينة");
-  }
+  if (country === "AE" && level === "adm1") return t("الإمارة");
+  if (country === "QA" && level === "adm1") return t("البلدية");
+  if ((country === "KW" || country === "BH" || country === "OM") && level === "adm1") return t("المحافظة");
   if (level === "adm1") return t("المنطقة");
   if (level === "adm2") return t("المدينة");
   if (level === "adm3") return t("الحي");
-  if (level === "city") return t("الحي");
+  if (level === "city") return t("القرية / المنطقة");
   return t("الموقع");
 }
 
-export default function LocationPicker({ country = "EG", value, onChange }) {
+export function leafNode(sel) {
+  if (!sel) return null;
+  return sel.city || sel.adm3 || sel.adm2 || sel.adm1 || null;
+}
+
+function shortName(node) {
+  return node?.name_short_ar || node?.name_ar || node?.name || "";
+}
+
+// IDs + legacy name snapshots for posting / buy-request / saved-search
+// payloads. The server re-derives snapshots from IDs; names are sent too
+// so name-only consumers (drafts, discovery preview) keep working.
+export function selectionIds(sel) {
+  const leaf = leafNode(sel);
+  return {
+    region_id: sel?.adm1?.id || null,
+    city_id: sel?.adm2?.id || null,
+    district_id: sel?.adm3?.id || null,
+    location_id: leaf?.id || null,
+    region: shortName(sel?.adm1),
+    city: shortName(sel?.adm2) || shortName(sel?.adm1),
+    district: shortName(sel?.adm3) || shortName(sel?.city),
+  };
+}
+
+export function selectionPathLabel(sel) {
+  return LOCATION_LEVELS
+    .map((lvl) => sel?.[lvl]?.name)
+    .filter(Boolean)
+    .join(" › ");
+}
+
+// path: array of public nodes (root → leaf) from /locations/path, or a
+// listing's stored location_path ({id, level, kind, name_ar, name_en}).
+export function selectionFromPath(path, lang) {
+  const sel = {};
+  (Array.isArray(path) ? path : []).forEach((node) => {
+    if (!node?.level) return;
+    sel[node.level] = {
+      ...node,
+      name: node.name || (lang === "ar" ? node.name_ar : node.name_en) || node.name_ar || node.name_en || "",
+    };
+  });
+  return sel;
+}
+
+export async function fetchSelectionById(id, country, lang) {
+  if (!id) return {};
+  const { data } = await api.get(`/locations/path/${encodeURIComponent(id)}`, {
+    params: { country, lang: lang || "ar" },
+  });
+  return selectionFromPath(data, lang);
+}
+
+function exactNameMatch(node, name) {
+  const n = String(name || "").trim();
+  if (!n) return false;
+  return [node.name_ar, node.name_short_ar, node.name_en, node.name, ...(node.aliases || [])]
+    .some((v) => v && String(v).trim() === n);
+}
+
+// Legacy name-only values (pre-2A listings) → canonical selection, via
+// the alias-aware children?q= search. City may resolve to an adm1
+// (governorate-as-city, e.g. Cairo) when no adm2 matches.
+export async function resolveLegacySelection({ country, lang, city, district }) {
+  if (!city && !district) return {};
+  const params = { country, lang: lang || "ar", limit: 50 };
+  let cityNode = null;
+  if (city) {
+    const { data } = await api.get("/locations/children", {
+      params: { ...params, q: city, level: "adm1,adm2" },
+    });
+    const rows = Array.isArray(data) ? data : [];
+    cityNode = rows.find((r) => r.level === "adm2" && exactNameMatch(r, city))
+      || rows.find((r) => exactNameMatch(r, city))
+      || rows.find((r) => r.level === "adm2")
+      || rows[0]
+      || null;
+  }
+  if (cityNode && district) {
+    const { data } = await api.get("/locations/children", {
+      params: { ...params, parent_id: cityNode.id, q: district, level: "adm3,city" },
+    });
+    const rows = Array.isArray(data) ? data : [];
+    const distNode = rows.find((r) => exactNameMatch(r, district)) || rows[0] || null;
+    if (distNode) return fetchSelectionById(distNode.id, country, lang);
+  }
+  if (cityNode) return fetchSelectionById(cityNode.id, country, lang);
+  if (district) {
+    const { data } = await api.get("/locations/children", {
+      params: { ...params, q: district, level: "adm3,city" },
+    });
+    const rows = Array.isArray(data) ? data : [];
+    const distNode = rows.find((r) => exactNameMatch(r, district)) || rows[0] || null;
+    if (distNode) return fetchSelectionById(distNode.id, country, lang);
+  }
+  return {};
+}
+
+export default function LocationPicker({ country = "SA", value, onChange }) {
   const { t, lang } = useI18n();
   const { palette } = useThemeMode();
-  const [supportedCountries, setSupportedCountries] = useState(null);
-  const [bootError, setBootError] = useState("");
-
-  // Auto-fallback: ask the backend which countries have imported data.
-  // If the user's selected country is not yet seeded, silently switch to EG
-  // so the dropdown is never empty.
-  useEffect(() => {
-    let cancelled = false;
-    api.get("/locations/countries")
-      .then(r => {
-        const codes = (r.data || []).map(x => x.code);
-        if (!cancelled) setSupportedCountries(codes);
-      })
-      .catch(e => {
-        const detail = `${e?.response?.status || ""} ${e?.message || ""}`.trim();
-        if (!cancelled) { setSupportedCountries([]); setBootError(detail || "network"); }
-      });
-    return () => { cancelled = true; };
-  }, []);
-
-  // While only Egypt is imported, hard-default to EG so the picker always
-  // shows the 4-level Egyptian hierarchy even before /countries resolves.
-  const effectiveCountry = useMemo(() => {
-    if (!supportedCountries || supportedCountries.length === 0) return "EG";
-    if (supportedCountries.includes(country)) return country;
-    return supportedCountries.includes("EG") ? "EG" : supportedCountries[0];
-  }, [country, supportedCountries]);
-  const showFallbackNotice = effectiveCountry !== country && supportedCountries && supportedCountries.length > 0;
-
-  const levels = levelsFor(effectiveCountry);
+  const levels = levelsFor(country);
   const [openLevel, setOpenLevel] = useState(null);
   const [options, setOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [fetchError, setFetchError] = useState("");
+  const debounceRef = useRef(null);
+  const requestRef = useRef(0);
 
-  // Fetch children for the current open level. Parent = selection at previous level.
-  useEffect(() => {
-    if (!openLevel) return;
-    const idx = levels.indexOf(openLevel);
-    const parent = idx > 0 ? value?.[levels[idx - 1]] : null;
-    setLoading(true);
-    setOptions([]);
-    setQuery("");
-    setFetchError("");
-    const params = { lang: lang || "ar", country: effectiveCountry || "EG", limit: 800, level: openLevel };
+  // Country switch resets: nodes from another country never display.
+  const sel = useMemo(() => {
+    const out = {};
+    LOCATION_LEVELS.forEach((lvl) => {
+      const node = value?.[lvl];
+      if (node?.id && (!node.country || node.country === country)) out[lvl] = node;
+    });
+    return out;
+  }, [value, country]);
+
+  const fetchChildren = (lvl, q) => {
+    const idx = levels.indexOf(lvl);
+    const parent = idx > 0 ? sel[levels[idx - 1]] : null;
+    const params = { lang: lang || "ar", country, limit: 800, level: lvl };
     if (parent?.id) params.parent_id = parent.id;
+    if (q?.trim()) params.q = q.trim();
+    const req = ++requestRef.current;
+    setLoading(true);
+    setFetchError("");
     api.get("/locations/children", { params })
-      .then(async r => {
+      .then(async (r) => {
         let data = Array.isArray(r.data) ? r.data : [];
-        // Smart widening — if the strict level returns 0 children for a
-        // selected parent, try the next deeper level too (handles
-        // governorates that skip the markaz layer in Geonames).
+        // Smart widening — a parent may skip a layer (governorate whose
+        // children are districts directly, city whose children are
+        // villages). Only when browsing unfiltered.
         const widerByLevel = { adm2: "adm2,adm3", adm3: "adm3,city" };
-        if (data.length === 0 && parent?.id && widerByLevel[openLevel]) {
-          const r2 = await api.get("/locations/children", { params: { ...params, level: widerByLevel[openLevel] } });
+        if (data.length === 0 && parent?.id && !q?.trim() && widerByLevel[lvl]) {
+          const r2 = await api.get("/locations/children", {
+            params: { ...params, level: widerByLevel[lvl] },
+          });
           data = Array.isArray(r2.data) ? r2.data : [];
         }
-        setOptions(data);
+        if (requestRef.current === req) setOptions(data);
       })
-      .catch(e => {
+      .catch((e) => {
+        if (requestRef.current !== req) return;
         const detail = `${e?.response?.status || ""} ${e?.message || ""}`.trim();
         setOptions([]);
         setFetchError(detail || "network error");
       })
-      .finally(() => setLoading(false));
-  }, [openLevel, value, lang, effectiveCountry]);
+      .finally(() => {
+        if (requestRef.current === req) setLoading(false);
+      });
+  };
 
-  const filtered = useMemo(() => {
-    if (!query.trim()) return options;
-    const q = query.toLowerCase();
-    return options.filter(o => (o.name || "").toLowerCase().includes(q));
-  }, [query, options]);
+  useEffect(() => {
+    if (!openLevel) return;
+    setOptions([]);
+    setQuery("");
+    fetchChildren(openLevel, "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openLevel, country, lang]);
+
+  // Search-in-list: server-side q= (alias-aware), debounced.
+  const onQueryChange = (text) => {
+    setQuery(text);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      if (openLevel) fetchChildren(openLevel, text);
+    }, 300);
+  };
 
   const handlePick = (lvl, item) => {
-    // Build the next selection — keep parents, clear all DESCENDANT levels.
-    const next = { ...value };
-    next[lvl] = item;
+    // Keep ancestors, set this level, clear descendants. A widened row
+    // may carry a deeper level than the row it was picked from — store
+    // it under its own level and fill ancestors from its path_ids only
+    // when we already have them selected.
+    const next = { ...sel };
     const i = levels.indexOf(lvl);
-    for (let j = i + 1; j < levels.length; j++) delete next[levels[j]];
+    for (let j = i; j < levels.length; j++) delete next[levels[j]];
+    next[item.level || lvl] = item;
     onChange?.(next);
     setOpenLevel(null);
+  };
+
+  const handleClear = (lvl) => {
+    const next = { ...sel };
+    const i = levels.indexOf(lvl);
+    for (let j = i; j < levels.length; j++) delete next[levels[j]];
+    onChange?.(next);
   };
 
   const styles = makeStyles(palette);
   return (
     <View>
-      {bootError ? (
-        <View style={{ marginBottom: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: "#fee2e2", borderWidth: 1, borderColor: "#fca5a5" }}>
-          <Text style={{ fontSize: 11, color: "#991b1b", textAlign: "right" }}>
-            ⚠️ {t("لا يمكن الاتصال بخدمة المواقع")}: {bootError}
-          </Text>
-          <Text style={{ fontSize: 10, color: "#7f1d1d", textAlign: "right", marginTop: 2 }} numberOfLines={1}>
-            {api.defaults.baseURL}
-          </Text>
-        </View>
-      ) : null}
-      {showFallbackNotice ? (
-        <View style={{ marginBottom: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: palette.surfaceCard, borderWidth: 1, borderColor: palette.border }}>
-          <Text style={{ fontSize: 11, color: palette.textMuted, textAlign: "right" }}>
-            {t("بيانات الموقع متاحة حالياً لـ")} <Text style={{ fontWeight: "900", color: palette.text }}>{effectiveCountry}</Text> {t("فقط — استخدامه مؤقتاً.")}
-          </Text>
-        </View>
-      ) : null}
       {levels.map((lvl, i) => {
-        const prevSelected = i === 0 || value?.[levels[i - 1]];
-        const sel = value?.[lvl];
+        const prevSelected = i === 0 || sel[levels[i - 1]];
+        const node = sel[lvl];
         return (
           <View key={lvl} style={styles.row}>
-            <Text style={styles.label}>{labelFor(t, effectiveCountry, lvl)}</Text>
-            <TouchableOpacity
-              onPress={() => prevSelected && setOpenLevel(lvl)}
-              disabled={!prevSelected}
-              style={[styles.chip, !prevSelected && styles.chipDisabled]}
-              testID={`location-picker-${lvl}`}
-            >
-              <MapPin size={14} color={palette.primary} />
-              <Text style={[styles.chipText, !sel && { color: palette.textSubtle }]} numberOfLines={1}>
-                {sel?.name || t("اختر")}
-              </Text>
-              <ChevronDown size={16} color={palette.textMuted} />
-            </TouchableOpacity>
+            <Text style={styles.label}>{labelFor(t, country, lvl)}</Text>
+            <View style={styles.chipRow}>
+              <TouchableOpacity
+                onPress={() => prevSelected && setOpenLevel(lvl)}
+                disabled={!prevSelected}
+                style={[styles.chip, !prevSelected && styles.chipDisabled]}
+                testID={`location-picker-${lvl}`}
+              >
+                <MapPin size={14} color={palette.primary} />
+                <Text style={[styles.chipText, !node && { color: palette.textSubtle }]} numberOfLines={1}>
+                  {node?.name || t("اختر")}
+                </Text>
+                <ChevronDown size={16} color={palette.textMuted} />
+              </TouchableOpacity>
+              {node ? (
+                <TouchableOpacity
+                  onPress={() => handleClear(lvl)}
+                  style={styles.clearBtn}
+                  testID={`location-clear-${lvl}`}
+                  accessibilityLabel={t("مسح الموقع")}
+                >
+                  <X size={15} color={palette.textMuted} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
         );
       })}
@@ -204,7 +304,7 @@ export default function LocationPicker({ country = "EG", value, onChange }) {
         <View style={styles.modalBg}>
           <View style={styles.sheet}>
             <View style={styles.sheetHead}>
-              <Text style={styles.sheetTitle}>{labelFor(t, effectiveCountry, openLevel || "city")}</Text>
+              <Text style={styles.sheetTitle}>{labelFor(t, country, openLevel || "adm2")}</Text>
               <TouchableOpacity onPress={() => setOpenLevel(null)} testID="location-picker-close">
                 <X size={22} color={palette.text} />
               </TouchableOpacity>
@@ -213,40 +313,46 @@ export default function LocationPicker({ country = "EG", value, onChange }) {
               <SearchIcon size={16} color={palette.textMuted} />
               <TextInput
                 value={query}
-                onChangeText={setQuery}
+                onChangeText={onQueryChange}
                 placeholder={t("ابحث...")}
                 placeholderTextColor={palette.textSubtle}
                 style={styles.searchInput}
                 testID="location-picker-search"
               />
+              {loading ? <ActivityIndicator size="small" color={palette.primary} /> : null}
             </View>
-            {loading ? (
-              <ActivityIndicator color={palette.primary} style={{ marginTop: 24 }} />
-            ) : (
-              <FlatList
-                data={filtered}
-                keyExtractor={(it) => String(it.id)}
-                renderItem={({ item }) => (
+            <FlatList
+              data={options}
+              keyExtractor={(it) => String(it.id)}
+              renderItem={({ item }) => {
+                const isCur = sel[item.level || openLevel]?.id === item.id;
+                return (
                   <TouchableOpacity
                     onPress={() => handlePick(openLevel, item)}
                     style={styles.option}
                     testID={`location-opt-${item.id}`}
                   >
-                    <Text style={styles.optionText}>{item.name}</Text>
-                    {item.population > 1000 && <Text style={styles.optionMeta}>{item.population.toLocaleString()}</Text>}
+                    <Text style={[styles.optionText, isCur && { color: palette.primary, fontWeight: "800" }]}>
+                      {item.name}
+                    </Text>
+                    {isCur ? <Check size={16} color={palette.primary} /> : null}
                   </TouchableOpacity>
-                )}
-                ListEmptyComponent={
-                  fetchError ? (
-                    <View style={{ padding: 16 }}>
-                      <Text style={{ fontSize: 12, color: "#dc2626", textAlign: "center" }}>
-                        ⚠️ {t("خطأ في الاتصال")}: {fetchError}
-                      </Text>
-                    </View>
-                  ) : <Text style={styles.empty}>{t("لا توجد نتائج")}</Text>
-                }
-              />
-            )}
+                );
+              }}
+              ListEmptyComponent={
+                loading ? (
+                  <ActivityIndicator color={palette.primary} style={{ marginTop: 24 }} />
+                ) : fetchError ? (
+                  <View style={{ padding: 16 }}>
+                    <Text style={{ fontSize: 12, color: "#dc2626", textAlign: "center" }}>
+                      ⚠️ {t("خطأ في الاتصال")}: {fetchError}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.empty}>{t("لا توجد نتائج")}</Text>
+                )
+              }
+            />
           </View>
         </View>
       </Modal>
@@ -257,14 +363,20 @@ export default function LocationPicker({ country = "EG", value, onChange }) {
 const makeStyles = (palette) => StyleSheet.create({
   row: { marginBottom: 10 },
   label: { fontSize: 12, color: palette.textMuted, marginBottom: 4, textAlign: "right" },
+  chipRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   chip: {
-    flexDirection: "row", alignItems: "center", gap: 8,
+    flex: 1, flexDirection: "row", alignItems: "center", gap: 8,
     backgroundColor: palette.surfaceCard, borderRadius: 14,
     paddingHorizontal: 12, paddingVertical: 12,
     borderWidth: 1, borderColor: palette.border,
   },
   chipDisabled: { opacity: 0.45 },
   chipText: { flex: 1, fontSize: 14, color: palette.text, textAlign: "right" },
+  clearBtn: {
+    width: 38, height: 44, alignItems: "center", justifyContent: "center",
+    backgroundColor: palette.surfaceCard, borderRadius: 14,
+    borderWidth: 1, borderColor: palette.border,
+  },
   modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
   sheet: {
     height: "78%", backgroundColor: palette.bg,
@@ -285,6 +397,5 @@ const makeStyles = (palette) => StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border,
   },
   optionText: { fontSize: 15, color: palette.text, flex: 1, textAlign: "right" },
-  optionMeta: { fontSize: 11, color: palette.textMuted, marginLeft: 8 },
   empty: { textAlign: "center", color: palette.textMuted, paddingTop: 32 },
 });

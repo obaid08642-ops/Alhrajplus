@@ -279,6 +279,13 @@
     "bn": "Snapchat দিয়ে লগইন শুরু করা যায়নি। Snap Developer Portal-এর সেটিংস পরীক্ষা করুন।",
     "fr": "Échec du démarrage de la connexion avec Snapchat. Vérifiez les paramètres du portail Snap Developer."
   },
+  "مسح": {
+    "en": "Clear",
+    "ur": "صاف کریں",
+    "hi": "साफ़ करें",
+    "bn": "মুছুন",
+    "fr": "Effacer"
+  },
   "4. ننصح بعقد الصفقات في أماكن عامة آمنة، والتحقق من المنتج قبل الدفع.": {
     "en": "4. We advise conducting transactions in safe public places, and verifying the product before payment.",
     "ur": "4. ہم محفوظ عوامی مقامات پر سودے کرنے اور ادائیگی سے پہلے پروڈکٹ کی تصدیق کرنے کا مشورہ دیتے ہیں۔",
@@ -551,6 +558,13 @@
     "hi": "पासवर्ड कम से कम 8 अक्षर का होना चाहिए।",
     "bn": "পাসওয়ার্ডে কমপক্ষে 8টি অক্ষর থাকতে হবে",
     "fr": "Le mot de passe doit contenir au moins 8 caractères"
+  },
+  "منطقة / محافظة": {
+    "en": "Region / Governorate",
+    "ur": "علاقہ / گورنریٹ",
+    "hi": "क्षेत्र / प्रांत",
+    "bn": "অঞ্চল / গভর্নরেট",
+    "fr": "Région / Gouvernorat"
   },
   "لم نتمكن من فهم الصورة. حاول بصورة أوضح.": {
     "en": "Could not understand the image. Try with a clearer picture.",
@@ -825,6 +839,13 @@
     "bn": "আমাদের সাথে যোগাযোগ করুন, প্রায়শই জিজ্ঞাসিত প্রশ্নাবলী",
     "fr": "Contactez-nous, Questions fréquentes"
   },
+  "مدينة": {
+    "en": "City",
+    "ur": "شہر",
+    "hi": "शहर",
+    "bn": "শহর",
+    "fr": "Ville"
+  },
   "انضم اليوم — مجاناً تماماً": {
     "en": "Join Today — Completely Free",
     "ur": "آج ہی شامل ہوں — بالکل مفت",
@@ -1097,6 +1118,13 @@
     "hi": "छवि खोज में त्रुटि",
     "bn": "ছবি অনুসন্ধানে ত্রুটি",
     "fr": "Erreur lors de la recherche par image"
+  },
+  "حي": {
+    "en": "District",
+    "ur": "ضلع / محلہ",
+    "hi": "जिला / मोहल्ला",
+    "bn": "জেলা / এলাকা",
+    "fr": "Quartier"
   },
   "لا توجد بيانات كافية": {
     "en": "Not enough data",
@@ -1371,6 +1399,13 @@
     "bn": "✓ অবস্থান চিহ্নিত করা হয়েছে",
     "fr": "✓ Emplacement sélectionné"
   },
+  "قرية / منطقة": {
+    "en": "Village / Area",
+    "ur": "گاؤں / علاقہ",
+    "hi": "गाँव / क्षेत्र",
+    "bn": "গ্রাম / এলাকা",
+    "fr": "Village / Zone"
+  },
   "💼 ما نوع الإعلان؟": {
     "en": "💼 What type of ad?",
     "ur": "💼 اشتہار کی قسم کیا ہے؟",
@@ -1644,6 +1679,13 @@
     "bn": "হোম - মাঝখানে",
     "fr": "Accueil - Milieu"
   },
+  "تعذر تحميل المواقع": {
+    "en": "Could not load locations",
+    "ur": "مقامات لوڈ نہیں ہو سکے",
+    "hi": "स्थान लोड नहीं हो सके",
+    "bn": "অবস্থান লোড করা যায়নি",
+    "fr": "Impossible de charger les lieux"
+  },
   "المزادات الحية": {
     "en": "Live Auctions",
     "ur": "لائیو نیلامیاں",
@@ -1861,6 +1903,13 @@
     "bn": "সরাসরি লাইভ অবস্থান",
     "fr": "Localisation en direct"
   },
+  "في": {
+    "en": "in",
+    "ur": "میں",
+    "hi": "में",
+    "bn": "এ",
+    "fr": "à"
+  },
   "🔗 فتح الإعلان": {
     "en": "🔗 Open Ad",
     "ur": "🔗 اشتہار کھولیں",
@@ -1916,6 +1965,13 @@
     "hi": "कहानियां जल्द आ रही हैं",
     "bn": "গল্প শীঘ্রই",
     "fr": "Histoires bientôt"
+  },
+  "الاسم بالعربية مطلوب": {
+    "en": "Arabic name is required",
+    "ur": "عربی نام ضروری ہے",
+    "hi": "अरबी नाम आवश्यक है",
+    "bn": "আরবি নাম আবশ্যক",
+    "fr": "Le nom en arabe est requis"
   },
   "الموثقون فقط": {
     "en": "Verified Only",
@@ -2190,6 +2246,13 @@
     "bn": "এখন যাচাই করুন",
     "fr": "Vérifier"
   },
+  "تمت إضافة الموقع": {
+    "en": "Location added",
+    "ur": "مقام شامل کر دیا گیا",
+    "hi": "स्थान जोड़ा गया",
+    "bn": "অবস্থান যোগ করা হয়েছে",
+    "fr": "Lieu ajouté"
+  },
   "حساب مسجل وموثّق": {
     "en": "Registered, verified account",
     "ur": "رجسٹرڈ اور تصدیق شدہ اکاؤنٹ",
@@ -2462,6 +2525,13 @@
     "hi": "कुआलालंपुर",
     "bn": "কুয়ালালামপুর",
     "fr": "Kuala Lumpur"
+  },
+  "تم حفظ الموقع": {
+    "en": "Location saved",
+    "ur": "مقام محفوظ ہو گیا",
+    "hi": "स्थान सहेजा गया",
+    "bn": "অবস্থান সংরক্ষিত হয়েছে",
+    "fr": "Lieu enregistré"
   },
   "لندن هيثرو": {
     "en": "London Heathrow",
@@ -2736,6 +2806,13 @@
     "bn": "প্রতিবেদন",
     "fr": "Signalements"
   },
+  "تعذر حفظ الموقع": {
+    "en": "Could not save location",
+    "ur": "مقام محفوظ نہیں ہو سکا",
+    "hi": "स्थान सहेजा नहीं जा सका",
+    "bn": "অবস্থান সংরক্ষণ করা যায়নি",
+    "fr": "Impossible d'enregistrer le lieu"
+  },
   "الرئيسية": {
     "en": "Home",
     "ur": "ہوم",
@@ -3008,6 +3085,13 @@
     "hi": "सूडान",
     "bn": "সুদান",
     "fr": "Soudan"
+  },
+  "تعطيل الموقع:": {
+    "en": "Deactivate location:",
+    "ur": "مقام غیر فعال کریں:",
+    "hi": "स्थान निष्क्रिय करें:",
+    "bn": "অবস্থান নিষ্ক্রিয় করুন:",
+    "fr": "Désactiver le lieu :"
   },
   "الشارقة": {
     "en": "Sharjah",
@@ -3282,6 +3366,13 @@
     "bn": "মূল্য:",
     "fr": "Prix :"
   },
+  "المصدر الوحيد للمواقع بمعرّفات ثابتة — التعديلات تظهر مباشرة في منتقي النشر والبحث ولا تُستبدل عند إعادة الاستيراد.": {
+    "en": "The single source of locations with stable IDs — edits appear immediately in the posting and search pickers and are never overwritten on re-import.",
+    "ur": "مستحکم شناختوں کے ساتھ مقامات کا واحد ذریعہ — ترامیم پوسٹنگ اور تلاش کے منتخب کنندہ میں فوراً ظاہر ہوتی ہیں اور دوبارہ درآمد پر کبھی تبدیل نہیں ہوتیں۔",
+    "hi": "स्थिर आईडी के साथ स्थानों का एकमात्र स्रोत — संपादन पोस्टिंग और खोज चयनकर्ताओं में तुरंत दिखाई देते हैं और पुनः आयात पर कभी नहीं बदलते।",
+    "bn": "স্থিতিশীল আইডিসহ অবস্থানের একমাত্র উৎস — সম্পাদনা পোস্টিং ও অনুসন্ধান পিকারে অবিলম্বে দেখা যায় এবং পুনরায় আমদানিতে কখনো প্রতিস্থাপিত হয় না।",
+    "fr": "La source unique des lieux avec des identifiants stables — les modifications apparaissent immédiatement dans les sélecteurs de publication et de recherche et ne sont jamais écrasées lors d'un réimport."
+  },
   "الشروط": {
     "en": "Terms",
     "ur": "شرائط",
@@ -3555,6 +3646,13 @@
     "bn": "আরবিল",
     "fr": "Erbil"
   },
+  "معطّلة": {
+    "en": "Inactive",
+    "ur": "غیر فعال",
+    "hi": "निष्क्रिय",
+    "bn": "নিষ্ক্রিয়",
+    "fr": "Inactifs"
+  },
   "أنقرة": {
     "en": "Ankara",
     "ur": "انقرہ",
@@ -3709,6 +3807,13 @@
     "bn": "শীর্ষ অনুসন্ধান শব্দ",
     "fr": "Termes les plus recherchés"
   },
+  "أحدث الإعلانات والعروض على الحراج بلس.": {
+    "en": "The latest listings and offers on Haraj Plus.",
+    "ur": "حراج پلس پر تازہ ترین اشتہارات اور آفرز۔",
+    "hi": "हराज प्लस पर नवीनतम लिस्टिंग और ऑफ़र।",
+    "bn": "হারাজ প্লাসে সর্বশেষ বিজ্ঞাপন ও অফার।",
+    "fr": "Les dernières annonces et offres sur Haraj Plus."
+  },
   "بحث بلا نتائج": {
     "en": "Zero-result searches",
     "ur": "بغیر نتائج کی تلاش",
@@ -3827,6 +3932,13 @@
     "hi": "रूस",
     "bn": "রাশিয়া",
     "fr": "Russie"
+  },
+  "تحتاج أباً": {
+    "en": "Needs parent",
+    "ur": "والد درکار ہے",
+    "hi": "पैरेंट आवश्यक है",
+    "bn": "প্যারেন্ট প্রয়োজন",
+    "fr": "Parent requis"
   },
   "زيورخ": {
     "en": "Zurich",
@@ -4101,6 +4213,13 @@
     "bn": "অনুবাদ করুন",
     "fr": "Traduire"
   },
+  "ابحث في كل مستويات الدولة...": {
+    "en": "Search all levels in this country...",
+    "ur": "اس ملک کی تمام سطحوں میں تلاش کریں...",
+    "hi": "इस देश के सभी स्तरों में खोजें...",
+    "bn": "এই দেশের সব স্তরে অনুসন্ধান করুন...",
+    "fr": "Rechercher à tous les niveaux de ce pays..."
+  },
   "تونس": {
     "en": "Tunis",
     "ur": "تونس",
@@ -4373,6 +4492,13 @@
     "hi": "उत्पाद की छवि अपलोड करें और हम शीर्षक, विवरण और कीमत स्वचालित रूप से भर देंगे।",
     "bn": "পণ্যের ছবি আপলোড করুন এবং আমরা স্বয়ংক্রিয়ভাবে শিরোনাম, বিবরণ এবং মূল্য পূরণ করব।",
     "fr": "Téléchargez l'image du produit et nous remplirons automatiquement le titre, la description et le prix."
+  },
+  "كل المستويات": {
+    "en": "All levels",
+    "ur": "تمام سطحیں",
+    "hi": "सभी स्तर",
+    "bn": "সব স্তর",
+    "fr": "Tous les niveaux"
   },
   "ستظهر هنا عند تفعيل المعاملات والبائعين الموثقين.": {
     "en": "Will appear here when transactions and verified sellers are activated.",
@@ -4647,6 +4773,13 @@
     "bn": "বিজ্ঞাপন পোস্ট করুন",
     "fr": "Publier une annonce"
   },
+  "تحتاج أباً فقط": {
+    "en": "Needs parent only",
+    "ur": "صرف والد درکار",
+    "hi": "केवल पैरेंट आवश्यक",
+    "bn": "শুধু প্যারেন্ট প্রয়োজন",
+    "fr": "Parent requis uniquement"
+  },
   "+ متابعة": {
     "en": "+ Follow",
     "ur": "+ فالو کریں",
@@ -4919,6 +5052,13 @@
     "hi": "नीलामी मोड",
     "bn": "নিলাম মোড",
     "fr": "Mode enchère"
+  },
+  "إظهار المعطّلة": {
+    "en": "Show inactive",
+    "ur": "غیر فعال دکھائیں",
+    "hi": "निष्क्रिय दिखाएँ",
+    "bn": "নিষ্ক্রিয় দেখান",
+    "fr": "Afficher les inactifs"
   },
   "نظرة عامة": {
     "en": "Overview",
@@ -5193,6 +5333,13 @@
     "bn": "বন্ধুদের আমন্ত্রণ জানান এবং বিনামূল্যে যাচাইকৃত ব্যাজ অর্জন করুন",
     "fr": "Invitez vos amis et obtenez gratuitement des badges vérifiés"
   },
+  "إضافة موقع": {
+    "en": "Add location",
+    "ur": "مقام شامل کریں",
+    "hi": "स्थान जोड़ें",
+    "bn": "অবস্থান যোগ করুন",
+    "fr": "Ajouter un lieu"
+  },
   "المزايدة على": {
     "en": "Bid on",
     "ur": "پر بولی لگائیں",
@@ -5466,6 +5613,13 @@
     "bn": "গত দিন",
     "fr": "Dernier jour"
   },
+  "نتائج البحث": {
+    "en": "Search results",
+    "ur": "تلاش کے نتائج",
+    "hi": "खोज परिणाम",
+    "bn": "অনুসন্ধানের ফলাফল",
+    "fr": "Résultats de recherche"
+  },
   "أثاث": {
     "en": "Furniture",
     "ur": "فرنیچر",
@@ -5556,6 +5710,13 @@
     "hi": "नीलामी बनाएं",
     "bn": "নিলাম তৈরি করুন",
     "fr": "Créer une enchère"
+  },
+  "إعلانات": {
+    "en": "Listings",
+    "ur": "اشتہارات",
+    "hi": "लिस्टिंग",
+    "bn": "বিজ্ঞাপন",
+    "fr": "Annonces"
   },
   "أي إعلان يحتوي هذه الكلمات يُحفَظ كـ «بانتظار المراجعة» تلقائياً": {
     "en": "Any ad containing these words will be saved as «Pending review» automatically",
@@ -5738,6 +5899,13 @@
     "hi": "नवीनतम निगरानी स्थितियाँ",
     "bn": "সর্বশেষ পর্যবেক্ষণ অবস্থা",
     "fr": "Derniers états de surveillance"
+  },
+  "فرعي": {
+    "en": "children",
+    "ur": "ذیلی",
+    "hi": "उप-स्थान",
+    "bn": "উপ-অবস্থান",
+    "fr": "sous-lieux"
   },
   "آخر فحص:": {
     "en": "Last check:",
@@ -6012,6 +6180,13 @@
     "bn": "আপনার উত্তর লিখুন...",
     "fr": "Écrivez votre réponse..."
   },
+  "يحتاج أباً": {
+    "en": "Needs parent",
+    "ur": "والد درکار ہے",
+    "hi": "पैरेंट आवश्यक है",
+    "bn": "প্যারেন্ট প্রয়োজন",
+    "fr": "Parent requis"
+  },
   "الأبحاث المحفوظة": {
     "en": "Saved searches",
     "ur": "محفوظ تلاشیں",
@@ -6284,6 +6459,13 @@
     "hi": "Coins पुरस्कार प्राप्त नहीं हो सका",
     "bn": "Coins পুরস্কার সংগ্রহ করা যায়নি",
     "fr": "Impossible de recevoir la récompense Coins"
+  },
+  "معطّل": {
+    "en": "Inactive",
+    "ur": "غیر فعال",
+    "hi": "निष्क्रिय",
+    "bn": "নিষ্ক্রিয়",
+    "fr": "Inactif"
   },
   "تعذر الترويج؛ تحقق من رصيد Coins.": {
     "en": "Could not promote; check your Coins balance.",
@@ -6558,6 +6740,13 @@
     "bn": "মূল্যায়ন চলছে...",
     "fr": "Évaluation..."
   },
+  "إضافة موقع جديد": {
+    "en": "Add a new location",
+    "ur": "نیا مقام شامل کریں",
+    "hi": "नया स्थान जोड़ें",
+    "bn": "নতুন অবস্থান যোগ করুন",
+    "fr": "Ajouter un nouveau lieu"
+  },
   "جاري الفحص...": {
     "en": "Checking...",
     "ur": "جانچ ہو رہی ہے...",
@@ -6830,6 +7019,13 @@
     "hi": "रेफ़रल लिंक खुलना",
     "bn": "রেফারেল লিংক খোলা",
     "fr": "Ouvertures du lien de parrainage"
+  },
+  "أسماء بديلة (مفصولة بفاصلة)": {
+    "en": "Aliases (comma-separated)",
+    "ur": "متبادل نام (کوما سے الگ)",
+    "hi": "उपनाम (अल्पविराम से अलग)",
+    "bn": "বিকল্প নাম (কমা দ্বারা পৃথক)",
+    "fr": "Alias (séparés par des virgules)"
   },
   "فحص الآن": {
     "en": "Check now",
@@ -7104,6 +7300,13 @@
     "bn": "আগত ভয়েস কল",
     "fr": "Appel vocal entrant"
   },
+  "خط العرض": {
+    "en": "Latitude",
+    "ur": "عرض بلد",
+    "hi": "अक्षांश",
+    "bn": "অক্ষাংশ",
+    "fr": "Latitude"
+  },
   "مكالمة فائتة": {
     "en": "Missed call",
     "ur": "مسڈ کال",
@@ -7377,6 +7580,13 @@
     "bn": "আবশ্যকীয় যোগ্যতা ও শর্তাবলী উল্লেখ করুন...",
     "fr": "Indiquez les qualifications et exigences obligatoires..."
   },
+  "خط الطول": {
+    "en": "Longitude",
+    "ur": "طول بلد",
+    "hi": "देशांतर",
+    "bn": "দ্রাঘিমাংশ",
+    "fr": "Longitude"
+  },
   "— اختر الفئة الفرعية —": {
     "en": "— Choose subcategory —",
     "ur": "— ذیلی زمرہ منتخب کریں —",
@@ -7404,6 +7614,13 @@
     "hi": "Trip.com का डिफ़ॉल्ट बैनर उपयोग करें",
     "bn": "Trip.com-এর ডিফল্ট ব্যানার ব্যবহার করুন",
     "fr": "Utiliser la bannière par défaut de Trip.com"
+  },
+  "بيع": {
+    "en": "Sell",
+    "ur": "فروخت",
+    "hi": "बेचें",
+    "bn": "বিক্রি",
+    "fr": "Vente"
   },
   "استخدم رقم آخر": {
     "en": "Use another number",
@@ -7649,6 +7866,13 @@
     "hi": "सक्रिय विज्ञापन",
     "bn": "সক্রিয় বিজ্ঞাপন",
     "fr": "Annonces actives"
+  },
+  "الأب الحالي": {
+    "en": "Current parent",
+    "ur": "موجودہ والد",
+    "hi": "वर्तमान पैरेंट",
+    "bn": "বর্তমান প্যারেন্ট",
+    "fr": "Parent actuel"
   },
   "الاستخدام": {
     "en": "Usage",
@@ -7923,6 +8147,13 @@
     "bn": "লাইভ ভিজিটর",
     "fr": "Visiteurs en direct"
   },
+  "بدون أب (جذر)": {
+    "en": "No parent (root)",
+    "ur": "کوئی والد نہیں (جڑ)",
+    "hi": "कोई पैरेंट नहीं (रूट)",
+    "bn": "প্যারেন্ট নেই (রুট)",
+    "fr": "Sans parent (racine)"
+  },
   "الزوار والجلسات المباشرة": {
     "en": "Visitors & Live Sessions",
     "ur": "زائرین اور براہِ راست سیشن",
@@ -8195,6 +8426,13 @@
     "hi": "क्षेत्रफल (م²)",
     "bn": "এলাকা (م²)",
     "fr": "Surface (م²)"
+  },
+  "ابحث عن أب جديد للنقل...": {
+    "en": "Search for a new parent to move under...",
+    "ur": "منتقل کرنے کے لیے نیا والد تلاش کریں...",
+    "hi": "स्थानांतरित करने के लिए नया पैरेंट खोजें...",
+    "bn": "সরানোর জন্য নতুন প্যারেন্ট অনুসন্ধান করুন...",
+    "fr": "Rechercher un nouveau parent..."
   },
   "المسار": {
     "en": "Route",
@@ -8469,6 +8707,13 @@
     "bn": "দর্শক, ব্যবহারকারী এবং বিজ্ঞাপনের সম্পর্কে অজ্ঞাত/সীমিত ডেটা",
     "fr": "Données anonymes/limitées sur les visiteurs, utilisateurs et annonces"
   },
+  "بدون أب": {
+    "en": "No parent",
+    "ur": "کوئی والد نہیں",
+    "hi": "कोई पैरेंट नहीं",
+    "bn": "প্যারেন্ট নেই",
+    "fr": "Sans parent"
+  },
   "تاريخ الإنشاء": {
     "en": "Creation date",
     "ur": "تاریخ تخلیق",
@@ -8741,6 +8986,13 @@
     "hi": "पशु के विवरण",
     "bn": "প্রাণীর বিবরণ",
     "fr": "Détails de l'animal"
+  },
+  "مفعّل (يظهر في المنتقي والبحث)": {
+    "en": "Active (shows in picker and search)",
+    "ur": "فعال (منتخب کنندہ اور تلاش میں ظاہر ہوتا ہے)",
+    "hi": "सक्रिय (चयनकर्ता और खोज में दिखता है)",
+    "bn": "সক্রিয় (পিকার ও অনুসন্ধানে দেখা যায়)",
+    "fr": "Actif (visible dans le sélecteur et la recherche)"
   },
   "تفاصيل الخدمة": {
     "en": "Service details",
@@ -9015,6 +9267,13 @@
     "bn": "একযোগে মুছুন",
     "fr": "Suppression en masse"
   },
+  "اختر المدينة من القائمة بالأسفل": {
+    "en": "Pick the city from the list below",
+    "ur": "نیچے دی گئی فہرست سے شہر منتخب کریں",
+    "hi": "नीचे की सूची से शहर चुनें",
+    "bn": "নিচের তালিকা থেকে শহর বেছে নিন",
+    "fr": "Choisissez la ville dans la liste ci-dessous"
+  },
   "حساب عادي": {
     "en": "Regular account",
     "ur": "عام اکاؤنٹ",
@@ -9260,6 +9519,13 @@
     "bn": "বিজ্ঞাপনটি আবার চালু করা হবে এবং ক্রেতাদের কাছে পুনরায় দেখানো হবে। চালিয়ে যেতে চান?",
     "fr": "L'annonce sera reprise et de nouveau affichée aux acheteurs. Continuer ?"
   },
+  "شراء": {
+    "en": "Buy",
+    "ur": "خریداری",
+    "hi": "खरीदें",
+    "bn": "কেনা",
+    "fr": "Achat"
+  },
   "سيتم تعيين دولة افتراضية للسجلات التي بلا دولة. متابعة؟": {
     "en": "A default country will be set for records without a country. Continue?",
     "ur": "ان ریکارڈز جن میں ملک موجود نہیں، اُن کے لیے ایک ڈیفالٹ ملک مقرر کیا جائے گا۔ جاری رکھیں؟",
@@ -9287,6 +9553,13 @@
     "hi": "लेन-देन पर सहमति होने के बाद ही अपनी लोकेशन साझा करें। जारी रखें?",
     "bn": "চুক্তি হওয়ার পরেই আপনার অবস্থান শেয়ার করুন। চালিয়ে যেতে চান?",
     "fr": "Partagez votre position seulement après accord sur la transaction. Continuer ?"
+  },
+  "تم حفظ مدينتك": {
+    "en": "Your city has been saved",
+    "ur": "آپ کا شہر محفوظ ہو گیا",
+    "hi": "आपका शहर सहेजा गया",
+    "bn": "আপনার শহর সংরক্ষিত হয়েছে",
+    "fr": "Votre ville a été enregistrée"
   },
   "صندوق بحث Trip.com المباشر": {
     "en": "Trip.com live search box",
@@ -9561,6 +9834,13 @@
     "bn": "পর্যালোচনাধীন",
     "fr": "En cours de révision"
   },
+  "تعذر حفظ المدينة": {
+    "en": "Could not save your city",
+    "ur": "شہر محفوظ نہیں ہو سکا",
+    "hi": "शहर सहेजा नहीं जा सका",
+    "bn": "শহর সংরক্ষণ করা যায়নি",
+    "fr": "Impossible d'enregistrer votre ville"
+  },
   "قيمة العرض": {
     "en": "Offer value",
     "ur": "پیشکش کی رقم",
@@ -9833,6 +10113,13 @@
     "hi": "उदाहरण: 8,000 ر.س",
     "bn": "উদাহরণ: 8,000 ر.س",
     "fr": "Exemple : 8,000 ر.س"
+  },
+  "مدينتك": {
+    "en": "Your city",
+    "ur": "آپ کا شہر",
+    "hi": "आपका शहर",
+    "bn": "আপনার শহর",
+    "fr": "Votre ville"
   },
   "مثال: CAT 320D": {
     "en": "Example: CAT 320D",
@@ -10107,6 +10394,13 @@
     "bn": "সক্রিয়",
     "fr": "Active"
   },
+  "تُستخدم لاقتراح موقع إعلاناتك الجديدة وعرض القريب منك.": {
+    "en": "Used to suggest your new listings' location and show what's near you.",
+    "ur": "آپ کے نئے اشتہارات کے مقام کی تجویز اور قریبی چیزیں دکھانے کے لیے استعمال ہوتا ہے۔",
+    "hi": "आपकी नई लिस्टिंग के स्थान का सुझाव देने और आस-पास की चीज़ें दिखाने के लिए उपयोग होता है।",
+    "bn": "আপনার নতুন বিজ্ঞাপনের অবস্থান প্রস্তাব করতে এবং কাছাকাছি জিনিস দেখাতে ব্যবহৃত হয়।",
+    "fr": "Utilisée pour suggérer le lieu de vos nouvelles annonces et afficher ce qui est près de vous."
+  },
   "نشطون": {
     "en": "Active",
     "ur": "فعال",
@@ -10379,6 +10673,13 @@
     "hi": "दिन",
     "bn": "দিন",
     "fr": "jour(s)"
+  },
+  "حفظ المدينة": {
+    "en": "Save city",
+    "ur": "شہر محفوظ کریں",
+    "hi": "शहर सहेजें",
+    "bn": "শহর সংরক্ষণ করুন",
+    "fr": "Enregistrer la ville"
   },
   "‹ السابق": {
     "en": "‹ Previous",

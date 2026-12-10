@@ -18,7 +18,7 @@ import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import TaxonomyFieldsMobile, { missingRequiredField } from "../components/TaxonomyFieldsMobile";
-import LocationPicker from "../components/LocationPicker";
+import LocationPicker, { selectionIds, selectionFromPath, fetchSelectionById, resolveLegacySelection } from "../components/LocationPicker";
 export default function PostScreen({
   navigation,
   route
@@ -41,7 +41,6 @@ export default function PostScreen({
   const [uploadingModel, setUploadingModel] = useState(false);
   const [uploadingVid, setUploadingVid] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(null); // 'city' | 'district' | null
   const [err, setErr] = useState("");
   const [discovery, setDiscovery] = useState(null);
   const [discoveryBusy, setDiscoveryBusy] = useState(false);
@@ -57,6 +56,10 @@ export default function PostScreen({
     videos: [],
     city: "",
     district: "",
+    region_id: null,
+    city_id: null,
+    district_id: null,
+    location_id: null,
     location: {},
     lat: null,
     lng: null,
@@ -78,6 +81,14 @@ export default function PostScreen({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [country?.currency_code]);
+  // Country switch resets the location selection (IDs are country-scoped).
+  const prevCountryRef = useRef(country?.code);
+  useEffect(() => {
+    if (prevCountryRef.current && country?.code && prevCountryRef.current !== country.code && !editId) {
+      setForm(f => ({ ...f, location: {}, city: "", district: "", region_id: null, city_id: null, district_id: null, location_id: null }));
+    }
+    if (country?.code) prevCountryRef.current = country.code;
+  }, [country?.code, editId]);
   useEffect(() => {
     api.get("/meta/categories", {
       params: {
@@ -99,9 +110,29 @@ export default function PostScreen({
         images: Array.isArray(data.images) ? data.images : [],
         videos: Array.isArray(data.videos) ? data.videos : [],
         custom_fields: data.custom_fields && typeof data.custom_fields === "object" ? data.custom_fields : {},
-        price: data.price?.toString() || ""
+        price: data.price?.toString() || "",
+        // Preselect the picker from stored IDs/path; legacy name-only
+        // listings resolve via alias search below.
+        location: Array.isArray(data.location_path) && data.location_path.length
+          ? selectionFromPath(data.location_path, lang)
+          : {}
       }));
       setStep(2);
+      const cc = data.country_code || country?.code || "SA";
+      if ((!data.location_path || !data.location_path.length) && data.location_id) {
+        fetchSelectionById(data.location_id, cc, lang)
+          .then(sel => { if (Object.keys(sel).length) setForm(f => ({ ...f, location: sel })); })
+          .catch(() => {});
+      } else if (!data.location_id && (data.city || data.district)) {
+        resolveLegacySelection({ country: cc, lang, city: data.city, district: data.district })
+          .then(sel => {
+            if (Object.keys(sel).length) {
+              const ids = selectionIds(sel);
+              setForm(f => ({ ...f, location: sel, region_id: ids.region_id, city_id: ids.city_id, district_id: ids.district_id, location_id: ids.location_id }));
+            }
+          })
+          .catch(() => {});
+      }
     });
   }, [editId]);
   if (!user) {
@@ -113,8 +144,6 @@ export default function PostScreen({
             </View>;
   }
   const cat = useMemo(() => categories.find(c => c.key === form.category), [categories, form.category]);
-  const cityObj = useMemo(() => country?.cities?.find(c => c.name_ar === form.city), [country, form.city]);
-  const districts = cityObj?.districts || [];
 
   // Phase 2: explicit choice between Camera and Gallery via ActionSheet.
   // We no longer try the camera silently first; the user picks.
@@ -386,12 +415,17 @@ export default function PostScreen({
         const { data } = await api.get("/locations/locate", { params: { lat, lng, country: country?.code || "SA", lang } });
         const sel = data?.selection || {};
         const leaf = sel.city || sel.adm3 || sel.adm2 || sel.adm1;
+        const ids = selectionIds(sel);
         setForm(f => ({
           ...f,
           lat, lng,
           location: sel,
-          city: sel.adm2?.name || sel.adm1?.name || leaf?.name || "",
-          district: sel.adm3?.name || sel.city?.name || "",
+          city: ids.city,
+          district: ids.district,
+          region_id: ids.region_id,
+          city_id: ids.city_id,
+          district_id: ids.district_id,
+          location_id: ids.location_id,
         }));
         Alert.alert("✅", `${t("تم اقتراح:")} ${leaf?.name || ""}\n${t("يمكنك تغييرها يدوياً.")}`);
         return;
@@ -403,7 +437,15 @@ export default function PostScreen({
           setForm(f => ({ ...f, lat, lng }));
           Alert.alert("⚠️", t("موقعك خارج المنطقة المدعومة. اختر المدينة يدوياً."));
         } else if (data?.city) {
-          setForm(f => ({ ...f, lat, lng, city: data.city, district: data.district || "" }));
+          setForm(f => ({ ...f, lat, lng, city: data.city, district: data.district || "", location: {}, region_id: null, city_id: null, district_id: null, location_id: null }));
+          resolveLegacySelection({ country: country?.code || "SA", lang, city: data.city, district: data.district })
+            .then(sel => {
+              if (Object.keys(sel).length) {
+                const ids = selectionIds(sel);
+                setForm(f => ({ ...f, location: sel, city: ids.city, district: ids.district, region_id: ids.region_id, city_id: ids.city_id, district_id: ids.district_id, location_id: ids.location_id }));
+              }
+            })
+            .catch(() => {});
           Alert.alert("✅", `${t("تم اقتراح:")} ${data.city}${data.district ? " — " + data.district : ""}\n${t("يمكنك تغييرها يدوياً.")}`);
         } else {
           setForm(f => ({ ...f, lat, lng }));
@@ -423,7 +465,7 @@ export default function PostScreen({
   // submission shape is owned server-side), matching backend policy.
   const validateRequiredFields = () => {
     if (!form.title || !form.description) return t("الرجاء إكمال العنوان والوصف");
-    if (!form.city) return t("الرجاء اختيار المدينة");
+    if (!form.city_id && !form.city) return t("الرجاء اختيار المدينة");
     const isStory = form.subcategory === "story" || form.custom_fields?.is_story;
     if (isStory && (!form.videos || form.videos.length === 0)) {
       return t("الستوري يتطلب رفع فيديو قصير");
@@ -492,8 +534,14 @@ export default function PostScreen({
       const customFull = form.custom_phone
         ? `${_DIAL[customCountry] || "+966"}${form.custom_phone.replace(/^0+/, "")}`
         : "";
+      const { location: _pickerSel, location_path: _lp, location_path_ids: _lpi, ...formRest } = form;
       const payload = {
-        ...form,
+        ...formRest,
+        // Canonical location IDs (2A); name snapshots ride along.
+        region_id: form.region_id || null,
+        city_id: form.city_id || null,
+        district_id: form.district_id || null,
+        location_id: form.location_id || null,
         price: form.price ? parseFloat(form.price) : null,
         country_code: country?.code || "SA",
         // Server-side reads these to decide which phone to expose on the listing.
@@ -594,7 +642,7 @@ export default function PostScreen({
           });
           setStep(2);
         }
-      }} /> : <><Step2 form={form} setForm={setForm} cat={cat} categories={categories} onPickerOpen={setPickerOpen} country={country} user={user} onPickImage={pickImage} onTakePhoto={takePhoto} uploadingImg={uploadingImg} onPickVideo={pickVideo} onRemoveVideo={removeVideo} uploadingVid={uploadingVid} uploadingModel={uploadingModel} onPickModel3D={pickModel3D} onUseLocation={useMyLocation} /><DiscoveryReadinessCard discovery={discovery} t={t} /></>}
+      }} /> : <><Step2 form={form} setForm={setForm} cat={cat} categories={categories} country={country} user={user} onPickImage={pickImage} onTakePhoto={takePhoto} uploadingImg={uploadingImg} onPickVideo={pickVideo} onRemoveVideo={removeVideo} uploadingVid={uploadingVid} uploadingModel={uploadingModel} onPickModel3D={pickModel3D} onUseLocation={useMyLocation} /><DiscoveryReadinessCard discovery={discovery} t={t} /></>}
             </ScrollView>
 
             {/* Bottom CTA */}
@@ -620,188 +668,7 @@ export default function PostScreen({
                     </TouchableOpacity>
                 </View>}
 
-            {/* City picker — supports static list + live geo search */}
-            <GeoPickerModal visible={pickerOpen === "city"} onClose={() => setPickerOpen(null)} title={t("اختر المدينة")} country={country?.code} lang={lang} staticItems={(country?.cities || []).map(c => ({
-      name: c.name_ar
-    }))} kind="city" current={form.city} onPick={name => {
-      setForm({
-        ...form,
-        city: name,
-        district: ""
-      });
-      setPickerOpen(null);
-    }} />
-            {/* District picker — Nominatim/Overpass-powered (covers every neighborhood) */}
-            <GeoPickerModal visible={pickerOpen === "district"} onClose={() => setPickerOpen(null)} title={t("اختر الحي")} country={country?.code} lang={lang} staticItems={(districts || []).map(d => ({
-      name: d
-    }))} kind="district" parent={form.city} current={form.district} onPick={name => {
-      setForm({
-        ...form,
-        district: name
-      });
-      setPickerOpen(null);
-    }} />
         </KeyboardAvoidingView>;
-}
-
-// =============== Geo Picker Modal (uses /api/geo/search or /api/geo/districts) ===============
-function GeoPickerModal({
-  visible,
-  onClose,
-  title,
-  staticItems,
-  kind,
-  parent,
-  country,
-  lang,
-  current,
-  onPick
-}) {
-  const { t } = useI18n();
-  
-  const [q, setQ] = useState("");
-  const [remote, setRemote] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const debounceRef = useRef(null);
-  useEffect(() => {
-    if (!visible) {
-      setQ("");
-      setRemote([]);
-      return;
-    }
-    // Auto-load full list on open (cities OR districts) so user can scroll without searching
-    setLoading(true);
-    if (kind === "district" && parent) {
-      api.get("/geo/districts", {
-        params: {
-          city: parent,
-          country,
-          lang,
-          limit: 100
-        }
-      }).then(({
-        data
-      }) => setRemote(data || [])).catch(() => setRemote([])).finally(() => setLoading(false));
-    } else if (kind === "city" && country) {
-      // Pre-load ALL cities of the selected country (no search needed)
-      api.get("/geo/cities", {
-        params: {
-          country,
-          lang,
-          limit: 100
-        }
-      }).then(({
-        data
-      }) => setRemote(data || [])).catch(() => setRemote([])).finally(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, kind, parent, country, lang]);
-  useEffect(() => {
-    if (!visible || q.length < 2) return;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const params = kind === "district" ? {
-          q,
-          country,
-          type: "district",
-          lang,
-          limit: 30
-        } : {
-          q,
-          country,
-          type: "city",
-          lang,
-          limit: 30
-        };
-        const {
-          data
-        } = await api.get("/geo/search", {
-          params
-        });
-        setRemote(data || []);
-      } catch (_) {
-        setRemote([]);
-      } finally {
-        setLoading(false);
-      }
-    }, 350);
-    return () => debounceRef.current && clearTimeout(debounceRef.current);
-  }, [q, visible, kind, country, lang]);
-
-  // For cities: static list comes from country.cities (already country-filtered).
-  // For districts: static list is from selected city only.
-  // Merge: static first then remote, dedupe by name.
-  const items = useMemo(() => {
-    const localFiltered = q ? staticItems.filter(it => (it.name || "").includes(q)) : staticItems;
-    const seen = new Set(localFiltered.map(x => x.name));
-    const merged = [...localFiltered];
-    for (const r of remote) {
-      if (!seen.has(r.name)) {
-        merged.push({
-          name: r.name,
-          parent: r.parent,
-          fromGeo: true
-        });
-        seen.add(r.name);
-      }
-    }
-    return merged;
-  }, [staticItems, remote, q]);
-  return <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-            <View style={s.modalBg}>
-                <View style={s.modalSheet}>
-                    <Text style={s.modalTitle}>{title}</Text>
-                    <View style={s.searchPill}>
-                        <Search size={14} color={colors.textMuted} />
-                        <TextInput value={q} onChangeText={setQ} placeholder={kind === "city" ? t("ابحث أو اختر من القائمة...") : t("ابحث أو اختر الحي...")} placeholderTextColor={colors.textMuted} style={s.searchInput} />
-                        {loading && <ActivityIndicator size="small" color={colors.primary} />}
-                    </View>
-                    {items.length === 0 && !loading && <Text style={{
-          padding: 30,
-          textAlign: "center",
-          color: colors.textMuted,
-          fontSize: 12
-        }}>
-                            {q ? t("لا نتائج") : kind === "district" ? t("اختر مدينة أولاً") : t("اكتب اسم المدينة")}
-                        </Text>}
-                    <FlatList data={items} keyExtractor={(it, i) => `${it.name}-${i}`} renderItem={({
-          item
-        }) => {
-          const isCur = item.name === current;
-          return <TouchableOpacity onPress={() => onPick(item.name)} style={[s.modalRow, isCur && s.modalRowActive]}>
-                                    <View style={{
-              flex: 1
-            }}>
-                                        <Text style={[s.modalRowText, isCur && {
-                color: colors.primary,
-                fontWeight: "900"
-              }]}>{item.name}</Text>
-                                        {item.parent && <Text style={{
-                fontSize: 10,
-                color: colors.textMuted,
-                marginTop: 2
-              }}>{item.parent}</Text>}
-                                    </View>
-                                    {item.fromGeo && <Text style={{
-              fontSize: 9,
-              color: colors.primary,
-              fontWeight: "800"
-            }}>🌍</Text>}
-                                    {isCur && <Check size={16} color={colors.primary} />}
-                                </TouchableOpacity>;
-        }} style={{
-          maxHeight: 420
-        }} />
-                    <TouchableOpacity onPress={onClose} style={s.modalCloseBtn}>
-                        <Text style={s.modalCloseText}>{t("إلغاء")}</Text>
-                    </TouchableOpacity>
-                </View>
-            </View>
-        </Modal>;
 }
 
 // =============== STEP 1: Entry Cards (6 cards, mirrors web premium flow) ===============
@@ -906,7 +773,6 @@ function Step2({
   setForm,
   cat,
   categories,
-  onPickerOpen,
   country,
   user,
   onPickImage,
@@ -1269,13 +1135,17 @@ function Step2({
                     country={country?.code || "SA"}
                     value={form.location || {}}
                     onChange={(next) => {
-                        // Mirror to legacy city/district string fields so the existing
-                        // backend payload + draft-listing flow stays compatible.
+                        // Store canonical IDs + legacy name snapshots.
+                        const ids = selectionIds(next);
                         setForm(f => ({
                             ...f,
                             location: next,
-                            city: next.adm2?.name || next.adm1?.name || next.city?.name || "",
-                            district: next.adm3?.name || next.city?.name || "",
+                            city: ids.city,
+                            district: ids.district,
+                            region_id: ids.region_id,
+                            city_id: ids.city_id,
+                            district_id: ids.district_id,
+                            location_id: ids.location_id,
                         }));
                     }}
                 />

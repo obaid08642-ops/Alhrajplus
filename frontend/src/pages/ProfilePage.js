@@ -9,6 +9,11 @@ import { Heart, ListIcon, LogOut, Star, Edit3, Trash2, Gift, Copy, Award, Settin
 import { detectPlatform, storeUrlFor, STORE_URLS } from "@/lib/platform";
 import { adminMfaEnrollmentRequired, canAccessAdmin } from "@/lib/accessControl";
 import ListingCard from "@/components/listings/ListingCard";
+import LocationPicker from "@/components/LocationPicker";
+import {
+    selectionToIds, selectionNames, selectionPathLabel,
+    fetchSelectionById, resolveLegacySelection,
+} from "@/lib/locationSelection";
 import { toast } from "sonner";
 
 // Bold country card — primary entry point for changing country (per UX spec).
@@ -54,6 +59,79 @@ function CountryCard() {
                     ))}
                 </div>
             )}
+        </div>
+    );
+}
+
+// Profile city by canonical ID: preselects from stored ids (legacy name
+// resolves via alias search), saves city_id/location_id to /users/me.
+// Country switch clears it server-side; the picker resets with the card key.
+function ProfileLocationCard() {
+    const { user, updateUser } = useAuth();
+    const { country } = useCountry();
+    const { lang } = useI18n();
+    const [selection, setSelection] = useState({});
+    const [busy, setBusy] = useState(false);
+    const cc = (country || user?.country_code || "SA").toUpperCase();
+
+    useEffect(() => {
+        let cancelled = false;
+        setSelection({});
+        if (!user || (user.country_code && user.country_code.toUpperCase() !== cc)) return undefined;
+        const storedId = user.location_id || user.city_id;
+        const preselect = storedId
+            ? fetchSelectionById(storedId, cc, lang)
+            : user.city
+                ? resolveLegacySelection(cc, user.city, "", lang)
+                : Promise.resolve({});
+        preselect.then((sel) => { if (!cancelled && sel) setSelection(sel); }).catch(() => {});
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cc, user?.id]);
+
+    const save = async () => {
+        setBusy(true);
+        try {
+            const ids = selectionToIds(selection);
+            const { data } = await api.put("/users/me", {
+                city_id: ids.city_id,
+                location_id: ids.location_id,
+                city: selectionNames(selection).city || "",
+            });
+            updateUser?.(data);
+            toast.success(tr("تم حفظ مدينتك"));
+        } catch (_) { toast.error(tr("تعذر حفظ المدينة")); }
+        finally { setBusy(false); }
+    };
+    const clear = async () => {
+        setBusy(true);
+        try {
+            const { data } = await api.put("/users/me", { city: "" });
+            updateUser?.(data);
+            setSelection({});
+        } catch (_) { toast.error(tr("تعذر حفظ المدينة")); }
+        finally { setBusy(false); }
+    };
+
+    if (!user) return null;
+    return (
+        <div className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] mb-6" data-testid="profile-location-card">
+            <div className="font-arabic font-black text-base text-[var(--text)] mb-1">{tr("مدينتك")}</div>
+            <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-3">
+                {tr("تُستخدم لاقتراح موقع إعلاناتك الجديدة وعرض القريب منك.")}
+                {Object.keys(selection).length > 0 && <> {selectionPathLabel(selection, lang)}</>}
+            </p>
+            <LocationPicker country={cc} value={selection} onChange={setSelection} />
+            <div className="flex gap-2 mt-3">
+                <button type="button" data-testid="profile-location-save" onClick={save} disabled={busy || !selection.adm2} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 text-sm font-arabic font-bold disabled:opacity-50">
+                    {busy ? "..." : tr("حفظ المدينة")}
+                </button>
+                {(user.city || Object.keys(selection).length > 0) && (
+                    <button type="button" data-testid="profile-location-clear" onClick={clear} disabled={busy} className="rounded-full px-4 py-2 text-sm font-arabic font-bold border border-[var(--border)] text-[var(--text-muted)] disabled:opacity-50">
+                        {tr("مسح")}
+                    </button>
+                )}
+            </div>
         </div>
     );
 }
@@ -219,6 +297,7 @@ export default function ProfilePage() {
             {/* Country switcher — bold card. The ONLY place to change country
                 besides initial signup. Per UX spec, removed from topbar + post screen. */}
             <CountryCard />
+            <ProfileLocationCard />
 
             {/* Premium locked notice */}
             <div className="bg-[var(--surface)] rounded-2xl p-3 border border-dashed border-[var(--border)] mb-4 text-center text-xs text-[var(--text-muted)] font-arabic-body">

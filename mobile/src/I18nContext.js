@@ -2686,6 +2686,7 @@ const SHARED_UI_STRINGS = {
     "مستوى التدريب": {"en": "Training level", "ur": "تربیت کی سطح", "hi": "प्रशिक्षण स्तर", "bn": "প্রশিক্ষণ স্তর", "fr": "Niveau de formation"},
     "مستوى الخبرة": {"en": "Experience level", "ur": "تجربے کی سطح", "hi": "अनुभव का स्तर", "bn": "অভিজ্ঞতার স্তর", "fr": "Niveau d'expérience"},
     "مسح فلتر الموقع": {"en": "Clear location filter", "ur": "لوکیشن فلٹر صاف کریں", "hi": "स्थान फ़िल्टर साफ करें", "bn": "অবস্থান ফিল্টার মুছুন", "fr": "Effacer le filtre de localisation"},
+    "مسح الموقع": {"en": "Clear location", "ur": "لوکیشن صاف کریں", "hi": "स्थान साफ करें", "bn": "অবস্থান মুছুন", "fr": "Effacer la localisation"},
     "معاد توجيهها": {"en": "Forwarded", "ur": "آگے بھیجی گئی", "hi": "अग्रेषित", "bn": "ফরোয়ার্ড করা", "fr": "Transféré"},
     "معطل": {"en": "Disabled", "ur": "غیر فعال", "hi": "अक्षम", "bn": "নিষ্ক্রিয়", "fr": "Désactivé"},
     "مفعل": {"en": "Enabled", "ur": "فعال", "hi": "सक्षम", "bn": "সক্রিয়", "fr": "Activé"},
