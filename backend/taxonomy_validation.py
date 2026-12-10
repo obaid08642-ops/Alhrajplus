@@ -22,7 +22,9 @@ Policy (design docs/PHASE1-TAXONOMY-DESIGN-AR.md §3.1 rule 4, §4.2):
     legacy equivalents satisfying them. Auctions are exempt: auction
     submission shape is owned by _normalize_auction_submission and the
     current clients send bid_increment/end_time, not the taxonomy's
-    min_increment/end_date (Phase 4 revisits auction-as-post-type).
+    min_increment/end_date. Phase 3 slice 3G made auction a format
+    over a real category (listing_format.py owns its validation);
+    the legacy auctions category stays exempt here.
   - On edit, only provided fields are validated and a legacy Arabic value
     whose alias target is not a valid option anymore is kept verbatim
     (it came from storage; blocking every edit of an old listing would
@@ -30,6 +32,7 @@ Policy (design docs/PHASE1-TAXONOMY-DESIGN-AR.md §3.1 rule 4, §4.2):
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import date, datetime
 
@@ -41,6 +44,20 @@ SYSTEM_CUSTOM_FIELD_KEYS = {
     "model_3d_url", "end_time", "auction_end_at", "bid_increment",
     "current_bid", "is_auction", "is_story", "buy_now_price",
     "reserve_price",
+    # Phase 3 slice 3G: auction format over a real category — these are
+    # format fields (validated by listing_format), not taxonomy fields
+    # of the host category, so they must not 422 as unknown keys there.
+    "starting_bid", "min_increment", "auction_duration", "end_date",
+    # Phase 3 slice 3B: unified price mode (design §5#8). Stored in
+    # custom_fields; `negotiable` is derived from it (derive_from).
+    "price_mode",
+}
+
+# experience range -> experience_level (design §5#16: one question;
+# experience_level is derive_from=experience, never asked).
+EXPERIENCE_LEVEL_BY_RANGE = {
+    "exp_none": "entry", "1_2": "junior", "3_5": "mid",
+    "6_10": "senior", "gt_10": "lead",
 }
 
 # Legacy field key -> taxonomy field key. Applied only when the target
@@ -71,7 +88,8 @@ LEGACY_FIELD_KEY_ALIASES = {
 # Presence of the legacy key satisfies the required taxonomy field even
 # though the value vocabularies differ (no value copy).
 REQUIRED_SATISFIED_BY = {
-    "experience": ("experience_level",),
+    # experience_level no longer satisfies `experience`: it is derived
+    # from experience only, never client-writable (closure audit D19).
     "end_date": ("end_time", "auction_end_at"),
     "min_increment": ("bid_increment",),
 }
@@ -137,7 +155,8 @@ def _coerce_number(value):
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return value
+        # NaN/Inf are never valid field values (closure audit D10).
+        return value if math.isfinite(value) else None
     if isinstance(value, str):
         text = value.strip().translate(_ARABIC_DIGITS).replace(",", "")
         if not text:
@@ -146,9 +165,10 @@ def _coerce_number(value):
             return int(text)
         except ValueError:
             try:
-                return float(text)
+                num = float(text)
             except ValueError:
                 return None
+            return num if math.isfinite(num) else None
     return None
 
 
@@ -280,8 +300,28 @@ def _is_empty(value):
     return value is None or value == "" or value == []
 
 
+# Auction-owned system keys (mirror listing_format.AUCTION_CUSTOM_FIELD_KEYS;
+# duplicated to keep this module import-cycle free).
+AUCTION_SYSTEM_KEYS = {
+    "starting_bid", "reserve_price", "buy_now_price", "min_increment",
+    "bid_increment", "auction_duration", "end_date", "end_time",
+    "auction_end_at", "current_bid", "is_auction",
+}
+
+
+def _contains_nonfinite(value) -> bool:
+    if isinstance(value, float):
+        return not math.isfinite(value)
+    if isinstance(value, (list, tuple)):
+        return any(_contains_nonfinite(v) for v in value)
+    if isinstance(value, dict):
+        return any(_contains_nonfinite(v) for v in value.values())
+    return False
+
+
 def validate_custom_fields(category_key, subcategory_key, custom_fields,
-                           *, enforce_required=False, edit=False, country=None):
+                           *, enforce_required=False, edit=False, country=None,
+                           listing_format=None):
     """Normalize + validate custom_fields for create/edit.
 
     Returns (normalized_dict, errors). Errors are Arabic, field-prefixed,
@@ -295,6 +335,13 @@ def validate_custom_fields(category_key, subcategory_key, custom_fields,
     (422, listed) and stripped silently on edit, so pre-scoping stored
     listings stay editable. Required fields are only required where the
     field applies.
+
+    `listing_format` (closure audit D10): when the caller knows the
+    posting format, auction system keys are stripped on standard/story
+    listings (never client-writable there) and `current_bid`/`is_story`
+    are stripped on auctions. ``None`` keeps the legacy preserve-all
+    behaviour for migration/admin paths. `experience_level` is always
+    derived from `experience`, never accepted from the client (D19).
     """
     cf = dict(custom_fields or {})
     errors = []
@@ -325,7 +372,26 @@ def validate_custom_fields(category_key, subcategory_key, custom_fields,
     for key, value in cf.items():
         if _is_empty(value):
             continue
+        if _contains_nonfinite(value):
+            errors.append(f"{key}: قيمة رقمية غير صالحة")
+            continue
+        if key == "experience_level":
+            # Derived only (D19): dropped here, recomputed below from
+            # `experience` when present; without it, it does not exist.
+            continue
         if key in SYSTEM_CUSTOM_FIELD_KEYS:
+            if listing_format in ("standard", "story") and (
+                    key in AUCTION_SYSTEM_KEYS
+                    or (key == "is_story" and listing_format == "standard")):
+                continue  # stale/system key: stripped, not stored
+            if listing_format == "auction" and key in (
+                    "current_bid", "is_story"):
+                continue  # server-owned / wrong-format flag
+            # Auction duration legacy Arabic spellings normalize to the
+            # stable key even though the field is format-owned (3G).
+            if key == "auction_duration" and isinstance(value, str):
+                value = {"3 أيام": "3_days", "5 أيام": "5_days",
+                         "7 أيام": "7_days"}.get(value.strip(), value)
             out[key] = value
             continue
         if key.endswith("_other") and key[:-6] in known_keys:
@@ -370,6 +436,22 @@ def validate_custom_fields(category_key, subcategory_key, custom_fields,
     if unknown:
         errors.append("حقول غير معروفة: " + ", ".join(sorted(unknown)))
 
+    # 1b) Derived fields (Phase 3 slice 3B, design §5): never asked,
+    # computed here so filters keep working on one consistent value.
+    if category_key == "jobs" and out.get("experience") in \
+            EXPERIENCE_LEVEL_BY_RANGE:
+        out["experience_level"] = \
+            EXPERIENCE_LEVEL_BY_RANGE[out["experience"]]
+    price_mode = out.get("price_mode")
+    if price_mode is not None:
+        if price_mode not in tx.PRICE_MODES:
+            errors.append(
+                f"price_mode: قيمة غير صالحة ({', '.join(tx.PRICE_MODES)})")
+            out.pop("price_mode", None)
+        elif field_definition(category_key, subcategory_key,
+                              "negotiable") is not None:
+            out["negotiable"] = price_mode == "negotiable"
+
     # 2) Required fields (create only; auctions exempt, see module doc).
     if enforce_required and category_key != "auctions":
         for field in applicable_fields(category_key, subcategory_key, country):
@@ -382,6 +464,130 @@ def validate_custom_fields(category_key, subcategory_key, custom_fields,
                 continue
             errors.append(f"{field['key']}: حقل مطلوب")
     return out, errors
+
+
+# ============================================================================
+# Price-mode / post-type relations + category-change remap (closure D14/D19)
+# ============================================================================
+POST_TYPE_VALUES = ("offer", "request", "seeker", "lost_item", "found_item")
+
+
+def normalize_price_mode_relation(custom_fields, price, *,
+                                  require_price=False):
+    """price_mode <-> price relation (D19). Returns (cf, price, errors).
+
+    Documented choices: ``free`` forces price=0; ``on_request`` stores
+    price=None (a number next to "price on request" is contradictory
+    display data); ``fixed``/``negotiable`` require price>0 when
+    ``require_price`` (create, or an edit that changes the mode/price —
+    legacy edits that touch neither stay exempt). No price_mode at all
+    keeps the legacy semantics (price optional). NaN/Inf price errors.
+    """
+    cf = dict(custom_fields or {})
+    errors = []
+    if isinstance(price, float) and not math.isfinite(price):
+        return cf, price, ["price: قيمة رقمية غير صالحة"]
+    mode = cf.get("price_mode")
+    if mode is None:
+        return cf, price, errors
+    if mode not in tx.PRICE_MODES:
+        return cf, price, [
+            f"price_mode: قيمة غير صالحة ({', '.join(tx.PRICE_MODES)})"]
+    if mode == "free":
+        price = 0
+    elif mode == "on_request":
+        price = None
+    elif require_price and not (isinstance(price, (int, float))
+                                and not isinstance(price, bool)
+                                and price > 0):
+        errors.append("price: أدخل سعرًا أكبر من صفر لهذا النوع من التسعير")
+    return cf, price, errors
+
+
+def sync_post_type(category_key, subcategory_key, custom_fields, post_type):
+    """Single source for post_type (D19). Returns (cf, post_type, errors).
+
+    ``custom_fields.post_type`` wins when present (it is the taxonomy
+    field for jobs/services/all and what filters read); the top-level
+    column is then synced from it. When only the top level is sent and
+    the category has the field, it is mirrored into custom_fields.
+    Either way the value must be a known post type, and valid for the
+    category's field when the category defines one.
+    """
+    cf = dict(custom_fields or {})
+    errors = []
+    field = field_definition(category_key, subcategory_key, "post_type")
+    valid_for_field = ({o["key"] for o in field.get("options") or []}
+                       if field else set())
+    cf_value = cf.get("post_type")
+    top_value = str(post_type).strip().lower() if post_type else None
+    if isinstance(cf_value, str):
+        cf_value = cf_value.strip().lower() or None
+    elif cf_value is not None:
+        errors.append("post_type: قيمة غير صالحة")
+        cf_value = None
+    chosen = cf_value or top_value
+    if chosen is None:
+        cf.pop("post_type", None)
+        return cf, None, errors
+    if chosen not in POST_TYPE_VALUES:
+        errors.append(
+            f"post_type: قيمة غير صالحة ({', '.join(POST_TYPE_VALUES)})")
+        return cf, top_value, errors
+    if valid_for_field and chosen not in valid_for_field:
+        errors.append(
+            f"post_type: قيمة غير متاحة لهذه الفئة "
+            f"({', '.join(sorted(valid_for_field))})")
+        return cf, top_value, errors
+    if field is not None:
+        cf["post_type"] = chosen
+    elif cf_value is not None:
+        # Category without the field: top level is the only store; do
+        # not leave a duplicate custom_fields copy to drift.
+        cf.pop("post_type", None)
+    return cf, chosen, errors
+
+
+def remap_custom_fields(new_category, new_subcategory, custom_fields, *,
+                        country=None, listing_format=None):
+    """Category-change remap (D14). Returns (kept, dropped_keys).
+
+    Each stored/provided key is validated against the *new* category;
+    legacy keys that rename to a field the new category knows are kept
+    under the new key (make -> brand), keys the new category does not
+    know (or whose value does not validate there) are dropped and
+    reported by their original key. System keys follow the resulting
+    format: auction keys survive only on auctions, ``current_bid`` and
+    derived ``experience_level`` never carry over as client data.
+    """
+    kept: dict = {}
+    dropped: list = []
+    for key, value in dict(custom_fields or {}).items():
+        if _is_empty(value) or key in ("current_bid", "experience_level"):
+            continue
+        if key in AUCTION_SYSTEM_KEYS and listing_format != "auction":
+            dropped.append(key)
+            continue
+        # Known-legacy preservation must not smuggle another category's
+        # fields across a category change (rooms into cars): the key (or
+        # its rename target) must be a field/system key of the new
+        # category, else it is dropped + reported.
+        candidates = {key, LEGACY_FIELD_KEY_ALIASES.get(key)}
+        if key not in SYSTEM_CUSTOM_FIELD_KEYS and not any(
+                c and field_definition(new_category, new_subcategory, c)
+                for c in candidates) and not (
+                key.endswith("_other") and field_definition(
+                    new_category, new_subcategory, key[:-6])):
+            dropped.append(key)
+            continue
+        one, one_errors = validate_custom_fields(
+            new_category, new_subcategory, {key: value}, edit=True,
+            country=country, listing_format=listing_format)
+        if one_errors or not one:
+            dropped.append(key)
+        else:
+            kept.update(one)  # renamed key (make -> brand) lands here
+    return kept, dropped
 
 
 # ============================================================================

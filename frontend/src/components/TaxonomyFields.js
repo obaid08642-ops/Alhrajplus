@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import api from "@/lib/api";
 
 /**
@@ -76,6 +76,40 @@ export function visibleFields(category, subcategory, values, excludeKeys = []) {
         .filter((f) => isFieldVisible(f, subcategory, values));
 }
 
+// Phase 3 slice 3B prominence contract (design §8): primary fields render
+// in the basics section; secondary/advanced collapse under "more
+// details". Required fields always render in basics even when secondary
+// (e.g. seller_type, suggested from account type). Pure derived fields
+// (experience_level from experience) are never asked. negotiable /
+// auction end_date stay visible until the price-mode / duration UI lands
+// in 3D/3G — their derive_from is contract, not yet client behaviour.
+const HIDDEN_DERIVE_SOURCES = ["experience"];
+
+export function isDerivedHidden(field) {
+    return HIDDEN_DERIVE_SOURCES.includes(field.derive_from);
+}
+
+export function groupFieldsByProminence(fields) {
+    const primary = [];
+    const more = [];
+    for (const f of fields) {
+        if (isDerivedHidden(f)) continue;
+        // Required + suggest_from (e.g. seller_type from account) is
+        // prefilled and correctable in more-details (design §8.3), not a
+        // basics ask; a validation error force-opens more-details.
+        if (f.prominence === "primary" || !f.prominence
+            || (f.required && !f.suggest_from)) {
+            primary.push(f);
+        } else {
+            more.push(f);
+        }
+    }
+    const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+    primary.sort(byOrder);
+    more.sort(byOrder);
+    return { primary, more };
+}
+
 const isEmpty = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
 
 /**
@@ -86,12 +120,30 @@ const isEmpty = (v) => v === undefined || v === null || v === "" || (Array.isArr
  */
 export function firstMissingRequired(category, subcategory, values, excludeKeys = []) {
     for (const f of visibleFields(category, subcategory, values, excludeKeys)) {
-        if (!f.required) continue;
+        if (!f.required || isDerivedHidden(f)) continue;
         if (!isEmpty(values?.[f.key])) continue;
         if (f.key === "experience" && !isEmpty(values?.experience_level)) continue;
         return f;
     }
     return null;
+}
+
+// Subcategories where a service area is a real question (crew travels to
+// the customer); elsewhere service_area is a collapsed optional defaulted
+// to the listing city (design §5#13, closure item 9).
+export const SERVICE_AREA_SUBCATEGORIES = [
+    "cleaning", "pest_control", "domestic_workers", "moving",
+    "car_transport", "delivery", "maintenance", "plumbing", "electrical",
+];
+
+// Composite-consumed keys: rendered inside their composite, never alone.
+export const COMPOSITE_CHILDREN = ["salary_max", "salary_period", "rate"];
+
+export function missingRequiredFields(category, subcategory, values, excludeKeys = []) {
+    return visibleFields(category, subcategory, values, excludeKeys)
+        .filter((f) => f.required && !isDerivedHidden(f)
+            && isEmpty(values?.[f.key])
+            && !(f.key === "experience" && !isEmpty(values?.experience_level)));
 }
 
 export default function TaxonomyFields({
@@ -106,6 +158,11 @@ export default function TaxonomyFields({
     icon,
     priceCell = null,
     children = null,
+    errors = {},
+    forceMoreOpen = false,
+    context = {},
+    onMoreToggle = null,
+    currency = "",
 }) {
     const values = value || {};
     const fields = useMemo(
@@ -116,6 +173,7 @@ export default function TaxonomyFields({
         [category, subcategory, JSON.stringify(values), excludeKeys.join(",")]
     );
     const [catalogs, setCatalogs] = useState({});
+    const [moreOpen, setMoreOpen] = useState(false);
 
     const catalogNames = useMemo(
         () => [...new Set(fields.map((f) => f.catalog).filter(Boolean))],
@@ -173,6 +231,71 @@ export default function TaxonomyFields({
         return () => { cancelled = true; };
     }, [cascadeCatalog, brandValue, modelValue, lang]);
 
+    // suggest_from honoured generally (closure item 6): prefill from the
+    // source (listing title / subcategory / account type / starting bid /
+    // intent), keep syncing while the field is untouched (empty or still
+    // equal to the previous source/suggestion), never overwrite an edit.
+    const suggestStateRef = useRef({});
+    useEffect(() => {
+        const patch = {};
+        const sourceFor = (field) => {
+            switch (field.suggest_from) {
+                case "listing_title": return context.title || "";
+                case "profile:account_type": return context.sellerType || "";
+                case "intent": return values.post_type || "";
+                case "starting_bid": {
+                    const start = parseFloat(context.startingBid);
+                    return start > 0 ? String(Math.max(1, Math.round(start * 0.01))) : "";
+                }
+                case "subcategory": {
+                    if (field.key === "appliance_type") {
+                        if (subcategory === "ac_cooling") return "split_ac";
+                        // Generic appliances: match a catalog label named
+                        // in the title (e.g. a fridge) instead of guessing.
+                        const opts = catalogOptions(field);
+                        const title = String(context.title || "");
+                        const hit = opts.find((o) => [o.label, o.label_ar]
+                            .some((l) => l && title.includes(l)));
+                        return hit ? String(hit.key) : "";
+                    }
+                    return subcategory || "";
+                }
+                default: return "";
+            }
+        };
+        for (const field of fields) {
+            if (!field.suggest_from) continue;
+            const source = sourceFor(field);
+            if (!source) continue;
+            const prev = suggestStateRef.current[field.key] || {};
+            const current = values[field.key];
+            const untouched = isEmpty(current)
+                || String(current) === String(prev.applied ?? "")
+                || String(current) === String(prev.source ?? "");
+            suggestStateRef.current[field.key] = { source, applied: untouched ? source : prev.applied };
+            if (untouched && String(current ?? "") !== String(source)) {
+                patch[field.key] = source;
+            }
+        }
+        // service_area defaults to the listing city (collapsed optional
+        // unless the subcategory needs an area); syncs while untouched.
+        if (fields.some((f) => f.key === "service_area") && context.city) {
+            const prev = suggestStateRef.current.service_area || {};
+            const current = values.service_area;
+            const untouched = isEmpty(current)
+                || String(current) === String(prev.applied ?? "");
+            suggestStateRef.current.service_area = {
+                source: context.city, applied: untouched ? context.city : prev.applied,
+            };
+            if (untouched && String(current ?? "") !== String(context.city)) {
+                patch.service_area = context.city;
+            }
+        }
+        if (Object.keys(patch).length) onChange(patch);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fields.map((f) => f.key).join(","), subcategory, context.title,
+        context.city, context.sellerType, context.startingBid, values.post_type]);
+
     if (!category || (!fields.length && !priceCell && !children)) return null;
 
     const setField = (field, next) => {
@@ -201,6 +324,122 @@ export default function TaxonomyFields({
         return data.entries || field.options_detail || [];
     };
 
+    const grouped = groupFieldsByProminence(
+        fields.filter((f) => !COMPOSITE_CHILDREN.includes(f.key)));
+    // service_area: primary only when the subcategory needs an area,
+    // otherwise collapsed optional in more-details (default = city).
+    const areaField = [...grouped.primary, ...grouped.more]
+        .find((f) => f.key === "service_area");
+    let primary = grouped.primary;
+    let more = grouped.more;
+    if (areaField) {
+        const needsArea = SERVICE_AREA_SUBCATEGORIES.includes(subcategory);
+        primary = primary.filter((f) => f.key !== "service_area");
+        more = more.filter((f) => f.key !== "service_area");
+        if (needsArea) primary = [...primary, areaField];
+        else more = [areaField, ...more];
+    }
+    // Editing a listing with stored secondary values: start expanded so
+    // existing data is never hidden behind the collapse. A service_area
+    // still equal to the city default is not a reason to expand.
+    const moreHasValues = more.some((f) => !isEmpty(values[f.key])
+        && !(f.key === "service_area" && String(values[f.key]) === String(context.city || "")));
+    const moreHasError = more.some((f) => errors[f.key]);
+    const showMore = forceMoreOpen || moreHasError || moreOpen || moreHasValues;
+
+    const fieldByKey = (key) => fields.find((f) => f.key === key);
+    const renderCell = (field) => {
+        // Salary composite: min–max–period in ONE row (closure item 7).
+        if (field.key === "salary_min") {
+            const period = fieldByKey("salary_period");
+            return (
+                <div key="salary-composite" className="col-span-2" data-testid="salary-composite">
+                    <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">
+                        {tr("الراتب")} {currency ? `(${currency})` : ""}
+                    </span>
+                    <div className="grid grid-cols-3 gap-2">
+                        <input type="number" inputMode="numeric" data-testid="field-salary_min"
+                            value={values.salary_min ?? ""} placeholder={tr("من")}
+                            onChange={(e) => onChange({ salary_min: e.target.value })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                        <input type="number" inputMode="numeric" data-testid="field-salary_max"
+                            value={values.salary_max ?? ""} placeholder={tr("إلى")}
+                            onChange={(e) => onChange({ salary_max: e.target.value })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                        <select data-testid="field-salary_period" value={values.salary_period || ""}
+                            onChange={(e) => onChange({ salary_period: e.target.value })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
+                            <option value="">—</option>
+                            {(period?.options_detail || []).map((d) => (
+                                <option key={String(d.key)} value={String(d.key)}>{d.label || d.label_ar || d.key}</option>
+                            ))}
+                        </select>
+                    </div>
+                    {(errors.salary_min || errors.salary_max) && (
+                        <p className="text-[11px] text-red-500 font-arabic-body mt-1">{errors.salary_min || errors.salary_max}</p>
+                    )}
+                </div>
+            );
+        }
+        // Services pricing composite: pricing_type + rate in ONE row;
+        // "negotiable" is not a pricing type — it maps to price_mode.
+        if (field.key === "pricing_type") {
+            const negotiable = values.price_mode === "negotiable"
+                || values.pricing_type === "negotiable";
+            return (
+                <div key="pricing-composite" className="col-span-2" data-testid="pricing-composite">
+                    <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">
+                        {field.label || field.label_ar || field.key} {field.required && <span className="text-red-500">*</span>}
+                        {currency ? ` (${currency})` : ""}
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                        <select data-testid="field-pricing_type"
+                            value={values.pricing_type === "negotiable" ? "" : (values.pricing_type || "")}
+                            onChange={(e) => onChange({ pricing_type: e.target.value })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
+                            <option value="">—</option>
+                            {(field.options_detail || []).filter((d) => d.key !== "negotiable").map((d) => (
+                                <option key={String(d.key)} value={String(d.key)}>{d.label || d.label_ar || d.key}</option>
+                            ))}
+                        </select>
+                        <input type="number" inputMode="numeric" data-testid="field-rate"
+                            value={values.rate ?? ""} placeholder={tr("الأجر")}
+                            onChange={(e) => onChange({ rate: e.target.value })}
+                            className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
+                    </div>
+                    <button type="button" data-testid="pricing-negotiable-toggle"
+                        onClick={() => onChange({
+                            price_mode: negotiable ? "fixed" : "negotiable",
+                            ...(values.pricing_type === "negotiable" ? { pricing_type: "" } : {}),
+                        })}
+                        className={`mt-1.5 px-2.5 py-1 rounded-full text-[11px] font-arabic font-bold border ${negotiable ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                        {tr("قابل للتفاوض")}
+                    </button>
+                    {(errors.pricing_type || errors.rate) && (
+                        <p className="text-[11px] text-red-500 font-arabic-body mt-1">{errors.pricing_type || errors.rate}</p>
+                    )}
+                </div>
+            );
+        }
+        return (
+            <FieldCell
+                key={field.key}
+                field={field}
+                value={values[field.key]}
+                otherValue={values[`${field.key}_other`]}
+                options={field.field_type === "catalog" ? catalogOptions(field) : null}
+                disabled={
+                    (field.key === "model" && cascadeCatalog && !brandValue)
+                    || (field.key === "trim" && cascadeCatalog === "cars" && !modelValue)
+                }
+                tr={tr}
+                error={errors[field.key]}
+                onChange={(next) => setField(field, next)}
+                onOtherChange={(next) => onChange({ [`${field.key}_other`]: next })}
+            />
+        );
+    };
+
     return (
         <div
             className="bg-[var(--surface)] rounded-2xl p-3 border border-[var(--border)] space-y-2"
@@ -212,30 +451,33 @@ export default function TaxonomyFields({
                 </h4>
             )}
             <div className="grid grid-cols-2 gap-2">
-                {fields.map((field) => (
-                    <FieldCell
-                        key={field.key}
-                        field={field}
-                        value={values[field.key]}
-                        otherValue={values[`${field.key}_other`]}
-                        options={field.field_type === "catalog" ? catalogOptions(field) : null}
-                        disabled={
-                            (field.key === "model" && cascadeCatalog && !brandValue)
-                            || (field.key === "trim" && cascadeCatalog === "cars" && !modelValue)
-                        }
-                        tr={tr}
-                        onChange={(next) => setField(field, next)}
-                        onOtherChange={(next) => onChange({ [`${field.key}_other`]: next })}
-                    />
-                ))}
+                {primary.map(renderCell)}
                 {priceCell}
                 {children}
             </div>
+            {more.length > 0 && (
+                <>
+                    <button
+                        type="button"
+                        onClick={() => { if (!showMore && onMoreToggle) onMoreToggle(); setMoreOpen((v) => !v); }}
+                        data-testid="taxonomy-more-details"
+                        className="w-full flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-arabic font-bold text-[var(--text)]"
+                    >
+                        <span>{tr("مزيد من التفاصيل")} ({more.length})</span>
+                        <span aria-hidden="true">{showMore ? "▴" : "▾"}</span>
+                    </button>
+                    {showMore && (
+                        <div className="grid grid-cols-2 gap-2">
+                            {more.map(renderCell)}
+                        </div>
+                    )}
+                </>
+            )}
         </div>
     );
 }
 
-function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, onOtherChange }) {
+function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, onOtherChange, error }) {
     const label = field.label || field.label_ar || field.key;
     const ftype = field.field_type || field.type;
     const testid = `field-${field.key}`;
@@ -245,7 +487,8 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
             {label} {field.required && <span className="text-red-500">*</span>}
         </span>
     );
-    const inputCls = "w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)] disabled:cursor-not-allowed";
+    const inputCls = `w-full bg-[var(--surface-elevated)] border ${error ? "border-red-400" : "border-[var(--border)]"} rounded-xl px-2 py-2 text-sm text-[var(--text)] font-arabic-body outline-none focus:border-[var(--primary)] disabled:cursor-not-allowed`;
+    const errorEl = error ? <p className="text-[11px] text-red-500 font-arabic-body mt-1" data-testid={`${testid}-error`}>{error}</p> : null;
 
     if (ftype === "multi") {
         const selected = Array.isArray(value) ? value : (value ? [value] : []);
@@ -288,6 +531,7 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
                         </button>
                     ))}
                 </div>
+                {errorEl}
             </div>
         );
     }
@@ -334,6 +578,7 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
                         className={`${inputCls} mt-1.5`}
                     />
                 )}
+                {errorEl}
             </label>
         );
     }
@@ -357,7 +602,9 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
                 placeholder={field.placeholder || ""}
                 data-testid={testid}
                 className={`${inputCls} ${ftype === "number" || ftype === "date" || ftype === "datetime" ? "font-latin" : ""}`}
+                aria-invalid={error ? "true" : undefined}
             />
+            {errorEl}
         </label>
     );
 }

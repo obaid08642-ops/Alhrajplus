@@ -5,7 +5,7 @@
 // and GET /meta/catalog/{name} for catalog fields. No hardcoded option
 // lists live here; stored custom_fields values are stable keys. Legacy
 // Arabic stored values (edit flow) match by label_ar and display selected.
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Modal, FlatList, TextInput } from "react-native";
 import api from "../api";
 import { useI18n } from "../I18nContext";
@@ -90,17 +90,60 @@ export function isFieldVisible(field, category, subcategory, cf) {
   return true;
 }
 
+// Phase 3 slice 3B prominence contract (design §8) — same logic as web
+// TaxonomyFields.groupFieldsByProminence: primary in basics,
+// secondary/advanced collapsed under "more details", required always in
+// basics, pure derived fields (experience_level) never asked.
+const HIDDEN_DERIVE_SOURCES = ["experience"];
+
+export function isDerivedHidden(field) {
+  return HIDDEN_DERIVE_SOURCES.includes(field.derive_from);
+}
+
+export function groupFieldsByProminence(fields) {
+  const primary = [];
+  const more = [];
+  for (const f of fields) {
+    if (isDerivedHidden(f)) continue;
+    // Required + suggest_from (seller_type) prefilled, correctable in
+    // more-details (design §8.3); errors force-open more-details.
+    if (f.prominence === "primary" || !f.prominence
+      || (f.required && !f.suggest_from)) primary.push(f);
+    else more.push(f);
+  }
+  const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
+  primary.sort(byOrder);
+  more.sort(byOrder);
+  return { primary, more };
+}
+
 // First required+visible field with no value (legacy keys count), or null.
 export function missingRequiredField(category, subcategory, cf, excludeKeys = []) {
   if (!category) return null;
   for (const field of category.fields || []) {
     if (!field.required || excludeKeys.includes(field.key)) continue;
+    if (isDerivedHidden(field)) continue;
     if (!isFieldVisible(field, category, subcategory, cf)) continue;
     if (!isEmpty(fieldValue(cf, field.key))) continue;
     if (field.key === "experience" && !isEmpty(cf?.experience_level)) continue;
     return field;
   }
   return null;
+}
+
+export const SERVICE_AREA_SUBCATEGORIES = [
+  "cleaning", "pest_control", "domestic_workers", "moving",
+  "car_transport", "delivery", "maintenance", "plumbing", "electrical",
+];
+export const COMPOSITE_CHILDREN = ["salary_max", "salary_period", "rate"];
+
+export function missingRequiredFields(category, subcategory, cf, excludeKeys = []) {
+  if (!category) return [];
+  return (category.fields || []).filter(field =>
+    field.required && !excludeKeys.includes(field.key) && !isDerivedHidden(field)
+    && isFieldVisible(field, category, subcategory, cf)
+    && isEmpty(fieldValue(cf, field.key))
+    && !(field.key === "experience" && !isEmpty(cf?.experience_level)));
 }
 
 const catalogCache = new Map();
@@ -123,7 +166,12 @@ export default function TaxonomyFieldsMobile({
   title,
   testID,
   excludeKeys = [],
+  forceMoreOpen = false,
   children,
+  errors = {},
+  context = {},
+  onMoreToggle = null,
+  currency = "",
 }) {
   const { t, lang } = useI18n();
   const { current: country } = useCountry();
@@ -133,6 +181,7 @@ export default function TaxonomyFieldsMobile({
   const [carTrims, setCarTrims] = useState([]);
   const [phoneModels, setPhoneModels] = useState([]);
   const [phonePalette, setPhonePalette] = useState([]);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const fields = useMemo(() => (category?.fields || [])
     .filter(f => !excludeKeys.includes(f.key))
@@ -188,6 +237,63 @@ export default function TaxonomyFieldsMobile({
       .catch(() => setPhonePalette([]));
   }, [isPhones, brandValue, modelValue]);
 
+  // suggest_from honoured generally (closure item 6): prefill + sync
+  // while untouched, never overwrite a user edit. service_area defaults
+  // to the listing city the same way.
+  const suggestStateRef = useRef({});
+  useEffect(() => {
+    const patch = {};
+    const sourceFor = field => {
+      switch (field.suggest_from) {
+        case "listing_title": return context.title || "";
+        case "profile:account_type": return context.sellerType || "";
+        case "intent": return cf.post_type || "";
+        case "starting_bid": {
+          const start = parseFloat(context.startingBid);
+          return start > 0 ? String(Math.max(1, Math.round(start * 0.01))) : "";
+        }
+        case "subcategory": {
+          if (field.key === "appliance_type") {
+            if (subcategory === "ac_cooling") return "split_ac";
+            const opts = optionsFor(field);
+            const title = String(context.title || "");
+            const hit = opts.find(o => [o.label, o.label_ar]
+              .some(l => l && title.includes(l)));
+            return hit ? String(hit.key) : "";
+          }
+          return subcategory || "";
+        }
+        default: return "";
+      }
+    };
+    for (const field of fields) {
+      if (!field.suggest_from) continue;
+      const source = sourceFor(field);
+      if (!source) continue;
+      const prev = suggestStateRef.current[field.key] || {};
+      const current = fieldValue(cf, field.key);
+      const untouched = isEmpty(current)
+        || String(current) === String(prev.applied ?? "")
+        || String(current) === String(prev.source ?? "");
+      suggestStateRef.current[field.key] = { source, applied: untouched ? source : prev.applied };
+      if (untouched && String(current ?? "") !== String(source)) patch[field.key] = source;
+    }
+    if (fields.some(f => f.key === "service_area") && context.city) {
+      const prev = suggestStateRef.current.service_area || {};
+      const current = cf.service_area;
+      const untouched = isEmpty(current) || String(current) === String(prev.applied ?? "");
+      suggestStateRef.current.service_area = {
+        source: context.city, applied: untouched ? context.city : prev.applied,
+      };
+      if (untouched && String(current ?? "") !== String(context.city)) {
+        patch.service_area = context.city;
+      }
+    }
+    if (Object.keys(patch).length) onChange(patch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fields.map(f => f.key).join(","), subcategory, context.title,
+    context.city, context.sellerType, context.startingBid, cf.post_type]);
+
   if (!category || (!fields.length && !children)) return null;
 
   const setField = (field, next) => {
@@ -238,6 +344,65 @@ export default function TaxonomyFieldsMobile({
 
   const renderField = field => {
     const raw = fieldValue(cf, field.key);
+    const fieldError = errors[field.key];
+    if (field.key === "salary_min") {
+      const period = fields.find(f => f.key === "salary_period");
+      const periodOpts = period ? optionsFor(period) : [];
+      const periodHit = matchOption(periodOpts, cf.salary_period);
+      return (
+        <View key="salary-composite" style={s.fullCell} testID="post-salary-composite">
+          <Text style={s.label}>{`${t("الراتب")}${currency ? ` (${currency})` : ""}`}</Text>
+          <View style={s.row}>
+            <TextInput value={isEmpty(cf.salary_min) ? "" : String(cf.salary_min)}
+              onChangeText={v => onChange({ salary_min: v.replace(/[^0-9.]/g, "") })}
+              keyboardType="numeric" placeholder={t("من")} placeholderTextColor={colors.textMuted}
+              style={[s.input, { flex: 1 }]} testID="post-field-salary_min" />
+            <TextInput value={isEmpty(cf.salary_max) ? "" : String(cf.salary_max)}
+              onChangeText={v => onChange({ salary_max: v.replace(/[^0-9.]/g, "") })}
+              keyboardType="numeric" placeholder={t("إلى")} placeholderTextColor={colors.textMuted}
+              style={[s.input, { flex: 1 }]} testID="post-field-salary_max" />
+            <View style={{ flex: 1 }}>
+              <PickerCell value={periodHit ? periodHit.label : ""}
+                selectedKey={periodHit?.key} options={periodOpts}
+                onChange={o => onChange({ salary_period: o.key })} />
+            </View>
+          </View>
+          {!!(errors.salary_min || errors.salary_max) &&
+            <Text style={s.errorText}>{errors.salary_min || errors.salary_max}</Text>}
+        </View>
+      );
+    }
+    if (field.key === "pricing_type") {
+      const opts = optionsFor(field).filter(o => o.key !== "negotiable");
+      const hit = matchOption(opts, cf.pricing_type);
+      const negotiable = cf.price_mode === "negotiable" || cf.pricing_type === "negotiable";
+      return (
+        <View key="pricing-composite" style={s.fullCell} testID="post-pricing-composite">
+          <Text style={s.label}>{`${field.label || field.label_ar || field.key}${field.required ? " *" : ""}${currency ? ` (${currency})` : ""}`}</Text>
+          <View style={s.row}>
+            <View style={{ flex: 1 }}>
+              <PickerCell value={hit ? hit.label : ""} selectedKey={hit?.key}
+                options={opts} onChange={o => onChange({ pricing_type: o.key })} />
+            </View>
+            <TextInput value={isEmpty(cf.rate) ? "" : String(cf.rate)}
+              onChangeText={v => onChange({ rate: v.replace(/[^0-9.]/g, "") })}
+              keyboardType="numeric" placeholder={t("الأجر")} placeholderTextColor={colors.textMuted}
+              style={[s.input, { flex: 1 }]} testID="post-field-rate" />
+          </View>
+          <TouchableOpacity
+            onPress={() => onChange({
+              price_mode: negotiable ? "fixed" : "negotiable",
+              ...(cf.pricing_type === "negotiable" ? { pricing_type: "" } : {}),
+            })}
+            style={[s.chip, negotiable && s.chipActive, { alignSelf: "flex-start" }]}
+            testID="post-pricing-negotiable-toggle">
+            <Text style={[s.chipText, negotiable && s.chipTextActive]}>{t("قابل للتفاوض")}</Text>
+          </TouchableOpacity>
+          {!!(errors.pricing_type || errors.rate) &&
+            <Text style={s.errorText}>{errors.pricing_type || errors.rate}</Text>}
+        </View>
+      );
+    }
     const label = `${field.label || field.label_ar || field.key}${field.required ? " *" : ""}`;
     const type = field.field_type || field.type;
 
@@ -264,6 +429,7 @@ export default function TaxonomyFieldsMobile({
               );
             })}
           </View>
+          {!!fieldError && <Text style={s.errorText}>{fieldError}</Text>}
         </View>
       );
     }
@@ -285,6 +451,7 @@ export default function TaxonomyFieldsMobile({
             disabled={disabled}
             onChange={o => setField(field, o.key)}
           />
+          {!!fieldError && <Text style={s.errorText}>{fieldError}</Text>}
         </Cell>
       );
     }
@@ -300,34 +467,73 @@ export default function TaxonomyFieldsMobile({
           placeholderTextColor={colors.textMuted}
           style={[s.input, multiline && { height: 80, textAlignVertical: "top" }]}
           multiline={multiline}
+          testID={`post-field-${field.key}`}
         />
+        {!!fieldError && <Text style={s.errorText}>{fieldError}</Text>}
       </Cell>
     );
     return cell;
   };
 
   // Pair fields into strict 2-column rows (full-width fields break the row).
-  const rows = [];
-  let pending = null;
-  const flush = () => { if (pending) { rows.push({ cells: [pending], full: false }); pending = null; } };
-  for (const field of fields) {
-    const el = renderField(field);
-    const full = (field.field_type || field.type) === "multi" || field.key === "skills";
-    if (full) { flush(); rows.push({ cells: [el], full: true }); }
-    else if (pending) { rows.push({ cells: [pending, el], full: false }); pending = null; }
-    else pending = el;
+  const toRows = list => {
+    const rows = [];
+    let pending = null;
+    const flush = () => { if (pending) { rows.push({ cells: [pending], full: false }); pending = null; } };
+    for (const field of list) {
+      const el = renderField(field);
+      const full = (field.field_type || field.type) === "multi" || field.key === "skills"
+        || field.key === "salary_min" || field.key === "pricing_type";
+      if (full) { flush(); rows.push({ cells: [el], full: true }); }
+      else if (pending) { rows.push({ cells: [pending, el], full: false }); pending = null; }
+      else pending = el;
+    }
+    flush();
+    return rows;
+  };
+  const renderRows = rows => rows.map((row, i) => (
+    <View key={i} style={s.row}>
+      {row.cells}
+      {row.cells.length === 1 && !row.full && <View style={s.cell} />}
+    </View>
+  ));
+
+  const grouped = groupFieldsByProminence(
+    fields.filter(f => !COMPOSITE_CHILDREN.includes(f.key)));
+  let primary = grouped.primary;
+  let more = grouped.more;
+  const areaField = [...primary, ...more].find(f => f.key === "service_area");
+  if (areaField) {
+    const needsArea = SERVICE_AREA_SUBCATEGORIES.includes(subcategory);
+    primary = primary.filter(f => f.key !== "service_area");
+    more = more.filter(f => f.key !== "service_area");
+    if (needsArea) primary = [...primary, areaField];
+    else more = [areaField, ...more];
   }
-  flush();
+  // Editing with stored secondary values: start expanded (web parity);
+  // a city-default service_area does not force expansion.
+  const showMore = forceMoreOpen || moreOpen
+    || more.some(f => errors[f.key])
+    || more.some(f => !isEmpty(fieldValue(cf, f.key))
+      && !(f.key === "service_area" && String(fieldValue(cf, f.key)) === String(context.city || "")));
 
   return (
     <View style={s.box} testID={testID || "taxonomy-fields-box"}>
       {!!title && <Text style={s.title}>{title}</Text>}
-      {rows.map((row, i) => (
-        <View key={i} style={s.row}>
-          {row.cells}
-          {row.cells.length === 1 && !row.full && <View style={s.cell} />}
-        </View>
-      ))}
+      {renderRows(toRows(primary))}
+      {more.length > 0 && (
+        <>
+          <TouchableOpacity
+            style={s.moreBtn}
+            testID="taxonomy-more-details"
+            onPress={() => { if (!showMore && onMoreToggle) onMoreToggle(); setMoreOpen(v => !v); }}
+          >
+            <Text style={s.moreTxt}>{`${t("مزيد من التفاصيل")} (${more.length})`}</Text>
+            <Text style={s.moreTxt}>{showMore ? "▴" : "▾"}</Text>
+          </TouchableOpacity>
+          {showMore && renderRows(toRows(more))}
+        </>
+      )}
       {children}
     </View>
   );
@@ -384,6 +590,13 @@ const s = StyleSheet.create({
     marginBottom: 14,
   },
   title: { fontSize: 12.5, fontWeight: "900", color: colors.text, marginBottom: 10 },
+  moreBtn: {
+    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
+    backgroundColor: colors.surfaceElevated, borderWidth: 1,
+    borderColor: colors.border, borderRadius: 16,
+    paddingHorizontal: 12, paddingVertical: 10, marginBottom: 8,
+  },
+  moreTxt: { color: colors.text, fontSize: 12, fontWeight: "800" },
   row: { flexDirection: "row", gap: 8, marginBottom: 8 },
   cell: { flex: 1 },
   fullCell: { flex: 1 },
@@ -434,4 +647,5 @@ const s = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   itemTxt: { color: colors.text, fontSize: 14 },
+  errorText: { color: colors.danger || "#DC2626", fontSize: 11, marginTop: 4 },
 });

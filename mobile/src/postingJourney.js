@@ -1,0 +1,353 @@
+// Phase 3 slice 3E: pure helpers for the mobile two-stage posting journey.
+// Kept separate from PostScreen so draft mapping, readiness and title
+// suggestion logic stay auditable (and mirror the web journey's rules).
+
+export const PRICE_MODES = ["fixed", "negotiable", "on_request", "free"];
+
+export const DIAL_CODES = {
+  SA: "+966", AE: "+971", KW: "+965", QA: "+974", BH: "+973",
+  OM: "+968", EG: "+20", JO: "+962", LB: "+961", IQ: "+964",
+  SY: "+963", YE: "+967", PS: "+970", MA: "+212", DZ: "+213",
+  TN: "+216", LY: "+218", SD: "+249", TR: "+90", PK: "+92",
+  IN: "+91", BD: "+880", ID: "+62", MY: "+60", US: "+1",
+  GB: "+44", FR: "+33",
+};
+
+export function makeClientId(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function normalizeSearchText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[ً-ٰٟ]/g, "") // i18n-data: Arabic normalization/matching literals, not UI copy
+    .replace(/[إأآ]/g, "ا") // i18n-data: Arabic normalization/matching literals, not UI copy
+    .replace(/ة/g, "ه") // i18n-data: Arabic normalization/matching literals, not UI copy
+    .replace(/ى/g, "ي") // i18n-data: Arabic normalization/matching literals, not UI copy
+    .trim();
+}
+
+export function fullCustomPhone(form, countryCode) {
+  const raw = String(form?.custom_phone || "").trim();
+  if (!raw) return "";
+  if (raw.startsWith("+")) return raw.replace(/[^\d+]/g, ""); // i18n-data: Arabic normalization/matching literals, not UI copy
+  const cc = form?.custom_phone_country || countryCode || "SA";
+  return `${DIAL_CODES[cc] || "+966"}${raw.replace(/^0+/, "")}`;
+}
+
+// Map any stored contact shape (listing, draft, last-contact default) onto
+// the form's phone fields without silently switching the source.
+export function contactFormFields(source) {
+  if (!source || typeof source !== "object") return {};
+  const src = source.contact_phone_source || source.phone_source;
+  const out = {};
+  if (typeof source.show_phone === "boolean") out.show_phone = source.show_phone;
+  if (src === "account" || src === "custom") out.phone_source = src;
+  const custom = source.custom_phone || (src === "custom" ? source.contact_phone : "");
+  if (custom) out.custom_phone = String(custom);
+  if (source.custom_phone_country) out.custom_phone_country = source.custom_phone_country;
+  return out;
+}
+
+export function allowedPriceModes(categoryKey) {
+  // "free" hidden for cars/real-estate; on_request stays (closure item 5).
+  if (["cars", "realestate"].includes(categoryKey)) {
+    return ["fixed", "negotiable", "on_request"];
+  }
+  return PRICE_MODES;
+}
+
+const isEmptyValue = v => v === undefined || v === null || v === ""
+  || (Array.isArray(v) && !v.length);
+
+export const SYSTEM_CF_KEYS = [
+  "is_story", "is_auction", "is_deal", "model_3d_url",
+  "price_mode", "post_type",
+  "auction_duration", "end_date", "min_increment", "bid_increment",
+  "reserve_price", "buy_now_price", "starting_bid",
+];
+
+export function fieldApplicable(field, subcategoryKey) {
+  if (!field?.subcategories?.length) return true;
+  if (!subcategoryKey) return true;
+  return field.subcategories.includes(subcategoryKey);
+}
+
+export function valueValidForField(field, value) {
+  if (isEmptyValue(value)) return true;
+  const detail = field?.options_detail || [];
+  if (!detail.length) {
+    const type = field?.field_type || field?.type;
+    if (type === "number") return Number.isFinite(Number(value));
+    if (type === "boolean") {
+      return typeof value === "boolean" || ["true", "false"].includes(String(value));
+    }
+    return true;
+  }
+  const known = new Set(detail.map(d => String(d.key)));
+  if (Array.isArray(value)) return value.every(v => known.has(String(v)));
+  return known.has(String(value));
+}
+
+// Preserve typed fields still valid under the new category; report
+// dropped keys so the UI warns only when something is lost (item 1/12).
+export function preserveCompatibleFields({ categories, categoryKey, subcategoryKey, customFields }) {
+  const cat = (categories || []).find(c => c.key === categoryKey);
+  const fieldsByKey = new Map((cat?.fields || []).map(f => [f.key, f]));
+  const kept = {};
+  const dropped = [];
+  for (const [key, value] of Object.entries(customFields || {})) {
+    if (isEmptyValue(value)) continue;
+    if (SYSTEM_CF_KEYS.includes(key)) { kept[key] = value; continue; }
+    if (["service_type", "animal_type", "property_type"].includes(key)) continue;
+    const field = fieldsByKey.get(key);
+    if (field && fieldApplicable(field, subcategoryKey)
+        && valueValidForField(field, value)) {
+      kept[key] = value;
+    } else if (key.endsWith("_other")
+        && fieldsByKey.has(key.slice(0, -"_other".length))) {
+      kept[key] = value;
+    } else {
+      dropped.push(key);
+    }
+  }
+  return { fields: kept, dropped };
+}
+
+export function droppedFieldLabels(dropped, categories) {
+  const labelOf = key => {
+    for (const c of categories || []) {
+      const f = (c.fields || []).find(x => x.key === key);
+      if (f) return f.label || f.label_ar || key;
+    }
+    return key;
+  };
+  return (dropped || []).map(labelOf);
+}
+
+export function validateAiFieldSuggestion({ categories, categoryKey, subcategoryKey, suggestion }) {
+  if (!suggestion?.key || isEmptyValue(suggestion.value)) return false;
+  const cat = (categories || []).find(c => c.key === categoryKey);
+  const field = (cat?.fields || []).find(f => f.key === suggestion.key);
+  if (!field) return false;
+  if (!fieldApplicable(field, subcategoryKey)) return false;
+  return valueValidForField(field, suggestion.value);
+}
+
+export function priceModeOf(form) {
+  const mode = form?.custom_fields?.price_mode;
+  if (PRICE_MODES.includes(mode)) return mode;
+  if (form?.custom_fields?.negotiable === true || form?.custom_fields?.negotiable === "yes") {
+    return "negotiable";
+  }
+  return "fixed";
+}
+
+export function isMeaningfulDraft(form) {
+  if (!form) return false;
+  const cf = form.custom_fields || {};
+  return Boolean(
+    form.category || form.title?.trim() || form.description?.trim() ||
+    form.price || form.city || form.city_id ||
+    (form.images || []).length || (form.videos || []).length ||
+    Object.values(cf).some(v => v !== "" && v !== null && v !== undefined && v !== false)
+  );
+}
+
+// Server draft payload (3C contract). Client-only state (picker selection,
+// phone entry shape, story format) rides in ai_state so a resume on this
+// device restores exactly; ids/names also travel as first-class fields so
+// a web-created draft resumes here too.
+export function buildDraftPayload(form, step, countryCode, extras = {}) {
+  const mode = priceModeOf(form);
+  const listingFormat = form.format === "story" || form.custom_fields?.is_story
+    ? "story"
+    : form.format === "auction" || form.custom_fields?.is_auction
+      || form.category === "auctions" ? "auction" : "standard";
+  const customFields = { ...(form.custom_fields || {}), price_mode: mode };
+  if (listingFormat === "auction") {
+    // Duration is the single source; end is derived server-side unless
+    // the seller picked a custom date. No negotiable on auctions.
+    if (!customFields.auction_duration && !customFields.end_date) {
+      customFields.auction_duration = "7_days"; // default actually set
+    }
+    if (customFields.auction_duration && customFields.auction_duration !== "custom_date") {
+      delete customFields.end_date;
+    }
+    delete customFields.end_time; // never a stale end_time copy
+    delete customFields.price_mode;
+    if (form.price) customFields.starting_bid = Number(form.price);
+    else delete customFields.starting_bid;
+    delete customFields.starting_price;
+  }
+  delete customFields.negotiable;
+  // Legacy duplicate salary/rate asks never travel (closure item 7).
+  delete customFields.salary_range;
+  delete customFields.expected_salary;
+  delete customFields.requirements;
+  if (customFields.pricing_type === "negotiable") {
+    customFields.price_mode = "negotiable";
+    delete customFields.pricing_type;
+  }
+  const price = mode === "free" ? 0
+    : mode === "on_request" ? null
+    : form.price === "" || form.price === null || form.price === undefined
+      ? null : Number(form.price);
+  return {
+    title: form.title || "",
+    description: form.description || "",
+    price: Number.isFinite(price) ? price : null,
+    currency: form.currency || null,
+    category: form.category || "",
+    subcategory: form.subcategory || "",
+    custom_fields: customFields,
+    images: (form.images || []).slice(0, 30),
+    videos: (form.videos || []).slice(0, 5),
+    region_id: form.region_id || null,
+    city_id: form.city_id || null,
+    district_id: form.district_id || null,
+    location_id: form.location_id || null,
+    city: form.city || "",
+    district: form.district || "",
+    region: form.region || "",
+    lat: form.lat ?? null,
+    lng: form.lng ?? null,
+    show_phone: Boolean(form.show_phone),
+    contact_phone_source: form.phone_source || "account",
+    contact_phone: form.phone_source === "custom"
+      ? fullCustomPhone(form, countryCode) : "",
+    post_type: form.custom_fields?.post_type || form.post_type || null,
+    listing_format: listingFormat,
+    step: String(step || 1),
+    ai_state: {
+      publish_key: extras.publishKey || null,
+      ai_review: extras.aiReview || null,
+      mobile: {
+        location: form.location || {},
+        phone_source: form.phone_source || "account",
+        custom_phone: form.custom_phone || "",
+        custom_phone_country: form.custom_phone_country || countryCode || "SA",
+        format: form.format || null,
+      },
+    },
+  };
+}
+
+export function formFromDraft(draft, base) {
+  if (!draft) return { ...base };
+  const mobile = draft.ai_state?.mobile || {};
+  return {
+    ...base,
+    category: draft.category || "",
+    subcategory: draft.subcategory || "",
+    title: draft.title || "",
+    description: draft.description || "",
+    price: draft.price === null || draft.price === undefined ? "" : String(draft.price),
+    currency: draft.currency || base.currency,
+    custom_fields: draft.custom_fields && typeof draft.custom_fields === "object"
+      ? { ...draft.custom_fields } : {},
+    images: Array.isArray(draft.images) ? draft.images : [],
+    videos: Array.isArray(draft.videos) ? draft.videos : [],
+    city: draft.city || "",
+    district: draft.district || "",
+    region: draft.region || "",
+    region_id: draft.region_id || null,
+    city_id: draft.city_id || null,
+    district_id: draft.district_id || null,
+    location_id: draft.location_id || null,
+    location: mobile.location && typeof mobile.location === "object" ? mobile.location : {},
+    lat: draft.lat ?? null,
+    lng: draft.lng ?? null,
+    format: mobile.format || (draft.listing_format && draft.listing_format !== "standard"
+      ? draft.listing_format : null),
+    ...contactFormFields(draft),
+    ...(mobile.phone_source ? { phone_source: mobile.phone_source } : {}),
+    ...(mobile.custom_phone !== undefined ? { custom_phone: mobile.custom_phone } : {}),
+    ...(mobile.custom_phone_country
+      ? { custom_phone_country: mobile.custom_phone_country } : {}),
+  };
+}
+
+// Factual title suggestion from chosen specs. Never applied silently —
+// the screen shows it as a tappable chip and only fills an empty title
+// or replaces after an explicit tap.
+export function suggestedTitle(form, cat, sub, labels = {}) {
+  const cf = form?.custom_fields || {};
+  const raw = (...keys) => {
+    for (const k of keys) {
+      const v = cf[k];
+      if (!isEmptyValue(v) && String(v).trim()) return String(v).trim();
+    }
+    return "";
+  };
+  const parts = [];
+  if (form?.category === "realestate") {
+    parts.push(sub?.name || sub?.name_ar || "");
+    if (raw("rooms")) parts.push(`${raw("rooms")} ${labels.rooms || ""}`.trim());
+    if (raw("area_m2", "area")) parts.push(`${raw("area_m2", "area")} ${labels.areaUnit || ""}`.trim());
+  } else if (form?.category === "jobs") {
+    parts.push(raw("job_title"), sub?.name || sub?.name_ar || "");
+  } else if (["cars", "phones", "electronics", "equipment"].includes(form?.category)) {
+    parts.push(raw("brand"), raw("model"), raw("trim"), raw("year"), raw("storage"));
+  } else {
+    parts.push(sub?.name || sub?.name_ar || "", raw("brand"), raw("model"),
+      raw("item_type", "furniture_type", "equipment_type", "sport_type"));
+  }
+  const clean = parts.filter(Boolean)
+    .filter(p => !/^[a-z][a-z0-9_]*$/.test(p) || p.length > 12 || /\d/.test(p));
+  const title = clean.join(" ").replace(/\s+/g, " ").trim();
+  if (title.length >= 4) return title.slice(0, 120);
+  const fallback = [sub?.name || sub?.name_ar, cat?.name || cat?.name_ar]
+    .filter(Boolean).join(" — ");
+  return fallback.length >= 4 ? fallback.slice(0, 120) : "";
+}
+
+export function generatedDescription(lines) {
+  return (lines || []).filter(Boolean).join("\n").slice(0, 4000);
+}
+
+// Honest readiness: only publish-required items count. `missingTaxonomy`
+// is the first missing required taxonomy field (or null) from the renderer.
+export function readinessItems(form, cat, missingTaxonomy) {
+  const cf = form?.custom_fields || {};
+  const isStory = form?.format === "story" || cf.is_story || form?.subcategory === "story";
+  const items = [
+    { key: "category", done: Boolean(form?.category) },
+    {
+      key: "subcategory",
+      done: !cat?.subcategories?.length || Boolean(form?.subcategory),
+    },
+    { key: "title", done: (form?.title || "").trim().length >= 4 },
+    { key: "description", done: (form?.description || "").trim().length >= 5 },
+    { key: "location", done: Boolean(form?.city_id || form?.city) },
+    { key: "taxonomy", done: !missingTaxonomy },
+  ];
+  if (isStory) items.push({ key: "video", done: (form?.videos || []).length > 0 });
+  const isAuction = form?.category === "auctions" || form?.format === "auction" || cf.is_auction;
+  if (isAuction) {
+    items.push({ key: "price", done: Number(form?.price) > 0 });
+  } else if (form?.category === "jobs") {
+    items.push({ key: "price", done: Number(cf.salary_min) > 0 || Number(cf.salary_max) > 0, optional: true });
+  } else if (form?.category === "services") {
+    items.push({ key: "price", done: Number(cf.rate) > 0 || priceModeOf(form) === "negotiable", optional: true });
+  } else if (form?.category) {
+    const mode = priceModeOf(form);
+    items.push({ key: "price", done: mode === "free" || mode === "on_request" || Number(form?.price) > 0 });
+  }
+  // Visibility-score facts folded into the checklist (no separate
+  // score button/card): media + descriptive title are quality items.
+  items.push({ key: "media", done: (form?.images || []).length + (form?.videos || []).length > 0, optional: true });
+  items.push({ key: "descriptive_title", done: (form?.title || "").trim().length >= 12, optional: true });
+  items.push({ key: "contact", done: !form?.show_phone || Boolean(form?.custom_phone || form?.phone_source === "account"), optional: true });
+  return items;
+}
+
+export function sellerTypeDefault(user) {
+  const raw = String(
+    user?.account_type || user?.seller_type || user?.type || ""
+  ).toLowerCase();
+  if (["dealer", "business", "store", "showroom", "company", "معرض", "تاجر"].includes(raw)) { // i18n-data: Arabic normalization/matching literals, not UI copy
+    return "dealer";
+  }
+  return "individual";
+}
