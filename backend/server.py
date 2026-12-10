@@ -539,6 +539,35 @@ def _agent_site_url() -> str:
     return _public_site_url()
 
 
+def _site_schema() -> list:
+    """Organization + WebSite graph nodes for bot HTML (current brand,
+    configured origin, no unverified sameAs/social profiles)."""
+    return _seo.site_schema(_public_site_url())
+
+
+def _category_hub_url(listing: dict) -> str:
+    """Canonical country-scoped category hub URL for a listing."""
+    category = str(listing.get("category") or "").strip()
+    if not category:
+        return ""
+    site = _public_site_url()
+    url = f"{site}/category/{quote(category, safe='-._~')}"
+    country = str(listing.get("country_code") or "").upper()
+    if country in _seo.SUPPORTED_COUNTRIES:
+        url += f"?country_code={country}"
+    return url
+
+
+def _city_landing_url(listing: dict) -> str:
+    """City landing URL when the listing carries a location node id."""
+    city_id = str(listing.get("city_id") or "").strip().lower()
+    if not city_id or "-" not in city_id:
+        return ""
+    if city_id.split("-")[0].upper() not in _seo.SUPPORTED_COUNTRIES:
+        return ""
+    return f"{_public_site_url()}/city/{quote(city_id, safe='-._~')}"
+
+
 def _agent_discovery_link_header() -> str:
     """Describe only public, read-only discovery resources (RFC 8288/9727)."""
     site = _agent_site_url()
@@ -548,6 +577,7 @@ def _agent_discovery_link_header() -> str:
         f'<{site}/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json;version=3.1"',
         f'<{site}/docs/api>; rel="service-doc"; type="text/markdown"',
         f'<{site}/llms.txt>; rel="alternate"; type="text/plain"',
+        f'<{site}/llms-full.txt>; rel="alternate"; type="text/plain"',
     ])
 
 
@@ -573,7 +603,7 @@ def _agent_markdown_headers(content: str, *, vary: str = "") -> dict:
     return headers
 
 
-def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str = "ar") -> str:
+def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str = "ar", similar: Optional[list] = None) -> str:
     """Render only public listing facts as an agent-friendly Markdown variant."""
     requested_language = str(language or "ar").lower()
     if requested_language not in SEO_LISTING_LANGUAGES:
@@ -593,11 +623,18 @@ def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str
         f"url: {json.dumps(canonical, ensure_ascii=False)}",
         f"language: {effective_language}",
         "content_signal: ai-train=no, search=yes, ai-input=yes",
+    ]
+    ended = _seo.listing_lifecycle_state(listing) != "active"
+    if ended:
+        lines.append("robots: noindex, follow")
+    lines.extend([
         "---",
         "",
         f"# {title}",
         "",
-    ]
+    ])
+    if ended:
+        lines.extend([f"**{_seo.ended_banner_ar(listing)}**", ""])
     price = listing.get("price")
     currency = str(listing.get("currency") or "ر.س")
     lines.extend([f"**السعر:** {_seo.price_text_ar(listing)}", ""])
@@ -614,6 +651,17 @@ def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str
         lines.extend(f"- **{row['label']}:** {row['value']}" for row in spec_rows)
         lines.append("")
     lines.extend([description, "", f"[عرض الإعلان على الحراج بلس]({canonical})"])
+    # Internal links: category hub (country-scoped) + city landing.
+    hub_url = _category_hub_url(listing)
+    if hub_url:
+        label = category_label(listing.get("category"), effective_language,
+                               listing.get("country_code"))
+        lines.extend(["", f"[إعلانات {label}]({hub_url})"])
+    city_url = _city_landing_url(listing)
+    if city_url and listing.get("city"):
+        lines.extend(["", f"[إعلانات {listing['city']}]({city_url})"])
+    lines.extend(_seo.similar_listings_markdown(
+        similar or [], _listing_canonical_url))
     return "\n".join(lines).strip() + "\n"
 
 
@@ -818,77 +866,113 @@ async def _debug_listings_raw(limit: int = 5, _: dict = Depends(_debug_admin_dep
 # ---------------------------------------------------------------------------
 @app.get("/api/og/listing/{listing_id}", include_in_schema=False)
 async def _og_listing_share(listing_id: str, country_code: Optional[str] = None):
+    # Same lifecycle resolver as the canonical page: active + ended
+    # (grace) resolve, past-grace is 410, paused/pending/rejected/
+    # demo/test never resolve. Country is an isolation check only when
+    # explicitly supplied — defaulting it to SA 404'd every non-SA
+    # share preview.
     try:
-        doc = await db.listings.find_one(public_listing_filter_for_country(country_code, {"id": listing_id}), {"_id": 0})
+        doc = await _find_active_listing_for_seo(listing_id)
     except Exception:
         doc = None
+    requested_country = str(country_code or "").upper().strip()
+    if doc and requested_country in _seo.SUPPORTED_COUNTRIES:
+        if str(doc.get("country_code") or "").upper() != requested_country:
+            doc = None
     if not doc:
         return HTMLResponse(
-            "<!doctype html><html><head><meta http-equiv='refresh' content='0; url=/' /></head><body></body></html>",
+            "<!doctype html><html><head><meta name='robots' "
+            "content='noindex' /><meta http-equiv='refresh' "
+            "content='0; url=/' /></head><body></body></html>",
             status_code=404,
+            headers={"X-Robots-Tag": "noindex"},
         )
+    state = _seo.listing_lifecycle_state(doc)
+    if state == "non_public":
+        return HTMLResponse(
+            "<!doctype html><html><head><meta name='robots' "
+            "content='noindex' /></head><body></body></html>",
+            status_code=404, headers={"X-Robots-Tag": "noindex"})
+    ended = state != "active"
     raw_title = str(doc.get("title") or "إعلان")[:200]
     raw_desc = str(doc.get("description") or "")
     raw_desc = (raw_desc[:280] + "…") if len(raw_desc) > 280 else raw_desc
     raw_desc = raw_desc or "تصفح هذا الإعلان على الحراج بلس — أكبر سوق رقمي للخليج العربي."
+    if ended:
+        raw_desc = f"{_seo.ended_banner_ar(doc)} {raw_desc}"
     title = html_escape(raw_title, quote=True)
     desc = html_escape(raw_desc, quote=True)
     images = doc.get("images") or []
-    image = images[0] if images else "https://www.alhraj.online/og-image.png"
-    price = doc.get("price")
-    currency = doc.get("currency_code") or doc.get("currency") or "SAR"
-    city = doc.get("city") or ""
-    spa_url = _listing_canonical_url(doc) or f"https://www.alhraj.online/listing/{listing_id}"
-    price_line = _seo.price_text_ar(doc) if _seo.price_mode_of(doc) != "on_request" else ""
-    city = html_escape(str(city), quote=True)
+    has_own_image = bool(images and str(images[0]).startswith(
+        ("https://", "http://")))
+    image = images[0] if has_own_image else f"{_public_site_url()}/og-image.png"
+    spa_url = _listing_canonical_url(doc) or f"{_public_site_url()}/listing/{quote(str(listing_id), safe='-._~')}"
+    price_line = (_seo.price_text_ar(doc)
+                  if not ended and _seo.price_mode_of(doc) != "on_request"
+                  and not _seo.is_auction_listing(doc) else "")
+    city = html_escape(str(doc.get("city") or ""), quote=True)
     image = html_escape(str(image), quote=True)
+    spa_url_html = html_escape(spa_url, quote=True)
     composed_title = f"{title}" + (f" — {html_escape(price_line, quote=True)}" if price_line else "") + " | الحراج بلس"
     composed_desc = (f"{html_escape(price_line, quote=True)} • {city} — " if price_line or city else "") + desc
     # Typed structured data (JobPosting/Vehicle/RealEstateListing/Product)
-    # from the single builder — same facts bots see on the canonical page.
+    # from the single builder — same facts bots see on the canonical page,
+    # with ended availability applied honestly.
     schema = _listing_seo_schema(doc, _public_site_url(), spa_url)
-    schema_json = json.dumps(schema, ensure_ascii=False).replace("</", "<\\/")
+    if ended:
+        _seo.apply_ended_schema(schema, doc, spa_url)
+    schema_json = json.dumps([schema, *_site_schema()],
+                             ensure_ascii=False).replace("</", "<\\/")
+    # Dimensions are claimed only for our own fallback og-image
+    # (512x512); user images have unknown dimensions.
+    image_dims = ("" if has_own_image else
+                  '<meta property="og:image:width" content="512" />\n'
+                  '  <meta property="og:image:height" content="512" />')
+    robots_meta = ('<meta name="robots" content="noindex, follow" />'
+                   if ended else "")
 
     html = f"""<!doctype html>
-<html lang=\"ar\" dir=\"rtl\">
+<html lang="ar" dir="rtl">
 <head>
-  <meta charset=\"utf-8\" />
-  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />
-  <meta name=\"theme-color\" content=\"#4FB6E6\" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#4FB6E6" />
+  {robots_meta}
   <title>{composed_title}</title>
-  <meta name=\"description\" content=\"{composed_desc}\" />
+  <meta name="description" content="{composed_desc}" />
 
-  <meta property=\"og:type\" content=\"product\" />
-  <meta property=\"og:url\" content=\"{spa_url}\" />
-  <meta property=\"og:title\" content=\"{composed_title}\" />
-  <meta property=\"og:description\" content=\"{composed_desc}\" />
-  <meta property=\"og:image\" content=\"{image}\" />
-  <meta property=\"og:image:width\" content=\"1200\" />
-  <meta property=\"og:image:height\" content=\"630\" />
-  <meta property=\"og:site_name\" content=\"الحراج بلس\" />
-  <meta property=\"og:locale\" content=\"ar_SA\" />
+  <meta property="og:type" content="product" />
+  <meta property="og:url" content="{spa_url_html}" />
+  <meta property="og:title" content="{composed_title}" />
+  <meta property="og:description" content="{composed_desc}" />
+  <meta property="og:image" content="{image}" />
+  {image_dims}
+  <meta property="og:site_name" content="الحراج بلس" />
+  <meta property="og:locale" content="ar_SA" />
 
-  <meta name=\"twitter:card\" content=\"summary_large_image\" />
-  <meta name=\"twitter:title\" content=\"{composed_title}\" />
-  <meta name=\"twitter:description\" content=\"{composed_desc}\" />
-  <meta name=\"twitter:image\" content=\"{image}\" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{composed_title}" />
+  <meta name="twitter:description" content="{composed_desc}" />
+  <meta name="twitter:image" content="{image}" />
 
-  <script type=\"application/ld+json\">{schema_json}</script>
+  <script type="application/ld+json">{schema_json}</script>
 
   <!-- Real users → SPA. Crawlers stay on this page and just read meta. -->
-  <meta http-equiv=\"refresh\" content=\"0; url={spa_url}\" />
-  <link rel=\"canonical\" href=\"{spa_url}\" />
+  <meta http-equiv="refresh" content="0; url={spa_url_html}" />
+  <link rel="canonical" href="{spa_url_html}" />
 </head>
 <body>
-  <p style=\"font-family: -apple-system, sans-serif; text-align:center; padding:24px;\">
-    جاري التحويل إلى <a href=\"{spa_url}\">{title}</a>…
+  <p style="font-family: -apple-system, sans-serif; text-align:center; padding:24px;">
+    جاري التحويل إلى <a href="{spa_url_html}">{title}</a>…
   </p>
-  <script>window.location.replace(\"{spa_url}\");</script>
+  <script>window.location.replace({json.dumps(spa_url)});</script>
 </body>
 </html>"""
-    return HTMLResponse(html, headers={"Cache-Control": "public, max-age=300"})
-
-
+    headers = {"Cache-Control": "public, max-age=300"}
+    if ended:
+        headers["X-Robots-Tag"] = "noindex, follow"
+    return HTMLResponse(html, status_code=410 if state == "ended_gone" else 200,
+                        headers=headers)
 
 
 @api.get("/health/ready", include_in_schema=False)
@@ -4890,6 +4974,7 @@ def _strip_auction_secrets(item):
     if isinstance(meta, dict):
         meta.pop("reserve_price", None)
     if isinstance(item, dict):
+        item.pop("reserve_price", None)
         # Top-bidder identity is not public (Phase 7 closure): the
         # amount is public via auction_state, who bid is not.
         for _k in ("auction_top_bidder_id", "auction_top_bid_id",
@@ -10734,7 +10819,7 @@ async def admin_seo_get():
         "site_description": "أكبر سوق رقمي للخليج العربي - بيع، اشترِ، استأجر، وظّف",
         "meta_keywords": "حراج, بيع, شراء, السعودية, الخليج, إعلانات",
         "og_image": "/logo-haraj.png",
-        "robots_txt": "User-agent: *\nAllow: /\nSitemap: https://alhraj.online/sitemap.xml",
+        "robots_txt": _seo.default_robots_txt(_public_site_url()),
     }
     rec = await db.settings.find_one({"_key": "seo"}, {"_id": 0, "value": 1})
     if rec and rec.get("value"):
@@ -11800,9 +11885,11 @@ async def _process_listing_lifecycle(now: datetime) -> dict:
     # Expiry flip.
     due = await db.listings.find(
         {"status": "active", "expires_at": {"$lte": now_iso}},
-        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "country_code": 1,
-         "expires_at": 1},
+        {"_id": 0, "id": 1, "slug": 1, "user_id": 1, "title": 1,
+         "country_code": 1, "expires_at": 1, "moderation": 1,
+         "is_demo": 1},
     ).limit(500).to_list(length=500)
+    expired_items = []
     for item in due:
         result = await db.listings.update_one(
             {"id": item["id"], "status": "active"},
@@ -11811,6 +11898,8 @@ async def _process_listing_lifecycle(now: datetime) -> dict:
         if not result.modified_count:
             continue
         counts["expired"] += 1
+        expired_items.append({**item, "status": "expired",
+                              "ended_at": now_iso, "updated_at": now_iso})
         await _send_user_notification(
             item["user_id"], ntype="listing_expired",
             url=f"/listing/{item['id']}",
@@ -11820,8 +11909,12 @@ async def _process_listing_lifecycle(now: datetime) -> dict:
                         "dedupe_key": f"expired:{item['id']}:{item.get('expires_at')}"},
             pref_key="listing_status", template="listing_expired",
             params={"title": (item.get("title") or "")[:80]})
-    if counts["expired"]:
+    if expired_items:
         _cache_invalidate()
+        # SEO S1: expiry must leave discovery immediately — one batched
+        # sitemap invalidation + IndexNow removal signal for the whole
+        # sweep, not a silent status flip (ghost listings).
+        _refresh_listings_discovery(expired_items, removed=True)
     # Pre-expiry reminders.
     horizon = (now + timedelta(days=cfg["reminder_days"])).isoformat()
     soon = await db.listings.find(
@@ -12748,10 +12841,15 @@ def _sitemap_static_pages() -> list[tuple[str, float, str]]:
         ("/deals", 0.9, "daily"),
         ("/reels", 0.8, "daily"),
         ("/flights", 0.7, "weekly"),
+        ("/download", 0.6, "monthly"),
         ("/about", 0.5, "monthly"),
         ("/terms", 0.4, "monthly"),
         ("/privacy", 0.4, "monthly"),
+        ("/refunds", 0.4, "monthly"),
         ("/contact", 0.4, "monthly"),
+        # /map is deliberately excluded: it is an interactive app view
+        # over the same inventory (query-driven, no canonical content of
+        # its own), so advertising it would be a thin duplicate surface.
     ]
 
 
@@ -12761,29 +12859,81 @@ def _category_definition(category_key: str) -> Optional[dict]:
 
 
 async def _public_category_keys() -> list[str]:
-    """Return only categories with public listings so sitemap never advertises thin hubs."""
+    """Categories clearing the hub thin gate (>= HUB_INDEX_MIN_LISTINGS
+    public listings), so the sitemap never advertises thin hubs."""
     try:
         keys = await db.listings.distinct("category", public_listing_filter({}))
     except Exception:
         return []
     known = {str(item.get("key") or "").lower() for item in CATEGORIES}
-    return sorted({resolve_category_key(str(key).strip().lower()) for key in keys
-                   if resolve_category_key(str(key).strip().lower()) in known})
+    candidates = sorted({resolve_category_key(str(key).strip().lower())
+                         for key in keys
+                         if resolve_category_key(
+                             str(key).strip().lower()) in known
+                         and resolve_category_key(
+                             str(key).strip().lower()) != "all"})
+    out = []
+    for key in candidates:
+        try:
+            count = await db.listings.count_documents(public_listing_filter(
+                {"category": {"$in": category_match_values(key)}}))
+        except Exception:
+            continue
+        if count >= _seo.HUB_INDEX_MIN_LISTINGS:
+            out.append(key)
+    return out
+
+
+async def _fallback_hub_rows() -> list:
+    """Legacy fallback when hub aggregation is unavailable.
+
+    Same thin gate as the aggregation path, per category x country,
+    counted directly. lastmod is omitted (unknown), never fabricated.
+    """
+    out = []
+    for category_key in await _public_category_keys():
+        for country in _seo.SUPPORTED_COUNTRIES:
+            try:
+                count = await db.listings.count_documents(
+                    public_listing_filter_for_country(country, {
+                        "category": {
+                            "$in": category_match_values(category_key)}}))
+            except Exception:
+                continue
+            if count >= _seo.HUB_INDEX_MIN_LISTINGS:
+                out.append((
+                    f"/category/{quote(category_key, safe='-._~')}"
+                    f"?country_code={country}", 0.8, None))
+    return out
+
+
+def _sitemap_lastmod(value) -> str:
+    """ISO date (YYYY-MM-DD) or "" — never an unvalidated stamp."""
+    stamp = str(value or "")[:10]
+    return stamp if re.fullmatch(r"\d{4}-\d{2}-\d{2}", stamp) else ""
 
 
 def _listing_sitemap_entry(listing: dict, site: str) -> str:
-    lastmod = str(listing.get("updated_at") or listing.get("created_at") or "").split("T")[0]
-    image = (listing.get("images") or [None])[0]
+    lastmod = (_sitemap_lastmod(listing.get("updated_at"))
+               or _sitemap_lastmod(listing.get("created_at")))
     title_safe = html_escape(str(listing.get("title", "") or "").replace("]]>", ""), quote=False)
     canonical = _listing_canonical_url(listing)
     if not canonical:
         return ""
     loc_xml = html_escape(canonical, quote=True)
-    image_safe = html_escape(str(image), quote=False) if image else ""
-    image_part = (
-        f"<image:image><image:loc>{image_safe}</image:loc><image:title><![CDATA[{title_safe}]]></image:title></image:image>"
-        if image else ""
-    )
+    # All listing images (capped at 5), each titled with the listing
+    # title as its alt-equivalent for image search.
+    images = []
+    for raw in listing.get("images") or []:
+        url = str(raw or "").strip()
+        if url.startswith(("https://", "http://")) and url not in images:
+            images.append(url)
+        if len(images) >= 5:
+            break
+    image_part = "".join(
+        f"<image:image><image:loc>{html_escape(url, quote=False)}</image:loc>"
+        f"<image:title><![CDATA[{title_safe}]]></image:title></image:image>"
+        for url in images)
     # Only advertise real, fresh localisations. Query-string alternates that
     # all render the same Arabic text would be invalid hreflang signals.
     localized_languages = _listing_seo_languages(listing)
@@ -12802,10 +12952,13 @@ def _listing_sitemap_entry(listing: dict, site: str) -> str:
 
 
 async def _sitemap_hub_rows() -> Optional[list]:
-    """(path, priority) for country hubs + city pages with inventory.
+    """(path, priority, lastmod) for country hubs + city pages.
 
-    Returns None when aggregation is unavailable so the caller falls back
-    to the legacy category-only list instead of an empty sitemap section.
+    Category x country hubs, city pages and city+category pages all
+    enter only at/above HUB_INDEX_MIN_LISTINGS public listings (no thin
+    URLs); lastmod is the newest listing update inside each hub.
+    Returns None when aggregation is unavailable so the caller falls
+    back to counted hub rows instead of an empty sitemap section.
     """
     try:
         rows = await db.listings.aggregate([
@@ -12813,32 +12966,38 @@ async def _sitemap_hub_rows() -> Optional[list]:
             {"$group": {"_id": {"category": "$category",
                                 "country": "$country_code",
                                 "city_id": "$city_id"},
-                        "n": {"$sum": 1}}},
-        ]).to_list(length=20000)
+                        "n": {"$sum": 1},
+                        "last": {"$max": "$updated_at"}}},
+        ]).to_list(length=20001)
     except Exception:
         return None
+    if len(rows) > 20000:
+        # Truncated aggregation would undercount hubs against the
+        # threshold; fall back to direct counted rows instead.
+        return None
     known = {str(item.get("key") or "").lower() for item in CATEGORIES}
-    hubs, cities, city_cats = set(), {}, {}
-    for row in rows:
-        key = row.get("_id") or {}
-        category = resolve_category_key(str(key.get("category") or "").lower())
-        country = str(key.get("country") or "").upper()
-        if category not in known or country not in _seo.SUPPORTED_COUNTRIES:
-            continue
-        hubs.add((category, country))
-        city_id = str(key.get("city_id") or "").strip().lower()
-        if city_id and city_id.split("-")[0].upper() == country:
-            cities[city_id] = cities.get(city_id, 0) + int(row.get("n") or 0)
-            pair = (city_id, category)
-            city_cats[pair] = city_cats.get(pair, 0) + int(row.get("n") or 0)
-    out = [(f"/category/{quote(cat, safe='-._~')}?country_code={cc}", 0.8)
-           for cat, cc in sorted(hubs)]
-    threshold = _seo.CITY_INDEX_MIN_LISTINGS
-    out += [(f"/city/{quote(city_id, safe='-._~')}", 0.7)
-            for city_id, n in sorted(cities.items()) if n >= threshold]
-    out += [(f"/city/{quote(city_id, safe='-._~')}/{quote(cat, safe='-._~')}", 0.6)
-            for (city_id, cat), n in sorted(city_cats.items()) if n >= threshold]
-    return out
+    hub_rows = _seo.hub_sitemap_rows(rows, known, resolve_category_key)
+    # City URLs must resolve to a real active adm2 node: a listing's
+    # free-form city_id alone can mint sitemap URLs that 404.
+    validated = []
+    indexes: dict = {}
+    for path, priority, lastmod in hub_rows:
+        if path.startswith("/city/"):
+            city_id = path.split("/")[2].split("?")[0]
+            country = city_id.split("-")[0].upper()
+            if country not in indexes:
+                try:
+                    indexes[country] = await _load_location_index(
+                        db, country)
+                except Exception:
+                    indexes[country] = None
+            index = indexes[country]
+            node = index.get(city_id) if index else None
+            if (not node or node.get("level") != "adm2"
+                    or node.get("active") is False):
+                continue
+        validated.append((path, priority, lastmod))
+    return validated
 
 
 async def _build_static_sitemap_xml() -> str:
@@ -12848,16 +13007,21 @@ async def _build_static_sitemap_xml() -> str:
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     ]
     for path, priority, frequency in _sitemap_static_pages():
-        parts.append(f"<url><loc>{site}{path}</loc><changefreq>{frequency}</changefreq><priority>{priority}</priority></url>")
-    # Phase 4 (4S): hubs are per-country; city and city+category pages
-    # enter the sitemap only at/above the index threshold — no thin URLs.
+        loc = f"{site}{path}" if path else f"{site}/"
+        parts.append(f"<url><loc>{html_escape(loc, quote=True)}</loc><changefreq>{frequency}</changefreq><priority>{priority}</priority></url>")
+    # Hubs are per-country; category x country, city and city+category
+    # pages enter only at/above the index threshold — no thin URLs.
+    # Hub lastmod is the newest listing update inside the hub.
     hub_rows = await _sitemap_hub_rows()
     if hub_rows is None:
-        for category_key in await _public_category_keys():
-            parts.append(f"<url><loc>{site}/category/{quote(category_key, safe='-._~')}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>")
-    else:
-        for path, priority in hub_rows:
-            parts.append(f"<url><loc>{site}{path}</loc><changefreq>daily</changefreq><priority>{priority}</priority></url>")
+        hub_rows = await _fallback_hub_rows()
+    for path, priority, lastmod in hub_rows:
+        parts.append(
+            f"<url><loc>{html_escape(site + path, quote=True)}</loc>"
+            + (f"<lastmod>{_sitemap_lastmod(lastmod)}</lastmod>"
+               if _sitemap_lastmod(lastmod) else "")
+            + f"<changefreq>daily</changefreq>"
+              f"<priority>{priority}</priority></url>")
     parts.append("</urlset>")
     return "\n".join(parts)
 
@@ -12867,7 +13031,10 @@ async def _build_listing_sitemap_xml(page: int) -> str:
         raise HTTPException(404, "Sitemap page not found")
     site = _sitemap_site_url()
     projection = {"_id": 0, "id": 1, "slug": 1, "title": 1, "updated_at": 1, "created_at": 1, "images": 1, "seo_localizations": 1}
-    cursor = db.listings.find(public_listing_filter({}), projection).sort("updated_at", -1)
+    # Secondary id sort: equal/missing updated_at must not duplicate or
+    # drop listings across sitemap pages.
+    cursor = db.listings.find(public_listing_filter({}), projection).sort(
+        [("updated_at", -1), ("id", 1)])
     offset = (page - 1) * _SITEMAP_LISTING_PAGE_SIZE
     if offset:
         cursor = cursor.skip(offset)
@@ -12881,67 +13048,68 @@ async def _build_listing_sitemap_xml(page: int) -> str:
     return "\n".join(parts)
 
 
+async def _sitemap_max_updated(skip: int = 0) -> Optional[str]:
+    """Newest public-listing updated_at (ISO date) at a sort offset.
+
+    Honest sitemap lastmod source: the freshest listing a child sitemap
+    actually contains, never a fabricated "today".
+    """
+    try:
+        cursor = db.listings.find(
+            public_listing_filter({}),
+            {"_id": 0, "updated_at": 1, "created_at": 1},
+        ).sort([("updated_at", -1), ("id", 1)])
+        if skip:
+            cursor = cursor.skip(skip)
+        rows = await cursor.limit(1).to_list(length=1)
+    except Exception:
+        return None
+    if not rows:
+        return None
+    return (_sitemap_lastmod(rows[0].get("updated_at"))
+            or _sitemap_lastmod(rows[0].get("created_at")) or None)
+
+
 async def _build_sitemap_index_xml() -> str:
     site = _sitemap_site_url()
     count = await db.listings.count_documents(public_listing_filter({}))
     listing_pages = max(1, math.ceil(count / _SITEMAP_LISTING_PAGE_SIZE))
-    today = datetime.now(timezone.utc).date().isoformat()
+    # Static child carries the hub section, whose freshness is the
+    # newest public listing; each listings child is dated by the
+    # freshest listing on that page. Omit lastmod when unknown.
+    static_lastmod = await _sitemap_max_updated()
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-        f"<sitemap><loc>{site}/sitemaps/static.xml</loc><lastmod>{today}</lastmod></sitemap>",
+        f"<sitemap><loc>{site}/sitemaps/static.xml</loc>"
+        + (f"<lastmod>{static_lastmod}</lastmod>" if static_lastmod else "")
+        + "</sitemap>",
     ]
-    parts.extend(
-        f"<sitemap><loc>{site}/sitemaps/listings/{page}.xml</loc><lastmod>{today}</lastmod></sitemap>"
-        for page in range(1, listing_pages + 1)
-    )
+    for page in range(1, listing_pages + 1):
+        lastmod = await _sitemap_max_updated(
+            skip=(page - 1) * _SITEMAP_LISTING_PAGE_SIZE)
+        parts.append(
+            f"<sitemap><loc>{site}/sitemaps/listings/{page}.xml</loc>"
+            + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "")
+            + "</sitemap>")
     parts.append("</sitemapindex>")
     return "\n".join(parts)
 
 
 async def _build_robots_txt() -> str:
     site = _public_site_url()
-    DEFAULT = (
-        "# Content Signals express the publisher's preferences for public content.\n"
-        "# Search and retrieval/grounding are allowed; model training is not.\n"
-        "User-agent: *\n"
-        "Content-Signal: ai-train=no, search=yes, ai-input=yes\n"
-        "Allow: /\n"
-        "Disallow: /admin\n"
-        "Disallow: /api/\n"
-        "Disallow: /chat\n"
-        "Disallow: /profile\n"
-        "Disallow: /settings\n"
-        "Disallow: /wallet\n"
-        "Disallow: /notifications\n"
-        "Disallow: /auth/\n"
-        "\n"
-        "# AI search and answer engines — public listing pages are crawlable.\n"
-        "# OAI-SearchBot is ChatGPT Search discovery; GPTBot controls model training.\n"
-        "User-agent: OAI-SearchBot\nAllow: /\n"
-        "User-agent: ChatGPT-User\nAllow: /\n"
-        "User-agent: GPTBot\nAllow: /\n"
-        "User-agent: ClaudeBot\nAllow: /\n"
-        "User-agent: Claude-SearchBot\nAllow: /\n"
-        "User-agent: PerplexityBot\nAllow: /\n"
-        "User-agent: Google-Extended\nAllow: /\n"
-        "User-agent: anthropic-ai\nAllow: /\n"
-        "User-agent: Applebot-Extended\nAllow: /\n"
-        "\n"
-        f"Sitemap: {site}/sitemap.xml\n"
-        f"Agentmap: {site}/.well-known/ai-catalog.json\n"
-    )
     rec = await db.settings.find_one({"_key": "seo"}, {"_id": 0, "value": 1})
     if rec and rec.get("value", {}).get("robots_txt"):
-        custom = rec["value"]["robots_txt"]
-        # Only honor a custom policy that keeps administrative paths blocked and
-        # explicitly declares at least one AI-search crawler rather than relying
-        # on an ambiguous wildcard rule.
-        if "Disallow" in custom and any(bot in custom for bot in ("OAI-SearchBot", "GPTBot", "ClaudeBot", "PerplexityBot")):
-            if "Agentmap:" not in custom:
-                custom = custom.rstrip() + f"\nAgentmap: {site}/.well-known/ai-catalog.json\n"
+        # Honor a custom policy only when it keeps the private + AI
+        # rules (see seo_surfaces.validate_custom_robots): /admin
+        # disallowed, a retrieval bot named, no training crawler
+        # allowed; missing Sitemap/private/training rules are appended
+        # so a custom file can never widen access.
+        custom = _seo.validate_custom_robots(
+            rec["value"]["robots_txt"], site)
+        if custom:
             return custom
-    return DEFAULT
+    return _seo.default_robots_txt(site)
 
 
 # Sitemap index and child documents are cached briefly, then invalidated on
@@ -12991,7 +13159,9 @@ def _listing_is_indexable(listing: dict) -> bool:
     if listing.get("moderation") not in {None, "approved"}:
         return False
     title = str(listing.get("title") or "").strip()
-    return not bool(re.match(r"^(?:TEST(?:[_\s-]|$)|TEST_SEARCH(?:[_\s-]|$)|TEST_INDEX(?:[_\s-]|$))", title, re.IGNORECASE))
+    if re.match(r"^(?:TEST(?:[_\s-]|$)|TEST_SEARCH(?:[_\s-]|$)|TEST_INDEX(?:[_\s-]|$))", title, re.IGNORECASE):
+        return False
+    return _seo.listing_lifecycle_state(listing) == "active"
 
 
 def _listing_canonical_url(listing: dict) -> Optional[str]:
@@ -13002,13 +13172,43 @@ def _listing_canonical_url(listing: dict) -> Optional[str]:
     return f"{site}/listing/{quote(ref, safe='-._~')}"
 
 
-def _refresh_listing_discovery(listing: dict, *, previous_slug: Optional[str] = None, removed: bool = False) -> None:
-    """Synchronize inventory changes with the sitemap and best-effort engine signals.
+def _refresh_listings_discovery(listings: list, *, removed: bool = False) -> None:
+    """Batch discovery sync: one sitemap invalidation, one IndexNow
+    submission for the whole set (expiry sweep, bulk transitions).
 
-    This function is deliberately non-blocking. The listing write is the source
-    of truth; a transient third-party indexing failure cannot turn a user action
-    into a failed publish/edit/close operation.
+    Deliberately non-blocking: the listing write is the source of
+    truth; a transient third-party indexing failure cannot turn a
+    user action into a failed publish/edit/close operation.
+    IndexNow accepts URLs that were added, updated, or removed; for a
+    removed/hidden listing the crawler sees the canonical URL's
+    current non-public response and can retire it. Google discovers
+    normal listing pages through the canonical sitemap and Search
+    Console, because its Indexing API is not eligible for
+    marketplace inventory.
     """
+    _sitemap_cache_invalidate()
+    urls = []
+    for listing in listings or []:
+        canonical = _listing_canonical_url(listing)
+        if canonical and canonical not in urls:
+            urls.append(canonical)
+    if not urls:
+        return
+    try:
+        site = _public_site_url()
+        from urllib.parse import urlparse as _up
+        host = _up(site).hostname or "alhraj.online"
+        any_removed = removed or any(
+            not _listing_is_indexable(listing) for listing in listings)
+        _seo_submit_bg(db, urls, host,
+                       trigger="listing_removed" if any_removed
+                       else "listing_updated")
+    except Exception as exc:
+        logger.warning("[seo] listing discovery refresh failed: %s", exc)
+
+
+def _refresh_listing_discovery(listing: dict, *, previous_slug: Optional[str] = None, removed: bool = False) -> None:
+    """Synchronize one inventory change with sitemap + engine signals."""
     _sitemap_cache_invalidate()
     canonical = _listing_canonical_url(listing)
     if not canonical:
@@ -13017,11 +13217,6 @@ def _refresh_listing_discovery(listing: dict, *, previous_slug: Optional[str] = 
         site = _public_site_url()
         from urllib.parse import urlparse as _up
         host = _up(site).hostname or "alhraj.online"
-        # IndexNow accepts URLs that were added, updated, or removed. For a
-        # removed/hidden listing, the crawler sees the canonical URL's current
-        # non-public response and can retire it. Google discovers normal listing
-        # pages through the canonical sitemap and Search Console, because its
-        # Indexing API is not eligible for marketplace inventory.
         urls = [canonical]
         old_slug = str(previous_slug or "").strip()
         current_ref = _listing_seo_ref(listing)
@@ -13098,24 +13293,11 @@ Use only public, approved inventory. Respect pagination, cache headers, rate lim
 
 
 def _agent_llms_txt() -> str:
-    site = _agent_site_url()
-    return f"""# Haraj Plus
+    return _seo.llms_txt(_agent_site_url(), CATEGORIES)
 
-> Arabic-first classified marketplace for public listings across supported Gulf markets.
 
-## Public agent access
-
-- API catalog: {site}/.well-known/api-catalog
-- Agentic resource discovery: {site}/.well-known/ai-catalog.json
-- Read-only MCP server: {site}/api/mcp
-- Agent skills: {site}/.well-known/agent-skills/index.json
-- API documentation: {site}/docs/api
-- Sitemap: {site}/sitemap.xml
-
-## Public content policy
-
-Public content may be indexed for search and used as input to answer user requests. It may not be used for AI model training. Private user areas, accounts, messages, wallets, promotion, and administration are excluded.
-"""
+def _agent_llms_full_txt() -> str:
+    return _seo.llms_full_txt(_agent_site_url(), CATEGORIES)
 
 
 def _agent_skill_public_listing_search() -> str:
@@ -13404,7 +13586,7 @@ async def public_home_markdown():
     site = _agent_site_url()
     text = f"""---
 title: Haraj Plus
-description: Arabic-first classified marketplace for public listings across supported Gulf markets.
+description: Arabic-first classified marketplace for public listings across seven country-isolated markets (Saudi Arabia, UAE, Kuwait, Qatar, Bahrain, Oman, Egypt).
 url: {site}/
 content_signal: ai-train=no, search=yes, ai-input=yes
 ---
@@ -13432,7 +13614,21 @@ async def public_api_docs_markdown():
 
 @app.api_route("/llms.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def llms_txt():
-    return PlainTextResponse(_agent_llms_txt(), headers={"Cache-Control": "public, max-age=900", "Content-Signal": "ai-train=no, search=yes, ai-input=yes"})
+    site = _agent_site_url()
+    return PlainTextResponse(_agent_llms_txt(), headers={
+        "Cache-Control": "public, max-age=900",
+        "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+        "Link": f'<{site}/llms-full.txt>; rel="alternate"; '
+                f'type="text/plain"'})
+
+
+@app.api_route("/llms-full.txt", methods=["GET", "HEAD"], include_in_schema=False)
+async def llms_full_txt():
+    site = _agent_site_url()
+    return PlainTextResponse(_agent_llms_full_txt(), headers={
+        "Cache-Control": "public, max-age=900",
+        "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+        "Link": f'<{site}/llms.txt>; rel="alternate"; type="text/plain"'})
 
 
 @app.api_route("/auth.md", methods=["GET", "HEAD"], include_in_schema=False)
@@ -13540,7 +13736,8 @@ async def indexnow_key_file(key: str):
     # Special case: this catch-all otherwise shadows /robots.txt
     if key.lower() == "robots":
         text = await _build_robots_txt()
-        return PlainTextResponse(text)
+        return PlainTextResponse(
+            text, headers={"Cache-Control": "public, max-age=3600"})
     if not key or len(key) < 8 or not all(c in "0123456789abcdef" for c in key.lower()):
         raise HTTPException(404, "Not Found")
     our_key = await _get_indexnow_key(db)
@@ -13579,23 +13776,27 @@ async def seo_resubmit_all_listings(user: dict = Depends(require_admin)):
 @api.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def robots_txt_api():
     text = await _build_robots_txt()
-    return PlainTextResponse(text)
+    return PlainTextResponse(
+        text, headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def robots_txt_root():
     text = await _build_robots_txt()
-    return PlainTextResponse(text)
+    return PlainTextResponse(
+        text, headers={"Cache-Control": "public, max-age=3600"})
 
 
 # Crawler and share-preview clients that need initial HTML rather than waiting for React.
 # OAI-SearchBot is intentionally separate from GPTBot: the former powers ChatGPT
 # Search discovery, while the latter controls model-training crawls.
 BOT_UAS = re.compile(
-    r"(googlebot|bingbot|yandex|duckduckbot|baiduspider|facebookexternalhit|twitterbot|"
-    r"linkedinbot|whatsapp|telegrambot|slackbot|discordbot|oai-searchbot|gptbot|"
+    r"(googlebot|bingbot|yandex|duckduckbot|duckassistbot|baiduspider|"
+    r"facebookexternalhit|twitterbot|linkedinbot|whatsapp|telegrambot|"
+    r"slackbot|discordbot|oai-searchbot|gptbot|"
     r"claude(bot|-searchbot|-user)?|perplexity(bot|-user)|chatgpt|anthropic|"
-    r"google-extended|meta-externalagent|ccbot|cohere-ai|bytespider|applebot)",
+    r"google-extended|meta-externalagent|meta-externalfetcher|ccbot|"
+    r"cohere-ai|bytespider|applebot|amazonbot|youbot|mistralai-user)",
     re.IGNORECASE,
 )
 
@@ -13605,24 +13806,71 @@ def _listing_seo_ref(listing: dict, fallback: str = "") -> str:
 
 
 async def _find_active_listing_for_seo(ref: str) -> Optional[dict]:
-    """Resolve a public listing by stable slug or legacy id.
+    """Resolve a listing by stable slug or legacy id for SEO surfaces.
 
-    Phase 5 closure: an expired listing's direct link must open showing
-    «منتهٍ» (humans get the React shell, bots an honest noindex page),
-    not 404 — expiry removes discovery, not the URL.
+    Active listings are indexable; expired/sold/ended listings resolve
+    too so their direct URL can serve the honest lifecycle response
+    (grace noindex page, then 410) instead of a soft-404 — ending
+    removes discovery, not the URL. Paused listings stay non-public.
     """
     ref = str(ref or "").strip()
     if not ref:
         return None
     # Phase 9: same moderation/demo/test policy as public discovery —
-    # a pending/rejected/demo listing must never become crawlable via
-    # its slug. Status widened to active+expired (honest noindex page),
-    # expiry clause dropped (direct link opens, discovery excludes).
+    # a pending/rejected/demo/test listing must never become crawlable
+    # via its slug. Status widened to the lifecycle set, expiry clause
+    # dropped (direct link opens, discovery excludes).
     query = public_listing_filter({"$or": [{"slug": ref}, {"id": ref}]})
-    query["$and"][0] = {"status": {"$in": ["active", "expired"]}}
+    query["$and"][0] = {"status": {"$in": ["active", "expired",
+                                           "sold", "ended"]}}
     query["$and"] = [c for c in query["$and"]
                      if not (isinstance(c, dict) and "expires_at" in str(c))]
     return await db.listings.find_one(query, {"_id": 0, "password_hash": 0})
+
+
+async def _similar_public_listings(listing: dict, limit: int = 8) -> list:
+    """Active similar listings: same category, same country, public
+    filter only (moderation/demo/test excluded), excluding itself."""
+    category = str(listing.get("category") or "").strip()
+    if not category:
+        return []
+    extra = {"category": {"$in": category_match_values(category)},
+             "id": {"$ne": listing.get("id")}}
+    country = str(listing.get("country_code") or "").upper()
+    if country not in _seo.SUPPORTED_COUNTRIES:
+        # Total country isolation: an unknown-market listing gets no
+        # similar rail rather than a mixed-country one.
+        return []
+    query = public_listing_filter_for_country(country, extra)
+    try:
+        cursor = db.listings.find(
+            query,
+            {"_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1,
+             "currency": 1, "currency_code": 1, "category": 1,
+             "country_code": 1, "custom_fields": 1, "city": 1,
+             "status": 1, "expires_at": 1, "auction_end_at": 1,
+             "listing_format": 1, "updated_at": 1},
+        ).sort("updated_at", -1).limit(limit * 3)
+        rows = await cursor.to_list(length=limit * 3)
+    except Exception:
+        return []
+    # The public filter cannot see auction closing times: a time-ended
+    # auction still status=active must not be recommended as live.
+    live = [row for row in rows
+            if _seo.listing_lifecycle_state(row) == "active"]
+    return [_strip_auction_secrets(row) for row in live[:limit]]
+
+
+def _listing_gone_html(listing: dict, similar: Optional[list] = None) -> str:
+    """Structured 410 document for a listing past its ended grace."""
+    return _seo.listing_gone_html(
+        _public_site_url(), listing, similar or [],
+        _listing_canonical_url,
+        category_label=category_label(listing.get("category"), "ar",
+                                      listing.get("country_code")),
+        category_url=_category_hub_url(listing),
+        city_label=str(listing.get("city") or ""),
+        city_url=_city_landing_url(listing))
 
 
 def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: Optional[dict] = None, language: str = "ar") -> dict:
@@ -13649,6 +13897,8 @@ def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: 
                    "realestate": _seo.real_estate_schema}[category]
         typed = builder(listing, canonical, title, description, language)
         typed["mainEntityOfPage"] = {"@type": "WebPage", "@id": canonical}
+        typed["isPartOf"] = _seo.website_ref(site)
+        typed["publisher"] = _seo.publisher_ref(site)
         if images:
             typed["image"] = images
         typed["category"] = category_label(category, language,
@@ -13682,6 +13932,8 @@ def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: 
         "description": description,
         "url": canonical,
         "mainEntityOfPage": {"@type": "WebPage", "@id": canonical},
+        "isPartOf": _seo.website_ref(site),
+        "publisher": _seo.publisher_ref(site),
         "sku": str(listing.get("id") or _listing_seo_ref(listing)),
         "inLanguage": language,
     }
@@ -13746,7 +13998,8 @@ def _listing_breadcrumb_schema(listing: dict, site: str, canonical: str, title: 
             "@type": "ListItem",
             "position": 2,
             "name": category_label(category, "ar", listing.get("country_code")),
-            "item": f"{site}/category/{category_ref}",
+            "item": _category_hub_url(listing)
+                    or f"{site}/category/{category_ref}",
         })
     items.append({
         "@type": "ListItem",
@@ -13758,7 +14011,7 @@ def _listing_breadcrumb_schema(listing: dict, site: str, canonical: str, title: 
 
 
 
-def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar") -> str:
+def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar", similar: Optional[list] = None) -> str:
     """Generate an accessible listing document in a real, current content language."""
     requested_language = str(language or "ar").lower()
     if requested_language not in SEO_LISTING_LANGUAGES:
@@ -13781,8 +14034,17 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
     image = image_urls[0] if image_urls else f"{site}/og-image.png"
     keywords = ", ".join(dict.fromkeys(filter(None, [title, str(listing.get("category") or ""), str(listing.get("city") or ""), "الحراج بلس", "إعلانات مبوبة"])))
     listing_schema = _listing_seo_schema(listing, site, canonical, localization, effective_language)
+    # SEO S1 lifecycle: ended (grace) listings keep an honest page but
+    # structured data must say OutOfStock/SoldOut (jobs: validThrough
+    # in the past), never a live offer.
+    lifecycle_state = _seo.listing_lifecycle_state(listing)
+    listing_ended = lifecycle_state != "active"
+    if listing_ended:
+        _seo.apply_ended_schema(listing_schema, listing, canonical)
     breadcrumb_schema = _listing_breadcrumb_schema(listing, site, canonical, title)
-    schema_json = json.dumps([listing_schema, breadcrumb_schema], ensure_ascii=False).replace("<", "\\u003c")
+    schema_json = json.dumps(
+        [listing_schema, breadcrumb_schema, *_seo.site_schema(site)],
+        ensure_ascii=False).replace("<", "\\u003c")
     title_html = html_escape(title, quote=True)
     desc_html = html_escape(description, quote=True)
     full_title_html = html_escape(full_title, quote=True)
@@ -13800,6 +14062,13 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
     # Phase 1 slice 1H: labeled spec table in raw HTML (standing
     # crawlability constraint: title/content/price/specs without JS).
     spec_rows = listing_spec_rows(listing, effective_language)
+    if listing_ended:
+        # An ended job must not advertise a future application deadline.
+        _deadline = str((listing.get("custom_fields") or {}).get(
+            "application_deadline") or "").strip()
+        if _deadline:
+            spec_rows = [row for row in spec_rows
+                         if str(row["value"]).strip() != _deadline]
     specs_html = ""
     if spec_rows:
         specs_heading = "المواصفات" if effective_language == "ar" else "Specifications"
@@ -13811,17 +14080,22 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
                 for row in spec_rows)
             + "</dl>"
         )
-    category_url = f"{site}/category/{quote(str(listing.get('category') or ''), safe='-._~')}" if listing.get("category") else ""
+    category_url = _category_hub_url(listing)
+    city_url = _city_landing_url(listing)
+    city_url_html = html_escape(city_url, quote=True)
+    similar_html = _seo.similar_listings_html(
+        similar or [], _listing_canonical_url)
     category_url_html = html_escape(category_url, quote=True)
     keywords_html = html_escape(keywords, quote=True)
     image_markup = f'<img src="{image_html}" alt="{title_html}" loading="lazy" />' if image_urls else ""
-    # Phase 5 closure: expired direct link is honest + noindex.
-    listing_expired = _trust.is_expired(listing)
-    robots_meta = ("noindex, follow" if listing_expired
+    # SEO S1 lifecycle: expired/sold/ended direct link is honest +
+    # noindex,follow during grace (410 past grace is handled by the
+    # route, which never renders this document for bots then).
+    robots_meta = ("noindex, follow" if listing_ended
                    else "index, follow, max-image-preview:large, max-snippet:-1")
     expired_banner = (
-        '<p><strong>هذا الإعلان منتهٍ</strong> — لم يعد متاحًا للتواصل.</p>'
-        if listing_expired else "")
+        f"<p><strong>{html_escape(_seo.ended_banner_ar(listing), quote=True)}</strong></p>"
+        if listing_ended else "")
     language_direction = "rtl" if effective_language in {"ar", "ur"} else "ltr"
     locale_map = {"ar": "ar_SA", "en": "en_US", "ur": "ur_PK", "hi": "hi_IN", "bn": "bn_BD", "fr": "fr_FR"}
     alternate_links = "".join(
@@ -13867,6 +14141,11 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
 {image_markup}
 <p><a href="{canonical_html}">عرض الإعلان كاملاً على الحراج بلس</a></p>
 </article>
+<nav aria-label="تصفح المزيد">
+{f'<p><a href="{category_url_html}">إعلانات {category_html}</a></p>' if category_url_html and category_html else ''}
+{f'<p><a href="{city_url_html}">إعلانات {city_html}</a></p>' if city_url_html and city_html else ''}
+</nav>
+{similar_html}
 </main>
 </body>
 </html>"""
@@ -13892,49 +14171,114 @@ async def _frontend_shell_for_listing() -> Optional[str]:
 
 @api.get("/seo/listing/{listing_id}", include_in_schema=False)
 async def seo_listing_html(listing_id: str, request: Request, lang: Optional[str] = None):
-    """Return a public listing in HTML or Markdown for crawler diagnostics."""
+    """Return a public listing in HTML or Markdown for crawler diagnostics.
+
+    SEO S1 lifecycle: active 200 indexable; expired/sold/ended within
+    the grace window 200 noindex,follow with banner + similar links;
+    past grace 410 structured document; paused/deleted/never-public
+    404 (the resolver's public filter already excludes them).
+    """
     listing = await _find_active_listing_for_seo(listing_id)
     if not listing:
         return HTMLResponse("<h1>Listing not found</h1>", status_code=404)
+    state = _seo.listing_lifecycle_state(listing)
+    if state == "non_public":
+        return HTMLResponse("<h1>Listing not found</h1>", status_code=404)
     language = lang or "ar"
     accepts_markdown = "text/markdown" in request.headers.get("accept", "").lower()
+    similar = await _similar_public_listings(listing)
+    if state == "ended_gone":
+        return HTMLResponse(
+            _listing_gone_html(listing, similar), status_code=410,
+            headers={"Vary": "User-Agent, Accept",
+                     "X-Robots-Tag": "noindex"})
     if accepts_markdown:
-        markdown = _listing_agent_markdown(listing, listing_id, language)
+        markdown = _listing_agent_markdown(
+            listing, listing_id, language, similar=similar)
+        headers = _agent_markdown_headers(markdown)
+        if state == "ended_grace":
+            headers["X-Robots-Tag"] = "noindex, follow"
         return Response(
             content=markdown,
             media_type="text/markdown",
-            headers=_agent_markdown_headers(markdown),
+            headers=headers,
         )
-    return HTMLResponse(_listing_seo_html(listing, listing_id, language), headers=_agent_public_headers(vary="User-Agent"))
+    headers = _agent_public_headers(vary="User-Agent")
+    if state == "ended_grace":
+        headers["X-Robots-Tag"] = "noindex, follow"
+    return HTMLResponse(
+        _listing_seo_html(listing, listing_id, language, similar=similar),
+        headers=headers)
 
 
 @app.get("/listing/{listing_ref}", include_in_schema=False)
 async def primary_listing_page(listing_ref: str, request: Request):
-    """Canonical listing route: Markdown for agents, semantic HTML for bots, React for people."""
+    """Canonical listing route: Markdown for agents, semantic HTML for
+    bots, React for people.
+
+    SEO S1 lifecycle HTTP: active 200 indexable; expired/sold/ended
+    within grace 200 noindex,follow (banner + similar) for bots and
+    Markdown; past grace 410 structured document for bots/Markdown
+    while humans still get the SPA shell (200); paused/deleted 404.
+    """
     listing = await _find_active_listing_for_seo(listing_ref)
     if not listing:
         return HTMLResponse("<h1>Listing not found</h1>", status_code=404, headers={"Vary": "User-Agent, Accept"})
+    state = _seo.listing_lifecycle_state(listing)
+    if state == "non_public":
+        return HTMLResponse("<h1>Listing not found</h1>", status_code=404, headers={"Vary": "User-Agent, Accept"})
     requested_language = request.query_params.get("lang", "ar")
     accepts_markdown = "text/markdown" in request.headers.get("accept", "").lower()
+    user_agent = request.headers.get("user-agent", "")
+    is_bot = bool(BOT_UAS.search(user_agent))
+    if state == "ended_gone" and (accepts_markdown or is_bot):
+        similar = await _similar_public_listings(listing)
+        return HTMLResponse(
+            _listing_gone_html(listing, similar), status_code=410,
+            headers={"Vary": "User-Agent, Accept",
+                     "X-Robots-Tag": "noindex"})
     if accepts_markdown:
-        markdown = _listing_agent_markdown(listing, listing_ref, requested_language)
+        similar = await _similar_public_listings(listing)
+        markdown = _listing_agent_markdown(
+            listing, listing_ref, requested_language, similar=similar)
+        headers = _agent_markdown_headers(markdown, vary="User-Agent")
+        if state == "ended_grace":
+            headers["X-Robots-Tag"] = "noindex, follow"
         return Response(
             content=markdown,
             media_type="text/markdown",
-            headers=_agent_markdown_headers(markdown, vary="User-Agent"),
+            headers=headers,
         )
-    user_agent = request.headers.get("user-agent", "")
-    if BOT_UAS.search(user_agent):
-        return HTMLResponse(_listing_seo_html(listing, listing_ref, requested_language), headers=_agent_public_headers(vary="User-Agent, Accept"))
+    if is_bot:
+        similar = await _similar_public_listings(listing)
+        headers = _agent_public_headers(vary="User-Agent, Accept")
+        if state == "ended_grace":
+            headers["X-Robots-Tag"] = "noindex, follow"
+        return HTMLResponse(
+            _listing_seo_html(listing, listing_ref, requested_language,
+                              similar=similar),
+            headers=headers)
     shell = await _frontend_shell_for_listing()
     if shell:
         headers = _agent_public_headers(vary="User-Agent, Accept")
         headers["Cache-Control"] = "no-store"
         return HTMLResponse(shell, headers=headers)
-    # Fail-safe fallback: never return an empty page when the frontend host is temporarily unavailable.
+    # Fail-safe fallback: never return an empty page when the frontend
+    # host is temporarily unavailable. Past-grace humans get the honest
+    # ended document (still 200, noindex) instead of a live-looking ad.
     headers = _agent_public_headers(vary="User-Agent, Accept")
     headers["Cache-Control"] = "no-store"
-    return HTMLResponse(_listing_seo_html(listing, listing_ref, requested_language), headers=headers)
+    similar = await _similar_public_listings(listing)
+    if state == "ended_gone":
+        headers["X-Robots-Tag"] = "noindex"
+        return HTMLResponse(_listing_gone_html(listing, similar),
+                            headers=headers)
+    if state == "ended_grace":
+        headers["X-Robots-Tag"] = "noindex, follow"
+    return HTMLResponse(
+        _listing_seo_html(listing, listing_ref, requested_language,
+                          similar=similar),
+        headers=headers)
 
 
 async def _category_public_inventory(category_key: str, limit: int = 20,
@@ -13958,7 +14302,8 @@ async def _category_public_inventory(category_key: str, limit: int = 20,
 
 def _category_seo_html(category: dict, count: int, listings: list[dict],
                        country_code: Optional[str] = None,
-                       city_links: Optional[list] = None) -> str:
+                       city_links: Optional[list] = None,
+                       indexable_countries: Optional[list] = None) -> str:
     """Render a fact-based, single-market category hub for crawlers."""
     site = _sitemap_site_url()
     category_key = str(category.get("key") or "").strip().lower()
@@ -13969,10 +14314,17 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
     country_name = _seo.COUNTRY_NAMES_AR.get(hub_country, "")
     canonical = (f"{site}/category/{quote(category_key, safe='-._~')}"
                  f"?country_code={hub_country}")
+    # Hreflang only to country hubs that are themselves indexable
+    # (>= threshold): pointing at empty/thin hubs (404/noindex) is an
+    # invalid alternate signal. Default: only this hub, if it clears.
+    if indexable_countries is None:
+        indexable_countries = ([hub_country]
+                               if count >= _seo.HUB_INDEX_MIN_LISTINGS
+                               else [])
     alternates = "".join(
         f'<link rel="alternate" hreflang="ar-{cc}" '
         f'href="{html_escape(site + "/category/" + quote(category_key, safe="-._~") + "?country_code=" + cc, quote=True)}" />'
-        for cc in _seo.SUPPORTED_COUNTRIES)
+        for cc in _seo.SUPPORTED_COUNTRIES if cc in indexable_countries)
     alternates += (f'<link rel="alternate" hreflang="x-default" '
                    f'href="{html_escape(site + "/category/" + quote(category_key, safe="-._~"), quote=True)}" />')
     shown = []
@@ -14003,9 +14355,13 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
         "name": f"إعلانات {category_name} في {country_name} | الحراج بلس",
         "description": description,
         "inLanguage": "ar",
+        "isPartOf": _seo.website_ref(site),
+        "publisher": _seo.publisher_ref(site),
         "mainEntity": {"@type": "ItemList", "numberOfItems": count, "itemListElement": item_list},
     }
-    schema_json = json.dumps(document, ensure_ascii=False).replace("<", "\\u003c")
+    schema_json = json.dumps(
+        [document, *_seo.site_schema(site)],
+        ensure_ascii=False).replace("<", "\\u003c")
     city_links_html = ""
     if city_links:
         items = "".join(
@@ -14023,7 +14379,7 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="robots" content="index, follow, max-snippet:-1" />
+<meta name="robots" content="{'index, follow, max-snippet:-1' if count >= _seo.HUB_INDEX_MIN_LISTINGS else 'noindex, follow'}" />
 <title>{html_escape(document["name"], quote=True)}</title>
 <meta name="description" content="{html_escape(description, quote=True)}" />
 <link rel="canonical" href="{html_escape(canonical, quote=True)}" />
@@ -14127,13 +14483,30 @@ async def primary_category_page(category_key: str, request: Request):
     city_links = await _hub_city_links(str(category.get("key") or ""), hub_country)
     if not count:
         return await _empty_hub_response(request, "Category not found")
+    thin = count < _seo.HUB_INDEX_MIN_LISTINGS
     accepts_markdown = "text/markdown" in request.headers.get("accept", "").lower()
     if accepts_markdown:
         markdown = _category_agent_markdown(category, count, listings, hub_country)
-        return Response(content=markdown, media_type="text/markdown", headers=_agent_markdown_headers(markdown, vary="User-Agent"))
+        headers = _agent_markdown_headers(markdown, vary="User-Agent")
+        if thin:
+            headers["X-Robots-Tag"] = "noindex, follow"
+        return Response(content=markdown, media_type="text/markdown", headers=headers)
     user_agent = request.headers.get("user-agent", "")
     if BOT_UAS.search(user_agent):
-        return HTMLResponse(_category_seo_html(category, count, listings, hub_country, city_links), headers=_agent_public_headers(vary="User-Agent, Accept, Cookie"))
+        indexable_countries = []
+        for cc in _seo.SUPPORTED_COUNTRIES:
+            try:
+                cc_count, _ = await _category_public_inventory(
+                    str(category.get("key") or ""), limit=1,
+                    country_code=cc)
+            except Exception:
+                cc_count = 0
+            if cc_count >= _seo.HUB_INDEX_MIN_LISTINGS:
+                indexable_countries.append(cc)
+        headers = _agent_public_headers(vary="User-Agent, Accept, Cookie")
+        if thin:
+            headers["X-Robots-Tag"] = "noindex, follow"
+        return HTMLResponse(_category_seo_html(category, count, listings, hub_country, city_links, indexable_countries), headers=headers)
     shell = await _frontend_shell_for_listing()
     if shell:
         headers = _agent_public_headers(vary="User-Agent, Accept")
@@ -14224,21 +14597,28 @@ async def _city_category_links(node: dict, limit: int = 12) -> list:
         rows = await db.listings.aggregate([
             {"$match": _city_listing_query(node)},
             {"$group": {"_id": "$category", "n": {"$sum": 1}}},
-            {"$match": {"n": {"$gte": _seo.CITY_INDEX_MIN_LISTINGS}}},
-            {"$sort": {"n": -1}}, {"$limit": limit},
-        ]).to_list(length=limit)
+        ]).to_list(length=500)
     except Exception:
         return []
     site = _sitemap_site_url()
-    links = []
+    # Merge legacy aliases into the resolved key BEFORE the threshold,
+    # so 2+2 across an alias pair clears the gate exactly once.
+    merged: dict = {}
     for row in rows:
         key = resolve_category_key(str(row.get("_id") or "").strip().lower())
-        if not _category_definition(key):
+        if key == "all" or not _category_definition(key):
+            continue
+        merged[key] = merged.get(key, 0) + int(row.get("n") or 0)
+    links = []
+    for key, n in sorted(merged.items(), key=lambda kv: -kv[1]):
+        if n < _seo.CITY_INDEX_MIN_LISTINGS:
             continue
         links.append((
             f"{category_label(key, 'ar', node['country_code'])} في {node.get('name_ar')}",
             f"{site}/city/{quote(str(node['id']), safe='-._~')}"
             f"/{quote(key, safe='-._~')}"))
+        if len(links) >= limit:
+            break
     return links
 
 
@@ -14257,6 +14637,7 @@ async def _city_sibling_links(node: dict, limit: int = 12) -> list:
                 node["country_code"],
                 {"city_id": {"$in": [n["id"] for n in siblings]}})},
             {"$group": {"_id": "$city_id", "n": {"$sum": 1}}},
+            {"$match": {"n": {"$gte": _seo.CITY_INDEX_MIN_LISTINGS}}},
             {"$sort": {"n": -1}}, {"$limit": limit},
         ]).to_list(length=limit)
     except Exception:
@@ -14294,19 +14675,25 @@ async def _serve_city_page(slug: str, request: Request,
         # humans get the SPA empty state (Phase 4 closure D5).
         return await _empty_hub_response(request, "City not found")
     site = _sitemap_site_url()
+    thin = count < _seo.CITY_INDEX_MIN_LISTINGS
     if "text/markdown" in request.headers.get("accept", "").lower():
         markdown = _seo.city_agent_markdown(
             site, node, count, listings, _listing_canonical_url, category)
+        headers = _agent_markdown_headers(markdown, vary="User-Agent")
+        if thin:
+            headers["X-Robots-Tag"] = "noindex, follow"
         return Response(content=markdown, media_type="text/markdown",
-                        headers=_agent_markdown_headers(markdown, vary="User-Agent"))
+                        headers=headers)
     user_agent = request.headers.get("user-agent", "")
     if BOT_UAS.search(user_agent):
         html = _seo.city_seo_html(
             site, node, count, listings, _listing_canonical_url, category,
             category_links=None if category else await _city_category_links(node),
             sibling_links=await _city_sibling_links(node))
-        return HTMLResponse(html, headers=_agent_public_headers(
-            vary="User-Agent, Accept"))
+        headers = _agent_public_headers(vary="User-Agent, Accept")
+        if thin:
+            headers["X-Robots-Tag"] = "noindex, follow"
+        return HTMLResponse(html, headers=headers)
     shell = await _frontend_shell_for_listing()
     if shell:
         headers = _agent_public_headers(vary="User-Agent, Accept")

@@ -1621,7 +1621,7 @@ export default function PostListing() {
                     <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                         {form.images.map((src, i) => (
                             <div key={`${src}-${i}`} className="relative aspect-square rounded-xl overflow-hidden border border-[var(--border)]">
-                                <img src={src} alt="" className="w-full h-full object-cover" />
+                                <img src={src} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                                 {i === 0 && <span className="absolute bottom-1 start-1 bg-[var(--primary)] text-[var(--primary-fg)] text-[9px] font-arabic font-bold px-1.5 py-0.5 rounded-full">{tr("الغلاف")}</span>}
                                 <button type="button" data-testid={`remove-img-${i}`} onClick={() => setForm({ ...form, images: form.images.filter((_, idx) => idx !== i) })} aria-label={tr("حذف")} className="absolute top-1 right-1 w-8 h-8 bg-[var(--danger)] text-white rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
                                 <div className="absolute bottom-1 end-1 flex gap-1">
@@ -1706,7 +1706,7 @@ export default function PostListing() {
                             {drafts.map((d) => (
                                 <div key={d.id} className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3">
                                     {(d.images || [])[0]
-                                        ? <img src={d.images[0]} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" />
+                                        ? <img src={d.images[0]} alt={d.title || ""} loading="lazy" decoding="async" width={44} height={44} className="w-11 h-11 rounded-xl object-cover shrink-0" />
                                         : <div className="w-11 h-11 rounded-xl bg-[var(--surface)] flex items-center justify-center shrink-0"><ImageIcon className="w-5 h-5 text-[var(--text-muted)]" /></div>}
                                     <button type="button" data-testid={`draft-resume-${d.id}`} onClick={() => applyDraft(d)} className="flex-1 min-w-0 text-start">
                                         <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{d.title || tr("مسودة بدون عنوان")}</div>
@@ -2369,7 +2369,7 @@ export default function PostListing() {
                         </button>
                         {showPreview && (
                             <div data-testid="listing-preview" className="mt-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
-                                {(form.images || [])[0] && <img src={form.images[0]} alt="" className="w-full h-44 object-cover" />}
+                                {(form.images || [])[0] && <img src={form.images[0]} alt={form.title || ""} loading="lazy" decoding="async" width={640} height={176} className="w-full h-44 object-cover" />}
                                 <div className="p-3 space-y-1">
                                     <div className="font-arabic font-black text-base text-[var(--text)]">{form.title || tr("بدون عنوان")}</div>
                                     <div className="text-sm font-arabic-body text-[var(--text-muted)]">
