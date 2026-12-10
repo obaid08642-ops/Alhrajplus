@@ -718,6 +718,10 @@ _RL_WINDOW_S = 60
 _RL_LIMITS = {
     "listings": int(os.environ.get("RATE_LIMIT_LISTINGS", "100")),  # /api/listings
     "auth":     int(os.environ.get("RATE_LIMIT_AUTH", "30")),       # /api/auth/*
+    # S4 agent surfaces: fair public quota for AI-agent search/MCP/
+    # discovery (60/min/IP is far above answer-engine need, far
+    # below scraping-the-catalog speed).
+    "agent":    int(os.environ.get("RATE_LIMIT_AGENT", "60")),
 }
 _RL_BUCKETS: dict = {}  # { "<kind>:<ip>": (window_start_ts, count) }
 
@@ -729,6 +733,9 @@ def _client_ip(req) -> str:
     return (req.client.host if req.client else "unknown")
 
 def _rl_kind(path: str) -> Optional[str]:
+    if path in ("/api/agent/search", "/api/mcp",
+                "/api/discovery/listings"):
+        return "agent"
     if path.startswith("/api/auth"):
         return "auth"
     if path == "/api/listings" or path.startswith("/api/listings?"):
@@ -5823,6 +5830,235 @@ async def discovery_listings(
             "X-Agent-Read-Only": "true",
         },
     )
+
+
+# ---- S4 agent search API (public, read-only, ends in listing links) ----
+# One implementation behind GET /api/agent/search and the MCP
+# search_public_listings tool, so HTTP and MCP agents see identical
+# inventory, privacy stripping and country isolation. No payment,
+# checkout, contact, reserve-price or account data ever leaves here;
+# the terminal action offered to an agent is the listing URL.
+_AGENT_PROJECTION = {
+    "_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1,
+    "price": 1, "currency": 1, "currency_code": 1, "category": 1,
+    "subcategory": 1, "city": 1, "country_code": 1, "images": 1,
+    "custom_fields": 1, "created_at": 1, "updated_at": 1,
+    "seo_localizations": 1,
+}
+_AGENT_PRIVATE_KEYS = (
+    "user_id", "seller", "contact_phone", "contact_phone_source",
+    "show_phone", "phone", "phone_full", "email", "moderation_flags",
+)
+AGENT_SEARCH_SORTS = ("newest", "price_asc", "price_desc")
+
+
+def _agent_country(country_code) -> Optional[str]:
+    """Strict agent country: unsupported explicit code -> None.
+
+    Unlike human hubs (geo/default resolution), an agent that asks
+    for a market we do not serve gets an error, never another
+    country's inventory presented as the requested one.
+    """
+    if country_code is None or str(country_code).strip() == "":
+        return _seo.DEFAULT_HUB_COUNTRY
+    code = str(country_code).upper().strip()
+    return code if code in _seo.SUPPORTED_COUNTRIES else None
+
+
+async def _agent_search(country: str, *, q: str = "",
+                        category: Optional[str] = None,
+                        city: Optional[str] = None,
+                        min_price=None, max_price=None,
+                        sort: str = "newest", limit: int = 20,
+                        cursor: Optional[str] = None,
+                        lang: str = "ar") -> dict:
+    if sort not in AGENT_SEARCH_SORTS:
+        raise ValueError("sort must be one of: "
+                         + ", ".join(AGENT_SEARCH_SORTS))
+    if cursor and sort != "newest":
+        # Silently ignoring a cursor on price sorts returned page 1
+        # forever with has_more=true (S4 closure defect).
+        raise ValueError("cursor is only supported with sort=newest")
+    if cursor and not re.match(r"^\d{4}-\d{2}-\d{2}", str(cursor)):
+        raise ValueError("cursor must be a next_cursor value from a "
+                         "previous response")
+    extra: dict = {}
+    and_clauses: list = []
+    if category:
+        resolved_category = resolve_category_key(
+            str(category).strip().lower())
+        if not _category_definition(resolved_category):
+            # An unknown category is an error, not an empty market:
+            # agents must not read a typo as "no inventory".
+            raise ValueError(f"Unknown category: {category}")
+        extra["category"] = {
+            "$in": category_match_values(resolved_category)}
+    if city:
+        # Accept the Arabic/English city name or the location node id
+        # agents copy from landing URLs (sa-ruh); still one country.
+        city_value = str(city).strip()
+        and_clauses.append({"$or": [
+            {"city": city_value}, {"city_id": city_value.lower()},
+            {"location_path_ids": city_value.lower()}]})
+    price_clause = {}
+    if min_price is not None:
+        price_clause["$gte"] = float(min_price)
+    if max_price is not None:
+        price_clause["$lte"] = float(max_price)
+    if sort in ("price_asc", "price_desc"):
+        # Price ranking only over real asking prices.
+        price_clause.setdefault("$gt", 0)
+    if price_clause:
+        extra["price"] = price_clause
+        extra["custom_fields.price_mode"] = {
+            "$nin": ["free", "on_request"]}
+        # Auction bids are not asking prices and foreign-currency
+        # figures are not comparable in this market (same honesty
+        # rules as the answer capsule / priced_value_in_market);
+        # both previously ranked in price sorts and price filters.
+        currency, currency_code = _seo.COUNTRY_CURRENCY.get(
+            country, ("", ""))
+        and_clauses += [
+            {"listing_format": {"$ne": "auction"}},
+            {"category": {"$ne": "auctions"}},
+            {"custom_fields.is_auction": {"$nin": [True, "yes",
+                                                   "true", 1]}},
+            {"currency_code": {"$in": [currency_code, "", None]}},
+            {"currency": {"$in": [currency, "", None]}},
+        ]
+    if cursor:
+        extra["created_at"] = {"$lt": cursor}
+    if q and str(q).strip():
+        tokens = [token for token in
+                  normalize_arabic(str(q)).split()
+                  if len(token) >= 2][:8]
+        if tokens:
+            and_clauses += [
+                {"search_blob": {"$regex": re.escape(token),
+                                 "$options": "i"}}
+                for token in tokens]
+    if and_clauses:
+        extra["$and"] = and_clauses
+    query = public_listing_filter_for_country(country, extra)
+    mongo_sort = {"newest": [("created_at", -1)],
+                  "price_asc": [("price", 1), ("created_at", -1)],
+                  "price_desc": [("price", -1),
+                                 ("created_at", -1)]}[sort]
+    rows = await db.listings.find(
+        query, _AGENT_PROJECTION).sort(mongo_sort).limit(
+        limit + 1).to_list(length=limit + 1)
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    # Deterministic page order even if an adapter ignores sort.
+    if sort == "price_asc":
+        rows.sort(key=lambda r: (r.get("price") is None,
+                                 r.get("price") or 0))
+    elif sort == "price_desc":
+        rows.sort(key=lambda r: (r.get("price") or 0), reverse=True)
+    site = _public_site_url()
+    requested_language = str(lang or "ar").lower()
+    items = []
+    for item in rows:
+        localized = _listing_seo_localization(item, requested_language)
+        if localized and requested_language != "ar":
+            item["title"] = localized["title"]
+            item["description"] = localized["description"]
+            item["content_language"] = requested_language
+        else:
+            item["content_language"] = "ar"
+        ref = _listing_seo_ref(item)
+        item["url"] = (f"{site}/listing/{quote(ref, safe='-._~')}"
+                       if ref else None)
+        item["availability"] = "active"
+        item["price_text_ar"] = _seo.price_text_ar(item)
+        item["available_languages"] = _listing_seo_languages(item)
+        item.pop("seo_localizations", None)
+        for private_key in _AGENT_PRIVATE_KEYS:
+            item.pop(private_key, None)
+        # custom_fields is client-written: strip contact/reserve
+        # keys nested there too, not only top-level fields.
+        fields = item.get("custom_fields")
+        if isinstance(fields, dict):
+            for key in list(fields):
+                lowered = str(key).lower()
+                if (lowered in _AGENT_PRIVATE_KEYS
+                        or "phone" in lowered or "whatsapp" in lowered
+                        or "email" in lowered
+                        or lowered.startswith("contact_")):
+                    fields.pop(key, None)
+        _strip_auction_secrets(item)  # reserve_price is never public
+        items.append(item)
+    return {
+        "items": items, "count": len(items), "country_code": country,
+        "sort": sort, "read_only": True,
+        "next_cursor": (items[-1].get("created_at")
+                        if has_more and items and sort == "newest"
+                        else None),
+        "has_more": has_more,
+    }
+
+
+@api.get("/agent/search")
+async def agent_search(
+    request: Request,
+    q: str = Query(default="", max_length=120),
+    country_code: Optional[str] = Query(default=None, max_length=8),
+    category: Optional[str] = Query(default=None, max_length=80),
+    city: Optional[str] = Query(default=None, max_length=100),
+    min_price: Optional[float] = Query(default=None, ge=0),
+    max_price: Optional[float] = Query(default=None, ge=0),
+    sort: str = Query(default="newest", max_length=16),
+    lang: str = Query(default="ar", max_length=8),
+    limit: int = Query(default=20, ge=1, le=50),
+    cursor: Optional[str] = Query(default=None, max_length=120),
+):
+    """Public search for AI agents (docs/AGENT-API-AR.md).
+
+    Read-only and country-scoped; results end in canonical listing
+    URLs. There is deliberately no payment/checkout/contact action:
+    the platform holds no funds and buyers deal with sellers
+    directly on the listing page. Rate-limited per IP (agent
+    bucket, RATE_LIMIT_AGENT/min) with X-RateLimit-* headers.
+    """
+    country = _agent_country(country_code)
+    if country is None:
+        return JSONResponse(
+            {"detail": "Unsupported country_code; supported: "
+                       + ", ".join(_seo.SUPPORTED_COUNTRIES)},
+            status_code=400)
+    if sort not in AGENT_SEARCH_SORTS:
+        return JSONResponse(
+            {"detail": "sort must be one of: "
+                       + ", ".join(AGENT_SEARCH_SORTS)},
+            status_code=400)
+    if (min_price is not None and max_price is not None
+            and min_price > max_price):
+        return JSONResponse(
+            {"detail": "min_price must not exceed max_price"},
+            status_code=400)
+    if str(lang or "ar").lower() not in {
+            code for code, _name in _seo.SUPPORTED_LANGUAGES}:
+        return JSONResponse(
+            {"detail": "Unsupported lang; supported: "
+                       + ", ".join(code for code, _n
+                                   in _seo.SUPPORTED_LANGUAGES)},
+            status_code=400)
+    try:
+        payload = await _agent_search(
+            country, q=q, category=category, city=city,
+            min_price=min_price, max_price=max_price, sort=sort,
+            limit=limit, cursor=cursor, lang=lang)
+    except ValueError as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=400)
+    return JSONResponse(
+        content=jsonable_encoder(payload),
+        headers={
+            "Cache-Control": "public, s-maxage=120, "
+                             "stale-while-revalidate=300",
+            "Vary": "Accept-Encoding, X-Haraj-Language",
+            "X-Agent-Read-Only": "true",
+            "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+        })
 
 
 @api.get("/listings/trending")
@@ -13642,6 +13878,7 @@ Haraj Plus publishes a read-only public discovery surface for listings, categori
 
 | Resource | Purpose | Authentication |
 |---|---|---|
+| `{api}/agent/search` | Search public listings for AI agents (q, country_code, category, city, min/max price, sort); ends in listing URLs, no payment/checkout/contact | None |
 | `{api}/listings` | Discover public, approved listings | None |
 | `{api}/listings/{{listing_id}}` | Retrieve one public listing | None |
 | `{api}/meta/categories` | Retrieve public categories | None |
@@ -13651,7 +13888,7 @@ Haraj Plus publishes a read-only public discovery surface for listings, categori
 
 ## Usage rules
 
-Use only public, approved inventory. Respect pagination, cache headers, rate limits, and the publisher's Content Signals. Never infer private contact details or attempt an operation that changes a listing, account, wallet, message, or transaction.
+Use only public, approved inventory. Agent search and MCP are rate-limited per IP (see `x-rate-limit` in the OpenAPI document; 429 carries Retry-After). Each search is scoped to exactly one country; an unsupported country_code is a 400, never another market. Respect pagination, cache headers, rate limits, and the publisher's Content Signals. Never infer private contact details or attempt an operation that changes a listing, account, wallet, message, or transaction.
 
 ## Discovery
 
@@ -13720,10 +13957,12 @@ def _public_openapi_document() -> dict:
             },
         },
         "servers": [{"url": f"{site}/api"}],
+        "x-rate-limit": {"agent_search_and_mcp_per_ip_per_minute": _RL_LIMITS["agent"], "headers": ["X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After on 429"]},
         "paths": {
             "/health": {"get": {"summary": "Service health", "responses": {"200": {"description": "Service is responding"}}}},
             "/listings": {"get": {"summary": "Search public approved listings", "parameters": [{"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 80}}, {"name": "country_code", "in": "query", "schema": {"type": "string", "pattern": "^[A-Za-z]{2}$"}}], "responses": {"200": {"description": "Public listing collection"}}}},
             "/listings/{listing_id}": {"get": {"summary": "Get one public approved listing", "parameters": [{"name": "listing_id", "in": "path", "required": True, "schema": {"type": "string", "maxLength": 160}}, {"name": "country_code", "in": "query", "schema": {"type": "string", "pattern": "^[A-Za-z]{2}$"}}], "responses": {"200": {"description": "Public listing"}, "404": {"description": "Not found"}}}},
+            "/agent/search": {"get": {"summary": "Search public listings for AI agents (read-only, ends in listing URLs, no payment/checkout/contact)", "parameters": [{"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 120}}, {"name": "country_code", "in": "query", "schema": {"type": "string", "enum": list(_seo.SUPPORTED_COUNTRIES), "default": "SA"}}, {"name": "category", "in": "query", "schema": {"type": "string", "maxLength": 80}}, {"name": "city", "in": "query", "schema": {"type": "string", "maxLength": 100}}, {"name": "min_price", "in": "query", "schema": {"type": "number", "minimum": 0}}, {"name": "max_price", "in": "query", "schema": {"type": "number", "minimum": 0}}, {"name": "sort", "in": "query", "schema": {"type": "string", "enum": list(AGENT_SEARCH_SORTS), "default": "newest"}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}}, {"name": "cursor", "in": "query", "schema": {"type": "string", "maxLength": 120}}], "responses": {"200": {"description": "Public listing collection with canonical URLs"}, "400": {"description": "Unsupported country_code, sort, or price range"}, "429": {"description": "Rate limit exceeded; see Retry-After and X-RateLimit-* headers"}}}},
             "/meta/categories": {"get": {"summary": "Public category taxonomy", "responses": {"200": {"description": "Categories"}}}},
             "/meta/countries": {"get": {"summary": "Supported marketplace countries", "responses": {"200": {"description": "Countries"}}}},
         },
@@ -13737,6 +13976,7 @@ def _api_catalog_document() -> dict:
         "linkset": [{
             "anchor": f"{site}/.well-known/api-catalog",
             "item": [
+                {"href": f"{api}/agent/search", "title": "Agent search (read-only, ends in listing links)", "type": "application/json"},
                 {"href": f"{api}/listings", "title": "Public listing discovery", "type": "application/json"},
                 {"href": f"{api}/listings/{{listing_id}}", "title": "Public listing detail", "type": "application/json"},
                 {"href": f"{api}/meta/categories", "title": "Public categories", "type": "application/json"},
@@ -13837,7 +14077,12 @@ def _mcp_tools() -> list[dict]:
                 "type": "object",
                 "properties": {
                     "query": {"type": "string", "minLength": 1, "maxLength": 80, "description": "Short search query"},
-                    "country_code": {"type": "string", "pattern": "^[A-Za-z]{2}$", "description": "Supported marketplace code; defaults to SA"},
+                    "country_code": {"type": "string", "pattern": "^[A-Za-z]{2}$", "description": "Supported marketplace code (SA/AE/KW/QA/BH/OM/EG); defaults to SA; unsupported codes are an error, never another market"},
+                    "category": {"type": "string", "maxLength": 80, "description": "Optional category key, e.g. cars, phones, realestate"},
+                    "city": {"type": "string", "maxLength": 100, "description": "Optional city name within the selected country"},
+                    "min_price": {"type": "number", "minimum": 0},
+                    "max_price": {"type": "number", "minimum": 0},
+                    "sort": {"type": "string", "enum": ["newest", "price_asc", "price_desc"], "default": "newest"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5},
                 },
                 "required": ["query"],
@@ -13870,6 +14115,10 @@ def _mcp_public_listing_view(listing: dict) -> dict:
         "description": str(listing.get("description") or "")[:2000],
         "price": listing.get("price"),
         "currency": listing.get("currency"),
+        "price_text_ar": listing.get("price_text_ar")
+        or _seo.price_text_ar(listing),
+        "country_code": listing.get("country_code"),
+        "updated_at": listing.get("updated_at"),
         "city": listing.get("city"),
         "category": listing.get("category"),
         "images": [str(value) for value in (listing.get("images") or [])[:3] if str(value).startswith(("https://", "http://"))],
@@ -13879,7 +14128,13 @@ def _mcp_public_listing_view(listing: dict) -> dict:
 
 async def _mcp_call_tool(name: str, arguments: object) -> dict:
     args = arguments if isinstance(arguments, dict) else {}
-    country_code = country_code_or_default(str(args.get("country_code") or "SA"), "SA")
+    # S4: strict country — an unsupported market is an error, never
+    # silently another country's inventory.
+    country_code = _agent_country(args.get("country_code"))
+    if country_code is None:
+        raise ValueError(
+            "Unsupported country_code; supported: "
+            + ", ".join(_seo.SUPPORTED_COUNTRIES))
     if name == "search_public_listings":
         query = str(args.get("query") or "").strip()
         if not query or len(query) > 80:
@@ -13888,16 +14143,42 @@ async def _mcp_call_tool(name: str, arguments: object) -> dict:
             limit = max(1, min(int(args.get("limit", 5)), 10))
         except (TypeError, ValueError):
             limit = 5
-        pattern = re.escape(query)
-        selector = public_listing_filter_for_country(country_code, {"$or": [{"title": {"$regex": pattern, "$options": "i"}}, {"description": {"$regex": pattern, "$options": "i"}}]})
-        items = await db.listings.find(selector, {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "city": 1, "category": 1, "images": 1}).sort("created_at", -1).limit(limit).to_list(length=limit)
-        return {"country_code": country_code, "items": [_mcp_public_listing_view(item) for item in items]}
+        sort = str(args.get("sort") or "newest")
+        if sort not in AGENT_SEARCH_SORTS:
+            raise ValueError("sort must be one of: "
+                             + ", ".join(AGENT_SEARCH_SORTS))
+        def _price_arg(key):
+            value = args.get(key)
+            if value is None:
+                return None
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                raise ValueError(f"{key} must be a number")
+            if number < 0:
+                raise ValueError(f"{key} must not be negative")
+            return number
+        min_price, max_price = _price_arg("min_price"), _price_arg("max_price")
+        if (min_price is not None and max_price is not None
+                and min_price > max_price):
+            raise ValueError("min_price must not exceed max_price")
+        # Same implementation as GET /api/agent/search: identical
+        # inventory, privacy stripping and isolation for both.
+        payload = await _agent_search(
+            country_code, q=query,
+            category=str(args.get("category") or "") or None,
+            city=str(args.get("city") or "") or None,
+            min_price=min_price, max_price=max_price,
+            sort=sort, limit=limit)
+        return {"country_code": country_code, "sort": sort,
+                "items": [_mcp_public_listing_view(item)
+                          for item in payload["items"]]}
     if name == "get_public_listing":
         ref = str(args.get("listing_ref") or "").strip()
         if not ref or len(ref) > 160:
             raise ValueError("listing_ref must contain 1 to 160 characters")
         selector = public_listing_filter_for_country(country_code, {"$or": [{"id": ref}, {"slug": ref}]})
-        item = await db.listings.find_one(selector, {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "city": 1, "category": 1, "images": 1})
+        item = await db.listings.find_one(selector, {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "currency_code": 1, "city": 1, "category": 1, "country_code": 1, "custom_fields": 1, "updated_at": 1, "images": 1})
         if not item:
             raise LookupError("Public listing not found")
         return _mcp_public_listing_view(item)
@@ -13985,20 +14266,25 @@ async def public_api_docs_markdown():
 @app.api_route("/llms.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def llms_txt():
     site = _agent_site_url()
-    return PlainTextResponse(_agent_llms_txt(), headers={
+    # llms.txt is markdown: serve text/markdown, not text/plain
+    # (S4 closure; agents key parsing off the media type).
+    return Response(content=_agent_llms_txt(),
+                    media_type="text/markdown; charset=utf-8", headers={
         "Cache-Control": "public, max-age=900",
         "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
         "Link": f'<{site}/llms-full.txt>; rel="alternate"; '
-                f'type="text/plain"'})
+                f'type="text/markdown"'})
 
 
 @app.api_route("/llms-full.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def llms_full_txt():
     site = _agent_site_url()
-    return PlainTextResponse(_agent_llms_full_txt(), headers={
+    return Response(content=_agent_llms_full_txt(),
+                    media_type="text/markdown; charset=utf-8", headers={
         "Cache-Control": "public, max-age=900",
         "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
-        "Link": f'<{site}/llms.txt>; rel="alternate"; type="text/plain"'})
+        "Link": f'<{site}/llms.txt>; rel="alternate"; '
+                f'type="text/markdown"'})
 
 
 @app.api_route("/auth.md", methods=["GET", "HEAD"], include_in_schema=False)
@@ -14666,6 +14952,7 @@ _LANDING_PROJECTION = {
     "subcategory": 1, "country_code": 1, "custom_fields": 1,
     "city": 1, "city_id": 1, "district": 1, "user_id": 1,
     "images": 1, "created_at": 1, "updated_at": 1,
+    "views": 1,  # S4 answer-best ranking (never rendered raw)
     # listing_format: without it an auction in a commercial category
     # is indistinguishable from a fixed-price listing and its bid
     # feeds the capsule median / bot price text.
@@ -14906,7 +15193,10 @@ async def _serve_landing(request: Request, *, page_type: str,
                          alternates: Optional[list] = None,
                          alternates_fn=None,
                          breadcrumb: Optional[list] = None,
-                         about: Optional[dict] = None):
+                         about: Optional[dict] = None,
+                         top_listings_fn=None,
+                         intro_fn=None,
+                         listings_heading: str = "أحدث الإعلانات"):
     """Shared model/sector landing response.
 
     Zero inventory: bots/agents 404+noindex, humans the SPA empty
@@ -14931,7 +15221,11 @@ async def _serve_landing(request: Request, *, page_type: str,
             return HTMLResponse(shell, headers=headers)
     stats = await _landing_stats(query, page_type, country, place_name,
                                  count, category=category)
-    listings = stats["sample"][:20]
+    # S4 answer pages rank their top listings (cheapest / most
+    # viewed) from the same live sample; landings keep newest-first.
+    listings = (top_listings_fn(stats["sample"])
+                if top_listings_fn else stats["sample"][:20])
+    intro = intro_fn(stats, listings) if intro_fn else None
     thin = not stats["gate"]["indexable"]
     site = _sitemap_site_url()
     if alternates is None and alternates_fn is not None:
@@ -14942,38 +15236,43 @@ async def _serve_landing(request: Request, *, page_type: str,
         hreflang = f"ar-{country}" if page_type in (
             "make-model", "jobs-segment", "country-category") else "ar"
         alternates = [(hreflang, site + canonical_path)]
+    link_blocks = await link_blocks_fn(stats) if link_blocks_fn else []
     if wants_markdown:
         markdown = _seo.landing_agent_markdown(
             site, heading=heading, canonical_path=canonical_path,
             count=count, listings=listings,
             listing_url_of=_listing_canonical_url,
-            capsule=stats["capsule"])
+            capsule=stats["capsule"], intro=intro,
+            listings_heading=listings_heading,
+            link_blocks=link_blocks)
         headers = _agent_markdown_headers(markdown, vary="User-Agent")
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
         return Response(content=markdown, media_type="text/markdown",
                         headers=headers)
     if BOT_UAS.search(request.headers.get("user-agent", "")):
-        link_blocks = await link_blocks_fn() if link_blocks_fn else []
         html = _seo.landing_seo_html(
             site, page_type=page_type, heading=heading,
             canonical_path=canonical_path, country=country, count=count,
             listings=listings, listing_url_of=_listing_canonical_url,
             capsule=stats["capsule"], distinct_sellers=stats["sellers"],
             alternates=alternates, link_blocks=link_blocks,
-            breadcrumb=breadcrumb, about=about)
+            breadcrumb=breadcrumb, about=about, intro=intro,
+            listings_heading=listings_heading)
         headers = _agent_public_headers(vary="User-Agent, Accept")
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
         return HTMLResponse(html, headers=headers)
-    link_blocks = await link_blocks_fn() if link_blocks_fn else []
+    # Human fallback (SPA shell unavailable): same intro/heading as
+    # the bot document, never a thinner variant.
     html = _seo.landing_seo_html(
         site, page_type=page_type, heading=heading,
         canonical_path=canonical_path, country=country, count=count,
         listings=listings, listing_url_of=_listing_canonical_url,
         capsule=stats["capsule"], distinct_sellers=stats["sellers"],
         alternates=alternates, link_blocks=link_blocks,
-        breadcrumb=breadcrumb, about=about)
+        breadcrumb=breadcrumb, about=about, intro=intro,
+        listings_heading=listings_heading)
     headers = _agent_public_headers(vary="User-Agent, Accept")
     headers["Cache-Control"] = "no-store"
     return HTMLResponse(html, headers=headers)
@@ -15405,7 +15704,7 @@ async def _serve_city_page(slug: str, request: Request,
         return Response(content=markdown, media_type="text/markdown",
                         headers=headers)
 
-    async def link_blocks():
+    async def link_blocks(_stats=None):
         blocks = []
         if category and resolved_category in _seo.MODEL_CATEGORIES:
             model_links = await _landing_child_links(
@@ -15418,6 +15717,27 @@ async def _serve_city_page(slug: str, request: Request,
                 node["country_code"], city_id=node["id"], category="jobs")
             if sector_links:
                 blocks.append(("قطاعات وظائف في هذه المدينة", sector_links))
+        if category and resolved_category not in \
+                _seo.ANSWER_EXCLUDED_CATEGORIES \
+                and stats["gate"]["indexable"]:
+            # S4: answer pages are linked only when they clear
+            # their own gate (same count/sellers as this page;
+            # cheapest additionally needs the priced sample).
+            label = category_label(
+                resolved_category, "ar", node["country_code"]) \
+                or resolved_category
+            place = str(node.get("name_ar") or node["id"])
+            answers = []
+            if stats["capsule"].get("stats"):
+                answers.append((
+                    _seo.answer_heading_ar("cheapest", label, place),
+                    site + _seo.answer_path(
+                        "cheapest", node["id"], resolved_category)))
+            answers.append((
+                _seo.answer_heading_ar("best", label, place),
+                site + _seo.answer_path(
+                    "best", node["id"], resolved_category)))
+            blocks.append(("إجابات شراء محلية", answers))
         if category:
             sibling_cats = await _city_category_links(node)
             sibling_cats = [(label, url) for label, url in sibling_cats
@@ -15548,7 +15868,7 @@ async def _serve_model_landing(request: Request, category: str,
             f"{site}/city/{node['id']}/{category}"))
     breadcrumb.append((heading, site + canonical_path))
 
-    async def link_blocks():
+    async def link_blocks(stats=None):
         blocks = []
         if node:
             siblings = await _landing_child_links(
@@ -15654,7 +15974,7 @@ async def _serve_sector_landing(request: Request, sector_key: str,
                            f"{site}/city/{node['id']}/jobs"))
     breadcrumb.append((heading, site + canonical_path))
 
-    async def link_blocks():
+    async def link_blocks(stats=None):
         blocks = []
         if node:
             siblings = await _landing_child_links(
@@ -15748,6 +16068,187 @@ async def primary_city_jobs_sector_page(slug: str, sector_key: str,
         return HTMLResponse("<h1>City not found</h1>", status_code=404,
                             headers={"Vary": "User-Agent, Accept"})
     return await _serve_sector_landing(request, sector_key, node=node)
+
+
+# ---- S4 local buy-answer pages («أرخص/أفضل X في مدينة») -----------------
+def _answer_top_listings(kind: str, sample: list, country: str,
+                         limit: int = 20) -> list:
+    """Rank live listings for an answer page from the landing sample.
+
+    cheapest: real asking prices in the market currency, ascending
+    (auctions/free/on-request/foreign never rank). best: most
+    viewed, then most recently updated — labelled most-viewed in
+    the copy, never a claimed quality score.
+    """
+    if kind == "cheapest":
+        priced = [(_seo.priced_value_in_market(item, country), item)
+                  for item in sample or []]
+        ranked = [item for price, item in sorted(
+            (pair for pair in priced if pair[0]),
+            key=lambda pair: pair[0])]
+        return ranked[:limit]
+    return sorted(
+        sample or [],
+        key=lambda item: ((item.get("views") or 0),
+                          str(item.get("updated_at") or "")),
+        reverse=True)[:limit]
+
+
+async def _serve_answer_page(request: Request, kind: str, slug: str,
+                             category_key: str):
+    """Bot HTML / agent markdown / SPA shell for one answer page.
+
+    Same gate machinery as S3 landings (count + distinct sellers +
+    fact capsule; cheapest also needs a priced sample): zero
+    inventory -> bot 404+noindex, below gate -> 200 noindex,follow
+    and no internal links point here, at/above -> indexable.
+    Country is pinned by the city node — total isolation.
+    """
+    kind = str(kind or "").strip().lower()
+    if kind not in _seo.ANSWER_KINDS:
+        return HTMLResponse("<h1>Answer not found</h1>",
+                            status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    node = await _city_node(slug)
+    if not node:
+        return HTMLResponse("<h1>City not found</h1>", status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    resolved = resolve_category_key(
+        str(category_key or "").strip().lower())
+    if (slug != node["id"] or resolved != str(category_key).strip()
+            or kind != str(request.url.path.split("/")[2])):
+        return RedirectResponse(
+            _seo.answer_path(kind, node["id"], resolved),
+            status_code=301)
+    if (not _category_definition(resolved)
+            or resolved in _seo.ANSWER_EXCLUDED_CATEGORIES):
+        # Jobs (salaries) and services (mixed rate periods) have no
+        # honest buy-price answer; no page is minted for them.
+        return HTMLResponse("<h1>Category not found</h1>",
+                            status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    country = node["country_code"]
+    place = str(node.get("name_ar") or node["id"])
+    label = category_label(resolved, "ar", country) or resolved
+    heading = _seo.answer_heading_ar(kind, label, place)
+    canonical_path = _seo.answer_path(kind, node["id"], resolved)
+    site = _sitemap_site_url()
+    other_kind = "best" if kind == "cheapest" else "cheapest"
+
+    async def link_blocks(stats=None):
+        links = [(f"إعلانات {label} في {place}",
+                  f"{site}/city/{node['id']}/{resolved}")]
+        # The sibling answer is linked only when it clears its own
+        # gate (cheapest needs the priced sample): an indexable
+        # «best» page previously linked a noindex «cheapest» twin.
+        if stats is not None and _seo.landing_gate(
+                f"answer-{other_kind}",
+                int((stats.get("capsule") or {}).get("count") or 0),
+                stats.get("sellers"), stats.get("capsule"))["indexable"]:
+            links.append((
+                _seo.answer_heading_ar(other_kind, label, place),
+                site + _seo.answer_path(other_kind, node["id"],
+                                        resolved)))
+        links.append((f"إعلانات {place}", f"{site}/city/{node['id']}"))
+        return [("تصفح أيضًا", links)]
+
+    return await _serve_landing(
+        request, page_type=f"answer-{kind}", heading=heading,
+        canonical_path=canonical_path, country=country,
+        place_name=place,
+        query=_city_listing_query(node, resolved),
+        category=resolved, link_blocks_fn=link_blocks,
+        alternates=[("ar", site + canonical_path)],
+        breadcrumb=[("الحراج بلس", f"{site}/"),
+                    (f"إعلانات {label} في {place}",
+                     f"{site}/city/{node['id']}/{resolved}"),
+                    (heading, site + canonical_path)],
+        top_listings_fn=lambda sample: _answer_top_listings(
+            kind, sample, country),
+        intro_fn=lambda stats, top: _seo.answer_intro_ar(
+            kind, label, place, stats["capsule"], top, country),
+        listings_heading=("الأقل سعرًا" if kind == "cheapest"
+                          else "الأكثر مشاهدة"))
+
+
+@app.get("/answer/{kind}/{slug}/{category_key}",
+         include_in_schema=False)
+async def primary_answer_page(kind: str, slug: str,
+                              category_key: str, request: Request):
+    """Local buy-answer page, one city/category per page."""
+    return await _serve_answer_page(request, kind, slug, category_key)
+
+
+@api.get("/seo/answer")
+async def seo_answer_data(kind: str, city_id: str, category: str):
+    """Exact answer-page facts for the human page (S4 contract).
+
+    Same query, capsule, gate and ranking as the bot HTML, so the
+    SPA never derives a different robots verdict or a different
+    «cheapest» from a partial sample. Public fields only.
+    """
+    kind = str(kind or "").strip().lower()
+    if kind not in _seo.ANSWER_KINDS:
+        return JSONResponse({"detail": "Unknown answer kind"},
+                            status_code=404)
+    node = await _city_node(str(city_id or ""))
+    if not node:
+        return JSONResponse({"detail": "City not found"},
+                            status_code=404)
+    resolved = resolve_category_key(str(category or "").strip().lower())
+    if (not _category_definition(resolved)
+            or resolved in _seo.ANSWER_EXCLUDED_CATEGORIES):
+        return JSONResponse({"detail": "Category not found"},
+                            status_code=404)
+    country = node["country_code"]
+    place = str(node.get("name_ar") or node["id"])
+    label = category_label(resolved, "ar", country) or resolved
+    query = _city_listing_query(node, resolved)
+    count = await db.listings.count_documents(query)
+    stats = await _landing_stats(
+        query, f"answer-{kind}", country, place, count,
+        category=resolved)
+    capsule, gate = stats["capsule"], stats["gate"]
+    top = _answer_top_listings(kind, stats["sample"], country)
+    site = _sitemap_site_url()
+    canonical_path = _seo.answer_path(kind, node["id"], resolved)
+    capsule_stats = capsule.get("stats") or {}
+    return JSONResponse(content=jsonable_encoder({
+        "kind": kind, "country_code": country, "city_id": node["id"],
+        "category": resolved,
+        "heading": _seo.answer_heading_ar(kind, label, place),
+        "intro_ar": _seo.answer_intro_ar(
+            kind, label, place, capsule, top, country),
+        "canonical_path": canonical_path,
+        "canonical_url": site + canonical_path,
+        "count": count, "distinct_sellers": stats["sellers"],
+        "priced_count": capsule.get("priced_count", 0),
+        "sample_n": capsule.get("sample_n", 0),
+        "sample_truncated": capsule.get("truncated", False),
+        "price_min": capsule_stats.get("min"),
+        "price_median": capsule_stats.get("median"),
+        "price_max": capsule_stats.get("max"),
+        "currency": capsule_stats.get("currency"),
+        "currency_code": capsule_stats.get("currency_code"),
+        "updated_at": capsule.get("updated_at"),
+        "capsule_text_ar": capsule.get("text_ar"),
+        "gate": gate,
+        "labels": {"category": label, "city": place,
+                   "country": country},
+        "top_listings": [{
+            "id": item.get("id"), "slug": item.get("slug"),
+            "title": item.get("title"),
+            "price": _seo.priced_value_in_market(item, country),
+            "price_text_ar": _seo.price_text_ar(item),
+            "city": item.get("city"),
+            "url": _listing_canonical_url(item),
+            "updated_at": item.get("updated_at"),
+        } for item in top],
+    }), headers={
+        "Cache-Control": "public, s-maxage=120, "
+                         "stale-while-revalidate=300",
+        "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+    })
 
 
 def _landing_link_dicts(links: list, site: str) -> list:
