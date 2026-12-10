@@ -2108,6 +2108,11 @@
    "lat": 23.05113,
    "lng": 57.46398
   },
+  "om-da-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.97886,
+   "lng": 57.3047
+  },
   "om-da-03": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 22.93333,
@@ -2159,8 +2164,9 @@
    "lng": 58.40366
   },
   "om-ma-01": {
-   "lat": 23.588,
-   "lng": 58.3829
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.61398,
+   "lng": 58.59105
   },
   "om-ma-01-71cd1ef2": {
    "name_en": "Al Azaiba",
@@ -2250,6 +2256,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 23.538,
    "lng": 58.35449
+  },
+  "om-ma-04-al-ghubrah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.58912,
+   "lng": 58.39645
   },
   "om-ma-04-al-khuwair": {
    "confidence": "osm-exact-name-gov-match",

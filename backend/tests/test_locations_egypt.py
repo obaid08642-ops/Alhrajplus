@@ -7,7 +7,8 @@ GeoNames village completion for high-gap governorates.
 """
 import collections
 
-from locations_core import load_seed_nodes, resolve_location, seed_index
+from locations_core import (load_seed_nodes, location_filter_clause,
+                            resolve_location, seed_index)
 
 NODES = load_seed_nodes("EG")
 ACTIVE = [n for n in NODES if n.get("active", True)]
@@ -204,3 +205,122 @@ def test_geonames_exact_name_coordinate_fills():
     # Spelling-variant duplicates of the same village stay deactivated.
     assert BY_ID["eg-gn359498"].get("active") is False  # الزمرنية/بنها
     assert BY_ID["eg-gn354680"].get("active") is False  # كفر الحادين
+
+
+def test_eg_dedup_merged_losers_resolve():
+    """2026-12-11 dedup slice: 26 redundant duplicates (seed-data
+    districts under the capital city, cross-branch copies) carry
+    merged_into, so loser ids, stale full chains, stale name chains
+    and keeper filters all resolve to the keeper. See
+    docs/EG-DEDUP-COORDS-2026-12-11.md."""
+    losers = [n for n in NODES if n.get("merged_into")]
+    assert len(losers) >= 26
+    for loser in losers:
+        assert not loser.get("active", True), loser["_id"]
+        keeper = BY_ID[loser["merged_into"]]
+        assert keeper.get("active", True), loser["_id"]
+        assert keeper["level"] in ("adm3", "city"), loser["_id"]
+        # no active children orphaned under a loser
+        assert not [n for n in ACTIVE
+                    if n.get("parent_id") == loser["_id"]], loser["_id"]
+        for kw in ({"district_id": loser["_id"]},
+                   {"location_id": loser["_id"]}):
+            snap = resolve_location(INDEX, "EG", **kw)
+            assert snap["district_id"] == keeper["_id"], (loser["_id"], kw)
+        # stale full chain naming the loser's original ancestry
+        chain, cur = [], loser
+        while cur is not None:
+            chain.append(cur)
+            cur = BY_ID.get(cur.get("parent_id"))
+        adm = {n["level"]: n["_id"] for n in chain}
+        snap = resolve_location(INDEX, "EG", region_id=adm.get("adm1"),
+                                city_id=adm.get("adm2"),
+                                district_id=loser["_id"])
+        assert snap["district_id"] == keeper["_id"], loser["_id"]
+        # keeper filter still matches loser-stored listings
+        clause = location_filter_clause(INDEX, "EG",
+                                        district_id=keeper["_id"])
+        assert loser["_id"] in \
+            clause["$or"][0]["location_path_ids"]["$in"], loser["_id"]
+    # stale name chain: seed duplicate under the capital city
+    snap = resolve_location(INDEX, "EG", city="الجيزة",
+                            district="البدرشين")
+    assert snap["district_id"] == "eg-gz-05-01"
+    assert snap["city"] == "البدرشين"
+    snap = resolve_location(INDEX, "EG", city="القناطر الخيرية",
+                            district="كفر شكر")
+    assert snap["district_id"] == "eg-qly-006-001"
+    # a wrong chain naming the keeper directly still mismatches
+    try:
+        resolve_location(INDEX, "EG", city_id="eg-gz-01",
+                         district_id="eg-gz-05-01")
+        raise AssertionError("keeper under wrong city must mismatch")
+    except Exception as exc:  # LocationError with stable code
+        assert getattr(exc, "code", str(exc)) == \
+            "location_parent_mismatch"
+    # coordinate completion lock for this slice (2603 -> 2503)
+    missing = [n for n in ACTIVE if not (n.get("lat") and n.get("lng"))]
+    assert len(missing) <= 2503
+    for nid in ("eg-gz-05", "eg-fym-04", "eg-fym-07", "eg-gh-10",
+                "eg-is-02", "eg-is-03", "eg-is-04", "eg-asw-kom",
+                "eg-dam-ras", "lux-esn", "lux-qrn", "lux-tod",
+                "wad-blt", "eg-qly-006", "eg-gz-02-01", "eg-gz-02-12"):
+        assert BY_ID[nid]["lat"] and BY_ID[nid]["lng"], nid
+    # Sheikh Zayed's numbered districts stay unfilled: the OSM
+    # suburb nodes are 6th of October's, not Zayed's.
+    assert BY_ID["eg-gz-03-01"]["lat"] is None
+    assert BY_ID["eg-gz-03-12-01"]["lat"] is None
+
+
+def test_eg_templated_village_copies_removed():
+    """2026-12-11 templated-villages slice: قرى مركز X children were
+    two identical replicated 13-village lists across Asyut/Sohag/
+    Aswan/Beni Suef/Damietta (443 copies). Each name was evidenced
+    to its real markaz (governorate village lists, GeoNames, OSM);
+    fabricated copies merged into the keeper, and the three names
+    with no evidenced home anywhere (سحاري/أبو خرصاف/دير الجرجوس)
+    deactivated outright. See
+    docs/EG-TEMPLATED-VILLAGES-2026-12-11.md."""
+    templated = {
+        "الحجازية", "الحساينة", "الرحمانية", "الشيخ هارون", "الصياد",
+        "العوامر", "الكوم الأحمر", "المنشأة", "الناصرية", "النوبارية",
+        "بنى هلال", "ديروط", "سحاري", "أبو خرصاف", "الأحايوة شرق",
+        "الأحايوة غرب", "الحواويش", "الشيخ عبادة", "العزايزة",
+        "العيساوية", "الكوامل", "بنى مجد", "دير الجرجوس", "ساقلته",
+    }
+    five = {"أسيوط", "سوهاج", "أسوان", "بني سويف", "دمياط"}
+    survivors = [n for n in ACTIVE if n["name_ar"] in templated
+                 and BY_ID[n["parent_id"]]["name_ar"].startswith("قرى مركز")
+                 and _path(n)[0] in five]
+    # Exactly the evidenced keepers remain under قرى مركز parents.
+    assert sorted((_path(n)[0], _path(n)[1], n["name_ar"])
+                  for n in survivors) == sorted([
+        ("سوهاج", "أخميم", "الحواويش"),
+        ("سوهاج", "أخميم", "الأحايوة شرق"),
+        ("سوهاج", "المنشأة", "الأحايوة غرب"),
+        ("سوهاج", "المنشأة", "العيساوية"),
+        ("سوهاج", "المنشأة", "الكوامل"),
+        ("سوهاج", "المراغة", "بنى هلال"),
+        ("أسوان", "أسوان", "الشيخ هارون"),
+        ("أسيوط", "أبنوب", "العوامر"),
+        ("أسيوط", "البداري", "الكوم الأحمر"),
+        ("أسيوط", "الفتح", "الناصرية"),
+        ("أسيوط", "الغنايم", "العزايزة"),
+        ("أسيوط", "القوصية", "بنى هلال"),
+        ("أسيوط", "منفلوط", "بنى مجد"),
+        ("بني سويف", "بني سويف", "الكوم الأحمر"),
+        ("بني سويف", "بني سويف", "الشيخ هارون"),
+        ("دمياط", "فارسكور", "الناصرية"),
+    ])
+    # No-home names are gone from the active tree entirely.
+    for name in ("سحاري", "أبو خرصاف", "دير الجرجوس"):
+        assert not _find(name), name
+    # Fabricated copies resolve to their keeper (listing safety).
+    snap = resolve_location(INDEX, "EG", location_id="eg-dam-zar-002-012")
+    assert snap["district_id"] == "eg-asy-drw-001"  # ديروط copy in Damietta
+    snap = resolve_location(INDEX, "EG", location_id="eg-shg-tma-002-006")
+    assert snap["district_id"] == "eg-asy-ghn-002-azayza"  # العزايزة طما copy
+    assert BY_ID["eg-asy-ghn-002-azayza"]["lat"] == 26.9081
+    # Coordinate completion lock for this slice (2503 -> 2132).
+    missing = [n for n in ACTIVE if not (n.get("lat") and n.get("lng"))]
+    assert len(missing) <= 2132

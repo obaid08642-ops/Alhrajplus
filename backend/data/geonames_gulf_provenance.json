@@ -1154,6 +1154,14 @@
    "lat": 26.26944,
    "lng": 50.60778
   },
+  "bh-mu-halat-nuaim": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290251,
+   "geonames_name": "Ḩālat an Na‘īm",
+   "lat": 26.23889,
+   "lng": 50.63528
+  },
   "bh-mu-samaheej": {
    "confidence": "geonames-exact-name-gov-match",
    "feature_code": "PPL",
@@ -3177,6 +3185,14 @@
    "lat": 23.05113,
    "lng": 57.46398
   },
+  "om-da-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288899,
+   "geonames_name": "Bahlā’",
+   "lat": 22.97886,
+   "lng": 57.3047
+  },
   "om-da-03": {
    "confidence": "geonames-exact-name-gov-match",
    "feature_code": "PPL",
@@ -3256,6 +3272,14 @@
    "geonames_name": "Muḩāfaz̧at Masqaţ",
    "lat": 23.5835,
    "lng": 58.40366
+  },
+  "om-ma-01": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 13440507,
+   "geonames_name": "Masqaţ",
+   "lat": 23.61398,
+   "lng": 58.59105
   },
   "om-ma-01-al-bustan": {
    "confidence": "geonames-exact-name-gov-match",
@@ -3344,6 +3368,14 @@
    "geonames_name": "Al Anşab",
    "lat": 23.538,
    "lng": 58.35449
+  },
+  "om-ma-04-al-ghubrah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 288243,
+   "geonames_name": "Ghubrah",
+   "lat": 23.58912,
+   "lng": 58.39645
   },
   "om-ma-04-madinat-sultan-qaboos": {
    "confidence": "geonames-exact-name-gov-match",
