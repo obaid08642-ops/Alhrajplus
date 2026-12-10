@@ -68,25 +68,56 @@ Phase 9. لم يُنفَّذ أيٌّ من هذا على إنتاج حقيقي �
 ## 3. الترحيلات بالترتيب (dry-run أولًا دائمًا)
 
 من `backend/` وبنفس `MONGO_URL`/`DB_NAME` **مضبوطين صراحة في البيئة**:
-الافتراضيات تختلف بين السكربتين (`migrate_taxonomy.py` يفترض
+الافتراضيات تختلف بين السكربتات (`migrate_taxonomy.py` يفترض
 `haraj_plus_db` و`migrate_locations.py` يفترض `haraj_plus` ويطلب
-`MONGO_URL` بلا افتراضي) — الاعتماد عليها يرحّل قاعدة خاطئة بصمت:
+`MONGO_URL` بلا افتراضي) — الاعتماد عليها يرحّل قاعدة خاطئة بصمت.
+و`recompute_location_path.py`/`reindex_search_blob.py` يرفضان
+`--apply` أصلًا بلا المتغيرين صريحين:
 
 ```bash
 python migrate_taxonomy.py            # dry-run: تقرير أعداد فقط
 python migrate_taxonomy.py --apply    # كتابة (idempotent، الأصول في custom_fields_legacy)
 python migrate_locations.py           # dry-run
 python migrate_locations.py --apply   # أسماء مدينة/حي -> معرّفات (الأصول في location_legacy)
+python recompute_location_path.py     # dry-run: أعداد + عيّنة فروق (samples)
+python recompute_location_path.py --apply --confirm  # إعادة حساب مسار الموقع بعد إعادة الأبوة
 python reindex_search_blob.py         # dry-run: missing/stale/unchanged
-python reindex_search_blob.py --apply # إعادة بناء search_blob (بعد الترحيلين)
+python reindex_search_blob.py --apply # إعادة بناء search_blob (بعد كل ما سبق)
 ```
 
 - راجع تقارير dry-run: غير المُطابَق يُبلَّغ بالأعداد ولا يُحذف ولا
   يُخمَّن. أي عدد غير متوقع = توقف وحقّق قبل `--apply`.
 - أعد تشغيل كل ترحيل مرة ثانية بعد التطبيق: يجب أن يكون no-op
   (idempotency مثبتة بالاختبارات، تأكد على بياناتك).
+- **إعادة حساب مسار الموقع (`recompute_location_path.py`)**: إلزامية
+  بعد أي دفعة مواقع تعيد أبوة عقد موجودة (reparent — مثل دفعة SA
+  التي نقلت 132 حيًا لمدن أخرى، ودفعات KW/الخليج بعدها): الإعلانات
+  القديمة تحتفظ بـ`location_path_ids`/المدينة القديمة فتظهر تحت
+  فلتر المدينة القديمة لا الجديدة حتى أول تعديل. الترتيب ملزم:
+  **بعد** استيراد بذرة المواقع (إقلاع الباك إند في الخطوة 2 —
+  الشجرة في Mongo بالأبوة الجديدة أولًا) و**قبل**
+  `reindex_search_blob.py` (ليُبنى الـblob من أسماء المدينة/الحي
+  المعاد حسابها لا القديمة). المسار: dry-run ← راجع الأعداد
+  وعيّنة الفروق `samples` (من/إلى لكل حقل) ← `--apply --confirm`
+  (بلا `--confirm` يرفض الكتابة؛ و`--country SA` لحصر المرور
+  بدولة واحدة، و`--limit N` لمرور تجريبي). يكتب حقول اللقطة فقط
+  (`region/city/district` + معرّفاتها + `location_path_ids`/
+  `location_path`) ويحفظ اللقطة السابقة في `location_path_legacy`؛
+  العقدة المدموجة (`merged_into`) تُتبع لحارسها، والمعطلة/غير
+  القابلة للحل تُبلَّغ بالأسباب (`unresolvable_by_reason`) ولا
+  تُخمَّن ولا تُكتب، والإعلانات بلا معرّف موقع (أسماء قديمة) ملك
+  `migrate_locations.py` وتُعدّ فقط. إن ظهرت دولة في
+  `seed_fallback_countries` فاستيراد البذرة لم يصل Mongo بعد —
+  توقف وأعد الإقلاع/الاستيراد قبل `--apply`. إعادة التشغيل no-op
+  (`would_update=0`). **التراجع**: اللقطة السابقة في
+  `location_path_legacy` لكل إعلان مُحدَّث (تُستبدل عند كل إعادة
+  حساب لاحقة، فهي تراجع لخطوة واحدة)؛ والتراجع الكامل من النسخة
+  الاحتياطية في الخطوة 0. وإن رُدّت أبوة الشجرة نفسها (revert
+  لدفعة المواقع + إعادة استيراد البذرة) فإعادة تشغيل السكربت
+  تعيد المسارات للأبوة المُعادة تلقائيًا.
 - `search_blob` لا يُعاد بناؤه داخل ترحيل التصنيف نفسه: النص العربي
-  القديم يبقي البحث شغالًا أثناء الانتقال. بعد الترحيلين شغّل
+  القديم يبقي البحث شغالًا أثناء الانتقال. بعد الترحيلات وإعادة
+  حساب مسار الموقع شغّل
   `reindex_search_blob.py` (dry-run ثم `--apply`؛ `--apply` يرفض
   العمل بلا `MONGO_URL`+`DB_NAME` صريحين، وكتاباته دفعات bulk
   idempotent — إعادة التشغيل no-op بـ`would_update=0`، و`--limit N`
@@ -135,7 +166,8 @@ python reindex_search_blob.py --apply # إعادة بناء search_blob (بعد 
   `MONGO_URL=… DB_NAME=… RESTORE_CONFIRM=yes scripts/mongo_backup.sh restore /path/to/alhraj-….archive.gz`
   — جرّبها على staging أولًا، ولا توجّهها للإنتاج إلا بقرار صريح).
 - الترحيلات نفسها لا تحتاج تراجعًا جزئيًا: الأصول محفوظة
-  (`custom_fields_legacy`/`location_legacy`) والقراءة المزدوجة تبقي
+  (`custom_fields_legacy`/`location_legacy`/`location_path_legacy`)
+  والقراءة المزدوجة تبقي
   الكود القديم قادرًا على قراءة البيانات المرحّلة.
 - كود: كل مرحلة PR مستقل على `main` — التراجع = revert لدمج المرحلة
   الأخيرة فقط، بلا لمس المراحل قبلها.

@@ -401,6 +401,38 @@ class LocationIndex:
             cur = nxt
         return cur
 
+    def former_parent(self, node: Optional[Dict]) -> Optional[Dict]:
+        """Validated ``former_parent_id`` (reparenting redirect).
+
+        A reparented node (district moved to its correct city, city
+        moved to its correct region) keeps its stable id and may carry
+        ``former_parent_id``: the parent it had before the move. A
+        stale client chain naming that old parent is then accepted
+        and normalized to the current ancestry instead of raising
+        ``location_parent_mismatch`` (see resolve_location).
+
+        Soundness guards — anything else returns None and the strict
+        chain check stands: the former parent must exist, be in the
+        SAME country (total country isolation), sit exactly one level
+        above the node, and differ from the current parent. Ids are
+        never deleted or reused in this system (import never deletes;
+        merged losers keep their ids), so the reference cannot be
+        ambiguous. Only ONE hop is remembered: a node reparented
+        twice excuses only the most recent former parent.
+        """
+        if not node:
+            return None
+        fid = node.get("former_parent_id")
+        if not fid or fid == node.get("parent_id") or fid == node["_id"]:
+            return None
+        parent = self.by_id.get(str(fid))
+        if parent is None or parent["country"] != node["country"]:
+            return None
+        if LEVEL_ORDER.get(parent["level"], 9) != \
+                LEVEL_ORDER.get(node["level"], 9) - 1:
+            return None
+        return parent
+
     def ancestors(self, node: Dict) -> List[Dict]:
         path, seen, cur = [], set(), node
         while cur is not None and cur["_id"] not in seen:
@@ -477,6 +509,28 @@ def _snapshot(index: LocationIndex, deepest: Optional[Dict],
     }
 
 
+def _former_excuses(index: LocationIndex, supplied: Optional[Dict],
+                    raw_id: Optional[str], witnesses: List[Dict]) -> bool:
+    """True when a supplied ancestor that conflicts with the canonical
+    chain is explained by a ``former_parent_id`` link.
+
+    The excuse must be witnessed by a node the client actually named
+    or that sits on the canonical path — never by an unrelated node
+    elsewhere in the tree that happens to share the same former
+    parent. ``raw_id`` is the id as supplied, before merged_into
+    redirection, so a chain naming a since-merged former parent is
+    still recognized.
+    """
+    if supplied is None:
+        return False
+    ids = {supplied["_id"], str(raw_id)} if raw_id else {supplied["_id"]}
+    for witness in witnesses:
+        former = index.former_parent(witness)
+        if former is not None and former["_id"] in ids:
+            return True
+    return False
+
+
 def resolve_location(index: LocationIndex, country: str, *,
                      region_id: Optional[str] = None,
                      city_id: Optional[str] = None,
@@ -488,13 +542,23 @@ def resolve_location(index: LocationIndex, country: str, *,
     """Resolve IDs and/or legacy names to a validated snapshot.
 
     IDs win when supplied (names are then ignored). Parent chain and
-    country must match. Name-only payloads resolve via aliases
-    (حي الملقا = الملقا, مدينة القاهرة = القاهرة, Cairo = القاهرة).
-    Raises LocationError with a stable code; never silently accepts.
+    country must match. One exception: a supplied ancestor that is a
+    node's validated ``former_parent_id`` (the chain was correct
+    before a reparenting) is accepted and the snapshot is normalized
+    to the CURRENT ancestry — stale clients/bookmarks keep working
+    instead of failing with location_parent_mismatch. The deepest
+    node itself must still be active and in-country; a wrong chain
+    with no former-parent link still mismatches. Name-only payloads
+    resolve via aliases (حي الملقا = الملقا, مدينة القاهرة =
+    القاهرة, Cairo = القاهرة), with the same former-parent fallback
+    for a district named under its old city. Raises LocationError
+    with a stable code; never silently accepts.
     """
     cc = str(country or "").upper()
     given = {"adm1": region_id, "adm2": city_id, "adm3": district_id}
     nodes: Dict[str, Optional[Dict]] = {"adm1": None, "adm2": None, "adm3": None}
+    raw_ids: Dict[str, Optional[str]] = {}
+    inactive_slots: set = set()
 
     if location_id and not any(given.values()):
         node = index.merged_target(index.get(location_id))
@@ -515,12 +579,18 @@ def resolve_location(index: LocationIndex, country: str, *,
             raise LocationError("location_not_found")
         if node["country"] != cc:
             raise LocationError("location_country_mismatch")
+        raw_ids[level] = str(node_id)
         # Duplicate-merge redirect: a loser id resolves to its keeper.
         node = index.merged_target(node)
         if node["country"] != cc:
             raise LocationError("location_country_mismatch")
         if not node.get("active", True):
-            raise LocationError("location_inactive")
+            # Deferred: an inactive ANCESTOR is forgiven only when the
+            # chain check below proves it is a former parent (the
+            # snapshot then carries canonical active nodes only). An
+            # inactive deepest node, or an inactive ancestor with no
+            # former-parent excuse, still raises location_inactive.
+            inactive_slots.add(level)
         # district_id may point at adm3 or the EG village level ("city").
         if level == "adm3" and node["level"] in ("adm3", "city"):
             nodes["adm3"] = node
@@ -554,21 +624,70 @@ def resolve_location(index: LocationIndex, country: str, *,
             if leaf["level"] in ("adm3", "city"):
                 nodes["adm3"] = leaf
         elif leaf["_id"] != deepest["_id"]:
-            raise LocationError("location_parent_mismatch")
+            # Stale chain: the supplied ancestor was the leaf's (or an
+            # intermediate node's) parent before a reparenting.
+            deepest_slot = next(s for s in ("adm3", "adm2", "adm1")
+                                if nodes[s] is deepest)
+            witnesses = index.ancestors(leaf) + \
+                [n for n in nodes.values() if n]
+            if not _former_excuses(index, deepest,
+                                   raw_ids.get(deepest_slot), witnesses):
+                raise LocationError("location_parent_mismatch")
+            deepest = leaf
+            if leaf["level"] in ("adm3", "city"):
+                nodes["adm3"] = leaf
+                inactive_slots.discard("adm3")
     if deepest is not None:
-        for ancestor in index.ancestors(deepest):
+        deepest_slot = next((s for s in ("adm3", "adm2", "adm1")
+                             if nodes[s] is deepest), None)
+        if deepest_slot in inactive_slots:
+            raise LocationError("location_inactive")
+        canonical = index.ancestors(deepest)
+        witnesses = canonical + [n for n in nodes.values() if n]
+        excused_slots: set = set()
+        visited_slots: set = set()
+        for ancestor in canonical:
             slot = ancestor["level"] if ancestor["level"] in nodes else None
             if slot is None:
                 continue
+            visited_slots.add(slot)
             if nodes[slot] is not None and nodes[slot]["_id"] != ancestor["_id"]:
                 # The adm3 slot may hold the EG village (level "city")
                 # itself; its adm3 ancestor is then expected, not a
-                # conflict. Any other divergence is a real mismatch.
+                # conflict. Any other divergence is a real mismatch —
+                # unless the supplied node is a former parent of a
+                # node on this chain (pre-reparenting stale chain),
+                # which normalizes to the canonical ancestor.
                 slot_chain = [a["_id"] for a in index.ancestors(nodes[slot])]
-                if ancestor["_id"] not in slot_chain:
-                    raise LocationError("location_parent_mismatch")
-                continue
+                if ancestor["_id"] in slot_chain:
+                    continue
+                if _former_excuses(index, nodes[slot],
+                                   raw_ids.get(slot), witnesses):
+                    excused_slots.add(slot)
+                    nodes[slot] = ancestor
+                    continue
+                raise LocationError(
+                    "location_inactive" if slot in inactive_slots
+                    else "location_parent_mismatch")
             nodes[slot] = ancestor
+        # A supplied ancestor above the canonical root (e.g. a region
+        # for an orphan city) was never visited: it must be excused
+        # as a former parent or it is a mismatch, never silently kept.
+        for slot, supplied in nodes.items():
+            if supplied is None or slot in visited_slots:
+                continue
+            if _former_excuses(index, supplied, raw_ids.get(slot),
+                               witnesses):
+                excused_slots.add(slot)
+                nodes[slot] = next(
+                    (a for a in canonical if a["level"] == slot), None)
+                continue
+            raise LocationError(
+                "location_inactive" if slot in inactive_slots
+                else "location_parent_mismatch")
+        for slot in inactive_slots:
+            if slot not in excused_slots:
+                raise LocationError("location_inactive")
         return _snapshot(index, deepest, nodes["adm1"], nodes["adm2"], nodes["adm3"])
 
     # ---- legacy name-only resolution ----
@@ -626,6 +745,21 @@ def resolve_location(index: LocationIndex, country: str, *,
             region = region_node or next((a for a in chain if a["level"] == "adm1"), None)
             return _snapshot(index, district_matches[0], region, candidate,
                              district_matches[0])
+        # Stale name chain: the district used to sit under this city
+        # before a reparenting. The former-parent link pins the exact
+        # node, so same-named districts elsewhere cannot leak in; the
+        # snapshot carries the CURRENT city/region.
+        former_matches = [
+            n for n in index.find_by_name(cc, district_name,
+                                          levels=("adm3", "city"))
+            if (fp := index.former_parent(n)) is not None
+            and fp["_id"] == candidate["_id"]]
+        if former_matches:
+            node = former_matches[0]
+            chain = index.ancestors(node)
+            region = next((a for a in chain if a["level"] == "adm1"), None)
+            city_node = next((a for a in chain if a["level"] == "adm2"), None)
+            return _snapshot(index, node, region, city_node, node)
     if normalize_arabic(district_name) in alias_keys_for(city_name):
         chain = index.ancestors(city_node)
         region_node = region_node or next((a for a in chain if a["level"] == "adm1"), None)
@@ -680,6 +814,24 @@ def location_filter_clause(index: LocationIndex, country: str, *,
               and index.merged_target(n)["_id"] in descendant_set]
     descendant_ids += [n["_id"] for n in losers
                        if n["_id"] not in descendant_set]
+    # Reparented nodes: a stale filter on the OLD parent must still
+    # find listings whose stored path was already migrated to the new
+    # ancestry (the district id itself is in their path). Include the
+    # current subtree of every node whose validated former parent is
+    # inside this filter's subtree. The reverse needs no help: the
+    # new parent's descendant ids already contain the district id,
+    # which unmigrated listings carry in location_path_ids. Stored
+    # snapshots themselves are the migration script's job, not this
+    # clause's.
+    former_roots = [n for n in index.nodes
+                    if n["_id"] not in descendant_set
+                    and (fp := index.former_parent(n)) is not None
+                    and fp["_id"] in descendant_set]
+    for root in former_roots:
+        for desc in index.descendants(root["_id"]):
+            if desc["_id"] not in descendant_set:
+                descendant_set.add(desc["_id"])
+                descendant_ids.append(desc["_id"])
     name_variants = set()
     # Legacy name-only listings may carry a pre-rename / loser spelling:
     # aliases (where old names are preserved) and loser names count too.

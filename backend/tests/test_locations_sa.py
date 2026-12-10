@@ -204,15 +204,14 @@ def test_sa_wrong_city_reparenting_2026_12_11():
         clause = location_filter_clause(index, "SA",
                                         city_id=snap["city_id"])
         assert district_id in clause["$or"][0]["location_path_ids"]["$in"]
-    # stale full chain (cached picker: old city_id + district_id) is a
-    # parent mismatch by design -- clients must re-pick; documented in
-    # the slice doc as the listing/client migration note
-    try:
-        resolve_location(index, "SA", city_id="sa-al-majmaah",
-                         district_id="sa-al-majmaah-ar-rabah")
-        raise AssertionError("stale chain should mismatch")
-    except LocationError as exc:
-        assert str(exc) == "location_parent_mismatch"
+    # stale full chain (cached picker: old city_id + district_id) now
+    # normalizes via former_parent_id (backfilled for all 133 moved
+    # nodes) and returns the canonical current ancestry
+    stale = resolve_location(index, "SA", city_id="sa-al-majmaah",
+                             district_id="sa-al-majmaah-ar-rabah")
+    assert stale["district_id"] == "sa-al-majmaah-ar-rabah"
+    assert stale["city_id"] != "sa-al-majmaah"
+    assert "sa-al-majmaah" not in stale["location_path_ids"]
     # الخرج: parentage was right, node coords were wrong (23.83,47.54
     # desert SE); السيح city proper is 24.153,47.303
     kharj = by_id["sa-khj"]
