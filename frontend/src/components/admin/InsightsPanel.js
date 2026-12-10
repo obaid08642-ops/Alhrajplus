@@ -45,7 +45,7 @@ export default function InsightsPanel() {
         <div className="space-y-6" data-testid="admin-insights-panel">
             <div className="flex items-center justify-between">
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("تقارير السوق")}</h2>
-                <button onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]"><RefreshCw className="w-4 h-4" /></button>
+                <button onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button>
             </div>
             {error && <div className="p-3 rounded-xl bg-red-500/10 text-red-600 text-sm">{error}</div>}
 

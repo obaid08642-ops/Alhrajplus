@@ -11,14 +11,14 @@ import {
     priceModeOf, sellerTypeDefault, suggestedTitle as buildSuggestedTitle,
     validateAiFieldSuggestion,
 } from "@/lib/postingJourney";
-import * as Icons from "lucide-react";
-import { Upload, X, Image as ImageIcon, Video, ChevronRight, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Megaphone, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown } from "lucide-react";
+import { Upload, X, Image as ImageIcon, Video, ChevronRight, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Megaphone, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown, Box } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import LocationPicker from "@/components/LocationPicker";
+import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import {
     selectionToIds, selectionNames, selectionCoords,
     fetchSelectionById, resolveLegacySelection,
@@ -1364,7 +1364,7 @@ export default function PostListing() {
                             <button type="button" data-testid={`${chip.testid}-reject`}
                                 onClick={() => rejectAiSuggestion(chip.id)}
                                 aria-label={tr("رفض الاقتراح")}
-                                className="w-5 h-5 rounded-full text-red-500 hover:bg-red-50 flex items-center justify-center">
+                                className="w-5 h-5 rounded-full text-[var(--danger)] hover:bg-red-50 flex items-center justify-center">
                                 <X className="w-3 h-3" />
                             </button>
                         </span>
@@ -1377,15 +1377,15 @@ export default function PostListing() {
     // Taxonomy fields box (Phase 1): title/icon per category preserve the
     // old Details Box look; field definitions come from the backend.
     const TAXONOMY_BOX_TITLES = {
-        cars: ["🚗", tr("تفاصيل السيارة")], phones: ["📱", tr("تفاصيل الجوال")],
-        furniture: ["🛋️", tr("تفاصيل الأثاث")], electronics: ["⚡", tr("تفاصيل الجهاز")],
-        jobs: ["💼", tr("تفاصيل الوظيفة")], realestate: ["🏠", tr("تفاصيل العقار")],
-        auctions: ["🏷️", tr("تفاصيل المزاد")], services: ["🛠️", tr("تفاصيل الخدمة")],
-        livestock: ["🐄", tr("تفاصيل الحيوان")], equipment: ["🏗️", tr("تفاصيل المعدات")],
+        cars: tr("تفاصيل السيارة"), phones: tr("تفاصيل الجوال"),
+        furniture: tr("تفاصيل الأثاث"), electronics: tr("تفاصيل الجهاز"),
+        jobs: tr("تفاصيل الوظيفة"), realestate: tr("تفاصيل العقار"),
+        auctions: tr("تفاصيل المزاد"), services: tr("تفاصيل الخدمة"),
+        livestock: tr("تفاصيل الحيوان"), equipment: tr("تفاصيل المعدات"),
     };
     const taxonomyBox = (extraProps = {}) => {
         if (!cat) return null;
-        const [icon, titleKey] = TAXONOMY_BOX_TITLES[form.category] || ["🏷️", null];
+        const titleKey = TAXONOMY_BOX_TITLES[form.category] || null;
         return (
             <TaxonomyFields
                 category={cat}
@@ -1402,7 +1402,7 @@ export default function PostListing() {
                         ? ["post_type"] : []),
                     ...(isAuction ? ["starting_bid", "end_date", "min_increment"] : []),
                 ]}
-                icon={icon}
+                icon={<PremiumCategoryIcon categoryKey={form.category} subcategoryKey={form.subcategory} size={16} className="text-[var(--primary)]" />}
                 title={titleKey || pickName(cat)}
                 errors={Object.fromEntries(Object.entries(fieldErrors)
                     .filter(([k]) => k.startsWith("cf_"))
@@ -1513,13 +1513,13 @@ export default function PostListing() {
                 {numCell(tr("السعر الاحتياطي (سري)"), "reserve_price", tr("لن يُباع تحته"))}
                 {numCell(tr("اشتر الآن (Buy Now)"), "buy_now_price", buyNowNum > 0 ? "⚡ " + tr("سيُبرز في الكرت") : null)}
                 {fieldErrors.cf_end_date && (
-                    <div className="col-span-2 text-[11px] text-red-500 font-arabic-body">{fieldErrors.cf_end_date}</div>
+                    <div className="col-span-2 text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.cf_end_date}</div>
                 )}
                 {fieldErrors.cf_min_increment && (
-                    <div className="col-span-2 text-[11px] text-red-500 font-arabic-body">{fieldErrors.cf_min_increment}</div>
+                    <div className="col-span-2 text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.cf_min_increment}</div>
                 )}
                 {(incrementTooLow || buyNowBelowStart) && (
-                    <div className="col-span-2 text-[10px] font-arabic-body text-amber-600 dark:text-amber-400 space-y-0.5" data-testid="auc-validation">
+                    <div className="col-span-2 text-[10px] font-arabic-body text-amber-700 dark:text-amber-400 space-y-0.5" data-testid="auc-validation">
                         {incrementTooLow && <div>⚠️ {tr("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</div>}
                         {buyNowBelowStart && <div>⚠️ {tr("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</div>}
                     </div>
@@ -1579,7 +1579,7 @@ export default function PostListing() {
                     <input data-testid="upload-videos" type="file" accept="video/*" className="hidden" onChange={(e) => onFiles(e.target.files, "video")} disabled={busy} />
                 </label>
                 <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-cyan-500/40 hover:border-cyan-500 text-xs font-arabic font-bold text-[var(--text)]">
-                    <Icons.Box className="w-4 h-4 text-cyan-500" /> {form.custom_fields?.model_3d_url ? tr("استبدال نموذج 3D") : tr("نموذج 3D")}
+                    <Box className="w-4 h-4 text-[var(--primary)]" /> {form.custom_fields?.model_3d_url ? tr("استبدال نموذج 3D") : tr("نموذج 3D")}
                     <input data-testid="upload-model-3d" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" className="hidden" onChange={(e) => onFiles(e.target.files, "model")} disabled={busy} />
                 </label>
                 {form.custom_fields?.model_3d_url && (
@@ -1608,10 +1608,10 @@ export default function PostListing() {
                                 )}
                             </div>
                             <div className="h-1.5 bg-[var(--border)]/40 rounded-full overflow-hidden">
-                                <div className={`h-full rounded-full transition-all duration-200 ${u.status === "error" ? "bg-red-500" : u.status === "done" ? "bg-emerald-500" : "bg-[var(--primary)]"}`}
+                                <div className={`h-full rounded-full transition-all duration-200 ${u.status === "error" ? "bg-[var(--danger)]" : u.status === "done" ? "bg-[var(--success)]" : "bg-[var(--primary)]"}`}
                                     style={{ width: `${u.status === "error" ? 100 : u.progress}%` }} />
                             </div>
-                            {u.error && <div className="text-[10px] text-red-500 mt-1 font-arabic-body">{u.error}</div>}
+                            {u.error && <div className="text-[10px] text-[var(--danger)] mt-1 font-arabic-body">{u.error}</div>}
                         </div>
                     ))}
                 </div>
@@ -1623,11 +1623,11 @@ export default function PostListing() {
                             <div key={`${src}-${i}`} className="relative aspect-square rounded-xl overflow-hidden border border-[var(--border)]">
                                 <img src={src} alt="" className="w-full h-full object-cover" />
                                 {i === 0 && <span className="absolute bottom-1 start-1 bg-[var(--primary)] text-[var(--primary-fg)] text-[9px] font-arabic font-bold px-1.5 py-0.5 rounded-full">{tr("الغلاف")}</span>}
-                                <button type="button" data-testid={`remove-img-${i}`} onClick={() => setForm({ ...form, images: form.images.filter((_, idx) => idx !== i) })} className="absolute top-1 right-1 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
+                                <button type="button" data-testid={`remove-img-${i}`} onClick={() => setForm({ ...form, images: form.images.filter((_, idx) => idx !== i) })} aria-label={tr("حذف")} className="absolute top-1 right-1 w-8 h-8 bg-[var(--danger)] text-white rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
                                 <div className="absolute bottom-1 end-1 flex gap-1">
-                                    <button type="button" data-testid={`img-cover-${i}`} onClick={() => makeCover(i)} aria-label={tr("اجعلها الغلاف")} className="w-6 h-6 bg-black/55 text-white rounded-full text-[10px]">★</button>
-                                    <button type="button" data-testid={`img-move-prev-${i}`} onClick={() => moveImage(i, -1)} aria-label={tr("نقل للأمام")} className="w-6 h-6 bg-black/55 text-white rounded-full text-[10px]">‹</button>
-                                    <button type="button" data-testid={`img-move-next-${i}`} onClick={() => moveImage(i, 1)} aria-label={tr("نقل للخلف")} className="w-6 h-6 bg-black/55 text-white rounded-full text-[10px]">›</button>
+                                    <button type="button" data-testid={`img-cover-${i}`} onClick={() => makeCover(i)} aria-label={tr("اجعلها الغلاف")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px]">★</button>
+                                    <button type="button" data-testid={`img-move-prev-${i}`} onClick={() => moveImage(i, -1)} aria-label={tr("نقل للأمام")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px]">‹</button>
+                                    <button type="button" data-testid={`img-move-next-${i}`} onClick={() => moveImage(i, 1)} aria-label={tr("نقل للخلف")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px]">›</button>
                                 </div>
                             </div>
                         ))}
@@ -1640,7 +1640,7 @@ export default function PostListing() {
                     {form.videos.map((src, i) => (
                         <div key={`${src}-${i}`} className="relative aspect-video rounded-xl overflow-hidden border border-[var(--border)] bg-black">
                             <video src={src} controls className="w-full h-full object-cover" />
-                            <button type="button" data-testid={`remove-vid-${i}`} onClick={() => setForm({ ...form, videos: form.videos.filter((_, idx) => idx !== i) })} className="absolute top-1 right-1 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
+                            <button type="button" data-testid={`remove-vid-${i}`} onClick={() => setForm({ ...form, videos: form.videos.filter((_, idx) => idx !== i) })} className="absolute top-1 right-1 w-6 h-6 bg-[var(--danger)] text-white rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
                         </div>
                     ))}
                 </div>
@@ -1717,7 +1717,7 @@ export default function PostListing() {
                                         </div>
                                     </button>
                                     <span className="text-[11px] font-arabic font-bold text-[var(--primary)]">{tr("استئناف")}</span>
-                                    <button type="button" data-testid={`draft-discard-${d.id}`} onClick={() => { if (window.confirm(tr("هل تريد حذف المسودة الحالية نهائيًا؟"))) discardDraft(d); }} className="p-1.5 text-red-500" aria-label={tr("حذف المسودة")}>
+                                    <button type="button" data-testid={`draft-discard-${d.id}`} onClick={() => { if (window.confirm(tr("هل تريد حذف المسودة الحالية نهائيًا؟"))) discardDraft(d); }} className="p-1.5 text-[var(--danger)]" aria-label={tr("حذف المسودة")}>
                                         <Trash2 className="w-4 h-4" />
                                     </button>
                                 </div>
@@ -1753,8 +1753,9 @@ export default function PostListing() {
                                     data-testid={`cat-result-${c.key}${sub ? `-${sub.key}` : ""}`}
                                     onClick={() => chooseCategory(c.key, sub?.key || "", {},
                                         { stayStage1: !sub || ["jobs", "services"].includes(c.key) })}
-                                    className="px-3 py-2 rounded-full border border-[var(--primary)]/40 bg-[var(--primary)]/5 text-sm font-arabic font-bold text-[var(--text)] hover:bg-[var(--primary)]/15"
+                                    className="px-3 py-2 rounded-full border border-[var(--primary)]/40 bg-[var(--primary)]/5 text-sm font-arabic font-bold text-[var(--text)] hover:bg-[var(--primary)]/15 inline-flex items-center gap-1.5"
                                 >
+                                    <PremiumCategoryIcon categoryKey={c.key} subcategoryKey={sub?.key} size={15} className="text-[var(--primary)] shrink-0" />
                                     {sub ? `${pickName(c)} › ${pickName(sub)}` : pickName(c)}
                                 </button>
                             ))}
@@ -1780,47 +1781,48 @@ export default function PostListing() {
                                     type="button"
                                     data-testid={`cat-grid-${c.key}`}
                                     onClick={() => chooseCategory(c.key, "", {}, { stayStage1: true })}
-                                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-3 text-start font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)]"
+                                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-3 text-start font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] flex items-center gap-2"
                                 >
+                                    <PremiumCategoryIcon categoryKey={c.key} size={20} className="text-[var(--primary)] shrink-0" />
                                     {pickName(c)}
                                 </button>
                             ))}
                         </div>
                     )}
                     {/* Sell with AI - hero CTA */}
-                    <label data-testid="sell-with-ai-btn" className={`block relative overflow-hidden rounded-2xl border-2 border-[#4FB6E6] bg-gradient-to-br from-[#4FB6E6]/15 to-[#D4AF37]/10 p-4 mb-5 cursor-pointer hover:shadow-lg hover:scale-[1.01] transition-all ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
+                    <label data-testid="sell-with-ai-btn" className={`block relative overflow-hidden rounded-2xl border-2 border-[var(--primary)] bg-gradient-to-br from-[var(--primary)]/15 to-[var(--accent)]/10 p-4 mb-5 cursor-pointer hover:shadow-lg hover:scale-[1.01] transition-all ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
                         <input type="file" accept="image/*" className="hidden" onChange={(e) => sellWithAI(e.target.files?.[0])} />
                         <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#4FB6E6] to-[#2196D9] flex items-center justify-center shrink-0 shadow-lg">
+                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[var(--primary)] to-[var(--primary-hover)] flex items-center justify-center shrink-0 shadow-lg">
                                 {aiBusy ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <Sparkle className="w-6 h-6 text-white" />}
                             </div>
                             <div className="flex-1">
                                 <div className="font-arabic font-black text-base text-[var(--text)] flex items-center gap-1.5">
-                                    {tr("بِع بالذكاء الاصطناعي")} <span className="bg-[#D4AF37] text-white text-[9px] px-1.5 py-0.5 rounded-full font-bold">AI</span>
+                                    {tr("بِع بالذكاء الاصطناعي")} <span className="bg-[var(--accent)] text-white text-[9px] px-1.5 py-0.5 rounded-full font-bold">AI</span>
                                 </div>
                                 <div className="font-arabic-body text-xs text-[var(--text-muted)] mt-0.5">
                                     {aiBusy ? tr("جارٍ تحليل الصورة...") : tr("ارفع صورة المنتج وسنُعبّئ العنوان والوصف والسعر تلقائياً")}
                                 </div>
                             </div>
-                            <CameraIcon className="w-6 h-6 text-[#4FB6E6] shrink-0" />
+                            <CameraIcon className="w-6 h-6 text-sky-700 dark:text-[var(--primary)] shrink-0" />
                         </div>
                     </label>
 
-                    <label data-testid="sell-with-ai-video-btn" className={`block relative overflow-hidden rounded-2xl border-2 border-[#D4AF37] bg-gradient-to-br from-[#D4AF37]/15 to-[#4FB6E6]/10 p-4 mb-5 cursor-pointer hover:shadow-lg hover:scale-[1.01] transition-all ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
+                    <label data-testid="sell-with-ai-video-btn" className={`block relative overflow-hidden rounded-2xl border-2 border-[var(--accent)] bg-gradient-to-br from-[var(--accent)]/15 to-[var(--primary)]/10 p-4 mb-5 cursor-pointer hover:shadow-lg hover:scale-[1.01] transition-all ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
                         <input type="file" accept="video/*" className="hidden" onChange={(e) => sellWithAIVideo(e.target.files?.[0])} />
                         <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37] to-[#B8912A] flex items-center justify-center shrink-0 shadow-lg">
+                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent)] flex items-center justify-center shrink-0 shadow-lg">
                                 {aiBusy ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <Video className="w-6 h-6 text-white" />}
                             </div>
                             <div className="flex-1">
                                 <div className="font-arabic font-black text-base text-[var(--text)] flex items-center gap-1.5">
-                                    {tr("بِع بفيديو قصير")} <span className="bg-[#D4AF37] text-white text-[9px] px-1.5 py-0.5 rounded-full font-bold">AI</span>
+                                    {tr("بِع بفيديو قصير")} <span className="bg-[var(--accent)] text-white text-[9px] px-1.5 py-0.5 rounded-full font-bold">AI</span>
                                 </div>
                                 <div className="font-arabic-body text-xs text-[var(--text-muted)] mt-0.5">
                                     {aiBusy ? tr("جارٍ تحليل الفيديو...") : tr("ارفع فيديو للمنتج وسنستخرج منه العنوان والوصف والسعر تلقائيًا")}
                                 </div>
                             </div>
-                            <Video className="w-6 h-6 text-[#D4AF37] shrink-0" />
+                            <Video className="w-6 h-6 text-amber-700 dark:text-[var(--accent)] shrink-0" />
                         </div>
                     </label>
 
@@ -1890,13 +1892,13 @@ export default function PostListing() {
                         <button data-testid="quick-jobs" type="button" onClick={() => chooseCategory("jobs", "", {}, { stayStage1: true })}
                             className="relative overflow-hidden rounded-2xl p-4 border-2 border-[var(--border)] bg-gradient-to-br from-emerald-50 to-green-50 dark:from-emerald-900/20 dark:to-green-900/20 hover:border-emerald-400 text-start transition-all">
                             <Briefcase className="w-7 h-7 text-emerald-600 mb-2" />
-                            <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("وظائف 💼")}</h3>
+                            <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("وظائف")}</h3>
                             <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("عرض وظيفة • طلب عمل")}</p>
                         </button>
                         <button data-testid="quick-services" type="button" onClick={() => chooseCategory("services", "", {}, { stayStage1: true })}
                             className="relative overflow-hidden rounded-2xl p-4 border-2 border-[var(--border)] bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-900/20 dark:to-amber-900/20 hover:border-orange-400 text-start transition-all">
                             <Wrench className="w-7 h-7 text-orange-600 mb-2" />
-                            <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("خدمات 🔧")}</h3>
+                            <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("خدمات")}</h3>
                             <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("سباك • كهربائي • نظافة • نقل ...")}</p>
                         </button>
                     </div>
@@ -1908,7 +1910,7 @@ export default function PostListing() {
                                 {pickName(cat)}
                                 {subNode ? ` › ${pickName(subNode)}` : ""}
                             </div>
-                            {fieldErrors.category && <p className="text-[11px] text-red-500 font-arabic-body">{fieldErrors.category}</p>}
+                            {fieldErrors.category && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.category}</p>}
                             {["jobs", "services"].includes(form.category) && (
                                 <div data-testid="intent-panel" tabIndex={-1}
                                     className={`rounded-2xl border-2 p-3 ${fieldErrors.intent ? "border-red-400" : "border-[var(--border)]"}`}>
@@ -1929,7 +1931,7 @@ export default function PostListing() {
                                             </button>
                                         ))}
                                     </div>
-                                    {fieldErrors.intent && <p className="text-[11px] text-red-500 font-arabic-body mt-1">{fieldErrors.intent}</p>}
+                                    {fieldErrors.intent && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.intent}</p>}
                                 </div>
                             )}
                             {cat?.subcategories?.length > 0 && (
@@ -1948,12 +1950,13 @@ export default function PostListing() {
                                                             : f.custom_fields,
                                                     }));
                                                 }}
-                                                className={`px-3 py-1.5 rounded-full text-xs font-arabic font-bold border transition-all ${form.subcategory === sub.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                                                className={`px-3 py-1.5 rounded-full text-xs font-arabic font-bold border transition-all inline-flex items-center gap-1.5 ${form.subcategory === sub.key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                                                <PremiumCategoryIcon categoryKey={form.category} subcategoryKey={sub.key} size={14} className="shrink-0" />
                                                 {pickName(sub)}
                                             </button>
                                         ))}
                                     </div>
-                                    {fieldErrors.subcategory && <p className="text-[11px] text-red-500 font-arabic-body mt-1">{fieldErrors.subcategory}</p>}
+                                    {fieldErrors.subcategory && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.subcategory}</p>}
                                 </div>
                             )}
                         </div>
@@ -1997,7 +2000,7 @@ export default function PostListing() {
                     <div className="flex items-center justify-between gap-2">
                         <h2 className="font-arabic font-bold text-lg text-[var(--text)]">{t("listing_details")}</h2>
                         <button type="button" data-testid="discard-current-draft" onClick={discardCurrentDraft}
-                            className="text-[11px] font-arabic font-bold text-red-500 hover:underline flex items-center gap-1">
+                            className="text-[11px] font-arabic font-bold text-[var(--danger)] hover:underline flex items-center gap-1">
                             <Trash2 className="w-3.5 h-3.5" /> {tr("حذف المسودة")}
                         </button>
                     </div>
@@ -2024,7 +2027,7 @@ export default function PostListing() {
                         </button>
                     </div>
                     {(fieldErrors.category || fieldErrors.intent || fieldErrors.subcategory) && (
-                        <p className="text-[11px] text-red-500 font-arabic-body">
+                        <p className="text-[11px] text-[var(--danger)] font-arabic-body">
                             {fieldErrors.category || fieldErrors.intent || fieldErrors.subcategory}
                         </p>
                     )}
@@ -2056,7 +2059,7 @@ export default function PostListing() {
                         <p className="text-[10px] font-arabic-body text-[var(--text-muted)]">{tr("مدة المزاد من يوم إلى 7 أيام كحد أقصى؛ وينتهي تلقائيًا ويُنقل إلى ملفك الشخصي.")}</p>
                     )}
                     {qualityWarnings.length > 0 && (
-                        <p data-testid="quality-warnings" className="text-[11px] text-amber-600 dark:text-amber-400 font-arabic-body">
+                        <p data-testid="quality-warnings" className="text-[11px] text-amber-700 dark:text-amber-400 font-arabic-body">
                             {tr("تنبيه جودة — حقول ناقصة من الإعلان الأصلي:")} {qualityWarnings.join("، ")}
                         </p>
                     )}
@@ -2065,7 +2068,7 @@ export default function PostListing() {
                     <div>
                         <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{t("title")} *</label>
                         <input data-testid="post-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
-                        {fieldErrors.title && <p className="text-[11px] text-red-500 font-arabic-body mt-1">{fieldErrors.title}</p>}
+                        {fieldErrors.title && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.title}</p>}
                         {titleSuggestion && form.title !== titleSuggestion && (
                             <button type="button" data-testid="title-suggestion" onClick={() => setForm({ ...form, title: titleSuggestion })} className="text-[11px] text-[var(--primary)] font-arabic-body mt-1 flex items-center gap-1 hover:underline">
                                 <Sparkles className="w-3 h-3" /> {tr("العنوان المقترح:")} {titleSuggestion}
@@ -2083,7 +2086,7 @@ export default function PostListing() {
                             </button>
                         </div>
                         <textarea data-testid="post-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, description: form.description.trim().length >= 5 ? undefined : tr("أدخل وصفًا من 5 أحرف على الأقل") }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
-                        {fieldErrors.description && <p className="text-[11px] text-red-500 font-arabic-body mt-1">{fieldErrors.description}</p>}
+                        {fieldErrors.description && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.description}</p>}
                     </div>
 
                     {/* Price: adaptive — jobs/services use the salary/rate
@@ -2126,7 +2129,7 @@ export default function PostListing() {
                                         placeholder={tr("أدخل السعر")} style={{ minHeight: "48px" }} />
                                 </div>
                             )}
-                            {fieldErrors.price && <p className="text-[11px] text-red-500 font-arabic-body mt-1">{fieldErrors.price}</p>}
+                            {fieldErrors.price && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.price}</p>}
                             {priceHintBusy && <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-1">{tr("جارٍ الحساب...")}</p>}
                             {priceHint && !isAuction && (
                                 <div data-testid="price-hint" className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 text-xs font-arabic-body text-[var(--text-muted)]">
@@ -2154,7 +2157,7 @@ export default function PostListing() {
             {step === 2 && (
                 <div data-testid="media-section" tabIndex={-1} className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] space-y-4 mt-4">
                     <h2 className="font-arabic font-bold text-lg text-[var(--text)]">{t("upload_media")}</h2>
-                    {fieldErrors.media && <p className="text-[11px] text-red-500 font-arabic-body">{fieldErrors.media}</p>}
+                    {fieldErrors.media && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.media}</p>}
                     {mediaStrip()}
                 </div>
             )}
@@ -2171,7 +2174,7 @@ export default function PostListing() {
                         </span>
                         <ChevronDown className={`w-4 h-4 text-[var(--text-muted)] transition-transform ${locationOpen ? "rotate-180" : ""}`} />
                     </button>
-                    {fieldErrors.city && !form.city && <p className="text-[11px] text-red-500 font-arabic-body">{fieldErrors.city}</p>}
+                    {fieldErrors.city && !form.city && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.city}</p>}
                     {locationOpen && (<>
                     <div className="flex items-center justify-between gap-2">
                         <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary)]" />{tr(" حدد الموقع")}</h2>
@@ -2179,7 +2182,7 @@ export default function PostListing() {
                                         <div>
                         <div className="flex items-center justify-between mb-1.5 gap-2 flex-wrap">
                             <label className="block text-sm font-arabic font-bold text-[var(--text)]">
-                                {tr("المدينة")} <span className="text-red-500">*</span>
+                                {tr("المدينة")} <span className="text-[var(--danger)]">*</span>
                                 {country?.flag && <span className="ms-2 text-[11px] font-normal text-[var(--text-muted)]">({country.flag} {country.name_ar})</span>}
                             </label>
                             <button
@@ -2192,7 +2195,7 @@ export default function PostListing() {
                             >
                                 {geoBusy
                                     ? <><span className="inline-block w-3 h-3 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></span> {tr("جاري التحديد...")}</>
-                                    : <><Locate className="w-3 h-3" /> {tr("📍 استخدم موقعي")}</>}
+                                    : <><Locate className="w-3 h-3" /> {tr("استخدم موقعي")}</>}
                             </button>
                         </div>
                         {geoMsg && (
@@ -2347,7 +2350,7 @@ export default function PostListing() {
                             ))}
                         </ul>
                         {Object.values(fieldErrors).filter(Boolean).length > 0 && (
-                            <ul data-testid="publish-errors" className="mt-2 text-xs text-red-500 font-arabic-body space-y-0.5">
+                            <ul data-testid="publish-errors" className="mt-2 text-xs text-[var(--danger)] font-arabic-body space-y-0.5">
                                 {Object.values(fieldErrors).filter(Boolean).map((msg, i) => <li key={i}>• {msg}</li>)}
                             </ul>
                         )}

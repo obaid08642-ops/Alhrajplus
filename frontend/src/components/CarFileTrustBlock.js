@@ -58,7 +58,7 @@ export default function CarFileTrustBlock({ carFile }) {
                 })}
             </div>
             {carFile.share && (
-                <a className="text-xs font-arabic font-bold text-sky-500 underline"
+                <a className="text-xs font-arabic font-bold text-sky-700 dark:text-sky-400 underline"
                     href={`/car-report/${carFile.share.car_id}?token=${encodeURIComponent(carFile.share.token)}`}>
                     {tr("عرض تقرير تاريخ السيارة الكامل")}
                 </a>

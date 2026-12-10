@@ -969,23 +969,24 @@ FIELD_LABELS = {k: _l(v) for k, v in {
 
 # ============================================================================
 # Main categories + subcategories: (key, ar, en, ur, hi, bn, fr, icon)
-# Order follows the design table. Icons are Lucide names (drawing: Phase 6).
+# Order follows the design table. Icons are Lucide names; web+mobile
+# registries are generated from here by tools/gen_category_icons.py (6A).
 # ============================================================================
 _MAIN_DEFS = [
-    ("cars", 1, "Car", ("السيارات", "Cars", "گاڑیاں", "कारें", "গাড়ি", "Voitures")),
-    ("realestate", 2, "Building2", ("العقار", "Real Estate", "جائیداد", "रियल एस्टेट", "রিয়েল এস্টেট", "Immobilier")),
+    ("cars", 1, "CarFront", ("السيارات", "Cars", "گاڑیاں", "कारें", "গাড়ি", "Voitures")),
+    ("realestate", 2, "House", ("العقار", "Real Estate", "جائیداد", "रियल एस्टेट", "রিয়েল এস্টেট", "Immobilier")),
     ("phones", 3, "Smartphone", ("جوالات وتابلت", "Phones & Tablets", "موبائل و ٹیبلٹ", "फ़ोन और टैबलेट", "ফোন ও ট্যাবলেট", "Téléphones & Tablettes")),
     ("electronics", 4, "Laptop", ("إلكترونيات", "Electronics", "الیکٹرانکس", "इलेक्ट्रॉनिक्स", "ইলেকট্রনিক্স", "Électronique")),
     ("jobs", 5, "Briefcase", ("وظائف", "Jobs", "ملازمتیں", "नौकरियाँ", "চাকরি", "Emplois")),
     ("services", 6, "Wrench", ("خدمات", "Services", "خدمات (سروسز)", "सेवाएँ", "সেবা", "Services")),
     ("furniture", 7, "Sofa", ("الأثاث والمنزل", "Furniture & Home", "فرنیچر و گھر", "फर्नीचर और घर", "আসবাব ও বাড়ি", "Mobilier & Maison")),
-    ("livestock", 8, "Bird", ("مواشي وحيوانات وطيور", "Livestock, Animals & Birds", "مویشی و جانور", "पशुधन और जानवर", "গবাদিপশু ও প্রাণী", "Bétail & Animaux")),
+    ("livestock", 8, "PawPrint", ("مواشي وحيوانات وطيور", "Livestock, Animals & Birds", "مویشی و جانور", "पशुधन और जानवर", "গবাদিপশু ও প্রাণী", "Bétail & Animaux")),
     ("personal", 9, "ShoppingBag", ("أزياء ومستلزمات شخصية", "Fashion & Personal", "فیشن و ذاتی", "फैशन और व्यक्तिगत", "ফ্যাশন ও ব্যক্তিগত", "Mode & Personnel")),
-    ("beauty_health", 10, "Heart", ("صحة وجمال", "Beauty & Health", "خوبصورتی و صحت", "सुंदरता और स्वास्थ्य", "সৌন্দর্য ও স্বাস্থ্য", "Beauté & Santé")),
+    ("beauty_health", 10, "HeartPulse", ("صحة وجمال", "Beauty & Health", "خوبصورتی و صحت", "सुंदरता और स्वास्थ्य", "সৌন্দর্য ও স্বাস্থ্য", "Beauté & Santé")),
     ("kids", 11, "Baby", ("أطفال ورضع", "Kids & Babies", "بچے", "बच्चे", "শিশু", "Enfants & Bébés")),
     ("games", 12, "Gamepad2", ("ألعاب إلكترونية", "Video Games", "ویڈیو گیمز", "वीडियो गेम", "ভিডিও গেম", "Jeux vidéo")),
     ("sports", 13, "Dumbbell", ("رياضة ولياقة", "Sports & Fitness", "کھیل و فٹنس", "खेल और फिटनेस", "খেলাধুলা ও ফিটনেস", "Sports & Fitness")),
-    ("garden", 14, "Leaf", ("نباتات وحدائق", "Garden & Plants", "باغ و پودے", "बगीचा और पौधे", "বাগান ও গাছ", "Jardin & Plantes")),
+    ("garden", 14, "Sprout", ("نباتات وحدائق", "Garden & Plants", "باغ و پودے", "बगीचा और पौधे", "বাগান ও গাছ", "Jardin & Plantes")),
     ("books", 15, "BookOpen", ("كتب ودورات", "Books & Courses", "کتابیں و کورسز", "किताबें और पाठ्यक्रम", "বই ও কোর্স", "Livres & Cours")),
     ("food", 16, "UtensilsCrossed", ("أطعمة ومأكولات", "Food", "کھانا", "खाना", "খাবার", "Alimentation")),
     ("business", 17, "Building", ("أعمال ومشاريع", "Business", "کاروبار", "व्यापार", "ব্যবসা", "Affaires")),
@@ -1127,9 +1128,9 @@ _SUB_DEFS = {
         ("home_accessories", "مستلزمات منزل ومطبخ", "Home & Kitchen Accessories", "گھر و کچن لوازمات", "घर और रसोई सामान", "ঘর ও রান্নাঘরের সামগ্রী", "Accessoires maison & cuisine", "UtensilsCrossed"),
     ],
     "livestock": [
-        ("camels", "إبل", "Camels", "اونٹ", "ऊँट", "উট", "Chameaux", "Beef"),
-        ("horses", "خيل", "Horses", "گھوڑے", "घोड़े", "ঘোড়া", "Chevaux", "Rabbit"),
-        ("sheep_goats", "غنم وماعز", "Sheep & Goats", "بھیڑ بکریاں", "भेड़ बकरी", "ভেড়া ছাগল", "Moutons & Chèvres", "Sheep"),
+        ("camels", "إبل", "Camels", "اونٹ", "ऊँट", "উট", "Chameaux", "PawPrint"),
+        ("horses", "خيل", "Horses", "گھوڑے", "घोड़े", "ঘোড়া", "Chevaux", "PawPrint"),
+        ("sheep_goats", "غنم وماعز", "Sheep & Goats", "بھیڑ بکریاں", "भेड़ बकरी", "ভেড়া ছাগল", "Moutons & Chèvres", "PawPrint"),
         ("cattle", "أبقار", "Cattle", "گائے", "गाय", "গরু", "Bovins", "Beef"),
         ("buffalo", "جاموس", "Buffalo", "بھینس", "भैंस", "মহিষ", "Buffles", "Beef"),
         ("birds_poultry", "طيور ودواجن", "Birds & Poultry", "پرندے و مرغیاں", "पक्षी और मुर्गियाँ", "পাখি ও হাঁস-মুরগি", "Oiseaux & Volailles", "Bird"),

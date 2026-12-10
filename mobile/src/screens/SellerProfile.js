@@ -10,11 +10,13 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function SellerProfileScreen({
   route,
   navigation
 }) {
   const { t } = useI18n();
+  const insets = useSafeAreaInsets();
   const { palette } = useThemeMode();
   const {
     sellerId
@@ -126,7 +128,7 @@ export default function SellerProfileScreen({
       </TouchableOpacity>
     </View>;
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]}>
-            <View style={s.header}>
+            <View style={[s.header, { paddingTop: insets.top + 18 }]}>
                 <View style={s.avatar}><Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text></View>
                 <Text style={s.name}>{seller.store_name || seller.name}{seller.verified ? " ✓" : ""}</Text>
                 {blocked && <Text style={[s.muted, { color: "#DC2626", fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}

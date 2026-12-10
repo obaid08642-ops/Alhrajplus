@@ -7,6 +7,7 @@ import { useThemeMode } from "../ThemeContext";
 import { colors } from "../theme";
 import { useAuth } from "../AuthContext";
 import api from "../api";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const clientActionId = () => globalThis.crypto?.randomUUID?.() || `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -15,6 +16,7 @@ export default function OffersScreen() {
   const { palette } = useThemeMode();
   const { user } = useAuth();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const [offers, setOffers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -37,7 +39,7 @@ export default function OffersScreen() {
   const openCounter = (offer) => { setCounter(offer); setCounterAmount(String(offer.amount || "")); };
 
   if (!user) return <View style={[s.center, { backgroundColor: palette.bg }]}><Text style={{ color: palette.text }}>{t("سجل الدخول لإدارة عروضك")}</Text></View>;
-  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={s.content}>
+  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={[s.content, { paddingTop: insets.top + 18 }]}>
     <Text style={[s.title, { color: palette.text }]}>{t("العروض والمفاوضات")}</Text>
     <Text style={[s.sub, { color: palette.textMuted }]}>{t("العروض الواردة والصادرة مع الصلاحية والعروض المضادة")}</Text>
     {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} /> : offers.length === 0 ? <View style={s.empty}><Tag size={34} color={palette.textMuted} /><Text style={[s.emptyText, { color: palette.textMuted }]}>{t("لا توجد عروض بعد")}</Text></View> : offers.map((offer) => {

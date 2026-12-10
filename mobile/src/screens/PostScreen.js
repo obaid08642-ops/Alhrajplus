@@ -5,13 +5,13 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Image, Alert, ActivityIndicator, Modal, FlatList, KeyboardAvoidingView, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronDown, Search, Shapes, Video as VideoIcon, Play, Package, Clapperboard, Gavel, BriefcaseBusiness, Wrench, Eye, Trash2, RotateCcw } from "lucide-react-native";
+import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronDown, Search, Video as VideoIcon, Play, Package, Clapperboard, Gavel, BriefcaseBusiness, Wrench, Eye, Trash2, RotateCcw, Film, TrendingUp } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { VideoView, useVideoPlayer } from "expo-video";
 import * as Location from "expo-location";
-import * as LucideIcons from "lucide-react-native";
+import { CategoryIcon } from "../categoryIcons";
 import api, { formatApiError } from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
@@ -1235,11 +1235,10 @@ function Step1({
             </View>
             <View style={s.catGrid}>
                 {visibleCats.map(c => {
-                  const Icon = LucideIcons[c.icon] || Shapes;
                   const active = c.key === form.category;
                   return <TouchableOpacity key={c.key} onPress={() => pickCategory(c.key)}
                       style={[s.catCard, active && s.catCardActive]} testID={`post-category-${c.key}`}>
-                    <Icon size={24} color={colors.primary} />
+                    <CategoryIcon categoryKey={c.key} size={24} color={colors.primary} />
                     <Text style={s.catName} numberOfLines={2}>{c.name || c.name_ar}</Text>
                     {active && <Check size={15} color={colors.primary} />}
                   </TouchableOpacity>;
@@ -1279,6 +1278,7 @@ function Step1({
                       const active = sub.key === form.subcategory;
                       return <TouchableOpacity key={sub.key} onPress={() => pickSubcategory(sub.key)}
                           style={[s.subChip, active && s.subChipActive]} testID={`post-subcategory-${sub.key}`}>
+                        <CategoryIcon categoryKey={form.category} subcategoryKey={sub.key} size={14} color={active ? "#fff" : colors.primary} />
                         <Text style={[s.subChipText, active && { color: "#fff" }]}>{sub.name || sub.name_ar || sub.key}</Text>
                       </TouchableOpacity>;
                     })}
@@ -1565,14 +1565,14 @@ function Step2({
                 </View>
             </View>}
             {isStory && <View style={s.storyBanner}>
-                    <Text style={s.storyBannerIcon}>🎬</Text>
+                    <Film size={20} color="#EC4899" />
                     <View style={{ flex: 1 }}>
                         <Text style={s.storyBannerText}>{t("وضع الستوري — فيديو قصير فقط")}</Text>
                         <Text style={s.storyBannerSub}>{t("ارفع فيديو قصير + عنوان + سعر + مدينة. لا حاجة لتفاصيل كثيرة.")}</Text>
                     </View>
                 </View>}
             {cf.is_auction && <View style={[s.storyBanner, { backgroundColor: "#FEF3C7", borderColor: "#F59E0B" }]}>
-                    <Text style={s.storyBannerIcon}>🔨</Text>
+                    <Gavel size={20} color="#D97706" />
                     <View style={{ flex: 1 }}>
                         <Text style={s.storyBannerText}>{t("وضع المزاد")}</Text>
                         <Text style={s.storyBannerSub}>{t("السعر الذي ستضعه = السعر الابتدائي للمزايدة")}</Text>
@@ -1798,7 +1798,7 @@ function Step2({
                 <TouchableOpacity onPress={onUseLocation} style={[s.locBtn, form.lat && s.locBtnActive]}>
                     <MapPin size={18} color={form.lat ? "#10B981" : colors.primary} />
                     <Text style={[s.locBtnText, form.lat && { color: "#10B981" }]}>
-                        {form.lat ? t("📍 تم تحديد الموقع") : t("استخدم موقعي الحالي")}
+                        {form.lat ? t("تم تحديد الموقع") : t("استخدم موقعي الحالي")}
                     </Text>
                 </TouchableOpacity>
                 <Text style={s.formatHint}>{t("الدبوس الدقيق اختياري؛ المدينة تكفي للنشر")}</Text>
@@ -2069,7 +2069,7 @@ function MarketPriceHint({ form, country, onPick }) {
   const fmt = (n) => Number(n).toLocaleString();
   return <View style={s.mpBox} testID="market-price-hint">
             <View style={s.mpHeaderRow}>
-                <Text style={s.mpTitle}>💹 {t("متوسط السوق")}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><TrendingUp size={15} color={colors.primary} /><Text style={s.mpTitle}>{t("متوسط السوق")}</Text></View>
                 <Text style={[s.mpConf, data.confidence === "high" ? s.mpConfHigh : data.confidence === "medium" ? s.mpConfMid : s.mpConfLow]}>
                     {data.confidence === "high" ? t("ثقة عالية") : data.confidence === "medium" ? t("ثقة متوسطة") : data.confidence === "low" ? t("ثقة منخفضة") : t("عينة قليلة")}
                 </Text>
@@ -2945,7 +2945,7 @@ const s = StyleSheet.create({
   formatHint: { fontSize: 11, color: colors.textMuted, marginTop: 8, lineHeight: 16 },
   catCardActive: { borderColor: colors.primary, borderWidth: 1.6 },
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  subChip: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
+  subChip: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
   subChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   subChipText: { fontSize: 12, fontWeight: "700", color: colors.text },
   continueBtn: { backgroundColor: colors.primary, borderRadius: 16, paddingVertical: 15, alignItems: "center", marginTop: 22 },

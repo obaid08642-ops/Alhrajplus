@@ -35,7 +35,7 @@ class _DB:
     def __init__(self, listing):
         self.listings = _Listings(listing)
         self.users = _Users()
-        self.listing_likes = _Counter()
+        self.user_cars = _Counter()
         self.listing_comments = _Counter()
 
 

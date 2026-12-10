@@ -113,7 +113,7 @@ function StoreCard({ store }) {
             className={`relative bg-[var(--surface)] border ${available ? "border-[var(--border)]" : "border-dashed border-[var(--text-muted)]/40"} rounded-3xl p-5 flex flex-col items-center text-center ${!available ? "opacity-70" : ""}`}
         >
             {!available && (
-                <span data-testid={`badge-soon-${store.key}`} className="absolute top-3 start-3 bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold rounded-full px-2 py-0.5 font-arabic-body">
+                <span data-testid={`badge-soon-${store.key}`} className="absolute top-3 start-3 bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold rounded-full px-2 py-0.5 font-arabic-body">
                     {tr("قريباً")}
                 </span>
             )}

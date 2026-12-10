@@ -237,9 +237,7 @@ export default function TopBar() {
                     )}
                 </div>
 
-                {/* Country switcher — moved to Profile page only (per UX spec).
-                    To change country, user goes to Profile/Settings.
-                    {<CountrySwitcher />} */}
+                {/* Country switcher lives on the Profile page only (per UX spec). */}
 
                 {/* Notifications bell */}
                 <NotificationBell />
