@@ -15195,5 +15195,33 @@
     "hi": "लोकप्रिय मॉडल",
     "bn": "জনপ্রিয় মডেল",
     "fr": "Modèles populaires"
+  },
+  "أرخص {name} في {city}": {
+    "en": "Cheapest {name} in {city}",
+    "ur": "{city} میں سب سے سستے {name}",
+    "hi": "{city} में सबसे सस्ते {name}",
+    "bn": "{city}-তে সবচেয়ে সস্তা {name}",
+    "fr": "{name} les moins chers à {city}"
+  },
+  "أفضل {name} في {city}": {
+    "en": "Best {name} in {city}",
+    "ur": "{city} میں بہترین {name}",
+    "hi": "{city} में सबसे अच्छे {name}",
+    "bn": "{city}-তে সেরা {name}",
+    "fr": "Meilleurs {name} à {city}"
+  },
+  "الأقل سعرًا": {
+    "en": "Lowest priced",
+    "ur": "سب سے کم قیمت",
+    "hi": "सबसे कम कीमत",
+    "bn": "সর্বনিম্ন দাম",
+    "fr": "Prix les plus bas"
+  },
+  "تصفح أيضًا": {
+    "en": "Browse also",
+    "ur": "یہ بھی دیکھیں",
+    "hi": "यह भी देखें",
+    "bn": "আরও দেখুন",
+    "fr": "Voir aussi"
   }
 }
