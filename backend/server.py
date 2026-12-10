@@ -1269,7 +1269,9 @@ class SessionRevokeIn(BaseModel):
 class ListingIn(BaseModel):
     title: str = Field(min_length=4, max_length=120)
     description: str = Field(min_length=5, max_length=4000)
-    price: Optional[float] = None
+    # A negative price is never legitimate (and games cheapest-first sorts);
+    # the ceiling only blocks overflow/joke values, never a real listing.
+    price: Optional[float] = Field(default=None, ge=0, le=1_000_000_000_000)
     currency: Optional[str] = None
     category: str
     subcategory: Optional[str] = None
@@ -7268,9 +7270,9 @@ class ListingUpdateIn(BaseModel):
     # Echoed by Web/Mobile from the active country. A listing may not be moved
     # across country boundaries through an edit request.
     country_code: Optional[str] = None
-    title: Optional[str] = None
-    description: Optional[str] = None
-    price: Optional[float] = None
+    title: Optional[str] = Field(default=None, min_length=4, max_length=120)
+    description: Optional[str] = Field(default=None, min_length=5, max_length=4000)
+    price: Optional[float] = Field(default=None, ge=0, le=1_000_000_000_000)
     currency: Optional[str] = None
     custom_fields: Optional[dict] = None
     images: Optional[List[str]] = None
