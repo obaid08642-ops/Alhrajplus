@@ -699,6 +699,13 @@
     "bn": "পর্যালোচনার জন্য কোনো বিজ্ঞাপন নেই ✅",
     "fr": "Aucune annonce en attente de révision ✅"
   },
+  "أسئلة وأجوبة": {
+    "en": "Questions & Answers",
+    "ur": "سوالات اور جوابات",
+    "hi": "प्रश्न और उत्तर",
+    "bn": "প্রশ্ন ও উত্তর",
+    "fr": "Questions et réponses"
+  },
   "موقوف مؤقتاً": {
     "en": "Temporarily paused",
     "ur": "عارضی طور پر رکا ہوا",
@@ -1398,6 +1405,13 @@
     "hi": "मोलभाव के लिए इसे खाली छोड़ दें",
     "bn": "দাম নির্ধারণের জন্য খালি রাখুন",
     "fr": "Laissez vide pour négocier"
+  },
+  "اسأل البائع سؤالًا عامًا...": {
+    "en": "Ask the seller a public question...",
+    "ur": "بیچنے والے سے عوامی سوال پوچھیں...",
+    "hi": "विक्रेता से सार्वजनिक प्रश्न पूछें...",
+    "bn": "বিক্রেতাকে প্রকাশ্য প্রশ্ন জিজ্ঞাসা করুন...",
+    "fr": "Posez une question publique au vendeur..."
   },
   "الإبلاغ عن الإعلان": {
     "en": "Report ad",
@@ -2106,6 +2120,13 @@
     "bn": "নতুন বিক্রেতা",
     "fr": "Nouveau vendeur"
   },
+  "إرسال السؤال": {
+    "en": "Send question",
+    "ur": "سوال بھیجیں",
+    "hi": "प्रश्न भेजें",
+    "bn": "প্রশ্ন পাঠান",
+    "fr": "Envoyer la question"
+  },
   "الاستمارة": {
     "en": "Registration",
     "ur": "رجسٹریشن",
@@ -2806,6 +2827,13 @@
     "bn": "এআই ভাবছে...",
     "fr": "L'IA réfléchit..."
   },
+  "لا توجد أسئلة بعد": {
+    "en": "No questions yet",
+    "ur": "ابھی کوئی سوال نہیں",
+    "hi": "अभी कोई प्रश्न नहीं",
+    "bn": "এখনো কোনো প্রশ্ন নেই",
+    "fr": "Aucune question pour le moment"
+  },
   "أديس أبابا": {
     "en": "Addis Ababa",
     "ur": "ادیس ابابا",
@@ -3505,6 +3533,13 @@
     "hi": "बिक्री के लिए",
     "bn": "বিক্রয়ের জন্য",
     "fr": "À vendre"
+  },
+  "كن أول من يسأل البائع عن هذا الإعلان": {
+    "en": "Be the first to ask the seller about this listing",
+    "ur": "اس اشتہار کے بارے میں بیچنے والے سے پہلا سوال پوچھیں",
+    "hi": "इस विज्ञापन के बारे में विक्रेता से पहला प्रश्न पूछें",
+    "bn": "এই বিজ্ঞাপন সম্পর্কে বিক্রেতাকে প্রথম প্রশ্নটি জিজ্ঞাসা করুন",
+    "fr": "Soyez le premier à interroger le vendeur sur cette annonce"
   },
   "تحميل...": {
     "en": "Loading...",
@@ -4213,6 +4248,13 @@
     "bn": "স্টোরের নাম",
     "fr": "Nom de la boutique"
   },
+  "إجابة البائع": {
+    "en": "Seller's answer",
+    "ur": "بیچنے والے کا جواب",
+    "hi": "विक्रेता का उत्तर",
+    "bn": "বিক্রেতার উত্তর",
+    "fr": "Réponse du vendeur"
+  },
   "الفئة:": {
     "en": "Category:",
     "ur": "زمرہ:",
@@ -4913,6 +4955,13 @@
     "bn": "সিডনি",
     "fr": "Sydney"
   },
+  "بانتظار إجابة البائع": {
+    "en": "Waiting for the seller's answer",
+    "ur": "بیچنے والے کے جواب کا انتظار ہے",
+    "hi": "विक्रेता के उत्तर की प्रतीक्षा है",
+    "bn": "বিক্রেতার উত্তরের অপেক্ষায়",
+    "fr": "En attente de la réponse du vendeur"
+  },
   "بريدك موثّق بالفعل": {
     "en": "Your email is already verified",
     "ur": "آپ کا ای میل پہلے سے تصدیق شدہ ہے",
@@ -5612,6 +5661,13 @@
     "hi": "उत्पाद की छवि अपलोड करें और हम शीर्षक, विवरण और कीमत स्वचालित रूप से भर देंगे।",
     "bn": "পণ্যের ছবি আপলোড করুন এবং আমরা স্বয়ংক্রিয়ভাবে শিরোনাম, বিবরণ এবং মূল্য পূরণ করব।",
     "fr": "Téléchargez l'image du produit et nous remplirons automatiquement le titre, la description et le prix."
+  },
+  "اكتب إجابتك للجميع...": {
+    "en": "Write your answer for everyone...",
+    "ur": "اپنا جواب سب کے لیے لکھیں...",
+    "hi": "अपना उत्तर सभी के लिए लिखें...",
+    "bn": "সবার জন্য আপনার উত্তর লিখুন...",
+    "fr": "Écrivez votre réponse pour tout le monde..."
   },
   "كل المستويات": {
     "en": "All levels",
@@ -6320,6 +6376,13 @@
     "bn": "ভাড়ার জন্য",
     "fr": "À louer"
   },
+  "إرسال الإجابة": {
+    "en": "Send answer",
+    "ur": "جواب بھیجیں",
+    "hi": "उत्तर भेजें",
+    "bn": "উত্তর পাঠান",
+    "fr": "Envoyer la réponse"
+  },
   "ارفع فيديو + عنوان + سعر + مدينة. لا حاجة لتفاصيل كثيرة.": {
     "en": "Upload a video + title + price + city. No need for many details.",
     "ur": "ویڈیو + عنوان + قیمت + شہر اپ لوڈ کریں۔ زیادہ تفصیلات کی ضرورت نہیں۔",
@@ -7019,6 +7082,13 @@
     "hi": "यह आपकी नीलामी है — बोलियाँ यहाँ लाइव देखें",
     "bn": "এটি আপনার নিলাম — এখানে লাইভ বিড দেখুন",
     "fr": "C'est votre enchère — suivez les offres ici en direct"
+  },
+  "سجل الدخول لطرح سؤال": {
+    "en": "Sign in to ask a question",
+    "ur": "سوال پوچھنے کے لیے سائن ان کریں",
+    "hi": "प्रश्न पूछने के लिए साइन इन करें",
+    "bn": "প্রশ্ন জিজ্ঞাসা করতে সাইন ইন করুন",
+    "fr": "Connectez-vous pour poser une question"
   },
   "آخر 7 أيام": {
     "en": "Last 7 days",
@@ -7727,6 +7797,13 @@
     "bn": "কোড পাঠান",
     "fr": "Envoyer le code"
   },
+  "تم إرسال سؤالك وهو بانتظار المراجعة": {
+    "en": "Your question was sent and is awaiting review",
+    "ur": "آپ کا سوال بھیج دیا گیا ہے اور جائزے کا منتظر ہے",
+    "hi": "आपका प्रश्न भेजा गया है और समीक्षा की प्रतीक्षा में है",
+    "bn": "আপনার প্রশ্ন পাঠানো হয়েছে এবং পর্যালোচনার অপেক্ষায় আছে",
+    "fr": "Votre question a été envoyée et attend une révision"
+  },
   "تغيّرت المسودة من جهاز آخر": {
     "en": "Draft changed on another device",
     "ur": "مسودہ دوسرے آلے سے بدل گیا",
@@ -8427,6 +8504,13 @@
     "bn": "সেটিংস সংরক্ষণ করা যায়নি। পণ্যের ঘরগুলি পরীক্ষা করুন।",
     "fr": "Impossible d'enregistrer les paramètres. Vérifiez les champs des produits."
   },
+  "تم إرسال إجابتك وهي بانتظار المراجعة": {
+    "en": "Your answer was sent and is awaiting review",
+    "ur": "آپ کا جواب بھیج دیا گیا ہے اور جائزے کا منتظر ہے",
+    "hi": "आपका उत्तर भेजा गया है और समीक्षा की प्रतीक्षा में है",
+    "bn": "আপনার উত্তর পাঠানো হয়েছে এবং পর্যালোচনার অপেক্ষায় আছে",
+    "fr": "Votre réponse a été envoyée et attend une révision"
+  },
   "تعطيل": {
     "en": "Disable",
     "ur": "غیر فعال کریں",
@@ -9126,6 +9210,13 @@
     "hi": "यह विज्ञापन समाप्त हो गया है",
     "bn": "এই বিজ্ঞাপনটির মেয়াদ শেষ",
     "fr": "Cette annonce a expiré"
+  },
+  "إخفاء السؤال": {
+    "en": "Hide question",
+    "ur": "سوال چھپائیں",
+    "hi": "प्रश्न छिपाएँ",
+    "bn": "প্রশ্ন লুকান",
+    "fr": "Masquer la question"
   },
   "لم يُنفذ فحص بعد": {
     "en": "No check has run yet",
@@ -9834,6 +9925,13 @@
     "bn": "রিডাইরেক্ট না হলে এখানে ক্লিক করুন",
     "fr": "Cliquez ici si vous n'êtes pas redirigé"
   },
+  "إظهار السؤال": {
+    "en": "Show question",
+    "ur": "سوال دکھائیں",
+    "hi": "प्रश्न दिखाएँ",
+    "bn": "প্রশ্ন দেখান",
+    "fr": "Afficher la question"
+  },
   "اعرف المزيد": {
     "en": "Learn more",
     "ur": "مزید جانیں",
@@ -10534,6 +10632,13 @@
     "bn": "বংশ",
     "fr": "Race"
   },
+  "حذف السؤال": {
+    "en": "Delete question",
+    "ur": "سوال حذف کریں",
+    "hi": "प्रश्न हटाएँ",
+    "bn": "প্রশ্ন মুছুন",
+    "fr": "Supprimer la question"
+  },
   "السنة": {
     "en": "Year",
     "ur": "سال",
@@ -11233,6 +11338,13 @@
     "hi": "अपडेट",
     "bn": "আপডেট",
     "fr": "Mettre à jour"
+  },
+  "تعذر تحميل الأسئلة": {
+    "en": "Could not load questions",
+    "ur": "سوالات لوڈ نہیں ہو سکے",
+    "hi": "प्रश्न लोड नहीं हो सके",
+    "bn": "প্রশ্ন লোড করা যায়নি",
+    "fr": "Impossible de charger les questions"
   },
   "سنستخدم سيرتك المحفوظة": {
     "en": "We'll use your saved CV",
@@ -11941,6 +12053,13 @@
     "bn": "সাধারণ অ্যাকাউন্ট",
     "fr": "Compte standard"
   },
+  "تعذر إرسال السؤال": {
+    "en": "Could not send the question",
+    "ur": "سوال بھیج نہیں سکا",
+    "hi": "प्रश्न नहीं भेजा जा सका",
+    "bn": "প্রশ্ন পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer la question"
+  },
   "حسب إعدادات الجهاز": {
     "en": "Use device settings",
     "ur": "ڈیوائس کی ترتیبات استعمال کریں",
@@ -12641,6 +12760,13 @@
     "bn": "শহর সংরক্ষণ করা যায়নি",
     "fr": "Impossible d'enregistrer votre ville"
   },
+  "تعذر إرسال الإجابة": {
+    "en": "Could not send the answer",
+    "ur": "جواب بھیج نہیں سکا",
+    "hi": "उत्तर नहीं भेजा जा सका",
+    "bn": "উত্তর পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer la réponse"
+  },
   "شارك موقعك الحي لمدة 15 دقيقة. هل تريد المتابعة؟": {
     "en": "Share your live location for 15 minutes. Continue?",
     "ur": "اپنا لائیو مقام 15 منٹ کے لیے شیئر کریں۔ جاری رکھیں؟",
@@ -13340,6 +13466,13 @@
     "hi": "आपकी नई लिस्टिंग के स्थान का सुझाव देने और आस-पास की चीज़ें दिखाने के लिए उपयोग होता है।",
     "bn": "আপনার নতুন বিজ্ঞাপনের অবস্থান প্রস্তাব করতে এবং কাছাকাছি জিনিস দেখাতে ব্যবহৃত হয়।",
     "fr": "Utilisée pour suggérer le lieu de vos nouvelles annonces et afficher ce qui est près de vous."
+  },
+  "سؤال مخفي": {
+    "en": "Hidden question",
+    "ur": "چھپا ہوا سوال",
+    "hi": "छिपा हुआ प्रश्न",
+    "bn": "লুকানো প্রশ্ন",
+    "fr": "Question masquée"
   },
   "نشطون": {
     "en": "Active",
@@ -14048,6 +14181,13 @@
     "bn": "চাকরি",
     "fr": "Emploi"
   },
+  "الإبلاغ عن السؤال": {
+    "en": "Report question",
+    "ur": "سوال کی رپورٹ کریں",
+    "hi": "प्रश्न की रिपोर्ट करें",
+    "bn": "প্রশ্নটি রিপোর্ট করুন",
+    "fr": "Signaler la question"
+  },
   "آخر حركة": {
     "en": "Latest activity",
     "ur": "حالیہ سرگرمی",
@@ -14747,6 +14887,13 @@
     "hi": "इस डिवाइस पर वीडियो से फ्रेम नहीं निकाले जा सके — वीडियो जुड़ा है, मैन्युअल रूप से जारी रखें",
     "bn": "এই ডিভাইসে ভিডিও থেকে ফ্রেম বের করা যায়নি — ভিডিও সংযুক্ত আছে, ম্যানুয়ালি চালিয়ে যান",
     "fr": "Impossible d'extraire des images de la vidéo sur cet appareil — la vidéo est jointe, continuez manuellement"
+  },
+  "هل تريد حذف سؤالك؟": {
+    "en": "Delete your question?",
+    "ur": "کیا آپ اپنا سوال حذف کرنا چاہتے ہیں؟",
+    "hi": "क्या आप अपना प्रश्न हटाना चाहते हैं?",
+    "bn": "আপনার প্রশ্নটি মুছতে চান?",
+    "fr": "Supprimer votre question ?"
   },
   "تغيير الفئة": {
     "en": "Change category",
@@ -15454,5 +15601,173 @@
     "hi": "स्रोत",
     "bn": "উৎসসমূহ",
     "fr": "Sources"
+  },
+  "بيانات أساسية": {
+    "en": "Basics",
+    "ur": "بنیادی معلومات",
+    "hi": "मूल जानकारी",
+    "bn": "মৌলিক তথ্য",
+    "fr": "Informations de base"
+  },
+  "الحالة والضمان": {
+    "en": "Condition & warranty",
+    "ur": "حالت اور وارنٹی",
+    "hi": "स्थिति और वारंटी",
+    "bn": "অবস্থা ও ওয়ারেন্টি",
+    "fr": "État et garantie"
+  },
+  "البيع والدفع": {
+    "en": "Sale & payment",
+    "ur": "فروخت اور ادائیگی",
+    "hi": "बिक्री और भुगतान",
+    "bn": "বিক্রয় ও পেমেন্ট",
+    "fr": "Vente et paiement"
+  },
+  "التسليم والتوفر": {
+    "en": "Delivery & availability",
+    "ur": "ترسیل اور دستیابی",
+    "hi": "डिलीवरी और उपलब्धता",
+    "bn": "ডেলিভারি ও প্রাপ্যতা",
+    "fr": "Livraison et disponibilité"
+  },
+  "المستندات والتراخيص": {
+    "en": "Documents & permits",
+    "ur": "دستاویزات اور اجازت نامے",
+    "hi": "दस्तावेज़ और परमिट",
+    "bn": "নথি ও অনুমতি",
+    "fr": "Documents et permis"
+  },
+  "معلومات إضافية": {
+    "en": "Additional information",
+    "ur": "اضافی معلومات",
+    "hi": "अतिरिक्त जानकारी",
+    "bn": "অতিরিক্ত তথ্য",
+    "fr": "Informations supplémentaires"
+  },
+  "بيانات المركبة": {
+    "en": "Vehicle details",
+    "ur": "گاڑی کی تفصیلات",
+    "hi": "वाहन विवरण",
+    "bn": "যানবাহনের তথ্য",
+    "fr": "Détails du véhicule"
+  },
+  "المواصفات الفنية": {
+    "en": "Technical specifications",
+    "ur": "تکنیکی تفصیلات",
+    "hi": "तकनीकी विनिर्देश",
+    "bn": "প্রযুক্তিগত বৈশিষ্ট্য",
+    "fr": "Caractéristiques techniques"
+  },
+  "الحالة والفحص": {
+    "en": "Condition & inspection",
+    "ur": "حالت اور معائنہ",
+    "hi": "स्थिति और निरीक्षण",
+    "bn": "অবস্থা ও পরিদর্শন",
+    "fr": "État et inspection"
+  },
+  "بيانات العقار": {
+    "en": "Property details",
+    "ur": "جائیداد کی تفصیلات",
+    "hi": "संपत्ति विवरण",
+    "bn": "সম্পত্তির তথ্য",
+    "fr": "Détails du bien"
+  },
+  "مواصفات العقار": {
+    "en": "Property specifications",
+    "ur": "جائیداد کی خصوصیات",
+    "hi": "संपत्ति विनिर्देश",
+    "bn": "সম্পত্তির বৈশিষ্ট্য",
+    "fr": "Caractéristiques du bien"
+  },
+  "حالة العقار والتشطيب": {
+    "en": "Property condition & finishing",
+    "ur": "جائیداد کی حالت اور تکمیل",
+    "hi": "संपत्ति की स्थिति और फिनिशिंग",
+    "bn": "সম্পত্তির অবস্থা ও ফিনিশিং",
+    "fr": "État et finitions du bien"
+  },
+  "المبنى والمرافق": {
+    "en": "Building & facilities",
+    "ur": "عمارت اور سہولتیں",
+    "hi": "भवन और सुविधाएँ",
+    "bn": "ভবন ও সুবিধা",
+    "fr": "Bâtiment et équipements"
+  },
+  "بيانات الوظيفة": {
+    "en": "Job details",
+    "ur": "ملازمت کی تفصیلات",
+    "hi": "नौकरी विवरण",
+    "bn": "চাকরির তথ্য",
+    "fr": "Détails du poste"
+  },
+  "المتطلبات": {
+    "en": "Requirements",
+    "ur": "تقاضے",
+    "hi": "आवश्यकताएँ",
+    "bn": "প্রয়োজনীয়তা",
+    "fr": "Exigences"
+  },
+  "الراتب والمزايا": {
+    "en": "Salary & benefits",
+    "ur": "تنخواہ اور مراعات",
+    "hi": "वेतन और लाभ",
+    "bn": "বেতন ও সুবিধা",
+    "fr": "Salaire et avantages"
+  },
+  "مكان ومواعيد العمل": {
+    "en": "Workplace & schedule",
+    "ur": "کام کی جگہ اور اوقات",
+    "hi": "कार्यस्थल और समय-सारणी",
+    "bn": "কর্মস্থল ও সময়সূচি",
+    "fr": "Lieu et horaires de travail"
+  },
+  "بيانات الجهاز": {
+    "en": "Device details",
+    "ur": "آلے کی تفصیلات",
+    "hi": "डिवाइस विवरण",
+    "bn": "ডিভাইসের তথ্য",
+    "fr": "Détails de l'appareil"
+  },
+  "بيانات العربية": {
+    "en": "Vehicle details",
+    "ur": "گاڑی کی تفصیلات",
+    "hi": "वाहन विवरण",
+    "bn": "যানবাহনের তথ্য",
+    "fr": "Détails du véhicule"
+  },
+  "الحالة والكشف": {
+    "en": "Condition & inspection",
+    "ur": "حالت اور معائنہ",
+    "hi": "स्थिति और निरीक्षण",
+    "bn": "অবস্থা ও পরিদর্শন",
+    "fr": "État et inspection"
+  },
+  "بيانات الموبايل": {
+    "en": "Device details",
+    "ur": "آلے کی تفصیلات",
+    "hi": "डिवाइस विवरण",
+    "bn": "ডিভাইসের তথ্য",
+    "fr": "Détails de l'appareil"
+  },
+  "بيانات الجوال": {
+    "en": "Device details",
+    "ur": "آلے کی تفصیلات",
+    "hi": "डिवाइस विवरण",
+    "bn": "ডিভাইসের তথ্য",
+    "fr": "Détails de l'appareil"
+  },
+  "العمارة والمرافق": {
+    "en": "Building & facilities",
+    "ur": "عمارت اور سہولتیں",
+    "hi": "भवन और सुविधाएँ",
+    "bn": "ভবন ও সুবিধা",
+    "fr": "Bâtiment et équipements"
+  },
+  "المرتب والمزايا": {
+    "en": "Salary & benefits",
+    "ur": "تنخواہ اور مراعات",
+    "hi": "वेतन और लाभ",
+    "bn": "বেতন ও সুবিধা",
+    "fr": "Salaire et avantages"
   }
 }

@@ -4005,6 +4005,10 @@ def _legacy_options(field):
         options.append(ar_label)
         node = node_by_key.get(key) or {}
         labels = node.get("labels") or {}
+        if isinstance(key, bool):
+            # Boolean yes/no options carry real localized labels;
+            # without this every non-Arabic client showed «نعم».
+            labels = OPTION_LABELS["yes" if key else "no"]
         entry = {
             "key": key,
             "label_ar": ar_label,
@@ -4406,7 +4410,26 @@ def taxonomy_counts():
 SPEC_SKIP_KEYS = {
     "model_3d_url", "end_time", "auction_end_at", "bid_increment",
     "current_bid", "is_auction", "is_story", "buy_now_price",
-    "reserve_price",
+    "reserve_price", "price_mode",
+}
+
+# Legacy custom_fields keys holding a taxonomy field's value on old
+# listings — same map web/mobile buildSpecRows use, so bot HTML and
+# the apps resolve (and dedupe) identically instead of the bot
+# showing a humanized duplicate row ("Car Year") beside the real one.
+SPEC_LEGACY_KEY_FALLBACKS = {
+    "brand": ("car_brand", "phone_brand", "make"),
+    "model": ("car_model", "phone_model"),
+    "trim": ("car_trim",),
+    "year": ("car_year",),
+    "storage": ("phone_storage",),
+    "color": ("phone_color",),
+    "employment_type": ("job_type",),
+    "education": ("education_level",),
+    "industry": ("field",),
+    "area_m2": ("area",),
+    "deal_type": ("listing_type", "rental_or_sale"),
+    "furnished": ("furnishing",),
 }
 
 
@@ -4442,7 +4465,9 @@ def _spec_value_label(field, value, lang, country):
                           lang, country)
     if isinstance(value, (int, float)):
         return str(int(value)) if float(value).is_integer() else str(value)
-    text = str(value).strip()
+    if not isinstance(value, str):
+        return ""  # nested dict/list is not a displayable spec value
+    text = value.strip()
     if not text:
         return ""
     # Option/catalog node match by stable key or legacy Arabic label.
@@ -4495,6 +4520,8 @@ def listing_spec_rows(listing, lang="ar", country=None):
         values = raw if isinstance(raw, list) else [raw]
         parts = [_spec_value_label(field, v, lang, country) for v in values]
         other = cf.get(f"{key}_other")
+        if not isinstance(other, (str, int, float)) or isinstance(other, bool):
+            other = None
         if other and str(other).strip() and str(other).strip() not in parts:
             # "other" escape hatch: the free text is the real value.
             parts = [p for p in parts if p not in ("آخر", "Other")]
@@ -4502,21 +4529,69 @@ def listing_spec_rows(listing, lang="ar", country=None):
                 parts.append(str(other).strip())
         parts = [p for p in parts if p]
         if parts:
-            rows.append({"key": key, "label": label,
-                         "value": ("، " if lang == "ar" else ", ").join(parts)})
+            # group/prominence/order ride along (additive) so detail
+            # templates can section rows without re-deriving taxonomy
+            # metadata; unknown legacy keys land in "other", last.
+            rows.append({
+                "key": key, "label": label,
+                "value": ("، " if lang == "ar" else ", ").join(parts),
+                "group": (field or {}).get("group", "other"),
+                "prominence": (field or {}).get("prominence", "secondary"),
+                "order": (field or {}).get("order", 999),
+            })
 
     if cat:
+        known_subs = {sub["key"] for sub in cat.get("subcategories") or []}
+
+        def applicable(field):
+            # Stale cross-variant values (engine_cc stored on a sedan,
+            # vacancies on a seeker post) are not facts about THIS
+            # listing. Unknown/legacy subcategory keeps the union so
+            # stored values stay visible; a missing controlling value
+            # never hides a field.
+            subs = field.get("subcategories") or []
+            if subs and subcategory in known_subs \
+                    and subcategory not in subs:
+                return False
+            vw = field.get("visible_when") or {}
+            if vw.get("subcategory_in") and subcategory in known_subs \
+                    and subcategory not in vw["subcategory_in"]:
+                return False
+            if vw.get("subcategory_not_in") and subcategory in known_subs \
+                    and subcategory in vw["subcategory_not_in"]:
+                return False
+            if vw.get("field") and vw.get("in") is not None:
+                controlling = cf.get(vw["field"])
+                if controlling not in (None, "", False) and str(
+                        controlling) not in {str(w) for w in vw["in"]}:
+                    return False
+            return True
+
         # Applicable variant first, then the rest, taxonomy order kept.
         fields = sorted(
             cat["fields"],
-            key=lambda f: 0 if (not f.get("subcategories")
-                                or subcategory in f["subcategories"]) else 1)
+            key=lambda f: 0 if applicable(f) else 1)
+        applicable_keys = {f["key"] for f in fields if applicable(f)}
         for field in fields:
             key = field["key"]
-            if key in seen or key not in cf:
+            if key in seen:
+                continue
+            if not applicable(field):
+                if key not in applicable_keys:
+                    # Hide the stale value entirely (no humanized
+                    # duplicate from the unknown-key pass either).
+                    seen.add(key)
+                    seen.update(SPEC_LEGACY_KEY_FALLBACKS.get(key, ()))
                 continue
             seen.add(key)
-            emit(key, node_label(field, lang, country), cf.get(key), field)
+            seen.update(SPEC_LEGACY_KEY_FALLBACKS.get(key, ()))
+            raw = cf.get(key)
+            if raw in (None, "", False, []):
+                for legacy in SPEC_LEGACY_KEY_FALLBACKS.get(key, ()):
+                    if cf.get(legacy) not in (None, "", False, []):
+                        raw = cf.get(legacy)
+                        break
+            emit(key, node_label(field, lang, country), raw, field)
     for key in sorted(cf):
         if key in seen or key in SPEC_SKIP_KEYS or key.endswith("_other"):
             continue
@@ -4556,9 +4631,12 @@ CARD_FACT_KEYS = {
     "auctions": ("condition", "shipping_option"),
     "all": ("condition", "item_type"),
 }
-# Union fetched by the slim projection (closed, small).
+# Union fetched by the slim projection (closed, small), including
+# legacy fallback keys so old listings' cards resolve like detail.
 CARD_FACT_FIELD_KEYS = tuple(sorted(
-    {key for keys in CARD_FACT_KEYS.values() for key in keys}))
+    {key for keys in CARD_FACT_KEYS.values() for key in keys}
+    | {legacy for keys in CARD_FACT_KEYS.values() for key in keys
+       for legacy in SPEC_LEGACY_KEY_FALLBACKS.get(key, ())}))
 
 
 def _card_fact_text(key, raw, field, lang, country):
@@ -4642,12 +4720,242 @@ def card_facts(listing, lang="ar", country=None, limit=4):
         fields.setdefault(field["key"], field)
     facts = []
     for key in keys:
-        if key not in cf:
+        raw = cf.get(key)
+        if raw in (None, "", False, []):
+            # Legacy stored key (car_year, area, ...) — same fallback
+            # the spec table uses, so cards and detail agree.
+            for legacy in SPEC_LEGACY_KEY_FALLBACKS.get(key, ()):
+                if cf.get(legacy) not in (None, "", False, []):
+                    raw = cf.get(legacy)
+                    break
+        if raw in (None, "", False, []):
             continue
-        text = _card_fact_text(key, cf.get(key), fields.get(key),
+        text = _card_fact_text(key, raw, fields.get(key),
                                lang, country)
         if text and text not in facts:
             facts.append(text)
         if len(facts) >= limit:
             break
     return facts
+
+
+# ---------------------------------------------------------------------------
+# Listing detail templates (per-type quick facts + grouped spec sections).
+#
+# Canonical selection/grouping for the detail page order
+# gallery -> title/price -> quick facts -> description -> grouped specs ->
+# location -> seller -> similar -> comments. Web/mobile mirror these
+# constants (frontend/src/lib/listingDetailFacts.js,
+# mobile/src/listingDetailFacts.js); this module is the source the SEO
+# bot HTML / JSON-LD path and the parity tests check against.
+#
+# Honest-empty contract: a fact/row exists only when the seller stored a
+# value (empty/False already dropped by listing_spec_rows); missing
+# fields and empty groups are hidden, never placeholder-filled.
+# ---------------------------------------------------------------------------
+DETAIL_QUICK_FACT_LIMIT = 8
+# Richer than the 4-fact card line: the scan strip under the price.
+# Curated order per type; subcategory variants (motorcycle engine_cc,
+# land_use, plate_number, ...) enter through the primary fill below.
+DETAIL_QUICK_FACT_KEYS = {
+    "cars": ("year", "kilometers", "transmission", "fuel_type",
+             "body_type", "condition", "color", "drive_type"),
+    "realestate": ("deal_type", "rooms", "bathrooms", "area_m2",
+                   "floor", "furnished", "parking", "age_years"),
+    "jobs": ("employment_type", "workplace_type", "experience",
+             "education", "vacancies", "application_deadline",
+             "work_schedule", "urgent_hiring"),
+    "phones": ("storage", "ram", "condition", "battery_health",
+               "warranty", "network", "sim_type", "color"),
+    "electronics": ("storage", "condition", "warranty", "screen_size",
+                    "cpu", "ram", "brand", "model"),
+}
+# Never quick facts: title duplicates (brand/model/job_title/...),
+# badge duplicates (post_type), price-area duplicates (salary_* is the
+# job price line), and system keys. deal_type is curated for
+# realestate above (rent vs sale is the first scan fact) but skipped
+# as generic fill for other types where a badge already carries it.
+DETAIL_QUICK_FACT_SKIP = {
+    "post_type", "price_mode", "salary_min", "salary_max",
+    "salary_period", "salary_currency", "salary_mode",
+    "expected_salary_min", "expected_salary_max",
+    "brand", "model", "trim", "job_title", "company_name",
+    "title", "event_name", "game_title",
+}
+DETAIL_SPEC_GROUP_ORDER = ("identity", "specs", "condition", "commerce",
+                           "logistics", "compliance", "other")
+_PROMINENCE_RANK = {"primary": 0, "secondary": 1, "advanced": 2}
+
+# Group section titles: generic + per-type overrides for the four deep
+# templates. Arabic title is the i18n key clients pass through tr()/t();
+# the other five languages mirror frontend/src/auto_translations.json.
+_DETAIL_GROUP_TITLES = {
+    "identity": _l(("بيانات أساسية", "Basics", "بنیادی معلومات",
+                    "मूल जानकारी", "মৌলিক তথ্য", "Informations de base")),
+    "specs": _l(("المواصفات", "Specifications", "تفصیلات", "विनिर्देश",
+                 "বৈশিষ্ট্যসমূহ", "Spécifications")),
+    "condition": _l(("الحالة والضمان", "Condition & warranty",
+                     "حالت اور وارنٹی", "स्थिति और वारंटी",
+                     "অবস্থা ও ওয়ারেন্টি", "État et garantie")),
+    "commerce": _l(("البيع والدفع", "Sale & payment",
+                    "فروخت اور ادائیگی", "बिक्री और भुगतान",
+                    "বিক্রয় ও পেমেন্ট", "Vente et paiement")),
+    "logistics": _l(("التسليم والتوفر", "Delivery & availability",
+                     "ترسیل اور دستیابی", "डिलीवरी और उपलब्धता",
+                     "ডেলিভারি ও প্রাপ্যতা", "Livraison et disponibilité")),
+    "compliance": _l(("المستندات والتراخيص", "Documents & permits",
+                      "دستاویزات اور اجازت نامے", "दस्तावेज़ और परमिट",
+                      "নথি ও অনুমতি", "Documents et permis")),
+    "other": _l(("معلومات إضافية", "Additional information",
+                 "اضافی معلومات", "अतिरिक्त जानकारी",
+                 "অতিরিক্ত তথ্য", "Informations supplémentaires")),
+}
+_DETAIL_GROUP_TITLES_BY_CATEGORY = {
+    "cars": {
+        "identity": _l(("بيانات المركبة", "Vehicle details",
+                        "گاڑی کی تفصیلات", "वाहन विवरण",
+                        "যানবাহনের তথ্য", "Détails du véhicule")),
+        "specs": _l(("المواصفات الفنية", "Technical specifications",
+                     "تکنیکی تفصیلات", "तकनीकी विनिर्देश",
+                     "প্রযুক্তিগত বৈশিষ্ট্য",
+                     "Caractéristiques techniques")),
+        "condition": _l(("الحالة والفحص", "Condition & inspection",
+                         "حالت اور معائنہ", "स्थिति और निरीक्षण",
+                         "অবস্থা ও পরিদর্শন", "État et inspection")),
+    },
+    "realestate": {
+        "identity": _l(("بيانات العقار", "Property details",
+                        "جائیداد کی تفصیلات", "संपत्ति विवरण",
+                        "সম্পত্তির তথ্য", "Détails du bien")),
+        "specs": _l(("مواصفات العقار", "Property specifications",
+                     "جائیداد کی خصوصیات", "संपत्ति विनिर्देश",
+                     "সম্পত্তির বৈশিষ্ট্য", "Caractéristiques du bien")),
+        "condition": _l(("حالة العقار والتشطيب",
+                         "Property condition & finishing",
+                         "جائیداد کی حالت اور تکمیل",
+                         "संपत्ति की स्थिति और फिनिशिंग",
+                         "সম্পত্তির অবস্থা ও ফিনিশিং",
+                         "État et finitions du bien")),
+        "logistics": _l(("المبنى والمرافق", "Building & facilities",
+                         "عمارت اور سہولتیں", "भवन और सुविधाएँ",
+                         "ভবন ও সুবিধা", "Bâtiment et équipements")),
+    },
+    "jobs": {
+        "identity": _l(("بيانات الوظيفة", "Job details",
+                        "ملازمت کی تفصیلات", "नौकरी विवरण",
+                        "চাকরির তথ্য", "Détails du poste")),
+        "specs": _l(("المتطلبات", "Requirements", "تقاضے",
+                     "आवश्यकताएँ", "প্রয়োজনীয়তা", "Exigences")),
+        "commerce": _l(("الراتب والمزايا", "Salary & benefits",
+                        "تنخواہ اور مراعات", "वेतन और लाभ",
+                        "বেতন ও সুবিধা", "Salaire et avantages")),
+        "logistics": _l(("مكان ومواعيد العمل", "Workplace & schedule",
+                         "کام کی جگہ اور اوقات",
+                         "कार्यस्थल और समय-सारणी",
+                         "কর্মস্থল ও সময়সূচি",
+                         "Lieu et horaires de travail")),
+    },
+    "phones": {
+        "identity": _l(("بيانات الجهاز", "Device details",
+                        "آلے کی تفصیلات", "डिवाइस विवरण",
+                        "ডিভাইসের তথ্য", "Détails de l'appareil")),
+        "specs": _l(("المواصفات الفنية", "Technical specifications",
+                     "تکنیکی تفصیلات", "तकनीकी विनिर्देश",
+                     "প্রযুক্তিগত বৈশিষ্ট্য",
+                     "Caractéristiques techniques")),
+    },
+}
+# Arabic dialect variants of section titles, keyed
+# (category, group) -> {country: title}; same idea as
+# AR_COUNTRY_OVERRIDES for field labels.
+_DETAIL_GROUP_TITLE_DIALECT = {
+    ("cars", "identity"): {"EG": "بيانات العربية"},
+    ("cars", "condition"): {"EG": "الحالة والكشف"},
+    ("phones", "identity"): {"EG": "بيانات الموبايل",
+                             "SA": "بيانات الجوال"},
+    ("realestate", "logistics"): {"EG": "العمارة والمرافق"},
+    ("jobs", "commerce"): {"EG": "المرتب والمزايا"},
+}
+
+
+def detail_group_title(category_key, group, lang="ar", country=None):
+    """Localized (dialect for ar) spec-section title."""
+    titles = _DETAIL_GROUP_TITLES_BY_CATEGORY.get(category_key, {})
+    labels = titles.get(group) or _DETAIL_GROUP_TITLES.get(group) \
+        or _DETAIL_GROUP_TITLES["other"]
+    if lang == "ar" and country:
+        dialect = _DETAIL_GROUP_TITLE_DIALECT.get(
+            (category_key, group), {}).get(str(country).upper())
+        if dialect:
+            return dialect
+    return labels.get(lang) or labels.get("en") or labels.get("ar", "")
+
+
+def _quick_fact_rows(category_key, rows, limit):
+    by_key = {}
+    for row in rows:
+        by_key.setdefault(row["key"], row)
+    facts, seen = [], set()
+    for key in DETAIL_QUICK_FACT_KEYS.get(category_key, ()):
+        row = by_key.get(key)
+        if row and key not in seen:
+            facts.append(row)
+            seen.add(key)
+        if len(facts) >= limit:
+            return facts
+    # Primary fill: taxonomy-primary rows not already shown, in
+    # taxonomy order — this is how subcategory variants (engine_cc,
+    # land_use, number_pattern, ...) reach the strip.
+    primary = sorted(
+        (r for r in rows if r.get("prominence") == "primary"
+         and r["key"] not in seen
+         and r["key"] not in DETAIL_QUICK_FACT_SKIP),
+        key=lambda r: r.get("order", 999))
+    for row in primary:
+        if len(facts) >= limit:
+            break
+        facts.append(row)
+        seen.add(row["key"])
+    return facts
+
+
+def listing_detail_sections(listing, lang="ar", country=None,
+                            quick_limit=DETAIL_QUICK_FACT_LIMIT):
+    """{quick_facts, groups} detail template data for one listing.
+
+    quick_facts: curated per-type rows (primary fill), capped.
+    groups: [{key, title, rows}] in DETAIL_SPEC_GROUP_ORDER, rows
+    primary-first then taxonomy order; empty groups omitted. Values
+    and labels resolve exactly like listing_spec_rows (dialect follows
+    the listing's country, language the viewer's).
+    """
+    if lang not in LANGS:
+        lang = "ar"
+    country = country or listing.get("country_code")
+    category_key = resolve_category_key(listing.get("category")) \
+        if listing.get("category") else None
+    rows = listing_spec_rows(listing, lang, country)
+    grouped = {}
+    for row in rows:
+        group = row.get("group") or "other"
+        if group not in DETAIL_SPEC_GROUP_ORDER:
+            group = "other"
+        grouped.setdefault(group, []).append(row)
+    groups = []
+    for group in DETAIL_SPEC_GROUP_ORDER:
+        members = grouped.get(group)
+        if not members:
+            continue
+        members = sorted(
+            members,
+            key=lambda r: (_PROMINENCE_RANK.get(r.get("prominence"), 1),
+                           r.get("order", 999)))
+        groups.append({
+            "key": group,
+            "title": detail_group_title(category_key, group, lang, country),
+            "rows": members,
+        })
+    return {
+        "quick_facts": _quick_fact_rows(category_key, rows, quick_limit),
+        "groups": groups,
+    }

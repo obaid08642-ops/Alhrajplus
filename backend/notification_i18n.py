@@ -66,6 +66,24 @@ TEMPLATES: dict = {
         "bn": ("আপনার মন্তব্যের নতুন উত্তর", "{name}: {text}"),
         "fr": ("Nouvelle réponse à votre commentaire", "{name} : {text}"),
     },
+    # Public Replies: seller notified on an approved question, asker on
+    # an approved seller answer (pending content never notifies).
+    "listing_question_new": {
+        "ar": ("سؤال عام جديد على إعلانك", "{name}: {text}"),
+        "en": ("New public question on your listing", "{name}: {text}"),
+        "ur": ("آپ کے اشتہار پر نیا عوامی سوال", "{name}: {text}"),
+        "hi": ("आपके विज्ञापन पर नया सार्वजनिक प्रश्न", "{name}: {text}"),
+        "bn": ("আপনার বিজ্ঞাপনে নতুন প্রকাশ্য প্রশ্ন", "{name}: {text}"),
+        "fr": ("Nouvelle question publique sur votre annonce", "{name} : {text}"),
+    },
+    "listing_question_answered": {
+        "ar": ("أجاب البائع عن سؤالك", "{text}"),
+        "en": ("The seller answered your question", "{text}"),
+        "ur": ("بیچنے والے نے آپ کے سوال کا جواب دیا", "{text}"),
+        "hi": ("विक्रेता ने आपके प्रश्न का उत्तर दिया", "{text}"),
+        "bn": ("বিক্রেতা আপনার প্রশ্নের উত্তর দিয়েছেন", "{text}"),
+        "fr": ("Le vendeur a répondu à votre question", "{text}"),
+    },
     "incoming_call": {
         "ar": ("مكالمة واردة", "لديك مكالمة صوتية واردة"),
         "en": ("Incoming call", "You have an incoming voice call"),
