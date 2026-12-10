@@ -14,7 +14,7 @@ def parse_end(value: str) -> datetime:
 
 def test_missing_duration_defaults_to_seven_days():
     fields, end = _normalize_auction_submission({}, NOW)
-    assert fields["auction_duration"] == "7 أيام"
+    assert fields["auction_duration"] == "7_days"  # stable key (3G)
     assert parse_end(end) == NOW + timedelta(days=7)
     assert fields["end_time"] == end
 

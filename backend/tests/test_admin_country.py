@@ -17,8 +17,20 @@ class _Cursor:
 
 def _matches(doc, query):
     for key, val in (query or {}).items():
+        if key == "$or":
+            if not any(_matches(doc, sub) for sub in val):
+                return False
+            continue
+        if key == "$and":
+            if not all(_matches(doc, sub) for sub in val):
+                return False
+            continue
         if isinstance(val, dict):
-            continue  # range operators: accept
+            if "$nin" in val and doc.get(key) in val["$nin"]:
+                return False
+            if "$in" in val and doc.get(key) not in val["$in"]:
+                return False
+            continue  # other range operators: accept
         if doc.get(key) != val:
             return False
     return True

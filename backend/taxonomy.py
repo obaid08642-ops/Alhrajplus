@@ -2543,6 +2543,199 @@ _scope_existing_fields()
 
 
 # ============================================================================
+# Field prominence contract (Phase 3 slice 3B, design §8).
+#
+# Every field carries prominence/group/order (+ derive_from/suggest_from
+# where the value must not be asked twice). Posting clients render
+# `primary` in the basics section and collapse secondary/advanced under
+# "more details"; required non-derived fields are always primary, so
+# validation and visibility can never disagree. Assignment lives in one
+# table here (not 351 _field calls) and is machine-checked by
+# validate_taxonomy(): completeness, valid values, required=>primary
+# unless derived/suggested, and a per-subcategory primary cap matching
+# the §4.2 reference scenarios.
+#
+# derive_from: value computed server-side, never asked (experience_level
+#   from experience; negotiable from the unified price_mode; auction
+#   end_date from auction_duration).
+# suggest_from: prefilled from another source, user confirms/edits
+#   (seller_type from account type, book title / event name from the
+#   listing title, post_type from the posting intent, min_increment
+#   from starting_bid, appliance_type from subcategory).
+# Deviation recorded: design §5#17 wanted appliance_type derived from
+# subcategory, but subcategory (appliances vs ac_cooling) does not
+# determine the appliance kind (fridge vs washer) — deriving would
+# destroy filter data. It stays primary (the §8.2 "type key") with
+# suggest_from=subcategory instead.
+# ============================================================================
+PROMINENCES = ("primary", "secondary", "advanced")
+FIELD_GROUPS = ("identity", "specs", "condition", "commerce",
+                "logistics", "compliance")
+# Unified price mode (design §5#8): one question replaces the
+# empty-price-means-سوم + negotiable pair. Clients send price_mode in
+# custom_fields (system key); the server derives `negotiable` from it.
+PRICE_MODES = ("fixed", "negotiable", "on_request", "free")
+PRIMARY_FIELD_CAP = 11  # taxonomy primary visible per subcategory/country
+
+_PRIMARY_FIELDS = {
+    "cars": {"brand", "model", "trim", "year", "kilometers", "transmission",
+             "fuel_type", "body_type", "condition", "color", "engine_cc",
+             "boat_type", "truck_type", "part_type", "compatible_brand",
+             "plate_number", "rental_period", "service_kind",
+             "motorcycle_type"},
+    "realestate": {"deal_type", "area_m2", "rooms", "bathrooms", "furnished",
+                   "floor", "age_years", "parking", "land_use"},
+    "phones": {"brand", "model", "storage", "ram", "color", "condition",
+               "battery_health", "warranty", "number_pattern", "operator"},
+    "electronics": {"brand", "model", "condition", "warranty",
+                    "appliance_type", "cpu", "storage", "screen_size",
+                    "camera_type", "instrument_type", "audio_type"},
+    "jobs": {"post_type", "job_title", "industry", "experience",
+             "education", "employment_type", "salary_min", "salary_max",
+             "salary_period", "remote_allowed"},
+    "services": {"post_type", "pricing_type", "rate", "experience",
+                 "service_area", "schedule_type", "pickup_location",
+                 "dropoff_location", "vehicle_type", "service_duration",
+                 "subject", "project_type"},
+    "furniture": {"furniture_type", "condition", "material", "color",
+                  "size", "delivery_available"},
+    "livestock": {"breed", "age_months", "gender", "health_status",
+                  "quantity"},
+    "personal": {"item_type", "brand", "size", "condition", "color",
+                 "collectible_type"},
+    "beauty_health": {"item_type", "brand", "condition", "expiry_date",
+                      "volume_ml", "equipment_type"},
+    "kids": {"item_type", "age_range", "condition", "brand"},
+    "games": {"platform", "game_title", "condition", "storage",
+              "controllers_count"},
+    "sports": {"sport_type", "brand", "size", "condition"},
+    "garden": {"item_kind", "plant_type", "size", "condition"},
+    "books": {"title", "author", "condition", "subject", "course_format",
+              "level"},
+    "food": {"food_type", "weight", "production_date", "expiry_date",
+             "delivery_available", "min_order", "dates_variety",
+             "honey_type"},
+    "business": {"biz_kind", "industry", "monthly_revenue", "monthly_rent",
+                 "years_operating"},
+    "equipment": {"equipment_type", "brand", "year", "hours_used",
+                  "condition", "deal_type"},
+    "tickets_events": {"ticket_type", "event_name", "event_date",
+                       "quantity", "seat_class"},
+    "auctions": {"item_type", "condition", "starting_bid",
+                 "auction_duration"},
+    "all": {"item_type", "condition", "post_type"},
+}
+
+# Rare identifiers / links / permits / sensitive preferences (§8.1).
+_ADVANCED_FIELDS = {
+    "vin", "inspection_report_url", "virtual_tour_url", "agent_license",
+    "trakheesi_permit", "portfolio_url", "traffic_department",
+    "gender_preference", "nationality_preference", "nationality_required",
+    "experience_level",
+}
+
+_FIELD_GROUP_BY_KEY = {}
+for _g, _keys in {
+    "identity": {"brand", "model", "trim", "item_type", "furniture_type",
+                 "equipment_type", "sport_type", "item_kind", "food_type",
+                 "biz_kind", "ticket_type", "boat_type", "truck_type",
+                 "part_type", "compatible_brand", "compatible_model",
+                 "plate_number", "plate_type", "service_kind",
+                 "motorcycle_type", "breed", "job_title", "industry",
+                 "title", "author", "event_name", "game_title", "platform",
+                 "appliance_type", "camera_type", "instrument_type",
+                 "audio_type", "collectible_type", "plant_type",
+                 "number_pattern", "operator", "subject", "project_type",
+                 "land_use", "category_type", "deal_type", "post_type"},
+    "condition": {"condition", "health_status", "warranty",
+                  "warranty_expiry", "warranty_region", "battery_health",
+                  "repair_history", "accident_history", "inspection_status",
+                  "service_history", "paint_status", "usage_duration",
+                  "first_owner", "agency_maintenance", "vaccinated",
+                  "trained", "training_level", "pedigree", "horse_lineage",
+                  "falcon_passport", "livestock_state", "authenticity",
+                  "originality", "running", "expiry_date",
+                  "production_date", "age_years", "finishing_level",
+                  "completion_status"},
+    "commerce": {"negotiable", "down_payment", "monthly_installment",
+                 "installment_available", "installment_years",
+                 "finance_available", "lease_final_payment", "salary_min",
+                 "salary_max", "salary_period", "pricing_type", "rate",
+                 "price_estimate", "budget_range", "starting_bid",
+                 "min_increment", "monthly_revenue", "monthly_rent",
+                 "seller_type", "listed_by", "ownership", "ownership_type",
+                 "customs_status", "customs_paid", "export_available",
+                 "rent_period", "rent_payment_terms", "tenant_type",
+                 "old_rent", "min_order", "quantity"},
+    "logistics": {"delivery_available", "shipping_option", "service_area",
+                  "pickup_location", "dropoff_location", "distance_km",
+                  "delivery_date", "delivery_time", "delivery_time_window",
+                  "delivery_recurrence", "delivery_mode", "available_from",
+                  "delivery_date", "transfer_method", "location_type",
+                  "location_room", "parking", "elevator", "compound_name",
+                  "frequency", "available_24_7", "remote_allowed",
+                  "communication_method", "preferred_time", "work_schedule",
+                  "edu_schedule", "session_duration", "sessions_count",
+                  "service_duration", "auction_duration", "end_date",
+                  "application_deadline", "event_date", "rental_period",
+                  "driver_included", "availability"},
+    "compliance": {"vin", "inspection_report_url", "agent_license",
+                   "trakheesi_permit", "ejar_registered", "deed_type_gulf",
+                   "ownership_document_eg", "land_share",
+                   "registration_valid_until", "traffic_department",
+                   "ownership_transfer_method", "plate_distinctive",
+                   "visa_status", "saudization", "certified",
+                   "insurance_required", "gender_preference",
+                   "nationality_preference", "nationality_required",
+                   "domestic_worker_nationality", "school_curriculum",
+                   "exam_system", "certificate", "cv_required",
+                   "portfolio_url", "virtual_tour_url"},
+}.items():
+    for _k in _keys:
+        _FIELD_GROUP_BY_KEY[_k] = _g
+
+# (category, field) -> (derive_from, suggest_from); "*" = every category.
+_DERIVE_SUGGEST = {
+    ("jobs", "experience_level"): ("experience", None),
+    ("*", "negotiable"): ("price_mode", None),
+    ("auctions", "end_date"): ("auction_duration", None),
+    ("cars", "seller_type"): (None, "profile:account_type"),
+    ("books", "title"): (None, "listing_title"),
+    ("tickets_events", "event_name"): (None, "listing_title"),
+    ("jobs", "post_type"): (None, "intent"),
+    ("services", "post_type"): (None, "intent"),
+    ("all", "post_type"): (None, "intent"),
+    ("auctions", "min_increment"): (None, "starting_bid"),
+    ("electronics", "appliance_type"): (None, "subcategory"),
+}
+
+
+def _apply_prominence():
+    for cat_key, fields in _FIELDS.items():
+        primary = _PRIMARY_FIELDS.get(cat_key, set())
+        for idx, f in enumerate(fields):
+            derive, suggest = _DERIVE_SUGGEST.get(
+                (cat_key, f["key"]),
+                _DERIVE_SUGGEST.get(("*", f["key"]), (None, None)))
+            if derive:
+                f["derive_from"] = derive
+            if suggest:
+                f["suggest_from"] = suggest
+            if f["key"] in _ADVANCED_FIELDS:
+                f["prominence"] = "advanced"
+            elif f["key"] in primary or (f["required"] and not derive
+                                          and not suggest):
+                f["prominence"] = "primary"
+            else:
+                f["prominence"] = "secondary"
+            f["group"] = _FIELD_GROUP_BY_KEY.get(f["key"], "specs")
+            f["order"] = idx
+
+
+_apply_prominence()
+
+
+# ============================================================================
 # Assembled taxonomy
 # ============================================================================
 TAXONOMY = []
@@ -3514,7 +3707,14 @@ def _legacy_field(field):
         "field_type": field["type"],
         "required": field["required"],
         "filterable": field["filterable"],
+        # Phase 3 slice 3B prominence contract (design §8.1).
+        "prominence": field.get("prominence", "secondary"),
+        "group": field.get("group", "specs"),
+        "order": field.get("order", 0),
     }
+    for meta in ("derive_from", "suggest_from"):
+        if field.get(meta):
+            out[meta] = field[meta]
     if options:
         out["options"] = options
         out["options_detail"] = detail
@@ -3735,6 +3935,56 @@ def validate_taxonomy():
             if f["filterable"] and f["type"] not in (
                     "select", "multi", "number", "boolean", "catalog", "date", "text"):
                 problems.append(f"{where}: filterable with unfilterable type {f['type']}")
+            # Phase 3 slice 3B prominence contract (design §8.1).
+            if f.get("prominence") not in PROMINENCES:
+                problems.append(f"{where}: prominence {f.get('prominence')!r} invalid")
+            if f.get("group") not in FIELD_GROUPS:
+                problems.append(f"{where}: group {f.get('group')!r} invalid")
+            if not isinstance(f.get("order"), int):
+                problems.append(f"{where}: order missing/not int")
+            if f["required"] and not f.get("derive_from") \
+                    and not f.get("suggest_from") \
+                    and f.get("prominence") != "primary":
+                problems.append(
+                    f"{where}: required field not primary and not "
+                    f"derived/suggested")
+            for src_key in ("derive_from", "suggest_from"):
+                src = f.get(src_key)
+                if src and src.split(":")[0] not in (
+                        "experience", "price_mode", "auction_duration",
+                        "profile", "listing_title", "intent",
+                        "starting_bid", "subcategory"):
+                    problems.append(f"{where}: {src_key} {src!r} unknown")
+        # Primary cap per subcategory/country (design §4.2 scenarios):
+        # initially-visible primary fields (visible_when field-triggered
+        # ones excluded, matching the audit's counting method).
+        for s in cat["subcategories"]:
+            for cc in ("SA", "EG"):
+                if not node_visible_in_country(s, cc):
+                    continue
+                count = 0
+                for f in cat["fields"]:
+                    if f.get("prominence") != "primary":
+                        continue
+                    if f.get("subcategories") and \
+                            s["key"] not in f["subcategories"]:
+                        continue
+                    if not node_visible_in_country(f, cc):
+                        continue
+                    vw = f.get("visible_when") or {}
+                    if vw.get("field"):
+                        continue
+                    if vw.get("subcategory_in") and \
+                            s["key"] not in vw["subcategory_in"]:
+                        continue
+                    if vw.get("subcategory_not_in") and \
+                            s["key"] in vw["subcategory_not_in"]:
+                        continue
+                    count += 1
+                if count > PRIMARY_FIELD_CAP:
+                    problems.append(
+                        f"category {cat['key']}.{s['key']} ({cc}): "
+                        f"{count} primary fields > cap {PRIMARY_FIELD_CAP}")
     for name, cat in CATALOGS.items():
         groups = cat.get("groups") or {"": cat.get("entries") or []}
         for group, entries in groups.items():

@@ -768,7 +768,7 @@ export default function ListingDetail() {
             {!isOwner && listing.seller?.id && (
                 <div data-testid="listing-sticky-cta" className="fixed inset-x-0 bottom-0 z-40 bg-[var(--surface)]/96 backdrop-blur-md border-t border-[var(--border)] shadow-[0_-4px_18px_rgba(0,0,0,0.08)]">
                     <div className="max-w-7xl mx-auto px-3 py-3" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0) + 12px)" }}>
-                        {(listing.category === "auctions" || listing.auction_meta || listing.is_auction) ? (
+                        {(listing.listing_format === "auction" || listing.category === "auctions" || listing.auction_meta || listing.is_auction || listing.custom_fields?.is_auction) ? (
                             <button
                                 data-testid="listing-sticky-bid-btn"
                                 onClick={() => nav(`/auctions?openBidFor=${listing.id}`)}

@@ -349,7 +349,7 @@ export default function ListingDetailScreen({
     }
     Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`);
   };
-  const isAuction = listing && (listing.category === "auctions" || !!listing.auction_meta || !!listing.is_auction);
+  const isAuction = listing && (listing.listing_format === "auction" || listing.category === "auctions" || !!listing.auction_meta || !!listing.is_auction || !!listing.custom_fields?.is_auction);
   const listingSwipeResponder = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 1.35,
     onPanResponderRelease: (_, g) => {

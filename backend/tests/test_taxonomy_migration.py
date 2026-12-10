@@ -155,6 +155,9 @@ class _Cursor:
     def limit(self, n):
         return self
 
+    def sort(self, key, direction):
+        return self
+
     async def to_list(self, length=None):
         return [dict(r) for r in self.rows]
 
