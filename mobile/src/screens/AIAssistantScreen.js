@@ -96,7 +96,7 @@ export default function AIAssistantScreen() {
       const err = e.response?.data?.detail || t("تعذر الوصول للمساعد");
       setMessages([...next, {
         role: "assistant",
-        text: `⚠️ ${typeof err === "string" ? err : t("خطأ")}`
+        text: typeof err === "string" ? err : t("خطأ")
       }]);
     } finally {
       setBusy(false);

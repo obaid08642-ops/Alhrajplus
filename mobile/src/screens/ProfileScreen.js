@@ -101,7 +101,7 @@ export default function ProfileScreen() {
         show_phone: next
       });
       await refreshUser?.();
-      Alert.alert("✅", next ? t("أصبح رقم جوالك مرئياً للمشترين") : t("تم إخفاء رقم جوالك"));
+      Alert.alert(next ? t("أصبح رقم جوالك مرئياً للمشترين") : t("تم إخفاء رقم جوالك"));
     } catch (e) {
       Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر التحديث"));
     } finally {

@@ -240,8 +240,8 @@ export function ContactPage() {
     return (
         <StaticPage title={tr("تواصل معنا")}>
             <p className="font-bold">{tr("للأعمال والإعلان وطلبات الشراكة:")}</p>
-            <p>📧 contact@alhraj.online</p>
-            <p>📧 support@alhraj.online</p>
+            <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> contact@alhraj.online</p>
+            <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> support@alhraj.online</p>
             <p>{tr("🌐 الموقع: alhraj.online")}</p>
             <p>{tr("💬 آلية التواصل: عند إرسال هذا النموذج تصلنا رسالتك على لوحة الإدارة وسيتم الرد على بريدك الإلكتروني خلال 24-48 ساعة. تأكد من إدخال بريد إلكتروني صحيح.")}</p>
             {ok ? (

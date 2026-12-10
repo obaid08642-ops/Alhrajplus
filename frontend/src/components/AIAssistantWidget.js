@@ -161,7 +161,7 @@ export default function AIAssistantWidget() {
             setMessages([...nextMsgs, { role: "assistant", text: data.reply || "" }]);
         } catch (e) {
             const errText = formatApiError(e.response?.data?.detail) || tr("تعذر الوصول للمساعد");
-            setMessages([...nextMsgs, { role: "assistant", text: `⚠️ ${errText}` }]);
+            setMessages([...nextMsgs, { role: "assistant", text: errText }]);
         } finally { setBusy(false); }
     };
 

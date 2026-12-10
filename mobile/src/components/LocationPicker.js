@@ -26,7 +26,7 @@
 //                                 name-only legacy values → selection
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Modal, TextInput, FlatList, ActivityIndicator, StyleSheet } from "react-native";
-import { ChevronDown, X, Search as SearchIcon, MapPin, Check } from "lucide-react-native";
+import { ChevronDown, X, Search as SearchIcon, MapPin, Check, TriangleAlert } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import api from "../api";
@@ -344,9 +344,10 @@ export default function LocationPicker({ country = "SA", value, onChange }) {
                   <ActivityIndicator color={palette.primary} style={{ marginTop: 24 }} />
                 ) : fetchError ? (
                   <View style={{ padding: 16 }}>
-                    <Text style={{ fontSize: 12, color: "#dc2626", textAlign: "center" }}>
-                      ⚠️ {t("خطأ في الاتصال")}: {fetchError}
-                    </Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                      <TriangleAlert size={14} color="#dc2626" />
+                      <Text style={{ fontSize: 12, color: "#dc2626", textAlign: "center" }}>{t("خطأ في الاتصال")}: {fetchError}</Text>
+                    </View>
                   </View>
                 ) : (
                   <Text style={styles.empty}>{t("لا توجد نتائج")}</Text>

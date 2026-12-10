@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
+import { TriangleAlert } from "lucide-react";
 import { tokenStore } from "@/lib/api";
 
 /**
@@ -97,7 +98,7 @@ export default function AuthCallback() {
         return (
             <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4" dir="rtl" data-testid="auth-callback-error">
                 <div className="max-w-md w-full text-center bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6">
-                    <div className="text-5xl mb-3">⚠️</div>
+                    <TriangleAlert className="w-12 h-12 mx-auto mb-3 text-amber-500" />
                     <h1 className="font-arabic font-bold text-xl text-[var(--text)] mb-2">
                         {tr("تعذر إتمام تسجيل الدخول")}
                     </h1>

@@ -11,6 +11,7 @@ import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BadgeCheck, Star, MessageCircle } from "lucide-react-native";
 export default function SellerProfileScreen({
   route,
   navigation
@@ -103,7 +104,7 @@ export default function SellerProfileScreen({
         stars,
         comment
       });
-      Alert.alert("✅", t("شكراً لك!"));
+      Alert.alert(t("شكراً لك!"));
       setShowRate(false);
       const r = await api.get(`/sellers/${sellerId}/ratings`, {
         params: {
@@ -130,12 +131,12 @@ export default function SellerProfileScreen({
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]}>
             <View style={[s.header, { paddingTop: insets.top + 18 }]}>
                 <View style={s.avatar}><Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text></View>
-                <Text style={s.name}>{seller.store_name || seller.name}{seller.verified ? " ✓" : ""}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color={theme.colors.primary} /> : null}</View>
                 {blocked && <Text style={[s.muted, { color: "#DC2626", fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
                 {(seller.store_description || seller.bio) ? <Text style={s.bio}>{seller.store_description || seller.bio}</Text> : null}
                 {seller.store_slug ? <Text style={s.muted}>{seller.store_slug}</Text> : null}
                 <View style={s.stats}>
-                    <View style={s.stat}><Text style={s.statNum}>{seller.rating_avg || "—"}</Text><Text style={s.statLbl}>⭐ {t("التقييم")}</Text></View>
+                    <View style={s.stat}><Text style={s.statNum}>{seller.rating_avg || "—"}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}><Star size={11} color={theme.colors.textMuted} /><Text style={s.statLbl}>{t("التقييم")}</Text></View></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.rating_count || 0}</Text><Text style={s.statLbl}>{t("تقييمات")}</Text></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.followers || 0}</Text><Text style={s.statLbl}>{t("متابعون")}</Text></View>
                     <View style={s.stat}><Text style={s.statNum}>{listingTotal || listings.length}</Text><Text style={s.statLbl}>{t("إعلانات")}</Text></View>
@@ -144,8 +145,8 @@ export default function SellerProfileScreen({
                         <TouchableOpacity onPress={toggleFollow} style={[s.actionBtn, following && s.actionBtnActive]} testID="mobile-follow-btn">
                             <Text style={[s.actionText, following && s.actionTextActive]}>{following ? t("متابَع") : t("متابعة")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => setShowRate(true)} style={s.actionBtn} testID="mobile-rate-btn">
-                            <Text style={s.actionText}>⭐ {t("تقييم")}</Text>
+                        <TouchableOpacity onPress={() => setShowRate(true)} style={[s.actionBtn, { flexDirection: "row", alignItems: "center", gap: 5 }]} testID="mobile-rate-btn">
+                            <Star size={15} color={theme.colors.text} /><Text style={s.actionText}>{t("تقييم")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => navigation.navigate("Chat", {
           to: sellerId,
@@ -154,9 +155,7 @@ export default function SellerProfileScreen({
         })} style={[s.actionBtn, {
           backgroundColor: theme.colors.primary
         }]} testID="mobile-chat-seller-btn">
-                            <Text style={[s.actionText, {
-            color: theme.colors.primaryFg
-          }]}>💬</Text>
+                            <MessageCircle size={18} color={theme.colors.primaryFg} />
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => {
           Alert.alert(t("خيارات"), "", [{
@@ -168,7 +167,7 @@ export default function SellerProfileScreen({
                   target_id: sellerId,
                   reason: "inappropriate"
                 });
-                Alert.alert("✅", t("تم استلام بلاغك"));
+                Alert.alert(t("تم استلام بلاغك"));
               } catch (_) {}
             }
           }, {
@@ -179,11 +178,11 @@ export default function SellerProfileScreen({
                 if (blocked) {
                   await api.delete(`/blocks/${sellerId}`);
                   setBlocked(false);
-                  Alert.alert("✅", t("تم إلغاء حظر المستخدم"));
+                  Alert.alert(t("تم إلغاء حظر المستخدم"));
                 } else {
                   await api.post(`/blocks/${sellerId}`);
                   setBlocked(true);
-                  Alert.alert("🚫", t("تم الحظر"));
+                  Alert.alert(t("تم الحظر"));
                 }
               } catch (_) {
                 Alert.alert(t("خطأ"), blocked ? t("تعذر إلغاء الحظر") : t("تعذر الحظر"));
@@ -213,7 +212,7 @@ export default function SellerProfileScreen({
 
             <Text style={s.sectionTitle}>{t("التقييمات")}</Text>
             {ratings.length === 0 ? <Text style={s.muted}>{t("لا توجد تقييمات بعد")}</Text> : ratings.map(r => <View key={r.id} style={s.ratingItem}>
-                        <Text style={s.ratingAuthor}>{r.author?.name}  {"⭐".repeat(r.stars)}</Text>
+                        <Text style={s.ratingAuthor}>{r.author?.name}  {"★".repeat(r.stars)}</Text>
                         {r.comment ? <Text style={s.ratingComment}>{r.comment}</Text> : null}
                     </View>)}
 

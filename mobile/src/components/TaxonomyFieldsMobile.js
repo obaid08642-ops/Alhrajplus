@@ -11,6 +11,7 @@ import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
+import { ChevronUp, ChevronDown } from "lucide-react-native";
 
 // Legacy custom_fields keys that may hold a taxonomy field's value on
 // listings posted by the old hardcoded Boxes (read fallback + cleared on
@@ -529,7 +530,7 @@ export default function TaxonomyFieldsMobile({
             onPress={() => { if (!showMore && onMoreToggle) onMoreToggle(); setMoreOpen(v => !v); }}
           >
             <Text style={s.moreTxt}>{`${t("مزيد من التفاصيل")} (${more.length})`}</Text>
-            <Text style={s.moreTxt}>{showMore ? "▴" : "▾"}</Text>
+            {showMore ? <ChevronUp size={16} color={colors.text} /> : <ChevronDown size={16} color={colors.text} />}
           </TouchableOpacity>
           {showMore && renderRows(toRows(more))}
         </>

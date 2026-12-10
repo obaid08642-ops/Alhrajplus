@@ -6,13 +6,13 @@ import { useEffect, useState, useCallback } from "react";
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert } from "react-native";
 import api from "../api";
 import { theme, shadow } from "../theme";
-import { useI18n } from "../I18nContext";
+import { useI18n, stripStatusEmoji } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
-import { MessageCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car } from "lucide-react-native";
+import { MessageCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived } from "../notifications";
 
 // FlatList perf defaults — defined once at module scope.
@@ -203,7 +203,7 @@ export function NotificationsScreen({
                 </TouchableOpacity>;
               }}
               ListEmptyComponent={<View style={{ padding: 60, alignItems: "center" }}>
-                <Text style={{ fontSize: 48 }}>🔔</Text>
+                <Bell size={48} color={palette.textMuted || palette.text} />
                 <Text style={[s.muted, { marginTop: 12 }]}>{t("لا توجد إشعارات")}</Text>
               </View>} />
         </View>;
@@ -451,7 +451,7 @@ const STATIC_FALLBACK_KEYS = {
   },
   contact: {
     title: "تواصل معنا",
-    body: "📧 support@alhraj.online\n📧 contact@alhraj.online"
+    body: "support@alhraj.online\ncontact@alhraj.online"
   }
 };
 export function StaticPageScreen({
@@ -463,7 +463,7 @@ export function StaticPageScreen({
   const slug = route.params?.key || route.params?.slug || "about";
   const STATIC_FALLBACK = Object.fromEntries(Object.entries(STATIC_FALLBACK_KEYS).map(([k, v]) => [k, {
     title: t(v.title),
-    body: v.body.startsWith("📧") ? v.body : t(v.body)
+    body: v.body.includes("@") ? stripStatusEmoji(v.body) : t(v.body)
   }]));
   const [page, setPage] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -476,7 +476,7 @@ export function StaticPageScreen({
         // Server-managed pages may be localized already.  Translating known
         // Arabic fallback copy keeps the offline and seeded pages aligned.
         title: t(data.title || ""),
-        body: String(data.body || "").startsWith("📧") ? String(data.body || "") : t(data.body || "")
+        body: String(data.body || "").includes("@") && !/[\u0600-\u06FF]/.test(String(data.body || "")) ? stripStatusEmoji(String(data.body || "")) : t(data.body || "")
       });
     }).catch(() => {
       if (mounted) setPage(STATIC_FALLBACK[slug] || STATIC_FALLBACK.about);
@@ -915,7 +915,7 @@ export function NotifSettingsScreen() {
       });
     } catch (_) {}
   };
-  const ROWS = [["price_alerts", "🔔 " + t("تنبيهات الأسعار")], ["category_alerts", "📂 " + t("تنبيهات التصنيفات")], ["messages", "💬 " + t("رسائل المحادثة")], ["listing_status", "📝 " + t("حالة الإعلانات")], ["watchlist", "👁️ " + t("قائمة المتابعة")], ["broadcasts", "📢 " + t("الإعلانات العامة")]];
+  const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["broadcasts", Megaphone, t("الإعلانات العامة")]];
   if (!loaded) return <View style={{
     flex: 1,
     justifyContent: "center"
@@ -939,9 +939,12 @@ export function NotifSettingsScreen() {
       borderColor: theme.colors.border,
       overflow: "hidden"
     }}>
-                {ROWS.map(([k, label]) => <View key={k} style={s.switchRow}>
+                {ROWS.map(([k, RowIcon, label]) => <View key={k} style={s.switchRow}>
                         <Switch value={!!prefs[k]} onValueChange={() => toggle(k)} testID={`notif-toggle-${k}`} />
-                        <Text style={s.switchLabel}>{label}</Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                            <RowIcon size={18} color={palette.text} />
+                            <Text style={s.switchLabel}>{label}</Text>
+                        </View>
                     </View>)}
             </View>
         </ScrollView>;

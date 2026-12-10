@@ -118,7 +118,7 @@ function MyTrustPanel({ t }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {(trust.criteria || []).map((c) => (
           <div key={c.key} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2">
-            <span className={`text-xs font-arabic font-bold ${c.earned ? "text-emerald-600" : "text-[var(--text-muted)]"}`}>{c.earned ? "✓ " : ""}{t(TRUST_CRITERION_LABELS[c.key] || c.key)}{c.value != null ? ` (${c.value})` : ""}</span>
+            <span className={`text-xs font-arabic font-bold ${c.earned ? "text-emerald-600" : "text-[var(--text-muted)]"}`}>{c.earned ? <Check className="w-3.5 h-3.5 inline-block align-[-2px] me-0.5" /> : null}{t(TRUST_CRITERION_LABELS[c.key] || c.key)}{c.value != null ? ` (${c.value})` : ""}</span>
             <span className="text-[11px] font-latin text-[var(--text-muted)]">{c.points}/{c.max_points}</span>
           </div>
         ))}

@@ -169,9 +169,36 @@ def test_phase9_village_parent_and_coordinate_corrections():
     assert BY_ID["eg-gn361329"].get("active") is False  # الفشن city dup
     # Legal-list villages must not carry name-matched coordinates from
     # same-name places in other governorates (e.g. العامرية = Alexandria).
-    for node_id in ("eg-p9-f6bb18d2ad", "eg-p9-5508770bb9",
-                    "eg-p9-69f1237867", "eg-p9-1f4db48542"):
-        assert BY_ID[node_id]["lat"] is None, node_id
+    # fill_coords_geonames.py only accepts exact-name matches inside the
+    # node's own governorate, so these three now carry their Fayoum /
+    # Qalyubia GeoNames rows — never the Alexandria/Gharbia/Qena ones —
+    # while دار السلام (no Fayoum GeoNames row) stays coordinate-free.
+    assert (BY_ID["eg-p9-f6bb18d2ad"]["lat"],
+            BY_ID["eg-p9-f6bb18d2ad"]["lng"]) == (29.32831, 30.89219)
+    assert (BY_ID["eg-p9-5508770bb9"]["lat"],
+            BY_ID["eg-p9-5508770bb9"]["lng"]) == (29.32866, 30.80868)
+    assert (BY_ID["eg-p9-1f4db48542"]["lat"],
+            BY_ID["eg-p9-1f4db48542"]["lng"]) == (30.33595, 31.27434)
+    assert BY_ID["eg-p9-69f1237867"]["lat"] is None
+
+
+def test_geonames_exact_name_coordinate_fills():
+    # Deferred coordinates completion: exact-name + governorate matches
+    # from the in-repo GeoNames EG dump only (fill_coords_geonames.py).
+    filled = [n for n in ACTIVE if str(n.get("confidence") or "")
+              .startswith(("geonames-exact-name", "geonames-adm1"))]
+    assert len(filled) >= 102
+    assert all(n["lat"] and n["lng"] for n in filled)
+    # 26/27 governorates carry their ADM1 centroid; مرسى مطروح has no
+    # exact-name ADM1 row (GeoNames: محافظة مطروح) and stays unfilled.
+    adm1 = [n for n in ACTIVE if n["level"] == "adm1"]
+    assert sum(1 for n in adm1 if n["lat"]) == 26
+    assert BY_ID["matrouh"]["lat"] is None
+    # Reverse-ambiguous same-name villages stay unfilled (10 بنى هلال
+    # nodes in Asyut claim one GeoNames row).
+    bani_hilal = [n for n in ACTIVE if n["name_short_ar"] == "بنى هلال"
+                  and _path(n)[0] == "أسيوط"]
+    assert bani_hilal and all(n["lat"] is None for n in bani_hilal)
     # Spelling-variant duplicates of the same village stay deactivated.
     assert BY_ID["eg-gn359498"].get("active") is False  # الزمرنية/بنها
     assert BY_ID["eg-gn354680"].get("active") is False  # كفر الحادين

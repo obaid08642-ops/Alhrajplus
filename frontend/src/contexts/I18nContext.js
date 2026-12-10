@@ -56,6 +56,28 @@ export function syncProfileLanguage(language) {
 }
 
 const I18nCtx = createContext(null);
+// Status/UI emoji cleanup (deferred item 3): Arabic source strings double as
+// i18n keys, and many keys/values embed a status emoji (check-mark /
+// warning-sign prefixed sentences). Renaming those keys would churn the canonical table, all
+// five language chunks and the mobile table, and any missed call site would
+// silently fall back to Arabic. Safest route: keep every key byte-identical
+// (lookup happens on the original string) and strip pictographs from the
+// *rendered* result only. Standalone UI glyphs are lucide icons at the call
+// site; country flags and chat reaction/protocol emoji never pass through
+// tr()/t(), so they are unaffected.
+const STATUS_EMOJI = /[\u{1F000}-\u{1FAFF}\u25A0-\u27BF\u2B00-\u2BFF\u2300-\u23FF\u203C\u2049\u2122\u2139\u2194-\u21AA\u2934\u2935\u3030\u303D\u3297\u3299\uFE0F\u20E3]/gu;
+const STATUS_EMOJI_LEAD = new RegExp(`^(\\s*)(?:${STATUS_EMOJI.source})+\\s?`, "u");
+const STATUS_EMOJI_TAIL = new RegExp(`\\s?(?:${STATUS_EMOJI.source})+(\\s*)$`, "u");
+export function stripStatusEmoji(text) {
+    if (typeof text !== "string" || !text) return text;
+    return text
+        .replace(STATUS_EMOJI_LEAD, "$1")
+        .replace(STATUS_EMOJI_TAIL, "$1")
+        .replace(STATUS_EMOJI, "")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/ ([،,.!؟?؛;:])/g, "$1");
+}
+
 
 const TRANSLATIONS = {
     ar: {
@@ -95,7 +117,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "اقتراح السعر بالذكاء الاصطناعي",
         camera: "الكاميرا", gallery: "المعرض",
         zoom_in: "تكبير", zoom_out: "تصغير", close: "إغلاق",
-        premium_locked: "🔒 الباقات المدفوعة معطلة — جميع الميزات مجانية حالياً",
+        premium_locked: "الباقات المدفوعة معطلة — جميع الميزات مجانية حالياً",
         Coins: "Coins", "تستخدم Coins لترويج إعلاناتك": "تستخدم Coins لترويج إعلاناتك", "آخر حركة": "آخر حركة",
     },
     en: {
@@ -135,7 +157,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "AI Price Suggestion",
         camera: "Camera", gallery: "Gallery",
         zoom_in: "Zoom In", zoom_out: "Zoom Out", close: "Close",
-        premium_locked: "🔒 Premium packages disabled — all features free for now",
+        premium_locked: "Premium packages disabled — all features free for now",
         Coins: "Coins", "تستخدم Coins لترويج إعلاناتك": "Use Coins to boost your listings", "آخر حركة": "Latest activity",
     },
     ur: {
@@ -175,7 +197,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "AI قیمت تجویز",
         camera: "کیمرا", gallery: "گیلری",
         zoom_in: "زوم ان", zoom_out: "زوم آؤٹ", close: "بند",
-        premium_locked: "🔒 پریمیم پیکجز معطل ہیں",
+        premium_locked: "پریمیم پیکجز معطل ہیں",
     },
     hi: {
         site_name: "हराज प्लस", tagline: "खरीदें और बेचें",
@@ -212,7 +234,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "AI मूल्य सुझाव",
         camera: "कैमरा", gallery: "गैलरी",
         zoom_in: "ज़ूम इन", zoom_out: "ज़ूम आउट", close: "बंद",
-        premium_locked: "🔒 प्रीमियम पैकेज अक्षम",
+        premium_locked: "प्रीमियम पैकेज अक्षम",
     },
     bn: {
         site_name: "হারাজ প্লাস", tagline: "কিনুন ও বিক্রি করুন",
@@ -249,7 +271,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "AI মূল্য পরামর্শ",
         camera: "ক্যামেরা", gallery: "গ্যালারি",
         zoom_in: "জুম ইন", zoom_out: "জুম আউট", close: "বন্ধ",
-        premium_locked: "🔒 প্রিমিয়াম প্যাকেজ নিষ্ক্রিয়",
+        premium_locked: "প্রিমিয়াম প্যাকেজ নিষ্ক্রিয়",
     },
     fr: {
         site_name: "Haraj Plus", tagline: "Acheter et Vendre",
@@ -286,7 +308,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "Suggestion IA prix",
         camera: "Caméra", gallery: "Galerie",
         zoom_in: "Zoom +", zoom_out: "Zoom -", close: "Fermer",
-        premium_locked: "🔒 Forfaits désactivés",
+        premium_locked: "Forfaits désactivés",
     },
 };
 
@@ -316,8 +338,8 @@ loadAutoTranslations(_currentLang);
 
 export function tr(text) {
     if (text == null) return text;
-    if (_currentLang === "ar") return text;
     if (typeof text !== "string") return text;
+    if (_currentLang === "ar") return stripStatusEmoji(text);
     const trimmed = text.trim();
     if (!trimmed) return text;
     const translated = _autoTables[_currentLang]?.[trimmed];
@@ -328,9 +350,9 @@ export function tr(text) {
     if (typeof translated === "string" && translated) {
         const lead = text.match(/^\s*/)[0];
         const tail = text.match(/\s*$/)[0];
-        return lead + translated + tail;
+        return lead + stripStatusEmoji(translated) + tail;
     }
-    return text;
+    return stripStatusEmoji(text);
 }
 
 export function I18nProvider({ children }) {
@@ -379,9 +401,9 @@ export function I18nProvider({ children }) {
     const t = (key) => {
         if (key == null) return key;
         const direct = TRANSLATIONS[lang]?.[key];
-        if (direct) return direct;
+        if (direct) return stripStatusEmoji(direct);
         const auto = typeof key === "string" ? _autoTables[lang]?.[key.trim()] : null;
-        return (typeof auto === "string" && auto) || TRANSLATIONS.ar[key] || key;
+        return stripStatusEmoji((typeof auto === "string" && auto) || TRANSLATIONS.ar[key] || key);
     };
     const isRTL = RTL_LANGS.includes(lang);
     // helper: pick best name from object {name, name_ar, name_en}

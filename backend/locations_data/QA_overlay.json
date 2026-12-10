@@ -2037,7 +2037,11 @@
   },
   "qa-da-01-ca08ed40": {
    "name_en": "Corniche",
-   "name_short_en": "Corniche"
+   "name_short_en": "Corniche",
+   "names": {
+    "ar": "الكورنيش",
+    "en": "Corniche"
+   }
   },
   "qa-kh-01": {
    "lat": 25.6833,

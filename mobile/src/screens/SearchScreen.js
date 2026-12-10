@@ -324,7 +324,7 @@ export default function SearchScreen({
         max_price: filters.priceMax ? parseFloat(filters.priceMax) : null,
         custom_fields: filters.category ? filters.cf : {}
       });
-      Alert.alert("✅", t("تم حفظ البحث. سننبهك عند ظهور نتائج جديدة."));
+      Alert.alert(t("تم حفظ البحث. سننبهك عند ظهور نتائج جديدة."));
     } catch (e) {
       Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر الحفظ"));
     }
@@ -378,14 +378,14 @@ export default function SearchScreen({
         ...filters,
         cf: {}
       })} />}
-                    {(filters.locationId || filters.city) && <Chip label={`📍 ${filters.locationLabel || filters.city}`} onClose={() => setFilters({
+                    {(filters.locationId || filters.city) && <Chip label={`${filters.locationLabel || filters.city}`} onClose={() => setFilters({
         ...filters,
         city: "",
         location: {},
         locationId: null,
         locationLabel: ""
       })} />}
-                    {(filters.priceMin || filters.priceMax) && <Chip label={`💰 ${filters.priceMin || "0"} - ${filters.priceMax || "∞"}`} onClose={() => setFilters({
+                    {(filters.priceMin || filters.priceMax) && <Chip label={`${filters.priceMin || "0"} - ${filters.priceMax || "∞"}`} onClose={() => setFilters({
         ...filters,
         priceMin: "",
         priceMax: ""

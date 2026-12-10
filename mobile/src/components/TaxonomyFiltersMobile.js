@@ -225,8 +225,8 @@ export default function TaxonomyFiltersMobile({ category, subcategory, value, on
         <View style={s.tagsRow}>
           {active.map(f => (
             <TouchableOpacity key={f.key} onPress={() => setField(f, undefined)}
-              style={[s.tag, s.tagActive]} testID={`filter-chip-${f.key}`}>
-              <Text style={[s.tagText, s.tagTextActive]}>{chipLabel(f)} ✕</Text>
+              style={[s.tag, s.tagActive, { flexDirection: "row", alignItems: "center", gap: 4 }]} testID={`filter-chip-${f.key}`}>
+              <Text style={[s.tagText, s.tagTextActive]}>{chipLabel(f)}</Text><X size={12} color="#fff" />
             </TouchableOpacity>
           ))}
           <TouchableOpacity onPress={() => onChange({})} style={s.tag} testID="filter-clear-all">

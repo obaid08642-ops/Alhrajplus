@@ -4,7 +4,7 @@ import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshCon
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
-import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Plus, WifiOff } from "lucide-react-native";
+import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Plus, WifiOff, BadgeCheck } from "lucide-react-native";
 import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
@@ -296,9 +296,9 @@ function BidModal({
               item,
               index
             }) => <View style={[styles.bidRow, index === 0 && styles.bidRowTop]}>
-                                            <Text style={styles.bidName}>{item.bidder_name} {item.verified && "✓"} {index === 0 && <Text style={{
-                  color: colors.primary
-                }}>{t("(الأعلى)")}</Text>}</Text>
+                                            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.bidName}>{item.bidder_name}</Text>{item.verified && <BadgeCheck size={14} color={colors.primary} />}{index === 0 && <Text style={{
+                  color: colors.primary, fontWeight: "800"
+                }}>{t("(الأعلى)")}</Text>}</View>
                                             <Text style={styles.bidAmount}>{Number(item.amount).toLocaleString()}</Text>
                                         </View>} />
                             </View>}

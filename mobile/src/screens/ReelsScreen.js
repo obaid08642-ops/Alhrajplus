@@ -310,7 +310,7 @@ function ReelItem({
                 <View style={styles.bottomBar}>
                     <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
                     <PriceDisplay listing={item} color="#fff" />
-                    {item.city ? <Text style={styles.meta}>📍 {item.city}</Text> : null}
+                    {item.city ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><MapPin size={13} color="#fff" /><Text style={styles.meta}>{item.city}</Text></View> : null}
                     {/* Twin CTA row — Open Ad + Contact Seller — fills the bottom whitespace
                         the owner highlighted in their screenshot. */}
                     <View style={styles.ctaRow}>
