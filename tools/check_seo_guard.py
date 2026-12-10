@@ -42,6 +42,15 @@ Contracts enforced:
   jobs, price_mode/auction exclusion), gated landing sitemap with
   reciprocal alternates, orphan-prevention child links, and the
   keyword registry's verified S3 route patterns.
+* S5-B: association files env-only (404 until configured, placeholders
+  rejected), /compare bot+human parity from one payload with dated
+  sources and no meta keywords, ASO doc free of competitor names,
+  deal-post generator admin-only/manual (no auto-posting).
+* S5-A: market reports gated on exact priced counts + distinct
+  sellers (page == link == sitemap gate), Dataset/Article schema
+  with dated methodology, human pages consume the report/guide
+  endpoints, guides are dated original content with truthful
+  FAQ/HowTo schema and no invented author person.
 * Honesty: no escrow / payment-holding claims on SEO surfaces (the
   platform never holds buyer money), and no ``aggregateRating`` /
   ``ratingValue`` in schema builders (no invented ratings).
@@ -782,7 +791,8 @@ def _seo_surface_texts(tree: Tree) -> dict[str, str]:
     function segments. (Terms/legal copy is not an SEO surface.)"""
     texts = {"frontend/public/index.html":
              tree.read("frontend/public/index.html"),
-             "backend/seo_surfaces.py": tree.read("backend/seo_surfaces.py")}
+             "backend/seo_surfaces.py": tree.read("backend/seo_surfaces.py"),
+             "backend/seo_guides.py": tree.read("backend/seo_guides.py")}
     parts = []
     for fname, segment in function_segments(
             tree.read("backend/server.py")).items():
@@ -946,9 +956,132 @@ def check_landings(tree: Tree) -> list[Result]:
     return results
 
 
+
+def check_s5(tree: Tree) -> list[Result]:
+    """S5 slice B contracts: deep links, comparison, ASO, deal posts."""
+    server = tree.read("backend/server.py")
+    s5 = tree.read("backend/seo_s5.py")
+    aso = tree.read("docs/SEO-S5-ASO-AR.md")
+    app_js = tree.read("frontend/src/App.js")
+    mobile = tree.read("mobile/App.js")
+    results = []
+    results.append(Result(
+        "s5-association-env-only",
+        bool(s5) and "ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS" in s5
+        and "IOS_UNIVERSAL_LINK_APP_IDS" in s5
+        and "_PLACEHOLDER" in s5
+        and "Android App Links are not configured" in server
+        and "iOS Universal Links are not configured" in server,
+        "assetlinks/AASA generated from env only; 404 until configured"))
+    results.append(Result(
+        "s5-deep-link-map",
+        all(t in s5 for t in ("/listing/:id", "/category/:categoryKey",
+                              "/city/:slug", "CityCategory",
+                              "CitySearch"))
+        and "CityCategory" in mobile and "CitySearch" in mobile
+        and '"/seo/deep-links"' in server,
+        "web<->app route map covers listing/category/city"))
+    results.append(Result(
+        "s5-compare-parity",
+        '"/compare"' in server and '"/seo/compare"' in server
+        and "comparison_payload" in s5 and "comparison_html" in s5
+        and "comparison_markdown" in s5
+        and "COMPARISON_REVIEWED_AT" in s5
+        and '<meta name="keywords"' not in s5
+        and 'path="/compare"' in app_js,
+        "dated sourced comparison, bot/human same payload, no keywords"))
+    competitor_names = ("haraj.com", "opensooq", "dubizzle",
+                        "السوق المفتوح", "دوبزل")
+    results.append(Result(
+        "s5-aso-no-competitor-metadata",
+        bool(aso) and not any(
+            name in aso.lower() for name in competitor_names),
+        "ASO pack carries no competitor names in store metadata"))
+    results.append(Result(
+        "s5-deal-post-manual-admin",
+        '"/admin/seo/deal-post/{listing_id}"' in server
+        and '"manual_only": True' in s5 and '"auto_posting": False' in s5
+        and "UTM_SOURCES" in s5,
+        "deal-post generator is admin-only manual share with UTM rules"))
+    return results
+
+
+def check_s5a(tree: Tree) -> list[Result]:
+    """S5 slice A contracts: market reports + buying guides."""
+    server = tree.read("backend/server.py")
+    surfaces = tree.read("backend/seo_surfaces.py")
+    guides = tree.read("backend/seo_guides.py")
+    app_js = tree.read("frontend/src/App.js")
+    report_page = tree.read("frontend/src/pages/MarketReportPage.js")
+    guide_page = tree.read("frontend/src/pages/GuidePage.js")
+    results = []
+    results.append(Result(
+        "s5a-report-routes-gate",
+        all(route in server for route in (
+            '"/market/city/{slug}/{category_key}"',
+            '"/market/{category}/{make_slug}/{model_slug}"',
+            '"/city/{slug}/market/{category}/{make_slug}/{model_slug}"',
+            '"/seo/market-report"'))
+        and "REPORT_MIN_PRICED = 20" in surfaces
+        and "REPORT_MIN_SELLERS = 5" in surfaces
+        and "REPORT_WINDOW_DAYS = 90" in surfaces
+        and "def market_report_gate" in surfaces
+        and "def _priced_match_clauses" in server
+        and "REPORT_EXCLUDED_CATEGORIES" in surfaces,
+        "report routes + exact priced/seller gate, jobs/services/"
+        "auctions excluded"))
+    results.append(Result(
+        "s5a-report-schema-parity",
+        all(token in surfaces for token in (
+            '"Dataset"', '"Article"', "temporalCoverage",
+            "measurementTechnique", "def market_report_html",
+            "def market_report_markdown", "og:image",
+            "REPORT_BREAKDOWN_MIN_SELLERS"))
+        and "/seo/market-report" in report_page
+        and 'path="/market/city/:slug/:categoryKey"' in app_js
+        and 'path="/market/:categoryKey/:brand/:model"' in app_js
+        and 'path="/city/:slug/market/:categoryKey/:brand/:model"'
+        in app_js,
+        "Dataset/Article report schema; human page consumes the "
+        "report endpoint at the bot URLs"))
+    results.append(Result(
+        "s5a-report-sitemap-gated",
+        "def market_report_sitemap_rows" in surfaces
+        and "async def _market_report_sitemap_rows" in server
+        and "_landing_and_report_sitemap_rows" in server
+        and "_validate_city_sitemap_rows" in server,
+        "report sitemap rows gate-clearing only, city-node validated"))
+    slugs = re.findall(r'"slug": "([\w-]+)"', guides)
+    results.append(Result(
+        "s5a-guides-content",
+        len(slugs) >= 5 and len(set(slugs)) == len(slugs)
+        and "Person" not in guides
+        and all(token in surfaces for token in (
+            "def guide_html", '"FAQPage"', '"HowTo"',
+            "def guides_index_html"))
+        and '"/guides"' in server and '"/guides/{slug}"' in server
+        and '"/seo/guides"' in server and '"/seo/guide"' in server
+        and "/seo/guide" in guide_page
+        and 'path="/guides"' in app_js
+        and 'path="/guides/:slug"' in app_js,
+        "dated original guides, truthful FAQ/HowTo, brand author, "
+        "human parity via guide endpoints"))
+    results.append(Result(
+        "s5a-internal-links-llms",
+        "async def _report_link" in server
+        and "def _guide_links" in server
+        and "/market/{{cars|phones}}/" in surfaces
+        and "/guides/{{slug}}" in surfaces
+        and "guide_path(guide['slug'])" in surfaces,
+        "gate-checked report links + guide links from landings/hubs; "
+        "llms advertises report/guide patterns and concrete guides"))
+    return results
+
+
 CHECKS = (check_robots, check_llms, check_bot_uas, check_sitemap,
           check_schema_types, check_bot_html, check_lifecycle,
-          check_indexnow, check_frontend, check_claims, check_landings)
+          check_indexnow, check_frontend, check_claims, check_landings,
+          check_s5, check_s5a)
 
 
 def run_checks(root: Path) -> list[Result]:

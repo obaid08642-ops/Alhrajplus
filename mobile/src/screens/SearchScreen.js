@@ -72,10 +72,13 @@ export default function SearchScreen({
   const [categories, setCategories] = useState([]);
   const [filters, setFilters] = useState({
     category: initialCat,
-    city: "",
+    // S5 city deep link: slug is a location node id (sa-ruh),
+    // not a city name — pass it as location_id or the listings
+    // city-name filter matches nothing.
+    city: route.params?.city || "",
     location: {},  // canonical-ID cascading selection (2C)
-    locationId: null,
-    locationLabel: "",
+    locationId: route.params?.slug || null,
+    locationLabel: route.params?.slug || "",
     priceMin: "",
     priceMax: "",
     subcategory: "",
