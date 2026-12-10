@@ -89,13 +89,15 @@ def test_listing_sitemap_uses_canonical_slug_and_does_not_filter_by_listing_age(
 
 def test_static_sitemap_and_category_document_only_use_public_inventory():
     previous = server.db
-    # SEO S1: category x country hubs enter the sitemap only at >=3
-    # public listings (thin-hub gate, same as city pages).
+    # S3: category x country hubs enter the sitemap only at >=10
+    # public listings (landing gate).
     server.db = DB([_listing()], 1)
+    server._sitemap_cache_invalidate()
     try:
         thin = asyncio.run(server._build_static_sitemap_xml())
         assert "https://www.alhraj.online/category/cars" not in thin
-        server.db = DB([_listing()], 3)
+        server.db = DB([_listing()], 12)
+        server._sitemap_cache_invalidate()
         sitemap = asyncio.run(server._build_static_sitemap_xml())
         html = server._category_seo_html({"key": "cars", "name_ar": "السيارات"}, 1, [_listing()])
         assert "https://www.alhraj.online/category/cars" in sitemap
@@ -104,6 +106,7 @@ def test_static_sitemap_and_category_document_only_use_public_inventory():
         assert "عدد الإعلانات المتاحة حاليًا: 1" in html
     finally:
         server.db = previous
+        server._sitemap_cache_invalidate()
 
 
 def test_vercel_proxies_sitemap_index_children_to_backend():

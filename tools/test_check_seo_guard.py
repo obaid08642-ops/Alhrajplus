@@ -21,6 +21,7 @@ import check_seo_guard as guard
 
 SERVER = '''
 import re
+from urllib.parse import quote
 
 BOT_UAS = re.compile(
     r"(googlebot|bingbot|duckduckbot|facebookexternalhit|twitterbot|"
@@ -49,9 +50,12 @@ def _build_robots_txt():
     )
 
 
-def _agent_llms_txt():
+def _agent_llms_txt(site="https://example.test"):
     countries = ", ".join(SUPPORTED_COUNTRIES)
-    return f"Countries: {countries}\\nSitemap: /sitemap.xml\\n"
+    key = "cars"
+    return (f"Countries: {countries}\\n"
+            f"- [Cars]({site}/category/{quote(key)}?country_code=SA)\\n"
+            f"- [Sitemap]({site}/sitemap.xml)\\n")
 
 
 def _agent_llms_full_txt():
@@ -129,11 +133,103 @@ async def create_listing(body):
 
 async def mark_sold(listing_id):
     _refresh_listing_discovery({"status": "sold"}, removed=True)
+
+
+@app.get("/model/{category}/{make_slug}/{model_slug}")
+async def model_page(category, make_slug, model_slug):
+    return landing_seo_html()
+
+
+@app.get("/city/{slug}/model/{category}/{make_slug}/{model_slug}")
+async def city_model_page(slug, category, make_slug, model_slug):
+    return landing_seo_html()
+
+
+@app.get("/jobs/{sector_key}")
+async def jobs_sector_page(sector_key):
+    return landing_seo_html()
+
+
+@app.get("/city/{slug}/jobs/{sector_key}")
+async def city_jobs_page(slug, sector_key):
+    return landing_seo_html()
+
+
+@app.get("/seo/landing")
+async def seo_landing():
+    return {}
+
+
+@app.api_route("/sitemaps/landings/{page}.xml", methods=["GET"])
+async def landings_sitemap(page):
+    return _landing_sitemap_rows()
+
+
+async def _landing_sitemap_rows():
+    return []
+
+
+def _validate_city_sitemap_rows(rows):
+    return rows
+
+
+def _landing_child_links(country):
+    return _landing_sitemap_rows()
 '''
 
 SEO_SURFACES = '''
 SUPPORTED_COUNTRIES = ("SA", "AE", "KW", "QA", "BH", "OM", "EG")
-CITY_INDEX_MIN_LISTINGS = 3
+CITY_INDEX_MIN_LISTINGS = 8
+
+LANDING_MIN_LISTINGS = {
+    "country-category": 10, "city": 10, "city-category": 8,
+    "make-model": 8, "city-make-model": 5, "jobs-segment": 8,
+    "jobs-city": 5}
+LANDING_MIN_SELLERS = {"make-model": 3}
+CAPSULE_MIN_PRICED = 5
+
+
+def landing_gate(page_type, count, sellers=None, capsule=None):
+    return {"indexable": count >= LANDING_MIN_LISTINGS[page_type],
+            "distinct_local_text": True}
+
+
+def fact_capsule(page_type, count, sample, country, place):
+    salary = [x["custom_fields"]["salary_min"] for x in sample]
+    priced = [x for x in sample if price_mode_of(x) == "fixed"
+              and not is_auction_listing(x)]
+    return {"salary": salary, "priced": priced,
+            "min_priced": CAPSULE_MIN_PRICED,
+            "distinct_local_text": True}
+
+
+def _listing_items_html(listings):
+    return '<img src="x" alt="title" />'
+
+
+def landing_seo_html(site=None):
+    gate = landing_gate("make-model", 9)
+    robots = "index, follow" if gate["indexable"] else "noindex, follow"
+    doc = {"@type": "ItemList", "itemListElement": []}
+    return ('<link rel="canonical" href="x" />'
+            '<link rel="alternate" hreflang="x-default" href="x" />'
+            f'<meta name="robots" content="{robots}" />')
+
+
+def landing_sitemap_rows(model_rows, sector_rows):
+    rows = []
+    for row in model_rows:
+        if _entry_gate("make-model", row)["indexable"]:
+            rows.append({"alternates": []})
+    return rows
+
+
+LLMS_PATTERNS = "/model/{{cars|phones}}/ /city/{{city_id}}/model/"
+
+
+def indexable_child_links(children, page_type):
+    return [(label, path) for label, path, n, sellers in children
+            if landing_gate(page_type, n, sellers)["indexable"]]
 
 
 def job_posting_schema(listing):
@@ -152,6 +248,19 @@ def city_seo_html(site, node):
     breadcrumb = {"@type": "BreadcrumbList", "itemListElement": []}
     return ('<link rel="canonical" href="x" />'
             '<link rel="alternate" hreflang="x-default" href="x" />')
+'''
+
+
+KEYWORDS = '''
+PLANNED_PAGE_TYPES = ("price-band", "district-category", "guide",
+                      "facet", "listing-template")
+PAGE_TYPE_PATTERNS = {"make-model": ("/model/{category_key}/{make_slug}/{model_slug}",)}
+ROUTE_PATTERNS = ("/model/{category_key}/{make_slug}/{model_slug}",
+                  "/jobs/{sector_key}")
+
+
+def verified_city_ids(country):
+    return {"sa-ruh"}
 '''
 
 INDEX_HTML = '''<!doctype html>
@@ -178,8 +287,15 @@ def build_tree(root: Path, overrides: dict[str, str] | None = None) -> Path:
     files = {
         "backend/server.py": SERVER,
         "backend/seo_surfaces.py": SEO_SURFACES,
+        "backend/keywords.py": KEYWORDS,
         "frontend/public/index.html": INDEX_HTML,
         "frontend/src/App.js": APP_JS,
+        "frontend/src/pages/IntentLandingPage.js":
+            'api.get("/seo/landing"); landingFromEndpoint(data);',
+        "frontend/src/pages/CategoryPage.js":
+            'api.get("/seo/landing");',
+        "frontend/src/pages/AnswerPage.js":
+            'api.get("/seo/answer");', 
         "tools/seo_guard_allowlist.json": json.dumps(
             {"same_as": {}, "img_alt": {}}),
     }

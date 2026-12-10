@@ -14999,5 +14999,229 @@
     "hi": "डेटा कटा हुआ है: इवेंट की संख्या रिपोर्ट सीमा से अधिक हो गई, इसलिए आंकड़े केवल सबसे हाल के इवेंट के हैं",
     "bn": "ডেটা ছাঁটা হয়েছে: ইভেন্টের সংখ্যা রিপোর্টের সীমা ছাড়িয়ে গেছে, তাই সংখ্যাগুলো শুধু সাম্প্রতিক ইভেন্টের",
     "fr": "Données tronquées : le nombre d'événements dépasse la limite du rapport, les chiffres ne couvrent que les plus récents"
+  },
+  "وظائف {sector}": {
+    "en": "{sector} jobs",
+    "ur": "{sector} کی نوکریاں",
+    "hi": "{sector} नौकरियाँ",
+    "bn": "{sector} চাকরি",
+    "fr": "Emplois {sector}"
+  },
+  "وظائف {sector} في {city}": {
+    "en": "{sector} jobs in {city}",
+    "ur": "{city} میں {sector} کی نوکریاں",
+    "hi": "{city} में {sector} नौकरियाँ",
+    "bn": "{city}-এ {sector} চাকরি",
+    "fr": "Emplois {sector} à {city}"
+  },
+  "{brand} {model} للبيع": {
+    "en": "{brand} {model} for sale",
+    "ur": "{brand} {model} برائے فروخت",
+    "hi": "{brand} {model} बिक्री के लिए",
+    "bn": "{brand} {model} বিক্রির জন্য",
+    "fr": "{brand} {model} à vendre"
+  },
+  "{brand} {model} للبيع في {city}": {
+    "en": "{brand} {model} for sale in {city}",
+    "ur": "{city} میں {brand} {model} برائے فروخت",
+    "hi": "{city} में {brand} {model} बिक्री के लिए",
+    "bn": "{city}-এ {brand} {model} বিক্রির জন্য",
+    "fr": "{brand} {model} à vendre à {city}"
+  },
+  "{name} في {city}": {
+    "en": "{name} in {city}",
+    "ur": "{city} میں {name}",
+    "hi": "{city} में {name}",
+    "bn": "{city}-এ {name}",
+    "fr": "{name} à {city}"
+  },
+  "{name} للبيع في {city}": {
+    "en": "{name} for sale in {city}",
+    "ur": "{city} میں {name} برائے فروخت",
+    "hi": "{city} में {name} बिक्री के लिए",
+    "bn": "{city}-এ {name} বিক্রির জন্য",
+    "fr": "{name} à vendre à {city}"
+  },
+  "أحدث وظائف {name} مع تفاصيل الشركات ومواعيد التقديم المحدثة.": {
+    "en": "Latest {name} with company details and up-to-date application deadlines.",
+    "ur": "کمپنی کی تفصیلات اور تازہ درخواست کی آخری تاریخوں کے ساتھ تازہ ترین {name}۔",
+    "hi": "कंपनी विवरण और अद्यतन आवेदन समय-सीमा के साथ नवीनतम {name}।",
+    "bn": "কোম্পানির বিবরণ ও হালনাগাদ আবেদনের সময়সীমাসহ সর্বশেষ {name}।",
+    "fr": "Derniers {name} avec les détails des entreprises et les délais de candidature à jour."
+  },
+  "أحدث إعلانات {name} مع الصور والأسعار الحالية وروابط الإعلانات ذات الصلة.": {
+    "en": "Latest {name} listings with photos, current prices and related listings.",
+    "ur": "تصاویر، موجودہ قیمتوں اور متعلقہ اشتہارات کے ساتھ تازہ ترین {name} کے اشتہارات۔",
+    "hi": "फ़ोटो, वर्तमान कीमतों और संबंधित विज्ञापनों के साथ नवीनतम {name} विज्ञापन।",
+    "bn": "ছবি, বর্তমান দাম ও সম্পর্কিত বিজ্ঞাপনসহ সর্বশেষ {name} বিজ্ঞাপন।",
+    "fr": "Dernières annonces {name} avec photos, prix actuels et annonces associées."
+  },
+  "مسار التنقل": {
+    "en": "Breadcrumb",
+    "ur": "راستہ",
+    "hi": "ब्रेडक्रम्ब",
+    "bn": "ব্রেডক্রাম্ব",
+    "fr": "Fil d'Ariane"
+  },
+  "حقائق السوق الحالية": {
+    "en": "Current market facts",
+    "ur": "موجودہ مارکیٹ حقائق",
+    "hi": "वर्तमान बाज़ार तथ्य",
+    "bn": "বর্তমান বাজারের তথ্য",
+    "fr": "Faits actuels du marché"
+  },
+  "إعلان حالي": {
+    "en": "live listings",
+    "ur": "موجودہ اشتہارات",
+    "hi": "वर्तमान विज्ञापन",
+    "bn": "বর্তমান বিজ্ঞাপন",
+    "fr": "annonces en cours"
+  },
+  "السعر الوسيط": {
+    "en": "Median price",
+    "ur": "درمیانی قیمت",
+    "hi": "मध्यिका कीमत",
+    "bn": "মধ্যম দাম",
+    "fr": "Prix médian"
+  },
+  "نطاق الأسعار": {
+    "en": "Price range",
+    "ur": "قیمت کی حد",
+    "hi": "कीमत सीमा",
+    "bn": "দামের পরিসর",
+    "fr": "Fourchette de prix"
+  },
+  "الأسعار من أحدث {count} إعلان": {
+    "en": "Prices from the latest {count} listings",
+    "ur": "تازہ ترین {count} اشتہارات سے قیمتیں",
+    "hi": "नवीनतम {count} विज्ञापनों से कीमतें",
+    "bn": "সর্বশেষ {count} বিজ্ঞাপন থেকে দাম",
+    "fr": "Prix des {count} dernières annonces"
+  },
+  "لا توجد إعلانات مطابقة لـ{heading} حالياً.": {
+    "en": "There are currently no listings matching {heading}.",
+    "ur": "فی الحال {heading} سے مماثل کوئی اشتہار نہیں ہے۔",
+    "hi": "वर्तमान में {heading} से मेल खाने वाला कोई विज्ञापन नहीं है।",
+    "bn": "বর্তমানে {heading}-এর সঙ্গে মিলে এমন কোনো বিজ্ঞাপন নেই।",
+    "fr": "Aucune annonce ne correspond actuellement à {heading}."
+  },
+  "انشر إعلانك مجاناً": {
+    "en": "Post your listing for free",
+    "ur": "اپنا اشتہار مفت شائع کریں",
+    "hi": "अपना विज्ञापन मुफ़्त पोस्ट करें",
+    "bn": "আপনার বিজ্ঞাপন বিনামূল্যে পোস্ট করুন",
+    "fr": "Publiez votre annonce gratuitement"
+  },
+  "الإعلانات الحالية قليلة في هذه الصفحة، وستظهر إعلانات أكثر هنا تلقائياً عند نشرها.": {
+    "en": "There are only a few listings on this page right now; more will appear here automatically as they are posted.",
+    "ur": "اس صفحے پر فی الحال چند اشتہارات ہیں؛ نئے اشتہارات شائع ہوتے ہی یہاں خودکار طور پر ظاہر ہوں گے۔",
+    "hi": "इस पृष्ठ पर अभी कुछ ही विज्ञापन हैं; नए विज्ञापन पोस्ट होते ही यहाँ स्वतः दिखाई देंगे।",
+    "bn": "এই পৃষ্ঠায় এখন অল্প কিছু বিজ্ঞাপন আছে; নতুন বিজ্ঞাপন পোস্ট হলেই এখানে স্বয়ংক্রিয়ভাবে দেখা যাবে।",
+    "fr": "Il n'y a que quelques annonces sur cette page pour le moment ; d'autres apparaîtront automatiquement dès leur publication."
+  },
+  "موديلات أخرى من {brand}": {
+    "en": "More {brand} models",
+    "ur": "{brand} کے مزید ماڈل",
+    "hi": "{brand} के अन्य मॉडल",
+    "bn": "{brand}-এর আরও মডেল",
+    "fr": "Autres modèles {brand}"
+  },
+  "قطاعات وظائف أخرى": {
+    "en": "Other job sectors",
+    "ur": "دیگر ملازمت کے شعبے",
+    "hi": "अन्य नौकरी क्षेत्र",
+    "bn": "অন্যান্য চাকরির খাত",
+    "fr": "Autres secteurs d'emploi"
+  },
+  "فئات أخرى في {city}": {
+    "en": "Other categories in {city}",
+    "ur": "{city} میں دیگر زمرے",
+    "hi": "{city} में अन्य श्रेणियाँ",
+    "bn": "{city}-এ অন্যান্য বিভাগ",
+    "fr": "Autres catégories à {city}"
+  },
+  "فئات أخرى": {
+    "en": "Other categories",
+    "ur": "دیگر زمرے",
+    "hi": "अन्य श्रेणियाँ",
+    "bn": "অন্যান্য বিভাগ",
+    "fr": "Autres catégories"
+  },
+  "{name} في مدن أخرى": {
+    "en": "{name} in other cities",
+    "ur": "دیگر شہروں میں {name}",
+    "hi": "अन्य शहरों में {name}",
+    "bn": "অন্যান্য শহরে {name}",
+    "fr": "{name} dans d'autres villes"
+  },
+  "في مدن أخرى": {
+    "en": "In other cities",
+    "ur": "دیگر شہروں میں",
+    "hi": "अन्य शहरों में",
+    "bn": "অন্যান্য শহরে",
+    "fr": "Dans d'autres villes"
+  },
+  "الراتب الوسيط": {
+    "en": "Median salary",
+    "ur": "اوسط تنخواہ",
+    "hi": "मध्यम वेतन",
+    "bn": "মধ্যম বেতন",
+    "fr": "Salaire médian"
+  },
+  "وظيفة حالية": {
+    "en": "current jobs",
+    "ur": "موجودہ ملازمتیں",
+    "hi": "वर्तमान नौकरियां",
+    "bn": "বর্তমান চাকরি",
+    "fr": "emplois actuels"
+  },
+  "الرواتب من أحدث {count} وظيفة": {
+    "en": "Salaries from the latest {count} jobs",
+    "ur": "تازہ ترین {count} ملازمتوں کی تنخواہیں",
+    "hi": "नवीनतम {count} नौकरियों का वेतन",
+    "bn": "সর্বশেষ {count}টি চাকরির বেতন",
+    "fr": "Salaires des {count} derniers emplois"
+  },
+  "إعلانات {city}": {
+    "en": "Listings in {city}",
+    "ur": "{city} میں اشتہارات",
+    "hi": "{city} में विज्ञापन",
+    "bn": "{city}-তে বিজ্ঞাপন",
+    "fr": "Annonces à {city}"
+  },
+  "موديلات شائعة": {
+    "en": "Popular models",
+    "ur": "مشہور ماڈلز",
+    "hi": "लोकप्रिय मॉडल",
+    "bn": "জনপ্রিয় মডেল",
+    "fr": "Modèles populaires"
+  },
+  "أرخص {name} في {city}": {
+    "en": "Cheapest {name} in {city}",
+    "ur": "{city} میں سب سے سستے {name}",
+    "hi": "{city} में सबसे सस्ते {name}",
+    "bn": "{city}-তে সবচেয়ে সস্তা {name}",
+    "fr": "{name} les moins chers à {city}"
+  },
+  "أفضل {name} في {city}": {
+    "en": "Best {name} in {city}",
+    "ur": "{city} میں بہترین {name}",
+    "hi": "{city} में सबसे अच्छे {name}",
+    "bn": "{city}-তে সেরা {name}",
+    "fr": "Meilleurs {name} à {city}"
+  },
+  "الأقل سعرًا": {
+    "en": "Lowest priced",
+    "ur": "سب سے کم قیمت",
+    "hi": "सबसे कम कीमत",
+    "bn": "সর্বনিম্ন দাম",
+    "fr": "Prix les plus bas"
+  },
+  "تصفح أيضًا": {
+    "en": "Browse also",
+    "ur": "یہ بھی دیکھیں",
+    "hi": "यह भी देखें",
+    "bn": "আরও দেখুন",
+    "fr": "Voir aussi"
   }
 }

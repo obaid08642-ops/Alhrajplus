@@ -331,19 +331,23 @@ def test_bot_uas_new_retrieval_agents():
 def test_sitemap_hub_threshold_and_lastmod():
     rows = [
         {"_id": {"category": "cars", "country": "SA", "city_id": "sa-ruh"},
-         "n": 2, "last": "2026-12-01T00:00:00+00:00"},
+         "n": 9, "last": "2026-12-01T00:00:00+00:00",
+         "sellers": ["a", "b", "c"]},
         {"_id": {"category": "cars", "country": "EG", "city_id": "eg-cai"},
-         "n": 3, "last": "2026-12-09T00:00:00+00:00"},
+         "n": 12, "last": "2026-12-09T00:00:00+00:00",
+         "sellers": ["a", "b", "c", "d"]},
         {"_id": {"category": "phones", "country": "SA", "city_id": "sa-ruh"},
-         "n": 1, "last": "2026-12-05T00:00:00+00:00"},
+         "n": 1, "last": "2026-12-05T00:00:00+00:00", "sellers": ["a"]},
     ]
-    out = {path: (prio, last) for path, prio, last in
+    out = {row["path"]: (row["priority"], row["lastmod"]) for row in
            seo.hub_sitemap_rows(rows, {"cars", "phones"})}
-    # Category x country hub below 3 stays out (thin), at 3 enters.
+    # S3 gate: country-category hub below 10 stays out, at 12 enters.
     assert "/category/cars?country_code=SA" not in out
     assert out["/category/cars?country_code=EG"] == (0.8, "2026-12-09")
-    # City aggregates across categories: sa-ruh 2+1=3 enters.
+    # City aggregates across categories: sa-ruh 9+1=10 enters (city
+    # gate), city-category cars 9>=8 enters, phones 1 stays out.
     assert out["/city/sa-ruh"] == (0.7, "2026-12-05")
+    assert "/city/sa-ruh/cars" in out
     assert "/city/sa-ruh/phones" not in out
 
 

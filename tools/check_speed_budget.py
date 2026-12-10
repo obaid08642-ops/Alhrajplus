@@ -70,7 +70,7 @@ BUDGETS = {
          "firebase sitemap max-age=3600"),
         ("backend/server.py", r'_SITEMAP_HEADERS\s*=\s*\{"Cache-Control": "public, max-age=3600"\}',
          "backend sitemap Cache-Control max-age=3600"),
-        ("backend/server.py", r'/llms\.txt[\s\S]{0,300}max-age=900',
+        ("backend/server.py", r'/llms\.txt[\s\S]{0,600}max-age=900',
          "backend llms.txt Cache-Control max-age=900"),
         ("backend/server.py", r"s-maxage=120, stale-while-revalidate=300",
          "backend public API s-maxage/SWR"),

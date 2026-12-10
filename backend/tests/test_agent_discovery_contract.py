@@ -18,7 +18,7 @@ def test_public_agent_discovery_documents_are_well_formed_and_read_only(monkeypa
     assert entry["anchor"].endswith("/.well-known/api-catalog")
     assert entry["service-desc"][0]["href"].endswith("/openapi.json")
     public_openapi = server._public_openapi_document()
-    assert set(public_openapi["paths"]) == {"/health", "/listings", "/listings/{listing_id}", "/meta/categories", "/meta/countries"}
+    assert set(public_openapi["paths"]) == {"/health", "/listings", "/listings/{listing_id}", "/agent/search", "/meta/categories", "/meta/countries"}
     assert public_openapi["x-service-info"]["categories"] == ["search", "data"]
     assert all("chat" not in path and "wallet" not in path and "admin" not in path for path in public_openapi["paths"])
     assert entry["service-doc"][0]["href"].endswith("/docs/api")

@@ -58,6 +58,7 @@ from country_policy import (
     normalize_currency,
 )
 from locations_core import (
+    _alias_variants as _location_alias_variants,
     LocationError as _LocationError,
     load_index as _load_location_index,
     location_filter_clause as _location_filter_clause,
@@ -93,6 +94,7 @@ from site_controls import (
     moderation_needs_review as _moderation_needs_review,
 )
 import seo_surfaces as _seo
+import keywords as _keywords
 import notification_i18n as _notif_i18n
 import trust_lifecycle as _trust
 import masked_numbers as _masked
@@ -502,6 +504,23 @@ async def _global_exception_handler(request, exc):
 
 
 @app.middleware("http")
+async def _seo_trailing_slash_301(request, call_next):
+    """Canonical SEO URLs have no trailing slash. FastAPI's default
+    redirect_slashes answers 307 (temporary), which does not consolidate
+    ranking signals; answer 301 for the public SEO surfaces instead."""
+    path = request.url.path
+    if (request.method in ("GET", "HEAD") and len(path) > 1
+            and path.endswith("/")
+            and path.startswith(("/city/", "/model/", "/jobs/",
+                                 "/category/", "/listing/"))):
+        target = path.rstrip("/") or "/"
+        if request.url.query:
+            target = f"{target}?{request.url.query}"
+        return RedirectResponse(target, status_code=301)
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def _utf8_json_charset(request, call_next):
     response = await call_next(request)
     ct = response.headers.get("content-type", "")
@@ -699,6 +718,10 @@ _RL_WINDOW_S = 60
 _RL_LIMITS = {
     "listings": int(os.environ.get("RATE_LIMIT_LISTINGS", "100")),  # /api/listings
     "auth":     int(os.environ.get("RATE_LIMIT_AUTH", "30")),       # /api/auth/*
+    # S4 agent surfaces: fair public quota for AI-agent search/MCP/
+    # discovery (60/min/IP is far above answer-engine need, far
+    # below scraping-the-catalog speed).
+    "agent":    int(os.environ.get("RATE_LIMIT_AGENT", "60")),
 }
 _RL_BUCKETS: dict = {}  # { "<kind>:<ip>": (window_start_ts, count) }
 
@@ -710,6 +733,9 @@ def _client_ip(req) -> str:
     return (req.client.host if req.client else "unknown")
 
 def _rl_kind(path: str) -> Optional[str]:
+    if path in ("/api/agent/search", "/api/mcp",
+                "/api/discovery/listings"):
+        return "agent"
     if path.startswith("/api/auth"):
         return "auth"
     if path == "/api/listings" or path.startswith("/api/listings?"):
@@ -5806,6 +5832,235 @@ async def discovery_listings(
     )
 
 
+# ---- S4 agent search API (public, read-only, ends in listing links) ----
+# One implementation behind GET /api/agent/search and the MCP
+# search_public_listings tool, so HTTP and MCP agents see identical
+# inventory, privacy stripping and country isolation. No payment,
+# checkout, contact, reserve-price or account data ever leaves here;
+# the terminal action offered to an agent is the listing URL.
+_AGENT_PROJECTION = {
+    "_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1,
+    "price": 1, "currency": 1, "currency_code": 1, "category": 1,
+    "subcategory": 1, "city": 1, "country_code": 1, "images": 1,
+    "custom_fields": 1, "created_at": 1, "updated_at": 1,
+    "seo_localizations": 1,
+}
+_AGENT_PRIVATE_KEYS = (
+    "user_id", "seller", "contact_phone", "contact_phone_source",
+    "show_phone", "phone", "phone_full", "email", "moderation_flags",
+)
+AGENT_SEARCH_SORTS = ("newest", "price_asc", "price_desc")
+
+
+def _agent_country(country_code) -> Optional[str]:
+    """Strict agent country: unsupported explicit code -> None.
+
+    Unlike human hubs (geo/default resolution), an agent that asks
+    for a market we do not serve gets an error, never another
+    country's inventory presented as the requested one.
+    """
+    if country_code is None or str(country_code).strip() == "":
+        return _seo.DEFAULT_HUB_COUNTRY
+    code = str(country_code).upper().strip()
+    return code if code in _seo.SUPPORTED_COUNTRIES else None
+
+
+async def _agent_search(country: str, *, q: str = "",
+                        category: Optional[str] = None,
+                        city: Optional[str] = None,
+                        min_price=None, max_price=None,
+                        sort: str = "newest", limit: int = 20,
+                        cursor: Optional[str] = None,
+                        lang: str = "ar") -> dict:
+    if sort not in AGENT_SEARCH_SORTS:
+        raise ValueError("sort must be one of: "
+                         + ", ".join(AGENT_SEARCH_SORTS))
+    if cursor and sort != "newest":
+        # Silently ignoring a cursor on price sorts returned page 1
+        # forever with has_more=true (S4 closure defect).
+        raise ValueError("cursor is only supported with sort=newest")
+    if cursor and not re.match(r"^\d{4}-\d{2}-\d{2}", str(cursor)):
+        raise ValueError("cursor must be a next_cursor value from a "
+                         "previous response")
+    extra: dict = {}
+    and_clauses: list = []
+    if category:
+        resolved_category = resolve_category_key(
+            str(category).strip().lower())
+        if not _category_definition(resolved_category):
+            # An unknown category is an error, not an empty market:
+            # agents must not read a typo as "no inventory".
+            raise ValueError(f"Unknown category: {category}")
+        extra["category"] = {
+            "$in": category_match_values(resolved_category)}
+    if city:
+        # Accept the Arabic/English city name or the location node id
+        # agents copy from landing URLs (sa-ruh); still one country.
+        city_value = str(city).strip()
+        and_clauses.append({"$or": [
+            {"city": city_value}, {"city_id": city_value.lower()},
+            {"location_path_ids": city_value.lower()}]})
+    price_clause = {}
+    if min_price is not None:
+        price_clause["$gte"] = float(min_price)
+    if max_price is not None:
+        price_clause["$lte"] = float(max_price)
+    if sort in ("price_asc", "price_desc"):
+        # Price ranking only over real asking prices.
+        price_clause.setdefault("$gt", 0)
+    if price_clause:
+        extra["price"] = price_clause
+        extra["custom_fields.price_mode"] = {
+            "$nin": ["free", "on_request"]}
+        # Auction bids are not asking prices and foreign-currency
+        # figures are not comparable in this market (same honesty
+        # rules as the answer capsule / priced_value_in_market);
+        # both previously ranked in price sorts and price filters.
+        currency, currency_code = _seo.COUNTRY_CURRENCY.get(
+            country, ("", ""))
+        and_clauses += [
+            {"listing_format": {"$ne": "auction"}},
+            {"category": {"$ne": "auctions"}},
+            {"custom_fields.is_auction": {"$nin": [True, "yes",
+                                                   "true", 1]}},
+            {"currency_code": {"$in": [currency_code, "", None]}},
+            {"currency": {"$in": [currency, "", None]}},
+        ]
+    if cursor:
+        extra["created_at"] = {"$lt": cursor}
+    if q and str(q).strip():
+        tokens = [token for token in
+                  normalize_arabic(str(q)).split()
+                  if len(token) >= 2][:8]
+        if tokens:
+            and_clauses += [
+                {"search_blob": {"$regex": re.escape(token),
+                                 "$options": "i"}}
+                for token in tokens]
+    if and_clauses:
+        extra["$and"] = and_clauses
+    query = public_listing_filter_for_country(country, extra)
+    mongo_sort = {"newest": [("created_at", -1)],
+                  "price_asc": [("price", 1), ("created_at", -1)],
+                  "price_desc": [("price", -1),
+                                 ("created_at", -1)]}[sort]
+    rows = await db.listings.find(
+        query, _AGENT_PROJECTION).sort(mongo_sort).limit(
+        limit + 1).to_list(length=limit + 1)
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    # Deterministic page order even if an adapter ignores sort.
+    if sort == "price_asc":
+        rows.sort(key=lambda r: (r.get("price") is None,
+                                 r.get("price") or 0))
+    elif sort == "price_desc":
+        rows.sort(key=lambda r: (r.get("price") or 0), reverse=True)
+    site = _public_site_url()
+    requested_language = str(lang or "ar").lower()
+    items = []
+    for item in rows:
+        localized = _listing_seo_localization(item, requested_language)
+        if localized and requested_language != "ar":
+            item["title"] = localized["title"]
+            item["description"] = localized["description"]
+            item["content_language"] = requested_language
+        else:
+            item["content_language"] = "ar"
+        ref = _listing_seo_ref(item)
+        item["url"] = (f"{site}/listing/{quote(ref, safe='-._~')}"
+                       if ref else None)
+        item["availability"] = "active"
+        item["price_text_ar"] = _seo.price_text_ar(item)
+        item["available_languages"] = _listing_seo_languages(item)
+        item.pop("seo_localizations", None)
+        for private_key in _AGENT_PRIVATE_KEYS:
+            item.pop(private_key, None)
+        # custom_fields is client-written: strip contact/reserve
+        # keys nested there too, not only top-level fields.
+        fields = item.get("custom_fields")
+        if isinstance(fields, dict):
+            for key in list(fields):
+                lowered = str(key).lower()
+                if (lowered in _AGENT_PRIVATE_KEYS
+                        or "phone" in lowered or "whatsapp" in lowered
+                        or "email" in lowered
+                        or lowered.startswith("contact_")):
+                    fields.pop(key, None)
+        _strip_auction_secrets(item)  # reserve_price is never public
+        items.append(item)
+    return {
+        "items": items, "count": len(items), "country_code": country,
+        "sort": sort, "read_only": True,
+        "next_cursor": (items[-1].get("created_at")
+                        if has_more and items and sort == "newest"
+                        else None),
+        "has_more": has_more,
+    }
+
+
+@api.get("/agent/search")
+async def agent_search(
+    request: Request,
+    q: str = Query(default="", max_length=120),
+    country_code: Optional[str] = Query(default=None, max_length=8),
+    category: Optional[str] = Query(default=None, max_length=80),
+    city: Optional[str] = Query(default=None, max_length=100),
+    min_price: Optional[float] = Query(default=None, ge=0),
+    max_price: Optional[float] = Query(default=None, ge=0),
+    sort: str = Query(default="newest", max_length=16),
+    lang: str = Query(default="ar", max_length=8),
+    limit: int = Query(default=20, ge=1, le=50),
+    cursor: Optional[str] = Query(default=None, max_length=120),
+):
+    """Public search for AI agents (docs/AGENT-API-AR.md).
+
+    Read-only and country-scoped; results end in canonical listing
+    URLs. There is deliberately no payment/checkout/contact action:
+    the platform holds no funds and buyers deal with sellers
+    directly on the listing page. Rate-limited per IP (agent
+    bucket, RATE_LIMIT_AGENT/min) with X-RateLimit-* headers.
+    """
+    country = _agent_country(country_code)
+    if country is None:
+        return JSONResponse(
+            {"detail": "Unsupported country_code; supported: "
+                       + ", ".join(_seo.SUPPORTED_COUNTRIES)},
+            status_code=400)
+    if sort not in AGENT_SEARCH_SORTS:
+        return JSONResponse(
+            {"detail": "sort must be one of: "
+                       + ", ".join(AGENT_SEARCH_SORTS)},
+            status_code=400)
+    if (min_price is not None and max_price is not None
+            and min_price > max_price):
+        return JSONResponse(
+            {"detail": "min_price must not exceed max_price"},
+            status_code=400)
+    if str(lang or "ar").lower() not in {
+            code for code, _name in _seo.SUPPORTED_LANGUAGES}:
+        return JSONResponse(
+            {"detail": "Unsupported lang; supported: "
+                       + ", ".join(code for code, _n
+                                   in _seo.SUPPORTED_LANGUAGES)},
+            status_code=400)
+    try:
+        payload = await _agent_search(
+            country, q=q, category=category, city=city,
+            min_price=min_price, max_price=max_price, sort=sort,
+            limit=limit, cursor=cursor, lang=lang)
+    except ValueError as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=400)
+    return JSONResponse(
+        content=jsonable_encoder(payload),
+        headers={
+            "Cache-Control": "public, s-maxage=120, "
+                             "stale-while-revalidate=300",
+            "Vary": "Accept-Encoding, X-Haraj-Language",
+            "X-Agent-Read-Only": "true",
+            "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+        })
+
+
 @api.get("/listings/trending")
 async def trending_listings(request: Request, limit: int = 20, country_code: Optional[str] = None, days: int = 7):
     """Most-viewed active listings in the past `days`. Hard cap 20."""
@@ -9998,6 +10253,37 @@ async def admin_search_report(country_code: Optional[str] = None):
     }
 
 
+@admin_router.get("/reports/keyword-evidence")
+async def admin_keyword_evidence_report(
+    country_code: Optional[str] = None,
+    limit: int = Query(100, ge=1, le=500),
+    min_count: int = Query(1, ge=1),
+):
+    """Top internal search queries as keyword-registry evidence (SEO S2).
+
+    Internal search demand already exists: POST /api/search/log
+    maintains search_terms (query + country + counters, no PII).
+    This report shapes the top terms as unmapped candidate evidence
+    rows (evidence_class=internal-search) for the keyword registry;
+    a human assigns category/target before any row can be approved —
+    nothing here is auto-published. Country isolation: terms are
+    never aggregated across countries; without country_code each row
+    still carries its own country.
+    """
+    query = {"count": {"$gte": min_count}}
+    if country_code:
+        query["country_code"] = country_code.upper()
+    docs = await db.search_terms.find(query, {"_id": 0}).sort(
+        "count", -1).limit(limit).to_list(length=limit)
+    rows = _keywords.internal_search_evidence_rows(docs, min_count=min_count)
+    return {
+        "evidence_class": "internal-search",
+        "country_code": country_code.upper() if country_code else None,
+        "terms": rows[:limit],
+        "distinct_terms": len(rows),
+    }
+
+
 @admin_router.get("/reports/funnel")
 async def admin_funnel_report(days: int = Query(30, ge=1, le=90)):
     """Conversion funnel from analytics_events + offers (admin pack 1)."""
@@ -12539,7 +12825,14 @@ async def log_search(body: SearchLogIn, request: Request, country_code: Optional
     cc = country_code_or_default(body.country_code or country_code)
     # Trending is market-scoped. Never aggregate a query from one country into
     # another country's discovery surface.
-    if body.results is None:
+    # PII-shaped queries (phone/email/URL pasted into search) never enter
+    # aggregate search_terms: it feeds the public trending surface and the
+    # admin keyword-evidence report. The user's own history below is private
+    # and unaffected.
+    aggregate = not _keywords.looks_like_pii(q)
+    if not aggregate:
+        pass
+    elif body.results is None:
         # Submit-time log (no result count known): trending counter only.
         await db.search_terms.update_one(
             {"country_code": cc, "q_lower": q.lower()},
@@ -12578,8 +12871,12 @@ async def trending_searches(country_code: Optional[str] = None, limit: int = 10)
     cc = country_code_or_default(country_code)
     items = await db.search_terms.find(
         {"country_code": cc}, {"_id": 0, "q": 1, "count": 1}
-    ).sort("count", -1).limit(max(1, min(limit, 30))).to_list(length=30)
-    return [{"query": it["q"], "count": it.get("count", 0)} for it in items]
+    ).sort("count", -1).limit(max(1, min(limit, 30)) * 3).to_list(length=90)
+    # Legacy rows recorded before the PII recording filter must not
+    # surface on this public endpoint either.
+    clean = [it for it in items if not _keywords.looks_like_pii(it["q"])]
+    return [{"query": it["q"], "count": it.get("count", 0)}
+            for it in clean[:max(1, min(limit, 30))]]
 
 
 @api.get("/search/suggest")
@@ -12858,9 +13155,24 @@ def _category_definition(category_key: str) -> Optional[dict]:
     return next((item for item in CATEGORIES if str(item.get("key") or "").lower() == key), None)
 
 
+async def _distinct_seller_count(query: dict) -> Optional[int]:
+    """Exact distinct seller/employer count, or None when unavailable."""
+    try:
+        rows = await db.listings.aggregate([
+            {"$match": {"$and": [query,
+                                 {"user_id": {"$nin": [None, ""]}}]}},
+            {"$group": {"_id": "$user_id"}},
+            {"$count": "n"},
+        ]).to_list(length=1)
+    except Exception:
+        return None
+    return int(rows[0]["n"]) if rows else 0
+
+
 async def _public_category_keys() -> list[str]:
-    """Categories clearing the hub thin gate (>= HUB_INDEX_MIN_LISTINGS
-    public listings), so the sitemap never advertises thin hubs."""
+    """Categories with any country hub clearing the S3 landing gate
+    (country-category threshold + distinct sellers), so the fallback
+    sitemap never advertises thin hubs."""
     try:
         keys = await db.listings.distinct("category", public_listing_filter({}))
     except Exception:
@@ -12874,12 +13186,13 @@ async def _public_category_keys() -> list[str]:
                              str(key).strip().lower()) != "all"})
     out = []
     for key in candidates:
+        query = public_listing_filter(
+            {"category": {"$in": category_match_values(key)}})
         try:
-            count = await db.listings.count_documents(public_listing_filter(
-                {"category": {"$in": category_match_values(key)}}))
+            count = await db.listings.count_documents(query)
         except Exception:
             continue
-        if count >= _seo.HUB_INDEX_MIN_LISTINGS:
+        if count >= _seo.landing_threshold("country-category"):
             out.append(key)
     return out
 
@@ -12887,23 +13200,28 @@ async def _public_category_keys() -> list[str]:
 async def _fallback_hub_rows() -> list:
     """Legacy fallback when hub aggregation is unavailable.
 
-    Same thin gate as the aggregation path, per category x country,
-    counted directly. lastmod is omitted (unknown), never fabricated.
+    Same S3 gate as the aggregation path, per category x country,
+    counted directly (distinct sellers via aggregation when possible;
+    unknown sellers degrade to count-only rather than an empty
+    sitemap). lastmod is omitted (unknown), never fabricated.
     """
     out = []
     for category_key in await _public_category_keys():
         for country in _seo.SUPPORTED_COUNTRIES:
+            query = public_listing_filter_for_country(country, {
+                "category": {"$in": category_match_values(category_key)}})
             try:
-                count = await db.listings.count_documents(
-                    public_listing_filter_for_country(country, {
-                        "category": {
-                            "$in": category_match_values(category_key)}}))
+                count = await db.listings.count_documents(query)
             except Exception:
                 continue
-            if count >= _seo.HUB_INDEX_MIN_LISTINGS:
-                out.append((
-                    f"/category/{quote(category_key, safe='-._~')}"
-                    f"?country_code={country}", 0.8, None))
+            sellers = await _distinct_seller_count(query)
+            if _seo.landing_gate("country-category", count,
+                                 sellers)["indexable"]:
+                out.append({
+                    "path": f"/category/{quote(category_key, safe='-._~')}"
+                            f"?country_code={country}",
+                    "priority": 0.8, "lastmod": None,
+                    "country": country, "city_id": None})
     return out
 
 
@@ -12951,40 +13269,17 @@ def _listing_sitemap_entry(listing: dict, site: str) -> str:
 
 
 
-async def _sitemap_hub_rows() -> Optional[list]:
-    """(path, priority, lastmod) for country hubs + city pages.
+async def _validate_city_sitemap_rows(rows: list) -> list:
+    """Drop city rows whose node is not a real active adm2 in-country.
 
-    Category x country hubs, city pages and city+category pages all
-    enter only at/above HUB_INDEX_MIN_LISTINGS public listings (no thin
-    URLs); lastmod is the newest listing update inside each hub.
-    Returns None when aggregation is unavailable so the caller falls
-    back to counted hub rows instead of an empty sitemap section.
+    A listing's free-form city_id alone can mint sitemap URLs that
+    404, and a city_id stored against the wrong country would break
+    isolation: the node must exist in the row country's own index.
     """
-    try:
-        rows = await db.listings.aggregate([
-            {"$match": public_listing_filter({})},
-            {"$group": {"_id": {"category": "$category",
-                                "country": "$country_code",
-                                "city_id": "$city_id"},
-                        "n": {"$sum": 1},
-                        "last": {"$max": "$updated_at"}}},
-        ]).to_list(length=20001)
-    except Exception:
-        return None
-    if len(rows) > 20000:
-        # Truncated aggregation would undercount hubs against the
-        # threshold; fall back to direct counted rows instead.
-        return None
-    known = {str(item.get("key") or "").lower() for item in CATEGORIES}
-    hub_rows = _seo.hub_sitemap_rows(rows, known, resolve_category_key)
-    # City URLs must resolve to a real active adm2 node: a listing's
-    # free-form city_id alone can mint sitemap URLs that 404.
-    validated = []
-    indexes: dict = {}
-    for path, priority, lastmod in hub_rows:
-        if path.startswith("/city/"):
-            city_id = path.split("/")[2].split("?")[0]
-            country = city_id.split("-")[0].upper()
+    validated, indexes = [], {}
+    for row in rows:
+        city_id, country = row.get("city_id"), row.get("country")
+        if city_id:
             if country not in indexes:
                 try:
                     indexes[country] = await _load_location_index(
@@ -12996,32 +13291,317 @@ async def _sitemap_hub_rows() -> Optional[list]:
             if (not node or node.get("level") != "adm2"
                     or node.get("active") is False):
                 continue
-        validated.append((path, priority, lastmod))
+        validated.append(row)
     return validated
+
+
+async def _location_scope_maps():
+    """(adm2 ids, {country: {city name variant: [adm2 ids]}}).
+
+    Built from the verified location indexes so sitemap city scope
+    mirrors _city_clause: path/city_id candidates plus legacy
+    name-only listings. Names map to every adm2 node carrying them
+    (a name-only listing counts on each such city page, exactly as
+    the page query counts it).
+    """
+    adm2_ids, name_ids = [], {}
+    for country in _seo.SUPPORTED_COUNTRIES:
+        try:
+            index = await _load_location_index(db, country)
+        except Exception:
+            index = None
+        names = {}
+        for node in (index.nodes if index else []):
+            if node.get("level") != "adm2" \
+                    or node.get("active") is False:
+                continue
+            node_id = str(node.get("_id") or node.get("id") or "")
+            if not node_id:
+                continue
+            adm2_ids.append(node_id)
+            variants = set()
+            for raw in [node.get("name_ar"), node.get("name_short_ar"),
+                        *list(node.get("aliases") or [])]:
+                variants.update(_location_alias_variants(raw))
+                if str(raw or "").strip():
+                    variants.add(str(raw).strip())
+            for variant in variants:
+                names.setdefault(variant, [])
+                if node_id not in names[variant]:
+                    names[variant].append(node_id)
+        name_ids[country] = names
+    return adm2_ids, name_ids
+
+
+def _city_candidate_stages(adm2_ids: list) -> list:
+    """Unwind one row per city candidate (+ the country-scope row).
+
+    Candidates = stored city_id + adm2 ids inside location_path_ids,
+    deduplicated — the migrated half of _city_clause. The None
+    candidate is the country-scope total.
+    """
+    return [
+        {"$addFields": {"_city_candidates": {"$setUnion": [
+            [None],
+            {"$cond": [{"$and": [{"$ne": ["$city_id", None]},
+                                 {"$ne": ["$city_id", ""]}]},
+                       ["$city_id"], []]},
+            {"$filter": {"input": {"$ifNull": ["$location_path_ids", []]},
+                         "as": "p",
+                         "cond": {"$in": ["$$p", adm2_ids]}}},
+        ]}}},
+        {"$unwind": "$_city_candidates"},
+    ]
+
+
+_NAME_ONLY_MATCH = {"$and": [
+    {"$or": [{"location_path_ids": {"$exists": False}},
+             {"location_path_ids": None},
+             {"location_path_ids": []}]},
+    {"city": {"$nin": [None, ""]}},
+]}
+
+_SITEMAP_GROUP_TAIL = {
+    "n": {"$sum": 1},
+    "last": {"$max": "$updated_at"},
+    "sellers": {"$addToSet": "$user_id"},
+    "image": {"$first": {"$arrayElemAt": ["$images", 0]}},
+    "image_title": {"$first": "$title"},
+}
+_SITEMAP_PROJECT = {"n": 1, "last": 1, "image": 1, "image_title": 1,
+                    "sellers": {"$slice": ["$sellers", 10]}}
+
+
+async def _sitemap_hub_rows() -> Optional[list]:
+    """Sitemap dicts for country hubs + city pages clearing the gate.
+
+    Country-category/city/city-category pages enter only above their
+    per-type S3 thresholds with distinct sellers (no thin URLs);
+    lastmod is the newest listing update inside each hub. City scope
+    mirrors the landing query (candidates + legacy name-only rows),
+    so a page the bot indexes is never missing here (orphan) and a
+    thin page never enters. Returns None when aggregation is
+    unavailable/truncated so the caller falls back to counted hub
+    rows instead of an empty sitemap section.
+    """
+    try:
+        adm2_ids, name_ids = await _location_scope_maps()
+        rows = await db.listings.aggregate([
+            {"$match": public_listing_filter({})},
+            *_city_candidate_stages(adm2_ids),
+            {"$group": {"_id": {"category": "$category",
+                                "country": "$country_code",
+                                "city_candidate": "$_city_candidates"},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=40001)
+        name_rows = await db.listings.aggregate([
+            {"$match": {"$and": [public_listing_filter({}),
+                                 _NAME_ONLY_MATCH]}},
+            {"$group": {"_id": {"category": "$category",
+                                "country": "$country_code",
+                                "city_name": "$city",
+                                "city_id": "$city_id",
+                                "city_only": {"$literal": 1}},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=20001)
+    except Exception:
+        return None
+    if len(rows) > 40000 or len(name_rows) > 20000:
+        # Truncated aggregation would undercount hubs against the
+        # threshold; fall back to direct counted rows instead.
+        return None
+    known = {str(item.get("key") or "").lower() for item in CATEGORIES}
+    hub_rows = _seo.hub_sitemap_rows(rows + name_rows, known,
+                                     resolve_category_key,
+                                     city_name_ids=name_ids)
+    return await _validate_city_sitemap_rows(hub_rows)
+
+
+_HUB_SITEMAP_CACHE = {"rows": None, "ts": 0.0}
+
+
+async def _hub_sitemap_rows_cached() -> list:
+    """Gate-clearing hub/city rows, cached with the sitemaps.
+
+    Parent internal links (hub -> city-category, city -> categories,
+    sibling cities) derive from these rows so link gate == sitemap
+    gate == page gate.
+    """
+    import time as _t
+    now = _t.time()
+    if (_HUB_SITEMAP_CACHE["rows"] is not None
+            and now - _HUB_SITEMAP_CACHE["ts"] < _SITEMAP_TTL_SECONDS):
+        return _HUB_SITEMAP_CACHE["rows"]
+    rows = await _sitemap_hub_rows()
+    if rows is None:
+        rows = await _fallback_hub_rows()
+    _HUB_SITEMAP_CACHE.update({"rows": rows, "ts": now})
+    return rows
 
 
 async def _build_static_sitemap_xml() -> str:
     site = _sitemap_site_url()
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
     ]
     for path, priority, frequency in _sitemap_static_pages():
         loc = f"{site}{path}" if path else f"{site}/"
         parts.append(f"<url><loc>{html_escape(loc, quote=True)}</loc><changefreq>{frequency}</changefreq><priority>{priority}</priority></url>")
     # Hubs are per-country; category x country, city and city+category
-    # pages enter only at/above the index threshold — no thin URLs.
+    # pages enter only above the S3 landing gate — no thin URLs.
     # Hub lastmod is the newest listing update inside the hub.
-    hub_rows = await _sitemap_hub_rows()
-    if hub_rows is None:
-        hub_rows = await _fallback_hub_rows()
-    for path, priority, lastmod in hub_rows:
-        parts.append(
-            f"<url><loc>{html_escape(site + path, quote=True)}</loc>"
-            + (f"<lastmod>{_sitemap_lastmod(lastmod)}</lastmod>"
-               if _sitemap_lastmod(lastmod) else "")
-            + f"<changefreq>daily</changefreq>"
-              f"<priority>{priority}</priority></url>")
+    # Country hubs carry reciprocal ar-{CC} alternates to indexable
+    # equivalents only; city pages carry ar self + image entries.
+    hub_rows = await _hub_sitemap_rows_cached()
+    hub_countries = {}
+    for row in hub_rows:
+        if row["path"].startswith("/category/"):
+            category = row["path"].split("/")[2].split("?")[0]
+            hub_countries.setdefault(category, []).append(row)
+    for row in hub_rows:
+        if row["path"].startswith("/category/"):
+            category = row["path"].split("/")[2].split("?")[0]
+            row = {**row, "alternates": [
+                (f"ar-{other['country']}", other["path"])
+                for other in hub_countries.get(category, [])]}
+        else:
+            row = {**row, "alternates": [("ar", row["path"])]}
+        parts.append(_landing_sitemap_entry(row, site))
+    parts.append("</urlset>")
+    return "\n".join(parts)
+
+
+# ---- S3 landing sitemap (make-model / job sector, country + city) ----
+_LANDING_SITEMAP_CACHE = {"rows": None, "ts": 0.0}
+
+
+async def _landing_sitemap_rows() -> list:
+    """Gate-clearing model/sector landing rows (cached with sitemaps).
+
+    Aggregations group by country x city candidate (plus legacy
+    name-only rows) across every stored brand/model/sector key the
+    landing query dual-reads; seo_surfaces.landing_sitemap_rows
+    canonicalizes variants, merges, gates and builds reciprocal
+    hreflang alternates. City rows are node-validated here. A
+    truncated aggregation fails closed (no rows) rather than
+    publishing a partial gate verdict.
+    """
+    import time as _t
+    now = _t.time()
+    if (_LANDING_SITEMAP_CACHE["rows"] is not None
+            and now - _LANDING_SITEMAP_CACHE["ts"] < _SITEMAP_TTL_SECONDS):
+        return _LANDING_SITEMAP_CACHE["rows"]
+    model_id = {
+        "category": "$category", "country": "$country_code",
+        "brand": "$custom_fields.brand", "make": "$custom_fields.make",
+        "car_brand": "$custom_fields.car_brand",
+        "phone_brand": "$custom_fields.phone_brand",
+        "model": "$custom_fields.model",
+        "car_model": "$custom_fields.car_model",
+        "phone_model": "$custom_fields.phone_model",
+    }
+    sector_id = {
+        "country": "$country_code", "sector": "$subcategory",
+        "industry": "$custom_fields.industry",
+    }
+    try:
+        adm2_ids, name_ids = await _location_scope_maps()
+        model_match = public_listing_filter({"category": {"$in": (
+            category_match_values("cars")
+            + category_match_values("phones"))}})
+        sector_match = public_listing_filter(
+            {"category": {"$in": category_match_values("jobs")}})
+        model_rows = await db.listings.aggregate([
+            {"$match": model_match},
+            *_city_candidate_stages(adm2_ids),
+            {"$group": {"_id": {**model_id,
+                                "city_candidate": "$_city_candidates"},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=100001)
+        model_name_rows = await db.listings.aggregate([
+            {"$match": {"$and": [model_match, _NAME_ONLY_MATCH]}},
+            {"$group": {"_id": {**model_id, "city_name": "$city",
+                                "city_id": "$city_id",
+                                "city_only": {"$literal": 1}},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=20001)
+        sector_rows = await db.listings.aggregate([
+            {"$match": sector_match},
+            *_city_candidate_stages(adm2_ids),
+            {"$group": {"_id": {**sector_id,
+                                "city_candidate": "$_city_candidates"},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=20001)
+        sector_name_rows = await db.listings.aggregate([
+            {"$match": {"$and": [sector_match, _NAME_ONLY_MATCH]}},
+            {"$group": {"_id": {**sector_id, "city_name": "$city",
+                                "city_id": "$city_id",
+                                "city_only": {"$literal": 1}},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=20001)
+    except Exception:
+        return []
+    if (len(model_rows) > 100000 or len(model_name_rows) > 20000
+            or len(sector_rows) > 20000
+            or len(sector_name_rows) > 20000):
+        return []
+    rows = _seo.landing_sitemap_rows(model_rows + model_name_rows,
+                                     sector_rows + sector_name_rows,
+                                     city_name_ids=name_ids)
+    rows = await _validate_city_sitemap_rows(rows)
+    _LANDING_SITEMAP_CACHE.update({"rows": rows, "ts": now})
+    return rows
+
+
+def _landing_sitemap_entry(row: dict, site: str) -> str:
+    loc = site + row["path"]
+    alternates = "".join(
+        f'<xhtml:link rel="alternate" hreflang="{hreflang}" '
+        f'href="{html_escape(site + path, quote=True)}"/>'
+        for hreflang, path in row.get("alternates") or [])
+    if alternates:
+        alternates += (f'<xhtml:link rel="alternate" hreflang="x-default" '
+                       f'href="{html_escape(loc, quote=True)}"/>')
+    images = ""
+    for url, alt in row.get("images") or []:
+        if str(url or "").startswith(("https://", "http://")):
+            title_safe = html_escape(
+                str(alt or "").replace("]]>", ""), quote=False)
+            images += (
+                f"<image:image><image:loc>"
+                f"{html_escape(str(url), quote=False)}</image:loc>"
+                f"<image:title><![CDATA[{title_safe}]]></image:title>"
+                f"</image:image>")
+    lastmod = _sitemap_lastmod(row.get("lastmod"))
+    return (
+        f"<url><loc>{html_escape(loc, quote=True)}</loc>"
+        + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "")
+        + f"<changefreq>daily</changefreq>"
+          f"<priority>{row['priority']}</priority>"
+        + alternates + images + "</url>")
+
+
+async def _build_landing_sitemap_xml(page: int) -> str:
+    if page < 1:
+        raise HTTPException(404, "Sitemap page not found")
+    site = _sitemap_site_url()
+    rows = await _landing_sitemap_rows()
+    offset = (page - 1) * _SITEMAP_LISTING_PAGE_SIZE
+    page_rows = rows[offset:offset + _SITEMAP_LISTING_PAGE_SIZE]
+    if page > 1 and not page_rows:
+        raise HTTPException(404, "Sitemap page not found")
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ]
+    parts.extend(_landing_sitemap_entry(row, site) for row in page_rows)
     parts.append("</urlset>")
     return "\n".join(parts)
 
@@ -13085,6 +13665,22 @@ async def _build_sitemap_index_xml() -> str:
         + (f"<lastmod>{static_lastmod}</lastmod>" if static_lastmod else "")
         + "</sitemap>",
     ]
+    # S3 landing child(ren): only advertised when gate-clearing
+    # model/sector landings exist; dated by their newest listing.
+    landing_rows = await _landing_sitemap_rows()
+    landing_pages = math.ceil(
+        len(landing_rows) / _SITEMAP_LISTING_PAGE_SIZE)
+    for page in range(1, landing_pages + 1):
+        page_rows = landing_rows[
+            (page - 1) * _SITEMAP_LISTING_PAGE_SIZE:
+            page * _SITEMAP_LISTING_PAGE_SIZE]
+        stamps = [_sitemap_lastmod(row.get("lastmod"))
+                  for row in page_rows]
+        lastmod = max([stamp for stamp in stamps if stamp], default="")
+        parts.append(
+            f"<sitemap><loc>{site}/sitemaps/landings/{page}.xml</loc>"
+            + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "")
+            + "</sitemap>")
     for page in range(1, listing_pages + 1):
         lastmod = await _sitemap_max_updated(
             skip=(page - 1) * _SITEMAP_LISTING_PAGE_SIZE)
@@ -13115,7 +13711,7 @@ async def _build_robots_txt() -> str:
 # Sitemap index and child documents are cached briefly, then invalidated on
 # every public listing transition. This keeps new listing URLs discoverable within
 # seconds without rebuilding all inventory for every crawler request.
-_SITEMAP_CACHE = {"index": None, "static": None, "listing_pages": {}, "ts": 0.0}
+_SITEMAP_CACHE = {"index": None, "static": None, "listing_pages": {}, "landing_pages": {}, "ts": 0.0}
 _SITEMAP_TTL_SECONDS = 3600
 
 
@@ -13133,6 +13729,14 @@ async def _cached_sitemap_document(kind: str, page: Optional[int] = None) -> str
             return _SITEMAP_CACHE["static"]
         document = await _build_static_sitemap_xml()
         _SITEMAP_CACHE["static"] = document
+    elif kind == "landings":
+        if not page:
+            raise HTTPException(404, "Sitemap page not found")
+        cached = _SITEMAP_CACHE["landing_pages"].get(page)
+        if fresh and cached:
+            return cached
+        document = await _build_landing_sitemap_xml(page)
+        _SITEMAP_CACHE["landing_pages"][page] = document
     elif kind == "listings":
         if not page:
             raise HTTPException(404, "Sitemap page not found")
@@ -13149,7 +13753,9 @@ async def _cached_sitemap_document(kind: str, page: Optional[int] = None) -> str
 
 def _sitemap_cache_invalidate():
     """Force all sitemap documents to rebuild on the next crawler request."""
-    _SITEMAP_CACHE.update({"index": None, "static": None, "listing_pages": {}, "ts": 0.0})
+    _SITEMAP_CACHE.update({"index": None, "static": None, "listing_pages": {}, "landing_pages": {}, "ts": 0.0})
+    _LANDING_SITEMAP_CACHE.update({"rows": None, "ts": 0.0})
+    _HUB_SITEMAP_CACHE.update({"rows": None, "ts": 0.0})
 
 
 def _listing_is_indexable(listing: dict) -> bool:
@@ -13272,6 +13878,7 @@ Haraj Plus publishes a read-only public discovery surface for listings, categori
 
 | Resource | Purpose | Authentication |
 |---|---|---|
+| `{api}/agent/search` | Search public listings for AI agents (q, country_code, category, city, min/max price, sort); ends in listing URLs, no payment/checkout/contact | None |
 | `{api}/listings` | Discover public, approved listings | None |
 | `{api}/listings/{{listing_id}}` | Retrieve one public listing | None |
 | `{api}/meta/categories` | Retrieve public categories | None |
@@ -13281,7 +13888,7 @@ Haraj Plus publishes a read-only public discovery surface for listings, categori
 
 ## Usage rules
 
-Use only public, approved inventory. Respect pagination, cache headers, rate limits, and the publisher's Content Signals. Never infer private contact details or attempt an operation that changes a listing, account, wallet, message, or transaction.
+Use only public, approved inventory. Agent search and MCP are rate-limited per IP (see `x-rate-limit` in the OpenAPI document; 429 carries Retry-After). Each search is scoped to exactly one country; an unsupported country_code is a 400, never another market. Respect pagination, cache headers, rate limits, and the publisher's Content Signals. Never infer private contact details or attempt an operation that changes a listing, account, wallet, message, or transaction.
 
 ## Discovery
 
@@ -13350,10 +13957,12 @@ def _public_openapi_document() -> dict:
             },
         },
         "servers": [{"url": f"{site}/api"}],
+        "x-rate-limit": {"agent_search_and_mcp_per_ip_per_minute": _RL_LIMITS["agent"], "headers": ["X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After on 429"]},
         "paths": {
             "/health": {"get": {"summary": "Service health", "responses": {"200": {"description": "Service is responding"}}}},
             "/listings": {"get": {"summary": "Search public approved listings", "parameters": [{"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 80}}, {"name": "country_code", "in": "query", "schema": {"type": "string", "pattern": "^[A-Za-z]{2}$"}}], "responses": {"200": {"description": "Public listing collection"}}}},
             "/listings/{listing_id}": {"get": {"summary": "Get one public approved listing", "parameters": [{"name": "listing_id", "in": "path", "required": True, "schema": {"type": "string", "maxLength": 160}}, {"name": "country_code", "in": "query", "schema": {"type": "string", "pattern": "^[A-Za-z]{2}$"}}], "responses": {"200": {"description": "Public listing"}, "404": {"description": "Not found"}}}},
+            "/agent/search": {"get": {"summary": "Search public listings for AI agents (read-only, ends in listing URLs, no payment/checkout/contact)", "parameters": [{"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 120}}, {"name": "country_code", "in": "query", "schema": {"type": "string", "enum": list(_seo.SUPPORTED_COUNTRIES), "default": "SA"}}, {"name": "category", "in": "query", "schema": {"type": "string", "maxLength": 80}}, {"name": "city", "in": "query", "schema": {"type": "string", "maxLength": 100}}, {"name": "min_price", "in": "query", "schema": {"type": "number", "minimum": 0}}, {"name": "max_price", "in": "query", "schema": {"type": "number", "minimum": 0}}, {"name": "sort", "in": "query", "schema": {"type": "string", "enum": list(AGENT_SEARCH_SORTS), "default": "newest"}}, {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}}, {"name": "cursor", "in": "query", "schema": {"type": "string", "maxLength": 120}}], "responses": {"200": {"description": "Public listing collection with canonical URLs"}, "400": {"description": "Unsupported country_code, sort, or price range"}, "429": {"description": "Rate limit exceeded; see Retry-After and X-RateLimit-* headers"}}}},
             "/meta/categories": {"get": {"summary": "Public category taxonomy", "responses": {"200": {"description": "Categories"}}}},
             "/meta/countries": {"get": {"summary": "Supported marketplace countries", "responses": {"200": {"description": "Countries"}}}},
         },
@@ -13367,6 +13976,7 @@ def _api_catalog_document() -> dict:
         "linkset": [{
             "anchor": f"{site}/.well-known/api-catalog",
             "item": [
+                {"href": f"{api}/agent/search", "title": "Agent search (read-only, ends in listing links)", "type": "application/json"},
                 {"href": f"{api}/listings", "title": "Public listing discovery", "type": "application/json"},
                 {"href": f"{api}/listings/{{listing_id}}", "title": "Public listing detail", "type": "application/json"},
                 {"href": f"{api}/meta/categories", "title": "Public categories", "type": "application/json"},
@@ -13467,7 +14077,12 @@ def _mcp_tools() -> list[dict]:
                 "type": "object",
                 "properties": {
                     "query": {"type": "string", "minLength": 1, "maxLength": 80, "description": "Short search query"},
-                    "country_code": {"type": "string", "pattern": "^[A-Za-z]{2}$", "description": "Supported marketplace code; defaults to SA"},
+                    "country_code": {"type": "string", "pattern": "^[A-Za-z]{2}$", "description": "Supported marketplace code (SA/AE/KW/QA/BH/OM/EG); defaults to SA; unsupported codes are an error, never another market"},
+                    "category": {"type": "string", "maxLength": 80, "description": "Optional category key, e.g. cars, phones, realestate"},
+                    "city": {"type": "string", "maxLength": 100, "description": "Optional city name within the selected country"},
+                    "min_price": {"type": "number", "minimum": 0},
+                    "max_price": {"type": "number", "minimum": 0},
+                    "sort": {"type": "string", "enum": ["newest", "price_asc", "price_desc"], "default": "newest"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5},
                 },
                 "required": ["query"],
@@ -13500,6 +14115,10 @@ def _mcp_public_listing_view(listing: dict) -> dict:
         "description": str(listing.get("description") or "")[:2000],
         "price": listing.get("price"),
         "currency": listing.get("currency"),
+        "price_text_ar": listing.get("price_text_ar")
+        or _seo.price_text_ar(listing),
+        "country_code": listing.get("country_code"),
+        "updated_at": listing.get("updated_at"),
         "city": listing.get("city"),
         "category": listing.get("category"),
         "images": [str(value) for value in (listing.get("images") or [])[:3] if str(value).startswith(("https://", "http://"))],
@@ -13509,7 +14128,13 @@ def _mcp_public_listing_view(listing: dict) -> dict:
 
 async def _mcp_call_tool(name: str, arguments: object) -> dict:
     args = arguments if isinstance(arguments, dict) else {}
-    country_code = country_code_or_default(str(args.get("country_code") or "SA"), "SA")
+    # S4: strict country — an unsupported market is an error, never
+    # silently another country's inventory.
+    country_code = _agent_country(args.get("country_code"))
+    if country_code is None:
+        raise ValueError(
+            "Unsupported country_code; supported: "
+            + ", ".join(_seo.SUPPORTED_COUNTRIES))
     if name == "search_public_listings":
         query = str(args.get("query") or "").strip()
         if not query or len(query) > 80:
@@ -13518,16 +14143,42 @@ async def _mcp_call_tool(name: str, arguments: object) -> dict:
             limit = max(1, min(int(args.get("limit", 5)), 10))
         except (TypeError, ValueError):
             limit = 5
-        pattern = re.escape(query)
-        selector = public_listing_filter_for_country(country_code, {"$or": [{"title": {"$regex": pattern, "$options": "i"}}, {"description": {"$regex": pattern, "$options": "i"}}]})
-        items = await db.listings.find(selector, {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "city": 1, "category": 1, "images": 1}).sort("created_at", -1).limit(limit).to_list(length=limit)
-        return {"country_code": country_code, "items": [_mcp_public_listing_view(item) for item in items]}
+        sort = str(args.get("sort") or "newest")
+        if sort not in AGENT_SEARCH_SORTS:
+            raise ValueError("sort must be one of: "
+                             + ", ".join(AGENT_SEARCH_SORTS))
+        def _price_arg(key):
+            value = args.get(key)
+            if value is None:
+                return None
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                raise ValueError(f"{key} must be a number")
+            if number < 0:
+                raise ValueError(f"{key} must not be negative")
+            return number
+        min_price, max_price = _price_arg("min_price"), _price_arg("max_price")
+        if (min_price is not None and max_price is not None
+                and min_price > max_price):
+            raise ValueError("min_price must not exceed max_price")
+        # Same implementation as GET /api/agent/search: identical
+        # inventory, privacy stripping and isolation for both.
+        payload = await _agent_search(
+            country_code, q=query,
+            category=str(args.get("category") or "") or None,
+            city=str(args.get("city") or "") or None,
+            min_price=min_price, max_price=max_price,
+            sort=sort, limit=limit)
+        return {"country_code": country_code, "sort": sort,
+                "items": [_mcp_public_listing_view(item)
+                          for item in payload["items"]]}
     if name == "get_public_listing":
         ref = str(args.get("listing_ref") or "").strip()
         if not ref or len(ref) > 160:
             raise ValueError("listing_ref must contain 1 to 160 characters")
         selector = public_listing_filter_for_country(country_code, {"$or": [{"id": ref}, {"slug": ref}]})
-        item = await db.listings.find_one(selector, {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "city": 1, "category": 1, "images": 1})
+        item = await db.listings.find_one(selector, {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "currency_code": 1, "city": 1, "category": 1, "country_code": 1, "custom_fields": 1, "updated_at": 1, "images": 1})
         if not item:
             raise LookupError("Public listing not found")
         return _mcp_public_listing_view(item)
@@ -13615,20 +14266,25 @@ async def public_api_docs_markdown():
 @app.api_route("/llms.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def llms_txt():
     site = _agent_site_url()
-    return PlainTextResponse(_agent_llms_txt(), headers={
+    # llms.txt is markdown: serve text/markdown, not text/plain
+    # (S4 closure; agents key parsing off the media type).
+    return Response(content=_agent_llms_txt(),
+                    media_type="text/markdown; charset=utf-8", headers={
         "Cache-Control": "public, max-age=900",
         "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
         "Link": f'<{site}/llms-full.txt>; rel="alternate"; '
-                f'type="text/plain"'})
+                f'type="text/markdown"'})
 
 
 @app.api_route("/llms-full.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def llms_full_txt():
     site = _agent_site_url()
-    return PlainTextResponse(_agent_llms_full_txt(), headers={
+    return Response(content=_agent_llms_full_txt(),
+                    media_type="text/markdown; charset=utf-8", headers={
         "Cache-Control": "public, max-age=900",
         "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
-        "Link": f'<{site}/llms.txt>; rel="alternate"; type="text/plain"'})
+        "Link": f'<{site}/llms.txt>; rel="alternate"; '
+                f'type="text/markdown"'})
 
 
 @app.api_route("/auth.md", methods=["GET", "HEAD"], include_in_schema=False)
@@ -13713,6 +14369,13 @@ async def sitemap_xml_root():
 @app.api_route("/sitemaps/static.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_static_xml():
     xml = await _cached_sitemap_document("static")
+    return Response(content=xml, media_type="application/xml", headers=_SITEMAP_HEADERS)
+
+
+@api.api_route("/sitemaps/landings/{page}.xml", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/sitemaps/landings/{page}.xml", methods=["GET", "HEAD"], include_in_schema=False)
+async def sitemap_landings_xml(page: int):
+    xml = await _cached_sitemap_document("landings", page)
     return Response(content=xml, media_type="application/xml", headers=_SITEMAP_HEADERS)
 
 
@@ -14281,6 +14944,340 @@ async def primary_listing_page(listing_ref: str, request: Request):
         headers=headers)
 
 
+# ---- S3 landing data (fact capsule + internal-link children) ----------
+_LANDING_SAMPLE_LIMIT = 500
+_LANDING_PROJECTION = {
+    "_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1,
+    "price": 1, "currency": 1, "currency_code": 1, "category": 1,
+    "subcategory": 1, "country_code": 1, "custom_fields": 1,
+    "city": 1, "city_id": 1, "district": 1, "user_id": 1,
+    "images": 1, "created_at": 1, "updated_at": 1,
+    "views": 1,  # S4 answer-best ranking (never rendered raw)
+    # listing_format: without it an auction in a commercial category
+    # is indistinguishable from a fixed-price listing and its bid
+    # feeds the capsule median / bot price text.
+    "listing_format": 1,
+}
+
+
+def _landing_facet_groups(sample: list, country: str,
+                          category: Optional[str]) -> list:
+    """Local breakdowns for the fact capsule, from the sample."""
+    from collections import Counter as _Counter
+    groups = []
+
+    def add(heading, values):
+        counts = _Counter(v for v in values if v)
+        if len(counts) >= 2:
+            groups.append((heading, counts.most_common(8)))
+
+    add("الأحياء الأكثر ظهورًا",
+        [str(item.get("district") or "").strip() for item in sample])
+    add("المدن الأكثر ظهورًا",
+        [str(item.get("city") or "").strip() for item in sample])
+    if category in _seo.MODEL_CATEGORIES:
+        models = []
+        for item in sample:
+            fields = item.get("custom_fields") or {}
+            resolved = _seo.canonical_model_value(
+                category, fields.get("brand") or fields.get("make"),
+                fields.get("model"))
+            if resolved:
+                models.append(f"{resolved[0]} {resolved[1]}")
+        add("الموديلات الأكثر ظهورًا", models)
+    if category == "jobs":
+        add("القطاعات الأكثر ظهورًا", [
+            _seo.sector_label_ar(sector, country)
+            for item in sample
+            for sector in [_seo.resolve_sector(
+                str(item.get("subcategory")
+                    or (item.get("custom_fields") or {}).get("industry")
+                    or ""))] if sector])
+    elif category:
+        add("التصنيفات الفرعية الأكثر ظهورًا", [
+            subcategory_label(category, item.get("subcategory"),
+                              "ar", country)
+            for item in sample if item.get("subcategory")])
+    return groups
+
+
+async def _landing_stats(query: dict, page_type: str, country: str,
+                         place_name: str, count: int,
+                         category: Optional[str] = None) -> dict:
+    """Sample + distinct sellers + fact capsule + gate for a landing.
+
+    The capsule sample is bounded (newest 500) for landing speed and
+    labelled as a sample when truncated; the seller count is exact.
+    """
+    cursor = db.listings.find(query, _LANDING_PROJECTION).sort(
+        "updated_at", -1).limit(_LANDING_SAMPLE_LIMIT)
+    sample = [_strip_auction_secrets(x) for x in
+              await cursor.to_list(length=_LANDING_SAMPLE_LIMIT)]
+    sellers = await _distinct_seller_count(query)
+    capsule = _seo.fact_capsule(
+        page_type, count, sample, country, place_name,
+        category=category,
+        facet_groups=_landing_facet_groups(sample, country, category))
+    gate = _seo.landing_gate(page_type, count, sellers, capsule)
+    return {"sample": sample, "sellers": sellers, "capsule": capsule,
+            "gate": gate}
+
+
+def _row_model_parts(row: dict) -> Optional[tuple]:
+    """(category, make_slug, model_slug) for a model landing row."""
+    segments = [s for s in row["path"].split("?")[0].split("/") if s]
+    for i, segment in enumerate(segments):
+        if segment in _seo.MODEL_CATEGORIES and i + 2 < len(segments):
+            if _seo.resolve_model(segment, segments[i + 1],
+                                  segments[i + 2]):
+                return segment, segments[i + 1], segments[i + 2]
+    return None
+
+
+def _landing_row_label(row: dict, country: str) -> Optional[str]:
+    """Arabic link label for a model/sector sitemap row."""
+    segments = [s for s in row["path"].split("?")[0].split("/") if s]
+    parts = _row_model_parts(row)
+    if parts:
+        resolved = _seo.resolve_model(*parts)
+        return _seo.model_heading_ar(parts[0], resolved[0],
+                                     resolved[1], country)
+    if "jobs" in segments:
+        sector = segments[segments.index("jobs") + 1]
+        return _seo.sector_heading_ar(sector, country)
+    return None
+
+
+async def _landing_child_links(country: str, *, city_id=None,
+                               category=None, make_slug=None,
+                               sector=None, exclude_path=None,
+                               limit: int = 200) -> list:
+    """Internal links to gate-clearing model/sector child landings.
+
+    Children come from the same cached, node-validated sitemap rows
+    that discovery uses, so every indexed landing is linked from its
+    parent (no orphans) and no thin page is linked. Sorted by live
+    inventory, capped generously for bot-HTML speed.
+    """
+    site = _sitemap_site_url()
+    links = []
+    for row in sorted(await _landing_sitemap_rows(),
+                      key=lambda r: -int(r.get("n") or 0)):
+        if row.get("country") != country:
+            continue
+        if (row.get("city_id") or None) != (city_id or None):
+            continue
+        path = row["path"]
+        if exclude_path and path == exclude_path:
+            continue
+        segments = [s for s in path.split("?")[0].split("/") if s]
+        parts = _row_model_parts(row)
+        if category in _seo.MODEL_CATEGORIES and (
+                not parts or parts[0] != category):
+            continue
+        if category == "jobs" and "jobs" not in segments:
+            continue
+        if make_slug and (not parts or parts[1] != make_slug):
+            continue
+        if sector and (("jobs" not in segments)
+                       or segments[segments.index("jobs") + 1] != sector):
+            continue
+        label = _landing_row_label(row, country)
+        if label:
+            links.append((label, site + path))
+        if len(links) >= limit:
+            break
+    return links
+
+
+async def _landing_alternates(path: str) -> list:
+    """Reciprocal hreflang alternates for a model/sector landing.
+
+    Only other-country equivalents that are themselves indexable
+    (present in the sitemap rows) are listed, self included.
+    """
+    site = _sitemap_site_url()
+    for row in await _landing_sitemap_rows():
+        if row["path"] == path:
+            return [(hreflang, site + alt_path)
+                    for hreflang, alt_path in row.get("alternates") or []]
+    return []
+
+
+def _city_clause(node: dict) -> dict:
+    """City membership clause, mirroring the listings API exactly.
+
+    Migrated listings match by location_path_ids / city_id; legacy
+    name-only listings (no location path) match by city name
+    variants — the same dual-read as location_filter_clause, so the
+    bot count/capsule, the human grid and the sitemap aggregation
+    (city candidates + name-only rows) all count the same set. A
+    name match must not pull a listing whose stored path places it
+    in another city into this city's page (isolation).
+    """
+    names = set()
+    for raw in [node.get("name_ar"), node.get("name_short_ar"),
+                *list(node.get("aliases") or [])]:
+        names.update(_location_alias_variants(raw))
+        if str(raw or "").strip():
+            names.add(str(raw).strip())
+    return {"$or": [
+        {"location_path_ids": node["id"]},
+        {"city_id": node["id"]},
+        {"$and": [
+            {"city": {"$in": sorted(names)}},
+            {"$or": [{"location_path_ids": {"$exists": False}},
+                     {"location_path_ids": None},
+                     {"location_path_ids": []}]},
+        ]},
+    ]}
+
+
+def _model_listing_query(category: str, make: str, model: str,
+                         country: str, node: Optional[dict] = None) -> dict:
+    """Public listings for one catalog model in one country/city.
+
+    Brand/model match across legacy keys and stored variants (catalog
+    name, lowercase, slug, Arabic make alias) via dual-read helpers.
+    """
+    from taxonomy_validation import (custom_field_match_values,
+                                     equivalent_field_keys)
+    brand_values = custom_field_match_values("brand", make)
+    for variant in (make.lower(), _seo.catalog_slug(make)):
+        if variant not in brand_values:
+            brand_values.append(variant)
+    model_values = custom_field_match_values("model", model)
+    for variant in (model.lower(), _seo.catalog_slug(model)):
+        if variant not in model_values:
+            model_values.append(variant)
+    extra = {
+        "category": {"$in": category_match_values(category)},
+        "$and": [
+            {"$or": [{f"custom_fields.{key}": {"$in": brand_values}}
+                     for key in equivalent_field_keys("brand")]},
+            {"$or": [{f"custom_fields.{key}": {"$in": model_values}}
+                     for key in equivalent_field_keys("model")]},
+        ],
+    }
+    if node:
+        extra["$and"].append(_city_clause(node))
+    return public_listing_filter_for_country(country, extra)
+
+
+def _sector_listing_query(sector: str, country: str,
+                          node: Optional[dict] = None) -> dict:
+    """Public job listings for one sector in one country/city.
+
+    Matches the sector subcategory (dual-read legacy values) or an
+    unambiguous legacy industry value; ambiguous industry values
+    (manufacturing) never assign a listing to a guessed sector.
+    """
+    clauses = [{"subcategory": {"$in": subcategory_match_values(
+        "jobs", sector)}}]
+    industries = _seo.sector_industry_values(sector)
+    if industries:
+        clauses.append({"custom_fields.industry": {"$in": industries}})
+    extra = {"category": {"$in": category_match_values("jobs")},
+             "$or": clauses}
+    if node:
+        extra = {"category": extra["category"],
+                 "$and": [{"$or": clauses}, _city_clause(node)]}
+    return public_listing_filter_for_country(country, extra)
+
+
+async def _serve_landing(request: Request, *, page_type: str,
+                         heading: str, canonical_path: str,
+                         country: str, place_name: str, query: dict,
+                         category: Optional[str] = None,
+                         link_blocks_fn=None,
+                         alternates: Optional[list] = None,
+                         alternates_fn=None,
+                         breadcrumb: Optional[list] = None,
+                         about: Optional[dict] = None,
+                         top_listings_fn=None,
+                         intro_fn=None,
+                         listings_heading: str = "أحدث الإعلانات"):
+    """Shared model/sector landing response.
+
+    Zero inventory: bots/agents 404+noindex, humans the SPA empty
+    state. Below gate: 200 noindex,follow, out of sitemap. At/above:
+    indexable bot HTML / agent markdown; humans always the SPA shell
+    (same content, no cloaking).
+    """
+    count = await db.listings.count_documents(query)
+    if not count:
+        return await _empty_hub_response(request, heading)
+    # Human SPA shell first: capsule/seller/alternates aggregation is
+    # bot/markdown work and must not tax human TTFB (landing speed).
+    wants_markdown = "text/markdown" in request.headers.get(
+        "accept", "").lower()
+    is_bot = bool(BOT_UAS.search(request.headers.get("user-agent", "")))
+    shell = None
+    if not wants_markdown and not is_bot:
+        shell = await _frontend_shell_for_listing()
+        if shell:
+            headers = _agent_public_headers(vary="User-Agent, Accept")
+            headers["Cache-Control"] = "no-store"
+            return HTMLResponse(shell, headers=headers)
+    stats = await _landing_stats(query, page_type, country, place_name,
+                                 count, category=category)
+    # S4 answer pages rank their top listings (cheapest / most
+    # viewed) from the same live sample; landings keep newest-first.
+    listings = (top_listings_fn(stats["sample"])
+                if top_listings_fn else stats["sample"][:20])
+    intro = intro_fn(stats, listings) if intro_fn else None
+    thin = not stats["gate"]["indexable"]
+    site = _sitemap_site_url()
+    if alternates is None and alternates_fn is not None:
+        alternates = await alternates_fn()
+    if thin:
+        alternates = []
+    elif not alternates:
+        hreflang = f"ar-{country}" if page_type in (
+            "make-model", "jobs-segment", "country-category") else "ar"
+        alternates = [(hreflang, site + canonical_path)]
+    link_blocks = await link_blocks_fn(stats) if link_blocks_fn else []
+    if wants_markdown:
+        markdown = _seo.landing_agent_markdown(
+            site, heading=heading, canonical_path=canonical_path,
+            count=count, listings=listings,
+            listing_url_of=_listing_canonical_url,
+            capsule=stats["capsule"], intro=intro,
+            listings_heading=listings_heading,
+            link_blocks=link_blocks)
+        headers = _agent_markdown_headers(markdown, vary="User-Agent")
+        if thin:
+            headers["X-Robots-Tag"] = "noindex, follow"
+        return Response(content=markdown, media_type="text/markdown",
+                        headers=headers)
+    if BOT_UAS.search(request.headers.get("user-agent", "")):
+        html = _seo.landing_seo_html(
+            site, page_type=page_type, heading=heading,
+            canonical_path=canonical_path, country=country, count=count,
+            listings=listings, listing_url_of=_listing_canonical_url,
+            capsule=stats["capsule"], distinct_sellers=stats["sellers"],
+            alternates=alternates, link_blocks=link_blocks,
+            breadcrumb=breadcrumb, about=about, intro=intro,
+            listings_heading=listings_heading)
+        headers = _agent_public_headers(vary="User-Agent, Accept")
+        if thin:
+            headers["X-Robots-Tag"] = "noindex, follow"
+        return HTMLResponse(html, headers=headers)
+    # Human fallback (SPA shell unavailable): same intro/heading as
+    # the bot document, never a thinner variant.
+    html = _seo.landing_seo_html(
+        site, page_type=page_type, heading=heading,
+        canonical_path=canonical_path, country=country, count=count,
+        listings=listings, listing_url_of=_listing_canonical_url,
+        capsule=stats["capsule"], distinct_sellers=stats["sellers"],
+        alternates=alternates, link_blocks=link_blocks,
+        breadcrumb=breadcrumb, about=about, intro=intro,
+        listings_heading=listings_heading)
+    headers = _agent_public_headers(vary="User-Agent, Accept")
+    headers["Cache-Control"] = "no-store"
+    return HTMLResponse(html, headers=headers)
+
+
 async def _category_public_inventory(category_key: str, limit: int = 20,
                                      country_code: Optional[str] = None) -> tuple[int, list[dict]]:
     extra = {"category": {"$in": category_match_values(category_key)}}
@@ -14294,7 +15291,7 @@ async def _category_public_inventory(category_key: str, limit: int = 20,
     # listings with a wrong sale price in bot HTML.
     cursor = db.listings.find(
         query,
-        {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "currency_code": 1, "category": 1, "country_code": 1, "custom_fields": 1, "city": 1, "images": 1, "created_at": 1, "updated_at": 1},
+        {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "currency_code": 1, "category": 1, "country_code": 1, "custom_fields": 1, "city": 1, "images": 1, "created_at": 1, "updated_at": 1, "listing_format": 1},
     ).sort("updated_at", -1).limit(limit)
     listings = await cursor.to_list(length=limit)
     return count, [_strip_auction_secrets(x) for x in listings]
@@ -14303,8 +15300,18 @@ async def _category_public_inventory(category_key: str, limit: int = 20,
 def _category_seo_html(category: dict, count: int, listings: list[dict],
                        country_code: Optional[str] = None,
                        city_links: Optional[list] = None,
-                       indexable_countries: Optional[list] = None) -> str:
-    """Render a fact-based, single-market category hub for crawlers."""
+                       indexable_countries: Optional[list] = None,
+                       capsule: Optional[dict] = None,
+                       distinct_sellers: Optional[int] = None,
+                       link_blocks: Optional[list] = None) -> str:
+    """Render a fact-based, single-market category hub for crawlers.
+
+    S3: gated by landing_gate (country-category), dialect heading,
+    fact capsule, image alt/ItemList via the shared landing builder.
+    Hreflang only to country hubs that are themselves indexable:
+    pointing at empty/thin hubs (404/noindex) is an invalid alternate
+    signal. Default: only this hub, if it clears the gate.
+    """
     site = _sitemap_site_url()
     category_key = str(category.get("key") or "").strip().lower()
     hub_country = (country_code or _seo.DEFAULT_HUB_COUNTRY).upper()
@@ -14312,127 +15319,67 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
     category_name = category_label(category_key, "ar", hub_country) \
         or str(category.get("name_ar") or category_key).strip()
     country_name = _seo.COUNTRY_NAMES_AR.get(hub_country, "")
-    canonical = (f"{site}/category/{quote(category_key, safe='-._~')}"
-                 f"?country_code={hub_country}")
-    # Hreflang only to country hubs that are themselves indexable
-    # (>= threshold): pointing at empty/thin hubs (404/noindex) is an
-    # invalid alternate signal. Default: only this hub, if it clears.
+    heading = f"إعلانات {category_name} في {country_name}"
+    canonical_path = (f"/category/{quote(category_key, safe='-._~')}"
+                      f"?country_code={hub_country}")
+    gate = _seo.landing_gate("country-category", count,
+                             distinct_sellers, capsule)
     if indexable_countries is None:
-        indexable_countries = ([hub_country]
-                               if count >= _seo.HUB_INDEX_MIN_LISTINGS
-                               else [])
-    alternates = "".join(
-        f'<link rel="alternate" hreflang="ar-{cc}" '
-        f'href="{html_escape(site + "/category/" + quote(category_key, safe="-._~") + "?country_code=" + cc, quote=True)}" />'
-        for cc in _seo.SUPPORTED_COUNTRIES if cc in indexable_countries)
-    alternates += (f'<link rel="alternate" hreflang="x-default" '
-                   f'href="{html_escape(site + "/category/" + quote(category_key, safe="-._~"), quote=True)}" />')
-    shown = []
-    item_list = []
-    for position, listing in enumerate(listings, start=1):
-        listing_url = _listing_canonical_url(listing)
-        if not listing_url:
-            continue
-        title = str(listing.get("title") or "إعلان").strip()
-        price = listing.get("price")
-        currency = str(listing.get("currency") or "ر.س")
-        city = str(listing.get("city") or "").strip()
-        price_text = _seo.price_text_ar(listing)
-        shown.append(
-            f'<li><a href="{html_escape(listing_url, quote=True)}">{html_escape(title, quote=True)}</a>'
-            f' — {html_escape(price_text, quote=True)}'
-            + (f' — {html_escape(city, quote=True)}' if city else "")
-            + "</li>"
-        )
-        item_list.append({"@type": "ListItem", "position": position, "url": listing_url, "name": title})
-    description = (f"تصفح أحدث إعلانات {category_name} في {country_name} على الحراج بلس. "
-                   f"عدد الإعلانات المتاحة حاليًا: {count}.")
-    document = {
-        "@context": "https://schema.org",
-        "@type": "CollectionPage",
-        "@id": canonical,
-        "url": canonical,
-        "name": f"إعلانات {category_name} في {country_name} | الحراج بلس",
-        "description": description,
-        "inLanguage": "ar",
-        "isPartOf": _seo.website_ref(site),
-        "publisher": _seo.publisher_ref(site),
-        "mainEntity": {"@type": "ItemList", "numberOfItems": count, "itemListElement": item_list},
-    }
-    schema_json = json.dumps(
-        [document, *_seo.site_schema(site)],
-        ensure_ascii=False).replace("<", "\\u003c")
-    city_links_html = ""
+        indexable_countries = [hub_country] if gate["indexable"] else []
+    if gate["indexable"] and hub_country not in indexable_countries:
+        # Indexable but missing from the aggregation rows (stale
+        # cache): the page still lists itself as its ar-{CC}
+        # equivalent instead of emitting no hreflang at all.
+        indexable_countries = [*indexable_countries, hub_country]
+    alternates = [
+        (f"ar-{cc}", f"{site}/category/{quote(category_key, safe='-._~')}"
+                     f"?country_code={cc}")
+        for cc in _seo.SUPPORTED_COUNTRIES if cc in indexable_countries]
+    blocks = list(link_blocks or [])
     if city_links:
-        items = "".join(
-            f'<li><a href="{html_escape(url, quote=True)}">'
-            f'{html_escape(label, quote=True)}</a></li>'
-            for label, url in city_links)
-        city_links_html = (f"<h2>{html_escape(category_name, quote=True)} حسب المدينة</h2>"
-                           f"<ul>{items}</ul>")
-    country_links_html = " · ".join(
-        f'<a href="{html_escape(site + "/category/" + quote(category_key, safe="-._~") + "?country_code=" + cc, quote=True)}">'
-        f'{html_escape(category_name, quote=True)} في {html_escape(_seo.COUNTRY_NAMES_AR[cc], quote=True)}</a>'
-        for cc in _seo.SUPPORTED_COUNTRIES if cc != hub_country)
-    return f'''<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="robots" content="{'index, follow, max-snippet:-1' if count >= _seo.HUB_INDEX_MIN_LISTINGS else 'noindex, follow'}" />
-<title>{html_escape(document["name"], quote=True)}</title>
-<meta name="description" content="{html_escape(description, quote=True)}" />
-<link rel="canonical" href="{html_escape(canonical, quote=True)}" />
-{alternates}
-<meta property="og:type" content="website" />
-<meta property="og:title" content="{html_escape(document["name"], quote=True)}" />
-<meta property="og:description" content="{html_escape(description, quote=True)}" />
-<meta property="og:url" content="{html_escape(canonical, quote=True)}" />
-<script type="application/ld+json">{schema_json}</script>
-</head>
-<body>
-<main>
-<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <span>{html_escape(category_name, quote=True)}</span></nav>
-<h1>إعلانات {html_escape(category_name, quote=True)} في {html_escape(country_name, quote=True)}</h1>
-<p>{html_escape(description, quote=True)}</p>
-<h2>أحدث الإعلانات</h2>
-<ul>{''.join(shown)}</ul>
-{city_links_html}
-<p>{country_links_html}</p>
-<p><a href="{html_escape(canonical, quote=True)}">عرض إعلانات {html_escape(category_name, quote=True)} على الحراج بلس</a></p>
-</main>
-</body>
-</html>'''
+        blocks.append((f"{category_name} حسب المدينة", city_links))
+    # Body links follow the hreflang rule: only indexable country
+    # hubs are linked (thin/empty hubs 404/noindex for bots).
+    country_links = [
+        (f"{category_name} في {_seo.COUNTRY_NAMES_AR[cc]}",
+         f"{site}/category/{quote(category_key, safe='-._~')}"
+         f"?country_code={cc}")
+        for cc in _seo.SUPPORTED_COUNTRIES
+        if cc != hub_country and cc in indexable_countries]
+    if country_links:
+        blocks.append(("دول أخرى", country_links))
+    description = None
+    if not capsule:
+        description = (
+            f"تصفح أحدث إعلانات {category_name} في {country_name} على "
+            f"الحراج بلس. عدد الإعلانات المتاحة حاليًا: {count}.")
+    return _seo.landing_seo_html(
+        site, page_type="country-category", heading=heading,
+        canonical_path=canonical_path, country=hub_country, count=count,
+        listings=listings, listing_url_of=_listing_canonical_url,
+        capsule=capsule, distinct_sellers=distinct_sellers,
+        alternates=alternates, link_blocks=blocks,
+        breadcrumb=[("الحراج بلس", f"{site}/"),
+                    (heading, site + canonical_path)],
+        description=description)
 
 
 def _category_agent_markdown(category: dict, count: int, listings: list[dict],
-                             country_code: Optional[str] = None) -> str:
+                             country_code: Optional[str] = None,
+                             capsule: Optional[dict] = None) -> str:
     site = _sitemap_site_url()
     category_key = str(category.get("key") or "").strip().lower()
-    category_name = category_label(category_key, "ar", country_code) \
+    hub_country = (country_code or _seo.DEFAULT_HUB_COUNTRY).upper()
+    category_name = category_label(category_key, "ar", hub_country) \
         or str(category.get("name_ar") or category_key).strip()
-    canonical = (f"{site}/category/{quote(category_key, safe='-._~')}"
-                 f"?country_code={(country_code or _seo.DEFAULT_HUB_COUNTRY).upper()}")
-    lines = [
-        "---",
-        f"title: {json.dumps(f'إعلانات {category_name} | الحراج بلس', ensure_ascii=False)}",
-        f"url: {json.dumps(canonical, ensure_ascii=False)}",
-        "language: ar",
-        "content_signal: ai-train=no, search=yes, ai-input=yes",
-        "---",
-        "",
-        f"# إعلانات {category_name}",
-        "",
-        f"عدد الإعلانات العامة المتاحة: {count}",
-        "",
-        "## أحدث الإعلانات",
-        "",
-    ]
-    for listing in listings:
-        url = _listing_canonical_url(listing)
-        if url:
-            lines.append(f"- [{str(listing.get('title') or 'إعلان').strip()}]({url})")
-    return "\n".join(lines).strip() + "\n"
+    heading = (f"إعلانات {category_name} في "
+               f"{_seo.COUNTRY_NAMES_AR.get(hub_country, hub_country)}")
+    return _seo.landing_agent_markdown(
+        site, heading=heading,
+        canonical_path=f"/category/{quote(category_key, safe='-._~')}"
+                       f"?country_code={hub_country}",
+        count=count, listings=listings,
+        listing_url_of=_listing_canonical_url, capsule=capsule)
 
 
 async def _empty_hub_response(request: Request, title: str):
@@ -14461,13 +15408,30 @@ async def _empty_hub_response(request: Request, title: str):
                  "X-Robots-Tag": "noindex"})
 
 
+async def _category_indexable_countries(category_key: str) -> list:
+    """Countries whose hub for this category clears the S3 gate."""
+    prefix = f"/category/{quote(category_key, safe='-._~')}?country_code="
+    return [row["country"] for row in await _hub_sitemap_rows_cached()
+            if row["path"].startswith(prefix)]
+
+
 @app.get("/category/{category_key}", include_in_schema=False)
 async def primary_category_page(category_key: str, request: Request):
     """Canonical public category route: Markdown for agents, factual HTML for bots, SPA for people."""
     # Phase 1 (§4.2): merged-away legacy categories 301 to the new hub.
     _resolved_key = resolve_category_key(str(category_key or "").strip().lower())
-    if _resolved_key != str(category_key or "").strip().lower():
-        _qs = f"?{request.url.query}" if request.url.query else ""
+    _supplied_cc = request.query_params.get("country_code")
+    if (_category_definition(_resolved_key) and (
+            _resolved_key != str(category_key or "").strip()
+            or (_supplied_cc is not None
+                and _supplied_cc != _supplied_cc.upper().strip()))):
+        # Legacy category, non-canonical casing, or lowercase
+        # country_code: one 301 to the canonical hub URL (no loops:
+        # the target is already canonical).
+        _params = [(k, v.upper().strip() if k == "country_code" else v)
+                   for k, v in request.query_params.multi_items()]
+        _qs = ("?" + "&".join(f"{k}={quote(str(v), safe='')}"
+                              for k, v in _params)) if _params else ""
         return RedirectResponse(f"/category/{_resolved_key}{_qs}", status_code=301)
     category = _category_definition(category_key)
     if not category:
@@ -14478,35 +15442,50 @@ async def primary_category_page(category_key: str, request: Request):
         request.query_params.get("country_code"),
         {k.lower(): v for k, v in request.headers.items()},
         request.cookies.get("hp_country"))
+    category_key = str(category.get("key") or "")
     count, listings = await _category_public_inventory(
-        str(category.get("key") or ""), country_code=hub_country)
-    city_links = await _hub_city_links(str(category.get("key") or ""), hub_country)
+        category_key, country_code=hub_country)
     if not count:
         return await _empty_hub_response(request, "Category not found")
-    thin = count < _seo.HUB_INDEX_MIN_LISTINGS
-    accepts_markdown = "text/markdown" in request.headers.get("accept", "").lower()
+    query = public_listing_filter_for_country(hub_country, {
+        "category": {"$in": category_match_values(category_key)}})
+    stats = await _landing_stats(
+        query, "country-category", hub_country,
+        _seo.COUNTRY_NAMES_AR.get(hub_country, hub_country), count,
+        category=category_key)
+    thin = not stats["gate"]["indexable"]
+    accepts_markdown = "text/markdown" in request.headers.get(
+        "accept", "").lower()
     if accepts_markdown:
-        markdown = _category_agent_markdown(category, count, listings, hub_country)
+        markdown = _category_agent_markdown(
+            category, count, listings, hub_country,
+            capsule=stats["capsule"])
         headers = _agent_markdown_headers(markdown, vary="User-Agent")
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
         return Response(content=markdown, media_type="text/markdown", headers=headers)
-    user_agent = request.headers.get("user-agent", "")
-    if BOT_UAS.search(user_agent):
-        indexable_countries = []
-        for cc in _seo.SUPPORTED_COUNTRIES:
-            try:
-                cc_count, _ = await _category_public_inventory(
-                    str(category.get("key") or ""), limit=1,
-                    country_code=cc)
-            except Exception:
-                cc_count = 0
-            if cc_count >= _seo.HUB_INDEX_MIN_LISTINGS:
-                indexable_countries.append(cc)
+    if BOT_UAS.search(request.headers.get("user-agent", "")):
+        city_links = await _hub_city_links(category_key, hub_country)
+        link_blocks = []
+        if category_key in _seo.MODEL_CATEGORIES:
+            model_links = await _landing_child_links(
+                hub_country, category=category_key)
+            if model_links:
+                link_blocks.append(("الموديلات الأكثر طلبًا", model_links))
+        elif category_key == "jobs":
+            sector_links = await _landing_child_links(
+                hub_country, category="jobs")
+            if sector_links:
+                link_blocks.append(("قطاعات الوظائف", sector_links))
         headers = _agent_public_headers(vary="User-Agent, Accept, Cookie")
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
-        return HTMLResponse(_category_seo_html(category, count, listings, hub_country, city_links, indexable_countries), headers=headers)
+        return HTMLResponse(_category_seo_html(
+            category, count, listings, hub_country, city_links,
+            await _category_indexable_countries(category_key),
+            capsule=stats["capsule"],
+            distinct_sellers=stats["sellers"],
+            link_blocks=link_blocks), headers=headers)
     shell = await _frontend_shell_for_listing()
     if shell:
         headers = _agent_public_headers(vary="User-Agent, Accept")
@@ -14514,62 +15493,76 @@ async def primary_category_page(category_key: str, request: Request):
         return HTMLResponse(shell, headers=headers)
     headers = _agent_public_headers(vary="User-Agent, Accept")
     headers["Cache-Control"] = "no-store"
-    return HTMLResponse(_category_seo_html(category, count, listings, hub_country, city_links), headers=headers)
+    return HTMLResponse(_category_seo_html(
+        category, count, listings, hub_country,
+        await _hub_city_links(category_key, hub_country),
+        capsule=stats["capsule"], distinct_sellers=stats["sellers"]),
+        headers=headers)
 
 
 async def _hub_city_links(category_key: str, country_code: str,
-                          limit: int = 12) -> list:
-    """Internal links hub -> city+category pages with real inventory."""
+                          limit: int = 500) -> list:
+    """Internal links hub -> indexable city+category pages only.
+
+    Derived from the gate-clearing hub sitemap rows (same city scope
+    as the page query), so every indexed city+category page is
+    linked from its country hub — no orphans, no thin links.
+    """
     try:
-        rows = await db.listings.aggregate([
-            {"$match": public_listing_filter_for_country(country_code, {
-                "category": {"$in": category_match_values(category_key)},
-                "city_id": {"$nin": [None, ""]}})},
-            {"$group": {"_id": "$city_id", "n": {"$sum": 1}}},
-            {"$match": {"n": {"$gte": _seo.CITY_INDEX_MIN_LISTINGS}}},
-            {"$sort": {"n": -1}}, {"$limit": limit},
-        ]).to_list(length=limit)
-        if not rows:
-            return []
         index = await _load_location_index(db, country_code)
         site = _sitemap_site_url()
+        suffix = f"/{quote(category_key, safe='-._~')}"
         links = []
-        for row in rows:
-            node = index.get(row["_id"])
-            if node and node.get("level") == "adm2":
-                links.append((
-                    f"{category_label(category_key, 'ar', country_code)} في {node.get('name_ar')}",
-                    f"{site}/city/{quote(str(node['id']), safe='-._~')}"
-                    f"/{quote(category_key, safe='-._~')}"))
+        for row in sorted(await _hub_sitemap_rows_cached(),
+                          key=lambda r: -int(r.get("n") or 0)):
+            if row.get("country") != country_code \
+                    or not row.get("city_id") \
+                    or not row["path"].endswith(suffix):
+                continue
+            node = index.get(row["city_id"])
+            if not node:
+                continue
+            links.append((
+                f"{category_label(category_key, 'ar', country_code)} "
+                f"في {node.get('name_ar')}",
+                site + row["path"]))
+            if len(links) >= limit:
+                break
         return links
     except Exception:
         return []
 
 
 async def _city_node(slug: str) -> Optional[dict]:
-    """Resolve /city/{node_id} to an active adm2 location node."""
+    """Resolve /city/{node_id} to an active adm2 location node.
+
+    Most ids carry a country prefix (sa-ruh), but 76 EG adm2 ids use a
+    governorate prefix instead (suz-sue = Suez, shr-10r = 10th of
+    Ramadan): those city pages 404ed under prefix-only resolution.
+    Try the prefix country first, then every supported index; the
+    node's own country is the isolation authority.
+    """
     node_id = str(slug or "").strip().lower()
-    country = node_id.split("-")[0].upper()
-    if country not in supported_country_codes() or "-" not in node_id:
+    if "-" not in node_id:
         return None
-    try:
-        index = await _load_location_index(db, country)
-    except Exception:
-        return None
-    node = index.get(node_id)
-    if not node or node.get("level") != "adm2" or node.get("active") is False:
-        return None
-    return {**node, "country_code": country}
+    prefix = node_id.split("-")[0].upper()
+    countries = ([prefix] if prefix in supported_country_codes() else [])
+    countries += [cc for cc in _seo.SUPPORTED_COUNTRIES
+                  if cc not in countries]
+    for country in countries:
+        try:
+            index = await _load_location_index(db, country)
+        except Exception:
+            continue
+        node = index.get(node_id) if index else None
+        if node and node.get("level") == "adm2" \
+                and node.get("active") is not False:
+            return {**node, "country_code": country}
+    return None
 
 
 def _city_listing_query(node: dict, category_key: Optional[str] = None) -> dict:
-    names = [node.get("name_ar")] + list(node.get("aliases") or [])
-    names = [str(n).strip() for n in names if str(n or "").strip()]
-    extra: dict = {"$or": [
-        {"location_path_ids": node["id"]},
-        {"city_id": node["id"]},
-        {"city": {"$in": names}},
-    ]}
+    extra: dict = _city_clause(node)
     if category_key:
         extra["category"] = {"$in": category_match_values(category_key)}
     return public_listing_filter_for_country(node["country_code"], extra)
@@ -14585,68 +15578,82 @@ async def _city_public_inventory(node: dict, category_key: Optional[str] = None,
          "price": 1, "currency": 1, "currency_code": 1, "category": 1,
          "country_code": 1, "city": 1,
          "images": 1, "custom_fields": 1, "created_at": 1,
-         "updated_at": 1},
+         "updated_at": 1, "listing_format": 1},
     ).sort("updated_at", -1).limit(limit)
     listings = await cursor.to_list(length=limit)
     return count, [_strip_auction_secrets(x) for x in listings]
 
 
-async def _city_category_links(node: dict, limit: int = 12) -> list:
-    """City -> city+category links, only where inventory clears threshold."""
+async def _city_category_links(node: dict, limit: int = 100) -> list:
+    """City -> indexable city+category links only (S3 gate).
+
+    Derived from the gate-clearing hub sitemap rows for this city.
+    """
     try:
-        rows = await db.listings.aggregate([
-            {"$match": _city_listing_query(node)},
-            {"$group": {"_id": "$category", "n": {"$sum": 1}}},
-        ]).to_list(length=500)
+        site = _sitemap_site_url()
+        prefix = f"/city/{quote(str(node['id']), safe='-._~')}/"
+        links = []
+        for row in sorted(await _hub_sitemap_rows_cached(),
+                          key=lambda r: -int(r.get("n") or 0)):
+            if row.get("city_id") != node["id"] \
+                    or not row["path"].startswith(prefix):
+                continue
+            category_key = row["path"][len(prefix):]
+            if "/" in category_key or not _category_definition(
+                    category_key):
+                continue
+            links.append((
+                f"{category_label(category_key, 'ar', node['country_code'])}"
+                f" في {node.get('name_ar')}",
+                site + row["path"]))
+            if len(links) >= limit:
+                break
+        return links
     except Exception:
         return []
-    site = _sitemap_site_url()
-    # Merge legacy aliases into the resolved key BEFORE the threshold,
-    # so 2+2 across an alias pair clears the gate exactly once.
-    merged: dict = {}
-    for row in rows:
-        key = resolve_category_key(str(row.get("_id") or "").strip().lower())
-        if key == "all" or not _category_definition(key):
-            continue
-        merged[key] = merged.get(key, 0) + int(row.get("n") or 0)
-    links = []
-    for key, n in sorted(merged.items(), key=lambda kv: -kv[1]):
-        if n < _seo.CITY_INDEX_MIN_LISTINGS:
-            continue
-        links.append((
-            f"{category_label(key, 'ar', node['country_code'])} في {node.get('name_ar')}",
-            f"{site}/city/{quote(str(node['id']), safe='-._~')}"
-            f"/{quote(key, safe='-._~')}"))
-        if len(links) >= limit:
-            break
-    return links
 
 
-async def _city_sibling_links(node: dict, limit: int = 12) -> list:
-    """City -> sibling cities (same region) that have public inventory."""
+async def _city_sibling_links(node: dict, limit: int = 100,
+                              category_key: Optional[str] = None) -> list:
+    """Sibling cities (same region) with indexable inventory.
+
+    Without a category the sibling city page must clear the city
+    gate; with one, the sibling city+category page must clear the
+    city-category gate. Derived from hub sitemap rows; thin
+    siblings are not linked.
+    """
     try:
         index = await _load_location_index(db, node["country_code"])
-        siblings = [n for n in index.descendants(node.get("parent_id") or "",
-                                                 include_self=False)
-                    if n.get("level") == "adm2" and n.get("id") != node["id"]
-                    and n.get("active") is not False]
+        siblings = {n["id"]: n for n in index.descendants(
+            node.get("parent_id") or "", include_self=False)
+            if n.get("level") == "adm2" and n.get("id") != node["id"]
+            and n.get("active") is not False}
         if not siblings:
             return []
-        rows = await db.listings.aggregate([
-            {"$match": public_listing_filter_for_country(
-                node["country_code"],
-                {"city_id": {"$in": [n["id"] for n in siblings]}})},
-            {"$group": {"_id": "$city_id", "n": {"$sum": 1}}},
-            {"$match": {"n": {"$gte": _seo.CITY_INDEX_MIN_LISTINGS}}},
-            {"$sort": {"n": -1}}, {"$limit": limit},
-        ]).to_list(length=limit)
+        site = _sitemap_site_url()
+        links = []
+        for row in sorted(await _hub_sitemap_rows_cached(),
+                          key=lambda r: -int(r.get("n") or 0)):
+            sibling = siblings.get(row.get("city_id") or "")
+            if not sibling:
+                continue
+            if category_key:
+                expected = (f"/city/{quote(str(sibling['id']), safe='-._~')}"
+                            f"/{quote(category_key, safe='-._~')}")
+                if row["path"] != expected:
+                    continue
+                label = (f"{category_label(category_key, 'ar', node['country_code'])}"
+                         f" في {sibling.get('name_ar')}")
+            else:
+                if row["path"] != f"/city/{quote(str(sibling['id']), safe='-._~')}":
+                    continue
+                label = f"إعلانات {sibling.get('name_ar')}"
+            links.append((label, site + row["path"]))
+            if len(links) >= limit:
+                break
+        return links
     except Exception:
         return []
-    by_id = {n["id"]: n for n in siblings}
-    site = _sitemap_site_url()
-    return [(f"إعلانات {by_id[row['_id']].get('name_ar')}",
-             f"{site}/city/{quote(str(row['_id']), safe='-._~')}")
-            for row in rows if row.get("_id") in by_id]
 
 
 async def _serve_city_page(slug: str, request: Request,
@@ -14655,7 +15662,11 @@ async def _serve_city_page(slug: str, request: Request,
     category = None
     if category_key:
         resolved = resolve_category_key(str(category_key).strip().lower())
-        if resolved != str(category_key).strip().lower():
+        if node and (slug != node["id"]
+                     or resolved != str(category_key).strip()):
+            return RedirectResponse(
+                f"/city/{node['id']}/{resolved}", status_code=301)
+        if not node and resolved != str(category_key).strip().lower():
             return RedirectResponse(f"/city/{slug}/{resolved}", status_code=301)
         category = _category_definition(category_key)
         if not category:
@@ -14668,28 +15679,85 @@ async def _serve_city_page(slug: str, request: Request,
     if not node:
         return HTMLResponse("<h1>City not found</h1>", status_code=404,
                             headers={"Vary": "User-Agent, Accept"})
-    count, listings = await _city_public_inventory(
-        node, str(category.get("key")) if category else None)
+    if slug != node["id"]:
+        return RedirectResponse(f"/city/{node['id']}", status_code=301)
+    resolved_category = str(category.get("key")) if category else None
+    count, listings = await _city_public_inventory(node, resolved_category)
     if not count:
         # No inventory, no indexable page: bots/agents keep 404+noindex,
         # humans get the SPA empty state (Phase 4 closure D5).
         return await _empty_hub_response(request, "City not found")
     site = _sitemap_site_url()
-    thin = count < _seo.CITY_INDEX_MIN_LISTINGS
+    page_type = "city-category" if category else "city"
+    stats = await _landing_stats(
+        _city_listing_query(node, resolved_category), page_type,
+        node["country_code"], str(node.get("name_ar") or node["id"]),
+        count, category=resolved_category)
+    thin = not stats["gate"]["indexable"]
     if "text/markdown" in request.headers.get("accept", "").lower():
         markdown = _seo.city_agent_markdown(
-            site, node, count, listings, _listing_canonical_url, category)
+            site, node, count, listings, _listing_canonical_url, category,
+            capsule=stats["capsule"])
         headers = _agent_markdown_headers(markdown, vary="User-Agent")
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
         return Response(content=markdown, media_type="text/markdown",
                         headers=headers)
-    user_agent = request.headers.get("user-agent", "")
-    if BOT_UAS.search(user_agent):
+
+    async def link_blocks(_stats=None):
+        blocks = []
+        if category and resolved_category in _seo.MODEL_CATEGORIES:
+            model_links = await _landing_child_links(
+                node["country_code"], city_id=node["id"],
+                category=resolved_category)
+            if model_links:
+                blocks.append(("موديلات في هذه المدينة", model_links))
+        elif category and resolved_category == "jobs":
+            sector_links = await _landing_child_links(
+                node["country_code"], city_id=node["id"], category="jobs")
+            if sector_links:
+                blocks.append(("قطاعات وظائف في هذه المدينة", sector_links))
+        if category and resolved_category not in \
+                _seo.ANSWER_EXCLUDED_CATEGORIES \
+                and stats["gate"]["indexable"]:
+            # S4: answer pages are linked only when they clear
+            # their own gate (same count/sellers as this page;
+            # cheapest additionally needs the priced sample).
+            label = category_label(
+                resolved_category, "ar", node["country_code"]) \
+                or resolved_category
+            place = str(node.get("name_ar") or node["id"])
+            answers = []
+            if stats["capsule"].get("stats"):
+                answers.append((
+                    _seo.answer_heading_ar("cheapest", label, place),
+                    site + _seo.answer_path(
+                        "cheapest", node["id"], resolved_category)))
+            answers.append((
+                _seo.answer_heading_ar("best", label, place),
+                site + _seo.answer_path(
+                    "best", node["id"], resolved_category)))
+            blocks.append(("إجابات شراء محلية", answers))
+        if category:
+            sibling_cats = await _city_category_links(node)
+            sibling_cats = [(label, url) for label, url in sibling_cats
+                            if not url.endswith(f"/{resolved_category}")]
+            if sibling_cats:
+                blocks.append(
+                    (f"فئات أخرى في {node.get('name_ar')}", sibling_cats))
+            siblings = await _city_sibling_links(
+                node, category_key=resolved_category)
+            if siblings:
+                blocks.append(("مدن أخرى", siblings))
+        return blocks
+
+    if BOT_UAS.search(request.headers.get("user-agent", "")):
         html = _seo.city_seo_html(
             site, node, count, listings, _listing_canonical_url, category,
             category_links=None if category else await _city_category_links(node),
-            sibling_links=await _city_sibling_links(node))
+            sibling_links=await _city_sibling_links(node),
+            capsule=stats["capsule"], distinct_sellers=stats["sellers"],
+            link_blocks=await link_blocks())
         headers = _agent_public_headers(vary="User-Agent, Accept")
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
@@ -14702,7 +15770,9 @@ async def _serve_city_page(slug: str, request: Request,
     html = _seo.city_seo_html(
         site, node, count, listings, _listing_canonical_url, category,
         category_links=None if category else await _city_category_links(node),
-        sibling_links=await _city_sibling_links(node))
+        sibling_links=await _city_sibling_links(node),
+        capsule=stats["capsule"], distinct_sellers=stats["sellers"],
+        link_blocks=await link_blocks())
     headers = _agent_public_headers(vary="User-Agent, Accept")
     headers["Cache-Control"] = "no-store"
     return HTMLResponse(html, headers=headers)
@@ -14720,6 +15790,723 @@ async def primary_city_category_page(slug: str, category_key: str,
     """City+category landing with the same honest inventory threshold."""
     return await _serve_city_page(slug, request, category_key)
 
+
+
+
+
+# ---- S3 intent landing routes (make-model / job sector) ----------------
+def _landing_country(request: Request) -> Optional[str]:
+    """Country for a country-scoped landing, or None when invalid.
+
+    An explicitly supplied unsupported country_code is a 404, never a
+    silent fallback into another market (isolation); absence resolves
+    like category hubs (geo header > cookie > default).
+    """
+    supplied = request.query_params.get("country_code")
+    if supplied is not None:
+        code = str(supplied).upper().strip()
+        return code if code in _seo.SUPPORTED_COUNTRIES else None
+    return _seo.hub_country(
+        None, {k.lower(): v for k, v in request.headers.items()},
+        request.cookies.get("hp_country"))
+
+
+def _city_slug_casing_differs(request: Request, node: dict) -> bool:
+    segments = [seg for seg in request.url.path.split("/") if seg]
+    return bool(segments and segments[0] == "city"
+                and len(segments) > 1 and segments[1] != node["id"])
+
+
+async def _serve_model_landing(request: Request, category: str,
+                               make_slug: str, model_slug: str,
+                               node: Optional[dict] = None):
+    raw_category = str(category or "")
+    category = raw_category.lower()
+    resolved = _seo.resolve_model(category, make_slug, model_slug)
+    if not resolved:
+        return HTMLResponse("<h1>Model not found</h1>", status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    make, model = resolved
+    if node:
+        country = node["country_code"]
+        canonical_path = _seo.model_path(category, make, model,
+                                         city_id=node["id"])
+        page_type = "city-make-model"
+        place = str(node.get("name_ar") or node["id"])
+    else:
+        country = _landing_country(request)
+        if not country:
+            return HTMLResponse("<h1>Country not found</h1>",
+                                status_code=404,
+                                headers={"Vary": "User-Agent, Accept"})
+        canonical_path = _seo.model_path(category, make, model,
+                                         country=country)
+        page_type = "make-model"
+        place = _seo.COUNTRY_NAMES_AR.get(country, country)
+    # Non-canonical casing (category/slugs/country_code) 301s to the
+    # canonical landing URL in one hop.
+    _supplied_cc = request.query_params.get("country_code")
+    if (raw_category != category
+            or make_slug != _seo.catalog_slug(make)
+            or model_slug != _seo.catalog_slug(model)
+            or (node and _city_slug_casing_differs(request, node))
+            or (_supplied_cc is not None and not node
+                and _supplied_cc != country)):
+        return RedirectResponse(canonical_path, status_code=301)
+    heading = _seo.model_heading_ar(
+        category, make, model, country,
+        city_name=place if node else None)
+    site = _sitemap_site_url()
+    category_name = category_label(category, "ar", country)
+    breadcrumb = [("الحراج بلس", f"{site}/"),
+                  (f"إعلانات {category_name} في "
+                   f"{_seo.COUNTRY_NAMES_AR.get(country, country)}",
+                   f"{site}/category/{category}?country_code={country}")]
+    if node:
+        breadcrumb.append((
+            f"إعلانات {category_name} في {place}",
+            f"{site}/city/{node['id']}/{category}"))
+    breadcrumb.append((heading, site + canonical_path))
+
+    async def link_blocks(stats=None):
+        blocks = []
+        if node:
+            siblings = await _landing_child_links(
+                country, city_id=node["id"], category=category,
+                make_slug=_seo.catalog_slug(make),
+                exclude_path=canonical_path)
+            if siblings:
+                blocks.append((f"موديلات {make} أخرى في {place}",
+                               siblings))
+            other_cities = []
+            for row in await _landing_sitemap_rows():
+                if row.get("country") != country or not row.get("city_id") \
+                        or row["path"] == canonical_path:
+                    continue
+                if _row_model_parts(row) == (
+                        category, _seo.catalog_slug(make),
+                        _seo.catalog_slug(model)):
+                    label = _landing_row_label(row, country)
+                    if label:
+                        other_cities.append((label, site + row["path"]))
+            if other_cities:
+                blocks.append(("مدن أخرى", other_cities[:300]))
+            blocks.append(("تصفح أيضًا", [
+                (_seo.model_heading_ar(category, make, model, country),
+                 site + _seo.model_path(category, make, model,
+                                        country=country)),
+                (f"إعلانات {category_name} في {place}",
+                 f"{site}/city/{node['id']}/{category}"),
+            ]))
+        else:
+            city_links = []
+            for row in await _landing_sitemap_rows():
+                if row.get("country") != country or not row.get("city_id"):
+                    continue
+                if _row_model_parts(row) == (
+                        category, _seo.catalog_slug(make),
+                        _seo.catalog_slug(model)):
+                    label = _landing_row_label(row, country)
+                    if label:
+                        city_links.append((label, site + row["path"]))
+            if city_links:
+                blocks.append((f"{make} {model} حسب المدينة",
+                               city_links[:300]))
+            siblings = await _landing_child_links(
+                country, category=category,
+                make_slug=_seo.catalog_slug(make),
+                exclude_path=canonical_path)
+            if siblings:
+                blocks.append((f"موديلات {make} أخرى", siblings))
+        return blocks
+
+    return await _serve_landing(
+        request, page_type=page_type, heading=heading,
+        canonical_path=canonical_path, country=country, place_name=place,
+        query=_model_listing_query(category, make, model, country, node),
+        category=category, link_blocks_fn=link_blocks,
+        alternates=None,
+        alternates_fn=(None if node else
+                       lambda: _landing_alternates(canonical_path)),
+        breadcrumb=breadcrumb,
+        about={"@type": "Product",
+               "name": f"{make} {model}",
+               "brand": {"@type": "Brand", "name": make},
+               "model": model})
+
+
+async def _serve_sector_landing(request: Request, sector_key: str,
+                                node: Optional[dict] = None):
+    sector = _seo.resolve_sector(sector_key)
+    if not sector:
+        return HTMLResponse("<h1>Job sector not found</h1>",
+                            status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    if node:
+        country = node["country_code"]
+        canonical_path = _seo.sector_path(sector, city_id=node["id"])
+        page_type = "jobs-city"
+        place = str(node.get("name_ar") or node["id"])
+    else:
+        country = _landing_country(request)
+        if not country:
+            return HTMLResponse("<h1>Country not found</h1>",
+                                status_code=404,
+                                headers={"Vary": "User-Agent, Accept"})
+        canonical_path = _seo.sector_path(sector, country=country)
+        page_type = "jobs-segment"
+        place = _seo.COUNTRY_NAMES_AR.get(country, country)
+    _supplied_cc = request.query_params.get("country_code")
+    if (sector_key != sector
+            or (node and _city_slug_casing_differs(request, node))
+            or (_supplied_cc is not None and not node
+                and _supplied_cc != country)):
+        # Legacy industry value / non-canonical casing -> canonical.
+        return RedirectResponse(canonical_path, status_code=301)
+    heading = _seo.sector_heading_ar(
+        sector, country, city_name=place if node else None)
+    site = _sitemap_site_url()
+    breadcrumb = [("الحراج بلس", f"{site}/"),
+                  (f"وظائف في {_seo.COUNTRY_NAMES_AR.get(country, country)}",
+                   f"{site}/category/jobs?country_code={country}")]
+    if node:
+        breadcrumb.append((f"وظائف في {place}",
+                           f"{site}/city/{node['id']}/jobs"))
+    breadcrumb.append((heading, site + canonical_path))
+
+    async def link_blocks(stats=None):
+        blocks = []
+        if node:
+            siblings = await _landing_child_links(
+                country, city_id=node["id"], category="jobs",
+                exclude_path=canonical_path)
+            if siblings:
+                blocks.append((f"قطاعات أخرى في {place}", siblings))
+            other_cities = []
+            for row in await _landing_sitemap_rows():
+                if row.get("country") != country or not row.get("city_id") \
+                        or row["path"] == canonical_path:
+                    continue
+                segments = [s for s in row["path"].split("/") if s]
+                if "jobs" in segments and segments[
+                        segments.index("jobs") + 1] == sector:
+                    label = _landing_row_label(row, country)
+                    if label:
+                        other_cities.append((label, site + row["path"]))
+            if other_cities:
+                blocks.append(("مدن أخرى", other_cities[:300]))
+            blocks.append(("تصفح أيضًا", [
+                (_seo.sector_heading_ar(sector, country),
+                 site + _seo.sector_path(sector, country=country)),
+                (f"وظائف في {place}", f"{site}/city/{node['id']}/jobs"),
+            ]))
+        else:
+            city_links = []
+            for row in await _landing_sitemap_rows():
+                if row.get("country") != country or not row.get("city_id"):
+                    continue
+                segments = [s for s in row["path"].split("/") if s]
+                if "jobs" in segments and segments[
+                        segments.index("jobs") + 1] == sector:
+                    label = _landing_row_label(row, country)
+                    if label:
+                        city_links.append((label, site + row["path"]))
+            if city_links:
+                blocks.append(("حسب المدينة", city_links[:300]))
+            siblings = await _landing_child_links(
+                country, category="jobs", exclude_path=canonical_path)
+            if siblings:
+                blocks.append(("قطاعات أخرى", siblings))
+        return blocks
+
+    return await _serve_landing(
+        request, page_type=page_type, heading=heading,
+        canonical_path=canonical_path, country=country, place_name=place,
+        query=_sector_listing_query(sector, country, node),
+        category="jobs", link_blocks_fn=link_blocks,
+        alternates=None,
+        alternates_fn=(None if node else
+                       lambda: _landing_alternates(canonical_path)),
+        breadcrumb=breadcrumb)
+
+
+@app.get("/model/{category}/{make_slug}/{model_slug}",
+         include_in_schema=False)
+async def primary_model_page(category: str, make_slug: str,
+                             model_slug: str, request: Request):
+    """Make/model landing (cars/phones), one country per page."""
+    return await _serve_model_landing(request, category, make_slug,
+                                      model_slug)
+
+
+@app.get("/city/{slug}/model/{category}/{make_slug}/{model_slug}",
+         include_in_schema=False)
+async def primary_city_model_page(slug: str, category: str,
+                                  make_slug: str, model_slug: str,
+                                  request: Request):
+    """City + make/model landing."""
+    node = await _city_node(slug)
+    if not node:
+        return HTMLResponse("<h1>City not found</h1>", status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    return await _serve_model_landing(request, category, make_slug,
+                                      model_slug, node=node)
+
+
+@app.get("/jobs/{sector_key}", include_in_schema=False)
+async def primary_jobs_sector_page(sector_key: str, request: Request):
+    """Job sector landing, one country per page."""
+    return await _serve_sector_landing(request, sector_key)
+
+
+@app.get("/city/{slug}/jobs/{sector_key}", include_in_schema=False)
+async def primary_city_jobs_sector_page(slug: str, sector_key: str,
+                                        request: Request):
+    """City + job sector landing."""
+    node = await _city_node(slug)
+    if not node:
+        return HTMLResponse("<h1>City not found</h1>", status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    return await _serve_sector_landing(request, sector_key, node=node)
+
+
+# ---- S4 local buy-answer pages («أرخص/أفضل X في مدينة») -----------------
+def _answer_top_listings(kind: str, sample: list, country: str,
+                         limit: int = 20) -> list:
+    """Rank live listings for an answer page from the landing sample.
+
+    cheapest: real asking prices in the market currency, ascending
+    (auctions/free/on-request/foreign never rank). best: most
+    viewed, then most recently updated — labelled most-viewed in
+    the copy, never a claimed quality score.
+    """
+    if kind == "cheapest":
+        priced = [(_seo.priced_value_in_market(item, country), item)
+                  for item in sample or []]
+        ranked = [item for price, item in sorted(
+            (pair for pair in priced if pair[0]),
+            key=lambda pair: pair[0])]
+        return ranked[:limit]
+    return sorted(
+        sample or [],
+        key=lambda item: ((item.get("views") or 0),
+                          str(item.get("updated_at") or "")),
+        reverse=True)[:limit]
+
+
+async def _serve_answer_page(request: Request, kind: str, slug: str,
+                             category_key: str):
+    """Bot HTML / agent markdown / SPA shell for one answer page.
+
+    Same gate machinery as S3 landings (count + distinct sellers +
+    fact capsule; cheapest also needs a priced sample): zero
+    inventory -> bot 404+noindex, below gate -> 200 noindex,follow
+    and no internal links point here, at/above -> indexable.
+    Country is pinned by the city node — total isolation.
+    """
+    kind = str(kind or "").strip().lower()
+    if kind not in _seo.ANSWER_KINDS:
+        return HTMLResponse("<h1>Answer not found</h1>",
+                            status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    node = await _city_node(slug)
+    if not node:
+        return HTMLResponse("<h1>City not found</h1>", status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    resolved = resolve_category_key(
+        str(category_key or "").strip().lower())
+    if (slug != node["id"] or resolved != str(category_key).strip()
+            or kind != str(request.url.path.split("/")[2])):
+        return RedirectResponse(
+            _seo.answer_path(kind, node["id"], resolved),
+            status_code=301)
+    if (not _category_definition(resolved)
+            or resolved in _seo.ANSWER_EXCLUDED_CATEGORIES):
+        # Jobs (salaries) and services (mixed rate periods) have no
+        # honest buy-price answer; no page is minted for them.
+        return HTMLResponse("<h1>Category not found</h1>",
+                            status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    country = node["country_code"]
+    place = str(node.get("name_ar") or node["id"])
+    label = category_label(resolved, "ar", country) or resolved
+    heading = _seo.answer_heading_ar(kind, label, place)
+    canonical_path = _seo.answer_path(kind, node["id"], resolved)
+    site = _sitemap_site_url()
+    other_kind = "best" if kind == "cheapest" else "cheapest"
+
+    async def link_blocks(stats=None):
+        links = [(f"إعلانات {label} في {place}",
+                  f"{site}/city/{node['id']}/{resolved}")]
+        # The sibling answer is linked only when it clears its own
+        # gate (cheapest needs the priced sample): an indexable
+        # «best» page previously linked a noindex «cheapest» twin.
+        if stats is not None and _seo.landing_gate(
+                f"answer-{other_kind}",
+                int((stats.get("capsule") or {}).get("count") or 0),
+                stats.get("sellers"), stats.get("capsule"))["indexable"]:
+            links.append((
+                _seo.answer_heading_ar(other_kind, label, place),
+                site + _seo.answer_path(other_kind, node["id"],
+                                        resolved)))
+        links.append((f"إعلانات {place}", f"{site}/city/{node['id']}"))
+        return [("تصفح أيضًا", links)]
+
+    return await _serve_landing(
+        request, page_type=f"answer-{kind}", heading=heading,
+        canonical_path=canonical_path, country=country,
+        place_name=place,
+        query=_city_listing_query(node, resolved),
+        category=resolved, link_blocks_fn=link_blocks,
+        alternates=[("ar", site + canonical_path)],
+        breadcrumb=[("الحراج بلس", f"{site}/"),
+                    (f"إعلانات {label} في {place}",
+                     f"{site}/city/{node['id']}/{resolved}"),
+                    (heading, site + canonical_path)],
+        top_listings_fn=lambda sample: _answer_top_listings(
+            kind, sample, country),
+        intro_fn=lambda stats, top: _seo.answer_intro_ar(
+            kind, label, place, stats["capsule"], top, country),
+        listings_heading=("الأقل سعرًا" if kind == "cheapest"
+                          else "الأكثر مشاهدة"))
+
+
+@app.get("/answer/{kind}/{slug}/{category_key}",
+         include_in_schema=False)
+async def primary_answer_page(kind: str, slug: str,
+                              category_key: str, request: Request):
+    """Local buy-answer page, one city/category per page."""
+    return await _serve_answer_page(request, kind, slug, category_key)
+
+
+@api.get("/seo/answer")
+async def seo_answer_data(kind: str, city_id: str, category: str):
+    """Exact answer-page facts for the human page (S4 contract).
+
+    Same query, capsule, gate and ranking as the bot HTML, so the
+    SPA never derives a different robots verdict or a different
+    «cheapest» from a partial sample. Public fields only.
+    """
+    kind = str(kind or "").strip().lower()
+    if kind not in _seo.ANSWER_KINDS:
+        return JSONResponse({"detail": "Unknown answer kind"},
+                            status_code=404)
+    node = await _city_node(str(city_id or ""))
+    if not node:
+        return JSONResponse({"detail": "City not found"},
+                            status_code=404)
+    resolved = resolve_category_key(str(category or "").strip().lower())
+    if (not _category_definition(resolved)
+            or resolved in _seo.ANSWER_EXCLUDED_CATEGORIES):
+        return JSONResponse({"detail": "Category not found"},
+                            status_code=404)
+    country = node["country_code"]
+    place = str(node.get("name_ar") or node["id"])
+    label = category_label(resolved, "ar", country) or resolved
+    query = _city_listing_query(node, resolved)
+    count = await db.listings.count_documents(query)
+    stats = await _landing_stats(
+        query, f"answer-{kind}", country, place, count,
+        category=resolved)
+    capsule, gate = stats["capsule"], stats["gate"]
+    top = _answer_top_listings(kind, stats["sample"], country)
+    site = _sitemap_site_url()
+    canonical_path = _seo.answer_path(kind, node["id"], resolved)
+    capsule_stats = capsule.get("stats") or {}
+    return JSONResponse(content=jsonable_encoder({
+        "kind": kind, "country_code": country, "city_id": node["id"],
+        "category": resolved,
+        "heading": _seo.answer_heading_ar(kind, label, place),
+        "intro_ar": _seo.answer_intro_ar(
+            kind, label, place, capsule, top, country),
+        "canonical_path": canonical_path,
+        "canonical_url": site + canonical_path,
+        "count": count, "distinct_sellers": stats["sellers"],
+        "priced_count": capsule.get("priced_count", 0),
+        "sample_n": capsule.get("sample_n", 0),
+        "sample_truncated": capsule.get("truncated", False),
+        "price_min": capsule_stats.get("min"),
+        "price_median": capsule_stats.get("median"),
+        "price_max": capsule_stats.get("max"),
+        "currency": capsule_stats.get("currency"),
+        "currency_code": capsule_stats.get("currency_code"),
+        "updated_at": capsule.get("updated_at"),
+        "capsule_text_ar": capsule.get("text_ar"),
+        "gate": gate,
+        "labels": {"category": label, "city": place,
+                   "country": country},
+        "top_listings": [{
+            "id": item.get("id"), "slug": item.get("slug"),
+            "title": item.get("title"),
+            "price": _seo.priced_value_in_market(item, country),
+            "price_text_ar": _seo.price_text_ar(item),
+            "city": item.get("city"),
+            "url": _listing_canonical_url(item),
+            "updated_at": item.get("updated_at"),
+        } for item in top],
+    }), headers={
+        "Cache-Control": "public, s-maxage=120, "
+                         "stale-while-revalidate=300",
+        "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+    })
+
+
+def _landing_link_dicts(links: list, site: str) -> list:
+    out = []
+    for label, url in links or []:
+        path = url[len(site):] if url.startswith(site) else url
+        out.append({"label": label, "path": path, "url": url})
+    return out
+
+
+@api.get("/seo/landing")
+async def seo_landing_data(request: Request, type: str,
+                           country_code: Optional[str] = None,
+                           city_id: Optional[str] = None,
+                           category: Optional[str] = None,
+                           brand: Optional[str] = None,
+                           model: Optional[str] = None,
+                           sector: Optional[str] = None):
+    """Exact landing facts for the human intent pages (S3 contract).
+
+    Same query, capsule and gate as the bot HTML, so the SPA never
+    derives a different robots verdict from a newest-N sample. Brand
+    and model accept catalog slugs or stable catalog keys. Country is
+    pinned by a verified city node or an explicit country_code; an
+    unsupported explicit country is a 404, never another market.
+    """
+    page_type = str(type or "").strip().lower()
+    if page_type not in _seo.LANDING_MIN_LISTINGS:
+        return JSONResponse({"detail": "Unknown landing type"},
+                            status_code=404)
+    # Type/city combos must match the page the gate describes:
+    # make-model+city_id is city-make-model (different threshold),
+    # country-category+city_id is city-category, and vice versa.
+    city_types = ("city", "city-category", "city-make-model",
+                  "jobs-city")
+    if page_type in city_types and not city_id:
+        return JSONResponse({"detail": "city_id is required"},
+                            status_code=404)
+    if page_type not in city_types and city_id:
+        return JSONResponse(
+            {"detail": f"city_id does not belong to type {page_type}"},
+            status_code=404)
+    node = None
+    if city_id:
+        node = await _city_node(str(city_id or ""))
+        if not node:
+            return JSONResponse({"detail": "City not found"},
+                                status_code=404)
+    if country_code is not None:
+        country = str(country_code).upper().strip()
+        if country not in _seo.SUPPORTED_COUNTRIES:
+            return JSONResponse({"detail": "Country not found"},
+                                status_code=404)
+        if node and node["country_code"] != country:
+            return JSONResponse(
+                {"detail": "City is not in country_code"},
+                status_code=404)
+    elif node:
+        country = node["country_code"]
+    else:
+        country = _landing_country(request)
+    place = (str(node.get("name_ar") or node["id"]) if node
+             else _seo.COUNTRY_NAMES_AR.get(country, country))
+    category_key = resolve_category_key(
+        str(category or "").strip().lower()) if category else None
+    labels = {"heading": "", "place": place, "country": country,
+              "city": place if node else None}
+    siblings = {"cities": [], "models": [], "categories": [],
+                "sectors": []}
+    site = _sitemap_site_url()
+
+    if page_type in ("make-model", "city-make-model"):
+        if category_key not in _seo.MODEL_CATEGORIES:
+            return JSONResponse({"detail": "Model category not found"},
+                                status_code=404)
+        resolved = _seo.canonical_model_value(
+            category_key, brand, model) or _seo.resolve_model(
+                category_key, str(brand or ""), str(model or ""))
+        if not resolved:
+            return JSONResponse({"detail": "Model not found"},
+                                status_code=404)
+        make, model_name = resolved
+        canonical_path = _seo.model_path(
+            category_key, make, model_name, country=country,
+            city_id=node["id"] if node else None)
+        heading = _seo.model_heading_ar(
+            category_key, make, model_name, country,
+            city_name=place if node else None)
+        query = _model_listing_query(category_key, make, model_name,
+                                     country, node)
+        labels.update({"brand": make, "model": model_name,
+                       "category": category_label(
+                           category_key, "ar", country)})
+        siblings["models"] = _landing_link_dicts(
+            await _landing_child_links(
+                country, city_id=node["id"] if node else None,
+                category=category_key,
+                make_slug=_seo.catalog_slug(make),
+                exclude_path=canonical_path), site)
+        for row in await _landing_sitemap_rows():
+            if row.get("country") != country or not row.get("city_id"):
+                continue
+            if node and row["city_id"] == node["id"]:
+                continue
+            if _row_model_parts(row) == (
+                    category_key, _seo.catalog_slug(make),
+                    _seo.catalog_slug(model_name)):
+                label = _landing_row_label(row, country)
+                if label:
+                    siblings["cities"].append({
+                        "label": label, "path": row["path"],
+                        "url": site + row["path"]})
+    elif page_type in ("jobs-segment", "jobs-city"):
+        sector_key = _seo.resolve_sector(str(sector or ""))
+        if not sector_key:
+            return JSONResponse({"detail": "Job sector not found"},
+                                status_code=404)
+        category_key = "jobs"
+        canonical_path = _seo.sector_path(
+            sector_key, country=country,
+            city_id=node["id"] if node else None)
+        heading = _seo.sector_heading_ar(
+            sector_key, country, city_name=place if node else None)
+        query = _sector_listing_query(sector_key, country, node)
+        labels.update({"sector": _seo.sector_label_ar(sector_key,
+                                                      country),
+                       "sector_key": sector_key,
+                       "category": category_label("jobs", "ar", country)})
+        siblings["sectors"] = _landing_link_dicts(
+            await _landing_child_links(
+                country, city_id=node["id"] if node else None,
+                category="jobs", exclude_path=canonical_path), site)
+        for row in await _landing_sitemap_rows():
+            if row.get("country") != country or not row.get("city_id"):
+                continue
+            if node and row["city_id"] == node["id"]:
+                continue
+            segments = [x for x in row["path"].split("/") if x]
+            if "jobs" in segments and segments[
+                    segments.index("jobs") + 1] == sector_key:
+                label = _landing_row_label(row, country)
+                if label:
+                    siblings["cities"].append({
+                        "label": label, "path": row["path"],
+                        "url": site + row["path"]})
+    elif page_type in ("country-category", "city-category"):
+        if not category_key or not _category_definition(category_key):
+            return JSONResponse({"detail": "Category not found"},
+                                status_code=404)
+        category_name = category_label(category_key, "ar", country)
+        heading = f"إعلانات {category_name} في {place}"
+        labels["category"] = category_name
+        if node:
+            canonical_path = f"/city/{node['id']}/{category_key}"
+            query = _city_listing_query(node, category_key)
+            siblings["categories"] = _landing_link_dicts(
+                await _city_category_links(node, limit=100), site)
+            if category_key in _seo.MODEL_CATEGORIES:
+                siblings["models"] = _landing_link_dicts(
+                    await _landing_child_links(
+                        country, city_id=node["id"],
+                        category=category_key), site)
+            if category_key == "jobs":
+                siblings["sectors"] = _landing_link_dicts(
+                    await _landing_child_links(
+                        country, city_id=node["id"], category="jobs"),
+                    site)
+        else:
+            canonical_path = (f"/category/{category_key}"
+                              f"?country_code={country}")
+            query = public_listing_filter_for_country(country, {
+                "category": {"$in": category_match_values(category_key)}})
+            siblings["cities"] = _landing_link_dicts(
+                await _hub_city_links(category_key, country), site)
+            if category_key in _seo.MODEL_CATEGORIES:
+                siblings["models"] = _landing_link_dicts(
+                    await _landing_child_links(country,
+                                               category=category_key),
+                    site)
+            if category_key == "jobs":
+                siblings["sectors"] = _landing_link_dicts(
+                    await _landing_child_links(country, category="jobs"),
+                    site)
+    else:  # city
+        category_key = None
+        heading = f"إعلانات {place}"
+        canonical_path = f"/city/{node['id']}"
+        query = _city_listing_query(node)
+        siblings["categories"] = _landing_link_dicts(
+            await _city_category_links(node, limit=100), site)
+        siblings["cities"] = _landing_link_dicts(
+            await _city_sibling_links(node), site)
+
+    labels["heading"] = heading
+    count = await db.listings.count_documents(query)
+    stats = await _landing_stats(query, page_type, country, place,
+                                 count, category=category_key)
+    capsule = stats["capsule"]
+    gate = stats["gate"]
+    capsule_stats = capsule.get("stats") or {}
+    alternates = []
+    if gate["indexable"]:
+        if page_type in ("make-model", "jobs-segment"):
+            alternates = [{"hreflang": hreflang, "url": url}
+                          for hreflang, url in
+                          await _landing_alternates(canonical_path)]
+        elif page_type == "country-category":
+            alternates = [{
+                "hreflang": f"ar-{cc}",
+                "url": f"{site}/category/{category_key}"
+                       f"?country_code={cc}"}
+                for cc in await _category_indexable_countries(
+                    category_key)]
+        else:
+            alternates = [{"hreflang": "ar",
+                           "url": site + canonical_path}]
+        if not alternates:
+            # Indexable live but absent from sitemap rows (stale
+            # cache): self alternate, never an empty hreflang set.
+            hreflang = (f"ar-{country}" if page_type in (
+                "make-model", "jobs-segment", "country-category")
+                else "ar")
+            alternates = [{"hreflang": hreflang,
+                           "url": site + canonical_path}]
+    payload = {
+        "type": page_type, "country_code": country,
+        "city_id": node["id"] if node else None,
+        "category": category_key,
+        "canonical_path": canonical_path,
+        "canonical_url": site + canonical_path,
+        "count": count, "distinct_sellers": stats["sellers"],
+        "priced_count": capsule.get("priced_count", 0),
+        "sample_n": capsule.get("sample_n", 0),
+        "sample_truncated": capsule.get("truncated", False),
+        "price_min": capsule_stats.get("min"),
+        "price_median": capsule_stats.get("median"),
+        "price_max": capsule_stats.get("max"),
+        "stats_kind": capsule_stats.get("kind"),
+        "stats_period": capsule_stats.get("period"),
+        "currency": capsule_stats.get("currency"),
+        "currency_code": capsule_stats.get("currency_code"),
+        "updated_at": capsule.get("updated_at"),
+        "capsule_text_ar": capsule.get("text_ar"),
+        "facets": [{"heading": facet_heading,
+                    "entries": [{"label": label, "count": n}
+                                for label, n in entries]}
+                   for facet_heading, entries in
+                   capsule.get("facets") or []],
+        "gate": gate, "labels": labels,
+        "available_languages": [item["hreflang"]
+                                for item in alternates],
+        "alternates": alternates, "siblings": siblings,
+    }
+    pinned = bool(node or country_code is not None)
+    return JSONResponse(payload, headers={
+        "Cache-Control": ("public, max-age=60" if pinned
+                          else "private, no-store"),
+        "Vary": "Cookie, CF-IPCountry, X-Vercel-IP-Country"})
 
 
 # ============================================================
@@ -15969,7 +17756,13 @@ async def startup():
     await _safe_index(db.phone_verification_attempts, [("user_id", 1), ("created_at", -1)])
     await _safe_index(db.security_events, [("user_id", 1), ("at", -1)])
     await db.reports.create_index("status")
-    await db.search_terms.create_index("q_lower", unique=True)
+    # search_terms is country-scoped (trending/evidence never aggregate
+    # across markets): uniqueness is (country_code, q_lower). The old
+    # unique q_lower-only index made the same query in a second country
+    # fail its upsert insert, silently losing that market's demand.
+    await _drop_legacy_index(db.search_terms, "q_lower_1")
+    await _safe_index(db.search_terms, [("country_code", 1), ("q_lower", 1)],
+                      unique=True)
     await db.search_terms.create_index([("count", -1)])
     await db.search_history.create_index([("user_id", 1), ("q_lower", 1)], unique=True)
     await db.search_history.create_index([("user_id", 1), ("ts", -1)])

@@ -20,20 +20,23 @@ def test_hub_country_precedence():
 
 def test_category_hub_html_is_single_market():
     category = server._category_definition("phones")
-    eg = server._category_seo_html(category, 3, [], "EG")
+    eg = server._category_seo_html(category, 12, [], "EG")
     assert "موبايلات وتابلت" in eg
     assert "في مصر" in eg
     assert "canonical\" href=\"https://www.alhraj.online/category/phones?country_code=EG\"" in eg
     # Hreflang only to indexable country hubs (S1 re-review): with no
-    # per-country counts supplied, only this hub (count=3) is claimed;
+    # per-country counts supplied, only this hub (count=12, S3 gate) is claimed;
     # ar-SA appears when SA is passed as indexable.
     assert 'hreflang="ar-EG"' in eg and 'hreflang="x-default"' in eg
     assert 'hreflang="ar-SA"' not in eg
-    both = server._category_seo_html(category, 3, [], "EG",
+    both = server._category_seo_html(category, 12, [], "EG",
                                      indexable_countries=["EG", "SA"])
     assert 'hreflang="ar-SA"' in both
-    # cross-country internal links exist, inventory does not mix
-    assert "country_code=SA" in eg
+    # Cross-country body links follow the hreflang rule: only
+    # indexable hubs are linked (S3 closure: thin hubs are
+    # 404/noindex for bots, linking them wastes crawl).
+    assert "country_code=SA" not in eg
+    assert "country_code=SA" in both
 
 
 # ---- typed structured data --------------------------------------------
@@ -204,18 +207,18 @@ def test_sitemap_hub_rows_thresholds():
     previous = server.db
     server.db = _AggDB(rows)
     try:
-        out = {path: (prio, last) for path, prio, last
-           in asyncio.run(server._sitemap_hub_rows())}
+        out = {row["path"]: (row["priority"], row["lastmod"])
+           for row in asyncio.run(server._sitemap_hub_rows())}
     finally:
         server.db = previous
     assert "/category/cars?country_code=SA" in out
-    # SEO S1: category x country hubs share the city thin gate (>=3);
+    # S3 gate: country-category/city >=10, city-category >=8;
     # EG cars has 1 listing and stays out of the sitemap.
     assert "/category/cars?country_code=EG" not in out
-    assert "/city/sa-ruh" in out            # 12 total >= 3
-    assert "/city/sa-ruh/cars" in out       # 10 >= 3
-    assert "/city/sa-ruh/phones" not in out  # 2 < 3 thin
-    assert "/city/eg-cai" not in out         # 1 < 3 thin
+    assert "/city/sa-ruh" in out            # 12 total >= 10
+    assert "/city/sa-ruh/cars" in out       # 10 >= 8
+    assert "/city/sa-ruh/phones" not in out  # 2 < 8 thin
+    assert "/city/eg-cai" not in out         # 1 < 10 thin
 
 
 # ---- controls enforcement ----------------------------------------------
