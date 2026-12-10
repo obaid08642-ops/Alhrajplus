@@ -44,6 +44,8 @@ export default function PostScreen({
   const [aiBusy, setAiBusy] = useState(false);
   const [err, setErr] = useState("");
   const [qualityWarnings, setQualityWarnings] = useState([]);
+  const [discovery, setDiscovery] = useState(null);
+  const [discoveryBusy, setDiscoveryBusy] = useState(false);
   const [drafts, setDrafts] = useState([]);
   const [draftMeta, setDraftMeta] = useState(null); // {id, version, kind, clientDraftId}
   const [draftStatus, setDraftStatus] = useState("idle"); // idle|saving|saved|local|conflict|error
@@ -845,6 +847,29 @@ export default function PostScreen({
     if (first === "title") setTimeout(() => titleRef.current?.focus(), 350);
     if (first === "description") setTimeout(() => descRef.current?.focus(), 350);
   };
+  const previewDiscovery = async () => {
+    setDiscoveryBusy(true);
+    setErr("");
+    try {
+      const { data } = await api.post("/listings/discovery-preview", {
+        title: form.title,
+        description: form.description,
+        price: form.price ? Number(form.price) : null,
+        category: form.category,
+        city: form.city,
+        district: form.district,
+        custom_fields: form.custom_fields || {},
+        images: form.images || [],
+        post_type: form.custom_fields?.post_type || form.post_type || "offer",
+      });
+      setDiscovery(data || null);
+    } catch (e) {
+      setErr(formatApiError(e) || t("تعذر تقييم اكتمال الإعلان"));
+    } finally {
+      setDiscoveryBusy(false);
+    }
+  };
+
   const submit = async () => {
     setErr("");
     const errors = collectErrors();
@@ -1007,7 +1032,16 @@ export default function PostScreen({
                           </Text>
                         ))}
                     </View>
+                    {discovery ? <View testID="post-discovery-readiness" style={{ marginBottom: 6 }}>
+                        <Text style={s.readinessText}>{`${t("جاهزية الظهور والاكتشاف")}: ${discovery.quality_score ?? ""}`}</Text>
+                        {!!discovery.missing?.length && <Text style={s.readinessText}>{`${t("أكمل هذه العناصر")}: ${discovery.missing.join(" · ")}`}</Text>}
+                        <Text style={[s.readinessText, { color: colors.textMuted }]}>{t("تقييم من حقائق الإعلان الحالية فقط؛ لا يضمن ترتيبًا أو فهرسة.")}</Text>
+                    </View> : null}
                     {err ? <Text style={s.errText}>{err}</Text> : null}
+                    <TouchableOpacity onPress={previewDiscovery} disabled={discoveryBusy || busy} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8, opacity: discoveryBusy || busy ? 0.5 : 1 }} accessibilityRole="button" testID="post-discovery-preview">
+                        <Sparkles size={16} color={colors.primary} />
+                        <Text style={[s.readinessText, { color: colors.primary }]}>{discoveryBusy ? t("جاري التقييم...") : discovery ? t("تحديث تقييم الظهور") : t("تقييم ظهور الإعلان")}</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity onPress={submit} disabled={busy} style={[s.submitBtn, busy && { opacity: 0.5 }]} testID="post-publish-btn">
                         <LinearGradient colors={[colors.primary, "#2A8CBD"]} style={StyleSheet.absoluteFillObject} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} />
                         {busy ? <ActivityIndicator color="#fff" /> : <>
@@ -1062,9 +1096,10 @@ function Step1({
           cf.auction_duration = "7_days";
         }
         const mirror = { services: "service_type", livestock: "animal_type", realestate: "property_type" }[key];
-        const sub = extra.subcategory
-          || (key === "jobs" && cf.post_type
-            ? (cf.post_type === "seeker" ? "job_seeker" : "job_offer") : "");
+        // Jobs (4J-1): subcategory is the sector, intent is post_type.
+        const rawSub = extra.subcategory || "";
+        const sub = ["job_offer", "job_seeker"].includes(rawSub)
+          ? "general_jobs" : rawSub;
         if (mirror && sub) cf[mirror] = sub;
         return { ...f, category: key, subcategory: sub, custom_fields: cf,
           format: extra.format !== undefined ? extra.format : f.format };
@@ -1089,8 +1124,7 @@ function Step1({
     setForm(f => ({
       ...f,
       custom_fields: { ...f.custom_fields, post_type: key },
-      subcategory: f.category === "jobs"
-        ? (key === "offer" ? "job_offer" : "job_seeker") : f.subcategory,
+      subcategory: f.subcategory,
     }));
   };
   const canContinue = Boolean(form.category && (!cat?.subcategories?.length || form.subcategory) &&

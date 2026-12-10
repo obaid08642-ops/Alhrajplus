@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import ImageViewer from "@/components/ImageViewer";
 import VoiceCallModal from "@/components/VoiceCallModal";
+import { BlockStatusBanner } from "@/components/account/AccountPanels";
 import { useChatSocket } from "@/lib/useChatSocket";
 import { playNotificationSound } from "@/lib/notificationSound";
 import "@/styles/chat.css";
@@ -75,7 +76,7 @@ function linkify(text) {
 
 
 /** Single message bubble — memoised so list updates don't rerender history. */
-const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, translation, isTranslating, onReact, onDelete, onDeleteForMe, onRetry }) => {
+const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, translation, isTranslating, onReact, onDelete, onDeleteForMe, onRetry, onStopLiveShare }) => {
     const call = m.system_type === "call" ? m.call : null;
     const liveShare = m.location?.live_share_id;
     // Swipe-to-reply touch handler — simple horizontal drag detection
@@ -182,12 +183,18 @@ const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, trans
                 </a>
             )}
             {liveShare && (
-                <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 p-1 bg-red-500/15 rounded-md border border-red-500/30">
-                    <Radio className="w-4 h-4 text-red-500 animate-pulse" />
-                    <div>
-                        <div className="font-bold text-red-500 text-xs">{tr("موقع حي مباشر")}</div>
-                    </div>
-                </a>
+                <div>
+                    <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 p-1 bg-red-500/15 rounded-md border border-red-500/30">
+                        <Radio className={`w-4 h-4 text-red-500 ${(!m.location.expires_at || new Date(m.location.expires_at) > new Date()) ? "animate-pulse" : ""}`} />
+                        <div>
+                            <div className="font-bold text-red-500 text-xs">{tr("موقع حي مباشر")}</div>
+                            {m.location.expires_at && <div className="text-[10px] opacity-70">{new Date(m.location.expires_at).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}</div>}
+                        </div>
+                    </a>
+                    {mine && onStopLiveShare && (!m.location.expires_at || new Date(m.location.expires_at) > new Date()) && (
+                        <button onClick={() => onStopLiveShare(m)} data-testid={`stop-live-share-${m.id}`} className="mt-1 text-[11px] font-bold text-red-600 hover:underline">{tr("إيقاف المشاركة")}</button>
+                    )}
+                </div>
             )}
             {/* Backward-compat: legacy mobile messages stored URLs inside `text`
                 with an emoji prefix (📷 / 🎙️ / 📍). Hide that text in the
@@ -267,6 +274,7 @@ export default function ChatPage() {
     const [presence, setPresence] = useState({}); // {user_id: {online, last_seen}}
     const [recording, setRecording] = useState(false);
     const [startCall, setStartCall] = useState(false);
+    const [peerBlocked, setPeerBlocked] = useState(false);
     const recorderRef = useRef(null);
     // Listing context card — fetched once when the chat opens with ?listing=<id>.
     // Acts as a persistent reference at the top of the thread so buyer + seller
@@ -671,6 +679,94 @@ export default function ChatPage() {
             }
         } catch (_) { toast.error(tr("فشل الرفع")); }
     };
+    const sendLiveLocation = () => {
+        if (!activeOther?.id) return;
+        if (!navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
+        if (!window.confirm(tr("شارك موقعك الحي لمدة 15 دقيقة. هل تريد المتابعة؟"))) return;
+        navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+                try {
+                    const { data } = await api.post("/chat/location-share", {
+                        receiver_id: activeOther.id,
+                        lat: pos.coords.latitude, lng: pos.coords.longitude, duration_minutes: 15,
+                    });
+                    // Server persists the share message but does not fan it
+                    // out over the socket, so append it locally for the sender.
+                    setMessages((prev) => [...prev, {
+                        id: `live_${data.id}`, convo_id: activeConvoId, sender_id: user.id,
+                        receiver_id: activeOther.id, text: null,
+                        location: { lat: data.lat, lng: data.lng, live_share_id: data.id, expires_at: data.expires_at },
+                        ts: data.created_at || new Date().toISOString(), read: false,
+                    }]);
+                    toast.success(tr("تمت مشاركة موقعك الحي"));
+                } catch (e) { toast.error(e?.response?.data?.detail || tr("تعذر مشاركة الموقع الحي")); }
+            },
+            () => toast.error(tr("تعذر الوصول للموقع"))
+        );
+    };
+    // D2: keep live location shares actually live. Sender: watchPosition ->
+    // PATCH /chat/location-share/{id} (throttled). Receiver: poll
+    // GET /chat/location-share/{id} and refresh the maps link. Keyed by the
+    // active share ids + conversation, so stop / expiry / conversation
+    // switch / unmount all tear the watchers and timers down.
+    const liveShareKey = useMemo(() => messages
+        .filter((m) => m.location?.live_share_id && (!m.convo_id || m.convo_id === activeConvoId) && (!m.location.expires_at || new Date(m.location.expires_at) > new Date()))
+        .map((m) => `${m.location.live_share_id}:${m.sender_id === user?.id ? "mine" : "theirs"}:${m.location.expires_at || ""}`)
+        .sort().join("|"), [messages, user?.id, activeConvoId]);
+    useEffect(() => {
+        if (!liveShareKey || !navigator.geolocation && !liveShareKey.includes(":theirs:")) return undefined;
+        let cancelled = false;
+        const watchers = [];
+        const timers = [];
+        const markEnded = (shareId) => setMessages((prev) => prev.map((x) => x.location?.live_share_id === shareId
+            ? { ...x, location: { ...x.location, expires_at: new Date().toISOString() } } : x));
+        for (const part of liveShareKey.split("|")) {
+            const [shareId, owner, ...rest] = part.split(":");
+            const expiresAt = rest.join(":"); // ISO timestamps contain colons
+            const msLeft = expiresAt ? new Date(expiresAt).getTime() - Date.now() : 15 * 60 * 1000;
+            if (msLeft <= 0) continue;
+            timers.push(setTimeout(() => { if (!cancelled) markEnded(shareId); }, msLeft));
+            if (owner === "mine") {
+                if (!navigator.geolocation) continue;
+                let lastSent = 0;
+                const watchId = navigator.geolocation.watchPosition((pos) => {
+                    const now = Date.now();
+                    if (cancelled || now - lastSent < 10000) return;
+                    lastSent = now;
+                    const { latitude: lat, longitude: lng } = pos.coords;
+                    setMessages((prev) => prev.map((x) => x.location?.live_share_id === shareId
+                        ? { ...x, location: { ...x.location, lat, lng } } : x));
+                    api.patch(`/chat/location-share/${shareId}`, { lat, lng })
+                        .catch((e) => { if (!cancelled && [404, 409].includes(e?.response?.status)) markEnded(shareId); });
+                }, () => {}, { enableHighAccuracy: true, maximumAge: 10000 });
+                watchers.push(watchId);
+            } else {
+                const poll = () => {
+                    api.get(`/chat/location-share/${shareId}`).then(({ data }) => {
+                        if (cancelled) return;
+                        if (!data?.active || data.lat == null || data.lng == null) { markEnded(shareId); return; }
+                        setMessages((prev) => prev.map((x) => x.location?.live_share_id === shareId
+                            ? { ...x, location: { ...x.location, lat: data.lat, lng: data.lng, expires_at: data.expires_at || x.location.expires_at } } : x));
+                    }).catch((e) => { if (!cancelled && e?.response?.status === 404) markEnded(shareId); });
+                };
+                poll();
+                timers.push(setInterval(poll, 15000));
+            }
+        }
+        return () => {
+            cancelled = true;
+            watchers.forEach((id) => navigator.geolocation?.clearWatch(id));
+            timers.forEach((id) => { clearInterval(id); clearTimeout(id); });
+        };
+    }, [liveShareKey, activeConvoId]);
+
+    const stopLiveShare = async (m) => {
+        try {
+            await api.post(`/chat/location-share/${m.location.live_share_id}/stop`);
+            setMessages((prev) => prev.map((x) => x.id === m.id ? { ...x, location: { ...x.location, expires_at: new Date().toISOString() } } : x));
+            toast.success(tr("تم إيقاف مشاركة الموقع الحي"));
+        } catch (_) { toast.error(tr("تعذر إيقاف مشاركة الموقع الحي")); }
+    };
     const sendLocation = () => {
         if (!navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
         if (!window.confirm(tr("شارك موقعك فقط بعد الاتفاق على الصفقة. هل تريد المتابعة؟"))) return;
@@ -794,7 +890,7 @@ export default function ChatPage() {
                                 <button onClick={() => setStartCall(true)} className="w-9 h-9 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/20 flex items-center justify-center shrink-0" aria-label={tr("مكالمة صوتية")} data-testid="voice-call-btn">
                                     <Phone className="w-4 h-4" />
                                 </button>
-                                <button onClick={async () => { if (!window.confirm(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; try { await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => prev.filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) {} }} className="w-9 h-9 rounded-full bg-red-500/10 text-red-600 hover:bg-red-500/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
+                                <button onClick={async () => { if (!window.confirm(tr("سيتم حذف هذه المحادثة لديك فقط. متابعة؟"))) return; try { await api.delete(`/chat/conversations/${activeConvoId}`); setConvos(prev => prev.filter(c => c.id !== activeConvoId)); setMessages([]); setActiveConvoId(null); setActiveOther(null); } catch (_) { toast.error(tr("تعذر حذف المحادثة")); } }} className="w-9 h-9 rounded-full bg-red-500/10 text-red-600 hover:bg-red-500/20 flex items-center justify-center shrink-0" aria-label={tr("حذف المحادثة لدي")} data-testid="delete-conversation-for-me-btn"><Trash2 className="w-4 h-4" /></button>
                             </div>
 
                             {/* Listing context card — shown when chat was opened from a listing */}
@@ -816,6 +912,7 @@ export default function ChatPage() {
                                 </Link>
                             )}
 
+                            <div className="px-3 pt-3"><BlockStatusBanner userId={activeOther.id} onStatus={setPeerBlocked} /></div>
                             {/* Messages */}
                             <div ref={scrollRef} onScroll={handleScroll} className="hp-chat-messages flex flex-col p-2 sm:p-3 relative" data-testid="chat-messages">
                                 {rendered.map((row) => row.kind === "date" ? (
@@ -835,7 +932,7 @@ export default function ChatPage() {
                                             try { await api.post(`/chat/messages/${msg.id}/delete-for-me`); setMessages(prev => prev.filter(x => x.id !== msg.id)); }
                                             catch (_) {}
                                         }}
-                                        onRetry={retryFailedMessage}
+                                        onRetry={retryFailedMessage} onStopLiveShare={stopLiveShare}
                                         onReact={async (msg, emoji) => {
                                             try {
                                                 const { data } = await api.post(`/chat/messages/${msg.id}/react`, { emoji });
@@ -874,7 +971,8 @@ export default function ChatPage() {
                                     <ImageIcon className="w-4 h-4" />
                                     <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files[0] && uploadAndSend(e.target.files[0], "image")} />
                                 </label>
-                                <button data-testid="chat-location-btn" onClick={sendLocation} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0"><MapPin className="w-4 h-4" /></button>
+                                <button data-testid="chat-location-btn" onClick={sendLocation} disabled={peerBlocked} aria-label={tr("عرض الموقع")} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0 disabled:opacity-40"><MapPin className="w-4 h-4" /></button>
+                                <button data-testid="chat-live-location-btn" onClick={sendLiveLocation} disabled={peerBlocked} aria-label={tr("شارك موقعي الحي")} title={tr("شارك موقعي الحي")} className="w-9 h-9 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-500 flex items-center justify-center shrink-0 disabled:opacity-40"><Radio className="w-4 h-4" /></button>
                                 {recording ? (
                                     <button data-testid="chat-stop-rec" onClick={stopRecord} className="w-9 h-9 rounded-full bg-red-500 text-white flex items-center justify-center animate-pulse shrink-0"><Square className="w-3 h-3 fill-current" /></button>
                                 ) : (
@@ -890,9 +988,9 @@ export default function ChatPage() {
                                             notifyTyping(false);
                                         }
                                     }}
-                                    rows={1} placeholder={tr("اكتب رسالتك...")}
+                                    rows={1} disabled={peerBlocked} placeholder={peerBlocked ? tr("هذا المستخدم محظور") : tr("اكتب رسالتك...")}
                                 />
-                                <button data-testid="chat-send" onClick={() => { send(); notifyTyping(false); }} className="w-10 h-10 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center hover:bg-[var(--primary-hover)] shrink-0 active:scale-95 transition-transform">
+                                <button data-testid="chat-send" disabled={peerBlocked} onClick={() => { send(); notifyTyping(false); }} className="w-10 h-10 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center hover:bg-[var(--primary-hover)] shrink-0 active:scale-95 transition-transform">
                                     <Send className="w-4 h-4" />
                                 </button>
                             </div>

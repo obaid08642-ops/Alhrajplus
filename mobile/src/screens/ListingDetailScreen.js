@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Share, FlatList, Dimensions, Modal, TextInput, PanResponder } from "react-native";
-import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, Eye, MapPin, Reply, Trash2, Flag, Rocket } from "lucide-react-native";
+import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, Rocket, MoreHorizontal, Tag } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import api from "../api";
@@ -8,9 +8,12 @@ import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
-import ListingCard from "../components/ListingCard";
+import ListingCard, { relativeTime } from "../components/ListingCard";
+import AuctionPanelMobile from "../components/AuctionPanelMobile";
+import PriceDisplay, { priceInfo, priceLabel, canOfferOrAlert } from "../components/PriceDisplay";
 import Model3DViewerMobile from "../components/Model3DViewerMobile";
-import ListingSpecsMobile from "../components/ListingSpecsMobile";
+import ListingSpecsMobile, { buildSpecRows } from "../components/ListingSpecsMobile";
+import { JobDetailSectionsMobile, ApplyModalMobile, isJobListing, isSeekerListing } from "../components/JobSectionsMobile";
 import { trackEvent } from "../analytics";
 export default function ListingDetailScreen({
   route,
@@ -50,9 +53,14 @@ export default function ListingDetailScreen({
   const [following, setFollowing] = useState(false);
   const [watching, setWatching] = useState(false);
   const [priceAlertOpen, setPriceAlertOpen] = useState(false);
+  const [showApply, setShowApply] = useState(false);
   const [priceAlertVal, setPriceAlertVal] = useState("");
-  const [liked, setLiked] = useState(false);
-  const [likeCount, setLikeCount] = useState(0);
+  const [fav, setFav] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [numberShown, setNumberShown] = useState(false);
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerVal, setOfferVal] = useState("");
+  const [offerBusy, setOfferBusy] = useState(false);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState("");
   const [commentClientId, setCommentClientId] = useState("");
@@ -64,6 +72,7 @@ export default function ListingDetailScreen({
   const [boostBusy, setBoostBusy] = useState(false);
   const carouselRef = useRef(null);
   const scrollRef = useRef(null);
+  const auctionPanelY = useRef(0);
   const viewedListingId = useRef(null);
   const [commentsY, setCommentsY] = useState(null);
   const SCREEN_W = Dimensions.get("window").width;
@@ -83,9 +92,7 @@ export default function ListingDetailScreen({
         }
         setSimilar(s.data);
         setBadge(b.data);
-        setLikeCount(Number(l.data.like_count || 0));
         api.get(`/listings/${id}/comments`).then(({ data }) => setComments(Array.isArray(data) ? data : (data?.items || []))).catch(() => setCommentError(t("تعذر تحميل التعليقات")));
-        if (user) api.get(`/listings/${id}/like/check`).then(({ data }) => setLiked(!!data?.liked)).catch(() => {});
         // Fire-and-forget only on the first load; switching language must not
         // generate an additional recent-view event.
         if (firstLocalizedLoad) api.post(`/listings/${id}/view`).catch(() => {});
@@ -132,12 +139,16 @@ export default function ListingDetailScreen({
     api.get(`/sellers/${sellerId}/follow-status`).then(({
       data
     }) => setFollowing(!!data?.following)).catch(() => {});
-    api.get("/watches").then(({
+    api.get("/price-alerts").then(({
       data
     }) => {
-      setWatching((data || []).some(w => w.listing_id === id));
+      setWatching((Array.isArray(data) ? data : []).some(w => w.listing_id === id));
     }).catch(() => {});
   }, [user, listing?.seller?.id, id]);
+  useEffect(() => {
+    if (!user || !listing?.id) return;
+    api.get(`/favorites/${listing.id}/check`).then(({ data }) => setFav(!!data?.favorited)).catch(() => {});
+  }, [user, listing?.id]);
   if (!listing) return <View style={styles.center}><Text>{t("جاري التحميل...")}</Text></View>;
   const isOwner = user && user.id === listing.user_id;
 
@@ -176,24 +187,19 @@ export default function ListingDetailScreen({
       }
       await Share.share({
         title: listing.title,
-        message: `${listing.title}\n${url}`,
+        message: `${listing.title}\n${priceLabel(listing, t)}\n${url}`,
         url
       });
     } catch (_) {}
   };
-  const toggleLike = async () => {
+  const toggleFav = async () => {
     if (!user) { navigation.navigate("Login"); return; }
-    const previous = liked;
-    setLiked(!previous);
-    setLikeCount(count => Math.max(0, count + (previous ? -1 : 1)));
+    const previous = fav;
+    setFav(!previous);
     try {
-      const { data } = await api.post(`/listings/${id}/like`);
-      setLiked(!!data?.liked);
-      setLikeCount(Number(data?.like_count || 0));
-    } catch (_) {
-      setLiked(previous);
-      setLikeCount(count => Math.max(0, count + (previous ? 1 : -1)));
-    }
+      if (previous) await api.delete(`/favorites/${listing.id}`);
+      else await api.post(`/favorites/${listing.id}`);
+    } catch (_) { setFav(previous); }
   };
   const refreshComments = async () => {
     try { const { data } = await api.get(`/listings/${id}/comments`); setComments(Array.isArray(data) ? data : (data?.items || [])); setCommentError(""); }
@@ -316,6 +322,25 @@ export default function ListingDetailScreen({
       Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر التحديث"));
     }
   };
+  const submitOffer = async () => {
+    const amount = parseFloat(offerVal);
+    if (!amount || amount <= 0) {
+      Alert.alert(t("خطأ"), t("أدخل سعراً صحيحاً"));
+      return;
+    }
+    setOfferBusy(true);
+    try {
+      await api.post(`/listings/${id}/offers`, {
+        amount, message: "",
+        client_offer_id: `mobile-offer-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      });
+      setOfferOpen(false);
+      setOfferVal("");
+      Alert.alert(t("تم"), t("تم إرسال عرضك للبائع بنجاح"));
+    } catch (e) {
+      Alert.alert(t("خطأ"), e.response?.data?.detail || t("تعذر إرسال العرض"));
+    } finally { setOfferBusy(false); }
+  };
   const submitWatchPrice = async () => {
     const target = parseFloat(priceAlertVal);
     if (!target || target <= 0) {
@@ -323,8 +348,7 @@ export default function ListingDetailScreen({
       return;
     }
     try {
-      await api.post("/watches", {
-        listing_id: id,
+      await api.post(`/price-alerts/${id}`, {
         target_price: target
       });
       setWatching(true);
@@ -337,7 +361,7 @@ export default function ListingDetailScreen({
   };
   const removeWatch = async () => {
     try {
-      await api.delete(`/watches/${id}`);
+      await api.delete(`/price-alerts/${id}`);
       setWatching(false);
       Alert.alert(t("تم"), t("تم إلغاء التنبيه"));
     } catch (_) {}
@@ -350,6 +374,56 @@ export default function ListingDetailScreen({
     Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`);
   };
   const isAuction = listing && (listing.listing_format === "auction" || listing.category === "auctions" || !!listing.auction_meta || !!listing.is_auction || !!listing.custom_fields?.is_auction);
+  const cf = listing.custom_fields || {};
+  const info = priceInfo(listing);
+  const place = [listing.city, listing.district].filter(Boolean).join(" - ");
+  const publishedRel = relativeTime(listing.created_at, lang);
+  const expiresRaw = listing.expires_at || cf.end_date || null;
+  const expiresDate = expiresRaw && !Number.isNaN(new Date(expiresRaw).getTime())
+    ? new Date(expiresRaw).toLocaleDateString() : null;
+  const catDef = categories.find(c => c.key === listing.category);
+  const typeBadge = listing.category === "jobs"
+    ? (cf.post_type === "seeker" ? t("باحث عن عمل") : t("عرض وظيفة"))
+    : listing.category === "services"
+    ? (cf.post_type === "request" ? t("طلب خدمة") : t("تقديم خدمة"))
+    : isAuction ? t("مزاد")
+    : info.kind === "free" ? t("مجاني")
+    : cf.deal_type === "rent" ? t("للإيجار")
+    : cf.deal_type === "sale" ? t("للبيع")
+    : (catDef?.name || catDef?.name_ar || "");
+  const FACT_KEYS = {
+    cars: ["year", "kilometers", "transmission", "fuel_type"],
+    realestate: ["rooms", "bathrooms", "area_m2", "floor"],
+    jobs: ["employment_type", "workplace_type", "experience", "vacancies", "application_deadline"],
+    phones: ["storage", "condition", "battery_health"],
+    electronics: ["storage", "condition"],
+    services: ["pricing_type", "experience", "service_area"],
+  };
+  const specRows = buildSpecRows(catDef, listing.subcategory, cf, lang);
+  const factKeys = FACT_KEYS[listing.category]
+    || (catDef?.fields || []).filter(f => f.prominence === "primary").map(f => f.key);
+  const quickFacts = factKeys
+    .map(k => specRows.find(r => r.key === k)).filter(Boolean).slice(0, 6)
+    .map(r => r.key === "application_deadline" && !Number.isNaN(new Date(r.value).getTime())
+      ? { ...r, value: new Date(r.value).toLocaleDateString() } : r);
+  const sellerHeading = isSeekerListing(listing)
+    ? t("معلومات الباحث عن عمل")
+    : isJobListing(listing) ? t("معلومات جهة التوظيف") : t("معلومات البائع");
+  const showPhone = listing.show_phone !== false && !!_normalizedPhone;
+  const openChat = () => {
+    if (!user) { navigation.navigate("Login"); return; }
+    trackEvent("chat_started", { listing_id: listing.id, category: listing.category, country_code: listing.country_code });
+    navigation.navigate("Chat", {
+      to: listing.seller.id, listing_id: listing.id, seller_id: listing.seller.id,
+      seller_name: listing.seller.name, listing,
+    });
+  };
+  const reportListing = () => Alert.alert(t("الإبلاغ عن الإعلان"), t("اختر سبب الإبلاغ"), [
+    { text: t("احتيال"), onPress: () => submitReport("fraud") },
+    { text: t("محتوى غير لائق"), onPress: () => submitReport("inappropriate") },
+    { text: t("مكرر"), onPress: () => submitReport("duplicate") },
+    { text: t("إلغاء"), style: "cancel" },
+  ]);
   const listingSwipeResponder = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 1.35,
     onPanResponderRelease: (_, g) => {
@@ -387,7 +461,7 @@ export default function ListingDetailScreen({
         }} style={[styles.mainImage, {
           width: SCREEN_W
         }]} resizeMode="cover" />
-                            </TouchableOpacity>} testID="mobile-image-carousel" /> : <View style={[styles.mainImage, styles.ph]}><Text style={styles.phText}>{t("لا توجد صور")}</Text></View>}
+                            </TouchableOpacity>} testID="mobile-image-carousel" /> : <View style={[styles.mainImage, styles.ph]} testID="listing-text-cover"><Text style={styles.phLabel}>{typeBadge}</Text><Text style={styles.phTitle} numberOfLines={3}>{listing.title}</Text>{place ? <Text style={styles.phText}>{place}</Text> : null}</View>}
                 {listing.images?.length > 1 && <View style={styles.dotsRow} pointerEvents="none">
                         {listing.images.map((_, i) => <View key={i} style={[styles.dot, i === activeImg && styles.dotActive]} />)}
                     </View>}
@@ -433,13 +507,13 @@ export default function ListingDetailScreen({
                     {!listing.is_boosted ? <TouchableOpacity onPress={promoteListing} disabled={boostBusy} style={[styles.smallBtn, { backgroundColor: "#F59E0B", opacity: boostBusy ? 0.55 : 1 }]} testID="owner-boost-btn">
                         <Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{boostBusy ? t("جارٍ الترويج...") : t("رَوِّج")}</Text>
                     </TouchableOpacity> : <View style={[styles.smallBtn, { backgroundColor: "#D97706" }]} testID="owner-boosted-status"><Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{t("مُروَّج")}</Text></View>}
-                    <TouchableOpacity onPress={markSold} style={[styles.smallBtn, {
+                    {!isJobListing(listing) && <TouchableOpacity onPress={markSold} style={[styles.smallBtn, {
         backgroundColor: theme.colors.accent
       }]} testID="owner-sold-btn">
                         <Text style={[styles.smallBtnText, {
           color: theme.colors.secondary
         }]}>{t("تم البيع")}</Text>
-                    </TouchableOpacity>
+                    </TouchableOpacity>}
                     <TouchableOpacity onPress={() => {
         Alert.alert(t("تأكيد الحذف"), t("هل تريد حذف هذا الإعلان نهائياً؟"), [{
           text: t("إلغاء"),
@@ -468,19 +542,24 @@ export default function ListingDetailScreen({
                 {listing.status === "paused" && <View style={styles.pausedBanner} testID="listing-paused-banner">
                         <Text style={styles.pausedBannerText}>{t("هذا الإعلان موقوف مؤقتاً")}</Text>
                     </View>}
-                <Text style={styles.title}>{listing.title}</Text>
-                <View style={styles.priceRow}>
-                    {listing.price ? <Text style={styles.price}>{Number(listing.price).toLocaleString()} <Text style={styles.currency}>{listing.currency}</Text></Text> : <Text style={styles.priceMuted}>{t("على السوم")}</Text>}
-                </View>
-                <View style={styles.engagementRow}>
-                    <TouchableOpacity onPress={toggleLike} style={[styles.engagementBtn, liked && styles.engagementBtnActive]} testID="mobile-like-btn">
-                        <Heart size={17} color={liked ? "#E11D48" : theme.colors.textMuted} fill={liked ? "#E11D48" : "transparent"} />
-                        <Text style={[styles.engagementText, liked && { color: "#E11D48" }]}>{likeCount}</Text>
+                {listing.status === "sold" && <View style={styles.soldBanner} testID="listing-sold-banner">
+                        <Text style={styles.pausedBannerText}>{t("تم البيع")}</Text>
+                    </View>}
+                {!!typeBadge && <View style={styles.typeBadge} testID="listing-type-badge"><Text style={styles.typeBadgeText}>{typeBadge}</Text></View>}
+                <View style={styles.titleRow}>
+                    <Text style={[styles.title, { flex: 1 }]}>{listing.title}</Text>
+                    <TouchableOpacity onPress={toggleFav} style={styles.favBtnDetail} hitSlop={8} testID="mobile-fav-btn" accessibilityLabel={t("حفظ في المفضلة")}>
+                        <Heart size={20} color={fav ? "#EF4444" : theme.colors.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
                     </TouchableOpacity>
-                    <View style={styles.engagementBtn}><Eye size={16} color={theme.colors.textMuted} /><Text style={styles.engagementText}>{Number(listing.views || 0)}</Text></View>
-                    <View style={styles.engagementBtn}><MessageCircle size={16} color={theme.colors.textMuted} /><Text style={styles.engagementText}>{comments.length}</Text></View>
                 </View>
-                {badge?.badge && <View style={[styles.badge, {
+                {!!(place || publishedRel) && <View style={styles.metaRow}>
+                        <MapPin size={13} color={theme.colors.textMuted} />
+                        <Text style={styles.metaText}>{[place, publishedRel].filter(Boolean).join(" · ")}</Text>
+                    </View>}
+                <View style={styles.priceRow}>
+                    <PriceDisplay listing={listing} size="detail" />
+                </View>
+                {badge?.badge && canOfferOrAlert(listing) && <View style={[styles.badge, {
         borderColor: theme.colors.primary
       }]}>
                         <Text style={styles.badgeIcon}>{badge.icon}</Text>
@@ -491,23 +570,43 @@ export default function ListingDetailScreen({
                             <Text style={styles.badgeSub}>{badge.sub}</Text>
                         </View>
                     </View>}
-
-                <Text style={styles.sectionTitle}>{t("الوصف")}</Text>
-                <Text style={styles.desc}>{listing.description}</Text>
-
+                {quickFacts.length > 0 && <View style={styles.factsGrid} testID="listing-quick-facts">
+                        {quickFacts.map(f => <View key={f.key} style={styles.factCell}>
+                                <Text style={styles.factLabel}>{f.label}</Text>
+                                <Text style={styles.factValue}>{f.value}</Text>
+                            </View>)}
+                    </View>}
+                {isAuction && <AuctionPanelMobile
+                    listing={listing}
+                    user={user}
+                    isOwner={isOwner}
+                    onLogin={() => navigation.navigate("Login")}
+                    onLayout={(e) => { auctionPanelY.current = e.nativeEvent.layout.y; }}
+                />}
+                {!!listing.description?.trim() && <>
+                        <Text style={styles.sectionTitle}>{t("الوصف")}</Text>
+                        <Text style={styles.desc}>{listing.description}</Text>
+                    </>}
+                {isJobListing(listing) && <JobDetailSectionsMobile
+                    listing={listing}
+                    category={catDef}
+                    navigation={navigation}
+                    onApply={() => { if (!user) { navigation.navigate("Login"); return; } setShowApply(true); }}
+                />}
                 <ListingSpecsMobile
-                    category={categories.find(c => c.key === listing.category)}
+                    category={catDef}
                     subcategory={listing.subcategory}
                     customFields={listing.custom_fields}
                     lang={lang}
                     title={t("المواصفات")}
                 />
-
-                <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}</Text>
-                {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)}><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={setCommentText} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={theme.colors.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError}><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()}><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.commentLogin}><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
-                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : comments.filter(comment => !comment.parent_id).map(comment => <View key={comment.id} style={[styles.commentCard, route.params?.commentId === comment.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(comment.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}{comments.filter(reply => reply.parent_id === comment.id).map(reply => <View key={reply.id} style={[styles.commentReply, route.params?.commentId === reply.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{reply.author?.name || t("مستخدم")}</Text>{reply.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(reply.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{reply.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(reply)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === reply.user_id ? <TouchableOpacity onPress={() => deleteComment(reply)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(reply)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>)}</View>)}
-
-                <Text style={styles.sectionTitle}>{t("معلومات البائع")}</Text>
+                {(!!place || (listing.lat && listing.lng)) && <Text style={styles.sectionTitle}>{t("الموقع")}</Text>}
+                {!!place && <Text style={styles.locationText}>{place}</Text>}
+                <Text style={styles.metaText}>{[publishedRel ? `${t("نُشر")} ${publishedRel}` : null, expiresDate ? `${t("ينتهي في")} ${expiresDate}` : null].filter(Boolean).join(" · ")}</Text>
+                {listing.lat && listing.lng && <TouchableOpacity onPress={openInMaps} style={styles.openMapsBtn} testID="mobile-open-in-maps">
+                        <MapPin size={16} color={theme.colors.primary} /><Text style={styles.openMapsText}>{t("افتح في خرائط Google")}</Text>
+                    </TouchableOpacity>}
+                <Text style={styles.sectionTitle}>{sellerHeading}</Text>
                 <TouchableOpacity onPress={() => listing.seller?.id && navigation.navigate("SellerProfile", {
         sellerId: listing.seller.id
       })} style={styles.sellerCard} testID="mobile-seller-card">
@@ -516,7 +615,7 @@ export default function ListingDetailScreen({
           flex: 1
         }}>
                         <Text style={styles.sellerName}>{listing.seller?.name}</Text>
-                        <Text style={styles.sellerCity}>{listing.city}</Text>
+                        <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
                     </View>
                     {!isOwner && listing.seller?.id && user && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn">
                             <Text style={[styles.followBtnText, following && {
@@ -532,97 +631,102 @@ export default function ListingDetailScreen({
         }}>›</Text>
                 </TouchableOpacity>
 
-                {/* Permanent, high-visibility "Contact Seller" CTA — owner mandate.
-                    Always rendered (unless this is the user's own ad). Navigates
-                    directly to the in-app chat with full seller + listing payload. */}
-                {!isOwner && listing.seller?.id && <TouchableOpacity onPress={() => {
-        if (!user) {
-          navigation.navigate("Login");
-          return;
-        }
-        trackEvent("chat_started", { listing_id: listing.id, category: listing.category, country_code: listing.country_code });
-        navigation.navigate("Chat", {
-          to: listing.seller.id,
-          listing_id: listing.id,
-          seller_id: listing.seller.id,
-          seller_name: listing.seller.name,
-          listing
-        });
-      }} style={styles.contactSellerBtn} testID="mobile-contact-seller-btn" activeOpacity={0.88}>
-                    <MessageCircle size={18} color="#fff" strokeWidth={2.6} />
-                    <Text style={styles.contactSellerText}>{t("تواصل مع البائع")}</Text>
-                </TouchableOpacity>}
-
-                {listing.show_phone !== false && listing.seller?.phone_full && <View style={{
-        marginTop: 12
-      }}>
-                        <TouchableOpacity onPress={call} style={[styles.cta, {
-          backgroundColor: theme.colors.success
-        }]} testID="mobile-call-btn">
-                            <Phone size={16} color="#fff" /><Text style={styles.ctaText}>{t("اتصال مباشر")}</Text>
+                {!isOwner && listing.seller?.id && <View style={styles.contactRow}>
+                        <TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88}>
+                            <MessageCircle size={18} color="#fff" strokeWidth={2.6} />
+                            <Text style={styles.contactSellerText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={wa} style={[styles.cta, {
-          backgroundColor: "#25D366"
-        }]} testID="mobile-wa-btn">
-                            <MessageCircle size={16} color="#fff" /><Text style={styles.ctaText}>{t("واتساب")}</Text>
+                        {showPhone && <TouchableOpacity onPress={call} style={[styles.contactIconBtn, { backgroundColor: theme.colors.success }]} testID="mobile-call-btn" accessibilityLabel={t("اتصال مباشر")}>
+                                <Phone size={18} color="#fff" />
+                            </TouchableOpacity>}
+                        {showPhone && <TouchableOpacity onPress={wa} style={[styles.contactIconBtn, { backgroundColor: "#25D366" }]} testID="mobile-wa-btn" accessibilityLabel={t("واتساب")}>
+                                <MessageCircle size={18} color="#fff" />
+                            </TouchableOpacity>}
+                        <TouchableOpacity onPress={() => setMoreOpen(v => !v)} style={styles.contactMoreBtn} testID="mobile-more-btn" accessibilityLabel={t("المزيد")}>
+                            <MoreHorizontal size={18} color={theme.colors.primary} />
                         </TouchableOpacity>
                     </View>}
-
-                <TouchableOpacity onPress={shareAd} style={styles.shareBtn} testID="mobile-share-btn">
-                    <Share2 size={14} color={theme.colors.primary} />
-                    <Text style={styles.shareText}>{t("مشاركة الإعلان")}</Text>
-                </TouchableOpacity>
-
-                {!isOwner && user && listing.price && <TouchableOpacity onPress={() => {
-        if (watching) {
-          removeWatch();
-          return;
-        }
+                {!isOwner && showPhone && <TouchableOpacity onPress={() => setNumberShown(true)} style={styles.moreBtn} testID="mobile-show-number-btn">
+                        <Phone size={14} color={theme.colors.primary} />
+                        <Text style={styles.moreBtnText}>{numberShown ? _normalizedPhone : t("إظهار الرقم")}</Text>
+                    </TouchableOpacity>}
+                {moreOpen && <View style={styles.moreRow}>
+                        <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn">
+                            <Share2 size={14} color={theme.colors.primary} /><Text style={styles.moreBtnText}>{t("مشاركة الإعلان")}</Text>
+                        </TouchableOpacity>
+                        {!isOwner && canOfferOrAlert(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-make-offer">
+                                <Tag size={14} color={theme.colors.primary} />
+                                <Text style={styles.moreBtnText}>{t("قدم عرض سعر")}</Text>
+                            </TouchableOpacity>}
+                        {!isOwner && user && canOfferOrAlert(listing) && <TouchableOpacity onPress={() => {
+        if (watching) { removeWatch(); return; }
         setPriceAlertVal(String(Math.round((listing.price || 0) * 0.9)));
         setPriceAlertOpen(true);
-      }} style={[styles.priceAlertBtn, watching && styles.priceAlertBtnActive]} testID="mobile-price-alert">
-                        {watching ? <BellOff size={14} color="#fff" /> : <Bell size={14} color={theme.colors.primary} />}
-                        <Text style={[styles.priceAlertText, watching && {
-          color: "#fff"
-        }]}>
-                            {watching ? t("إلغاء التنبيه") : t("نبّهني عند انخفاض السعر")}
-                        </Text>
-                    </TouchableOpacity>}
-
-                {listing.lat && listing.lng && <TouchableOpacity onPress={openInMaps} style={styles.openMapsBtn} testID="mobile-open-in-maps">
-                        <MapPin size={16} color={theme.colors.primary} /><Text style={styles.openMapsText}>{t("افتح في خرائط Google")}</Text>
-                    </TouchableOpacity>}
-
-                {!isOwner && user && <TouchableOpacity onPress={() => {
-        Alert.alert(t("الإبلاغ عن الإعلان"), t("اختر سبب الإبلاغ"), [{
-          text: t("احتيال"),
-          onPress: () => submitReport("fraud")
-        }, {
-          text: t("محتوى غير لائق"),
-          onPress: () => submitReport("inappropriate")
-        }, {
-          text: t("مكرر"),
-          onPress: () => submitReport("duplicate")
-        }, {
-          text: t("إلغاء"),
-          style: "cancel"
-        }]);
-      }} style={styles.reportBtn} testID="mobile-report-btn">
-                        <Text style={styles.reportText}>⚠️ {t("الإبلاغ")}</Text>
-                    </TouchableOpacity>}
-
+      }} style={styles.moreBtn} testID="mobile-price-alert">
+                                {watching ? <BellOff size={14} color={theme.colors.primary} /> : <Bell size={14} color={theme.colors.primary} />}
+                                <Text style={styles.moreBtnText}>{watching ? t("إلغاء التنبيه") : t("نبّهني عند انخفاض السعر")}</Text>
+                            </TouchableOpacity>}
+                        {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-report-btn">
+                                <Flag size={14} color="#DC2626" /><Text style={[styles.moreBtnText, { color: "#DC2626" }]}>{t("الإبلاغ")}</Text>
+                            </TouchableOpacity>}
+                    </View>}
                 {similar.length > 0 && <>
-                        <Text style={styles.sectionTitle}>{t("أحدث الإعلانات")}</Text>
+                        <Text style={styles.sectionTitle}>{t("إعلانات مشابهة")}</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                            {similar.slice(0, 8).map(s => <View key={s.id} style={{
+                            {similar.slice(0, 8).map(item => <View key={item.id} style={{
             width: 160,
             marginEnd: 8
           }}>
-                                    <ListingCard listing={s} />
+                                    <ListingCard listing={item} />
                                 </View>)}
                         </ScrollView>
                     </>}
+                <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}{comments.length ? ` (${comments.length})` : ""}</Text>
+                {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)}><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={setCommentText} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={theme.colors.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError}><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()}><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.commentLogin}><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
+                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : comments.filter(comment => !comment.parent_id).map(comment => <View key={comment.id} style={[styles.commentCard, route.params?.commentId === comment.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(comment.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}{comments.filter(reply => reply.parent_id === comment.id).map(reply => <View key={reply.id} style={[styles.commentReply, route.params?.commentId === reply.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{reply.author?.name || t("مستخدم")}</Text>{reply.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(reply.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{reply.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(reply)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === reply.user_id ? <TouchableOpacity onPress={() => deleteComment(reply)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(reply)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>)}</View>)}
             </View>
+
+            <Modal visible={priceAlertOpen} transparent animationType="fade" onRequestClose={() => setPriceAlertOpen(false)}>
+                <View style={styles.priceModalBg}>
+                    <View style={styles.priceModalSheet}>
+                        <Text style={styles.priceModalTitle}>{t("تنبيه انخفاض السعر")}</Text>
+                        <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
+                        <View style={styles.priceModalInputWrap}>
+                            <TextInput value={priceAlertVal} onChangeText={v => setPriceAlertVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-price-alert-input" />
+                            <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
+                        </View>
+                        <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+                            <TouchableOpacity onPress={() => setPriceAlertOpen(false)} style={[styles.priceModalBtn, styles.priceModalBtnCancel]}>
+                                <Text style={styles.priceModalBtnTextCancel}>{t("إلغاء")}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={submitWatchPrice} style={[styles.priceModalBtn, styles.priceModalBtnOk]} testID="mobile-price-alert-confirm">
+                                <Text style={styles.priceModalBtnTextOk}>{t("تأكيد")}</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            <Modal visible={offerOpen} transparent animationType="fade" onRequestClose={() => setOfferOpen(false)}>
+                <View style={styles.priceModalBg}>
+                    <View style={styles.priceModalSheet}>
+                        <Text style={styles.priceModalTitle}>{t("قدم عرض سعر")}</Text>
+                        <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
+                        <View style={styles.priceModalInputWrap}>
+                            <TextInput value={offerVal} onChangeText={v => setOfferVal(v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" style={styles.priceModalInput} testID="mobile-offer-input" />
+                            <Text style={styles.priceModalCurrency}>{listing.currency || t("ر.س")}</Text>
+                        </View>
+                        <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+                            <TouchableOpacity onPress={() => setOfferOpen(false)} style={[styles.priceModalBtn, styles.priceModalBtnCancel]}>
+                                <Text style={styles.priceModalBtnTextCancel}>{t("إلغاء")}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={submitOffer} disabled={offerBusy} style={[styles.priceModalBtn, styles.priceModalBtnOk]} testID="mobile-offer-confirm">
+                                <Text style={styles.priceModalBtnTextOk}>{t("إرسال العرض")}</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
             <Modal visible={!!zoomImg} transparent animationType="fade" onRequestClose={() => setZoomImg(null)}>
                 <TouchableOpacity activeOpacity={1} onPress={() => setZoomImg(null)} style={styles.zoomBg}>
@@ -635,6 +739,7 @@ export default function ListingDetailScreen({
                 </TouchableOpacity>
             </Modal>
 
+            {isJobListing(listing) && <ApplyModalMobile listing={listing} visible={showApply} onClose={() => setShowApply(false)} navigation={navigation} />}
             <Modal visible={show3D} transparent animationType="slide" onRequestClose={() => setShow3D(false)}>
                 <Model3DViewerMobile url={listing.custom_fields?.model_3d_url} onClose={() => setShow3D(false)} />
             </Modal>
@@ -645,16 +750,36 @@ export default function ListingDetailScreen({
             For regular listings: full-width "تواصل مع البائع" only for
             non-owners (owner-mode hides this since they have the owner bar). */}
         {!isOwner && (isAuction || listing.seller?.id) && (
-          <View style={[styles.stickyCta, { paddingBottom: Math.max(insets.bottom, 10) }]} pointerEvents="box-none">
-            {isAuction ? (
+          <View style={[styles.stickyCta, styles.stickyRow, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+            <TouchableOpacity onPress={toggleFav} style={styles.stickyIconBtn} testID="listing-sticky-fav-btn" accessibilityLabel={t("حفظ في المفضلة")}>
+              <Heart size={20} color={fav ? "#EF4444" : theme.colors.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
+            </TouchableOpacity>
+            {!isAuction && showPhone && (
+              <TouchableOpacity onPress={call} style={[styles.stickyIconBtn, { backgroundColor: theme.colors.success }]} testID="listing-sticky-call-btn" accessibilityLabel={t("اتصال مباشر")}>
+                <Phone size={19} color="#fff" />
+              </TouchableOpacity>
+            )}
+            {!isAuction && showPhone && (
+              <TouchableOpacity onPress={wa} style={[styles.stickyIconBtn, { backgroundColor: "#25D366" }]} testID="listing-sticky-wa-btn" accessibilityLabel={t("واتساب")}>
+                <MessageCircle size={19} color="#fff" />
+              </TouchableOpacity>
+            )}
+            {isJobListing(listing) && !isSeekerListing(listing) ? (
+              <TouchableOpacity
+                onPress={() => { if (!user) { navigation.navigate("Login"); return; } setShowApply(true); }}
+                style={[styles.stickyBtnContact, { flex: 1 }]}
+                testID="listing-sticky-apply-btn"
+                activeOpacity={0.88}
+              >
+                <MessageCircle size={20} color="#fff" strokeWidth={2.4} />
+                <Text style={styles.stickyBtnText}>{t("قدّم الآن")}</Text>
+              </TouchableOpacity>
+            ) : isAuction ? (
               <TouchableOpacity
                 onPress={() => {
-                  if (!user) { navigation.navigate("Login"); return; }
-                  // Navigate to the Auctions screen which hosts the BidSheet
-                  // modal — passing the listing so it auto-opens the sheet.
-                  navigation.navigate("Auctions", { openBidFor: listing.id });
+                  scrollRef.current?.scrollTo({ y: Math.max(0, auctionPanelY.current - 16), animated: true });
                 }}
-                style={styles.stickyBtnAuction}
+                style={[styles.stickyBtnAuction, { flex: 1 }]}
                 testID="listing-sticky-bid-btn"
                 activeOpacity={0.88}
               >
@@ -663,23 +788,9 @@ export default function ListingDetailScreen({
               </TouchableOpacity>
             ) : (
               listing.seller?.id && (
-                <TouchableOpacity
-                  onPress={() => {
-                    if (!user) { navigation.navigate("Login"); return; }
-                    navigation.navigate("Chat", {
-                      to: listing.seller.id,
-                      listing_id: listing.id,
-                      seller_id: listing.seller.id,
-                      seller_name: listing.seller.name,
-                      listing,
-                    });
-                  }}
-                  style={styles.stickyBtnContact}
-                  testID="listing-sticky-contact-btn"
-                  activeOpacity={0.88}
-                >
+                <TouchableOpacity onPress={openChat} style={[styles.stickyBtnContact, { flex: 1 }]} testID="listing-sticky-contact-btn" activeOpacity={0.88}>
                   <MessageCircle size={20} color="#fff" strokeWidth={2.4} />
-                  <Text style={styles.stickyBtnText}>{t("تواصل مع البائع")}</Text>
+                  <Text style={styles.stickyBtnText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
                 </TouchableOpacity>
               )
             )}
@@ -775,7 +886,8 @@ const styles = StyleSheet.create({
   },
   ph: {
     justifyContent: "center",
-    alignItems: "center"
+    alignItems: "center",
+    padding: 20
   },
   phText: {
     color: theme.colors.textMuted
@@ -904,6 +1016,63 @@ const styles = StyleSheet.create({
   commentActionText: { color: theme.colors.primary, fontWeight: "700", fontSize: 11 },
   commentReply: { marginTop: 8, marginStart: 14, paddingStart: 10, paddingTop: 9, borderStartWidth: 2, borderStartColor: theme.colors.primary, backgroundColor: theme.colors.surface, borderRadius: 10 },
   commentFocused: { borderWidth: 2, borderColor: theme.colors.primary },
+  typeBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 8
+  },
+  typeBadgeText: { fontSize: 11, fontWeight: "900", color: theme.colors.primary },
+  titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  favBtnDetail: {
+    width: 38, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center",
+    backgroundColor: theme.colors.surfaceElevated
+  },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
+  metaText: { fontSize: 12, color: theme.colors.textMuted, fontWeight: "600" },
+  factsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
+  factCell: {
+    flexGrow: 1, flexBasis: "30%", backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: 14, paddingHorizontal: 10, paddingVertical: 8
+  },
+  factLabel: { fontSize: 10, color: theme.colors.textMuted, fontWeight: "700" },
+  factValue: { fontSize: 13, color: theme.colors.text, fontWeight: "900", marginTop: 2 },
+  locationText: { fontSize: 14, color: theme.colors.text, fontWeight: "700", marginBottom: 4 },
+  soldBanner: {
+    backgroundColor: "#ECFDF5", borderRadius: 14, padding: 12, marginBottom: 12,
+    alignItems: "center"
+  },
+  contactRow: { flexDirection: "row", alignItems: "stretch", gap: 8, marginTop: 14 },
+  contactPrimary: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    backgroundColor: theme.colors.primary, paddingVertical: 14, borderRadius: 20
+  },
+  contactIconBtn: {
+    width: 50, borderRadius: 20, alignItems: "center", justifyContent: "center"
+  },
+  contactMoreBtn: {
+    width: 50, borderRadius: 20, alignItems: "center", justifyContent: "center",
+    backgroundColor: theme.colors.surfaceElevated
+  },
+  moreRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  moreBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: theme.colors.surfaceElevated, borderRadius: 999,
+    paddingHorizontal: 12, paddingVertical: 9
+  },
+  moreBtnText: { fontSize: 12, fontWeight: "800", color: theme.colors.text },
+  phLabel: { fontSize: 15, fontWeight: "900", color: theme.colors.primary, marginBottom: 6 },
+  phTitle: {
+    fontSize: 18, fontWeight: "900", color: theme.colors.text, textAlign: "center",
+    paddingHorizontal: 24, marginBottom: 6
+  },
+  stickyRow: { flexDirection: "row", alignItems: "stretch", gap: 8 },
+  stickyIconBtn: {
+    width: 50, borderRadius: 20, alignItems: "center", justifyContent: "center",
+    backgroundColor: theme.colors.surfaceElevated
+  },
   priceRow: {
     flexDirection: "row",
     alignItems: "center",
