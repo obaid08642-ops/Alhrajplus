@@ -63,7 +63,7 @@ export function CountryProvider({ children }) {
             // 4b) Profile country (after login)
             if (!cc) {
                 try {
-                    const me = await api.get("/users/me");
+                    const me = await api.get("/auth/me");
                     cc = (me?.data?.country_code || "").toUpperCase();
                 } catch (_) {}
             }

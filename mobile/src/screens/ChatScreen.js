@@ -219,12 +219,12 @@ export default function ChatScreen() {
     // 2) Enrich profile in the background. If it fails, the seed values stay.
     (async () => {
       try {
-        const { data: u } = await api.get(`/users/${initialTo}`);
-        if (u && (u.name || u.avatar)) {
+        const { data: u } = await api.get(`/sellers/${initialTo}`);
+        if (u && (u.name || u.avatar_url)) {
           setActiveOther(prev => prev && prev.id === initialTo ? {
             ...prev,
             name: u.name || prev.name,
-            avatar: u.avatar || prev.avatar,
+            avatar: u.avatar_url || prev.avatar,
             verified: u.verified,
           } : prev);
         }
