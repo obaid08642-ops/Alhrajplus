@@ -58081,6 +58081,181 @@
    "population": null,
    "sort": 6681,
    "source": "osm-extract:owner-new-repo"
+  },
+  {
+   "_id": "sa-tumair",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-tumair",
+   "kind": "city",
+   "lat": 25.70393,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 45.86796,
+   "name_ar": "تمير",
+   "name_en": "Tumair",
+   "name_short_ar": "تمير",
+   "name_short_en": "Tumair",
+   "names": {
+    "ar": "تمير",
+    "en": "Tumair"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6682,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-al-bijadiyah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-bijadiyah",
+   "kind": "city",
+   "lat": 24.3,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 43.734,
+   "name_ar": "البجادية",
+   "name_en": "Al Bijadiyah",
+   "name_short_ar": "البجادية",
+   "name_short_en": "Al Bijadiyah",
+   "names": {
+    "ar": "البجادية",
+    "en": "Al Bijadiyah"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6683,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-ruwaydat-al-ard",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-ruwaydat-al-ard",
+   "kind": "city",
+   "lat": 23.761899,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 44.758482,
+   "name_ar": "رويضة العرض",
+   "name_en": "Ruwaydat Al Ard",
+   "name_short_ar": "رويضة العرض",
+   "name_short_en": "Ruwaydat Al Ard",
+   "names": {
+    "ar": "رويضة العرض",
+    "en": "Ruwaydat Al Ard"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6684,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-al-fuwayliq",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-fuwayliq",
+   "kind": "city",
+   "lat": 26.443469,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 43.254569,
+   "name_ar": "الفويلق",
+   "name_en": "Al Fuwayliq",
+   "name_short_ar": "الفويلق",
+   "name_short_en": "Al Fuwayliq",
+   "names": {
+    "ar": "الفويلق",
+    "en": "Al Fuwayliq"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6685,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-al-fawarah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-fawarah",
+   "kind": "city",
+   "lat": 26.062886,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 42.664976,
+   "name_ar": "الفوارة",
+   "name_en": "Al Fawarah",
+   "name_short_ar": "الفوارة",
+   "name_short_en": "Al Fawarah",
+   "names": {
+    "ar": "الفوارة",
+    "en": "Al Fawarah"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6686,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-yabrin",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-yabrin",
+   "kind": "city",
+   "lat": 23.3,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 48.965297,
+   "name_ar": "يبرين",
+   "name_en": "Yabrin",
+   "name_short_ar": "يبرين",
+   "name_short_en": "Yabrin",
+   "names": {
+    "ar": "يبرين",
+    "en": "Yabrin"
+   },
+   "parent_id": "sa-eastern",
+   "population": null,
+   "sort": 6687,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-as-sayl-al-kabir",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-as-sayl-al-kabir",
+   "kind": "city",
+   "lat": 21.62435,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 40.4186,
+   "name_ar": "السيل الكبير",
+   "name_en": "As Sayl Al Kabir",
+   "name_short_ar": "السيل الكبير",
+   "name_short_en": "As Sayl Al Kabir",
+   "names": {
+    "ar": "السيل الكبير",
+    "en": "As Sayl Al Kabir"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6688,
+   "source": "wrong-city-reparent-2026-12-11"
   }
  ],
  "country": "SA",
@@ -58256,6 +58431,12 @@
     "en": "Al Hofuf"
    }
   },
+  "sa-ahs-al-ekhaa": {
+   "parent_id": "sa-yabrin"
+  },
+  "sa-ahs-al-muruj": {
+   "parent_id": "sa-yabrin"
+  },
   "sa-ahs-al-salmaniyah-first-district": {
    "aliases": [
     "السلمانية الأول",
@@ -58279,6 +58460,15 @@
     "السلمانية الثالثة",
     "Al Salmaniyah Third"
    ]
+  },
+  "sa-ahs-al-yasmin": {
+   "parent_id": "sa-yabrin"
+  },
+  "sa-ahs-ar-rabie": {
+   "parent_id": "sa-yabrin"
+  },
+  "sa-ahs-ash-shuruq": {
+   "parent_id": "sa-yabrin"
   },
   "sa-ahs-e1258310": {
    "confidence": "geonames-exact-name-near-parent",
@@ -58313,7 +58503,8 @@
    "names": {
     "ar": "حي الدوائر الحكومية",
     "en": "Government Departments District"
-   }
+   },
+   "parent_id": "sa-yabrin"
   },
   "sa-ahs-imam-muhammed-ibn-saud-islamic-university-district": {
    "aliases": [
@@ -58347,7 +58538,11 @@
    "names": {
     "ar": "حي العزيزية",
     "en": "Al Azeezeyah District"
-   }
+   },
+   "parent_id": "sa-al-fuwayliq"
+  },
+  "sa-al-bukayriyah-alimarah": {
+   "parent_id": "sa-al-fuwayliq"
   },
   "sa-al-bukayriyah-alyasmeen": {
    "aliases": [
@@ -58360,7 +58555,8 @@
    "names": {
     "ar": "حي الياسمين",
     "en": "Al Yasmeen District"
-   }
+   },
+   "parent_id": "sa-al-fuwayliq"
   },
   "sa-al-bukayriyah-annahdhah": {
    "aliases": [
@@ -58373,7 +58569,8 @@
    "names": {
     "ar": "حي النهضة",
     "en": "An Nahdhah District"
-   }
+   },
+   "parent_id": "sa-al-fuwayliq"
   },
   "sa-al-bukayriyah-arrabeyah": {
    "aliases": [
@@ -58386,7 +58583,8 @@
    "names": {
     "ar": "حي الرابية",
     "en": "Ar Rabeyah District"
-   }
+   },
+   "parent_id": "sa-al-fuwayliq"
   },
   "sa-al-bukayriyah-arrehab": {
    "aliases": [
@@ -58399,7 +58597,8 @@
    "names": {
     "ar": "حي الرحاب",
     "en": "Ar Rehab District"
-   }
+   },
+   "parent_id": "sa-al-fuwayliq"
   },
   "sa-al-bukayriyah-arrwabi": {
    "aliases": [
@@ -58412,7 +58611,8 @@
    "names": {
     "ar": "حي الروابي",
     "en": "Ar Rawabi District"
-   }
+   },
+   "parent_id": "sa-al-fuwayliq"
   },
   "sa-al-bukayriyah-assalam": {
    "aliases": [
@@ -58425,7 +58625,8 @@
    "names": {
     "ar": "حي السلام",
     "en": "As Salam District"
-   }
+   },
+   "parent_id": "sa-al-fuwayliq"
   },
   "sa-al-dawadmi": {
    "lat": 24.494167,
@@ -58433,10 +58634,121 @@
    "needs_parent": false,
    "parent_id": "sa-central"
   },
+  "sa-al-dawadmi-al-alawat": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-aqishiyah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-badiah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-balad": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-diyabiyah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-faisaliyah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-maslakh": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-mathawiyah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-qassima": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-radifah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-sharara-center": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-shatinia": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-tadamun": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-teseen": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-yasmin": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-al-zuaibah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-ar-rafiah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-as-salhiyah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-barzan": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-faydat-al-fawazin": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-industrial": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-king-fahd": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-king-faisal": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-mishrifah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-prince-sultan": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-sahara": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-saqrah": {
+   "parent_id": "sa-al-bijadiyah"
+  },
+  "sa-al-dawadmi-saqrah-northern": {
+   "parent_id": "sa-al-bijadiyah"
+  },
   "sa-al-majmaah": {
    "aliases": [
     "سدير"
    ]
+  },
+  "sa-al-majmaah-al-aziziyah": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-al-faisaliyah": {
+   "parent_id": "sa-tumair"
+  },
+  "sa-al-majmaah-al-falah": {
+   "parent_id": "sa-tumair"
+  },
+  "sa-al-majmaah-al-fath": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-al-halah-at-taliyah": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-al-khalidiyah": {
+   "parent_id": "sa-tumair"
+  },
+  "sa-al-majmaah-al-khalij": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-al-maarif": {
+   "parent_id": "sa-tumair"
+  },
+  "sa-al-majmaah-al-masif": {
+   "parent_id": "sa-hawtat-sudayr"
   },
   "sa-al-majmaah-al-muntazah": {
    "aliases": [
@@ -58453,6 +58765,21 @@
     "en": "Al Muntazah District"
    }
   },
+  "sa-al-majmaah-al-muruj": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-al-nakhil": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-al-qadisiyah": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-al-wadi": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-al-wahah": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
   "sa-al-majmaah-alwatan": {
    "aliases": [
     "الوطن",
@@ -58464,7 +58791,32 @@
    "names": {
     "ar": "حي الوطن",
     "en": "Al Watan District"
-   }
+   },
+   "parent_id": "sa-tumair"
+  },
+  "sa-al-majmaah-an-nada": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-an-nafl": {
+   "parent_id": "sa-tumair"
+  },
+  "sa-al-majmaah-an-nahdah": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-an-narjis": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-an-nuzhah": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-ar-rabah": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-ar-rahmanyah": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-as-salam": {
+   "parent_id": "sa-hawtat-sudayr"
   },
   "sa-al-majmaah-ash-shabilia1": {
    "aliases": [
@@ -58480,7 +58832,8 @@
    "names": {
     "ar": "حي الشبيلية 1",
     "en": "Ash Shabiliyah 1 District"
-   }
+   },
+   "parent_id": "sa-hawtat-sudayr"
   },
   "sa-al-majmaah-ash-shibilyah2": {
    "aliases": [
@@ -58496,7 +58849,29 @@
    "names": {
     "ar": "حي الشبيلية 2",
     "en": "Ash Shabiliyah 2 District"
-   }
+   },
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-ash-shifa": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-at-taawun": {
+   "parent_id": "sa-tumair"
+  },
+  "sa-al-majmaah-az-zuhur": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-badr": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-ghirnatah": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-industrial": {
+   "parent_id": "sa-tumair"
+  },
+  "sa-al-majmaah-qurtubah": {
+   "parent_id": "sa-hawtat-sudayr"
   },
   "sa-al-majmaah-second-industrial": {
    "name_en": "Second Industrial District",
@@ -58505,6 +58880,12 @@
     "ar": "حي الصناعية الثانية",
     "en": "Second Industrial District"
    }
+  },
+  "sa-al-majmaah-umm-aneq": {
+   "parent_id": "sa-hawtat-sudayr"
+  },
+  "sa-al-majmaah-wadi-al-khalij": {
+   "parent_id": "sa-tumair"
   },
   "sa-al-nairyah-ashuhada": {
    "aliases": [
@@ -58518,6 +58899,69 @@
     "ar": "حي الشهداء",
     "en": "Ash Shuhada District"
    }
+  },
+  "sa-al-quwayiyah-al-falah": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-fayha": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-khalidiyah": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-khalij": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-masif": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-muruj": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-naseem": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-olaya": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-quds": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-wahah": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-wurud": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-al-yasmin": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-an-nahdah": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-an-nuzhah": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-ar-rabwah": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-ar-rayaan": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-as-sulaymaniyah": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-ash-shifa": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-industrial": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-king-abdulaziz": {
+   "parent_id": "sa-ruwaydat-al-ard"
+  },
+  "sa-al-quwayiyah-king-abdullah": {
+   "parent_id": "sa-ruwaydat-al-ard"
   },
   "sa-al-sulayyil": {
    "lat": 20.459722,
@@ -58716,7 +59160,8 @@
    "names": {
     "ar": "حي الديرة",
     "en": "Ad Dirah District"
-   }
+   },
+   "parent_id": "sa-al-fawarah"
   },
   "sa-bur-almontazah": {
    "aliases": [
@@ -58729,7 +59174,8 @@
    "names": {
     "ar": "حي المنتزه",
     "en": "Al Muntazah District"
-   }
+   },
+   "parent_id": "sa-al-fawarah"
   },
   "sa-bur-almorooj-neighbourhood": {
    "aliases": [
@@ -58742,7 +59188,8 @@
    "names": {
     "ar": "حي المروج",
     "en": "Al Muruj District"
-   }
+   },
+   "parent_id": "sa-al-fawarah"
   },
   "sa-bur-assalam-neighbourhood": {
    "aliases": [
@@ -58755,7 +59202,8 @@
    "names": {
     "ar": "حي السلام",
     "en": "As Salam District"
-   }
+   },
+   "parent_id": "sa-al-fawarah"
   },
   "sa-bur-assulaymaniyah": {
    "aliases": [
@@ -59344,6 +59792,36 @@
    "lat": 21.46384,
    "lng": 39.18628
   },
+  "sa-jed-ad-durrah": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-abeer": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-aqiq": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-bawadir": {
+   "parent_id": "sa-thuwal"
+  },
+  "sa-jed-al-furqan": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-ghadir": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-gharbiyyah": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-jazirah": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-majami": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-majd": {
+   "parent_id": "sa-thuwal"
+  },
   "sa-jed-al-montazah": {
    "aliases": [
     "المنتزة",
@@ -59360,6 +59838,12 @@
     "en": "Al Muntazah District"
    }
   },
+  "sa-jed-al-muruj": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-muzairah": {
+   "parent_id": "sa-dhahban"
+  },
   "sa-jed-al-safa": {
    "aliases": [
     "الصفاء",
@@ -59367,6 +59851,24 @@
     "الصفا",
     "Al Safa"
    ]
+  },
+  "sa-jed-al-sharqiyyah": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-shuwaidhi": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-al-uwayjaa": {
+   "parent_id": "sa-thuwal"
+  },
+  "sa-jed-al-wiam": {
+   "parent_id": "sa-thuwal"
+  },
+  "sa-jed-al-yusr": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-ar-rabie": {
+   "parent_id": "sa-dhahban"
   },
   "sa-jed-asharai": {
    "aliases": [
@@ -59379,7 +59881,8 @@
    "names": {
     "ar": "حي الشرائع",
     "en": "Ash Shara'i District"
-   }
+   },
+   "parent_id": "sa-thuwal"
   },
   "sa-jed-ca08ed40": {
    "name_en": "Al Corniche",
@@ -59388,6 +59891,18 @@
     "ar": "الكورنيش",
     "en": "Al Corniche"
    }
+  },
+  "sa-jed-dhahban-town": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-radwa": {
+   "parent_id": "sa-thuwal"
+  },
+  "sa-jed-tabah": {
+   "parent_id": "sa-dhahban"
+  },
+  "sa-jed-umm-sidra": {
+   "parent_id": "sa-thuwal"
   },
   "sa-jub": {
    "lat": 27.0006968,
@@ -59491,8 +60006,8 @@
     "خرج",
     "السيح"
    ],
-   "lat": 23.828470000000003,
-   "lng": 47.5424177
+   "lat": 24.1534515,
+   "lng": 47.3034493
   },
   "sa-khj-1f7f16fd": {
    "name_en": "Al Faisaliyah",
@@ -59727,6 +60242,9 @@
     "ar": "الراقي",
     "en": "Al Raqi"
    }
+  },
+  "sa-mak-al-quds": {
+   "parent_id": "sa-as-sayl-al-kabir"
   },
   "sa-mak-asharai": {
    "aliases": [
@@ -60104,6 +60622,21 @@
     "ar": "الواحة",
     "en": "Al Wahah"
    }
+  },
+  "sa-qry-al-bustan": {
+   "parent_id": "sa-tabarjal"
+  },
+  "sa-qry-al-jawharah": {
+   "parent_id": "sa-tabarjal"
+  },
+  "sa-qry-ar-rabwah": {
+   "parent_id": "sa-tabarjal"
+  },
+  "sa-qry-as-salam": {
+   "parent_id": "sa-tabarjal"
+  },
+  "sa-qry-as-sulimaniyah": {
+   "parent_id": "sa-tabarjal"
   },
   "sa-raf": {
    "lat": 29.6324189,
@@ -60882,7 +61415,8 @@
   "sa-tif-026": {
    "confidence": "geonames-exact-name-near-parent",
    "lat": 21.62435,
-   "lng": 40.4186
+   "lng": 40.4186,
+   "parent_id": "sa-as-sayl-al-kabir"
   },
   "sa-tif-57de897c": {
    "name_en": "Al Shuhada",
@@ -60891,6 +61425,9 @@
     "ar": "الشهداء",
     "en": "Al Shuhada"
    }
+  },
+  "sa-tif-al-bihita": {
+   "parent_id": "sa-as-sayl-al-kabir"
   },
   "sa-tif-albawadi": {
    "aliases": [
@@ -60904,6 +61441,9 @@
     "ar": "حي البوادي",
     "en": "Al Bawadi District"
    }
+  },
+  "sa-tif-qarn-al-manazil": {
+   "parent_id": "sa-as-sayl-al-kabir"
   },
   "sa-tif-wadi-muharam-al-aaela": {
    "aliases": [
