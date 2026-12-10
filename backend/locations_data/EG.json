@@ -10,13 +10,14 @@
     "قاهرة",
     "Cairo"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-c",
    "kind": "governorate",
-   "lat": null,
+   "lat": 30.05,
    "legacy_id": 1306201200,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.65,
    "name_ar": "محافظة القاهرة",
    "name_en": "Cairo Governorate",
    "name_short_ar": "القاهرة",
@@ -69,13 +70,14 @@
     "زمالك",
     "شوارع الزمالك"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-c-01-01",
    "kind": "district",
-   "lat": null,
+   "lat": 30.05492,
    "legacy_id": 1630940144,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.22211,
    "name_ar": "الزمالك",
    "name_en": "Zamalek",
    "name_short_ar": "الزمالك",
@@ -677,13 +679,14 @@
     "مدينة نصر",
     "Nasr City"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-c-01-05",
    "kind": "district",
-   "lat": null,
+   "lat": 30.07152,
    "legacy_id": 59427148,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.33642,
    "name_ar": "شرق مدينة نصر",
    "name_en": "Nasr City East",
    "name_short_ar": "شرق مدينة نصر",
@@ -2850,13 +2853,14 @@
    "aliases": [
     "مرج"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-c-01-17",
    "kind": "district",
-   "lat": null,
+   "lat": 30.15154,
    "legacy_id": 1711758941,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.3386,
    "name_ar": "المرج",
    "name_en": "El-Marg",
    "name_short_ar": "المرج",
@@ -3391,13 +3395,14 @@
     "شبرا الخيمة",
     "منطقة شبرا الخيمة"
    ],
+   "confidence": "geonames-exact-name-near-parent",
    "country": "EG",
    "id": "eg-c-01-21-02",
    "kind": "village",
-   "lat": null,
+   "lat": 30.12511,
    "legacy_id": 1799332787,
    "level": "city",
-   "lng": null,
+   "lng": 31.25053,
    "name_ar": "شبرا الخيمة",
    "name_en": "Shubra El-Kheima",
    "name_short_ar": "شبرا الخيمة",
@@ -4097,13 +4102,14 @@
     "بولاق الدكرور",
     "منطقة بولاق الدكرور"
    ],
+   "confidence": "geonames-exact-name-near-parent",
    "country": "EG",
    "id": "eg-c-01-28-02",
    "kind": "village",
-   "lat": null,
+   "lat": 30.03976,
    "legacy_id": 2973486072,
    "level": "city",
-   "lng": null,
+   "lng": 31.18943,
    "name_ar": "بولاق الدكرور",
    "name_en": "Bulaq El-Dakrour",
    "name_short_ar": "بولاق الدكرور",
@@ -4697,13 +4703,14 @@
     "نرجس",
     "منطقة النرجس"
    ],
+   "confidence": "geonames-exact-name-near-parent",
    "country": "EG",
    "id": "eg-c-01-32-07",
    "kind": "area",
-   "lat": null,
+   "lat": 30.01129,
    "legacy_id": 693828672,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.46072,
    "name_ar": "النرجس",
    "name_en": "Narges Area",
    "name_short_ar": "النرجس",
@@ -4900,13 +4907,14 @@
     "مدينتي",
     "منطقة مدينتي"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-c-01-32-14",
    "kind": "area",
-   "lat": null,
+   "lat": 30.09613,
    "legacy_id": 272222703,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.65539,
    "name_ar": "مدينتي",
    "name_en": "Madineti Area",
    "name_short_ar": "مدينتي",
@@ -5015,13 +5023,14 @@
     "بدر",
     "Badr"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-c-01-33",
    "kind": "new_city",
-   "lat": null,
+   "lat": 30.136,
    "legacy_id": 3329037693,
    "level": "adm2",
-   "lng": null,
+   "lng": 31.715,
    "name_ar": "مدينة بدر",
    "name_en": "Badr City",
    "name_short_ar": "مدينة بدر",
@@ -5359,13 +5368,14 @@
     "15th of May",
     "مدينة 15 مايو"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-c-01-36",
    "kind": "new_city",
-   "lat": null,
+   "lat": 29.82983,
    "legacy_id": 1150234357,
    "level": "adm2",
-   "lng": null,
+   "lng": 31.36965,
    "name_ar": "15 مايو",
    "name_en": "15th of May City",
    "name_short_ar": "15 مايو",
@@ -5689,13 +5699,14 @@
     "جيزة",
     "Giza"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-gz",
    "kind": "governorate",
-   "lat": null,
+   "lat": 29.99776,
    "legacy_id": 150360815,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.05286,
    "name_ar": "محافظة الجيزة",
    "name_en": "Giza Governorate",
    "name_short_ar": "الجيزة",
@@ -6146,13 +6157,14 @@
    "aliases": [
     "دقي"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-gz-01-04",
    "kind": "district",
-   "lat": null,
+   "lat": 30.03513,
    "legacy_id": 3233466478,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.21399,
    "name_ar": "الدقي",
    "name_en": "Dokki",
    "name_short_ar": "الدقي",
@@ -6175,13 +6187,14 @@
     "دقي",
     "منطقة الدقي"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-gz-01-04-01",
    "kind": "village",
-   "lat": null,
+   "lat": 30.03513,
    "legacy_id": 390100561,
    "level": "city",
-   "lng": null,
+   "lng": 31.21399,
    "name_ar": "الدقي",
    "name_en": "Dokki Area",
    "name_short_ar": "الدقي",
@@ -10566,13 +10579,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-gz-07",
    "kind": "city",
-   "lat": null,
+   "lat": 29.4075,
    "legacy_id": 2656841708,
    "level": "adm2",
-   "lng": null,
+   "lng": 31.2525,
    "name_ar": "أطفيح",
    "name_en": "Atfih",
    "name_short_ar": "أطفيح",
@@ -10595,13 +10609,14 @@
     "Atfih",
     "مدينة أطفيح"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-gz-07-01",
    "kind": "district",
-   "lat": null,
+   "lat": 29.4075,
    "legacy_id": 4163373870,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.2525,
    "name_ar": "أطفيح",
    "name_en": "Atfih City",
    "name_short_ar": "أطفيح",
@@ -11265,13 +11280,14 @@
     "إسكندرية",
     "Alexandria"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-alx",
    "kind": "governorate",
-   "lat": null,
+   "lat": 31.0,
    "legacy_id": 2649284372,
    "level": "adm1",
-   "lng": null,
+   "lng": 29.75,
    "name_ar": "محافظة الإسكندرية",
    "name_en": "Alexandria Governorate",
    "name_short_ar": "الإسكندرية",
@@ -11931,13 +11947,14 @@
     "سموحة",
     "منطقة سموحة"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-alx-01-03-07",
    "kind": "village",
-   "lat": null,
+   "lat": 31.21136,
    "legacy_id": 2041799810,
    "level": "city",
-   "lng": null,
+   "lng": 29.95063,
    "name_ar": "سموحة",
    "name_en": "Smouha",
    "name_short_ar": "سموحة",
@@ -12102,13 +12119,14 @@
     "إبراهيمية",
     "منطقة إبراهيمية"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-alx-01-03-13",
    "kind": "village",
-   "lat": null,
+   "lat": 31.21219,
    "legacy_id": 732466323,
    "level": "city",
-   "lng": null,
+   "lng": 29.92609,
    "name_ar": "إبراهيمية",
    "name_en": "Ibrahimia",
    "name_short_ar": "إبراهيمية",
@@ -13635,13 +13653,14 @@
     "دقهلية",
     "Dakahlia"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-dk",
    "kind": "governorate",
-   "lat": null,
+   "lat": 31.1,
    "legacy_id": 138562485,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.6,
    "name_ar": "محافظة الدقهلية",
    "name_en": "Dakahlia Governorate",
    "name_short_ar": "الدقهلية",
@@ -16850,13 +16869,14 @@
     "جمصة",
     "منطقة جمصة"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-dk-18-01-01",
    "kind": "village",
-   "lat": null,
+   "lat": 31.44065,
    "legacy_id": 3283472551,
    "level": "city",
-   "lng": null,
+   "lng": 31.5381,
    "name_ar": "جمصة",
    "name_en": "Gamasa Area",
    "name_short_ar": "جمصة",
@@ -16935,13 +16955,14 @@
     "بحيرة",
     "Beheira"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-bhr",
    "kind": "governorate",
-   "lat": null,
+   "lat": 30.6,
    "legacy_id": 2991053575,
    "level": "adm1",
-   "lng": null,
+   "lng": 30.2,
    "name_ar": "محافظة البحيرة",
    "name_en": "Beheira Governorate",
    "name_short_ar": "البحيرة",
@@ -19397,13 +19418,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-bhr-16",
    "kind": "city",
-   "lat": null,
+   "lat": 30.575,
    "legacy_id": 3013196085,
    "level": "adm2",
-   "lng": null,
+   "lng": 30.71111,
    "name_ar": "بدر",
    "name_en": "Badr",
    "name_short_ar": "بدر",
@@ -19425,13 +19447,14 @@
     "بدر",
     "Badr"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-bhr-16-01",
    "kind": "district",
-   "lat": null,
+   "lat": 30.575,
    "legacy_id": 2223427748,
    "level": "adm3",
-   "lng": null,
+   "lng": 30.71111,
    "name_ar": "مدينة بدر",
    "name_en": "Badr City",
    "name_short_ar": "مدينة بدر",
@@ -19817,13 +19840,14 @@
     "فيوم",
     "Fayoum"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-fym",
    "kind": "governorate",
-   "lat": null,
+   "lat": 29.3,
    "legacy_id": 13392178,
    "level": "adm1",
-   "lng": null,
+   "lng": 30.5,
    "name_ar": "محافظة الفيوم",
    "name_en": "Fayoum Governorate",
    "name_short_ar": "الفيوم",
@@ -21109,13 +21133,14 @@
     "غربية",
     "Gharbia"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-gh",
    "kind": "governorate",
-   "lat": null,
+   "lat": 30.9,
    "legacy_id": 744927395,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.0,
    "name_ar": "محافظة الغربية",
    "name_en": "Gharbia Governorate",
    "name_short_ar": "الغربية",
@@ -23891,13 +23916,14 @@
     "إسماعيلية",
     "Ismailia"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-is",
    "kind": "governorate",
-   "lat": null,
+   "lat": 30.6,
    "legacy_id": 3717081063,
    "level": "adm1",
-   "lng": null,
+   "lng": 32.4,
    "name_ar": "محافظة الإسماعيلية",
    "name_en": "Ismailia Governorate",
    "name_short_ar": "الإسماعيلية",
@@ -25890,13 +25916,14 @@
     "النفيشة",
     "نفيشة"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-is-07-01-01",
    "kind": "village",
-   "lat": null,
+   "lat": 30.56594,
    "legacy_id": 1600941860,
    "level": "city",
-   "lng": null,
+   "lng": 32.23536,
    "name_ar": "قرية النفيشة",
    "name_en": "Al-Nafisha Village",
    "name_short_ar": "النفيشة",
@@ -27056,13 +27083,14 @@
     "منوفية",
     "Monufia"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-mn",
    "kind": "governorate",
-   "lat": null,
+   "lat": 30.5,
    "legacy_id": 2432845070,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.0,
    "name_ar": "محافظة المنوفية",
    "name_en": "Monufia Governorate",
    "name_short_ar": "المنوفية",
@@ -29332,13 +29360,14 @@
     "منيا",
     "Minya"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-mnf",
    "kind": "governorate",
-   "lat": null,
+   "lat": 28.1,
    "legacy_id": 1114121634,
    "level": "adm1",
-   "lng": null,
+   "lng": 30.0,
    "name_ar": "محافظة المنيا",
    "name_en": "Minya Governorate",
    "name_short_ar": "المنيا",
@@ -31494,13 +31523,14 @@
     "كفر الشيخ",
     "Kafr El-Sheikh"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-kfs",
    "kind": "governorate",
-   "lat": null,
+   "lat": 31.3,
    "legacy_id": 3890746404,
    "level": "adm1",
-   "lng": null,
+   "lng": 30.9,
    "name_ar": "محافظة كفر الشيخ",
    "name_en": "Kafr El-Sheikh Governorate",
    "name_short_ar": "كفر الشيخ",
@@ -32769,13 +32799,14 @@
    "aliases": [
     "برلس"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-kfs-07",
    "kind": "city",
-   "lat": null,
+   "lat": 31.55582,
    "legacy_id": 3965724956,
    "level": "adm2",
-   "lng": null,
+   "lng": 31.08918,
    "name_ar": "البرلس",
    "name_en": "Baltim",
    "name_short_ar": "البرلس",
@@ -32799,13 +32830,14 @@
     "Baltim",
     "مدينة البرلس"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-kfs-07-01",
    "kind": "district",
-   "lat": null,
+   "lat": 31.55582,
    "legacy_id": 2951807918,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.08918,
    "name_ar": "البرلس",
    "name_en": "Baltim City",
    "name_short_ar": "البرلس",
@@ -33762,13 +33794,14 @@
     "سوهاج",
     "Sohag"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-shg",
    "kind": "governorate",
-   "lat": null,
+   "lat": 26.5,
    "legacy_id": 940045888,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.7,
    "name_ar": "محافظة سوهاج",
    "name_en": "Sohag Governorate",
    "name_short_ar": "سوهاج",
@@ -38292,13 +38325,14 @@
    "aliases": [
     "عزايزة"
    ],
+   "confidence": "geonames-exact-name-near-parent",
    "country": "EG",
    "id": "eg-shg-tma-002-006",
    "kind": "village",
-   "lat": null,
+   "lat": 26.9081,
    "legacy_id": 398063892,
    "level": "city",
-   "lng": null,
+   "lng": 31.33977,
    "name_ar": "العزايزة",
    "name_en": "Al-Azayza",
    "name_short_ar": "العزايزة",
@@ -39703,13 +39737,14 @@
     "قنا",
     "Qena"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-qen",
    "kind": "governorate",
-   "lat": null,
+   "lat": 25.8,
    "legacy_id": 861117053,
    "level": "adm1",
-   "lng": null,
+   "lng": 32.75,
    "name_ar": "محافظة قنا",
    "name_en": "Qena Governorate",
    "name_short_ar": "قنا",
@@ -42654,13 +42689,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-near-parent",
    "country": "EG",
    "id": "eg-qen-dsh-002-007",
    "kind": "village",
-   "lat": null,
+   "lat": 26.16509,
    "legacy_id": 485398268,
    "level": "city",
-   "lng": null,
+   "lng": 32.44636,
    "name_ar": "أبو مناع قبلي",
    "name_en": "Abu Manaa Qibli",
    "name_short_ar": "أبو مناع قبلي",
@@ -44479,13 +44515,14 @@
     "أسوان",
     "Aswan"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-asw",
    "kind": "governorate",
-   "lat": null,
+   "lat": 23.3,
    "legacy_id": 4155689508,
    "level": "adm1",
-   "lng": null,
+   "lng": 32.9,
    "name_ar": "محافظة أسوان",
    "name_en": "Aswan Governorate",
    "name_short_ar": "أسوان",
@@ -45048,13 +45085,14 @@
     "Daraw",
     "مدينة دراو"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-asw-drw",
    "kind": "city",
-   "lat": null,
+   "lat": 24.40796,
    "legacy_id": 785668579,
    "level": "adm2",
-   "lng": null,
+   "lng": 32.92324,
    "name_ar": "دراو",
    "name_en": "Daraw City",
    "name_short_ar": "دراو",
@@ -48415,13 +48453,14 @@
     "أسيوط",
     "Assiut"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-asy",
    "kind": "governorate",
-   "lat": null,
+   "lat": 27.2,
    "legacy_id": 2863764522,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.1,
    "name_ar": "محافظة أسيوط",
    "name_en": "Assiut Governorate",
    "name_short_ar": "أسيوط",
@@ -48783,13 +48822,14 @@
     "سلام",
     "Salam"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-asy-asy-2-002",
    "kind": "village",
-   "lat": null,
+   "lat": 27.23072,
    "legacy_id": 1336850452,
    "level": "city",
-   "lng": null,
+   "lng": 31.11311,
    "name_ar": "حي السلام",
    "name_en": "Salam District",
    "name_short_ar": "السلام",
@@ -49797,13 +49837,14 @@
    "aliases": [
     "عوامر"
    ],
+   "confidence": "geonames-exact-name-near-parent",
    "country": "EG",
    "id": "eg-asy-abn-002-006",
    "kind": "village",
-   "lat": null,
+   "lat": 27.29722,
    "legacy_id": 3621695659,
    "level": "city",
-   "lng": null,
+   "lng": 31.19181,
    "name_ar": "العوامر",
    "name_en": "Al-Awamer",
    "name_short_ar": "العوامر",
@@ -54057,13 +54098,14 @@
     "بني سويف",
     "Beni Suef"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-bns",
    "kind": "governorate",
-   "lat": null,
+   "lat": 28.9,
    "legacy_id": 1653724494,
    "level": "adm1",
-   "lng": null,
+   "lng": 30.6,
    "name_ar": "محافظة بني سويف",
    "name_en": "Beni Suef Governorate",
    "name_short_ar": "بني سويف",
@@ -58223,13 +58265,14 @@
     "بورسعيد",
     "Port Said"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-ps",
    "kind": "governorate",
-   "lat": null,
+   "lat": 31.12339,
    "legacy_id": 2898179481,
    "level": "adm1",
-   "lng": null,
+   "lng": 32.41926,
    "name_ar": "محافظة بورسعيد",
    "name_en": "Port Said Governorate",
    "name_short_ar": "بورسعيد",
@@ -59972,13 +60015,14 @@
     "Port Fouad",
     "مدينة بورفؤاد"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-ps-02",
    "kind": "city",
-   "lat": null,
+   "lat": 31.24408,
    "legacy_id": 2649869179,
    "level": "adm2",
-   "lng": null,
+   "lng": 32.31955,
    "name_ar": "بورفؤاد",
    "name_en": "Port Fouad City",
    "name_short_ar": "بورفؤاد",
@@ -60373,13 +60417,14 @@
     "دمياط",
     "Damietta"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-dam",
    "kind": "governorate",
-   "lat": null,
+   "lat": 31.35,
    "legacy_id": 1455493938,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.75,
    "name_ar": "محافظة دمياط",
    "name_en": "Damietta Governorate",
    "name_short_ar": "دمياط",
@@ -60805,13 +60850,14 @@
    "aliases": [
     "دمياط الجديدة"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-dam-ndm-001",
    "kind": "district",
-   "lat": null,
+   "lat": 31.43482,
    "legacy_id": 2686715119,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.67506,
    "name_ar": "قسم مدينة دمياط الجديدة",
    "name_en": "New Damietta District (Kism)",
    "name_short_ar": "مدينة دمياط الجديدة",
@@ -63352,13 +63398,14 @@
     "شرقية",
     "Sharqiya"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "sharqiya",
    "kind": "governorate",
-   "lat": null,
+   "lat": 30.7,
    "legacy_id": 3825088731,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.8,
    "name_ar": "محافظة الشرقية",
    "name_en": "Sharqiya Governorate",
    "name_short_ar": "الشرقية",
@@ -65078,13 +65125,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "shr-abk-2-01",
    "kind": "village",
-   "lat": null,
+   "lat": 30.72508,
    "legacy_id": 3931030877,
    "level": "city",
-   "lng": null,
+   "lng": 31.67148,
    "name_ar": "كفر أبو كبير",
    "name_en": "Kafr Abu Kabir",
    "name_short_ar": "كفر أبو كبير",
@@ -68830,13 +68878,14 @@
     "سويس",
     "Suez"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "suez",
    "kind": "governorate",
-   "lat": null,
+   "lat": 29.7,
    "legacy_id": 2834320931,
    "level": "adm1",
-   "lng": null,
+   "lng": 32.3,
    "name_ar": "محافظة السويس",
    "name_en": "Suez Governorate",
    "name_short_ar": "السويس",
@@ -70575,13 +70624,14 @@
     "شمال سينا",
     "North Sinai"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "north-sinai",
    "kind": "governorate",
-   "lat": null,
+   "lat": 30.5,
    "legacy_id": 3428609670,
    "level": "adm1",
-   "lng": null,
+   "lng": 33.7,
    "name_ar": "محافظة شمال سيناء",
    "name_en": "North Sinai Governorate",
    "name_short_ar": "شمال سيناء",
@@ -73607,13 +73657,14 @@
     "Nakhl",
     "مدينة نخل"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "sin-nak-1",
    "kind": "district",
-   "lat": null,
+   "lat": 29.91073,
    "legacy_id": 2106320719,
    "level": "adm3",
-   "lng": null,
+   "lng": 33.74923,
    "name_ar": "نخل",
    "name_en": "Nakhl City",
    "name_short_ar": "نخل",
@@ -75059,13 +75110,14 @@
     "وادي الجديد",
     "New Valley"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "new-valley",
    "kind": "governorate",
-   "lat": null,
+   "lat": 24.8,
    "legacy_id": 3607994502,
    "level": "adm1",
-   "lng": null,
+   "lng": 28.9,
    "name_ar": "محافظة الوادي الجديد",
    "name_en": "New Valley Governorate",
    "name_short_ar": "الوادي الجديد",
@@ -75978,13 +76030,14 @@
     "Mut",
     "مدينة موط"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "wad-dak-1",
    "kind": "district",
-   "lat": null,
+   "lat": 25.48742,
    "legacy_id": 3568090180,
    "level": "adm3",
-   "lng": null,
+   "lng": 28.97918,
    "name_ar": "موط",
    "name_en": "Mut City",
    "name_short_ar": "موط",
@@ -78989,13 +79042,14 @@
     "Qasr Farafra",
     "مدينة قصر الفرافرة"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "wad-far-1",
    "kind": "district",
-   "lat": null,
+   "lat": 27.0568,
    "legacy_id": 3869751661,
    "level": "adm3",
-   "lng": null,
+   "lng": 27.96979,
    "name_ar": "قصر الفرافرة",
    "name_en": "Qasr Farafra City",
    "name_short_ar": "قصر الفرافرة",
@@ -79435,13 +79489,14 @@
     "Balat",
     "مدينة بلاط"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "wad-blt-1",
    "kind": "district",
-   "lat": null,
+   "lat": 25.56187,
    "legacy_id": 3804956457,
    "level": "adm3",
-   "lng": null,
+   "lng": 29.2647,
    "name_ar": "بلاط",
    "name_en": "Balat City",
    "name_short_ar": "بلاط",
@@ -79826,13 +79881,14 @@
     "جنوب سينا",
     "South Sinai"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "south-sinai",
    "kind": "governorate",
-   "lat": null,
+   "lat": 29.0,
    "legacy_id": 515632248,
    "level": "adm1",
-   "lng": null,
+   "lng": 33.8,
    "name_ar": "محافظة جنوب سيناء",
    "name_en": "South Sinai Governorate",
    "name_short_ar": "جنوب سيناء",
@@ -82177,13 +82233,14 @@
     "Abu Rudeis",
     "مدينة أبو رديس"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "jsn-abr",
    "kind": "city",
-   "lat": null,
+   "lat": 28.89955,
    "legacy_id": 2186161534,
    "level": "adm2",
-   "lng": null,
+   "lng": 33.18601,
    "name_ar": "أبو رديس",
    "name_en": "Abu Rudeis City",
    "name_short_ar": "أبو رديس",
@@ -82206,13 +82263,14 @@
     "Abu Rudeis",
     "حي أبو رديس"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "jsn-abr-1",
    "kind": "district",
-   "lat": null,
+   "lat": 28.89955,
    "legacy_id": 2409545227,
    "level": "adm3",
-   "lng": null,
+   "lng": 33.18601,
    "name_ar": "أبو رديس",
    "name_en": "Abu Rudeis District",
    "name_short_ar": "أبو رديس",
@@ -86664,13 +86722,14 @@
     "منطقة شارع أنور السادات",
     "مدينة سيوة"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "mat-siw-1",
    "kind": "district",
-   "lat": null,
+   "lat": 29.2032,
    "legacy_id": 3168865214,
    "level": "adm3",
-   "lng": null,
+   "lng": 25.51965,
    "name_ar": "سيوة",
    "name_en": "Siwa City",
    "name_short_ar": "سيوة",
@@ -87874,13 +87933,14 @@
     "أقصر",
     "Luxor"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "luxor",
    "kind": "governorate",
-   "lat": null,
+   "lat": 25.7,
    "legacy_id": 3116808874,
    "level": "adm1",
-   "lng": null,
+   "lng": 32.65,
    "name_ar": "محافظة الأقصر",
    "name_en": "Luxor Governorate",
    "name_short_ar": "الأقصر",
@@ -91692,13 +91752,14 @@
     "الطارف",
     "طارف"
    ],
+   "confidence": "geonames-exact-name-near-parent",
    "country": "EG",
    "id": "lux-qrn-2-05",
    "kind": "village",
-   "lat": null,
+   "lat": 25.73826,
    "legacy_id": 2966358390,
    "level": "city",
-   "lng": null,
+   "lng": 32.63684,
    "name_ar": "قرية الطارف",
    "name_en": "Al-Taraf Village",
    "name_short_ar": "الطارف",
@@ -92250,13 +92311,14 @@
     "Tod",
     "مدينة الطود"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "lux-tod-1",
    "kind": "district",
-   "lat": null,
+   "lat": 25.58278,
    "legacy_id": 143389786,
    "level": "adm3",
-   "lng": null,
+   "lng": 32.5329,
    "name_ar": "الطود",
    "name_en": "Tod City",
    "name_short_ar": "الطود",
@@ -94344,13 +94406,14 @@
     "بحر الأحمر",
     "Red Sea"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-ba",
    "kind": "governorate",
-   "lat": null,
+   "lat": 27.18624,
    "legacy_id": 1484077758,
    "level": "adm1",
-   "lng": null,
+   "lng": 33.78845,
    "name_ar": "محافظة البحر الأحمر",
    "name_en": "Red Sea Governorate",
    "name_short_ar": "البحر الأحمر",
@@ -94811,13 +94874,14 @@
     "Ras Gharib",
     "مدينة رأس غارب"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "ba-ras-gharib-city",
    "kind": "district",
-   "lat": null,
+   "lat": 28.35831,
    "legacy_id": 600433831,
    "level": "adm3",
-   "lng": null,
+   "lng": 33.07829,
    "name_ar": "رأس غارب",
    "name_en": "Ras Gharib City",
    "name_short_ar": "رأس غارب",
@@ -94836,13 +94900,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "ba-ras-gharib-city-ras-gharib",
    "kind": "village",
-   "lat": null,
+   "lat": 28.35831,
    "legacy_id": 831783116,
    "level": "city",
-   "lng": null,
+   "lng": 33.07829,
    "name_ar": "رأس غارب",
    "name_en": "Ras Gharib",
    "name_short_ar": "رأس غارب",
@@ -94863,13 +94928,14 @@
    "aliases": [
     "زعفرانة"
    ],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "ba-ras-gharib-city-zaafarana",
    "kind": "village",
-   "lat": null,
+   "lat": 29.11007,
    "legacy_id": 349903491,
    "level": "city",
-   "lng": null,
+   "lng": 32.66012,
    "name_ar": "الزعفرانة",
    "name_en": "Zaafarana",
    "name_short_ar": "الزعفرانة",
@@ -94973,13 +95039,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "ba-safaga-city-umm-haweitat",
    "kind": "village",
-   "lat": null,
+   "lat": 26.62189,
    "legacy_id": 4019504892,
    "level": "city",
-   "lng": null,
+   "lng": 33.95577,
    "name_ar": "أم الحويطات",
    "name_en": "Umm Haweitat",
    "name_short_ar": "أم الحويطات",
@@ -95330,13 +95397,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "ba-marsa-alam-city-berenice",
    "kind": "village",
-   "lat": null,
+   "lat": 23.94556,
    "legacy_id": 1903004435,
    "level": "city",
-   "lng": null,
+   "lng": 35.48417,
    "name_ar": "برنيس",
    "name_en": "Berenice",
    "name_short_ar": "برنيس",
@@ -95601,13 +95669,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "ba-halaib-city-abu-ramad",
    "kind": "village",
-   "lat": null,
+   "lat": 22.39706,
    "legacy_id": 1215085386,
    "level": "city",
-   "lng": null,
+   "lng": 36.40612,
    "name_ar": "أبو رماد",
    "name_en": "Abu Ramad",
    "name_short_ar": "أبو رماد",
@@ -95655,13 +95724,14 @@
     "قليوبية",
     "Qalyubia"
    ],
+   "confidence": "geonames-adm1-exact-name",
    "country": "EG",
    "id": "eg-qly",
    "kind": "governorate",
-   "lat": null,
+   "lat": 30.3,
    "legacy_id": 4074145050,
    "level": "adm1",
-   "lng": null,
+   "lng": 31.25,
    "name_ar": "محافظة القليوبية",
    "name_en": "Qalyubia Governorate",
    "name_short_ar": "القليوبية",
@@ -97797,10 +97867,10 @@
    "name_ar": "المعادي",
    "name_en": "Maadi",
    "name_short_ar": "المعادي",
-   "name_short_en": "المعادي",
+   "name_short_en": "Maadi",
    "names": {
     "ar": "المعادي",
-    "en": "المعادي"
+    "en": "Maadi"
    },
    "parent_id": "eg-c-01",
    "population": null,
@@ -97825,10 +97895,10 @@
    "name_ar": "حلوان",
    "name_en": "Helwan",
    "name_short_ar": "حلوان",
-   "name_short_en": "حلوان",
+   "name_short_en": "Helwan",
    "names": {
     "ar": "حلوان",
-    "en": "حلوان"
+    "en": "Helwan"
    },
    "parent_id": "eg-c-01",
    "population": 230000,
@@ -97850,10 +97920,10 @@
    "name_ar": "روكسي",
    "name_en": "Roxy",
    "name_short_ar": "روكسي",
-   "name_short_en": "روكسي",
+   "name_short_en": "Roxy",
    "names": {
     "ar": "روكسي",
-    "en": "روكسي"
+    "en": "Roxy"
    },
    "parent_id": "eg-c-01-06",
    "population": null,
@@ -97971,13 +98041,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-alx-01-b401ef3a",
    "kind": "district",
-   "lat": null,
+   "lat": 31.26769,
    "legacy_id": null,
    "level": "adm3",
-   "lng": null,
+   "lng": 29.99536,
    "name_ar": "ميامي",
    "name_en": "Miami",
    "name_short_ar": "ميامي",
@@ -98057,10 +98128,10 @@
    "name_ar": "بولكلي",
    "name_en": "Bulkili",
    "name_short_ar": "بولكلي",
-   "name_short_en": "بولكلي",
+   "name_short_en": "Bulkili",
    "names": {
     "ar": "بولكلي",
-    "en": "بولكلي"
+    "en": "Bulkili"
    },
    "parent_id": "eg-alx-01",
    "population": null,
@@ -98083,10 +98154,10 @@
    "name_ar": "كليوباترا",
    "name_en": "Cleopatra",
    "name_short_ar": "كليوباترا",
-   "name_short_en": "كليوباترا",
+   "name_short_en": "Cleopatra",
    "names": {
     "ar": "كليوباترا",
-    "en": "كليوباترا"
+    "en": "Cleopatra"
    },
    "parent_id": "eg-alx-01",
    "population": null,
@@ -98098,13 +98169,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-gz-01-ad01910b",
    "kind": "district",
-   "lat": null,
+   "lat": 30.01744,
    "legacy_id": null,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.20376,
    "name_ar": "فيصل",
    "name_en": "Faisal",
    "name_short_ar": "فيصل",
@@ -98134,10 +98206,10 @@
    "name_ar": "بولاق الدكرور",
    "name_en": "Bulaq ad Dakrur",
    "name_short_ar": "بولاق الدكرور",
-   "name_short_en": "بولاق الدكرور",
+   "name_short_en": "Bulaq ad Dakrur",
    "names": {
     "ar": "بولاق الدكرور",
-    "en": "بولاق الدكرور"
+    "en": "Bulaq ad Dakrur"
    },
    "parent_id": "eg-gz-01",
    "population": null,
@@ -98160,10 +98232,10 @@
    "name_ar": "أوسيم",
    "name_en": "Awsim",
    "name_short_ar": "أوسيم",
-   "name_short_en": "أوسيم",
+   "name_short_en": "Awsim",
    "names": {
     "ar": "أوسيم",
-    "en": "أوسيم"
+    "en": "Awsim"
    },
    "parent_id": "eg-gz-01",
    "population": 94174,
@@ -98457,10 +98529,10 @@
    "name_ar": "إدفو",
    "name_en": "Edfu",
    "name_short_ar": "إدفو",
-   "name_short_en": "إدفو",
+   "name_short_en": "Edfu",
    "names": {
     "ar": "إدفو",
-    "en": "إدفو"
+    "en": "Edfu"
    },
    "parent_id": "eg-asw-asw",
    "population": 79510,
@@ -98510,10 +98582,10 @@
    "name_ar": "الكرنك",
    "name_en": "Al Karnak",
    "name_short_ar": "الكرنك",
-   "name_short_en": "الكرنك",
+   "name_short_en": "Al Karnak",
    "names": {
     "ar": "الكرنك",
-    "en": "الكرنك"
+    "en": "Al Karnak"
    },
    "parent_id": "lux-lux",
    "population": null,
@@ -98550,13 +98622,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-near-parent",
    "country": "EG",
    "id": "lux-lux-53ffaee0",
    "kind": "district",
-   "lat": null,
+   "lat": 25.61988,
    "legacy_id": null,
    "level": "adm3",
-   "lng": null,
+   "lng": 32.54305,
    "name_ar": "أرمنت",
    "name_en": "Armant",
    "name_short_ar": "أرمنت",
@@ -98636,10 +98709,10 @@
    "name_ar": "ديروط",
    "name_en": "Dayrut",
    "name_short_ar": "ديروط",
-   "name_short_en": "ديروط",
+   "name_short_en": "Dayrut",
    "names": {
     "ar": "ديروط",
-    "en": "ديروط"
+    "en": "Dayrut"
    },
    "parent_id": "eg-asy-asy",
    "population": 102570,
@@ -98687,10 +98760,10 @@
    "name_ar": "طلخا",
    "name_en": "Talkha",
    "name_short_ar": "طلخا",
-   "name_short_en": "طلخا",
+   "name_short_en": "Talkha",
    "names": {
     "ar": "طلخا",
-    "en": "طلخا"
+    "en": "Talkha"
    },
    "parent_id": "eg-dk-01",
    "population": 112851,
@@ -98713,10 +98786,10 @@
    "name_ar": "ميت غمر",
    "name_en": "Mit Ghamr",
    "name_short_ar": "ميت غمر",
-   "name_short_en": "ميت غمر",
+   "name_short_en": "Mit Ghamr",
    "names": {
     "ar": "ميت غمر",
-    "en": "ميت غمر"
+    "en": "Mit Ghamr"
    },
    "parent_id": "eg-dk-01",
    "population": 153754,
@@ -98768,10 +98841,10 @@
    "name_ar": "السنطة",
    "name_en": "As Santah",
    "name_short_ar": "السنطة",
-   "name_short_en": "السنطة",
+   "name_short_en": "As Santah",
    "names": {
     "ar": "السنطة",
-    "en": "السنطة"
+    "en": "As Santah"
    },
    "parent_id": "eg-gh-01",
    "population": 45813,
@@ -98896,10 +98969,10 @@
    "name_ar": "ملوي",
    "name_en": "Mallawi",
    "name_short_ar": "ملوي",
-   "name_short_en": "ملوي",
+   "name_short_en": "Mallawi",
    "names": {
     "ar": "ملوي",
-    "en": "ملوي"
+    "en": "Mallawi"
    },
    "parent_id": "eg-mnf-01",
    "population": 212628,
@@ -98972,10 +99045,10 @@
    "name_ar": "ببا",
    "name_en": "Biba",
    "name_short_ar": "ببا",
-   "name_short_en": "ببا",
+   "name_short_en": "Biba",
    "names": {
     "ar": "ببا",
-    "en": "ببا"
+    "en": "Biba"
    },
    "parent_id": "eg-bns-bns",
    "population": 94677,
@@ -99048,10 +99121,10 @@
    "name_ar": "أخميم",
    "name_en": "Akhmim",
    "name_short_ar": "أخميم",
-   "name_short_en": "أخميم",
+   "name_short_en": "Akhmim",
    "names": {
     "ar": "أخميم",
-    "en": "أخميم"
+    "en": "Akhmim"
    },
    "parent_id": "eg-shg-soh",
    "population": 151430,
@@ -99074,10 +99147,10 @@
    "name_ar": "نقادة",
    "name_en": "Naqadah",
    "name_short_ar": "نقادة",
-   "name_short_en": "نقادة",
+   "name_short_en": "Naqadah",
    "names": {
     "ar": "نقادة",
-    "en": "نقادة"
+    "en": "Naqadah"
    },
    "parent_id": "eg-qen-qna",
    "population": 26774,
@@ -99100,10 +99173,10 @@
    "name_ar": "قوص",
    "name_en": "Qus",
    "name_short_ar": "قوص",
-   "name_short_en": "قوص",
+   "name_short_en": "Qus",
    "names": {
     "ar": "قوص",
-    "en": "قوص"
+    "en": "Qus"
    },
    "parent_id": "eg-qen-qna",
    "population": 84386,
@@ -99151,10 +99224,10 @@
    "name_ar": "دسوق",
    "name_en": "Disuq",
    "name_short_ar": "دسوق",
-   "name_short_en": "دسوق",
+   "name_short_en": "Disuq",
    "names": {
     "ar": "دسوق",
-    "en": "دسوق"
+    "en": "Disuq"
    },
    "parent_id": "eg-kfs-01",
    "population": 149291,
@@ -99179,10 +99252,10 @@
    "name_ar": "بلطيم",
    "name_en": "Baltim",
    "name_short_ar": "بلطيم",
-   "name_short_en": "بلطيم",
+   "name_short_en": "Baltim",
    "names": {
     "ar": "بلطيم",
-    "en": "بلطيم"
+    "en": "Baltim"
    },
    "parent_id": "eg-kfs",
    "population": 51280,
@@ -99205,10 +99278,10 @@
    "name_ar": "سيدي براني",
    "name_en": "Sidi Barani",
    "name_short_ar": "سيدي براني",
-   "name_short_en": "سيدي براني",
+   "name_short_en": "Sidi Barani",
    "names": {
     "ar": "سيدي براني",
-    "en": "سيدي براني"
+    "en": "Sidi Barani"
    },
    "parent_id": "matrouh",
    "population": 38253,
@@ -99362,13 +99435,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-fym-01-2d189811",
    "kind": "district",
-   "lat": null,
+   "lat": 29.2376,
    "legacy_id": null,
    "level": "adm3",
-   "lng": null,
+   "lng": 30.78944,
    "name_ar": "إطسا",
    "name_en": "Itsa",
    "name_short_ar": "إطسا",
@@ -99473,10 +99547,10 @@
    "name_ar": "إبشواي",
    "name_en": "Ibshaway",
    "name_short_ar": "إبشواي",
-   "name_short_en": "إبشواي",
+   "name_short_en": "Ibshaway",
    "names": {
     "ar": "إبشواي",
-    "en": "إبشواي"
+    "en": "Ibshaway"
    },
    "parent_id": "eg-fym-01",
    "population": 86186,
@@ -99524,10 +99598,10 @@
    "name_ar": "فارسكور",
    "name_en": "Faraskur",
    "name_short_ar": "فارسكور",
-   "name_short_en": "فارسكور",
+   "name_short_en": "Faraskur",
    "names": {
     "ar": "فارسكور",
-    "en": "فارسكور"
+    "en": "Faraskur"
    },
    "parent_id": "eg-dam-dam",
    "population": 43400,
@@ -99550,10 +99624,10 @@
    "name_ar": "كفر سعد",
    "name_en": "Kafr Sa'd",
    "name_short_ar": "كفر سعد",
-   "name_short_en": "كفر سعد",
+   "name_short_en": "Kafr Sa'd",
    "names": {
     "ar": "كفر سعد",
-    "en": "كفر سعد"
+    "en": "Kafr Sa'd"
    },
    "parent_id": "eg-dam-dam",
    "population": 18120,
@@ -99578,10 +99652,10 @@
    "name_ar": "الزرقا",
    "name_en": "Az Zarqa",
    "name_short_ar": "الزرقا",
-   "name_short_en": "الزرقا",
+   "name_short_en": "Az Zarqa",
    "names": {
     "ar": "الزرقا",
-    "en": "الزرقا"
+    "en": "Az Zarqa"
    },
    "parent_id": "eg-dam-dam",
    "population": 26955,
@@ -99607,10 +99681,10 @@
    "name_ar": "قليوب",
    "name_en": "Qalyub",
    "name_short_ar": "قليوب",
-   "name_short_en": "قليوب",
+   "name_short_en": "Qalyub",
    "names": {
     "ar": "قليوب",
-    "en": "قليوب"
+    "en": "Qalyub"
    },
    "parent_id": "eg-qly",
    "population": 156363,
@@ -99635,10 +99709,10 @@
    "name_ar": "الخانكة",
    "name_en": "El Khanka",
    "name_short_ar": "الخانكة",
-   "name_short_en": "الخانكة",
+   "name_short_en": "El Khanka",
    "names": {
     "ar": "الخانكة",
-    "en": "الخانكة"
+    "en": "El Khanka"
    },
    "parent_id": "eg-qly",
    "population": null,
@@ -99665,10 +99739,10 @@
    "name_ar": "العبور",
    "name_en": "Obour City",
    "name_short_ar": "العبور",
-   "name_short_en": "العبور",
+   "name_short_en": "Obour City",
    "names": {
     "ar": "العبور",
-    "en": "العبور"
+    "en": "Obour City"
    },
    "parent_id": "eg-qly",
    "population": 138987,
@@ -99693,10 +99767,10 @@
    "name_ar": "قها",
    "name_en": "Qaha",
    "name_short_ar": "قها",
-   "name_short_en": "قها",
+   "name_short_en": "Qaha",
    "names": {
     "ar": "قها",
-    "en": "قها"
+    "en": "Qaha"
    },
    "parent_id": "eg-qly",
    "population": 36225,
@@ -99963,10 +100037,10 @@
    "name_ar": "الشيخ زايد",
    "name_en": "Ash-Shaykh Zayid",
    "name_short_ar": "الشيخ زايد",
-   "name_short_en": "الشيخ زايد",
+   "name_short_en": "Ash-Shaykh Zayid",
    "names": {
     "ar": "الشيخ زايد",
-    "en": "الشيخ زايد"
+    "en": "Ash-Shaykh Zayid"
    },
    "parent_id": "eg-gz-02",
    "population": 95854,
@@ -100186,13 +100260,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-c-01-dar-el-salam",
    "kind": "district",
-   "lat": null,
+   "lat": 29.98952,
    "legacy_id": null,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.25405,
    "name_ar": "دار السلام",
    "name_en": "Dar El Salam",
    "name_short_ar": "دار السلام",
@@ -100262,13 +100337,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-c-01-el-tebbin",
    "kind": "district",
-   "lat": null,
+   "lat": 29.77324,
    "legacy_id": null,
    "level": "adm3",
-   "lng": null,
+   "lng": 31.32597,
    "name_ar": "التبين",
    "name_en": "El Tebbin",
    "name_short_ar": "التبين",
@@ -163045,12 +163121,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "أبجيج",
-   "name_en": "Abgyg",
+   "name_en": "Abjij",
    "name_short_ar": "أبجيج",
-   "name_short_en": "Abgyg",
+   "name_short_en": "Abjij",
    "names": {
     "ar": "أبجيج",
-    "en": "Abgyg"
+    "en": "Abjij"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163071,12 +163147,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "أبو السعود",
-   "name_en": "Abū as Su‘ūd",
+   "name_en": "Abu as Suud",
    "name_short_ar": "أبو السعود",
-   "name_short_en": "Abū as Su‘ūd",
+   "name_short_en": "Abu as Suud",
    "names": {
     "ar": "أبو السعود",
-    "en": "Abū as Su‘ūd"
+    "en": "Abu as Suud"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163123,12 +163199,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "البسيونية",
-   "name_en": "Al Bsywnya",
+   "name_en": "Al Basyuniyah",
    "name_short_ar": "البسيونية",
-   "name_short_en": "Al Bsywnya",
+   "name_short_en": "Al Basyuniyah",
    "names": {
     "ar": "البسيونية",
-    "en": "Al Bsywnya"
+    "en": "Al Basyuniyah"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163149,12 +163225,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الحادقة",
-   "name_en": "Al Hadqa",
+   "name_en": "Al Hadiqah",
    "name_short_ar": "الحادقة",
-   "name_short_en": "Al Hadqa",
+   "name_short_en": "Al Hadiqah",
    "names": {
     "ar": "الحادقة",
-    "en": "Al Hadqa"
+    "en": "Al Hadiqah"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163175,12 +163251,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الحميدية الجديدة",
-   "name_en": "Al Hmydya Al Gedida",
+   "name_en": "Al Hamidiyah al Jadidah",
    "name_short_ar": "الحميدية الجديدة",
-   "name_short_en": "Al Hmydya Al Gedida",
+   "name_short_en": "Al Hamidiyah al Jadidah",
    "names": {
     "ar": "الحميدية الجديدة",
-    "en": "Al Hmydya Al Gedida"
+    "en": "Al Hamidiyah al Jadidah"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163201,12 +163277,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "السنباط",
-   "name_en": "Al Snbat",
+   "name_en": "As Sunbat",
    "name_short_ar": "السنباط",
-   "name_short_en": "Al Snbat",
+   "name_short_en": "As Sunbat",
    "names": {
     "ar": "السنباط",
-    "en": "Al Snbat"
+    "en": "As Sunbat"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163218,21 +163294,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-c0bd4e5d83",
    "kind": "village",
-   "lat": null,
+   "lat": 29.36667,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.0,
    "name_ar": "الصالحية",
-   "name_en": "Aş Şāliḩīyah",
+   "name_en": "As Salihiyah",
    "name_short_ar": "الصالحية",
-   "name_short_en": "Aş Şāliḩīyah",
+   "name_short_en": "As Salihiyah",
    "names": {
     "ar": "الصالحية",
-    "en": "Aş Şāliḩīyah"
+    "en": "As Salihiyah"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163244,21 +163320,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-f6bb18d2ad",
    "kind": "village",
-   "lat": null,
+   "lat": 29.32831,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.89219,
    "name_ar": "العامرية",
-   "name_en": "Al ‘Āmirīyah",
+   "name_en": "Al Amiriyah",
    "name_short_ar": "العامرية",
-   "name_short_en": "Al ‘Āmirīyah",
+   "name_short_en": "Al Amiriyah",
    "names": {
     "ar": "العامرية",
-    "en": "Al ‘Āmirīyah"
+    "en": "Al Amiriyah"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163270,21 +163346,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-f6538a0954",
    "kind": "village",
-   "lat": null,
+   "lat": 29.34652,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.91772,
    "name_ar": "العدوة",
-   "name_en": "Al ‘Idwah",
+   "name_en": "Al Idwah",
    "name_short_ar": "العدوة",
-   "name_short_en": "Al ‘Idwah",
+   "name_short_en": "Al Idwah",
    "names": {
     "ar": "العدوة",
-    "en": "Al ‘Idwah"
+    "en": "Al Idwah"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163305,12 +163381,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "العزب",
-   "name_en": "Al Azb",
+   "name_en": "Al Azab",
    "name_short_ar": "العزب",
-   "name_short_en": "Al Azb",
+   "name_short_en": "Al Azab",
    "names": {
     "ar": "العزب",
-    "en": "Al Azb"
+    "en": "Al Azab"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163331,12 +163407,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "اللاهون",
-   "name_en": "Al Lahwn",
+   "name_en": "Al Lahun",
    "name_short_ar": "اللاهون",
-   "name_short_en": "Al Lahwn",
+   "name_short_en": "Al Lahun",
    "names": {
     "ar": "اللاهون",
-    "en": "Al Lahwn"
+    "en": "Al Lahun"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163348,14 +163424,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-5508770bb9",
    "kind": "village",
-   "lat": null,
+   "lat": 29.32866,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.80868,
    "name_ar": "المندرة",
    "name_en": "Al Mandarah",
    "name_short_ar": "المندرة",
@@ -163374,21 +163450,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-00bce55442",
    "kind": "village",
-   "lat": null,
+   "lat": 29.32324,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.01467,
    "name_ar": "الناصرية",
-   "name_en": "An Nāşirīyah",
+   "name_en": "An Nasiriyah",
    "name_short_ar": "الناصرية",
-   "name_short_en": "An Nāşirīyah",
+   "name_short_en": "An Nasiriyah",
    "names": {
     "ar": "الناصرية",
-    "en": "An Nāşirīyah"
+    "en": "An Nasiriyah"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163400,21 +163476,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-bf77e05f77",
    "kind": "village",
-   "lat": null,
+   "lat": 29.35936,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.80806,
    "name_ar": "بني صالح",
-   "name_en": "Banī Şāliḩ",
+   "name_en": "Bani Salih",
    "name_short_ar": "بني صالح",
-   "name_short_en": "Banī Şāliḩ",
+   "name_short_en": "Bani Salih",
    "names": {
     "ar": "بني صالح",
-    "en": "Banī Şāliḩ"
+    "en": "Bani Salih"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163435,12 +163511,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "تلات",
-   "name_en": "Tlat",
+   "name_en": "Tallat",
    "name_short_ar": "تلات",
-   "name_short_en": "Tlat",
+   "name_short_en": "Tallat",
    "names": {
     "ar": "تلات",
-    "en": "Tlat"
+    "en": "Tallat"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163461,12 +163537,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "حي الزهور",
-   "name_en": "Ḩayy az Zuhūr",
+   "name_en": "Hayy az Zuhur",
    "name_short_ar": "حي الزهور",
-   "name_short_en": "Ḩayy az Zuhūr",
+   "name_short_en": "Hayy az Zuhur",
    "names": {
     "ar": "حي الزهور",
-    "en": "Ḩayy az Zuhūr"
+    "en": "Hayy az Zuhur"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163478,21 +163554,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-31f2674808",
    "kind": "village",
-   "lat": null,
+   "lat": 29.29508,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.76776,
    "name_ar": "دسيا",
-   "name_en": "Disyā",
+   "name_en": "Disya",
    "name_short_ar": "دسيا",
-   "name_short_en": "Disyā",
+   "name_short_en": "Disya",
    "names": {
     "ar": "دسيا",
-    "en": "Disyā"
+    "en": "Disya"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163513,12 +163589,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "دمشقين",
-   "name_en": "Dmshqyn",
+   "name_en": "Dimishqin",
    "name_short_ar": "دمشقين",
-   "name_short_en": "Dmshqyn",
+   "name_short_en": "Dimishqin",
    "names": {
     "ar": "دمشقين",
-    "en": "Dmshqyn"
+    "en": "Dimishqin"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163539,12 +163615,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "دمو",
-   "name_en": "Dmw",
+   "name_en": "Dimu",
    "name_short_ar": "دمو",
-   "name_short_en": "Dmw",
+   "name_short_en": "Dimu",
    "names": {
     "ar": "دمو",
-    "en": "Dmw"
+    "en": "Dimu"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163565,12 +163641,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "زاوية الكرداسة",
-   "name_en": "Zawiya Al Krdasa",
+   "name_en": "Zawiyat al Karadisah",
    "name_short_ar": "زاوية الكرداسة",
-   "name_short_en": "Zawiya Al Krdasa",
+   "name_short_en": "Zawiyat al Karadisah",
    "names": {
     "ar": "زاوية الكرداسة",
-    "en": "Zawiya Al Krdasa"
+    "en": "Zawiyat al Karadisah"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163591,12 +163667,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سنوفر",
-   "name_en": "Snwfr",
+   "name_en": "Sunufar",
    "name_short_ar": "سنوفر",
-   "name_short_en": "Snwfr",
+   "name_short_en": "Sunufar",
    "names": {
     "ar": "سنوفر",
-    "en": "Snwfr"
+    "en": "Sunufar"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163617,12 +163693,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سيلا",
-   "name_en": "Syla",
+   "name_en": "Silah",
    "name_short_ar": "سيلا",
-   "name_short_en": "Syla",
+   "name_short_en": "Silah",
    "names": {
     "ar": "سيلا",
-    "en": "Syla"
+    "en": "Silah"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163643,12 +163719,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفور الشيخ فضل",
-   "name_en": "Kufur Al Sheikh Fdl",
+   "name_en": "Kufur ash Shaykh Fadl",
    "name_short_ar": "كفور الشيخ فضل",
-   "name_short_en": "Kufur Al Sheikh Fdl",
+   "name_short_en": "Kufur ash Shaykh Fadl",
    "names": {
     "ar": "كفور الشيخ فضل",
-    "en": "Kufur Al Sheikh Fdl"
+    "en": "Kufur ash Shaykh Fadl"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163669,12 +163745,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفور النيل",
-   "name_en": "Kufur Al Nyl",
+   "name_en": "Kufur an Nil",
    "name_short_ar": "كفور النيل",
-   "name_short_en": "Kufur Al Nyl",
+   "name_short_en": "Kufur an Nil",
    "names": {
     "ar": "كفور النيل",
-    "en": "Kufur Al Nyl"
+    "en": "Kufur an Nil"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163747,12 +163823,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة العشيري",
-   "name_en": "Manshaat Al Ashyry",
+   "name_en": "Manshaat Al Ushayri",
    "name_short_ar": "منشأة العشيري",
-   "name_short_en": "Manshaat Al Ashyry",
+   "name_short_en": "Manshaat Al Ushayri",
    "names": {
     "ar": "منشأة العشيري",
-    "en": "Manshaat Al Ashyry"
+    "en": "Manshaat Al Ushayri"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163799,12 +163875,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة دمو",
-   "name_en": "Manshaat Dmw",
+   "name_en": "Manshaat Dimu",
    "name_short_ar": "منشأة دمو",
-   "name_short_en": "Manshaat Dmw",
+   "name_short_en": "Manshaat Dimu",
    "names": {
     "ar": "منشأة دمو",
-    "en": "Manshaat Dmw"
+    "en": "Manshaat Dimu"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163825,12 +163901,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة سكران",
-   "name_en": "Manshaat Skran",
+   "name_en": "Manshaat Sakran",
    "name_short_ar": "منشأة سكران",
-   "name_short_en": "Manshaat Skran",
+   "name_short_en": "Manshaat Sakran",
    "names": {
     "ar": "منشأة سكران",
-    "en": "Manshaat Skran"
+    "en": "Manshaat Sakran"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163851,12 +163927,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة عبد الله",
-   "name_en": "Manshaat Abd Al Lh",
+   "name_en": "Minshat Abdalla",
    "name_short_ar": "منشأة عبد الله",
-   "name_short_en": "Manshaat Abd Al Lh",
+   "name_short_en": "Minshat Abdalla",
    "names": {
     "ar": "منشأة عبد الله",
-    "en": "Manshaat Abd Al Lh"
+    "en": "Minshat Abdalla"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163877,12 +163953,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة فتيح",
-   "name_en": "Manshaat Ftyh",
+   "name_en": "Minsha'at Futayh",
    "name_short_ar": "منشأة فتيح",
-   "name_short_en": "Manshaat Ftyh",
+   "name_short_en": "Minsha'at Futayh",
    "names": {
     "ar": "منشأة فتيح",
-    "en": "Manshaat Ftyh"
+    "en": "Minsha'at Futayh"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163903,12 +163979,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة كمال",
-   "name_en": "Manshaat Kmal",
+   "name_en": "Minshat Kamal",
    "name_short_ar": "منشأة كمال",
-   "name_short_en": "Manshaat Kmal",
+   "name_short_en": "Minshat Kamal",
    "names": {
     "ar": "منشأة كمال",
-    "en": "Manshaat Kmal"
+    "en": "Minshat Kamal"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -163955,12 +164031,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "نزلة بشير",
-   "name_en": "Nazla Bshyr",
+   "name_en": "Nazlat Bashir",
    "name_short_ar": "نزلة بشير",
-   "name_short_en": "Nazla Bshyr",
+   "name_short_en": "Nazlat Bashir",
    "names": {
     "ar": "نزلة بشير",
-    "en": "Nazla Bshyr"
+    "en": "Nazlat Bashir"
    },
    "parent_id": "eg-fym-01-villages",
    "population": null,
@@ -164058,12 +164134,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "أبو طالب",
-   "name_en": "Abu Talb",
+   "name_en": "Abu Taleb",
    "name_short_ar": "أبو طالب",
-   "name_short_en": "Abu Talb",
+   "name_short_en": "Abu Taleb",
    "names": {
     "ar": "أبو طالب",
-    "en": "Abu Talb"
+    "en": "Abu Taleb"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164084,12 +164160,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "البراني",
-   "name_en": "Al Brany",
+   "name_en": "Al Barrani",
    "name_short_ar": "البراني",
-   "name_short_en": "Al Brany",
+   "name_short_en": "Al Barrani",
    "names": {
     "ar": "البراني",
-    "en": "Al Brany"
+    "en": "Al Barrani"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164110,12 +164186,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الجمهورية",
-   "name_en": "Al Gmhwrya",
+   "name_en": "Al Gomhouria",
    "name_short_ar": "الجمهورية",
-   "name_short_en": "Al Gmhwrya",
+   "name_short_en": "Al Gomhouria",
    "names": {
     "ar": "الجمهورية",
-    "en": "Al Gmhwrya"
+    "en": "Al Gomhouria"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164136,12 +164212,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الروبيات",
-   "name_en": "Al Rwbyat",
+   "name_en": "Ar Rubiyat",
    "name_short_ar": "الروبيات",
-   "name_short_en": "Al Rwbyat",
+   "name_short_en": "Ar Rubiyat",
    "names": {
     "ar": "الروبيات",
-    "en": "Al Rwbyat"
+    "en": "Ar Rubiyat"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164153,21 +164229,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-5c77d69ad0",
    "kind": "village",
-   "lat": null,
+   "lat": 29.44554,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.00112,
    "name_ar": "الروضة",
-   "name_en": "Ar Rawḑah",
+   "name_en": "Ar Rawdah",
    "name_short_ar": "الروضة",
-   "name_short_en": "Ar Rawḑah",
+   "name_short_en": "Ar Rawdah",
    "names": {
     "ar": "الروضة",
-    "en": "Ar Rawḑah"
+    "en": "Ar Rawdah"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164188,12 +164264,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "العزيزية",
-   "name_en": "Al Azyzya",
+   "name_en": "Al Aziziyah",
    "name_short_ar": "العزيزية",
-   "name_short_en": "Al Azyzya",
+   "name_short_en": "Al Aziziyah",
    "names": {
     "ar": "العزيزية",
-    "en": "Al Azyzya"
+    "en": "Al Aziziyah"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164214,12 +164290,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الفهيمية",
-   "name_en": "Al Fhymya",
+   "name_en": "Al Fahmiyah",
    "name_short_ar": "الفهيمية",
-   "name_short_en": "Al Fhymya",
+   "name_short_en": "Al Fahmiyah",
    "names": {
     "ar": "الفهيمية",
-    "en": "Al Fhymya"
+    "en": "Al Fahmiyah"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164240,12 +164316,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الكومي",
-   "name_en": "Al Kwmy",
+   "name_en": "Al Kawmi",
    "name_short_ar": "الكومي",
-   "name_short_en": "Al Kwmy",
+   "name_short_en": "Al Kawmi",
    "names": {
     "ar": "الكومي",
-    "en": "Al Kwmy"
+    "en": "Al Kawmi"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164292,12 +164368,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "المقاتلة",
-   "name_en": "Al Mqatla",
+   "name_en": "Al Muqatilah",
    "name_short_ar": "المقاتلة",
-   "name_short_en": "Al Mqatla",
+   "name_short_en": "Al Muqatilah",
    "names": {
     "ar": "المقاتلة",
-    "en": "Al Mqatla"
+    "en": "Al Muqatilah"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164344,12 +164420,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "دار السلام",
-   "name_en": "Dār as Salām",
+   "name_en": "Dar as Salam",
    "name_short_ar": "دار السلام",
-   "name_short_en": "Dār as Salām",
+   "name_short_en": "Dar as Salam",
    "names": {
     "ar": "دار السلام",
-    "en": "Dār as Salām"
+    "en": "Dar as Salam"
    },
    "parent_id": "eg-fym-07-villages",
    "population": 38008,
@@ -164370,12 +164446,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "فانوس",
-   "name_en": "Fanws",
+   "name_en": "Fanus",
    "name_short_ar": "فانوس",
-   "name_short_en": "Fanws",
+   "name_short_en": "Fanus",
    "names": {
     "ar": "فانوس",
-    "en": "Fanws"
+    "en": "Fanus"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164396,12 +164472,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "فرقص",
-   "name_en": "Frqs",
+   "name_en": "Furqus",
    "name_short_ar": "فرقص",
-   "name_short_en": "Frqs",
+   "name_short_en": "Furqus",
    "names": {
     "ar": "فرقص",
-    "en": "Frqs"
+    "en": "Furqus"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164422,12 +164498,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر عميرة",
-   "name_en": "Kafr Amyra",
+   "name_en": "Kafr Amirah",
    "name_short_ar": "كفر عميرة",
-   "name_short_en": "Kafr Amyra",
+   "name_short_en": "Kafr Amirah",
    "names": {
     "ar": "كفر عميرة",
-    "en": "Kafr Amyra"
+    "en": "Kafr Amirah"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164448,12 +164524,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر محفوظ",
-   "name_en": "Kafr Mhfwz",
+   "name_en": "Kafr Mahfuz",
    "name_short_ar": "كفر محفوظ",
-   "name_short_en": "Kafr Mhfwz",
+   "name_short_en": "Kafr Mahfuz",
    "names": {
     "ar": "كفر محفوظ",
-    "en": "Kafr Mhfwz"
+    "en": "Kafr Mahfuz"
    },
    "parent_id": "eg-fym-07-villages",
    "population": null,
@@ -164551,12 +164627,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "أبهيت الحجر",
-   "name_en": "Abhyt Al Hgr",
+   "name_en": "Abhit al Hajar",
    "name_short_ar": "أبهيت الحجر",
-   "name_short_en": "Abhyt Al Hgr",
+   "name_short_en": "Abhit al Hajar",
    "names": {
     "ar": "أبهيت الحجر",
-    "en": "Abhyt Al Hgr"
+    "en": "Abhit al Hajar"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164577,12 +164653,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الأخصاص",
-   "name_en": "Al Akhsas",
+   "name_en": "Al Ikhsas",
    "name_short_ar": "الأخصاص",
-   "name_short_en": "Al Akhsas",
+   "name_short_en": "Al Ikhsas",
    "names": {
     "ar": "الأخصاص",
-    "en": "Al Akhsas"
+    "en": "Al Ikhsas"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164594,21 +164670,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-8db179f9cf",
    "kind": "village",
-   "lat": null,
+   "lat": 29.37682,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.81055,
    "name_ar": "التوفيقية",
-   "name_en": "At Tawfīqīyah",
+   "name_en": "At Tawfiqiyah",
    "name_short_ar": "التوفيقية",
-   "name_short_en": "At Tawfīqīyah",
+   "name_short_en": "At Tawfiqiyah",
    "names": {
     "ar": "التوفيقية",
-    "en": "At Tawfīqīyah"
+    "en": "At Tawfiqiyah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164620,21 +164696,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-b4a6100b84",
    "kind": "village",
-   "lat": null,
+   "lat": 29.41447,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.85171,
    "name_ar": "الزاوية الخضراء",
-   "name_en": "Az Zāwiyah al Khaḑrā’",
+   "name_en": "Az Zawiyah al Khadra'",
    "name_short_ar": "الزاوية الخضراء",
-   "name_short_en": "Az Zāwiyah al Khaḑrā’",
+   "name_short_en": "Az Zawiyah al Khadra'",
    "names": {
     "ar": "الزاوية الخضراء",
-    "en": "Az Zāwiyah al Khaḑrā’"
+    "en": "Az Zawiyah al Khadra'"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164655,12 +164731,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "السعيدية",
-   "name_en": "Al Saydya",
+   "name_en": "As Saidiyah",
    "name_short_ar": "السعيدية",
-   "name_short_en": "Al Saydya",
+   "name_short_en": "As Saidiyah",
    "names": {
     "ar": "السعيدية",
-    "en": "Al Saydya"
+    "en": "As Saidiyah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164681,12 +164757,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "السيليين",
-   "name_en": "Al Sylyn",
+   "name_en": "As Siliyin",
    "name_short_ar": "السيليين",
-   "name_short_en": "Al Sylyn",
+   "name_short_en": "As Siliyin",
    "names": {
     "ar": "السيليين",
-    "en": "Al Sylyn"
+    "en": "As Siliyin"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164707,12 +164783,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الكعابي الجديدة",
-   "name_en": "Al Kaby Al Gedida",
+   "name_en": "Al Kaabi al Jadidah",
    "name_short_ar": "الكعابي الجديدة",
-   "name_short_en": "Al Kaby Al Gedida",
+   "name_short_en": "Al Kaabi al Jadidah",
    "names": {
     "ar": "الكعابي الجديدة",
-    "en": "Al Kaby Al Gedida"
+    "en": "Al Kaabi al Jadidah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164733,12 +164809,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الكعابي القديمة",
-   "name_en": "Al Kaby Al Qadima",
+   "name_en": "Al Kaabi al Qadimah",
    "name_short_ar": "الكعابي القديمة",
-   "name_short_en": "Al Kaby Al Qadima",
+   "name_short_en": "Al Kaabi al Qadimah",
    "names": {
     "ar": "الكعابي القديمة",
-    "en": "Al Kaby Al Qadima"
+    "en": "Al Kaabi al Qadimah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164759,12 +164835,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "بيهمو",
-   "name_en": "Byhmw",
+   "name_en": "Biyahmu",
    "name_short_ar": "بيهمو",
-   "name_short_en": "Byhmw",
+   "name_short_en": "Biyahmu",
    "names": {
     "ar": "بيهمو",
-    "en": "Byhmw"
+    "en": "Biyahmu"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164776,21 +164852,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-4d304dc0df",
    "kind": "village",
-   "lat": null,
+   "lat": 29.42167,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.82321,
    "name_ar": "ترسا",
-   "name_en": "Tirsā",
+   "name_en": "Tirsa",
    "name_short_ar": "ترسا",
-   "name_short_en": "Tirsā",
+   "name_short_en": "Tirsa",
    "names": {
     "ar": "ترسا",
-    "en": "Tirsā"
+    "en": "Tirsa"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164811,12 +164887,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "نقاليفة",
-   "name_en": "Nqalyfa",
+   "name_en": "Naqalifah",
    "name_short_ar": "نقاليفة",
-   "name_short_en": "Nqalyfa",
+   "name_short_en": "Naqalifah",
    "names": {
     "ar": "نقاليفة",
-    "en": "Nqalyfa"
+    "en": "Naqalifah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164837,12 +164913,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "جبلة",
-   "name_en": "Gbla",
+   "name_en": "Jabalah",
    "name_short_ar": "جبلة",
-   "name_short_en": "Gbla",
+   "name_short_en": "Jabalah",
    "names": {
     "ar": "جبلة",
-    "en": "Gbla"
+    "en": "Jabalah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164863,12 +164939,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "جرفس",
-   "name_en": "Grfs",
+   "name_en": "Jarfis",
    "name_short_ar": "جرفس",
-   "name_short_en": "Grfs",
+   "name_short_en": "Jarfis",
    "names": {
     "ar": "جرفس",
-    "en": "Grfs"
+    "en": "Jarfis"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164889,12 +164965,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سنهور البحرية",
-   "name_en": "Snhwr Al Bahriya",
+   "name_en": "Sanhur al Bahriyah",
    "name_short_ar": "سنهور البحرية",
-   "name_short_en": "Snhwr Al Bahriya",
+   "name_short_en": "Sanhur al Bahriyah",
    "names": {
     "ar": "سنهور البحرية",
-    "en": "Snhwr Al Bahriya"
+    "en": "Sanhur al Bahriyah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164915,12 +164991,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سنهور القبلية",
-   "name_en": "Snhwr Al Qibliya",
+   "name_en": "Sanhur al Qibliyah",
    "name_short_ar": "سنهور القبلية",
-   "name_short_en": "Snhwr Al Qibliya",
+   "name_short_en": "Sanhur al Qibliyah",
    "names": {
     "ar": "سنهور القبلية",
-    "en": "Snhwr Al Qibliya"
+    "en": "Sanhur al Qibliyah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164941,12 +165017,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "فديمين",
-   "name_en": "Fdymyn",
+   "name_en": "Fidimin",
    "name_short_ar": "فديمين",
-   "name_short_en": "Fdymyn",
+   "name_short_en": "Fidimin",
    "names": {
     "ar": "فديمين",
-    "en": "Fdymyn"
+    "en": "Fidimin"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164967,12 +165043,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر فزارة",
-   "name_en": "Kafr Fzara",
+   "name_en": "Kafr Fazarah",
    "name_short_ar": "كفر فزارة",
-   "name_short_en": "Kafr Fzara",
+   "name_short_en": "Kafr Fazarah",
    "names": {
     "ar": "كفر فزارة",
-    "en": "Kafr Fzara"
+    "en": "Kafr Fazarah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -164993,12 +165069,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "مطر طارس",
-   "name_en": "Mtr Tars",
+   "name_en": "Matir Taris",
    "name_short_ar": "مطر طارس",
-   "name_short_en": "Mtr Tars",
+   "name_short_en": "Matir Taris",
    "names": {
     "ar": "مطر طارس",
-    "en": "Mtr Tars"
+    "en": "Matir Taris"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -165019,12 +165095,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة الدكم",
-   "name_en": "Manshaat Al Dkm",
+   "name_en": "Minshat ad Dakm",
    "name_short_ar": "منشأة الدكم",
-   "name_short_en": "Manshaat Al Dkm",
+   "name_short_en": "Minshat ad Dakm",
    "names": {
     "ar": "منشأة الدكم",
-    "en": "Manshaat Al Dkm"
+    "en": "Minshat ad Dakm"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -165045,12 +165121,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة السادات",
-   "name_en": "Manshaat Al Sadat",
+   "name_en": "Minsha'at as Sadat",
    "name_short_ar": "منشأة السادات",
-   "name_short_en": "Manshaat Al Sadat",
+   "name_short_en": "Minsha'at as Sadat",
    "names": {
     "ar": "منشأة السادات",
-    "en": "Manshaat Al Sadat"
+    "en": "Minsha'at as Sadat"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -165071,12 +165147,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة بني عثمان",
-   "name_en": "Manshaat Bani Athman",
+   "name_en": "Minsha'at Bani Uthman",
    "name_short_ar": "منشأة بني عثمان",
-   "name_short_en": "Manshaat Bani Athman",
+   "name_short_en": "Minsha'at Bani Uthman",
    "names": {
     "ar": "منشأة بني عثمان",
-    "en": "Manshaat Bani Athman"
+    "en": "Minsha'at Bani Uthman"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -165149,12 +165225,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة عطيفة",
-   "name_en": "Manshaat Atyfa",
+   "name_en": "Minshat 'Utayfah",
    "name_short_ar": "منشأة عطيفة",
-   "name_short_en": "Manshaat Atyfa",
+   "name_short_en": "Minshat 'Utayfah",
    "names": {
     "ar": "منشأة عطيفة",
-    "en": "Manshaat Atyfa"
+    "en": "Minshat 'Utayfah"
    },
    "parent_id": "eg-fym-04-villages",
    "population": null,
@@ -165175,12 +165251,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "أبو شنب",
-   "name_en": "Abu Shnb",
+   "name_en": "Abu Shanab",
    "name_short_ar": "أبو شنب",
-   "name_short_en": "Abu Shnb",
+   "name_short_en": "Abu Shanab",
    "names": {
     "ar": "أبو شنب",
-    "en": "Abu Shnb"
+    "en": "Abu Shanab"
    },
    "parent_id": "eg-fym-05-villages",
    "population": null,
@@ -165201,12 +165277,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الجيلاني",
-   "name_en": "Al Gylany",
+   "name_en": "Al Jilani",
    "name_short_ar": "الجيلاني",
-   "name_short_en": "Al Gylany",
+   "name_short_en": "Al Jilani",
    "names": {
     "ar": "الجيلاني",
-    "en": "Al Gylany"
+    "en": "Al Jilani"
    },
    "parent_id": "eg-fym-05-villages",
    "population": null,
@@ -165227,12 +165303,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "النصارية",
-   "name_en": "Al Nsarya",
+   "name_en": "An Nassariyah",
    "name_short_ar": "النصارية",
-   "name_short_en": "Al Nsarya",
+   "name_short_en": "An Nassariyah",
    "names": {
     "ar": "النصارية",
-    "en": "Al Nsarya"
+    "en": "An Nassariyah"
    },
    "parent_id": "eg-fym-05-villages",
    "population": null,
@@ -165253,12 +165329,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سنرو البحرية",
-   "name_en": "Snrw Al Bahriya",
+   "name_en": "Sinaru el Bahariya",
    "name_short_ar": "سنرو البحرية",
-   "name_short_en": "Snrw Al Bahriya",
+   "name_short_en": "Sinaru el Bahariya",
    "names": {
     "ar": "سنرو البحرية",
-    "en": "Snrw Al Bahriya"
+    "en": "Sinaru el Bahariya"
    },
    "parent_id": "eg-fym-05-villages",
    "population": null,
@@ -165279,12 +165355,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سنرو القبلية",
-   "name_en": "Snrw Al Qibliya",
+   "name_en": "Sinaru al Qibliyah",
    "name_short_ar": "سنرو القبلية",
-   "name_short_en": "Snrw Al Qibliya",
+   "name_short_en": "Sinaru al Qibliyah",
    "names": {
     "ar": "سنرو القبلية",
-    "en": "Snrw Al Qibliya"
+    "en": "Sinaru al Qibliyah"
    },
    "parent_id": "eg-fym-05-villages",
    "population": null,
@@ -165305,12 +165381,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "شكشوك",
-   "name_en": "Shkshwk",
+   "name_en": "Shakshuk",
    "name_short_ar": "شكشوك",
-   "name_short_en": "Shkshwk",
+   "name_short_en": "Shakshuk",
    "names": {
     "ar": "شكشوك",
-    "en": "Shkshwk"
+    "en": "Shakshuk"
    },
    "parent_id": "eg-fym-05-villages",
    "population": null,
@@ -165331,12 +165407,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "طحاوي",
-   "name_en": "Thawy",
+   "name_en": "Tahawi",
    "name_short_ar": "طحاوي",
-   "name_short_en": "Thawy",
+   "name_short_en": "Tahawi",
    "names": {
     "ar": "طحاوي",
-    "en": "Thawy"
+    "en": "Tahawi"
    },
    "parent_id": "eg-fym-05-villages",
    "population": null,
@@ -165382,12 +165458,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "أبو دفية",
-   "name_en": "Abu Dfya",
+   "name_en": "Abu Diffiyah",
    "name_short_ar": "أبو دفية",
-   "name_short_en": "Abu Dfya",
+   "name_short_en": "Abu Diffiyah",
    "names": {
     "ar": "أبو دفية",
-    "en": "Abu Dfya"
+    "en": "Abu Diffiyah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165408,12 +165484,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "أبو صير دفنو",
-   "name_en": "Abu Syr Dfnw",
+   "name_en": "Abu Sir Difinnu",
    "name_short_ar": "أبو صير دفنو",
-   "name_short_en": "Abu Syr Dfnw",
+   "name_short_en": "Abu Sir Difinnu",
    "names": {
     "ar": "أبو صير دفنو",
-    "en": "Abu Syr Dfnw"
+    "en": "Abu Sir Difinnu"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165425,21 +165501,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-1f8764fcdf",
    "kind": "village",
-   "lat": null,
+   "lat": 29.22963,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.77658,
    "name_ar": "الجعافرة",
-   "name_en": "Al Ja‘āfirah",
+   "name_en": "Al Jaafirah",
    "name_short_ar": "الجعافرة",
-   "name_short_en": "Al Ja‘āfirah",
+   "name_short_en": "Al Jaafirah",
    "names": {
     "ar": "الجعافرة",
-    "en": "Al Ja‘āfirah"
+    "en": "Al Jaafirah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165460,12 +165536,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الحامدية",
-   "name_en": "Al Hamdya",
+   "name_en": "Al Hamadiyah",
    "name_short_ar": "الحامدية",
-   "name_short_en": "Al Hamdya",
+   "name_short_en": "Al Hamadiyah",
    "names": {
     "ar": "الحامدية",
-    "en": "Al Hamdya"
+    "en": "Al Hamadiyah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165486,12 +165562,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الحسنية",
-   "name_en": "Al Hsnya",
+   "name_en": "Al Husayniyah",
    "name_short_ar": "الحسنية",
-   "name_short_en": "Al Hsnya",
+   "name_short_en": "Al Husayniyah",
    "names": {
     "ar": "الحسنية",
-    "en": "Al Hsnya"
+    "en": "Al Husayniyah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165512,12 +165588,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "السعدة",
-   "name_en": "Al Sada",
+   "name_en": "As Sadah",
    "name_short_ar": "السعدة",
-   "name_short_en": "Al Sada",
+   "name_short_en": "As Sadah",
    "names": {
     "ar": "السعدة",
-    "en": "Al Sada"
+    "en": "As Sadah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165538,12 +165614,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "العوفي",
-   "name_en": "Al Awfy",
+   "name_en": "Al Awfi",
    "name_short_ar": "العوفي",
-   "name_short_en": "Al Awfy",
+   "name_short_en": "Al Awfi",
    "names": {
     "ar": "العوفي",
-    "en": "Al Awfy"
+    "en": "Al Awfi"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165555,21 +165631,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-47e6b69ec7",
    "kind": "village",
-   "lat": null,
+   "lat": 29.24301,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.75848,
    "name_ar": "الغابة",
-   "name_en": "Al Ghābah",
+   "name_en": "Al Ghabah",
    "name_short_ar": "الغابة",
-   "name_short_en": "Al Ghābah",
+   "name_short_en": "Al Ghabah",
    "names": {
     "ar": "الغابة",
-    "en": "Al Ghābah"
+    "en": "Al Ghabah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165581,14 +165657,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-aaf345cf20",
    "kind": "village",
-   "lat": null,
+   "lat": 29.13789,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.70073,
    "name_ar": "الغرق",
    "name_en": "Al Gharaq",
    "name_short_ar": "الغرق",
@@ -165616,12 +165692,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الغرق القبلي",
-   "name_en": "Al Ghrq Al Qbly",
+   "name_en": "Al Gharaq al Qibli",
    "name_short_ar": "الغرق القبلي",
-   "name_short_en": "Al Ghrq Al Qbly",
+   "name_short_en": "Al Gharaq al Qibli",
    "names": {
     "ar": "الغرق القبلي",
-    "en": "Al Ghrq Al Qbly"
+    "en": "Al Gharaq al Qibli"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165642,12 +165718,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "القاسمية",
-   "name_en": "Al Qāsimīyah",
+   "name_en": "Al Qasimiyah",
    "name_short_ar": "القاسمية",
-   "name_short_en": "Al Qāsimīyah",
+   "name_short_en": "Al Qasimiyah",
    "names": {
     "ar": "القاسمية",
-    "en": "Al Qāsimīyah"
+    "en": "Al Qasimiyah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165668,12 +165744,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "المحمودية",
-   "name_en": "Al Maḩmūdīyah",
+   "name_en": "Al Mahmudiyah",
    "name_short_ar": "المحمودية",
-   "name_short_en": "Al Maḩmūdīyah",
+   "name_short_en": "Al Mahmudiyah",
    "names": {
     "ar": "المحمودية",
-    "en": "Al Maḩmūdīyah"
+    "en": "Al Mahmudiyah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165694,12 +165770,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الونايسة",
-   "name_en": "Al Wnaysa",
+   "name_en": "El Wanaysa",
    "name_short_ar": "الونايسة",
-   "name_short_en": "Al Wnaysa",
+   "name_short_en": "El Wanaysa",
    "names": {
     "ar": "الونايسة",
-    "en": "Al Wnaysa"
+    "en": "El Wanaysa"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165746,12 +165822,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "تطون",
-   "name_en": "Twn",
+   "name_en": "Tutun",
    "name_short_ar": "تطون",
-   "name_short_en": "Twn",
+   "name_short_en": "Tutun",
    "names": {
     "ar": "تطون",
-    "en": "Twn"
+    "en": "Tutun"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165772,12 +165848,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "خلف",
-   "name_en": "Khlf",
+   "name_en": "Khalaf",
    "name_short_ar": "خلف",
-   "name_short_en": "Khlf",
+   "name_short_en": "Khalaf",
    "names": {
     "ar": "خلف",
-    "en": "Khlf"
+    "en": "Khalaf"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165789,14 +165865,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-b925268da4",
    "kind": "village",
-   "lat": null,
+   "lat": 29.13636,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.726,
    "name_ar": "دانيال",
    "name_en": "Danyal",
    "name_short_ar": "دانيال",
@@ -165824,12 +165900,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "شدموه",
-   "name_en": "Shdmwh",
+   "name_en": "Shidmuh",
    "name_short_ar": "شدموه",
-   "name_short_en": "Shdmwh",
+   "name_short_en": "Shidmuh",
    "names": {
     "ar": "شدموه",
-    "en": "Shdmwh"
+    "en": "Shidmuh"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165876,12 +165952,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "عزبة قلمشاة",
-   "name_en": "Ezbet Qlmsha",
+   "name_en": "Izbat Qalmashah",
    "name_short_ar": "عزبة قلمشاة",
-   "name_short_en": "Ezbet Qlmsha",
+   "name_short_en": "Izbat Qalmashah",
    "names": {
     "ar": "عزبة قلمشاة",
-    "en": "Ezbet Qlmsha"
+    "en": "Izbat Qalmashah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165928,12 +166004,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "قلمشاة",
-   "name_en": "Qlmsha",
+   "name_en": "Qalamshah",
    "name_short_ar": "قلمشاة",
-   "name_short_en": "Qlmsha",
+   "name_short_en": "Qalamshah",
    "names": {
     "ar": "قلمشاة",
-    "en": "Qlmsha"
+    "en": "Qalamshah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165954,12 +166030,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "قلهانة",
-   "name_en": "Qlhana",
+   "name_en": "Qalhanah",
    "name_short_ar": "قلهانة",
-   "name_short_en": "Qlhana",
+   "name_short_en": "Qalhanah",
    "names": {
     "ar": "قلهانة",
-    "en": "Qlhana"
+    "en": "Qalhanah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -165980,12 +166056,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر الزعفراني",
-   "name_en": "Kafr Al Zafrany",
+   "name_en": "Kafr az Zafarani",
    "name_short_ar": "كفر الزعفراني",
-   "name_short_en": "Kafr Al Zafrany",
+   "name_short_en": "Kafr az Zafarani",
    "names": {
     "ar": "كفر الزعفراني",
-    "en": "Kafr Al Zafrany"
+    "en": "Kafr az Zafarani"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166006,12 +166082,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفور حشمت",
-   "name_en": "Kufur Hshmt",
+   "name_en": "Kafr Hishmat",
    "name_short_ar": "كفور حشمت",
-   "name_short_en": "Kufur Hshmt",
+   "name_short_en": "Kafr Hishmat",
    "names": {
     "ar": "كفور حشمت",
-    "en": "Kufur Hshmt"
+    "en": "Kafr Hishmat"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166032,12 +166108,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "مطول",
-   "name_en": "Mtwl",
+   "name_en": "Mutul",
    "name_short_ar": "مطول",
-   "name_short_en": "Mtwl",
+   "name_short_en": "Mutul",
    "names": {
     "ar": "مطول",
-    "en": "Mtwl"
+    "en": "Mutul"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166058,12 +166134,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "معجون",
-   "name_en": "Magwn",
+   "name_en": "Majun",
    "name_short_ar": "معجون",
-   "name_short_en": "Magwn",
+   "name_short_en": "Majun",
    "names": {
     "ar": "معجون",
-    "en": "Magwn"
+    "en": "Majun"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166110,12 +166186,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة الأمير",
-   "name_en": "Minsha’āt al Amīr",
+   "name_en": "Minsha'at al Amir",
    "name_short_ar": "منشأة الأمير",
-   "name_short_en": "Minsha’āt al Amīr",
+   "name_short_en": "Minsha'at al Amir",
    "names": {
     "ar": "منشأة الأمير",
-    "en": "Minsha’āt al Amīr"
+    "en": "Minsha'at al Amir"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166127,21 +166203,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-323b45c5e8",
    "kind": "village",
-   "lat": null,
+   "lat": 29.26667,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 30.76667,
    "name_ar": "منشأة حلفة",
-   "name_en": "Minshāt Ḩalfah",
+   "name_en": "Minshat Halfah",
    "name_short_ar": "منشأة حلفة",
-   "name_short_en": "Minshāt Ḩalfah",
+   "name_short_en": "Minshat Halfah",
    "names": {
     "ar": "منشأة حلفة",
-    "en": "Minshāt Ḩalfah"
+    "en": "Minshat Halfah"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166162,12 +166238,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة ربيع",
-   "name_en": "Manshaat Rbya",
+   "name_en": "Minshat Rabi",
    "name_short_ar": "منشأة ربيع",
-   "name_short_en": "Manshaat Rbya",
+   "name_short_en": "Minshat Rabi",
    "names": {
     "ar": "منشأة ربيع",
-    "en": "Manshaat Rbya"
+    "en": "Minshat Rabi"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166188,12 +166264,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة رحمي",
-   "name_en": "Manshaat Rhmy",
+   "name_en": "Minshat Rahmi",
    "name_short_ar": "منشأة رحمي",
-   "name_short_en": "Manshaat Rhmy",
+   "name_short_en": "Minshat Rahmi",
    "names": {
     "ar": "منشأة رحمي",
-    "en": "Manshaat Rhmy"
+    "en": "Minshat Rahmi"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166240,12 +166316,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة سيف النصر",
-   "name_en": "Manshaat Syf Al Nsr",
+   "name_en": "Minshat Sayf an Nasr",
    "name_short_ar": "منشأة سيف النصر",
-   "name_short_en": "Manshaat Syf Al Nsr",
+   "name_short_en": "Minshat Sayf an Nasr",
    "names": {
     "ar": "منشأة سيف النصر",
-    "en": "Manshaat Syf Al Nsr"
+    "en": "Minshat Sayf an Nasr"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166266,12 +166342,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة صبري",
-   "name_en": "Manshaat Sbry",
+   "name_en": "Manshiyat Sabri",
    "name_short_ar": "منشأة صبري",
-   "name_short_en": "Manshaat Sbry",
+   "name_short_en": "Manshiyat Sabri",
    "names": {
     "ar": "منشأة صبري",
-    "en": "Manshaat Sbry"
+    "en": "Manshiyat Sabri"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166318,12 +166394,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة عبد المجيد",
-   "name_en": "Manshaat Abd Al Mgyd",
+   "name_en": "Munsha'at Abd al Majid",
    "name_short_ar": "منشأة عبد المجيد",
-   "name_short_en": "Manshaat Abd Al Mgyd",
+   "name_short_en": "Munsha'at Abd al Majid",
    "names": {
     "ar": "منشأة عبد المجيد",
-    "en": "Manshaat Abd Al Mgyd"
+    "en": "Munsha'at Abd al Majid"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166344,12 +166420,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة علوي",
-   "name_en": "Manshaat Alwy",
+   "name_en": "Manshaat Alawi",
    "name_short_ar": "منشأة علوي",
-   "name_short_en": "Manshaat Alwy",
+   "name_short_en": "Manshaat Alawi",
    "names": {
     "ar": "منشأة علوي",
-    "en": "Manshaat Alwy"
+    "en": "Manshaat Alawi"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166370,12 +166446,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة فيصل",
-   "name_en": "Manshaat Fysl",
+   "name_en": "Minshat Faysal",
    "name_short_ar": "منشأة فيصل",
-   "name_short_en": "Manshaat Fysl",
+   "name_short_en": "Minshat Faysal",
    "names": {
     "ar": "منشأة فيصل",
-    "en": "Manshaat Fysl"
+    "en": "Minshat Faysal"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166396,12 +166472,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منية الحيط",
-   "name_en": "Minya Al Hyt",
+   "name_en": "Minyat al Hayt",
    "name_short_ar": "منية الحيط",
-   "name_short_en": "Minya Al Hyt",
+   "name_short_en": "Minyat al Hayt",
    "names": {
     "ar": "منية الحيط",
-    "en": "Minya Al Hyt"
+    "en": "Minyat al Hayt"
    },
    "parent_id": "eg-fym-03-villages",
    "population": null,
@@ -166473,12 +166549,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "رواق",
-   "name_en": "Rwaq",
+   "name_en": "Ruwaq",
    "name_short_ar": "رواق",
-   "name_short_en": "Rwaq",
+   "name_short_en": "Ruwaq",
    "names": {
     "ar": "رواق",
-    "en": "Rwaq"
+    "en": "Ruwaq"
    },
    "parent_id": "eg-fym-06-villages",
    "population": null,
@@ -166499,12 +166575,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سيدنا الخضر",
-   "name_en": "Sayyidna Al Khdr",
+   "name_en": "Sayyidna al Khudr",
    "name_short_ar": "سيدنا الخضر",
-   "name_short_en": "Sayyidna Al Khdr",
+   "name_short_en": "Sayyidna al Khudr",
    "names": {
     "ar": "سيدنا الخضر",
-    "en": "Sayyidna Al Khdr"
+    "en": "Sayyidna al Khudr"
    },
    "parent_id": "eg-fym-06-villages",
    "population": null,
@@ -166577,12 +166653,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "قارون",
-   "name_en": "Qarwn",
+   "name_en": "Qarun",
    "name_short_ar": "قارون",
-   "name_short_en": "Qarwn",
+   "name_short_en": "Qarun",
    "names": {
     "ar": "قارون",
-    "en": "Qarwn"
+    "en": "Qarun"
    },
    "parent_id": "eg-fym-06-villages",
    "population": null,
@@ -166629,12 +166705,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "وادي الريان",
-   "name_en": "Wady Al Ryan",
+   "name_en": "Wadi el Rayan",
    "name_short_ar": "وادي الريان",
-   "name_short_en": "Wady Al Ryan",
+   "name_short_en": "Wadi el Rayan",
    "names": {
     "ar": "وادي الريان",
-    "en": "Wady Al Ryan"
+    "en": "Wadi el Rayan"
    },
    "parent_id": "eg-fym-06-villages",
    "population": null,
@@ -166706,12 +166782,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "بطن اهريت",
-   "name_en": "Btn Ahryt",
+   "name_en": "Batn Ihrit",
    "name_short_ar": "بطن اهريت",
-   "name_short_en": "Btn Ahryt",
+   "name_short_en": "Batn Ihrit",
    "names": {
     "ar": "بطن اهريت",
-    "en": "Btn Ahryt"
+    "en": "Batn Ihrit"
    },
    "parent_id": "eg-fym-06-villages",
    "population": null,
@@ -166758,12 +166834,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "قصر أبو لطيعة باسل",
-   "name_en": "Qasr Abu Ltya Basl",
+   "name_en": "Qasr Abu Lutayah Basil",
    "name_short_ar": "قصر أبو لطيعة باسل",
-   "name_short_en": "Qasr Abu Ltya Basl",
+   "name_short_en": "Qasr Abu Lutayah Basil",
    "names": {
     "ar": "قصر أبو لطيعة باسل",
-    "en": "Qasr Abu Ltya Basl"
+    "en": "Qasr Abu Lutayah Basil"
    },
    "parent_id": "eg-fym-06-villages",
    "population": null,
@@ -166784,12 +166860,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كحك",
-   "name_en": "Khk",
+   "name_en": "Kahk",
    "name_short_ar": "كحك",
-   "name_short_en": "Khk",
+   "name_short_en": "Kahk",
    "names": {
     "ar": "كحك",
-    "en": "Khk"
+    "en": "Kahk"
    },
    "parent_id": "eg-fym-06-villages",
    "population": null,
@@ -166810,12 +166886,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "بتمدة",
-   "name_en": "Btmda",
+   "name_en": "Batamdah",
    "name_short_ar": "بتمدة",
-   "name_short_en": "Btmda",
+   "name_short_en": "Batamdah",
    "names": {
     "ar": "بتمدة",
-    "en": "Btmda"
+    "en": "Batamdah"
    },
    "parent_id": "eg-qly-001-villages",
    "population": null,
@@ -166836,12 +166912,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "جزيرة بلى",
-   "name_en": "Geziret Bla",
+   "name_en": "Jazirat Billi",
    "name_short_ar": "جزيرة بلى",
-   "name_short_en": "Geziret Bla",
+   "name_short_en": "Jazirat Billi",
    "names": {
     "ar": "جزيرة بلى",
-    "en": "Geziret Bla"
+    "en": "Jazirat Billi"
    },
    "parent_id": "eg-qly-001-villages",
    "population": null,
@@ -166862,12 +166938,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "جمجرة",
-   "name_en": "Gmgra",
+   "name_en": "Gamgara",
    "name_short_ar": "جمجرة",
-   "name_short_en": "Gmgra",
+   "name_short_en": "Gamgara",
    "names": {
     "ar": "جمجرة",
-    "en": "Gmgra"
+    "en": "Gamgara"
    },
    "parent_id": "eg-qly-001-villages",
    "population": null,
@@ -166888,12 +166964,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "ساحل دجوي",
-   "name_en": "Sahl Dgwy",
+   "name_en": "Sahl Dijwi",
    "name_short_ar": "ساحل دجوي",
-   "name_short_en": "Sahl Dgwy",
+   "name_short_en": "Sahl Dijwi",
    "names": {
     "ar": "ساحل دجوي",
-    "en": "Sahl Dgwy"
+    "en": "Sahl Dijwi"
    },
    "parent_id": "eg-qly-001-villages",
    "population": null,
@@ -166914,12 +166990,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سندانهور",
-   "name_en": "Sndanhwr",
+   "name_en": "Sandanhur",
    "name_short_ar": "سندانهور",
-   "name_short_en": "Sndanhwr",
+   "name_short_en": "Sandanhur",
    "names": {
     "ar": "سندانهور",
-    "en": "Sndanhwr"
+    "en": "Sandanhur"
    },
    "parent_id": "eg-qly-001-villages",
    "population": null,
@@ -166931,21 +167007,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-765c2f88cf",
    "kind": "village",
-   "lat": null,
+   "lat": 30.45,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.25,
    "name_ar": "كفر أبو زهرة",
-   "name_en": "Kafr Abū Zahrah",
+   "name_en": "Kafr Abu Zahrah",
    "name_short_ar": "كفر أبو زهرة",
-   "name_short_en": "Kafr Abū Zahrah",
+   "name_short_en": "Kafr Abu Zahrah",
    "names": {
     "ar": "كفر أبو زهرة",
-    "en": "Kafr Abū Zahrah"
+    "en": "Kafr Abu Zahrah"
    },
    "parent_id": "eg-qly-001-villages",
    "population": null,
@@ -166957,21 +167033,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-b06fee3ae5",
    "kind": "village",
-   "lat": null,
+   "lat": 30.42784,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.25844,
    "name_ar": "كفر الشيخ إبراهيم",
-   "name_en": "Kafr ash Shaykh Ibrāhīm",
+   "name_en": "Kafr ash Shaykh Ibrahim",
    "name_short_ar": "كفر الشيخ إبراهيم",
-   "name_short_en": "Kafr ash Shaykh Ibrāhīm",
+   "name_short_en": "Kafr ash Shaykh Ibrahim",
    "names": {
     "ar": "كفر الشيخ إبراهيم",
-    "en": "Kafr ash Shaykh Ibrāhīm"
+    "en": "Kafr ash Shaykh Ibrahim"
    },
    "parent_id": "eg-qly-001-villages",
    "population": null,
@@ -166992,12 +167068,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر سندانهور",
-   "name_en": "Kafr Sndanhwr",
+   "name_en": "Kafr Sandanhur",
    "name_short_ar": "كفر سندانهور",
-   "name_short_en": "Kafr Sndanhwr",
+   "name_short_en": "Kafr Sandanhur",
    "names": {
     "ar": "كفر سندانهور",
-    "en": "Kafr Sndanhwr"
+    "en": "Kafr Sandanhur"
    },
    "parent_id": "eg-qly-001-villages",
    "population": null,
@@ -167018,12 +167094,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منشأة أبو دياب",
-   "name_en": "Manshaat Abu Dyab",
+   "name_en": "Manshaat Abu Diab",
    "name_short_ar": "منشأة أبو دياب",
-   "name_short_en": "Manshaat Abu Dyab",
+   "name_short_en": "Manshaat Abu Diab",
    "names": {
     "ar": "منشأة أبو دياب",
-    "en": "Manshaat Abu Dyab"
+    "en": "Manshaat Abu Diab"
    },
    "parent_id": "eg-qly-001-villages",
    "population": null,
@@ -167069,12 +167145,12 @@
    "level": "adm3",
    "lng": null,
    "name_ar": "قرى كفر شكر",
-   "name_en": "Kafr Shkr Villages",
+   "name_en": "Kafr Shukr Villages",
    "name_short_ar": "قرى كفر شكر",
-   "name_short_en": "Kafr Shkr Villages",
+   "name_short_en": "Kafr Shukr Villages",
    "names": {
     "ar": "قرى كفر شكر",
-    "en": "Kafr Shkr Villages"
+    "en": "Kafr Shukr Villages"
    },
    "parent_id": "eg-qly-006",
    "population": null,
@@ -167095,12 +167171,12 @@
    "level": "city",
    "lng": 31.31043,
    "name_ar": "الزمرونية",
-   "name_en": "Az Zamrūnīyah",
+   "name_en": "Az Zamruniyah",
    "name_short_ar": "الزمرونية",
-   "name_short_en": "Az Zamrūnīyah",
+   "name_short_en": "Az Zamruniyah",
    "names": {
     "ar": "الزمرونية",
-    "en": "Az Zamrūnīyah"
+    "en": "Az Zamruniyah"
    },
    "parent_id": "eg-qly-006-villages",
    "population": null,
@@ -167121,12 +167197,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "برقطا",
-   "name_en": "Brqta",
+   "name_en": "Barqata",
    "name_short_ar": "برقطا",
-   "name_short_en": "Brqta",
+   "name_short_en": "Barqata",
    "names": {
     "ar": "برقطا",
-    "en": "Brqta"
+    "en": "Barqata"
    },
    "parent_id": "eg-qly-006-villages",
    "population": null,
@@ -167147,12 +167223,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر الشهاوي خاطر",
-   "name_en": "Kafr Al Shawy Khatr",
+   "name_en": "Kafr ash Shahawi Khatir",
    "name_short_ar": "كفر الشهاوي خاطر",
-   "name_short_en": "Kafr Al Shawy Khatr",
+   "name_short_en": "Kafr ash Shahawi Khatir",
    "names": {
     "ar": "كفر الشهاوي خاطر",
-    "en": "Kafr Al Shawy Khatr"
+    "en": "Kafr ash Shahawi Khatir"
    },
    "parent_id": "eg-qly-006-villages",
    "population": null,
@@ -167173,12 +167249,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر صليب سلامة",
-   "name_en": "Kafr Slyb Slama",
+   "name_en": "Kafr Salib Salama",
    "name_short_ar": "كفر صليب سلامة",
-   "name_short_en": "Kafr Slyb Slama",
+   "name_short_en": "Kafr Salib Salama",
    "names": {
     "ar": "كفر صليب سلامة",
-    "en": "Kafr Slyb Slama"
+    "en": "Kafr Salib Salama"
    },
    "parent_id": "eg-qly-006-villages",
    "population": null,
@@ -167199,12 +167275,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر عزب غنيم",
-   "name_en": "Kafr Azb Ghnym",
+   "name_en": "Kafr Azab Ghunaym",
    "name_short_ar": "كفر عزب غنيم",
-   "name_short_en": "Kafr Azb Ghnym",
+   "name_short_en": "Kafr Azab Ghunaym",
    "names": {
     "ar": "كفر عزب غنيم",
-    "en": "Kafr Azb Ghnym"
+    "en": "Kafr Azab Ghunaym"
    },
    "parent_id": "eg-qly-006-villages",
    "population": null,
@@ -167225,12 +167301,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر كردي",
-   "name_en": "Kafr Krdy",
+   "name_en": "Kafr Kurdi",
    "name_short_ar": "كفر كردي",
-   "name_short_en": "Kafr Krdy",
+   "name_short_en": "Kafr Kurdi",
    "names": {
     "ar": "كفر كردي",
-    "en": "Kafr Krdy"
+    "en": "Kafr Kurdi"
    },
    "parent_id": "eg-qly-006-villages",
    "population": null,
@@ -167277,12 +167353,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر مروان",
-   "name_en": "Kafr Mrwan",
+   "name_en": "Kafr Marwan",
    "name_short_ar": "كفر مروان",
-   "name_short_en": "Kafr Mrwan",
+   "name_short_en": "Kafr Marwan",
    "names": {
     "ar": "كفر مروان",
-    "en": "Kafr Mrwan"
+    "en": "Kafr Marwan"
    },
    "parent_id": "eg-qly-006-villages",
    "population": null,
@@ -167303,12 +167379,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "ميت الدريج",
-   "name_en": "Mit Al Dryg",
+   "name_en": "Mit ad Durrayj",
    "name_short_ar": "ميت الدريج",
-   "name_short_en": "Mit Al Dryg",
+   "name_short_en": "Mit ad Durrayj",
    "names": {
     "ar": "ميت الدريج",
-    "en": "Mit Al Dryg"
+    "en": "Mit ad Durrayj"
    },
    "parent_id": "eg-qly-006-villages",
    "population": null,
@@ -167355,12 +167431,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الحصوة",
-   "name_en": "Al Ḩaşwah",
+   "name_en": "Al Haswah",
    "name_short_ar": "الحصوة",
-   "name_short_en": "Al Ḩaşwah",
+   "name_short_en": "Al Haswah",
    "names": {
     "ar": "الحصوة",
-    "en": "Al Ḩaşwah"
+    "en": "Al Haswah"
    },
    "parent_id": "eg-qly-005-villages",
    "population": null,
@@ -167372,14 +167448,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-1f4db48542",
    "kind": "village",
-   "lat": null,
+   "lat": 30.33595,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.27434,
    "name_ar": "الدير",
    "name_en": "Ad Dayr",
    "name_short_ar": "الدير",
@@ -167407,12 +167483,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "السفاينة",
-   "name_en": "Al Sfayna",
+   "name_en": "El-Safayna",
    "name_short_ar": "السفاينة",
-   "name_short_en": "Al Sfayna",
+   "name_short_en": "El-Safayna",
    "names": {
     "ar": "السفاينة",
-    "en": "Al Sfayna"
+    "en": "El-Safayna"
    },
    "parent_id": "eg-qly-005-villages",
    "population": null,
@@ -167459,12 +167535,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "زاوية بلتان",
-   "name_en": "Zawiya Bltan",
+   "name_en": "Zawiya Biltan",
    "name_short_ar": "زاوية بلتان",
-   "name_short_en": "Zawiya Bltan",
+   "name_short_en": "Zawiya Biltan",
    "names": {
     "ar": "زاوية بلتان",
-    "en": "Zawiya Bltan"
+    "en": "Zawiya Biltan"
    },
    "parent_id": "eg-qly-005-villages",
    "population": null,
@@ -167511,12 +167587,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "شبرا هارس",
-   "name_en": "Shubra Hars",
+   "name_en": "Shubra Haris",
    "name_short_ar": "شبرا هارس",
-   "name_short_en": "Shubra Hars",
+   "name_short_en": "Shubra Haris",
    "names": {
     "ar": "شبرا هارس",
-    "en": "Shubra Hars"
+    "en": "Shubra Haris"
    },
    "parent_id": "eg-qly-005-villages",
    "population": null,
@@ -167589,12 +167665,12 @@
    "level": "city",
    "lng": 31.20337,
    "name_ar": "كفر الحدادين",
-   "name_en": "Kafr al Ḩaddādīn",
+   "name_en": "Kafr al Haddadin",
    "name_short_ar": "كفر الحدادين",
-   "name_short_en": "Kafr al Ḩaddādīn",
+   "name_short_en": "Kafr al Haddadin",
    "names": {
     "ar": "كفر الحدادين",
-    "en": "Kafr al Ḩaddādīn"
+    "en": "Kafr al Haddadin"
    },
    "parent_id": "eg-qly-005-villages",
    "population": null,
@@ -167615,12 +167691,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر الحصافة",
-   "name_en": "Kafr Al Hsafa",
+   "name_en": "Kafr al Hasafah",
    "name_short_ar": "كفر الحصافة",
-   "name_short_en": "Kafr Al Hsafa",
+   "name_short_en": "Kafr al Hasafah",
    "names": {
     "ar": "كفر الحصافة",
-    "en": "Kafr Al Hsafa"
+    "en": "Kafr al Hasafah"
    },
    "parent_id": "eg-qly-005-villages",
    "population": null,
@@ -167641,12 +167717,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر العمار",
-   "name_en": "Kafr Al Amar",
+   "name_en": "Kafr al Amar",
    "name_short_ar": "كفر العمار",
-   "name_short_en": "Kafr Al Amar",
+   "name_short_en": "Kafr al Amar",
    "names": {
     "ar": "كفر العمار",
-    "en": "Kafr Al Amar"
+    "en": "Kafr al Amar"
    },
    "parent_id": "eg-qly-005-villages",
    "population": null,
@@ -167667,12 +167743,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفور عابد",
-   "name_en": "Kufur Abd",
+   "name_en": "Kafr Abid",
    "name_short_ar": "كفور عابد",
-   "name_short_en": "Kufur Abd",
+   "name_short_en": "Kafr Abid",
    "names": {
     "ar": "كفور عابد",
-    "en": "Kufur Abd"
+    "en": "Kafr Abid"
    },
    "parent_id": "eg-qly-005-villages",
    "population": null,
@@ -167719,12 +167795,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الناصرية",
-   "name_en": "An Nāşirīyah",
+   "name_en": "An Nasiriyah",
    "name_short_ar": "الناصرية",
-   "name_short_en": "An Nāşirīyah",
+   "name_short_en": "An Nasiriyah",
    "names": {
     "ar": "الناصرية",
-    "en": "An Nāşirīyah"
+    "en": "An Nasiriyah"
    },
    "parent_id": "eg-qly-91a529bf-villages",
    "population": null,
@@ -167771,12 +167847,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "العامرية",
-   "name_en": "Al ‘Āmirīyah",
+   "name_en": "Al Amiriyah",
    "name_short_ar": "العامرية",
-   "name_short_en": "Al ‘Āmirīyah",
+   "name_short_en": "Al Amiriyah",
    "names": {
     "ar": "العامرية",
-    "en": "Al ‘Āmirīyah"
+    "en": "Al Amiriyah"
    },
    "parent_id": "eg-qly-004-villages",
    "population": null,
@@ -167797,12 +167873,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر الحارث",
-   "name_en": "Kafr Al Harth",
+   "name_en": "Kafr al Harith",
    "name_short_ar": "كفر الحارث",
-   "name_short_en": "Kafr Al Harth",
+   "name_short_en": "Kafr al Harith",
    "names": {
     "ar": "كفر الحارث",
-    "en": "Kafr Al Harth"
+    "en": "Kafr al Harith"
    },
    "parent_id": "eg-qly-004-villages",
    "population": null,
@@ -167849,12 +167925,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الإصلاح الزراعي",
-   "name_en": "Maḩaţţat al Işlāḩ az Zirā‘ī",
+   "name_en": "Mahattat al Islah az Zira'i",
    "name_short_ar": "الإصلاح الزراعي",
-   "name_short_en": "Maḩaţţat al Işlāḩ az Zirā‘ī",
+   "name_short_en": "Mahattat al Islah az Zira'i",
    "names": {
     "ar": "الإصلاح الزراعي",
-    "en": "Maḩaţţat al Işlāḩ az Zirā‘ī"
+    "en": "Mahattat al Islah az Zira'i"
    },
    "parent_id": "eg-qly-77ebe632-villages",
    "population": null,
@@ -167875,12 +167951,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الصباح",
-   "name_en": "Al Sbah",
+   "name_en": "As Sabbah",
    "name_short_ar": "الصباح",
-   "name_short_en": "Al Sbah",
+   "name_short_en": "As Sabbah",
    "names": {
     "ar": "الصباح",
-    "en": "Al Sbah"
+    "en": "As Sabbah"
    },
    "parent_id": "eg-qly-77ebe632-villages",
    "population": null,
@@ -167901,12 +167977,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "بلقس",
-   "name_en": "Blqs",
+   "name_en": "Balaqs",
    "name_short_ar": "بلقس",
-   "name_short_en": "Blqs",
+   "name_short_en": "Balaqs",
    "names": {
     "ar": "بلقس",
-    "en": "Blqs"
+    "en": "Balaqs"
    },
    "parent_id": "eg-qly-77ebe632-villages",
    "population": null,
@@ -167927,12 +168003,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "حلابة وكفر السبيل",
-   "name_en": "Hlaba Wkfr Al Sbyl",
+   "name_en": "Hallabah wa Kafr as Sabil",
    "name_short_ar": "حلابة وكفر السبيل",
-   "name_short_en": "Hlaba Wkfr Al Sbyl",
+   "name_short_en": "Hallabah wa Kafr as Sabil",
    "names": {
     "ar": "حلابة وكفر السبيل",
-    "en": "Hlaba Wkfr Al Sbyl"
+    "en": "Hallabah wa Kafr as Sabil"
    },
    "parent_id": "eg-qly-77ebe632-villages",
    "population": null,
@@ -167953,12 +168029,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "زاوية النجار",
-   "name_en": "Zawiya Al Ngar",
+   "name_en": "Zawiyat an Najjar",
    "name_short_ar": "زاوية النجار",
-   "name_short_en": "Zawiya Al Ngar",
+   "name_short_en": "Zawiyat an Najjar",
    "names": {
     "ar": "زاوية النجار",
-    "en": "Zawiya Al Ngar"
+    "en": "Zawiyat an Najjar"
    },
    "parent_id": "eg-qly-77ebe632-villages",
    "population": null,
@@ -167979,12 +168055,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر رمادة والترجمان",
-   "name_en": "Kafr Rmada Waltrgman",
+   "name_en": "Kafr Ramadah wa at Turjuman",
    "name_short_ar": "كفر رمادة والترجمان",
-   "name_short_en": "Kafr Rmada Waltrgman",
+   "name_short_en": "Kafr Ramadah wa at Turjuman",
    "names": {
     "ar": "كفر رمادة والترجمان",
-    "en": "Kafr Rmada Waltrgman"
+    "en": "Kafr Ramadah wa at Turjuman"
    },
    "parent_id": "eg-qly-77ebe632-villages",
    "population": null,
@@ -168005,12 +168081,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كوم أشفين",
-   "name_en": "Kom Ashfyn",
+   "name_en": "Kawm Ishfin",
    "name_short_ar": "كوم أشفين",
-   "name_short_en": "Kom Ashfyn",
+   "name_short_en": "Kawm Ishfin",
    "names": {
     "ar": "كوم أشفين",
-    "en": "Kom Ashfyn"
+    "en": "Kawm Ishfin"
    },
    "parent_id": "eg-qly-77ebe632-villages",
    "population": null,
@@ -168031,12 +168107,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منطي",
-   "name_en": "Mnty",
+   "name_en": "Manti",
    "name_short_ar": "منطي",
-   "name_short_en": "Mnty",
+   "name_short_en": "Manti",
    "names": {
     "ar": "منطي",
-    "en": "Mnty"
+    "en": "Manti"
    },
    "parent_id": "eg-qly-77ebe632-villages",
    "population": null,
@@ -168057,12 +168133,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الأحراز",
-   "name_en": "Al Iḩrāz",
+   "name_en": "Al Ahraz",
    "name_short_ar": "الأحراز",
-   "name_short_en": "Al Iḩrāz",
+   "name_short_en": "Al Ahraz",
    "names": {
     "ar": "الأحراز",
-    "en": "Al Iḩrāz"
+    "en": "Al Ahraz"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168074,21 +168150,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-0a88473281",
    "kind": "village",
-   "lat": null,
+   "lat": 30.20638,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.28052,
    "name_ar": "الجعافرة",
-   "name_en": "Al Ja‘āfirah",
+   "name_en": "Al Jaafirah",
    "name_short_ar": "الجعافرة",
-   "name_short_en": "Al Ja‘āfirah",
+   "name_short_en": "Al Jaafirah",
    "names": {
     "ar": "الجعافرة",
-    "en": "Al Ja‘āfirah"
+    "en": "Al Jaafirah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168109,12 +168185,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الحزانية",
-   "name_en": "Al Hzanya",
+   "name_en": "Al Hizaniyah",
    "name_short_ar": "الحزانية",
-   "name_short_en": "Al Hzanya",
+   "name_short_en": "Al Hizaniyah",
    "names": {
     "ar": "الحزانية",
-    "en": "Al Hzanya"
+    "en": "Al Hizaniyah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168135,12 +168211,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الحساينة",
-   "name_en": "Al Hsayna",
+   "name_en": "Al-Husayna",
    "name_short_ar": "الحساينة",
-   "name_short_en": "Al Hsayna",
+   "name_short_en": "Al-Husayna",
    "names": {
     "ar": "الحساينة",
-    "en": "Al Hsayna"
+    "en": "Al-Husayna"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168152,21 +168228,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-ec2ea7757a",
    "kind": "village",
-   "lat": null,
+   "lat": 30.30905,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.27415,
    "name_ar": "الحصافة",
-   "name_en": "Al Hsafa",
+   "name_en": "Al Hasafah",
    "name_short_ar": "الحصافة",
-   "name_short_en": "Al Hsafa",
+   "name_short_en": "Al Hasafah",
    "names": {
     "ar": "الحصافة",
-    "en": "Al Hsafa"
+    "en": "Al Hasafah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168213,12 +168289,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "السلمانية",
-   "name_en": "Al Slmanya",
+   "name_en": "As Salmaniyah",
    "name_short_ar": "السلمانية",
-   "name_short_en": "Al Slmanya",
+   "name_short_en": "As Salmaniyah",
    "names": {
     "ar": "السلمانية",
-    "en": "Al Slmanya"
+    "en": "As Salmaniyah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168239,12 +168315,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "العطارة",
-   "name_en": "Al Atara",
+   "name_en": "Al Attarah",
    "name_short_ar": "العطارة",
-   "name_short_en": "Al Atara",
+   "name_short_en": "Al Attarah",
    "names": {
     "ar": "العطارة",
-    "en": "Al Atara"
+    "en": "Al Attarah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168265,12 +168341,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الغريري",
-   "name_en": "Al Ghryry",
+   "name_en": "Kafr al Harith",
    "name_short_ar": "الغريري",
-   "name_short_en": "Al Ghryry",
+   "name_short_en": "Kafr al Harith",
    "names": {
     "ar": "الغريري",
-    "en": "Al Ghryry"
+    "en": "Kafr al Harith"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168308,21 +168384,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-923fa930d6",
    "kind": "village",
-   "lat": null,
+   "lat": 30.36392,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.31266,
    "name_ar": "القلزم",
-   "name_en": "Al Qlzm",
+   "name_en": "Al Qulzum",
    "name_short_ar": "القلزم",
-   "name_short_en": "Al Qlzm",
+   "name_short_en": "Al Qulzum",
    "names": {
     "ar": "القلزم",
-    "en": "Al Qlzm"
+    "en": "Al Qulzum"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168334,21 +168410,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-67af9c3da5",
    "kind": "village",
-   "lat": null,
+   "lat": 30.28333,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.26917,
    "name_ar": "الكوم الأحمر",
-   "name_en": "Al Kawm al Aḩmar",
+   "name_en": "Al Kawm al Ahmar",
    "name_short_ar": "الكوم الأحمر",
-   "name_short_en": "Al Kawm al Aḩmar",
+   "name_short_en": "Al Kawm al Ahmar",
    "names": {
     "ar": "الكوم الأحمر",
-    "en": "Al Kawm al Aḩmar"
+    "en": "Al Kawm al Ahmar"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168369,12 +168445,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "المريج",
-   "name_en": "Al Mryg",
+   "name_en": "Al Murayj",
    "name_short_ar": "المريج",
-   "name_short_en": "Al Mryg",
+   "name_short_en": "Al Murayj",
    "names": {
     "ar": "المريج",
-    "en": "Al Mryg"
+    "en": "Al Murayj"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168395,12 +168471,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "تل بني تميم",
-   "name_en": "Tl Bani Tmym",
+   "name_en": "Tall Bani Tamim",
    "name_short_ar": "تل بني تميم",
-   "name_short_en": "Tl Bani Tmym",
+   "name_short_en": "Tall Bani Tamim",
    "names": {
     "ar": "تل بني تميم",
-    "en": "Tl Bani Tmym"
+    "en": "Tall Bani Tamim"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168421,12 +168497,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "طحانوب",
-   "name_en": "Thanwb",
+   "name_en": "Tahnub",
    "name_short_ar": "طحانوب",
-   "name_short_en": "Thanwb",
+   "name_short_en": "Tahnub",
    "names": {
     "ar": "طحانوب",
-    "en": "Thanwb"
+    "en": "Tahnub"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168447,12 +168523,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "طحورية",
-   "name_en": "Thwrya",
+   "name_en": "Tuhuriyah",
    "name_short_ar": "طحورية",
-   "name_short_en": "Thwrya",
+   "name_short_en": "Tuhuriyah",
    "names": {
     "ar": "طحورية",
-    "en": "Thwrya"
+    "en": "Tuhuriyah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168499,12 +168575,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "عرب الصوالحة",
-   "name_en": "Arab Al Swalha",
+   "name_en": "Arab as Sawalihah",
    "name_short_ar": "عرب الصوالحة",
-   "name_short_en": "Arab Al Swalha",
+   "name_short_en": "Arab as Sawalihah",
    "names": {
     "ar": "عرب الصوالحة",
-    "en": "Arab Al Swalha"
+    "en": "Arab as Sawalihah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168516,14 +168592,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-fe83f61e3a",
    "kind": "village",
-   "lat": null,
+   "lat": 30.30867,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.28169,
    "name_ar": "كفر الدير",
    "name_en": "Kafr ad Dayr",
    "name_short_ar": "كفر الدير",
@@ -168551,12 +168627,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر الشرفا القبلي",
-   "name_en": "Kafr Al Shrfa Al Qbly",
+   "name_en": "Kafr ash Shurafa' al Qibli",
    "name_short_ar": "كفر الشرفا القبلي",
-   "name_short_en": "Kafr Al Shrfa Al Qbly",
+   "name_short_en": "Kafr ash Shurafa' al Qibli",
    "names": {
     "ar": "كفر الشرفا القبلي",
-    "en": "Kafr Al Shrfa Al Qbly"
+    "en": "Kafr ash Shurafa' al Qibli"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168577,12 +168653,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر الشوبك",
-   "name_en": "Kafr Al Shwbk",
+   "name_en": "Kafr ash Shawbak",
    "name_short_ar": "كفر الشوبك",
-   "name_short_en": "Kafr Al Shwbk",
+   "name_short_en": "Kafr ash Shawbak",
    "names": {
     "ar": "كفر الشوبك",
-    "en": "Kafr Al Shwbk"
+    "en": "Kafr ash Shawbak"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168603,12 +168679,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر الشيخة سالمة",
-   "name_en": "Kafr Al Shykha Salma",
+   "name_en": "Kafr el-Sheikha Salma",
    "name_short_ar": "كفر الشيخة سالمة",
-   "name_short_en": "Kafr Al Shykha Salma",
+   "name_short_en": "Kafr el-Sheikha Salma",
    "names": {
     "ar": "كفر الشيخة سالمة",
-    "en": "Kafr Al Shykha Salma"
+    "en": "Kafr el-Sheikha Salma"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168629,12 +168705,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر الصهبي",
-   "name_en": "Kafr Al Shby",
+   "name_en": "Kafr as Suhbi",
    "name_short_ar": "كفر الصهبي",
-   "name_short_en": "Kafr Al Shby",
+   "name_short_en": "Kafr as Suhbi",
    "names": {
     "ar": "كفر الصهبي",
-    "en": "Kafr Al Shby"
+    "en": "Kafr as Suhbi"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168655,12 +168731,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر سعد بحيري",
-   "name_en": "Kafr Sad Bhyry",
+   "name_en": "Kafr Sad Buhayri",
    "name_short_ar": "كفر سعد بحيري",
-   "name_short_en": "Kafr Sad Bhyry",
+   "name_short_en": "Kafr Sad Buhayri",
    "names": {
     "ar": "كفر سعد بحيري",
-    "en": "Kafr Sad Bhyry"
+    "en": "Kafr Sad Buhayri"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168681,12 +168757,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر سليمان الور",
-   "name_en": "Kafr Slyman Al Wr",
+   "name_en": "Kafr Sulayman al Wirr",
    "name_short_ar": "كفر سليمان الور",
-   "name_short_en": "Kafr Slyman Al Wr",
+   "name_short_en": "Kafr Sulayman al Wirr",
    "names": {
     "ar": "كفر سليمان الور",
-    "en": "Kafr Slyman Al Wr"
+    "en": "Kafr Sulayman al Wirr"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168707,12 +168783,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر سندوة",
-   "name_en": "Kafr Sndwa",
+   "name_en": "Kafr Sindiwah",
    "name_short_ar": "كفر سندوة",
-   "name_short_en": "Kafr Sndwa",
+   "name_short_en": "Kafr Sindiwah",
    "names": {
     "ar": "كفر سندوة",
-    "en": "Kafr Sndwa"
+    "en": "Kafr Sindiwah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168724,14 +168800,14 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-d43464e18d",
    "kind": "village",
-   "lat": null,
+   "lat": 30.29754,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.30422,
    "name_ar": "كفر شبين",
    "name_en": "Kafr Shibin",
    "name_short_ar": "كفر شبين",
@@ -168759,12 +168835,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر طحا",
-   "name_en": "Kafr Tha",
+   "name_en": "Kafr Taha'",
    "name_short_ar": "كفر طحا",
-   "name_short_en": "Kafr Tha",
+   "name_short_en": "Kafr Taha'",
    "names": {
     "ar": "كفر طحا",
-    "en": "Kafr Tha"
+    "en": "Kafr Taha'"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168785,12 +168861,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر طحورية",
-   "name_en": "Kafr Thwrya",
+   "name_en": "Kafr Tuhuriyah",
    "name_short_ar": "كفر طحورية",
-   "name_short_en": "Kafr Thwrya",
+   "name_short_en": "Kafr Tuhuriyah",
    "names": {
     "ar": "كفر طحورية",
-    "en": "Kafr Thwrya"
+    "en": "Kafr Tuhuriyah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168837,12 +168913,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "منية شبين",
-   "name_en": "Minya Shibin",
+   "name_en": "Minyat Shibin",
    "name_short_ar": "منية شبين",
-   "name_short_en": "Minya Shibin",
+   "name_short_en": "Minyat Shibin",
    "names": {
     "ar": "منية شبين",
-    "en": "Minya Shibin"
+    "en": "Minyat Shibin"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168863,12 +168939,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "نزلة عرب جهينة",
-   "name_en": "Nazla Arab Ghyna",
+   "name_en": "Nazlat Arab Juhaynah",
    "name_short_ar": "نزلة عرب جهينة",
-   "name_short_en": "Nazla Arab Ghyna",
+   "name_short_en": "Nazlat Arab Juhaynah",
    "names": {
     "ar": "نزلة عرب جهينة",
-    "en": "Nazla Arab Ghyna"
+    "en": "Nazlat Arab Juhaynah"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168889,12 +168965,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "نوب طحا",
-   "name_en": "Nwb Tha",
+   "name_en": "Nub Taha'",
    "name_short_ar": "نوب طحا",
-   "name_short_en": "Nwb Tha",
+   "name_short_en": "Nub Taha'",
    "names": {
     "ar": "نوب طحا",
-    "en": "Nwb Tha"
+    "en": "Nub Taha'"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168906,21 +168982,21 @@
    "active": true,
    "admin_edited": false,
    "aliases": [],
-   "confidence": "legal-parent-wiki",
+   "confidence": "geonames-exact-name-gov-match",
    "country": "EG",
    "id": "eg-p9-c432297890",
    "kind": "village",
-   "lat": null,
+   "lat": 30.22728,
    "legacy_id": null,
    "level": "city",
-   "lng": null,
+   "lng": 31.26323,
    "name_ar": "نوى",
-   "name_en": "Nawá",
+   "name_en": "Nawa",
    "name_short_ar": "نوى",
-   "name_short_en": "Nawá",
+   "name_short_en": "Nawa",
    "names": {
     "ar": "نوى",
-    "en": "Nawá"
+    "en": "Nawa"
    },
    "parent_id": "eg-qly-shibin-el-qanater-villages",
    "population": null,
@@ -168966,12 +169042,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "أبو زعبل",
-   "name_en": "Abu Zabl",
+   "name_en": "Abu Zabal",
    "name_short_ar": "أبو زعبل",
-   "name_short_en": "Abu Zabl",
+   "name_short_en": "Abu Zabal",
    "names": {
     "ar": "أبو زعبل",
-    "en": "Abu Zabl"
+    "en": "Abu Zabal"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -168992,12 +169068,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "الجبل الأصفر",
-   "name_en": "Al Gbl Al Asfr",
+   "name_en": "El-Gebel el-Asfar",
    "name_short_ar": "الجبل الأصفر",
-   "name_short_en": "Al Gbl Al Asfr",
+   "name_short_en": "El-Gebel el-Asfar",
    "names": {
     "ar": "الجبل الأصفر",
-    "en": "Al Gbl Al Asfr"
+    "en": "El-Gebel el-Asfar"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169018,12 +169094,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "القلج",
-   "name_en": "Al Qlg",
+   "name_en": "Al Qalaj",
    "name_short_ar": "القلج",
-   "name_short_en": "Al Qlg",
+   "name_short_en": "Al Qalaj",
    "names": {
     "ar": "القلج",
-    "en": "Al Qlg"
+    "en": "Al Qalaj"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169044,12 +169120,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "المنايل",
-   "name_en": "Al Mnayl",
+   "name_en": "Al Manayil",
    "name_short_ar": "المنايل",
-   "name_short_en": "Al Mnayl",
+   "name_short_en": "Al Manayil",
    "names": {
     "ar": "المنايل",
-    "en": "Al Mnayl"
+    "en": "Al Manayil"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169070,12 +169146,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "المنية",
-   "name_en": "Al Mnya",
+   "name_en": "Al Manayyah",
    "name_short_ar": "المنية",
-   "name_short_en": "Al Mnya",
+   "name_short_en": "Al Manayyah",
    "names": {
     "ar": "المنية",
-    "en": "Al Mnya"
+    "en": "Al Manayyah"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169096,12 +169172,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سرياقوس",
-   "name_en": "Sryaqws",
+   "name_en": "Siryaqus",
    "name_short_ar": "سرياقوس",
-   "name_short_en": "Sryaqws",
+   "name_short_en": "Siryaqus",
    "names": {
     "ar": "سرياقوس",
-    "en": "Sryaqws"
+    "en": "Siryaqus"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169122,12 +169198,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "سندوة",
-   "name_en": "Sndwa",
+   "name_en": "Sindiwah",
    "name_short_ar": "سندوة",
-   "name_short_en": "Sndwa",
+   "name_short_en": "Sindiwah",
    "names": {
     "ar": "سندوة",
-    "en": "Sndwa"
+    "en": "Sindiwah"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169148,12 +169224,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "عرب العليقات",
-   "name_en": "Arab Al Alyqat",
+   "name_en": "Arab al Aliqat",
    "name_short_ar": "عرب العليقات",
-   "name_short_en": "Arab Al Alyqat",
+   "name_short_en": "Arab al Aliqat",
    "names": {
     "ar": "عرب العليقات",
-    "en": "Arab Al Alyqat"
+    "en": "Arab al Aliqat"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169200,12 +169276,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر حمزة",
-   "name_en": "Kafr Ḩamzah",
+   "name_en": "Kafr Hamzah",
    "name_short_ar": "كفر حمزة",
-   "name_short_en": "Kafr Ḩamzah",
+   "name_short_en": "Kafr Hamzah",
    "names": {
     "ar": "كفر حمزة",
-    "en": "Kafr Ḩamzah"
+    "en": "Kafr Hamzah"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169226,12 +169302,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "كفر عبيان",
-   "name_en": "Kafr Abyan",
+   "name_en": "Kafr Ibyan",
    "name_short_ar": "كفر عبيان",
-   "name_short_en": "Kafr Abyan",
+   "name_short_en": "Kafr Ibyan",
    "names": {
     "ar": "كفر عبيان",
-    "en": "Kafr Abyan"
+    "en": "Kafr Ibyan"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169252,12 +169328,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "مزرعة الجبل الأصفر",
-   "name_en": "Mzra Al Gbl Al Asfr",
+   "name_en": "Mazra'et el-Gebel el-Asfar",
    "name_short_ar": "مزرعة الجبل الأصفر",
-   "name_short_en": "Mzra Al Gbl Al Asfr",
+   "name_short_en": "Mazra'et el-Gebel el-Asfar",
    "names": {
     "ar": "مزرعة الجبل الأصفر",
-    "en": "Mzra Al Gbl Al Asfr"
+    "en": "Mazra'et el-Gebel el-Asfar"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
@@ -169278,12 +169354,12 @@
    "level": "city",
    "lng": null,
    "name_ar": "23 يوليو",
-   "name_en": "23 Ywlyw",
+   "name_en": "23 July",
    "name_short_ar": "23 يوليو",
-   "name_short_en": "23 Ywlyw",
+   "name_short_en": "23 July",
    "names": {
     "ar": "23 يوليو",
-    "en": "23 Ywlyw"
+    "en": "23 July"
    },
    "parent_id": "eg-qly-b68b1b24-villages",
    "population": null,
