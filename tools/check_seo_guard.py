@@ -37,6 +37,11 @@ Contracts enforced:
   tools/seo_guard_allowlist.json; placeholder domains never pass);
   every ``<img>`` in frontend/src carries ``alt=`` (exact-count
   allowlist per file, stale entries fail).
+* S3 landings: model/sector routes, per-type gate thresholds above
+  the old >=3, distinct sellers, fact-capsule honesty (salary-only
+  jobs, price_mode/auction exclusion), gated landing sitemap with
+  reciprocal alternates, orphan-prevention child links, and the
+  keyword registry's verified S3 route patterns.
 * Honesty: no escrow / payment-holding claims on SEO surfaces (the
   platform never holds buyer money), and no ``aggregateRating`` /
   ``ratingValue`` in schema builders (no invented ratings).
@@ -484,8 +489,10 @@ def check_sitemap(tree: Tree) -> list[Result]:
     hub = "\n".join(hub_parts)
     threshold_ok = bool(
         re.search(r"CITY_INDEX_MIN_LISTINGS|INDEX_MIN|HUB.*THRESHOLD|"
-                  r"THRESHOLD", hub)
-        and ">=" in hub)
+                  r"THRESHOLD|LANDING_MIN_LISTINGS|landing_gate|"
+                  r"_entry_gate", hub)
+        and (">=" in hub or "landing_gate" in hub
+             or "_entry_gate" in hub))
     results.append(Result(
         "sitemap.hub_threshold", threshold_ok,
         "hub rows gated by index-threshold constant (>=)" if threshold_ok
@@ -530,11 +537,18 @@ def check_bot_html(tree: Tree) -> list[Result]:
         ("category", ("_category_seo_html",), r"category.*(?:seo|bot).*html"),
         ("city", ("city_seo_html", "_city_seo_html"),
          r"city.*(?:seo|bot).*html"),
+        ("landing", ("landing_seo_html",), r"landing.*(?:seo|bot).*html"),
     )
     results = []
+    # Category/city builders delegate to the shared landing builder;
+    # its canonical/x-default emission counts for them.
+    landing_segment = function_segments(
+        tree.read("backend/seo_surfaces.py")).get("landing_seo_html", "")
     for label, preferred, pattern in builders:
         name, segment = find_function(tree, BACKEND_SEO_FILES, preferred,
                                       pattern)
+        if "landing_seo_html(" in segment:
+            segment = segment + landing_segment
         canonical = bool(re.search(r"""rel=\\?["']canonical\\?["']""",
                                    segment))
         results.append(Result(
@@ -787,9 +801,137 @@ def check_claims(tree: Tree) -> list[Result]:
     return results
 
 
+LANDING_ROUTES = (
+    "/model/{category}/{make_slug}/{model_slug}",
+    "/city/{slug}/model/{category}/{make_slug}/{model_slug}",
+    "/jobs/{sector_key}",
+    "/city/{slug}/jobs/{sector_key}",
+    "/sitemaps/landings/{page}.xml",
+    "/seo/landing",
+)
+LANDING_PAGE_TYPES = ("country-category", "city", "city-category",
+                      "make-model", "city-make-model", "jobs-segment",
+                      "jobs-city")
+S3_KEYWORD_TYPES = ("city-category", "make-model", "city-make-model",
+                    "jobs-segment", "jobs-city")
+
+
+def check_landings(tree: Tree) -> list[Result]:
+    """S3 intent landings: routes, gate, capsule honesty, orphans."""
+    server = tree.read("backend/server.py")
+    surfaces = tree.read("backend/seo_surfaces.py")
+    keywords = tree.read("backend/keywords.py")
+    results = []
+    missing_routes = [route for route in LANDING_ROUTES
+                      if f'"{route}"' not in server]
+    results.append(Result(
+        "landings.routes", not missing_routes,
+        f"{len(LANDING_ROUTES) - len(missing_routes)}/"
+        f"{len(LANDING_ROUTES)} S3 landing routes present"
+        + (f"; missing {missing_routes}" if missing_routes else "")))
+    # Per-type thresholds: every commercial type above the old >=3.
+    thresholds = {}
+    match = re.search(r"LANDING_MIN_LISTINGS\s*=\s*\{(.*?)\}",
+                      surfaces, re.S)
+    if match:
+        thresholds = {key: int(value) for key, value in re.findall(
+            r'"([\w-]+)":\s*(\d+)', match.group(1))}
+    bad = [t for t in LANDING_PAGE_TYPES
+           if thresholds.get(t, 0) <= 3]
+    results.append(Result(
+        "landings.gate_thresholds", not bad,
+        f"landing thresholds {thresholds}"
+        + (f"; at/below old thin gate: {bad}" if bad else "")))
+    gate_ok = ("def landing_gate" in surfaces
+               and "LANDING_MIN_SELLERS" in surfaces
+               and "distinct_local_text" in surfaces)
+    results.append(Result(
+        "landings.gate_sellers_capsule", gate_ok,
+        "landing_gate + distinct sellers + capsule distinctness present"
+        if gate_ok else "landing gate pieces missing"))
+    capsule = function_segments(surfaces).get("fact_capsule", "")
+    honesty = [token for token in ("salary_min", "price_mode_of",
+                                   "is_auction_listing",
+                                   "CAPSULE_MIN_PRICED")
+               if token not in capsule]
+    results.append(Result(
+        "landings.capsule_honesty", bool(capsule) and not honesty,
+        "capsule: salary-only jobs, price_mode + auction exclusion, "
+        "minimum priced sample" if not honesty
+        else f"capsule missing honesty tokens {honesty}"))
+    landing_html = function_segments(surfaces).get("landing_seo_html", "")
+    html_ok = all(token in landing_html for token in (
+        'rel="canonical"', 'hreflang="x-default"', "noindex",
+        "ItemList", "landing_gate"))
+    items_html = function_segments(surfaces).get(
+        "_listing_items_html", "")
+    results.append(Result(
+        "landings.bot_html", html_ok and "alt=" in items_html,
+        "landing bot HTML: canonical/x-default/noindex/ItemList/gate "
+        "+ image alt" if html_ok and "alt=" in items_html
+        else "landing bot HTML contract incomplete"))
+    sitemap_rows = function_segments(surfaces).get(
+        "landing_sitemap_rows", "")
+    sitemap_ok = ("_entry_gate" in sitemap_rows
+                  and "alternates" in sitemap_rows
+                  and "_landing_sitemap_rows" in server
+                  and "_validate_city_sitemap_rows" in server)
+    results.append(Result(
+        "landings.sitemap_gated", sitemap_ok,
+        "landing sitemap rows gated + reciprocal alternates + "
+        "city-node validation" if sitemap_ok
+        else "landing sitemap gate/alternates/validation missing"))
+    orphan_ok = ("def indexable_child_links" in surfaces
+                 and "_landing_child_links" in server
+                 and "_landing_sitemap_rows()" in server)
+    results.append(Result(
+        "landings.orphan_prevention", orphan_ok,
+        "parent child links derive from gate-clearing sitemap rows"
+        if orphan_ok else "orphan-prevention link builder missing"))
+    planned = re.search(r"PLANNED_PAGE_TYPES\s*=\s*\((.*?)\)",
+                        keywords, re.S)
+    planned_types = (re.findall(r'"([\w-]+)"', planned.group(1))
+                     if planned else [])
+    keyword_ok = (
+        not [t for t in S3_KEYWORD_TYPES if t in planned_types]
+        and '"/model/{category_key}/{make_slug}/{model_slug}"' in keywords
+        and '"/jobs/{sector_key}"' in keywords
+        and "PAGE_TYPE_PATTERNS" in keywords
+        and "verified_city_ids" in keywords)
+    # llms must advertise the real landing URL scheme, not a
+    # plausible-looking variant that 404s for agents.
+    llms_ok = ("/model/{{cars|phones}}/" in surfaces
+               and "/city/{{city_id}}/model/" in surfaces
+               and "{site}/{{cars|phones}}/" not in surfaces
+               and "/city/{{city_id}}/{{cars|phones}}/" not in surfaces)
+    results.append(Result(
+        "landings.llms_patterns", llms_ok,
+        "llms advertises /model/{category}/... landing patterns"
+        if llms_ok else "llms landing URL patterns do not match routes"))
+    # Human pages consume the landing-data endpoint for gate/capsule/
+    # hreflang (bot/human parity); a regression to client-side
+    # derivation reopens the cloaking gap.
+    intent = tree.read("frontend/src/pages/IntentLandingPage.js")
+    category_page = tree.read("frontend/src/pages/CategoryPage.js")
+    frontend_ok = ("/seo/landing" in intent
+                   and "landingFromEndpoint" in intent
+                   and "/seo/landing" in category_page)
+    results.append(Result(
+        "landings.frontend_endpoint", frontend_ok,
+        "intent + category pages consume GET /api/seo/landing"
+        if frontend_ok
+        else "human landing pages do not consume /api/seo/landing"))
+    results.append(Result(
+        "landings.keyword_routes", keyword_ok,
+        "S3 keyword page types verified (not planned) with route "
+        "patterns + verified city ids" if keyword_ok
+        else "keyword registry S3 route contract incomplete"))
+    return results
+
+
 CHECKS = (check_robots, check_llms, check_bot_uas, check_sitemap,
           check_schema_types, check_bot_html, check_lifecycle,
-          check_indexnow, check_frontend, check_claims)
+          check_indexnow, check_frontend, check_claims, check_landings)
 
 
 def run_checks(root: Path) -> list[Result]:

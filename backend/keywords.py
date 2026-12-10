@@ -40,6 +40,7 @@ import re
 from datetime import date
 from urllib.parse import parse_qs, urlsplit
 
+import seo_surfaces as _seo
 import taxonomy as tx
 
 COUNTRIES = tuple(tx.ALL_COUNTRIES)  # SA AE KW QA BH OM EG
@@ -65,21 +66,33 @@ EVIDENCE_CLASSES = (
     "keyword-tool",        # external keyword tool export (named in source)
     "manual-research",     # documented human research (named in source)
 )
-# Intended page type for the keyword. Only country-category has a
-# verified indexable route today; the rest are S3 intent pages, so a
-# row carrying one may be a candidate (target_page = current owning
-# hub) but must not be approved/published until its route exists and
-# the target is repointed (city rows additionally need a verified
-# location node_id slug, never an invented one).
+# Intended page type for the keyword. S3 landed verified routes for
+# city-category, make-model, city-make-model, jobs-segment and
+# jobs-city (sector x city), so those types may be approved/published
+# when the target is the real landing route (validator enforces the
+# page_type <-> route-pattern mapping, catalog make/model slugs, job
+# sector keys and verified location node_id slugs — never invented
+# ones). price-band/district-category/guide/facet/listing-template
+# have no route yet: candidate rows only, target = owning hub.
 PAGE_TYPES = (
     "country-category", "city-category", "make-model",
     "city-make-model", "price-band", "district-category", "jobs-city",
     "jobs-segment", "guide", "facet", "listing-template",
     "none-do-not-target",
 )
-PLANNED_PAGE_TYPES = tuple(t for t in PAGE_TYPES
-                           if t not in ("country-category",
-                                        "none-do-not-target"))
+PLANNED_PAGE_TYPES = ("price-band", "district-category", "guide",
+                      "facet", "listing-template")
+# Page types with a verified S3 landing route and the route pattern(s)
+# a row of that type must target.
+PAGE_TYPE_PATTERNS = {
+    "country-category": ("/category/{category_key}",),
+    "city-category": ("/city/{city_id}/{category_key}",),
+    "make-model": ("/model/{category_key}/{make_slug}/{model_slug}",),
+    "city-make-model": (
+        "/city/{city_id}/model/{category_key}/{make_slug}/{model_slug}",),
+    "jobs-segment": ("/jobs/{sector_key}",),
+    "jobs-city": ("/city/{city_id}/jobs/{sector_key}",),
+}
 # Competitor / third-party brand terms (normalized forms). An
 # approved/published keyword containing one is navigational demand
 # for someone else: hard failure. Such rows belong in status=excluded.
@@ -103,6 +116,10 @@ ROUTE_PATTERNS = (
     "/category/{category_key}",
     "/city/{city_id}",
     "/city/{city_id}/{category_key}",
+    "/model/{category_key}/{make_slug}/{model_slug}",
+    "/city/{city_id}/model/{category_key}/{make_slug}/{model_slug}",
+    "/jobs/{sector_key}",
+    "/city/{city_id}/jobs/{sector_key}",
     "/auctions",
     "/deals",
     "/flights",
@@ -421,7 +438,48 @@ def _match_route_pattern(path):
     return None, {}
 
 
-_CITY_SLUG_RE = re.compile(r"^[a-z]{2}-[a-z0-9]+(?:-[a-z0-9]+)*$")
+_CITY_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_CITY_IDS_CACHE = {}
+
+
+def verified_city_ids(country):
+    """Active adm2 location node ids for a country (seed + overlay).
+
+    City slugs in keyword targets must be verified node ids, never
+    invented. Prefix is not proof of country: 76 EG adm2 ids carry a
+    governorate prefix instead of 'eg-' (suz-sue, shr-10r), so the
+    registry checks membership in the country's own node set.
+    """
+    country = str(country or "").upper()
+    if country not in _CITY_IDS_CACHE:
+        ids = set()
+        base = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "locations_data")
+        try:
+            with open(os.path.join(base, f"{country}.json"),
+                      encoding="utf-8") as fh:
+                nodes = json.load(fh).get("nodes") or []
+            overlay = {}
+            overlay_path = os.path.join(base, f"{country}_overlay.json")
+            if os.path.exists(overlay_path):
+                with open(overlay_path, encoding="utf-8") as fh:
+                    overlay = json.load(fh)
+            nodes = nodes + list(overlay.get("add") or [])
+            deactivated = set(overlay.get("deactivate") or [])
+            updates = overlay.get("update") or {}
+            for node in nodes:
+                node_id = node.get("id") or node.get("_id")
+                if not node_id or node.get("level") != "adm2":
+                    continue
+                if node.get("active") is False or node_id in deactivated:
+                    continue
+                if (updates.get(node_id) or {}).get("active") is False:
+                    continue
+                ids.add(str(node_id))
+        except (OSError, ValueError):
+            ids = set()
+        _CITY_IDS_CACHE[country] = ids
+    return _CITY_IDS_CACHE[country]
 
 
 def _validate_target(row, where, problems):
@@ -462,23 +520,24 @@ def _validate_target(row, where, problems):
         problems.append(
             f"{where}: target_page {target!r} has unknown query "
             f"params {unknown_params}")
-    # Country isolation on every target: category/home/etc. pin
-    # country_code; city routes pin it via the location node_id
-    # prefix (make_node_id prefixes the country, e.g. sa-riyadh).
+    # Country isolation on every target: category/model/jobs routes
+    # pin country_code; city routes pin it via a verified adm2 node
+    # id belonging to the row's country (prefix alone is not proof).
     if "city_id" in params:
-        if query.get("country_code") not in (None, row.get("country")):
+        if "country_code" in query:
+            # Canonical city URLs carry no query: the node pins the
+            # country. A ?country_code= twin is a duplicate target.
             problems.append(
-                f"{where}: target country_code "
-                f"{query.get('country_code')!r} != country "
-                f"{row.get('country')!r}")
+                f"{where}: city target must not carry country_code "
+                f"(canonical city URL has no query)")
         if not _CITY_SLUG_RE.match(params["city_id"]):
             problems.append(
                 f"{where}: city slug {params['city_id']!r} is not a "
                 "location node_id")
-        elif params["city_id"].split("-", 1)[0].upper() != row.get("country"):
+        elif params["city_id"] not in verified_city_ids(row.get("country")):
             problems.append(
-                f"{where}: city {params['city_id']!r} is not in "
-                f"{row.get('country')} (country isolation)")
+                f"{where}: city {params['city_id']!r} is not a verified "
+                f"adm2 node in {row.get('country')} (country isolation)")
     elif query.get("country_code") != row.get("country"):
         problems.append(
             f"{where}: target_page must carry "
@@ -511,6 +570,53 @@ def _validate_target(row, where, problems):
     elif "sub" in query:
         problems.append(
             f"{where}: sub param only allowed on category targets")
+    page_type = row.get("page_type")
+    allowed_patterns = PAGE_TYPE_PATTERNS.get(page_type)
+    if allowed_patterns and pattern not in allowed_patterns:
+        problems.append(
+            f"{where}: page_type {page_type!r} must target "
+            f"{allowed_patterns}, not {pattern!r}")
+    if "make_slug" in params:
+        model_category = params.get("category_key")
+        if model_category not in _seo.MODEL_CATEGORIES:
+            model_category = None
+        if model_category != category_key:
+            problems.append(
+                f"{where}: model landing category {model_category!r} "
+                f"!= category_key {category_key!r}")
+        else:
+            resolved = _seo.resolve_model(
+                model_category, params["make_slug"], params["model_slug"])
+            if not resolved:
+                problems.append(
+                    f"{where}: make/model "
+                    f"{params['make_slug']}/{params['model_slug']} is not "
+                    f"in the {model_category} catalog")
+            elif (params["make_slug"] != _seo.catalog_slug(resolved[0])
+                    or params["model_slug"]
+                    != _seo.catalog_slug(resolved[1])):
+                # Case variants 301 to the canonical slug; a keyword
+                # target must name the canonical URL itself.
+                problems.append(
+                    f"{where}: make/model slugs "
+                    f"{params['make_slug']}/{params['model_slug']} are "
+                    f"not canonical (expected "
+                    f"{_seo.catalog_slug(resolved[0])}/"
+                    f"{_seo.catalog_slug(resolved[1])})")
+    if "sector_key" in params:
+        if category_key != "jobs":
+            problems.append(
+                f"{where}: jobs sector target but category_key "
+                f"{category_key!r} != 'jobs'")
+        if params["sector_key"] not in dict(_seo.job_sectors()):
+            problems.append(
+                f"{where}: sector {params['sector_key']!r} is not a "
+                "jobs subcategory (sector)")
+        elif row.get("subcategory_key") \
+                and params["sector_key"] != row["subcategory_key"]:
+            problems.append(
+                f"{where}: target sector {params['sector_key']!r} != "
+                f"subcategory_key {row['subcategory_key']!r}")
     if "city_id" in params:
         if not row.get("city"):
             problems.append(f"{where}: city target requires city field")
@@ -519,7 +625,7 @@ def _validate_target(row, where, problems):
                 f"{where}: target city {params['city_id']!r} != "
                 f"city {row['city']!r}")
     elif row.get("city") and row.get("page_type") not in PLANNED_PAGE_TYPES:
-        # A planned (S3) page records its city (Arabic name) while
+        # A planned page records its city (Arabic name) while
         # target_page is still the owning country hub; a row whose
         # page type already exists naming a city must target that
         # city's route.
@@ -608,7 +714,7 @@ def _validate_row(row, where, problems):
         if page_type in PLANNED_PAGE_TYPES:
             problems.append(
                 f"{where}: {row['status']} row has planned page_type "
-                f"{page_type!r} with no verified route yet (S3); "
+                f"{page_type!r} with no verified route yet; "
                 "keep candidate until the page exists")
         normalized = normalize_keyword(row.get("keyword_ar"))
         brand = [t for t in COMPETITOR_BRAND_TERMS

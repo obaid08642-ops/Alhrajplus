@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { PageSEO } from "@/components/SEO";
+import { landingFromEndpoint } from "@/lib/intentFacts";
 import TaxonomyFilters, { cfParams, cfFromSearchParams } from "@/components/TaxonomyFilters";
 import LocationPicker from "@/components/LocationPicker";
 import {
@@ -41,6 +42,14 @@ export default function CategoryPage() {
     const initialCityName = searchParams.get("city") || "";
     const [showFilters, setShowFilters] = useState(false);
     const [userLoc, setUserLoc] = useState(null);
+    const [total, setTotal] = useState(0);
+    // S3: the bot hub URL pins its market (?country_code=); the human
+    // page honours that pin over the visitor's stored country so both
+    // render the same single-country market. Gate/capsule/canonical/
+    // hreflang come from GET /api/seo/landing (same verdict as bot).
+    const pinnedCountry = (searchParams.get("country_code") || "").toUpperCase();
+    const effectiveCountry = pinnedCountry || country || "";
+    const [landing, setLanding] = useState(null);
 
     // Cache geolocation once so nearest/farthest sort works
     useEffect(() => {
@@ -56,10 +65,10 @@ export default function CategoryPage() {
     // Preselect location from ?location_id= or legacy ?city= name.
     const preselectedRef = useRef(false);
     useEffect(() => {
-        if (!country || preselectedRef.current) return;
+        if (!effectiveCountry || preselectedRef.current) return;
         preselectedRef.current = true;
         const preselect = initialLocationId
-            ? fetchSelectionById(initialLocationId, country, lang)
+            ? fetchSelectionById(initialLocationId, effectiveCountry, lang)
             : initialCityName
                 ? resolveLegacySelection(country, initialCityName, "", lang)
                 : Promise.resolve({});
@@ -67,21 +76,33 @@ export default function CategoryPage() {
             if (selection && Object.keys(selection).length) setLocationFilter(selection);
         }).catch(() => {});
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [country]);
+    }, [effectiveCountry]);
 
     const prevCategoryCountryRef = useRef("");
     useEffect(() => {
-        if (!country) return;
+        if (!effectiveCountry) return;
         const prev = prevCategoryCountryRef.current;
-        prevCategoryCountryRef.current = country;
-        if (prev && prev !== country) setLocationFilter({});
-    }, [country]);
+        prevCategoryCountryRef.current = effectiveCountry;
+        if (prev && prev !== effectiveCountry) setLocationFilter({});
+    }, [effectiveCountry]);
 
     useEffect(() => {
         api.get("/meta/categories", { params: { lang } }).then(({ data }) => {
             setCategory(data.find((c) => c.key === categoryKey));
         });
     }, [categoryKey, lang, country]); // dialect labels follow country
+
+    useEffect(() => {
+        let cancelled = false;
+        setLanding(null);
+        api.get("/seo/landing", { params: {
+            type: "country-category", category: categoryKey,
+            ...(effectiveCountry ? { country_code: effectiveCountry } : {}),
+        } }).then(({ data }) => {
+            if (!cancelled) setLanding(landingFromEndpoint(data) || false);
+        }).catch(() => { if (!cancelled) setLanding(false); });
+        return () => { cancelled = true; };
+    }, [categoryKey, effectiveCountry, reloadTick]);
 
     useEffect(() => {
         const load = async () => {
@@ -92,7 +113,7 @@ export default function CategoryPage() {
                     category: categoryKey,
                     limit: 30,
                 };
-                if (country) params.country_code = country;
+                if (effectiveCountry) params.country_code = effectiveCountry;
                 if (filters.subcategory) params.subcategory = filters.subcategory;
                 const leaf = selectionLeaf(locationFilter);
                 if (leaf?.id) params.location_id = leaf.id;
@@ -108,6 +129,7 @@ export default function CategoryPage() {
                 }
                 const { data } = await api.get("/listings", { params });
                 setListings(data.items || []);
+                setTotal(Number(data.total) || (data.items || []).length);
             } catch (_) {
                 // A failed fetch is not an empty category: surface it with a
                 // retry instead of silently rendering "no listings".
@@ -115,7 +137,7 @@ export default function CategoryPage() {
             } finally { setLoading(false); }
         };
         load();
-    }, [categoryKey, user, filters, cfFilters, locationFilter, userLoc, country, reloadTick]);
+    }, [categoryKey, user, filters, cfFilters, locationFilter, userLoc, effectiveCountry, reloadTick]);
 
     const syncUrl = (nextFilters, nextCf, nextLocation) => {
         const params = {};
@@ -126,6 +148,7 @@ export default function CategoryPage() {
         });
         const leaf = selectionLeaf(nextLocation);
         if (leaf?.id) params.location_id = leaf.id;
+        if (pinnedCountry) params.country_code = pinnedCountry;
         Object.assign(params, cfParams(nextCf));
         setSearchParams(params);
     };
@@ -150,22 +173,54 @@ export default function CategoryPage() {
 
     const categoryName = pickName(category);
     const seoCity = selectionNames(locationFilter).city || filters.city;
-    const seoLeaf = selectionLeaf(locationFilter);
-    const seoPath = `/category/${encodeURIComponent(categoryKey)}${seoLeaf?.id ? `?location_id=${encodeURIComponent(seoLeaf.id)}` : filters.city ? `?city=${encodeURIComponent(filters.city)}` : ""}`;
+    // Filtered views are app state, not canonical content: canonical
+    // stays the unfiltered hub and the page is noindex, matching the
+    // bot hub (which ignores filter params). Unfiltered indexability
+    // is the endpoint gate verdict, fail-closed while loading/down.
+    const isFiltered = Boolean(filters.subcategory || filters.city
+        || filters.min_price || filters.max_price || filters.days
+        || selectionLeaf(locationFilter)?.id
+        || Object.keys(cfFilters || {}).length);
+    const hubCanonical = landing?.canonicalPath
+        || `/category/${encodeURIComponent(categoryKey)}${effectiveCountry ? `?country_code=${encodeURIComponent(effectiveCountry)}` : ""}`;
+    const hubIndexable = Boolean(landing && landing.gate.indexable
+        && !isFiltered && !loading && !loadError);
+    const hubAlternates = hubIndexable && landing.alternates.length
+        ? landing.alternates
+        : [{ lang: "x-default", path: hubCanonical }];
+    const heading = (lang === "ar" && landing?.labels?.heading && !isFiltered)
+        ? landing.labels.heading : categoryName;
+    const fmt = (n) => Number(n).toLocaleString(lang === "ar" ? "ar-EG" : "en-US");
+    const linkCls = "inline-flex items-center rounded-full bg-[var(--surface)] border border-[var(--border)] px-3 py-1.5 text-xs sm:text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors";
+    const siblingSection = (title, links) => links.length > 0 && (
+        <nav aria-label={title} className="mt-6">
+            <h2 className="font-arabic font-black text-base sm:text-lg text-[var(--text)] mb-2">{title}</h2>
+            <div className="flex flex-wrap gap-2">
+                {links.slice(0, 60).map((l) => (
+                    <Link key={l.href} to={l.href} className={linkCls}>{l.label}</Link>
+                ))}
+            </div>
+        </nav>
+    );
     return (
         <>
         <PageSEO
-            title={`${categoryName}${seoCity ? ` - ${seoCity}` : ""}${country ? ` | ${country}` : ""}`}
-            description={`${categoryName}${seoCity ? ` ${tr("في")} ${seoCity}` : ""}: ${tr("أحدث الإعلانات والعروض على الحراج بلس.")}`}
-            keywords={[categoryName, seoCity, country, tr("إعلانات"), tr("بيع"), tr("شراء")].filter(Boolean).join(", ")}
-            path={seoPath}
+            title={heading}
+            description={(lang === "ar" && landing?.capsuleTextAr && !isFiltered)
+                ? landing.capsuleTextAr
+                : `${categoryName}${seoCity ? ` ${tr("في")} ${seoCity}` : ""}: ${tr("أحدث الإعلانات والعروض على الحراج بلس.")}`}
+            keywords={[categoryName, seoCity, effectiveCountry, tr("إعلانات"), tr("بيع"), tr("شراء")].filter(Boolean).join(", ")}
+            path={hubCanonical}
+            lang={lang}
+            noindex={!hubIndexable}
+            alternates={hubAlternates}
         />
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
             <div className="flex items-center gap-2 mb-4 sm:mb-6">
                 <Link to="/" className="text-[var(--text-muted)] hover:text-[var(--primary)]"><ChevronLeft className="w-5 h-5 rotate-180" /></Link>
                 <div>
-                    <h1 className="font-arabic font-black text-xl sm:text-3xl text-[var(--text)]">{pickName(category)}</h1>
-                    <p className="text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">{listings.length} إعلان</p>
+                    <h1 className="font-arabic font-black text-xl sm:text-3xl text-[var(--text)]">{heading}</h1>
+                    <p className="text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">{fmt(isFiltered ? total : (landing?.count ?? total))} {tr("إعلان حالي")}</p>
                 </div>
                 <Link data-testid="category-map-link" to={`/map?category=${encodeURIComponent(categoryKey)}${filters.subcategory ? `&sub=${encodeURIComponent(filters.subcategory)}` : ""}`} className="ms-auto flex items-center gap-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border border-[var(--border)] transition-all font-arabic">{tr("عرض على الخريطة")}</Link>
                 <button data-testid="toggle-filters" onClick={() => setShowFilters(!showFilters)} className="ms-auto flex items-center gap-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text)] px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold border border-[var(--border)] transition-all font-arabic">
@@ -205,7 +260,7 @@ export default function CategoryPage() {
                         <option value="30">{tr("آخر شهر")}</option>
                     </select>
                     <div className="col-span-2 sm:col-span-5">
-                        <LocationPicker country={country || "SA"} value={locationFilter} onChange={updateLocationFilter} />
+                        <LocationPicker country={effectiveCountry || "SA"} value={locationFilter} onChange={updateLocationFilter} />
                         {Object.keys(locationFilter).length > 0 && (
                             <div className="flex items-center gap-2 flex-wrap mt-2">
                                 <span data-testid="category-location-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[11px] font-arabic font-bold text-[var(--text)]">
@@ -243,10 +298,32 @@ export default function CategoryPage() {
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
                     {listings.map((l, i) => (
-                        <ListingCard key={l.id} listing={l} compact />
+                        <ListingCard key={l.id} listing={l} compact eager={i < 4} />
                     ))}
                 </div>
             )}
+            {!isFiltered && landing && (
+                <section aria-label={tr("حقائق السوق الحالية")} data-testid="hub-capsule"
+                    className="mt-4 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-3 sm:p-4 flex flex-wrap gap-x-6 gap-y-2 font-arabic-body text-sm text-[var(--text)]">
+                    <span><strong className="font-arabic font-black">{fmt(landing.count)}</strong> {categoryKey === "jobs" ? tr("وظيفة حالية") : tr("إعلان حالي")}</span>
+                    {landing.priceMedian != null && (
+                        <span>{landing.statsKind === "salary" ? tr("الراتب الوسيط") : tr("السعر الوسيط")}: <strong className="font-arabic font-black">{fmt(landing.priceMedian)}</strong>{landing.currency ? ` ${landing.currency}` : ""}{landing.statsKind === "salary" ? ` ${tr("شهرياً")}` : ""}</span>
+                    )}
+                    {landing.priceMin != null && landing.priceMax != null && landing.priceMin !== landing.priceMax && (
+                        <span>{landing.statsKind === "salary" ? tr("نطاق الراتب") : tr("نطاق الأسعار")}: {fmt(landing.priceMin)} – {fmt(landing.priceMax)}{landing.currency ? ` ${landing.currency}` : ""}</span>
+                    )}
+                    {lang === "ar" && landing.capsuleTextAr && (
+                        <p className="w-full text-[var(--text-muted)]">{landing.capsuleTextAr}</p>
+                    )}
+                </section>
+            )}
+            {!isFiltered && landing && siblingSection(
+                tr("{name} في مدن أخرى").replace("{name}", heading),
+                landing.siblings.cities)}
+            {!isFiltered && landing && siblingSection(
+                tr("موديلات شائعة"), landing.siblings.models)}
+            {!isFiltered && landing && siblingSection(
+                tr("قطاعات وظائف أخرى"), landing.siblings.sectors)}
             <div className="mt-6">
                 <AdSlot placement="home_middle" />
             </div>
