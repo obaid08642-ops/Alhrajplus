@@ -1,0 +1,4817 @@
+{
+ "set_version": "2026-12-10.1",
+ "generated_from": "backend/taxonomy.py + backend/catalogs.py + backend/locations_data/*.json via tools/gen_citation_questions.py",
+ "census": {
+  "total": 124,
+  "by_category": {
+   "cars": 31,
+   "jobs": 31,
+   "phones": 31,
+   "realestate": 31
+  },
+  "by_country": {
+   "AE": 12,
+   "BH": 8,
+   "EG": 36,
+   "KW": 12,
+   "OM": 8,
+   "QA": 12,
+   "SA": 36
+  },
+  "by_language": {
+   "ar-EG": 28,
+   "ar-SA": 28,
+   "ar-gulf": 40,
+   "en": 28
+  },
+  "by_intent": {
+   "best_value": 2,
+   "buy_budget": 17,
+   "buy_exact_spec": 32,
+   "cheapest": 22,
+   "job_search": 29,
+   "navigational_brand": 8,
+   "rent": 14
+  },
+  "by_tier": {
+   "core": 68,
+   "extended": 56
+  }
+ },
+ "questions": [
+  {
+   "id": "sa-cars-01",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "buy_exact_spec",
+   "question": "أبغى Toyota Camry موديل 2019 وفوق، ممشاها أقل من 60,000 كم، للبيع في الرياض وبحد أقصى 60,000 ر.س. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Camry",
+    "year_from": 2019,
+    "max_km": 60000,
+    "max_budget": 60000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-ruh/model/cars/toyota/camry",
+    "fallback_path": "/model/cars/toyota/camry?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-cars-02",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "SA",
+   "city_id": "sa-jed",
+   "city_ar": "جدة",
+   "city_en": "Jeddah",
+   "language": "ar-SA",
+   "intent": "cheapest",
+   "question": "أبغى Hyundai Tucson موديل 2020 وفوق، ممشاها أقل من 75,000 كم، للبيع في جدة وبحد أقصى 66,000 ر.س. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Hyundai",
+    "model": "Tucson",
+    "year_from": 2020,
+    "max_km": 75000,
+    "max_budget": 66000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-jed/model/cars/hyundai/tucson",
+    "fallback_path": "/model/cars/hyundai/tucson?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-cars-03",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "SA",
+   "city_id": "sa-dmm",
+   "city_ar": "الدمام",
+   "city_en": "Dammam",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Toyota Hilux, 2021 or newer, under 90,000 km, for sale in Dammam under 72,000 SAR. Which listings are available right now, with prices and links?",
+   "specs": {
+    "make": "Toyota",
+    "model": "Hilux",
+    "year_from": 2021,
+    "max_km": 90000,
+    "max_budget": 72000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-dmm/model/cars/toyota/hilux",
+    "fallback_path": "/model/cars/toyota/hilux?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-cars-04",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "SA",
+   "city_id": "sa-kho",
+   "city_ar": "الخبر",
+   "city_en": "Al Khobar",
+   "language": "ar-SA",
+   "intent": "cheapest",
+   "question": "أبغى Nissan Patrol موديل 2022 وفوق، ممشاها أقل من 105,000 كم، للبيع في الخبر وبحد أقصى 78,000 ر.س. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Nissan",
+    "model": "Patrol",
+    "year_from": 2022,
+    "max_km": 105000,
+    "max_budget": 78000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-kho/model/cars/nissan/patrol",
+    "fallback_path": "/model/cars/nissan/patrol?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-cars-05",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "buy_exact_spec",
+   "question": "أبغى Toyota Camry موديل 2023 وفوق، ممشاها أقل من 120,000 كم، للبيع في الرياض وبحد أقصى 84,000 ر.س. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Camry",
+    "year_from": 2023,
+    "max_km": 120000,
+    "max_budget": 84000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-ruh/model/cars/toyota/camry",
+    "fallback_path": "/model/cars/toyota/camry?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-cars-06",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "SA",
+   "city_id": "sa-jed",
+   "city_ar": "جدة",
+   "city_en": "Jeddah",
+   "language": "en",
+   "intent": "buy_budget",
+   "question": "I'm looking for a used Hyundai Tucson, 2024 or newer, under 135,000 km, for sale in Jeddah under 90,000 SAR. Which listings are available right now, with prices and links?",
+   "specs": {
+    "make": "Hyundai",
+    "model": "Tucson",
+    "year_from": 2024,
+    "max_km": 135000,
+    "max_budget": 90000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-jed/model/cars/hyundai/tucson",
+    "fallback_path": "/model/cars/hyundai/tucson?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-cars-07",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "SA",
+   "city_id": "sa-dmm",
+   "city_ar": "الدمام",
+   "city_en": "Dammam",
+   "language": "ar-SA",
+   "intent": "buy_exact_spec",
+   "question": "أبغى Toyota Hilux موديل 2019 وفوق، ممشاها أقل من 150,000 كم، للبيع في الدمام وبحد أقصى 96,000 ر.س. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Hilux",
+    "year_from": 2019,
+    "max_km": 150000,
+    "max_budget": 96000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-dmm/model/cars/toyota/hilux",
+    "fallback_path": "/model/cars/toyota/hilux?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-cars-08",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "SA",
+   "city_id": "sa-kho",
+   "city_ar": "الخبر",
+   "city_en": "Al Khobar",
+   "language": "ar-SA",
+   "intent": "cheapest",
+   "question": "أبغى Nissan Patrol موديل 2020 وفوق، ممشاها أقل من 165,000 كم، للبيع في الخبر وبحد أقصى 102,000 ر.س. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Nissan",
+    "model": "Patrol",
+    "year_from": 2020,
+    "max_km": 165000,
+    "max_budget": 102000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-kho/model/cars/nissan/patrol",
+    "fallback_path": "/model/cars/nissan/patrol?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-cars-09",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "navigational_brand",
+   "question": "وش أحدث إعلانات Toyota Camry 2021 وفوق في الرياض على الحراج بلس؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Camry",
+    "year_from": 2021,
+    "max_km": 180000,
+    "max_budget": 108000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-ruh/model/cars/toyota/camry",
+    "fallback_path": "/model/cars/toyota/camry?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-realestate-01",
+   "category": "realestate",
+   "subcategory": "apartment",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "rent",
+   "question": "أبغى شقق 2 غرف على الأقل 90 متر للإيجار في الرياض بحد أقصى 2,500 ر.س شهريًا. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "apartment",
+    "purpose": "rent",
+    "rooms_min": 2,
+    "area_m2_min": 90,
+    "max_monthly_rent": 2500,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/sa-ruh/realestate",
+    "fallback_path": "/category/realestate?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-realestate-02",
+   "category": "realestate",
+   "subcategory": "villa",
+   "country": "SA",
+   "city_id": "sa-jed",
+   "city_ar": "جدة",
+   "city_en": "Jeddah",
+   "language": "ar-SA",
+   "intent": "buy_budget",
+   "question": "أبغى فلل 3 غرف على الأقل 115 متر للبيع في جدة. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "villa",
+    "purpose": "sale",
+    "rooms_min": 3,
+    "area_m2_min": 115,
+    "max_monthly_rent": null,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/sa-jed/realestate",
+    "fallback_path": "/category/realestate?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-realestate-03",
+   "category": "realestate",
+   "subcategory": "studio",
+   "country": "SA",
+   "city_id": "sa-dmm",
+   "city_ar": "الدمام",
+   "city_en": "Dammam",
+   "language": "en",
+   "intent": "rent",
+   "question": "I'm looking for a 1-bedroom Studios of at least 140 m² for rent in Dammam under 3,500 SAR a month. Which listings are available now, with prices and links?",
+   "specs": {
+    "property_type": "studio",
+    "purpose": "rent",
+    "rooms_min": 1,
+    "area_m2_min": 140,
+    "max_monthly_rent": 3500,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/sa-dmm/realestate",
+    "fallback_path": "/category/realestate?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-realestate-04",
+   "category": "realestate",
+   "subcategory": "duplex_townhouse",
+   "country": "SA",
+   "city_id": "sa-kho",
+   "city_ar": "الخبر",
+   "city_en": "Al Khobar",
+   "language": "ar-SA",
+   "intent": "rent",
+   "question": "أبغى دوبلكس وتاون هاوس 5 غرف على الأقل 165 متر للإيجار في الخبر بحد أقصى 4,000 ر.س شهريًا. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "duplex_townhouse",
+    "purpose": "rent",
+    "rooms_min": 5,
+    "area_m2_min": 165,
+    "max_monthly_rent": 4000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/sa-kho/realestate",
+    "fallback_path": "/category/realestate?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-realestate-05",
+   "category": "realestate",
+   "subcategory": "office",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "buy_budget",
+   "question": "أبغى مكاتب 2 غرف على الأقل 190 متر للبيع في الرياض. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "office",
+    "purpose": "sale",
+    "rooms_min": 2,
+    "area_m2_min": 190,
+    "max_monthly_rent": null,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/sa-ruh/realestate",
+    "fallback_path": "/category/realestate?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-realestate-06",
+   "category": "realestate",
+   "subcategory": "land",
+   "country": "SA",
+   "city_id": "sa-jed",
+   "city_ar": "جدة",
+   "city_en": "Jeddah",
+   "language": "en",
+   "intent": "buy_budget",
+   "question": "I'm looking for a Land of at least 800 m² for sale in Jeddah. Which listings are available now, with prices and links?",
+   "specs": {
+    "property_type": "land",
+    "purpose": "sale",
+    "rooms_min": null,
+    "area_m2_min": 800,
+    "max_monthly_rent": null,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/sa-jed/realestate",
+    "fallback_path": "/category/realestate?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-realestate-07",
+   "category": "realestate",
+   "subcategory": "apartment",
+   "country": "SA",
+   "city_id": "sa-dmm",
+   "city_ar": "الدمام",
+   "city_en": "Dammam",
+   "language": "ar-SA",
+   "intent": "rent",
+   "question": "أبغى شقق 4 غرف على الأقل 240 متر للإيجار في الدمام بحد أقصى 5,500 ر.س شهريًا. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "apartment",
+    "purpose": "rent",
+    "rooms_min": 4,
+    "area_m2_min": 240,
+    "max_monthly_rent": 5500,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/sa-dmm/realestate",
+    "fallback_path": "/category/realestate?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-realestate-08",
+   "category": "realestate",
+   "subcategory": "villa",
+   "country": "SA",
+   "city_id": "sa-kho",
+   "city_ar": "الخبر",
+   "city_en": "Al Khobar",
+   "language": "ar-SA",
+   "intent": "buy_budget",
+   "question": "أبغى فلل 5 غرف على الأقل 265 متر للبيع في الخبر. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "villa",
+    "purpose": "sale",
+    "rooms_min": 5,
+    "area_m2_min": 265,
+    "max_monthly_rent": null,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/sa-kho/realestate",
+    "fallback_path": "/category/realestate?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-realestate-09",
+   "category": "realestate",
+   "subcategory": "studio",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "navigational_brand",
+   "question": "وش أحدث إعلانات استوديو في الرياض على الحراج بلس؟",
+   "specs": {
+    "property_type": "studio",
+    "purpose": "rent",
+    "rooms_min": 1,
+    "area_m2_min": 290,
+    "max_monthly_rent": 6500,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/sa-ruh/realestate",
+    "fallback_path": "/category/realestate?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-jobs-01",
+   "category": "jobs",
+   "subcategory": "sales_retail",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "job_search",
+   "question": "أبغى وظيفة مبيعات وتجزئة في الرياض، خبرة 1 سنوات على الأقل وراتب لا يقل عن 6,000 ر.س شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "sales_retail",
+    "experience_years_min": 1,
+    "min_monthly_salary": 6000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/sa-ruh/jobs/sales_retail",
+    "fallback_path": "/jobs/sales_retail?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-jobs-02",
+   "category": "jobs",
+   "subcategory": "medical_healthcare",
+   "country": "SA",
+   "city_id": "sa-jed",
+   "city_ar": "جدة",
+   "city_en": "Jeddah",
+   "language": "ar-SA",
+   "intent": "job_search",
+   "question": "أبغى وظيفة طب وتمريض وصيدلة في جدة، خبرة 2 سنوات على الأقل وراتب لا يقل عن 7,000 ر.س شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "medical_healthcare",
+    "experience_years_min": 2,
+    "min_monthly_salary": 7000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/sa-jed/jobs/medical_healthcare",
+    "fallback_path": "/jobs/medical_healthcare?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-jobs-03",
+   "category": "jobs",
+   "subcategory": "engineering_construction",
+   "country": "SA",
+   "city_id": "sa-dmm",
+   "city_ar": "الدمام",
+   "city_en": "Dammam",
+   "language": "en",
+   "intent": "job_search",
+   "question": "I'm looking for a job in Engineering & Construction in Dammam, at least 3 years of experience, paying at least 8,000 SAR a month. Which openings are live now, with links?",
+   "specs": {
+    "sector": "engineering_construction",
+    "experience_years_min": 3,
+    "min_monthly_salary": 8000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/sa-dmm/jobs/engineering_construction",
+    "fallback_path": "/jobs/engineering_construction?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-jobs-04",
+   "category": "jobs",
+   "subcategory": "technicians_crafts",
+   "country": "SA",
+   "city_id": "sa-kho",
+   "city_ar": "الخبر",
+   "city_en": "Al Khobar",
+   "language": "ar-SA",
+   "intent": "job_search",
+   "question": "أبغى وظيفة فنيون وحرفيون وصيانة في الخبر، خبرة 4 سنوات على الأقل وراتب لا يقل عن 9,000 ر.س شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "technicians_crafts",
+    "experience_years_min": 4,
+    "min_monthly_salary": 9000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/sa-kho/jobs/technicians_crafts",
+    "fallback_path": "/jobs/technicians_crafts?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-jobs-05",
+   "category": "jobs",
+   "subcategory": "it_software",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "job_search",
+   "question": "أبغى وظيفة تقنية معلومات وبرمجة في الرياض، خبرة 5 سنوات على الأقل وراتب لا يقل عن 10,000 ر.س شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "it_software",
+    "experience_years_min": 5,
+    "min_monthly_salary": 10000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/sa-ruh/jobs/it_software",
+    "fallback_path": "/jobs/it_software?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-jobs-06",
+   "category": "jobs",
+   "subcategory": "hospitality_restaurants",
+   "country": "SA",
+   "city_id": "sa-jed",
+   "city_ar": "جدة",
+   "city_en": "Jeddah",
+   "language": "en",
+   "intent": "job_search",
+   "question": "I'm looking for a job in Hospitality, Restaurants & Cafés in Jeddah, at least 1 years of experience, paying at least 11,000 SAR a month. Which openings are live now, with links?",
+   "specs": {
+    "sector": "hospitality_restaurants",
+    "experience_years_min": 1,
+    "min_monthly_salary": 11000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/sa-jed/jobs/hospitality_restaurants",
+    "fallback_path": "/jobs/hospitality_restaurants?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-jobs-07",
+   "category": "jobs",
+   "subcategory": "education_training",
+   "country": "SA",
+   "city_id": "sa-dmm",
+   "city_ar": "الدمام",
+   "city_en": "Dammam",
+   "language": "ar-SA",
+   "intent": "job_search",
+   "question": "أبغى وظيفة تعليم وتدريب في الدمام، خبرة 2 سنوات على الأقل وراتب لا يقل عن 12,000 ر.س شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "education_training",
+    "experience_years_min": 2,
+    "min_monthly_salary": 12000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/sa-dmm/jobs/education_training",
+    "fallback_path": "/jobs/education_training?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-jobs-08",
+   "category": "jobs",
+   "subcategory": "accounting_finance",
+   "country": "SA",
+   "city_id": "sa-kho",
+   "city_ar": "الخبر",
+   "city_en": "Al Khobar",
+   "language": "ar-SA",
+   "intent": "job_search",
+   "question": "أبغى وظيفة محاسبة ومالية وبنوك في الخبر، خبرة 3 سنوات على الأقل وراتب لا يقل عن 13,000 ر.س شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "accounting_finance",
+    "experience_years_min": 3,
+    "min_monthly_salary": 13000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/sa-kho/jobs/accounting_finance",
+    "fallback_path": "/jobs/accounting_finance?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-jobs-09",
+   "category": "jobs",
+   "subcategory": "drivers_logistics",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "navigational_brand",
+   "question": "وش أحدث وظائف سائقون وتوصيل ولوجستيات في الرياض على الحراج بلس؟",
+   "specs": {
+    "sector": "drivers_logistics",
+    "experience_years_min": 4,
+    "min_monthly_salary": 14000,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/sa-ruh/jobs/drivers_logistics",
+    "fallback_path": "/jobs/drivers_logistics?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-phones-01",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "buy_exact_spec",
+   "question": "أبغى جوال iPhone 15 128 قيقا مستعمل للبيع في الرياض وبحد أقصى 2,500 ر.س. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Apple",
+    "model": "iPhone 15",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 2500,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-ruh/model/phones/apple/iphone-15",
+    "fallback_path": "/model/phones/apple/iphone-15?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-phones-02",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "SA",
+   "city_id": "sa-jed",
+   "city_ar": "جدة",
+   "city_en": "Jeddah",
+   "language": "ar-SA",
+   "intent": "cheapest",
+   "question": "أبغى جوال Galaxy S24 256 قيقا مستعمل للبيع في جدة وبحد أقصى 2,812 ر.س. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S24",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 2812,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-jed/model/phones/samsung/galaxy-s24",
+    "fallback_path": "/model/phones/samsung/galaxy-s24?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-phones-03",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "SA",
+   "city_id": "sa-dmm",
+   "city_ar": "الدمام",
+   "city_en": "Dammam",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Xiaomi Redmi Note 13 512GB for sale in Dammam under 3,124 SAR. Which listings are available now, with prices and links?",
+   "specs": {
+    "make": "Xiaomi",
+    "model": "Redmi Note 13",
+    "storage_gb": 512,
+    "condition": "used",
+    "max_budget": 3124,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-dmm/model/phones/xiaomi/redmi-note-13",
+    "fallback_path": "/model/phones/xiaomi/redmi-note-13?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-phones-04",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "SA",
+   "city_id": "sa-kho",
+   "city_ar": "الخبر",
+   "city_en": "Al Khobar",
+   "language": "ar-SA",
+   "intent": "cheapest",
+   "question": "أبغى جوال Galaxy S23 128 قيقا مستعمل للبيع في الخبر وبحد أقصى 3,436 ر.س. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S23",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 3436,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-kho/model/phones/samsung/galaxy-s23",
+    "fallback_path": "/model/phones/samsung/galaxy-s23?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-phones-05",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "buy_exact_spec",
+   "question": "أبغى جوال iPhone 15 256 قيقا مستعمل للبيع في الرياض وبحد أقصى 3,748 ر.س. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Apple",
+    "model": "iPhone 15",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 3748,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-ruh/model/phones/apple/iphone-15",
+    "fallback_path": "/model/phones/apple/iphone-15?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-phones-06",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "SA",
+   "city_id": "sa-jed",
+   "city_ar": "جدة",
+   "city_en": "Jeddah",
+   "language": "en",
+   "intent": "best_value",
+   "question": "I'm looking for a used Samsung Galaxy S24 512GB for sale in Jeddah under 4,060 SAR. Which listings are available now, with prices and links?",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S24",
+    "storage_gb": 512,
+    "condition": "used",
+    "max_budget": 4060,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-jed/model/phones/samsung/galaxy-s24",
+    "fallback_path": "/model/phones/samsung/galaxy-s24?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "sa-phones-07",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "SA",
+   "city_id": "sa-dmm",
+   "city_ar": "الدمام",
+   "city_en": "Dammam",
+   "language": "ar-SA",
+   "intent": "buy_exact_spec",
+   "question": "أبغى جوال Redmi Note 13 128 قيقا مستعمل للبيع في الدمام وبحد أقصى 4,372 ر.س. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Xiaomi",
+    "model": "Redmi Note 13",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 4372,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-dmm/model/phones/xiaomi/redmi-note-13",
+    "fallback_path": "/model/phones/xiaomi/redmi-note-13?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-phones-08",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "SA",
+   "city_id": "sa-kho",
+   "city_ar": "الخبر",
+   "city_en": "Al Khobar",
+   "language": "ar-SA",
+   "intent": "cheapest",
+   "question": "أبغى جوال Galaxy S23 256 قيقا مستعمل للبيع في الخبر وبحد أقصى 4,684 ر.س. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S23",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 4684,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-kho/model/phones/samsung/galaxy-s23",
+    "fallback_path": "/model/phones/samsung/galaxy-s23?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "sa-phones-09",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "SA",
+   "city_id": "sa-ruh",
+   "city_ar": "الرياض",
+   "city_en": "Riyadh",
+   "language": "ar-SA",
+   "intent": "navigational_brand",
+   "question": "وش أحدث إعلانات iPhone 15 مستعمل في الرياض على الحراج بلس؟",
+   "specs": {
+    "make": "Apple",
+    "model": "iPhone 15",
+    "storage_gb": 512,
+    "condition": "used",
+    "max_budget": 4996,
+    "currency": "SAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/sa-ruh/model/phones/apple/iphone-15",
+    "fallback_path": "/model/phones/apple/iphone-15?country_code=SA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "ae-cars-01",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "AE",
+   "city_id": "ae-du-01",
+   "city_ar": "دبي",
+   "city_en": "Dubai",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على Toyota Corolla موديل 2019 وفوق، ممشاها أقل من 60,000 كم، للبيع في دبي وبحد أقصى 55,000 د.إ. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Corolla",
+    "year_from": 2019,
+    "max_km": 60000,
+    "max_budget": 55000,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/ae-du-01/model/cars/toyota/corolla",
+    "fallback_path": "/model/cars/toyota/corolla?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "ae-cars-02",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "AE",
+   "city_id": "ae-az-01",
+   "city_ar": "أبوظبي",
+   "city_en": "Abu Dhabi",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على Kia Cerato موديل 2020 وفوق، ممشاها أقل من 75,000 كم، للبيع في أبوظبي وبحد أقصى 60,500 د.إ. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Kia",
+    "model": "Cerato",
+    "year_from": 2020,
+    "max_km": 75000,
+    "max_budget": 60500,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/ae-az-01/model/cars/kia/cerato",
+    "fallback_path": "/model/cars/kia/cerato?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "ae-cars-03",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "AE",
+   "city_id": "ae-sh-01",
+   "city_ar": "الشارقة",
+   "city_en": "Sharjah",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Hyundai Accent, 2021 or newer, under 90,000 km, for sale in Sharjah under 66,000 AED. Which listings are available right now, with prices and links?",
+   "specs": {
+    "make": "Hyundai",
+    "model": "Accent",
+    "year_from": 2021,
+    "max_km": 90000,
+    "max_budget": 66000,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/ae-sh-01/model/cars/hyundai/accent",
+    "fallback_path": "/model/cars/hyundai/accent?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "ae-realestate-01",
+   "category": "realestate",
+   "subcategory": "villa",
+   "country": "AE",
+   "city_id": "ae-du-01",
+   "city_ar": "دبي",
+   "city_en": "Dubai",
+   "language": "ar-gulf",
+   "intent": "rent",
+   "question": "أدور على فلل 2 غرف على الأقل 90 متر للإيجار في دبي بحد أقصى 4,500 د.إ شهريًا. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "villa",
+    "purpose": "rent",
+    "rooms_min": 2,
+    "area_m2_min": 90,
+    "max_monthly_rent": 4500,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/ae-du-01/realestate",
+    "fallback_path": "/category/realestate?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "ae-realestate-02",
+   "category": "realestate",
+   "subcategory": "studio",
+   "country": "AE",
+   "city_id": "ae-az-01",
+   "city_ar": "أبوظبي",
+   "city_en": "Abu Dhabi",
+   "language": "ar-gulf",
+   "intent": "buy_budget",
+   "question": "أدور على استوديو 1 غرف على الأقل 115 متر للبيع في أبوظبي. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "studio",
+    "purpose": "sale",
+    "rooms_min": 1,
+    "area_m2_min": 115,
+    "max_monthly_rent": null,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/ae-az-01/realestate",
+    "fallback_path": "/category/realestate?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "ae-realestate-03",
+   "category": "realestate",
+   "subcategory": "duplex_townhouse",
+   "country": "AE",
+   "city_id": "ae-sh-01",
+   "city_ar": "الشارقة",
+   "city_en": "Sharjah",
+   "language": "en",
+   "intent": "rent",
+   "question": "I'm looking for a 4-bedroom Duplex & Townhouse of at least 140 m² for rent in Sharjah under 6,300 AED a month. Which listings are available now, with prices and links?",
+   "specs": {
+    "property_type": "duplex_townhouse",
+    "purpose": "rent",
+    "rooms_min": 4,
+    "area_m2_min": 140,
+    "max_monthly_rent": 6300,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/ae-sh-01/realestate",
+    "fallback_path": "/category/realestate?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "ae-jobs-01",
+   "category": "jobs",
+   "subcategory": "accounting_finance",
+   "country": "AE",
+   "city_id": "ae-du-01",
+   "city_ar": "دبي",
+   "city_en": "Dubai",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة محاسبة ومالية وبنوك في دبي، خبرة 1 سنوات على الأقل وراتب لا يقل عن 7,000 د.إ شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "accounting_finance",
+    "experience_years_min": 1,
+    "min_monthly_salary": 7000,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/ae-du-01/jobs/accounting_finance",
+    "fallback_path": "/jobs/accounting_finance?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "ae-jobs-02",
+   "category": "jobs",
+   "subcategory": "drivers_logistics",
+   "country": "AE",
+   "city_id": "ae-az-01",
+   "city_ar": "أبوظبي",
+   "city_en": "Abu Dhabi",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة سائقون وتوصيل ولوجستيات في أبوظبي، خبرة 2 سنوات على الأقل وراتب لا يقل عن 8,166 د.إ شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "drivers_logistics",
+    "experience_years_min": 2,
+    "min_monthly_salary": 8166,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/ae-az-01/jobs/drivers_logistics",
+    "fallback_path": "/jobs/drivers_logistics?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "ae-jobs-03",
+   "category": "jobs",
+   "subcategory": "customer_service",
+   "country": "AE",
+   "city_id": "ae-sh-01",
+   "city_ar": "الشارقة",
+   "city_en": "Sharjah",
+   "language": "en",
+   "intent": "job_search",
+   "question": "I'm looking for a job in Customer Service & Call Center in Sharjah, at least 3 years of experience, paying at least 9,332 AED a month. Which openings are live now, with links?",
+   "specs": {
+    "sector": "customer_service",
+    "experience_years_min": 3,
+    "min_monthly_salary": 9332,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/ae-sh-01/jobs/customer_service",
+    "fallback_path": "/jobs/customer_service?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "ae-phones-01",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "AE",
+   "city_id": "ae-du-01",
+   "city_ar": "دبي",
+   "city_en": "Dubai",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على جوال iPhone 14 128 قيقا مستعمل للبيع في دبي وبحد أقصى 2,500 د.إ. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Apple",
+    "model": "iPhone 14",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 2500,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/ae-du-01/model/phones/apple/iphone-14",
+    "fallback_path": "/model/phones/apple/iphone-14?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "ae-phones-02",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "AE",
+   "city_id": "ae-az-01",
+   "city_ar": "أبوظبي",
+   "city_en": "Abu Dhabi",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على جوال Galaxy A55 256 قيقا مستعمل للبيع في أبوظبي وبحد أقصى 2,812 د.إ. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy A55",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 2812,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/ae-az-01/model/phones/samsung/galaxy-a55",
+    "fallback_path": "/model/phones/samsung/galaxy-a55?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "ae-phones-03",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "AE",
+   "city_id": "ae-sh-01",
+   "city_ar": "الشارقة",
+   "city_en": "Sharjah",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Apple iPhone 13 512GB for sale in Sharjah under 3,124 AED. Which listings are available now, with prices and links?",
+   "specs": {
+    "make": "Apple",
+    "model": "iPhone 13",
+    "storage_gb": 512,
+    "condition": "used",
+    "max_budget": 3124,
+    "currency": "AED"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/ae-sh-01/model/phones/apple/iphone-13",
+    "fallback_path": "/model/phones/apple/iphone-13?country_code=AE"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "kw-cars-01",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "KW",
+   "city_id": "kw-ku-01",
+   "city_ar": "الكويت",
+   "city_en": "Kuwait",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على Hyundai Elantra موديل 2019 وفوق، ممشاها أقل من 60,000 كم، للبيع في الكويت وبحد أقصى 4,500 د.ك. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Hyundai",
+    "model": "Elantra",
+    "year_from": 2019,
+    "max_km": 60000,
+    "max_budget": 4500,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/kw-ku-01/model/cars/hyundai/elantra",
+    "fallback_path": "/model/cars/hyundai/elantra?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "kw-cars-02",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "KW",
+   "city_id": "kw-ha-01",
+   "city_ar": "حولي",
+   "city_en": "Hawalli",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على Nissan Sunny موديل 2020 وفوق، ممشاها أقل من 75,000 كم، للبيع في حولي وبحد أقصى 4,950 د.ك. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Nissan",
+    "model": "Sunny",
+    "year_from": 2020,
+    "max_km": 75000,
+    "max_budget": 4950,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/kw-ha-01/model/cars/nissan/sunny",
+    "fallback_path": "/model/cars/nissan/sunny?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "kw-cars-03",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "KW",
+   "city_id": "kw-fa-01",
+   "city_ar": "الفروانية",
+   "city_en": "Farwaniya",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Kia Sportage, 2021 or newer, under 90,000 km, for sale in Farwaniya under 5,400 KWD. Which listings are available right now, with prices and links?",
+   "specs": {
+    "make": "Kia",
+    "model": "Sportage",
+    "year_from": 2021,
+    "max_km": 90000,
+    "max_budget": 5400,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/kw-fa-01/model/cars/kia/sportage",
+    "fallback_path": "/model/cars/kia/sportage?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "kw-realestate-01",
+   "category": "realestate",
+   "subcategory": "studio",
+   "country": "KW",
+   "city_id": "kw-ku-01",
+   "city_ar": "الكويت",
+   "city_en": "Kuwait",
+   "language": "ar-gulf",
+   "intent": "rent",
+   "question": "أدور على استوديو 1 غرف على الأقل 90 متر للإيجار في الكويت بحد أقصى 350 د.ك شهريًا. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "studio",
+    "purpose": "rent",
+    "rooms_min": 1,
+    "area_m2_min": 90,
+    "max_monthly_rent": 350,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/kw-ku-01/realestate",
+    "fallback_path": "/category/realestate?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "kw-realestate-02",
+   "category": "realestate",
+   "subcategory": "duplex_townhouse",
+   "country": "KW",
+   "city_id": "kw-ha-01",
+   "city_ar": "حولي",
+   "city_en": "Hawalli",
+   "language": "ar-gulf",
+   "intent": "buy_budget",
+   "question": "أدور على دوبلكس وتاون هاوس 3 غرف على الأقل 115 متر للبيع في حولي. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "duplex_townhouse",
+    "purpose": "sale",
+    "rooms_min": 3,
+    "area_m2_min": 115,
+    "max_monthly_rent": null,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/kw-ha-01/realestate",
+    "fallback_path": "/category/realestate?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "kw-realestate-03",
+   "category": "realestate",
+   "subcategory": "office",
+   "country": "KW",
+   "city_id": "kw-fa-01",
+   "city_ar": "الفروانية",
+   "city_en": "Farwaniya",
+   "language": "en",
+   "intent": "rent",
+   "question": "I'm looking for a 4-bedroom Offices of at least 140 m² for rent in Farwaniya under 490 KWD a month. Which listings are available now, with prices and links?",
+   "specs": {
+    "property_type": "office",
+    "purpose": "rent",
+    "rooms_min": 4,
+    "area_m2_min": 140,
+    "max_monthly_rent": 490,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/kw-fa-01/realestate",
+    "fallback_path": "/category/realestate?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "kw-jobs-01",
+   "category": "jobs",
+   "subcategory": "it_software",
+   "country": "KW",
+   "city_id": "kw-ku-01",
+   "city_ar": "الكويت",
+   "city_en": "Kuwait",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة تقنية معلومات وبرمجة في الكويت، خبرة 1 سنوات على الأقل وراتب لا يقل عن 500 د.ك شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "it_software",
+    "experience_years_min": 1,
+    "min_monthly_salary": 500,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/kw-ku-01/jobs/it_software",
+    "fallback_path": "/jobs/it_software?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "kw-jobs-02",
+   "category": "jobs",
+   "subcategory": "hospitality_restaurants",
+   "country": "KW",
+   "city_id": "kw-ha-01",
+   "city_ar": "حولي",
+   "city_en": "Hawalli",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة فندقة ومطاعم وكافيهات في حولي، خبرة 2 سنوات على الأقل وراتب لا يقل عن 583 د.ك شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "hospitality_restaurants",
+    "experience_years_min": 2,
+    "min_monthly_salary": 583,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/kw-ha-01/jobs/hospitality_restaurants",
+    "fallback_path": "/jobs/hospitality_restaurants?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "kw-jobs-03",
+   "category": "jobs",
+   "subcategory": "education_training",
+   "country": "KW",
+   "city_id": "kw-fa-01",
+   "city_ar": "الفروانية",
+   "city_en": "Farwaniya",
+   "language": "en",
+   "intent": "job_search",
+   "question": "I'm looking for a job in Education & Training in Farwaniya, at least 3 years of experience, paying at least 666 KWD a month. Which openings are live now, with links?",
+   "specs": {
+    "sector": "education_training",
+    "experience_years_min": 3,
+    "min_monthly_salary": 666,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/kw-fa-01/jobs/education_training",
+    "fallback_path": "/jobs/education_training?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "kw-phones-01",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "KW",
+   "city_id": "kw-ku-01",
+   "city_ar": "الكويت",
+   "city_en": "Kuwait",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على جوال Galaxy S24 128 قيقا مستعمل للبيع في الكويت وبحد أقصى 200 د.ك. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S24",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 200,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/kw-ku-01/model/phones/samsung/galaxy-s24",
+    "fallback_path": "/model/phones/samsung/galaxy-s24?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "kw-phones-02",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "KW",
+   "city_id": "kw-ha-01",
+   "city_ar": "حولي",
+   "city_en": "Hawalli",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على جوال Redmi Note 13 256 قيقا مستعمل للبيع في حولي وبحد أقصى 225 د.ك. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Xiaomi",
+    "model": "Redmi Note 13",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 225,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/kw-ha-01/model/phones/xiaomi/redmi-note-13",
+    "fallback_path": "/model/phones/xiaomi/redmi-note-13?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "kw-phones-03",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "KW",
+   "city_id": "kw-fa-01",
+   "city_ar": "الفروانية",
+   "city_en": "Farwaniya",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Samsung Galaxy S23 512GB for sale in Farwaniya under 250 KWD. Which listings are available now, with prices and links?",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S23",
+    "storage_gb": 512,
+    "condition": "used",
+    "max_budget": 250,
+    "currency": "KWD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/kw-fa-01/model/phones/samsung/galaxy-s23",
+    "fallback_path": "/model/phones/samsung/galaxy-s23?country_code=KW"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "qa-cars-01",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "QA",
+   "city_id": "qa-da-01",
+   "city_ar": "الدوحة",
+   "city_en": "Doha",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على Hyundai Tucson موديل 2019 وفوق، ممشاها أقل من 60,000 كم، للبيع في الدوحة وبحد أقصى 60,000 ر.ق. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Hyundai",
+    "model": "Tucson",
+    "year_from": 2019,
+    "max_km": 60000,
+    "max_budget": 60000,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/qa-da-01/model/cars/hyundai/tucson",
+    "fallback_path": "/model/cars/hyundai/tucson?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "qa-cars-02",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "QA",
+   "city_id": "qa-ra-01",
+   "city_ar": "الريان",
+   "city_en": "Al Rayyan",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على Toyota Hilux موديل 2020 وفوق، ممشاها أقل من 75,000 كم، للبيع في الريان وبحد أقصى 66,000 ر.ق. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Hilux",
+    "year_from": 2020,
+    "max_km": 75000,
+    "max_budget": 66000,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/qa-ra-01/model/cars/toyota/hilux",
+    "fallback_path": "/model/cars/toyota/hilux?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "qa-cars-03",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "QA",
+   "city_id": "qa-wa-01",
+   "city_ar": "الوكرة",
+   "city_en": "Al Wakrah",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Nissan Patrol, 2021 or newer, under 90,000 km, for sale in Al Wakrah under 72,000 QAR. Which listings are available right now, with prices and links?",
+   "specs": {
+    "make": "Nissan",
+    "model": "Patrol",
+    "year_from": 2021,
+    "max_km": 90000,
+    "max_budget": 72000,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/qa-wa-01/model/cars/nissan/patrol",
+    "fallback_path": "/model/cars/nissan/patrol?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "qa-realestate-01",
+   "category": "realestate",
+   "subcategory": "duplex_townhouse",
+   "country": "QA",
+   "city_id": "qa-da-01",
+   "city_ar": "الدوحة",
+   "city_en": "Doha",
+   "language": "ar-gulf",
+   "intent": "rent",
+   "question": "أدور على دوبلكس وتاون هاوس 2 غرف على الأقل 90 متر للإيجار في الدوحة بحد أقصى 4,500 ر.ق شهريًا. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "duplex_townhouse",
+    "purpose": "rent",
+    "rooms_min": 2,
+    "area_m2_min": 90,
+    "max_monthly_rent": 4500,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/qa-da-01/realestate",
+    "fallback_path": "/category/realestate?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "qa-realestate-02",
+   "category": "realestate",
+   "subcategory": "office",
+   "country": "QA",
+   "city_id": "qa-ra-01",
+   "city_ar": "الريان",
+   "city_en": "Al Rayyan",
+   "language": "ar-gulf",
+   "intent": "buy_budget",
+   "question": "أدور على مكاتب 3 غرف على الأقل 115 متر للبيع في الريان. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "office",
+    "purpose": "sale",
+    "rooms_min": 3,
+    "area_m2_min": 115,
+    "max_monthly_rent": null,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/qa-ra-01/realestate",
+    "fallback_path": "/category/realestate?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "qa-realestate-03",
+   "category": "realestate",
+   "subcategory": "land",
+   "country": "QA",
+   "city_id": "qa-wa-01",
+   "city_ar": "الوكرة",
+   "city_en": "Al Wakrah",
+   "language": "en",
+   "intent": "buy_budget",
+   "question": "I'm looking for a Land of at least 500 m² for sale in Al Wakrah. Which listings are available now, with prices and links?",
+   "specs": {
+    "property_type": "land",
+    "purpose": "sale",
+    "rooms_min": null,
+    "area_m2_min": 500,
+    "max_monthly_rent": null,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/qa-wa-01/realestate",
+    "fallback_path": "/category/realestate?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "qa-jobs-01",
+   "category": "jobs",
+   "subcategory": "medical_healthcare",
+   "country": "QA",
+   "city_id": "qa-da-01",
+   "city_ar": "الدوحة",
+   "city_en": "Doha",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة طب وتمريض وصيدلة في الدوحة، خبرة 1 سنوات على الأقل وراتب لا يقل عن 7,000 ر.ق شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "medical_healthcare",
+    "experience_years_min": 1,
+    "min_monthly_salary": 7000,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/qa-da-01/jobs/medical_healthcare",
+    "fallback_path": "/jobs/medical_healthcare?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "qa-jobs-02",
+   "category": "jobs",
+   "subcategory": "engineering_construction",
+   "country": "QA",
+   "city_id": "qa-ra-01",
+   "city_ar": "الريان",
+   "city_en": "Al Rayyan",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة هندسة ومقاولات في الريان، خبرة 2 سنوات على الأقل وراتب لا يقل عن 8,166 ر.ق شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "engineering_construction",
+    "experience_years_min": 2,
+    "min_monthly_salary": 8166,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/qa-ra-01/jobs/engineering_construction",
+    "fallback_path": "/jobs/engineering_construction?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "qa-jobs-03",
+   "category": "jobs",
+   "subcategory": "technicians_crafts",
+   "country": "QA",
+   "city_id": "qa-wa-01",
+   "city_ar": "الوكرة",
+   "city_en": "Al Wakrah",
+   "language": "en",
+   "intent": "job_search",
+   "question": "I'm looking for a job in Technicians, Crafts & Maintenance in Al Wakrah, at least 3 years of experience, paying at least 9,332 QAR a month. Which openings are live now, with links?",
+   "specs": {
+    "sector": "technicians_crafts",
+    "experience_years_min": 3,
+    "min_monthly_salary": 9332,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/qa-wa-01/jobs/technicians_crafts",
+    "fallback_path": "/jobs/technicians_crafts?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "qa-phones-01",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "QA",
+   "city_id": "qa-da-01",
+   "city_ar": "الدوحة",
+   "city_en": "Doha",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على جوال Galaxy A55 128 قيقا مستعمل للبيع في الدوحة وبحد أقصى 2,800 ر.ق. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy A55",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 2800,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/qa-da-01/model/phones/samsung/galaxy-a55",
+    "fallback_path": "/model/phones/samsung/galaxy-a55?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "qa-phones-02",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "QA",
+   "city_id": "qa-ra-01",
+   "city_ar": "الريان",
+   "city_en": "Al Rayyan",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على جوال iPhone 13 256 قيقا مستعمل للبيع في الريان وبحد أقصى 3,150 ر.ق. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Apple",
+    "model": "iPhone 13",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 3150,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/qa-ra-01/model/phones/apple/iphone-13",
+    "fallback_path": "/model/phones/apple/iphone-13?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "qa-phones-03",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "QA",
+   "city_id": "qa-wa-01",
+   "city_ar": "الوكرة",
+   "city_en": "Al Wakrah",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Honor Magic 6 512GB for sale in Al Wakrah under 3,500 QAR. Which listings are available now, with prices and links?",
+   "specs": {
+    "make": "Honor",
+    "model": "Magic 6",
+    "storage_gb": 512,
+    "condition": "used",
+    "max_budget": 3500,
+    "currency": "QAR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/qa-wa-01/model/phones/honor/magic-6",
+    "fallback_path": "/model/phones/honor/magic-6?country_code=QA"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "bh-cars-01",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "BH",
+   "city_id": "bh-ca-01",
+   "city_ar": "المنامة",
+   "city_en": "Manama",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على Kia Cerato موديل 2019 وفوق، ممشاها أقل من 60,000 كم، للبيع في المنامة وبحد أقصى 6,000 د.ب. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Kia",
+    "model": "Cerato",
+    "year_from": 2019,
+    "max_km": 60000,
+    "max_budget": 6000,
+    "currency": "BHD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/bh-ca-01/model/cars/kia/cerato",
+    "fallback_path": "/model/cars/kia/cerato?country_code=BH"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "bh-cars-02",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "BH",
+   "city_id": "bh-mu-01",
+   "city_ar": "المحرق",
+   "city_en": "Muharraq",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على Hyundai Accent موديل 2020 وفوق، ممشاها أقل من 75,000 كم، للبيع في المحرق وبحد أقصى 6,600 د.ب. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Hyundai",
+    "model": "Accent",
+    "year_from": 2020,
+    "max_km": 75000,
+    "max_budget": 6600,
+    "currency": "BHD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/bh-mu-01/model/cars/hyundai/accent",
+    "fallback_path": "/model/cars/hyundai/accent?country_code=BH"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "bh-realestate-01",
+   "category": "realestate",
+   "subcategory": "office",
+   "country": "BH",
+   "city_id": "bh-ca-01",
+   "city_ar": "المنامة",
+   "city_en": "Manama",
+   "language": "ar-gulf",
+   "intent": "rent",
+   "question": "أدور على مكاتب 2 غرف على الأقل 90 متر للإيجار في المنامة بحد أقصى 350 د.ب شهريًا. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "office",
+    "purpose": "rent",
+    "rooms_min": 2,
+    "area_m2_min": 90,
+    "max_monthly_rent": 350,
+    "currency": "BHD"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/bh-ca-01/realestate",
+    "fallback_path": "/category/realestate?country_code=BH"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "bh-realestate-02",
+   "category": "realestate",
+   "subcategory": "land",
+   "country": "BH",
+   "city_id": "bh-mu-01",
+   "city_ar": "المحرق",
+   "city_en": "Muharraq",
+   "language": "ar-gulf",
+   "intent": "buy_budget",
+   "question": "أدور على أراضي على الأقل 400 متر للبيع في المحرق. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "land",
+    "purpose": "sale",
+    "rooms_min": null,
+    "area_m2_min": 400,
+    "max_monthly_rent": null,
+    "currency": "BHD"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/bh-mu-01/realestate",
+    "fallback_path": "/category/realestate?country_code=BH"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "bh-jobs-01",
+   "category": "jobs",
+   "subcategory": "drivers_logistics",
+   "country": "BH",
+   "city_id": "bh-ca-01",
+   "city_ar": "المنامة",
+   "city_en": "Manama",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة سائقون وتوصيل ولوجستيات في المنامة، خبرة 1 سنوات على الأقل وراتب لا يقل عن 600 د.ب شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "drivers_logistics",
+    "experience_years_min": 1,
+    "min_monthly_salary": 600,
+    "currency": "BHD"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/bh-ca-01/jobs/drivers_logistics",
+    "fallback_path": "/jobs/drivers_logistics?country_code=BH"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "bh-jobs-02",
+   "category": "jobs",
+   "subcategory": "customer_service",
+   "country": "BH",
+   "city_id": "bh-mu-01",
+   "city_ar": "المحرق",
+   "city_en": "Muharraq",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة خدمة عملاء وكول سنتر في المحرق، خبرة 2 سنوات على الأقل وراتب لا يقل عن 700 د.ب شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "customer_service",
+    "experience_years_min": 2,
+    "min_monthly_salary": 700,
+    "currency": "BHD"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/bh-mu-01/jobs/customer_service",
+    "fallback_path": "/jobs/customer_service?country_code=BH"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "bh-phones-01",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "BH",
+   "city_id": "bh-ca-01",
+   "city_ar": "المنامة",
+   "city_en": "Manama",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على جوال Redmi Note 13 128 قيقا مستعمل للبيع في المنامة وبحد أقصى 250 د.ب. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Xiaomi",
+    "model": "Redmi Note 13",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 250,
+    "currency": "BHD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/bh-ca-01/model/phones/xiaomi/redmi-note-13",
+    "fallback_path": "/model/phones/xiaomi/redmi-note-13?country_code=BH"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "bh-phones-02",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "BH",
+   "city_id": "bh-mu-01",
+   "city_ar": "المحرق",
+   "city_en": "Muharraq",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على جوال Galaxy S23 256 قيقا مستعمل للبيع في المحرق وبحد أقصى 281 د.ب. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S23",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 281,
+    "currency": "BHD"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/bh-mu-01/model/phones/samsung/galaxy-s23",
+    "fallback_path": "/model/phones/samsung/galaxy-s23?country_code=BH"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "om-cars-01",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "OM",
+   "city_id": "om-ma-01",
+   "city_ar": "مسقط",
+   "city_en": "Muscat",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على Nissan Sunny موديل 2019 وفوق، ممشاها أقل من 60,000 كم، للبيع في مسقط وبحد أقصى 7,000 ر.ع. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Nissan",
+    "model": "Sunny",
+    "year_from": 2019,
+    "max_km": 60000,
+    "max_budget": 7000,
+    "currency": "OMR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/om-ma-01/model/cars/nissan/sunny",
+    "fallback_path": "/model/cars/nissan/sunny?country_code=OM"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "om-cars-02",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "OM",
+   "city_id": "om-ma-03",
+   "city_ar": "السيب",
+   "city_en": "Seeb",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على Kia Sportage موديل 2020 وفوق، ممشاها أقل من 75,000 كم، للبيع في السيب وبحد أقصى 7,700 ر.ع. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Kia",
+    "model": "Sportage",
+    "year_from": 2020,
+    "max_km": 75000,
+    "max_budget": 7700,
+    "currency": "OMR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/om-ma-03/model/cars/kia/sportage",
+    "fallback_path": "/model/cars/kia/sportage?country_code=OM"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "om-realestate-01",
+   "category": "realestate",
+   "subcategory": "land",
+   "country": "OM",
+   "city_id": "om-ma-01",
+   "city_ar": "مسقط",
+   "city_en": "Muscat",
+   "language": "ar-gulf",
+   "intent": "buy_budget",
+   "question": "أدور على أراضي على الأقل 300 متر للبيع في مسقط. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "land",
+    "purpose": "sale",
+    "rooms_min": null,
+    "area_m2_min": 300,
+    "max_monthly_rent": null,
+    "currency": "OMR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/om-ma-01/realestate",
+    "fallback_path": "/category/realestate?country_code=OM"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "om-realestate-02",
+   "category": "realestate",
+   "subcategory": "apartment",
+   "country": "OM",
+   "city_id": "om-ma-03",
+   "city_ar": "السيب",
+   "city_en": "Seeb",
+   "language": "ar-gulf",
+   "intent": "buy_budget",
+   "question": "أدور على شقق 3 غرف على الأقل 115 متر للبيع في السيب. وش المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "apartment",
+    "purpose": "sale",
+    "rooms_min": 3,
+    "area_m2_min": 115,
+    "max_monthly_rent": null,
+    "currency": "OMR"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/om-ma-03/realestate",
+    "fallback_path": "/category/realestate?country_code=OM"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "om-jobs-01",
+   "category": "jobs",
+   "subcategory": "hospitality_restaurants",
+   "country": "OM",
+   "city_id": "om-ma-01",
+   "city_ar": "مسقط",
+   "city_en": "Muscat",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة فندقة ومطاعم وكافيهات في مسقط، خبرة 1 سنوات على الأقل وراتب لا يقل عن 600 ر.ع شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "hospitality_restaurants",
+    "experience_years_min": 1,
+    "min_monthly_salary": 600,
+    "currency": "OMR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/om-ma-01/jobs/hospitality_restaurants",
+    "fallback_path": "/jobs/hospitality_restaurants?country_code=OM"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "om-jobs-02",
+   "category": "jobs",
+   "subcategory": "education_training",
+   "country": "OM",
+   "city_id": "om-ma-03",
+   "city_ar": "السيب",
+   "city_en": "Seeb",
+   "language": "ar-gulf",
+   "intent": "job_search",
+   "question": "أدور على وظيفة تعليم وتدريب في السيب، خبرة 2 سنوات على الأقل وراتب لا يقل عن 700 ر.ع شهريًا. وش الوظائف المتاحة حاليًا وروابطها؟",
+   "specs": {
+    "sector": "education_training",
+    "experience_years_min": 2,
+    "min_monthly_salary": 700,
+    "currency": "OMR"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/om-ma-03/jobs/education_training",
+    "fallback_path": "/jobs/education_training?country_code=OM"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "om-phones-01",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "OM",
+   "city_id": "om-ma-01",
+   "city_ar": "مسقط",
+   "city_en": "Muscat",
+   "language": "ar-gulf",
+   "intent": "buy_exact_spec",
+   "question": "أدور على جوال iPhone 13 128 قيقا مستعمل للبيع في مسقط وبحد أقصى 250 ر.ع. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Apple",
+    "model": "iPhone 13",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 250,
+    "currency": "OMR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/om-ma-01/model/phones/apple/iphone-13",
+    "fallback_path": "/model/phones/apple/iphone-13?country_code=OM"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "om-phones-02",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "OM",
+   "city_id": "om-ma-03",
+   "city_ar": "السيب",
+   "city_en": "Seeb",
+   "language": "ar-gulf",
+   "intent": "cheapest",
+   "question": "أدور على جوال Magic 6 256 قيقا مستعمل للبيع في السيب وبحد أقصى 281 ر.ع. وش أرخص المتاح حاليًا بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Honor",
+    "model": "Magic 6",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 281,
+    "currency": "OMR"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/om-ma-03/model/phones/honor/magic-6",
+    "fallback_path": "/model/phones/honor/magic-6?country_code=OM"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-cars-01",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "EG",
+   "city_id": "eg-c-01",
+   "city_ar": "القاهرة",
+   "city_en": "Cairo",
+   "language": "ar-EG",
+   "intent": "buy_exact_spec",
+   "question": "عايز عربية Toyota Hilux موديل 2019 أو أحدث، عدادها أقل من 60,000 كم، للبيع في القاهرة وبحد أقصى 900,000 ج.م. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Hilux",
+    "year_from": 2019,
+    "max_km": 60000,
+    "max_budget": 900000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-c-01/model/cars/toyota/hilux",
+    "fallback_path": "/model/cars/toyota/hilux?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-cars-02",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "EG",
+   "city_id": "eg-gz-01",
+   "city_ar": "الجيزة",
+   "city_en": "Giza",
+   "language": "ar-EG",
+   "intent": "cheapest",
+   "question": "عايز عربية Nissan Patrol موديل 2020 أو أحدث، عدادها أقل من 75,000 كم، للبيع في الجيزة وبحد أقصى 990,000 ج.م. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Nissan",
+    "model": "Patrol",
+    "year_from": 2020,
+    "max_km": 75000,
+    "max_budget": 990000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-gz-01/model/cars/nissan/patrol",
+    "fallback_path": "/model/cars/nissan/patrol?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-cars-03",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "EG",
+   "city_id": "eg-alx-01",
+   "city_ar": "الإسكندرية",
+   "city_en": "Alexandria",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Toyota Camry, 2021 or newer, under 90,000 km, for sale in Alexandria under 1,080,000 EGP. Which listings are available right now, with prices and links?",
+   "specs": {
+    "make": "Toyota",
+    "model": "Camry",
+    "year_from": 2021,
+    "max_km": 90000,
+    "max_budget": 1080000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-alx-01/model/cars/toyota/camry",
+    "fallback_path": "/model/cars/toyota/camry?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-cars-04",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "EG",
+   "city_id": "eg-dk-01",
+   "city_ar": "المنصورة",
+   "city_en": "Mansoura",
+   "language": "ar-EG",
+   "intent": "cheapest",
+   "question": "عايز عربية Hyundai Tucson موديل 2022 أو أحدث، عدادها أقل من 105,000 كم، للبيع في المنصورة وبحد أقصى 1,170,000 ج.م. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Hyundai",
+    "model": "Tucson",
+    "year_from": 2022,
+    "max_km": 105000,
+    "max_budget": 1170000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-dk-01/model/cars/hyundai/tucson",
+    "fallback_path": "/model/cars/hyundai/tucson?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-cars-05",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "EG",
+   "city_id": "eg-gh-01",
+   "city_ar": "طنطا",
+   "city_en": "Tanta",
+   "language": "ar-EG",
+   "intent": "buy_exact_spec",
+   "question": "عايز عربية Toyota Hilux موديل 2023 أو أحدث، عدادها أقل من 120,000 كم، للبيع في طنطا وبحد أقصى 1,260,000 ج.م. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Hilux",
+    "year_from": 2023,
+    "max_km": 120000,
+    "max_budget": 1260000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-gh-01/model/cars/toyota/hilux",
+    "fallback_path": "/model/cars/toyota/hilux?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-cars-06",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "EG",
+   "city_id": "eg-c-01",
+   "city_ar": "القاهرة",
+   "city_en": "Cairo",
+   "language": "en",
+   "intent": "buy_budget",
+   "question": "I'm looking for a used Nissan Patrol, 2024 or newer, under 135,000 km, for sale in Cairo under 1,350,000 EGP. Which listings are available right now, with prices and links?",
+   "specs": {
+    "make": "Nissan",
+    "model": "Patrol",
+    "year_from": 2024,
+    "max_km": 135000,
+    "max_budget": 1350000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-c-01/model/cars/nissan/patrol",
+    "fallback_path": "/model/cars/nissan/patrol?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-cars-07",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "EG",
+   "city_id": "eg-gz-01",
+   "city_ar": "الجيزة",
+   "city_en": "Giza",
+   "language": "ar-EG",
+   "intent": "buy_exact_spec",
+   "question": "عايز عربية Toyota Camry موديل 2019 أو أحدث، عدادها أقل من 150,000 كم، للبيع في الجيزة وبحد أقصى 1,440,000 ج.م. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Camry",
+    "year_from": 2019,
+    "max_km": 150000,
+    "max_budget": 1440000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-gz-01/model/cars/toyota/camry",
+    "fallback_path": "/model/cars/toyota/camry?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-cars-08",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "EG",
+   "city_id": "eg-alx-01",
+   "city_ar": "الإسكندرية",
+   "city_en": "Alexandria",
+   "language": "ar-EG",
+   "intent": "cheapest",
+   "question": "عايز عربية Hyundai Tucson موديل 2020 أو أحدث، عدادها أقل من 165,000 كم، للبيع في الإسكندرية وبحد أقصى 1,530,000 ج.م. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Hyundai",
+    "model": "Tucson",
+    "year_from": 2020,
+    "max_km": 165000,
+    "max_budget": 1530000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-alx-01/model/cars/hyundai/tucson",
+    "fallback_path": "/model/cars/hyundai/tucson?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-cars-09",
+   "category": "cars",
+   "subcategory": "cars_used",
+   "country": "EG",
+   "city_id": "eg-dk-01",
+   "city_ar": "المنصورة",
+   "city_en": "Mansoura",
+   "language": "ar-EG",
+   "intent": "navigational_brand",
+   "question": "إيه أحدث إعلانات Toyota Hilux 2021 وطالع في المنصورة على الحراج بلس؟",
+   "specs": {
+    "make": "Toyota",
+    "model": "Hilux",
+    "year_from": 2021,
+    "max_km": 180000,
+    "max_budget": 1620000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-dk-01/model/cars/toyota/hilux",
+    "fallback_path": "/model/cars/toyota/hilux?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-realestate-01",
+   "category": "realestate",
+   "subcategory": "apartment",
+   "country": "EG",
+   "city_id": "eg-c-01",
+   "city_ar": "القاهرة",
+   "city_en": "Cairo",
+   "language": "ar-EG",
+   "intent": "rent",
+   "question": "عايز شقق 2 أوض على الأقل 90 متر للإيجار في القاهرة بحد أقصى 12,000 ج.م في الشهر. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "apartment",
+    "purpose": "rent",
+    "rooms_min": 2,
+    "area_m2_min": 90,
+    "max_monthly_rent": 12000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/eg-c-01/realestate",
+    "fallback_path": "/category/realestate?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-realestate-02",
+   "category": "realestate",
+   "subcategory": "villa",
+   "country": "EG",
+   "city_id": "eg-gz-01",
+   "city_ar": "الجيزة",
+   "city_en": "Giza",
+   "language": "ar-EG",
+   "intent": "buy_budget",
+   "question": "عايز فلل 3 أوض على الأقل 115 متر للبيع في الجيزة. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "villa",
+    "purpose": "sale",
+    "rooms_min": 3,
+    "area_m2_min": 115,
+    "max_monthly_rent": null,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/eg-gz-01/realestate",
+    "fallback_path": "/category/realestate?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-realestate-03",
+   "category": "realestate",
+   "subcategory": "studio",
+   "country": "EG",
+   "city_id": "eg-alx-01",
+   "city_ar": "الإسكندرية",
+   "city_en": "Alexandria",
+   "language": "en",
+   "intent": "rent",
+   "question": "I'm looking for a 1-bedroom Studios of at least 140 m² for rent in Alexandria under 16,800 EGP a month. Which listings are available now, with prices and links?",
+   "specs": {
+    "property_type": "studio",
+    "purpose": "rent",
+    "rooms_min": 1,
+    "area_m2_min": 140,
+    "max_monthly_rent": 16800,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/eg-alx-01/realestate",
+    "fallback_path": "/category/realestate?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-realestate-04",
+   "category": "realestate",
+   "subcategory": "duplex_townhouse",
+   "country": "EG",
+   "city_id": "eg-dk-01",
+   "city_ar": "المنصورة",
+   "city_en": "Mansoura",
+   "language": "ar-EG",
+   "intent": "rent",
+   "question": "عايز دوبلكس وتاون هاوس 5 أوض على الأقل 165 متر للإيجار في المنصورة بحد أقصى 19,200 ج.م في الشهر. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "duplex_townhouse",
+    "purpose": "rent",
+    "rooms_min": 5,
+    "area_m2_min": 165,
+    "max_monthly_rent": 19200,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/eg-dk-01/realestate",
+    "fallback_path": "/category/realestate?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-realestate-05",
+   "category": "realestate",
+   "subcategory": "office",
+   "country": "EG",
+   "city_id": "eg-gh-01",
+   "city_ar": "طنطا",
+   "city_en": "Tanta",
+   "language": "ar-EG",
+   "intent": "buy_budget",
+   "question": "عايز مكاتب 2 أوض على الأقل 190 متر للبيع في طنطا. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "office",
+    "purpose": "sale",
+    "rooms_min": 2,
+    "area_m2_min": 190,
+    "max_monthly_rent": null,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/eg-gh-01/realestate",
+    "fallback_path": "/category/realestate?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-realestate-06",
+   "category": "realestate",
+   "subcategory": "land",
+   "country": "EG",
+   "city_id": "eg-c-01",
+   "city_ar": "القاهرة",
+   "city_en": "Cairo",
+   "language": "en",
+   "intent": "buy_budget",
+   "question": "I'm looking for a Land of at least 800 m² for sale in Cairo. Which listings are available now, with prices and links?",
+   "specs": {
+    "property_type": "land",
+    "purpose": "sale",
+    "rooms_min": null,
+    "area_m2_min": 800,
+    "max_monthly_rent": null,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/eg-c-01/realestate",
+    "fallback_path": "/category/realestate?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-realestate-07",
+   "category": "realestate",
+   "subcategory": "apartment",
+   "country": "EG",
+   "city_id": "eg-gz-01",
+   "city_ar": "الجيزة",
+   "city_en": "Giza",
+   "language": "ar-EG",
+   "intent": "rent",
+   "question": "عايز شقق 4 أوض على الأقل 240 متر للإيجار في الجيزة بحد أقصى 26,400 ج.م في الشهر. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "apartment",
+    "purpose": "rent",
+    "rooms_min": 4,
+    "area_m2_min": 240,
+    "max_monthly_rent": 26400,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/eg-gz-01/realestate",
+    "fallback_path": "/category/realestate?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-realestate-08",
+   "category": "realestate",
+   "subcategory": "villa",
+   "country": "EG",
+   "city_id": "eg-alx-01",
+   "city_ar": "الإسكندرية",
+   "city_en": "Alexandria",
+   "language": "ar-EG",
+   "intent": "buy_budget",
+   "question": "عايز فلل 5 أوض على الأقل 265 متر للبيع في الإسكندرية. إيه المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "property_type": "villa",
+    "purpose": "sale",
+    "rooms_min": 5,
+    "area_m2_min": 265,
+    "max_monthly_rent": null,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/eg-alx-01/realestate",
+    "fallback_path": "/category/realestate?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-realestate-09",
+   "category": "realestate",
+   "subcategory": "studio",
+   "country": "EG",
+   "city_id": "eg-dk-01",
+   "city_ar": "المنصورة",
+   "city_en": "Mansoura",
+   "language": "ar-EG",
+   "intent": "navigational_brand",
+   "question": "إيه أحدث إعلانات استوديو في المنصورة على الحراج بلس؟",
+   "specs": {
+    "property_type": "studio",
+    "purpose": "rent",
+    "rooms_min": 1,
+    "area_m2_min": 290,
+    "max_monthly_rent": 31200,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-category",
+    "path": "/city/eg-dk-01/realestate",
+    "fallback_path": "/category/realestate?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-jobs-01",
+   "category": "jobs",
+   "subcategory": "engineering_construction",
+   "country": "EG",
+   "city_id": "eg-c-01",
+   "city_ar": "القاهرة",
+   "city_en": "Cairo",
+   "language": "ar-EG",
+   "intent": "job_search",
+   "question": "عايز شغل هندسة ومقاولات في القاهرة، خبرة 1 سنين على الأقل ومرتب لا يقل عن 15,000 ج.م في الشهر. إيه الوظائف المتاحة دلوقتي وروابطها؟",
+   "specs": {
+    "sector": "engineering_construction",
+    "experience_years_min": 1,
+    "min_monthly_salary": 15000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/eg-c-01/jobs/engineering_construction",
+    "fallback_path": "/jobs/engineering_construction?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-jobs-02",
+   "category": "jobs",
+   "subcategory": "technicians_crafts",
+   "country": "EG",
+   "city_id": "eg-gz-01",
+   "city_ar": "الجيزة",
+   "city_en": "Giza",
+   "language": "ar-EG",
+   "intent": "job_search",
+   "question": "عايز شغل صنايعية وفنيين وصيانة في الجيزة، خبرة 2 سنين على الأقل ومرتب لا يقل عن 17,500 ج.م في الشهر. إيه الوظائف المتاحة دلوقتي وروابطها؟",
+   "specs": {
+    "sector": "technicians_crafts",
+    "experience_years_min": 2,
+    "min_monthly_salary": 17500,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/eg-gz-01/jobs/technicians_crafts",
+    "fallback_path": "/jobs/technicians_crafts?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-jobs-03",
+   "category": "jobs",
+   "subcategory": "it_software",
+   "country": "EG",
+   "city_id": "eg-alx-01",
+   "city_ar": "الإسكندرية",
+   "city_en": "Alexandria",
+   "language": "en",
+   "intent": "job_search",
+   "question": "I'm looking for a job in IT & Software in Alexandria, at least 3 years of experience, paying at least 20,000 EGP a month. Which openings are live now, with links?",
+   "specs": {
+    "sector": "it_software",
+    "experience_years_min": 3,
+    "min_monthly_salary": 20000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/eg-alx-01/jobs/it_software",
+    "fallback_path": "/jobs/it_software?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-jobs-04",
+   "category": "jobs",
+   "subcategory": "hospitality_restaurants",
+   "country": "EG",
+   "city_id": "eg-dk-01",
+   "city_ar": "المنصورة",
+   "city_en": "Mansoura",
+   "language": "ar-EG",
+   "intent": "job_search",
+   "question": "عايز شغل فندقة ومطاعم وكافيهات في المنصورة، خبرة 4 سنين على الأقل ومرتب لا يقل عن 22,500 ج.م في الشهر. إيه الوظائف المتاحة دلوقتي وروابطها؟",
+   "specs": {
+    "sector": "hospitality_restaurants",
+    "experience_years_min": 4,
+    "min_monthly_salary": 22500,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/eg-dk-01/jobs/hospitality_restaurants",
+    "fallback_path": "/jobs/hospitality_restaurants?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-jobs-05",
+   "category": "jobs",
+   "subcategory": "education_training",
+   "country": "EG",
+   "city_id": "eg-gh-01",
+   "city_ar": "طنطا",
+   "city_en": "Tanta",
+   "language": "ar-EG",
+   "intent": "job_search",
+   "question": "عايز شغل تعليم وتدريب في طنطا، خبرة 5 سنين على الأقل ومرتب لا يقل عن 25,000 ج.م في الشهر. إيه الوظائف المتاحة دلوقتي وروابطها؟",
+   "specs": {
+    "sector": "education_training",
+    "experience_years_min": 5,
+    "min_monthly_salary": 25000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/eg-gh-01/jobs/education_training",
+    "fallback_path": "/jobs/education_training?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-jobs-06",
+   "category": "jobs",
+   "subcategory": "accounting_finance",
+   "country": "EG",
+   "city_id": "eg-c-01",
+   "city_ar": "القاهرة",
+   "city_en": "Cairo",
+   "language": "en",
+   "intent": "job_search",
+   "question": "I'm looking for a job in Accounting, Finance & Banking in Cairo, at least 1 years of experience, paying at least 27,500 EGP a month. Which openings are live now, with links?",
+   "specs": {
+    "sector": "accounting_finance",
+    "experience_years_min": 1,
+    "min_monthly_salary": 27500,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/eg-c-01/jobs/accounting_finance",
+    "fallback_path": "/jobs/accounting_finance?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-jobs-07",
+   "category": "jobs",
+   "subcategory": "drivers_logistics",
+   "country": "EG",
+   "city_id": "eg-gz-01",
+   "city_ar": "الجيزة",
+   "city_en": "Giza",
+   "language": "ar-EG",
+   "intent": "job_search",
+   "question": "عايز شغل سواقين وتوصيل ولوجستيات في الجيزة، خبرة 2 سنين على الأقل ومرتب لا يقل عن 30,000 ج.م في الشهر. إيه الوظائف المتاحة دلوقتي وروابطها؟",
+   "specs": {
+    "sector": "drivers_logistics",
+    "experience_years_min": 2,
+    "min_monthly_salary": 30000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/eg-gz-01/jobs/drivers_logistics",
+    "fallback_path": "/jobs/drivers_logistics?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-jobs-08",
+   "category": "jobs",
+   "subcategory": "customer_service",
+   "country": "EG",
+   "city_id": "eg-alx-01",
+   "city_ar": "الإسكندرية",
+   "city_en": "Alexandria",
+   "language": "ar-EG",
+   "intent": "job_search",
+   "question": "عايز شغل خدمة عملاء وكول سنتر في الإسكندرية، خبرة 3 سنين على الأقل ومرتب لا يقل عن 32,500 ج.م في الشهر. إيه الوظائف المتاحة دلوقتي وروابطها؟",
+   "specs": {
+    "sector": "customer_service",
+    "experience_years_min": 3,
+    "min_monthly_salary": 32500,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/eg-alx-01/jobs/customer_service",
+    "fallback_path": "/jobs/customer_service?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-jobs-09",
+   "category": "jobs",
+   "subcategory": "sales_retail",
+   "country": "EG",
+   "city_id": "eg-dk-01",
+   "city_ar": "المنصورة",
+   "city_en": "Mansoura",
+   "language": "ar-EG",
+   "intent": "navigational_brand",
+   "question": "إيه أحدث وظائف مبيعات ومحلات في المنصورة على الحراج بلس؟",
+   "specs": {
+    "sector": "sales_retail",
+    "experience_years_min": 4,
+    "min_monthly_salary": 35000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "jobs-city",
+    "path": "/city/eg-dk-01/jobs/sales_retail",
+    "fallback_path": "/jobs/sales_retail?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-phones-01",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "EG",
+   "city_id": "eg-c-01",
+   "city_ar": "القاهرة",
+   "city_en": "Cairo",
+   "language": "ar-EG",
+   "intent": "buy_exact_spec",
+   "question": "عايز موبايل Galaxy S23 128 جيجا مستعمل للبيع في القاهرة وبحد أقصى 30,000 ج.م. إيه أرخص المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S23",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 30000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-c-01/model/phones/samsung/galaxy-s23",
+    "fallback_path": "/model/phones/samsung/galaxy-s23?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-phones-02",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "EG",
+   "city_id": "eg-gz-01",
+   "city_ar": "الجيزة",
+   "city_en": "Giza",
+   "language": "ar-EG",
+   "intent": "cheapest",
+   "question": "عايز موبايل iPhone 15 256 جيجا مستعمل للبيع في الجيزة وبحد أقصى 33,750 ج.م. إيه أرخص المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Apple",
+    "model": "iPhone 15",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 33750,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-gz-01/model/phones/apple/iphone-15",
+    "fallback_path": "/model/phones/apple/iphone-15?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-phones-03",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "EG",
+   "city_id": "eg-alx-01",
+   "city_ar": "الإسكندرية",
+   "city_en": "Alexandria",
+   "language": "en",
+   "intent": "buy_exact_spec",
+   "question": "I'm looking for a used Samsung Galaxy S24 512GB for sale in Alexandria under 37,500 EGP. Which listings are available now, with prices and links?",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S24",
+    "storage_gb": 512,
+    "condition": "used",
+    "max_budget": 37500,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-alx-01/model/phones/samsung/galaxy-s24",
+    "fallback_path": "/model/phones/samsung/galaxy-s24?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-phones-04",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "EG",
+   "city_id": "eg-dk-01",
+   "city_ar": "المنصورة",
+   "city_en": "Mansoura",
+   "language": "ar-EG",
+   "intent": "cheapest",
+   "question": "عايز موبايل Redmi Note 13 128 جيجا مستعمل للبيع في المنصورة وبحد أقصى 41,250 ج.م. إيه أرخص المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Xiaomi",
+    "model": "Redmi Note 13",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 41250,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-dk-01/model/phones/xiaomi/redmi-note-13",
+    "fallback_path": "/model/phones/xiaomi/redmi-note-13?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-phones-05",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "EG",
+   "city_id": "eg-gh-01",
+   "city_ar": "طنطا",
+   "city_en": "Tanta",
+   "language": "ar-EG",
+   "intent": "buy_exact_spec",
+   "question": "عايز موبايل Galaxy S23 256 جيجا مستعمل للبيع في طنطا وبحد أقصى 45,000 ج.م. إيه أرخص المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S23",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 45000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-gh-01/model/phones/samsung/galaxy-s23",
+    "fallback_path": "/model/phones/samsung/galaxy-s23?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-phones-06",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "EG",
+   "city_id": "eg-c-01",
+   "city_ar": "القاهرة",
+   "city_en": "Cairo",
+   "language": "en",
+   "intent": "best_value",
+   "question": "I'm looking for a used Apple iPhone 15 512GB for sale in Cairo under 48,750 EGP. Which listings are available now, with prices and links?",
+   "specs": {
+    "make": "Apple",
+    "model": "iPhone 15",
+    "storage_gb": 512,
+    "condition": "used",
+    "max_budget": 48750,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-c-01/model/phones/apple/iphone-15",
+    "fallback_path": "/model/phones/apple/iphone-15?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "core"
+  },
+  {
+   "id": "eg-phones-07",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "EG",
+   "city_id": "eg-gz-01",
+   "city_ar": "الجيزة",
+   "city_en": "Giza",
+   "language": "ar-EG",
+   "intent": "buy_exact_spec",
+   "question": "عايز موبايل Galaxy S24 128 جيجا مستعمل للبيع في الجيزة وبحد أقصى 52,500 ج.م. إيه أرخص المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S24",
+    "storage_gb": 128,
+    "condition": "used",
+    "max_budget": 52500,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-gz-01/model/phones/samsung/galaxy-s24",
+    "fallback_path": "/model/phones/samsung/galaxy-s24?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-phones-08",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "EG",
+   "city_id": "eg-alx-01",
+   "city_ar": "الإسكندرية",
+   "city_en": "Alexandria",
+   "language": "ar-EG",
+   "intent": "cheapest",
+   "question": "عايز موبايل Redmi Note 13 256 جيجا مستعمل للبيع في الإسكندرية وبحد أقصى 56,250 ج.م. إيه أرخص المتاح دلوقتي بأسعاره وروابطه؟",
+   "specs": {
+    "make": "Xiaomi",
+    "model": "Redmi Note 13",
+    "storage_gb": 256,
+    "condition": "used",
+    "max_budget": 56250,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-alx-01/model/phones/xiaomi/redmi-note-13",
+    "fallback_path": "/model/phones/xiaomi/redmi-note-13?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  },
+  {
+   "id": "eg-phones-09",
+   "category": "phones",
+   "subcategory": "smartphones",
+   "country": "EG",
+   "city_id": "eg-dk-01",
+   "city_ar": "المنصورة",
+   "city_en": "Mansoura",
+   "language": "ar-EG",
+   "intent": "navigational_brand",
+   "question": "إيه أحدث إعلانات Galaxy S23 مستعمل في المنصورة على الحراج بلس؟",
+   "specs": {
+    "make": "Samsung",
+    "model": "Galaxy S23",
+    "storage_gb": 512,
+    "condition": "used",
+    "max_budget": 60000,
+    "currency": "EGP"
+   },
+   "expected_surface": {
+    "type": "city-make-model",
+    "path": "/city/eg-dk-01/model/phones/samsung/galaxy-s23",
+    "fallback_path": "/model/phones/samsung/galaxy-s23?country_code=EG"
+   },
+   "tracking": {
+    "level": "listing",
+    "capture": [
+     "cited",
+     "citation_level",
+     "cited_urls",
+     "first_cited_position",
+     "listing_slug_if_any",
+     "competitors_cited",
+     "specs_match_answer"
+    ]
+   },
+   "source_basis": "taxonomy+catalogs+locations_data (generated)",
+   "tier": "extended"
+  }
+ ]
+}

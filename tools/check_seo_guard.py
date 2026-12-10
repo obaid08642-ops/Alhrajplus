@@ -440,6 +440,21 @@ def check_llms(tree: Tree) -> list[Result]:
     results.append(Result("llms.sitemap", has_sitemap,
                           "llms mentions sitemap.xml" if has_sitemap
                           else "llms builder never mentions sitemap.xml"))
+    # S4 closure: llms entries must be followable markdown links with
+    # concrete category hubs — bare URLs and ?country_code={CC}
+    # placeholder category entries are not followable by an agent.
+    # The full rendered audit is tools/check_llms_txt.py; this static
+    # check keeps the builder shape from silently regressing.
+    md_ok = ("]({site}/category/" in text
+             and "]({site}/sitemap.xml)" in text
+             and "category/{quote(key" in text)
+    results.append(Result(
+        "llms.markdown_links", md_ok,
+        "llms builders emit markdown category/sitemap links "
+        "(tools/check_llms_txt.py audits the rendered files)"
+        if md_ok else
+        "llms builders lost markdown-link category entries "
+        "(bare/placeholder URLs are not followable)"))
     return results
 
 
@@ -913,14 +928,16 @@ def check_landings(tree: Tree) -> list[Result]:
     # derivation reopens the cloaking gap.
     intent = tree.read("frontend/src/pages/IntentLandingPage.js")
     category_page = tree.read("frontend/src/pages/CategoryPage.js")
+    answer_page = tree.read("frontend/src/pages/AnswerPage.js")
     frontend_ok = ("/seo/landing" in intent
                    and "landingFromEndpoint" in intent
-                   and "/seo/landing" in category_page)
+                   and "/seo/landing" in category_page
+                   and "/seo/answer" in answer_page)
     results.append(Result(
         "landings.frontend_endpoint", frontend_ok,
-        "intent + category pages consume GET /api/seo/landing"
+        "intent + category + answer pages consume the SEO endpoints"
         if frontend_ok
-        else "human landing pages do not consume /api/seo/landing"))
+        else "human landing/answer pages do not consume the SEO endpoints"))
     results.append(Result(
         "landings.keyword_routes", keyword_ok,
         "S3 keyword page types verified (not planned) with route "

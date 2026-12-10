@@ -45,7 +45,7 @@ def test_gate_thresholds_above_old_thin_gate_and_configurable():
     assert seo.LANDING_MIN_LISTINGS == {
         "country-category": 10, "city": 10, "city-category": 8,
         "make-model": 8, "city-make-model": 5, "jobs-segment": 8,
-        "jobs-city": 5}
+        "jobs-city": 5, "answer-cheapest": 8, "answer-best": 8}
     assert all(v > 3 for v in seo.LANDING_MIN_LISTINGS.values())
     env = {"SEO_LANDING_MIN_MAKE_MODEL": "12",
            "SEO_LANDING_MIN_SELLERS_MAKE_MODEL": "4",

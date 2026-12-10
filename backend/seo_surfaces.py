@@ -1132,17 +1132,44 @@ def audit_robots_policy(text: str) -> dict:
     groups = _robots_groups(text)
     report = {"ok": True, "retrieval": {}, "training": {},
               "problems": []}
-    for bot in RETRIEVAL_BOTS:
+    # Content-Signal must state the declared policy; a file that
+    # disallows training bots but signals ai-train=yes is a policy
+    # contradiction an audit must not pass (S4 closure defect: only
+    # /admin was probed, so Allow: /chat + ai-train=yes passed).
+    signals = [value.lower() for _agents, rules in groups
+               for directive, value in rules
+               if directive == "content-signal"]
+    if not any("ai-train=no" in value for value in signals):
+        report["problems"].append(
+            "Content-Signal ai-train=no missing")
+    if any("ai-train=yes" in value for value in signals):
+        report["problems"].append(
+            "Content-Signal ai-train=yes contradicts ai-train=no policy")
+    if not re.search(r"(?im)^sitemap:\s*\S+/sitemap\.xml\s*$",
+                     str(text or "")):
+        report["problems"].append("Sitemap: line missing")
+    # The wildcard group governs every unnamed bot; audit it too, or
+    # an Allow: /chat there passes while named bots stay clean.
+    for bot in ("*",) + RETRIEVAL_BOTS:
         public = _robots_allows(groups, bot, "/listing/example")
-        private = _robots_allows(groups, bot, "/admin")
+        # Probe every private route, not just /admin.
+        open_private = [
+            route for route in PRIVATE_ROUTES
+            if _robots_allows(
+                groups, bot,
+                route + "x" if route.endswith("/") else route)
+            is not False]
+        private = not open_private
         report["retrieval"][bot] = {
-            "public_allowed": public, "private_allowed": private}
+            "public_allowed": public, "private_allowed": not private,
+            "open_private_routes": open_private}
         if public is not True:
             report["problems"].append(
                 f"retrieval bot {bot} cannot fetch public pages")
-        if private is not False:
+        if open_private:
             report["problems"].append(
-                f"retrieval bot {bot} can fetch /admin")
+                f"retrieval bot {bot} can fetch private routes "
+                f"{open_private}")
     for bot in TRAINING_BOTS:
         public = _robots_allows(groups, bot, "/listing/example")
         report["training"][bot] = {"public_allowed": public}
@@ -1167,12 +1194,19 @@ _UA_TOKENS = (
 
 
 def classify_user_agent(user_agent: str):
-    """(bot, class) for a UA string, or (None, None)."""
+    """(bot, class) for a UA string, or (None, None).
+
+    Longest token wins: Applebot-Extended (training) contains
+    Applebot (retrieval) as a substring, and Claude-SearchBot /
+    Meta-ExternalFetcher must not collapse into their training
+    siblings. First-match order classified Applebot-Extended as
+    retrieval (S4 closure defect)."""
     ua = str(user_agent or "").lower()
+    best = (None, None)
     for bot, kind in _UA_TOKENS:
-        if bot.lower() in ua:
-            return bot, kind
-    return None, None
+        if bot.lower() in ua and len(bot) > len(best[0] or ""):
+            best = (bot, kind)
+    return best
 
 
 _LOG_COMBINED = re.compile(
@@ -1228,6 +1262,24 @@ def parse_access_log_line(line: str) -> Optional[dict]:
             "ts": ts_match.group(1) if ts_match else ""}
 
 
+def _log_ts_key(ts: str):
+    """Sortable key for ISO or combined-log timestamps.
+
+    Lexicographic compare orders combined-format stamps wrongly
+    (``02/Jan`` < ``10/Dec``); unparseable stamps sort by string
+    after parseable ones rather than crashing the summary."""
+    text = str(ts or "").strip()
+    parsed = _parse_dt(text)
+    if parsed is not None:
+        return (0, parsed.timestamp(), "")
+    for fmt in ("%d/%b/%Y:%H:%M:%S %z", "%d/%b/%Y:%H:%M:%S"):
+        try:
+            return (0, datetime.strptime(text, fmt).timestamp(), "")
+        except ValueError:
+            continue
+    return (1, 0.0, text)
+
+
 def summarize_crawler_logs(lines) -> dict:
     """Retrieval-crawler reach evidence from access-log lines.
 
@@ -1254,7 +1306,9 @@ def summarize_crawler_logs(lines) -> dict:
         entry = bots.setdefault(bot, {
             "class": kind, "hits": 0, "statuses": {},
             "robots_hits": 0, "paths": set(),
-            "first_seen": "", "last_seen": ""})
+            "first_seen": "", "last_seen": "",
+            "_first_key": None, "_last_key": None,
+            "_served_200": 0})
         entry["hits"] += 1
         status = row["status"]
         if status is not None:
@@ -1263,21 +1317,30 @@ def summarize_crawler_logs(lines) -> dict:
         path = row["path"].split("?")[0]
         if path == "/robots.txt":
             entry["robots_hits"] += 1
+        elif status == 200:
+            # A training bot fetching /robots.txt and getting 200 is
+            # correct behaviour, not served content; only non-robots
+            # 200s are ai-train=no evidence (S4 closure defect).
+            entry["_served_200"] += 1
         entry["paths"].add(path)
         if row["ts"]:
-            if not entry["first_seen"] or row["ts"] < entry["first_seen"]:
-                entry["first_seen"] = row["ts"]
-            if row["ts"] > entry["last_seen"]:
-                entry["last_seen"] = row["ts"]
+            key = _log_ts_key(row["ts"])
+            if entry["_first_key"] is None or key < entry["_first_key"]:
+                entry["_first_key"], entry["first_seen"] = key, row["ts"]
+            if entry["_last_key"] is None or key > entry["_last_key"]:
+                entry["_last_key"], entry["last_seen"] = key, row["ts"]
     for entry in bots.values():
         entry["unique_paths"] = len(entry.pop("paths"))
+        entry.pop("_first_key", None)
+        entry.pop("_last_key", None)
     retrieval_seen = [bot for bot in RETRIEVAL_BOTS if bot in bots]
     retrieval_missing = [bot for bot in RETRIEVAL_BOTS
                          if bot not in bots]
     training_served = {
-        bot: sum(n for status, n in entry["statuses"].items()
-                 if status == 200)
+        bot: entry.pop("_served_200", 0)
         for bot, entry in bots.items() if entry["class"] == "training"}
+    for entry in bots.values():
+        entry.pop("_served_200", None)
     return {
         "total_lines": total, "parsed_lines": parsed,
         "bots": bots,
@@ -1315,10 +1378,18 @@ def _languages_line() -> str:
 
 
 def llms_txt(site: str, categories: list) -> str:
+    """llms.txt (llmstxt.org): H1 + blockquote + H2 sections whose
+    entries are followable markdown links. Placeholder URL *patterns*
+    are documented in code spans in one section; every category entry
+    is a concrete link (default market SA — replace country_code with
+    AE/KW/QA/BH/OM/EG for the other isolated markets)."""
     site = str(site or "").rstrip("/")
     category_lines = "\n".join(
-        f"- {name_en} ({name_ar}): "
-        f"{site}/category/{quote(key, safe='-._~')}?country_code={{CC}}"
+        f"- [{name_en} ({name_ar})]"
+        f"({site}/category/{quote(key, safe='-._~')}"
+        f"?country_code={DEFAULT_HUB_COUNTRY}): "
+        f"category hub, default market {DEFAULT_HUB_COUNTRY}; "
+        f"replace country_code for other markets"
         for key, name_ar, name_en in _category_rows(categories))
     return f"""# Haraj Plus (الحراج بلس)
 
@@ -1336,20 +1407,28 @@ def llms_txt(site: str, categories: list) -> str:
 
 ## Public URL patterns
 
-- Category hub (one country per hub): {site}/category/{{category}}?country_code={{CC}}
-- City landing: {site}/city/{{city_id}} and {site}/city/{{city_id}}/{{category}}
-- Make/model landing (cars/phones): {site}/model/{{cars|phones}}/{{make}}/{{model}}?country_code={{CC}}
-  and per city: {site}/city/{{city_id}}/model/{{cars|phones}}/{{make}}/{{model}}
-- Job sector landing: {site}/jobs/{{sector}}?country_code={{CC}}
-  and per city: {site}/city/{{city_id}}/jobs/{{sector}}
+Patterns (replace the braced parts; concrete links are below):
+
+- Category hub (one country per hub): `{site}/category/{{category}}?country_code={{CC}}`
+- City landing: `{site}/city/{{city_id}}` and `{site}/city/{{city_id}}/{{category}}`
+- Make/model landing (cars/phones): `{site}/model/{{cars|phones}}/{{make}}/{{model}}?country_code={{CC}}`
+  and per city: `{site}/city/{{city_id}}/model/{{cars|phones}}/{{make}}/{{model}}`
+- Job sector landing: `{site}/jobs/{{sector}}?country_code={{CC}}`
+  and per city: `{site}/city/{{city_id}}/jobs/{{sector}}`
 - Local buy-answer page (dated live facts, gated like landings):
-  {site}/answer/{{cheapest|best}}/{{city_id}}/{{category}}
-- Listing: {site}/listing/{{slug}}
-- Seller storefront: {site}/seller/{{seller_id}}
-- Company profile: {site}/company/{{employer_id}}
-- Auctions: {site}/auctions · Deals: {site}/deals · Reels: {site}/reels
-  · Flights: {site}/flights
-- Sitemap index: {site}/sitemap.xml
+  `{site}/answer/{{cheapest|best}}/{{city_id}}/{{category}}`
+- Listing: `{site}/listing/{{slug}}`
+- Seller storefront: `{site}/seller/{{seller_id}}`
+- Company profile: `{site}/company/{{employer_id}}`
+
+## Browse
+
+- [Home]({site}/): marketplace home
+- [Auctions]({site}/auctions): live auctions
+- [Deals]({site}/deals): current deals
+- [Reels]({site}/reels): short listing videos
+- [Flights]({site}/flights): flight offers
+- [Sitemap index]({site}/sitemap.xml): all indexable public URLs
 
 ## Categories ({len(_category_rows(categories))})
 
@@ -1357,13 +1436,16 @@ def llms_txt(site: str, categories: list) -> str:
 
 ## Machine-readable access
 
-- Full agent guide: {site}/llms-full.txt
-- Agent search API (read-only, ends in listing links, no payment):
-  {site}/api/agent/search?q={{query}}&country_code={{CC}}
-- API catalog: {site}/.well-known/api-catalog
-- Read-only MCP server: {site}/api/mcp
-- API documentation: {site}/docs/api
-- Agent skills: {site}/.well-known/agent-skills/index.json
+- [Full agent guide]({site}/llms-full.txt): expanded guide with every
+  category x country hub
+- [Agent search API]({site}/api/agent/search): GET, read-only, ends in
+  listing links, no payment (q, country_code, category, city,
+  min_price, max_price, sort, limit, cursor)
+- [API catalog]({site}/.well-known/api-catalog): machine-readable API index
+- [Read-only MCP server]({site}/api/mcp): POST JSON-RPC (GET does not
+  work); tools search_public_listings, get_public_listing
+- [API documentation]({site}/docs/api): public API docs
+- [Agent skills]({site}/.well-known/agent-skills/index.json): skill index
 
 ## Content policy
 
@@ -1372,26 +1454,30 @@ user requests (Content-Signal: ai-train=no, search=yes, ai-input=yes).
 It may not be used for AI model training. Account, chat, wallet and
 administration areas are private and excluded. The platform does not
 hold buyer/seller funds and offers no escrow: transactions are arranged
-directly between buyer and seller. Contact: {site}/contact
+directly between buyer and seller.
+[Contact]({site}/contact) · [Terms]({site}/terms) ·
+[Privacy]({site}/privacy)
 """
 
 
 def llms_full_txt(site: str, categories: list) -> str:
+    """llms-full.txt: same markdown-link contract as llms_txt, with a
+    concrete hub link for every category x country pair."""
     site = str(site or "").rstrip("/")
     category_blocks = []
     for key, name_ar, name_en in _category_rows(categories):
         hubs = " · ".join(
-            f"{cc}: {site}/category/{quote(key, safe='-._~')}"
-            f"?country_code={cc}"
+            f"[{cc}]({site}/category/{quote(key, safe='-._~')}"
+            f"?country_code={cc})"
             for cc in SUPPORTED_COUNTRIES)
-        category_blocks.append(f"- {name_en} ({name_ar}, key `{key}`)\n"
-                               f"  {hubs}")
+        category_blocks.append(
+            f"- {name_en} ({name_ar}, key `{key}`): {hubs}")
     return f"""# Haraj Plus (الحراج بلس) — full agent guide
 
 > Arabic-first classified marketplace with country-isolated public
-> listings. This file expands {site}/llms.txt for agents and answer
-> engines. Public content may be used for search and retrieval
-> (ai-input), never for model training (ai-train=no).
+> listings. This file expands the [llms.txt]({site}/llms.txt) guide for
+> agents and answer engines. Public content may be used for search and
+> retrieval (ai-input), never for model training (ai-train=no).
 
 ## Markets
 
@@ -1404,30 +1490,38 @@ def llms_full_txt(site: str, categories: list) -> str:
 
 ## URL patterns
 
-- Home: {site}/
-- Category hub: {site}/category/{{category}}?country_code={{CC}}
-- City landing: {site}/city/{{city_id}}
-- City + category landing: {site}/city/{{city_id}}/{{category}}
-- Make/model landing: {site}/model/{{cars|phones}}/{{make}}/{{model}}?country_code={{CC}}
-- City + make/model landing: {site}/city/{{city_id}}/model/{{cars|phones}}/{{make}}/{{model}}
-- Job sector landing: {site}/jobs/{{sector}}?country_code={{CC}}
-- City + job sector landing: {site}/city/{{city_id}}/jobs/{{sector}}
-- Local buy-answer page: {site}/answer/{{cheapest|best}}/{{city_id}}/{{category}}
+Patterns (replace the braced parts; concrete links are below):
+
+- Home: `{site}/`
+- Category hub: `{site}/category/{{category}}?country_code={{CC}}`
+- City landing: `{site}/city/{{city_id}}`
+- City + category landing: `{site}/city/{{city_id}}/{{category}}`
+- Make/model landing: `{site}/model/{{cars|phones}}/{{make}}/{{model}}?country_code={{CC}}`
+- City + make/model landing: `{site}/city/{{city_id}}/model/{{cars|phones}}/{{make}}/{{model}}`
+- Job sector landing: `{site}/jobs/{{sector}}?country_code={{CC}}`
+- City + job sector landing: `{site}/city/{{city_id}}/jobs/{{sector}}`
+- Local buy-answer page: `{site}/answer/{{cheapest|best}}/{{city_id}}/{{category}}`
   («cheapest X in city» / «best X in city» answered from live
   listings only: count, price range/median, top listings, update
   date; indexable only above the landing gate, cheapest also needs
   a priced sample; jobs/services excluded — salaries and mixed
   service rates are not buy prices. «Best» shows most-viewed live
   listings, labelled as such; no quality ranking is claimed.)
-- Listing (canonical slug): {site}/listing/{{slug}}
-- Seller storefront: {site}/seller/{{seller_id}}
-- Company profile: {site}/company/{{employer_id}}
-- Auctions: {site}/auctions · Deals: {site}/deals · Reels: {site}/reels
-  · Flights: {site}/flights
-- Sitemap index: {site}/sitemap.xml
-  (children: {site}/sitemaps/static.xml,
-  {site}/sitemaps/landings/{{page}}.xml,
-  {site}/sitemaps/listings/{{page}}.xml)
+- Listing (canonical slug): `{site}/listing/{{slug}}`
+- Seller storefront: `{site}/seller/{{seller_id}}`
+- Company profile: `{site}/company/{{employer_id}}`
+
+## Browse
+
+- [Home]({site}/): marketplace home
+- [Auctions]({site}/auctions): live auctions
+- [Deals]({site}/deals): current deals
+- [Reels]({site}/reels): short listing videos
+- [Flights]({site}/flights): flight offers
+- [Sitemap index]({site}/sitemap.xml): all indexable public URLs
+  (children: `{site}/sitemaps/static.xml`,
+  `{site}/sitemaps/landings/{{page}}.xml`,
+  `{site}/sitemaps/listings/{{page}}.xml`)
 
 ## Categories and country hubs ({len(_category_rows(categories))} categories)
 
@@ -1467,31 +1561,32 @@ or stock counts are invented.
 
 ## Machine-readable access
 
-- llms.txt: {site}/llms.txt
-- API catalog: {site}/.well-known/api-catalog
-- Agentic resource discovery: {site}/.well-known/ai-catalog.json
-- Agent search API: {site}/api/agent/search (q, country_code,
+- [llms.txt]({site}/llms.txt): short agent guide
+- [API catalog]({site}/.well-known/api-catalog): machine-readable API index
+- [Agentic resource discovery]({site}/.well-known/ai-catalog.json):
+  agent resource catalog
+- [Agent search API]({site}/api/agent/search): GET (q, country_code,
   category, city, min_price, max_price, sort, limit, cursor;
   read-only, country-scoped, rate-limited, results end in listing
   URLs — no payment, checkout, contact or reserve data)
-- Read-only MCP server: {site}/api/mcp (tools: search_public_listings,
-  get_public_listing)
-- API documentation: {site}/docs/api
-- Agent skills: {site}/.well-known/agent-skills/index.json
+- [Read-only MCP server]({site}/api/mcp): POST JSON-RPC (GET does not
+  work); tools: search_public_listings, get_public_listing
+- [API documentation]({site}/docs/api): public API docs
+- [Agent skills]({site}/.well-known/agent-skills/index.json): skill index
 - Markdown variants: send Accept: text/markdown on listing, category,
-  city, model and job-sector URLs.
+  city, model, job-sector and answer URLs.
 
 ## Policy
 
 - Content-Signal: ai-train=no, search=yes, ai-input=yes. Training
-  crawlers are disallowed in {site}/robots.txt; search, retrieval and
-  user-fetch agents are allowed on public pages only.
+  crawlers are disallowed in [robots.txt]({site}/robots.txt); search,
+  retrieval and user-fetch agents are allowed on public pages only.
 - Private areas (accounts, chat, offers, wallet, administration,
   search query space) are disallowed and must not be accessed.
 - The platform does not hold buyer/seller funds and offers no escrow
   or payment holding; buyers and sellers transact directly.
-- Contact: {site}/contact · Terms: {site}/terms ·
-  Privacy: {site}/privacy · Refunds: {site}/refunds
+- [Contact]({site}/contact) · [Terms]({site}/terms) ·
+  [Privacy]({site}/privacy) · [Refunds]({site}/refunds)
 """
 
 
@@ -1841,21 +1936,27 @@ def answer_intro_ar(kind: str, category_label_ar: str, city_name: str,
         if priced:
             price, item = min(priced, key=lambda pair: pair[0])
             title = str(item.get("title") or "إعلان").strip()
+            scope = (f"بين أحدث {capsule.get('sample_n')} إعلانًا "
+                     f"من أصل {count}" if capsule.get("truncated")
+                     else f"من بين {count} إعلانًا حيًا في المدينة")
             return (
                 f"أرخص {category_label_ar} معلن حاليًا في {city_name}"
                 f"{date_part} هو «{title}» بسعر "
-                f"{_fmt_amount(price)} {currency}، من بين {count} "
-                f"إعلانًا حيًا في المدينة. الترتيب أدناه من الأقل "
-                f"سعرًا، والأسعار كما نشرها المعلنون.")
+                f"{_fmt_amount(price)} {currency}، {scope}. "
+                f"الترتيب أدناه من الأقل سعرًا، والأسعار كما "
+                f"نشرها المعلنون.")
         return (
             f"لا توجد أسعار معلنة كافية لترتيب أرخص "
             f"{category_label_ar} في {city_name}{date_part}؛ "
             f"المتاح حاليًا {count} إعلانًا حيًا.")
+    scope = (f"بين أحدث {capsule.get('sample_n')} إعلانًا من أصل "
+             f"{count}" if capsule.get("truncated")
+             else f"من بين {count} إعلانًا حيًا")
     return (
         f"لا تصنّف المنصة جودة الإعلانات، لذا تُعرض هنا "
         f"{category_label_ar} الأكثر مشاهدة حاليًا في {city_name}"
-        f"{date_part} من بين {count} إعلانًا حيًا، مع الأسعار "
-        f"المعلنة كما نشرها المعلنون للمقارنة قبل التواصل.")
+        f"{date_part} {scope}، مع الأسعار المعلنة كما نشرها "
+        f"المعلنون للمقارنة قبل التواصل.")
 
 
 def _fmt_amount(value) -> str:
@@ -2174,7 +2275,6 @@ def landing_seo_html(site: str, *, page_type: str, heading: str,
 <h2>{html_escape(listings_heading, quote=True)}</h2>
 <ul>{shown}</ul>
 {blocks_html}
-<p><a href="{html_escape(canonical, quote=True)}">تصفح {html_escape(heading, quote=True)} على الحراج بلس</a></p>
 </main>
 </body>
 </html>'''
@@ -2185,7 +2285,8 @@ def landing_agent_markdown(site: str, *, heading: str,
                            listings: list, listing_url_of,
                            capsule: Optional[dict] = None,
                            intro: Optional[str] = None,
-                           listings_heading: str = "أحدث الإعلانات") -> str:
+                           listings_heading: str = "أحدث الإعلانات",
+                           link_blocks: Optional[list] = None) -> str:
     site = str(site or "").rstrip("/")
     canonical = site + canonical_path
     lines = [
@@ -2208,6 +2309,14 @@ def landing_agent_markdown(site: str, *, heading: str,
             lines.append(
                 f"- [{str(listing.get('title') or 'إعلان').strip()}]"
                 f"({url}) — {price_text_ar(listing)}")
+    # Internal links ride along in markdown too (bot/agent parity:
+    # the HTML link blocks were invisible to markdown agents).
+    for block_heading, links in link_blocks or []:
+        if not links:
+            continue
+        lines += ["", f"## {block_heading}", ""]
+        for label, url in links:
+            lines.append(f"- [{label}]({url})")
     return "\n".join(lines).strip() + "\n"
 
 
