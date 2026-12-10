@@ -98,6 +98,7 @@ import seo_guides as _guides
 import seo_s5 as _seo_s5
 import keywords as _keywords
 import notification_i18n as _notif_i18n
+import alert_dispatch as _alerts
 import trust_lifecycle as _trust
 import masked_numbers as _masked
 from security_ops import (
@@ -4533,6 +4534,11 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     # Smart notification: tell users who recently viewed the same category.
     if doc.get("moderation") == "approved":
         asyncio.create_task(_notify_category_watchers(doc))
+        # Saved-search alerts (remaining-items A): alerts_enabled was
+        # stored/shown but never dispatched. Publish hook here +
+        # admin-approve; the worker sweep is the fallback. Pending
+        # moderation never alerts (dispatch re-checks public state).
+        asyncio.create_task(_dispatch_saved_search_alerts_bg(doc))
 
     # Async AI moderation pass (Gemini classifier). Re-flags risky listings.
     # CRITICAL: must NOT block the HTTP response. We use asyncio.ensure_future
@@ -5754,6 +5760,21 @@ async def unboost_listing(listing_id: str, user: dict = Depends(get_current_user
     await db.listings.update_one({"id": listing_id}, {"$set": {"is_boosted": False}})
     _cache_invalidate()
     return {"ok": True, "is_boosted": False}
+
+
+async def _dispatch_saved_search_alerts_bg(listing: dict):
+    """Fire-and-forget saved-search alert fan-out for a public listing.
+
+    Never raises into the publish path; the worker sweep retries any
+    listing this misses (dedupe_key makes overlap harmless)."""
+    try:
+        counts = await _alerts.dispatch_saved_search_alerts(
+            db, listing, _send_user_notification,
+            price_text=_seo.price_text_ar(listing))
+        if counts.get("sent") or counts.get("matched"):
+            logger.info(f"[saved-search-alert] listing={listing.get('id')} {counts}")
+    except Exception as _e:
+        logger.warning(f"[saved-search-alert] dispatch failed: {_e}")
 
 
 async def _notify_category_watchers(listing: dict):
@@ -10524,10 +10545,14 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
     r = await db.listings.update_one({"id": lid}, {"$set": {"moderation": "approved"}})
     if r.modified_count:
         await _admin_log(user["id"], "listing_approve", lid)
-        item = await db.listings.find_one({"id": lid}, {"_id": 0, "user_id": 1, "title": 1})
+        item = await db.listings.find_one({"id": lid}, {"_id": 0})
         if item and item.get("user_id"):
             title = item.get("title", "إعلانك")
             await _send_user_notification(item["user_id"], ntype="listing_approved", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid}, pref_key="listing_status", template="listing_approved", params={"title": title})
+            # Approval is the publish moment for a held listing:
+            # saved-search alerts fire now (dispatch no-ops unless the
+            # listing is active+approved; dedupe covers re-approval).
+            asyncio.create_task(_dispatch_saved_search_alerts_bg(item))
     return {"updated": r.modified_count}
 
 
@@ -11895,6 +11920,10 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
             status_key = str(render_params.get("status") or "")
             labels = _notif_i18n.JOB_STATUS_LABELS.get(status_key) or {}
             render_params["status"] = labels.get(language) or labels.get("ar") or status_key
+        if template in ("car_document_expiring", "car_document_expired"):
+            doc_key = str(render_params.get("document") or "")
+            labels = _notif_i18n.CAR_DOCUMENT_LABELS.get(doc_key) or {}
+            render_params["document"] = labels.get(language) or labels.get("ar") or doc_key
         title, body = _notif_i18n.render(template, language, **render_params)
     now = datetime.now(timezone.utc).isoformat()
     data = _notification_payload(ntype, url, extra_data)
@@ -12323,6 +12352,20 @@ async def _smart_notifications_worker():
                 lifecycle = await _process_listing_lifecycle(now)
                 if any(lifecycle.values()):
                     logger.info(f"[lifecycle] {lifecycle}")
+                # Saved-search alert fallback (remaining-items A):
+                # recent public listings the publish hook missed.
+                alert_sweep = await _alerts.sweep_saved_search_alerts(
+                    db, _send_user_notification,
+                    price_text_for=_seo.price_text_ar, now=now)
+                if alert_sweep.get("sent") or alert_sweep.get("listings"):
+                    logger.info(f"[saved-search-alert] sweep {alert_sweep}")
+            if now.minute == 0:
+                # Car-document expiry reminders (استمارة/فحص/تأمين),
+                # hourly; dedupe per (car, document, expiry, threshold).
+                car_sweep = await _alerts.sweep_car_document_reminders(
+                    db, _send_user_notification)
+                if car_sweep.get("sent") or car_sweep.get("cars"):
+                    logger.info(f"[car-doc-reminder] sweep {car_sweep}")
             if d or s or v or i or sch:
                 logger.info(f"[smart-notif] sent drafts={d} searches={s} viewed={v} reengage={i} scheduled={sch}")
         except Exception as e:
@@ -18799,6 +18842,11 @@ async def startup():
     await _safe_index(db.listing_comments, [("user_id", 1), ("created_at", -1)])
     await _safe_index(db.listing_comments, [("listing_id", 1), ("user_id", 1), ("client_comment_id", 1)], unique=True, partialFilterExpression={"client_comment_id": {"$type": "string"}})
     await _safe_index(db.saved_searches, [("user_id", 1), ("created_at", -1)])
+    # Saved-search alert dispatch: country+category candidate narrowing.
+    await _safe_index(db.saved_searches, [("country_code", 1), ("category", 1), ("created_at", 1)])
+    # Car-document expiry sweep: one index per document expiry path.
+    for _doc_key in ("registration", "inspection", "insurance"):
+        await _safe_index(db.user_cars, [(f"documents.{_doc_key}.expiry", 1)])
     # Category follow + boosted listings
     await _safe_index(db.category_follows, [("user_id", 1), ("category", 1), ("country_code", 1)], unique=True)
     await _safe_index(db.category_follows, [("country_code", 1), ("category", 1)])

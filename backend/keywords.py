@@ -25,6 +25,20 @@ evidence-free publishing:
   (the taxonomy itself contains some, e.g. two "kids furniture"
   subs) — and ``strict_candidates=True`` promotes them to failures.
 
+Ownership resolutions (2026-12-10, slice B): where taxonomy semantics
+alone name one owner, the non-owner seed row is suppressed via
+:data:`SEED_NON_OWNER_SUPPRESSIONS` (19 of the 34 candidate warnings:
+استراحة->resthouse / شاليه->chalet, each the singular of its own sub
+label, and جوالات/موبايلات->smartphones, the exact sub, not the
+broader phones+tablets hub). This is keyword ownership only: the
+taxonomy search synonyms are untouched, so internal search still
+cross-matches. The remaining 15 warnings are a genuine human queue
+(أثاث أطفال x7: two identical subs under furniture and kids;
+سيكل x7 + سياكل KW: motorcycle-vs-bicycle dialect ambiguity needing
+local-human evidence) — see docs/SEO-S2-KEYWORDS-AR.md. No row was
+approved/published by resolving ownership; every surviving row stays
+candidate/generated-pending until evidence + human approval.
+
 Internal search demand (``search_terms`` collection, maintained by
 ``POST /api/search/log``) is one evidence source; see
 :func:`internal_search_evidence_rows` and the admin report endpoint
@@ -187,6 +201,43 @@ def _row(keyword_ar, keyword_en, country, category_key, subcategory_key,
     }
 
 
+# Non-owner seed rows suppressed by an ownership resolution. Each
+# entry: (normalized keyword, category_key, subcategory_key) of the
+# suppressed row, the owning node, and why taxonomy semantics alone
+# settle it (no volume claim, no approval implied). Search synonyms
+# in taxonomy.py are NOT changed: internal search keeps cross-
+# matching; only the keyword->page map gets one owner.
+SEED_NON_OWNER_SUPPRESSIONS = (
+    {"keyword": "شاليه", "category_key": "realestate",
+     "subcategory_key": "resthouse",
+     "owner": "realestate/chalet",
+     "reason": "singular of the chalet sub label شاليهات; resthouse "
+               "(استراحات) keeps it only as a search synonym"},
+    {"keyword": "استراحه", "category_key": "realestate",
+     "subcategory_key": "chalet",
+     "owner": "realestate/resthouse",
+     "reason": "singular of the resthouse sub label استراحات; chalet "
+               "(شاليهات) keeps it only as a search synonym. EG has "
+               "no resthouse node, so the term is unseeded there "
+               "rather than mis-targeted at chalet"},
+    {"keyword": "جوالات", "category_key": "phones",
+     "subcategory_key": None,
+     "owner": "phones/smartphones",
+     "reason": "exact phones intent = smartphones sub (its SA label "
+               "and Gulf synonym); the phones hub is broader "
+               "(جوالات وتابلت: tablets/accessories/numbers)"},
+    {"keyword": "موبايلات", "category_key": "phones",
+     "subcategory_key": None,
+     "owner": "phones/smartphones",
+     "reason": "exact phones intent = smartphones sub (its EG "
+               "label); the phones hub is broader (جوالات وتابلت)"},
+)
+_SUPPRESSED_SEED_KEYS = {
+    (entry["keyword"], entry["category_key"], entry["subcategory_key"])
+    for entry in SEED_NON_OWNER_SUPPRESSIONS
+}
+
+
 def seed_rows():
     """Candidate rows generated from taxonomy x countries x dialect.
 
@@ -200,6 +251,9 @@ def seed_rows():
     seen = set()  # (normalized, country, intent, target_page)
 
     def add(row):
+        if (normalize_keyword(row["keyword_ar"]), row["category_key"],
+                row["subcategory_key"]) in _SUPPRESSED_SEED_KEYS:
+            return  # ownership resolution: non-owner seed row
         key = (normalize_keyword(row["keyword_ar"]), row["country"],
                row["intent"], row["target_page"])
         if key in seen or not key[0]:
