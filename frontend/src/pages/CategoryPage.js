@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { PageSEO } from "@/components/SEO";
+import TaxonomyFilters, { cfParams, cfFromSearchParams } from "@/components/TaxonomyFilters";
 
 export default function CategoryPage() {
     const { categoryKey } = useParams();
@@ -29,6 +30,7 @@ export default function CategoryPage() {
         sort: searchParams.get("sort") || "newest",
         days: searchParams.get("days") || "",
     });
+    const [cfFilters, setCfFilters] = useState(() => cfFromSearchParams(searchParams));
     const [showFilters, setShowFilters] = useState(false);
     const [userLoc, setUserLoc] = useState(null);
 
@@ -47,7 +49,7 @@ export default function CategoryPage() {
         api.get("/meta/categories", { params: { lang } }).then(({ data }) => {
             setCategory(data.find((c) => c.key === categoryKey));
         });
-    }, [categoryKey, lang]);
+    }, [categoryKey, lang, country]); // dialect labels follow country
 
     useEffect(() => {
         const load = async () => {
@@ -65,6 +67,7 @@ export default function CategoryPage() {
                 if (filters.max_price) params.max_price = filters.max_price;
                 if (filters.sort) params.sort = filters.sort;
                 if (filters.days) params.days = filters.days;
+                Object.assign(params, cfParams(cfFilters));
                 if ((filters.sort === "nearest" || filters.sort === "farthest") && userLoc) {
                     params.lat = userLoc.lat;
                     params.lng = userLoc.lng;
@@ -78,7 +81,7 @@ export default function CategoryPage() {
             } finally { setLoading(false); }
         };
         load();
-    }, [categoryKey, user, filters, userLoc, country, reloadTick]);
+    }, [categoryKey, user, filters, cfFilters, userLoc, country, reloadTick]);
 
     const updateFilter = (k, v) => {
         const newF = { ...filters, [k]: v };
@@ -89,6 +92,19 @@ export default function CategoryPage() {
             const shortKey = key === "subcategory" ? "sub" : key === "min_price" ? "min" : key === "max_price" ? "max" : key;
             params[shortKey] = val;
         });
+        Object.assign(params, cfParams(cfFilters));
+        setSearchParams(params);
+    };
+
+    const updateCfFilters = (next) => {
+        setCfFilters(next);
+        const params = {};
+        Object.entries(filters).forEach(([key, val]) => {
+            if (!val) return;
+            const shortKey = key === "subcategory" ? "sub" : key === "min_price" ? "min" : key === "max_price" ? "max" : key;
+            params[shortKey] = val;
+        });
+        Object.assign(params, cfParams(next));
         setSearchParams(params);
     };
 
@@ -127,6 +143,7 @@ export default function CategoryPage() {
                 ))}
             </div>
 
+            <TaxonomyFilters category={category} subcategory={filters.subcategory} value={cfFilters} onChange={updateCfFilters} tr={tr} lang={lang} collapsed={!showFilters} />
             {showFilters && (
                 <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-4 grid grid-cols-2 sm:grid-cols-5 gap-3 font-arabic-body">
                     <input data-testid="filter-min-price" type="number" placeholder={tr("السعر من")} value={filters.min_price} onChange={(e) => updateFilter("min_price", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />

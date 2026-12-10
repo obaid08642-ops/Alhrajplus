@@ -17,10 +17,7 @@ import { useCountry } from "../CountryContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
-import { CarCascadeMobile, PhoneCascadeMobile, FurnitureCascadeMobile, HomeAppliancesCascadeMobile } from "../components/CategoryCascadesMobile";
-import { JobsDetailsBoxMobile, RealEstateDetailsBoxMobile } from "../components/JobsRealEstateBoxesMobile";
-import { AuctionsDetailsBoxMobile, ServicesProDetailsBoxMobile } from "../components/AuctionsServicesBoxesMobile";
-import { AnimalsDetailsBoxMobile, EquipmentDetailsBoxMobile } from "../components/AnimalsEquipmentBoxesMobile";
+import TaxonomyFieldsMobile, { missingRequiredField } from "../components/TaxonomyFieldsMobile";
 import LocationPicker from "../components/LocationPicker";
 export default function PostScreen({
   navigation,
@@ -89,7 +86,7 @@ export default function PostScreen({
     }).then(({
       data
     }) => setCategories(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []))).catch(() => setCategories([]));
-  }, [lang]);
+  }, [lang, country?.code]); // dialect labels: refetch on country switch
   useEffect(() => {
     if (!editId) return;
     api.get(`/listings/${editId}`).then(({
@@ -420,48 +417,20 @@ export default function PostScreen({
       Alert.alert(t("خطأ"), t("تعذّر الوصول للموقع"));
     }
   };
-  // Categories that ship with their own dedicated PRO Details Box (cascading
-  // UI with internal validation). For these, the cascade-specific field keys
-  // (phone_brand, car_brand, …) do NOT match the backend's generic field keys
-  // (brand, make, …), so falling back on `cat.fields[*].required` produces
-  // false-positive "حقل مطلوب: الماركة" errors. The cascade components are
-  // responsible for blocking submission until their own required fields are
-  // filled (via disabled selects + visual cues), so we skip the generic loop.
-  const CATEGORIES_WITH_CUSTOM_BOX = new Set([
-    "cars", "phones", "services", "jobs", "realestate",
-    "furniture", "electronics", "auctions", "livestock", "equipment"
-  ]);
-
-  const validateSpecializedFields = () => {
-    const cf = form.custom_fields || {};
-    const required = {
-      cars: [["make", "الماركة"], ["model", "الموديل"], ["year", "سنة الصنع"], ["transmission", "ناقل الحركة"], ["fuel_type", "نوع الوقود"], ["condition", "الحالة"]],
-      phones: [["brand", "الماركة"], ["model", "الموديل"], ["condition", "الحالة"]],
-      electronics: [["brand", "الماركة"], ["model", "الموديل"], ["condition", "الحالة"]],
-      jobs: [["job_title", "المسمى الوظيفي"], ["employment_type", "نوع الوظيفة"], ["experience_level", "مستوى الخبرة"], ["education", "المؤهل العلمي"], ["industry", "المجال"]],
-      realestate: [["property_type", "نوع العقار"], ["listing_type", "نوع الإعلان"], ["rooms", "عدد الغرف"], ["bathrooms", "عدد الحمامات"], ["area_m2", "المساحة"], ["furnishing", "الفرش"], ["condition", "حالة العقار"], ["building_age", "عمر البناء"], ["payment_method", "طريقة الدفع"]],
-    }[form.category] || [];
-    const aliases = { make: ["make", "car_brand"], model: ["model", "car_model"], year: ["year", "car_year"], brand: ["brand", "phone_brand"], employment_type: ["employment_type", "job_type"], education: ["education", "education_level"], industry: ["industry", "field"], area_m2: ["area_m2", "area"] };
-    for (const [key, label] of required) {
-      if (!(aliases[key] || [key]).some(name => String(cf[name] ?? "").trim())) return `${t("حقل مطلوب:")} ${t(label)}`;
-    }
-    return null;
-  };
-
+  // Required-field validation is taxonomy-driven (Phase 1): the same
+  // /meta/categories field metadata that renders the form decides what is
+  // required for the chosen subcategory. Auctions stay exempt (auction
+  // submission shape is owned server-side), matching backend policy.
   const validateRequiredFields = () => {
     if (!form.title || !form.description) return t("الرجاء إكمال العنوان والوصف");
-    const specializedError = validateSpecializedFields();
-    if (specializedError) return specializedError;
     if (!form.city) return t("الرجاء اختيار المدينة");
     const isStory = form.subcategory === "story" || form.custom_fields?.is_story;
     if (isStory && (!form.videos || form.videos.length === 0)) {
       return t("الستوري يتطلب رفع فيديو قصير");
     }
-    // Generic field validation ONLY for categories without a custom Details Box.
-    if (!CATEGORIES_WITH_CUSTOM_BOX.has(form.category)) {
-      for (const f of cat?.fields || []) {
-        if (f.required && !form.custom_fields[f.key]) return `${t("حقل مطلوب:")} ${f.label_ar || f.key}`;
-      }
+    if (form.category !== "auctions" && !isStory) {
+      const missing = missingRequiredField(cat, form.subcategory, form.custom_fields || {});
+      if (missing) return `${t("حقل مطلوب:")} ${missing.label || missing.label_ar || missing.key}`;
     }
     return null;
   };
@@ -610,7 +579,7 @@ export default function PostScreen({
           setForm({
             ...form,
             category: "auctions",
-            subcategory: "",
+            subcategory: categories.find(c => c.key === "auctions")?.subcategories?.[0]?.key || "",
             custom_fields: {
               is_auction: true
             }
@@ -620,7 +589,7 @@ export default function PostScreen({
           setForm({
             ...form,
             category: key,
-            subcategory: "",
+            subcategory: categories.find(c => c.key === key)?.subcategories?.[0]?.key || "",
             custom_fields: {}
           });
           setStep(2);
@@ -998,6 +967,44 @@ function Step2({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.title]);
+  const cf = form.custom_fields || {};
+  const isSeeker = cf.post_type === "seeker" || cf.post_type === "باحث عن عمل"; // i18n-data: legacy stored value
+  const auctionStart = parseFloat(form.price || cf.starting_price || cf.starting_bid || 0);
+  const auctionIncrement = parseFloat(cf.min_increment || cf.bid_increment || 0);
+  const auctionBuyNow = parseFloat(cf.buy_now_price || 0);
+  const taxonomyTitle = {
+    cars: "🚗 " + t("تفاصيل السيارة"),
+    phones: "📱 " + t("تفاصيل الجوال"),
+    furniture: "🛋️ " + t("تفاصيل الأثاث"),
+    electronics: "⚡ " + t("تفاصيل الجهاز"),
+    jobs: "💼 " + t("تفاصيل الوظيفة"),
+    realestate: "🏠 " + t("تفاصيل العقار"),
+    auctions: "🏷️ " + t("تفاصيل المزاد"),
+    services: "🛠️ " + t("تفاصيل الخدمة"),
+    livestock: "🐄 " + t("تفاصيل الحيوان"),
+    equipment: "🏗️ " + t("تفاصيل المعدات"),
+  }[form.category] || t("تفاصيل الفئة");
+  const applyTaxonomyPatch = patch => {
+    const next = { ...patch };
+    // Auction system keys the backend auction flow reads.
+    if ("min_increment" in next) next.bid_increment = next.min_increment;
+    setForm({ ...form, custom_fields: { ...form.custom_fields, ...next } });
+  };
+  // Auto-calculate auction end_time from duration (mirrors old box logic);
+  // the server also enforces this, the field stays visible/editable.
+  useEffect(() => {
+    if (form.category !== "auctions") return;
+    const days = { "3_days": 3, "5_days": 5, "7_days": 7 }[cf.auction_duration];
+    if (!days) return;
+    const end = new Date(Date.now() + days * 86400 * 1000);
+    const pad = n => String(n).padStart(2, "0");
+    const iso = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())} ${pad(end.getHours())}:${pad(end.getMinutes())}`;
+    if (cf.end_time !== iso) {
+      setForm(f => ({ ...f, custom_fields: { ...f.custom_fields, end_time: iso } }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.category, cf.auction_duration]);
+
   return <>
             {/* Story mode banner */}
             {form.subcategory === "story" && <View style={s.storyBanner}>
@@ -1028,15 +1035,19 @@ function Step2({
                     <Text style={s.postTypeTitle}>🔧 {t("ما نوع الإعلان؟")}</Text>
                     <View style={s.postTypeRow}>
                         {[{
-          key: "تقديم خدمة",
+          key: "offer",
+          label: t("تقديم خدمة"),
+          legacy: "تقديم خدمة", // i18n-data: legacy stored value
           sub: t("أنا مقدّم خدمة"),
           badge: "🟢"
         }, {
-          key: "طلب خدمة",
+          key: "request",
+          label: t("طلب خدمة"),
+          legacy: "طلب خدمة", // i18n-data: legacy stored value
           sub: t("أحتاج هذه الخدمة"),
           badge: "🔵"
         }].map(opt => {
-          const active = form.custom_fields?.post_type === opt.key;
+          const active = form.custom_fields?.post_type === opt.key || form.custom_fields?.post_type === opt.legacy;
           return <TouchableOpacity key={opt.key} onPress={() => setForm({
             ...form,
             custom_fields: {
@@ -1046,7 +1057,7 @@ function Step2({
           })} style={[s.postTypeBtn, active && s.postTypeBtnActive]} activeOpacity={0.85}>
                                     <Text style={[s.postTypeBtnLabel, active && {
               color: "#fff"
-            }]}>{opt.badge} {opt.key}</Text>
+            }]}>{opt.badge} {opt.label}</Text>
                                     <Text style={[s.postTypeBtnSub, active && {
               color: "rgba(255,255,255,0.85)"
             }]}>{opt.sub}</Text>
@@ -1061,26 +1072,30 @@ function Step2({
                     <Text style={s.postTypeTitle}>💼 {t("ما نوع الإعلان؟")}</Text>
                     <View style={s.postTypeRow}>
                         {[{
-          key: "عرض وظيفة",
+          key: "offer",
+          label: t("عرض وظيفة"),
+          legacy: "عرض وظيفة", // i18n-data: legacy stored value
           sub: t("أنا أوظّف شخص"),
           badge: "🟢"
         }, {
-          key: "باحث عن عمل",
+          key: "seeker",
+          label: t("باحث عن عمل"),
+          legacy: "باحث عن عمل", // i18n-data: legacy stored value
           sub: t("أنا أبحث عن وظيفة"),
           badge: "🔵"
         }].map(opt => {
-          const active = form.custom_fields?.post_type === opt.key;
+          const active = form.custom_fields?.post_type === opt.key || form.custom_fields?.post_type === opt.legacy;
           return <TouchableOpacity key={opt.key} onPress={() => setForm({
             ...form,
             custom_fields: {
               ...form.custom_fields,
               post_type: opt.key
             },
-            subcategory: opt.key === "عرض وظيفة" ? "job_offer" : "job_seeker"
+            subcategory: opt.key === "offer" ? "job_offer" : "job_seeker"
           })} style={[s.postTypeBtn, active && s.postTypeBtnActive]} activeOpacity={0.85}>
                                     <Text style={[s.postTypeBtnLabel, active && {
               color: "#fff"
-            }]}>{opt.badge} {opt.key}</Text>
+            }]}>{opt.badge} {opt.label}</Text>
                                     <Text style={[s.postTypeBtnSub, active && {
               color: "rgba(255,255,255,0.85)"
             }]}>{opt.sub}</Text>
@@ -1123,7 +1138,7 @@ function Step2({
               setForm({
                 ...form,
                 category: item.key,
-                subcategory: form.subcategory === "story" ? "story" : "",
+                subcategory: form.subcategory === "story" ? "story" : (item.subcategories?.[0]?.key || ""),
                 custom_fields: form.custom_fields?.is_story ? {
                   is_story: true
                 } : form.custom_fields?.is_auction ? {
@@ -1149,6 +1164,16 @@ function Step2({
                     </View>
                 </View>
             </Modal>
+            {cat?.subcategories?.length > 1 && form.subcategory !== "story" && <Field label={t("التصنيف الفرعي")}>
+                <SelectInput value={form.subcategory || ""} options={cat.subcategories.map(sub => ({
+        value: sub.key,
+        label: sub.name || sub.name_ar || sub.key
+      }))} placeholder={t("اختر التصنيف الفرعي")} onChange={v => setForm({
+        ...form,
+        subcategory: v,
+        custom_fields: form.category === "livestock" ? { ...form.custom_fields, breed: "" } : form.custom_fields
+      })} />
+            </Field>}
             <Field label={t("الوصف") + " *"}>
                 <TextInput value={form.description} onChangeText={v => update("description", v)} placeholder={t("اوصف منتجك بالتفصيل...")} placeholderTextColor={colors.textMuted} style={[s.input, {
         height: 110,
@@ -1156,67 +1181,76 @@ function Step2({
       }]} multiline />
             </Field>
 
-            {/* ===== PHONES Details Box (AFTER description, BEFORE price) =====
-                Strict 2-column cascade. Generic renderer below is suppressed for `phones`
-                so there are zero duplicates. */}
-            {form.category === "phones" && <PhoneCascadeMobile value={form.custom_fields} onChange={patch => setForm({
-      ...form,
-      custom_fields: {
-        ...form.custom_fields,
-        ...patch
-      }
-    })} />}
-
-            {/* ===== FURNITURE Details Box (AFTER description) =====
-                Strict 2-col. Generic renderer below is suppressed for `furniture`. */}
-            {form.category === "furniture" && <FurnitureCascadeMobile value={form.custom_fields} onChange={patch => setForm({
-      ...form,
-      custom_fields: {
-        ...form.custom_fields,
-        ...patch
-      }
-    })} />}
-
-            {/* ===== HOME APPLIANCES Details Box (AFTER description) =====
-                Strict 2-col. Wired for `electronics` category. Generic renderer below is
-                suppressed. */}
-            {form.category === "electronics" && <HomeAppliancesCascadeMobile value={form.custom_fields} onChange={patch => setForm({
-      ...form,
-      custom_fields: {
-        ...form.custom_fields,
-        ...patch
-      }
-    })} />}
-
-            {/* ===== SERVICES PRO Details Box (AFTER description) =====
-                Strict 2-col with full conditional logic per service_type bucket
-                (delivery / cleaning / dev / education). Generic renderer below is
-                suppressed for `services` → no duplicates. */}
-            {form.category === "services" && <ServicesProDetailsBoxMobile form={form} setForm={setForm} />}
-
-            {/* ===== AUCTIONS Details Box (AFTER description) =====
-                Strict 2-col, 5 rows × 2 fields. Auto-calculates end_time from duration;
-                flags low bid_increment and buy_now_below_start with inline warnings.
-                Generic renderer below is suppressed for `auctions` → no duplicates. */}
-            {form.category === "auctions" && <AuctionsDetailsBoxMobile form={form} setForm={setForm} />}
-
-            {/* ===== ANIMALS / LIVESTOCK Details Box (AFTER description) =====
-                Strict 2-col, 5 base rows + conditional branches (طيور / خيول).
-                Generic renderer below is suppressed for `livestock`. */}
-            {form.category === "livestock" && <AnimalsDetailsBoxMobile form={form} setForm={setForm} />}
-
-            {/* ===== EQUIPMENT / HEAVY MACHINERY Details Box (AFTER description) =====
-                Strict 2-col, 5 base rows + rental block when rental_or_sale includes إيجار.
-                Generic renderer below is suppressed for `equipment`. */}
-            {form.category === "equipment" && <EquipmentDetailsBoxMobile form={form} setForm={setForm} />}
-
-            {/* ===== JOBS Details Box (AFTER description) — strict 2-col grid ===== */}
-            {form.category === "jobs" && <JobsDetailsBoxMobile form={form} setForm={setForm} />}
-
-            {/* ===== REAL ESTATE Details Box (AFTER description) — strict 2-col grid =====
-                Price is rendered INSIDE this box (the standalone price block below is hidden
-                for `realestate` to avoid duplication). */}
-            {form.category === "realestate" && <RealEstateDetailsBoxMobile form={form} setForm={setForm} />}
+            {/* ===== Taxonomy details (Phase 1): fields, options, conditional
+                visibility and subcategory scoping all come from
+                /meta/categories + /meta/catalog/{name}; stored values are
+                stable keys. post_type is rendered by the top pills above;
+                auction starting_bid/end_date are covered by the price and
+                end_time cells below. ===== */}
+            {cat && form.subcategory !== "story" && <TaxonomyFieldsMobile
+      category={cat}
+      subcategory={form.subcategory}
+      value={form.custom_fields}
+      onChange={applyTaxonomyPatch}
+      title={taxonomyTitle}
+      testID={`${form.category}-details-box`}
+      excludeKeys={form.category === "auctions" ? ["post_type", "starting_bid", "end_date"] : ["post_type"]}
+    >
+                {form.category === "auctions" && <>
+                    <Text style={s.taxonomyHint}>{t("مدة المزاد من يوم إلى 7 أيام كحد أقصى؛ وينتهي تلقائيًا ويُنقل إلى ملفك الشخصي.")}</Text>
+                    <View style={s.taxonomyRow}>
+                        <View style={s.taxonomyCell}>
+                            <Text style={s.taxonomyLabel}>{t("سعر البداية") + ` (${form.currency || "ر.س"}) *`}</Text>
+                            <TextInput value={form.price || ""} onChangeText={v => setForm({
+            ...form,
+            price: v.replace(/[^0-9.]/g, ""),
+            custom_fields: { ...form.custom_fields, starting_price: v.replace(/[^0-9.]/g, ""), starting_bid: v.replace(/[^0-9.]/g, "") }
+          })} keyboardType="numeric" placeholderTextColor={colors.textMuted} style={s.input} />
+                        </View>
+                        <View style={s.taxonomyCell}>
+                            <Text style={s.taxonomyLabel}>{t("وقت الانتهاء")}</Text>
+                            <TextInput value={cf.end_time || ""} onChangeText={v => updateCF("end_time", v)} placeholder="YYYY-MM-DD HH:mm" placeholderTextColor={colors.textMuted} style={s.input} />
+                            {!!cf.auction_duration && cf.auction_duration !== "custom_date" && <Text style={s.taxonomyHintOk}>✓ {t("تلقائي من المدة")}</Text>}
+                        </View>
+                    </View>
+                    <View style={s.taxonomyRow}>
+                        <View style={s.taxonomyCell}>
+                            <Text style={s.taxonomyLabel}>{t("السعر الاحتياطي (سري)")}</Text>
+                            <TextInput value={String(cf.reserve_price || "")} onChangeText={v => updateCF("reserve_price", v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={colors.textMuted} style={s.input} />
+                        </View>
+                        <View style={s.taxonomyCell}>
+                            <Text style={s.taxonomyLabel}>{t("اشتر الآن (Buy Now)")}</Text>
+                            <TextInput value={String(cf.buy_now_price || "")} onChangeText={v => updateCF("buy_now_price", v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={colors.textMuted} style={s.input} />
+                        </View>
+                    </View>
+                    {auctionIncrement > 0 && auctionStart > 0 && auctionIncrement < auctionStart * 0.01 && <Text style={s.taxonomyWarn}>⚠️ {t("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</Text>}
+                    {auctionBuyNow > 0 && auctionStart > 0 && auctionBuyNow <= auctionStart && <Text style={s.taxonomyWarn}>⚠️ {t("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</Text>}
+                </>}
+                {(form.category === "realestate" || form.category === "livestock" || form.category === "equipment") && <View style={s.taxonomyRow}>
+                        <View style={s.taxonomyCell}>
+                            <Text style={s.taxonomyLabel}>{((form.category === "equipment" && (cf.deal_type === "rent" || cf.deal_type === "both")) ? t("سعر الإيجار") : t("السعر")) + ` (${form.currency || "ر.س"}) *`}</Text>
+                            <TextInput value={form.price || ""} onChangeText={v => update("price", v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholder={t("اتركه فارغاً للسوم")} placeholderTextColor={colors.textMuted} style={s.input} />
+                        </View>
+                        <View style={s.taxonomyCell} />
+                    </View>}
+                {form.category === "jobs" && (isSeeker ? <View style={s.taxonomyRow}>
+                        <View style={s.taxonomyCell}>
+                            <Text style={s.taxonomyLabel}>{t("الراتب المتوقع")}</Text>
+                            <TextInput value={cf.expected_salary || ""} onChangeText={v => updateCF("expected_salary", v)} placeholder={t("مثال: 8,000 ر.س")} placeholderTextColor={colors.textMuted} style={s.input} />
+                        </View>
+                        <View style={s.taxonomyCell} />
+                    </View> : <>
+                    <View style={s.taxonomyRow}>
+                        <View style={s.taxonomyCell}>
+                            <Text style={s.taxonomyLabel}>{t("نطاق الراتب")}</Text>
+                            <TextInput value={cf.salary_range || ""} onChangeText={v => updateCF("salary_range", v)} placeholder={t("مثال: 6,000 - 10,000 ر.س")} placeholderTextColor={colors.textMuted} style={s.input} />
+                        </View>
+                        <View style={s.taxonomyCell} />
+                    </View>
+                    <Text style={s.taxonomyLabel}>{t("المتطلبات والشروط")}</Text>
+                    <TextInput value={cf.requirements || ""} onChangeText={v => updateCF("requirements", v)} placeholder={t("اذكر المؤهلات والمتطلبات الإلزامية...")} placeholderTextColor={colors.textMuted} style={[s.input, { height: 80, textAlignVertical: "top" }]} multiline />
+                </>)}
+            </TaxonomyFieldsMobile>}
 
             {form.category !== "jobs" && form.category !== "services" && form.category !== "realestate" && form.category !== "auctions" && form.category !== "livestock" && form.category !== "equipment" && <Field label={t("السعر") + ` (${form.currency})`}>
                     <View style={s.priceWrap}>
@@ -1228,26 +1262,6 @@ function Step2({
                     </View>
                     <MarketPriceHint form={form} country={country} onPick={(v) => update("price", String(v))} />
                 </Field>}
-
-            {/* Cascading brand→model→year→trim (cars). Phones cascade is rendered at the TOP
-                of step 2 (above title) per the latest UX brief. */}
-            {form.category === "cars" && <CarCascadeMobile value={form.custom_fields} onChange={patch => setForm({
-      ...form,
-      custom_fields: {
-        ...form.custom_fields,
-        ...patch
-      }
-    })} />}
-
-            {/* Dynamic category fields */}
-            {/* Suppress the generic renderer for cars / phones / services / jobs / realestate /
-                furniture / electronics — each has its own structured 2-column Details Box above. */}
-            {!(form.category === "cars" || form.category === "phones" || form.category === "services" || form.category === "jobs" || form.category === "realestate" || form.category === "furniture" || form.category === "electronics" || form.category === "auctions" || form.category === "livestock" || form.category === "equipment") && (cat?.fields || []).filter(f => f.key !== "post_type").map(f => <Field key={f.key} label={`${f.label_ar || f.label_en || f.key}${f.required ? " *" : ""}`}>
-                    {f.type === "select" ? <SelectInput value={form.custom_fields[f.key] || ""} options={(f.options_ar || f.options || []).map((opt, i) => ({
-        value: f.options_ar?.[i] || opt,
-        label: opt
-      }))} placeholder={t("اختر...")} onChange={v => updateCF(f.key, v)} /> : f.type === "number" ? <TextInput value={String(form.custom_fields[f.key] || "")} onChangeText={v => updateCF(f.key, v)} keyboardType="numeric" placeholder={f.placeholder || ""} placeholderTextColor={colors.textMuted} style={s.input} /> : <TextInput value={form.custom_fields[f.key] || ""} onChangeText={v => updateCF(f.key, v)} keyboardType={f.type === "url" ? "url" : "default"} placeholder={f.type === "date" ? "YYYY-MM-DD" : (f.placeholder || "")} placeholderTextColor={colors.textMuted} style={s.input} />}
-                </Field>)}
 
             {/* City / District — Geonames cascading picker (محافظة → مركز → حي → قرية for EG) */}
             <Field label={t("الموقع") + " *"}>
@@ -2280,6 +2294,12 @@ const s = StyleSheet.create({
     padding: 12,
     marginBottom: 14
   },
+  taxonomyRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
+  taxonomyCell: { flex: 1 },
+  taxonomyLabel: { fontSize: 10, color: colors.textMuted, marginBottom: 4, fontWeight: "700" },
+  taxonomyHint: { fontSize: 10, color: colors.textMuted, marginBottom: 8 },
+  taxonomyHintOk: { fontSize: 9, color: "#10b981", marginTop: 3 },
+  taxonomyWarn: { fontSize: 10, color: "#f59e0b", fontWeight: "700", marginTop: 2 },
   postTypeTitle: {
     fontSize: 13,
     fontWeight: "900",

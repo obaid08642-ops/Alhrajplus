@@ -41,6 +41,14 @@ from pymongo.errors import DuplicateKeyError
 from cryptography.fernet import Fernet, InvalidToken
 
 from seed_data import COUNTRIES, CATEGORIES, DEFAULT_THEME
+from taxonomy import (resolve_category_key, resolve_subcategory, catalog_payload,
+                      legacy_map_payload, SUBCATEGORY_MIGRATION,
+                      listing_spec_rows, category_label, subcategory_label)
+from taxonomy_validation import (
+    validate_custom_fields, category_match_values,
+    subcategory_match_values, custom_field_query,
+    build_custom_field_filters, custom_field_pairs,
+)
 from country_policy import (
     country_code_or_default,
     country_code_strict,
@@ -490,10 +498,18 @@ def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str
     currency = str(listing.get("currency") or "ر.س")
     if price not in (None, "", 0, "0"):
         lines.extend([f"**السعر:** {price} {currency}", ""])
-    for label, value in (("المدينة", listing.get("city")), ("الفئة", listing.get("category")), ("الحالة", listing.get("condition"))):
+    for label, value in (("المدينة", listing.get("city")),
+                         ("الفئة", category_label(listing.get("category"), effective_language, listing.get("country_code"))),
+                         ("التصنيف الفرعي", subcategory_label(listing.get("category"), listing.get("subcategory"), effective_language, listing.get("country_code")) if listing.get("subcategory") else "")):
         text = str(value or "").strip()
         if text:
             lines.extend([f"**{label}:** {text}", ""])
+    # Phase 1 slice 1H: labeled specs from the taxonomy definition.
+    spec_rows = listing_spec_rows(listing, effective_language)
+    if spec_rows:
+        lines.extend(["## المواصفات", ""])
+        lines.extend(f"- **{row['label']}:** {row['value']}" for row in spec_rows)
+        lines.append("")
     lines.extend([description, "", f"[عرض الإعلان على الحراج بلس]({canonical})"])
     return "\n".join(lines).strip() + "\n"
 
@@ -1654,11 +1670,16 @@ async def get_site_banner():
 
 
 @api.get("/meta/categories")
-async def get_categories(lang: str = "ar"):
+async def get_categories(lang: str = "ar", country_code: str = None):
     lang = (lang or "ar").lower().strip()
     if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
         lang = "ar"
-    return localize_categories(CATEGORIES, lang)
+    # Dialect labels + country-scoped nodes (spec §3.2). Clients attach
+    # country_code on every request via their api interceptors.
+    cc = str(country_code or "").upper().strip()
+    if cc not in supported_country_codes():
+        cc = None
+    return localize_categories(CATEGORIES, lang, cc)
 
 
 # ============================================================
@@ -1700,6 +1721,29 @@ async def meta_phone_variants(brand: str, model: str):
     from catalogs import phone_variants
     v = phone_variants(brand, model)
     return {"brand": brand, "model": model, **v}
+
+@api.get("/meta/catalog/{name}")
+async def meta_catalog(name: str, lang: str = "ar", brand: str = None,
+                       model: str = None, country_code: str = None):
+    """Unified taxonomy catalog (Phase 1): cars/phones brands and the
+    server-side catalogs (electronics, breeds, equipment, ...).
+    Cars/phones cascade: ?brand= -> models, ?brand=&model= -> trims /
+    storage+color variants."""
+    cc = str(country_code or "").upper().strip()
+    if cc not in supported_country_codes():
+        cc = None
+    payload = catalog_payload(name, lang, brand=brand, model=model, country=cc)
+    if payload is None:
+        raise HTTPException(404, "catalog not found")
+    return payload
+
+
+@api.get("/meta/taxonomy-legacy-map")
+async def meta_taxonomy_legacy_map():
+    """Legacy category/subcategory/field-key/Arabic-value maps so edit
+    flows can display pre-Phase-1 listings as stable taxonomy values."""
+    return legacy_map_payload()
+
 
 @api.get("/auth/providers")
 async def get_auth_providers():
@@ -3448,7 +3492,7 @@ class PriceSuggestIn(BaseModel):
 
 @api.post("/ai/price-suggest")
 async def ai_price_suggest(body: PriceSuggestIn):
-    q: dict = {"category": body.category, "status": "active", "moderation": "approved", "price": {"$gt": 0}}
+    q: dict = {"category": {"$in": category_match_values(body.category)}, "status": "active", "moderation": "approved", "price": {"$gt": 0}}
     # Price statistics are never global: mixing currencies/markets produces a
     # meaningless average. Missing/invalid selection follows the platform
     # default, exactly like public discovery.
@@ -3477,7 +3521,7 @@ async def price_badge(listing_id: str):
     if not listing or not listing.get("price"):
         return {"badge": None}
     q: dict = {
-        "category": listing["category"],
+        "category": {"$in": category_match_values(listing["category"])},
         "status": "active",
         "moderation": "approved",
         "price": {"$gt": 0},
@@ -3486,7 +3530,8 @@ async def price_badge(listing_id: str):
     if listing.get("country_code"):
         q["country_code"] = listing["country_code"]
     if listing.get("subcategory"):
-        q["subcategory"] = listing["subcategory"]
+        q["subcategory"] = {"$in": subcategory_match_values(
+            listing["category"], listing["subcategory"])}
     cursor = db.listings.find(q, {"_id": 0, "price": 1}).limit(200)
     items = await cursor.to_list(length=200)
     if len(items) < 3:
@@ -3531,11 +3576,13 @@ async def listing_price_position(listing_id: str):
     if listing.get("country_code"):
         base["country_code"] = listing["country_code"]
     scopes: list[tuple[str, dict]] = []
+    _sub_match = {"$in": subcategory_match_values(
+        listing["category"], listing["subcategory"])} if listing.get("subcategory") else None
     if listing.get("subcategory") and listing.get("city"):
-        scopes.append(("city_subcategory", {**base, "subcategory": listing["subcategory"], "city": listing["city"]}))
+        scopes.append(("city_subcategory", {**base, "subcategory": _sub_match, "city": listing["city"]}))
     if listing.get("subcategory"):
-        scopes.append(("country_subcategory", {**base, "subcategory": listing["subcategory"]}))
-    scopes.append(("country_category", {**base, "category": listing["category"]}))
+        scopes.append(("country_subcategory", {**base, "subcategory": _sub_match}))
+    scopes.append(("country_category", {**base, "category": {"$in": category_match_values(listing["category"])}}))
     for scope, query in scopes:
         cursor = db.listings.find(query, {"_id": 0, "price": 1}).limit(500)
         items = await cursor.to_list(length=500)
@@ -3672,7 +3719,7 @@ def _normalize_auction_submission(custom_fields: Optional[dict], now_dt: Optiona
     if not cf.get("auction_duration") and not (cf.get("end_time") or cf.get("auction_end_at")):
         now_dt = now_dt or datetime.now(timezone.utc)
         end_dt = now_dt + timedelta(days=7)
-        cf["auction_duration"] = "7 أيام"
+        cf["auction_duration"] = "7_days"
         cf["end_time"] = end_dt.isoformat()
         return cf, end_dt.isoformat()
 
@@ -3680,6 +3727,7 @@ def _normalize_auction_submission(custom_fields: Optional[dict], now_dt: Optiona
     duration_days = {
         "3 أيام": 3, "5 أيام": 5, "7 أيام": 7,
         "3 days": 3, "5 days": 5, "7 days": 7,
+        "3_days": 3, "5_days": 5, "7_days": 7,
     }
     raw_duration = cf.get("auction_duration")
     raw_end = cf.get("end_time") or cf.get("auction_end_at")
@@ -3765,15 +3813,30 @@ def _validate_listing_media_for_user(user: dict, images: Optional[list], videos:
 async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)):
     if not body.category:
         raise HTTPException(400, "يجب اختيار الفئة قبل النشر")
+    # Phase 1 taxonomy: merged-away legacy keys (pets, books_courses,
+    # realestate.apt_rent, ...) resolve to the new taxonomy on write.
+    _pair = (str(body.category or "").strip().lower(),
+             str(body.subcategory or "").strip().lower())
+    _resolved = resolve_subcategory(body.category, body.subcategory)
+    if _resolved and (_pair in SUBCATEGORY_MIGRATION
+                      or _resolved[0] == resolve_category_key(body.category)):
+        body.category, body.subcategory, _extra_fields = _resolved
+    else:
+        body.category = resolve_category_key(body.category)
+        _extra_fields = {}
     cat = next((c for c in CATEGORIES if c["key"] == body.category), None)
     if not cat:
         raise HTTPException(400, "فئة غير صالحة")
+    # Phase 1 (1D): subcategory must exist under the (resolved) category.
+    # Migration-map hits above already rewrote legacy pairs; anything else
+    # that is not a real subcategory of this category is rejected instead
+    # of being stored unfindable.
+    if body.subcategory and body.subcategory not in {
+            str(sub.get("key") or "") for sub in cat.get("subcategories") or []}:
+        raise HTTPException(422, "فئة فرعية غير صالحة لهذه الفئة")
     custom_fields = dict(body.custom_fields or {})
-    _validate_model_3d(custom_fields)
-    _validate_listing_media_for_user(user, body.images, body.videos, custom_fields)
-    auction_end_at: Optional[str] = None
-    if body.category == "auctions":
-        custom_fields, auction_end_at = _normalize_auction_submission(custom_fields)
+    for _k, _v in _extra_fields.items():
+        custom_fields.setdefault(_k, _v)
     # The account's persisted country is the server-side active-country boundary.
     # A client may echo it in body.country_code, but cannot use that field to post
     # into a different marketplace without first switching its account preference.
@@ -3793,6 +3856,27 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     if requested_cc and requested_cc != profile_cc and user.get("role") != "admin":
         raise HTTPException(409, "غيّر الدولة النشطة أولاً قبل نشر الإعلان")
     effective_cc = requested_cc if user.get("role") == "admin" and requested_cc else profile_cc
+    # Dialect country scoping: subcategory must be offered in the listing's
+    # country (plates/falcons/floor hidden in EG, buffalo Egypt-only).
+    _sub_node = next((sub for sub in cat.get("subcategories") or []
+                      if sub.get("key") == body.subcategory), None)
+    if _sub_node and _sub_node.get("countries") \
+            and effective_cc not in _sub_node["countries"]:
+        raise HTTPException(422, "هذه الفئة الفرعية غير متاحة في دولة الإعلان")
+    # Phase 1 (1D): validate + normalize custom_fields against the taxonomy
+    # definition. Legacy Arabic values/keys from current clients normalize
+    # to stable keys; unknown keys and invalid values are 422. Country-
+    # scoped fields/values validate against the listing's country.
+    custom_fields, _cf_errors = validate_custom_fields(
+        body.category, body.subcategory, custom_fields,
+        enforce_required=True, country=effective_cc)
+    if _cf_errors:
+        raise HTTPException(422, "؛ ".join(_cf_errors))
+    _validate_model_3d(custom_fields)
+    _validate_listing_media_for_user(user, body.images, body.videos, custom_fields)
+    auction_end_at: Optional[str] = None
+    if body.category == "auctions":
+        custom_fields, auction_end_at = _normalize_auction_submission(custom_fields)
     try:
         canonical_city, canonical_district = normalize_location(effective_cc, body.city, body.district)
         canonical_currency, canonical_currency_code = normalize_currency(effective_cc, body.currency)
@@ -4242,10 +4326,13 @@ async def list_listings(
     # Public discovery is never global. Missing country selection follows the
     # product default (SA), and explicit selection stays an exact equality.
     query: dict = public_listing_filter_for_country(country_code)
+    # Phase 1 dual-read: legacy category/subcategory keys resolve to the
+    # new taxonomy and match both stored forms during transition.
     if category:
-        query["category"] = category
+        query["category"] = {"$in": category_match_values(category)}
     if subcategory:
-        query["subcategory"] = subcategory
+        query["subcategory"] = {
+            "$in": subcategory_match_values(category, subcategory)}
     if city:
         query["city"] = city
     if min_price is not None or max_price is not None:
@@ -4258,6 +4345,17 @@ async def list_listings(
     if days is not None and days > 0:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
         query["created_at"] = {"$gte": cutoff}
+
+    # Phase 1 slice 1G: generated taxonomy filters cf[field]=value /
+    # cf[field][min|max]=n, whitelist-validated against the definition.
+    try:
+        cf_clauses = build_custom_field_filters(
+            category, subcategory, country_code_or_default(country_code),
+            request.query_params.multi_items())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if cf_clauses:
+        query.setdefault("$and", []).extend(cf_clauses)
 
     # Cursor pagination: when client passes ?cursor=<last_created_at>, we filter
     # by created_at < cursor instead of using skip(). This stays O(log n) even
@@ -4290,6 +4388,9 @@ async def list_listings(
         "country_code": 1, "images": {"$slice": 1}, "videos": 1, "created_at": 1,
         "views": 1, "favorites": 1, "is_demo": 1, "demo_label": 1,
         "user_id": 1, "status": 1,
+        # ListingTypeBadge on cards reads intent from these two fields;
+        # without them the badge can never render in list views.
+        "custom_fields.post_type": 1, "custom_fields.deal_type": 1,
     }
     projection = SLIM_PROJ if fields != "full" else {"_id": 0}
 
@@ -4507,7 +4608,7 @@ async def recommended_listings(category: Optional[str] = None, country_code: Opt
     trend_split = limit - cat_split
     cat_items = []
     if category:
-        cq = {**base_query, "category": category}
+        cq = {**base_query, "category": {"$in": category_match_values(category)}}
         cat_items = await db.listings.find(cq, SLIM).sort([("created_at", -1)]).limit(cat_split).to_list(length=cat_split)
     # Trending: views DESC + recent
     cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
@@ -4594,6 +4695,7 @@ class SavedSearchIn(BaseModel):
     min_price: Optional[float] = Field(default=None, ge=0)
     max_price: Optional[float] = Field(default=None, ge=0)
     alerts_enabled: bool = True
+    custom_fields: Optional[dict] = None
 
 
 @api.post("/search/save")
@@ -4606,6 +4708,8 @@ async def save_search(body: SavedSearchIn, user: dict = Depends(get_current_user
     if body.min_price is not None and body.max_price is not None and body.min_price > body.max_price:
         raise HTTPException(422, "الحد الأدنى لا يمكن أن يتجاوز الحد الأقصى")
     category = (body.category or "").strip() or None
+    if category:
+        category = resolve_category_key(category)
     if category and category not in {str(item.get("key") or "") for item in CATEGORIES}:
         raise HTTPException(422, "التصنيف غير صالح")
     city = None
@@ -4614,14 +4718,22 @@ async def save_search(body: SavedSearchIn, user: dict = Depends(get_current_user
             city = normalize_location(active_cc, body.city, None)[0]
         except ValueError as exc:
             raise _country_policy_http_error(exc)
+    # Validate taxonomy filters at save time so a saved search can never
+    # carry a filter the listings endpoint would reject at run time.
+    try:
+        build_custom_field_filters(category, None, active_cc,
+                                   custom_field_pairs(body.custom_fields))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
     now = datetime.now(timezone.utc).isoformat()
     doc = {
         "id": uuid.uuid4().hex, "user_id": user["id"], "q": body.q.strip(),
         "q_lower": body.q.strip().lower(), "category": category, "city": city,
         "country_code": active_cc, "min_price": body.min_price, "max_price": body.max_price,
+        "custom_fields": body.custom_fields or {},
         "alerts_enabled": bool(body.alerts_enabled), "created_at": now, "updated_at": now,
     }
-    identity = {"user_id": user["id"], "country_code": active_cc, "q_lower": doc["q_lower"], "category": category, "city": city, "min_price": body.min_price, "max_price": body.max_price}
+    identity = {"user_id": user["id"], "country_code": active_cc, "q_lower": doc["q_lower"], "category": category, "city": city, "min_price": body.min_price, "max_price": body.max_price, "custom_fields": doc["custom_fields"]}
     existing = await db.saved_searches.find_one(identity, {"_id": 0, "id": 1})
     if existing:
         doc["id"] = existing["id"]
@@ -4650,7 +4762,12 @@ async def run_saved_search(sid: str, country_code: Optional[str] = None, limit: 
         raise HTTPException(404, "البحث المحفوظ غير موجود")
     filters = {}
     if saved.get("category"):
-        filters["category"] = saved["category"]
+        # Design §4.2: saved searches with a legacy category translate at
+        # read time and match both stored forms during transition.
+        filters["category"] = {"$in": category_match_values(saved["category"])}
+    if saved.get("subcategory"):
+        filters["subcategory"] = {"$in": subcategory_match_values(
+            saved.get("category"), saved["subcategory"])}
     if saved.get("city"):
         filters["city"] = saved["city"]
     if saved.get("min_price") is not None or saved.get("max_price") is not None:
@@ -4661,6 +4778,14 @@ async def run_saved_search(sid: str, country_code: Optional[str] = None, limit: 
             price["$lte"] = saved["max_price"]
         filters["price"] = price
     base = public_listing_filter_for_country(active_cc, filters)
+    try:
+        cf_clauses = build_custom_field_filters(
+            saved.get("category"), saved.get("subcategory"), active_cc,
+            custom_field_pairs(saved.get("custom_fields")))
+    except ValueError:
+        cf_clauses = []  # taxonomy evolved under an old saved search
+    if cf_clauses:
+        base.setdefault("$and", []).extend(cf_clauses)
     q_norm = normalize_arabic(saved.get("q") or "")
     if q_norm:
         base.setdefault("$and", []).append({"search_blob": {"$regex": re.escape(q_norm), "$options": "i"}})
@@ -4688,6 +4813,7 @@ async def follow_category(name: str, country_code: Optional[str] = None, user: d
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
+    name = resolve_category_key(name)
     if name not in {str(item.get("key") or "") for item in CATEGORIES}:
         raise HTTPException(422, "التصنيف غير صالح")
     await db.category_follows.update_one(
@@ -4702,7 +4828,7 @@ async def unfollow_category(name: str, country_code: Optional[str] = None, user:
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
-    await db.category_follows.delete_one({"user_id": user["id"], "category": name, "country_code": active_cc})
+    await db.category_follows.delete_one({"user_id": user["id"], "category": {"$in": category_match_values(name)}, "country_code": active_cc})
     return {"ok": True, "following": False}
 
 @api.get("/following")
@@ -5495,7 +5621,7 @@ def _owner_listing_card(item: dict) -> dict:
     so card-visible strings are normalized defensively and stable display labels
     are returned beside the action-oriented status code.
     """
-    category_key = str(item.get("category") or "").strip()
+    category_key = resolve_category_key(str(item.get("category") or "").strip())
     category = next((entry for entry in CATEGORIES if entry.get("key") == category_key), None) or {}
     subcategory_key = str(item.get("subcategory") or "").strip()
     subcategory = next((entry for entry in (category.get("subcategories") or []) if entry.get("key") == subcategory_key), None) or {}
@@ -7118,17 +7244,19 @@ async def market_based_price_suggest(body: MarketPriceIn):
     just statistical aggregation over comparable items currently for sale.
     Cheap, deterministic, and explainable to the user."""
     # Build a narrowing query.
-    q = {"status": "active", "category": body.category, "price": {"$gt": 0}}
+    q = {"status": "active", "category": {"$in": category_match_values(body.category)}, "price": {"$gt": 0}}
     if body.subcategory:
-        q["subcategory"] = body.subcategory
+        q["subcategory"] = {"$in": subcategory_match_values(body.category, body.subcategory)}
     # Never global (see ai_price_suggest): default to the platform country.
     q["country_code"] = country_code_or_default(body.country_code)
     cf = body.custom_fields or {}
     # Match key category-defining fields when present.
+    # Dual-read: match stable keys and legacy Arabic values, under both
+    # taxonomy and legacy field keys (brand/make/car_brand, ...).
     for key in ("phone_brand", "phone_model", "car_brand", "car_model",
                 "make", "model", "brand", "year", "condition"):
         if cf.get(key):
-            q[f"custom_fields.{key}"] = cf[key]
+            q.setdefault("$and", []).append(custom_field_query(key, cf[key]))
 
     # Try narrow → wider fallback if too few samples (<5).
     samples = []
@@ -7138,14 +7266,12 @@ async def market_based_price_suggest(body: MarketPriceIn):
         if len(samples) >= 5:
             break
         # Loosen: drop the most specific filter, then try again.
-        keys_to_drop = [
-            "custom_fields.phone_model", "custom_fields.car_model", "custom_fields.model",
-            "custom_fields.year",
-        ]
         dropped = False
-        for k in keys_to_drop:
-            if k in q:
-                del q[k]
+        for clause in list(q.get("$and") or []):
+            text = str(clause)
+            if any(k in text for k in ("phone_model", "car_model",
+                                       "custom_fields.model", "custom_fields.year")):
+                q["$and"].remove(clause)
                 dropped = True
                 break
         if not dropped:
@@ -7451,6 +7577,23 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         update_data["show_phone"] = effective_show_phone
         update_data["contact_phone"] = resolved_contact_phone
         update_data["contact_phone_source"] = resolved_contact_source
+    # Phase 1 (1D): validate provided custom_fields against the listing's
+    # (legacy-resolved) category; Arabic legacy values normalize to stable
+    # keys. Stored legacy category/subcategory migrate opportunistically.
+    _resolved_tax = resolve_subcategory(item.get("category"), item.get("subcategory"))
+    _edit_cat, _edit_sub = (_resolved_tax[0], _resolved_tax[1]) if _resolved_tax else (
+        resolve_category_key(item.get("category")), item.get("subcategory"))
+    if _edit_cat != item.get("category"):
+        update_data["category"] = _edit_cat
+    if _edit_sub != item.get("subcategory"):
+        update_data["subcategory"] = _edit_sub
+    if "custom_fields" in update_data:
+        _normalized_cf, _cf_errors = validate_custom_fields(
+            _edit_cat, _edit_sub, update_data.get("custom_fields"), edit=True,
+            country=listing_cc)
+        if _cf_errors:
+            raise HTTPException(422, "؛ ".join(_cf_errors))
+        update_data["custom_fields"] = _normalized_cf
     old_images = list(item.get("images") or [])
     old_videos = list(item.get("videos") or [])
     old_model_url = (item.get("custom_fields") or {}).get("model_3d_url")
@@ -10232,7 +10375,7 @@ def _sitemap_static_pages() -> list[tuple[str, float, str]]:
 
 
 def _category_definition(category_key: str) -> Optional[dict]:
-    key = str(category_key or "").strip().lower()
+    key = resolve_category_key(str(category_key or "").strip().lower())
     return next((item for item in CATEGORIES if str(item.get("key") or "").lower() == key), None)
 
 
@@ -10243,7 +10386,8 @@ async def _public_category_keys() -> list[str]:
     except Exception:
         return []
     known = {str(item.get("key") or "").lower() for item in CATEGORIES}
-    return sorted({str(key).strip().lower() for key in keys if str(key).strip().lower() in known})
+    return sorted({resolve_category_key(str(key).strip().lower()) for key in keys
+                   if resolve_category_key(str(key).strip().lower()) in known})
 
 
 def _listing_sitemap_entry(listing: dict, site: str) -> str:
@@ -11073,7 +11217,8 @@ def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: 
     if images:
         schema["image"] = images
     if category:
-        schema["category"] = category
+        schema["category"] = category_label(category, language,
+                                            listing.get("country_code"))
 
     def text_value(key: str) -> Optional[str]:
         value = fields.get(key)
@@ -11087,25 +11232,13 @@ def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: 
     if brand:
         schema["brand"] = {"@type": "Brand", "name": brand}
 
-    # Category-aware fields become generic, machine-readable properties instead
-    # of unsupported or invented rich-result fields.
-    property_keys = {
-        "cars": ("make", "model", "year", "kilometers", "transmission", "fuel_type", "body_type", "color", "regional_specs", "engine_size", "cylinders"),
-        "realestate": ("deal_type", "property_type", "area_m2", "rooms", "bathrooms", "floor", "furnished", "rent_period", "parking", "elevator", "air_conditioning", "available_from"),
-        "electronics": ("brand", "model", "storage", "ram", "warranty"),
-        "phones": ("brand", "model", "storage", "ram", "warranty"),
-        "furniture": ("furniture_type", "material", "color", "dimensions", "age_years"),
-        "books": ("author", "language"),
-        "sports": ("sport_type", "brand", "size"),
-        "games": ("game_type", "platform", "game_title", "region"),
-        "garden": ("item_kind", "plant_type", "size"),
-        "livestock": ("animal_type", "breed", "age_months", "gender", "vaccinated"),
-    }
-    properties = []
-    for key in property_keys.get(category, ()):
-        value = text_value(key)
-        if value:
-            properties.append({"@type": "PropertyValue", "name": key, "value": value})
+    # Phase 1 slice 1H: every taxonomy spec becomes a machine-readable
+    # PropertyValue with its localized/dialect label (stable keys and
+    # legacy Arabic values both resolved by listing_spec_rows).
+    properties = [
+        {"@type": "PropertyValue", "name": row["label"], "value": row["value"]}
+        for row in listing_spec_rows(listing, language)[:30]
+    ]
     vin = text_value("vin") if category == "cars" else None
     if vin and 5 <= len(vin) <= 64:
         schema["vehicleIdentificationNumber"] = vin
@@ -11136,7 +11269,7 @@ def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: 
         seller_name = (listing.get("seller") or {}).get("name")
         seller_type = text_value("seller_type")
         if seller_name:
-            offer["seller"] = {"@type": "Organization" if seller_type == "معرض" else "Person", "name": str(seller_name)}
+            offer["seller"] = {"@type": "Organization" if seller_type in ("معرض", "dealer") else "Person", "name": str(seller_name)}
         if listing.get("city"):
             offer["areaServed"] = {"@type": "Place", "name": str(listing["city"])}
         schema["offers"] = offer
@@ -11152,7 +11285,7 @@ def _listing_breadcrumb_schema(listing: dict, site: str, canonical: str, title: 
         items.append({
             "@type": "ListItem",
             "position": 2,
-            "name": category,
+            "name": category_label(category, "ar", listing.get("country_code")),
             "item": f"{site}/category/{category_ref}",
         })
     items.append({
@@ -11197,7 +11330,27 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
     image_html = html_escape(image, quote=True)
     price_html = html_escape(price_text, quote=True)
     city_html = html_escape(str(listing.get("city") or ""), quote=True)
-    category_html = html_escape(str(listing.get("category") or ""), quote=True)
+    category_html = html_escape(
+        category_label(listing.get("category"), effective_language,
+                       listing.get("country_code")), quote=True)
+    subcategory_html = html_escape(
+        subcategory_label(listing.get("category"), listing.get("subcategory"),
+                          effective_language, listing.get("country_code"))
+        if listing.get("subcategory") else "", quote=True)
+    # Phase 1 slice 1H: labeled spec table in raw HTML (standing
+    # crawlability constraint: title/content/price/specs without JS).
+    spec_rows = listing_spec_rows(listing, effective_language)
+    specs_html = ""
+    if spec_rows:
+        specs_heading = "المواصفات" if effective_language == "ar" else "Specifications"
+        specs_html = (
+            f"<h2>{specs_heading}</h2><dl>"
+            + "".join(
+                f"<dt>{html_escape(row['label'], quote=True)}</dt>"
+                f"<dd>{html_escape(row['value'], quote=True)}</dd>"
+                for row in spec_rows)
+            + "</dl>"
+        )
     category_url = f"{site}/category/{quote(str(listing.get('category') or ''), safe='-._~')}" if listing.get("category") else ""
     category_url_html = html_escape(category_url, quote=True)
     keywords_html = html_escape(keywords, quote=True)
@@ -11240,7 +11393,9 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
 <p><strong>السعر:</strong> {price_html}</p>
 {f'<p><strong>المدينة:</strong> {city_html}</p>' if city_html else ''}
 {f'<p><strong>الفئة:</strong> {category_html}</p>' if category_html else ''}
+{f'<p><strong>التصنيف الفرعي:</strong> {subcategory_html}</p>' if subcategory_html else ''}
 <p>{desc_html}</p>
+{specs_html}
 {image_markup}
 <p><a href="{canonical_html}">عرض الإعلان كاملاً على الحراج بلس</a></p>
 </article>
@@ -11314,8 +11469,13 @@ async def primary_listing_page(listing_ref: str, request: Request):
     return HTMLResponse(_listing_seo_html(listing, listing_ref, requested_language), headers=headers)
 
 
-async def _category_public_inventory(category_key: str, limit: int = 20) -> tuple[int, list[dict]]:
-    query = public_listing_filter({"category": category_key})
+async def _category_public_inventory(category_key: str, limit: int = 20,
+                                     country_code: Optional[str] = None) -> tuple[int, list[dict]]:
+    extra = {"category": {"$in": category_match_values(category_key)}}
+    # ?country_code=EG scopes the hub to one market (isolation rule);
+    # without it the legacy global hub behaviour is preserved.
+    query = (public_listing_filter_for_country(country_code, extra)
+             if country_code else public_listing_filter(extra))
     count = await db.listings.count_documents(query)
     cursor = db.listings.find(
         query,
@@ -11324,11 +11484,14 @@ async def _category_public_inventory(category_key: str, limit: int = 20) -> tupl
     return count, await cursor.to_list(length=limit)
 
 
-def _category_seo_html(category: dict, count: int, listings: list[dict]) -> str:
+def _category_seo_html(category: dict, count: int, listings: list[dict],
+                       country_code: Optional[str] = None) -> str:
     """Render a fact-based category hub for crawlers; never fabricate inventory."""
     site = _sitemap_site_url()
     category_key = str(category.get("key") or "").strip().lower()
-    category_name = str(category.get("name_ar") or category_key).strip()
+    # Dialect title for the requested market (جوالات SA / موبايلات EG).
+    category_name = category_label(category_key, "ar", country_code) \
+        or str(category.get("name_ar") or category_key).strip()
     canonical = f"{site}/category/{quote(category_key, safe='-._~')}"
     shown = []
     item_list = []
@@ -11388,10 +11551,12 @@ def _category_seo_html(category: dict, count: int, listings: list[dict]) -> str:
 </html>'''
 
 
-def _category_agent_markdown(category: dict, count: int, listings: list[dict]) -> str:
+def _category_agent_markdown(category: dict, count: int, listings: list[dict],
+                             country_code: Optional[str] = None) -> str:
     site = _sitemap_site_url()
     category_key = str(category.get("key") or "").strip().lower()
-    category_name = str(category.get("name_ar") or category_key).strip()
+    category_name = category_label(category_key, "ar", country_code) \
+        or str(category.get("name_ar") or category_key).strip()
     canonical = f"{site}/category/{quote(category_key, safe='-._~')}"
     lines = [
         "---",
@@ -11418,19 +11583,28 @@ def _category_agent_markdown(category: dict, count: int, listings: list[dict]) -
 @app.get("/category/{category_key}", include_in_schema=False)
 async def primary_category_page(category_key: str, request: Request):
     """Canonical public category route: Markdown for agents, factual HTML for bots, SPA for people."""
+    # Phase 1 (§4.2): merged-away legacy categories 301 to the new hub.
+    _resolved_key = resolve_category_key(str(category_key or "").strip().lower())
+    if _resolved_key != str(category_key or "").strip().lower():
+        _qs = f"?{request.url.query}" if request.url.query else ""
+        return RedirectResponse(f"/category/{_resolved_key}{_qs}", status_code=301)
     category = _category_definition(category_key)
     if not category:
         return HTMLResponse("<h1>Category not found</h1>", status_code=404, headers={"Vary": "User-Agent, Accept"})
-    count, listings = await _category_public_inventory(str(category.get("key") or ""))
+    hub_country = str(request.query_params.get("country_code") or "").upper().strip()
+    if hub_country not in supported_country_codes():
+        hub_country = None
+    count, listings = await _category_public_inventory(
+        str(category.get("key") or ""), country_code=hub_country)
     if not count:
         return HTMLResponse("<h1>Category not found</h1>", status_code=404, headers={"Vary": "User-Agent, Accept"})
     accepts_markdown = "text/markdown" in request.headers.get("accept", "").lower()
     if accepts_markdown:
-        markdown = _category_agent_markdown(category, count, listings)
+        markdown = _category_agent_markdown(category, count, listings, hub_country)
         return Response(content=markdown, media_type="text/markdown", headers=_agent_markdown_headers(markdown, vary="User-Agent"))
     user_agent = request.headers.get("user-agent", "")
     if BOT_UAS.search(user_agent):
-        return HTMLResponse(_category_seo_html(category, count, listings), headers=_agent_public_headers(vary="User-Agent, Accept"))
+        return HTMLResponse(_category_seo_html(category, count, listings, hub_country), headers=_agent_public_headers(vary="User-Agent, Accept"))
     shell = await _frontend_shell_for_listing()
     if shell:
         headers = _agent_public_headers(vary="User-Agent, Accept")
@@ -11438,7 +11612,7 @@ async def primary_category_page(category_key: str, request: Request):
         return HTMLResponse(shell, headers=headers)
     headers = _agent_public_headers(vary="User-Agent, Accept")
     headers["Cache-Control"] = "no-store"
-    return HTMLResponse(_category_seo_html(category, count, listings), headers=headers)
+    return HTMLResponse(_category_seo_html(category, count, listings, hub_country), headers=headers)
 
 
 # ============================================================

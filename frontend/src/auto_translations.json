@@ -2799,6 +2799,13 @@
     "bn": "বাংলাদেশ",
     "fr": "Bangladesh"
   },
+  "للبيع": {
+    "en": "For sale",
+    "ur": "برائے فروخت",
+    "hi": "बिक्री के लिए",
+    "bn": "বিক্রয়ের জন্য",
+    "fr": "À vendre"
+  },
   "تحميل...": {
     "en": "Loading...",
     "ur": "لوڈ ہو رہا ہے...",
@@ -3673,6 +3680,13 @@
     "hi": "तुर्की",
     "bn": "তুরস্ক",
     "fr": "Turquie"
+  },
+  "حدد...": {
+    "en": "Specify...",
+    "ur": "وضاحت کریں...",
+    "hi": "स्पष्ट करें...",
+    "bn": "নির্দিষ্ট করুন...",
+    "fr": "Précisez..."
   },
   "تقارير السوق": {
     "en": "Market reports",
@@ -4884,6 +4898,13 @@
     "hi": "स्टोरी मोड — छोटी वीडियो आवश्यक है",
     "bn": "স্টোরি মোড — ছোট ভিডিও প্রয়োজন",
     "fr": "Mode story — une courte vidéo est requise"
+  },
+  "للإيجار": {
+    "en": "For rent",
+    "ur": "کرائے کے لیے",
+    "hi": "किराए के लिए",
+    "bn": "ভাড়ার জন্য",
+    "fr": "À louer"
   },
   "ارفع فيديو + عنوان + سعر + مدينة. لا حاجة لتفاصيل كثيرة.": {
     "en": "Upload a video + title + price + city. No need for many details.",
@@ -6978,6 +6999,13 @@
     "bn": "সময়কাল, শক্তি এবং খরচ সার্ভার দ্বারা নির্ধারিত, সর্বোচ্চ 10টি পণ্য।",
     "fr": "Durée, intensité et coût définis par le serveur, jusqu'à 10 produits."
   },
+  "للتقبيل": {
+    "en": "Lease transfer",
+    "ur": "لیز منتقلی",
+    "hi": "लीज़ हस्तांतरण",
+    "bn": "লিজ হস্তান্তর",
+    "fr": "Transfert de bail"
+  },
   "مدينة لا تطابق الدولة": {
     "en": "City does not match the country",
     "ur": "شہر ملک سے میل نہیں کھاتا",
@@ -7348,6 +7376,13 @@
     "hi": "अनिवार्य योग्यता और आवश्यकताएँ लिखें...",
     "bn": "আবশ্যকীয় যোগ্যতা ও শর্তাবলী উল্লেখ করুন...",
     "fr": "Indiquez les qualifications et exigences obligatoires..."
+  },
+  "— اختر الفئة الفرعية —": {
+    "en": "— Choose subcategory —",
+    "ur": "— ذیلی زمرہ منتخب کریں —",
+    "hi": "— उपश्रेणी चुनें —",
+    "bn": "— উপবিভাগ নির্বাচন করুন —",
+    "fr": "— Choisissez la sous-catégorie —"
   },
   "اذكر مهاراتك، مثال: Python, React, إدارة فرق...": {
     "en": "List your skills, e.g.: Python, React, team management...",

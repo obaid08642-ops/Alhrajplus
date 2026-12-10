@@ -28,7 +28,7 @@ export function CategoriesScreen({
   navigation
 }) {
   const { t, lang } = useI18n();
-  
+  const { current: country } = useCountry();
   const [cats, setCats] = useState([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -50,7 +50,7 @@ export function CategoriesScreen({
     return () => {
       alive = false;
     };
-  }, [lang]);
+  }, [lang, country?.code]); // dialect labels follow country
   if (loading) return <SkeletonCategoryGrid count={10} />;
   if (!cats.length) return <View style={s.center}><Text style={s.muted}>{t("لا توجد تصنيفات")}</Text></View>;
   const renderCat = useCallback(({

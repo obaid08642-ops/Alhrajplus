@@ -99,7 +99,13 @@ def tokenize(text: str) -> List[str]:
 # ---------- Listing → searchable blob ----------
 
 def build_search_blob(listing: dict) -> str:
-    """Concatenate searchable fields after normalization. Store on the listing as `search_blob`."""
+    """Concatenate searchable fields after normalization. Store on the listing as `search_blob`.
+
+    Dialect synonyms (spec §3.3): all Arabic label variants + synonyms of
+    the listing's category/subcategory/chosen options are injected, so
+    دباب finds an Egyptian موتوسيكل listing and vice versa. This never
+    widens the country scope — base filters still pin country_code.
+    """
     fields = [
         listing.get("title", ""),
         listing.get("description", ""),
@@ -111,7 +117,35 @@ def build_search_blob(listing: dict) -> str:
     cf = listing.get("custom_fields") or {}
     if isinstance(cf, dict):
         fields.extend(str(v) for v in cf.values() if v is not None)
+    try:
+        import taxonomy as _tx
+        fields.extend(_tx.search_synonym_terms(
+            listing.get("category"), listing.get("subcategory"), cf))
+    except Exception:
+        pass  # synonyms are an enhancement; never break listing writes
     return normalize_arabic(" ".join(str(f) for f in fields if f))
+
+
+_SYNONYM_GROUPS = None
+
+
+def expand_query_token(token: str) -> List[str]:
+    """Dialect equivalents of one normalized query token (incl. itself).
+
+    Covers listings indexed before synonym injection: a دباب query also
+    matches blobs containing موتوسيكل/سيكل/دراجة نارية.
+    """
+    global _SYNONYM_GROUPS
+    if _SYNONYM_GROUPS is None:
+        try:
+            import taxonomy as _tx
+            _SYNONYM_GROUPS = _tx.synonym_groups()
+        except Exception:
+            _SYNONYM_GROUPS = {}
+    # Full equivalent phrases (regex-matched against the blob); splitting
+    # them would leak generic modifiers (صغير) into every expansion.
+    terms = {token} | set(_SYNONYM_GROUPS.get(token, ()))
+    return sorted(t for t in terms if len(t) >= 2)
 
 
 # ---------- Mongo-side fast search ----------
@@ -124,7 +158,14 @@ def _regex_for_token(tok: str) -> dict:
 async def _exact_search(db, base_filter: dict, tokens: List[str], sort, skip: int, limit: int):
     if not tokens:
         return [], 0
-    query = {**base_filter, "$and": [_regex_for_token(t) for t in tokens]}
+    clauses = []
+    for t in tokens:
+        equivalents = expand_query_token(t)
+        if len(equivalents) == 1:
+            clauses.append(_regex_for_token(t))
+        else:
+            clauses.append({"$or": [_regex_for_token(e) for e in equivalents]})
+    query = {**base_filter, "$and": clauses}
     total = await db.listings.count_documents(query)
     items = await db.listings.find(query, {"_id": 0}).sort(sort).skip(skip).limit(limit).to_list(length=limit)
     return items, total

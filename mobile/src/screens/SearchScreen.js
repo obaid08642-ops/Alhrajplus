@@ -1,4 +1,4 @@
-// SearchScreen — advanced search with filters (category / city / price / condition / sort).
+// SearchScreen — advanced search with generated taxonomy filters (1G).
 // Mirrors web /app/frontend/src/pages/SearchPage.js + filter bar from listings.
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { View, Text, TextInput, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Modal, StatusBar, Dimensions, RefreshControl, Alert } from "react-native";
@@ -20,6 +20,7 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import ListingCard from "../components/ListingCard";
 import LocationPicker from "../components/LocationPicker";
+import TaxonomyFiltersMobile, { cfParams, activeFilterCount as cfActiveCount } from "../components/TaxonomyFiltersMobile";
 const {
   width: SCREEN_W
 } = Dimensions.get("window");
@@ -75,8 +76,8 @@ export default function SearchScreen({
     location: {},  // Geonames-backed cascading selection
     priceMin: "",
     priceMax: "",
-    condition: "",
-    // new | used | ""
+    subcategory: "",
+    cf: {},
     sort: "newest"
   });
   const debounceRef = useRef(null);
@@ -171,7 +172,7 @@ export default function SearchScreen({
     }).then(({
       data
     }) => setCategories(data || [])).catch(() => {});
-  }, [lang]);
+  }, [lang, country?.code]); // dialect labels: refetch on country switch
 
   // Suggestion fetching (debounced)
   useEffect(() => {
@@ -208,7 +209,8 @@ export default function SearchScreen({
     if (filters.city) p.city = filters.city;
     if (filters.priceMin) p.min_price = filters.priceMin;
     if (filters.priceMax) p.max_price = filters.priceMax;
-    if (filters.condition) p.condition = filters.condition;
+    if (filters.category && filters.subcategory) p.subcategory = filters.subcategory;
+    if (filters.category) Object.assign(p, cfParams(filters.cf));
     if (filters.sort && filters.sort !== "newest") p.sort = filters.sort;
     return p;
   }, [q, filters]);
@@ -264,17 +266,17 @@ export default function SearchScreen({
 
   // Re-search when filters change (skip query field updates — keypress is handled below)
   useEffect(() => {
-    if (filters.category || filters.city || filters.priceMin || filters.priceMax || filters.condition || filters.sort !== "newest") {
+    if (filters.category || filters.city || filters.priceMin || filters.priceMax || cfActiveCount(filters.cf) || filters.sort !== "newest") {
       runSearch();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.category, filters.city, filters.priceMin, filters.priceMax, filters.condition, filters.sort]);
+  }, [filters.category, filters.subcategory, filters.city, filters.priceMin, filters.priceMax, JSON.stringify(filters.cf), filters.sort]);
   const activeFiltersCount = useMemo(() => {
     let n = 0;
     if (filters.category) n++;
     if (filters.city) n++;
     if (filters.priceMin || filters.priceMax) n++;
-    if (filters.condition) n++;
+    n += cfActiveCount(filters.cf);
     if (filters.sort !== "newest") n++;
     return n;
   }, [filters]);
@@ -284,7 +286,8 @@ export default function SearchScreen({
     location: {},
     priceMin: "",
     priceMax: "",
-    condition: "",
+    subcategory: "",
+    cf: {},
     sort: "newest"
   });
   const saveSearch = async () => {
@@ -298,7 +301,8 @@ export default function SearchScreen({
         category: filters.category || null,
         country_code: country?.code || null,
         min_price: filters.priceMin ? parseFloat(filters.priceMin) : null,
-        max_price: filters.priceMax ? parseFloat(filters.priceMax) : null
+        max_price: filters.priceMax ? parseFloat(filters.priceMax) : null,
+        custom_fields: filters.category ? filters.cf : {}
       });
       Alert.alert("✅", t("تم حفظ البحث. سننبهك عند ظهور نتائج جديدة."));
     } catch (e) {
@@ -346,7 +350,13 @@ export default function SearchScreen({
             {activeFiltersCount > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow}>
                     {filters.category && <Chip label={categories.find(c => c.key === filters.category)?.name || filters.category} onClose={() => setFilters({
         ...filters,
-        category: ""
+        category: "",
+        subcategory: "",
+        cf: {}
+      })} />}
+                    {filters.category && cfActiveCount(filters.cf) > 0 && <Chip label={`${t("الفلاتر")} (${cfActiveCount(filters.cf)})`} onClose={() => setFilters({
+        ...filters,
+        cf: {}
       })} />}
                     {filters.city && <Chip label={`📍 ${filters.city}`} onClose={() => setFilters({
         ...filters,
@@ -356,10 +366,6 @@ export default function SearchScreen({
         ...filters,
         priceMin: "",
         priceMax: ""
-      })} />}
-                    {filters.condition && <Chip label={filters.condition === "new" ? t("جديد") : t("مستعمل")} onClose={() => setFilters({
-        ...filters,
-        condition: ""
       })} />}
                     {filters.sort !== "newest" && <Chip label={SORT_OPTIONS.find(o => o.key === filters.sort)?.label} onClose={() => setFilters({
         ...filters,
@@ -486,23 +492,6 @@ function FiltersModal({
                                 </TouchableOpacity>)}
                         </View>
 
-                        {/* Condition */}
-                        <Text style={s.sectionLabel}>{t("الحالة")}</Text>
-                        <View style={s.tagsRow}>
-                            <TouchableOpacity onPress={() => setLocal({
-              ...local,
-              condition: local.condition === "new" ? "" : "new"
-            })} style={[s.tag, local.condition === "new" && s.tagActive]}>
-                                <Text style={[s.tagText, local.condition === "new" && s.tagTextActive]}>{t("جديد")}</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => setLocal({
-              ...local,
-              condition: local.condition === "used" ? "" : "used"
-            })} style={[s.tag, local.condition === "used" && s.tagActive]}>
-                                <Text style={[s.tagText, local.condition === "used" && s.tagTextActive]}>{t("مستعمل")}</Text>
-                            </TouchableOpacity>
-                        </View>
-
                         {/* Price range */}
                         <Text style={s.sectionLabel}>{t("نطاق السعر")}</Text>
                         <View style={{
@@ -539,13 +528,35 @@ function FiltersModal({
                         {/* Category */}
                         <Text style={s.sectionLabel}>{t("التصنيف")}</Text>
                         <View style={s.tagsRow}>
-                            {categories.map(c => <TouchableOpacity key={c.key} onPress={() => setLocal({
+                            {categories.filter(c => c.key !== "all").map(c => <TouchableOpacity key={c.key} onPress={() => setLocal({
               ...local,
-              category: local.category === c.key ? "" : c.key
+              category: local.category === c.key ? "" : c.key,
+              subcategory: "",
+              cf: {}
             })} style={[s.tag, local.category === c.key && s.tagActive]}>
                                     <Text style={[s.tagText, local.category === c.key && s.tagTextActive]}>{c.name || c.name_ar}</Text>
                                 </TouchableOpacity>)}
                         </View>
+
+                        {/* Subcategory + generated taxonomy filters (1G) */}
+                        {local.category ? <>
+                            <Text style={s.sectionLabel}>{t("التصنيف الفرعي")}</Text>
+                            <View style={s.tagsRow}>
+                                {(categories.find(c => c.key === local.category)?.subcategories || []).map(sub => <TouchableOpacity key={sub.key} onPress={() => setLocal({
+              ...local,
+              subcategory: local.subcategory === sub.key ? "" : sub.key
+            })} style={[s.tag, local.subcategory === sub.key && s.tagActive]}>
+                                    <Text style={[s.tagText, local.subcategory === sub.key && s.tagTextActive]}>{sub.name}</Text>
+                                </TouchableOpacity>)}
+                            </View>
+                            <Text style={s.sectionLabel}>{t("الفلاتر")}</Text>
+                            <TaxonomyFiltersMobile
+                                category={categories.find(c => c.key === local.category)}
+                                subcategory={local.subcategory}
+                                value={local.cf || {}}
+                                onChange={cf => setLocal({ ...local, cf })}
+                            />
+                        </> : null}
                     </ScrollView>
 
                     {/* Footer */}
@@ -557,7 +568,8 @@ function FiltersModal({
               city: "",
               priceMin: "",
               priceMax: "",
-              condition: "",
+              subcategory: "",
+              cf: {},
               sort: "newest"
             });
           }} style={s.clearBtn}>

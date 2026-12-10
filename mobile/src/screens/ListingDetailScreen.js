@@ -10,6 +10,7 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import Model3DViewerMobile from "../components/Model3DViewerMobile";
+import ListingSpecsMobile from "../components/ListingSpecsMobile";
 import { trackEvent } from "../analytics";
 export default function ListingDetailScreen({
   route,
@@ -59,6 +60,7 @@ export default function ListingDetailScreen({
   const [replyTo, setReplyTo] = useState(null);
   const [commentError, setCommentError] = useState("");
   const [boostProducts, setBoostProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [boostBusy, setBoostBusy] = useState(false);
   const carouselRef = useRef(null);
   const scrollRef = useRef(null);
@@ -97,11 +99,16 @@ export default function ListingDetailScreen({
   useEffect(() => {
     if (!listing?.id) return;
     let active = true;
+    // Taxonomy definition localized + dialect-scoped to the listing's
+    // own country, for the spec table (1H).
+    api.get("/meta/categories", { params: { lang, country_code: listing.country_code } })
+      .then(({ data }) => { if (active) setCategories(Array.isArray(data) ? data : []); })
+      .catch(() => { if (active) setCategories([]); });
     api.get(`/listings/${listing.id}/neighbors`, { params: { country_code: listing.country_code } })
       .then(({ data }) => { if (active) setNeighbors(data); })
       .catch(() => { if (active) setNeighbors(null); });
     return () => { active = false; };
-  }, [listing?.id, listing?.country_code]);
+  }, [listing?.id, listing?.country_code, lang]);
 
   useEffect(() => {
     if (!user || !listing?.id || user.id !== listing.user_id) return;
@@ -487,6 +494,14 @@ export default function ListingDetailScreen({
 
                 <Text style={styles.sectionTitle}>{t("الوصف")}</Text>
                 <Text style={styles.desc}>{listing.description}</Text>
+
+                <ListingSpecsMobile
+                    category={categories.find(c => c.key === listing.category)}
+                    subcategory={listing.subcategory}
+                    customFields={listing.custom_fields}
+                    lang={lang}
+                    title={t("المواصفات")}
+                />
 
                 <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}</Text>
                 {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)}><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={setCommentText} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={theme.colors.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError}><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()}><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.commentLogin}><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
