@@ -12,7 +12,7 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
-import { MessageCircle, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList } from "lucide-react-native";
+import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived } from "../notifications";
 
 // FlatList perf defaults — defined once at module scope.
@@ -895,31 +895,61 @@ export function NotifSettingsScreen() {
   
   const [prefs, setPrefs] = useState({});
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
+  const [loadError, setLoadError] = useState(false);
+  const load = useCallback(() => {
+    setLoaded(false);
+    setLoadError(false);
     api.get("/users/me/notifications/settings").then(({
       data
     }) => {
       setPrefs(data);
       setLoaded(true);
-    }).catch(() => setLoaded(true));
-  }, []);
-  const toggle = async k => {
-    const next = !prefs[k];
-    setPrefs({
-      ...prefs,
-      [k]: next
+    }).catch(() => {
+      // Never render switches from an empty prefs object: every row
+      // would read "off" while the server default is on, and toggling
+      // would PUT the wrong value.
+      setLoadError(true);
+      setLoaded(true);
     });
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  const toggle = async k => {
+    const prev = prefs[k];
+    const next = !prev;
+    setPrefs(p => ({
+      ...p,
+      [k]: next
+    }));
     try {
       await api.put("/users/me/notifications/settings", {
         [k]: next
       });
-    } catch (_) {}
+    } catch (_) {
+      // Revert the optimistic flip: a failed PUT must not leave the
+      // switch showing a state the server never stored.
+      setPrefs(p => ({
+        ...p,
+        [k]: prev
+      }));
+    }
   };
-  const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")]];
+  const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")]];
   if (!loaded) return <View style={{
     flex: 1,
     justifyContent: "center"
   }}><ActivityIndicator color={theme.colors.primary} /></View>;
+  if (loadError) return <View style={{
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: palette.bg
+  }} testID="notif-settings-error"><TouchableOpacity onPress={load} testID="notif-settings-retry"><Text style={{
+      color: theme.colors.primary,
+      fontWeight: "900",
+      padding: 16
+    }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
   return <ScrollView style={{
     flex: 1,
     backgroundColor: palette.bg

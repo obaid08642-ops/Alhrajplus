@@ -7,16 +7,15 @@ import { Check, X, RefreshCw, Flag, HelpCircle } from "lucide-react";
 
 // Public Replies moderation queue: pending buyer questions and pending
 // seller answers on listings, oldest first. The API
-// (GET /admin/listing-questions/pending) returns {items, total} and
-// supports country_code + limit (max 200) but no offset, so "load more"
-// widens the limit and the queue is worked from the oldest end: acting
-// on rows pulls the next ones into view. Each row carries
+// (GET /admin/listing-questions/pending) returns
+// {items, total, offset, limit, has_more} with offset pagination over a
+// stable (created_at, id) ordering, so the pager can walk the whole
+// queue — no 200-row ceiling. Each row carries
 // pending_target ("question" | "answer") — the one thing that can be
 // approved/rejected on it. A pending answer on a still-pending question
 // is shown for context but only becomes actionable (as its own queue
 // row) once the question is approved, matching the API's 409 rules.
 const PAGE = 50;
-const MAX_LIMIT = 200;
 
 const errText = (e, fallback) =>
     (typeof e?.response?.data?.detail === "string" ? e.response.data.detail : fallback);
@@ -27,33 +26,42 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
     const [filter, setFilter] = useState(country || "ALL");
-    const [limit, setLimit] = useState(PAGE);
+    const [page, setPage] = useState(0);
     const [busy, setBusy] = useState("");
     const seq = useRef(0);
 
     // The shell's global country selector drives the initial filter;
     // the in-panel select can then narrow/widen independently.
-    useEffect(() => { setFilter(country || "ALL"); setLimit(PAGE); }, [country]);
+    useEffect(() => { setFilter(country || "ALL"); setPage(0); }, [country]);
 
     const load = useCallback(async () => {
         const mine = ++seq.current;
         setLoading(true);
         setError(false);
         try {
-            const params = { limit };
+            const params = { limit: PAGE, offset: page * PAGE };
             if (filter && filter !== "ALL") params.country_code = filter;
             const { data } = await api.get("/admin/listing-questions/pending", { params });
             if (seq.current !== mine) return;
             const rows = Array.isArray(data?.items) ? data.items : [];
+            const depth = typeof data?.total === "number" ? data.total : rows.length;
+            setTotal(depth);
+            // Acting on the last rows of a page (or another admin
+            // draining the queue) can leave this page past the end:
+            // step back instead of showing a false "empty queue".
+            if (rows.length === 0 && page > 0 && depth > 0) {
+                setItems([]);
+                setPage(Math.max(0, Math.ceil(depth / PAGE) - 1));
+                return;
+            }
             setItems(rows);
-            setTotal(typeof data?.total === "number" ? data.total : rows.length);
         } catch (_) {
             if (seq.current !== mine) return;
             setError(true);
         } finally {
             if (seq.current === mine) setLoading(false);
         }
-    }, [filter, limit]);
+    }, [filter, page]);
     useEffect(() => { load(); }, [load]);
 
     const act = async (row, action) => {
@@ -121,6 +129,11 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
     const pendingQuestions = items.filter((r) => r.pending_target !== "answer").length;
     const pendingAnswers = items.length - pendingQuestions;
     const partial = items.length < total;
+    const pageCount = Math.max(1, Math.ceil(total / PAGE));
+    // Clamp to total: the count is read after the page fetch, so a
+    // queue drained mid-request could otherwise render e.g. 101–150/90.
+    const rangeFrom = total === 0 ? 0 : Math.min(page * PAGE + 1, total);
+    const rangeTo = Math.min(page * PAGE + items.length, total);
 
     return (
         <div className="space-y-3" data-testid="admin-questions-panel">
@@ -134,7 +147,7 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                 <div className="flex items-center gap-2">
                     <select
                         value={filter}
-                        onChange={(e) => { setFilter(e.target.value); setLimit(PAGE); }}
+                        onChange={(e) => { setFilter(e.target.value); setPage(0); }}
                         data-testid="admin-questions-country"
                         aria-label={tr("الدولة")}
                         className="bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none"
@@ -226,20 +239,28 @@ export default function AdminQuestionsPanel({ country = "ALL" }) {
                 );
             })}
 
-            {partial && limit < MAX_LIMIT && (
-                <button
-                    onClick={() => setLimit(Math.min(MAX_LIMIT, limit + PAGE))}
-                    disabled={loading}
-                    className="px-3 py-2 rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
-                    data-testid="admin-questions-more"
-                >
-                    {tr("عرض المزيد")}
-                </button>
-            )}
-            {partial && limit >= MAX_LIMIT && (
-                <p className="text-xs text-[var(--text-muted)] font-arabic-body" data-testid="admin-questions-cap">
-                    {tr("يُعرض أقدم 200 عنصر فقط؛ اعتمد أو ارفض لتظهر العناصر التالية")}
-                </p>
+            {total > PAGE && (
+                <div className="flex items-center justify-between gap-3 flex-wrap" data-testid="admin-questions-pager">
+                    <button
+                        onClick={() => setPage((p) => Math.max(0, p - 1))}
+                        disabled={loading || page === 0}
+                        className="px-3 py-2 rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
+                        data-testid="admin-questions-prev"
+                    >
+                        {tr("السابق")}
+                    </button>
+                    <span className="text-xs text-[var(--text-muted)] font-latin" data-testid="admin-questions-page">
+                        {rangeFrom}–{rangeTo} / {total} · {Math.min(page + 1, pageCount)} / {pageCount}
+                    </span>
+                    <button
+                        onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+                        disabled={loading || page >= pageCount - 1}
+                        className="px-3 py-2 rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
+                        data-testid="admin-questions-next"
+                    >
+                        {tr("التالي")}
+                    </button>
+                </div>
             )}
         </div>
     );

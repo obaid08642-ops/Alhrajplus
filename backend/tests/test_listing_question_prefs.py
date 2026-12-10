@@ -176,9 +176,53 @@ def test_notif_settings_get_and_put(monkeypatch):
         ({"id": "u1"}, {"$set": {"notification_prefs.listing_questions": False}})]
 
 
+def test_notif_settings_comments_toggle_roundtrip(monkeypatch):
+    # The mobile settings screen's comments toggle drives this endpoint
+    # (web drives /push/preferences); both write the same prefs doc.
+    fresh = asyncio.run(server.get_notif_settings(user={"id": "u2"}))
+    assert fresh["comments"] is True
+    assert fresh["listing_questions"] is True
+
+    db = _EndpointDb()
+    monkeypatch.setattr(server, "db", db)
+    body = server.NotifPrefsIn(comments=False)
+    asyncio.run(server.update_notif_settings(body=body, user={"id": "u1"}))
+    assert db.users.updates == [
+        ({"id": "u1"}, {"$set": {"notification_prefs.comments": False}})]
+
+    # Turning comments off leaves an explicit listing_questions choice
+    # untouched (only the unset case inherits).
+    user = {"id": "u1", "notification_prefs":
+            {"comments": False, "listing_questions": True}}
+    prefs = asyncio.run(server.get_notif_settings(user=user))
+    assert prefs["comments"] is False
+    assert prefs["listing_questions"] is True
+
+
 # ---------- Q&A notify call sites use the new key ----------
 def test_qa_notify_helpers_use_listing_questions_pref():
     for fn in (server._qa_notify_seller, server._qa_notify_asker):
         src = inspect.getsource(fn)
         assert 'pref_key="listing_questions"' in src
         assert 'pref_key="comments"' not in src
+
+
+def test_notif_settings_every_returned_key_is_writable(monkeypatch):
+    """Regression: NotifPrefsIn lacked messages/watchlist/broadcasts
+    (and carried a dead ``chat`` key push never reads), so the mobile
+    toggles for those rows PUT successfully but were silently dropped
+    by pydantic and never persisted. Every key GET returns must
+    round-trip through PUT."""
+    fresh = asyncio.run(server.get_notif_settings(user={"id": "u2"}))
+    assert set(server.NotifPrefsIn.model_fields) == set(fresh), (
+        set(fresh) ^ set(server.NotifPrefsIn.model_fields))
+
+    for key in fresh:
+        db = _EndpointDb()
+        monkeypatch.setattr(server, "db", db)
+        body = server.NotifPrefsIn(**{key: False})
+        result = asyncio.run(
+            server.update_notif_settings(body=body, user={"id": "u1"}))
+        assert result["prefs"] == {key: False}, key
+        assert db.users.updates == [
+            ({"id": "u1"}, {"$set": {f"notification_prefs.{key}": False}})], key

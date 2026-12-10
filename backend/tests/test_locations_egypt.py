@@ -187,13 +187,15 @@ def test_geonames_exact_name_coordinate_fills():
     # from the in-repo GeoNames EG dump only (fill_coords_geonames.py).
     filled = [n for n in ACTIVE if str(n.get("confidence") or "")
               .startswith(("geonames-exact-name", "geonames-adm1"))]
-    assert len(filled) >= 102
+    assert len(filled) >= 193
     assert all(n["lat"] and n["lng"] for n in filled)
-    # 26/27 governorates carry their ADM1 centroid; مرسى مطروح has no
-    # exact-name ADM1 row (GeoNames: محافظة مطروح) and stays unfilled.
+    # 27/27 governorates carry their ADM1 centroid; مرسى مطروح matched
+    # by exact English alternate "Matrouh Governorate" (GeoNames Arabic
+    # alternate is محافظة مطروح, not exact) in the alternate-name round.
     adm1 = [n for n in ACTIVE if n["level"] == "adm1"]
-    assert sum(1 for n in adm1 if n["lat"]) == 26
-    assert BY_ID["matrouh"]["lat"] is None
+    assert sum(1 for n in adm1 if n["lat"]) == 27
+    assert (BY_ID["matrouh"]["lat"], BY_ID["matrouh"]["lng"]) == (29.7, 27.5)
+    assert BY_ID["matrouh"]["confidence"] == "geonames-adm1-exact-name-en"
     # Reverse-ambiguous same-name villages stay unfilled (10 بنى هلال
     # nodes in Asyut claim one GeoNames row).
     bani_hilal = [n for n in ACTIVE if n["name_short_ar"] == "بنى هلال"

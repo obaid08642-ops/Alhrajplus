@@ -211,6 +211,12 @@ class _LocationsColl:
         class R: matched_count = 1
         return R()
 
+    async def bulk_write(self, ops, ordered=True):
+        for op in ops:  # pymongo ReplaceOne: _filter / _doc
+            self.docs[op._filter["_id"]] = dict(op._doc)
+        class R: matched_count = len(ops)
+        return R()
+
     async def create_index(self, *args, **kwargs):
         return "idx"
 

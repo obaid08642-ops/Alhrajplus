@@ -18,6 +18,8 @@ from typing import Optional, List, Tuple
 from rapidfuzz import process as _rf_process, fuzz as _rf_fuzz
 from datetime import datetime, timezone
 
+from bson import Regex
+
 from country_policy import country_code_or_default
 
 
@@ -58,7 +60,9 @@ def public_listing_filter(extra: Optional[dict] = None) -> dict:
             {"moderation": None},
         ]},
         {"is_demo": {"$ne": True}},
-        {"title": {"$not": {"$regex": _PUBLIC_TEST_TITLE_RE, "$options": "i"}}},
+        # bson Regex form: {"$not": {"$regex": ..., "$options": ...}} is
+        # rejected by mongomock and is the less canonical spelling.
+        {"title": {"$not": Regex(_PUBLIC_TEST_TITLE_RE, "i")}},
     ]
     if extra:
         clauses.append(extra)
@@ -190,7 +194,10 @@ async def _exact_search(db, base_filter: dict, tokens: List[str], sort, skip: in
             clauses.append(_regex_for_token(t))
         else:
             clauses.append({"$or": [_regex_for_token(e) for e in equivalents]})
-    query = {**base_filter, "$and": clauses}
+    # Merge, never overwrite: base_filter["$and"] carries the country
+    # boundary + public-visibility policy. Replacing it leaked listings
+    # across countries in text search (caught by tools/smoke_local.py).
+    query = {**base_filter, "$and": list(base_filter.get("$and") or []) + clauses}
     total = await db.listings.count_documents(query)
     items = await db.listings.find(query, {"_id": 0}).sort(sort).skip(skip).limit(limit).to_list(length=limit)
     return items, total
