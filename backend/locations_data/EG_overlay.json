@@ -70245,7 +70245,10 @@
     "حلايب",
     "مركز حلايب"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "markaz",
+   "lat": 22.223752,
+   "lng": 36.647578,
    "name_ar": "حلايب",
    "name_short_ar": "حلايب"
   },
@@ -70255,6 +70258,9 @@
     "Halaib",
     "مدينة حلايب"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 22.223752,
+   "lng": 36.647578,
    "name_ar": "حلايب",
    "name_short_ar": "حلايب"
   },
@@ -70262,6 +70268,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 22.39706,
    "lng": 36.40612
+  },
+  "ba-halaib-city-halaib": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 22.223752,
+   "lng": 36.647578
   },
   "ba-hurghada-1": {
    "kind": "qism",
@@ -70275,20 +70286,32 @@
    "level": "city"
   },
   "ba-hurghada-1-sakala-al-hadaba": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.1833484,
+   "lng": 33.7893558,
    "parent_id": "ba-hurghada-1"
   },
   "ba-hurghada-1-sakala-industrial-zone": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.2249034,
+   "lng": 33.75738,
    "parent_id": "ba-hurghada-1"
   },
   "ba-hurghada-1-sakala-port-area": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.2262187,
+   "lng": 33.8373211,
    "parent_id": "ba-hurghada-1"
   },
   "ba-hurghada-1-sakala-sakala": {
    "parent_id": "ba-hurghada-1"
   },
   "ba-hurghada-1-tourist": {
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
-   "level": "city"
+   "lat": 27.1774397,
+   "level": "city",
+   "lng": 33.823642
   },
   "ba-hurghada-1-tourist-tourist-villages": {
    "parent_id": "ba-hurghada-1"
@@ -70301,16 +70324,28 @@
    "parent_id": "eg-hurghada"
   },
   "ba-hurghada-2-ahya": {
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
-   "level": "city"
+   "lat": 27.2789132,
+   "level": "city",
+   "lng": 33.7572884
   },
   "ba-hurghada-2-ahya-al-arab": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.2424883,
+   "lng": 33.8185936,
    "parent_id": "ba-hurghada-2"
   },
   "ba-hurghada-2-ahya-al-hilal": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.2575857,
+   "lng": 33.8068882,
    "parent_id": "ba-hurghada-2"
   },
   "ba-hurghada-2-ahya-dahar": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.225868,
+   "lng": 33.8361506,
    "parent_id": "ba-hurghada-2"
   },
   "ba-hurghada-2-ahya-gamsa": {
@@ -70390,12 +70425,20 @@
    "lng": 34.27716,
    "population": 24653
   },
+  "ba-quseir-city-hamraween": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.2641871,
+   "lng": 34.1983046
+  },
   "ba-ras-gharib": {
    "aliases": [
     "رأس غارب",
     "مركز رأس غارب"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "markaz",
+   "lat": 28.359444,
+   "lng": 33.077778,
    "name_ar": "رأس غارب",
    "name_short_ar": "رأس غارب"
   },
@@ -70694,6 +70737,9 @@
     "كفر عبده",
     "منطقة كفر عبده"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.2252991,
+   "lng": 29.9541965,
    "name_ar": "كفر عبده",
    "name_short_ar": "كفر عبده"
   },
@@ -70735,6 +70781,9 @@
     "جليم",
     "منطقة جليم"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.2400711,
+   "lng": 29.9572961,
    "name_ar": "جليم",
    "name_short_ar": "جليم"
   },
@@ -70995,6 +71044,9 @@
     "ميناء الإسكندرية",
     "منطقة ميناء الإسكندرية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.186667,
+   "lng": 29.869167,
    "name_ar": "ميناء الإسكندرية",
    "name_short_ar": "ميناء الإسكندرية"
   },
@@ -71023,6 +71075,9 @@
     "رأس التين",
     "منطقة رأس التين"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.2005332,
+   "lng": 29.8672431,
    "name_ar": "رأس التين",
    "name_short_ar": "رأس التين"
   },
@@ -71075,6 +71130,9 @@
     "كينج مريوط",
     "منطقة كينج مريوط"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.0163795,
+   "lng": 29.7225849,
    "name_ar": "كينج مريوط",
    "name_short_ar": "كينج مريوط"
   },
@@ -71137,6 +71195,9 @@
     "Agami",
     "حي العجمي"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.140556,
+   "lng": 29.785278,
    "name_ar": "العجمي",
    "name_short_ar": "العجمي"
   },
@@ -71146,6 +71207,9 @@
     "عجمي",
     "منطقة العجمي"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.140556,
+   "lng": 29.785278,
    "name_ar": "العجمي",
    "name_short_ar": "العجمي"
   },
@@ -71198,6 +71262,9 @@
     "سيدي كرير",
     "منطقة سيدي كرير"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.0162538,
+   "lng": 29.6354183,
    "name_ar": "سيدي كرير",
    "name_short_ar": "سيدي كرير"
   },
@@ -71401,6 +71468,11 @@
    "name_short_ar": "أسوان",
    "population": 379774
   },
+  "eg-asw-asw-1-003": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 24.0896393,
+   "lng": 32.8886716
+  },
   "eg-asw-asw-1-007": {
    "aliases": [
     "المتحف النوبي",
@@ -71525,7 +71597,10 @@
     "New Aswan",
     "مدينة أسوان الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "new_city",
+   "lat": 24.1939267,
+   "lng": 32.8447189,
    "name_ar": "أسوان الجديدة",
    "name_short_ar": "أسوان الجديدة"
   },
@@ -71535,6 +71610,9 @@
     "New Aswan",
     "مدينة أسوان الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 24.1939267,
+   "lng": 32.8447189,
    "name_ar": "أسوان الجديدة",
    "name_short_ar": "أسوان الجديدة"
   },
@@ -71709,6 +71787,11 @@
    "name_short_ar": "أسيوط",
    "population": 528669
   },
+  "eg-asy-asy-1-004": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.3156681,
+   "lng": 30.9664469
+  },
   "eg-asy-asy-1-007": {
    "aliases": [
     "قناطر أسيوط",
@@ -71836,7 +71919,10 @@
     "فتح",
     "مركز الفتح"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
    "kind": "markaz",
+   "lat": 27.2234166,
+   "lng": 31.2362428,
    "name_ar": "الفتح",
    "name_short_ar": "الفتح"
   },
@@ -71847,6 +71933,9 @@
     "El Fateh",
     "مدينة الفتح"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 27.2051243,
+   "lng": 31.1955789,
    "name_ar": "الفتح",
    "name_short_ar": "الفتح"
   },
@@ -71928,7 +72017,10 @@
     "New Assiut",
     "مدينة أسيوط الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "new_city",
+   "lat": 27.2693562,
+   "lng": 31.2972204,
    "name_ar": "أسيوط الجديدة",
    "name_short_ar": "أسيوط الجديدة"
   },
@@ -71938,8 +72030,31 @@
     "New Assiut",
     "مدينة أسيوط الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.2693562,
+   "lng": 31.2972204,
    "name_ar": "أسيوط الجديدة",
    "name_short_ar": "أسيوط الجديدة"
+  },
+  "eg-asy-nas-001-001": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.1728596,
+   "lng": 31.171115
+  },
+  "eg-asy-nas-001-002": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.1659349,
+   "lng": 31.1820883
+  },
+  "eg-asy-nas-001-003": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.1729134,
+   "lng": 31.1790984
+  },
+  "eg-asy-new-nasser": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.0821019,
+   "lng": 31.0908485
   },
   "eg-asy-qsy": {
    "aliases": [
@@ -72580,12 +72695,20 @@
    "name_ar": "كفر إيتاي البارود",
    "name_short_ar": "كفر إيتاي البارود"
   },
+  "eg-bhr-12": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.912778,
+   "lng": 30.290556
+  },
   "eg-bhr-12-01": {
    "aliases": [
     "حوش عيسى",
     "Hosh Essa",
     "مدينة حوش عيسى"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.912778,
+   "lng": 30.290556,
    "name_ar": "حوش عيسى",
    "name_short_ar": "حوش عيسى"
   },
@@ -72594,6 +72717,9 @@
     "حوش عيسى",
     "منطقة حوش عيسى"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.912778,
+   "lng": 30.290556,
    "name_ar": "حوش عيسى",
    "name_short_ar": "حوش عيسى"
   },
@@ -72613,12 +72739,20 @@
    "name_ar": "كفر حوش عيسى",
    "name_short_ar": "كفر حوش عيسى"
   },
+  "eg-bhr-13": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.9079349,
+   "lng": 30.1756385
+  },
   "eg-bhr-13-01": {
    "aliases": [
     "أبو المطامير",
     "Abu El-Matamir",
     "مدينة أبو المطامير"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.9079349,
+   "lng": 30.1756385,
    "name_ar": "أبو المطامير",
    "name_short_ar": "أبو المطامير"
   },
@@ -72627,6 +72761,9 @@
     "أبو المطامير",
     "منطقة أبو المطامير"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.9079349,
+   "lng": 30.1756385,
    "name_ar": "أبو المطامير",
    "name_short_ar": "أبو المطامير"
   },
@@ -72764,6 +72901,9 @@
     "بدر",
     "منطقة بدر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.5737376,
+   "lng": 30.7107743,
    "name_ar": "بدر",
    "name_short_ar": "بدر"
   },
@@ -72984,6 +73124,9 @@
     "Maqbel",
     "حي مقبل"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.08301,
+   "lng": 31.1063088,
    "name_ar": "مقبل",
    "name_short_ar": "مقبل"
   },
@@ -72994,6 +73137,16 @@
    ],
    "name_ar": "صفية زغلول",
    "name_short_ar": "صفية زغلول"
+  },
+  "eg-bns-bns-006-001": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.0713369,
+   "lng": 31.0856925
+  },
+  "eg-bns-bns-006-006": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.0716781,
+   "lng": 31.1093631
   },
   "eg-bns-bns-a9a5981f": {
    "name_en": "East",
@@ -73066,6 +73219,9 @@
     "Ihnasya",
     "مدينة إهناسيا"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 29.0907423,
+   "lng": 30.9448919,
    "name_ar": "إهناسيا",
    "name_short_ar": "إهناسيا"
   },
@@ -73075,7 +73231,10 @@
     "New Beni Suef",
     "مدينة بني سويف الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "new_city",
+   "lat": 29.0320603,
+   "lng": 31.1067656,
    "name_ar": "بني سويف الجديدة",
    "name_short_ar": "بني سويف الجديدة"
   },
@@ -73085,6 +73244,9 @@
     "New Beni Suef",
     "مدينة بني سويف الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.0320603,
+   "lng": 31.1067656,
    "name_ar": "بني سويف الجديدة",
    "name_short_ar": "بني سويف الجديدة"
   },
@@ -73103,6 +73265,9 @@
     "Nasser",
     "مدينة ناصر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.1489,
+   "lng": 31.1223177,
    "name_ar": "ناصر",
    "name_short_ar": "ناصر"
   },
@@ -73111,7 +73276,10 @@
     "سمسطا",
     "مركز سمسطا"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "markaz",
+   "lat": 28.9217077,
+   "lng": 30.8554361,
    "name_ar": "سمسطا",
    "name_short_ar": "سمسطا"
   },
@@ -73121,6 +73289,9 @@
     "Samasta",
     "مدينة سمسطا"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 28.9217077,
+   "lng": 30.8554361,
    "name_ar": "سمسطا",
    "name_short_ar": "سمسطا"
   },
@@ -73130,7 +73301,10 @@
     "واسطى",
     "مركز الواسطى"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "markaz",
+   "lat": 29.337778,
+   "lng": 31.205556,
    "name_ar": "الواسطى",
    "name_short_ar": "الواسطى"
   },
@@ -73141,13 +73315,31 @@
     "El Wasta",
     "مدينة الواسطى"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.337778,
+   "lng": 31.205556,
    "name_ar": "الواسطى",
    "name_short_ar": "الواسطى"
+  },
+  "eg-bns-wst-002-001": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.3729622,
+   "lng": 31.1713734
+  },
+  "eg-bns-wst-002-002": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2511503,
+   "lng": 31.093173
   },
   "eg-bns-wst-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 28.98335,
    "lng": 30.84872
+  },
+  "eg-bns-wst-002-007": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.141667,
+   "lng": 30.901389
   },
   "eg-c": {
    "confidence": "geonames-adm1-exact-name",
@@ -73176,6 +73368,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 30.05492,
    "lng": 31.22211
+  },
+  "eg-c-01-01-02": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0552693,
+   "lng": 31.2220528
   },
   "eg-c-01-02": {
    "aliases": [
@@ -73250,6 +73447,9 @@
     "فوالة",
     "منطقة الفوالة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0495589,
+   "lng": 31.2450093,
    "name_ar": "الفوالة",
    "name_short_ar": "الفوالة"
   },
@@ -73471,6 +73671,9 @@
     "حلمية الزيتون",
     "منطقة الحلمية الزيتون"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 30.117933,
+   "lng": 31.3166699,
    "name_ar": "الحلمية الزيتون",
    "name_short_ar": "الحلمية الزيتون"
   },
@@ -73485,6 +73688,9 @@
     "زيتون الشرقية",
     "منطقة الزيتون الشرقية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.101621,
+   "lng": 31.3122205,
    "name_ar": "الزيتون الشرقية",
    "name_short_ar": "الزيتون الشرقية"
   },
@@ -73494,6 +73700,9 @@
     "زيتون الغربية",
     "منطقة الزيتون الغربية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1084146,
+   "lng": 31.3075964,
    "name_ar": "الزيتون الغربية",
    "name_short_ar": "الزيتون الغربية"
   },
@@ -73526,6 +73735,9 @@
     "عين شمس الغربية",
     "منطقة عين شمس الغربية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1293128,
+   "lng": 31.3140202,
    "name_ar": "عين شمس الغربية",
    "name_short_ar": "عين شمس الغربية"
   },
@@ -73534,6 +73746,9 @@
     "عين شمس الجديدة",
     "منطقة عين شمس الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1180968,
+   "lng": 31.6925603,
    "name_ar": "عين شمس الجديدة",
    "name_short_ar": "عين شمس الجديدة"
   },
@@ -73617,12 +73832,20 @@
    "name_ar": "المطرية الجديدة",
    "name_short_ar": "المطرية الجديدة"
   },
+  "eg-c-01-19": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.079173,
+   "lng": 31.2639339
+  },
   "eg-c-01-19-01": {
    "aliases": [
     "الشرابية",
     "شرابية",
     "منطقة الشرابية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.079173,
+   "lng": 31.2639339,
    "name_ar": "الشرابية",
    "name_short_ar": "الشرابية"
   },
@@ -73717,6 +73940,11 @@
    "name_ar": "الوايلي",
    "name_short_ar": "الوايلي"
   },
+  "eg-c-01-22": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0923222,
+   "lng": 31.2377014
+  },
   "eg-c-01-22-01": {
    "aliases": [
     "الساحل الشمالي",
@@ -73770,6 +73998,9 @@
     "قبة",
     "منطقة القبة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0885842,
+   "lng": 31.2876492,
    "name_ar": "القبة",
    "name_short_ar": "القبة"
   },
@@ -74055,16 +74286,22 @@
    "level": "adm3"
   },
   "eg-c-01-32-03": {
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
-   "level": "adm3"
+   "lat": 29.9815697,
+   "level": "adm3",
+   "lng": 31.4261116
   },
   "eg-c-01-32-04": {
    "kind": "area",
    "level": "adm3"
   },
   "eg-c-01-32-05": {
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
-   "level": "adm3"
+   "lat": 30.0038573,
+   "level": "adm3",
+   "lng": 31.4268419
   },
   "eg-c-01-32-06": {
    "aliases": [
@@ -74122,8 +74359,11 @@
     "جولف",
     "منطقة الجولف"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
+   "lat": 30.0772593,
    "level": "adm3",
+   "lng": 31.3303507,
    "name_ar": "الجولف",
    "name_short_ar": "الجولف"
   },
@@ -74144,8 +74384,11 @@
     "Future",
     "منطقة مدينة المستقبل"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
+   "lat": 30.1643527,
    "level": "adm3",
+   "lng": 31.5584315,
    "name_ar": "مدينة المستقبل",
    "name_short_ar": "مدينة المستقبل"
   },
@@ -74155,8 +74398,11 @@
     "رحاب",
     "منطقة الرحاب"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
+   "lat": 30.063584,
    "level": "adm3",
+   "lng": 31.4889939,
    "name_ar": "الرحاب",
    "name_short_ar": "الرحاب"
   },
@@ -74179,8 +74425,11 @@
     "Cairo Festival",
     "منطقة كايرو فيستيفال سيتي"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
+   "lat": 30.032513,
    "level": "adm3",
+   "lng": 31.41296,
    "name_ar": "كايرو فيستيفال سيتي",
    "name_short_ar": "كايرو فيستيفال سيتي"
   },
@@ -74204,8 +74453,11 @@
     "بدر",
     "منطقة بدر"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
+   "lat": 30.142806,
    "level": "adm3",
+   "lng": 31.742824,
    "name_ar": "بدر",
    "name_short_ar": "بدر"
   },
@@ -74406,6 +74658,11 @@
    },
    "parent_id": "eg-c-01-06"
   },
+  "eg-c-01-abdeen": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.044988,
+   "lng": 31.2488627
+  },
   "eg-c-01-be55f59c": {
    "aliases": [
     "معادي",
@@ -74437,6 +74694,11 @@
    "lat": 29.98294,
    "lng": 31.28259
   },
+  "eg-c-01-el-maasara": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9091281,
+   "lng": 31.2912838
+  },
   "eg-c-01-el-mousky": {
    "confidence": "geonames-gov-name-match",
    "lat": 30.0486,
@@ -74446,6 +74708,11 @@
    "confidence": "geonames-gov-name-match",
    "lat": 30.11397,
    "lng": 31.35251
+  },
+  "eg-c-01-el-nozha-sheraton": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1083899,
+   "lng": 31.4074508
   },
   "eg-c-01-el-tebbin": {
    "confidence": "geonames-exact-name-gov-match",
@@ -74461,6 +74728,11 @@
    "confidence": "geonames-gov-name-match",
    "lat": 30.00737,
    "lng": 31.23927
+  },
+  "eg-c-01-tora": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9345933,
+   "lng": 31.2807256
   },
   "eg-dam": {
    "confidence": "geonames-adm1-exact-name",
@@ -74530,6 +74802,9 @@
     "Ezbet El Borg",
     "مدينة عزبة البرج"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 31.5079945,
+   "lng": 31.8441636,
    "name_ar": "عزبة البرج",
    "name_short_ar": "عزبة البرج"
   },
@@ -74668,6 +74943,11 @@
    "confidence": "geonames-gov-name-match",
    "lat": 31.44623,
    "lng": 31.68204
+  },
+  "eg-dam-ndm-001-003": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.4236036,
+   "lng": 31.8272513
   },
   "eg-dam-ndm-001-004": {
    "confidence": "geonames-gov-name-match",
@@ -75775,12 +76055,20 @@
    "name_short_ar": "كفر الكردي",
    "population": 44905
   },
+  "eg-dk-18": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.4388272,
+   "lng": 31.5442336
+  },
   "eg-dk-18-01": {
    "aliases": [
     "جمصة",
     "Gamasa",
     "مدينة جمصة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.4388272,
+   "lng": 31.5442336,
    "name_ar": "جمصة",
    "name_short_ar": "جمصة"
   },
@@ -75960,6 +76248,9 @@
     "New Fayoum",
     "مدينة الفيوم الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 29.2197827,
+   "lng": 30.896797,
    "name_ar": "الفيوم الجديدة",
    "name_short_ar": "الفيوم الجديدة",
    "parent_id": "eg-fym-01"
@@ -75989,12 +76280,20 @@
    "name_ar": "كفر أبو حمزة",
    "name_short_ar": "كفر أبو حمزة"
   },
+  "eg-fym-03": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2405098,
+   "lng": 30.8002018
+  },
   "eg-fym-03-01": {
    "aliases": [
     "إطسا",
     "Ibsa",
     "مدينة إطسا"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2405098,
+   "lng": 30.8002018,
    "name_ar": "إطسا",
    "name_short_ar": "إطسا"
   },
@@ -76003,6 +76302,9 @@
     "إطسا",
     "منطقة إطسا"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2405098,
+   "lng": 30.8002018,
    "name_ar": "إطسا",
    "name_short_ar": "إطسا"
   },
@@ -76108,6 +76410,9 @@
     "Yusuf El-Siddiq",
     "مدينة يوسف الصديق"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 29.3605161,
+   "lng": 30.4464186,
    "name_ar": "يوسف الصديق",
    "name_short_ar": "يوسف الصديق"
   },
@@ -76291,6 +76596,9 @@
    }
   },
   "eg-gh-01-bc6a57a3": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.7828914,
+   "lng": 30.9981724,
    "name_en": "Al Sayed Al Badawi",
    "name_short_en": "Al Sayed Al Badawi",
    "names": {
@@ -76881,6 +77189,9 @@
     "عمرانية الشرقية",
     "منطقة العمرانية الشرقية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9982194,
+   "lng": 31.2065095,
    "name_ar": "العمرانية الشرقية",
    "name_short_ar": "العمرانية الشرقية"
   },
@@ -76890,6 +77201,9 @@
     "عمرانية الغربية",
     "منطقة العمرانية الغربية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9927098,
+   "lng": 31.1970377,
    "name_ar": "العمرانية الغربية",
    "name_short_ar": "العمرانية الغربية"
   },
@@ -76902,12 +77216,20 @@
    "name_ar": "العمرانية الجديدة",
    "name_short_ar": "العمرانية الجديدة"
   },
+  "eg-gz-01-02": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9924008,
+   "lng": 31.1786827
+  },
   "eg-gz-01-02-01": {
    "aliases": [
     "الطالبية",
     "طالبية",
     "منطقة الطالبية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9924008,
+   "lng": 31.1786827,
    "name_ar": "الطالبية",
    "name_short_ar": "الطالبية"
   },
@@ -77472,6 +77794,11 @@
    "name_ar": "كمبوندات الحي الثاني عشر",
    "name_short_ar": "كمبوندات الحي الثاني عشر"
   },
+  "eg-gz-02-13": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9215912,
+   "lng": 30.888828
+  },
   "eg-gz-02-13-01": {
    "aliases": [
     "الصناعات الثقيلة",
@@ -77532,6 +77859,9 @@
    "population": 95854
   },
   "eg-gz-02-f649c521": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9693117,
+   "lng": 31.1011113,
    "name_en": "Hadayek Al Ahram",
    "name_short_en": "Hadayek Al Ahram",
    "names": {
@@ -77886,6 +78216,11 @@
    "name_ar": "كمبوندات الحي العشرون",
    "name_short_ar": "كمبوندات الحي العشرون"
   },
+  "eg-gz-04": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.892851,
+   "lng": 31.2672452
+  },
   "eg-gz-04-01": {
    "aliases": [
     "الحوامدية",
@@ -77893,6 +78228,9 @@
     "Hawamdeya",
     "مدينة الحوامدية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.892851,
+   "lng": 31.2672452,
    "name_ar": "الحوامدية",
    "name_short_ar": "الحوامدية"
   },
@@ -77903,6 +78241,9 @@
     "منطقة الحوامدية",
     "قرية الحوامدية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.892851,
+   "lng": 31.2672452,
    "name_ar": "الحوامدية",
    "name_short_ar": "الحوامدية"
   },
@@ -78021,6 +78362,11 @@
    "name_ar": "أطفيح الجديدة",
    "name_short_ar": "أطفيح الجديدة"
   },
+  "eg-gz-08": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.6195757,
+   "lng": 31.2581312
+  },
   "eg-gz-08-01": {
    "aliases": [
     "العياط",
@@ -78028,6 +78374,9 @@
     "El-Ayyat",
     "مدينة العياط"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.6195757,
+   "lng": 31.2581312,
    "name_ar": "العياط",
    "name_short_ar": "العياط"
   },
@@ -78038,6 +78387,9 @@
     "منطقة العياط",
     "قرية العياط"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.6195757,
+   "lng": 31.2581312,
    "name_ar": "العياط",
    "name_short_ar": "العياط"
   },
@@ -78050,12 +78402,20 @@
    "name_ar": "العياط الجديدة",
    "name_short_ar": "العياط الجديدة"
   },
+  "eg-gz-09": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1825003,
+   "lng": 31.1130931
+  },
   "eg-gz-09-01": {
    "aliases": [
     "منشأة القناطر",
     "Manshiyat El-Qanater",
     "مدينة منشأة القناطر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1825003,
+   "lng": 31.1130931,
    "name_ar": "منشأة القناطر",
    "name_short_ar": "منشأة القناطر"
   },
@@ -78065,6 +78425,9 @@
     "منطقة منشأة القناطر",
     "قرية منشأة القناطر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1825003,
+   "lng": 31.1130931,
    "name_ar": "منشأة القناطر",
    "name_short_ar": "منشأة القناطر"
   },
@@ -78116,6 +78479,11 @@
    "name_ar": "أوسيم الجديدة",
    "name_short_ar": "أوسيم الجديدة"
   },
+  "eg-gz-abu-el-numrus": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9543038,
+   "lng": 31.2208503
+  },
   "eg-hurghada": {
    "aliases": [
     "غردقة",
@@ -78138,6 +78506,9 @@
    }
   },
   "eg-hurghada-320c3dd5": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.2551821,
+   "lng": 33.8124806,
    "name_en": "Al Dahar",
    "name_short_en": "Al Dahar",
    "names": {
@@ -78731,6 +79102,11 @@
    "confidence": "geonames-gov-name-match",
    "lat": 30.41029,
    "lng": 32.30373
+  },
+  "eg-is-11-01-03": {
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 30.5648563,
+   "lng": 32.2622845
   },
   "eg-is-12-01": {
    "parent_id": "eg-is-06"
@@ -79879,6 +80255,16 @@
    "name_ar": "كفر الشهداء",
    "name_short_ar": "كفر الشهداء"
   },
+  "eg-mn-11": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.4439168,
+   "lng": 30.9707264
+  },
+  "eg-mn-11-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.4439168,
+   "lng": 30.9707264
+  },
   "eg-mn-11-01-02": {
    "aliases": [
     "الجيش",
@@ -80167,6 +80553,9 @@
     "New Minya",
     "مدينة المنيا الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 28.090786,
+   "lng": 30.8126461,
    "name_ar": "المنيا الجديدة",
    "name_short_ar": "المنيا الجديدة",
    "parent_id": "eg-mnf-01"
@@ -80177,6 +80566,9 @@
     "منيا الجديدة",
     "منطقة المنيا الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 28.090786,
+   "lng": 30.8126461,
    "name_ar": "المنيا الجديدة",
    "name_short_ar": "المنيا الجديدة"
   },
@@ -80253,6 +80645,9 @@
     "New Mallawi",
     "مدينة ملوي الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.7589356,
+   "lng": 30.6878343,
    "name_ar": "ملوي الجديدة",
    "name_short_ar": "ملوي الجديدة",
    "parent_id": "eg-mnf-03"
@@ -80743,6 +81138,11 @@
     "en": "Al Jaafirah"
    }
   },
+  "eg-p9-0b9be65e8a": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3156332,
+   "lng": 31.1381115
+  },
   "eg-p9-0d1ddf54a4": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.33314,
@@ -80789,7 +81189,15 @@
     "en": "Kafr al Amar"
    }
   },
+  "eg-p9-1211e988b5": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3665709,
+   "lng": 31.1854729
+  },
   "eg-p9-1327bec8bf": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.2016288,
+   "lng": 31.3645036,
    "name_en": "El-Gebel el-Asfar",
    "name_short_en": "El-Gebel el-Asfar",
    "names": {
@@ -80798,6 +81206,9 @@
    }
   },
   "eg-p9-133ae5114a": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.2360389,
+   "lng": 31.2998453,
    "name_en": "Al Attarah",
    "name_short_en": "Al Attarah",
    "names": {
@@ -80927,6 +81338,11 @@
     "en": "Al Jaafirah"
    }
   },
+  "eg-p9-2079e3fbab": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.2019255,
+   "lng": 31.3428404
+  },
   "eg-p9-21fd5745c7": {
    "name_en": "Sanhur al Qibliyah",
    "name_short_en": "Sanhur al Qibliyah",
@@ -81023,6 +81439,9 @@
    }
   },
   "eg-p9-2dd2fc3160": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3245034,
+   "lng": 31.2847276,
    "name_en": "Al Haswah",
    "name_short_en": "Al Haswah",
    "names": {
@@ -81150,6 +81569,16 @@
     "en": "Minshat Faysal"
    }
   },
+  "eg-p9-3ea2fc96fe": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3765232,
+   "lng": 31.2522035
+  },
+  "eg-p9-409f2b6d74": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2785624,
+   "lng": 30.733036
+  },
   "eg-p9-416f3b789e": {
    "name_en": "Kafr az Zafarani",
    "name_short_en": "Kafr az Zafarani",
@@ -81231,6 +81660,11 @@
     "ar": "سرياقوس",
     "en": "Siryaqus"
    }
+  },
+  "eg-p9-4ba1a80d95": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2568997,
+   "lng": 30.8982174
   },
   "eg-p9-4d2bd6aaf2": {
    "confidence": "geonames-exact-name-gov-match",
@@ -81316,6 +81750,11 @@
    "lat": 29.32866,
    "lng": 30.80868
   },
+  "eg-p9-562bab6920": {
+   "confidence": "osm-exact-name-near-parent",
+   "lat": 30.3246414,
+   "lng": 31.3603229
+  },
   "eg-p9-56e59868ef": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.39575,
@@ -81336,6 +81775,9 @@
    }
   },
   "eg-p9-5949014c7a": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2337968,
+   "lng": 30.4267685,
    "name_en": "Wadi el Rayan",
    "name_short_en": "Wadi el Rayan",
    "names": {
@@ -81384,6 +81826,11 @@
     "en": "Kafr Mahfuz"
    }
   },
+  "eg-p9-5e40f7829c": {
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 29.4329248,
+   "lng": 30.6555087
+  },
   "eg-p9-62ce55ba4b": {
    "name_en": "Manshaat Abu Diab",
    "name_short_en": "Manshaat Abu Diab",
@@ -81400,7 +81847,15 @@
     "en": "Minshat Rabi"
    }
   },
+  "eg-p9-647821151d": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3425432,
+   "lng": 31.2909201
+  },
   "eg-p9-64fab51174": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.2989773,
+   "lng": 31.3527647,
    "name_en": "Arab as Sawalihah",
    "name_short_en": "Arab as Sawalihah",
    "names": {
@@ -81589,6 +82044,9 @@
    }
   },
   "eg-p9-7681e2bb7c": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1596664,
+   "lng": 31.2506452,
    "name_en": "Mahattat al Islah az Zira'i",
    "name_short_en": "Mahattat al Islah az Zira'i",
    "names": {
@@ -81679,6 +82137,9 @@
    }
   },
   "eg-p9-83b9c7ab12": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2076674,
+   "lng": 30.751579,
    "name_en": "Majun",
    "name_short_en": "Majun",
    "names": {
@@ -81823,12 +82284,20 @@
    }
   },
   "eg-p9-9a8945239f": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.3646479,
+   "lng": 30.8698416,
    "name_en": "Al Kaabi al Jadidah",
    "name_short_en": "Al Kaabi al Jadidah",
    "names": {
     "ar": "الكعابي الجديدة",
     "en": "Al Kaabi al Jadidah"
    }
+  },
+  "eg-p9-9a9c6cd0c3": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1557183,
+   "lng": 31.2194697
   },
   "eg-p9-9cd72d88ca": {
    "confidence": "geonames-exact-name-gov-match",
@@ -81997,6 +82466,9 @@
    "lng": 30.726
   },
   "eg-p9-bb280852fe": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.25,
+   "lng": 31.35,
    "name_en": "Kafr Ibyan",
    "name_short_en": "Kafr Ibyan",
    "names": {
@@ -82035,6 +82507,9 @@
    }
   },
   "eg-p9-c0db2a28f7": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.361926,
+   "lng": 30.7548354,
    "name_en": "Sinaru al Qibliyah",
    "name_short_en": "Sinaru al Qibliyah",
    "names": {
@@ -82051,6 +82526,9 @@
    }
   },
   "eg-p9-c35d3f3629": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3033404,
+   "lng": 31.3661503,
    "name_en": "Nazlat Arab Juhaynah",
    "name_short_en": "Nazlat Arab Juhaynah",
    "names": {
@@ -82070,6 +82548,9 @@
    }
   },
   "eg-p9-c46d451ad2": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3412181,
+   "lng": 31.1764094,
    "name_en": "Kafr Abid",
    "name_short_en": "Kafr Abid",
    "names": {
@@ -82154,6 +82635,9 @@
    }
   },
   "eg-p9-d2e8d5f5c0": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.2274982,
+   "lng": 31.1956233,
    "name_en": "As Sabbah",
    "name_short_en": "As Sabbah",
    "names": {
@@ -82221,6 +82705,9 @@
    }
   },
   "eg-p9-db0c917ecd": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3187209,
+   "lng": 31.1876931,
    "name_en": "Shubra Haris",
    "name_short_en": "Shubra Haris",
    "names": {
@@ -82237,6 +82724,9 @@
    }
   },
   "eg-p9-dd5aefff45": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3942264,
+   "lng": 31.1615061,
    "name_en": "Zawiya Biltan",
    "name_short_en": "Zawiya Biltan",
    "names": {
@@ -82989,6 +83479,11 @@
    "lat": 26.17339,
    "lng": 32.08191
   },
+  "eg-qen-abt-002-009": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.16815,
+   "lng": 32.0244658
+  },
   "eg-qen-abt-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.11875,
@@ -83147,6 +83642,11 @@
    "lat": 26.04285,
    "lng": 32.15386
   },
+  "eg-qen-far-002-004": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.0595394,
+   "lng": 32.1601796
+  },
   "eg-qen-far-002-006": {
    "confidence": "geonames-gov-name-match",
    "lat": 25.36447,
@@ -83182,6 +83682,11 @@
    "confidence": "geonames-gov-name-match",
    "lat": 26.06494,
    "lng": 32.2952
+  },
+  "eg-qen-nag-002-002": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.0574062,
+   "lng": 32.3102361
   },
   "eg-qen-nag-002-003": {
    "confidence": "geonames-gov-name-match",
@@ -83302,7 +83807,10 @@
     "New Qena",
     "مدينة قنا الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "new_city",
+   "lat": 26.2311492,
+   "lng": 32.7314799,
    "name_ar": "قنا الجديدة",
    "name_short_ar": "قنا الجديدة"
   },
@@ -83312,6 +83820,9 @@
     "New Qena",
     "مدينة قنا الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.2311492,
+   "lng": 32.7314799,
    "name_ar": "قنا الجديدة",
    "name_short_ar": "قنا الجديدة"
   },
@@ -83489,6 +84000,11 @@
    "lat": 25.83137,
    "lng": 32.77473
   },
+  "eg-qen-qus-002-008": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.9066553,
+   "lng": 32.7395381
+  },
   "eg-qen-qus-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 25.8898,
@@ -83639,6 +84155,9 @@
     "بنها الجديدة",
     "منطقة بنها الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.4704096,
+   "lng": 31.1893951,
    "name_ar": "بنها الجديدة",
    "name_short_ar": "بنها الجديدة"
   },
@@ -83711,6 +84230,9 @@
     "كفر منصور",
     "منطقة كفر منصور"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3429784,
+   "lng": 31.1649641,
    "name_ar": "كفر منصور",
    "name_short_ar": "كفر منصور"
   },
@@ -83730,6 +84252,9 @@
     "مركز الخصوص",
     "مدينة الخصوص"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1597348,
+   "lng": 31.314222,
    "name_ar": "الخصوص",
    "name_short_ar": "الخصوص"
   },
@@ -83741,6 +84266,9 @@
     "قسم الخصوص",
     "حي الخصوص"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.1597348,
+   "lng": 31.314222,
    "name_ar": "الخصوص",
    "name_short_ar": "الخصوص"
   },
@@ -84520,6 +85048,11 @@
    "lng": 31.67137,
    "population": 34273
   },
+  "eg-shg-new-akhmim": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.4976473,
+   "lng": 31.8535445
+  },
   "eg-shg-saq": {
    "aliases": [
     "ساقلته",
@@ -84641,7 +85174,10 @@
     "New Sohag",
     "مركز سوهاج الجديدة"
    ],
+   "confidence": "osm-exact-name-unique-country",
    "kind": "new_city",
+   "lat": 26.4480431,
+   "lng": 31.6649431,
    "name_ar": "سوهاج الجديدة",
    "name_short_ar": "سوهاج الجديدة"
   },
@@ -84651,6 +85187,9 @@
     "New Sohag",
     "مدينة سوهاج الجديدة"
    ],
+   "confidence": "osm-exact-name-near-parent",
+   "lat": 26.4480431,
+   "lng": 31.6649431,
    "name_ar": "سوهاج الجديدة",
    "name_short_ar": "سوهاج الجديدة"
   },
@@ -85131,6 +85670,9 @@
     "Ras Sidr",
     "مدينة رأس سدر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.593487,
+   "lng": 32.718536,
    "name_ar": "رأس سدر",
    "name_short_ar": "رأس سدر"
   },
@@ -85263,6 +85805,9 @@
     "خليج نعمة",
     "منطقة خليج نعمة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.9205087,
+   "lng": 34.31621,
    "name_ar": "خليج نعمة",
    "name_short_ar": "خليج نعمة"
   },
@@ -85271,6 +85816,9 @@
     "رأس نصراني",
     "منطقة رأس نصراني"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.9647214,
+   "lng": 34.4160882,
    "name_ar": "رأس نصراني",
    "name_short_ar": "رأس نصراني"
   },
@@ -85287,6 +85835,9 @@
     "محمية رأس محمد",
     "منطقة محمية رأس محمد"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.74959,
+   "lng": 34.2358766,
    "name_ar": "محمية رأس محمد",
    "name_short_ar": "محمية رأس محمد"
   },
@@ -85312,6 +85863,9 @@
     "نبق",
     "منطقة النبق"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 28.0138019,
+   "lng": 34.4013449,
    "name_ar": "النبق",
    "name_short_ar": "النبق"
   },
@@ -85338,6 +85892,9 @@
     "سوق القديم",
     "منطقة السوق القديم"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.8670433,
+   "lng": 34.2940207,
    "name_ar": "السوق القديم",
    "name_short_ar": "السوق القديم"
   },
@@ -85355,6 +85912,9 @@
     "هضبة",
     "منطقة الهضبة"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 27.8517577,
+   "lng": 34.3046262,
    "name_ar": "الهضبة",
    "name_short_ar": "الهضبة"
   },
@@ -85377,6 +85937,9 @@
    "name_short_ar": "السكن المحلي"
   },
   "jsn-shm-6536d55a": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.8757576,
+   "lng": 34.3123103,
    "name_en": "Hadaba Um El Sid",
    "name_short_en": "Hadaba Um El Sid",
    "names": {
@@ -85530,6 +86093,9 @@
     "جزيرة فرعون",
     "منطقة جزيرة فرعون"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.4628378,
+   "lng": 34.8600584,
    "name_ar": "جزيرة فرعون",
    "name_short_ar": "جزيرة فرعون"
   },
@@ -85651,6 +86217,9 @@
     "Armant",
     "مدينة أرمنت"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.6171911,
+   "lng": 32.4824543,
    "name_ar": "أرمنت",
    "name_short_ar": "أرمنت"
   },
@@ -86096,7 +86665,10 @@
     "New Thebes",
     "مدينة طيبة الجديدة"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "new_city",
+   "lat": 25.7329051,
+   "lng": 32.7658152,
    "name_ar": "طيبة الجديدة",
    "name_short_ar": "طيبة الجديدة"
   },
@@ -86318,6 +86890,11 @@
    "name_ar": "مقابر النبلاء",
    "name_short_ar": "مقابر النبلاء"
   },
+  "lux-qrn-2-02": {
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 25.7147184,
+   "lng": 32.6248344
+  },
   "lux-qrn-2-05": {
    "confidence": "geonames-exact-name-near-parent",
    "lat": 25.73826,
@@ -86509,6 +87086,11 @@
    "name_ar": "المقبرة الإيطالية",
    "name_short_ar": "المقبرة الإيطالية"
   },
+  "mat-alm-2-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.9651527,
+   "lng": 28.7432522
+  },
   "mat-brn": {
    "aliases": [
     "ومدينة براني",
@@ -86528,6 +87110,9 @@
     "منطقة عمارات أمام قسم الشرطة",
     "مدينة براني"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 31.6112866,
+   "lng": 25.9258465,
    "name_ar": "براني",
    "name_short_ar": "براني"
   },
@@ -86612,6 +87197,11 @@
    "confidence": "geonames-gov-name-match",
    "lat": 31.08637,
    "lng": 28.09746
+  },
+  "mat-dab-2-06": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.0372983,
+   "lng": 28.1818414
   },
   "mat-hmm": {
    "aliases": [
@@ -87027,6 +87617,11 @@
    "lat": 29.20857,
    "lng": 25.54531
   },
+  "mat-siw-2-32": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2670266,
+   "lng": 25.3247348
+  },
   "mat-slu": {
    "aliases": [
     "ومدينة السلوم",
@@ -87074,6 +87669,11 @@
    ],
    "name_ar": "الميناء البحرى",
    "name_short_ar": "الميناء البحرى"
+  },
+  "mat-slu-2-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.5169285,
+   "lng": 25.5798493
   },
   "matrouh": {
    "confidence": "geonames-adm1-exact-name-en",
@@ -87858,7 +88458,10 @@
     "ومدينة مشتول السوق",
     "مركز ومدينة مشتول السوق"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "markaz",
+   "lat": 30.3609392,
+   "lng": 31.3800534,
    "name_ar": "مشتول السوق",
    "name_short_ar": "مشتول السوق"
   },
@@ -87868,6 +88471,9 @@
     "Mashtoul El-Souk",
     "مدينة مشتول السوق"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3609392,
+   "lng": 31.3800534,
    "name_ar": "مشتول السوق",
    "name_short_ar": "مشتول السوق"
   },
@@ -88704,8 +89310,21 @@
     "سد الروافعة",
     "منطقة سد الروافعة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.8275,
+   "lng": 34.139444,
    "name_ar": "سد الروافعة",
    "name_short_ar": "سد الروافعة"
+  },
+  "sin-has-2-06": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.6597484,
+   "lng": 33.7137505
+  },
+  "sin-has-2-09": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.665833,
+   "lng": 33.7227779
   },
   "sin-has-2-16": {
    "confidence": "geonames-gov-name-match",
@@ -88717,7 +89336,10 @@
     "ومدينة نخل",
     "مركز ومدينة نخل"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "markaz",
+   "lat": 29.9114539,
+   "lng": 33.7459874,
    "name_ar": "نخل",
    "name_short_ar": "نخل"
   },
@@ -88957,6 +89579,11 @@
    "lat": 31.2127,
    "lng": 34.14752
   },
+  "sin-szw-2-02": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.1280848,
+   "lng": 34.1624747
+  },
   "sin-szw-2-05": {
    "confidence": "geonames-gov-name-match",
    "lat": 31.15661,
@@ -89006,6 +89633,11 @@
    "confidence": "geonames-adm1-exact-name",
    "lat": 29.7,
    "lng": 32.3
+  },
+  "suez-new-suez": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.7690506,
+   "lng": 32.3746331
   },
   "suz-ain": {
    "aliases": [
@@ -89548,7 +90180,10 @@
     "مدينة الداخلة",
     "مركز ومدينة الداخلة"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
    "kind": "markaz",
+   "lat": 25.5120622,
+   "lng": 29.2581601,
    "name_ar": "الداخلة",
    "name_short_ar": "الداخلة"
   },
@@ -89596,6 +90231,26 @@
    ],
    "name_ar": "آبار موط الساخنة",
    "name_short_ar": "آبار موط الساخنة"
+  },
+  "wad-dak-17-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 22.5731955,
+   "lng": 28.5231793
+  },
+  "wad-dak-18-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.5264716,
+   "lng": 29.0686798
+  },
+  "wad-dak-5-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.5105534,
+   "lng": 29.0565772
+  },
+  "wad-dak-6-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.5523231,
+   "lng": 28.9082827
   },
   "wad-far": {
    "aliases": [
@@ -89708,6 +90363,11 @@
    ],
    "name_ar": "المستشفى الجامعي",
    "name_short_ar": "المستشفى الجامعي"
+  },
+  "wad-khg-2-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.6182832,
+   "lng": 30.6507165
   },
   "wad-khg-3-02": {
    "confidence": "geonames-gov-name-match",
