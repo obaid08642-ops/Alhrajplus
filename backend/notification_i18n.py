@@ -249,6 +249,31 @@ TEMPLATES: dict = {
         "bn": ("💸 দাম কমেছে -{pct}%", "“{title}”-এর দাম {price} হয়েছে"),
         "fr": ("💸 Baisse de prix -{pct} %", "« {title} » est passé à {price}"),
     },
+    # Phase 5 (5B) listing expiry lifecycle.
+    "listing_expiring": {
+        "ar": ("⏳ إعلانك يقترب من الانتهاء", "«{title}» ينتهي خلال {days} يوم — جدّده بضغطة واحدة ليبقى ظاهرًا"),
+        "en": ("⏳ Your listing is about to expire", "“{title}” expires in {days} day(s) — renew in one tap to stay visible"),
+        "ur": ("⏳ آپ کا اشتہار ختم ہونے والا ہے", "«{title}» {days} دن میں ختم ہوگا — ایک ٹیپ سے تجدید کریں"),
+        "hi": ("⏳ आपका विज्ञापन समाप्त होने वाला है", "“{title}” {days} दिन में समाप्त होगा — एक टैप में नवीनीकृत करें"),
+        "bn": ("⏳ আপনার বিজ্ঞাপন শেষ হতে চলেছে", "«{title}» {days} দিনে শেষ হবে — এক ট্যাপে নবায়ন করুন"),
+        "fr": ("⏳ Votre annonce va expirer", "« {title} » expire dans {days} jour(s) — renouvelez en un toucher"),
+    },
+    "listing_expired": {
+        "ar": ("⌛ انتهى إعلانك", "«{title}» لم يعد ظاهرًا للمشترين — جدّده بضغطة واحدة إذا كان ما يزال متاحًا"),
+        "en": ("⌛ Your listing expired", "“{title}” is no longer visible to buyers — renew in one tap if it is still available"),
+        "ur": ("⌛ آپ کا اشتہار ختم ہو گیا", "«{title}» اب خریداروں کو نظر نہیں آتا — اگر اب بھی دستیاب ہے تو ایک ٹیپ سے تجدید کریں"),
+        "hi": ("⌛ आपका विज्ञापन समाप्त हो गया", "“{title}” अब खरीदारों को नहीं दिखता — यदि अभी भी उपलब्ध है तो एक टैप में नवीनीकृत करें"),
+        "bn": ("⌛ আপনার বিজ্ঞাপন শেষ হয়েছে", "«{title}» এখন ক্রেতাদের কাছে দৃশ্যমান নয় — এখনও থাকলে এক ট্যাপে নবায়ন করুন"),
+        "fr": ("⌛ Votre annonce a expiré", "« {title} » n'est plus visible — renouvelez en un toucher s'il est toujours disponible"),
+    },
+    "listing_stale_price": {
+        "ar": ("🏷️ هل ما يزال السعر مناسبًا؟", "سعر «{title}» لم يتغير منذ فترة — أكّد توفره أو عدّل السعر لجذب المشترين"),
+        "en": ("🏷️ Is the price still right?", "The price of “{title}” hasn't changed in a while — confirm availability or adjust it to attract buyers"),
+        "ur": ("🏷️ کیا قیمت اب بھی درست ہے؟", "«{title}» کی قیمت کافی عرصے سے نہیں بدلی — دستیابی کی تصدیق کریں یا قیمت بدلیں"),
+        "hi": ("🏷️ क्या कीमत अभी भी सही है?", "“{title}” की कीमत काफी समय से नहीं बदली — उपलब्धता की पुष्टि करें या कीमत बदलें"),
+        "bn": ("🏷️ দাম কি এখনও ঠিক আছে?", "«{title}»-এর দাম অনেকদিন বদলায়নি — প্রাপ্যতা নিশ্চিত করুন বা দাম বদলান"),
+        "fr": ("🏷️ Le prix est-il toujours juste ?", "Le prix de « {title} » n'a pas changé depuis longtemps — confirmez la disponibilité ou ajustez-le"),
+    },
 }
 
 EMAIL_STRINGS: dict = {

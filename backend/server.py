@@ -65,6 +65,7 @@ from locations_core import (
 )
 from i18n_data import localize_categories, t_option, t_category
 import listing_drafts as _drafts
+import car_files as _car_files
 import job_applications as _jobs
 import ai_suggestions as _ai_sugg
 import listing_format as _lfmt
@@ -93,6 +94,8 @@ from site_controls import (
 )
 import seo_surfaces as _seo
 import notification_i18n as _notif_i18n
+import trust_lifecycle as _trust
+import masked_numbers as _masked
 
 
 # ============================================================
@@ -1656,7 +1659,7 @@ async def update_admin_feature_flags(body: dict, user: dict = Depends(require_ad
 # (ControlsPanel) reads and writes {"value": {...}} per key; the public
 # banner endpoint serves only the sanitized public_banner payload so the
 # announcement bar (SiteBanner) renders nothing while disabled.
-_SITE_CONTROL_KEYS = {"catalog", "countries", "banner", "moderation"}
+_SITE_CONTROL_KEYS = {"catalog", "countries", "banner", "moderation", "lifecycle"}
 
 
 def _site_control_doc_key(key: str) -> str:
@@ -4078,6 +4081,8 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         if _moderation_needs_review(_mod_user, _mod_settings):
             mod_flags = ["site_control_review"]
     is_banned = bool(mod_flags)
+    _lc_cfg = _trust.lifecycle_config(await _site_control_value("lifecycle"))
+    _now_dt = datetime.now(timezone.utc)
     doc = {
         "id": listing_id,
         "user_id": user["id"],
@@ -4115,9 +4120,16 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "moderation_flags": mod_flags,
         "views": 0,
         "favorites": 0,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-        "availability_confirmed_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": _now_dt.isoformat(),
+        "updated_at": _now_dt.isoformat(),
+        "availability_confirmed_at": _now_dt.isoformat(),
+        # Phase 5 (5B): strict expiry lifecycle — finite lifetime per
+        # category, pre-expiry reminder, one-tap renew.
+        "expires_at": _trust.expiry_for(body.category, _now_dt, _lc_cfg).isoformat(),
+        "price_updated_at": _now_dt.isoformat(),
+        "expiry_reminded_for": None,
+        "renewed_at": None,
+        "renew_count": 0,
     }
     doc["search_blob"] = build_search_blob(doc)
     # Generate SEO-friendly slug. Always include short suffix for uniqueness so
@@ -4502,6 +4514,7 @@ CARD_PROJECTION = {
     "demo_label": 1, "user_id": 1, "status": 1,
     "listing_format": 1, "auction_end_at": 1, "is_boosted": 1,
     "verified": 1, "ai_badge": 1, "availability_confirmed_at": 1,
+    "expires_at": 1,
     **{f"custom_fields.{k}": 1
        for k in sorted(_CARD_CF_KEEP | set(CARD_FACT_FIELD_KEYS))},
 }
@@ -4532,6 +4545,78 @@ def _attach_card_facts(items, lang="ar", prune=True):
         if not item.get("image_count"):
             imgs = item.get("images") or []
             item["image_count"] = len(imgs) if isinstance(imgs, list) else 0
+    return items
+
+
+async def _seller_trust_map(seller_ids) -> dict:
+    """Batch-compute honest trust tiers for a page of cards (5B).
+
+    Signals only — never the stored trust_score default, never coins.
+    Best-effort: a signals outage yields no badge, never a fake one.
+    """
+    ids = sorted({str(i) for i in (seller_ids or []) if i})
+    if not ids:
+        return {}
+    try:
+        users = {}
+        async for u in db.users.find(
+                {"id": {"$in": ids}},
+                {"_id": 0, "id": 1, "verified": 1, "email_verified": 1,
+                 "phone_verified": 1, "created_at": 1}):
+            users[u["id"]] = u
+        ratings = {}
+        async for row in db.ratings.aggregate([
+                {"$match": {"seller_id": {"$in": ids}}},
+                {"$group": {"_id": "$seller_id",
+                            "avg": {"$avg": "$stars"},
+                            "count": {"$sum": 1}}}]):
+            ratings[row["_id"]] = row
+        sold = {}
+        async for row in db.listings.aggregate([
+                {"$match": {"user_id": {"$in": ids}, "status": "sold"}},
+                {"$group": {"_id": "$user_id", "count": {"$sum": 1}}}]):
+            sold[row["_id"]] = row["count"]
+        reports = {}
+        async for row in db.reports.aggregate([
+                {"$match": {"target_type": "user",
+                            "target_id": {"$in": ids},
+                            "status": {"$ne": "closed"}}},
+                {"$group": {"_id": "$target_id", "count": {"$sum": 1}}}]):
+            reports[row["_id"]] = row["count"]
+    except Exception as exc:
+        logger.warning(f"[trust] signals unavailable: {exc}")
+        return {}
+    out = {}
+    for sid in ids:
+        u = users.get(sid) or {}
+        r = ratings.get(sid) or {}
+        out[sid] = _trust.compute_trust({
+            "phone_verified": bool(u.get("phone_verified")),
+            "email_verified": bool(u.get("email_verified")),
+            "identity_verified": bool(u.get("verified")),
+            "created_at": u.get("created_at"),
+            "sold_count": sold.get(sid, 0),
+            "rating_avg": r.get("avg") or 0,
+            "rating_count": r.get("count") or 0,
+            "open_reports": reports.get(sid, 0),
+        })
+    return out
+
+
+async def _attach_seller_trust(items):
+    """Attach public seller_trust (badge only when earned) to cards."""
+    items = [i for i in (items or []) if isinstance(i, dict)]
+    trust_map = await _seller_trust_map([i.get("user_id") for i in items])
+    for item in items:
+        trust = trust_map.get(str(item.get("user_id") or ""))
+        if trust and trust["badge"]:
+            item["seller_trust"] = _trust.public_trust(trust)
+    return items
+
+
+async def _attach_card_extras(items, lang="ar", prune=True):
+    _attach_card_facts(items, lang, prune=prune)
+    await _attach_seller_trust(items)
     return items
 
 
@@ -4728,7 +4813,7 @@ async def list_listings(
         items, total, fuzzy_used = await _search_listings_engine(
             db, q.strip(), query, sort_field, limit=limit, skip=skip
         )
-        _attach_card_facts(items, card_lang, prune=(fields != "full"))
+        await _attach_card_extras(items, card_lang, prune=(fields != "full"))
         for _it in items:
             _strip_auction_secrets(_it)
         return {"total": total, "items": items, "fuzzy": fuzzy_used, "page": page or (skip // limit + 1), "limit": limit}
@@ -4742,7 +4827,7 @@ async def list_listings(
             return (la - lat) ** 2 + (ln - lng) ** 2
         pool.sort(key=_dist, reverse=(sort == "farthest"))
         items = pool[skip:skip + limit]
-        _attach_card_facts(items, card_lang, prune=(fields != "full"))
+        await _attach_card_extras(items, card_lang, prune=(fields != "full"))
         for _it in items:
             _strip_auction_secrets(_it)
         return {"total": len(pool), "items": items, "page": page or (skip // limit + 1), "limit": limit}
@@ -4754,7 +4839,7 @@ async def list_listings(
     cursor_q = db.listings.find(query, projection).sort(sort_field).skip(effective_skip).limit(limit)
     items = await cursor_q.to_list(length=limit)
     next_cursor = items[-1].get("created_at") if (using_cursor and items and len(items) == limit) else None
-    _attach_card_facts(items, card_lang, prune=(fields != "full"))
+    await _attach_card_extras(items, card_lang, prune=(fields != "full"))
     for _it in items:
         _strip_auction_secrets(_it)
     body = {"total": total, "items": items, "page": page or (skip // limit + 1), "limit": limit, "next_cursor": next_cursor}
@@ -4921,7 +5006,7 @@ async def search_listings(request: Request, q: str = "", limit: int = 20, countr
     await _analytics_event(
         "search", user_id=(_search_user or {}).get("id"),
         country_code=country_code_or_default(country_code))
-    _attach_card_facts(items, _card_lang(request))
+    await _attach_card_extras(items, _card_lang(request))
     return JSONResponse(
         content=jsonable_encoder({"items": items, "total": len(items), "q": q.strip()}),
         headers={
@@ -4956,7 +5041,7 @@ async def recommended_listings(request: Request, category: Optional[str] = None,
     if trend_split:
         trend_items = await db.listings.find(tq, SLIM).sort([("views", -1), ("created_at", -1)]).limit(trend_split).to_list(length=trend_split)
     merged = (cat_items + trend_items)[:limit]
-    _attach_card_facts(merged, _card_lang(request))
+    await _attach_card_extras(merged, _card_lang(request))
     return JSONResponse(
         content=jsonable_encoder({"items": merged, "total": len(merged)}),
         headers={
@@ -5020,7 +5105,7 @@ async def recent_listings(request: Request, country_code: Optional[str] = None, 
     # Preserve recently-viewed order.
     by_id = {d["id"]: d for d in docs}
     items = [by_id[i] for i in ids if i in by_id]
-    _attach_card_facts(items, _card_lang(request))
+    await _attach_card_extras(items, _card_lang(request))
     return {"items": items, "total": len(items), "country_code": active_cc}
 
 
@@ -5414,7 +5499,7 @@ async def trending_listings(request: Request, limit: int = 20, country_code: Opt
     SLIM = CARD_PROJECTION
     cursor = db.listings.find(query, SLIM).sort([("views", -1), ("created_at", -1)]).limit(limit)
     items = await cursor.to_list(length=limit)
-    _attach_card_facts(items, _card_lang(request))
+    await _attach_card_extras(items, _card_lang(request))
     return JSONResponse(
         content=jsonable_encoder({"items": items, "total": len(items), "country_code": country_code_or_default(country_code)}),
         headers={
@@ -5446,7 +5531,7 @@ async def story_feed(request: Request, country_code: Optional[str] = None,
     for item in items:
         item["listing_format"] = "story"
         _strip_auction_secrets(item)
-    _attach_card_facts(items, _card_lang(request))
+    await _attach_card_extras(items, _card_lang(request))
     return JSONResponse(
         content=jsonable_encoder({"items": items, "total": len(items),
                                   "country_code": country_code_or_default(country_code)}),
@@ -5465,6 +5550,10 @@ def _detail_listing_filter(country_code, extra):
     query = public_listing_filter_for_country(country_code, extra)
     query["$and"][0] = {"status": {
         "$in": ["active", "sold", "paused", "ended", "expired"]}}
+    # 5B: an active-but-past-expires_at listing is out of discovery yet
+    # its direct link must open showing «منتهٍ» + similar, not 404.
+    query["$and"] = [c for c in query["$and"]
+                     if not (isinstance(c, dict) and "expires_at" in str(c))]
     return query
 
 @api.get("/listings/by-slug/{slug}")
@@ -5491,7 +5580,16 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
             seller["phone"] = None
         elif (item.get("contact_phone_source") == "custom") and item.get("contact_phone"):
             seller["phone_full"] = item["contact_phone"]
+    if seller:
+        _tmap = await _seller_trust_map([seller["id"]])
+        _t = _tmap.get(seller["id"])
+        if _t:
+            seller["seller_trust"] = _trust.public_trust(_t)
     item["seller"] = seller
+    # Phase 5 closure: slug detail carries the same owner-reported
+    # car-file trust block as id detail (parity).
+    item["car_file"] = await _car_files.trust_summary_for_listing(
+        db.user_cars, item)
     await _attach_auction_state(item)
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "public, s-maxage=300, stale-while-revalidate=600", "Vary": "Accept-Encoding", "X-Cache-Ready": "true"})
 
@@ -5572,7 +5670,16 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
             seller["phone"] = None
         elif (item.get("contact_phone_source") == "custom") and item.get("contact_phone"):
             seller["phone_full"] = item["contact_phone"]
+    if seller:
+        _tmap = await _seller_trust_map([seller["id"]])
+        _t = _tmap.get(seller["id"])
+        if _t:
+            seller["seller_trust"] = _trust.public_trust(_t)
     item["seller"] = seller
+    # Phase 5 (5A): owner-reported car-file trust block, only when the
+    # listing owner owns the linked file in the listing's country.
+    item["car_file"] = await _car_files.trust_summary_for_listing(
+        db.user_cars, item)
     item["like_count"] = await db.listing_likes.count_documents({"listing_id": item["id"]})
     item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
     await _attach_auction_state(item)
@@ -5676,7 +5783,7 @@ async def delete_listing_comment(comment_id: str, user: dict = Depends(get_curre
 @api.get("/listings/{listing_id}/similar")
 async def similar_listings(request: Request, listing_id: str, limit: int = 12, country_code: Optional[str] = None):
     base = await db.listings.find_one(
-        public_listing_filter_for_country(country_code, {"id": listing_id}),
+        _detail_listing_filter(country_code, {"id": listing_id}),
         {"_id": 0},
     )
     if not base:
@@ -5709,7 +5816,7 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
                 {"_id": 0}
             ).limit(limit - len(same_city)).to_list(length=limit)
             same_city.extend(more)
-        return [_strip_auction_secrets(x) for x in _attach_card_facts(same_city, _card_lang(request), prune=False)]
+        return [_strip_auction_secrets(x) for x in await _attach_card_extras(same_city, _card_lang(request), prune=False)]
 
     # Build OR query: any candidate listing whose title contains any base token,
     # OR whose description contains any base token, plus same category as a soft filter.
@@ -5770,7 +5877,7 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
     ranked = sorted(candidates, key=lambda c: (-score(c), -_ts(c)))
     # Filter out completely-irrelevant items (zero score)
     ranked = [c for c in ranked if score(c) > 0]
-    return [_strip_auction_secrets(x) for x in _attach_card_facts(ranked[:limit], _card_lang(request), prune=False)]
+    return [_strip_auction_secrets(x) for x in await _attach_card_extras(ranked[:limit], _card_lang(request), prune=False)]
 
 @api.delete("/listings/{listing_id}")
 async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)):
@@ -6016,6 +6123,8 @@ _OWNER_LISTING_CARD_PROJECTION = {
     "boost_product_id": 1,
     "boost_strength": 1,
     "auction_end_at": 1,
+    "expires_at": 1,
+    "renew_count": 1,
 }
 
 
@@ -6063,6 +6172,9 @@ def _owner_listing_card(item: dict) -> dict:
         "district": str(item.get("district") or ""),
         "status": status,
         "status_label": status_labels.get(status, "قيد المراجعة"),
+        "expires_at": item.get("expires_at"),
+        "days_left": _trust.days_left(item),
+        "renew_count": int(item.get("renew_count") or 0),
         "moderation": str(item.get("moderation") or ""),
         "created_at": item.get("created_at"),
         "updated_at": item.get("updated_at"),
@@ -6142,7 +6254,7 @@ async def active_auctions(request: Request, country_code: Optional[str] = None, 
         it["auction_state"] = _auction_public_state(
             it, it.get("top_bid"), it["bid_count"])
         _strip_auction_secrets(it)
-    return _attach_card_facts(items, _card_lang(request), prune=False)
+    return await _attach_card_extras(items, _card_lang(request), prune=False)
 
 @api.get("/auctions/{listing_id}/bids")
 async def auction_bids(listing_id: str, country_code: Optional[str] = None, limit: int = 20):
@@ -6452,12 +6564,42 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
 async def listings_map(
     country_code: Optional[str] = None,
     category: Optional[str] = None,
+    subcategory: Optional[str] = None,
+    q: Optional[str] = None,
+    min_lat: Optional[float] = None,
+    max_lat: Optional[float] = None,
+    min_lng: Optional[float] = None,
+    max_lng: Optional[float] = None,
     limit: int = 200,
 ):
-    q: dict = public_listing_filter_for_country(country_code, {"lat": {"$ne": None}, "lng": {"$ne": None}})
+    """Map search (5B): country-scoped pins with coordinates only.
+
+    Same discovery policy as list search (active, approved, unexpired);
+    optional text/category/subcategory/bounds narrow the viewport.
+    """
+    limit = max(1, min(int(limit or 200), 500))
+    query: dict = public_listing_filter_for_country(
+        country_code, {"lat": {"$ne": None}, "lng": {"$ne": None}})
+    extra = query["$and"][-1]
     if category:
-        q["category"] = category
-    items = await db.listings.find(q, {"_id": 0, "id": 1, "title": 1, "price": 1, "currency": 1, "category": 1, "city": 1, "country_code": 1, "lat": 1, "lng": 1, "images": 1}).limit(limit).to_list(length=limit)
+        extra["category"] = category
+    if subcategory:
+        extra["subcategory"] = subcategory
+    if q and q.strip():
+        extra["search_blob"] = {"$regex": _re_slug.escape(normalize_arabic(q.strip()))}
+    if min_lat is not None and max_lat is not None:
+        extra["lat"] = {"$gte": min_lat, "$lte": max_lat}
+    if min_lng is not None and max_lng is not None:
+        extra["lng"] = {"$gte": min_lng, "$lte": max_lng}
+    items = await db.listings.find(query, {
+        "_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
+        "category": 1, "subcategory": 1, "city": 1, "district": 1,
+        "country_code": 1, "lat": 1, "lng": 1, "images": {"$slice": 1},
+        "image_count": 1, "user_id": 1, "created_at": 1, "expires_at": 1,
+        "custom_fields.price_mode": 1, "custom_fields.negotiable": 1,
+        "custom_fields.post_type": 1,
+    }).sort("created_at", -1).limit(limit).to_list(length=limit)
+    await _attach_seller_trust(items)
     return items
 
 
@@ -8610,6 +8752,9 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     if "title" in update_data:
         base_slug = _slugify(update_data["title"])
         update_data["slug"] = f"{base_slug}-{listing_id.replace('-', '')[:6]}" if base_slug else item.get("slug") or f"listing-{listing_id.replace('-', '')[:8]}"
+    if "price" in update_data and update_data.get("price") != old_price:
+        update_data["price_updated_at"] = datetime.now(timezone.utc).isoformat()
+        update_data["stale_price_nudged_at"] = None
     await db.listings.update_one({"id": listing_id}, {"$set": update_data})
     _cache_invalidate()
     # Cleanup only assets removed from the edited listing. This is asynchronous
@@ -9593,8 +9738,10 @@ async def admin_user_details(uid: str):
         {"$sort": {"last_seen": -1}},
         {"$limit": 10},
     ]).to_list(length=10)
+    trust_map = await _seller_trust_map([uid])
     return {
         "user": u,
+        "trust": trust_map.get(uid),
         "stats": {
             "listings_total": listings_total,
             "favorites_total": favorites_total,
@@ -10571,6 +10718,138 @@ async def publish_listing_draft(draft_id: str,
             "listing_id": listing_id, "listing": result}
 
 
+# ----------------------------------------------------------------------
+# Phase 5 slice 5A: «ملف سيارتي» (my car file) — owner-only CRUD,
+# records, document reminders, opt-in share report, sell-from-file.
+# ----------------------------------------------------------------------
+class CarFileIn(BaseModel):
+    country_code: Optional[str] = None  # echo only; server derives
+    payload: dict = Field(default_factory=dict)
+
+
+class CarShareIn(BaseModel):
+    country_code: Optional[str] = None
+    enabled: bool = False
+
+
+def _car_http_error(exc: "_car_files.CarFileError") -> HTTPException:
+    return HTTPException(exc.status, exc.detail)
+
+
+@api.post("/users/me/cars")
+async def create_car_file(body: CarFileIn,
+                          user: dict = Depends(get_current_user)):
+    country = _draft_account_country(user, body.country_code)
+    try:
+        return await _car_files.create_car(
+            db.user_cars, user["id"], country, body.payload)
+    except _car_files.CarFileError as exc:
+        raise _car_http_error(exc)
+
+
+@api.get("/users/me/cars")
+async def list_car_files(user: dict = Depends(get_current_user),
+                         country_code: Optional[str] = None):
+    country = _draft_account_country(user, country_code)
+    cars = await _car_files.list_cars(db.user_cars, user["id"], country)
+    return {"cars": cars,
+            "reminders": [{"car_id": c["id"], **r}
+                          for c in cars for r in c["reminders"]]}
+
+
+@api.get("/users/me/cars/{car_id}")
+async def get_car_file(car_id: str, user: dict = Depends(get_current_user),
+                       country_code: Optional[str] = None):
+    country = _draft_account_country(user, country_code)
+    try:
+        return await _car_files.get_car(db.user_cars, user["id"], car_id, country)
+    except _car_files.CarFileError as exc:
+        raise _car_http_error(exc)
+
+
+@api.put("/users/me/cars/{car_id}")
+async def update_car_file(car_id: str, body: CarFileIn,
+                          user: dict = Depends(get_current_user)):
+    country = _draft_account_country(user, body.country_code)
+    try:
+        return await _car_files.update_car(
+            db.user_cars, user["id"], car_id, country, body.payload)
+    except _car_files.CarFileError as exc:
+        raise _car_http_error(exc)
+
+
+@api.delete("/users/me/cars/{car_id}")
+async def delete_car_file(car_id: str, user: dict = Depends(get_current_user),
+                          country_code: Optional[str] = None):
+    country = _draft_account_country(user, country_code)
+    try:
+        return await _car_files.delete_car(
+            db.user_cars, user["id"], car_id, country)
+    except _car_files.CarFileError as exc:
+        raise _car_http_error(exc)
+
+
+@api.post("/users/me/cars/{car_id}/records")
+async def add_car_record(car_id: str, body: CarFileIn,
+                         user: dict = Depends(get_current_user)):
+    country = _draft_account_country(user, body.country_code)
+    try:
+        return await _car_files.add_record(
+            db.user_cars, user["id"], car_id, country, body.payload)
+    except _car_files.CarFileError as exc:
+        raise _car_http_error(exc)
+
+
+@api.delete("/users/me/cars/{car_id}/records/{record_id}")
+async def delete_car_record(car_id: str, record_id: str,
+                            user: dict = Depends(get_current_user),
+                            country_code: Optional[str] = None):
+    country = _draft_account_country(user, country_code)
+    try:
+        return await _car_files.delete_record(
+            db.user_cars, user["id"], car_id, country, record_id)
+    except _car_files.CarFileError as exc:
+        raise _car_http_error(exc)
+
+
+@api.put("/users/me/cars/{car_id}/share")
+async def set_car_share(car_id: str, body: CarShareIn,
+                        user: dict = Depends(get_current_user)):
+    country = _draft_account_country(user, body.country_code)
+    try:
+        return await _car_files.set_share(
+            db.user_cars, user["id"], car_id, country, body.enabled)
+    except _car_files.CarFileError as exc:
+        raise _car_http_error(exc)
+
+
+@api.post("/users/me/cars/{car_id}/sell-draft")
+async def sell_from_car_file(car_id: str, body: CarFileIn,
+                             user: dict = Depends(get_current_user)):
+    """One tap: prefilled listing draft from the car file (plate/VIN
+    never copied). Client resumes the draft in the posting journey."""
+    country = _draft_account_country(user, body.country_code)
+    try:
+        car = await _car_files._get_owned(db.user_cars, user["id"], car_id, country)
+        payload = _car_files.sell_draft_payload(car)
+        draft = await _drafts.create_draft(
+            db.listing_drafts, user["id"], country, payload, kind="create")
+    except _car_files.CarFileError as exc:
+        raise _car_http_error(exc)
+    except _drafts.DraftError as exc:
+        raise _draft_http_error(exc)
+    return {"draft": draft, "payload": payload}
+
+
+@api.get("/cars/{car_id}/report")
+async def public_car_report(car_id: str, token: str = ""):
+    """Opt-in, token-gated, read-only history report. No plate/VIN."""
+    try:
+        return await _car_files.public_report(db.user_cars, car_id, token)
+    except _car_files.CarFileError as exc:
+        raise _car_http_error(exc)
+
+
 class SearchEventIn(BaseModel):
     """Snapshot of a meaningful search the user just performed."""
     query: str = Field(default="", max_length=200)
@@ -11069,6 +11348,106 @@ async def _process_inactive_users(now_iso: str, cutoff_iso: str) -> int:
     return sent
 
 
+async def _process_listing_lifecycle(now: datetime) -> dict:
+    """5B expiry lifecycle sweep: legacy backfill (grace window),
+    pre-expiry reminders, expiry flip + notification, stale-price
+    nudges. Idempotent via expiry_reminded_for / stale_price_nudged_at
+    stamps; notifications dedupe on listing+expiry."""
+    cfg = _trust.lifecycle_config(await _site_control_value("lifecycle"))
+    now_iso = now.isoformat()
+    counts = {"backfilled": 0, "reminded": 0, "expired": 0, "stale_nudged": 0}
+    # Legacy backfill: active listings created before 5B.
+    legacy = await db.listings.find(
+        {"status": "active",
+         "$or": [{"expires_at": {"$exists": False}}, {"expires_at": None}]},
+        {"_id": 0, "id": 1, "category": 1, "created_at": 1},
+    ).limit(500).to_list(length=500)
+    for item in legacy:
+        await db.listings.update_one(
+            {"id": item["id"],
+             "$or": [{"expires_at": {"$exists": False}},
+                     {"expires_at": None}]},
+            {"$set": {"expires_at": _trust.legacy_expiry(
+                item, now, cfg).isoformat()}})
+        counts["backfilled"] += 1
+    # Expiry flip.
+    due = await db.listings.find(
+        {"status": "active", "expires_at": {"$lte": now_iso}},
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "country_code": 1,
+         "expires_at": 1},
+    ).limit(500).to_list(length=500)
+    for item in due:
+        result = await db.listings.update_one(
+            {"id": item["id"], "status": "active"},
+            {"$set": {"status": "expired", "ended_at": now_iso,
+                      "updated_at": now_iso}})
+        if not result.modified_count:
+            continue
+        counts["expired"] += 1
+        await _send_user_notification(
+            item["user_id"], ntype="listing_expired",
+            url=f"/listing/{item['id']}",
+            extra_data={"entity": "listing", "entity_id": item["id"],
+                        "listing_id": item["id"],
+                        "country_code": item.get("country_code"),
+                        "dedupe_key": f"expired:{item['id']}:{item.get('expires_at')}"},
+            pref_key="listing_status", template="listing_expired",
+            params={"title": (item.get("title") or "")[:80]})
+    if counts["expired"]:
+        _cache_invalidate()
+    # Pre-expiry reminders.
+    horizon = (now + timedelta(days=cfg["reminder_days"])).isoformat()
+    soon = await db.listings.find(
+        {"status": "active",
+         "expires_at": {"$gt": now_iso, "$lte": horizon}},
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "country_code": 1,
+         "expires_at": 1, "expiry_reminded_for": 1, "status": 1},
+    ).limit(500).to_list(length=500)
+    for item in soon:
+        if not _trust.needs_expiry_reminder(item, now, cfg):
+            continue
+        await db.listings.update_one(
+            {"id": item["id"]},
+            {"$set": {"expiry_reminded_for": item["expires_at"]}})
+        counts["reminded"] += 1
+        await _send_user_notification(
+            item["user_id"], ntype="listing_expiring",
+            url=f"/my-listings",
+            extra_data={"entity": "listing", "entity_id": item["id"],
+                        "listing_id": item["id"],
+                        "country_code": item.get("country_code"),
+                        "dedupe_key": f"expiring:{item['id']}:{item['expires_at']}"},
+            pref_key="listing_status", template="listing_expiring",
+            params={"title": (item.get("title") or "")[:80],
+                    "days": _trust.days_left(item, now) or 0})
+    # Stale-price nudges (bounded scan of oldest active listings).
+    stale_cutoff = (now - timedelta(days=_trust.STALE_PRICE_DAYS)).isoformat()
+    stale = await db.listings.find(
+        {"status": "active", "price": {"$gt": 0},
+         "created_at": {"$lte": stale_cutoff}},
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "country_code": 1,
+         "price": 1, "created_at": 1, "price_updated_at": 1,
+         "stale_price_nudged_at": 1, "status": 1},
+    ).sort("created_at", 1).limit(500).to_list(length=500)
+    for item in stale:
+        if not _trust.needs_stale_price_nudge(item, now):
+            continue
+        await db.listings.update_one(
+            {"id": item["id"]},
+            {"$set": {"stale_price_nudged_at": now_iso}})
+        counts["stale_nudged"] += 1
+        await _send_user_notification(
+            item["user_id"], ntype="listing_stale_price",
+            url=f"/listing/{item['id']}/edit",
+            extra_data={"entity": "listing", "entity_id": item["id"],
+                        "listing_id": item["id"],
+                        "country_code": item.get("country_code"),
+                        "dedupe_key": f"stale:{item['id']}:{now_iso[:7]}"},
+            pref_key="listing_status", template="listing_stale_price",
+            params={"title": (item.get("title") or "")[:80]})
+    return counts
+
+
 async def _smart_notifications_worker():
     """Background loop. Runs every 60 seconds.
     - Sends abandoned-draft reminders (>10 min idle, never reminded).
@@ -11103,6 +11482,10 @@ async def _smart_notifications_worker():
             i = await _process_inactive_users(now_iso, i_cutoff)
             sch = await _process_due_schedules(now_iso)
             await _process_boost_expiry(now_iso)
+            if now.minute % 15 == 0:
+                lifecycle = await _process_listing_lifecycle(now)
+                if any(lifecycle.values()):
+                    logger.info(f"[lifecycle] {lifecycle}")
             if d or s or v or i or sch:
                 logger.info(f"[smart-notif] sent drafts={d} searches={s} viewed={v} reengage={i} scheduled={sch}")
         except Exception as e:
@@ -11315,6 +11698,10 @@ async def get_seller_profile(seller_id: str):
         s["rating_avg"] = 0
         s["rating_count"] = 0
     s["followers"] = await db.follows.count_documents({"seller_id": seller_id})
+    trust_map = await _seller_trust_map([seller_id])
+    trust = trust_map.get(seller_id)
+    if trust:
+        s["seller_trust"] = _trust.public_trust(trust)
     return s
 
 
@@ -11363,38 +11750,130 @@ async def update_my_storefront(body: StorefrontUpdateIn, user: dict = Depends(ge
 
 @api.get("/sellers/{seller_id}/trust")
 async def seller_trust_graph(seller_id: str, country_code: Optional[str] = None):
-    seller = await db.users.find_one({"id": seller_id}, {"_id": 0, "id": 1, "verified": 1, "email_verified": 1, "phone_verified": 1, "created_at": 1, "trust_score": 1})
+    """Honest trust tier from real signals only (5B). Public view:
+    tier/badge/score/earned criteria. The stored trust_score signup
+    default and a merely-present phone number earn nothing."""
+    seller = await db.users.find_one({"id": seller_id}, {"_id": 0, "id": 1})
     if not seller:
         raise HTTPException(404, "Seller not found")
-    ratings = await db.ratings.aggregate([{"$match": {"seller_id": seller_id}}, {"$group": {"_id": "$seller_id", "avg": {"$avg": "$stars"}, "count": {"$sum": 1}}}]).to_list(length=1)
-    rating_avg = float(ratings[0].get("avg") or 0) if ratings else 0
-    rating_count = int(ratings[0].get("count") or 0) if ratings else 0
-    sold = await db.listings.count_documents(public_listing_filter_for_country(country_code, {"user_id": seller_id, "status": "sold"}))
-    active = await db.listings.count_documents(public_listing_filter_for_country(country_code, {"user_id": seller_id}))
-    reports = await db.reports.count_documents({"target_type": "user", "target_id": seller_id, "status": {"$ne": "closed"}})
-    score = 25
-    factors = []
-    if seller.get("verified"): score += 18; factors.append({"key": "identity_verified", "impact": 18})
-    if seller.get("email_verified"): score += 5; factors.append({"key": "email_verified", "impact": 5})
-    if seller.get("phone_verified") or seller.get("phone"): score += 7; factors.append({"key": "phone_verified", "impact": 7})
-    if seller.get("created_at"):
-        try:
-            age_days = max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(str(seller["created_at"]).replace("Z", "+00:00"))).days)
-            age_impact = min(10, age_days // 180)
-            score += age_impact
-            if age_impact: factors.append({"key": "account_age", "impact": age_impact})
-        except Exception: pass
-    if rating_count:
-        rating_impact = min(25, round((rating_avg / 5) * 15 + min(rating_count, 20) / 20 * 10))
-        score += rating_impact; factors.append({"key": "ratings", "impact": rating_impact})
-    activity_impact = min(10, sold + active // 5)
-    score += activity_impact
-    if activity_impact: factors.append({"key": "market_activity", "impact": activity_impact})
-    penalty = min(35, reports * 8)
-    score = max(0, min(100, int(score - penalty)))
-    if penalty: factors.append({"key": "open_reports", "impact": -penalty})
-    tier = "trusted" if score >= 80 else "established" if score >= 60 else "new" if score >= 40 else "caution"
-    return {"seller_id": seller_id, "score": score, "tier": tier, "rating_avg": round(rating_avg, 1), "rating_count": rating_count, "sold_count": sold, "active_count": active, "open_reports": reports, "factors": factors}
+    trust_map = await _seller_trust_map([seller_id])
+    trust = trust_map.get(seller_id) or _trust.compute_trust({})
+    active = await db.listings.count_documents(
+        public_listing_filter_for_country(country_code, {"user_id": seller_id}))
+    return {"seller_id": seller_id, **_trust.public_trust(trust),
+            "active_count": active,
+            "factors": [{"key": c["key"], "impact": c["points"]}
+                        for c in trust["criteria"] if c["points"]]}
+
+
+@api.get("/users/me/trust")
+async def my_trust(user: dict = Depends(get_current_user)):
+    """Seller's own full criteria + «كيف ترفع مستواك» next steps (5B)."""
+    trust_map = await _seller_trust_map([user["id"]])
+    trust = trust_map.get(user["id"]) or _trust.compute_trust({})
+    return {"seller_id": user["id"], **trust}
+
+
+@api.get("/meta/lifecycle")
+async def lifecycle_meta(country_code: Optional[str] = None):
+    """Public lifecycle config: lifetimes, renew cost, masked status."""
+    cfg = _trust.lifecycle_config(await _site_control_value("lifecycle"))
+    return {
+        "lifetimes": cfg["lifetimes"],
+        "default_lifetime_days": cfg["default_lifetime_days"],
+        "reminder_days": cfg["reminder_days"],
+        "renew_coins": cfg["renew_coins"],
+        "masked_numbers": _masked.masked_status(cfg, country_code),
+    }
+
+
+@api.post("/listings/{listing_id}/masked-call")
+async def masked_call(listing_id: str, country_code: Optional[str] = None,
+                      user: dict = Depends(get_current_user)):
+    """Masked-number stub (5B): flag OFF, no provider integrated.
+    Returns an honest 503 — never a fake number. Owner must pick a
+    telephony provider before this can go live (see
+    docs/PHASE5-MASKED-NUMBERS-AR.md)."""
+    cfg = _trust.lifecycle_config(await _site_control_value("lifecycle"))
+    listing = await db.listings.find_one(
+        {"id": listing_id}, {"_id": 0, "user_id": 1, "country_code": 1,
+                             "contact_phone": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود")
+    try:
+        return _masked.masked_call(
+            cfg, country_code=listing.get("country_code") or country_code or "",
+            listing_id=listing_id,
+            seller_phone=listing.get("contact_phone") or "")
+    except _masked.MaskedNumbersUnavailable:
+        raise HTTPException(503, "الرقم المقنّع غير متاح حاليًا")
+
+
+@api.post("/listings/{listing_id}/renew")
+async def renew_listing(listing_id: str, body: Optional[dict] = None,
+                        user: dict = Depends(get_current_user)):
+    """One-tap renew (5B): expiry becomes max(current expiry, now +
+    category lifetime) — renewing never stacks lifetimes, so a double
+    tap (or a replayed paid renew) is a no-op with no second charge.
+    An expired listing returns to discovery. Points cost is admin
+    config (default free)."""
+    item = await db.listings.find_one({"id": listing_id}, {"_id": 0})
+    if not item:
+        raise HTTPException(404, "الإعلان غير موجود")
+    if item.get("user_id") != user["id"]:
+        raise HTTPException(403, "غير مصرح")
+    status = str(item.get("status") or "active").lower()
+    if status not in ("active", "expired"):
+        raise HTTPException(409, "لا يمكن تجديد إعلان بهذه الحالة")
+    if item.get("moderation") not in (None, "approved"):
+        raise HTTPException(409, "الإعلان بانتظار المراجعة")
+    cfg = _trust.lifecycle_config(await _site_control_value("lifecycle"))
+    cost = int(cfg["renew_coins"])
+    now = datetime.now(timezone.utc)
+    # Phase 5 closure: renew must not resurrect a finished auction —
+    # its bidding window is auction_end_at, not the listing lifetime.
+    if str(item.get("listing_format") or "").lower() == "auction":
+        auction_end = _trust._parse_dt(item.get("auction_end_at"))
+        if auction_end and auction_end <= now:
+            raise HTTPException(409, "انتهى المزاد ولا يمكن تجديده")
+    current_expiry = _trust._parse_dt(item.get("expires_at"))
+    new_expiry = _trust.expiry_for(item.get("category"), now, cfg)
+    if current_expiry and status == "active" and \
+            current_expiry >= new_expiry - timedelta(days=1):
+        return {"ok": True, "status": "active",
+                "expires_at": current_expiry.isoformat(),
+                "days_left": _trust.days_left(
+                    {"expires_at": current_expiry.isoformat()}, now),
+                "charged_coins": 0,
+                "balance": await _coins_balance(user["id"]) if cost else None,
+                "already_renewed": True}
+    if current_expiry and current_expiry > new_expiry:
+        new_expiry = current_expiry
+    charged = 0
+    if cost > 0:
+        key = str((body or {}).get("idempotency_key")
+                  or f"renew:{listing_id}:{new_expiry.date().isoformat()}")[:160]
+        _tx, duplicate = await _coin_mutation(
+            user["id"], -cost, "spend", "listing_renew", listing_id, key,
+            {"expires_at": new_expiry.isoformat()})
+        charged = 0 if duplicate else cost
+    await db.listings.update_one({"id": listing_id}, {"$set": {
+        "status": "active",
+        "expires_at": new_expiry.isoformat(),
+        "renewed_at": now.isoformat(),
+        "expiry_reminded_for": None,
+        "availability_confirmed_at": now.isoformat(),
+        "updated_at": now.isoformat(),
+    }, "$inc": {"renew_count": 1}})
+    _cache_invalidate()
+    _refresh_listing_discovery({**item, "status": "active",
+                                "expires_at": new_expiry.isoformat()})
+    return {"ok": True, "status": "active",
+            "expires_at": new_expiry.isoformat(),
+            "days_left": _trust.days_left({"expires_at": new_expiry.isoformat()}, now),
+            "charged_coins": charged,
+            "balance": await _coins_balance(user["id"]) if cost else None}
+
 
 @api.get("/sellers/{seller_id}/listings")
 async def get_seller_listings(seller_id: str, limit: int = 20, skip: int = 0, country_code: Optional[str] = None):
@@ -12633,12 +13112,18 @@ def _listing_seo_ref(listing: dict, fallback: str = "") -> str:
 
 
 async def _find_active_listing_for_seo(ref: str) -> Optional[dict]:
-    """Resolve an active public listing by either stable slug or legacy id."""
+    """Resolve a public listing by stable slug or legacy id.
+
+    Phase 5 closure: an expired listing's direct link must open showing
+    «منتهٍ» (humans get the React shell, bots an honest noindex page),
+    not 404 — expiry removes discovery, not the URL.
+    """
     ref = str(ref or "").strip()
     if not ref:
         return None
     return await db.listings.find_one(
-        {"status": "active", "$or": [{"slug": ref}, {"id": ref}]},
+        {"status": {"$in": ["active", "expired"]},
+         "$or": [{"slug": ref}, {"id": ref}]},
         {"_id": 0, "password_hash": 0},
     )
 
@@ -12833,6 +13318,13 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
     category_url_html = html_escape(category_url, quote=True)
     keywords_html = html_escape(keywords, quote=True)
     image_markup = f'<img src="{image_html}" alt="{title_html}" loading="lazy" />' if image_urls else ""
+    # Phase 5 closure: expired direct link is honest + noindex.
+    listing_expired = _trust.is_expired(listing)
+    robots_meta = ("noindex, follow" if listing_expired
+                   else "index, follow, max-image-preview:large, max-snippet:-1")
+    expired_banner = (
+        '<p><strong>هذا الإعلان منتهٍ</strong> — لم يعد متاحًا للتواصل.</p>'
+        if listing_expired else "")
     language_direction = "rtl" if effective_language in {"ar", "ur"} else "ltr"
     locale_map = {"ar": "ar_SA", "en": "en_US", "ur": "ur_PK", "hi": "hi_IN", "bn": "bn_BD", "fr": "fr_FR"}
     alternate_links = "".join(
@@ -12844,7 +13336,7 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+<meta name="robots" content="{robots_meta}" />
 <title>{full_title_html}</title>
 <meta name="description" content="{desc_html}" />
 <meta name="keywords" content="{keywords_html}" />
@@ -12868,6 +13360,7 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
 <nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a>{f' › <a href="{category_url_html}">{category_html}</a>' if category_url_html else ''} › <span>{title_html}</span></nav>
 <article>
 <h1>{title_html}</h1>
+{expired_banner}
 <p><strong>السعر:</strong> {price_html}</p>
 {f'<p><strong>المدينة:</strong> {city_html}</p>' if city_html else ''}
 {f'<p><strong>الفئة:</strong> {category_html}</p>' if category_html else ''}
@@ -14559,6 +15052,10 @@ async def startup():
     # and expired corpses are excluded so a fresh edit draft can start.
     await _safe_index(db.listing_drafts, [("user_id", 1), ("kind", 1), ("listing_id", 1)], unique=True, partialFilterExpression={"kind": "edit", "listing_id": {"$type": "string"}, "status": {"$in": ["active", "publishing"]}})
     await _safe_index(db.listing_drafts, "expires_at")
+    await _safe_index(db.listings, [("status", 1), ("expires_at", 1)])
+    # Phase 5 (5A): «ملف سيارتي» owner files, per-country list.
+    await _safe_index(db.user_cars, "id", unique=True)
+    await _safe_index(db.user_cars, [("user_id", 1), ("country_code", 1), ("updated_at", -1)])
     await db.bids.create_index([("listing_id", 1), ("amount", -1)])
     await db.bids.create_index("ts")
     await db.location_shares.create_index("expires_at", expireAfterSeconds=0)

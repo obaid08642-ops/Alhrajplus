@@ -12,7 +12,7 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
-import { MessageCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck } from "lucide-react-native";
+import { MessageCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived } from "../notifications";
 
 // FlatList perf defaults — defined once at module scope.
@@ -248,6 +248,7 @@ export function SettingsScreen({
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("MfaSecurity")} testID="mobile-mfa-settings"><Settings size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("التحقق بخطوتين")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("Sessions")} testID="mobile-sessions-settings"><ShieldCheck size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("جلسات تسجيل الدخول")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("PriceAlerts")} testID="mobile-price-alerts-settings"><Bell size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("تنبيهات الأسعار")}</Text></TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("MyCars")} testID="mobile-my-cars"><Car size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("ملف سيارتي")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("StorefrontSettings")} testID="mobile-storefront-settings"><Settings size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("إعدادات واجهة المتجر")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("CallHistory")} testID="mobile-call-history-settings"><Bell size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("سجل المكالمات الصوتية")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("Support")} testID="mobile-support-settings"><Settings size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("الدعم والمساعدة")}</Text></TouchableOpacity>

@@ -42,8 +42,9 @@ export default function MapScreen() {
   useEffect(() => {
     const timer = setTimeout(async () => {
       try {
-        const params = { limit: 200 };
+        const params = { limit: 500 };
         if (category) params.category = category;
+        if (query.trim()) params.q = query.trim();
         const { data } = await api.get("/listings/map/nearby", { params });
         setItems(Array.isArray(data) ? data : []);
         setErr(null);
@@ -55,7 +56,7 @@ export default function MapScreen() {
       }
     }, 350);
     return () => clearTimeout(timer);
-  }, [category]);
+  }, [category, query]);
 
   useEffect(() => {
     (async () => {
@@ -98,7 +99,15 @@ export default function MapScreen() {
 
   const openListing = useCallback(event => {
     const feature = event?.nativeEvent?.features?.[0];
-    const id = feature?.properties?.id || feature?.id;
+    // Phase 5 closure: a cluster press zooms in — it must never
+    // navigate to a bogus listing id (the cluster's own feature id).
+    if (feature?.properties?.point_count) {
+      const coords = feature.geometry?.coordinates;
+      if (coords) cameraRef.current?.easeTo?.({
+        center: coords, zoom: 13, duration: 450, easing: "ease" });
+      return;
+    }
+    const id = feature?.properties?.id;
     if (id) nav.navigate("ListingDetail", { id: String(id) });
   }, [nav]);
 
@@ -125,9 +134,11 @@ export default function MapScreen() {
     <View style={styles.mapWrap}>
       <Map mapStyle={OSM_RASTER_STYLE} style={styles.map} logo={false} attribution={true} compass scaleBar androidView="texture" onDidFailLoadingMap={() => setErr("map_load_failed")}>
         <Camera ref={cameraRef} initialViewState={{ center: [center.lng, center.lat], zoom: 11 }} />
-        <GeoJSONSource id="listings" data={collection} onPress={openListing} hitbox={{ top: 24, right: 24, bottom: 24, left: 24 }}>
-          <Layer id="listing-glow" type="circle" paint={{ "circle-radius": ["case", ["get", "matched"], 25, 18], "circle-color": ["case", ["get", "matched"], "#B5E61D", "#4FB6E6"], "circle-opacity": 0.18, "circle-stroke-color": ["case", ["get", "matched"], "#B5E61D", "#4FB6E6"], "circle-stroke-width": 2 }} />
-          <Layer id="listing-core" type="circle" paint={{ "circle-radius": ["case", ["get", "matched"], 10, 7], "circle-color": ["case", ["get", "matched"], "#B5E61D", ["case", ["get", "featured"], "#FF8C00", "#FFFFFF"]], "circle-stroke-color": "#FF8C00", "circle-stroke-width": 2 }} />
+        <GeoJSONSource id="listings" data={collection} onPress={openListing} cluster clusterRadius={48} clusterMaxZoomLevel={13} hitbox={{ top: 24, right: 24, bottom: 24, left: 24 }}>
+          <Layer id="listing-cluster" type="circle" filter={["has", "point_count"]} paint={{ "circle-radius": ["step", ["get", "point_count"], 16, 10, 20, 50, 26], "circle-color": "#4FB6E6", "circle-opacity": 0.9, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2 }} />
+          <Layer id="listing-cluster-count" type="symbol" filter={["has", "point_count"]} layout={{ "text-field": ["get", "point_count_abbreviated"], "text-size": 12 }} paint={{ "text-color": "#FFFFFF" }} />
+          <Layer id="listing-glow" type="circle" filter={["!", ["has", "point_count"]]} paint={{ "circle-radius": ["case", ["get", "matched"], 25, 18], "circle-color": ["case", ["get", "matched"], "#B5E61D", "#4FB6E6"], "circle-opacity": 0.18, "circle-stroke-color": ["case", ["get", "matched"], "#B5E61D", "#4FB6E6"], "circle-stroke-width": 2 }} />
+          <Layer id="listing-core" type="circle" filter={["!", ["has", "point_count"]]} paint={{ "circle-radius": ["case", ["get", "matched"], 10, 7], "circle-color": ["case", ["get", "matched"], "#B5E61D", ["case", ["get", "featured"], "#FF8C00", "#FFFFFF"]], "circle-stroke-color": "#FF8C00", "circle-stroke-width": 2 }} />
         </GeoJSONSource>
         {myPos && <GeoJSONSource id="my-location" data={{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [myPos.lng, myPos.lat] } }}><Layer id="my-location-ring" type="circle" paint={{ "circle-radius": 15, "circle-color": "#4FB6E6", "circle-opacity": 0.22 }} /><Layer id="my-location-core" type="circle" paint={{ "circle-radius": 7, "circle-color": "#4FB6E6", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 3 }} /></GeoJSONSource>}
       </Map>

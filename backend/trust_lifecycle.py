@@ -1,0 +1,299 @@
+"""Phase 5 slice 5B: honest seller trust tiers + listing expiry lifecycle
++ masked-number readiness (pure logic, no DB).
+
+Trust honesty rules (competitor lesson: «توثيق لا يعني ضمانًا»):
+- The score is computed ONLY from real signals. The legacy stored
+  ``users.trust_score`` (a 50/60 signup default) is never read here.
+- A phone number merely present on the account earns nothing; only
+  ``phone_verified`` counts. Same for email.
+- No paid trust: coins/boosts never enter the computation.
+- Tiers are earned, and the badge renders only for earned tiers
+  (``badge=True``). A brand-new account shows no badge at all.
+- Every criterion is returned with earned/missing state so the seller
+  sees exactly «كيف ترفع مستواك» and admin sees the same signals.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+# ---------------------------------------------------------------- trust
+
+# tier key -> minimum score. "new" is the absence of a badge, not a badge.
+TIER_THRESHOLDS = (
+    ("trusted", 75),       # بائع موثوق
+    ("established", 50),   # بائع راسخ
+    ("contact_verified", 25),  # تواصل موثّق
+    ("new", 0),            # جديد — no badge
+)
+
+# Points per criterion; total positive max = 100 before report penalty.
+POINTS = {
+    "phone_verified": 20,
+    "email_verified": 10,
+    "identity_verified": 20,
+    "account_age": 10,       # scaled: 2/4/7/10 at 30/90/180/365 days
+    "completed_listings": 15,  # scaled by sold count, cap at 10 sales
+    "ratings": 25,           # scaled by avg + count, needs >=1 rating
+}
+REPORT_PENALTY_EACH = 10
+REPORT_PENALTY_CAP = 40
+
+
+def _age_points(age_days: int) -> int:
+    if age_days >= 365:
+        return 10
+    if age_days >= 180:
+        return 7
+    if age_days >= 90:
+        return 4
+    if age_days >= 30:
+        return 2
+    return 0
+
+
+def _parse_dt(value) -> Optional[datetime]:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def account_age_days(created_at, now: Optional[datetime] = None) -> int:
+    created = _parse_dt(created_at)
+    if not created:
+        return 0
+    now = now or datetime.now(timezone.utc)
+    return max(0, (now - created).days)
+
+
+def compute_trust(signals: dict, now: Optional[datetime] = None) -> dict:
+    """signals: phone_verified, email_verified, identity_verified (bool),
+    created_at or age_days, sold_count, active_count, rating_avg,
+    rating_count, open_reports. Returns score/tier/badge/criteria/next_steps.
+    """
+    now = now or datetime.now(timezone.utc)
+    age_days = signals.get("age_days")
+    if age_days is None:
+        age_days = account_age_days(signals.get("created_at"), now)
+    age_days = max(0, int(age_days or 0))
+    sold = max(0, int(signals.get("sold_count") or 0))
+    rating_count = max(0, int(signals.get("rating_count") or 0))
+    rating_avg = float(signals.get("rating_avg") or 0)
+    open_reports = max(0, int(signals.get("open_reports") or 0))
+
+    completed_points = min(POINTS["completed_listings"],
+                           round(sold / 10 * POINTS["completed_listings"]))
+    if rating_count:
+        ratings_points = min(
+            POINTS["ratings"],
+            round((rating_avg / 5) * 15 + min(rating_count, 20) / 20 * 10))
+    else:
+        ratings_points = 0
+
+    criteria = [
+        {"key": "phone_verified", "earned": bool(signals.get("phone_verified")),
+         "points": POINTS["phone_verified"] if signals.get("phone_verified") else 0,
+         "max_points": POINTS["phone_verified"]},
+        {"key": "email_verified", "earned": bool(signals.get("email_verified")),
+         "points": POINTS["email_verified"] if signals.get("email_verified") else 0,
+         "max_points": POINTS["email_verified"]},
+        {"key": "identity_verified", "earned": bool(signals.get("identity_verified")),
+         "points": POINTS["identity_verified"] if signals.get("identity_verified") else 0,
+         "max_points": POINTS["identity_verified"]},
+        {"key": "account_age", "earned": _age_points(age_days) > 0,
+         "points": _age_points(age_days), "max_points": POINTS["account_age"],
+         "value": age_days},
+        {"key": "completed_listings", "earned": sold > 0,
+         "points": completed_points, "max_points": POINTS["completed_listings"],
+         "value": sold},
+        {"key": "ratings", "earned": rating_count > 0,
+         "points": ratings_points, "max_points": POINTS["ratings"],
+         "value": rating_count, "rating_avg": round(rating_avg, 1)},
+    ]
+    penalty = min(REPORT_PENALTY_CAP, open_reports * REPORT_PENALTY_EACH)
+    if open_reports:
+        criteria.append({"key": "open_reports", "earned": False,
+                         "points": -penalty, "max_points": 0,
+                         "value": open_reports})
+    score = max(0, min(100, sum(c["points"] for c in criteria)))
+
+    # Tier gates beyond raw score: a badge must mean something specific.
+    contact_ok = bool(signals.get("phone_verified"))
+    if score >= 75 and contact_ok and rating_count >= 3 and open_reports == 0:
+        tier = "trusted"
+    elif score >= 50 and contact_ok:
+        tier = "established"
+    elif score >= 25 and contact_ok:
+        tier = "contact_verified"
+    else:
+        tier = "new"
+
+    next_steps = [c["key"] for c in criteria
+                  if c["key"] != "open_reports" and c["points"] < c["max_points"]]
+    return {
+        "score": score,
+        "tier": tier,
+        "badge": tier != "new",
+        "criteria": criteria,
+        "next_steps": next_steps,
+        "signals": {
+            "phone_verified": bool(signals.get("phone_verified")),
+            "email_verified": bool(signals.get("email_verified")),
+            "identity_verified": bool(signals.get("identity_verified")),
+            "age_days": age_days,
+            "sold_count": sold,
+            "active_count": max(0, int(signals.get("active_count") or 0)),
+            "rating_avg": round(rating_avg, 1),
+            "rating_count": rating_count,
+            "open_reports": open_reports,
+        },
+    }
+
+
+def public_trust(trust: dict) -> dict:
+    """Buyer-facing subset: tier/badge/score + earned criteria keys only.
+    Report counts and missing criteria stay seller/admin-side."""
+    return {
+        "tier": trust["tier"],
+        "badge": trust["badge"],
+        "score": trust["score"],
+        "earned": [c["key"] for c in trust["criteria"]
+                   if c["earned"] and c["points"] > 0],
+        "rating_avg": trust["signals"]["rating_avg"],
+        "rating_count": trust["signals"]["rating_count"],
+        "sold_count": trust["signals"]["sold_count"],
+    }
+
+
+# ------------------------------------------------------- expiry lifecycle
+
+# Default listing lifetime per category (days). Strict expiry is the
+# differentiator against the #1 competitor complaint (stale/fake ads),
+# so lifetimes are finite everywhere; renew is one tap (free by default).
+DEFAULT_LIFETIME_DAYS = 45
+CATEGORY_LIFETIME_DAYS = {
+    "food": 14,
+    "tickets_events": 30,
+    "jobs": 30,
+    "services": 60,
+    "cars": 60,
+    "realestate": 90,
+    "business": 90,
+    "equipment": 60,
+    "livestock": 30,
+    "auctions": 30,
+}
+DEFAULT_REMINDER_DAYS = 3
+DEFAULT_RENEW_COINS = 0
+LEGACY_GRACE_DAYS = 7
+STALE_PRICE_DAYS = 30
+
+
+def lifecycle_config(stored: Optional[dict]) -> dict:
+    """Merge admin site-control `lifecycle` over defaults, defensively."""
+    stored = stored if isinstance(stored, dict) else {}
+    lifetimes = dict(CATEGORY_LIFETIME_DAYS)
+    raw_lifetimes = stored.get("lifetimes")
+    if isinstance(raw_lifetimes, dict):
+        for key, value in raw_lifetimes.items():
+            try:
+                days = int(value)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= days <= 365:
+                lifetimes[str(key)] = days
+    def _int(name, default, lo, hi):
+        try:
+            return max(lo, min(hi, int(stored.get(name))))
+        except (TypeError, ValueError):
+            return default
+    masked = stored.get("masked_numbers")
+    masked = masked if isinstance(masked, dict) else {}
+    return {
+        "lifetimes": lifetimes,
+        "default_lifetime_days": _int("default_lifetime_days",
+                                      DEFAULT_LIFETIME_DAYS, 1, 365),
+        "reminder_days": _int("reminder_days", DEFAULT_REMINDER_DAYS, 0, 30),
+        "renew_coins": _int("renew_coins", DEFAULT_RENEW_COINS, 0, 100000),
+        "masked_numbers": {
+            # OFF until the owner picks a telephony provider. Enabling the
+            # flag alone never fakes a masked call (see masked_numbers.py).
+            "enabled": bool(masked.get("enabled")),
+            "provider": str(masked.get("provider") or "") or None,
+            "countries": [str(c).upper() for c in (masked.get("countries") or [])
+                          if str(c).strip()],
+        },
+    }
+
+
+def lifetime_days(category: Optional[str], config: Optional[dict] = None) -> int:
+    cfg = config or lifecycle_config(None)
+    return int(cfg["lifetimes"].get(str(category or ""),
+                                    cfg["default_lifetime_days"]))
+
+
+def expiry_for(category: Optional[str], start: datetime,
+               config: Optional[dict] = None) -> datetime:
+    return start + timedelta(days=lifetime_days(category, config))
+
+
+def legacy_expiry(listing: dict, now: datetime,
+                  config: Optional[dict] = None) -> datetime:
+    """Backfill for pre-5B listings without expires_at: created+lifetime,
+    but never sooner than the grace window so deploy day is not a mass
+    expiry. The seller gets the reminder + one-tap renew either way."""
+    created = _parse_dt(listing.get("created_at")) or now
+    natural = expiry_for(listing.get("category"), created, config)
+    return max(natural, now + timedelta(days=LEGACY_GRACE_DAYS))
+
+
+def is_expired(listing: dict, now: Optional[datetime] = None) -> bool:
+    if str(listing.get("status") or "").lower() == "expired":
+        return True
+    expires = _parse_dt(listing.get("expires_at"))
+    if not expires:
+        return False
+    return expires <= (now or datetime.now(timezone.utc))
+
+
+def days_left(listing: dict, now: Optional[datetime] = None) -> Optional[int]:
+    expires = _parse_dt(listing.get("expires_at"))
+    if not expires:
+        return None
+    delta = expires - (now or datetime.now(timezone.utc))
+    return max(0, delta.days + (1 if delta.seconds else 0))
+
+
+def needs_expiry_reminder(listing: dict, now: datetime,
+                          config: Optional[dict] = None) -> bool:
+    cfg = config or lifecycle_config(None)
+    if str(listing.get("status") or "active").lower() != "active":
+        return False
+    expires = _parse_dt(listing.get("expires_at"))
+    if not expires or expires <= now:
+        return False
+    if expires - now > timedelta(days=cfg["reminder_days"]):
+        return False
+    # One reminder per expiry value; renew resets it.
+    return listing.get("expiry_reminded_for") != listing.get("expires_at")
+
+
+def needs_stale_price_nudge(listing: dict, now: datetime) -> bool:
+    """Price untouched for STALE_PRICE_DAYS on a live listing: nudge the
+    seller to confirm/adjust. Once per STALE_PRICE_DAYS window."""
+    if str(listing.get("status") or "active").lower() != "active":
+        return False
+    if listing.get("price") in (None, 0, ""):
+        return False
+    price_since = (_parse_dt(listing.get("price_updated_at"))
+                   or _parse_dt(listing.get("created_at")))
+    if not price_since or now - price_since < timedelta(days=STALE_PRICE_DAYS):
+        return False
+    last_nudge = _parse_dt(listing.get("stale_price_nudged_at"))
+    return not last_nudge or now - last_nudge >= timedelta(days=STALE_PRICE_DAYS)

@@ -16,6 +16,8 @@ from __future__ import annotations
 import re
 from typing import Optional, List, Tuple
 from rapidfuzz import process as _rf_process, fuzz as _rf_fuzz
+from datetime import datetime, timezone
+
 from country_policy import country_code_or_default
 
 
@@ -33,6 +35,14 @@ def public_listing_filter(extra: Optional[dict] = None) -> dict:
     """
     clauses = [
         {"status": "active"},
+        # Phase 5 (5B) strict expiry: past-expires_at listings leave
+        # discovery immediately, even before the worker flips status.
+        # Legacy rows without expires_at stay until backfilled.
+        {"$or": [
+            {"expires_at": {"$exists": False}},
+            {"expires_at": None},
+            {"expires_at": {"$gt": datetime.now(timezone.utc).isoformat()}},
+        ]},
         {"$or": [
             {"moderation": "approved"},
             {"moderation": {"$exists": False}},

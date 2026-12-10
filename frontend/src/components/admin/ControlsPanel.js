@@ -17,6 +17,7 @@ export default function ControlsPanel() {
     const [countries, setCountries] = useState({ disabled: [] });
     const [banner, setBanner] = useState({ enabled: false, text_ar: "", text_en: "", url: "", level: "info" });
     const [moderation, setModeration] = useState({ require_review_new_sellers: false, require_phone_verified: true, min_trust_score: 60 });
+    const [lifecycle, setLifecycle] = useState({ renew_coins: 0, reminder_days: 3, default_lifetime_days: 45, masked_numbers: { enabled: false, provider: "", countries: [] } });
     const [saved, setSaved] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(true);
@@ -24,14 +25,16 @@ export default function ControlsPanel() {
     const load = async () => {
         setLoading(true); setError("");
         try {
-            const [c1, c2, c3, c4] = await Promise.all([
+            const [c1, c2, c3, c4, c5] = await Promise.all([
                 api.get("/admin/controls/catalog"), api.get("/admin/controls/countries"),
                 api.get("/admin/controls/banner"), api.get("/admin/controls/moderation"),
+                api.get("/admin/controls/lifecycle"),
             ]);
             if (c1.data?.value && Object.keys(c1.data.value).length) setCatalog({ disabled: [], order: [], custom: [], ...c1.data.value });
             if (c2.data?.value && Object.keys(c2.data.value).length) setCountries({ disabled: [], ...c2.data.value });
             if (c3.data?.value && Object.keys(c3.data.value).length) setBanner((b) => ({ ...b, ...c3.data.value }));
             if (c4.data?.value && Object.keys(c4.data.value).length) setModeration((m) => ({ ...m, ...c4.data.value }));
+            if (c5.data?.value && Object.keys(c5.data.value).length) setLifecycle((m) => ({ ...m, ...c5.data.value, masked_numbers: { ...m.masked_numbers, ...(c5.data.value.masked_numbers || {}) } }));
         } catch (e) { setError(e?.response?.data?.detail || tr("تعذر تحميل البيانات")); }
         finally { setLoading(false); }
     };
@@ -98,6 +101,27 @@ export default function ControlsPanel() {
                     <input type="number" min="0" max="100" className={inputCls} value={moderation.min_trust_score ?? 60} onChange={(e) => setModeration({ ...moderation, min_trust_score: Number(e.target.value) })} />
                 </label>
                 <button onClick={() => save("moderation", moderation)} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 text-xs font-bold">{tr("حفظ التحكمات")}</button>
+            </section>
+
+            <section className={sectionCls} data-testid="admin-lifecycle-controls">
+                <h3 className="font-arabic font-bold text-[var(--text)]">{tr("انتهاء الإعلانات وتجديدها")}</h3>
+                <label className="block text-xs text-[var(--text-muted)]">{tr("مدة الإعلان الافتراضية (يوم)")}
+                    <input type="number" min="1" max="365" className={inputCls} value={lifecycle.default_lifetime_days ?? 45} onChange={(e) => setLifecycle({ ...lifecycle, default_lifetime_days: Number(e.target.value) })} />
+                </label>
+                <label className="block text-xs text-[var(--text-muted)]">{tr("تذكير قبل الانتهاء (يوم)")}
+                    <input type="number" min="0" max="30" className={inputCls} value={lifecycle.reminder_days ?? 3} onChange={(e) => setLifecycle({ ...lifecycle, reminder_days: Number(e.target.value) })} />
+                </label>
+                <label className="block text-xs text-[var(--text-muted)]">{tr("تكلفة التجديد بالنقاط (0 = مجاني)")}
+                    <input type="number" min="0" className={inputCls} value={lifecycle.renew_coins ?? 0} onChange={(e) => setLifecycle({ ...lifecycle, renew_coins: Number(e.target.value) })} />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-[var(--text)]">
+                    <input type="checkbox" checked={!!lifecycle.masked_numbers?.enabled} onChange={(e) => setLifecycle({ ...lifecycle, masked_numbers: { ...lifecycle.masked_numbers, enabled: e.target.checked } })} />
+                    {tr("الرقم المقنّع (يتطلب مزوّد اتصالات — غير مفعّل افتراضيًا)")}
+                </label>
+                <label className="block text-xs text-[var(--text-muted)]">{tr("مزود الرقم المقنّع")}
+                    <input dir="ltr" className={inputCls} value={lifecycle.masked_numbers?.provider || ""} onChange={(e) => setLifecycle({ ...lifecycle, masked_numbers: { ...lifecycle.masked_numbers, provider: e.target.value } })} placeholder="provider-name" />
+                </label>
+                <button onClick={() => save("lifecycle", lifecycle)} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 text-xs font-bold">{tr("حفظ التحكمات")}</button>
             </section>
         </div>
     );

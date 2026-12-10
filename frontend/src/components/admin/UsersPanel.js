@@ -152,6 +152,20 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                             <Stat label={tr("آخر رسالة")} value={(data.stats?.last_message_at || "—").slice(0, 10)} />
                         </div>
 
+                        {data.trust && (
+                            <div data-testid="admin-trust-signals">
+                                <h4 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("إشارات الثقة")} — {data.trust.tier} ({data.trust.score}/100)</h4>
+                                <div className="space-y-1.5">
+                                    {(data.trust.criteria || []).map((c) => (
+                                        <div key={c.key} className="flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs">
+                                            <span className={c.earned ? "text-emerald-600 font-bold" : "text-[var(--text-muted)]"}>{c.key}{c.value != null ? ` (${c.value})` : ""}</span>
+                                            <span className="font-latin">{c.points}/{c.max_points}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         <div>
                             <h4 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">{tr("آخر الأجهزة والجلسات")}</h4>
                             <div className="space-y-2">{(data.recent_sessions || []).map((s) => <div key={s.session_id} className="bg-[var(--surface)] rounded-xl border border-[var(--border)] p-3 text-xs flex flex-wrap items-center gap-2"><span className="font-bold">{s.device_type || "—"}</span><span className="text-[var(--text-muted)]">{[s.os, s.browser].filter(Boolean).join(" / ") || "—"}</span><span className="text-[var(--text-muted)] font-mono truncate">{s.last_path || "—"}</span><span className="ms-auto font-latin">{s.last_seen ? new Date(s.last_seen).toLocaleString() : "—"}</span></div>)}{(data.recent_sessions || []).length === 0 && <div className="text-xs text-[var(--text-muted)] bg-[var(--surface)] rounded-xl p-4 border border-[var(--border)]">{tr("لا توجد جلسات مسجلة بعد")}</div>}</div>
