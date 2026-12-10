@@ -365,7 +365,8 @@ class LocationIndex:
         self.by_id[node["_id"]] = node
         self.children.setdefault(node.get("parent_id"), []).append(node)
         for key in node.get("alias_keys") or alias_keys_for(
-                node.get("name_ar"), node.get("name_en")):
+                node.get("name_ar"), node.get("name_en"),
+                *(node.get("aliases") or [])):
             self._alias.setdefault((node["country"], key), []).append(node)
 
     def get(self, node_id: Optional[str]) -> Optional[Dict]:
@@ -378,6 +379,27 @@ class LocationIndex:
                 if str(candidate.get("legacy_id")) == str(node_id):
                     return candidate
         return node
+
+    def merged_target(self, node: Optional[Dict]) -> Optional[Dict]:
+        """Follow ``merged_into`` redirects (duplicate-node merges).
+
+        A deactivated duplicate carries ``merged_into: <keeper id>`` so
+        listings/clients still referencing the loser id resolve to the
+        keeper instead of ``location_inactive`` / vanishing from the
+        keeper's district filter. Cycles and dangling targets stop at
+        the last real node (which then fails the active check as
+        before). Nodes without ``merged_into`` return themselves.
+        """
+        seen = set()
+        cur = node
+        while cur is not None and cur.get("merged_into") \
+                and cur["_id"] not in seen:
+            seen.add(cur["_id"])
+            nxt = self.by_id.get(str(cur["merged_into"]))
+            if nxt is None:
+                break
+            cur = nxt
+        return cur
 
     def ancestors(self, node: Dict) -> List[Dict]:
         path, seen, cur = [], set(), node
@@ -475,7 +497,7 @@ def resolve_location(index: LocationIndex, country: str, *,
     nodes: Dict[str, Optional[Dict]] = {"adm1": None, "adm2": None, "adm3": None}
 
     if location_id and not any(given.values()):
-        node = index.get(location_id)
+        node = index.merged_target(index.get(location_id))
         if node is None:
             raise LocationError("location_not_found")
         given[node["level"] if node["level"] in given else "adm3"] = node["_id"]
@@ -491,6 +513,10 @@ def resolve_location(index: LocationIndex, country: str, *,
             if prefix in SUPPORTED_COUNTRIES and prefix != country:
                 raise LocationError("location_country_mismatch")
             raise LocationError("location_not_found")
+        if node["country"] != cc:
+            raise LocationError("location_country_mismatch")
+        # Duplicate-merge redirect: a loser id resolves to its keeper.
+        node = index.merged_target(node)
         if node["country"] != cc:
             raise LocationError("location_country_mismatch")
         if not node.get("active", True):
@@ -516,6 +542,9 @@ def resolve_location(index: LocationIndex, country: str, *,
             if prefix in SUPPORTED_COUNTRIES and prefix != country:
                 raise LocationError("location_country_mismatch")
             raise LocationError("location_not_found")
+        if leaf["country"] != cc:
+            raise LocationError("location_country_mismatch")
+        leaf = index.merged_target(leaf)
         if leaf["country"] != cc:
             raise LocationError("location_country_mismatch")
         if not leaf.get("active", True):
@@ -639,10 +668,29 @@ def location_filter_clause(index: LocationIndex, country: str, *,
             return {"city": snap["city"]} if snap.get("city") else None
     if node is None:
         return None
+    # A merged-away duplicate id filters as its keeper.
+    node = index.merged_target(node)
     descendant_ids = [d["_id"] for d in index.descendants(node["_id"])]
+    # Listings stored under a merged loser id carry the loser in
+    # location_path_ids, not the keeper: include every loser whose
+    # redirect chain lands inside this subtree.
+    descendant_set = set(descendant_ids)
+    losers = [n for n in index.nodes if n.get("merged_into")
+              and index.merged_target(n) is not None
+              and index.merged_target(n)["_id"] in descendant_set]
+    descendant_ids += [n["_id"] for n in losers
+                       if n["_id"] not in descendant_set]
     name_variants = set()
-    for variant in _alias_variants(node.get("name_ar")) + _alias_variants(node.get("name_short_ar")):
-        name_variants.add(variant)
+    # Legacy name-only listings may carry a pre-rename / loser spelling:
+    # aliases (where old names are preserved) and loser names count too.
+    variant_sources = [node.get("name_ar"), node.get("name_short_ar"),
+                       *(node.get("aliases") or [])]
+    for loser in losers:
+        variant_sources += [loser.get("name_ar"),
+                            loser.get("name_short_ar")]
+    for source in variant_sources:
+        for variant in _alias_variants(source):
+            name_variants.add(variant)
     legacy_field = "district" if node["level"] in ("adm3", "city") else "city"
     return {"$or": [
         {"location_path_ids": {"$in": descendant_ids}},
@@ -694,15 +742,28 @@ async def ensure_location_indexes(db) -> None:
 
 async def import_nodes(db, nodes: List[Dict]) -> Dict[str, int]:
     """Idempotent upsert-by-id. Admin-edited nodes are never overwritten;
-    nothing is ever deleted. Returns counts."""
+    nothing is ever deleted. Returns counts.
+
+    Batched: one projection scan for existing ids/admin flags, then
+    bulk_write ReplaceOne upserts in chunks. The previous per-node
+    find_one+replace_one loop issued ~19k sequential round-trips for the
+    full seed on every startup."""
+    from pymongo import ReplaceOne
+
     counts = {"inserted": 0, "updated": 0, "skipped_admin_edited": 0}
+    existing: Dict[str, bool] = {}
+    cursor = db.locations.find({}, {"_id": 1, "admin_edited": 1})
+    async for doc in cursor:
+        existing[doc["_id"]] = bool(doc.get("admin_edited"))
+    ops = []
     for node in nodes:
-        existing = await db.locations.find_one({"_id": node["_id"]}, {"admin_edited": 1})
-        if existing and existing.get("admin_edited"):
+        if existing.get(node["_id"]):
             counts["skipped_admin_edited"] += 1
             continue
-        await db.locations.replace_one({"_id": node["_id"]}, node, upsert=True)
-        counts["updated" if existing else "inserted"] += 1
+        counts["updated" if node["_id"] in existing else "inserted"] += 1
+        ops.append(ReplaceOne({"_id": node["_id"]}, node, upsert=True))
+    for i in range(0, len(ops), 1000):
+        await db.locations.bulk_write(ops[i:i + 1000], ordered=False)
     _index_cache.clear()
     return counts
 

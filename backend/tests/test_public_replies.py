@@ -65,9 +65,15 @@ class _Cursor:
     def __init__(self, rows):
         self.rows = rows
 
-    def sort(self, key, direction):
-        return _Cursor(sorted(self.rows, key=lambda r: str(_get(r, key) or ""),
-                              reverse=(direction == -1)))
+    def sort(self, key, direction=None):
+        # Motor accepts sort("field", 1) and sort([("a", 1), ("b", 1)]);
+        # apply keys last-to-first so earlier keys dominate (stable sort).
+        pairs = key if isinstance(key, list) else [(key, direction)]
+        rows = list(self.rows)
+        for field, dirn in reversed(pairs):
+            rows.sort(key=lambda r, f=field: str(_get(r, f) or ""),
+                      reverse=(dirn == -1))
+        return _Cursor(rows)
 
     def limit(self, n):
         return _Cursor(self.rows[:n])
@@ -610,6 +616,61 @@ def test_admin_queue_actionable_only_and_true_total(monkeypatch):
         assert len(queue["items"]) == 1
         full = await server.admin_pending_questions()
         assert {i["id"] for i in full["items"]} == {"p1", "p2"}
+    _run(monkeypatch, flow)
+
+
+def test_admin_queue_offset_pagination_stable_order(monkeypatch):
+    async def flow(db):
+        # Seven actionable rows: five share one timestamp (id tiebreak
+        # decides), two are older/newer; one EG row for the filter.
+        base = {"listing_id": "L1", "country_code": "SA",
+                "asker_id": "asker", "seller_id": "seller", "text": "س",
+                "status": "pending", "answer": None}
+        same_ts = "2026-01-02T00:00:00+00:00"
+        db.listing_questions.docs.extend([
+            {**base, "id": "q-new", "created_at": "2026-01-03T00:00:00+00:00"},
+            {**base, "id": "q5", "created_at": same_ts},
+            {**base, "id": "q3", "created_at": same_ts},
+            {**base, "id": "q1", "created_at": same_ts},
+            {**base, "id": "q4", "created_at": same_ts},
+            {**base, "id": "q2", "created_at": same_ts},
+            {**base, "id": "q-old", "created_at": "2026-01-01T00:00:00+00:00"},
+            {**base, "id": "q-eg", "country_code": "EG",
+             "listing_id": "L2", "created_at": same_ts},
+        ])
+        expected = ["q-old", "q-eg", "q1", "q2", "q3", "q4", "q5", "q-new"]
+        pages, seen = [], []
+        for offset in (0, 3, 6):
+            page = await server.admin_pending_questions(limit=3, offset=offset)
+            assert page["total"] == 8
+            assert page["offset"] == offset and page["limit"] == 3
+            pages.append([i["id"] for i in page["items"]])
+            seen.extend(pages[-1])
+        assert seen == expected  # disjoint, complete, stable order
+        assert pages[2] == ["q5", "q-new"]
+        first = await server.admin_pending_questions(limit=3, offset=0)
+        assert first["has_more"] is True
+        last = await server.admin_pending_questions(limit=3, offset=6)
+        assert last["has_more"] is False
+        # Past-the-end and negative offsets are safe, total stays true.
+        past = await server.admin_pending_questions(limit=3, offset=100)
+        assert past["items"] == [] and past["total"] == 8
+        assert past["has_more"] is False
+        neg = await server.admin_pending_questions(limit=3, offset=-5)
+        assert [i["id"] for i in neg["items"]] == pages[0]
+        assert neg["offset"] == 0
+        # Country filter composes with pagination + total.
+        eg = await server.admin_pending_questions(
+            country_code="EG", limit=3, offset=0)
+        assert [i["id"] for i in eg["items"]] == ["q-eg"]
+        assert eg["total"] == 1
+        sa2 = await server.admin_pending_questions(
+            country_code="SA", limit=3, offset=3)
+        assert [i["id"] for i in sa2["items"]] == ["q3", "q4", "q5"]
+        assert sa2["total"] == 7
+        # Limit clamping still applies alongside offset.
+        clamped = await server.admin_pending_questions(limit=9999, offset=0)
+        assert clamped["limit"] == 200 and len(clamped["items"]) == 8
     _run(monkeypatch, flow)
 
 

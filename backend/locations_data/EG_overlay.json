@@ -80700,6 +80700,9 @@
    }
   },
   "eg-p9-073832bb5a": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.32682,
+   "lng": 30.79593,
    "name_en": "Nazlat Bashir",
    "name_short_en": "Nazlat Bashir",
    "names": {
@@ -80708,6 +80711,9 @@
    }
   },
   "eg-p9-085fa67f6a": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.4267,
+   "lng": 31.28346,
    "name_en": "Batamdah",
    "name_short_en": "Batamdah",
    "names": {
@@ -80716,6 +80722,9 @@
    }
   },
   "eg-p9-0a43402c26": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.25745,
+   "lng": 30.65414,
    "name_en": "El Wanaysa",
    "name_short_en": "El Wanaysa",
    "names": {
@@ -80735,6 +80744,9 @@
    }
   },
   "eg-p9-0d1ddf54a4": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.33314,
+   "lng": 30.75452,
    "name_en": "Tallat",
    "name_short_en": "Tallat",
    "names": {
@@ -80759,6 +80771,9 @@
    }
   },
   "eg-p9-10dbefe132": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.40626,
+   "lng": 30.90587,
    "name_en": "Jabalah",
    "name_short_en": "Jabalah",
    "names": {
@@ -80791,6 +80806,9 @@
    }
   },
   "eg-p9-1555e07945": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.43432,
+   "lng": 31.00387,
    "name_en": "Ar Rubiyat",
    "name_short_en": "Ar Rubiyat",
    "names": {
@@ -80807,6 +80825,9 @@
    }
   },
   "eg-p9-16037e027a": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.32152,
+   "lng": 30.78751,
    "name_en": "As Sunbat",
    "name_short_en": "As Sunbat",
    "names": {
@@ -80815,6 +80836,9 @@
    }
   },
   "eg-p9-1662d80db5": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.38103,
+   "lng": 30.79299,
    "name_en": "As Siliyin",
    "name_short_en": "As Siliyin",
    "names": {
@@ -80847,6 +80871,9 @@
    }
   },
   "eg-p9-1df636e1c6": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.31573,
+   "lng": 31.32811,
    "name_en": "Minyat Shibin",
    "name_short_en": "Minyat Shibin",
    "names": {
@@ -80855,6 +80882,9 @@
    }
   },
   "eg-p9-1e08c498f2": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.28333,
+   "lng": 30.85,
    "name_en": "Sunufar",
    "name_short_en": "Sunufar",
    "names": {
@@ -80863,6 +80893,9 @@
    }
   },
   "eg-p9-1ebb808607": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.26946,
+   "lng": 31.30035,
    "name_en": "Kafr Taha'",
    "name_short_en": "Kafr Taha'",
    "names": {
@@ -80903,6 +80936,9 @@
    }
   },
   "eg-p9-228ba33d45": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.14472,
+   "lng": 31.24222,
    "name_en": "Manti",
    "name_short_en": "Manti",
    "names": {
@@ -80927,6 +80963,9 @@
    }
   },
   "eg-p9-26984920b0": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.30429,
+   "lng": 30.90939,
    "name_en": "Dimu",
    "name_short_en": "Dimu",
    "names": {
@@ -80935,6 +80974,9 @@
    }
   },
   "eg-p9-2782efaf24": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.35331,
+   "lng": 30.9698,
    "name_en": "Silah",
    "name_short_en": "Silah",
    "names": {
@@ -80943,6 +80985,9 @@
    }
   },
   "eg-p9-28da559887": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.26162,
+   "lng": 30.6988,
    "name_en": "Khalaf",
    "name_short_en": "Khalaf",
    "names": {
@@ -80967,6 +81012,9 @@
    }
   },
   "eg-p9-2cf42c1ac5": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.40813,
+   "lng": 30.41135,
    "name_en": "Qarun",
    "name_short_en": "Qarun",
    "names": {
@@ -81021,6 +81069,9 @@
    }
   },
   "eg-p9-32442983ea": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.34547,
+   "lng": 30.75768,
    "name_en": "Kufur ash Shaykh Fadl",
    "name_short_en": "Kufur ash Shaykh Fadl",
    "names": {
@@ -81029,6 +81080,9 @@
    }
   },
   "eg-p9-362d3266ab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.34143,
+   "lng": 30.77766,
    "name_en": "Al Hamidiyah al Jadidah",
    "name_short_en": "Al Hamidiyah al Jadidah",
    "names": {
@@ -81053,6 +81107,9 @@
    }
   },
   "eg-p9-3bf5c21e0b": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.24543,
+   "lng": 30.69616,
    "name_en": "Manshiyat Sabri",
    "name_short_en": "Manshiyat Sabri",
    "names": {
@@ -81061,6 +81118,9 @@
    }
   },
   "eg-p9-3d7928e5e4": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.17661,
+   "lng": 31.28149,
    "name_en": "Balaqs",
    "name_short_en": "Balaqs",
    "names": {
@@ -81069,6 +81129,9 @@
    }
   },
   "eg-p9-3d9634cfd6": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.17981,
+   "lng": 31.25657,
    "name_en": "Kawm Ishfin",
    "name_short_en": "Kawm Ishfin",
    "names": {
@@ -81077,6 +81140,9 @@
    }
   },
   "eg-p9-3dacfb205e": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.21667,
+   "lng": 30.7,
    "name_en": "Minshat Faysal",
    "name_short_en": "Minshat Faysal",
    "names": {
@@ -81093,6 +81159,9 @@
    }
   },
   "eg-p9-41d0a1899e": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.55389,
+   "lng": 31.25583,
    "name_en": "Mit ad Durrayj",
    "name_short_en": "Mit ad Durrayj",
    "names": {
@@ -81101,6 +81170,9 @@
    }
   },
   "eg-p9-4238dae9b4": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.17781,
+   "lng": 31.35328,
    "name_en": "Al Qalaj",
    "name_short_en": "Al Qalaj",
    "names": {
@@ -81109,6 +81181,9 @@
    }
   },
   "eg-p9-4576c0401e": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.5375,
+   "lng": 31.26667,
    "name_en": "Kafr ash Shahawi Khatir",
    "name_short_en": "Kafr ash Shahawi Khatir",
    "names": {
@@ -81125,6 +81200,9 @@
    }
   },
   "eg-p9-472450e2d5": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.40579,
+   "lng": 30.86944,
    "name_en": "Jarfis",
    "name_short_en": "Jarfis",
    "names": {
@@ -81144,6 +81222,9 @@
    }
   },
   "eg-p9-4b1fe6f620": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.19888,
+   "lng": 31.32243,
    "name_en": "Siryaqus",
    "name_short_en": "Siryaqus",
    "names": {
@@ -81152,6 +81233,9 @@
    }
   },
   "eg-p9-4d2bd6aaf2": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.3633,
+   "lng": 30.58824,
    "name_en": "Batn Ihrit",
    "name_short_en": "Batn Ihrit",
    "names": {
@@ -81171,6 +81255,9 @@
    }
   },
   "eg-p9-4d9c20ebb3": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.31736,
+   "lng": 30.80701,
    "name_en": "Minsha'at Futayh",
    "name_short_en": "Minsha'at Futayh",
    "names": {
@@ -81195,6 +81282,9 @@
    }
   },
   "eg-p9-4f42697f1d": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.36936,
+   "lng": 30.85605,
    "name_en": "Biyahmu",
    "name_short_en": "Biyahmu",
    "names": {
@@ -81211,6 +81301,9 @@
    }
   },
   "eg-p9-54dd4e5292": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.46282,
+   "lng": 31.081,
    "name_en": "Al Fahmiyah",
    "name_short_en": "Al Fahmiyah",
    "names": {
@@ -81224,6 +81317,9 @@
    "lng": 30.80868
   },
   "eg-p9-56e59868ef": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.39575,
+   "lng": 30.975,
    "name_en": "Al Muqatilah",
    "name_short_en": "Al Muqatilah",
    "names": {
@@ -81248,6 +81344,9 @@
    }
   },
   "eg-p9-5c7133ec2b": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.29127,
+   "lng": 31.32044,
    "name_en": "Kafr ash Shawbak",
    "name_short_en": "Kafr ash Shawbak",
    "names": {
@@ -81275,6 +81374,9 @@
    }
   },
   "eg-p9-5d38575d1e": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.45362,
+   "lng": 30.91174,
    "name_en": "Kafr Mahfuz",
    "name_short_en": "Kafr Mahfuz",
    "names": {
@@ -81326,6 +81428,9 @@
    }
   },
   "eg-p9-67b0ffcdd5": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.23268,
+   "lng": 30.83998,
    "name_en": "Qalhanah",
    "name_short_en": "Qalhanah",
    "names": {
@@ -81334,6 +81439,9 @@
    }
   },
   "eg-p9-68b8585c86": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.28333,
+   "lng": 30.63333,
    "name_en": "Ruwaq",
    "name_short_en": "Ruwaq",
    "names": {
@@ -81342,6 +81450,9 @@
    }
   },
   "eg-p9-68d4996728": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.48901,
+   "lng": 31.26577,
    "name_en": "Barqata",
    "name_short_en": "Barqata",
    "names": {
@@ -81366,6 +81477,9 @@
    }
   },
   "eg-p9-6ad51e020c": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.28619,
+   "lng": 30.81517,
    "name_en": "Abjij",
    "name_short_en": "Abjij",
    "names": {
@@ -81374,6 +81488,9 @@
    }
   },
   "eg-p9-6cc9bc2642": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.27255,
+   "lng": 30.84093,
    "name_en": "Al Hadiqah",
    "name_short_en": "Al Hadiqah",
    "names": {
@@ -81382,6 +81499,9 @@
    }
   },
   "eg-p9-6ebe0e9877": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.35785,
+   "lng": 31.32192,
    "name_en": "Kafr Tuhuriyah",
    "name_short_en": "Kafr Tuhuriyah",
    "names": {
@@ -81390,6 +81510,9 @@
    }
   },
   "eg-p9-703119114a": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.38286,
+   "lng": 30.77778,
    "name_en": "Fidimin",
    "name_short_en": "Fidimin",
    "names": {
@@ -81398,6 +81521,9 @@
    }
   },
   "eg-p9-71cc609527": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.23333,
+   "lng": 30.95,
    "name_en": "Minshat Kamal",
    "name_short_en": "Minshat Kamal",
    "names": {
@@ -81422,6 +81548,9 @@
    }
   },
   "eg-p9-75735d1ecd": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.21068,
+   "lng": 30.97886,
    "name_en": "Al Lahun",
    "name_short_en": "Al Lahun",
    "names": {
@@ -81430,6 +81559,9 @@
    }
   },
   "eg-p9-757437eee9": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.40389,
+   "lng": 31.00972,
    "name_en": "Al Barrani",
    "name_short_en": "Al Barrani",
    "names": {
@@ -81465,6 +81597,9 @@
    }
   },
   "eg-p9-77e33e2a89": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.25446,
+   "lng": 30.80798,
    "name_en": "Abu Sir Difinnu",
    "name_short_en": "Abu Sir Difinnu",
    "names": {
@@ -81473,6 +81608,9 @@
    }
   },
   "eg-p9-7b82f0af4b": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.17846,
+   "lng": 31.32386,
    "name_en": "Al Manayyah",
    "name_short_en": "Al Manayyah",
    "names": {
@@ -81481,6 +81619,9 @@
    }
   },
   "eg-p9-7d214e896b": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.39362,
+   "lng": 30.90188,
    "name_en": "Al Ikhsas",
    "name_short_en": "Al Ikhsas",
    "names": {
@@ -81505,6 +81646,9 @@
    }
   },
   "eg-p9-8154bdc310": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.24172,
+   "lng": 30.66408,
    "name_en": "Al Husayniyah",
    "name_short_en": "Al Husayniyah",
    "names": {
@@ -81513,6 +81657,9 @@
    }
   },
   "eg-p9-81ddc5a53f": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.334,
+   "lng": 31.33336,
    "name_en": "Kafr Sulayman al Wirr",
    "name_short_en": "Kafr Sulayman al Wirr",
    "names": {
@@ -81521,6 +81668,9 @@
    }
   },
   "eg-p9-8289993996": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.33902,
+   "lng": 31.30822,
    "name_en": "Al Ahraz",
    "name_short_en": "Al Ahraz",
    "names": {
@@ -81553,6 +81703,9 @@
    }
   },
   "eg-p9-88fca4b255": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.17341,
+   "lng": 31.30507,
    "name_en": "Zawiyat an Najjar",
    "name_short_en": "Zawiyat an Najjar",
    "names": {
@@ -81596,6 +81749,9 @@
    }
   },
   "eg-p9-91d169f8eb": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.32951,
+   "lng": 31.33446,
    "name_en": "Tall Bani Tamim",
    "name_short_en": "Tall Bani Tamim",
    "names": {
@@ -81615,6 +81771,9 @@
    }
   },
   "eg-p9-93e8282a73": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.23303,
+   "lng": 31.31875,
    "name_en": "Al Manayil",
    "name_short_en": "Al Manayil",
    "names": {
@@ -81623,6 +81782,9 @@
    }
   },
   "eg-p9-9570a390b7": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.32729,
+   "lng": 31.25204,
    "name_en": "Kafr al Hasafah",
    "name_short_en": "Kafr al Hasafah",
    "names": {
@@ -81631,6 +81793,9 @@
    }
   },
   "eg-p9-9578beb0dd": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.23267,
+   "lng": 30.93496,
    "name_en": "Dimishqin",
    "name_short_en": "Dimishqin",
    "names": {
@@ -81639,6 +81804,9 @@
    }
   },
   "eg-p9-958050c81f": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.2568,
+   "lng": 31.29541,
    "name_en": "Nub Taha'",
    "name_short_en": "Nub Taha'",
    "names": {
@@ -81663,6 +81831,9 @@
    }
   },
   "eg-p9-9cd72d88ca": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.27864,
+   "lng": 30.78217,
    "name_en": "Minshat Rahmi",
    "name_short_en": "Minshat Rahmi",
    "names": {
@@ -81671,6 +81842,9 @@
    }
   },
   "eg-p9-9dda6fb805": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.15023,
+   "lng": 30.7793,
    "name_en": "Tutun",
    "name_short_en": "Tutun",
    "names": {
@@ -81679,6 +81853,9 @@
    }
   },
   "eg-p9-9e5bffb333": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.22265,
+   "lng": 30.74476,
    "name_en": "Minyat al Hayt",
    "name_short_en": "Minyat al Hayt",
    "names": {
@@ -81687,6 +81864,9 @@
    }
   },
   "eg-p9-9f3341329c": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.27914,
+   "lng": 31.29578,
    "name_en": "Tahnub",
    "name_short_en": "Tahnub",
    "names": {
@@ -81703,6 +81883,9 @@
    }
   },
   "eg-p9-a6702a3361": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.46659,
+   "lng": 30.80226,
    "name_en": "Minsha'at as Sadat",
    "name_short_en": "Minsha'at as Sadat",
    "names": {
@@ -81735,6 +81918,9 @@
    }
   },
   "eg-p9-b09b2a7916": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.32225,
+   "lng": 30.9475,
    "name_en": "Al Basyuniyah",
    "name_short_en": "Al Basyuniyah",
    "names": {
@@ -81743,6 +81929,9 @@
    }
   },
   "eg-p9-b1ea6bcdc6": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.53753,
+   "lng": 30.97047,
    "name_en": "Fanus",
    "name_short_en": "Fanus",
    "names": {
@@ -81751,6 +81940,9 @@
    }
   },
   "eg-p9-b3bfb99984": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.2671,
+   "lng": 30.7537,
    "name_en": "Mutul",
    "name_short_en": "Mutul",
    "names": {
@@ -81759,6 +81951,9 @@
    }
   },
   "eg-p9-b461a49055": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.27347,
+   "lng": 31.31422,
    "name_en": "Kafr Sindiwah",
    "name_short_en": "Kafr Sindiwah",
    "names": {
@@ -81778,6 +81973,9 @@
    }
   },
   "eg-p9-b6d83c81eb": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.3334,
+   "lng": 30.68702,
    "name_en": "An Nassariyah",
    "name_short_en": "An Nassariyah",
    "names": {
@@ -81896,6 +82094,9 @@
    }
   },
   "eg-p9-c833859634": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.42181,
+   "lng": 30.84299,
    "name_en": "Abhit al Hajar",
    "name_short_en": "Abhit al Hajar",
    "names": {
@@ -81912,6 +82113,9 @@
    }
   },
   "eg-p9-ce9a41fdd5": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.3445,
+   "lng": 30.82049,
    "name_en": "Zawiyat al Karadisah",
    "name_short_en": "Zawiyat al Karadisah",
    "names": {
@@ -81920,6 +82124,9 @@
    }
   },
   "eg-p9-cfc6490805": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.19856,
+   "lng": 30.82035,
    "name_en": "Abu Diffiyah",
    "name_short_en": "Abu Diffiyah",
    "names": {
@@ -81936,6 +82143,9 @@
    }
   },
   "eg-p9-d2dcb5a5e7": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.19719,
+   "lng": 31.2848,
    "name_en": "As Salmaniyah",
    "name_short_en": "As Salmaniyah",
    "names": {
@@ -81952,6 +82162,9 @@
    }
   },
   "eg-p9-d34b416512": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.41696,
+   "lng": 31.29309,
    "name_en": "Jazirat Billi",
    "name_short_en": "Jazirat Billi",
    "names": {
@@ -81965,6 +82178,9 @@
    "lng": 31.30422
   },
   "eg-p9-d4b7b9d28d": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.14311,
+   "lng": 30.83618,
    "name_en": "Al Hamadiyah",
    "name_short_en": "Al Hamadiyah",
    "names": {
@@ -82029,6 +82245,9 @@
    }
   },
   "eg-p9-de21712dc0": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.38013,
+   "lng": 31.33063,
    "name_en": "Kafr as Suhbi",
    "name_short_en": "Kafr as Suhbi",
    "names": {
@@ -82037,6 +82256,9 @@
    }
   },
   "eg-p9-e0d07fda5c": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.28623,
+   "lng": 31.31804,
    "name_en": "Al Murayj",
    "name_short_en": "Al Murayj",
    "names": {
@@ -82061,6 +82283,9 @@
    }
   },
   "eg-p9-e41086f476": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.20989,
+   "lng": 30.85576,
    "name_en": "Qalamshah",
    "name_short_en": "Qalamshah",
    "names": {
@@ -82069,6 +82294,9 @@
    }
   },
   "eg-p9-e4bdd030ee": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.36058,
+   "lng": 31.34526,
    "name_en": "Kafr ash Shurafa' al Qibli",
    "name_short_en": "Kafr ash Shurafa' al Qibli",
    "names": {
@@ -82077,6 +82305,9 @@
    }
   },
   "eg-p9-e9a3e2b024": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.31235,
+   "lng": 30.88468,
    "name_en": "Kufur an Nil",
    "name_short_en": "Kufur an Nil",
    "names": {
@@ -82096,6 +82327,9 @@
    }
   },
   "eg-p9-ec2fefe638": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.36521,
+   "lng": 30.90428,
    "name_en": "Matir Taris",
    "name_short_en": "Matir Taris",
    "names": {
@@ -82104,6 +82338,9 @@
    }
   },
   "eg-p9-ecc01ad459": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.20168,
+   "lng": 30.75644,
    "name_en": "Shidmuh",
    "name_short_en": "Shidmuh",
    "names": {
@@ -82112,6 +82349,9 @@
    }
   },
   "eg-p9-f09739b790": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.21283,
+   "lng": 30.6804,
    "name_en": "Minshat Sayf an Nasr",
    "name_short_en": "Minshat Sayf an Nasr",
    "names": {
@@ -82136,6 +82376,9 @@
    }
   },
   "eg-p9-f2a996e83f": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.17046,
+   "lng": 30.76769,
    "name_en": "Kafr Hishmat",
    "name_short_en": "Kafr Hishmat",
    "names": {
@@ -82144,6 +82387,9 @@
    }
   },
   "eg-p9-f304bdbbee": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.36012,
+   "lng": 31.3301,
    "name_en": "Tuhuriyah",
    "name_short_en": "Tuhuriyah",
    "names": {
@@ -82198,6 +82444,9 @@
    }
   },
   "eg-p9-f98ab5a513": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.38113,
+   "lng": 30.88184,
    "name_en": "Minshat 'Utayfah",
    "name_short_en": "Minshat 'Utayfah",
    "names": {
@@ -82206,6 +82455,9 @@
    }
   },
   "eg-p9-f9bb4a8080": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.44544,
+   "lng": 30.7621,
    "name_en": "Sanhur al Bahriyah",
    "name_short_en": "Sanhur al Bahriyah",
    "names": {
@@ -82214,6 +82466,9 @@
    }
   },
   "eg-p9-fad58d377a": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.42063,
+   "lng": 30.82091,
    "name_en": "Kafr Fazarah",
    "name_short_en": "Kafr Fazarah",
    "names": {
@@ -82222,6 +82477,9 @@
    }
   },
   "eg-p9-fc9fb817cc": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.38333,
+   "lng": 30.73333,
    "name_en": "Minshat ad Dakm",
    "name_short_en": "Minshat ad Dakm",
    "names": {
@@ -82235,6 +82493,9 @@
    "lng": 31.28169
   },
   "eg-p9-fef892438e": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 29.434,
+   "lng": 30.98734,
    "name_en": "Furqus",
    "name_short_en": "Furqus",
    "names": {
@@ -82243,6 +82504,9 @@
    }
   },
   "eg-p9-ff02c054ca": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.2469,
+   "lng": 31.31192,
    "name_en": "Sindiwah",
    "name_short_en": "Sindiwah",
    "names": {
@@ -82251,6 +82515,9 @@
    }
   },
   "eg-p9-ffd79bc452": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.38387,
+   "lng": 31.29694,
    "name_en": "Kafr el-Sheikha Salma",
    "name_short_en": "Kafr el-Sheikha Salma",
    "names": {
@@ -82259,6 +82526,9 @@
    }
   },
   "eg-p9-ffe5e979de": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 30.22305,
+   "lng": 31.3037,
    "name_en": "Al Hizaniyah",
    "name_short_en": "Al Hizaniyah",
    "names": {
@@ -86804,6 +87074,11 @@
    ],
    "name_ar": "الميناء البحرى",
    "name_short_ar": "الميناء البحرى"
+  },
+  "matrouh": {
+   "confidence": "geonames-adm1-exact-name-en",
+   "lat": 29.7,
+   "lng": 27.5
   },
   "matrouh-0fa3dde0": {
    "confidence": "geonames-gov-name-match",

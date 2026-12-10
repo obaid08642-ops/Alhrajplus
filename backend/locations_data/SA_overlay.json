@@ -58103,7 +58103,37 @@
   "sa-has-13",
   "sa-ruh-055",
   "sa-ruh-093",
-  "sa-ruh-108"
+  "sa-ruh-108",
+  "sa-ahs-004",
+  "sa-ahs-005",
+  "sa-ahs-006",
+  "sa-ahs-government-departments-complex-2nd-district",
+  "sa-al-nairyah-suq-al-mashiya",
+  "sa-dmm-083",
+  "sa-dmm-king-abdul-aziz-seaport",
+  "sa-dumat-al-jandal-valley-and-lakes",
+  "sa-hil-006",
+  "sa-hil-alwasita",
+  "sa-jaz-003",
+  "sa-jed-014",
+  "sa-jed-jeddah-eslamic-seaport",
+  "sa-jed-king-abdulaziz-international-airport",
+  "sa-jub-002",
+  "sa-jub-012",
+  "sa-jub-013",
+  "sa-jub-014",
+  "sa-jub-acb115f0",
+  "sa-mak-ray-zakhir",
+  "sa-med-045",
+  "sa-njr-016",
+  "sa-njr-king-fahd-park",
+  "sa-tab-prince-sultan-bin-abdulaziz-international-airport",
+  "sa-tab-sports-stadium",
+  "sa-tif-al-taif-international-airport",
+  "sa-tif-al-taif-national-park-bsesed",
+  "sa-tif-maidan-al-hijn",
+  "sa-tif-new-international-airport",
+  "sa-ynb-011"
  ],
  "schema": 1,
  "source_note": "2B-SA completion: owner new-repo seed (125 cities, cleaned) + OSM districts extract cross-checked vs official 13-region governorate list; macro scheme per owner (5 regions).",
@@ -58111,6 +58141,34 @@
   "sa-abh": {
    "lat": 18.2164282,
    "lng": 42.5043596
+  },
+  "sa-abh-al-masgi": {
+   "aliases": [
+    "المسقي",
+    "Al Masgi",
+    "Al Masgi District"
+   ],
+   "name_en": "Al Masqi District",
+   "name_short_en": "Al Masqi",
+   "names": {
+    "ar": "حي المسقي",
+    "en": "Al Masqi District"
+   }
+  },
+  "sa-abh-al-muntazah": {
+   "aliases": [
+    "المنتزة",
+    "Al Muntazah",
+    "حي المنتزة"
+   ],
+   "name_ar": "حي المنتزه",
+   "name_en": "Al Muntazah District",
+   "name_short_ar": "المنتزه",
+   "name_short_en": "Al Muntazah",
+   "names": {
+    "ar": "حي المنتزه",
+    "en": "Al Muntazah District"
+   }
   },
   "sa-abh-b293a4f7": {
    "name_en": "Al Samer",
@@ -58126,9 +58184,31 @@
    "needs_parent": false,
    "parent_id": "sa-southern"
   },
+  "sa-abu-arish-king-fahad": {
+   "aliases": [
+    "الملك فهد",
+    "King Fahad",
+    "King Fahad District"
+   ],
+   "name_en": "King Fahd District",
+   "name_short_en": "King Fahd",
+   "names": {
+    "ar": "حي الملك فهد",
+    "en": "King Fahd District"
+   }
+  },
   "sa-ahs": {
    "lat": 25.3877578,
    "lng": 49.5626628
+  },
+  "sa-ahs-004": {
+   "merged_into": "sa-ahs-al-salmaniyah-first-district"
+  },
+  "sa-ahs-005": {
+   "merged_into": "sa-ahs-al-salmaniyah-second-district"
+  },
+  "sa-ahs-006": {
+   "merged_into": "sa-ahs-al-salmaniyah-third-district"
   },
   "sa-ahs-031": {
    "confidence": "geonames-exact-name-near-parent",
@@ -58176,6 +58256,30 @@
     "en": "Al Hofuf"
    }
   },
+  "sa-ahs-al-salmaniyah-first-district": {
+   "aliases": [
+    "السلمانية الأول",
+    "Al Salmaniyah First District",
+    "السلمانية الأولى",
+    "Al Salmaniyah First"
+   ]
+  },
+  "sa-ahs-al-salmaniyah-second-district": {
+   "aliases": [
+    "السلمانية الثاني",
+    "Al Salmaniyah Second District",
+    "السلمانية الثانية",
+    "Al Salmaniyah Second"
+   ]
+  },
+  "sa-ahs-al-salmaniyah-third-district": {
+   "aliases": [
+    "السلمانية الثالث",
+    "Al Salmaniyah Third District",
+    "السلمانية الثالثة",
+    "Al Salmaniyah Third"
+   ]
+  },
   "sa-ahs-e1258310": {
    "confidence": "geonames-exact-name-near-parent",
    "lat": 25.38759,
@@ -58198,10 +58302,130 @@
     "en": "Al Mubarraz"
    }
   },
+  "sa-ahs-government-departments": {
+   "aliases": [
+    "الدوائر الحكوميه",
+    "Government Departments",
+    "حي الدوائر الحكوميه"
+   ],
+   "name_ar": "حي الدوائر الحكومية",
+   "name_short_ar": "الدوائر الحكومية",
+   "names": {
+    "ar": "حي الدوائر الحكومية",
+    "en": "Government Departments District"
+   }
+  },
+  "sa-ahs-imam-muhammed-ibn-saud-islamic-university-district": {
+   "aliases": [
+    "جامعة الامام محمد بن سعود الاسلامية",
+    "Imam Muhammed Ibn Saud Islamic University District",
+    "حي جامعة الامام محمد بن سعود الاسلامية",
+    "Imam Muhammed Ibn Saud Islamic University"
+   ],
+   "name_ar": "حي جامعة الإمام محمد بن سعود الإسلامية",
+   "name_en": "Imam Muhammad Ibn Saud Islamic University District",
+   "name_short_ar": "جامعة الإمام محمد بن سعود الإسلامية",
+   "name_short_en": "Imam Muhammad Ibn Saud Islamic University",
+   "names": {
+    "ar": "حي جامعة الإمام محمد بن سعود الإسلامية",
+    "en": "Imam Muhammad Ibn Saud Islamic University District"
+   }
+  },
   "sa-al-aflaj": {
    "aliases": [
     "ليلى"
    ]
+  },
+  "sa-al-bukayriyah-alazeezeyah": {
+   "aliases": [
+    "العزيزية",
+    "Alazeezeyah",
+    "Alazeezeyah District"
+   ],
+   "name_en": "Al Azeezeyah District",
+   "name_short_en": "Al Azeezeyah",
+   "names": {
+    "ar": "حي العزيزية",
+    "en": "Al Azeezeyah District"
+   }
+  },
+  "sa-al-bukayriyah-alyasmeen": {
+   "aliases": [
+    "الياسمين",
+    "Alyasmeen",
+    "Alyasmeen District"
+   ],
+   "name_en": "Al Yasmeen District",
+   "name_short_en": "Al Yasmeen",
+   "names": {
+    "ar": "حي الياسمين",
+    "en": "Al Yasmeen District"
+   }
+  },
+  "sa-al-bukayriyah-annahdhah": {
+   "aliases": [
+    "النهضة",
+    "Annahdhah",
+    "Annahdhah District"
+   ],
+   "name_en": "An Nahdhah District",
+   "name_short_en": "An Nahdhah",
+   "names": {
+    "ar": "حي النهضة",
+    "en": "An Nahdhah District"
+   }
+  },
+  "sa-al-bukayriyah-arrabeyah": {
+   "aliases": [
+    "الرابية",
+    "Arrabeyah",
+    "Arrabeyah District"
+   ],
+   "name_en": "Ar Rabeyah District",
+   "name_short_en": "Ar Rabeyah",
+   "names": {
+    "ar": "حي الرابية",
+    "en": "Ar Rabeyah District"
+   }
+  },
+  "sa-al-bukayriyah-arrehab": {
+   "aliases": [
+    "الرحاب",
+    "Arrehab",
+    "Arrehab District"
+   ],
+   "name_en": "Ar Rehab District",
+   "name_short_en": "Ar Rehab",
+   "names": {
+    "ar": "حي الرحاب",
+    "en": "Ar Rehab District"
+   }
+  },
+  "sa-al-bukayriyah-arrwabi": {
+   "aliases": [
+    "الروابي",
+    "Arrwabi",
+    "Arrwabi District"
+   ],
+   "name_en": "Ar Rawabi District",
+   "name_short_en": "Ar Rawabi",
+   "names": {
+    "ar": "حي الروابي",
+    "en": "Ar Rawabi District"
+   }
+  },
+  "sa-al-bukayriyah-assalam": {
+   "aliases": [
+    "السلام",
+    "Assalam",
+    "Assalam District"
+   ],
+   "name_en": "As Salam District",
+   "name_short_en": "As Salam",
+   "names": {
+    "ar": "حي السلام",
+    "en": "As Salam District"
+   }
   },
   "sa-al-dawadmi": {
    "lat": 24.494167,
@@ -58214,12 +58438,85 @@
     "سدير"
    ]
   },
+  "sa-al-majmaah-al-muntazah": {
+   "aliases": [
+    "المنتزة",
+    "Al Muntazah",
+    "حي المنتزة"
+   ],
+   "name_ar": "حي المنتزه",
+   "name_en": "Al Muntazah District",
+   "name_short_ar": "المنتزه",
+   "name_short_en": "Al Muntazah",
+   "names": {
+    "ar": "حي المنتزه",
+    "en": "Al Muntazah District"
+   }
+  },
+  "sa-al-majmaah-alwatan": {
+   "aliases": [
+    "الوطن",
+    "Alwatan",
+    "Alwatan District"
+   ],
+   "name_en": "Al Watan District",
+   "name_short_en": "Al Watan",
+   "names": {
+    "ar": "حي الوطن",
+    "en": "Al Watan District"
+   }
+  },
+  "sa-al-majmaah-ash-shabilia1": {
+   "aliases": [
+    "الشبيلية1",
+    "Ash Shabilia1",
+    "حي الشبيلية1",
+    "Ash Shabilia1 District"
+   ],
+   "name_ar": "حي الشبيلية 1",
+   "name_en": "Ash Shabiliyah 1 District",
+   "name_short_ar": "الشبيلية 1",
+   "name_short_en": "Ash Shabiliyah 1",
+   "names": {
+    "ar": "حي الشبيلية 1",
+    "en": "Ash Shabiliyah 1 District"
+   }
+  },
+  "sa-al-majmaah-ash-shibilyah2": {
+   "aliases": [
+    "الشبيلية2",
+    "Ash Shibilyah2",
+    "حي الشبيلية2",
+    "Ash Shibilyah2 District"
+   ],
+   "name_ar": "حي الشبيلية 2",
+   "name_en": "Ash Shabiliyah 2 District",
+   "name_short_ar": "الشبيلية 2",
+   "name_short_en": "Ash Shabiliyah 2",
+   "names": {
+    "ar": "حي الشبيلية 2",
+    "en": "Ash Shabiliyah 2 District"
+   }
+  },
   "sa-al-majmaah-second-industrial": {
    "name_en": "Second Industrial District",
    "name_short_en": "Second Industrial",
    "names": {
     "ar": "حي الصناعية الثانية",
     "en": "Second Industrial District"
+   }
+  },
+  "sa-al-nairyah-ashuhada": {
+   "aliases": [
+    "الشهداء",
+    "Ashuhada",
+    "Ashuhada District"
+   ],
+   "name_en": "Ash Shuhada District",
+   "name_short_en": "Ash Shuhada",
+   "names": {
+    "ar": "حي الشهداء",
+    "en": "Ash Shuhada District"
    }
   },
   "sa-al-sulayyil": {
@@ -58254,6 +58551,21 @@
    "lng": 36.4532774,
    "needs_parent": false,
    "parent_id": "sa-northern"
+  },
+  "sa-al-wajh-al-muntazah": {
+   "aliases": [
+    "المنتزة",
+    "Al Muntazah",
+    "حي المنتزة"
+   ],
+   "name_ar": "حي المنتزه",
+   "name_en": "Al Muntazah District",
+   "name_short_ar": "المنتزه",
+   "name_short_en": "Al Muntazah",
+   "names": {
+    "ar": "حي المنتزه",
+    "en": "Al Muntazah District"
+   }
   },
   "sa-arr": {
    "lat": 30.9815531,
@@ -58308,6 +58620,19 @@
     "en": "Al Aqiq"
    }
   },
+  "sa-bah-al-souq": {
+   "aliases": [
+    "السوق",
+    "Al souq",
+    "Al souq District"
+   ],
+   "name_en": "As Suq District",
+   "name_short_en": "As Suq",
+   "names": {
+    "ar": "حي السوق",
+    "en": "As Suq District"
+   }
+  },
   "sa-bah-b345c6f9": {
    "name_en": "Al Sahabah",
    "name_short_en": "Al Sahabah",
@@ -58328,6 +58653,19 @@
    "names": {
     "ar": "النماص",
     "en": "Al Namas"
+   }
+  },
+  "sa-buqayq-al-jawiyah": {
+   "aliases": [
+    "الجويه",
+    "Al Jawiyah",
+    "حي الجويه"
+   ],
+   "name_ar": "حي الجوية",
+   "name_short_ar": "الجوية",
+   "names": {
+    "ar": "حي الجوية",
+    "en": "Al Jawiyah District"
    }
   },
   "sa-bur": {
@@ -58365,6 +58703,71 @@
    "names": {
     "ar": "النفل",
     "en": "Al Nafl"
+   }
+  },
+  "sa-bur-addeerah-neighbourhood": {
+   "aliases": [
+    "الديرة",
+    "Addeerah neighbourhood",
+    "Addeerah neighbourhood District"
+   ],
+   "name_en": "Ad Dirah District",
+   "name_short_en": "Ad Dirah",
+   "names": {
+    "ar": "حي الديرة",
+    "en": "Ad Dirah District"
+   }
+  },
+  "sa-bur-almontazah": {
+   "aliases": [
+    "المنتزه",
+    "Almontazah",
+    "Almontazah District"
+   ],
+   "name_en": "Al Muntazah District",
+   "name_short_en": "Al Muntazah",
+   "names": {
+    "ar": "حي المنتزه",
+    "en": "Al Muntazah District"
+   }
+  },
+  "sa-bur-almorooj-neighbourhood": {
+   "aliases": [
+    "المروج",
+    "Almorooj neighbourhood",
+    "Almorooj neighbourhood District"
+   ],
+   "name_en": "Al Muruj District",
+   "name_short_en": "Al Muruj",
+   "names": {
+    "ar": "حي المروج",
+    "en": "Al Muruj District"
+   }
+  },
+  "sa-bur-assalam-neighbourhood": {
+   "aliases": [
+    "السلام",
+    "Assalam neighbourhood",
+    "Assalam neighbourhood District"
+   ],
+   "name_en": "As Salam District",
+   "name_short_en": "As Salam",
+   "names": {
+    "ar": "حي السلام",
+    "en": "As Salam District"
+   }
+  },
+  "sa-bur-assulaymaniyah": {
+   "aliases": [
+    "السليمانية",
+    "Assulaymaniyah",
+    "Assulaymaniyah District"
+   ],
+   "name_en": "As Sulaymaniyah District",
+   "name_short_en": "As Sulaymaniyah",
+   "names": {
+    "ar": "حي السليمانية",
+    "en": "As Sulaymaniyah District"
    }
   },
   "sa-dhr": {
@@ -58476,6 +58879,22 @@
     "en": "Al Shati"
    }
   },
+  "sa-dmm-prince-muhammed-ibn-saud": {
+   "aliases": [
+    "الامير محمد بن سعود",
+    "Prince Muhammed Ibn Saud",
+    "حي الامير محمد بن سعود",
+    "Prince Muhammed Ibn Saud District"
+   ],
+   "name_ar": "حي الأمير محمد بن سعود",
+   "name_en": "Prince Muhammad Ibn Saud District",
+   "name_short_ar": "الأمير محمد بن سعود",
+   "name_short_en": "Prince Muhammad Ibn Saud",
+   "names": {
+    "ar": "حي الأمير محمد بن سعود",
+    "en": "Prince Muhammad Ibn Saud District"
+   }
+  },
   "sa-duba": {
    "lat": 27.352083,
    "lng": 35.6920727,
@@ -58490,6 +58909,17 @@
    "parent_id": "sa-hil"
   },
   "sa-has-07": {
+   "aliases": [
+    "تـركي",
+    "Turki",
+    "حي تـركي"
+   ],
+   "name_ar": "حي تركي",
+   "name_short_ar": "تركي",
+   "names": {
+    "ar": "حي تركي",
+    "en": "Turki District"
+   },
    "parent_id": "sa-hil"
   },
   "sa-has-08": {
@@ -58554,9 +58984,33 @@
    "lng": 41.69747
   },
   "sa-hil-003": {
+   "aliases": [
+    "الوسيطاء",
+    "حي الوسيطا",
+    "وسيطاء",
+    "الوسيطا",
+    "Al Waseeta",
+    "Alwasita"
+   ],
    "confidence": "geonames-exact-name-near-parent",
    "lat": 27.50263,
    "lng": 41.68814
+  },
+  "sa-hil-alwasita": {
+   "merged_into": "sa-hil-003"
+  },
+  "sa-hil-alwudi": {
+   "aliases": [
+    "الودي",
+    "Alwudi",
+    "Alwudi District"
+   ],
+   "name_en": "Al Wudi District",
+   "name_short_en": "Al Wudi",
+   "names": {
+    "ar": "حي الودي",
+    "en": "Al Wudi District"
+   }
   },
   "sa-jaz": {
    "lat": 16.893285,
@@ -58571,6 +59025,9 @@
    "confidence": "geonames-exact-name-near-parent",
    "lat": 16.86443,
    "lng": 42.58939
+  },
+  "sa-jaz-003": {
+   "merged_into": "sa-jaz-as-safa"
   },
   "sa-jaz-004": {
    "confidence": "geonames-exact-name-near-parent",
@@ -58591,6 +59048,13 @@
    "confidence": "geonames-exact-name-near-parent",
    "lat": 16.89791,
    "lng": 42.59746
+  },
+  "sa-jaz-as-safa": {
+   "aliases": [
+    "الصفاء",
+    "As Safa",
+    "الصفا"
+   ]
   },
   "sa-jaz-b06fff14": {
    "name_en": "Al Salamah",
@@ -58680,7 +59144,8 @@
   "sa-jed-014": {
    "confidence": "geonames-exact-name-near-parent",
    "lat": 21.58391,
-   "lng": 39.20911
+   "lng": 39.20911,
+   "merged_into": "sa-jed-al-safa"
   },
   "sa-jed-015": {
    "confidence": "geonames-exact-name-near-parent",
@@ -58794,9 +59259,21 @@
    "lng": 39.20267
   },
   "sa-jed-037": {
+   "aliases": [
+    "الجامعة",
+    "جامعة",
+    "Al Jamiat",
+    "Al Jamiat District"
+   ],
    "confidence": "geonames-exact-name-near-parent",
    "lat": 21.47148,
-   "lng": 39.24889
+   "lng": 39.24889,
+   "name_en": "Al Jamiah District",
+   "name_short_en": "Al Jamiah",
+   "names": {
+    "ar": "حي الجامعة",
+    "en": "Al Jamiah District"
+   }
   },
   "sa-jed-038": {
    "confidence": "geonames-exact-name-near-parent",
@@ -58817,6 +59294,20 @@
    "confidence": "geonames-exact-name-near-parent",
    "lat": 21.48041,
    "lng": 39.2236
+  },
+  "sa-jed-043": {
+   "aliases": [
+    "المنتزهات",
+    "منتزهات",
+    "Al Muntazahāt",
+    "Al Muntazahāt District"
+   ],
+   "name_en": "Al Muntazahat District",
+   "name_short_en": "Al Muntazahat",
+   "names": {
+    "ar": "حي المنتزهات",
+    "en": "Al Muntazahat District"
+   }
   },
   "sa-jed-044": {
    "confidence": "geonames-exact-name-near-parent",
@@ -58853,6 +59344,43 @@
    "lat": 21.46384,
    "lng": 39.18628
   },
+  "sa-jed-al-montazah": {
+   "aliases": [
+    "المنتزة",
+    "Al Montazah",
+    "حي المنتزة",
+    "Al Montazah District"
+   ],
+   "name_ar": "حي المنتزه",
+   "name_en": "Al Muntazah District",
+   "name_short_ar": "المنتزه",
+   "name_short_en": "Al Muntazah",
+   "names": {
+    "ar": "حي المنتزه",
+    "en": "Al Muntazah District"
+   }
+  },
+  "sa-jed-al-safa": {
+   "aliases": [
+    "الصفاء",
+    "Al-Safa",
+    "الصفا",
+    "Al Safa"
+   ]
+  },
+  "sa-jed-asharai": {
+   "aliases": [
+    "الشرائع",
+    "Asharai",
+    "Asharai District"
+   ],
+   "name_en": "Ash Shara'i District",
+   "name_short_en": "Ash Shara'i",
+   "names": {
+    "ar": "حي الشرائع",
+    "en": "Ash Shara'i District"
+   }
+  },
   "sa-jed-ca08ed40": {
    "name_en": "Al Corniche",
    "name_short_en": "Al Corniche",
@@ -58865,6 +59393,26 @@
    "lat": 27.0006968,
    "lng": 49.6532161
   },
+  "sa-jub-002": {
+   "merged_into": "sa-jub-jalmudah"
+  },
+  "sa-jub-010": {
+   "aliases": [
+    "الفناتير (الهيئة الملكية)",
+    "فناتير (الهيئة الملكية)",
+    "Al Fanateer",
+    "الفناتير"
+   ]
+  },
+  "sa-jub-012": {
+   "merged_into": "sa-jub-makkah"
+  },
+  "sa-jub-013": {
+   "merged_into": "sa-jub-al-hijaz"
+  },
+  "sa-jub-014": {
+   "merged_into": "sa-jub-najd"
+  },
   "sa-jub-189abb43": {
    "name_en": "Al Balad",
    "name_short_en": "Al Balad",
@@ -58874,11 +59422,32 @@
    }
   },
   "sa-jub-acb115f0": {
+   "merged_into": "sa-jub-010",
    "name_en": "Al Fanateer",
    "name_short_en": "Al Fanateer",
    "names": {
     "ar": "الفناتير",
     "en": "Al Fanateer"
+   }
+  },
+  "sa-jub-al-hijaz": {
+   "aliases": [
+    "الحجاز",
+    "Al Hijaz",
+    "الحجاز (الهيئة الملكية)"
+   ]
+  },
+  "sa-jub-alahsaa": {
+   "aliases": [
+    "الأحساء",
+    "Alahsaa",
+    "Alahsaa District"
+   ],
+   "name_en": "Al Ahsa District",
+   "name_short_en": "Al Ahsa",
+   "names": {
+    "ar": "حي الأحساء",
+    "en": "Al Ahsa District"
    }
   },
   "sa-jub-ff36d0b2": {
@@ -58888,6 +59457,28 @@
     "ar": "اللؤلؤ",
     "en": "Al Lulu"
    }
+  },
+  "sa-jub-jalmudah": {
+   "aliases": [
+    "جلمودة",
+    "Jalmudah",
+    "جلودة",
+    "Jaludah"
+   ]
+  },
+  "sa-jub-makkah": {
+   "aliases": [
+    "مكة",
+    "Makkah",
+    "مكة (الهيئة الملكية)"
+   ]
+  },
+  "sa-jub-najd": {
+   "aliases": [
+    "نجد",
+    "Najd",
+    "نجد (الهيئة الملكية)"
+   ]
   },
   "sa-khaybar": {
    "lat": 25.7025446,
@@ -58917,6 +59508,19 @@
    "names": {
     "ar": "المنتزه",
     "en": "Al Muntazah"
+   }
+  },
+  "sa-khj-ashuhada": {
+   "aliases": [
+    "الشهداء",
+    "Ashuhada",
+    "Ashuhada District"
+   ],
+   "name_en": "Ash Shuhada District",
+   "name_short_en": "Ash Shuhada",
+   "names": {
+    "ar": "حي الشهداء",
+    "en": "Ash Shuhada District"
    }
   },
   "sa-khm": {
@@ -59124,6 +59728,19 @@
     "en": "Al Raqi"
    }
   },
+  "sa-mak-asharai": {
+   "aliases": [
+    "الشرائع",
+    "Asharai",
+    "Asharai District"
+   ],
+   "name_en": "Ash Shara'i District",
+   "name_short_en": "Ash Shara'i",
+   "names": {
+    "ar": "حي الشرائع",
+    "en": "Ash Shara'i District"
+   }
+  },
   "sa-mak-fa8ddf7d": {
    "confidence": "geonames-exact-name-near-parent",
    "lat": 21.42724,
@@ -59133,6 +59750,27 @@
    "names": {
     "ar": "الزهراء",
     "en": "Al Zahra"
+   }
+  },
+  "sa-mak-ray-zakhir": {
+   "merged_into": "sa-mak-rie-adhakhir"
+  },
+  "sa-mak-rie-adhakhir": {
+   "aliases": [
+    "ريع اذاخر",
+    "Rie Adhakhir",
+    "ريع ذاخر",
+    "Ray Zakhir",
+    "حي ريع اذاخر",
+    "Rie Adhakhir District"
+   ],
+   "name_ar": "حي ريع أذاخر",
+   "name_en": "Ray' Adhakhir District",
+   "name_short_ar": "ريع أذاخر",
+   "name_short_en": "Ray' Adhakhir",
+   "names": {
+    "ar": "حي ريع أذاخر",
+    "en": "Ray' Adhakhir District"
    }
   },
   "sa-med": {
@@ -59153,6 +59791,9 @@
    "confidence": "geonames-exact-name-near-parent",
    "lat": 24.5499,
    "lng": 39.67833
+  },
+  "sa-med-045": {
+   "merged_into": "sa-med-bani-abdul-ashhal"
   },
   "sa-med-1aacb23c": {
    "name_en": "Al Jamiah",
@@ -59178,6 +59819,52 @@
     "en": "Al Anbariyah"
    }
   },
+  "sa-med-an-ngma": {
+   "aliases": [
+    "الـنقـمى",
+    "An Ngma",
+    "حي الـنقـمى"
+   ],
+   "name_ar": "حي النقمى",
+   "name_short_ar": "النقمى",
+   "names": {
+    "ar": "حي النقمى",
+    "en": "An Ngma District"
+   }
+  },
+  "sa-med-asharai": {
+   "aliases": [
+    "الشرائع",
+    "Asharai",
+    "Asharai District"
+   ],
+   "name_en": "Ash Shara'i District",
+   "name_short_en": "Ash Shara'i",
+   "names": {
+    "ar": "حي الشرائع",
+    "en": "Ash Shara'i District"
+   }
+  },
+  "sa-med-ashuhada": {
+   "aliases": [
+    "الشهداء",
+    "Ashuhada",
+    "Ashuhada District"
+   ],
+   "name_en": "Ash Shuhada District",
+   "name_short_en": "Ash Shuhada",
+   "names": {
+    "ar": "حي الشهداء",
+    "en": "Ash Shuhada District"
+   }
+  },
+  "sa-med-bani-abdul-ashhal": {
+   "aliases": [
+    "بني عبدالاشهل",
+    "Bani Abdul Ashhal",
+    "بني عبد الأشهل"
+   ]
+  },
   "sa-med-e5f34c6b": {
    "name_en": "Al Salam",
    "name_short_en": "Al Salam",
@@ -59201,6 +59888,19 @@
    "names": {
     "ar": "محايل",
     "en": "Muhayil"
+   }
+  },
+  "sa-muhayil-ashuhada": {
+   "aliases": [
+    "الشهداء",
+    "Ashuhada",
+    "Ashuhada District"
+   ],
+   "name_en": "Ash Shuhada District",
+   "name_short_en": "Ash Shuhada",
+   "names": {
+    "ar": "حي الشهداء",
+    "en": "Ash Shuhada District"
    }
   },
   "sa-njr": {
@@ -59242,10 +59942,33 @@
    "lat": 17.44033,
    "lng": 44.06771
   },
+  "sa-njr-016": {
+   "merged_into": "sa-njr-taslal"
+  },
   "sa-njr-017": {
    "confidence": "geonames-exact-name-near-parent",
    "lat": 17.4359,
    "lng": 44.11573
+  },
+  "sa-njr-aba-al-khareet": {
+   "aliases": [
+    "أبا الخريـت",
+    "Aba Al Khareet",
+    "حي أبا الخريـت"
+   ],
+   "name_ar": "حي أبا الخريت",
+   "name_short_ar": "أبا الخريت",
+   "names": {
+    "ar": "حي أبا الخريت",
+    "en": "Aba Al Khareet District"
+   }
+  },
+  "sa-njr-taslal": {
+   "aliases": [
+    "تصلال",
+    "Taslal",
+    "تسلال"
+   ]
   },
   "sa-njr-zur-al-al-harith": {
    "name_en": "Zur Al Harith District",
@@ -59337,6 +60060,21 @@
     "en": "Al Wahah"
    }
   },
+  "sa-qat-al-muntazah": {
+   "aliases": [
+    "المنتزة",
+    "Al Muntazah",
+    "حي المنتزة"
+   ],
+   "name_ar": "حي المنتزه",
+   "name_en": "Al Muntazah District",
+   "name_short_ar": "المنتزه",
+   "name_short_en": "Al Muntazah",
+   "names": {
+    "ar": "حي المنتزه",
+    "en": "Al Muntazah District"
+   }
+  },
   "sa-qry": {
    "lat": 31.333333,
    "lng": 37.341944
@@ -59385,6 +60123,22 @@
    "names": {
     "ar": "النموذجية",
     "en": "Al Namuthajiyah"
+   }
+  },
+  "sa-ras-tanura-al-montazah": {
+   "aliases": [
+    "المنتزة",
+    "Al Montazah",
+    "حي المنتزة",
+    "Al Montazah District"
+   ],
+   "name_ar": "حي المنتزه",
+   "name_en": "Al Muntazah District",
+   "name_short_ar": "المنتزه",
+   "name_short_en": "Al Muntazah",
+   "names": {
+    "ar": "حي المنتزه",
+    "en": "Al Muntazah District"
    }
   },
   "sa-ras-tanura-second-industrial": {
@@ -59939,6 +60693,32 @@
     "en": "Al Nada"
    }
   },
+  "sa-ruh-hijrat-laban": {
+   "aliases": [
+    "لبن",
+    "Hijrat Laban",
+    "Hijrat Laban District"
+   ],
+   "name_en": "Laban District",
+   "name_short_en": "Laban",
+   "names": {
+    "ar": "حي لبن",
+    "en": "Laban District"
+   }
+  },
+  "sa-ruh-riyadh-housing": {
+   "aliases": [
+    "اسكان الرياض",
+    "Riyadh housing",
+    "Riyadh housing District"
+   ],
+   "name_en": "Riyadh Housing District",
+   "name_short_en": "Riyadh Housing",
+   "names": {
+    "ar": "حي اسكان الرياض",
+    "en": "Riyadh Housing District"
+   }
+  },
   "sa-ruh-sunset-district": {
    "name_en": "Sunset District",
    "name_short_en": "Sunset",
@@ -59958,6 +60738,32 @@
    "lng": 42.943889,
    "needs_parent": false,
    "parent_id": "sa-southern"
+  },
+  "sa-samtah-ashuhada": {
+   "aliases": [
+    "الشهداء",
+    "Ashuhada",
+    "Ashuhada District"
+   ],
+   "name_en": "Ash Shuhada District",
+   "name_short_en": "Ash Shuhada",
+   "names": {
+    "ar": "حي الشهداء",
+    "en": "Ash Shuhada District"
+   }
+  },
+  "sa-samtah-kept-muhammad-ali": {
+   "aliases": [
+    "خبت محمد علي",
+    "Kept Muhammad Ali",
+    "Kept Muhammad Ali District"
+   ],
+   "name_en": "Khabt Muhammad Ali District",
+   "name_short_en": "Khabt Muhammad Ali",
+   "names": {
+    "ar": "حي خبت محمد علي",
+    "en": "Khabt Muhammad Ali District"
+   }
   },
   "sa-shaqra": {
    "lat": 25.248333,
@@ -60050,6 +60856,19 @@
    "lat": 21.26463,
    "lng": 40.44131
   },
+  "sa-tif-022": {
+   "aliases": [
+    "مسجدا لقبلتين",
+    "Al Qiblatayn Mosque",
+    "حي مسجدا لقبلتين"
+   ],
+   "name_ar": "حي مسجد القبلتين",
+   "name_short_ar": "مسجد القبلتين",
+   "names": {
+    "ar": "حي مسجد القبلتين",
+    "en": "Al Qiblatayn Mosque District"
+   }
+  },
   "sa-tif-024": {
    "confidence": "geonames-exact-name-near-parent",
    "lat": 21.48458,
@@ -60071,6 +60890,35 @@
    "names": {
     "ar": "الشهداء",
     "en": "Al Shuhada"
+   }
+  },
+  "sa-tif-albawadi": {
+   "aliases": [
+    "البوادي",
+    "Albawadi",
+    "Albawadi District"
+   ],
+   "name_en": "Al Bawadi District",
+   "name_short_en": "Al Bawadi",
+   "names": {
+    "ar": "حي البوادي",
+    "en": "Al Bawadi District"
+   }
+  },
+  "sa-tif-wadi-muharam-al-aaela": {
+   "aliases": [
+    "وادي محرم الأعلي",
+    "Wadi Muharam Al Aaela",
+    "حي وادي محرم الأعلي",
+    "Wadi Muharam Al Aaela District"
+   ],
+   "name_ar": "حي وادي محرم الأعلى",
+   "name_en": "Wadi Muharam Al Aala District",
+   "name_short_ar": "وادي محرم الأعلى",
+   "name_short_en": "Wadi Muharam Al Aala",
+   "names": {
+    "ar": "حي وادي محرم الأعلى",
+    "en": "Wadi Muharam Al Aala District"
    }
   },
   "sa-umluj": {
@@ -60106,6 +60954,9 @@
    "lat": 24.089019,
    "lng": 38.0687076
   },
+  "sa-ynb-011": {
+   "merged_into": "sa-ynb-yanbu-al-bahr"
+  },
   "sa-ynb-aaa6be19": {
    "name_en": "Sharm Yanbu",
    "name_short_en": "Sharm Yanbu",
@@ -60129,6 +60980,14 @@
     "ar": "الفيحاء",
     "en": "Al Fayha"
    }
+  },
+  "sa-ynb-yanbu-al-bahr": {
+   "aliases": [
+    "ينبع البحر",
+    "Yanbu al Bahr",
+    "ينبع البحر (البلد)",
+    "Yanbu Al-Bahr"
+   ]
   }
  }
 }

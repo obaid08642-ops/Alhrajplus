@@ -27,15 +27,17 @@ evidence-free publishing:
 
 Ownership resolutions (2026-12-10, slice B): where taxonomy semantics
 alone name one owner, the non-owner seed row is suppressed via
-:data:`SEED_NON_OWNER_SUPPRESSIONS` (19 of the 34 candidate warnings:
+:data:`SEED_NON_OWNER_SUPPRESSIONS` (26 of the 34 candidate warnings:
 استراحة->resthouse / شاليه->chalet, each the singular of its own sub
-label, and جوالات/موبايلات->smartphones, the exact sub, not the
-broader phones+tablets hub). This is keyword ownership only: the
+label; جوالات/موبايلات->smartphones, the exact sub, not the
+broader phones+tablets hub; and أثاث أطفال x7 -> furniture/
+children_furniture, head noun + competitor breadcrumb pattern).
+This is keyword ownership only: the
 taxonomy search synonyms are untouched, so internal search still
-cross-matches. The remaining 15 warnings are a genuine human queue
-(أثاث أطفال x7: two identical subs under furniture and kids;
-سيكل x7 + سياكل KW: motorcycle-vs-bicycle dialect ambiguity needing
-local-human evidence) — see docs/SEO-S2-KEYWORDS-AR.md. No row was
+cross-matches. The remaining 8 warnings are a genuine human queue
+(سيكل x7 + سياكل KW: motorcycle-vs-bicycle dialect ambiguity —
+dialect sources document BOTH senses in Gulf countries, needing
+local-human evidence) — see docs/KEYWORD-APPROVAL-PACK-AR.md. No row was
 approved/published by resolving ownership; every surviving row stays
 candidate/generated-pending until evidence + human approval.
 
@@ -231,6 +233,14 @@ SEED_NON_OWNER_SUPPRESSIONS = (
      "owner": "phones/smartphones",
      "reason": "exact phones intent = smartphones sub (its EG "
                "label); the phones hub is broader (جوالات وتابلت)"},
+    {"keyword": "اثاث اطفال", "category_key": "kids",
+     "subcategory_key": "kids_furniture",
+     "owner": "furniture/children_furniture",
+     "reason": "head noun is furniture (أثاث); competitor breadcrumb "
+               "pattern places kids-room furniture under furniture "
+               "(OpenSooq SA: منزل وحديقة > الأثاث > أثاث غرف اطفال, "
+               "observed 2026-12-10). kids/kids_furniture keeps the "
+               "label for browsing/search; keyword ownership only"},
 )
 _SUPPRESSED_SEED_KEYS = {
     (entry["keyword"], entry["category_key"], entry["subcategory_key"])
