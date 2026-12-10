@@ -43,7 +43,8 @@ from cryptography.fernet import Fernet, InvalidToken
 from seed_data import COUNTRIES, CATEGORIES, DEFAULT_THEME
 from taxonomy import (resolve_category_key, resolve_subcategory, catalog_payload,
                       legacy_map_payload, SUBCATEGORY_MIGRATION,
-                      listing_spec_rows, category_label, subcategory_label,
+                      listing_spec_rows, listing_detail_sections,
+                      category_label, subcategory_label,
                       card_facts, CARD_FACT_FIELD_KEYS)
 from taxonomy_validation import (
     validate_custom_fields, category_match_values,
@@ -101,6 +102,7 @@ import notification_i18n as _notif_i18n
 import alert_dispatch as _alerts
 import trust_lifecycle as _trust
 import masked_numbers as _masked
+import public_replies as _qa
 from security_ops import (
     background_workers_enabled as _background_workers_enabled,
     capture_exception as _capture_exception,
@@ -625,7 +627,7 @@ def _agent_markdown_headers(content: str, *, vary: str = "") -> dict:
     return headers
 
 
-def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str = "ar", similar: Optional[list] = None) -> str:
+def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str = "ar", similar: Optional[list] = None, questions: Optional[list] = None) -> str:
     """Render only public listing facts as an agent-friendly Markdown variant."""
     requested_language = str(language or "ar").lower()
     if requested_language not in SEO_LISTING_LANGUAGES:
@@ -666,13 +668,29 @@ def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str
         text = str(value or "").strip()
         if text:
             lines.extend([f"**{label}:** {text}", ""])
-    # Phase 1 slice 1H: labeled specs from the taxonomy definition.
-    spec_rows = listing_spec_rows(listing, effective_language)
-    if spec_rows:
+    # Phase 1 slice 1H: labeled specs from the taxonomy definition,
+    # grouped by the per-type detail template (same sections/titles
+    # the apps render; empty groups omitted).
+    spec_groups = listing_detail_sections(
+        listing, effective_language)["groups"]
+    if spec_groups:
         lines.extend(["## المواصفات", ""])
-        lines.extend(f"- **{row['label']}:** {row['value']}" for row in spec_rows)
+        for group in spec_groups:
+            if len(spec_groups) > 1:
+                lines.extend([f"### {group['title']}", ""])
+            lines.extend(f"- **{row['label']}:** {row['value']}"
+                         for row in group["rows"])
+            lines.append("")
+    lines.extend([description, ""])
+    qa_texts = _qa.public_qa_texts(questions or [])
+    if qa_texts:
+        lines.extend(["## أسئلة وأجوبة", ""])
+        for row in qa_texts:
+            lines.append(f"- **س:** {row['question']}")
+            if row["answer"]:
+                lines.append(f"  **ج (البائع):** {row['answer']}")
         lines.append("")
-    lines.extend([description, "", f"[عرض الإعلان على الحراج بلس]({canonical})"])
+    lines.extend([f"[عرض الإعلان على الحراج بلس]({canonical})"])
     # Internal links: category hub (country-scoped) + city landing.
     hub_url = _category_hub_url(listing)
     if hub_url:
@@ -1666,6 +1684,20 @@ class ListingCommentIn(BaseModel):
 
 class CommentReportIn(BaseModel):
     reason: str = Field(min_length=2, max_length=500)
+
+class ListingQuestionIn(BaseModel):
+    text: str = Field(min_length=3, max_length=500)
+    client_question_id: Optional[str] = Field(default=None, min_length=8, max_length=100)
+
+class ListingAnswerIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+class QuestionReportIn(BaseModel):
+    reason: str = Field(min_length=2, max_length=500)
+    target: str = Field(default="question", pattern="^(question|answer)$")
+
+class QuestionModerationIn(BaseModel):
+    target: str = Field(default="question", pattern="^(question|answer)$")
 
 class AdIn(BaseModel):
     title: str
@@ -6395,6 +6427,420 @@ async def delete_listing_comment(comment_id: str, user: dict = Depends(get_curre
     await db.listing_comments.update_one({"id": comment_id}, {"$set": {"deleted": True, "deleted_at": datetime.now(timezone.utc).isoformat()}})
     return {"ok": True}
 
+
+# ============================================================
+# Public Replies — moderated public Q&A (distinct from comments:
+# one seller answer per question, moderation state per side,
+# seller hide, honest SEO reuse; see public_replies.py).
+# Reuses auth, active-country isolation, blocks, the reports
+# collection/centre, notification templates and the site-controls
+# moderation policy — no parallel systems.
+# ============================================================
+async def _qa_author_needs_review(user: dict) -> bool:
+    """New/low-trust hold, exactly the listing-creation gate: the
+    site-controls moderation document decides, computed trust (never
+    the stored signup default) feeds min_trust_score."""
+    settings = await _site_control_value("moderation")
+    if not settings.get("require_review_new_sellers"):
+        return False
+    mod_user = user
+    try:
+        approved_count = await db.listings.count_documents({
+            "user_id": user["id"],
+            "$or": [{"moderation": "approved"},
+                    {"moderation": {"$exists": False}},
+                    {"moderation": None}]})
+        mod_user = {**user, "approved_listings_count": approved_count}
+    except Exception:
+        pass  # fail-open on the count; age/phone signals still apply
+    if settings.get("min_trust_score") is not None:
+        try:
+            tmap = await _seller_trust_map([user["id"]])
+            computed = (tmap.get(user["id"]) or {}).get("score")
+        except Exception:
+            computed = None
+        mod_user = {**mod_user,
+                    "computed_trust_score": computed if computed is not None else 0}
+    return _moderation_needs_review(mod_user, settings)
+
+
+def _qa_flags(text: str) -> tuple:
+    """(masked_text, flags): contact masking first (destructive), then
+    the shared banned-word/suspicious-pattern filter on the original."""
+    masked, flags = _qa.mask_contact_info(text)
+    for flag in detect_moderation_flags(text):
+        if flag not in flags:
+            flags.append(flag)
+    return masked, flags
+
+
+async def _qa_notify_seller(question: dict, asker_name: str):
+    route = f"/listing/{question['listing_id']}?focus=questions&question={question['id']}#questions"
+    asyncio.create_task(_send_user_notification(
+        question["seller_id"], ntype="listing_question", url=route,
+        extra_data={"entity": "listing_question", "entity_id": question["id"],
+                    "listing_id": question["listing_id"],
+                    "question_id": question["id"],
+                    "user_id": question["asker_id"],
+                    "country_code": question["country_code"]},
+        pref_key="comments", template="listing_question_new",
+        params={"name": asker_name or "مستخدم",
+                "text": str(question.get("text") or "")[:120]}))
+
+
+async def _qa_notify_asker(question: dict):
+    answer = question.get("answer") or {}
+    route = f"/listing/{question['listing_id']}?focus=questions&question={question['id']}#questions"
+    asyncio.create_task(_send_user_notification(
+        question["asker_id"], ntype="listing_question_answer", url=route,
+        extra_data={"entity": "listing_question", "entity_id": question["id"],
+                    "listing_id": question["listing_id"],
+                    "question_id": question["id"],
+                    "user_id": question["seller_id"],
+                    "country_code": question["country_code"]},
+        pref_key="comments", template="listing_question_answered",
+        params={"text": str(answer.get("text") or "")[:120]}))
+
+
+async def _qa_question_or_404(question_id: str) -> dict:
+    question = await db.listing_questions.find_one(
+        {"id": question_id}, {"_id": 0})
+    if not question or question.get("status") == "deleted":
+        raise HTTPException(404, "السؤال غير موجود")
+    return question
+
+
+def _qa_require_country_unless_admin(user: dict, question: dict,
+                                     action: str):
+    """Active-country isolation for every Q&A mutation (ask/answer/
+    report already had it; hide/unhide/delete did not). Admins act
+    across countries from the moderation queue."""
+    if user.get("role") != "admin":
+        _require_active_country(user, question.get("country_code"),
+                                action=action)
+
+
+async def _qa_authors(questions: list) -> dict:
+    author_ids = list({q.get("asker_id") for q in questions if q.get("asker_id")})
+    authors = {}
+    if author_ids:
+        async for author in db.users.find(
+                {"id": {"$in": author_ids}},
+                {"_id": 0, "id": 1, "name": 1, "avatar_url": 1,
+                 "verified": 1, "identity_expires_at": 1}):
+            _public_verified(author)
+            authors[author["id"]] = author
+    return authors
+
+
+@api.get("/listings/{listing_id}/questions")
+async def list_listing_questions(listing_id: str, request: Request,
+                                 country_code: Optional[str] = None,
+                                 limit: int = 50, offset: int = 0):
+    listing = await db.listings.find_one(
+        public_listing_filter_for_country(country_code, {"id": listing_id}),
+        {"_id": 0, "id": 1, "user_id": 1, "country_code": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود")
+    try:
+        viewer = await get_current_user(request)
+    except Exception:
+        viewer = None
+    is_admin = bool(viewer and viewer.get("role") == "admin")
+    # Country isolation: a signed-in viewer from another active country
+    # gets the plain public view, never their pending rows from here.
+    if viewer and not is_admin and country_code_or_default(
+            viewer.get("country_code"), "SA") != listing.get("country_code"):
+        viewer = None
+    viewer_id = viewer.get("id") if viewer else None
+    limit = max(1, min(limit, 100))
+    offset = max(0, min(offset, 10000))
+    # Visibility is pushed into the query (mirrors _qa.visible_to) so
+    # pagination reaches past the first page: previously only the
+    # oldest 50 rows were ever returned and newer approved questions
+    # (and the seller's hidden rows) were unreachable.
+    base_q = {"listing_id": listing_id,
+              "country_code": listing.get("country_code")}
+    if is_admin:
+        visible_q = {**base_q, "status": {"$ne": "deleted"}}
+    else:
+        clauses = [{"status": "approved"}]
+        if viewer_id:
+            clauses.append({"asker_id": viewer_id,
+                            "status": {"$in": ["pending", "hidden",
+                                               "rejected"]}})
+            if viewer_id == listing.get("user_id"):
+                clauses.append({"status": "hidden"})
+        visible_q = {**base_q, "$or": clauses}
+    total_public = await db.listing_questions.count_documents(
+        {**base_q, "status": "approved"})
+    total_visible = await db.listing_questions.count_documents(visible_q)
+    cursor = db.listing_questions.find(
+        visible_q, {"_id": 0}).sort("created_at", 1)
+    if offset:
+        cursor = cursor.skip(offset)
+    rows = await cursor.limit(limit).to_list(length=limit)
+    # Belt-and-braces: the pure visibility rule still decides.
+    visible = [q for q in rows
+               if _qa.visible_to(q, viewer_id, listing.get("user_id"), is_admin)]
+    authors = await _qa_authors(visible)
+    items = []
+    for q in visible:
+        item = _qa.public_question(q, viewer_id, listing.get("user_id"), is_admin)
+        item["author"] = authors.get(q.get("asker_id"), {"name": "مستخدم"})
+        item["is_seller_answer"] = bool(item.get("answer"))
+        items.append(item)
+    return {"items": items, "total": total_public,
+            "total_visible": total_visible,
+            "offset": offset, "limit": limit,
+            "has_more": offset + len(rows) < total_visible,
+            "seller_id": listing.get("user_id")}
+
+
+@api.post("/listings/{listing_id}/questions")
+async def create_listing_question(listing_id: str, body: ListingQuestionIn,
+                                  country_code: Optional[str] = None,
+                                  user: dict = Depends(get_current_user)):
+    active_cc = _require_active_country(user, country_code, action="طرح سؤال")
+    listing = await db.listings.find_one(
+        public_listing_filter_for_country(active_cc, {"id": listing_id}),
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "country_code": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود في الدولة المختارة")
+    if listing.get("user_id") == user["id"]:
+        raise HTTPException(400, "لا يمكنك طرح سؤال على إعلانك")
+    blocked = await db.blocks.find_one(
+        {"$or": [{"blocker_id": user["id"], "blocked_id": listing["user_id"]},
+                 {"blocker_id": listing["user_id"], "blocked_id": user["id"]}]},
+        {"_id": 1})
+    if blocked:
+        raise HTTPException(403, "السؤال غير متاح لهذه العلاقة")
+    client_question_id = body.client_question_id
+    if client_question_id:
+        existing = await db.listing_questions.find_one(
+            {"listing_id": listing_id, "asker_id": user["id"],
+             "client_question_id": client_question_id}, {"_id": 0})
+        if existing and existing.get("status") != "deleted":
+            item = _qa.public_question(existing, user["id"], listing["user_id"])
+            item["author"] = {"id": user["id"], "name": user.get("name") or "مستخدم",
+                              "avatar_url": user.get("avatar_url"),
+                              "verified": identity_verified_active(user)}
+            return item
+        if existing:
+            # The unique index still holds the deleted row's key:
+            # re-asking with it must create a fresh question, not 500.
+            client_question_id = None
+    cutoff = (datetime.now(timezone.utc)
+              - timedelta(minutes=_qa.RATE_WINDOW_MINUTES)).isoformat()
+    if await db.listing_questions.count_documents(
+            {"asker_id": user["id"], "created_at": {"$gte": cutoff}}
+    ) >= _qa.QUESTION_RATE_LIMIT:
+        raise HTTPException(429, "محاولات طرح الأسئلة كثيرة، حاول لاحقًا")
+    masked, flags = _qa_flags(body.text.strip())
+    if len(masked) < 3:
+        raise HTTPException(422, "السؤال قصير جدًا")
+    status = _qa.moderation_status(flags, await _qa_author_needs_review(user))
+    now = datetime.now(timezone.utc).isoformat()
+    question = {
+        "id": uuid.uuid4().hex, "listing_id": listing_id,
+        "country_code": active_cc, "asker_id": user["id"],
+        "seller_id": listing["user_id"], "text": masked,
+        "status": status, "moderation_flags": flags,
+        "client_question_id": client_question_id,
+        "answer": None, "created_at": now, "updated_at": now,
+    }
+    try:
+        await db.listing_questions.insert_one(question)
+    except DuplicateKeyError:
+        # Concurrent retry won the unique index: return its row
+        # instead of surfacing a false failure (no second notify).
+        existing = await db.listing_questions.find_one(
+            {"listing_id": listing_id, "asker_id": user["id"],
+             "client_question_id": client_question_id}, {"_id": 0})
+        if existing and existing.get("status") != "deleted":
+            item = _qa.public_question(existing, user["id"],
+                                       listing["user_id"])
+            item["author"] = {"id": user["id"],
+                              "name": user.get("name") or "مستخدم",
+                              "avatar_url": user.get("avatar_url"),
+                              "verified": identity_verified_active(user)}
+            return item
+        question["client_question_id"] = None
+        await db.listing_questions.insert_one(question)
+    if status == "approved":
+        await _qa_notify_seller(question, user.get("name"))
+    item = _qa.public_question(question, user["id"], listing["user_id"])
+    item["author"] = {"id": user["id"], "name": user.get("name") or "مستخدم",
+                      "avatar_url": user.get("avatar_url"),
+                      "verified": identity_verified_active(user)}
+    return item
+
+
+@api.post("/listing-questions/{question_id}/answer")
+async def answer_listing_question(question_id: str, body: ListingAnswerIn,
+                                  user: dict = Depends(get_current_user)):
+    question = await _qa_question_or_404(question_id)
+    _require_active_country(user, question.get("country_code"),
+                            action="الإجابة عن السؤال")
+    if question.get("seller_id") != user["id"]:
+        raise HTTPException(403, "البائع فقط يمكنه الإجابة")
+    if question.get("status") != "approved":
+        raise HTTPException(409, "السؤال غير متاح للإجابة")
+    cutoff = (datetime.now(timezone.utc)
+              - timedelta(minutes=_qa.RATE_WINDOW_MINUTES)).isoformat()
+    if await db.listing_questions.count_documents(
+            {"answer.author_id": user["id"],
+             "answer.updated_at": {"$gte": cutoff}}
+    ) >= _qa.ANSWER_RATE_LIMIT:
+        raise HTTPException(429, "محاولات الإجابة كثيرة، حاول لاحقًا")
+    # Per-question edit cap: the distinct-row cap above cannot see a
+    # seller toggling ONE answer, each edit notifying the asker.
+    # Timestamps live on the question (surviving answer deletion) and
+    # are pruned to the window on every write.
+    edit_times = [t for t in (question.get("answer_edit_timestamps") or [])
+                  if str(t) >= cutoff]
+    previous = question.get("answer") or {}
+    if not edit_times and str(previous.get("updated_at") or "") >= cutoff:
+        edit_times = [previous["updated_at"]]  # legacy row, pre-cap
+    if len(edit_times) >= _qa.ANSWER_EDIT_LIMIT:
+        raise HTTPException(429, "محاولات تعديل الإجابة كثيرة، حاول لاحقًا")
+    masked, flags = _qa_flags(body.text.strip())
+    if not masked:
+        raise HTTPException(422, "الإجابة فارغة")
+    status = _qa.moderation_status(flags, await _qa_author_needs_review(user))
+    now = datetime.now(timezone.utc).isoformat()
+    answer = {
+        "author_id": user["id"], "text": masked, "status": status,
+        "moderation_flags": flags,
+        "created_at": previous.get("created_at") or now,
+        "updated_at": now,
+    }
+    await db.listing_questions.update_one(
+        {"id": question_id},
+        {"$set": {"answer": answer, "updated_at": now,
+                  "answer_edit_timestamps": edit_times + [now]}})
+    question["answer"] = answer
+    question["updated_at"] = now
+    if status == "approved" and not (
+            previous.get("status") == "approved"
+            and previous.get("text") == masked):
+        await _qa_notify_asker(question)
+    return _qa.public_question(question, user["id"], question["seller_id"])
+
+
+@api.post("/listing-questions/{question_id}/hide")
+async def hide_listing_question(question_id: str,
+                                user: dict = Depends(get_current_user)):
+    question = await _qa_question_or_404(question_id)
+    _qa_require_country_unless_admin(user, question, "إخفاء السؤال")
+    if question.get("seller_id") != user["id"] and user.get("role") != "admin":
+        raise HTTPException(403, "غير مصرح")
+    if question.get("status") != "approved":
+        raise HTTPException(409, "السؤال غير ظاهر أصلًا")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.listing_questions.update_one(
+        {"id": question_id},
+        {"$set": {"status": "hidden", "hidden_by": user["id"],
+                  "hidden_at": now, "updated_at": now}})
+    return {"ok": True, "status": "hidden"}
+
+
+@api.post("/listing-questions/{question_id}/unhide")
+async def unhide_listing_question(question_id: str,
+                                  user: dict = Depends(get_current_user)):
+    question = await _qa_question_or_404(question_id)
+    _qa_require_country_unless_admin(user, question, "إظهار السؤال")
+    if question.get("seller_id") != user["id"] and user.get("role") != "admin":
+        raise HTTPException(403, "غير مصرح")
+    if question.get("status") != "hidden":
+        raise HTTPException(409, "السؤال غير مخفي")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.listing_questions.update_one(
+        {"id": question_id},
+        {"$set": {"status": "approved", "hidden_by": None,
+                  "hidden_at": None, "updated_at": now}})
+    return {"ok": True, "status": "approved"}
+
+
+@api.delete("/listing-questions/{question_id}")
+async def delete_listing_question(question_id: str,
+                                  user: dict = Depends(get_current_user)):
+    question = await _qa_question_or_404(question_id)
+    _qa_require_country_unless_admin(user, question, "حذف السؤال")
+    if question.get("asker_id") != user["id"] and user.get("role") != "admin":
+        raise HTTPException(403, "غير مصرح")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.listing_questions.update_one(
+        {"id": question_id},
+        {"$set": {"status": "deleted", "deleted_at": now,
+                  "deleted_by": user["id"], "updated_at": now}})
+    return {"ok": True}
+
+
+@api.delete("/listing-questions/{question_id}/answer")
+async def delete_listing_answer(question_id: str,
+                                user: dict = Depends(get_current_user)):
+    question = await _qa_question_or_404(question_id)
+    _qa_require_country_unless_admin(user, question, "حذف الإجابة")
+    if question.get("seller_id") != user["id"] and user.get("role") != "admin":
+        raise HTTPException(403, "غير مصرح")
+    if not (question.get("answer") or {}).get("text"):
+        raise HTTPException(404, "لا توجد إجابة")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.listing_questions.update_one(
+        {"id": question_id},
+        {"$set": {"answer": {"author_id": question["seller_id"], "text": "",
+                             "status": "deleted", "moderation_flags": [],
+                             "created_at": (question.get("answer") or {}).get("created_at"),
+                             "updated_at": now},
+                  "updated_at": now}})
+    return {"ok": True}
+
+
+@api.post("/listing-questions/{question_id}/report")
+async def report_listing_question(question_id: str, body: QuestionReportIn,
+                                  user: dict = Depends(get_current_user)):
+    question = await _qa_question_or_404(question_id)
+    _require_active_country(user, question.get("country_code"),
+                            action="الإبلاغ")
+    if body.target == "answer":
+        if not _qa.answer_is_public(question):
+            raise HTTPException(404, "الإجابة غير موجودة")
+        reported_id = question.get("seller_id")
+        target_type = "listing_question_answer"
+    else:
+        if not _qa.question_is_public(question):
+            raise HTTPException(404, "السؤال غير موجود")
+        reported_id = question.get("asker_id")
+        target_type = "listing_question"
+    if reported_id == user["id"]:
+        raise HTTPException(400, "لا يمكنك الإبلاغ عن محتواك")
+    existing = await db.reports.find_one(
+        {"reporter_id": user["id"], "target_type": target_type,
+         "target_id": question_id, "status": "open"}, {"_id": 0, "id": 1})
+    if existing:
+        return {"id": existing["id"], "success": True, "duplicate": True}
+    cutoff = (datetime.now(timezone.utc)
+              - timedelta(minutes=_qa.RATE_WINDOW_MINUTES)).isoformat()
+    if await db.reports.count_documents(
+            {"reporter_id": user["id"],
+             "target_type": {"$in": ["listing_question",
+                                     "listing_question_answer"]},
+             "created_at": {"$gte": cutoff}}
+    ) >= _qa.REPORT_RATE_LIMIT:
+        raise HTTPException(429, "بلاغات كثيرة، حاول لاحقًا")
+    rid = str(uuid.uuid4())
+    await db.reports.insert_one({
+        "id": rid, "reporter_id": user["id"], "target_type": target_type,
+        "target_id": question_id, "reason": body.reason.strip(),
+        "status": "open",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "listing_id": question.get("listing_id"),
+        "reported_user_id": reported_id,
+        "country_code": question.get("country_code")})
+    return {"id": rid, "success": True}
+
+
 @api.get("/listings/{listing_id}/similar")
 async def similar_listings(request: Request, listing_id: str, limit: int = 12, country_code: Optional[str] = None):
     base = await db.listings.find_one(
@@ -6653,6 +7099,7 @@ async def _delete_listing_related_records(listing_id: str) -> dict:
     targets = {
         "listing_offers": {"listing_id": listing_id},
         "listing_comments": {"listing_id": listing_id},
+        "listing_questions": {"listing_id": listing_id},
         "listing_likes": {"listing_id": listing_id},
         "favorites": {"listing_id": listing_id},
         "watches": {"listing_id": listing_id},
@@ -10485,6 +10932,21 @@ async def admin_reports_center(days: int = 14, country_code: Optional[str] = Non
             "approvals_in_period": approvals,
             "rejections_in_period": rejections,
         },
+        # Public Replies queue depth in the same centre (country-scoped
+        # like listing moderation; question rows carry country_code).
+        "public_replies": {
+            "pending_questions": await db.listing_questions.count_documents(
+                {"status": "pending", **ccq}),
+            # Actionable queue only: a pending answer on a hidden /
+            # deleted / rejected question cannot be approved, so it
+            # must not inflate the queue depth.
+            "pending_answers": await db.listing_questions.count_documents(
+                {"status": "approved", "answer.status": "pending", **ccq}),
+            "open_reports": await db.reports.count_documents(
+                {"target_type": {"$in": ["listing_question",
+                                         "listing_question_answer"]},
+                 "status": "open", **ccq}),
+        },
         "users": {
             "new_in_period": await db.users.count_documents(ev_period),
             "verified": await db.users.count_documents({**_trust.identity_verified_query(), **ccq}),
@@ -10664,6 +11126,104 @@ async def admin_verify(uid: str, user: dict = Depends(require_admin)):
     if r.modified_count:
         await _admin_log(user["id"], "user_verify", uid)
     return {"updated": r.modified_count}
+
+@admin_router.get("/listing-questions/pending")
+async def admin_pending_questions(country_code: Optional[str] = None,
+                                  limit: int = 100):
+    """Public Replies moderation queue: pending questions and pending
+    seller answers, oldest first. Reports about Q&A land in the same
+    reports collection/centre as every other target type."""
+    limit = max(1, min(limit, 200))
+    # Actionable rows only: pending answers count only on approved
+    # questions (approve would 409 on hidden/deleted/rejected ones,
+    # stranding them in the queue forever).
+    query = {"$or": [{"status": "pending"},
+                     {"status": "approved",
+                      "answer.status": "pending"}]}
+    if (country_code or "").strip():
+        query["country_code"] = country_code_or_default(country_code)
+    rows = await db.listing_questions.find(
+        query, {"_id": 0}).sort("created_at", 1).limit(limit).to_list(length=limit)
+    listing_ids = list({q.get("listing_id") for q in rows if q.get("listing_id")})
+    titles = {}
+    if listing_ids:
+        async for listing in db.listings.find(
+                {"id": {"$in": listing_ids}},
+                {"_id": 0, "id": 1, "title": 1, "country_code": 1}):
+            titles[listing["id"]] = listing
+    authors = await _qa_authors(rows)
+    items = []
+    for q in rows:
+        item = _qa.public_question(q, None, q.get("seller_id"), is_admin=True)
+        item["seller_id"] = q.get("seller_id")
+        item["author"] = authors.get(q.get("asker_id"), {"name": "مستخدم"})
+        item["listing"] = titles.get(q.get("listing_id"))
+        item["pending_target"] = (
+            "question" if q.get("status") == "pending" else "answer")
+        items.append(item)
+    # True queue depth, not the page size.
+    return {"items": items,
+            "total": await db.listing_questions.count_documents(query)}
+
+
+@admin_router.post("/listing-questions/{question_id}/approve")
+async def admin_approve_question(question_id: str, body: QuestionModerationIn,
+                                 user: dict = Depends(require_admin)):
+    question = await _qa_question_or_404(question_id)
+    now = datetime.now(timezone.utc).isoformat()
+    if body.target == "answer":
+        answer = question.get("answer") or {}
+        if answer.get("status") != "pending":
+            raise HTTPException(409, "لا توجد إجابة بانتظار المراجعة")
+        if question.get("status") != "approved":
+            raise HTTPException(409, "اعتمد السؤال قبل الإجابة")
+        answer = {**answer, "status": "approved", "updated_at": now}
+        await db.listing_questions.update_one(
+            {"id": question_id},
+            {"$set": {"answer": answer, "updated_at": now}})
+        question["answer"] = answer
+        await _admin_log(user["id"], "listing_question_answer_approve",
+                         question_id)
+        await _qa_notify_asker(question)
+    else:
+        if question.get("status") != "pending":
+            raise HTTPException(409, "لا يوجد سؤال بانتظار المراجعة")
+        await db.listing_questions.update_one(
+            {"id": question_id},
+            {"$set": {"status": "approved", "updated_at": now}})
+        question["status"] = "approved"
+        await _admin_log(user["id"], "listing_question_approve", question_id)
+        asker = await db.users.find_one(
+            {"id": question.get("asker_id")}, {"_id": 0, "name": 1}) or {}
+        await _qa_notify_seller(question, asker.get("name"))
+    return {"ok": True, "target": body.target, "status": "approved"}
+
+
+@admin_router.post("/listing-questions/{question_id}/reject")
+async def admin_reject_question(question_id: str, body: QuestionModerationIn,
+                                user: dict = Depends(require_admin)):
+    question = await _qa_question_or_404(question_id)
+    now = datetime.now(timezone.utc).isoformat()
+    if body.target == "answer":
+        answer = question.get("answer") or {}
+        if answer.get("status") != "pending":
+            raise HTTPException(409, "لا توجد إجابة بانتظار المراجعة")
+        await db.listing_questions.update_one(
+            {"id": question_id},
+            {"$set": {"answer": {**answer, "status": "rejected",
+                                 "updated_at": now},
+                      "updated_at": now}})
+        await _admin_log(user["id"], "listing_question_answer_reject",
+                         question_id)
+    else:
+        if question.get("status") != "pending":
+            raise HTTPException(409, "لا يوجد سؤال بانتظار المراجعة")
+        await db.listing_questions.update_one(
+            {"id": question_id},
+            {"$set": {"status": "rejected", "updated_at": now}})
+        await _admin_log(user["id"], "listing_question_reject", question_id)
+    return {"ok": True, "target": body.target, "status": "rejected"}
+
 
 @admin_router.get("/reports")
 async def admin_reports():
@@ -14955,7 +15515,7 @@ def _listing_breadcrumb_schema(listing: dict, site: str, canonical: str, title: 
 
 
 
-def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar", similar: Optional[list] = None) -> str:
+def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar", similar: Optional[list] = None, questions: Optional[list] = None) -> str:
     """Generate an accessible listing document in a real, current content language."""
     requested_language = str(language or "ar").lower()
     if requested_language not in SEO_LISTING_LANGUAGES:
@@ -14986,8 +15546,26 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
     if listing_ended:
         _seo.apply_ended_schema(listing_schema, listing, canonical)
     breadcrumb_schema = _listing_breadcrumb_schema(listing, site, canonical, title)
+    # Public Replies: FAQPage schema ONLY from approved answered pairs
+    # that are also rendered visibly below — never fabricated, never
+    # pending/hidden, never a question without a seller answer.
+    qa_pairs = _qa.seo_qa_pairs(questions or [])
+    faq_schema = []
+    if qa_pairs and not listing_ended:
+        faq_schema = [{
+            "@context": "https://schema.org", "@type": "FAQPage",
+            "@id": f"{canonical}#questions", "url": canonical,
+            # No inLanguage: Q&A text is user-written in its own
+            # language; claiming the page language would be false
+            # on translated listing documents.
+            "mainEntity": [
+                {"@type": "Question", "name": q,
+                 "acceptedAnswer": {"@type": "Answer", "text": a}}
+                for q, a in qa_pairs],
+        }]
     schema_json = json.dumps(
-        [listing_schema, breadcrumb_schema, *_seo.site_schema(site)],
+        [listing_schema, breadcrumb_schema, *faq_schema,
+         *_seo.site_schema(site)],
         ensure_ascii=False).replace("<", "\\u003c")
     title_html = html_escape(title, quote=True)
     desc_html = html_escape(description, quote=True)
@@ -15005,30 +15583,50 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
         if listing.get("subcategory") else "", quote=True)
     # Phase 1 slice 1H: labeled spec table in raw HTML (standing
     # crawlability constraint: title/content/price/specs without JS).
-    spec_rows = listing_spec_rows(listing, effective_language)
+    # Grouped per-type sections (canonical listing_detail_sections —
+    # same groups/titles/order as web/mobile detail; empty omitted).
+    spec_groups = listing_detail_sections(
+        listing, effective_language)["groups"]
     if listing_ended:
         # An ended job must not advertise a future application deadline.
         _deadline = str((listing.get("custom_fields") or {}).get(
             "application_deadline") or "").strip()
         if _deadline:
-            spec_rows = [row for row in spec_rows
-                         if str(row["value"]).strip() != _deadline]
+            spec_groups = [
+                {**group, "rows": [row for row in group["rows"]
+                                   if str(row["value"]).strip() != _deadline]}
+                for group in spec_groups]
+            spec_groups = [g for g in spec_groups if g["rows"]]
     specs_html = ""
-    if spec_rows:
+    if spec_groups:
         specs_heading = "المواصفات" if effective_language == "ar" else "Specifications"
-        specs_html = (
-            f"<h2>{specs_heading}</h2><dl>"
+        specs_html = f"<h2>{specs_heading}</h2>" + "".join(
+            (f"<h3>{html_escape(group['title'], quote=True)}</h3>"
+             if len(spec_groups) > 1 else "")
+            + "<dl>"
             + "".join(
                 f"<dt>{html_escape(row['label'], quote=True)}</dt>"
                 f"<dd>{html_escape(row['value'], quote=True)}</dd>"
-                for row in spec_rows)
+                for row in group["rows"])
             + "</dl>"
-        )
+            for group in spec_groups)
     category_url = _category_hub_url(listing)
     city_url = _city_landing_url(listing)
     city_url_html = html_escape(city_url, quote=True)
     similar_html = _seo.similar_listings_html(
         similar or [], _listing_canonical_url)
+    qa_texts = _qa.public_qa_texts(questions or [])
+    qa_html = ""
+    if qa_texts:
+        qa_heading = ("أسئلة وأجوبة" if effective_language == "ar"
+                      else "Questions and answers")
+        qa_items = "".join(
+            "<div><h3>" + html_escape(row["question"], quote=True) + "</h3>"
+            + ("<p>" + html_escape(row["answer"], quote=True) + "</p>"
+               if row["answer"] else "")
+            + "</div>"
+            for row in qa_texts)
+        qa_html = f'<section id="questions"><h2>{qa_heading}</h2>{qa_items}</section>' 
     category_url_html = html_escape(category_url, quote=True)
     keywords_html = html_escape(keywords, quote=True)
     image_markup = f'<img src="{image_html}" alt="{title_html}" loading="lazy" />' if image_urls else ""
@@ -15082,6 +15680,7 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
 {f'<p><strong>التصنيف الفرعي:</strong> {subcategory_html}</p>' if subcategory_html else ''}
 <p>{desc_html}</p>
 {specs_html}
+{qa_html}
 {image_markup}
 <p><a href="{canonical_html}">عرض الإعلان كاملاً على الحراج بلس</a></p>
 </article>
@@ -15113,6 +15712,19 @@ async def _frontend_shell_for_listing() -> Optional[str]:
         return None
 
 
+async def _approved_listing_questions(listing: dict) -> list:
+    """Approved public Q&A for bot/agent documents, oldest first.
+    Country-scoped to the listing; failure yields no Q&A section
+    rather than a broken listing document."""
+    try:
+        return await db.listing_questions.find(
+            {"listing_id": listing.get("id"), "status": "approved",
+             "country_code": listing.get("country_code")},
+            {"_id": 0}).sort("created_at", 1).limit(50).to_list(length=50)
+    except Exception:
+        return []
+
+
 @api.get("/seo/listing/{listing_id}", include_in_schema=False)
 async def seo_listing_html(listing_id: str, request: Request, lang: Optional[str] = None):
     """Return a public listing in HTML or Markdown for crawler diagnostics.
@@ -15136,9 +15748,11 @@ async def seo_listing_html(listing_id: str, request: Request, lang: Optional[str
             _listing_gone_html(listing, similar), status_code=410,
             headers={"Vary": "User-Agent, Accept",
                      "X-Robots-Tag": "noindex"})
+    questions = await _approved_listing_questions(listing)
     if accepts_markdown:
         markdown = _listing_agent_markdown(
-            listing, listing_id, language, similar=similar)
+            listing, listing_id, language, similar=similar,
+            questions=questions)
         headers = _agent_markdown_headers(markdown)
         if state == "ended_grace":
             headers["X-Robots-Tag"] = "noindex, follow"
@@ -15151,7 +15765,8 @@ async def seo_listing_html(listing_id: str, request: Request, lang: Optional[str
     if state == "ended_grace":
         headers["X-Robots-Tag"] = "noindex, follow"
     return HTMLResponse(
-        _listing_seo_html(listing, listing_id, language, similar=similar),
+        _listing_seo_html(listing, listing_id, language, similar=similar,
+                          questions=questions),
         headers=headers)
 
 
@@ -15184,7 +15799,8 @@ async def primary_listing_page(listing_ref: str, request: Request):
     if accepts_markdown:
         similar = await _similar_public_listings(listing)
         markdown = _listing_agent_markdown(
-            listing, listing_ref, requested_language, similar=similar)
+            listing, listing_ref, requested_language, similar=similar,
+            questions=await _approved_listing_questions(listing))
         headers = _agent_markdown_headers(markdown, vary="User-Agent")
         if state == "ended_grace":
             headers["X-Robots-Tag"] = "noindex, follow"
@@ -15199,8 +15815,9 @@ async def primary_listing_page(listing_ref: str, request: Request):
         if state == "ended_grace":
             headers["X-Robots-Tag"] = "noindex, follow"
         return HTMLResponse(
-            _listing_seo_html(listing, listing_ref, requested_language,
-                              similar=similar),
+            _listing_seo_html(
+                listing, listing_ref, requested_language, similar=similar,
+                questions=await _approved_listing_questions(listing)),
             headers=headers)
     shell = await _frontend_shell_for_listing()
     if shell:
@@ -15220,8 +15837,9 @@ async def primary_listing_page(listing_ref: str, request: Request):
     if state == "ended_grace":
         headers["X-Robots-Tag"] = "noindex, follow"
     return HTMLResponse(
-        _listing_seo_html(listing, listing_ref, requested_language,
-                          similar=similar),
+        _listing_seo_html(
+            listing, listing_ref, requested_language, similar=similar,
+            questions=await _approved_listing_questions(listing)),
         headers=headers)
 
 
@@ -18841,6 +19459,10 @@ async def startup():
     await _safe_index(db.listing_comments, [("listing_id", 1), ("created_at", -1)])
     await _safe_index(db.listing_comments, [("user_id", 1), ("created_at", -1)])
     await _safe_index(db.listing_comments, [("listing_id", 1), ("user_id", 1), ("client_comment_id", 1)], unique=True, partialFilterExpression={"client_comment_id": {"$type": "string"}})
+    await _safe_index(db.listing_questions, [("listing_id", 1), ("status", 1), ("created_at", 1)])
+    await _safe_index(db.listing_questions, [("asker_id", 1), ("created_at", -1)])
+    await _safe_index(db.listing_questions, [("status", 1), ("created_at", 1)])
+    await _safe_index(db.listing_questions, [("listing_id", 1), ("asker_id", 1), ("client_question_id", 1)], unique=True, partialFilterExpression={"client_question_id": {"$type": "string"}})
     await _safe_index(db.saved_searches, [("user_id", 1), ("created_at", -1)])
     # Saved-search alert dispatch: country+category candidate narrowing.
     await _safe_index(db.saved_searches, [("country_code", 1), ("category", 1), ("created_at", 1)])
