@@ -20,7 +20,6 @@ import AuthCallback from "@/components/AuthCallback";
 import CountryPicker from "@/components/CountryPicker";
 import HomePage from "@/pages/HomePage";
 import { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage } from "@/pages/Auth";
-import CategoryPage from "@/pages/CategoryPage";
 import { NoIndexSEO } from "@/components/SEO";
 
 // Heavy pages — lazy loaded for faster initial bundle (saves ~300KB from main chunk)
@@ -57,6 +56,12 @@ const MyApplicationsPage = lazy(() => import("@/pages/MyApplicationsPage"));
 const MyCarsPage = lazy(() => import("@/pages/MyCarsPage"));
 const CarReportPage = lazy(() => import("@/pages/MyCarsPage").then((m) => ({ default: m.CarReportPage })));
 const CompanyPage = lazy(() => import("@/pages/CompanyPage"));
+// S3 intent landings (city×category, make-model, jobs sector): lazy so
+// the entry bundle does not grow; see pages/IntentLandingPage.js.
+const IntentLandingPage = lazy(() => import("@/pages/IntentLandingPage"));
+// Category hub is an S3 landing too: lazy so its gate/capsule code
+// (and intentFacts) stays out of the entry bundle.
+const CategoryPage = lazy(() => import("@/pages/CategoryPage"));
 const VerifySellerPage = lazy(() => import("@/pages/VerifySellerPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
 
@@ -173,8 +178,14 @@ function AppRouter() {
             <Route path="/auth/snapchat/callback" element={<><NoIndexSEO /><SnapAuthCallback /></>} />
             <Route path="/" element={<Layout><HomePage /></Layout>} />
             <Route path="/category/:categoryKey" element={<Layout><CategoryPage /></Layout>} />
-            <Route path="/city/:slug" element={<CityLandingRedirect />} />
-            <Route path="/city/:slug/:categoryKey" element={<CityLandingRedirect />} />
+            {/* S3 intent landings: human pages at the same URLs the bot
+                surfaces serve, with the same facts and quality gate. */}
+            <Route path="/city/:slug/model/:categoryKey/:brand/:model" element={<Layout><IntentLandingPage kind="city-make-model" /></Layout>} />
+            <Route path="/city/:slug/jobs/:sector" element={<Layout><IntentLandingPage kind="jobs-city" /></Layout>} />
+            <Route path="/model/:categoryKey/:brand/:model" element={<Layout><IntentLandingPage kind="make-model" /></Layout>} />
+            <Route path="/jobs/:sector" element={<Layout><IntentLandingPage kind="jobs-segment" /></Layout>} />
+            <Route path="/city/:slug/:categoryKey" element={<Layout><IntentLandingPage kind="city-category" /></Layout>} />
+            <Route path="/city/:slug" element={<Layout><IntentLandingPage kind="city" /></Layout>} />
             <Route path="/listing/:id" element={<Layout><ListingDetail /></Layout>} />
             <Route path="/seller/:sellerId" element={<Layout><SellerStorefrontPage /></Layout>} />
             <Route path="/company/:employerId" element={<Layout><CompanyPage /></Layout>} />
@@ -214,16 +225,6 @@ function AppRouter() {
     );
 }
 
-
-// Phase 4 (4S): /city/{node_id}[/{category}] landing URLs are rendered
-// server-side for crawlers; humans land on the equivalent filtered view.
-function CityLandingRedirect() {
-    const { slug, categoryKey } = useParams();
-    const target = categoryKey
-        ? `/category/${encodeURIComponent(categoryKey)}?location_id=${encodeURIComponent(slug)}`
-        : `/search?location_id=${encodeURIComponent(slug)}`;
-    return <Navigate to={target} replace />;
-}
 
 function App() {
     // Skip splash for OAuth callbacks, error redirects from /login, and direct deep links

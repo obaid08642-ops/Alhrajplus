@@ -147,7 +147,7 @@ def test_category_hub_thin_noindex_and_hreflang():
     thin = server._category_seo_html(category, 2, [], "EG")
     assert 'content="noindex, follow"' in thin
     assert 'hreflang="ar-EG"' not in thin
-    full = server._category_seo_html(category, 5, [], "EG",
+    full = server._category_seo_html(category, 12, [], "EG",
                                      indexable_countries=["EG", "SA"])
     assert 'content="index, follow' in full
     assert 'hreflang="ar-EG"' in full and 'hreflang="ar-SA"' in full

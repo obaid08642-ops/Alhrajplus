@@ -320,7 +320,7 @@ export function NoIndexSEO() {
  * `alternates`: optional [{ lang, path }] hreflang set; `noindex` for
  * private/search surfaces that still want a title/canonical.
  */
-export function PageSEO({ title, description, keywords, path, image, noindex = false, lang = "ar", alternates }) {
+export function PageSEO({ title, description, keywords, path, image, noindex = false, lang = "ar", alternates, jsonLd }) {
     const url = `${SITE}${path || "/"}`;
     const fullTitle = title ? `${title} | ${BRAND}` : `${BRAND} | بيع، اشترِ، استأجر، وظّف`; // i18n-data: SEO title template
     return (
@@ -334,7 +334,8 @@ export function PageSEO({ title, description, keywords, path, image, noindex = f
             {Array.isArray(alternates) && alternates.map((alt) => (
                 <link key={alt.lang} rel="alternate" hrefLang={alt.lang} href={`${SITE}${alt.path}`} />
             ))}
-            {Array.isArray(alternates) && alternates.length > 0 && (
+            {Array.isArray(alternates) && alternates.length > 0
+                && !alternates.some((alt) => alt.lang === "x-default") && (
                 <link rel="alternate" hrefLang="x-default" href={url} />
             )}
             <meta property="og:type" content="website" />
@@ -348,6 +349,7 @@ export function PageSEO({ title, description, keywords, path, image, noindex = f
             <meta name="twitter:title" content={fullTitle} />
             {description && <meta name="twitter:description" content={description} />}
             {image && <meta name="twitter:image" content={image} />}
+            {jsonLd && <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>}
         </Helmet>
     );
 }

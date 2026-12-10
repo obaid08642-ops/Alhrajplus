@@ -43,6 +43,15 @@ def public_listing_filter(extra: Optional[dict] = None) -> dict:
             {"expires_at": None},
             {"expires_at": {"$gt": datetime.now(timezone.utc).isoformat()}},
         ]},
+        # Ended auctions (canonical auction_end_at backfilled from
+        # legacy fields) leave discovery at close, like expiry: a
+        # landing capsule/sitemap must never count a closed auction
+        # as live inventory.
+        {"$or": [
+            {"auction_end_at": {"$exists": False}},
+            {"auction_end_at": None},
+            {"auction_end_at": {"$gt": datetime.now(timezone.utc).isoformat()}},
+        ]},
         {"$or": [
             {"moderation": "approved"},
             {"moderation": {"$exists": False}},
