@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { X, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
 
-export default function ImageViewer({ images = [], initialIndex = 0, onClose }) {
+export default function ImageViewer({ images = [], initialIndex = 0, onClose, alt = "" }) {
     const [idx, setIdx] = useState(initialIndex);
     const [zoom, setZoom] = useState(1);
     const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -144,9 +144,10 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose }) 
                             key={i}
                             data-testid={`iv-thumb-${i}`}
                             onClick={() => setIdx(i)}
+                            aria-label={alt ? `${alt} ${i + 1}` : undefined}
                             className={`shrink-0 w-12 h-12 rounded-lg overflow-hidden border-2 transition-all ${i === idx ? "border-[var(--primary)] scale-110" : "border-white/30 opacity-60 hover:opacity-100"}`}
                         >
-                            <img src={src} alt="" className="w-full h-full object-cover" />
+                            <img src={src} alt="" loading="lazy" decoding="async" width={48} height={48} className="w-full h-full object-cover" />
                         </button>
                     ))}
                 </div>
@@ -165,7 +166,9 @@ export default function ImageViewer({ images = [], initialIndex = 0, onClose }) 
             >
                 <img
                     src={images[idx]}
-                    alt=""
+                    alt={alt}
+                    loading="eager"
+                    decoding="async"
                     className="max-w-full max-h-full object-contain transition-transform select-none"
                     style={{ transform: `scale(${zoom}) translate(${offset.x / zoom}px, ${offset.y / zoom}px)`, cursor: zoom > 1 ? "grab" : "default" }}
                     draggable={false}

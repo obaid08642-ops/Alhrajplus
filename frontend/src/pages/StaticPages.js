@@ -211,7 +211,7 @@ export function AboutPage() {
     return (
         <StaticPage title={tr("عن الحراج بلس")}>
             <div className="flex justify-center mb-4">
-                <img src="/logo-haraj.png" alt="logo" className="w-24 h-24 object-contain" />
+                <img src="/logo-haraj.png" alt={tr("الحراج بلس")} width={96} height={96} loading="lazy" decoding="async" className="w-24 h-24 object-contain" />
             </div>
             <p>{tr("الحراج بلس هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.")}</p>
             <p>{tr("نهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:")}</p>

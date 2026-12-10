@@ -21,6 +21,7 @@ import CountryPicker from "@/components/CountryPicker";
 import HomePage from "@/pages/HomePage";
 import { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage } from "@/pages/Auth";
 import CategoryPage from "@/pages/CategoryPage";
+import { NoIndexSEO } from "@/components/SEO";
 
 // Heavy pages — lazy loaded for faster initial bundle (saves ~300KB from main chunk)
 const ListingDetail = lazy(() => import("@/pages/ListingDetail"));
@@ -154,22 +155,22 @@ function AppRouter() {
     // This catch-all is critical: even if the URL is "/" or "/foo", if hash contains tokens,
     // we route to AuthCallback so they get captured before being lost.
     if (location.hash?.includes("access_token=") || location.hash?.includes("session_id=")) {
-        return <AuthCallback />;
+        return <><NoIndexSEO /><AuthCallback /></>;
     }
     return (
         <Suspense fallback={<PageFallback />}>
         <CountryPicker />
         <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/login" element={<><NoIndexSEO /><LoginPage /></>} />
+            <Route path="/register" element={<><NoIndexSEO /><RegisterPage /></>} />
+            <Route path="/forgot-password" element={<><NoIndexSEO /><ForgotPasswordPage /></>} />
+            <Route path="/reset-password" element={<><NoIndexSEO /><ResetPasswordPage /></>} />
+            <Route path="/verify-email" element={<><NoIndexSEO /><VerifyEmailPage /></>} />
             <Route path="/download" element={<DownloadPage />} />
-            <Route path="/auth/callback" element={<AuthCallback />} />
-            <Route path="/auth/google/callback" element={<AuthCallback />} />
-            <Route path="/auth/x/callback" element={<XAuthCallback />} />
-            <Route path="/auth/snapchat/callback" element={<SnapAuthCallback />} />
+            <Route path="/auth/callback" element={<><NoIndexSEO /><AuthCallback /></>} />
+            <Route path="/auth/google/callback" element={<><NoIndexSEO /><AuthCallback /></>} />
+            <Route path="/auth/x/callback" element={<><NoIndexSEO /><XAuthCallback /></>} />
+            <Route path="/auth/snapchat/callback" element={<><NoIndexSEO /><SnapAuthCallback /></>} />
             <Route path="/" element={<Layout><HomePage /></Layout>} />
             <Route path="/category/:categoryKey" element={<Layout><CategoryPage /></Layout>} />
             <Route path="/city/:slug" element={<CityLandingRedirect />} />
@@ -177,32 +178,32 @@ function AppRouter() {
             <Route path="/listing/:id" element={<Layout><ListingDetail /></Layout>} />
             <Route path="/seller/:sellerId" element={<Layout><SellerStorefrontPage /></Layout>} />
             <Route path="/company/:employerId" element={<Layout><CompanyPage /></Layout>} />
-            <Route path="/my-applications" element={<Layout><MyApplicationsPage /></Layout>} />
-            <Route path="/my-cars" element={<Layout><MyCarsPage /></Layout>} />
-            <Route path="/car-report/:carId" element={<Layout><CarReportPage /></Layout>} />
-            <Route path="/post" element={<Layout><PostListing /></Layout>} />
-            <Route path="/chat" element={<Layout><ChatPage /></Layout>} />
-            <Route path="/profile" element={<Layout><ProfilePage /></Layout>} />
-            <Route path="/favorites" element={<Layout><AccountCollectionPage /></Layout>} />
-            <Route path="/watchlist" element={<Layout><AccountCollectionPage /></Layout>} />
-            <Route path="/price-alerts" element={<Layout><PriceAlertsPage /></Layout>} />
-            <Route path="/my-listings" element={<Layout><AccountCollectionPage /></Layout>} />
-            <Route path="/offers" element={<Layout><AccountCollectionPage /></Layout>} />
-            <Route path="/following" element={<Layout><AccountCollectionPage /></Layout>} />
-            <Route path="/saved-searches" element={<Layout><AccountCollectionPage /></Layout>} />
-            <Route path="/buy-requests" element={<Layout><WorkflowPage kind="buy" /></Layout>} />
-            <Route path="/verify-seller" element={<Layout><VerifySellerPage /></Layout>} />
-            <Route path="/support" element={<Layout><WorkflowPage kind="support" /></Layout>} />
-            <Route path="/notifications" element={<Layout><NotificationsPage /></Layout>} />
-            <Route path="/search" element={<Layout><SearchPage /></Layout>} />
-            <Route path="/map" element={<Layout><MapPage /></Layout>} />
-            <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
+            <Route path="/my-applications" element={<><NoIndexSEO /><Layout><MyApplicationsPage /></Layout></>} />
+            <Route path="/my-cars" element={<><NoIndexSEO /><Layout><MyCarsPage /></Layout></>} />
+            <Route path="/car-report/:carId" element={<><NoIndexSEO /><Layout><CarReportPage /></Layout></>} />
+            <Route path="/post" element={<><NoIndexSEO /><Layout><PostListing /></Layout></>} />
+            <Route path="/chat" element={<><NoIndexSEO /><Layout><ChatPage /></Layout></>} />
+            <Route path="/profile" element={<><NoIndexSEO /><Layout><ProfilePage /></Layout></>} />
+            <Route path="/favorites" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
+            <Route path="/watchlist" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
+            <Route path="/price-alerts" element={<><NoIndexSEO /><Layout><PriceAlertsPage /></Layout></>} />
+            <Route path="/my-listings" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
+            <Route path="/offers" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
+            <Route path="/following" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
+            <Route path="/saved-searches" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
+            <Route path="/buy-requests" element={<><NoIndexSEO /><Layout><WorkflowPage kind="buy" /></Layout></>} />
+            <Route path="/verify-seller" element={<><NoIndexSEO /><Layout><VerifySellerPage /></Layout></>} />
+            <Route path="/support" element={<><NoIndexSEO /><Layout><WorkflowPage kind="support" /></Layout></>} />
+            <Route path="/notifications" element={<><NoIndexSEO /><Layout><NotificationsPage /></Layout></>} />
+            <Route path="/search" element={<><NoIndexSEO /><Layout><SearchPage /></Layout></>} />
+            <Route path="/map" element={<><NoIndexSEO /><Layout><MapPage /></Layout></>} />
+            <Route path="/admin" element={<><NoIndexSEO /><AdminRoute><AdminPage /></AdminRoute></>} />
             <Route path="/reels" element={<Layout hideNav><ReelsPage /></Layout>} />
             <Route path="/auctions" element={<Layout><AuctionsPage /></Layout>} />
             <Route path="/flights" element={<Layout><FlightsPage /></Layout>} />
             <Route path="/deals" element={<Layout><DealsPage /></Layout>} />
-            <Route path="/wallet" element={<Layout><WalletPage /></Layout>} />
-            <Route path="/settings" element={<Layout><SettingsPage /></Layout>} />
+            <Route path="/wallet" element={<><NoIndexSEO /><Layout><WalletPage /></Layout></>} />
+            <Route path="/settings" element={<><NoIndexSEO /><Layout><SettingsPage /></Layout></>} />
             <Route path="/terms" element={<Layout><TermsPage /></Layout>} />
             <Route path="/privacy" element={<Layout><PrivacyPage /></Layout>} />
             <Route path="/refunds" element={<Layout><RefundsPage /></Layout>} />

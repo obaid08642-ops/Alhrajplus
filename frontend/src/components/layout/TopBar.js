@@ -150,7 +150,7 @@ export default function TopBar() {
         <header className="sticky top-0 z-40 backdrop-blur-xl bg-[var(--primary)] dark:bg-[var(--primary)] border-b border-[var(--primary-hover)]/45 dark:border-white/10 shadow-md">
             <div className="max-w-7xl mx-auto px-2 sm:px-6 py-2 flex flex-nowrap items-center gap-1.5 sm:gap-2" ref={ref} dir="rtl">
                 <Link to="/" className="flex items-baseline gap-1 select-none shrink-0" data-testid="logo-link">
-                    <img src="/logo-haraj.png" alt="الحراج بلس" className="w-8 h-8 sm:w-9 sm:h-9 object-contain drop-shadow-md" />
+                    <img src="/logo-haraj.png" alt={tr("الحراج بلس")} width={36} height={36} decoding="async" className="w-8 h-8 sm:w-9 sm:h-9 object-contain drop-shadow-md" />
                 </Link>
 
                 {/* Search with suggestions */}
@@ -174,7 +174,7 @@ export default function TopBar() {
                             <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                             <input type="file" accept="image/*" className="hidden" onChange={(e) => startImageSearch(e.target.files[0])} />
                         </label>
-                        {(voiceStatus || imageStatus) && <div className="absolute top-full mt-1 start-0 end-0 z-50 rounded-xl bg-black/85 text-white text-xs px-3 py-2 shadow-lg flex items-center gap-2" role="status" aria-live="polite">{(voicePhase === "listening" || voicePhase === "transcribing" || imagePhase === "processing") && <Loader2 className="inline-block w-3.5 h-3.5 animate-spin shrink-0" />}{imagePreview && imagePhase !== "idle" && <img src={imagePreview} alt="" className="w-8 h-8 rounded-md object-cover shrink-0" />}{voiceStatus || imageStatus}</div>}
+                        {(voiceStatus || imageStatus) && <div className="absolute top-full mt-1 start-0 end-0 z-50 rounded-xl bg-black/85 text-white text-xs px-3 py-2 shadow-lg flex items-center gap-2" role="status" aria-live="polite">{(voicePhase === "listening" || voicePhase === "transcribing" || imagePhase === "processing") && <Loader2 className="inline-block w-3.5 h-3.5 animate-spin shrink-0" />}{imagePreview && imagePhase !== "idle" && <img src={imagePreview} alt="" width={32} height={32} decoding="async" className="w-8 h-8 rounded-md object-cover shrink-0" />}{voiceStatus || imageStatus}</div>}
                     </div>
 
                     {/* Suggestions dropdown */}

@@ -122,7 +122,7 @@ export function StoryStrip() {
                         <Link key={l.id} to={`/listing/${l.id}`} data-testid={`story-${l.id}`}
                             className="relative w-28 sm:w-32 aspect-[3/4] rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--surface-elevated)] shrink-0 group">
                             {(l.images?.[0] || l.videos?.[0]) && (
-                                <img src={l.images?.[0] || ""} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                <img src={l.images?.[0] || ""} alt={l.title || ""} loading="lazy" decoding="async" width={384} height={512} className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform" />
                             )}
                             <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6 text-[11px] font-arabic font-bold text-white line-clamp-2">{l.title}</span>
                         </Link>

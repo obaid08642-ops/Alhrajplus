@@ -51,7 +51,7 @@ export default function AdSlot({ placement, className = "" }) {
     // Image ad (default)
     const inner = (
         <div className="relative w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] group">
-            <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={ad.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+            <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={ad.title} loading="lazy" decoding="async" width={768} height={432} className="w-full h-full object-cover" />
             <span className="absolute top-2 start-2 bg-black/60 text-white text-[9px] font-bold px-2 py-0.5 rounded-full font-arabic">{t("ad_label")}</span>
         </div>
     );

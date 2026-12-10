@@ -117,7 +117,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                         <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] space-y-2">
                             <div className="flex items-center gap-3">
                                 {data.user?.avatar_url
-                                    ? <img src={data.user.avatar_url} alt="" className="w-14 h-14 rounded-full object-cover" />
+                                    ? <img src={data.user.avatar_url} alt={data.user.name || ""} loading="lazy" decoding="async" width={56} height={56} className="w-14 h-14 rounded-full object-cover" />
                                     : <div className="w-14 h-14 rounded-full bg-[var(--primary)]/15 flex items-center justify-center font-arabic font-black text-[var(--primary)] text-xl">{(data.user?.name || "?")[0]}</div>
                                 }
                                 <div className="min-w-0">
@@ -177,7 +177,7 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                                 <div className="space-y-2">
                                     {(data.listings || []).map((l) => (
                                         <div key={l.id} className="bg-[var(--surface)] rounded-xl border border-[var(--border)] p-2 flex items-center gap-2">
-                                            {l.images?.[0] && <img src={l.images[0]} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" />}
+                                            {l.images?.[0] && <img src={l.images[0]} alt={l.title || ""} loading="lazy" decoding="async" width={48} height={48} className="w-12 h-12 rounded-lg object-cover shrink-0" />}
                                             <div className="flex-1 min-w-0">
                                                 <Link to={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-xs text-[var(--text)] hover:text-[var(--primary)] block truncate">{l.title}</Link>
                                                 <div className="text-[10px] text-[var(--text-muted)] font-latin">{l.price} {l.currency} • {l.status} • {l.moderation}</div>

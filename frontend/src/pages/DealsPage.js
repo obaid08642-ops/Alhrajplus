@@ -77,7 +77,7 @@ function DealCard({ deal }) {
             </div>
             <div className="aspect-[4/3] overflow-hidden bg-[var(--surface-elevated)]">
                 {deal.images?.[0] ? (
-                    <img src={optimizeImage(deal.images[0], { w: 480 })} srcSet={buildSrcSet(deal.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={deal.title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                    <img src={optimizeImage(deal.images[0], { w: 480 })} srcSet={buildSrcSet(deal.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={deal.title} loading="lazy" decoding="async" width={480} height={360} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 ) : (
                     <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] text-xs font-arabic">{tr("لا توجد صورة")}</div>
                 )}

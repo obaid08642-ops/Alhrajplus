@@ -11,8 +11,8 @@
 
         <!-- Primary Meta Tags - dynamic per-page tags injected by react-helmet-async; this is the home/default fallback -->
         <meta name="title" content="الحراج بلس | بيع، اشترِ، استأجر، وظّف" />
-        <meta name="description" content="الحراج بلس - أكبر سوق رقمي خليجي مدعوم بالذكاء الاصطناعي للسعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر. سيارات، عقارات، إلكترونيات، وظائف، خدمات، رحلات طيران بأفضل الأسعار." />
-        <meta name="keywords" content="حراج, الحراج بلس, alhraj, السعودية, الإمارات, الكويت, قطر, البحرين, عمان, مصر, بيع, شراء, إعلانات مبوبة, سيارات مستعملة, عقارات للبيع, شقق للإيجار, جوالات, إلكترونيات, وظائف, خدمات, مزادات, طيران, حجز فنادق, الرياض, جدة, دبي, أبوظبي, الكويت, الدوحة, المنامة, مسقط, القاهرة" />
+        <meta name="description" content="الحراج بلس - سوق رقمي للإعلانات المبوبة في السعودية، الإمارات، الكويت، قطر، البحرين، عُمان ومصر. سيارات، عقارات، إلكترونيات، وظائف وخدمات." />
+        <meta name="keywords" content="الحراج بلس, إعلانات مبوبة, سيارات, عقارات, وظائف" />
         <meta name="author" content="Haraj Plus" />
         <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
         <meta name="googlebot" content="index, follow" />
@@ -30,8 +30,10 @@
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://www.alhraj.online/" />
         <meta property="og:title" content="الحراج بلس | بيع، اشترِ، استأجر، وظّف" />
-        <meta property="og:description" content="أكبر سوق رقمي خليجي مدعوم بالذكاء الاصطناعي - سيارات، عقارات، إلكترونيات، وظائف، طيران." />
+        <meta property="og:description" content="سوق رقمي للإعلانات المبوبة - سيارات، عقارات، إلكترونيات، وظائف وخدمات." />
         <meta property="og:image" content="https://www.alhraj.online/og-image.png" />
+        <meta property="og:image:width" content="512" />
+        <meta property="og:image:height" content="512" />
         <meta property="og:locale" content="ar_SA" />
         <meta property="og:site_name" content="الحراج بلس" />
 
@@ -39,32 +41,42 @@
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:url" content="https://www.alhraj.online/" />
         <meta name="twitter:title" content="الحراج بلس | بيع، اشترِ، استأجر، وظّف" />
-        <meta name="twitter:description" content="أكبر سوق رقمي خليجي مدعوم بالذكاء الاصطناعي." />
+        <meta name="twitter:description" content="سوق رقمي للإعلانات المبوبة - سيارات، عقارات، إلكترونيات، وظائف وخدمات." />
         <meta name="twitter:image" content="https://www.alhraj.online/og-image.png" />
 
         <!-- App-store metadata is deliberately omitted until official iOS/Android store IDs
              are provisioned. Publishing placeholder IDs creates broken Smart App Banners. -->
 
-        <!-- AI / Schema.org Organization JSON-LD -->
+        <!-- Schema.org Organization + WebSite. No SearchAction: Google
+             retired the sitelinks search box (Nov 2024) and /search is
+             robots-disallowed query space. No sameAs: no verified social
+             accounts exist in the repo (only OAuth login providers);
+             add them only once official handles are provisioned.
+             Domain/name undecided (S0): alhraj.online kept as placeholder. -->
         <script type="application/ld+json">
         {
           "@context": "https://schema.org",
-          "@type": "Organization",
-          "name": "الحراج بلس",
-          "alternateName": "Haraj Plus",
-          "url": "https://www.alhraj.online",
-          "logo": "https://www.alhraj.online/logo-haraj.png",
-          "description": "أكبر سوق رقمي للخليج العربي - بيع، اشترِ، استأجر، وظّف",
-          "areaServed": ["SA","AE","KW","QA","BH","OM","EG"],
-          "sameAs": [
-            "https://twitter.com/harajplus",
-            "https://snapchat.com/add/harajplus"
-          ],
-          "potentialAction": {
-            "@type": "SearchAction",
-            "target": "https://www.alhraj.online/search?q={search_term_string}",
-            "query-input": "required name=search_term_string"
-          }
+          "@graph": [
+            {
+              "@type": "Organization",
+              "@id": "https://www.alhraj.online/#organization",
+              "name": "الحراج بلس",
+              "alternateName": "Haraj Plus",
+              "url": "https://www.alhraj.online",
+              "logo": "https://www.alhraj.online/logo-haraj.png",
+              "description": "سوق رقمي للإعلانات المبوبة - بيع، اشترِ، استأجر، وظّف",
+              "areaServed": ["SA","AE","KW","QA","BH","OM","EG"]
+            },
+            {
+              "@type": "WebSite",
+              "@id": "https://www.alhraj.online/#website",
+              "name": "الحراج بلس",
+              "alternateName": "Haraj Plus",
+              "url": "https://www.alhraj.online",
+              "inLanguage": "ar",
+              "publisher": { "@id": "https://www.alhraj.online/#organization" }
+            }
+          ]
         }
         </script>
 
@@ -75,7 +87,7 @@
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
-        <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;600;700;800&family=Tajawal:wght@400;500;700;800&family=Outfit:wght@500;600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@600;700;800&family=Tajawal:wght@400;500;700;800&family=Outfit:wght@600;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
         <!--
         manifest.json provides metadata used when your web app is installed on a
         user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/
@@ -89,11 +101,11 @@
         work correctly both with client-side routing and a non-root public URL.
         Learn how to configure a non-root public URL by running `npm run build`.
         -->
-        <title>الحراج بلس | بيع، اشترِ، استأجر، وظّف — أكبر سوق رقمي للخليج العربي</title>
+        <title>الحراج بلس | بيع، اشترِ، استأجر، وظّف</title>
 
         <script>window.addEventListener("error",function(e){if(e.error instanceof DOMException&&e.error.name==="DataCloneError"&&e.message&&e.message.includes("PerformanceServerTiming")){e.stopImmediatePropagation();e.preventDefault()}},true);</script>
         <!-- Runtime config — edit /public/config.js on the host to repoint BACKEND_URL without rebuilding the React bundle. -->
-        <script src="%PUBLIC_URL%/config.js"></script>
+        <script defer src="%PUBLIC_URL%/config.js"></script>
         <script src="https://assets.emergent.sh/scripts/emergent-main.js"></script>
 
         <!-- Google Analytics 4 (auto-loads only if REACT_APP_GA_ID is set) -->

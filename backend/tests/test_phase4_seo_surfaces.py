@@ -24,7 +24,14 @@ def test_category_hub_html_is_single_market():
     assert "موبايلات وتابلت" in eg
     assert "في مصر" in eg
     assert "canonical\" href=\"https://www.alhraj.online/category/phones?country_code=EG\"" in eg
-    assert 'hreflang="ar-SA"' in eg and 'hreflang="x-default"' in eg
+    # Hreflang only to indexable country hubs (S1 re-review): with no
+    # per-country counts supplied, only this hub (count=3) is claimed;
+    # ar-SA appears when SA is passed as indexable.
+    assert 'hreflang="ar-EG"' in eg and 'hreflang="x-default"' in eg
+    assert 'hreflang="ar-SA"' not in eg
+    both = server._category_seo_html(category, 3, [], "EG",
+                                     indexable_countries=["EG", "SA"])
+    assert 'hreflang="ar-SA"' in both
     # cross-country internal links exist, inventory does not mix
     assert "country_code=SA" in eg
 
@@ -197,11 +204,14 @@ def test_sitemap_hub_rows_thresholds():
     previous = server.db
     server.db = _AggDB(rows)
     try:
-        out = dict(asyncio.run(server._sitemap_hub_rows()))
+        out = {path: (prio, last) for path, prio, last
+           in asyncio.run(server._sitemap_hub_rows())}
     finally:
         server.db = previous
     assert "/category/cars?country_code=SA" in out
-    assert "/category/cars?country_code=EG" in out
+    # SEO S1: category x country hubs share the city thin gate (>=3);
+    # EG cars has 1 listing and stays out of the sitemap.
+    assert "/category/cars?country_code=EG" not in out
     assert "/city/sa-ruh" in out            # 12 total >= 3
     assert "/city/sa-ruh/cars" in out       # 10 >= 3
     assert "/city/sa-ruh/phones" not in out  # 2 < 3 thin

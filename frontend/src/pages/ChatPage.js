@@ -208,7 +208,7 @@ const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, trans
                 render the media from the embedded URL so the recipient still
                 sees the image/voice/location, not the raw link. */}
             {m.text && /^📷\s+https?:\/\//.test(m.text) && !m.image && (
-                <img src={m.text.slice("📷 ".length).trim()} alt="" onClick={() => onImageClick(m.text.slice("📷 ".length).trim())} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />
+                <img src={m.text.slice("📷 ".length).trim()} alt="" loading="lazy" decoding="async" onClick={() => onImageClick(m.text.slice("📷 ".length).trim())} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />
             )}
             {m.text && /^🎙️\s+https?:\/\//.test(m.text) && !m.voice && (
                 <audio controls src={m.text.slice("🎙️ ".length).trim()} className="max-w-full mt-1" />
@@ -897,7 +897,7 @@ export default function ChatPage() {
                             {listingCtx && (
                                 <Link to={`/listing/${listingCtx.slug || listingCtx.id}`} className="hp-chat-listing-card" data-testid="chat-listing-context" onClick={(e) => e.stopPropagation()}>
                                     {listingCtx.images?.[0] && (
-                                        <img src={listingCtx.images[0]} alt="" loading="lazy" />
+                                        <img src={listingCtx.images[0]} alt={listingCtx.title || ""} loading="lazy" decoding="async" />
                                     )}
                                     <div className="hp-chat-listing-card-body">
                                         <div className="hp-chat-listing-card-label">{tr("بخصوص الإعلان")}</div>

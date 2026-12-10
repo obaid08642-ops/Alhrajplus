@@ -448,7 +448,7 @@ export default function ListingDetail() {
             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-4">{isSeekerListing(listing) ? tr("معلومات الباحث عن عمل") : isJobListing(listing) ? tr("معلومات جهة التوظيف") : priceInfo.isService ? tr("معلومات المعلن") : t("seller_info")}</h2>
             <div className="flex items-center gap-3 mb-4 pb-4 border-b border-[var(--border)]">
                 {listing.seller?.avatar_url ? (
-                    <img src={listing.seller.avatar_url} alt="" className="w-12 h-12 rounded-full object-cover" loading="lazy" />
+                    <img src={listing.seller.avatar_url} alt={listing.seller?.name || ""} width={48} height={48} decoding="async" className="w-12 h-12 rounded-full object-cover" loading="lazy" />
                 ) : (
                     <div className="w-12 h-12 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--primary-fg)] font-bold text-lg font-arabic">
                         {listing.seller?.name?.[0] || "U"}
@@ -564,7 +564,7 @@ export default function ListingDetail() {
                     <div className="bg-[var(--surface)] rounded-3xl overflow-hidden border border-[var(--border)]">
                         <div className="relative aspect-[16/10] bg-[var(--surface-elevated)] cursor-zoom-in" onClick={() => images.length && setShowViewer(true)}>
                             {images.length ? (
-                                <img src={optimizeImage(images[activeImg], { w: 1024 })} srcSet={buildSrcSet(images[activeImg], [480, 768, 1024, 1280])} sizes="(max-width: 1024px) 100vw, 1024px" alt={listing.title} className="w-full h-full object-cover" />
+                                <img src={optimizeImage(images[activeImg], { w: 1024 })} srcSet={buildSrcSet(images[activeImg], [480, 768, 1024, 1280])} sizes="(max-width: 1024px) 100vw, 1024px" alt={listing.title} loading="eager" fetchPriority="high" decoding="async" width={1024} height={640} className="w-full h-full object-cover" />
                             ) : (
                                 <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-3 p-6 text-center">
                                     <span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={56} /></span>
@@ -573,7 +573,7 @@ export default function ListingDetail() {
                                 </div>
                             )}
                             <div className="absolute top-3 start-3 flex gap-2">
-                                <span className="bg-black/60 text-white text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{pickName(cat)}</span>
+                                {listing.category ? <Link data-testid="listing-category-link" to={`/category/${encodeURIComponent(listing.category)}${listing.country_code ? `?country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="bg-black/60 text-white text-xs px-2 py-1 rounded-full font-arabic backdrop-blur hover:bg-black/80">{pickName(cat) || listing.category}</Link> : <span className="bg-black/60 text-white text-xs px-2 py-1 rounded-full font-arabic backdrop-blur">{pickName(cat)}</span>}
                             </div>
                             {images.length > 0 && (
                                 <button data-testid="open-viewer-btn" onClick={(e) => { e.stopPropagation(); setShowViewer(true); }} className="absolute top-3 end-3 bg-black/60 text-white px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 backdrop-blur hover:bg-black/80">
@@ -590,7 +590,7 @@ export default function ListingDetail() {
                             <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar">
                                 {images.map((img, i) => (
                                     <button key={i} data-testid={`img-thumb-${i}`} onClick={() => setActiveImg(i)} className={`shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 ${activeImg === i ? "border-[var(--primary)]" : "border-transparent"}`}>
-                                        <img src={optimizeImage(img, { w: 160 })} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                                        <img src={optimizeImage(img, { w: 160 })} alt={listing.title || ""} loading="lazy" decoding="async" width={64} height={64} className="w-full h-full object-cover" />
                                     </button>
                                 ))}
                             </div>
@@ -636,7 +636,7 @@ export default function ListingDetail() {
                             </div>
                         )}
                         <div className="flex flex-wrap gap-3 text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">
-                            <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</span>
+                            {listing.city && listing.category ? <Link data-testid="listing-city-link" to={`/category/${encodeURIComponent(listing.category)}?city=${encodeURIComponent(listing.city)}${listing.country_code ? `&country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="flex items-center gap-1 hover:text-[var(--primary)] hover:underline"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</Link> : <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</span>}
                             {publishedAgo && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {tr("نُشر")} {publishedAgo}</span>}
                             {expiresDate && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {tr("ينتهي في")} {expiresDate.toLocaleDateString(lang === "ar" ? "ar" : "en")}</span>}
                             <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> {listing.views || 0} {tr("مشاهدة")}</span>
@@ -785,7 +785,7 @@ export default function ListingDetail() {
                 </div>
             )}
             {showApply && <ApplyModal listing={listing} onClose={() => setShowApply(false)} />}
-            {showViewer && <ImageViewer images={images} initialIndex={activeImg} onClose={() => setShowViewer(false)} />}
+            {showViewer && <ImageViewer images={images} initialIndex={activeImg} alt={listing.title || ""} onClose={() => setShowViewer(false)} />}
             {show3D && <Model3DViewer src={listing.custom_fields?.model_3d_url} onClose={() => setShow3D(false)} />}
 
             {/* Sticky bottom CTA bar — fills the space left by the hidden

@@ -1,0 +1,1 @@
+{"_comment":"SEO guard exceptions, each with a written reason. same_as: URL -> how ownership was verified (unverified/placeholder sameAs never passes). img_alt: file -> {count, reason} exact number of <img> without alt= tolerated in that file; stale entries fail the guard. Prefer empty: fix the surface instead of allowlisting it.","img_alt":{},"same_as":{}}
