@@ -21,6 +21,7 @@ import check_seo_guard as guard
 
 SERVER = '''
 import re
+from urllib.parse import quote
 
 BOT_UAS = re.compile(
     r"(googlebot|bingbot|duckduckbot|facebookexternalhit|twitterbot|"
@@ -49,9 +50,12 @@ def _build_robots_txt():
     )
 
 
-def _agent_llms_txt():
+def _agent_llms_txt(site="https://example.test"):
     countries = ", ".join(SUPPORTED_COUNTRIES)
-    return f"Countries: {countries}\\nSitemap: /sitemap.xml\\n"
+    key = "cars"
+    return (f"Countries: {countries}\\n"
+            f"- [Cars]({site}/category/{quote(key)}?country_code=SA)\\n"
+            f"- [Sitemap]({site}/sitemap.xml)\\n")
 
 
 def _agent_llms_full_txt():
@@ -289,7 +293,9 @@ def build_tree(root: Path, overrides: dict[str, str] | None = None) -> Path:
         "frontend/src/pages/IntentLandingPage.js":
             'api.get("/seo/landing"); landingFromEndpoint(data);',
         "frontend/src/pages/CategoryPage.js":
-            'api.get("/seo/landing");', 
+            'api.get("/seo/landing");',
+        "frontend/src/pages/AnswerPage.js":
+            'api.get("/seo/answer");', 
         "tools/seo_guard_allowlist.json": json.dumps(
             {"same_as": {}, "img_alt": {}}),
     }

@@ -62,6 +62,8 @@ const IntentLandingPage = lazy(() => import("@/pages/IntentLandingPage"));
 // Category hub is an S3 landing too: lazy so its gate/capsule code
 // (and intentFacts) stays out of the entry bundle.
 const CategoryPage = lazy(() => import("@/pages/CategoryPage"));
+// S4 local buy-answer page: lazy, consumes /api/seo/answer.
+const AnswerPage = lazy(() => import("@/pages/AnswerPage"));
 const VerifySellerPage = lazy(() => import("@/pages/VerifySellerPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
 
@@ -186,6 +188,7 @@ function AppRouter() {
             <Route path="/jobs/:sector" element={<Layout><IntentLandingPage kind="jobs-segment" /></Layout>} />
             <Route path="/city/:slug/:categoryKey" element={<Layout><IntentLandingPage kind="city-category" /></Layout>} />
             <Route path="/city/:slug" element={<Layout><IntentLandingPage kind="city" /></Layout>} />
+            <Route path="/answer/:kind/:slug/:categoryKey" element={<Layout><AnswerPage /></Layout>} />
             <Route path="/listing/:id" element={<Layout><ListingDetail /></Layout>} />
             <Route path="/seller/:sellerId" element={<Layout><SellerStorefrontPage /></Layout>} />
             <Route path="/company/:employerId" element={<Layout><CompanyPage /></Layout>} />
