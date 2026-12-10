@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { telLink, whatsappLink, normalizePhone } from "@/lib/phone";
-import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, Star, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Bell, Tag, Box, Gavel, Reply, Send } from "lucide-react";
+import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, Star, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Bell, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "@/lib/leafletIcons";
@@ -539,7 +539,7 @@ export default function ListingDetail() {
                     {!listing.is_boosted && <><select data-testid="listing-boost-product" aria-label={tr("باقة الترويج")} value={boostProductId} onChange={(e) => setBoostProductId(e.target.value)} className="min-w-0 max-w-32 bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] rounded-full px-2 py-1.5 text-xs font-latin"><option value="">{tr("اختر باقة")}</option>{boostProducts.map((product) => <option key={product.id} value={product.id}>{product.duration_hours}h · {product.cost} Coins</option>)}</select><button data-testid="boost-listing-detail-btn" onClick={handleBoost} disabled={boostBusy || !boostProductId} className="bg-amber-500 hover:bg-amber-400 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic disabled:opacity-50 flex items-center gap-1"><Sparkles className="w-3 h-3" />{boostBusy ? tr("جارٍ الترويج...") : tr("رَوِّج")}</button></>}
                     {listing.is_boosted && <span data-testid="listing-boosted-status" className="bg-amber-500/15 text-amber-700 dark:text-amber-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3 h-3" />{tr("مُروَّج")}</span>}
                     <button data-testid="pause-resume-btn" onClick={handlePauseToggle} className={`${listing.status === "paused" ? "bg-emerald-500 text-white" : "bg-amber-500/15 text-amber-700 hover:bg-amber-500/25"} rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1`}>
-                        {listing.status === "paused" ? <>▶ {tr("استئناف")}</> : <>⏸ {tr("إيقاف مؤقت")}</>}
+                        {listing.status === "paused" ? <><Play className="w-3 h-3" /> {tr("استئناف")}</> : <><Pause className="w-3 h-3" /> {tr("إيقاف مؤقت")}</>}
                     </button>
                     {!isJobListing(listing) && (
                     <button data-testid="mark-sold-btn" onClick={handleMarkSold} className="bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
@@ -698,7 +698,7 @@ export default function ListingDetail() {
                             <div className="flex items-center justify-between p-4 sm:p-6 pb-0">
                                 <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary)]" /> {t("location_on_map")}</h2>
                                 <a data-testid="open-in-maps" href={`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`} target="_blank" rel="noopener noreferrer" className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-arabic font-bold flex items-center gap-1">
-                                    🧭 الاتجاهات
+                                    <Compass className="w-3.5 h-3.5" /> {tr("🧭 الاتجاهات")}
                                 </a>
                             </div>
                             <div className="h-72 mt-4">

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { trackEvent } from "@/lib/analytics";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Eye, EyeOff, Mail, Lock, User, Phone, Globe, MapPin, ArrowLeft, Gift } from "lucide-react";
+import { Eye, EyeOff, Mail, Lock, User, Phone, Globe, MapPin, ArrowLeft, Gift, TriangleAlert } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import api, { formatApiError } from "@/lib/api";
@@ -12,7 +12,7 @@ import { toast } from "sonner";
 function LangButton() {
     const { lang, setLang, available, isAutoLanguage } = useI18n();
     const [open, setOpen] = useState(false);
-    const labels = { auto: "🖥️ تلقائي (لغة الجهاز)", ar: "🇸🇦 العربية", en: "🇬🇧 English", ur: "🇵🇰 اردو", hi: "🇮🇳 हिन्दी", bn: "🇧🇩 বাংলা", fr: "🇫🇷 Français" };
+    const labels = { auto: "تلقائي (لغة الجهاز)", ar: "🇸🇦 العربية", en: "🇬🇧 English", ur: "🇵🇰 اردو", hi: "🇮🇳 हिन्दी", bn: "🇧🇩 বাংলা", fr: "🇫🇷 Français" }; // i18n-data: language names in their own script
     return (
         <div className="relative">
             <button
@@ -385,7 +385,7 @@ export function ForgotPasswordPage() {
                                 <div className="text-base font-bold mb-1">{tr("✅ تم إنشاء الرابط")}</div>
                                 {resetLink && (
                                     <div className="mt-3 pt-3 border-t border-[var(--success)]/30">
-                                        <p className="text-xs text-[var(--text-muted)] mb-2">⚠️ <b>{tr("وضع تطوير:")}</b>{tr(" خدمة الإيميل غير مفعّلة بعد. استخدم الرابط مباشرة:")}</p>
+                                        <p className="text-xs text-[var(--text-muted)] mb-2"><TriangleAlert className="w-3.5 h-3.5 inline-block align-[-2px]" /> <b>{tr("وضع تطوير:")}</b>{tr(" خدمة الإيميل غير مفعّلة بعد. استخدم الرابط مباشرة:")}</p>
                                         <Link to={resetLink} data-testid="dev-reset-link" className="bg-[var(--primary)] text-[var(--primary-fg)] inline-block px-4 py-2 rounded-full text-xs font-bold">{tr("إعادة تعيين الآن")}</Link>
                                     </div>
                                 )}

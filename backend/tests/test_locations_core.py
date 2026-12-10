@@ -460,3 +460,26 @@ def test_seed_integrity_no_dups_no_orphans():
             groups[(n["country"], n.get("parent_id"),
                     normalize_arabic(n.get("name_short_ar") or ""))].append(n["_id"])
     assert {k: v for k, v in groups.items() if len(v) > 1} == {}
+
+
+def test_english_name_fields_are_english_everywhere_active():
+    """Deferred item 4 (name_en transliteration review): name_en alone was
+    checked before, so 74 active nodes shipped Arabic in names.en (30 also
+    in name_short_en) and EG wiki villages shipped skeleton transliterations
+    (Dmshqyn, Snwfr, 23 Ywlyw). All three English fields must be English,
+    and the GeoNames-matched corrections must stay."""
+    import re
+    arabic = re.compile(r"[؀-ۿ]")
+    for node in core.load_seed_nodes():
+        if not node.get("active", True):
+            continue
+        for field in ("name_en", "name_short_en"):
+            value = node.get(field) or ""
+            assert value and not arabic.search(value), (node["_id"], field, value)
+        en = (node.get("names") or {}).get("en") or ""
+        assert en and not arabic.search(en), (node["_id"], "names.en", en)
+    idx = seed_index("EG")
+    assert idx.get("eg-p9-9578beb0dd")["name_en"] == "Dimishqin"
+    assert idx.get("eg-p9-1e08c498f2")["name_en"] == "Sunufar"
+    assert idx.get("eg-p9-f4aaa33cae")["name_en"] == "23 July"
+    assert idx.get("eg-qly-006-villages")["name_en"] == "Kafr Shukr Villages"

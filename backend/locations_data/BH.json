@@ -710,7 +710,7 @@
    "name_short_en": "Adliya",
    "names": {
     "ar": "العدلية",
-    "en": "العدلية"
+    "en": "Adliya"
    },
    "parent_id": "bh-ca-01",
    "population": null,
@@ -737,7 +737,7 @@
    "name_short_en": "Seef",
    "names": {
     "ar": "السيف",
-    "en": "السيف"
+    "en": "Seef"
    },
    "parent_id": "bh-ca-01",
    "population": null,
@@ -843,7 +843,7 @@
    "name_short_en": "East Riffa",
    "names": {
     "ar": "الرفاع الشرقي",
-    "en": "الرفاع الشرقي"
+    "en": "East Riffa"
    },
    "parent_id": "bh-so-01",
    "population": null,
@@ -870,7 +870,7 @@
    "name_short_en": "West Riffa",
    "names": {
     "ar": "الرفاع الغربي",
-    "en": "الرفاع الغربي"
+    "en": "West Riffa"
    },
    "parent_id": "bh-so-01",
    "population": null,

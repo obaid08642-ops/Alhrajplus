@@ -2564,7 +2564,11 @@
   },
   "kw-ah-01-de015db8": {
    "name_en": "Fahad Al Ahmad",
-   "name_short_en": "Fahad Al Ahmad"
+   "name_short_en": "Fahad Al Ahmad",
+   "names": {
+    "ar": "فهد الأحمد",
+    "en": "Fahad Al Ahmad"
+   }
   },
   "kw-ah-02": {
    "lat": 29.0825,
@@ -2572,7 +2576,11 @@
   },
   "kw-ah-04": {
    "name_en": "Fintas",
-   "name_short_en": "Fintas"
+   "name_short_en": "Fintas",
+   "names": {
+    "ar": "مدينة الفنطاس",
+    "en": "Fintas"
+   }
   },
   "kw-fa-01": {
    "lat": 29.2778,

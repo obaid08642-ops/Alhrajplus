@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import { Link2 } from "lucide-react";
 
 export default function ReportsPanel() {
     const [reports, setReports] = useState([]);
@@ -38,7 +39,7 @@ export default function ReportsPanel() {
                                 <div><b>{tr("الهدف ID:")}</b> {r.target_id}</div>
                                 {r.target_type === "listing" && (
                                     <Link to={`/listing/${r.target_id}`} target="_blank" className="inline-block bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-full text-xs font-bold mt-1">
-                                        🔗 {tr("فتح الإعلان")}
+                                        <Link2 className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("فتح الإعلان")}
                                     </Link>
                                 )}
                             </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, Wifi, WifiOff } from "lucide-react";
+import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, Wifi, WifiOff, BadgeCheck } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr, useI18n } from "@/contexts/I18nContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
@@ -161,9 +161,9 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                         {bids.map((b, i) => (
                             <div key={b.id || i} className={`flex items-center justify-between rounded-lg px-3 py-2 ${i === 0 ? "bg-[var(--primary)]/10 border border-[var(--primary)]/30" : "bg-[var(--surface-elevated)]"}`}>
                                 <div className="font-arabic-body text-xs text-[var(--text)]">
-                                    {b.bidder_name || tr("مستخدم")} {b.verified && "✓"}
+                                    {b.bidder_name || tr("مستخدم")} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary)]" />}
                                     {i === 0 && <span className="text-[var(--primary)] font-bold"> {tr("(الأعلى)")}</span>}
-                                    {b.kind === "buy_now" && <span className="text-[var(--accent)] font-bold"> ⚡ {tr("شراء فوري")}</span>}
+                                    {b.kind === "buy_now" && <span className="text-[var(--accent)] font-bold"> <Zap className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("شراء فوري")}</span>}
                                 </div>
                                 <div className="font-latin font-bold text-sm text-[var(--text)]">{fmt(b.amount)} <span className="text-[10px] font-arabic">{currency}</span></div>
                             </div>

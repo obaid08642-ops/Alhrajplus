@@ -63,7 +63,7 @@ export default function ListingsPanel() {
                         <option value="banned_words">{tr("كلمات محظورة")}</option>
                         <option value="suspicious">{tr("روابط/IBAN/خارج التطبيق")}</option>
                         <option value="phone_spam">{tr("سبام جوال")}</option>
-                        <option value="ai">🤖 {tr("AI رصدها")}</option>
+                        <option value="ai">{tr("AI رصدها")}</option>
                     </select>
                     <button type="submit" data-testid="listings-search-btn" className="flex-1 min-w-[120px] bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-2 text-sm font-arabic font-bold">{tr("بحث")}</button>
                 </div>

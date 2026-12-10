@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { Trash2, Plus } from "lucide-react";
+import { Trash2, Plus, Globe, Eye, MousePointerClick } from "lucide-react";
 
 export default function AdsPanel() {
     const [ads, setAds] = useState([]);
@@ -66,7 +66,7 @@ export default function AdsPanel() {
                     <div key={a.id} className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
                         {a.ad_type === "iframe" ? (
                             <div className="w-full h-32 bg-gradient-to-br from-[#287DFA]/20 to-[#0F58D6]/30 flex items-center justify-center">
-                                <span className="text-[var(--primary-hover)] font-arabic font-bold text-sm">🌐 iframe ({a.iframe_width}×{a.iframe_height})</span>
+                                <span className="text-[var(--primary-hover)] font-arabic font-bold text-sm flex items-center gap-1.5"><Globe className="w-4 h-4" /> iframe ({a.iframe_width}×{a.iframe_height})</span>
                             </div>
                         ) : (
                             <img src={a.image_url} alt={a.title} loading="lazy" decoding="async" width={480} height={128} className="w-full h-32 object-cover" />
@@ -76,8 +76,8 @@ export default function AdsPanel() {
                                 <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{a.title}</div>
                                 <div className="text-xs text-[var(--text-muted)] font-arabic-body">{a.placement} • {a.ad_type || "image"}</div>
                                 <div className="flex gap-3 mt-1 text-[11px] font-latin">
-                                    <span className="text-[var(--text-muted)]">👁 {a.impressions || 0}</span>
-                                    <span className="text-[var(--text-muted)]">🖱 {a.clicks || 0}</span>
+                                    <span className="text-[var(--text-muted)] flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> {a.impressions || 0}</span>
+                                    <span className="text-[var(--text-muted)] flex items-center gap-1"><MousePointerClick className="w-3.5 h-3.5" /> {a.clicks || 0}</span>
                                     <span className="font-bold text-[var(--primary)]">CTR {a.ctr || 0}%</span>
                                 </div>
                             </div>

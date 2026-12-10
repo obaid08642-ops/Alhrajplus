@@ -1210,7 +1210,7 @@
    "name_short_en": "Jumeirah",
    "names": {
     "ar": "الجميرا",
-    "en": "الجميرا"
+    "en": "Jumeirah"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1235,7 +1235,7 @@
    "name_short_en": "Deira",
    "names": {
     "ar": "ديرة",
-    "en": "ديرة"
+    "en": "Deira"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1260,7 +1260,7 @@
    "name_short_en": "Bur Dubai",
    "names": {
     "ar": "بر دبي",
-    "en": "بر دبي"
+    "en": "Bur Dubai"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1287,7 +1287,7 @@
    "name_short_en": "Arabian Ranches",
    "names": {
     "ar": "المرابع العربية",
-    "en": "المرابع العربية"
+    "en": "Arabian Ranches"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1312,7 +1312,7 @@
    "name_short_en": "Downtown Dubai",
    "names": {
     "ar": "وسط المدينة",
-    "en": "وسط المدينة"
+    "en": "Downtown Dubai"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1339,7 +1339,7 @@
    "name_short_en": "Business Bay",
    "names": {
     "ar": "الخليج التجاري",
-    "en": "الخليج التجاري"
+    "en": "Business Bay"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1364,7 +1364,7 @@
    "name_short_en": "Palm Jumeirah",
    "names": {
     "ar": "نخلة جميرا",
-    "en": "نخلة جميرا"
+    "en": "Palm Jumeirah"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1389,7 +1389,7 @@
    "name_short_en": "Dubai Marina",
    "names": {
     "ar": "دبي مارينا",
-    "en": "دبي مارينا"
+    "en": "Dubai Marina"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1416,7 +1416,7 @@
    "name_short_en": "Al Karama",
    "names": {
     "ar": "الكرامة",
-    "en": "الكرامة"
+    "en": "Al Karama"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1444,7 +1444,7 @@
    "name_short_en": "Al Barsha",
    "names": {
     "ar": "البرشاء",
-    "en": "البرشاء"
+    "en": "Al Barsha"
    },
    "parent_id": "ae-du-01",
    "population": null,
@@ -1471,7 +1471,7 @@
    "name_short_en": "Corniche",
    "names": {
     "ar": "الكورنيش",
-    "en": "الكورنيش"
+    "en": "Corniche"
    },
    "parent_id": "ae-az-01",
    "population": null,
@@ -1498,7 +1498,7 @@
    "name_short_en": "Al Reem Island",
    "names": {
     "ar": "الريم",
-    "en": "الريم"
+    "en": "Al Reem Island"
    },
    "parent_id": "ae-az-01",
    "population": null,
@@ -1523,7 +1523,7 @@
    "name_short_en": "Yas Island",
    "names": {
     "ar": "ياس",
-    "en": "ياس"
+    "en": "Yas Island"
    },
    "parent_id": "ae-az-01",
    "population": null,
@@ -1550,7 +1550,7 @@
    "name_short_en": "Saadiyat Island",
    "names": {
     "ar": "السعديات",
-    "en": "السعديات"
+    "en": "Saadiyat Island"
    },
    "parent_id": "ae-az-01",
    "population": null,
@@ -1577,7 +1577,7 @@
    "name_short_en": "Al Khalidiyah",
    "names": {
     "ar": "الخالدية",
-    "en": "الخالدية"
+    "en": "Al Khalidiyah"
    },
    "parent_id": "ae-az-01",
    "population": null,
@@ -1604,7 +1604,7 @@
    "name_short_en": "Al Mushrif",
    "names": {
     "ar": "المشرف",
-    "en": "المشرف"
+    "en": "Al Mushrif"
    },
    "parent_id": "ae-az-01",
    "population": null,
@@ -1631,7 +1631,7 @@
    "name_short_en": "Al Muroor",
    "names": {
     "ar": "المرور",
-    "en": "المرور"
+    "en": "Al Muroor"
    },
    "parent_id": "ae-az-01",
    "population": null,
@@ -1658,7 +1658,7 @@
    "name_short_en": "Al Nahda",
    "names": {
     "ar": "النهدة",
-    "en": "النهدة"
+    "en": "Al Nahda"
    },
    "parent_id": "ae-sh-01",
    "population": null,
@@ -1685,7 +1685,7 @@
    "name_short_en": "Al Majaz",
    "names": {
     "ar": "المجاز",
-    "en": "المجاز"
+    "en": "Al Majaz"
    },
    "parent_id": "ae-sh-01",
    "population": null,
@@ -1712,7 +1712,7 @@
    "name_short_en": "Al Nasiriyah",
    "names": {
     "ar": "الناصرية",
-    "en": "الناصرية"
+    "en": "Al Nasiriyah"
    },
    "parent_id": "ae-sh-01",
    "population": null,
@@ -1739,7 +1739,7 @@
    "name_short_en": "Al Zahia",
    "names": {
     "ar": "الزاهية",
-    "en": "الزاهية"
+    "en": "Al Zahia"
    },
    "parent_id": "ae-sh-01",
    "population": null,
@@ -1766,7 +1766,7 @@
    "name_short_en": "Al Jimi",
    "names": {
     "ar": "الجيمي",
-    "en": "الجيمي"
+    "en": "Al Jimi"
    },
    "parent_id": "ae-az-02",
    "population": null,
@@ -1820,7 +1820,7 @@
    "name_short_en": "Falaj Hazza",
    "names": {
     "ar": "الفلج هزاع",
-    "en": "الفلج هزاع"
+    "en": "Falaj Hazza"
    },
    "parent_id": "ae-az-02",
    "population": null,
@@ -1847,7 +1847,7 @@
    "name_short_en": "Al Rashidiya",
    "names": {
     "ar": "الراشدية",
-    "en": "الراشدية"
+    "en": "Al Rashidiya"
    },
    "parent_id": "ae-aj-01",
    "population": null,
@@ -1874,7 +1874,7 @@
    "name_short_en": "Al Jurf",
    "names": {
     "ar": "الجرف",
-    "en": "الجرف"
+    "en": "Al Jurf"
    },
    "parent_id": "ae-aj-01",
    "population": null,
@@ -1901,7 +1901,7 @@
    "name_short_en": "Al Nakhil",
    "names": {
     "ar": "النخيل",
-    "en": "النخيل"
+    "en": "Al Nakhil"
    },
    "parent_id": "ae-aj-01",
    "population": null,
@@ -1928,7 +1928,7 @@
    "name_short_en": "Al Nakhil",
    "names": {
     "ar": "النخيل",
-    "en": "النخيل"
+    "en": "Al Nakhil"
    },
    "parent_id": "ae-rk-01",
    "population": null,
@@ -1955,7 +1955,7 @@
    "name_short_en": "Al Hamra",
    "names": {
     "ar": "الحمرة",
-    "en": "الحمرة"
+    "en": "Al Hamra"
    },
    "parent_id": "ae-rk-01",
    "population": null,
@@ -1982,7 +1982,7 @@
    "name_short_en": "Al Naeem",
    "names": {
     "ar": "النعيم",
-    "en": "النعيم"
+    "en": "Al Naeem"
    },
    "parent_id": "ae-rk-01",
    "population": null,
@@ -2062,7 +2062,7 @@
    "name_short_en": "Al Salma",
    "names": {
     "ar": "السلمى",
-    "en": "السلمى"
+    "en": "Al Salma"
    },
    "parent_id": "ae-um-01",
    "population": null,
@@ -2089,7 +2089,7 @@
    "name_short_en": "Al Raas",
    "names": {
     "ar": "الراس",
-    "en": "الراس"
+    "en": "Al Raas"
    },
    "parent_id": "ae-um-01",
    "population": null,

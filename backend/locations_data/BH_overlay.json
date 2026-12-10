@@ -1262,11 +1262,19 @@
   },
   "bh-ca-01-496816a6": {
    "name_en": "Seef",
-   "name_short_en": "Seef"
+   "name_short_en": "Seef",
+   "names": {
+    "ar": "السيف",
+    "en": "Seef"
+   }
   },
   "bh-ca-01-8e083770": {
    "name_en": "Adliya",
-   "name_short_en": "Adliya"
+   "name_short_en": "Adliya",
+   "names": {
+    "ar": "العدلية",
+    "en": "Adliya"
+   }
   },
   "bh-mu-01": {
    "lat": 26.2572,
@@ -1294,11 +1302,19 @@
   },
   "bh-so-01-44a0b189": {
    "name_en": "East Riffa",
-   "name_short_en": "East Riffa"
+   "name_short_en": "East Riffa",
+   "names": {
+    "ar": "الرفاع الشرقي",
+    "en": "East Riffa"
+   }
   },
   "bh-so-01-b4bbc4b2": {
    "name_en": "West Riffa",
-   "name_short_en": "West Riffa"
+   "name_short_en": "West Riffa",
+   "names": {
+    "ar": "الرفاع الغربي",
+    "en": "West Riffa"
+   }
   },
   "bh-so-02": {
    "name_ar": "مدينة عيسى",

@@ -1195,7 +1195,7 @@
    "name_short_en": "Ruwi",
    "names": {
     "ar": "روي",
-    "en": "روي"
+    "en": "Ruwi"
    },
    "parent_id": "om-ma-02",
    "population": null,
@@ -1247,7 +1247,7 @@
    "name_short_en": "Al Azaiba",
    "names": {
     "ar": "العذيبة",
-    "en": "العذيبة"
+    "en": "Al Azaiba"
    },
    "parent_id": "om-ma-04",
    "population": null,
@@ -1274,7 +1274,7 @@
    "name_short_en": "Al Haffa",
    "names": {
     "ar": "الحافة",
-    "en": "الحافة"
+    "en": "Al Haffa"
    },
    "parent_id": "om-za-01",
    "population": null,
@@ -1301,7 +1301,7 @@
    "name_short_en": "Dahariz",
    "names": {
     "ar": "الدهاريز",
-    "en": "الدهاريز"
+    "en": "Dahariz"
    },
    "parent_id": "om-za-01",
    "population": null,
@@ -1326,7 +1326,7 @@
    "name_short_en": "Majz As Sughra",
    "names": {
     "ar": "مجز الصغرى",
-    "en": "مجز الصغرى"
+    "en": "Majz As Sughra"
    },
    "parent_id": "om-ba-01",
    "population": null,
@@ -1353,7 +1353,7 @@
    "name_short_en": "As Surrah",
    "names": {
     "ar": "الصرة",
-    "en": "الصرة"
+    "en": "As Surrah"
    },
    "parent_id": "om-ba-01",
    "population": null,

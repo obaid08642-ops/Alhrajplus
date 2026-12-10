@@ -58170,6 +58170,14 @@
     "سدير"
    ]
   },
+  "sa-al-majmaah-second-industrial": {
+   "name_en": "Second Industrial District",
+   "name_short_en": "Second Industrial",
+   "names": {
+    "ar": "حي الصناعية الثانية",
+    "en": "Second Industrial District"
+   }
+  },
   "sa-al-sulayyil": {
    "lat": 20.459722,
    "lng": 45.574444,
@@ -58642,6 +58650,14 @@
    "lat": 17.5439809,
    "lng": 44.2246817
   },
+  "sa-njr-zur-al-al-harith": {
+   "name_en": "Zur Al Harith District",
+   "name_short_en": "Zur Al Harith",
+   "names": {
+    "ar": "حي زور ال الحارث",
+    "en": "Zur Al Harith District"
+   }
+  },
   "sa-onz": {
    "lat": 26.0908582,
    "lng": 43.9864354
@@ -58706,6 +58722,14 @@
     "en": "Al Namuthajiyah"
    }
   },
+  "sa-ras-tanura-second-industrial": {
+   "name_en": "Second Industrial District",
+   "name_short_en": "Second Industrial",
+   "names": {
+    "ar": "حي الصناعية الثانية",
+    "en": "Second Industrial District"
+   }
+  },
   "sa-ruh": {
    "lat": 24.638916,
    "lng": 46.7160104
@@ -58755,6 +58779,14 @@
     "en": "Al Nada"
    }
   },
+  "sa-ruh-sunset-district": {
+   "name_en": "Sunset District",
+   "name_short_en": "Sunset",
+   "names": {
+    "ar": "حي الغروب",
+    "en": "Sunset District"
+   }
+  },
   "sa-sabya": {
    "lat": 17.1502255,
    "lng": 42.621495,
@@ -58772,6 +58804,14 @@
    "lng": 45.252778,
    "needs_parent": false,
    "parent_id": "sa-central"
+  },
+  "sa-shaqra-almaseef-district": {
+   "name_en": "Al Maseef District",
+   "name_short_en": "Al Maseef",
+   "names": {
+    "ar": "حي المصيف",
+    "en": "Al Maseef District"
+   }
   },
   "sa-skk": {
    "lat": 29.9784008,

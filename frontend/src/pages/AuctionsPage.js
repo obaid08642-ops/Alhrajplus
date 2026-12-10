@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import api, { formatApiError } from "@/lib/api";
-import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Wifi, WifiOff, Plus } from "lucide-react";
+import { Gavel, Clock, TrendingUp, Users, X, Sparkles, Wifi, WifiOff, Plus, BadgeCheck } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
@@ -268,7 +268,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
                                 {bids.map((b, i) => (
                                     <div key={b.id} className={`flex items-center justify-between rounded-lg px-3 py-2 ${i === 0 ? "bg-[var(--primary)]/10 border border-[var(--primary)]/30" : "bg-[var(--surface-elevated)]"}`}>
                                         <div className="font-arabic-body text-xs text-[var(--text)]">
-                                            {b.bidder_name} {b.verified && "✓"} {i === 0 && <span className="text-[var(--primary)] font-bold">{tr("(الأعلى)")}</span>}
+                                            {b.bidder_name} {b.verified && <BadgeCheck className="w-3.5 h-3.5 inline-block align-[-2px] text-[var(--primary)]" />} {i === 0 && <span className="text-[var(--primary)] font-bold">{tr("(الأعلى)")}</span>}
                                         </div>
                                         <div className="font-latin font-bold text-sm text-[var(--text)]">{Number(b.amount).toLocaleString()}</div>
                                     </div>

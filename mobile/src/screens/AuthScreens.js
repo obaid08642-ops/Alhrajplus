@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Alert, Modal } from "react-native";
-import { ChevronLeft, Globe } from "lucide-react-native";
+import { ChevronLeft, Globe, Fingerprint } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
 import { theme, shadow } from "../theme";
 import { useThemeMode } from "../ThemeContext";
@@ -193,7 +193,7 @@ export function LoginScreen({
               { text: t("ليس الآن"), style: "cancel" },
               { text: t("تفعيل"), onPress: async () => {
                 const ok = await enableBiometric(email, password);
-                if (ok) Alert.alert("✅", `${t("تفعيل الدخول بـ")}${bioLabel}.`);
+                if (ok) Alert.alert(`${t("تفعيل الدخول بـ")}${bioLabel}.`);
               }}
             ]
           );
@@ -215,7 +215,7 @@ export function LoginScreen({
     const ok = await enableBiometric(email, password);
     if (ok) {
       setBioEnabled(true);
-      Alert.alert("✅", `${t("تفعيل الدخول بـ")}${bioLabel}.`);
+      Alert.alert(`${t("تفعيل الدخول بـ")}${bioLabel}.`);
     }
     setAskEnable(false);
     goHome(navigation);
@@ -255,7 +255,7 @@ export function LoginScreen({
                     </> : <><TextInput placeholder={t("البريد الإلكتروني")} placeholderTextColor={theme.colors.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.input} testID="mobile-login-email" />
                     <TextInput placeholder={t("كلمة المرور")} placeholderTextColor={theme.colors.textMuted} value={password} onChangeText={setPassword} secureTextEntry style={styles.input} testID="mobile-login-password" />
                     <TouchableOpacity onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]} testID="mobile-login-submit"><Text style={styles.btnText}>{busy ? "..." : t("تسجيل الدخول")}</Text></TouchableOpacity>
-                    {bioEnabled && bioAvailable && <TouchableOpacity onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Text style={styles.bioIcon}>🔐</Text><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
+                    {bioEnabled && bioAvailable && <TouchableOpacity onPress={doBiometricLogin} disabled={busy} style={[styles.bioBtn]} testID="mobile-biometric-btn"><Fingerprint size={20} color={theme.colors.primary} /><Text style={styles.bioText}>{t("الدخول بـ")}{bioLabel}</Text></TouchableOpacity>}</>}
 
                     {askEnable && <View style={styles.enableBioBox}>
                             <Text style={styles.enableBioText}>{t("تفعيل الدخول بـ")}{bioLabel}{t("في المرات القادمة؟")}</Text>

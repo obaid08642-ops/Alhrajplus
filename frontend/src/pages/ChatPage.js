@@ -165,9 +165,9 @@ const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, trans
                 <div className="reply-quote">
                     <div className="font-bold text-[11px]">{m.reply_to.sender_name || (mine ? tr("أنت") : tr("الطرف الآخر"))}</div>
                     <div className="line-clamp-2">{
-                        m.reply_to.image || /^📷\s+https?:\/\//.test(m.reply_to.text || "") ? "📷 صورة"
-                        : m.reply_to.voice || /^🎙️\s+https?:\/\//.test(m.reply_to.text || "") ? "🎙️ صوت"
-                        : m.reply_to.location || /^📍\s+https?:\/\//.test(m.reply_to.text || "") ? "📍 موقع"
+                        m.reply_to.image || /^📷\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" /> {tr("صورة")}</span>
+                        : m.reply_to.voice || /^🎙️\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><Mic className="w-3.5 h-3.5" /> {tr("رسالة صوتية")}</span>
+                        : m.reply_to.location || /^📍\s+https?:\/\//.test(m.reply_to.text || "") ? <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {tr("الموقع")}</span>
                         : m.reply_to.text || ""
                     }</div>
                 </div>
@@ -318,7 +318,7 @@ export default function ChatPage() {
         if (listingCtx.user_id && listingCtx.user_id === user.id) { autoSentRef.current.add(key); return; }
         autoSentRef.current.add(key);
         const origin = (typeof window !== "undefined" && window.location?.origin) || "";
-        const text = `📌 ${tr("استفسار عن")}: ${listingCtx.title}\n${origin}/listing/${listingCtx.id}`;
+        const text = `${tr("استفسار عن")}: ${listingCtx.title}\n${origin}/listing/${listingCtx.id}`;
         api.post("/chat/send", {
             receiver_id: activeOther.id,
             listing_id: initialListing,
@@ -840,7 +840,7 @@ export default function ChatPage() {
                         <div className="flex items-center gap-2">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex-1">{tr("المحادثات")}</h2>
                             <span className={`text-[10px] px-2 py-0.5 rounded-full ${connected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
-                                {connected ? `● ${tr("مباشر")}` : `○ ${tr("جاري إعادة الاتصال...")}`}
+                                <span className={`inline-block w-2 h-2 rounded-full align-middle me-1 ${connected ? "bg-emerald-500" : "border border-amber-500"}`} />{connected ? tr("مباشر") : tr("جاري إعادة الاتصال...")}
                             </span>
                         </div>
                     </div>
@@ -882,7 +882,7 @@ export default function ChatPage() {
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{activeOther.name}</div>
                                     <div className="text-[11px] text-[var(--text-muted)] font-arabic-body" data-testid="presence-status">
                                         {peerTyping ? <span className="text-emerald-500">{tr("يكتب الآن...")}</span>
-                                          : peerPresence?.online ? <span className="text-emerald-500">● {tr("متصل الآن")}</span>
+                                          : peerPresence?.online ? <span className="text-emerald-500"><span className="inline-block w-2 h-2 rounded-full bg-emerald-500 align-middle me-1" />{tr("متصل الآن")}</span>
                                           : peerPresence?.last_seen ? `${tr("آخر ظهور")} ${formatLastSeen(peerPresence.last_seen, lang)}`
                                           : ""}
                                     </div>
@@ -959,7 +959,7 @@ export default function ChatPage() {
                                     <Reply className="w-4 h-4 text-[var(--primary)] shrink-0" />
                                     <div className="flex-1 min-w-0">
                                         <div className="font-bold text-[var(--text)] truncate">{replyTo.sender_id === user.id ? tr("أنت") : activeOther.name}</div>
-                                        <div className="text-[var(--text-muted)] truncate">{replyTo.text || (replyTo.image ? "📷 صورة" : "🎙️ صوت")}</div>
+                                        <div className="text-[var(--text-muted)] truncate">{replyTo.text || (replyTo.image ? tr("صورة") : tr("رسالة صوتية"))}</div>
                                     </div>
                                     <button onClick={() => setReplyTo(null)} className="w-6 h-6 rounded-full hover:bg-[var(--surface)] flex items-center justify-center" aria-label="إلغاء"><X className="w-3.5 h-3.5" /></button>
                                 </div>

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Search, Globe, Moon, Sun, Mic, Camera, Clock, TrendingUp, X, Loader2 } from "lucide-react";
+import { Search, Globe, Moon, Sun, Mic, Camera, Clock, TrendingUp, X, Loader2, Flame, Monitor } from "lucide-react";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
@@ -223,7 +223,7 @@ export default function TopBar() {
                                     {trending.map((trd) => (
                                         <button key={trd.query} data-testid={`search-trending-${trd.query.replace(/\s/g, '_')}`} onClick={() => submitSearch(trd.query)} className="w-full flex items-center justify-between px-4 py-2 text-start text-sm hover:bg-[var(--primary)]/10 text-[var(--text)]">
                                             <span className="truncate">{trd.query}</span>
-                                            <span className="text-[10px] text-[var(--text-muted)] shrink-0 ms-2">🔥 {trd.count}</span>
+                                            <span className="text-[10px] text-[var(--text-muted)] shrink-0 ms-2 flex items-center gap-0.5"><Flame className="w-3 h-3" /> {trd.count}</span>
                                         </button>
                                     ))}
                                 </div>
@@ -252,7 +252,7 @@ export default function TopBar() {
                             {available.map((l) => (
                                 <button key={l} onClick={() => { setLang(l); setOpenMenu(null); }} data-testid={`lang-opt-${l}`}
                                     className={`w-full px-4 py-2 text-sm text-start hover:bg-[var(--primary)]/10 ${l === "auto" ? "text-[var(--text)]" : (lang === l ? "text-[var(--primary)] font-bold" : "text-[var(--text)]")}`}>
-                                    {l === "auto" && "🖥️ تلقائي (لغة الجهاز)"}
+                                    {l === "auto" && <span className="flex items-center gap-1.5"><Monitor className="w-4 h-4" /> تلقائي (لغة الجهاز)</span> /* i18n-data: language-menu label */}
                                     {l === "ar" && "🇸🇦 العربية"}
                                     {l === "en" && "🇬🇧 English"}
                                     {l === "ur" && "🇵🇰 اردو"}

@@ -1968,11 +1968,19 @@
   },
   "om-ba-01-a65a5102": {
    "name_en": "As Surrah",
-   "name_short_en": "As Surrah"
+   "name_short_en": "As Surrah",
+   "names": {
+    "ar": "الصرة",
+    "en": "As Surrah"
+   }
   },
   "om-ba-01-c2d129f9": {
    "name_en": "Majz As Sughra",
-   "name_short_en": "Majz As Sughra"
+   "name_short_en": "Majz As Sughra",
+   "names": {
+    "ar": "مجز الصغرى",
+    "en": "Majz As Sughra"
+   }
   },
   "om-bs-01": {
    "lat": 23.3906,
@@ -1989,11 +1997,19 @@
   "om-ma-01-71cd1ef2": {
    "name_en": "Al Azaiba",
    "name_short_en": "Al Azaiba",
+   "names": {
+    "ar": "العذيبة",
+    "en": "Al Azaiba"
+   },
    "parent_id": "om-ma-04"
   },
   "om-ma-01-b861871d": {
    "name_en": "Ruwi",
    "name_short_en": "Ruwi",
+   "names": {
+    "ar": "روي",
+    "en": "Ruwi"
+   },
    "parent_id": "om-ma-02"
   },
   "om-ma-03": {
@@ -2014,11 +2030,19 @@
   },
   "om-za-01-c8a2e717": {
    "name_en": "Dahariz",
-   "name_short_en": "Dahariz"
+   "name_short_en": "Dahariz",
+   "names": {
+    "ar": "الدهاريز",
+    "en": "Dahariz"
+   }
   },
   "om-za-01-d367f89c": {
    "name_en": "Al Haffa",
-   "name_short_en": "Al Haffa"
+   "name_short_en": "Al Haffa",
+   "names": {
+    "ar": "الحافة",
+    "en": "Al Haffa"
+   }
   }
  }
 }

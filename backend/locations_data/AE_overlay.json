@@ -3682,15 +3682,27 @@
   },
   "ae-aj-01-beb720e7": {
    "name_en": "Al Rashidiya",
-   "name_short_en": "Al Rashidiya"
+   "name_short_en": "Al Rashidiya",
+   "names": {
+    "ar": "الراشدية",
+    "en": "Al Rashidiya"
+   }
   },
   "ae-aj-01-c145d574": {
    "name_en": "Al Jurf",
-   "name_short_en": "Al Jurf"
+   "name_short_en": "Al Jurf",
+   "names": {
+    "ar": "الجرف",
+    "en": "Al Jurf"
+   }
   },
   "ae-aj-01-d61bb31d": {
    "name_en": "Al Nakhil",
-   "name_short_en": "Al Nakhil"
+   "name_short_en": "Al Nakhil",
+   "names": {
+    "ar": "النخيل",
+    "en": "Al Nakhil"
+   }
   },
   "ae-az-01": {
    "lat": 24.4539,
@@ -3698,31 +3710,59 @@
   },
   "ae-az-01-2d0ac8f9": {
    "name_en": "Al Khalidiyah",
-   "name_short_en": "Al Khalidiyah"
+   "name_short_en": "Al Khalidiyah",
+   "names": {
+    "ar": "الخالدية",
+    "en": "Al Khalidiyah"
+   }
   },
   "ae-az-01-585fa1a7": {
    "name_en": "Al Reem Island",
-   "name_short_en": "Al Reem Island"
+   "name_short_en": "Al Reem Island",
+   "names": {
+    "ar": "الريم",
+    "en": "Al Reem Island"
+   }
   },
   "ae-az-01-5bee2c3a": {
    "name_en": "Al Mushrif",
-   "name_short_en": "Al Mushrif"
+   "name_short_en": "Al Mushrif",
+   "names": {
+    "ar": "المشرف",
+    "en": "Al Mushrif"
+   }
   },
   "ae-az-01-674b28e0": {
    "name_en": "Saadiyat Island",
-   "name_short_en": "Saadiyat Island"
+   "name_short_en": "Saadiyat Island",
+   "names": {
+    "ar": "السعديات",
+    "en": "Saadiyat Island"
+   }
   },
   "ae-az-01-bc527639": {
    "name_en": "Al Muroor",
-   "name_short_en": "Al Muroor"
+   "name_short_en": "Al Muroor",
+   "names": {
+    "ar": "المرور",
+    "en": "Al Muroor"
+   }
   },
   "ae-az-01-ca08ed40": {
    "name_en": "Corniche",
-   "name_short_en": "Corniche"
+   "name_short_en": "Corniche",
+   "names": {
+    "ar": "الكورنيش",
+    "en": "Corniche"
+   }
   },
   "ae-az-01-e4e05544": {
    "name_en": "Yas Island",
-   "name_short_en": "Yas Island"
+   "name_short_en": "Yas Island",
+   "names": {
+    "ar": "ياس",
+    "en": "Yas Island"
+   }
   },
   "ae-az-02": {
    "lat": 24.2075,
@@ -3730,11 +3770,19 @@
   },
   "ae-az-02-409d37e8": {
    "name_en": "Falaj Hazza",
-   "name_short_en": "Falaj Hazza"
+   "name_short_en": "Falaj Hazza",
+   "names": {
+    "ar": "الفلج هزاع",
+    "en": "Falaj Hazza"
+   }
   },
   "ae-az-02-e29ca346": {
    "name_en": "Al Jimi",
-   "name_short_en": "Al Jimi"
+   "name_short_en": "Al Jimi",
+   "names": {
+    "ar": "الجيمي",
+    "en": "Al Jimi"
+   }
   },
   "ae-du-01": {
    "lat": 25.2048,
@@ -3742,43 +3790,83 @@
   },
   "ae-du-01-11d60244": {
    "name_en": "Jumeirah",
-   "name_short_en": "Jumeirah"
+   "name_short_en": "Jumeirah",
+   "names": {
+    "ar": "الجميرا",
+    "en": "Jumeirah"
+   }
   },
   "ae-du-01-15276e2f": {
    "name_en": "Downtown Dubai",
-   "name_short_en": "Downtown Dubai"
+   "name_short_en": "Downtown Dubai",
+   "names": {
+    "ar": "وسط المدينة",
+    "en": "Downtown Dubai"
+   }
   },
   "ae-du-01-265ab7fe": {
    "name_en": "Business Bay",
-   "name_short_en": "Business Bay"
+   "name_short_en": "Business Bay",
+   "names": {
+    "ar": "الخليج التجاري",
+    "en": "Business Bay"
+   }
   },
   "ae-du-01-4e61e0d2": {
    "name_en": "Al Barsha",
-   "name_short_en": "Al Barsha"
+   "name_short_en": "Al Barsha",
+   "names": {
+    "ar": "البرشاء",
+    "en": "Al Barsha"
+   }
   },
   "ae-du-01-796058ad": {
    "name_en": "Palm Jumeirah",
-   "name_short_en": "Palm Jumeirah"
+   "name_short_en": "Palm Jumeirah",
+   "names": {
+    "ar": "نخلة جميرا",
+    "en": "Palm Jumeirah"
+   }
   },
   "ae-du-01-8b88ad45": {
    "name_en": "Al Karama",
-   "name_short_en": "Al Karama"
+   "name_short_en": "Al Karama",
+   "names": {
+    "ar": "الكرامة",
+    "en": "Al Karama"
+   }
   },
   "ae-du-01-b0294cfb": {
    "name_en": "Bur Dubai",
-   "name_short_en": "Bur Dubai"
+   "name_short_en": "Bur Dubai",
+   "names": {
+    "ar": "بر دبي",
+    "en": "Bur Dubai"
+   }
   },
   "ae-du-01-b82a0c4f": {
    "name_en": "Dubai Marina",
-   "name_short_en": "Dubai Marina"
+   "name_short_en": "Dubai Marina",
+   "names": {
+    "ar": "دبي مارينا",
+    "en": "Dubai Marina"
+   }
   },
   "ae-du-01-ca3f64b1": {
    "name_en": "Deira",
-   "name_short_en": "Deira"
+   "name_short_en": "Deira",
+   "names": {
+    "ar": "ديرة",
+    "en": "Deira"
+   }
   },
   "ae-du-01-f0827365": {
    "name_en": "Arabian Ranches",
-   "name_short_en": "Arabian Ranches"
+   "name_short_en": "Arabian Ranches",
+   "names": {
+    "ar": "المرابع العربية",
+    "en": "Arabian Ranches"
+   }
   },
   "ae-du-02": {
    "lat": 24.8093,
@@ -3794,15 +3882,27 @@
   },
   "ae-rk-01-8b900ead": {
    "name_en": "Al Naeem",
-   "name_short_en": "Al Naeem"
+   "name_short_en": "Al Naeem",
+   "names": {
+    "ar": "النعيم",
+    "en": "Al Naeem"
+   }
   },
   "ae-rk-01-d61bb31d": {
    "name_en": "Al Nakhil",
-   "name_short_en": "Al Nakhil"
+   "name_short_en": "Al Nakhil",
+   "names": {
+    "ar": "النخيل",
+    "en": "Al Nakhil"
+   }
   },
   "ae-rk-01-dc2fbe54": {
    "name_en": "Al Hamra",
-   "name_short_en": "Al Hamra"
+   "name_short_en": "Al Hamra",
+   "names": {
+    "ar": "الحمرة",
+    "en": "Al Hamra"
+   }
   },
   "ae-sh-01": {
    "lat": 25.3463,
@@ -3810,19 +3910,35 @@
   },
   "ae-sh-01-04c13081": {
    "name_en": "Al Zahia",
-   "name_short_en": "Al Zahia"
+   "name_short_en": "Al Zahia",
+   "names": {
+    "ar": "الزاهية",
+    "en": "Al Zahia"
+   }
   },
   "ae-sh-01-0df68121": {
    "name_en": "Al Majaz",
-   "name_short_en": "Al Majaz"
+   "name_short_en": "Al Majaz",
+   "names": {
+    "ar": "المجاز",
+    "en": "Al Majaz"
+   }
   },
   "ae-sh-01-8f465ea8": {
    "name_en": "Al Nasiriyah",
-   "name_short_en": "Al Nasiriyah"
+   "name_short_en": "Al Nasiriyah",
+   "names": {
+    "ar": "الناصرية",
+    "en": "Al Nasiriyah"
+   }
   },
   "ae-sh-01-d371cbba": {
    "name_en": "Al Nahda",
-   "name_short_en": "Al Nahda"
+   "name_short_en": "Al Nahda",
+   "names": {
+    "ar": "النهدة",
+    "en": "Al Nahda"
+   }
   },
   "ae-sh-02": {
    "lat": 25.3314,
@@ -3834,11 +3950,19 @@
   },
   "ae-um-01-73a2a009": {
    "name_en": "Al Salma",
-   "name_short_en": "Al Salma"
+   "name_short_en": "Al Salma",
+   "names": {
+    "ar": "السلمى",
+    "en": "Al Salma"
+   }
   },
   "ae-um-01-83fbbc73": {
    "name_en": "Al Raas",
-   "name_short_en": "Al Raas"
+   "name_short_en": "Al Raas",
+   "names": {
+    "ar": "الراس",
+    "en": "Al Raas"
+   }
   }
  }
 }

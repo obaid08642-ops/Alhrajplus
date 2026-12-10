@@ -5,7 +5,7 @@
 // bids every 4s while active (existing AuctionsScreen pattern).
 import { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, TextInput, StyleSheet, Alert } from "react-native";
-import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert } from "lucide-react-native";
+import { Gavel, Clock, Users, Zap, ShieldCheck, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import api from "../api";
 import { colors } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -185,11 +185,12 @@ export default function AuctionPanelMobile({ listing, user, isOwner, onLogin, on
           <Text style={styles.label}>{t("تاريخ المزايدات")}</Text>
           {bids.slice(0, 20).map((b, i) => (
             <View key={b.id || i} style={[styles.bidHistoryRow, i === 0 && styles.bidHistoryTop]}>
-              <Text style={styles.bidName}>
-                {b.bidder_name || t("مستخدم")} {b.verified && "✓"}
-                {i === 0 && <Text style={{ color: colors.primary, fontWeight: "800" }}> {t("(الأعلى)")}</Text>}
-                {b.kind === "buy_now" && <Text style={{ color: colors.accent, fontWeight: "800" }}> ⚡ {t("شراء فوري")}</Text>}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Text style={styles.bidName}>{b.bidder_name || t("مستخدم")}</Text>
+                {b.verified && <BadgeCheck size={14} color={colors.primary} />}
+                {i === 0 && <Text style={{ color: colors.primary, fontWeight: "800" }}>{t("(الأعلى)")}</Text>}
+                {b.kind === "buy_now" && <><Zap size={14} color={colors.accent} /><Text style={{ color: colors.accent, fontWeight: "800" }}>{t("شراء فوري")}</Text></>}
+              </View>
               <Text style={styles.bidAmount}>{fmt(b.amount)} {currency}</Text>
             </View>
           ))}

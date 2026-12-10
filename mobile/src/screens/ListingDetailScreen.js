@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Share, FlatList, Dimensions, Modal, TextInput, PanResponder } from "react-native";
-import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, Rocket, MoreHorizontal, Tag } from "lucide-react-native";
+import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, Rocket, MoreHorizontal, Tag, Box } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import api from "../api";
@@ -483,7 +483,7 @@ export default function ListingDetailScreen({
                         {listing.images.map((_, i) => <View key={i} style={[styles.dot, i === activeImg && styles.dotActive]} />)}
                     </View>}
                 {listing.custom_fields?.model_3d_url && <TouchableOpacity onPress={() => setShow3D(true)} style={[styles.model3dBtn, { top: 54, backgroundColor: "#7C3AED" }]} testID="mobile-open-3d-btn" activeOpacity={0.85}>
-                        <Text style={styles.model3dText}>◇ 3D</Text>
+                        <Box size={14} color="#fff" /><Text style={styles.model3dText}>3D</Text>
                     </TouchableOpacity>}
             </View>
 
@@ -1279,6 +1279,9 @@ const styles = StyleSheet.create({
     lineHeight: 28
   },
   model3dBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     position: "absolute",
     top: 54,
     right: 12,

@@ -30323,12 +30323,12 @@
    "level": "adm3",
    "lng": 46.5059,
    "name_ar": "حي الغروب",
-   "name_en": "Sunset district District",
+   "name_en": "Sunset District",
    "name_short_ar": "الغروب",
-   "name_short_en": "Sunset district",
+   "name_short_en": "Sunset",
    "names": {
     "ar": "حي الغروب",
-    "en": "Sunset district District"
+    "en": "Sunset District"
    },
    "parent_id": "sa-ruh",
    "population": null,
@@ -63811,12 +63811,12 @@
    "level": "adm3",
    "lng": 44.061141,
    "name_ar": "حي زور ال الحارث",
-   "name_en": "Zur Al Al Harith District",
+   "name_en": "Zur Al Harith District",
    "name_short_ar": "زور ال الحارث",
-   "name_short_en": "Zur Al Al Harith",
+   "name_short_en": "Zur Al Harith",
    "names": {
     "ar": "حي زور ال الحارث",
-    "en": "Zur Al Al Harith District"
+    "en": "Zur Al Harith District"
    },
    "parent_id": "sa-njr",
    "population": null,
@@ -71427,12 +71427,12 @@
    "level": "adm3",
    "lng": 45.3587285,
    "name_ar": "حي الصناعية الثانية",
-   "name_en": "second industrial District",
+   "name_en": "Second Industrial District",
    "name_short_ar": "الصناعية الثانية",
-   "name_short_en": "second industrial",
+   "name_short_en": "Second Industrial",
    "names": {
     "ar": "حي الصناعية الثانية",
-    "en": "second industrial District"
+    "en": "Second Industrial District"
    },
    "parent_id": "sa-al-majmaah",
    "population": null,
@@ -74787,12 +74787,12 @@
    "level": "adm3",
    "lng": 45.2960396,
    "name_ar": "حي المصيف",
-   "name_en": "almaseef District",
+   "name_en": "Al Maseef District",
    "name_short_ar": "المصيف",
-   "name_short_en": "almaseef",
+   "name_short_en": "Al Maseef",
    "names": {
     "ar": "حي المصيف",
-    "en": "almaseef District"
+    "en": "Al Maseef District"
    },
    "parent_id": "sa-shaqra",
    "population": null,
@@ -79183,12 +79183,12 @@
    "level": "adm3",
    "lng": 50.0252999,
    "name_ar": "حي الصناعية الثانية",
-   "name_en": "second industrial District",
+   "name_en": "Second Industrial District",
    "name_short_ar": "الصناعية الثانية",
-   "name_short_en": "second industrial",
+   "name_short_en": "Second Industrial",
    "names": {
     "ar": "حي الصناعية الثانية",
-    "en": "second industrial District"
+    "en": "Second Industrial District"
    },
    "parent_id": "sa-ras-tanura",
    "population": null,

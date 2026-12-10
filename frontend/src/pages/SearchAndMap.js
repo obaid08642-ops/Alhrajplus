@@ -24,7 +24,7 @@ import { toast } from "sonner";
 // ============================================================
 // Category-specific SVG icons for map pins. Lucide-equivalent paths, inlined
 // as 14px white glyphs so they render crisp at any DPR. Replaces flat emoji
-// (😀 don't always render in Leaflet divIcon on Safari + old Android Chrome).
+// (emoji don't always render in Leaflet divIcon on Safari + old Android Chrome).
 // Stroke=2 with linejoin=round matches the lucide-react aesthetic the rest
 // of the app uses.
 // ============================================================

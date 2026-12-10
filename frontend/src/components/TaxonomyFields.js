@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import api from "@/lib/api";
+import { ChevronUp, ChevronDown } from "lucide-react";
 
 /**
  * Taxonomy-driven custom fields (Phase 1 slice 1E).
@@ -464,7 +465,7 @@ export default function TaxonomyFields({
                         className="w-full flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs font-arabic font-bold text-[var(--text)]"
                     >
                         <span>{tr("مزيد من التفاصيل")} ({more.length})</span>
-                        <span aria-hidden="true">{showMore ? "▴" : "▾"}</span>
+                        {showMore ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                     </button>
                     {showMore && (
                         <div className="grid grid-cols-2 gap-2">

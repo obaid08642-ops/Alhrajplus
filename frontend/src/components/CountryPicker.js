@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
-import { X } from "lucide-react";
+import { X, Globe } from "lucide-react";
 
 /**
  * CountryPicker — global country selector modal.
@@ -47,7 +47,7 @@ export default function CountryPicker() {
                     <X className="w-4 h-4" />
                 </button>
                 <div className="text-center mb-4">
-                    <div className="text-5xl mb-2">🌍</div>
+                    <Globe className="w-12 h-12 mx-auto mb-2 text-[var(--primary)]" />
                     <h2 className="font-arabic font-bold text-xl text-[var(--text)] mb-1">{tr("اختر دولتك")}</h2>
                     <p className="font-arabic-body text-sm text-[var(--text-muted)]">{tr("لعرض الإعلانات المتاحة في بلدك")}</p>
                 </div>
