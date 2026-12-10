@@ -3500,10 +3500,10 @@
    "country": "SA",
    "id": "sa-khj",
    "kind": "city",
-   "lat": 23.828470000000003,
+   "lat": 24.1534515,
    "legacy_id": 3209749365,
    "level": "adm2",
-   "lng": 47.5424177,
+   "lng": 47.3034493,
    "name_ar": "الخرج",
    "name_en": "Al-Kharj",
    "name_short_ar": "الخرج",
@@ -11392,7 +11392,7 @@
     "ar": "حي السيل الكبير",
     "en": "Al Sayl Al Kabeer District"
    },
-   "parent_id": "sa-tif",
+   "parent_id": "sa-as-sayl-al-kabir",
    "population": null,
    "sort": 3894,
    "source": "master"
@@ -31021,7 +31021,7 @@
     "ar": "حي الربيع",
     "en": "Ar Rabie District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4768,
    "source": "osm-extract:owner-new-repo"
@@ -31049,7 +31049,7 @@
     "ar": "حي المروج",
     "en": "Al Muruj District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4769,
    "source": "osm-extract:owner-new-repo"
@@ -31105,7 +31105,7 @@
     "ar": "حي الجزيرة",
     "en": "Al Jazirah District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4771,
    "source": "osm-extract:owner-new-repo"
@@ -31133,7 +31133,7 @@
     "ar": "حي الدرة",
     "en": "Ad Durrah District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4772,
    "source": "osm-extract:owner-new-repo"
@@ -31161,7 +31161,7 @@
     "ar": "حي العبير",
     "en": "Al Abeer District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4773,
    "source": "osm-extract:owner-new-repo"
@@ -31189,7 +31189,7 @@
     "ar": "حي اليسر",
     "en": "Al Yusr District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4774,
    "source": "osm-extract:owner-new-repo"
@@ -31217,7 +31217,7 @@
     "ar": "حي الفرقان",
     "en": "Al Furqan District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4775,
    "source": "osm-extract:owner-new-repo"
@@ -31245,7 +31245,7 @@
     "ar": "حي الغدير",
     "en": "Al Ghadir District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4776,
    "source": "osm-extract:owner-new-repo"
@@ -31273,7 +31273,7 @@
     "ar": "حي العقيق",
     "en": "Al Aqiq District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4777,
    "source": "osm-extract:owner-new-repo"
@@ -31301,7 +31301,7 @@
     "ar": "حي المجامع",
     "en": "Al Majami District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4778,
    "source": "osm-extract:owner-new-repo"
@@ -31329,7 +31329,7 @@
     "ar": "حي المزيرعة",
     "en": "Al Muzairah District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4779,
    "source": "osm-extract:owner-new-repo"
@@ -31357,7 +31357,7 @@
     "ar": "حي طابة",
     "en": "Tabah District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4780,
    "source": "osm-extract:owner-new-repo"
@@ -31469,7 +31469,7 @@
     "ar": "حي الشويضي",
     "en": "Al Shuwaidhi District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4784,
    "source": "osm-extract:owner-new-repo"
@@ -31497,7 +31497,7 @@
     "ar": "حي الغربية",
     "en": "Al Gharbiyyah District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4785,
    "source": "osm-extract:owner-new-repo"
@@ -31525,7 +31525,7 @@
     "ar": "حي بلدة ذهبان",
     "en": "Dhahban Town District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4786,
    "source": "osm-extract:owner-new-repo"
@@ -31553,7 +31553,7 @@
     "ar": "حي الشرقية",
     "en": "Al Sharqiyyah District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-dhahban",
    "population": null,
    "sort": 4787,
    "source": "osm-extract:owner-new-repo"
@@ -31806,7 +31806,7 @@
     "ar": "حي الشرائع",
     "en": "Ash Shara'i District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-thuwal",
    "population": null,
    "sort": 4796,
    "source": "osm-extract:owner-new-repo"
@@ -31834,7 +31834,7 @@
     "ar": "حي العويجاء",
     "en": "Al Uwayjaa District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-thuwal",
    "population": null,
    "sort": 4797,
    "source": "osm-extract:owner-new-repo"
@@ -31862,7 +31862,7 @@
     "ar": "حي أم سدرة",
     "en": "Umm Sidra District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-thuwal",
    "population": null,
    "sort": 4798,
    "source": "osm-extract:owner-new-repo"
@@ -31890,7 +31890,7 @@
     "ar": "حي البوادر",
     "en": "Al Bawadir District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-thuwal",
    "population": null,
    "sort": 4799,
    "source": "osm-extract:owner-new-repo"
@@ -31918,7 +31918,7 @@
     "ar": "حي رضوى",
     "en": "Radwa District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-thuwal",
    "population": null,
    "sort": 4800,
    "source": "osm-extract:owner-new-repo"
@@ -31946,7 +31946,7 @@
     "ar": "حي الوئام",
     "en": "Al Wiam District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-thuwal",
    "population": null,
    "sort": 4801,
    "source": "osm-extract:owner-new-repo"
@@ -31974,7 +31974,7 @@
     "ar": "حي المجد",
     "en": "Al Majd District"
    },
-   "parent_id": "sa-jed",
+   "parent_id": "sa-thuwal",
    "population": null,
    "sort": 4802,
    "source": "osm-extract:owner-new-repo"
@@ -35372,7 +35372,7 @@
     "ar": "حي القدس",
     "en": "Al Quds District"
    },
-   "parent_id": "sa-mak",
+   "parent_id": "sa-as-sayl-al-kabir",
    "population": null,
    "sort": 4923,
    "source": "osm-extract:owner-new-repo"
@@ -41546,7 +41546,7 @@
     "ar": "حي الياسمين",
     "en": "Al Yasmin District"
    },
-   "parent_id": "sa-ahs",
+   "parent_id": "sa-yabrin",
    "population": null,
    "sort": 5143,
    "source": "osm-extract:owner-new-repo"
@@ -41574,7 +41574,7 @@
     "ar": "حي المروج",
     "en": "Al Muruj District"
    },
-   "parent_id": "sa-ahs",
+   "parent_id": "sa-yabrin",
    "population": null,
    "sort": 5144,
    "source": "osm-extract:owner-new-repo"
@@ -41602,7 +41602,7 @@
     "ar": "حي الشروق",
     "en": "Ash Shuruq District"
    },
-   "parent_id": "sa-ahs",
+   "parent_id": "sa-yabrin",
    "population": null,
    "sort": 5145,
    "source": "osm-extract:owner-new-repo"
@@ -41631,7 +41631,7 @@
     "ar": "حي الدوائر الحكومية",
     "en": "Government Departments District"
    },
-   "parent_id": "sa-ahs",
+   "parent_id": "sa-yabrin",
    "population": null,
    "sort": 5146,
    "source": "osm-extract:owner-new-repo"
@@ -41659,7 +41659,7 @@
     "ar": "حي الربيع",
     "en": "Ar Rabie District"
    },
-   "parent_id": "sa-ahs",
+   "parent_id": "sa-yabrin",
    "population": null,
    "sort": 5147,
    "source": "osm-extract:owner-new-repo"
@@ -41687,7 +41687,7 @@
     "ar": "حي الإخاء",
     "en": "Al Ekhaa District"
    },
-   "parent_id": "sa-ahs",
+   "parent_id": "sa-yabrin",
    "population": null,
    "sort": 5148,
    "source": "osm-extract:owner-new-repo"
@@ -46706,7 +46706,7 @@
     "ar": "حي قرن المنازل",
     "en": "Qarn Al Manazil District"
    },
-   "parent_id": "sa-tif",
+   "parent_id": "sa-as-sayl-al-kabir",
    "population": null,
    "sort": 5327,
    "source": "osm-extract:owner-new-repo"
@@ -46734,7 +46734,7 @@
     "ar": "حي البيهيتة",
     "en": "Al Bihita District"
    },
-   "parent_id": "sa-tif",
+   "parent_id": "sa-as-sayl-al-kabir",
    "population": null,
    "sort": 5328,
    "source": "osm-extract:owner-new-repo"
@@ -51750,7 +51750,7 @@
     "ar": "حي المنتزه",
     "en": "Al Muntazah District"
    },
-   "parent_id": "sa-bur",
+   "parent_id": "sa-al-fawarah",
    "population": null,
    "sort": 5507,
    "source": "osm-extract:owner-new-repo"
@@ -51779,7 +51779,7 @@
     "ar": "حي الديرة",
     "en": "Ad Dirah District"
    },
-   "parent_id": "sa-bur",
+   "parent_id": "sa-al-fawarah",
    "population": null,
    "sort": 5508,
    "source": "osm-extract:owner-new-repo"
@@ -51808,7 +51808,7 @@
     "ar": "حي المروج",
     "en": "Al Muruj District"
    },
-   "parent_id": "sa-bur",
+   "parent_id": "sa-al-fawarah",
    "population": null,
    "sort": 5509,
    "source": "osm-extract:owner-new-repo"
@@ -51837,7 +51837,7 @@
     "ar": "حي السلام",
     "en": "As Salam District"
    },
-   "parent_id": "sa-bur",
+   "parent_id": "sa-al-fawarah",
    "population": null,
    "sort": 5510,
    "source": "osm-extract:owner-new-repo"
@@ -71141,7 +71141,7 @@
     "ar": "حي السلام",
     "en": "As Salam District"
    },
-   "parent_id": "sa-qry",
+   "parent_id": "sa-tabarjal",
    "population": null,
    "sort": 6199,
    "source": "osm-extract:owner-new-repo"
@@ -71169,7 +71169,7 @@
     "ar": "حي البستان",
     "en": "Al Bustan District"
    },
-   "parent_id": "sa-qry",
+   "parent_id": "sa-tabarjal",
    "population": null,
    "sort": 6200,
    "source": "osm-extract:owner-new-repo"
@@ -71197,7 +71197,7 @@
     "ar": "حي الجوهرة",
     "en": "Al Jawharah District"
    },
-   "parent_id": "sa-qry",
+   "parent_id": "sa-tabarjal",
    "population": null,
    "sort": 6201,
    "source": "osm-extract:owner-new-repo"
@@ -71225,7 +71225,7 @@
     "ar": "حي الربوة",
     "en": "Ar Rabwah District"
    },
-   "parent_id": "sa-qry",
+   "parent_id": "sa-tabarjal",
    "population": null,
    "sort": 6202,
    "source": "osm-extract:owner-new-repo"
@@ -71253,7 +71253,7 @@
     "ar": "حي السليمانية",
     "en": "As Sulimaniyah District"
    },
-   "parent_id": "sa-qry",
+   "parent_id": "sa-tabarjal",
    "population": null,
    "sort": 6203,
    "source": "osm-extract:owner-new-repo"
@@ -72262,7 +72262,7 @@
     "ar": "حي الربعة",
     "en": "Ar Rabah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6239,
    "source": "osm-extract:owner-new-repo"
@@ -72290,7 +72290,7 @@
     "ar": "حي الخليج",
     "en": "Al Khalij District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6240,
    "source": "osm-extract:owner-new-repo"
@@ -72318,7 +72318,7 @@
     "ar": "حي الندى",
     "en": "An Nada District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6241,
    "source": "osm-extract:owner-new-repo"
@@ -72346,7 +72346,7 @@
     "ar": "حي العزيزية",
     "en": "Al Aziziyah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6242,
    "source": "osm-extract:owner-new-repo"
@@ -72374,7 +72374,7 @@
     "ar": "حي بدر",
     "en": "Badr District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6243,
    "source": "osm-extract:owner-new-repo"
@@ -72402,7 +72402,7 @@
     "ar": "حي المروج",
     "en": "Al Muruj District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6244,
    "source": "osm-extract:owner-new-repo"
@@ -72430,7 +72430,7 @@
     "ar": "حي الفتح",
     "en": "Al Fath District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6245,
    "source": "osm-extract:owner-new-repo"
@@ -72458,7 +72458,7 @@
     "ar": "حي السلام",
     "en": "As Salam District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6246,
    "source": "osm-extract:owner-new-repo"
@@ -72486,7 +72486,7 @@
     "ar": "حي الوادي",
     "en": "Al Wadi District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6247,
    "source": "osm-extract:owner-new-repo"
@@ -72542,7 +72542,7 @@
     "ar": "حي النهضة",
     "en": "An Nahdah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6249,
    "source": "osm-extract:owner-new-repo"
@@ -72570,7 +72570,7 @@
     "ar": "حي القادسية",
     "en": "Al Qadisiyah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6250,
    "source": "osm-extract:owner-new-repo"
@@ -72598,7 +72598,7 @@
     "ar": "حي الشفا",
     "en": "Ash Shifa District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6251,
    "source": "osm-extract:owner-new-repo"
@@ -72626,7 +72626,7 @@
     "ar": "حي الرحمانية",
     "en": "Ar Rahmanyah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6252,
    "source": "osm-extract:owner-new-repo"
@@ -72654,7 +72654,7 @@
     "ar": "حي الحلة الطالعية",
     "en": "Al Halah At Taliyah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6253,
    "source": "osm-extract:owner-new-repo"
@@ -72682,7 +72682,7 @@
     "ar": "حي أم عنيق",
     "en": "Umm Aneq District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6254,
    "source": "osm-extract:owner-new-repo"
@@ -72710,7 +72710,7 @@
     "ar": "حي الزهور",
     "en": "Az Zuhur District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6255,
    "source": "osm-extract:owner-new-repo"
@@ -72738,7 +72738,7 @@
     "ar": "حي المصيف",
     "en": "Al Masif District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6256,
    "source": "osm-extract:owner-new-repo"
@@ -72768,7 +72768,7 @@
     "ar": "حي الشبيلية 2",
     "en": "Ash Shabiliyah 2 District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6257,
    "source": "osm-extract:owner-new-repo"
@@ -72796,7 +72796,7 @@
     "ar": "حي قرطبة",
     "en": "Qurtubah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6258,
    "source": "osm-extract:owner-new-repo"
@@ -72824,7 +72824,7 @@
     "ar": "حي النزهة",
     "en": "An Nuzhah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6259,
    "source": "osm-extract:owner-new-repo"
@@ -72852,7 +72852,7 @@
     "ar": "حي النخيل",
     "en": "Al Nakhil District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6260,
    "source": "osm-extract:owner-new-repo"
@@ -72880,7 +72880,7 @@
     "ar": "حي النرجس",
     "en": "An Narjis District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6261,
    "source": "osm-extract:owner-new-repo"
@@ -72910,7 +72910,7 @@
     "ar": "حي الشبيلية 1",
     "en": "Ash Shabiliyah 1 District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6262,
    "source": "osm-extract:owner-new-repo"
@@ -72938,7 +72938,7 @@
     "ar": "حي غرناطة",
     "en": "Ghirnatah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6263,
    "source": "osm-extract:owner-new-repo"
@@ -72966,7 +72966,7 @@
     "ar": "حي الواحة",
     "en": "Al Wahah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-hawtat-sudayr",
    "population": null,
    "sort": 6264,
    "source": "osm-extract:owner-new-repo"
@@ -72994,7 +72994,7 @@
     "ar": "حي الفلاح",
     "en": "Al Falah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-tumair",
    "population": null,
    "sort": 6265,
    "source": "osm-extract:owner-new-repo"
@@ -73022,7 +73022,7 @@
     "ar": "حي الخالدية",
     "en": "Al Khalidiyah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-tumair",
    "population": null,
    "sort": 6266,
    "source": "osm-extract:owner-new-repo"
@@ -73050,7 +73050,7 @@
     "ar": "حي الصناعية",
     "en": "Industrial District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-tumair",
    "population": null,
    "sort": 6267,
    "source": "osm-extract:owner-new-repo"
@@ -73078,7 +73078,7 @@
     "ar": "حي الفيصلية",
     "en": "Al Faisaliyah District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-tumair",
    "population": null,
    "sort": 6268,
    "source": "osm-extract:owner-new-repo"
@@ -73106,7 +73106,7 @@
     "ar": "حي النفل",
     "en": "An Nafl District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-tumair",
    "population": null,
    "sort": 6269,
    "source": "osm-extract:owner-new-repo"
@@ -73135,7 +73135,7 @@
     "ar": "حي الوطن",
     "en": "Al Watan District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-tumair",
    "population": null,
    "sort": 6270,
    "source": "osm-extract:owner-new-repo"
@@ -73163,7 +73163,7 @@
     "ar": "حي وادي الخليج",
     "en": "Wadi Al Khalij District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-tumair",
    "population": null,
    "sort": 6271,
    "source": "osm-extract:owner-new-repo"
@@ -73191,7 +73191,7 @@
     "ar": "حي التعاون",
     "en": "At Taawun District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-tumair",
    "population": null,
    "sort": 6272,
    "source": "osm-extract:owner-new-repo"
@@ -73219,7 +73219,7 @@
     "ar": "حي المعارف",
     "en": "Al Maarif District"
    },
-   "parent_id": "sa-al-majmaah",
+   "parent_id": "sa-tumair",
    "population": null,
    "sort": 6273,
    "source": "osm-extract:owner-new-repo"
@@ -73331,7 +73331,7 @@
     "ar": "حي الرديفة",
     "en": "Al Radifah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6277,
    "source": "osm-extract:owner-new-repo"
@@ -73359,7 +73359,7 @@
     "ar": "حي العقيشية",
     "en": "Al Aqishiyah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6278,
    "source": "osm-extract:owner-new-repo"
@@ -73387,7 +73387,7 @@
     "ar": "حي صقرة الشمالي",
     "en": "Saqrah Northern District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6279,
    "source": "osm-extract:owner-new-repo"
@@ -73415,7 +73415,7 @@
     "ar": "حي الياسمين",
     "en": "Al Yasmin District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6280,
    "source": "osm-extract:owner-new-repo"
@@ -73443,7 +73443,7 @@
     "ar": "حي المسلخ",
     "en": "Al Maslakh District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6281,
    "source": "osm-extract:owner-new-repo"
@@ -73471,7 +73471,7 @@
     "ar": "حي العلوات",
     "en": "Al Alawat District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6282,
    "source": "osm-extract:owner-new-repo"
@@ -73499,7 +73499,7 @@
     "ar": "حي الشتينية",
     "en": "Al Shatinia District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6283,
    "source": "osm-extract:owner-new-repo"
@@ -73527,7 +73527,7 @@
     "ar": "حي الرفيعة",
     "en": "Ar Rafiah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6284,
    "source": "osm-extract:owner-new-repo"
@@ -73555,7 +73555,7 @@
     "ar": "حي القسيمة",
     "en": "Al Qassima District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6285,
    "source": "osm-extract:owner-new-repo"
@@ -73583,7 +73583,7 @@
     "ar": "حي الملك فيصل",
     "en": "King Faisal District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6286,
    "source": "osm-extract:owner-new-repo"
@@ -73611,7 +73611,7 @@
     "ar": "حي فيضة الفوازين",
     "en": "Faydat Al Fawazin District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6287,
    "source": "osm-extract:owner-new-repo"
@@ -73639,7 +73639,7 @@
     "ar": "حي مشرفة",
     "en": "Mishrifah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6288,
    "source": "osm-extract:owner-new-repo"
@@ -73667,7 +73667,7 @@
     "ar": "حي الزعيبة",
     "en": "Al Zuaibah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6289,
    "source": "osm-extract:owner-new-repo"
@@ -73695,7 +73695,7 @@
     "ar": "حي صحارى",
     "en": "Sahara District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6290,
    "source": "osm-extract:owner-new-repo"
@@ -73723,7 +73723,7 @@
     "ar": "حي صقرة",
     "en": "Saqrah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6291,
    "source": "osm-extract:owner-new-repo"
@@ -73751,7 +73751,7 @@
     "ar": "حي التسعين",
     "en": "Al Teseen District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6292,
    "source": "osm-extract:owner-new-repo"
@@ -73779,7 +73779,7 @@
     "ar": "حي الملك فهد",
     "en": "King Fahd District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6293,
    "source": "osm-extract:owner-new-repo"
@@ -73807,7 +73807,7 @@
     "ar": "حي الصالحية",
     "en": "As Salhiyah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6294,
    "source": "osm-extract:owner-new-repo"
@@ -73835,7 +73835,7 @@
     "ar": "حي الذيابية",
     "en": "Al Diyabiyah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6295,
    "source": "osm-extract:owner-new-repo"
@@ -73863,7 +73863,7 @@
     "ar": "حي الصناعية",
     "en": "Industrial District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6296,
    "source": "osm-extract:owner-new-repo"
@@ -73891,7 +73891,7 @@
     "ar": "حي الفيصلية",
     "en": "Al Faisaliyah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6297,
    "source": "osm-extract:owner-new-repo"
@@ -73919,7 +73919,7 @@
     "ar": "حي البلد",
     "en": "Al Balad District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6298,
    "source": "osm-extract:owner-new-repo"
@@ -73947,7 +73947,7 @@
     "ar": "حي المثوية",
     "en": "Al Mathawiyah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6299,
    "source": "osm-extract:owner-new-repo"
@@ -73975,7 +73975,7 @@
     "ar": "حي الامير سلطان",
     "en": "Prince Sultan District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6300,
    "source": "osm-extract:owner-new-repo"
@@ -74003,7 +74003,7 @@
     "ar": "حي برزان",
     "en": "Barzan District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6301,
    "source": "osm-extract:owner-new-repo"
@@ -74031,7 +74031,7 @@
     "ar": "حي التضامن",
     "en": "Al Tadamun District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6302,
    "source": "osm-extract:owner-new-repo"
@@ -74059,7 +74059,7 @@
     "ar": "حي البديعة",
     "en": "Al Badiah District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6303,
    "source": "osm-extract:owner-new-repo"
@@ -74087,7 +74087,7 @@
     "ar": "حي مركز الشرارة",
     "en": "Al Sharara Center District"
    },
-   "parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-bijadiyah",
    "population": null,
    "sort": 6304,
    "source": "osm-extract:owner-new-repo"
@@ -75795,7 +75795,7 @@
     "ar": "حي الإمارة",
     "en": "AlImarah District"
    },
-   "parent_id": "sa-al-bukayriyah",
+   "parent_id": "sa-al-fuwayliq",
    "population": null,
    "sort": 6365,
    "source": "osm-extract:owner-new-repo"
@@ -75824,7 +75824,7 @@
     "ar": "حي الرحاب",
     "en": "Ar Rehab District"
    },
-   "parent_id": "sa-al-bukayriyah",
+   "parent_id": "sa-al-fuwayliq",
    "population": null,
    "sort": 6366,
    "source": "osm-extract:owner-new-repo"
@@ -75853,7 +75853,7 @@
     "ar": "حي الياسمين",
     "en": "Al Yasmeen District"
    },
-   "parent_id": "sa-al-bukayriyah",
+   "parent_id": "sa-al-fuwayliq",
    "population": null,
    "sort": 6367,
    "source": "osm-extract:owner-new-repo"
@@ -75882,7 +75882,7 @@
     "ar": "حي السلام",
     "en": "As Salam District"
    },
-   "parent_id": "sa-al-bukayriyah",
+   "parent_id": "sa-al-fuwayliq",
    "population": null,
    "sort": 6368,
    "source": "osm-extract:owner-new-repo"
@@ -75911,7 +75911,7 @@
     "ar": "حي الرابية",
     "en": "Ar Rabeyah District"
    },
-   "parent_id": "sa-al-bukayriyah",
+   "parent_id": "sa-al-fuwayliq",
    "population": null,
    "sort": 6369,
    "source": "osm-extract:owner-new-repo"
@@ -75940,7 +75940,7 @@
     "ar": "حي النهضة",
     "en": "An Nahdhah District"
    },
-   "parent_id": "sa-al-bukayriyah",
+   "parent_id": "sa-al-fuwayliq",
    "population": null,
    "sort": 6370,
    "source": "osm-extract:owner-new-repo"
@@ -75969,7 +75969,7 @@
     "ar": "حي الروابي",
     "en": "Ar Rawabi District"
    },
-   "parent_id": "sa-al-bukayriyah",
+   "parent_id": "sa-al-fuwayliq",
    "population": null,
    "sort": 6371,
    "source": "osm-extract:owner-new-repo"
@@ -75998,7 +75998,7 @@
     "ar": "حي العزيزية",
     "en": "Al Azeezeyah District"
    },
-   "parent_id": "sa-al-bukayriyah",
+   "parent_id": "sa-al-fuwayliq",
    "population": null,
    "sort": 6372,
    "source": "osm-extract:owner-new-repo"
@@ -84099,7 +84099,7 @@
     "ar": "حي الواحة",
     "en": "Al Wahah District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6661,
    "source": "osm-extract:owner-new-repo"
@@ -84127,7 +84127,7 @@
     "ar": "حي الورود",
     "en": "Al Wurud District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6662,
    "source": "osm-extract:owner-new-repo"
@@ -84155,7 +84155,7 @@
     "ar": "حي الصناعية",
     "en": "Industrial District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6663,
    "source": "osm-extract:owner-new-repo"
@@ -84183,7 +84183,7 @@
     "ar": "حي الريان",
     "en": "Ar Rayaan District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6664,
    "source": "osm-extract:owner-new-repo"
@@ -84211,7 +84211,7 @@
     "ar": "حي المروج",
     "en": "Al Muruj District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6665,
    "source": "osm-extract:owner-new-repo"
@@ -84239,7 +84239,7 @@
     "ar": "حي الفلاح",
     "en": "Al Falah District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6666,
    "source": "osm-extract:owner-new-repo"
@@ -84267,7 +84267,7 @@
     "ar": "حي الربوة",
     "en": "Ar Rabwah District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6667,
    "source": "osm-extract:owner-new-repo"
@@ -84295,7 +84295,7 @@
     "ar": "حي المصيف",
     "en": "Al Masif District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6668,
    "source": "osm-extract:owner-new-repo"
@@ -84323,7 +84323,7 @@
     "ar": "حي العليا",
     "en": "Al Olaya District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6669,
    "source": "osm-extract:owner-new-repo"
@@ -84351,7 +84351,7 @@
     "ar": "حي الخليج",
     "en": "Al Khalij District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6670,
    "source": "osm-extract:owner-new-repo"
@@ -84379,7 +84379,7 @@
     "ar": "حي السليمانية",
     "en": "As Sulaymaniyah District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6671,
    "source": "osm-extract:owner-new-repo"
@@ -84407,7 +84407,7 @@
     "ar": "حي القدس",
     "en": "Al Quds District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6672,
    "source": "osm-extract:owner-new-repo"
@@ -84435,7 +84435,7 @@
     "ar": "حي الخالدية",
     "en": "Al Khalidiyah District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6673,
    "source": "osm-extract:owner-new-repo"
@@ -84463,7 +84463,7 @@
     "ar": "حي النسيم",
     "en": "Al Naseem District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6674,
    "source": "osm-extract:owner-new-repo"
@@ -84491,7 +84491,7 @@
     "ar": "حي الياسمين",
     "en": "Al Yasmin District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6675,
    "source": "osm-extract:owner-new-repo"
@@ -84519,7 +84519,7 @@
     "ar": "حي الفيحاء",
     "en": "Al Fayha District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6676,
    "source": "osm-extract:owner-new-repo"
@@ -84547,7 +84547,7 @@
     "ar": "حي النهضة",
     "en": "An Nahdah District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6677,
    "source": "osm-extract:owner-new-repo"
@@ -84575,7 +84575,7 @@
     "ar": "حي النزهة",
     "en": "An Nuzhah District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6678,
    "source": "osm-extract:owner-new-repo"
@@ -84603,7 +84603,7 @@
     "ar": "حي الملك عبدالله",
     "en": "King Abdullah District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6679,
    "source": "osm-extract:owner-new-repo"
@@ -84631,7 +84631,7 @@
     "ar": "حي الشفاء",
     "en": "Ash Shifa District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6680,
    "source": "osm-extract:owner-new-repo"
@@ -84659,10 +84659,185 @@
     "ar": "حي الملك عبدالعزيز",
     "en": "King Abdulaziz District"
    },
-   "parent_id": "sa-al-quwayiyah",
+   "parent_id": "sa-ruwaydat-al-ard",
    "population": null,
    "sort": 6681,
    "source": "osm-extract:owner-new-repo"
+  },
+  {
+   "_id": "sa-tumair",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-tumair",
+   "kind": "city",
+   "lat": 25.70393,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 45.86796,
+   "name_ar": "تمير",
+   "name_en": "Tumair",
+   "name_short_ar": "تمير",
+   "name_short_en": "Tumair",
+   "names": {
+    "ar": "تمير",
+    "en": "Tumair"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6682,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-al-bijadiyah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-bijadiyah",
+   "kind": "city",
+   "lat": 24.3,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 43.734,
+   "name_ar": "البجادية",
+   "name_en": "Al Bijadiyah",
+   "name_short_ar": "البجادية",
+   "name_short_en": "Al Bijadiyah",
+   "names": {
+    "ar": "البجادية",
+    "en": "Al Bijadiyah"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6683,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-ruwaydat-al-ard",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-ruwaydat-al-ard",
+   "kind": "city",
+   "lat": 23.761899,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 44.758482,
+   "name_ar": "رويضة العرض",
+   "name_en": "Ruwaydat Al Ard",
+   "name_short_ar": "رويضة العرض",
+   "name_short_en": "Ruwaydat Al Ard",
+   "names": {
+    "ar": "رويضة العرض",
+    "en": "Ruwaydat Al Ard"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6684,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-al-fuwayliq",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-fuwayliq",
+   "kind": "city",
+   "lat": 26.443469,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 43.254569,
+   "name_ar": "الفويلق",
+   "name_en": "Al Fuwayliq",
+   "name_short_ar": "الفويلق",
+   "name_short_en": "Al Fuwayliq",
+   "names": {
+    "ar": "الفويلق",
+    "en": "Al Fuwayliq"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6685,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-al-fawarah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-fawarah",
+   "kind": "city",
+   "lat": 26.062886,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 42.664976,
+   "name_ar": "الفوارة",
+   "name_en": "Al Fawarah",
+   "name_short_ar": "الفوارة",
+   "name_short_en": "Al Fawarah",
+   "names": {
+    "ar": "الفوارة",
+    "en": "Al Fawarah"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6686,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-yabrin",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-yabrin",
+   "kind": "city",
+   "lat": 23.3,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 48.965297,
+   "name_ar": "يبرين",
+   "name_en": "Yabrin",
+   "name_short_ar": "يبرين",
+   "name_short_en": "Yabrin",
+   "names": {
+    "ar": "يبرين",
+    "en": "Yabrin"
+   },
+   "parent_id": "sa-eastern",
+   "population": null,
+   "sort": 6687,
+   "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-as-sayl-al-kabir",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-as-sayl-al-kabir",
+   "kind": "city",
+   "lat": 21.62435,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 40.4186,
+   "name_ar": "السيل الكبير",
+   "name_en": "As Sayl Al Kabir",
+   "name_short_ar": "السيل الكبير",
+   "name_short_en": "As Sayl Al Kabir",
+   "names": {
+    "ar": "السيل الكبير",
+    "en": "As Sayl Al Kabir"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6688,
+   "source": "wrong-city-reparent-2026-12-11"
   }
  ],
  "schema": 1
