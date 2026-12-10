@@ -51,6 +51,9 @@ SYSTEM_CUSTOM_FIELD_KEYS = {
     # Phase 3 slice 3B: unified price mode (design §5#8). Stored in
     # custom_fields; `negotiable` is derived from it (derive_from).
     "price_mode",
+    # Phase 5 slice 5A: «ملف سيارتي» link — server-resolved trust block,
+    # never a taxonomy field; plate/VIN never ride along.
+    "car_file_id",
 }
 
 # experience range -> experience_level (design §5#16: one question;

@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
 import ListingCard from "@/components/listings/ListingCard";
+import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
 import AuctionPanel from "@/components/listings/AuctionPanel";
 import PriceAlertButton from "@/components/listings/PriceAlertButton";
 import AdSlot from "@/components/listings/AdSlot";
@@ -17,6 +18,7 @@ import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
 import { ListingSEO } from "@/components/SEO";
 import ListingSpecs, { buildSpecRows } from "@/components/ListingSpecs";
+import CarFileTrustBlock from "@/components/CarFileTrustBlock";
 import PriceDisplay, { resolvePriceDisplay, priceActionsAllowed } from "@/components/listings/PriceDisplay";
 import { JobDetailSections, ApplyModal, isJobListing, isSeekerListing } from "@/components/jobs/JobSections";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
@@ -392,7 +394,8 @@ export default function ListingDetail() {
     const statusBanner = listing.status === "sold" ? tr("هذا الإعلان مباع")
         : listing.status === "paused" ? tr("هذا الإعلان موقوف مؤقتاً")
         : listing.status === "ended" ? tr("انتهى المزاد")
-        : listing.status === "expired" ? tr("هذا الإعلان منتهٍ") : null;
+        : (listing.status === "expired" || (expiresDate && expiresDate.getTime() <= Date.now()))
+            ? tr("هذا الإعلان منتهٍ") : null;
 
     // Quick facts: type-specific primary fields first, taxonomy labels and
     // option names resolved by the same builder as the full spec table.
@@ -440,8 +443,9 @@ export default function ListingDetail() {
                     <div className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1 flex-wrap">
                         <Link to={`/seller/${listing.user_id}`} className="hover:text-[var(--primary)] hover:underline">{listing.custom_fields?.company_name || listing.seller?.name}</Link>
                         {listing.seller?.verified && <Star className="w-3.5 h-3.5 fill-[var(--primary)] text-[var(--primary)]" />}
-                        {sellerTrust && <span title={tr("درجة مبنية على التوثيق والتقييمات والنشاط والبلاغات")} className={`text-[10px] rounded-full px-1.5 py-0.5 font-latin ${sellerTrust.score >= 80 ? "bg-emerald-100 text-emerald-700" : sellerTrust.score >= 60 ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{sellerTrust.score}/100</span>}
+                        <TrustBadge trust={sellerTrust} />
                     </div>
+                    {sellerTrust?.badge && <div className="mt-1.5"><TrustEarnedChips trust={sellerTrust} /></div>}
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body">
                         {t("joined")} {listing.seller?.created_at ? new Date(listing.seller.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}
                     </div>
@@ -645,6 +649,11 @@ export default function ListingDetail() {
                     {isJobListing(listing) && (
                         <JobDetailSections listing={listing} category={cat}
                             onApply={() => { if (!user) return nav("/login"); setShowApply(true); }} />
+                    )}
+
+                    {/* Phase 5 (5A): owner-reported car-file trust block */}
+                    {listing.car_file && (
+                        <CarFileTrustBlock carFile={listing.car_file} />
                     )}
 
                     {/* Custom fields — labeled spec table from taxonomy (1H) */}

@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { optimizeImage, buildSrcSet, lqipUrl } from "@/lib/imageOptimizer";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
+import TrustBadge from "@/components/listings/TrustBadge";
 import PriceDisplay from "@/components/listings/PriceDisplay";
 import { PriceAlertCardButton } from "@/components/listings/PriceAlertButton";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
@@ -70,13 +71,13 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
             ? { text: tr("موقوف مؤقتاً"), cls: "bg-amber-500/95 text-white" }
             : listing.status === "ended"
                 ? { text: tr("انتهى المزاد"), cls: "bg-slate-700/95 text-white" }
+            : listing.status === "expired"
+                    ? { text: tr("إعلان منتهٍ"), cls: "bg-slate-700/95 text-white" }
                 : listing.ai_badge === "good"
                     ? { text: tr("صفقة"), cls: "bg-[var(--success)]/95 text-white", icon: <TrendingUp className="w-2.5 h-2.5" /> }
                     : availabilityFresh
                         ? { text: tr("متاح الآن"), cls: "bg-emerald-600/95 text-white", dot: true }
-                        : listing.verified
-                            ? { text: tr("موثّق"), cls: "bg-[var(--primary)]/95 text-[var(--primary-fg)]", icon: <Star className="w-2.5 h-2.5 fill-current" /> }
-                            : null;
+                                : null;
 
     return (
         <Link
@@ -109,6 +110,12 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                         {badge.dot && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
                         {badge.icon} {badge.text}
                     </span>
+                )}
+                {/* Earned trust tier only (5B) — no badge for new sellers */}
+                {listing.seller_trust?.badge && (
+                    <div className="absolute bottom-2 start-2 z-[1]">
+                        <TrustBadge trust={listing.seller_trust} />
+                    </div>
                 )}
                 {/* Jobs / services intent badge — auto-hidden for other
                     listings via the component itself. */}

@@ -62,6 +62,7 @@ import AIAssistantScreen from "./src/screens/AIAssistantScreen";
 import AdminDashboardScreen from "./src/screens/AdminDashboardScreen";
 import { BuyRequestsScreen, SupportTicketsScreen } from "./src/screens/WorkflowScreens";
 import { MyApplicationsScreen, CompanyScreen } from "./src/screens/JobsScreens";
+import { MyCarsScreen } from "./src/screens/MyCarsScreen";
 import { PriceAlertsScreen, SessionsScreen, SupportTicketDetailScreen, ReferralLeaderboardScreen, CallHistoryScreen, StorefrontSettingsScreen } from "./src/screens/JourneyScreens";
 import { theme, colors } from "./src/theme";
 import { registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
@@ -269,6 +270,7 @@ function Navigation() {
                 <Stack.Screen name="CallHistory" component={CallHistoryScreen} options={{ title: t("سجل المكالمات الصوتية") }} />
                 <Stack.Screen name="StorefrontSettings" component={StorefrontSettingsScreen} options={{ title: t("إعدادات واجهة المتجر") }} />
                 <Stack.Screen name="MyApplications" component={MyApplicationsScreen} options={{ title: t("تقديماتي") }} />
+                <Stack.Screen name="MyCars" component={MyCarsScreen} options={{ title: t("ملف سيارتي") }} />
                 <Stack.Screen name="Company" component={CompanyScreen} options={{ title: t("جهة التوظيف") }} />
                 {/* Auth screens — always available so guests can sign up */}
                 <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />

@@ -4,6 +4,7 @@ import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3 } fr
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import PriceDisplay from "@/components/listings/PriceDisplay";
+import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
 import { BlockStatusBanner, BlockToggleButton } from "@/components/account/AccountPanels";
 
 export default function SellerStorefrontPage() {
@@ -43,9 +44,10 @@ export default function SellerStorefrontPage() {
                         <div className="w-24 h-24 rounded-3xl bg-[var(--surface)] border-4 border-[var(--surface)] shadow-lg overflow-hidden flex items-center justify-center text-3xl font-black text-[var(--primary)]">
                             {seller.store_logo || seller.avatar_url ? <img src={seller.store_logo || seller.avatar_url} alt="" className="w-full h-full object-cover" /> : (seller.name || "U")[0]}
                         </div>
-                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <BadgeCheck className="w-5 h-5 text-[var(--primary)]" />}</h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers || 0} {tr("متابع")}</span><span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{seller.rating_avg || 0} ({seller.rating_count || 0})</span></div></div>
+                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <BadgeCheck className="w-5 h-5 text-[var(--primary)]" />}<TrustBadge trust={seller.seller_trust} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers || 0} {tr("متابع")}</span><span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{seller.rating_avg || 0} ({seller.rating_count || 0})</span></div></div>
                         <Link to={`/chat?to=${seller.id}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link><BlockToggleButton userId={seller.id} />
                     </div>
+                    {seller.seller_trust?.badge && <div className="mt-4"><TrustEarnedChips trust={seller.seller_trust} /></div>}
                     {(seller.store_description || seller.bio) && <p className="max-w-3xl mt-5 text-sm leading-7 text-[var(--text-muted)] font-arabic-body">{seller.store_description || seller.bio}</p>}
                 </div>
             </div>

@@ -135,6 +135,11 @@ export default function ListingCard({
       }]} testID={`badge-ended-${listing.id}`}>
                         <Text style={styles.statusText}>{t("انتهى المزاد")}</Text>
                     </View>}
+                {status === "expired" && <View style={[styles.statusBadge, {
+        backgroundColor: "#334155"
+      }]} testID={`badge-expired-${listing.id}`}>
+                        <Text style={styles.statusText}>{t("إعلان منتهٍ")}</Text>
+                    </View>}
             </View>
             <View style={styles.body}>
                 <Text style={styles.title} numberOfLines={2}>{listing.title}</Text>
@@ -145,9 +150,10 @@ export default function ListingCard({
                 <View style={styles.cityRow}>
                     <MapPin size={10} color={colors.textMuted} />
                     <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
-                    {listing.verified && <BadgeCheck size={12} color={colors.primary} style={{
-          marginStart: 4
-        }} />}
+                    {listing.seller_trust?.badge && <View testID={`trust-badge-${listing.seller_trust.tier}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: listing.seller_trust.tier === "trusted" ? "#059669" : colors.primary, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
+                        <BadgeCheck size={10} color="#fff" />
+                        <Text style={{ color: "#fff", fontSize: 8, fontWeight: "900" }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller_trust.tier] || "")}</Text>
+                    </View>}
                 </View>
             </View>
         </TouchableOpacity>;

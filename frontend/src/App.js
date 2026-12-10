@@ -52,6 +52,8 @@ const DownloadPage = lazy(() => import("@/pages/DownloadPage"));
 const AccountCollectionPage = lazy(() => import("@/pages/AccountCollectionPage"));
 const WorkflowPage = lazy(() => import("@/pages/WorkflowPage"));
 const MyApplicationsPage = lazy(() => import("@/pages/MyApplicationsPage"));
+const MyCarsPage = lazy(() => import("@/pages/MyCarsPage"));
+const CarReportPage = lazy(() => import("@/pages/MyCarsPage").then((m) => ({ default: m.CarReportPage })));
 const CompanyPage = lazy(() => import("@/pages/CompanyPage"));
 const VerifySellerPage = lazy(() => import("@/pages/VerifySellerPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
@@ -168,6 +170,8 @@ function AppRouter() {
             <Route path="/seller/:sellerId" element={<Layout><SellerStorefrontPage /></Layout>} />
             <Route path="/company/:employerId" element={<Layout><CompanyPage /></Layout>} />
             <Route path="/my-applications" element={<Layout><MyApplicationsPage /></Layout>} />
+            <Route path="/my-cars" element={<Layout><MyCarsPage /></Layout>} />
+            <Route path="/car-report/:carId" element={<Layout><CarReportPage /></Layout>} />
             <Route path="/post" element={<Layout><PostListing /></Layout>} />
             <Route path="/chat" element={<Layout><ChatPage /></Layout>} />
             <Route path="/profile" element={<Layout><ProfilePage /></Layout>} />

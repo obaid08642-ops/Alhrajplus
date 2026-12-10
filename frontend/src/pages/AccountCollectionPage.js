@@ -5,6 +5,7 @@ import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import ListingCard from "@/components/listings/ListingCard";
+import TrustBadge, { TRUST_TIER_LABELS, TRUST_CRITERION_LABELS } from "@/components/listings/TrustBadge";
 
 const views = {
   "/favorites": { key: "favorites", title: "المفضلة", icon: Heart },
@@ -68,6 +69,7 @@ export default function AccountCollectionPage() {
   return <main className="max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-28">
     <div className="flex items-center justify-between gap-3 mb-5"><div className="flex items-center gap-3 min-w-0"><div className="w-11 h-11 rounded-2xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center shrink-0"><Icon className="w-5 h-5" /></div><div className="min-w-0"><h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)] truncate">{t(config.title)}</h1><p className="text-xs text-[var(--text-muted)] font-arabic-body">{t("البيانات مرتبطة بالدولة المختارة")}: {country}</p></div></div><button onClick={load} disabled={busy} className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] disabled:opacity-50" aria-label={t("تحديث")}><RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /></button></div>
     {error && <div className="mb-4 rounded-2xl border border-red-300/50 bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300 p-4 text-sm font-arabic-body flex justify-between gap-3"><span>{error}</span><button onClick={load} className="underline font-bold shrink-0">{t("إعادة المحاولة")}</button></div>}
+    {config.key === "mine" && <MyTrustPanel t={t} />}
     {busy ? <div className="py-20 text-center text-[var(--text-muted)] font-arabic-body">{t("جاري التحميل...")}</div> : config.key === "following" ? <Following data={following} country={country} Action={Action} perform={perform} t={t} reload={load} /> : rows.length === 0 ? empty : <CollectionRows kind={config.key} rows={rows} Action={Action} perform={perform} decide={decide} runSearch={runSearch} country={country} t={t} reload={load} />}
     {runResult && <section className="mt-7"><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-lg text-[var(--text)]">{t("نتائج البحث المحفوظ")}: {runResult.label}</h2><span className="text-xs text-[var(--text-muted)]">{runResult.total}</span></div>{runResult.items.length ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{runResult.items.map((item) => <ListingCard key={item.id} listing={item} />)}</div> : empty}</section>}
   </main>;
@@ -75,7 +77,7 @@ export default function AccountCollectionPage() {
 
 function CollectionRows({ kind, rows, Action, perform, decide, runSearch, country, t, reload }) {
   if (["favorites", "watches", "mine"].includes(kind)) {
-    return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{rows.map((row) => { const listing = row.listing || row; const id = listing.id || row.listing_id; return <div key={id} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"><ListingCard listing={listing} />{kind === "favorites" && <div className="p-3 pt-0"><Action id={`fav-${id}`} danger onClick={() => perform(`fav-${id}`, () => api.delete(`/favorites/${id}`), reload)}><Heart className="w-3.5 h-3.5" />{t("إزالة من المفضلة")}</Action></div>}{kind === "watches" && <div className="p-3 pt-0 flex items-center justify-between gap-2"><span className="text-[11px] text-[var(--text-muted)] font-arabic-body">{row.target_price ? `${t("تنبيه عند")} ${Number(row.target_price).toLocaleString()}` : t("متابعة الإعلان")}</span><Action id={`watch-${id}`} danger onClick={() => perform(`watch-${id}`, () => api.delete(`/watches/${id}`), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>}{kind === "mine" && listing.status === "active" && <div className="p-3 pt-0"><Action id={`avail-${id}`} onClick={() => perform(`avail-${id}`, () => api.post(`/listings/${id}/confirm-availability`), load)}><Check className="w-3.5 h-3.5" />{t("تأكيد التوفر")}</Action></div>}</div>; })}</div>;
+    return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{rows.map((row) => { const listing = row.listing || row; const id = listing.id || row.listing_id; return <div key={id} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"><ListingCard listing={listing} />{kind === "favorites" && <div className="p-3 pt-0"><Action id={`fav-${id}`} danger onClick={() => perform(`fav-${id}`, () => api.delete(`/favorites/${id}`), reload)}><Heart className="w-3.5 h-3.5" />{t("إزالة من المفضلة")}</Action></div>}{kind === "watches" && <div className="p-3 pt-0 flex items-center justify-between gap-2"><span className="text-[11px] text-[var(--text-muted)] font-arabic-body">{row.target_price ? `${t("تنبيه عند")} ${Number(row.target_price).toLocaleString()}` : t("متابعة الإعلان")}</span><Action id={`watch-${id}`} danger onClick={() => perform(`watch-${id}`, () => api.delete(`/watches/${id}`), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>}{kind === "mine" && ["active", "expired"].includes(listing.status) && <div className="p-3 pt-0 flex flex-wrap items-center gap-2">{listing.status === "active" && <Action id={`avail-${id}`} onClick={() => perform(`avail-${id}`, () => api.post(`/listings/${id}/confirm-availability`), reload)}><Check className="w-3.5 h-3.5" />{t("تأكيد التوفر")}</Action>}<Action id={`renew-${id}`} onClick={() => perform(`renew-${id}`, () => api.post(`/listings/${id}/renew`, {}), reload)}><RotateCcw className="w-3.5 h-3.5" />{t("تجديد الإعلان")}</Action>{listing.days_left != null && listing.status === "active" && <span data-testid={`expiry-${id}`} className={`text-[11px] font-arabic-body ${listing.days_left <= 3 ? "text-amber-600 font-bold" : "text-[var(--text-muted)]"}`}>{t("ينتهي خلال")} {listing.days_left} {t("يوم")}</span>}{listing.status === "expired" && <span className="text-[11px] font-arabic-body text-red-600 font-bold">{t("انتهى — جدّده ليظهر مجددًا")}</span>}</div>}</div>; })}</div>;
   }
   if (kind === "offers") return <div className="space-y-3">{rows.map((offer) => <OfferRow key={offer.id} offer={offer} Action={Action} decide={decide} t={t} />)}</div>;
   return <div className="space-y-3">{rows.map((row) => <div key={row.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{row.q}</p><p className="text-xs text-[var(--text-muted)] font-arabic-body">{[row.category, row.city, row.min_price != null ? `${row.min_price}–${row.max_price ?? "∞"}` : null].filter(Boolean).join(" · ") || country}</p><p className="text-[11px] text-[var(--text-muted)] mt-1">{row.alerts_enabled === false ? t("التنبيهات متوقفة") : t("تنبيهات مفعلة")}</p></div><div className="flex gap-2"><Action id={`run-${row.id}`} onClick={() => runSearch(row)}><Eye className="w-3.5 h-3.5" />{t("تشغيل")}</Action><Action id={`saved-${row.id}`} danger onClick={() => perform(`saved-${row.id}`, () => api.delete(`/search/saved/${row.id}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("حذف")}</Action></div></div>)}</div>;
@@ -92,4 +94,40 @@ function Following({ data, country, Action, perform, t, reload }) {
   const cats = data?.categories || [], sellers = data?.sellers || [];
   if (!cats.length && !sellers.length) return <div className="py-20 text-center rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)]"><Users className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" /><p className="font-arabic font-bold text-[var(--text)]">{t("لا توجد متابعات بعد")}</p></div>;
   return <div className="space-y-6"><section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("التصنيفات")}</h2><div className="space-y-2">{cats.map((row) => <div key={row.category} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/?category=${encodeURIComponent(row.category)}`} className="font-arabic font-bold text-[var(--text)]">{row.category}</Link><Action id={`cat-${row.category}`} danger onClick={() => perform(`cat-${row.category}`, () => api.delete(`/follow/category/${encodeURIComponent(row.category)}`, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section><section><h2 className="font-arabic font-black text-base text-[var(--text)] mb-3">{t("البائعون")}</h2><div className="space-y-2">{sellers.map((row) => <div key={row.seller_id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex items-center justify-between gap-3"><Link to={`/seller/${row.seller_id}`} className="flex items-center gap-3 min-w-0"><div className="w-10 h-10 rounded-full bg-[var(--primary)]/10 overflow-hidden flex items-center justify-center text-[var(--primary)] font-bold">{row.seller?.avatar_url ? <img src={row.seller.avatar_url} alt="" className="w-full h-full object-cover" /> : String(row.seller?.name || t("بائع")).slice(0, 1)}</div><div className="min-w-0"><p className="font-arabic font-bold text-[var(--text)] truncate">{row.seller?.name || t("بائع")}</p><p className="text-[11px] text-[var(--text-muted)]">{row.seller?.verified ? t("موثّق") : t("بائع")}{row.seller?.trust_score != null ? ` · ${t("درجة الموثوقية")} ${row.seller.trust_score}` : ""}</p></div></Link><Action id={`seller-${row.seller_id}`} danger onClick={() => perform(`seller-${row.seller_id}`, () => api.post(`/sellers/${row.seller_id}/follow`, null, { params: { country_code: country } }), reload)}><Trash2 className="w-3.5 h-3.5" />{t("إلغاء المتابعة")}</Action></div>)}</div></section></div>;
+}
+
+function MyTrustPanel({ t }) {
+  const [trust, setTrust] = useState(null);
+  const [masked, setMasked] = useState(null);
+  useEffect(() => {
+    let active = true;
+    api.get("/users/me/trust").then(({ data }) => { if (active) setTrust(data); }).catch(() => {});
+    api.get("/meta/lifecycle").then(({ data }) => { if (active) setMasked(data?.masked_numbers || null); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  if (!trust) return null;
+  return (
+    <section data-testid="my-trust-panel" className="mb-5 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center gap-2 mb-1">
+        <h2 className="font-arabic font-black text-base text-[var(--text)]">{t("مستوى ثقتك كبائع")}</h2>
+        <TrustBadge trust={trust} />
+        {!trust.badge && <span className="text-[11px] font-arabic-body text-[var(--text-muted)]">{t(TRUST_TIER_LABELS.new)} — {t("لا شارة بعد")}</span>}
+        <span className="text-xs font-latin text-[var(--text-muted)]">{trust.score}/100</span>
+      </div>
+      <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-3">{t("كيف ترفع مستواك؟ المستوى يُحسب من إشارات حقيقية فقط، ولا يُشترى بالنقاط. التوثيق لا يعني ضمانًا للمشتري.")}</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {(trust.criteria || []).map((c) => (
+          <div key={c.key} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2">
+            <span className={`text-xs font-arabic font-bold ${c.earned ? "text-emerald-600" : "text-[var(--text-muted)]"}`}>{c.earned ? "✓ " : ""}{t(TRUST_CRITERION_LABELS[c.key] || c.key)}{c.value != null ? ` (${c.value})` : ""}</span>
+            <span className="text-[11px] font-latin text-[var(--text-muted)]">{c.points}/{c.max_points}</span>
+          </div>
+        ))}
+      </div>
+      {masked && !masked.available && (
+        <p data-testid="masked-number-note" className="mt-3 text-[11px] text-[var(--text-muted)] font-arabic-body">
+          {t("الرقم المقنّع (إخفاء رقمك عن المشترين) قيد التجهيز ولم يُفعَّل بعد — تواصل حاليًا عبر الشات داخل المنصة لحماية رقمك.")}
+        </p>
+      )}
+    </section>
+  );
 }

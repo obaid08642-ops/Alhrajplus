@@ -1,0 +1,64 @@
+"""Phase 5 slice 5B: masked-number readiness — design + stub, flag OFF.
+
+Masked numbers (رقم مقنّع/وسيط, OpenSooq pattern) need a telephony
+provider (number pool + call/SMS bridging per country) and an owner
+decision on provider + budget + regulatory posture per market. Until
+then this module is deliberately incapable of placing a call:
+
+- Config lives in the admin `lifecycle` site control:
+  {"masked_numbers": {"enabled": false, "provider": null, "countries": []}}
+- ``masked_call`` always raises MaskedNumbersUnavailable while disabled
+  or unconfigured — the API surfaces an honest 503, never a fake number.
+- The provider interface below is the contract a real integration
+  (e.g. a CPaaS with SA/EG virtual numbers) must implement.
+
+Design notes: docs/PHASE5-MASKED-NUMBERS-AR.md.
+"""
+from __future__ import annotations
+
+from typing import Optional, Protocol
+
+
+class MaskedNumbersUnavailable(Exception):
+    """Raised whenever masked calling cannot honestly be performed."""
+
+
+class MaskedNumberProvider(Protocol):
+    """Contract for a real telephony provider integration."""
+
+    def allocate(self, *, country_code: str, listing_id: str,
+                 seller_phone: str, ttl_seconds: int) -> dict:
+        """Return {"masked_number": str, "expires_at": str} bridging to
+        seller_phone without revealing it. Must raise on failure."""
+        ...
+
+    def release(self, masked_number: str) -> None:
+        ...
+
+
+def masked_status(config: dict, country_code: Optional[str] = None) -> dict:
+    """Public, honest status for clients. enabled is True only when the
+    flag is on AND a provider is named AND the country is allowlisted —
+    and even then no provider ships in this slice, so calls still 503."""
+    masked = (config or {}).get("masked_numbers") or {}
+    countries = masked.get("countries") or []
+    cc = str(country_code or "").upper()
+    configured = bool(masked.get("enabled") and masked.get("provider")
+                      and (not cc or cc in countries))
+    return {
+        "enabled": configured,
+        "provider_configured": bool(masked.get("provider")),
+        "countries": countries,
+        # No provider implementation exists yet; clients must not render
+        # a call button until this flips with a real integration.
+        "available": False,
+    }
+
+
+def masked_call(config: dict, *, country_code: str, listing_id: str,
+                seller_phone: str) -> dict:
+    status = masked_status(config, country_code)
+    if not status["enabled"]:
+        raise MaskedNumbersUnavailable("masked_numbers_disabled")
+    # Flag on + provider named, but no provider code ships in 5B.
+    raise MaskedNumbersUnavailable("masked_numbers_provider_not_integrated")

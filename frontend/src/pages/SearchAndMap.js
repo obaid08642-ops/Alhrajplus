@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "@/lib/leafletIcons";
 import api from "@/lib/api";
@@ -9,6 +9,7 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { useFeatureFlag } from "@/contexts/FeatureFlagsContext";
 import ListingCard from "@/components/listings/ListingCard";
+import TrustBadge from "@/components/listings/TrustBadge";
 import LocationPicker from "@/components/LocationPicker";
 import {
     selectionLeaf, selectionPathLabel, selectionNames,
@@ -318,6 +319,7 @@ export function SearchPage() {
                 {voiceMessage && <p className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">{voiceMessage}</p>}
                 {/* Filter pills */}
                 <div className="mt-3 flex flex-wrap gap-2 items-center">
+                    <Link data-testid="search-map-link" to={`/map?${new URLSearchParams({ ...(q ? { q } : {}), ...(categoryKey ? { category: categoryKey } : {}), ...(subcategoryKey ? { sub: subcategoryKey } : {}) }).toString()}`} className="px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold font-arabic text-[var(--text)] hover:bg-[var(--primary)]/15">{tr("عرض على الخريطة")}</Link>
                     <button data-testid="toggle-filters-btn" onClick={() => setShowFilters(s => !s)} className="px-3 py-1.5 rounded-full bg-[var(--primary)]/15 text-[var(--primary)] text-xs font-bold font-arabic hover:bg-[var(--primary)]/25">
                         {showFilters ? tr("إخفاء الفلاتر") : tr("الفلاتر")}
                     </button>
@@ -409,32 +411,94 @@ export function SearchPage() {
     );
 }
 
+function ClusterLayer({ items, onSelect }) {
+    const map = useMap();
+    const [zoom, setZoom] = useState(map.getZoom());
+    useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+    // Grid clustering (5B): cell shrinks as zoom grows; a cluster pin
+    // shows the count and zooms in on tap, a single pin opens its card.
+    const cell = zoom >= 14 ? 0 : 360 / Math.pow(2, zoom + 2);
+    const groups = new Map();
+    for (const it of items) {
+        const lat = Number(it.lat), lng = Number(it.lng);
+        const key = cell ? `${Math.floor(lat / cell)}:${Math.floor(lng / cell)}` : it.id;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(it);
+    }
+    return [...groups.entries()].map(([key, group]) => {
+        const lat = group.reduce((a, i) => a + Number(i.lat), 0) / group.length;
+        const lng = group.reduce((a, i) => a + Number(i.lng), 0) / group.length;
+        if (group.length === 1) {
+            const it = group[0];
+            return (
+                <Marker key={it.id} position={[lat, lng]} icon={buildHologramIcon({ price: it.price, currency: it.currency, category: it.category })} eventHandlers={{ click: () => onSelect(it) }}>
+                    <Popup>
+                        <div className="font-arabic" data-testid={`map-popup-${it.id}`}>
+                            {it.images?.[0] && <img src={it.images[0]} alt="" className="w-full h-24 object-cover rounded-lg mb-2" loading="lazy" />}
+                            <div className="font-bold text-sm">{it.title}</div>
+                            {it.price != null && <div className="text-[var(--primary)] font-bold">{Number(it.price).toLocaleString()} {it.currency}</div>}
+                            <div className="text-xs text-[var(--text-muted)]">{[it.city, it.district].filter(Boolean).join(" - ")}</div>
+                            {it.seller_trust?.badge && <div className="mt-1"><TrustBadge trust={it.seller_trust} /></div>}
+                            <Link to={`/listing/${it.id}`} className="text-xs text-[var(--primary)] underline">{tr("عرض الإعلان")}</Link>
+                        </div>
+                    </Popup>
+                </Marker>
+            );
+        }
+        const icon = L.divIcon({
+            className: "hologram-pin-wrap",
+            iconSize: [44, 44],
+            iconAnchor: [22, 22],
+            html: `<div style="width:44px;height:44px;border-radius:9999px;background:rgba(79,182,230,.9);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.3)">${group.length}</div>`,
+        });
+        return (
+            <Marker key={key} position={[lat, lng]} icon={icon}
+                eventHandlers={{ click: () => map.flyTo([lat, lng], Math.min(16, zoom + 2)) }} />
+        );
+    });
+}
+
 export function MapPage() {
-    const { user } = useAuth();
     const { country } = useCountry();
+    const { lang } = useI18n();
+    const [searchParams] = useSearchParams();
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");
     const [myPos, setMyPos] = useState(null);
-    const [categoryFilter, setCategoryFilter] = useState("");
+    const [categoryFilter, setCategoryFilter] = useState(searchParams.get("category") || "");
+    const [query, setQuery] = useState(searchParams.get("q") || "");
+    const [categories, setCategories] = useState([]);
+    const subFilter = searchParams.get("sub") || "";
     const center = [24.7136, 46.6753];
     const safeItems = (Array.isArray(items) ? items : []).filter((it) => Number.isFinite(Number(it?.lat)) && Number.isFinite(Number(it?.lng)));
 
     useEffect(() => {
-        const params = { limit: 200 };
-        if (country) params.country_code = country;
-        if (categoryFilter) params.category = categoryFilter;
-        setLoading(true);
-        setLoadError("");
-        api.get("/listings/map/nearby", { params })
-            .then(({ data }) => {
-                const next = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-                setItems(next);
-                if (!Array.isArray(data) && !Array.isArray(data?.items)) setLoadError(tr("تعذر قراءة بيانات الخريطة"));
-            })
-            .catch(() => { setItems([]); setLoadError(tr("تعذر تحميل الإعلانات على الخريطة")); })
-            .finally(() => setLoading(false));
-    }, [country, categoryFilter]);
+        api.get("/meta/categories", { params: { lang } })
+            .then(({ data }) => setCategories(Array.isArray(data) ? data.filter((c) => c.key !== "all") : []))
+            .catch(() => setCategories([]));
+    }, [lang]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            const params = { limit: 500 };
+            if (country) params.country_code = country;
+            if (categoryFilter) params.category = categoryFilter;
+            if (subFilter) params.subcategory = subFilter;
+            if (query.trim()) params.q = query.trim();
+            setLoading(true);
+            setLoadError("");
+            api.get("/listings/map/nearby", { params })
+                .then(({ data }) => {
+                    const next = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+                    setItems(next);
+                    if (!Array.isArray(data) && !Array.isArray(data?.items)) setLoadError(tr("تعذر قراءة بيانات الخريطة"));
+                })
+                .catch(() => { setItems([]); setLoadError(tr("تعذر تحميل الإعلانات على الخريطة")); })
+                .finally(() => setLoading(false));
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [country, categoryFilter, subFilter, query]);
 
     const locate = () => {
         if (!navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
@@ -446,42 +510,27 @@ export function MapPage() {
 
     return (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 pb-24">
-            <div className="flex items-center justify-between mb-3">
-                <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)]">{tr("الإعلانات على الخريطة")}</h1>
-                <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)]">{tr("الإعلانات على الخريطة")} <span className="text-sm text-[var(--text-muted)]">({safeItems.length})</span></h1>
+                <div className="flex flex-wrap items-center gap-2">
+                    <input data-testid="map-search-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("بحث في الخريطة...")} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic outline-none focus:border-[var(--primary)]" />
                     <select data-testid="map-category-filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic">
                         <option value="">{tr("كل الفئات")}</option>
-                        <option value="cars">{tr("سيارات")}</option>
-                        <option value="realestate">{tr("عقارات")}</option>
-                        <option value="phones">{tr("جوالات")}</option>
-                        <option value="electronics">{tr("إلكترونيات")}</option>
-                        <option value="jobs">{tr("وظائف")}</option>
-                        <option value="services">{tr("خدمات")}</option>
-                        <option value="furniture">{tr("أثاث")}</option>
-                        <option value="livestock">{tr("مواشي")}</option>
+                        {categories.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
                     </select>
                     <button data-testid="map-locate-btn" onClick={locate} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-4 py-2 font-bold text-xs flex items-center gap-1.5 font-arabic">
                         {tr("موقعي الحالي")}
                     </button>
                 </div>
             </div>
-            <div className="h-[70vh] rounded-3xl overflow-hidden border border-[var(--border)]">
+            <div className="relative h-[70vh] rounded-3xl overflow-hidden border border-[var(--border)]">
                 {loading && <div className="absolute z-[1000] m-3 rounded-full bg-[var(--surface)]/90 px-3 py-2 text-xs font-arabic shadow">{tr("جاري تحميل الخريطة...")}</div>}
                 {loadError && <div className="absolute z-[1000] left-1/2 -translate-x-1/2 mt-3 rounded-xl bg-red-50 text-red-700 px-3 py-2 text-xs font-arabic shadow">{loadError}</div>}
+                {!loading && !loadError && safeItems.length === 0 && <div className="absolute z-[1000] left-1/2 -translate-x-1/2 mt-3 rounded-xl bg-[var(--surface)]/95 px-3 py-2 text-xs font-arabic shadow">{tr("لا توجد إعلانات بإحداثيات في هذه الدولة بعد")}</div>}
                 <MapContainer center={myPos || (safeItems[0] ? [Number(safeItems[0].lat), Number(safeItems[0].lng)] : center)} zoom={myPos ? 13 : (safeItems.length ? 10 : 6)} className="w-full h-full" key={myPos ? myPos.join(",") : "default"}>
                     <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; OpenStreetMap' />
                     {myPos && <Marker position={myPos} icon={buildMyLocationIcon()}><Popup>{tr("موقعك الحالي")}</Popup></Marker>}
-                    {safeItems.map((it) => (
-                        <Marker key={it.id} position={[Number(it.lat), Number(it.lng)]} icon={buildHologramIcon({ price: it.price, currency: it.currency, category: it.category })}>
-                            <Popup>
-                                <div className="font-arabic">
-                                    <div className="font-bold text-sm">{it.title}</div>
-                                    {it.price && <div className="text-[var(--primary)] font-bold">{Number(it.price).toLocaleString()} {it.currency}</div>}
-                                    <Link to={`/listing/${it.id}`} className="text-xs text-[var(--primary)] underline">{tr("عرض الإعلان")}</Link>
-                                </div>
-                            </Popup>
-                        </Marker>
-                    ))}
+                    <ClusterLayer items={safeItems} onSelect={() => {}} />
                 </MapContainer>
             </div>
         </div>
