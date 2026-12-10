@@ -26,7 +26,7 @@ export default function FinancePanel() {
                 <div className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("ستظهر هنا عند تفعيل المعاملات والبائعين الموثقين.")}</div>
             </div>
             <div className="bg-amber-50 dark:bg-amber-900/20 rounded-2xl p-4 border border-amber-300/40 text-sm font-arabic-body text-amber-900 dark:text-amber-200">
-                {tr("ℹ️ نظام العمولات والمحافظ سيُفعّل بعد ربط بوابة الدفع (Stripe). حالياً جميع المعاملات بين البائع والمشتري مباشرة وبدون رسوم.")}
+                {tr("ℹ️ المنصة لا تحتفظ بأموال الصفقات ولا تحجزها؛ جميع المعاملات والدفع بين البائع والمشتري مباشرة وبدون رسوم منصة.")}
             </div>
         </div>
     );

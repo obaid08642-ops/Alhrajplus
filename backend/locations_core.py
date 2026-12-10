@@ -352,6 +352,7 @@ class LocationIndex:
     """Alias/parent index over canonical nodes (one or all countries)."""
 
     def __init__(self, nodes: Iterable[Dict]):
+        self.seed_fallback = False
         self.nodes: List[Dict] = []
         self.by_id: Dict[str, Dict] = {}
         self.children: Dict[Optional[str], List[Dict]] = {}
@@ -746,8 +747,13 @@ async def load_index(db, country: str) -> LocationIndex:
                              if n["_id"] not in db_ids]
     elif rows:
         nodes = convert_legacy_records(rows)
+    seed_fallback = not canonical and not rows
     if not nodes:
         nodes = load_seed_nodes(cc)
     index = LocationIndex(nodes)
+    # True when the DB contributed nothing (empty/unseeded/error) and
+    # the payload is seed JSON. HTTP layers must not public-cache such
+    # fallback responses (see locations._cacheable / /meta/countries).
+    index.seed_fallback = seed_fallback
     _index_cache[cc] = (time.time(), index, db)
     return index

@@ -62,7 +62,8 @@
         "WRITE_EXTERNAL_STORAGE",
         "USE_BIOMETRIC",
         "USE_FINGERPRINT",
-        "VIBRATE"
+        "VIBRATE",
+        "POST_NOTIFICATIONS"
       ],
       "intentFilters": [
         {
@@ -129,6 +130,12 @@
       "eas": {
         "projectId": "REPLACE_WITH_YOUR_EAS_PROJECT_ID"
       }
+    },
+    "locales": {
+      "en": "./locales/en.json"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

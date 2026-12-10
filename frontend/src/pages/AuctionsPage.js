@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { useAuctionLive } from "@/hooks/useAuctionLive";
+import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 
 export default function AuctionsPage() {
     const { user } = useAuth();
@@ -108,7 +109,7 @@ function AuctionCard({ listing, onBid }) {
         <div data-testid={`auction-card-${listing.id}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--accent)] hover:shadow-lg transition-all flex flex-col">
             <Link to={`/listing/${listing.id}`} className="block aspect-[5/3] bg-[var(--surface-elevated)] overflow-hidden relative">
                 {listing.images?.[0] ? (
-                    <img src={listing.images[0]} alt={listing.title} className="w-full h-full object-cover" />
+                    <img src={optimizeImage(listing.images[0], { w: 480 })} srcSet={buildSrcSet(listing.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={listing.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                 ) : (
                     <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] font-arabic">{tr("لا توجد صورة")}</div>
                 )}

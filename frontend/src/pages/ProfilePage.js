@@ -147,6 +147,7 @@ export default function ProfilePage() {
     const [referral, setReferral] = useState(null);
     const [coins, setCoins] = useState(null);
     const [stats, setStats] = useState(null);
+    const [verification, setVerification] = useState(null);
     const [offers, setOffers] = useState([]);
     const [offerBusy, setOfferBusy] = useState("");
     const [boostProducts, setBoostProducts] = useState([]);
@@ -168,6 +169,7 @@ export default function ProfilePage() {
         api.get("/coins/me").then(({ data }) => setCoins(data)).catch(() => setCoins(null));
         api.get("/economy/config").then(({ data }) => { const products = Array.isArray(data?.boost_products) ? data.boost_products : []; setBoostProducts(products); setBoostProductId((old) => old || products[0]?.id || ""); }).catch(() => { setBoostProducts([]); setBoostProductId(""); });
         api.get("/auth/me/stats").then(({ data }) => setStats(data)).catch(() => {});
+        api.get("/users/me/verification").then(({ data }) => setVerification(data)).catch(() => setVerification(null));
         api.get("/offers/mine").then(({ data }) => setOffers(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []))).catch(() => setOffers([]));
     }, [user]);
 
@@ -253,6 +255,19 @@ export default function ProfilePage() {
                     <Stat label={tr("درجة الموثوقية")} value={user.trust_score || 50} />
                 </div>
             </div>
+
+            {verification && (
+                <div data-testid="profile-verification-card" className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] mb-6 flex items-center gap-3">
+                    <Shield className="w-6 h-6 text-[var(--primary)]" />
+                    <div className="flex-1">
+                        <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("مستوى التوثيق")}</h3>
+                        <p className="text-xs text-[var(--text-muted)] font-arabic-body">
+                            {verification.tier === "identity" ? tr("هوية موثّقة") : verification.tier === "contact" ? tr("جوال موثّق") : tr("غير موثّق")}
+                            {verification.identity_expired ? ` · ${tr("انتهى توثيق الهوية")}` : verification.identity_expires_at ? ` · ${tr("توثيق الهوية سارٍ حتى")} ${new Date(verification.identity_expires_at).toLocaleDateString()}` : ""}
+                        </p>
+                    </div>
+                </div>
+            )}
 
             {/* Referral Card */}
             {referral && (

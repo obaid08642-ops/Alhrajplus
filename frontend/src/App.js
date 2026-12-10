@@ -46,6 +46,7 @@ const StaticPagesModule = () => import("@/pages/StaticPages");
 const SettingsPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.SettingsPage })));
 const TermsPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.TermsPage })));
 const PrivacyPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.PrivacyPage })));
+const RefundsPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.RefundsPage })));
 const AboutPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.AboutPage })));
 const ContactPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.ContactPage })));
 const DownloadPage = lazy(() => import("@/pages/DownloadPage"));
@@ -197,6 +198,7 @@ function AppRouter() {
             <Route path="/settings" element={<Layout><SettingsPage /></Layout>} />
             <Route path="/terms" element={<Layout><TermsPage /></Layout>} />
             <Route path="/privacy" element={<Layout><PrivacyPage /></Layout>} />
+            <Route path="/refunds" element={<Layout><RefundsPage /></Layout>} />
             <Route path="/about" element={<Layout><AboutPage /></Layout>} />
             <Route path="/contact" element={<Layout><ContactPage /></Layout>} />
         </Routes>

@@ -1,0 +1,478 @@
+"""Phase 7 ops/security helpers: indexes, error tracking, worker gating,
+and the daily-digest claim.
+
+Pure and testable: this module never imports ``server`` and has no import-time
+side effects beyond defining the registry. ``server.py`` wiring (separate
+slice) is expected to call, during startup:
+
+    from security_ops import (
+        background_workers_enabled, capture_exception,
+        daily_digest_scheduler, ensure_security_indexes,
+        init_error_tracking,
+    )
+    init_error_tracking()
+    await ensure_security_indexes(db, logger)
+    enabled, reason = background_workers_enabled()
+    if enabled:
+        asyncio.create_task(daily_digest_scheduler(db, run_digest))
+        # ... existing in-process workers ...
+
+Optional dependency: Sentry is NOT in requirements.txt. To enable error
+tracking, install it explicitly in the deployment image, e.g.
+``pip install "sentry-sdk[fastapi]"`` and set ``SENTRY_DSN``. Without the SDK
+(or without a DSN) tracking stays honestly disabled — never faked.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from datetime import datetime, timezone
+from typing import Any, Awaitable, Callable, Mapping, Optional
+
+logger = logging.getLogger(__name__)
+
+ASC = 1
+DESC = -1
+
+
+def _ix(collection, keys, **kwargs):
+    """One registry entry: (collection, keys tuple, create_index kwargs).
+
+    Every index gets an explicit, stable name so re-running startup is
+    idempotent and index diffs in production are reviewable.
+    """
+    if "name" not in kwargs:
+        parts = [collection]
+        for field, direction in keys:
+            parts.append(field.replace(".", "_"))
+            parts.append("asc" if direction == ASC else "desc")
+        if kwargs.get("unique"):
+            parts.append("uniq")
+        if kwargs.get("expireAfterSeconds") is not None:
+            parts.append("ttl")
+        kwargs["name"] = "_".join(parts)
+    return (collection, tuple(keys), kwargs)
+
+
+# Collections that previously had no (or incomplete) indexes. Field names verified
+# against backend/server.py and backend/job_applications.py query patterns
+# (Phase 7 audit). Notes on honest adjustments:
+# - contact_messages: only an insert exists today (id/subject/message/
+#   author_email/author_name/status/created_at); the admin-queue index is
+#   (status, created_at desc) rather than created_at alone.
+# - TTL indexes rely on expires_at being stored as a BSON datetime, which
+#   is true for apple_oauth_states, email_verify_tokens and
+#   password_reset_tokens (all insert datetime objects, not ISO strings).
+# - referral_events.invitee_id is upserted by invitee, so unique is the
+#   real invariant; partial-string keeps legacy null/missing rows out.
+# - Unique indexes can fail to build if production already holds
+#   duplicates; ensure_security_indexes isolates and logs that per index
+#   instead of crashing startup — duplicates then need a data cleanup.
+INDEX_REGISTRY = (
+    # ads: public list {active, placement?, country_code?} sort created_at
+    # desc; impression/click/admin by id.
+    _ix("ads", (("id", ASC),), unique=True),
+    _ix("ads", (("active", ASC), ("created_at", DESC))),
+    # Public ad serving filters by placement + country (Phase 7 closure).
+    _ix("ads", (("placement", ASC), ("country_code", ASC))),
+    # ai_usage_events: admin usage report scans/sorts by created_at.
+    _ix("ai_usage_events", (("created_at", DESC),)),
+    # ai_chats: history {session_id} sort created_at desc; owner binding
+    # lookups by user_id (anonymous rows have user_id=None, non-unique).
+    _ix("ai_chats", (("session_id", ASC), ("created_at", DESC))),
+    _ix("ai_chats", (("user_id", ASC), ("created_at", DESC))),
+    # Singleton config docs keyed by id ("default" / "cooldowns").
+    _ix("ai_config", (("id", ASC),), unique=True),
+    _ix("ai_provider_state", (("id", ASC),), unique=True),
+    # apple_oauth_states: find_one_and_delete {state}; 10-minute expiry.
+    _ix("apple_oauth_states", (("state", ASC),), unique=True),
+    _ix("apple_oauth_states", (("expires_at", ASC),), expireAfterSeconds=0),
+    # banned_words: upsert/delete {word}, list sort word.
+    _ix("banned_words", (("word", ASC),), unique=True),
+    # buy_request_matches: duplicate check {request_id, responder_id,
+    # listing_id} (listing_id may be None); cleanup delete_many {request_id}.
+    _ix("buy_request_matches",
+        (("request_id", ASC), ("responder_id", ASC), ("listing_id", ASC))),
+    _ix("buy_request_matches", (("request_id", ASC),)),
+    # buy_requests: by id; mine {user_id} sort created_at desc; public
+    # {country_code, status=open, expires_at>now} sort created_at desc.
+    _ix("buy_requests", (("id", ASC),), unique=True),
+    _ix("buy_requests", (("user_id", ASC), ("created_at", DESC))),
+    _ix("buy_requests",
+        (("country_code", ASC), ("status", ASC), ("created_at", DESC))),
+    # Expiry sweep / public open-and-unexpired filter reads expires_at.
+    _ix("buy_requests", (("expires_at", ASC),)),
+    # contact_messages: insert-only today; id + admin queue by status.
+    _ix("contact_messages", (("id", ASC),), unique=True),
+    _ix("contact_messages", (("status", ASC), ("created_at", DESC))),
+    # data_integrity_repairs: find/update {id} (+kind).
+    _ix("data_integrity_repairs", (("id", ASC),), unique=True),
+    # draft_listings: one snapshot per user (upsert {user_id}); abandoned
+    # sweep {reminded=False, updated_at<cutoff}.
+    _ix("draft_listings", (("user_id", ASC),), unique=True,
+        partialFilterExpression={"user_id": {"$type": "string"}}),
+    _ix("draft_listings", (("reminded", ASC), ("updated_at", ASC))),
+    _ix("economy_config", (("id", ASC),), unique=True),
+    # email_verify_tokens: lookup/delete {token}; resend throttle latest
+    # {user_id} sort created_at desc + delete_many {user_id}; 24h expiry.
+    _ix("email_verify_tokens", (("token", ASC),), unique=True),
+    _ix("email_verify_tokens", (("user_id", ASC), ("created_at", DESC))),
+    _ix("email_verify_tokens", (("expires_at", ASC),), expireAfterSeconds=0),
+    # geo_overrides: one doc per country (upsert {country_code}).
+    _ix("geo_overrides", (("country_code", ASC),), unique=True),
+    # job_applications (job_applications.py): by id (+owner_id); duplicate
+    # check {listing_id, applicant_id}; mine {applicant_id}, employer inbox
+    # {owner_id}, listing applicants {listing_id} — all sort created_at desc.
+    _ix("job_applications", (("id", ASC),), unique=True),
+    _ix("job_applications",
+        (("listing_id", ASC), ("applicant_id", ASC)), unique=True,
+        partialFilterExpression={"listing_id": {"$type": "string"},
+                                 "applicant_id": {"$type": "string"}}),
+    _ix("job_applications", (("applicant_id", ASC), ("created_at", DESC))),
+    _ix("job_applications", (("owner_id", ASC), ("created_at", DESC))),
+    _ix("job_applications", (("listing_id", ASC), ("created_at", DESC))),
+    # media_cleanup_failed: upsert/delete {public_id, resource_type};
+    # retry sweep {next_retry_at<=now} (ISO-string timestamps).
+    _ix("media_cleanup_failed",
+        (("public_id", ASC), ("resource_type", ASC)), unique=True),
+    _ix("media_cleanup_failed", (("next_retry_at", ASC),)),
+    # media_cleanup_log: admin audit sort at desc; per-listing history.
+    _ix("media_cleanup_log", (("at", DESC),)),
+    _ix("media_cleanup_log", (("listing_id", ASC), ("at", DESC))),
+    # password_reset_tokens: lookup {token, used=False}; 1h expiry (TTL
+    # also reaps used tokens once they expire).
+    _ix("password_reset_tokens", (("token", ASC),), unique=True),
+    _ix("password_reset_tokens", (("expires_at", ASC),),
+        expireAfterSeconds=0),
+    _ix("referral_config", (("id", ASC),), unique=True),
+    # referral_events: upsert {invitee_id}; counts {inviter_code[, status]};
+    # list {inviter_code} sort created_at desc; qualify/reward by id.
+    _ix("referral_events", (("invitee_id", ASC),), unique=True,
+        partialFilterExpression={"invitee_id": {"$type": "string"}}),
+    _ix("referral_events", (("inviter_code", ASC), ("status", ASC))),
+    _ix("referral_events", (("inviter_code", ASC), ("created_at", DESC))),
+    _ix("referral_events", (("id", ASC),), unique=True),
+    # scheduled_broadcasts: due sweep {status=pending, send_at<=now} and
+    # admin list {status} sort send_at; cancel by id.
+    _ix("scheduled_broadcasts", (("status", ASC), ("send_at", ASC))),
+    _ix("scheduled_broadcasts", (("id", ASC),), unique=True),
+    # search_events: one row per user (upsert {user_id}); abandoned sweep
+    # {reminded=False, updated_at<cutoff}.
+    _ix("search_events", (("user_id", ASC),), unique=True,
+        partialFilterExpression={"user_id": {"$type": "string"}}),
+    _ix("search_events", (("reminded", ASC), ("updated_at", ASC))),
+    # settings: _key/value docs (feature_flags, theme, seo, digest claim).
+    # The unique index is also what makes claim_daily_digest's upsert race
+    # resolve as DuplicateKey instead of a second claim document.
+    _ix("settings", (("_key", ASC),), unique=True),
+    # support_tickets: by id; mine {user_id} / admin {} sort updated_at
+    # desc; status grouping for admin stats.
+    _ix("support_tickets", (("id", ASC),), unique=True),
+    _ix("support_tickets", (("user_id", ASC), ("updated_at", DESC))),
+    _ix("support_tickets", (("status", ASC), ("updated_at", DESC))),
+)
+
+
+def _collection(db: Any, name: str) -> Any:
+    """Resolve a collection from a Motor db, a dict, or an attribute fake."""
+    try:
+        return db[name]
+    except Exception:
+        return getattr(db, name)
+
+
+# Last ensure_security_indexes result, exposed via readiness/metrics so a
+# failed index build is visible ops state, not silent degradation
+# (Phase 7 closure). None until startup has run it once.
+LAST_INDEX_STATUS: Optional[dict] = None
+
+
+def last_index_status() -> Optional[dict]:
+    return dict(LAST_INDEX_STATUS) if LAST_INDEX_STATUS else None
+
+
+async def ensure_security_indexes(db: Any, logger: Optional[Any] = None) -> dict:
+    """Create every registry index; idempotent and failure-isolated.
+
+    A failing index (e.g. unique build over existing duplicates) is logged
+    and counted, never raised — startup must not crash on index work.
+    Returns counts: attempted / ok / failed / collections / failures.
+    """
+    log = logger or globals()["logger"]
+    failures = []
+    ok = 0
+    for collection, keys, kwargs in INDEX_REGISTRY:
+        try:
+            await _collection(db, collection).create_index(
+                list(keys), **dict(kwargs))
+            ok += 1
+        except Exception as exc:  # isolate per index, keep going
+            failures.append({
+                "collection": collection,
+                "name": kwargs.get("name"),
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+            log.warning("[security-ops] index %s on %s failed: %s",
+                        kwargs.get("name"), collection, exc)
+    global LAST_INDEX_STATUS
+    result = {
+        "attempted": len(INDEX_REGISTRY),
+        "ok": ok,
+        "failed": len(failures),
+        "collections": len({c for c, _, _ in INDEX_REGISTRY}),
+        "failures": failures,
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+    }
+    LAST_INDEX_STATUS = result
+    if failures:
+        log.error("[security-ops] %d/%d security indexes FAILED to build: %s",
+                  len(failures), len(INDEX_REGISTRY),
+                  [f["name"] for f in failures])
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Error tracking (optional Sentry)
+# ---------------------------------------------------------------------------
+
+_sentry_sdk: Any = None
+_sentry_enabled = False
+
+
+def init_error_tracking(env: Optional[Mapping[str, str]] = None) -> dict:
+    """Initialise Sentry only when a DSN is set AND the SDK is installed.
+
+    Returns a status dict; ``enabled`` is only True after a real
+    ``sentry_sdk.init``. ``send_default_pii`` is always False.
+    """
+    global _sentry_sdk, _sentry_enabled
+    env = os.environ if env is None else env
+    dsn = (env.get("SENTRY_DSN") or "").strip()
+    if not dsn:
+        _sentry_sdk, _sentry_enabled = None, False
+        return {"enabled": False, "reason": "no_dsn"}
+    try:
+        import sentry_sdk
+    except ImportError:
+        _sentry_sdk, _sentry_enabled = None, False
+        logger.warning(
+            "[security-ops] SENTRY_DSN is set but sentry_sdk is not "
+            "installed; error tracking stays disabled. Install "
+            "'sentry-sdk[fastapi]' in the deployment image to enable it.")
+        return {"enabled": False, "reason": "sdk_missing"}
+    try:
+        rate = float(env.get("SENTRY_TRACES_SAMPLE_RATE") or 0)
+    except (TypeError, ValueError):
+        rate = 0.0
+    rate = min(1.0, max(0.0, rate))
+    environment = (env.get("APP_ENV") or "").strip() or "production"
+    sentry_sdk.init(
+        dsn=dsn,
+        traces_sample_rate=rate,
+        environment=environment,
+        send_default_pii=False,
+    )
+    _sentry_sdk, _sentry_enabled = sentry_sdk, True
+    return {
+        "enabled": True,
+        "reason": "initialized",
+        "environment": environment,
+        "traces_sample_rate": rate,
+    }
+
+
+def capture_exception(exc: BaseException) -> bool:
+    """Report ``exc`` if tracking is enabled; safe no-op otherwise."""
+    if not _sentry_enabled or _sentry_sdk is None:
+        return False
+    try:
+        _sentry_sdk.capture_exception(exc)
+        return True
+    except Exception:
+        logger.warning("[security-ops] capture_exception failed",
+                       exc_info=True)
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Background-worker gating
+# ---------------------------------------------------------------------------
+
+def background_workers_enabled(
+        env: Optional[Mapping[str, str]] = None) -> tuple:
+    """Decide whether THIS process may run the in-process background workers.
+
+    The workers (abandoned-draft/search nudges, scheduled broadcasts, media
+    cleanup retry, daily digest) assume a single runner; with several
+    uvicorn workers each would fire duplicates. Rules:
+    - BACKGROUND_WORKER_MODE=off    -> never run here.
+    - BACKGROUND_WORKER_MODE=leader -> run here (operator asserts this is
+      the single designated instance; use when scaling web workers out).
+    - unset/other: run only when the worker count is <= 1, where the count
+      comes from WEB_CONCURRENCY, else UVICORN_WORKERS, else 1.
+    Returns (enabled, human-readable reason).
+    """
+    env = os.environ if env is None else env
+    mode = (env.get("BACKGROUND_WORKER_MODE") or "").strip().lower()
+    if mode in ("off", "false", "no", "0", "disabled"):
+        return False, "BACKGROUND_WORKER_MODE=off"
+    if mode in ("leader", "on", "true", "yes", "1"):
+        return True, f"BACKGROUND_WORKER_MODE={mode} (designated runner)"
+    workers = None
+    source = None
+    for key in ("WEB_CONCURRENCY", "UVICORN_WORKERS"):
+        raw = (env.get(key) or "").strip()
+        if raw:
+            source = key
+            try:
+                workers = int(raw)
+            except ValueError:
+                workers = None
+            break
+    if source and (workers is None or workers < 1):
+        # Fail CLOSED (Phase 7 closure): an unparsable/non-positive worker
+        # count must not silently enable in-process workers in what may
+        # be a multi-worker deployment (duplicate digests/notifications).
+        logger.error(
+            "[security-ops] %s=%r is unparsable; background workers OFF "
+            "(fail closed). Fix the value or set "
+            "BACKGROUND_WORKER_MODE=leader on one instance.",
+            source, env.get(source))
+        return False, (f"unparsable {source}={env.get(source)!r}: "
+                       "workers off (fail closed)")
+    if workers is None:
+        return True, "single worker (no worker count configured, assuming 1)"
+    if workers <= 1:
+        return True, f"single worker ({source}={workers})"
+    return False, (
+        f"{source}={workers} > 1: in-process workers would duplicate; "
+        "set BACKGROUND_WORKER_MODE=leader on one instance to run them")
+
+
+# ---------------------------------------------------------------------------
+# Daily digest: atomic once-per-day claim + scheduler loop
+# ---------------------------------------------------------------------------
+
+DIGEST_CLAIM_KEY = "daily_digest_claim"
+
+
+def _is_duplicate_key(exc: BaseException) -> bool:
+    return (type(exc).__name__ == "DuplicateKeyError"
+            or getattr(exc, "code", None) == 11000)
+
+
+async def claim_daily_digest(db: Any, day: str) -> bool:
+    """Atomically claim ``day`` (YYYY-MM-DD, UTC) for the daily digest.
+
+    One settings document {_key: "daily_digest_claim", value: {day, ...}}.
+    The filter only matches when the stored day differs, so exactly one
+    caller wins: a concurrent loser either matches nothing and its upsert
+    insert collides with the unique _key index (DuplicateKey -> False), or
+    observes the winner's day and also collides. Requires the settings
+    _key unique index from INDEX_REGISTRY to be in place. Other database
+    errors propagate to the caller.
+    """
+    now_iso = datetime.now(timezone.utc).isoformat()
+    try:
+        result = await _collection(db, "settings").update_one(
+            {"_key": DIGEST_CLAIM_KEY, "value.day": {"$ne": day}},
+            {"$set": {
+                "_key": DIGEST_CLAIM_KEY,
+                "value": {"day": day, "claimed_at": now_iso},
+                "updated_at": now_iso,
+            }},
+            upsert=True,
+        )
+    except Exception as exc:
+        if _is_duplicate_key(exc):
+            return False
+        raise
+    if getattr(result, "upserted_id", None) is not None:
+        return True
+    return bool(getattr(result, "matched_count", 0)
+                or getattr(result, "modified_count", 0))
+
+
+async def release_daily_digest(db: Any, day: str) -> bool:
+    """Release ``day``'s claim after a failed run (Phase 7 closure).
+
+    Only the claim for that exact day is removed, so the external cron
+    fallback (or a later scheduler tick in another process) can retry
+    the same day instead of the day being marked sent forever. Returns
+    True when a claim was actually removed.
+    """
+    result = await _collection(db, "settings").delete_one(
+        {"_key": DIGEST_CLAIM_KEY, "value.day": day})
+    return bool(getattr(result, "deleted_count", 0))
+
+
+def digest_due(now_utc: datetime, hour_utc: int) -> bool:
+    """True once ``hour_utc`` has been reached today (UTC).
+
+    Catch-up semantics: a process that starts after the hour still runs
+    today's digest; claim_daily_digest prevents a second run the same day.
+    Naive datetimes are treated as UTC.
+    """
+    if not 0 <= int(hour_utc) <= 23:
+        raise ValueError(f"hour_utc out of range: {hour_utc!r}")
+    if now_utc.tzinfo is None:
+        now_utc = now_utc.replace(tzinfo=timezone.utc)
+    return now_utc.astimezone(timezone.utc).hour >= int(hour_utc)
+
+
+async def daily_digest_scheduler(
+        db: Any,
+        run_digest: Callable[[str], Awaitable[Any]],
+        *,
+        hour_utc: int = 17,
+        interval_s: float = 60,
+        logger: Optional[Any] = None,
+        now_fn: Optional[Callable[[], datetime]] = None,
+        max_iterations: Optional[int] = None) -> None:
+    """Loop: when due, claim today, then ``await run_digest(day)``.
+
+    The caller decides whether this process runs workers at all (see
+    background_workers_enabled). A failed run RELEASES the claim so the
+    external cron fallback can retry the same day (Phase 7 closure:
+    already-sent must only follow success); this process remembers the
+    failed day and does not itself re-claim it, so a persistently broken
+    digest cannot spam partial retries every tick. CancelledError
+    propagates for shutdown. ``max_iterations`` exists for tests.
+    """
+    log = logger or globals()["logger"]
+    now_fn = now_fn or (lambda: datetime.now(timezone.utc))
+    iterations = 0
+    failed_days = set()
+    while max_iterations is None or iterations < max_iterations:
+        iterations += 1
+        claimed_day = None
+        try:
+            now = now_fn()
+            if now.tzinfo is None:
+                now = now.replace(tzinfo=timezone.utc)
+            now = now.astimezone(timezone.utc)
+            if digest_due(now, hour_utc):
+                day = now.date().isoformat()
+                if day not in failed_days and await claim_daily_digest(db, day):
+                    claimed_day = day
+                    log.info("[security-ops] daily digest claimed for %s",
+                             day)
+                    await run_digest(day)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("[security-ops] daily digest loop error: %s", exc)
+            capture_exception(exc)
+            if claimed_day:
+                # Release so the cron fallback can retry today; this
+                # process will not re-claim the failed day itself.
+                failed_days.add(claimed_day)
+                try:
+                    await release_daily_digest(db, claimed_day)
+                except Exception as rel_exc:
+                    log.warning("[security-ops] digest claim release "
+                                "failed: %s", rel_exc)
+        if max_iterations is not None and iterations >= max_iterations:
+            break
+        await asyncio.sleep(interval_s)

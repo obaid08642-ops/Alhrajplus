@@ -194,6 +194,21 @@ function attachListenersOnce() {
     });
 }
 
+// The committed app.json carries a REPLACE_WITH_* placeholder until
+// the owner runs `eas init`. Passing it to getExpoPushTokenAsync
+// throws on device; detect it (and a missing id) and skip push
+// registration cleanly instead of failing every launch.
+function validEasProjectId() {
+    const projectId =
+        Constants.expoConfig?.extra?.eas?.projectId ||
+        Constants.easConfig?.projectId;
+    if (!projectId || typeof projectId !== "string" ||
+        projectId.startsWith("REPLACE_WITH")) {
+        return null;
+    }
+    return projectId;
+}
+
 export async function registerForNotifications() {
     try {
         attachListenersOnce();
@@ -217,6 +232,13 @@ export async function registerForNotifications() {
 
         if (!Device.isDevice) return null; // Push not supported on simulators
 
+        const projectId = validEasProjectId();
+        if (!projectId) {
+            console.warn("[notifications] EAS projectId not configured " +
+                "(placeholder in app.json); skipping push registration");
+            return null;
+        }
+
         const { status: existing } = await Notifications.getPermissionsAsync();
         let status = existing;
         if (status !== "granted") {
@@ -225,13 +247,7 @@ export async function registerForNotifications() {
         }
         if (status !== "granted") return null;
 
-        // Get Expo push token
-        const projectId =
-            Constants.expoConfig?.extra?.eas?.projectId ||
-            Constants.easConfig?.projectId;
-        const tokenResp = projectId
-            ? await Notifications.getExpoPushTokenAsync({ projectId })
-            : await Notifications.getExpoPushTokenAsync();
+        const tokenResp = await Notifications.getExpoPushTokenAsync({ projectId });
 
         const expoToken = tokenResp.data;
         if (!expoToken) return null;
@@ -266,13 +282,11 @@ export async function unregisterForNotifications() {
         try { expoToken = await AsyncStorage.getItem(PUSH_TOKEN_KEY); } catch (_) {}
         if (!expoToken && Device.isDevice) {
             try {
-                const projectId =
-                    Constants.expoConfig?.extra?.eas?.projectId ||
-                    Constants.easConfig?.projectId;
-                const tokenResp = projectId
-                    ? await Notifications.getExpoPushTokenAsync({ projectId })
-                    : await Notifications.getExpoPushTokenAsync();
-                expoToken = tokenResp?.data || null;
+                const projectId = validEasProjectId();
+                if (projectId) {
+                    const tokenResp = await Notifications.getExpoPushTokenAsync({ projectId });
+                    expoToken = tokenResp?.data || null;
+                }
             } catch (_) {}
         }
         if (expoToken) {

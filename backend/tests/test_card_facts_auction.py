@@ -152,11 +152,43 @@ class _Coll:
                      if not all(d.get(k) == v for k, v in query.items())]
 
     async def update_one(self, query, update):
+        # Phase 7 closure: claim filters use $and/$or + operators.
+        def match(doc, filt):
+            for k, cond in (filt or {}).items():
+                if k == "$and":
+                    if not all(match(doc, c) for c in cond):
+                        return False
+                elif k == "$or":
+                    if not any(match(doc, c) for c in cond):
+                        return False
+                elif isinstance(cond, dict) and any(
+                        x.startswith("$") for x in cond):
+                    val = doc.get(k)
+                    for op, arg in cond.items():
+                        if op == "$exists" and (k in doc) != bool(arg):
+                            return False
+                        elif op == "$lt" and not (val is not None and val < arg):
+                            return False
+                        elif op == "$lte" and not (val is not None and val <= arg):
+                            return False
+                        elif op == "$gt" and not (val is not None and val > arg):
+                            return False
+                elif cond is None:
+                    if doc.get(k) is not None:
+                        return False
+                elif doc.get(k) != cond:
+                    return False
+            return True
+
         class R:
+            matched_count = 0
             modified_count = 0
         for d in self.docs:
-            if all(d.get(k) == v for k, v in query.items()):
+            if match(d, query):
                 d.update(update.get("$set") or {})
+                for k in (update.get("$unset") or {}):
+                    d.pop(k, None)
+                R.matched_count = 1
                 R.modified_count = 1
         return R()
 

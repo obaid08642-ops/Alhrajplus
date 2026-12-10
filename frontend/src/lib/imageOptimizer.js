@@ -64,8 +64,22 @@ export function lqipUrl(url) {
 /**
  * Build a `srcset` string for a Cloudinary image at multiple widths.
  * Lets the browser pick the smallest acceptable variant per viewport.
+ *
+ * Non-Cloudinary URLs cannot be resized, so they return undefined
+ * (no srcset) instead of repeating the same URL with fake width
+ * descriptors the browser would trust. Commas inside the Cloudinary
+ * transform segment are safe unencoded: the srcset parser collects
+ * each URL up to whitespace before looking for the descriptor, so
+ * only a space (encoded below) could split a candidate early.
  */
 export function buildSrcSet(url, widths = [320, 480, 768, 1024]) {
-    if (!url) return undefined;
-    return widths.map((w) => `${optimizeImage(url, { w })} ${w}w`).join(", ");
+    if (!url || typeof url !== "string") return undefined;
+    try {
+        if (!new URL(url).hostname.includes(CLOUDINARY_HOST)) return undefined;
+    } catch {
+        return undefined;
+    }
+    return widths
+        .map((w) => `${optimizeImage(url, { w }).replace(/ /g, "%20")} ${w}w`)
+        .join(", ");
 }

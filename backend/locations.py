@@ -33,7 +33,7 @@ import re
 import asyncio
 from typing import Optional, List, Dict, Tuple
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request, UploadFile, File, Header, Depends
+from fastapi import APIRouter, HTTPException, Query, Request, Response, UploadFile, File, Header, Depends
 from pydantic import BaseModel
 
 # Languages we localise to.
@@ -517,6 +517,18 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
                  admin_log=None) -> APIRouter:
     router = APIRouter(prefix="/api/locations", tags=["locations"])
 
+    def _cacheable(response: Response, index=None) -> None:
+        # Location structure changes only via seed import / admin edit.
+        # max-age=60 with NO stale-while-revalidate: SWR stretched the
+        # promised one-minute freshness to eleven minutes after an
+        # admin rename/deactivation. Seed-fallback payloads (DB empty
+        # or unreadable) are no-store so a transient outage cannot pin
+        # seed data at the edge after recovery.
+        if index is not None and getattr(index, "seed_fallback", False):
+            response.headers["Cache-Control"] = "no-store"
+        else:
+            response.headers["Cache-Control"] = "public, max-age=60"
+
     async def _index_for(country: Optional[str]):
         cc = str(country or "").upper()
         if cc not in _CORE_COUNTRIES:
@@ -535,11 +547,13 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
             await admin_log((user or {}).get("id"), action, target_id, meta or {})
 
     @router.get("/countries")
-    async def list_countries(lang: str = "en"):
+    async def list_countries(response: Response, lang: str = "en"):
+        _cacheable(response)
         return [{"code": cc, "name": cc} for cc in _CORE_COUNTRIES]
 
     @router.get("/children")
     async def list_children(
+        response: Response,
         parent_id: Optional[str] = Query(None),
         country: Optional[str] = Query(None),
         level: Optional[str] = Query(None),
@@ -553,12 +567,19 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         finds «حي الملقا» and «القاهرة» finds «مدينة القاهرة»."""
         if lang not in SUPPORTED_LANGS:
             lang = "en"
+        # include_inactive is an admin view: this public endpoint has no
+        # admin identity (admins use /admin/nodes), so inactive nodes
+        # are stripped for every caller here rather than leaked to
+        # anonymous clients who pass the flag.
+        include_inactive = False
+        _cacheable(response)
         cache_key = ("children2", parent_id, country, level, q or "", lang,
                      limit, include_inactive)
         cached = _cache_get(cache_key)
         if cached is not None:
             return cached
         cc, index = await _index_for(country)
+        _cacheable(response, index)
         levels = [lv.strip() for lv in (level or "").split(",") if lv.strip()]
         if parent_id:
             parent = index.get(parent_id)
@@ -595,30 +616,15 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
             rows = [n for n in rows if _hit(n)]
         rows.sort(key=lambda n: (n.get("sort") or 0, n.get("name_ar") or ""))
         result = [_public_node(n, lang) for n in rows[:limit]]
-        _cache_set(cache_key, result)
+        if not getattr(index, "seed_fallback", False):
+            _cache_set(cache_key, result)
         return result
 
     @router.get("/get/{loc_id}")
-    async def get_location(loc_id: str, lang: str = "en",
+    async def get_location(loc_id: str, response: Response, lang: str = "en",
                            country: Optional[str] = Query(None)):
         lang = lang if lang in SUPPORTED_LANGS else "en"
-        cc, index = await _index_for(country)
-        node = index.get(loc_id)
-        if node is None:
-            for other in _CORE_COUNTRIES:
-                if other == cc:
-                    continue
-                node = (await _load_index(db, other)).get(loc_id)
-                if node is not None:
-                    break
-        if node is None:
-            raise HTTPException(404, "location not found")
-        return _public_node(node, lang)
-
-    @router.get("/path/{loc_id}")
-    async def get_path(loc_id: str, lang: str = "en",
-                       country: Optional[str] = Query(None)):
-        lang = lang if lang in SUPPORTED_LANGS else "en"
+        _cacheable(response)
         cc, index = await _index_for(country)
         node = index.get(loc_id)
         if node is None:
@@ -632,6 +638,28 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
                     break
         if node is None:
             raise HTTPException(404, "location not found")
+        _cacheable(response, index)
+        return _public_node(node, lang)
+
+    @router.get("/path/{loc_id}")
+    async def get_path(loc_id: str, response: Response, lang: str = "en",
+                       country: Optional[str] = Query(None)):
+        lang = lang if lang in SUPPORTED_LANGS else "en"
+        _cacheable(response)
+        cc, index = await _index_for(country)
+        node = index.get(loc_id)
+        if node is None:
+            for other in _CORE_COUNTRIES:
+                if other == cc:
+                    continue
+                other_index = await _load_index(db, other)
+                node = other_index.get(loc_id)
+                if node is not None:
+                    index = other_index
+                    break
+        if node is None:
+            raise HTTPException(404, "location not found")
+        _cacheable(response, index)
         return [_public_node(n, lang) for n in index.ancestors(node)]
 
     @router.get("/locate")
@@ -897,7 +925,8 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         return {"country": cc, "imported": len(nodes), **counts}
 
     @router.get("/cache/stats")
-    async def cache_stats():
+    async def cache_stats(user=_admin_dep()):
+        # Ops data (Phase 7 closure): admin only, like /admin/* routes.
         return {"entries": len(_CACHE), "max": _CACHE_MAX,
                 "ttl_seconds": _CACHE_TTL}
 

@@ -96,6 +96,36 @@ import seo_surfaces as _seo
 import notification_i18n as _notif_i18n
 import trust_lifecycle as _trust
 import masked_numbers as _masked
+from security_ops import (
+    background_workers_enabled as _background_workers_enabled,
+    capture_exception as _capture_exception,
+    claim_daily_digest as _claim_daily_digest,
+    daily_digest_scheduler as _daily_digest_scheduler,
+    ensure_security_indexes as _ensure_security_indexes,
+    init_error_tracking as _init_error_tracking,
+    last_index_status as _last_index_status,
+    release_daily_digest as _release_daily_digest,
+)
+
+
+def identity_verified_active(user, now=None) -> bool:
+    """Central expiry-honoring identity check (Phase 7 closure).
+
+    ALL surfaces use this instead of raw ``verified``: detail, cards,
+    comments, chat, leaderboard, search/admin filters, broadcasts,
+    phone lookup, welcome coins. Legacy rows without
+    ``identity_expires_at`` keep counting (documented in
+    trust_lifecycle); new verifications always expire.
+    """
+    return _trust.identity_verified_active(user, now)
+
+
+def _public_verified(user) -> bool:
+    """Normalize a user row's public ``verified`` flag in place."""
+    if isinstance(user, dict):
+        user["verified"] = identity_verified_active(user)
+        user.pop("identity_expires_at", None)
+    return bool(user.get("verified")) if isinstance(user, dict) else False
 
 
 # ============================================================
@@ -247,6 +277,10 @@ def _assert_no_known_secret_defaults():
     if runtime_env in _DEV_ENVIRONMENTS:
         return
     weak = []
+    # Phase 7 closure: a short JWT secret is brute-forceable offline from
+    # any issued token; require >=32 chars outside dev/test.
+    if len(JWT_SECRET or "") < 32:
+        weak.append("JWT_SECRET (min 32 chars)")
     if JWT_SECRET == _KNOWN_JWT_SECRET_DEFAULT:
         weak.append("JWT_SECRET")
     if ADMIN_PASSWORD == _KNOWN_ADMIN_PASSWORD_DEFAULT:
@@ -266,10 +300,17 @@ MFA_ISSUER = os.environ.get("MFA_ISSUER", "Alhraj Plus").strip() or "Alhraj Plus
 # Admin MFA is enforced by default in production. It remains configurable so
 # isolated local/unit environments can bootstrap an administrator before MFA
 # enrollment, but the backend—not either client—remains the decision point.
-APP_ENV = _env("APP_ENV", default="development").strip().lower()
+# Phase 7 decision (fail-closed): an unset APP_ENV is PRODUCTION, never
+# development. Local/test runs must declare APP_ENV=dev|test|local
+# explicitly (conftest does). This makes admin MFA, readiness and every
+# other APP_ENV-gated behaviour safe on a deploy that forgets the var —
+# the same rule the secret-default guard above already enforced.
+APP_ENV = (_env("APP_ENV", default="") or _env("ENVIRONMENT", default="")
+           or "production").strip().lower()
+IS_DEV_ENV = APP_ENV in _DEV_ENVIRONMENTS
 ADMIN_MFA_REQUIRED = _env(
     "ADMIN_MFA_REQUIRED",
-    default="true" if APP_ENV == "production" else "false",
+    default="false" if IS_DEV_ENV else "true",
 ).strip().lower() in {"1", "true", "yes", "on"}
 
 # Cloudinary — config is lazy; missing keys only fail when an upload is attempted
@@ -405,10 +446,16 @@ app.add_middleware(
 # Lightweight perf monitor: logs request duration + 5xx errors only.
 # No external services, no overhead beyond a time.perf_counter() pair.
 # Also keeps rolling counters for /api/_metrics so ops can grep p95 + error rate.
+# Slow-request threshold (7B): env-tunable so ops can tighten/loosen
+# without a deploy; default preserves the historical 500ms.
+try:
+    SLOW_REQUEST_MS = max(50, int(os.environ.get("SLOW_REQUEST_MS", "500")))
+except ValueError:
+    SLOW_REQUEST_MS = 500
 _METRICS = {
     "requests_total": 0,
     "errors_total": 0,
-    "slow_total": 0,  # > 500ms
+    "slow_total": 0,  # > SLOW_REQUEST_MS
     "durations_ms": [],  # rolling window, max 500 entries
     "by_path": {},  # { path: {"n": int, "errs": int, "sum_ms": float, "max_ms": float} }
     "started_at": __import__("time").time(),
@@ -419,7 +466,7 @@ def _track_metric(path: str, status: int, dur_ms: float):
     _METRICS["requests_total"] += 1
     if status >= 500:
         _METRICS["errors_total"] += 1
-    if dur_ms > 500:
+    if dur_ms > SLOW_REQUEST_MS:
         _METRICS["slow_total"] += 1
     dl = _METRICS["durations_ms"]
     dl.append(dur_ms)
@@ -438,6 +485,22 @@ def _track_metric(path: str, status: int, dur_ms: float):
 # Force UTF-8 charset on all JSON responses so Arabic / RTL text renders
 # correctly even when intermediaries (CDN, browser) misinterpret the
 # default `application/json` as ISO-8859-1.
+@app.exception_handler(Exception)
+async def _global_exception_handler(request, exc):
+    """Phase 7 closure: unhandled errors are captured to the error
+    tracker (when configured) and answered with a clean 500 — never a
+    stack trace, never silently swallowed. HTTPException keeps its own
+    handler and is not captured as an incident."""
+    logger.exception("[unhandled] %s %s", request.method, request.url.path)
+    try:
+        _capture_exception(exc)
+    except Exception:
+        pass
+    return JSONResponse(
+        {"detail": "حدث خطأ داخلي، حاول مرة أخرى لاحقًا"},
+        status_code=500)
+
+
 @app.middleware("http")
 async def _utf8_json_charset(request, call_next):
     response = await call_next(request)
@@ -569,8 +632,8 @@ async def _perf_logger(request, call_next):
         raise
     dur_ms = (_t.perf_counter() - start) * 1000
     _track_metric(request.url.path, status, dur_ms)
-    # Only log slow (>500ms) or error responses to keep stdout clean
-    if dur_ms > 500 or response.status_code >= 500:
+    # Only log slow (>SLOW_REQUEST_MS) or error responses to keep stdout clean
+    if dur_ms > SLOW_REQUEST_MS or response.status_code >= 500:
         logger.warning(f"[perf] {request.method} {request.url.path} {response.status_code} {dur_ms:.0f}ms")
     # Add Server-Timing so the browser DevTools shows duration
     response.headers["Server-Timing"] = f"app;dur={dur_ms:.0f}"
@@ -843,17 +906,27 @@ async def readiness_probe():
     except Exception:
         pass
     redis_status = _redis_status() if "_redis_status" in globals() else "off"
-    production = (os.environ.get("APP_ENV", "development").lower() == "production")
-    checks = {"mongo": "ok" if mongo_ok else "down", "redis": redis_status}
-    ready = mongo_ok and (not production or redis_status == "on")
+    production = not IS_DEV_ENV  # Phase 7: unset APP_ENV = production
+    # Phase 7 closure: failed security-index builds surface here instead
+    # of silently degrading (unique guards missing = races reopen).
+    _ix = _last_index_status()
+    _ix_failed = int((_ix or {}).get("failed") or 0)
+    checks = {"mongo": "ok" if mongo_ok else "down", "redis": redis_status,
+              "security_indexes": ("unknown" if _ix is None else
+                                   "failed" if _ix_failed else "ok"),
+              "security_indexes_failed": _ix_failed}
+    ready = mongo_ok and (not production or redis_status == "on") \
+        and not _ix_failed
     return JSONResponse({"status": "ready" if ready else "not_ready", "checks": checks}, status_code=200 if ready else 503)
 
 
 # Lightweight metrics endpoint — no Prometheus, just enough to grep latency/errors
 # from the live container. Numbers reset on restart, which is fine for a single
 # process; switch to Redis/Prom if you scale horizontally.
-@app.get("/api/_metrics", include_in_schema=False)
 async def _metrics_endpoint():
+    """Internal payload builder. The HTTP route is registered after
+    require_admin (Phase 7: metrics were unauthenticated — top paths,
+    error rates and memory are ops data, admin only)."""
     import time as _t, os as _os
     dl = list(_METRICS["durations_ms"])
     dl_sorted = sorted(dl)
@@ -900,6 +973,7 @@ async def _metrics_endpoint():
         "requests_per_min": rpm,
         "errors_total": _METRICS["errors_total"],
         "slow_total_gt_500ms": _METRICS["slow_total"],
+        "slow_threshold_ms": SLOW_REQUEST_MS,
         "error_rate": round(_METRICS["errors_total"] / max(1, _METRICS["requests_total"]), 4),
         "avg_ms": round(sum(dl) / max(1, n), 1),
         "latency_ms": {
@@ -921,6 +995,7 @@ async def _metrics_endpoint():
             "active_buckets": len(_RL_BUCKETS) if "_RL_BUCKETS" in globals() else 0,
         },
         "top_paths": top_paths,
+        "security_indexes": _last_index_status(),
     }
 
 
@@ -1093,14 +1168,35 @@ async def cron_daily_digest(request: Request):
     """
     Send daily digest to all active sellers. Protected by CRON_SECRET header.
     Setup with Cloud Scheduler / cron-job.org: HTTP GET or POST every day at 20:00.
-    Authentication: pass the secret via either:
-      - Header:  X-Cron-Secret: <CRON_SECRET>
-      - Query:   ?secret=<CRON_SECRET>   (handy for cron-job.org / UptimeRobot)
+    Authentication: header only — X-Cron-Secret: <CRON_SECRET>.
+    Query-param secrets leak into access logs/proxies/history, so
+    ?secret= is rejected (Phase 7 closure; no in-repo client used it).
     """
-    secret_header = request.headers.get("X-Cron-Secret", "") or request.query_params.get("secret", "")
+    secret_header = request.headers.get("X-Cron-Secret", "")
     expected = os.environ.get("CRON_SECRET", "")
-    if not expected or secret_header != expected:
-        raise HTTPException(403, "Forbidden — provide a valid X-Cron-Secret header or ?secret= query param")
+    if not expected or not hmac.compare_digest(secret_header, expected):
+        raise HTTPException(403, "Forbidden — provide a valid X-Cron-Secret header")
+    # Phase 7: the in-process scheduler is primary; this endpoint is the
+    # external fallback. Both take the same daily claim, so whichever
+    # fires first sends and the other is a no-op (no double digest).
+    _day = datetime.now(timezone.utc).date().isoformat()
+    if not await _claim_daily_digest(db, _day):
+        return {"sent": 0, "failed": 0, "total_sellers": 0,
+                "already_sent_today": True}
+    try:
+        return await _run_daily_digest()
+    except Exception:
+        # Release the claim: already_sent must only follow success, and
+        # a later fallback call today must be able to retry.
+        try:
+            await _release_daily_digest(db, _day)
+        except Exception as _rel:
+            logger.warning(f"[digest] claim release failed: {_rel}")
+        raise
+
+
+async def _run_daily_digest(day: str = "") -> dict:
+    """Send the digest to every seller with an active listing."""
     # Find all users who have at least one active listing
     pipeline = [
         {"$match": {"status": "active"}},
@@ -1552,8 +1648,32 @@ async def root():
     return {"app": "haraj_plus", "status": "ok", "version": "1.0", "client_contract_version": CLIENT_CONTRACT_VERSION}
 
 
+def _meta_cache(response: Response, max_age: int) -> None:
+    """Shared-cache headers for public meta/taxonomy payloads (7B).
+
+    No stale-while-revalidate: SWR silently stretched the promised
+    60s freshness of admin-overridable surfaces (categories incl.
+    catalog overrides, theme, countries, feature flags) to 11
+    minutes, so admin edits did not appear "within a minute".
+    Admin-overridable surfaces use max_age=60. Code-shipped catalogs
+    (/meta/catalog/*, car/phone meta, taxonomy legacy map) use 300s:
+    they change only on deploy and admin catalog overrides do NOT
+    apply to them (overrides apply to /meta/categories, at 60s),
+    but an hour hid taxonomy fixes from clients for too long.
+    """
+    response.headers["Cache-Control"] = f"public, max-age={max_age}"
+
+
+def _no_store(response: Response) -> None:
+    """DB-fallback responses must never enter a shared cache: a
+    transient outage would otherwise pin default/seed data at the
+    edge for the full max-age after the database recovers."""
+    response.headers["Cache-Control"] = "no-store"
+
+
 @api.get("/meta/client-contract")
-async def get_client_contract():
+async def get_client_contract(response: Response):
+    _meta_cache(response, 300)
     return _client_contract()
 
 
@@ -1596,10 +1716,12 @@ def _resolved_feature_flags(stored=None):
 @api.get("/meta/feature-flags")
 async def get_feature_flags():
     """Public, cacheable rollout controls. Database failure never disables defaults."""
+    fallback = False
     try:
         doc = await db.settings.find_one({"_key": "feature_flags"}, {"_id": 0, "value": 1, "updated_at": 1})
     except Exception:
         doc = None
+        fallback = True
     stored = doc.get("value") if doc else None
     return JSONResponse(
         content={
@@ -1607,7 +1729,9 @@ async def get_feature_flags():
             "flags": _resolved_feature_flags(stored),
             "updated_at": doc.get("updated_at") if doc else None,
         },
-        headers={"Cache-Control": "public, max-age=60, stale-while-revalidate=300"},
+        # Defaults served during a DB outage are not cacheable truth.
+        headers={"Cache-Control": "no-store" if fallback
+                 else "public, max-age=60"},
     )
 
 
@@ -1714,6 +1838,18 @@ async def get_site_banner():
     return _public_banner(doc.get("value") if doc else None)
 
 
+async def _site_control_value_status(key: str) -> tuple:
+    """(value, storage_ok) — storage_ok False means the DB read failed
+    and value is the fail-open {} fallback, not stored truth."""
+    try:
+        doc = await db.settings.find_one(
+            {"_key": _site_control_doc_key(key)}, {"_id": 0, "value": 1})
+    except Exception:
+        return {}, False
+    value = (doc or {}).get("value")
+    return (value if isinstance(value, dict) else {}), True
+
+
 async def _site_control_value(key: str) -> dict:
     """Stored admin control document; {} when unset/unavailable.
 
@@ -1731,7 +1867,8 @@ async def _site_control_value(key: str) -> dict:
 
 
 @api.get("/meta/categories")
-async def get_categories(lang: str = "ar", country_code: str = None):
+async def get_categories(response: Response, lang: str = "ar", country_code: str = None):
+    _meta_cache(response, 60)
     lang = (lang or "ar").lower().strip()
     if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
         lang = "ar"
@@ -1743,7 +1880,11 @@ async def get_categories(lang: str = "ar", country_code: str = None):
     localized = localize_categories(CATEGORIES, lang, cc)
     # Phase 4 (4S): admin catalog overrides are enforced, not just stored —
     # disabled categories disappear, custom ones appear, order applies.
-    overrides = await _site_control_value("catalog")
+    overrides, storage_ok = await _site_control_value_status("catalog")
+    if not storage_ok:
+        # Overrides could not be read: this payload may show categories
+        # an admin disabled. Serve it, but never let a shared cache pin it.
+        _no_store(response)
     if overrides:
         localized = _apply_catalog_overrides(localized, overrides)
         for entry in localized:
@@ -1756,43 +1897,49 @@ async def get_categories(lang: str = "ar", country_code: str = None):
 # web and mobile so options never drift.
 # ============================================================
 @api.get("/meta/car-brands")
-async def meta_car_brands():
+async def meta_car_brands(response: Response):
     from catalogs import car_brands, years_window
+    _meta_cache(response, 300)
     return {"brands": car_brands(), "years": years_window(30)}
 
 
 @api.get("/meta/car-models")
-async def meta_car_models(brand: str):
+async def meta_car_models(brand: str, response: Response):
     from catalogs import car_models
+    _meta_cache(response, 300)
     return {"brand": brand, "models": car_models(brand)}
 
 
 @api.get("/meta/car-trims")
-async def meta_car_trims(brand: str, model: str):
+async def meta_car_trims(brand: str, model: str, response: Response):
     from catalogs import car_trims
+    _meta_cache(response, 300)
     return {"brand": brand, "model": model, "trims": car_trims(brand, model)}
 
 
 @api.get("/meta/phone-brands")
-async def meta_phone_brands():
+async def meta_phone_brands(response: Response):
     from catalogs import phone_brands
+    _meta_cache(response, 300)
     return {"brands": phone_brands()}
 
 
 @api.get("/meta/phone-models")
-async def meta_phone_models(brand: str):
+async def meta_phone_models(brand: str, response: Response):
     from catalogs import phone_models
+    _meta_cache(response, 300)
     return {"brand": brand, "models": phone_models(brand)}
 
 
 @api.get("/meta/phone-variants")
-async def meta_phone_variants(brand: str, model: str):
+async def meta_phone_variants(brand: str, model: str, response: Response):
     from catalogs import phone_variants
     v = phone_variants(brand, model)
+    _meta_cache(response, 300)
     return {"brand": brand, "model": model, **v}
 
 @api.get("/meta/catalog/{name}")
-async def meta_catalog(name: str, lang: str = "ar", brand: str = None,
+async def meta_catalog(name: str, response: Response, lang: str = "ar", brand: str = None,
                        model: str = None, country_code: str = None):
     """Unified taxonomy catalog (Phase 1): cars/phones brands and the
     server-side catalogs (electronics, breeds, equipment, ...).
@@ -1804,11 +1951,13 @@ async def meta_catalog(name: str, lang: str = "ar", brand: str = None,
     payload = catalog_payload(name, lang, brand=brand, model=model, country=cc)
     if payload is None:
         raise HTTPException(404, "catalog not found")
+    _meta_cache(response, 300)
     return payload
 
 
 @api.get("/meta/taxonomy-legacy-map")
-async def meta_taxonomy_legacy_map():
+async def meta_taxonomy_legacy_map(response: Response):
+    _meta_cache(response, 300)
     """Legacy category/subcategory/field-key/Arabic-value maps so edit
     flows can display pre-Phase-1 listings as stable taxonomy values."""
     return legacy_map_payload()
@@ -1828,7 +1977,8 @@ async def get_auth_providers():
     }
 
 @api.get("/meta/countries")
-async def get_countries():
+async def get_countries(response: Response):
+    _meta_cache(response, 60)
     """Country metadata + cities/districts DERIVED from the canonical
     locations index (Phase 2 slice 2A — seed_data.COUNTRIES no longer
     carries the city gate; it only supplies phone/currency/flag).
@@ -1839,11 +1989,13 @@ async def get_countries():
         async for d in db.geo_overrides.find({}, {"_id": 0}):
             overrides[d["country_code"]] = d
     except Exception:
-        pass
+        _no_store(response)  # DB-fallback payload: never public-cache it
     out = []
     for c in COUNTRIES:
         cc = c["code"]
         index = await _load_location_index(db, cc)
+        if getattr(index, "seed_fallback", False):
+            _no_store(response)  # seed JSON, not DB truth
         cities = []
         for node in sorted((n for n in index.nodes if n["level"] == "adm2"
                             and n.get("active", True)),
@@ -1889,12 +2041,15 @@ async def get_countries():
     return out
 
 @api.get("/meta/theme")
-async def get_theme():
+async def get_theme(response: Response):
+    _meta_cache(response, 60)
     try:
         doc = await db.settings.find_one({"_key": "theme"}, {"_id": 0})
     except Exception:
         # Theme is a public bootstrap endpoint; a temporary database outage
-        # must not blank the entire Web/Mobile shell.
+        # must not blank the entire Web/Mobile shell. The default served
+        # here is a fallback, so it must not be public-cached either.
+        _no_store(response)
         return DEFAULT_THEME
     if not doc:
         return DEFAULT_THEME
@@ -2500,7 +2655,7 @@ async def verify_seller_by_phone(phone: str, country_code: Optional[str] = None)
         candidates.add(f"+{digits}")
     user = await db.users.find_one(
         {"phone_full": {"$in": sorted(candidates)}},
-        {"_id": 0, "phone_verified": 1, "verified": 1, "trust_score": 1, "created_at": 1, "country_code": 1, "id": 1},
+        {"_id": 0, "phone_verified": 1, "verified": 1, "identity_expires_at": 1, "trust_score": 1, "created_at": 1, "country_code": 1, "id": 1},
     )
     if not user:
         return {"found": False}
@@ -2510,7 +2665,7 @@ async def verify_seller_by_phone(phone: str, country_code: Optional[str] = None)
     return {
         "found": True,
         "phone_verified": bool(user.get("phone_verified")),
-        "identity_verified": bool(user.get("verified")),
+        "identity_verified": identity_verified_active(user),
         "trust_score": user.get("trust_score"),
         "member_since": created[:4] if len(created) >= 4 else None,
         "country_code": user.get("country_code"),
@@ -3825,11 +3980,22 @@ async def referral_leaderboard(request: Request, country_code: Optional[str] = N
         {"$sort": {"count": -1}}, {"$limit": limit},
     ]
     rows = await db.users.aggregate(pipeline).to_list(length=limit)
+    # Batched referrer lookup (7B N+1); country/ban filter unchanged.
+    _referrers = {}
+    if rows:
+        async for _u in db.users.find(
+                {"referral_code": {"$in": [r["_id"] for r in rows]},
+                 "country_code": active_cc, "banned": {"$ne": True}},
+                {"_id": 0, "name": 1, "city": 1, "verified": 1,
+                 "identity_expires_at": 1,
+                 "avatar_url": 1, "referral_code": 1}):
+            _referrers[_u.get("referral_code")] = _u
     enriched = []
     for r in rows:
-        u = await db.users.find_one(
-            {"referral_code": r["_id"], "country_code": active_cc, "banned": {"$ne": True}},
-            {"_id": 0, "name": 1, "city": 1, "verified": 1, "avatar_url": 1})
+        u = _referrers.get(r["_id"])
+        if u:
+            u = {k: v for k, v in u.items() if k != "referral_code"}
+            _public_verified(u)
         if u:
             u["invites"] = r["count"]
             u["rank"] = len(enriched) + 1
@@ -3893,6 +4059,73 @@ def _validate_model_3d(custom_fields: Optional[dict]) -> None:
     normalized = url.split("?", 1)[0].lower()
     if not (normalized.endswith(".glb") or normalized.endswith(".gltf") or "/raw/upload/" in normalized):
         raise HTTPException(400, "يجب رفع ملف GLB أو GLTF فقط")
+
+
+def _validate_re_license(category, country_code, custom_fields) -> None:
+    """Phase 7: Saudi real-estate ad license (فال).
+
+    The taxonomy field `agent_license` (SA label «رقم ترخيص فال /
+    الإعلان») existed but was optional and unvalidated for everyone.
+    Now: SA realestate listed by an agent/developer MUST carry it, and
+    any supplied value must look like a license number (5-20 digits,
+    Arabic-Indic digits normalized). Owners listing their own property
+    are not forced (their ad-license duty is theirs; the platform
+    surfaces the field and the declared number honestly). No external
+    REGA verification exists — display never claims verified.
+    """
+    if str(category or "").strip().lower() != "realestate" \
+            or str(country_code or "").upper().strip() != "SA":
+        return
+    cf = custom_fields or {}
+    # Normalize before matching (Phase 7 closure): "Agent", " agent ",
+    # "DEVELOPER" must not evade the gate by casing/whitespace.
+    listed_by = str(cf.get("listed_by") or "").strip().lower()
+    if "listed_by" in cf:
+        cf["listed_by"] = listed_by
+    fal_present = "agent_license" in cf and cf.get("agent_license") is not None
+    raw = str(cf.get("agent_license") or "").strip()
+    if listed_by in ("agent", "developer") and not raw:
+        raise HTTPException(
+            422, "agent_license: رقم ترخيص فال مطلوب للوسطاء والمطورين "
+                 "في الإعلانات العقارية السعودية")
+    if fal_present and not raw and listed_by in ("agent", "developer"):
+        # FAL field supplied but empty/invalid on an agent/developer (or
+        # listing: present-but-invalid is not a pass.
+        raise HTTPException(
+            422, "agent_license: رقم ترخيص فال مطلوب للوسطاء والمطورين "
+                 "في الإعلانات العقارية السعودية")
+    if raw:
+        normalized = raw.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+        normalized = normalized.replace(" ", "").replace("-", "")
+        if not normalized.isdigit() or not (5 <= len(normalized) <= 20):
+            raise HTTPException(
+                422, "agent_license: رقم ترخيص فال غير صحيح (أرقام فقط)")
+        cf["agent_license"] = normalized
+
+
+def _re_license_block(item: dict):
+    """Display block for the declared RE license (detail payload).
+    Spec rows already render the number; this adds the honest status:
+    advertiser-declared, not platform-verified."""
+    cf = item.get("custom_fields") or {}
+    number = str(cf.get("agent_license") or "").strip()
+    if item.get("category") != "realestate" or not number:
+        return None
+    cc = str(item.get("country_code") or "").upper()
+    return {
+        "number": number,
+        "type": "fal" if cc == "SA" else "agent_license",
+        "country_code": cc,
+        "verified": False,
+        "source": "advertiser_declared",
+        # Declared-not-verified label for clients/spec rows (Phase 7
+        # closure): the number is advertiser-entered, never presented
+        # as platform/REGA-verified.
+        "label_ar": "رقم فال (مُدخل من المعلن)" if cc == "SA"
+                    else "رقم ترخيص الوسيط (مُدخل من المعلن)",
+        "label_en": "FAL number (advertiser-declared)" if cc == "SA"
+                    else "Agent licence (advertiser-declared)",
+    }
 
 
 def _validate_listing_media_for_user(user: dict, images: Optional[list], videos: Optional[list], custom_fields: Optional[dict]) -> None:
@@ -4022,6 +4255,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         listing_format=_listing_format)
     if _cf_errors:
         raise HTTPException(422, "؛ ".join(_cf_errors))
+    _validate_re_license(body.category, effective_cc, custom_fields)
     _validate_model_3d(custom_fields)
     _validate_listing_media_for_user(user, body.images, body.videos, custom_fields)
     # Phase 3 (3G): format contract — auction derives end/increment and
@@ -4077,7 +4311,20 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
                 _mod_user = {**user,
                              "approved_listings_count": _approved_count}
             except Exception:
-                pass  # fail-open: age/phone/trust signals still apply
+                pass  # fail-open: age/phone signals still apply
+            # Phase 7: min_trust_score compares against the COMPUTED trust
+            # score (real signals), never the stored 50/60 signup default
+            # that made the gate meaningless. Signals outage -> score 0
+            # (fail closed into review, the safe side for moderation).
+            if _mod_settings.get("min_trust_score") is not None:
+                try:
+                    _tmap = await _seller_trust_map([user["id"]])
+                    _computed = (_tmap.get(user["id"]) or {}).get("score")
+                except Exception:
+                    _computed = None
+                _mod_user = {**_mod_user,
+                             "computed_trust_score":
+                                 _computed if _computed is not None else 0}
         if _moderation_needs_review(_mod_user, _mod_settings):
             mod_flags = ["site_control_review"]
     is_banned = bool(mod_flags)
@@ -4562,7 +4809,8 @@ async def _seller_trust_map(seller_ids) -> dict:
         async for u in db.users.find(
                 {"id": {"$in": ids}},
                 {"_id": 0, "id": 1, "verified": 1, "email_verified": 1,
-                 "phone_verified": 1, "created_at": 1}):
+                 "phone_verified": 1, "created_at": 1,
+                 "identity_expires_at": 1}):
             users[u["id"]] = u
         ratings = {}
         async for row in db.ratings.aggregate([
@@ -4593,7 +4841,8 @@ async def _seller_trust_map(seller_ids) -> dict:
         out[sid] = _trust.compute_trust({
             "phone_verified": bool(u.get("phone_verified")),
             "email_verified": bool(u.get("email_verified")),
-            "identity_verified": bool(u.get("verified")),
+            "identity_verified": identity_verified_active(u),
+            "identity_expires_at": u.get("identity_expires_at"),
             "created_at": u.get("created_at"),
             "sold_count": sold.get(sid, 0),
             "rating_avg": r.get("avg") or 0,
@@ -4609,6 +4858,10 @@ async def _attach_seller_trust(items):
     trust_map = await _seller_trust_map([i.get("user_id") for i in items])
     for item in items:
         trust = trust_map.get(str(item.get("user_id") or ""))
+        # Card ``verified`` is the seller's identity status, expiry-aware
+        # (Phase 7 closure) — never a stale listing-level flag.
+        item["verified"] = bool(
+            trust and trust["signals"].get("identity_verified"))
         if trust and trust["badge"]:
             item["seller_trust"] = _trust.public_trust(trust)
     return items
@@ -4665,6 +4918,12 @@ def _strip_auction_secrets(item):
     meta = item.get("auction_meta") if isinstance(item, dict) else None
     if isinstance(meta, dict):
         meta.pop("reserve_price", None)
+    if isinstance(item, dict):
+        # Top-bidder identity is not public (Phase 7 closure): the
+        # amount is public via auction_state, who bid is not.
+        for _k in ("auction_top_bidder_id", "auction_top_bid_id",
+                   "auction_top_bid_at"):
+            item.pop(_k, None)
     return item
 
 
@@ -5283,7 +5542,8 @@ async def list_following(country_code: Optional[str] = None, user: dict = Depend
     seller_ids = [row.get("seller_id") for row in sellers if row.get("seller_id")]
     profiles = {}
     if seller_ids:
-        async for profile in db.users.find({"id": {"$in": seller_ids}, "country_code": active_cc}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "trust_score": 1}):
+        async for profile in db.users.find({"id": {"$in": seller_ids}, "country_code": active_cc}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "identity_expires_at": 1, "trust_score": 1}):
+            _public_verified(profile)
             profiles[profile["id"]] = profile
     sellers = [{**row, "seller": profiles.get(row.get("seller_id"))} for row in sellers if profiles.get(row.get("seller_id"))]
     return {"categories": cats, "sellers": sellers, "country_code": active_cc}
@@ -5572,7 +5832,9 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
         item["title"] = localized["title"]
         item["description"] = localized["description"]
         item["seo_content_language"] = (lang or "ar").lower()
-    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "trust_score": 1, "avatar_url": 1, "created_at": 1})
+    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "trust_score": 1, "avatar_url": 1, "created_at": 1})
+    if seller:
+        _public_verified(seller)
     # Decide which phone the seller actually exposes on THIS listing.
     if seller:
         if not item.get("show_phone", True):
@@ -5590,6 +5852,7 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
     # car-file trust block as id detail (parity).
     item["car_file"] = await _car_files.trust_summary_for_listing(
         db.user_cars, item)
+    item["re_license"] = _re_license_block(item)
     await _attach_auction_state(item)
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "public, s-maxage=300, stale-while-revalidate=600", "Vary": "Accept-Encoding", "X-Cache-Ready": "true"})
 
@@ -5658,7 +5921,9 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
         item["title"] = localized["title"]
         item["description"] = localized["description"]
         item["seo_content_language"] = (lang or "ar").lower()
-    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "trust_score": 1, "avatar_url": 1, "created_at": 1})
+    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "trust_score": 1, "avatar_url": 1, "created_at": 1})
+    if seller:
+        _public_verified(seller)
     # 4J-3 seeker privacy: job seekers are reached via in-app chat;
     # phone/WhatsApp stay hidden unless they opted to publish contact.
     item["contact_hidden"] = _jobs.seeker_contact_hidden(item)
@@ -5680,6 +5945,7 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     # listing owner owns the linked file in the listing's country.
     item["car_file"] = await _car_files.trust_summary_for_listing(
         db.user_cars, item)
+    item["re_license"] = _re_license_block(item)
     item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
     await _attach_auction_state(item)
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "public, s-maxage=300, stale-while-revalidate=600", "Vary": "Accept-Encoding", "X-Cache-Ready": "true"})
@@ -5696,7 +5962,8 @@ async def list_listing_comments(listing_id: str, country_code: Optional[str] = N
     author_ids = list({c.get("user_id") for c in comments if c.get("user_id")})
     authors = {}
     if author_ids:
-        async for author in db.users.find({"id": {"$in": author_ids}}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1}):
+        async for author in db.users.find({"id": {"$in": author_ids}}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "identity_expires_at": 1}):
+            _public_verified(author)
             authors[author["id"]] = author
     for comment in comments:
         comment["author"] = authors.get(comment.get("user_id"), {"name": "مستخدم"})
@@ -5725,11 +5992,11 @@ async def create_listing_comment(listing_id: str, body: ListingCommentIn, countr
     if body.client_comment_id:
         existing = await db.listing_comments.find_one({"listing_id": listing_id, "user_id": user["id"], "client_comment_id": body.client_comment_id, "deleted": {"$ne": True}}, {"_id": 0})
         if existing:
-            existing["author"] = {"id": user["id"], "name": user.get("name") or "مستخدم", "avatar_url": user.get("avatar_url"), "verified": bool(user.get("verified"))}
+            existing["author"] = {"id": user["id"], "name": user.get("name") or "مستخدم", "avatar_url": user.get("avatar_url"), "verified": identity_verified_active(user)}
             return existing
     comment = {"id": uuid.uuid4().hex, "listing_id": listing_id, "country_code": active_cc, "user_id": user["id"], "text": body.text.strip(), "parent_id": body.parent_id, "client_comment_id": body.client_comment_id, "created_at": now, "updated_at": now, "deleted": False}
     await db.listing_comments.insert_one(comment)
-    comment["author"] = {"id": user["id"], "name": user.get("name") or "مستخدم", "avatar_url": user.get("avatar_url"), "verified": bool(user.get("verified"))}
+    comment["author"] = {"id": user["id"], "name": user.get("name") or "مستخدم", "avatar_url": user.get("avatar_url"), "verified": identity_verified_active(user)}
     if recipient_id and recipient_id != user["id"]:
         ntype = "comment_reply" if parent else "comment"
         route = f"/listing/{listing_id}?focus=comments&comment={comment['id']}#comments"
@@ -5839,8 +6106,8 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
             s += 4  # city bonus
         if c.get("category") == base_category:
             s += 1
-        if (c.get("seller") or {}).get("verified") or c.get("verified"):
-            s += 0.5
+        # No raw-verified ranking boost (Phase 7 closure): the listing
+        # row's stale flag must not reward an expired identity.
         # tie-breaker: newer listings preferred
         return s
 
@@ -6221,15 +6488,24 @@ async def active_auctions(request: Request, country_code: Optional[str] = None, 
         items.append(it)
         if len(items) >= limit:
             break
-    # Attach top bid for each
+    # Attach top bid + count for each (one aggregate, 7B N+1: was
+    # find_one + count_documents per auction).
+    _bid_stats = {}
+    if items:
+        _pipeline = [
+            {"$match": {"listing_id": {"$in": [it["id"] for it in items]}}},
+            {"$sort": {"amount": -1}},
+            {"$group": {"_id": "$listing_id", "bid_count": {"$sum": 1},
+                        "top_bid": {"$first": "$$ROOT"}}},
+        ]
+        async for _row in db.bids.aggregate(_pipeline):
+            _top = dict(_row.get("top_bid") or {})
+            _top.pop("_id", None)
+            _bid_stats[_row["_id"]] = (_top or None, _row.get("bid_count") or 0)
     for it in items:
-        top = await db.bids.find_one(
-            {"listing_id": it["id"]},
-            {"_id": 0},
-            sort=[("amount", -1)],
-        )
+        top, bid_count = _bid_stats.get(it["id"], (None, 0))
         it["top_bid"] = top
-        it["bid_count"] = await db.bids.count_documents({"listing_id": it["id"]})
+        it["bid_count"] = bid_count
         it["auction_state"] = _auction_public_state(
             it, it.get("top_bid"), it["bid_count"])
         _strip_auction_secrets(it)
@@ -6242,13 +6518,20 @@ async def auction_bids(listing_id: str, country_code: Optional[str] = None, limi
         raise HTTPException(404, "المزاد غير موجود")
     limit = max(1, min(limit, 100))
     bids = await db.bids.find({"listing_id": listing_id}, {"_id": 0}).sort("amount", -1).limit(limit).to_list(length=limit)
-    # Mask bidder names
+    # Mask bidder names (batched user lookup, 7B N+1)
+    _bidders = {}
+    if bids:
+        async for _u in db.users.find(
+                {"id": {"$in": sorted({b["user_id"] for b in bids})}},
+                {"_id": 0, "id": 1, "name": 1, "verified": 1,
+                 "identity_expires_at": 1}):
+            _bidders[_u["id"]] = _u
     for b in bids:
-        u = await db.users.find_one({"id": b["user_id"]}, {"_id": 0, "name": 1, "verified": 1})
+        u = _bidders.get(b["user_id"])
         if u:
             name = u.get("name") or "مستخدم"
             b["bidder_name"] = name[:1] + "***" + (name[-1:] if len(name) > 1 else "")
-            b["verified"] = u.get("verified", False)
+            b["verified"] = identity_verified_active(u)
     return bids
 
 # ============================================================
@@ -6328,6 +6611,91 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
             _AUCTION_WATCHERS.pop(listing_id, None)
 
 
+def _auction_end_claim_clause(end_dt, now) -> dict:
+    """Claim-filter clause: auction must not have ended by ``now``.
+
+    Canonical ``auction_end_at`` is backfilled from legacy fields before
+    claiming (see _auction_backfill_claim_fields), so one field decides.
+    Open-ended legacy auctions (no end anywhere) stay claimable.
+    """
+    if end_dt is None:
+        return {"$or": [{"auction_end_at": {"$exists": False}},
+                        {"auction_end_at": None},
+                        {"auction_end_at": {"$gt": now.isoformat()}}]}
+    return {"auction_end_at": {"$gt": now.isoformat()}}
+
+
+def _auction_top_absent_clauses(price_clause=None) -> list:
+    """Top-absent branches: missing AND explicit null both count as
+    absent (legacy rows carry auction_top_amount: null — Phase 7
+    closure; treating null as a real top broke every claim)."""
+    absent = [{"auction_top_amount": {"$exists": False}},
+              {"auction_top_amount": None}]
+    if price_clause is None:
+        return absent
+    out = []
+    for a in absent:
+        for pc in price_clause:
+            out.append({**a, **pc})
+    return out
+
+
+async def _auction_backfill_claim_fields(listing, listing_id, top, end_dt):
+    """Idempotently backfill canonical claim fields on legacy auctions:
+    auction_top_* from the real top bid, auction_end_at from legacy end
+    fields. Conditional on absent/null so a concurrent claim/anti-snipe
+    is never overwritten."""
+    if top and listing.get("auction_top_amount") is None:
+        await db.listings.update_one(
+            {"id": listing_id, "$or": [
+                {"auction_top_amount": {"$exists": False}},
+                {"auction_top_amount": None}]},
+            {"$set": {"auction_top_amount": top["amount"],
+                      "auction_top_bidder_id": top.get("user_id"),
+                      "auction_top_bid_id": top.get("id"),
+                      "auction_top_bid_at": top.get("ts")}})
+    if end_dt is not None and not listing.get("auction_end_at"):
+        await db.listings.update_one(
+            {"id": listing_id, "$or": [
+                {"auction_end_at": {"$exists": False}},
+                {"auction_end_at": None}]},
+            {"$set": {"auction_end_at": end_dt.isoformat()}})
+
+
+def _auction_prev_top(listing, top) -> dict:
+    """Previous top snapshot for rollback restore (never just unset)."""
+    if listing.get("auction_top_amount") is not None:
+        return {"auction_top_amount": listing.get("auction_top_amount"),
+                "auction_top_bidder_id": listing.get("auction_top_bidder_id"),
+                "auction_top_bid_id": listing.get("auction_top_bid_id"),
+                "auction_top_bid_at": listing.get("auction_top_bid_at")}
+    if top:
+        return {"auction_top_amount": top.get("amount"),
+                "auction_top_bidder_id": top.get("user_id"),
+                "auction_top_bid_id": top.get("id"),
+                "auction_top_bid_at": top.get("ts")}
+    return {}
+
+
+async def _auction_rollback_claim(listing_id, bid_id, prev_top,
+                                  extra_unset=()):
+    """Undo our claim after a failed bid insert: restore the previous
+    top (or unset when there was none) only while the claim is ours."""
+    update = {}
+    if prev_top:
+        update["$set"] = dict(prev_top)
+    unset = {k: "" for k in extra_unset}
+    if not prev_top:
+        unset.update({"auction_top_amount": "",
+                      "auction_top_bidder_id": "",
+                      "auction_top_bid_id": "",
+                      "auction_top_bid_at": ""})
+    if unset:
+        update["$unset"] = unset
+    await db.listings.update_one(
+        {"id": listing_id, "auction_top_bid_id": bid_id}, update)
+
+
 @api.post("/auctions/{listing_id}/bid")
 async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     active_cc = _require_active_country(user, country_code, action="المزايدة")
@@ -6382,7 +6750,57 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
         "currency": listing.get("currency", "ر.س"),
         "ts": datetime.now(timezone.utc).isoformat(),
     }
-    await db.bids.insert_one(bid)
+    # Phase 7: atomic top-bid claim closes the simultaneous-bid race.
+    # Previously read-top -> check -> insert let two concurrent bids both
+    # pass against the same top, leaving a lower bid in history as if
+    # valid. Now the listing row itself is the lock: one conditional
+    # update wins only if the stored top still allows this amount
+    # (top <= amount - increment; first bid: starting price likewise).
+    # Legacy auctions with bids but no auction_top_amount are backfilled
+    # first (idempotent; concurrent backfills write the same top).
+    await _auction_backfill_claim_fields(listing, listing_id, top, end_dt)
+    _prev_top = _auction_prev_top(listing, top)
+    _claim_ceiling = body.amount - min_increment
+    _claim_now = datetime.now(timezone.utc)
+    _claim = await db.listings.update_one(
+        {"id": listing_id, "status": "active",
+         "$and": [
+             # End time inside the atomic filter (Phase 7 closure): a
+             # bid racing the closing second / a buy-now end cannot
+             # claim after the auction has ended.
+             _auction_end_claim_clause(end_dt, _claim_now),
+             {"$or": [
+                 {"auction_top_amount": {"$lte": _claim_ceiling}},
+                 *_auction_top_absent_clauses([
+                     {"price": {"$lte": _claim_ceiling}},
+                     {"price": None},
+                     {"price": {"$exists": False}},
+                 ]),
+             ]},
+         ]},
+        {"$set": {"auction_top_amount": body.amount,
+                  "auction_top_bidder_id": user["id"],
+                  "auction_top_bid_id": bid_id,
+                  "auction_top_bid_at": bid["ts"]}})
+    if not getattr(_claim, "matched_count", 0):
+        # Lost the race (or the auction ended under us): report the real
+        # current minimum instead of recording an invalid bid.
+        _now_top = await db.bids.find_one(
+            {"listing_id": listing_id}, {"_id": 0}, sort=[("amount", -1)])
+        _now_current = (_now_top["amount"] if _now_top
+                        else (listing.get("price") or 0))
+        raise HTTPException(
+            409,
+            f"سبقك مزايد آخر — الحد الأدنى الآن: "
+            f"{_now_current + min_increment:,.0f}")
+    try:
+        await db.bids.insert_one(bid)
+    except Exception:
+        # Claim without a bid row would freeze the auction at a phantom
+        # top; restore the previous top (not just unset — that would
+        # reopen bidding below the real top), then surface the failure.
+        await _auction_rollback_claim(listing_id, bid_id, _prev_top)
+        raise
     bid.pop("_id", None)
     await _analytics_event("auction_bid", user_id=user["id"],
                            country_code=active_cc, listing_id=listing_id)
@@ -6403,13 +6821,19 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
             seconds_left = (end_dt - now).total_seconds()
             if 0 < seconds_left < 60:
                 new_end = now + timedelta(seconds=60)
-                extended_to = new_end.isoformat()
-                # Write back in the same place we read it from so the form
-                # round-trips correctly. We update both keys for safety.
-                update_doc = {"custom_fields.end_time": extended_to, "custom_fields.end_date": extended_to, "custom_fields.auction_end_at": extended_to, "auction_end_at": extended_to}
+                _extended = new_end.isoformat()
+                # Conditional (Phase 7 closure): only while still active
+                # and this bid is still the top — a buy-now/end racing
+                # us must not be resurrected by an anti-snipe extension.
+                update_doc = {"custom_fields.end_time": _extended, "custom_fields.end_date": _extended, "custom_fields.auction_end_at": _extended, "auction_end_at": _extended}
                 if "end_time" in (auction_meta or {}):
-                    update_doc["auction_meta.end_time"] = extended_to
-                await db.listings.update_one({"id": listing_id}, {"$set": update_doc})
+                    update_doc["auction_meta.end_time"] = _extended
+                _ext = await db.listings.update_one(
+                    {"id": listing_id, "status": "active",
+                     "auction_top_bid_id": bid_id},
+                    {"$set": update_doc})
+                if getattr(_ext, "matched_count", 0):
+                    extended_to = _extended
     except Exception as _e:
         # Anti-snipe is a non-critical enhancement — never block a valid bid.
         logger.warning(f"[anti-snipe] {_e}")
@@ -6502,18 +6926,50 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
         "ts": now.isoformat(),
         "kind": "buy_now",
     }
-    await db.bids.insert_one(bid)
+    # Single atomic claim BEFORE inserting the winning bid (Phase 7
+    # closure): status + top move together, gated on still-active,
+    # not-yet-ended, and top still below buy-now. A racing bid that
+    # claimed a top >= buy-now, a racing buy-now, or the closing
+    # second all make this claim miss — and no bid row is recorded.
+    await _auction_backfill_claim_fields(listing, listing_id, top, end_dt)
+    _prev_top = _auction_prev_top(listing, top)
+    claimed = await db.listings.update_one(
+        {"id": listing_id, "status": "active",
+         "$and": [
+             _auction_end_claim_clause(end_dt, now),
+             {"$or": [
+                 {"auction_top_amount": {"$lt": float(buy_now)}},
+                 *_auction_top_absent_clauses(),
+             ]},
+         ]},
+        {"$set": {"status": "ended", "ended_at": now.isoformat(),
+                  "ended_reason": "buy_now", "winner_id": user["id"],
+                  "auction_top_amount": float(buy_now),
+                  "auction_top_bidder_id": user["id"],
+                  "auction_top_bid_id": bid["id"],
+                  "auction_top_bid_at": bid["ts"]}})
+    if not getattr(claimed, "matched_count", 0):
+        raise HTTPException(409, "انتهى وقت المزاد")
+    try:
+        await db.bids.insert_one(bid)
+    except Exception:
+        # Roll the whole claim back: auction active again, previous
+        # top restored, no phantom winner.
+        await db.listings.update_one(
+            {"id": listing_id, "auction_top_bid_id": bid["id"],
+             "status": "ended"},
+            {"$set": {"status": "active", **_prev_top},
+             "$unset": {"ended_at": "", "ended_reason": "",
+                        "winner_id": "",
+                        **({} if _prev_top else {
+                            "auction_top_amount": "",
+                            "auction_top_bidder_id": "",
+                            "auction_top_bid_id": "",
+                            "auction_top_bid_at": ""})}})
+        raise
     bid.pop("_id", None)
     await _analytics_event("auction_bid", user_id=user["id"],
                            country_code=active_cc, listing_id=listing_id)
-    # Atomic claim: only the first buy-now ends the auction.
-    claimed = await db.listings.update_one(
-        {"id": listing_id, "status": "active"},
-        {"$set": {"status": "ended", "ended_at": now.isoformat(),
-                  "ended_reason": "buy_now", "winner_id": user["id"]}})
-    if not getattr(claimed, "modified_count", 1):
-        await db.bids.delete_one({"id": bid["id"]})
-        raise HTTPException(409, "انتهى وقت المزاد")
     count = await db.bids.count_documents({"listing_id": listing_id})
     asyncio.create_task(_broadcast_auction_event(listing_id, {
         "type": "ended", "reason": "buy_now", "bid": bid,
@@ -6809,6 +7265,7 @@ _CALL_TERMINAL_STATES = {"rejected", "ended", "missed", "failed"}
 _CALL_SIGNAL_MAX_BYTES = 64 * 1024
 _CALL_EXPIRY_TASK = None
 _PRESENCE_EXPIRY_TASK = None
+_DIGEST_TASK = None
 
 
 def _call_duration_seconds(session: dict) -> int:
@@ -7385,16 +7842,27 @@ async def list_conversations(user: dict = Depends(get_current_user)):
     convos = await db.conversations.find({"participants": user["id"], "hidden_for": {"$ne": user["id"]}, "$or": [{"country_code": active_cc}, {"country_code": {"$exists": False}}]}, {"_id": 0}).sort("last_ts", -1).to_list(length=200)
     # enrich with other participant info — return BOTH the nested `other`
     # object AND flat `other_*` keys (mobile UI uses the flat form).
+    # Batch the other-participant lookup (7B N+1): one $in query for the
+    # whole page instead of one find_one per conversation (up to 200).
+    _other_ids = sorted({next((p for p in c["participants"] if p != user["id"]), None)
+                         for c in convos} - {None})
+    _others = {}
+    if _other_ids:
+        async for _u in db.users.find(
+                {"id": {"$in": _other_ids}},
+                {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "phone_full": 1, "verified": 1, "identity_expires_at": 1}):
+            _public_verified(_u)
+            _others[_u["id"]] = _u
     for c in convos:
         other_id = next((p for p in c["participants"] if p != user["id"]), None)
         if other_id:
-            other = await db.users.find_one({"id": other_id}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "phone_full": 1, "verified": 1})
+            other = _others.get(other_id)
             c["other"] = other
             if other:
                 c["other_id"] = other.get("id")
                 c["other_name"] = other.get("name") or ""
                 c["other_avatar"] = other.get("avatar_url")
-                c["other_verified"] = bool(other.get("verified"))
+                c["other_verified"] = identity_verified_active(other)
         c["unread"] = c.get(f"unread_{user['id']}", 0)
     return convos
 
@@ -7891,6 +8359,14 @@ async def ai_image_search(body: AIImageSearchIn, user: dict = Depends(get_curren
 @api.get("/ai/providers/status")
 async def ai_provider_status(user: dict = Depends(require_admin)):
     return {"providers": await ai_orchestrator.status(), "rotation": os.getenv("AI_PROVIDER_ORDER", "gemini")}
+
+
+@api.get("/admin/ai/usage-report")
+async def admin_ai_usage_report(days: int = 30, user: dict = Depends(require_admin)):
+    """AI spend/usage by feature, day and model from ai_usage_events (7B).
+    Cost is estimated only from owner-configured AI_USAGE_PRICES_JSON rates."""
+    from ai_usage_report import usage_report
+    return await usage_report(db, days=days)
 
 
 @api.get("/admin/ai/config")
@@ -8679,6 +9155,12 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     old_videos = list(item.get("videos") or [])
     old_model_url = (item.get("custom_fields") or {}).get("model_3d_url")
     merged_custom_fields = update_data.get("custom_fields", item.get("custom_fields") or {})
+    # Any edit of an SA realestate listing re-validates the FAL gate
+    # (Phase 7 closure) — not only custom_fields/category edits, so a
+    # title-only edit cannot keep an agent listing license-free.
+    _validate_re_license(_edit_cat, listing_cc, merged_custom_fields)
+    if "custom_fields" in update_data:
+        update_data["custom_fields"] = merged_custom_fields
     _validate_model_3d(merged_custom_fields)
     merged_images = update_data.get("images", old_images)
     merged_videos = update_data.get("videos", old_videos)
@@ -9196,6 +9678,7 @@ async def admin_overview():
         "top_keywords": stats["top_keywords"],
         "queues": {"pending_listings": pending, "open_reports": open_reports},
         "recent_actions": recent_actions,
+        "security_indexes": _last_index_status(),
     }
 
 
@@ -9522,7 +10005,7 @@ async def admin_country_overview(country_code: str):
         "users": {
             "total": await db.users.count_documents(cq),
             "new_7d": await db.users.count_documents({**cq, "created_at": {"$gte": since7}}),
-            "verified": await db.users.count_documents({**cq, "verified": True}),
+            "verified": await db.users.count_documents({**cq, **_trust.identity_verified_query()}),
         },
         "listings": {
             "total": await db.listings.count_documents(cq),
@@ -9594,7 +10077,7 @@ async def admin_reports_center(days: int = 14, country_code: Optional[str] = Non
         },
         "users": {
             "new_in_period": await db.users.count_documents(ev_period),
-            "verified": await db.users.count_documents({"verified": True, **ccq}),
+            "verified": await db.users.count_documents({**_trust.identity_verified_query(), **ccq}),
         },
         "country_code": cc,
     }
@@ -9678,8 +10161,8 @@ async def admin_users(limit: int = 100, q: Optional[str] = None, country_code: O
     if country_code: query["country_code"] = country_code.upper()
     if banned is True: query["banned"] = True
     elif banned is False: query["$or"] = [{"banned": False}, {"banned": {"$exists": False}}]
-    if verified is True: query["verified"] = True
-    elif verified is False: query["$or"] = [{"verified": False}, {"verified": {"$exists": False}}]
+    if verified is True: query.update(_trust.identity_verified_query())
+    elif verified is False: query.update(_trust.identity_unverified_query())
     if q:
         import re as _re
         rx = {"$regex": _re.escape(q.strip()), "$options": "i"}
@@ -9753,7 +10236,17 @@ async def admin_unban(uid: str, user: dict = Depends(require_admin)):
 
 @admin_router.post("/users/{uid}/verify")
 async def admin_verify(uid: str, user: dict = Depends(require_admin)):
-    r = await db.users.update_one({"id": uid}, {"$set": {"verified": True}})
+    """Legacy verify endpoint — now delegates to the same expiring
+    record as the tier endpoint (365-day default, Phase 7 closure):
+    no new verification is ever written without an expiry."""
+    now = datetime.now(timezone.utc)
+    r = await db.users.update_one({"id": uid}, {"$set": {
+        "verified": True,
+        "identity_verified_at": now.isoformat(),
+        "identity_expires_at": (now + timedelta(days=365)).isoformat(),
+        "identity_method": "admin_review",
+        "identity_verified_by": user["id"],
+    }})
     if r.modified_count:
         await _admin_log(user["id"], "user_verify", uid)
     return {"updated": r.modified_count}
@@ -10281,9 +10774,9 @@ async def admin_seo_save(body: SEOIn):
 async def broadcast_notification(body: BroadcastIn):
     q: dict = {"banned": {"$ne": True}}
     if body.target == "verified":
-        q["verified"] = True
+        q.update(_trust.identity_verified_query())
     elif body.target == "unverified":
-        q["verified"] = {"$ne": True}
+        q.update(_trust.identity_unverified_query())
     elif body.target == "country" and body.country_code:
         q["country_code"] = body.country_code
     elif body.target == "category" and body.category:
@@ -11177,9 +11670,9 @@ async def _process_due_schedules(now_iso: str) -> int:
         target = sch.get("target") or "all"
         q: dict = {"banned": {"$ne": True}}
         if target == "verified":
-            q["verified"] = True
+            q.update(_trust.identity_verified_query())
         elif target == "unverified":
-            q["verified"] = {"$ne": True}
+            q.update(_trust.identity_unverified_query())
         elif target == "country" and sch.get("country_code"):
             q["country_code"] = sch["country_code"]
         elif target == "category" and sch.get("category"):
@@ -11607,9 +12100,18 @@ async def my_watches(country_code: Optional[str] = None, user: dict = Depends(ge
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
     watches = await db.watches.find({"user_id": user["id"], "country_code": active_cc}, {"_id": 0}).sort("created_at", -1).to_list(length=200)
+    # Batch listing lookup (7B N+1); country isolation filter unchanged.
+    _by_id = {}
+    if watches:
+        _q = public_listing_filter_for_country(
+            active_cc, {"id": {"$in": [w["listing_id"] for w in watches]}})
+        async for _l in db.listings.find(
+                _q, {"_id": 0, "id": 1, "title": 1, "price": 1, "currency": 1,
+                     "images": 1, "city": 1, "status": 1}):
+            _by_id[_l["id"]] = _l
     visible = []
     for w in watches:
-        listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": w["listing_id"]}), {"_id": 0, "id": 1, "title": 1, "price": 1, "currency": 1, "images": 1, "city": 1, "status": 1})
+        listing = _by_id.get(w["listing_id"])
         if listing:
             w["listing"] = listing
             visible.append(w)
@@ -11681,6 +12183,13 @@ async def get_seller_profile(seller_id: str):
     trust = trust_map.get(seller_id)
     if trust:
         s["seller_trust"] = _trust.public_trust(trust)
+    _vrow = await db.users.find_one(
+        {"id": seller_id},
+        {"_id": 0, "verified": 1, "phone_verified": 1, "email_verified": 1,
+         "identity_verified_at": 1, "identity_expires_at": 1,
+         "identity_method": 1}) or {}
+    s["verification"] = _trust.verification_block(_vrow)
+    s["verified"] = s["verification"]["identity_verified"]
     return s
 
 
@@ -11751,6 +12260,51 @@ async def my_trust(user: dict = Depends(get_current_user)):
     trust_map = await _seller_trust_map([user["id"]])
     trust = trust_map.get(user["id"]) or _trust.compute_trust({})
     return {"seller_id": user["id"], **trust}
+
+
+@api.get("/users/me/verification")
+async def my_verification(user: dict = Depends(get_current_user)):
+    """Own verification tier + expiry (Phase 7)."""
+    return {"user_id": user["id"], **_trust.verification_block(user)}
+
+
+class IdentityVerificationIn(BaseModel):
+    verified: bool
+    expires_days: int = Field(default=365, ge=1, le=3650)
+    method: Optional[str] = Field(default=None, max_length=60)
+
+
+@api.put("/admin/users/{target_id}/identity-verification")
+async def admin_set_identity_verification(
+        target_id: str, body: IdentityVerificationIn,
+        user: dict = Depends(require_admin)):
+    """Admin records an identity verification (or revokes it) with an
+    expiry — the badge is earned for a term, never forever (Phase 7).
+    Verification itself happens off-platform (documents/NAFATH/etc.);
+    this endpoint only records the outcome, audited."""
+    target = await db.users.find_one({"id": target_id}, {"_id": 0, "id": 1})
+    if not target:
+        raise HTTPException(404, "المستخدم غير موجود")
+    now = datetime.now(timezone.utc)
+    if body.verified:
+        update = {
+            "verified": True,
+            "identity_verified_at": now.isoformat(),
+            "identity_expires_at": (now + timedelta(
+                days=body.expires_days)).isoformat(),
+            "identity_method": (body.method or "admin_review")[:60],
+            "identity_verified_by": user["id"],
+        }
+    else:
+        update = {"verified": False, "identity_expires_at": None,
+                  "identity_method": None, "identity_verified_by": None}
+    await db.users.update_one({"id": target_id}, {"$set": update})
+    await _admin_log(user["id"], "identity_verification_set", target_id,
+                     {"verified": body.verified,
+                      "expires_days": body.expires_days if body.verified else None,
+                      "method": update.get("identity_method")})
+    fresh = await db.users.find_one({"id": target_id}, {"_id": 0}) or {}
+    return {"user_id": target_id, **_trust.verification_block(fresh)}
 
 
 @api.get("/meta/lifecycle")
@@ -12053,7 +12607,7 @@ async def admin_run_monitoring():
 @api.get("/cron/monitoring")
 async def cron_platform_monitoring(request: Request):
     """Protected scheduled check; configure a scheduler with X-Cron-Secret."""
-    supplied = request.headers.get("X-Cron-Secret", "") or request.query_params.get("secret", "")
+    supplied = request.headers.get("X-Cron-Secret", "")  # header only (Phase 7 closure)
     expected = os.environ.get("CRON_SECRET", "")
     if not expected or not hmac.compare_digest(supplied, expected):
         raise HTTPException(403, "Forbidden")
@@ -12067,6 +12621,11 @@ api.include_router(admin_router)
 
 
 # Admin digest test endpoint (placed after admin_router to access require_admin)
+@app.get("/api/_metrics", include_in_schema=False)
+async def _metrics_http_endpoint(user: dict = Depends(require_admin)):
+    return await _metrics_endpoint()
+
+
 @api.post("/admin/digest/test")
 async def admin_test_digest(user: dict = Depends(require_admin)):
     ok = await send_daily_digest_to(user["id"])
@@ -14064,7 +14623,7 @@ async def coins_claim_welcome_bonus(user: dict = Depends(get_current_user)):
     verified account and uses a stable idempotency key so retrying the request
     cannot mint a duplicate reward.
     """
-    if not user.get("verified"):
+    if not identity_verified_active(user):
         raise HTTPException(403, "يلزم توثيق الحساب قبل استلام مكافأة الـCoins")
     amount = _welcome_coins_amount()
     if amount <= 0:
@@ -14150,66 +14709,61 @@ async def wallet_claim_welcome_bonus(user: dict = Depends(get_current_user)):
 
 
 # ============================================================
-# Static pages — single source of truth shared by web + mobile.
-# Content mirrors /app/frontend/src/pages/StaticPages.js so both
-# platforms display identical text without drift.
+# Static pages — generated from frontend/src/pages/StaticPages.js
+# by tools/sync_static_pages.py (run it after editing web legal copy;
+# --check fails on drift). Mobile renders these via /static-pages.
 # ============================================================
+# --- BEGIN generated STATIC_PAGES (tools/sync_static_pages.py) ---
 STATIC_PAGES = {
-    "terms": {
-        "title": "الشروط والأحكام",
-        "body": (
-            "أهلاً بك في الحراج بلس. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:\n\n"
-            "1. الحراج بلس منصة وسيطة فقط لربط البائعين بالمشترين، ولا نتلقى أي مدفوعات أو نضمن أي صفقة.\n\n"
-            "2. يلتزم البائع بصحة المعلومات والصور المعروضة، ويتحمل وحده مسؤولية محتوى إعلانه.\n\n"
-            "3. يُمنع نشر أي محتوى مخالف للأنظمة أو الذوق العام، وستُحذف الإعلانات المخالفة فوراً.\n\n"
-            "4. ننصح بعقد الصفقات في أماكن عامة آمنة، والتحقق من المنتج قبل الدفع.\n\n"
-            "5. تحتفظ إدارة الحراج بلس بحقها في تعليق أو حذف أي حساب يخالف الشروط."
-        ),
+    'terms': {
+        'title': 'الشروط والأحكام',
+        'body': 'أهلاً بك في الحراج بلس. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:\n\nآخر تحديث: 2026-12-10\n\nدور المنصة وعدم الاحتفاظ بالأموال\nالحراج بلس منصة وسيطة فقط: تعرض الإعلانات وتتيح التواصل بين البائعين والمشترين، وليست طرفاً في أي عملية بيع أو شراء. لا نستلم ثمن أي سلعة ولا نحتفظ به ولا نحوّله، ولا نقدّم خدمة حجز أموال أو ضمان للصفقات. الدفع والتسليم يتمان مباشرة بين الطرفين وعلى مسؤوليتهما.\n\nحسابك ومسؤولياتك\nأنت مسؤول عن صحة البيانات التي تقدمها، وعن حماية كلمة المرور وسرية حسابك، وعن كل نشاط يتم عبر حسابك. أبلغنا فوراً عن أي استخدام غير مصرّح به. يجب أن تكون لديك الأهلية القانونية للتعاقد وفق أنظمة بلدك لاستخدام المنصة وإبرام الصفقات.\n\nدقة الإعلانات والتراخيص\nالبائع وحده مسؤول عن صحة وصف إعلانه وصوره وسعره، وعن ملكيته للسلعة وحقه في بيعها. وعلى البائع الحصول على أي تراخيص يتطلبها نشاطه في بلده، مثل رخصة فال للإعلان العقاري في السعودية حيثما تنطبق، وإظهار رقم الترخيص عندما تطلبه الأنظمة أو المنصة.\n\nالمحتوى والسلوك المحظور\nيُمنع نشر ما يخالف الأنظمة، أو السلع المسروقة أو المقلدة، أو ما يحظر بيعه في بلدك، كما يُمنع الاحتيال وانتحال الشخصية والإساءة إلى المستخدمين وإرسال الرسائل المزعجة ونشر بيانات شخصية للغير دون إذن والتحايل على أنظمة المنصة أو إساءة استخدام نقاط Coins.\n\nالعروض والمزادات\nالعرض أو المزايدة عبر المنصة تعبير عن الاهتمام فقط، ولا ينشئ بيعاً ملزماً بذاته. لا يكتمل أي اتفاق إلا إذا اتفق الطرفان صراحة على السلعة والسعر والتسليم، وبعد فحص السلعة. لا تضمن المنصة إتمام أي صفقة أو التزام أي طرف بعرضه.\n\nالإشراف والتعليق\nقد نراجع المحتوى ونخفي أو نحذف ما يخالف هذه الشروط، وقد نقيّد أو نعلّق أو نغلق الحسابات المخالفة أو الاحتيالية، دون إشعار مسبق عند الضرورة لحماية المستخدمين أو الامتثال للأنظمة. يمكنك الاعتراض على أي إجراء عبر صفحة التواصل معنا.\n\nالسلامة عند المقابلة والدفع\nقابل الطرف الآخر في مكان عام آمن، وافحص السلعة قبل الدفع، ولا تحوّل مالاً مقدماً لشخص لا تعرفه. احذر الروابط المشبوهة وطلبات رموز التحقق: لن تطلب منك المنصة كلمة المرور أو رمز التحقق أبداً.\n\nالمحفظة ونقاط Coins\nالمحفظة داخل المنصة للنقاط فقط: نقاط Coins ليست مالاً ولا رصيداً نقدياً، ولا يمكن سحبها أو تحويلها إلى نقد. تُكسب النقاط وتُنفق داخل المنصة وفق سياسة الاسترداد ونقاط Coins.\n\nحدود المسؤولية\nتُقدَّم المنصة كما هي، في حدود ما يسمح به القانون. لا نضمن صحة أي إعلان أو هوية أي مستخدم أو جودة أي سلعة أو إتمام أي صفقة، ولسنا مسؤولين عن خسائر تنشأ من صفقات بين المستخدمين أو من محتوى ينشره الغير أو من انقطاع خارج عن سيطرتنا المعقولة. لا شيء في هذه الشروط يحد من مسؤولية لا يجوز تحديدها بموجب القانون.\n\nتغيير هذه الشروط\nقد نحدّث هذه الشروط من وقت لآخر وننشر النسخة المحدّثة في هذه الصفحة مع تاريخ التحديث. استمرارك في استخدام المنصة بعد النشر يعني قبولك النسخة المحدّثة. وسنسعى إلى الإشعار داخل المنصة أو بالبريد الإلكتروني عن التغييرات الجوهرية حيثما أمكن.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'title_en': 'Terms and Conditions',
+        'body_en': "Welcome to Haraj Plus. By using this application, you agree to the following terms:\n\nLast updated: 2026-12-10\n\nRole of the platform and no holding of money\nAlhrajplus is an intermediary platform only: it displays listings and enables buyers and sellers to contact each other, and it is not a party to any sale or purchase. We do not receive, hold, or transfer the price of any item, and we provide no escrow or transaction guarantee. Payment and delivery take place directly between the parties and at their own responsibility.\n\nYour account and responsibilities\nYou are responsible for the accuracy of the information you provide, for protecting your password and account confidentiality, and for all activity through your account. Notify us immediately of any unauthorized use. You must have the legal capacity to contract under the laws of your country to use the platform and conclude deals.\n\nListing accuracy and licenses\nThe seller alone is responsible for the accuracy of the listing description, photos, and price, and for owning the item and having the right to sell it. The seller must obtain any licenses required for their activity in their country, such as the FAL real-estate advertising license in Saudi Arabia where it applies, and display the license number when regulations or the platform require it.\n\nProhibited content and conduct\nIt is prohibited to post anything that violates the law, stolen or counterfeit goods, or anything whose sale is prohibited in your country. Fraud, impersonation, abusing other users, spam, publishing other people's personal data without permission, circumventing platform systems, and abusing Coins points are also prohibited.\n\nOffers and auctions\nAn offer or bid through the platform is only an expression of interest and does not by itself create a binding sale. No agreement is complete unless both parties expressly agree on the item, price, and delivery, after inspecting the item. The platform does not guarantee that any deal will be completed or that any party will honor their offer.\n\nModeration and suspension\nWe may review content and hide or remove anything that violates these terms, and we may restrict, suspend, or close violating or fraudulent accounts, without prior notice where necessary to protect users or comply with the law. You may appeal any action through the Contact Us page.\n\nSafety when meeting and paying\nMeet the other party in a safe public place, inspect the item before paying, and do not send money in advance to someone you do not know. Beware of suspicious links and requests for verification codes: the platform will never ask for your password or verification code.\n\nWallet and Coins points\nThe in-platform wallet is for points only: Coins points are not money or a cash balance, and they cannot be withdrawn or converted to cash. Points are earned and spent inside the platform under the Refunds and Coins Policy.\n\nLimits of liability\nThe platform is provided as is, to the extent permitted by law. We do not guarantee the accuracy of any listing, the identity of any user, the quality of any item, or the completion of any deal, and we are not liable for losses arising from deals between users, content posted by others, or interruptions beyond our reasonable control. Nothing in these terms limits liability that cannot be limited under the law.\n\nChanges to these terms\nWe may update these terms from time to time and will publish the updated version on this page with the update date. Continuing to use the platform after publication means you accept the updated version. We will seek to notify material changes inside the platform or by email where possible.\n\nFor questions about this policy, write to us at: contact@alhraj.online",
     },
-    "privacy": {
-        "title": "سياسة الخصوصية",
-        "body": (
-            "نحرص على حماية بياناتك. إليك ما نجمعه وكيف نستخدمه:\n\n"
-            "• البريد الإلكتروني ورقم الجوال — لإنشاء حسابك والتواصل معك.\n"
-            "• الموقع الجغرافي — لعرض الإعلانات القريبة منك (اختياري).\n"
-            "• الصور والوسائط — لرفع إعلاناتك فقط.\n"
-            "• لا نبيع بياناتك لأي طرف ثالث.\n"
-            "• يمكنك طلب حذف حسابك في أي وقت من الإعدادات."
-        ),
+    'privacy': {
+        'title': 'سياسة الخصوصية',
+        'body': 'نحرص على حماية بياناتك. إليك ما نجمعه وكيف نستخدمه:\n\nآخر تحديث: 2026-12-10\n\nبيانات الحساب والملف الشخصي\nنجمع الاسم والبريد الإلكتروني ورقم الجوال إن قدمته وصورة الملف الشخصي والدولة والمدينة التي تختارها، وبيانات تسجيل الدخول عند استخدام مزوّدي هوية خارجيين، وذلك لإنشاء حسابك وتشغيله والتواصل معك بشأن الخدمة.\n\nالإعلانات والوسائط والمحادثات\nنصوص إعلاناتك وصورها ومقاطع الفيديو فيها تُرفع وتُخزَّن لدى خدمة Cloudinary وتُعرض علناً لمن يتصفح المنصة. ورسائل المحادثة والوسائط المرسلة فيها تُخزَّن لتشغيل المحادثة، وقد تُراجع عند الإبلاغ عن إساءة أو للامتثال للأنظمة.\n\nالموقع وعنوان IP\nلتحديد دولتك تلقائياً قد يُرسَل عنوان IP الخاص بك إلى خدمات تحديد الموقع ip-api.com وipapi.co وipinfo.io. ولا نطلب موقعك الدقيق إلا بإذن جهازك أو متصفحك، مثلاً لعرض الإعلانات القريبة أو مشاركة موقعك في محادثة، ويمكنك رفض الإذن أو إيقافه من إعدادات الجهاز.\n\nالجهاز والإشعارات\nنجمع معلومات أساسية عن الجهاز والمتصفح لتشغيل الخدمة وتأمينها. وإن فعّلت الإشعارات، نخزّن رموز إشعارات Expo للتطبيق ورموز Web Push للمتصفح لإرسال تنبيهات الرسائل والعروض، ويمكنك إيقاف الإشعارات من إعدادات الجهاز أو المتصفح في أي وقت.\n\nتحليلاتنا الداخلية\nنسجّل أحداث استخدام داخل المنصة، مثل مشاهدات الصفحات والإعلانات وعمليات البحث والجلسات، في سجلات تحليل خاصة بنا لقياس الأداء وتحسين الخدمة ومنع إساءة الاستخدام والاحتيال.\n\nPostHog وGoogle Analytics\nنستخدم خدمة PostHog لتحليل استخدام الواجهة، وقد يشمل ذلك تسجيل جلسات لتفاعلات الواجهة لفهم الأعطال وتحسين التجربة. كما قد يعمل Google Analytics 4 فقط عندما يكون معرّفه مضبوطاً في بيئة النشر، مع تفعيل إخفاء عنوان IP. قد تُعالَج بيانات التحليل هذه لدى هذين المزوّدين خارج بلدك.\n\nميزات الذكاء الاصطناعي\nعند استخدام ميزات الذكاء الاصطناعي، قد يُرسَل نص إعلانك أو صورته أو سؤالك إلى مزوّدي ذكاء اصطناعي خارجيين يضبطهم مشغّل المنصة، مثل Gemini أو مزوّد متوافق مع OpenAI، لإنتاج اقتراح سعر أو وصف أو رد، أو للمساعدة في الإشراف على المحتوى. لا ترسل عبر هذه الميزات بيانات حساسة لا تحتاجها الميزة.\n\nالبريد الإلكتروني\nنرسل رسائل التحقق واستعادة كلمة المرور والتنبيهات عبر خدمة Resend، التي تعالج بريدك الإلكتروني ومحتوى الرسالة لغرض الإرسال فقط.\n\nملفات تعريف الارتباط والتخزين المحلي\nنستخدم ملفات تعريف الارتباط والتخزين المحلي في متصفحك لحفظ جلستك ورموز تسجيل الدخول واللغة والمظهر والدولة والتفضيلات ومسودات الإعلانات، إضافة إلى معرّفات التحليل لدى PostHog وGoogle Analytics عند عملهما. حذف هذه البيانات من المتصفح قد يسجّل خروجك ويفقد تفضيلاتك.\n\nالتحقق من الجوال والهوية\nعند توثيق رقم جوالك قد يُرسَل رقمك إلى خدمة Twilio Verify لإرسال رمز التحقق والتحقق منه. وتوثيق الهوية يتم خارج المنصة أو بمراجعة الإدارة؛ نسجّل نتيجة التوثيق وتاريخ انتهائه وطريقته، ولا نطلب إرسال صور وثائق الهوية عبر محادثات المنصة. وإن قدّمت وثيقة للإدارة لغرض التوثيق، تُستخدم لمراجعة التوثيق فقط وتُحفظ بقدر ما يلزم لذلك والامتثال للأنظمة.\n\nالمكالمات الصوتية\nالمكالمات الصوتية داخل المنصة تعمل بتقنية WebRTC بين الطرفين. لبدء الاتصال قد يتصل جهازك بخادم Google STUN (stun.l.google.com) فيظهر له عنوان IP الخاص بك، وقد تمر الوسائط المشفرة عبر خادم TURN إن كان مضبوطاً في بيئة النشر. لا نسجّل المكالمات الصوتية.\n\nتسجيل الدخول عبر مزوّدين خارجيين\nإن اخترت تسجيل الدخول عبر Google أو Apple أو X أو Snapchat، يشاركنا المزوّد — بموافقتك لديه — معرّف حسابك واسمه وبريده الإلكتروني بقدر ما يتيحه، ونستخدمها لإنشاء حسابك وتسجيل دخولك. يخضع تعامل المزوّد مع بياناتك لسياسة الخصوصية الخاصة به.\n\nسكريبتات خارجية ومراقبة الأخطاء\nصفحة الويب تحمّل سكريبتاً خارجياً من assets.emergent.sh (Emergent) قد يتلقى بيانات تقنية مثل عنوان IP ونوع المتصفح وبيانات استخدام الصفحة. كما قد تُفعَّل خدمة Sentry اختيارياً في بيئة النشر لمراقبة أخطاء الخادم، فتتلقى تقارير الأخطاء وبيانات تقنية عن الجهاز والطلب دون إرسال بيانات شخصية افتراضياً. إن لم تُفعَّل الخدمة لا تُرسَل إليها بيانات.\n\nالمشاركة وعدم بيع البيانات\nلا نبيع بياناتك لأي طرف ثالث. نشارك البيانات فقط مع مزوّدي الخدمة المذكورين في هذه السياسة لتشغيل المنصة، أو عند وجود طلب قانوني ملزم، أو لحماية الحقوق والسلامة ومنع الاحتيال. وما تنشره في إعلانك أو ملفك الشخصي يراه الجمهور، فلا تنشر ما لا تريد إظهاره.\n\nالاحتفاظ بالبيانات وحذف الحساب\nنحتفظ ببياناتك ما دام حسابك نشطاً أو بقدر ما يلزم لتشغيل الخدمة والامتثال للأنظمة ومنع الاحتيال. يمكنك طلب حذف حسابك من الإعدادات؛ يُراجَع الطلب من الإدارة ولا يُنفَّذ فوراً، وقد تبقى نسخ احتياطية أو سجلات أمنية لفترة إضافية قبل حذفها أو جعلها مجهولة.\n\nملخص مدد الاحتفاظ\nباختصار: بيانات الحساب والإعلانات والمحادثات تبقى ما دام الحساب نشطاً أو بقدر ما يلزم للخدمة والامتثال ومنع الاحتيال؛ رموز التحقق وحالات تسجيل الدخول الخارجي قصيرة العمر وتنتهي تلقائياً؛ مسودات الإعلانات غير المنشورة تنتهي وتُحذف مع وسائطها اليتيمة؛ سجلات التحليل والأمان والنسخ الاحتياطية قد تبقى فترة إضافية بعد حذف الحساب قبل حذفها أو جعلها مجهولة. لا نطبّق حالياً حذفاً تلقائياً شاملاً بموعد موحّد لكل البيانات.\n\nحقوقك والتواصل معنا\nيمكنك تعديل بيانات ملفك وإيقاف الإشعارات بنفسك، ويمكنك مراسلتنا لطلب الاطلاع على بياناتك أو تصحيحها أو حذفها أو الاعتراض على معالجة معينة، وسنرد بقدر ما يتيحه القانون المطبق عليك.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'title_en': 'Privacy Policy',
+        'body_en': "We care about protecting your data. Here's what we collect and how we use it:\n\nLast updated: 2026-12-10\n\nAccount and profile data\nWe collect your name, email address, phone number if you provide it, profile photo, and the country and city you choose, as well as sign-in data when you use external identity providers, in order to create and operate your account and contact you about the service.\n\nListings, media, and chats\nThe text, photos, and videos in your listings are uploaded to and stored with the Cloudinary service and shown publicly to anyone browsing the platform. Chat messages and media sent in chats are stored to operate the conversation and may be reviewed when abuse is reported or to comply with the law.\n\nLocation and IP address\nTo detect your country automatically, your IP address may be sent to the location services ip-api.com, ipapi.co, and ipinfo.io. We only request your precise location with your device or browser permission, for example to show nearby listings or share your location in a chat, and you can refuse or turn off that permission in your device settings.\n\nDevice and notifications\nWe collect basic device and browser information to operate and secure the service. If you enable notifications, we store Expo push tokens for the app and Web Push tokens for the browser to send message and offer alerts, and you can turn notifications off in your device or browser settings at any time.\n\nOur first-party analytics\nWe record usage events inside the platform, such as page and listing views, searches, and sessions, in our own analytics records to measure performance, improve the service, and prevent abuse and fraud.\n\nPostHog and Google Analytics\nWe use the PostHog service to analyze interface usage, which may include session recording of interface interactions to understand faults and improve the experience. Google Analytics 4 may also run only when its ID is configured in the deployment environment, with IP anonymization enabled. This analytics data may be processed by these providers outside your country.\n\nAI features\nWhen you use AI features, your listing text or photo or your question may be sent to external AI providers configured by the platform operator, such as Gemini or an OpenAI-compatible provider, to produce a price suggestion, description, or reply, or to help moderate content. Do not send sensitive data through these features that the feature does not need.\n\nEmail\nWe send verification, password-reset, and alert emails through the Resend service, which processes your email address and the message content for the purpose of sending only.\n\nCookies and local storage\nWe use cookies and local storage in your browser to keep your session and sign-in tokens, language, theme, country, preferences, and listing drafts, in addition to analytics identifiers from PostHog and Google Analytics when they run. Deleting this data from your browser may sign you out and lose your preferences.\n\nPhone and identity verification\nWhen you verify your mobile number, your number may be sent to Twilio Verify to send and check the verification code. Identity verification happens off-platform or through admin review; we record the verification outcome, its expiry date and method, and we do not ask you to send identity-document images through platform chats. If you provide a document to the administration for verification, it is used only to review that verification and kept only as long as needed for that purpose and for legal compliance.\n\nVoice calls\nVoice calls inside the platform use WebRTC between the two parties. To establish the connection your device may contact a Google STUN server (stun.l.google.com), which will see your IP address, and the encrypted media may pass through a TURN server if one is configured in the deployment. We do not record voice calls.\n\nSign-in through external providers\nIf you choose to sign in through Google, Apple, X or Snapchat, the provider shares with us — with your consent there — your account identifier, name and email address to the extent it makes them available, and we use them to create your account and sign you in. The provider's handling of your data is governed by its own privacy policy.\n\nExternal scripts and error monitoring\nThe web page loads an external script from assets.emergent.sh (Emergent), which may receive technical data such as your IP address, browser type and page-usage data. The Sentry service may also be optionally enabled in the deployment to monitor server errors; it then receives error reports and technical data about the device and request, without personal data being sent by default. If the service is not enabled, no data is sent to it.\n\nSharing and no sale of data\nWe do not sell your data to any third party. We share data only with the service providers named in this policy to operate the platform, when there is a binding legal request, or to protect rights and safety and prevent fraud. What you publish in your listing or profile is visible to the public, so do not publish anything you do not want shown.\n\nData retention and account deletion\nWe keep your data while your account is active or as needed to operate the service, comply with the law, and prevent fraud. You can request account deletion from Settings; the request is reviewed by the administration and is not carried out immediately, and backups or security logs may remain for an additional period before being deleted or anonymized.\n\nRetention summary\nIn short: account, listing and chat data remain while the account is active or as long as needed for the service, compliance and fraud prevention; verification codes and external sign-in states are short-lived and expire automatically; unpublished listing drafts expire and are deleted together with their orphaned media; analytics and security logs and backups may remain for an additional period after account deletion before being deleted or anonymised. We do not currently apply a single automatic deletion deadline to all data.\n\nYour rights and contacting us\nYou can edit your profile data and turn off notifications yourself, and you can write to us to request access to, correction of, or deletion of your data, or to object to a particular processing, and we will respond to the extent the law applicable to you allows.\n\nFor questions about this policy, write to us at: contact@alhraj.online",
     },
-    "about": {
-        "title": "عن الحراج بلس",
-        "body": (
-            "الحراج بلس هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي "
-            "لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.\n\n"
-            "نهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:\n\n"
-            "• اقتراح السعر بالذكاء الاصطناعي\n"
-            "• عارض صور احترافي وفيديو\n"
-            "• شات مباشر بكل الوسائط\n"
-            "• خرائط وإعلانات قريبة منك\n"
-            "• 5+ لغات لخدمة كل المقيمين\n\n"
-            "الإصدار 1.5 — 2026"
-        ),
+    'refunds': {
+        'title': 'سياسة الاسترداد ونقاط Coins',
+        'body': 'توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.\n\nآخر تحديث: 2026-12-10\n\nطبيعة نقاط Coins\nنقاط Coins نقاط ترويجية داخل المنصة فقط: ليست عملة ولا مالاً ولا رصيداً نقدياً، ولا قيمة نقدية لها، ولا يمكن سحبها أو تحويلها إلى نقد أو إلى حساب بنكي، ولا بيعها أو نقلها مقابل مال، ولا تستحق عليها أي فوائد.\n\nكسب النقاط وإنفاقها\nقد تُكسب النقاط من مكافأة ترحيبية أو إحالة مؤهلة أو فتح روابط مشاركة، وفق القواعد والمبالغ المعروضة في المنصة وقت الكسب، وقد تتغير هذه المبالغ والقواعد. وتُنفق النقاط على ترويج الإعلانات وخدمات داخل المنصة إن أُتيحت، ويُخصم الإنفاق من رصيد Coins فقط.\n\nتنفيذ الترويج\nيبدأ ترويج الإعلان بعد نجاح خصم النقاط، ويظهر الإعلان مروَّجاً للمدة والقوة المشتراة. ترتيب الظهور وعدد المشاهدات والرسائل يتأثر بعوامل أخرى، ولا نضمن بيع السلعة أو عدداً محدداً من المشاهدات أو الرسائل.\n\nمتى نعيد النقاط\nإذا خُصمت نقاطك بسبب خطأ تقني أو خصم مكرر، أو لم يُنفَّذ الترويج بسبب المنصة، راسلنا وسنراجع الحالة؛ وبعد تحقق الإدارة نعيد النقاط المخصومة إلى رصيد Coins الخاص بك. الإعادة تكون نقاطاً لا نقداً. ولا تُعاد النقاط لمجرد عدم بيع السلعة أو تغيير الرأي بعد بدء ترويج نُفِّذ فعلاً.\n\nصفقات البائع والمشتري\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به، لذلك لا تستطيع رد ثمن أي صفقة بين مستخدمين. أي استرداد لثمن سلعة يتفق عليه البائع والمشتري مباشرة بينهما، ويمكنك إبلاغنا عن أي احتيال مشتبه به لمراجعته من جهة الإشراف.\n\nانتهاء صلاحية النقاط\nحالياً لا تنتهي نقاط Coins بموعد انتهاء مطبّق في النظام. وإن أُدخل انتهاء للصلاحية مستقبلاً، فسيُعلَن عنه داخل المنصة قبل تطبيقه بمهلة معقولة.\n\nإساءة الاستخدام والاحتيال\nإنشاء حسابات وهمية أو إحالة النفس أو التلاعب بروابط المشاركة لكسب النقاط قد يؤدي إلى عكس النقاط المكتسبة بهذه الطرق وتعليق الحساب. كما قد تُصحَّح النقاط الممنوحة بخطأ واضح في الرصيد.\n\nاذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى نتمكن من التحقق بسرعة.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'title_en': 'Refunds and Coins Policy',
+        'body_en': 'This policy explains the nature of Coins points, how they are earned and spent, and when they are re-credited to your balance.\n\nLast updated: 2026-12-10\n\nNature of Coins points\nCoins are promotional points inside the platform only: they are not currency, money, or a cash balance, they have no cash value, and they cannot be withdrawn, converted to cash or to a bank account, sold, or transferred for money, and no interest accrues on them.\n\nEarning and spending points\nPoints may be earned from a welcome reward, a qualifying referral, or opens of share links, under the rules and amounts shown in the platform at the time of earning, and those amounts and rules may change. Points are spent on promoting listings and on in-platform services if offered, and spending is deducted from the Coins balance only.\n\nDelivery of promotion\nListing promotion starts after the points are successfully deducted, and the listing appears promoted for the purchased duration and strength. Ranking, views, and messages are affected by other factors, and we do not guarantee a sale or a specific number of views or messages.\n\nWhen we re-credit points\nIf your points were deducted because of a technical error or a duplicate deduction, or the promotion was not delivered because of the platform, write to us and we will review the case; after the administration verifies it, we will re-credit the deducted points to your Coins balance. Re-credit is in points, not cash. Points are not re-credited merely because the item did not sell or you changed your mind after a promotion that was actually delivered had started.\n\nBuyer and seller deals\nThe platform does not receive or hold the price of items, so it cannot refund the price of any deal between users. Any refund of an item price is agreed directly between the seller and the buyer, and you can report suspected fraud to us for moderation review.\n\nExpiry of points\nCurrently Coins points do not expire under any expiry date applied in the system. If an expiry is introduced in the future, it will be announced inside the platform a reasonable time before it is applied.\n\nAbuse and fraud\nCreating fake accounts, referring yourself, or manipulating share links to earn points may lead to reversal of points earned in these ways and suspension of the account. Points granted by a clear balance error may also be corrected.\n\nMention your account email, the deduction date, and the listing concerned so we can verify quickly.\n\nFor questions about this policy, write to us at: contact@alhraj.online',
     },
-    "contact": {
-        "title": "تواصل معنا",
-        "body": (
-            "للأعمال والإعلان وطلبات الشراكة:\n\n"
-            "📧 contact@alhraj.online\n"
-            "📧 support@alhraj.online\n"
-            "🌐 الموقع: alhraj.online\n\n"
-            "💬 آلية التواصل: نرد على رسائلكم خلال 24-48 ساعة."
-        ),
+    'about': {
+        'title': 'عن الحراج بلس',
+        'body': 'الحراج بلس هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.\n\nنهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:\n• اقتراح السعر بالذكاء الاصطناعي\n• عارض صور احترافي وفيديو\n• شات مباشر بكل الوسائط\n• خرائط وإعلانات قريبة منك\n• 5+ لغات لخدمة كل المقيمين\nالإصدار 1.5 — 2026',
+        'title_en': 'About Haraj Plus',
+        'body_en': 'Haraj Plus is a modern Arab buying and selling platform for Gulf countries, powered by artificial intelligence to make the buying and selling process faster, smarter, and more secure.\n\nWe aim to connect sellers and buyers in the Arabian Gulf through a luxurious and seamless experience, with exclusive features such as:\n• AI price suggestion\n• Professional Photo and Video Viewer\n• Live chat with all media\n• Maps and ads near you\n• 5+ languages to serve all residents\nVersion 1.5 — 2026',
+    },
+    'contact': {
+        'title': 'تواصل معنا',
+        'body': 'للأعمال والإعلان وطلبات الشراكة:\n\n📧 contact@alhraj.online\n📧 support@alhraj.online\n🌐 الموقع: alhraj.online\n\n💬 آلية التواصل: نرد على رسائلكم خلال 24-48 ساعة.',
+        'title_en': 'Contact Us',
+        'body_en': 'For business, advertising and partnership requests:\n\n📧 contact@alhraj.online\n📧 support@alhraj.online\n🌐 Website: alhraj.online\n\n💬 We reply to your messages within 24-48 hours.',
     },
 }
+# --- END generated STATIC_PAGES ---
 
 
 @api.get("/static-pages/{slug}")
-async def get_static_page(slug: str):
+async def get_static_page(slug: str, lang: str = "ar"):
+    """Legal/static page for mobile, synced from the web pages by
+    tools/sync_static_pages.py. lang=en serves the English rendering
+    from the same translation table the web UI uses; anything else
+    falls back to Arabic (the legal text of record)."""
     page = STATIC_PAGES.get(slug)
     if not page:
         raise HTTPException(404, "الصفحة غير موجودة")
-    return {"slug": slug, "title": page["title"], "body": page["body"]}
+    if (lang or "").lower().startswith("en"):
+        return {"slug": slug, "lang": "en",
+                "title": page.get("title_en") or page["title"],
+                "body": page.get("body_en") or page["body"]}
+    return {"slug": slug, "lang": "ar",
+            "title": page["title"], "body": page["body"]}
 
 
 @api.post("/wallet/spend")
@@ -15002,9 +15556,9 @@ async def startup():
     await _safe_index(db.google_oauth_states, "expires_at", expireAfterSeconds=0)
     await db.messages.create_index([("convo_id", 1), ("ts", 1)])
     await _safe_index(db.coins_ledger, [("user_id", 1), ("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
-    await _safe_index(db.listing_shares, [("sharer_id", 1), ("client_share_id", 1)], unique=True)
-    await _safe_index(db.share_opens, [("idempotency_key", 1)], unique=True)
-    await _safe_index(db.referral_opens, [("idempotency_key", 1)], unique=True)
+    await _safe_index(db.listing_shares, [("sharer_id", 1), ("client_share_id", 1)], unique=True, partialFilterExpression={"client_share_id": {"$type": "string"}})
+    await _safe_index(db.share_opens, [("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
+    await _safe_index(db.referral_opens, [("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
     await _safe_index(db.listing_shares, [("listing_id", 1), ("country_code", 1), ("created_at", -1)])
     await _safe_index(db.wallet_transactions, [("user_id", 1), ("type", 1)], unique=True, partialFilterExpression={"type": "bonus"})
     await _safe_index(db.wallet_transactions, [("user_id", 1), ("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
@@ -15117,6 +15671,13 @@ async def startup():
     await _safe_index(db.admin_logs, [("ts", -1)])
     await _safe_index(db.admin_logs, [("admin_id", 1), ("ts", -1)])
     await _safe_index(db.ratings, [("author_id", 1), ("seller_id", 1)], unique=False)
+    # Phase 7: error tracking (env-gated, honest when unconfigured) +
+    # indexes for the 24 collections that had none. Failure-isolated:
+    # a unique-index build failing on legacy duplicates logs loudly and
+    # startup continues (first-deploy log review owed).
+    logger.info("[error-tracking] %s", _init_error_tracking())
+    _ix_counts = await _ensure_security_indexes(db, logger)
+    logger.info("[startup] security indexes: %s", _ix_counts)
 
     # Backfill SEO slugs for any listings that don't have one yet. Runs in the
     # background so startup isn't blocked. Idempotent — each listing's slug gets
@@ -15138,22 +15699,33 @@ async def startup():
     except Exception as _bwe:
         logger.warning(f"[startup] banned_words reload failed: {_bwe}")
 
-    # Start the smart notifications worker (abandoned drafts/searches + scheduled).
+    # Phase 7: in-process workers assume ONE worker process. With
+    # WEB_CONCURRENCY/UVICORN_WORKERS > 1 they stay off here unless this
+    # process is explicitly the leader (BACKGROUND_WORKER_MODE=leader),
+    # instead of every worker duplicating notifications/digests.
+    _workers_on, _workers_reason = _background_workers_enabled()
+    logger.info("[workers] background workers %s (%s)",
+                "on" if _workers_on else "OFF", _workers_reason)
     global _SMART_NOTIF_TASK, _CALL_EXPIRY_TASK, _PRESENCE_EXPIRY_TASK
-    if _SMART_NOTIF_TASK is None or _SMART_NOTIF_TASK.done():
+    global _MEDIA_CLEANUP_TASK, _DIGEST_TASK
+    if _workers_on and (_SMART_NOTIF_TASK is None or _SMART_NOTIF_TASK.done()):
         _SMART_NOTIF_TASK = asyncio.create_task(_smart_notifications_worker())
     # Finalize unanswered calls as durable missed-call rows. The work is
     # deterministic, low-cost, and runs inside the already persistent API
     # process so it remains available even when neither participant opens chat.
-    if _CALL_EXPIRY_TASK is None or _CALL_EXPIRY_TASK.done():
+    if _workers_on and (_CALL_EXPIRY_TASK is None or _CALL_EXPIRY_TASK.done()):
         _CALL_EXPIRY_TASK = asyncio.create_task(_call_expiry_worker())
-    if _PRESENCE_EXPIRY_TASK is None or _PRESENCE_EXPIRY_TASK.done():
+    if _workers_on and (_PRESENCE_EXPIRY_TASK is None or _PRESENCE_EXPIRY_TASK.done()):
         _PRESENCE_EXPIRY_TASK = asyncio.create_task(_presence_expiry_worker())
 
     # Start the media-cleanup retry worker (background — retries every 10 min)
-    global _MEDIA_CLEANUP_TASK
-    if _MEDIA_CLEANUP_TASK is None or _MEDIA_CLEANUP_TASK.done():
+    if _workers_on and (_MEDIA_CLEANUP_TASK is None or _MEDIA_CLEANUP_TASK.done()):
         _MEDIA_CLEANUP_TASK = asyncio.create_task(_media_cleanup_retry_worker())
+    # Daily digest scheduler (17:00 UTC = 20:00 Riyadh); the HTTP cron
+    # endpoint remains as claimed fallback, never a second send.
+    if _workers_on and (_DIGEST_TASK is None or _DIGEST_TASK.done()):
+        _DIGEST_TASK = asyncio.create_task(
+            _daily_digest_scheduler(db, _run_daily_digest, hour_utc=17))
 
     # ───────────────────────────────────────────────────────────────────
     # Phase 2 (2A): idempotent import of canonical location seed files
@@ -15211,11 +15783,17 @@ async def startup():
 
 @app.on_event("shutdown")
 async def shutdown():
-    global _CALL_EXPIRY_TASK, _PRESENCE_EXPIRY_TASK
-    if _CALL_EXPIRY_TASK and not _CALL_EXPIRY_TASK.done():
-        _CALL_EXPIRY_TASK.cancel()
-    if _PRESENCE_EXPIRY_TASK and not _PRESENCE_EXPIRY_TASK.done():
-        _PRESENCE_EXPIRY_TASK.cancel()
+    # Cancel ALL background workers (Phase 7 closure — previously only
+    # call/presence expiry were cancelled; smart-notif, media-cleanup
+    # and the digest scheduler were left to die with the loop).
+    _tasks = [t for t in (_SMART_NOTIF_TASK, _CALL_EXPIRY_TASK,
+                          _PRESENCE_EXPIRY_TASK, _MEDIA_CLEANUP_TASK,
+                          _DIGEST_TASK)
+              if t is not None and not t.done()]
+    for _t in _tasks:
+        _t.cancel()
+    if _tasks:
+        await asyncio.gather(*_tasks, return_exceptions=True)
     client.close()
 
 

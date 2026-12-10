@@ -1,0 +1,15 @@
+# Development/test dependencies: runtime set plus lint/type/test tools.
+# Production installs requirements.txt only; never install this file in
+# the production image. Pins are the exact versions previously carried
+# in requirements.txt (Phase 7 split, no version changes).
+-r requirements.txt
+black==26.3.1
+flake8==7.3.0
+isort==8.0.1
+mypy==1.20.0
+pytest==9.0.3
+iniconfig==2.3.0
+pluggy==1.6.0
+mccabe==0.7.0
+pycodestyle==2.14.0
+pyflakes==3.4.0

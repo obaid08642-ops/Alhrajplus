@@ -72,6 +72,13 @@ function getCampaignDetails() {
     }
 }
 
+export function getAnalyticsIds() {
+    return {
+        visitor_id: getOrCreate(VISITOR_KEY, "v"),
+        session_id: getOrCreate(SESSION_KEY, "s"),
+    };
+}
+
 export function trackEvent(event, details = {}) {
     if (typeof window === "undefined") return;
     const ua = navigator.userAgent || "";

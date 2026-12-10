@@ -818,6 +818,13 @@
     "bn": "আপনার অ্যাকাউন্ট নিষ্ক্রিয় করা হবে। আপনি কি নিশ্চিত?",
     "fr": "Votre compte sera désactivé. Êtes-vous sûr ?"
   },
+  "التحقق من الجوال والهوية": {
+    "en": "Phone and identity verification",
+    "ur": "فون اور شناخت کی تصدیق",
+    "hi": "फ़ोन और पहचान सत्यापन",
+    "bn": "ফোন ও পরিচয় যাচাই",
+    "fr": "Vérification du téléphone et de l'identité"
+  },
   "إدارة المتقدمين": {
     "en": "Manage applicants",
     "ur": "درخواست دہندگان کا انتظام",
@@ -1147,6 +1154,13 @@
     "bn": "রেফারেল কোড (ঐচ্ছিক)",
     "fr": "Code de parrainage (facultatif)"
   },
+  "دور المنصة وعدم الاحتفاظ بالأموال": {
+    "en": "Role of the platform and no holding of money",
+    "ur": "پلیٹ فارم کا کردار اور رقم نہ رکھنا",
+    "hi": "प्लेटफ़ॉर्म की भूमिका और धन न रखना",
+    "bn": "প্ল্যাটফর্মের ভূমিকা এবং অর্থ না রাখা",
+    "fr": "Rôle de la plateforme et non-détention de fonds"
+  },
   "لم يتم توليد اقتراحات": {
     "en": "No suggestions generated",
     "ur": "کوئی تجاویز تیار نہیں کی گئیں۔",
@@ -1350,6 +1364,13 @@
     "bn": "এখনো কোনো কথোপকথন নেই",
     "fr": "Aucune conversation pour le moment"
   },
+  "الحراج بلس منصة وسيطة فقط: تعرض الإعلانات وتتيح التواصل بين البائعين والمشترين، وليست طرفاً في أي عملية بيع أو شراء. لا نستلم ثمن أي سلعة ولا نحتفظ به ولا نحوّله، ولا نقدّم خدمة حجز أموال أو ضمان للصفقات. الدفع والتسليم يتمان مباشرة بين الطرفين وعلى مسؤوليتهما.": {
+    "en": "Alhrajplus is an intermediary platform only: it displays listings and enables buyers and sellers to contact each other, and it is not a party to any sale or purchase. We do not receive, hold, or transfer the price of any item, and we provide no escrow or transaction guarantee. Payment and delivery take place directly between the parties and at their own responsibility.",
+    "ur": "الحراج بلس صرف ایک درمیانی پلیٹ فارم ہے: یہ اشتہارات دکھاتا ہے اور خریداروں و فروخت کنندگان کو رابطے کی سہولت دیتا ہے، اور کسی خرید و فروخت کا فریق نہیں ہے۔ ہم کسی چیز کی قیمت وصول نہیں کرتے، اپنے پاس نہیں رکھتے اور منتقل نہیں کرتے، اور نہ ہی ایسکرو یا لین دین کی ضمانت دیتے ہیں۔ ادائیگی اور حوالگی براہ راست فریقین کے درمیان اور ان کی اپنی ذمہ داری پر ہوتی ہے۔",
+    "hi": "Alhrajplus केवल एक मध्यस्थ प्लेटफ़ॉर्म है: यह विज्ञापन दिखाता है और खरीदारों व विक्रेताओं को संपर्क करने देता है, और किसी भी खरीद-बिक्री का पक्ष नहीं है। हम किसी वस्तु की कीमत प्राप्त नहीं करते, अपने पास नहीं रखते और स्थानांतरित नहीं करते, और न ही एस्क्रो या लेन-देन की गारंटी देते हैं। भुगतान और डिलीवरी सीधे पक्षों के बीच और उनकी अपनी ज़िम्मेदारी पर होती है।",
+    "bn": "Alhrajplus শুধুমাত্র একটি মধ্যস্থতাকারী প্ল্যাটফর্ম: এটি বিজ্ঞাপন দেখায় এবং ক্রেতা ও বিক্রেতাদের যোগাযোগ করতে দেয়, এবং কোনো কেনাবেচার পক্ষ নয়। আমরা কোনো পণ্যের মূল্য গ্রহণ করি না, নিজের কাছে রাখি না বা হস্তান্তর করি না, এবং এসক্রো বা লেনদেনের গ্যারান্টি দিই না। অর্থপ্রদান ও হস্তান্তর সরাসরি পক্ষদের মধ্যে এবং তাদের নিজ দায়িত্বে হয়।",
+    "fr": "Alhrajplus est uniquement une plateforme intermédiaire : elle affiche des annonces et permet aux acheteurs et vendeurs de se contacter, sans être partie à aucune vente ou aucun achat. Nous ne recevons, ne détenons et ne transférons le prix d'aucun article, et nous ne fournissons ni séquestre ni garantie de transaction. Le paiement et la livraison ont lieu directement entre les parties, sous leur propre responsabilité."
+  },
   "متابعة بحساب Google": {
     "en": "Continue with Google account",
     "ur": "گوگل اکاؤنٹ کے ساتھ جاری رکھیں",
@@ -1546,6 +1567,13 @@
     "bn": "দাম প্রস্তাব করা যায়নি",
     "fr": "Impossible de suggérer le prix"
   },
+  "حسابك ومسؤولياتك": {
+    "en": "Your account and responsibilities",
+    "ur": "آپ کا اکاؤنٹ اور ذمہ داریاں",
+    "hi": "आपका खाता और ज़िम्मेदारियाँ",
+    "bn": "আপনার অ্যাকাউন্ট ও দায়িত্ব",
+    "fr": "Votre compte et vos responsabilités"
+  },
   "تعذر تأكيد البريد": {
     "en": "Unable to confirm email",
     "ur": "ای میل کی تصدیق نہیں ہو سکی",
@@ -1622,6 +1650,13 @@
     "hi": "विज्ञापन बैनर जोड़ें",
     "bn": "একটি ব্যানার বিজ্ঞাপন যোগ করুন",
     "fr": "Ajouter une bannière publicitaire"
+  },
+  "عند توثيق رقم جوالك قد يُرسَل رقمك إلى خدمة Twilio Verify لإرسال رمز التحقق والتحقق منه. وتوثيق الهوية يتم خارج المنصة أو بمراجعة الإدارة؛ نسجّل نتيجة التوثيق وتاريخ انتهائه وطريقته، ولا نطلب إرسال صور وثائق الهوية عبر محادثات المنصة. وإن قدّمت وثيقة للإدارة لغرض التوثيق، تُستخدم لمراجعة التوثيق فقط وتُحفظ بقدر ما يلزم لذلك والامتثال للأنظمة.": {
+    "en": "When you verify your mobile number, your number may be sent to Twilio Verify to send and check the verification code. Identity verification happens off-platform or through admin review; we record the verification outcome, its expiry date and method, and we do not ask you to send identity-document images through platform chats. If you provide a document to the administration for verification, it is used only to review that verification and kept only as long as needed for that purpose and for legal compliance.",
+    "ur": "جب آپ اپنا موبائل نمبر تصدیق کرتے ہیں تو آپ کا نمبر تصدیقی کوڈ بھیجنے اور جانچنے کے لیے Twilio Verify کو بھیجا جا سکتا ہے۔ شناخت کی تصدیق پلیٹ فارم سے باہر یا انتظامی جائزے سے ہوتی ہے؛ ہم تصدیق کا نتیجہ، اس کی میعاد اور طریقہ درج کرتے ہیں، اور پلیٹ فارم چیٹ کے ذریعے شناختی دستاویزات کی تصاویر نہیں مانگتے۔ اگر آپ تصدیق کے لیے انتظامیہ کو دستاویز دیں تو وہ صرف اسی جائزے کے لیے استعمال ہوتی ہے اور صرف اتنی مدت رکھی جاتی ہے جتنی اس مقصد اور قانونی تعمیل کے لیے ضروری ہو۔",
+    "hi": "जब आप अपना मोबाइल नंबर सत्यापित करते हैं, तो सत्यापन कोड भेजने और जाँचने के लिए आपका नंबर Twilio Verify को भेजा जा सकता है। पहचान सत्यापन प्लेटफ़ॉर्म के बाहर या प्रशासनिक समीक्षा से होता है; हम सत्यापन का परिणाम, उसकी समाप्ति तिथि और विधि दर्ज करते हैं, और प्लेटफ़ॉर्म चैट के माध्यम से पहचान दस्तावेज़ों की तस्वीरें नहीं माँगते। यदि आप सत्यापन के लिए प्रशासन को कोई दस्तावेज़ देते हैं, तो उसका उपयोग केवल उस सत्यापन की समीक्षा के लिए होता है और वह केवल उतने समय तक रखा जाता है जितना उस उद्देश्य और कानूनी अनुपालन के लिए आवश्यक हो।",
+    "bn": "আপনি যখন মোবাইল নম্বর যাচাই করেন, তখন যাচাই কোড পাঠানো ও পরীক্ষার জন্য আপনার নম্বর Twilio Verify-তে পাঠানো হতে পারে। পরিচয় যাচাই প্ল্যাটফর্মের বাইরে বা প্রশাসনিক পর্যালোচনায় হয়; আমরা যাচাইয়ের ফলাফল, মেয়াদ শেষের তারিখ ও পদ্ধতি লিপিবদ্ধ করি, এবং প্ল্যাটফর্ম চ্যাটের মাধ্যমে পরিচয়পত্রের ছবি পাঠাতে বলি না। যাচাইয়ের জন্য প্রশাসনকে নথি দিলে তা শুধু সেই যাচাই পর্যালোচনায় ব্যবহৃত হয় এবং শুধু সেই উদ্দেশ্য ও আইনি বাধ্যবাধকতার জন্য যতদিন প্রয়োজন ততদিন রাখা হয়।",
+    "fr": "Lorsque vous vérifiez votre numéro de mobile, celui-ci peut être envoyé à Twilio Verify pour l'envoi et le contrôle du code de vérification. La vérification d'identité se fait hors plateforme ou par examen administratif ; nous enregistrons le résultat, sa date d'expiration et sa méthode, et nous ne demandons pas l'envoi d'images de documents d'identité via les discussions de la plateforme. Si vous fournissez un document à l'administration aux fins de vérification, il n'est utilisé que pour cet examen et conservé uniquement le temps nécessaire à cette fin et au respect de la loi."
   },
   "إظهار رقم الجوال": {
     "en": "Show mobile number",
@@ -1749,6 +1784,13 @@
     "bn": "হোম - উপরে",
     "fr": "Accueil - Haut"
   },
+  "أنت مسؤول عن صحة البيانات التي تقدمها، وعن حماية كلمة المرور وسرية حسابك، وعن كل نشاط يتم عبر حسابك. أبلغنا فوراً عن أي استخدام غير مصرّح به. يجب أن تكون لديك الأهلية القانونية للتعاقد وفق أنظمة بلدك لاستخدام المنصة وإبرام الصفقات.": {
+    "en": "You are responsible for the accuracy of the information you provide, for protecting your password and account confidentiality, and for all activity through your account. Notify us immediately of any unauthorized use. You must have the legal capacity to contract under the laws of your country to use the platform and conclude deals.",
+    "ur": "آپ اپنی فراہم کردہ معلومات کی درستگی، اپنے پاس ورڈ اور اکاؤنٹ کی رازداری کی حفاظت، اور اپنے اکاؤنٹ سے ہونے والی تمام سرگرمی کے ذمہ دار ہیں۔ کسی بھی غیر مجاز استعمال کی فوراً اطلاع دیں۔ پلیٹ فارم استعمال کرنے اور سودے کرنے کے لیے آپ کے پاس اپنے ملک کے قوانین کے مطابق معاہدے کی قانونی اہلیت ہونی چاہیے۔",
+    "hi": "आप अपनी दी गई जानकारी की सटीकता, अपने पासवर्ड और खाते की गोपनीयता की सुरक्षा, और अपने खाते से होने वाली सभी गतिविधि के लिए ज़िम्मेदार हैं। किसी भी अनधिकृत उपयोग की तुरंत सूचना दें। प्लेटफ़ॉर्म का उपयोग करने और सौदे करने के लिए आपके पास अपने देश के कानूनों के अनुसार अनुबंध करने की कानूनी क्षमता होनी चाहिए।",
+    "bn": "আপনার দেওয়া তথ্যের সঠিকতা, আপনার পাসওয়ার্ড ও অ্যাকাউন্টের গোপনীয়তা রক্ষা এবং আপনার অ্যাকাউন্টের মাধ্যমে সব কার্যকলাপের জন্য আপনি দায়ী। কোনো অননুমোদিত ব্যবহার হলে অবিলম্বে আমাদের জানান। প্ল্যাটফর্ম ব্যবহার ও লেনদেন সম্পন্ন করতে আপনার দেশের আইন অনুযায়ী চুক্তি করার আইনি সক্ষমতা থাকতে হবে।",
+    "fr": "Vous êtes responsable de l'exactitude des informations que vous fournissez, de la protection de votre mot de passe et de la confidentialité de votre compte, ainsi que de toute activité effectuée via votre compte. Signalez-nous immédiatement toute utilisation non autorisée. Vous devez avoir la capacité juridique de contracter selon les lois de votre pays pour utiliser la plateforme et conclure des transactions."
+  },
   "السعر الابتدائي": {
     "en": "Starting Price",
     "ur": "ابتدائی قیمت",
@@ -1854,6 +1896,13 @@
     "bn": "মানচিত্রে দেখুন",
     "fr": "Afficher sur la carte"
   },
+  "تقرير استخدام الذكاء الاصطناعي": {
+    "en": "AI usage report",
+    "ur": "AI استعمال رپورٹ",
+    "hi": "AI उपयोग रिपोर्ट",
+    "bn": "AI ব্যবহারের রিপোর্ট",
+    "fr": "Rapport d'utilisation de l'IA"
+  },
   "مرحباً بعودتك 👋": {
     "en": "Welcome back 👋",
     "ur": "خوش آمدید واپس 👋",
@@ -1944,6 +1993,13 @@
     "hi": "विश्वसनीयता का स्तर",
     "bn": "নির্ভরযোগ্যতার মাত্রা",
     "fr": "Degré de fiabilité"
+  },
+  "دقة الإعلانات والتراخيص": {
+    "en": "Listing accuracy and licenses",
+    "ur": "اشتہارات کی درستگی اور لائسنس",
+    "hi": "विज्ञापनों की सटीकता और लाइसेंस",
+    "bn": "বিজ্ঞাপনের সঠিকতা ও লাইসেন্স",
+    "fr": "Exactitude des annonces et licences"
   },
   "سياسة الخصوصية": {
     "en": "Privacy Policy",
@@ -2148,6 +2204,13 @@
     "bn": "হারাজ প্লাস সম্পর্কে",
     "fr": "À propos de Haraj Plus"
   },
+  "البائع وحده مسؤول عن صحة وصف إعلانه وصوره وسعره، وعن ملكيته للسلعة وحقه في بيعها. وعلى البائع الحصول على أي تراخيص يتطلبها نشاطه في بلده، مثل رخصة فال للإعلان العقاري في السعودية حيثما تنطبق، وإظهار رقم الترخيص عندما تطلبه الأنظمة أو المنصة.": {
+    "en": "The seller alone is responsible for the accuracy of the listing description, photos, and price, and for owning the item and having the right to sell it. The seller must obtain any licenses required for their activity in their country, such as the FAL real-estate advertising license in Saudi Arabia where it applies, and display the license number when regulations or the platform require it.",
+    "ur": "فروخت کنندہ تنہا اپنے اشتہار کی تفصیل، تصاویر اور قیمت کی درستگی، اور چیز کی ملکیت اور اسے فروخت کرنے کے حق کا ذمہ دار ہے۔ فروخت کنندہ کو اپنے ملک میں اپنی سرگرمی کے لیے درکار تمام لائسنس حاصل کرنے ہوں گے، جیسے سعودی عرب میں جائیداد کے اشتہار کا فال لائسنس جہاں لاگو ہو، اور جب ضوابط یا پلیٹ فارم تقاضا کرے تو لائسنس نمبر ظاہر کرنا ہوگا۔",
+    "hi": "विक्रेता अकेले अपने विज्ञापन के विवरण, फ़ोटो और कीमत की सटीकता, तथा वस्तु के स्वामित्व और उसे बेचने के अधिकार के लिए ज़िम्मेदार है। विक्रेता को अपने देश में अपनी गतिविधि के लिए आवश्यक सभी लाइसेंस लेने होंगे, जैसे सऊदी अरब में रियल एस्टेट विज्ञापन का FAL लाइसेंस जहाँ लागू हो, और जब नियम या प्लेटफ़ॉर्म माँग करें तो लाइसेंस नंबर दिखाना होगा।",
+    "bn": "বিক্রেতা একাই তার বিজ্ঞাপনের বিবরণ, ছবি ও মূল্যের সঠিকতা এবং পণ্যের মালিকানা ও বিক্রির অধিকারের জন্য দায়ী। বিক্রেতাকে তার দেশে তার কার্যকলাপের জন্য প্রয়োজনীয় সব লাইসেন্স নিতে হবে, যেমন সৌদি আরবে রিয়েল এস্টেট বিজ্ঞাপনের FAL লাইসেন্স যেখানে প্রযোজ্য, এবং বিধি বা প্ল্যাটফর্ম চাইলে লাইসেন্স নম্বর দেখাতে হবে।",
+    "fr": "Le vendeur est seul responsable de l'exactitude de la description, des photos et du prix de son annonce, ainsi que de la propriété de l'article et de son droit de le vendre. Le vendeur doit obtenir toutes les licences requises pour son activité dans son pays, comme la licence FAL de publicité immobilière en Arabie saoudite lorsqu'elle s'applique, et afficher le numéro de licence lorsque la réglementation ou la plateforme l'exige."
+  },
   "تعذر تحميل الجلسات": {
     "en": "Could not load sessions",
     "ur": "سیشنز لوڈ نہیں ہو سکے",
@@ -2344,6 +2407,13 @@
     "bn": "দক্ষিণ আফ্রিকা",
     "fr": "Afrique du Sud"
   },
+  "المحتوى والسلوك المحظور": {
+    "en": "Prohibited content and conduct",
+    "ur": "ممنوعہ مواد اور رویہ",
+    "hi": "निषिद्ध सामग्री और आचरण",
+    "bn": "নিষিদ্ধ বিষয়বস্তু ও আচরণ",
+    "fr": "Contenu et comportements interdits"
+  },
   "حذف الإعلان؟": {
     "en": "Delete Ad?",
     "ur": "اشتہار حذف کریں؟",
@@ -2413,6 +2483,13 @@
     "hi": "सत्र समाप्त नहीं हो सका",
     "bn": "সেশন শেষ করা যায়নি",
     "fr": "Impossible de terminer la session"
+  },
+  "المكالمات الصوتية": {
+    "en": "Voice calls",
+    "ur": "صوتی کالز",
+    "hi": "वॉयस कॉल",
+    "bn": "ভয়েস কল",
+    "fr": "Appels vocaux"
   },
   "ملخص الإعلان": {
     "en": "Ad Summary",
@@ -2546,6 +2623,13 @@
     "hi": "सभी डिवाइस से लॉग आउट करें",
     "bn": "সব ডিভাইস থেকে লগ আউট করুন",
     "fr": "Se déconnecter de tous les appareils"
+  },
+  "يُمنع نشر ما يخالف الأنظمة، أو السلع المسروقة أو المقلدة، أو ما يحظر بيعه في بلدك، كما يُمنع الاحتيال وانتحال الشخصية والإساءة إلى المستخدمين وإرسال الرسائل المزعجة ونشر بيانات شخصية للغير دون إذن والتحايل على أنظمة المنصة أو إساءة استخدام نقاط Coins.": {
+    "en": "It is prohibited to post anything that violates the law, stolen or counterfeit goods, or anything whose sale is prohibited in your country. Fraud, impersonation, abusing other users, spam, publishing other people's personal data without permission, circumventing platform systems, and abusing Coins points are also prohibited.",
+    "ur": "قانون کی خلاف ورزی کرنے والی کوئی چیز، چوری شدہ یا جعلی سامان، یا وہ چیز جس کی فروخت آپ کے ملک میں ممنوع ہو، شائع کرنا ممنوع ہے۔ دھوکہ دہی، کسی اور کی شناخت اختیار کرنا، دوسرے صارفین سے بدسلوکی، اسپام، اجازت کے بغیر دوسروں کا ذاتی ڈیٹا شائع کرنا، پلیٹ فارم کے نظام کو دھوکہ دینا اور Coins پوائنٹس کا غلط استعمال بھی ممنوع ہے۔",
+    "hi": "कानून का उल्लंघन करने वाली कोई भी चीज़, चोरी का या नकली सामान, या वह चीज़ जिसकी बिक्री आपके देश में निषिद्ध हो, पोस्ट करना मना है। धोखाधड़ी, किसी और की पहचान धारण करना, अन्य उपयोगकर्ताओं से दुर्व्यवहार, स्पैम, अनुमति के बिना दूसरों का व्यक्तिगत डेटा प्रकाशित करना, प्लेटफ़ॉर्म प्रणालियों को चकमा देना और Coins पॉइंट्स का दुरुपयोग भी मना है।",
+    "bn": "আইন লঙ্ঘনকারী কিছু, চোরাই বা নকল পণ্য, অথবা আপনার দেশে যার বিক্রি নিষিদ্ধ তা প্রকাশ করা নিষেধ। প্রতারণা, অন্যের পরিচয় ধারণ, অন্য ব্যবহারকারীদের হয়রানি, স্প্যাম, অনুমতি ছাড়া অন্যের ব্যক্তিগত তথ্য প্রকাশ, প্ল্যাটফর্মের ব্যবস্থা ফাঁকি দেওয়া এবং Coins পয়েন্টের অপব্যবহারও নিষেধ।",
+    "fr": "Il est interdit de publier tout ce qui enfreint la loi, des biens volés ou contrefaits, ou tout ce dont la vente est interdite dans votre pays. La fraude, l'usurpation d'identité, le harcèlement d'autres utilisateurs, le spam, la publication de données personnelles d'autrui sans autorisation, le contournement des systèmes de la plateforme et l'abus des points Coins sont également interdits."
   },
   "جوال موثّق": {
     "en": "Verified phone",
@@ -2750,6 +2834,13 @@
     "bn": "স্থানের নাম",
     "fr": "Nom du site"
   },
+  "العروض والمزادات": {
+    "en": "Offers and auctions",
+    "ur": "پیشکشیں اور نیلامیاں",
+    "hi": "प्रस्ताव और नीलामी",
+    "bn": "অফার ও নিলাম",
+    "fr": "Offres et enchères"
+  },
   "الإحصائيات": {
     "en": "Statistics",
     "ur": "اعداد و شمار",
@@ -2953,6 +3044,13 @@
     "bn": "লন্ডন হিথ্রো",
     "fr": "Londres Heathrow"
   },
+  "العرض أو المزايدة عبر المنصة تعبير عن الاهتمام فقط، ولا ينشئ بيعاً ملزماً بذاته. لا يكتمل أي اتفاق إلا إذا اتفق الطرفان صراحة على السلعة والسعر والتسليم، وبعد فحص السلعة. لا تضمن المنصة إتمام أي صفقة أو التزام أي طرف بعرضه.": {
+    "en": "An offer or bid through the platform is only an expression of interest and does not by itself create a binding sale. No agreement is complete unless both parties expressly agree on the item, price, and delivery, after inspecting the item. The platform does not guarantee that any deal will be completed or that any party will honor their offer.",
+    "ur": "پلیٹ فارم کے ذریعے پیشکش یا بولی صرف دلچسپی کا اظہار ہے اور بذات خود کوئی پابند فروخت پیدا نہیں کرتی۔ کوئی معاہدہ اس وقت تک مکمل نہیں ہوتا جب تک دونوں فریق چیز، قیمت اور حوالگی پر واضح طور پر متفق نہ ہوں، اور چیز کا معائنہ نہ کر لیں۔ پلیٹ فارم کسی سودے کی تکمیل یا کسی فریق کے اپنی پیشکش پر قائم رہنے کی ضمانت نہیں دیتا۔",
+    "hi": "प्लेटफ़ॉर्म के माध्यम से प्रस्ताव या बोली केवल रुचि की अभिव्यक्ति है और अपने आप में कोई बाध्यकारी बिक्री नहीं बनाती। कोई समझौता तब तक पूरा नहीं होता जब तक दोनों पक्ष वस्तु, कीमत और डिलीवरी पर स्पष्ट रूप से सहमत न हों, और वस्तु की जाँच न कर लें। प्लेटफ़ॉर्म किसी सौदे के पूरे होने या किसी पक्ष के अपने प्रस्ताव पर कायम रहने की गारंटी नहीं देता।",
+    "bn": "প্ল্যাটফর্মের মাধ্যমে অফার বা দর শুধু আগ্রহের প্রকাশ এবং নিজে থেকে কোনো বাধ্যতামূলক বিক্রি তৈরি করে না। পণ্য পরীক্ষার পর উভয় পক্ষ পণ্য, মূল্য ও হস্তান্তরে স্পষ্টভাবে সম্মত না হলে কোনো চুক্তি সম্পূর্ণ হয় না। প্ল্যাটফর্ম কোনো লেনদেন সম্পন্ন হওয়ার বা কোনো পক্ষের তার অফার রক্ষার গ্যারান্টি দেয় না।",
+    "fr": "Une offre ou une enchère via la plateforme n'est qu'une expression d'intérêt et ne crée pas à elle seule une vente contraignante. Aucun accord n'est conclu tant que les deux parties ne se sont pas expressément entendues sur l'article, le prix et la livraison, après inspection de l'article. La plateforme ne garantit ni l'aboutissement d'une transaction ni le respect de son offre par une partie."
+  },
   "إنهاء الجلسة": {
     "en": "End session",
     "ur": "سیشن ختم کریں",
@@ -3149,6 +3247,13 @@
     "bn": "ফ্রাঙ্কফুর্ট",
     "fr": "Francfort"
   },
+  "الإشراف والتعليق": {
+    "en": "Moderation and suspension",
+    "ur": "نگرانی اور معطلی",
+    "hi": "मॉडरेशन और निलंबन",
+    "bn": "তদারকি ও স্থগিতকরণ",
+    "fr": "Modération et suspension"
+  },
   "فشل الحفظ": {
     "en": "Save Failed",
     "ur": "محفوظ کرنے میں ناکامی",
@@ -3211,6 +3316,13 @@
     "hi": "अल मकतूम",
     "bn": "আল মাকতুম",
     "fr": "Al Maktoum"
+  },
+  "المكالمات الصوتية داخل المنصة تعمل بتقنية WebRTC بين الطرفين. لبدء الاتصال قد يتصل جهازك بخادم Google STUN (stun.l.google.com) فيظهر له عنوان IP الخاص بك، وقد تمر الوسائط المشفرة عبر خادم TURN إن كان مضبوطاً في بيئة النشر. لا نسجّل المكالمات الصوتية.": {
+    "en": "Voice calls inside the platform use WebRTC between the two parties. To establish the connection your device may contact a Google STUN server (stun.l.google.com), which will see your IP address, and the encrypted media may pass through a TURN server if one is configured in the deployment. We do not record voice calls.",
+    "ur": "پلیٹ فارم کے اندر صوتی کالز دونوں فریقوں کے درمیان WebRTC سے ہوتی ہیں۔ رابطہ قائم کرنے کے لیے آپ کا آلہ Google STUN سرور (stun.l.google.com) سے رابطہ کر سکتا ہے جسے آپ کا IP پتہ نظر آئے گا، اور اگر تعیناتی میں TURN سرور مقرر ہو تو خفیہ میڈیا اس سے گزر سکتا ہے۔ ہم صوتی کالز ریکارڈ نہیں کرتے۔",
+    "hi": "प्लेटफ़ॉर्म के अंदर वॉयस कॉल दोनों पक्षों के बीच WebRTC से होती हैं। कनेक्शन स्थापित करने के लिए आपका डिवाइस Google STUN सर्वर (stun.l.google.com) से संपर्क कर सकता है, जिसे आपका IP पता दिखेगा, और यदि परिनियोजन में TURN सर्वर कॉन्फ़िगर हो तो एन्क्रिप्टेड मीडिया उससे गुज़र सकता है। हम वॉयस कॉल रिकॉर्ड नहीं करते।",
+    "bn": "প্ল্যাটফর্মের ভিতরে ভয়েস কল দুই পক্ষের মধ্যে WebRTC দিয়ে হয়। সংযোগ স্থাপনে আপনার ডিভাইস Google STUN সার্ভারে (stun.l.google.com) যোগাযোগ করতে পারে, যা আপনার IP ঠিকানা দেখবে, এবং স্থাপনায় TURN সার্ভার কনফিগার করা থাকলে এনক্রিপ্ট করা মিডিয়া তার মধ্য দিয়ে যেতে পারে। আমরা ভয়েস কল রেকর্ড করি না।",
+    "fr": "Les appels vocaux dans la plateforme utilisent WebRTC entre les deux parties. Pour établir la connexion, votre appareil peut contacter un serveur Google STUN (stun.l.google.com), qui verra votre adresse IP, et les médias chiffrés peuvent passer par un serveur TURN s'il est configuré dans le déploiement. Nous n'enregistrons pas les appels vocaux."
   },
   "أستراليا": {
     "en": "Australia",
@@ -3351,6 +3463,13 @@
     "hi": "ब्रिटेन",
     "bn": "ব্রিটেন",
     "fr": "Royaume-Uni"
+  },
+  "قد نراجع المحتوى ونخفي أو نحذف ما يخالف هذه الشروط، وقد نقيّد أو نعلّق أو نغلق الحسابات المخالفة أو الاحتيالية، دون إشعار مسبق عند الضرورة لحماية المستخدمين أو الامتثال للأنظمة. يمكنك الاعتراض على أي إجراء عبر صفحة التواصل معنا.": {
+    "en": "We may review content and hide or remove anything that violates these terms, and we may restrict, suspend, or close violating or fraudulent accounts, without prior notice where necessary to protect users or comply with the law. You may appeal any action through the Contact Us page.",
+    "ur": "ہم مواد کا جائزہ لے سکتے ہیں اور ان شرائط کی خلاف ورزی کرنے والی چیز کو چھپا یا حذف کر سکتے ہیں، اور خلاف ورزی کرنے والے یا دھوکہ دہی والے اکاؤنٹس کو محدود، معطل یا بند کر سکتے ہیں، صارفین کی حفاظت یا قانون کی تعمیل کے لیے ضرورت پڑنے پر بغیر پیشگی اطلاع کے۔ آپ رابطہ صفحے کے ذریعے کسی بھی کارروائی پر اعتراض کر سکتے ہیں۔",
+    "hi": "हम सामग्री की समीक्षा कर सकते हैं और इन शर्तों का उल्लंघन करने वाली चीज़ को छिपा या हटा सकते हैं, और उल्लंघन करने वाले या धोखाधड़ी वाले खातों को प्रतिबंधित, निलंबित या बंद कर सकते हैं, उपयोगकर्ताओं की सुरक्षा या कानून के पालन के लिए आवश्यक होने पर बिना पूर्व सूचना के। आप संपर्क पृष्ठ के माध्यम से किसी भी कार्रवाई पर आपत्ति कर सकते हैं।",
+    "bn": "আমরা বিষয়বস্তু পর্যালোচনা করে এই শর্তাবলী লঙ্ঘনকারী কিছু লুকাতে বা সরাতে পারি, এবং লঙ্ঘনকারী বা প্রতারণামূলক অ্যাকাউন্ট সীমাবদ্ধ, স্থগিত বা বন্ধ করতে পারি, ব্যবহারকারীদের সুরক্ষা বা আইন মানার জন্য প্রয়োজন হলে পূর্ব নোটিশ ছাড়াই। যোগাযোগ পৃষ্ঠার মাধ্যমে আপনি যেকোনো পদক্ষেপের বিরুদ্ধে আপত্তি জানাতে পারেন।",
+    "fr": "Nous pouvons examiner le contenu et masquer ou supprimer tout ce qui enfreint ces conditions, et nous pouvons restreindre, suspendre ou fermer les comptes en infraction ou frauduleux, sans préavis lorsque cela est nécessaire pour protéger les utilisateurs ou respecter la loi. Vous pouvez contester toute mesure via la page Contactez-nous."
   },
   "بنغلاديش": {
     "en": "Bangladesh",
@@ -3555,6 +3674,13 @@
     "bn": "ভিডিও বিশ্লেষণ করা হচ্ছে...",
     "fr": "Analyse de la vidéo..."
   },
+  "السلامة عند المقابلة والدفع": {
+    "en": "Safety when meeting and paying",
+    "ur": "ملاقات اور ادائیگی کے وقت حفاظت",
+    "hi": "मुलाक़ात और भुगतान के समय सुरक्षा",
+    "bn": "সাক্ষাৎ ও অর্থপ্রদানের সময় নিরাপত্তা",
+    "fr": "Sécurité lors des rencontres et des paiements"
+  },
   "✨ تم إنشاء الإعلان من الفيديو! راجع التفاصيل وعدّل ما تشاء.": {
     "en": "✨ Listing created from your video! Review the details and edit as you like.",
     "ur": "✨ آپ کی ویڈیو سے اشتہار بن گیا! تفصیلات دیکھیں اور چاہیں تو ترمیم کریں۔",
@@ -3758,6 +3884,13 @@
     "bn": "বেঙ্গালুরু",
     "fr": "Bangalore"
   },
+  "قابل الطرف الآخر في مكان عام آمن، وافحص السلعة قبل الدفع، ولا تحوّل مالاً مقدماً لشخص لا تعرفه. احذر الروابط المشبوهة وطلبات رموز التحقق: لن تطلب منك المنصة كلمة المرور أو رمز التحقق أبداً.": {
+    "en": "Meet the other party in a safe public place, inspect the item before paying, and do not send money in advance to someone you do not know. Beware of suspicious links and requests for verification codes: the platform will never ask for your password or verification code.",
+    "ur": "دوسرے فریق سے محفوظ عوامی جگہ پر ملیں، ادائیگی سے پہلے چیز کا معائنہ کریں، اور کسی نامعلوم شخص کو پیشگی رقم نہ بھیجیں۔ مشکوک لنکس اور تصدیقی کوڈز کی درخواستوں سے ہوشیار رہیں: پلیٹ فارم آپ سے کبھی پاس ورڈ یا تصدیقی کوڈ نہیں مانگے گا۔",
+    "hi": "दूसरे पक्ष से सुरक्षित सार्वजनिक स्थान पर मिलें, भुगतान से पहले वस्तु की जाँच करें, और किसी अज्ञात व्यक्ति को अग्रिम धन न भेजें। संदिग्ध लिंक और सत्यापन कोड के अनुरोधों से सावधान रहें: प्लेटफ़ॉर्म आपसे कभी पासवर्ड या सत्यापन कोड नहीं माँगेगा।",
+    "bn": "অন্য পক্ষের সঙ্গে নিরাপদ প্রকাশ্য স্থানে দেখা করুন, অর্থ দেওয়ার আগে পণ্য পরীক্ষা করুন, এবং অপরিচিত কাউকে অগ্রিম অর্থ পাঠাবেন না। সন্দেহজনক লিংক ও যাচাইকরণ কোডের অনুরোধ থেকে সতর্ক থাকুন: প্ল্যাটফর্ম কখনো আপনার পাসওয়ার্ড বা যাচাইকরণ কোড চাইবে না।",
+    "fr": "Rencontrez l'autre partie dans un lieu public sûr, inspectez l'article avant de payer et n'envoyez pas d'argent à l'avance à une personne que vous ne connaissez pas. Méfiez-vous des liens suspects et des demandes de codes de vérification : la plateforme ne vous demandera jamais votre mot de passe ni votre code de vérification."
+  },
   "إلغاء المتابعة": {
     "en": "Unfollow",
     "ur": "ان فالو کریں",
@@ -3863,6 +3996,13 @@
     "bn": "সর্বশেষ",
     "fr": "Le plus récent"
   },
+  "نسبة النجاح": {
+    "en": "Success rate",
+    "ur": "کامیابی کی شرح",
+    "hi": "सफलता दर",
+    "bn": "সাফল্যের হার",
+    "fr": "Taux de réussite"
+  },
   "الأردن": {
     "en": "Jordan",
     "ur": "اردن",
@@ -3947,6 +4087,13 @@
     "bn": "দেশ",
     "fr": "Le pays"
   },
+  "المحفظة ونقاط Coins": {
+    "en": "Wallet and Coins points",
+    "ur": "والٹ اور Coins پوائنٹس",
+    "hi": "वॉलेट और Coins पॉइंट्स",
+    "bn": "ওয়ালেট ও Coins পয়েন্ট",
+    "fr": "Portefeuille et points Coins"
+  },
   "الرياض": {
     "en": "Riyadh",
     "ur": "ریاض",
@@ -4002,6 +4149,13 @@
     "hi": "ताइफ़",
     "bn": "তাইফ",
     "fr": "Taïf"
+  },
+  "تسجيل الدخول عبر مزوّدين خارجيين": {
+    "en": "Sign-in through external providers",
+    "ur": "بیرونی فراہم کنندگان کے ذریعے سائن ان",
+    "hi": "बाहरी प्रदाताओं के माध्यम से साइन-इन",
+    "bn": "বাইরের প্রদানকারীর মাধ্যমে সাইন-ইন",
+    "fr": "Connexion via des fournisseurs externes"
   },
   "العراق": {
     "en": "Iraq",
@@ -4149,6 +4303,13 @@
     "hi": "स्विट्जरलैंड",
     "bn": "সুইজারল্যান্ড",
     "fr": "Suisse"
+  },
+  "المحفظة داخل المنصة للنقاط فقط: نقاط Coins ليست مالاً ولا رصيداً نقدياً، ولا يمكن سحبها أو تحويلها إلى نقد. تُكسب النقاط وتُنفق داخل المنصة وفق سياسة الاسترداد ونقاط Coins.": {
+    "en": "The in-platform wallet is for points only: Coins points are not money or a cash balance, and they cannot be withdrawn or converted to cash. Points are earned and spent inside the platform under the Refunds and Coins Policy.",
+    "ur": "پلیٹ فارم کے اندر والٹ صرف پوائنٹس کے لیے ہے: Coins پوائنٹس رقم یا نقد بیلنس نہیں ہیں، اور انہیں نکالا یا نقد میں تبدیل نہیں کیا جا سکتا۔ پوائنٹس ریفنڈ اور Coins پالیسی کے تحت پلیٹ فارم کے اندر کمائے اور خرچ کیے جاتے ہیں۔",
+    "hi": "प्लेटफ़ॉर्म के भीतर वॉलेट केवल पॉइंट्स के लिए है: Coins पॉइंट्स धन या नकद शेष नहीं हैं, और उन्हें निकाला या नकद में बदला नहीं जा सकता। पॉइंट्स रिफंड और Coins नीति के तहत प्लेटफ़ॉर्म के भीतर कमाए और खर्च किए जाते हैं।",
+    "bn": "প্ল্যাটফর্মের ভিতরের ওয়ালেট শুধু পয়েন্টের জন্য: Coins পয়েন্ট অর্থ বা নগদ ব্যালেন্স নয়, এবং তা তোলা বা নগদে রূপান্তর করা যায় না। রিফান্ড ও Coins নীতির অধীনে প্ল্যাটফর্মের ভিতরেই পয়েন্ট অর্জন ও ব্যয় হয়।",
+    "fr": "Le portefeuille intégré à la plateforme ne sert qu'aux points : les points Coins ne sont ni de l'argent ni un solde en espèces, et ils ne peuvent être ni retirés ni convertis en espèces. Les points sont gagnés et dépensés au sein de la plateforme conformément à la politique de remboursement et des Coins."
   },
   "شنغهاي": {
     "en": "Shanghai",
@@ -4353,6 +4514,13 @@
     "bn": "লুকান",
     "fr": "Masquer"
   },
+  "حدود المسؤولية": {
+    "en": "Limits of liability",
+    "ur": "ذمہ داری کی حدود",
+    "hi": "दायित्व की सीमाएँ",
+    "bn": "দায়বদ্ধতার সীমা",
+    "fr": "Limites de responsabilité"
+  },
   "إرسال": {
     "en": "Send",
     "ur": "بھیجیں",
@@ -4556,6 +4724,13 @@
     "bn": "ফলাফলহীন অনুপাত",
     "fr": "Part sans résultat"
   },
+  "تُقدَّم المنصة كما هي، في حدود ما يسمح به القانون. لا نضمن صحة أي إعلان أو هوية أي مستخدم أو جودة أي سلعة أو إتمام أي صفقة، ولسنا مسؤولين عن خسائر تنشأ من صفقات بين المستخدمين أو من محتوى ينشره الغير أو من انقطاع خارج عن سيطرتنا المعقولة. لا شيء في هذه الشروط يحد من مسؤولية لا يجوز تحديدها بموجب القانون.": {
+    "en": "The platform is provided as is, to the extent permitted by law. We do not guarantee the accuracy of any listing, the identity of any user, the quality of any item, or the completion of any deal, and we are not liable for losses arising from deals between users, content posted by others, or interruptions beyond our reasonable control. Nothing in these terms limits liability that cannot be limited under the law.",
+    "ur": "پلیٹ فارم قانون کی اجازت کی حد تک جیسا ہے ویسا فراہم کیا جاتا ہے۔ ہم کسی اشتہار کی درستگی، کسی صارف کی شناخت، کسی چیز کے معیار یا کسی سودے کی تکمیل کی ضمانت نہیں دیتے، اور صارفین کے درمیان سودوں، دوسروں کے شائع کردہ مواد، یا ہمارے معقول اختیار سے باہر رکاوٹوں سے ہونے والے نقصانات کے ذمہ دار نہیں ہیں۔ ان شرائط میں کوئی چیز اس ذمہ داری کو محدود نہیں کرتی جسے قانون کے تحت محدود نہیں کیا جا سکتا۔",
+    "hi": "प्लेटफ़ॉर्म कानून द्वारा अनुमत सीमा तक जैसा है वैसा प्रदान किया जाता है। हम किसी विज्ञापन की सटीकता, किसी उपयोगकर्ता की पहचान, किसी वस्तु की गुणवत्ता या किसी सौदे के पूरे होने की गारंटी नहीं देते, और उपयोगकर्ताओं के बीच सौदों, दूसरों द्वारा पोस्ट की गई सामग्री, या हमारे उचित नियंत्रण से बाहर रुकावटों से होने वाले नुक़सान के लिए ज़िम्मेदार नहीं हैं। इन शर्तों में कुछ भी उस दायित्व को सीमित नहीं करता जिसे कानून के तहत सीमित नहीं किया जा सकता।",
+    "bn": "আইন যতটা অনুমতি দেয়, প্ল্যাটফর্ম যেমন আছে তেমনই দেওয়া হয়। আমরা কোনো বিজ্ঞাপনের সঠিকতা, কোনো ব্যবহারকারীর পরিচয়, কোনো পণ্যের মান বা কোনো লেনদেন সম্পন্ন হওয়ার গ্যারান্টি দিই না, এবং ব্যবহারকারীদের মধ্যে লেনদেন, অন্যের প্রকাশিত বিষয়বস্তু, বা আমাদের যুক্তিসংগত নিয়ন্ত্রণের বাইরের বিঘ্ন থেকে হওয়া ক্ষতির জন্য দায়ী নই। এই শর্তাবলীর কিছুই আইন অনুযায়ী সীমাবদ্ধ করা যায় না এমন দায়বদ্ধতাকে সীমাবদ্ধ করে না।",
+    "fr": "La plateforme est fournie en l'état, dans la mesure permise par la loi. Nous ne garantissons ni l'exactitude d'une annonce, ni l'identité d'un utilisateur, ni la qualité d'un article, ni l'aboutissement d'une transaction, et nous ne sommes pas responsables des pertes résultant de transactions entre utilisateurs, de contenu publié par des tiers ou d'interruptions échappant à notre contrôle raisonnable. Rien dans ces conditions ne limite une responsabilité qui ne peut être limitée en vertu de la loi."
+  },
   "قمع التحويل": {
     "en": "Conversion funnel",
     "ur": "تبدیلی کا فنل",
@@ -4752,6 +4927,13 @@
     "bn": "দুর্বল",
     "fr": "Faible"
   },
+  "تغيير هذه الشروط": {
+    "en": "Changes to these terms",
+    "ur": "ان شرائط میں تبدیلی",
+    "hi": "इन शर्तों में परिवर्तन",
+    "bn": "এই শর্তাবলীর পরিবর্তন",
+    "fr": "Modification de ces conditions"
+  },
   "طهران": {
     "en": "Tehran",
     "ur": "تہران",
@@ -4807,6 +4989,13 @@
     "hi": "वियना",
     "bn": "ভিয়েনা",
     "fr": "Vienne"
+  },
+  "إن اخترت تسجيل الدخول عبر Google أو Apple أو X أو Snapchat، يشاركنا المزوّد — بموافقتك لديه — معرّف حسابك واسمه وبريده الإلكتروني بقدر ما يتيحه، ونستخدمها لإنشاء حسابك وتسجيل دخولك. يخضع تعامل المزوّد مع بياناتك لسياسة الخصوصية الخاصة به.": {
+    "en": "If you choose to sign in through Google, Apple, X or Snapchat, the provider shares with us — with your consent there — your account identifier, name and email address to the extent it makes them available, and we use them to create your account and sign you in. The provider's handling of your data is governed by its own privacy policy.",
+    "ur": "اگر آپ Google، Apple، X یا Snapchat کے ذریعے سائن ان منتخب کریں تو فراہم کنندہ — وہاں آپ کی رضامندی سے — آپ کے اکاؤنٹ کی شناخت، نام اور ای میل پتہ اس حد تک ہمارے ساتھ بانٹتا ہے جتنا وہ دستیاب کرے، اور ہم انہیں آپ کا اکاؤنٹ بنانے اور سائن ان کے لیے استعمال کرتے ہیں۔ فراہم کنندہ کا آپ کے ڈیٹا سے برتاؤ اس کی اپنی رازداری پالیسی کے تابع ہے۔",
+    "hi": "यदि आप Google, Apple, X या Snapchat के माध्यम से साइन इन करना चुनते हैं, तो प्रदाता — वहाँ आपकी सहमति से — आपके खाते की पहचान, नाम और ईमेल पता उतना साझा करता है जितना वह उपलब्ध कराता है, और हम उनका उपयोग आपका खाता बनाने और आपको साइन इन करने के लिए करते हैं। प्रदाता का आपके डेटा का व्यवहार उसकी अपनी गोपनीयता नीति के अधीन है।",
+    "bn": "আপনি Google, Apple, X বা Snapchat দিয়ে সাইন-ইন বেছে নিলে প্রদানকারী — সেখানে আপনার সম্মতিতে — আপনার অ্যাকাউন্টের শনাক্তকারী, নাম ও ইমেল ঠিকানা যতটা उपलब्ध করে ততটা আমাদের সঙ্গে ভাগ করে, এবং আমরা সেগুলো আপনার অ্যাকাউন্ট তৈরি ও সাইন-ইনে ব্যবহার করি। প্রদানকারীর আপনার ডেটা পরিচালনা তার নিজের গোপনীয়তা নীতির অধীন।",
+    "fr": "Si vous choisissez de vous connecter via Google, Apple, X ou Snapchat, le fournisseur nous partage — avec votre consentement chez lui — l'identifiant de votre compte, votre nom et votre adresse e-mail dans la mesure où il les rend disponibles, et nous les utilisons pour créer votre compte et vous connecter. Le traitement de vos données par le fournisseur est régi par sa propre politique de confidentialité."
   },
   "كوريا": {
     "en": "Korea",
@@ -4954,6 +5143,13 @@
     "hi": "म्यूनिख",
     "bn": "মিউনিখ",
     "fr": "Munich"
+  },
+  "قد نحدّث هذه الشروط من وقت لآخر وننشر النسخة المحدّثة في هذه الصفحة مع تاريخ التحديث. استمرارك في استخدام المنصة بعد النشر يعني قبولك النسخة المحدّثة. وسنسعى إلى الإشعار داخل المنصة أو بالبريد الإلكتروني عن التغييرات الجوهرية حيثما أمكن.": {
+    "en": "We may update these terms from time to time and will publish the updated version on this page with the update date. Continuing to use the platform after publication means you accept the updated version. We will seek to notify material changes inside the platform or by email where possible.",
+    "ur": "ہم وقتاً فوقتاً ان شرائط کو اپ ڈیٹ کر سکتے ہیں اور اپ ڈیٹ شدہ نسخہ تاریخ سمیت اس صفحے پر شائع کریں گے۔ اشاعت کے بعد پلیٹ فارم کا استعمال جاری رکھنے کا مطلب ہے کہ آپ اپ ڈیٹ شدہ نسخہ قبول کرتے ہیں۔ ہم جہاں ممکن ہو اہم تبدیلیوں کی اطلاع پلیٹ فارم کے اندر یا ای میل کے ذریعے دینے کی کوشش کریں گے۔",
+    "hi": "हम समय-समय पर इन शर्तों को अपडेट कर सकते हैं और अपडेट किया गया संस्करण तिथि सहित इस पृष्ठ पर प्रकाशित करेंगे। प्रकाशन के बाद प्लेटफ़ॉर्म का उपयोग जारी रखने का अर्थ है कि आप अपडेट किया गया संस्करण स्वीकार करते हैं। हम जहाँ संभव हो महत्वपूर्ण परिवर्तनों की सूचना प्लेटफ़ॉर्म के भीतर या ईमेल द्वारा देने का प्रयास करेंगे।",
+    "bn": "আমরা সময়ে সময়ে এই শর্তাবলী হালনাগাদ করতে পারি এবং হালনাগাদ সংস্করণ তারিখসহ এই পৃষ্ঠায় প্রকাশ করব। প্রকাশের পর প্ল্যাটফর্ম ব্যবহার চালিয়ে যাওয়া মানে আপনি হালনাগাদ সংস্করণ গ্রহণ করছেন। যেখানে সম্ভব গুরুত্বপূর্ণ পরিবর্তনের বিজ্ঞপ্তি প্ল্যাটফর্মের ভিতরে বা ইমেইলে দেওয়ার চেষ্টা করব।",
+    "fr": "Nous pouvons mettre à jour ces conditions de temps à autre et publierons la version mise à jour sur cette page avec la date de mise à jour. Continuer à utiliser la plateforme après publication signifie que vous acceptez la version mise à jour. Nous nous efforcerons de notifier les changements importants au sein de la plateforme ou par e-mail lorsque cela est possible."
   },
   "وارسو": {
     "en": "Warsaw",
@@ -5158,6 +5354,13 @@
     "bn": "মাস্কাট",
     "fr": "Mascate"
   },
+  "بيانات الحساب والملف الشخصي": {
+    "en": "Account and profile data",
+    "ur": "اکاؤنٹ اور پروفائل کا ڈیٹا",
+    "hi": "खाता और प्रोफ़ाइल डेटा",
+    "bn": "অ্যাকাউন্ট ও প্রোফাইলের তথ্য",
+    "fr": "Données de compte et de profil"
+  },
   "مشهد": {
     "en": "Scene",
     "ur": "منظر",
@@ -5361,6 +5564,13 @@
     "bn": "✨ বিজ্ঞাপনটি কৃত্রিম বুদ্ধিমত্তা দ্বারা পূরণ করা হয়েছে! বিস্তারিত পর্যালোচনা করুন এবং আপনার ইচ্ছামতো পরিবর্তন করুন।",
     "fr": "✨ L'annonce a été remplie par l'intelligence artificielle ! Révisez les détails et modifiez ce que vous voulez."
   },
+  "نجمع الاسم والبريد الإلكتروني ورقم الجوال إن قدمته وصورة الملف الشخصي والدولة والمدينة التي تختارها، وبيانات تسجيل الدخول عند استخدام مزوّدي هوية خارجيين، وذلك لإنشاء حسابك وتشغيله والتواصل معك بشأن الخدمة.": {
+    "en": "We collect your name, email address, phone number if you provide it, profile photo, and the country and city you choose, as well as sign-in data when you use external identity providers, in order to create and operate your account and contact you about the service.",
+    "ur": "ہم آپ کا نام، ای میل پتہ، موبائل نمبر اگر آپ فراہم کریں، پروفائل تصویر، اور آپ کا منتخب کردہ ملک و شہر، نیز بیرونی شناختی فراہم کنندگان کے استعمال پر سائن ان ڈیٹا جمع کرتے ہیں، تاکہ آپ کا اکاؤنٹ بنایا اور چلایا جا سکے اور خدمت کے بارے میں آپ سے رابطہ کیا جا سکے۔",
+    "hi": "हम आपका नाम, ईमेल पता, मोबाइल नंबर यदि आप दें, प्रोफ़ाइल फ़ोटो, और आपके चुने हुए देश व शहर, साथ ही बाहरी पहचान प्रदाताओं के उपयोग पर साइन-इन डेटा एकत्र करते हैं, ताकि आपका खाता बनाया और संचालित किया जा सके और सेवा के बारे में आपसे संपर्क किया जा सके।",
+    "bn": "আমরা আপনার নাম, ইমেইল ঠিকানা, মোবাইল নম্বর দিলে তা, প্রোফাইল ছবি এবং আপনার বেছে নেওয়া দেশ ও শহর, পাশাপাশি বাহ্যিক পরিচয় প্রদানকারী ব্যবহার করলে সাইন-ইন তথ্য সংগ্রহ করি, যাতে আপনার অ্যাকাউন্ট তৈরি ও পরিচালনা করা যায় এবং সেবা সম্পর্কে আপনার সঙ্গে যোগাযোগ করা যায়।",
+    "fr": "Nous collectons votre nom, votre adresse e-mail, votre numéro de téléphone si vous le fournissez, votre photo de profil, ainsi que le pays et la ville que vous choisissez, et les données de connexion lorsque vous utilisez des fournisseurs d'identité externes, afin de créer et de gérer votre compte et de vous contacter au sujet du service."
+  },
   "تقرير تاريخ السيارة": {
     "en": "Car history report",
     "ur": "گاڑی کی تاریخ کی رپورٹ",
@@ -5557,6 +5767,13 @@
     "bn": "প্রস্তাবিত শিরোনাম:",
     "fr": "Titre suggéré :"
   },
+  "الإعلانات والوسائط والمحادثات": {
+    "en": "Listings, media, and chats",
+    "ur": "اشتہارات، میڈیا اور چیٹس",
+    "hi": "विज्ञापन, मीडिया और चैट",
+    "bn": "বিজ্ঞাপন, মিডিয়া ও চ্যাট",
+    "fr": "Annonces, médias et discussions"
+  },
   "فئات معطلة": {
     "en": "Disabled categories",
     "ur": "غیر فعال زمرے",
@@ -5605,6 +5822,13 @@
     "hi": "न्यूनतम विश्वास स्कोर",
     "bn": "সর্বনিম্ন আস্থা স্কোর",
     "fr": "Score de confiance minimum"
+  },
+  "سكريبتات خارجية ومراقبة الأخطاء": {
+    "en": "External scripts and error monitoring",
+    "ur": "بیرونی اسکرپٹس اور خرابی کی نگرانی",
+    "hi": "बाहरी स्क्रिप्ट और त्रुटि निगरानी",
+    "bn": "বাইরের স্ক্রিপ্ট ও ত্রুটি পর্যবেক্ষণ",
+    "fr": "Scripts externes et surveillance des erreurs"
   },
   "حفظ التحكمات": {
     "en": "Save controls",
@@ -5760,6 +5984,13 @@
     "bn": "অনুসৃত ✓",
     "fr": "Suivi ✓"
   },
+  "نصوص إعلاناتك وصورها ومقاطع الفيديو فيها تُرفع وتُخزَّن لدى خدمة Cloudinary وتُعرض علناً لمن يتصفح المنصة. ورسائل المحادثة والوسائط المرسلة فيها تُخزَّن لتشغيل المحادثة، وقد تُراجع عند الإبلاغ عن إساءة أو للامتثال للأنظمة.": {
+    "en": "The text, photos, and videos in your listings are uploaded to and stored with the Cloudinary service and shown publicly to anyone browsing the platform. Chat messages and media sent in chats are stored to operate the conversation and may be reviewed when abuse is reported or to comply with the law.",
+    "ur": "آپ کے اشتہارات کا متن، تصاویر اور ویڈیوز Cloudinary سروس پر اپ لوڈ اور ذخیرہ کیے جاتے ہیں اور پلیٹ فارم دیکھنے والے ہر شخص کو عوامی طور پر دکھائے جاتے ہیں۔ چیٹ پیغامات اور چیٹ میں بھیجا گیا میڈیا گفتگو چلانے کے لیے ذخیرہ کیا جاتا ہے، اور بدسلوکی کی رپورٹ پر یا قانون کی تعمیل کے لیے اس کا جائزہ لیا جا سکتا ہے۔",
+    "hi": "आपके विज्ञापनों का पाठ, फ़ोटो और वीडियो Cloudinary सेवा पर अपलोड और संग्रहीत किए जाते हैं और प्लेटफ़ॉर्म देखने वाले हर व्यक्ति को सार्वजनिक रूप से दिखाए जाते हैं। चैट संदेश और चैट में भेजा गया मीडिया बातचीत चलाने के लिए संग्रहीत किया जाता है, और दुर्व्यवहार की रिपोर्ट पर या कानून के पालन के लिए उसकी समीक्षा की जा सकती है।",
+    "bn": "আপনার বিজ্ঞাপনের লেখা, ছবি ও ভিডিও Cloudinary সেবায় আপলোড ও সংরক্ষিত হয় এবং প্ল্যাটফর্ম দেখা সবার কাছে প্রকাশ্যে দেখানো হয়। চ্যাট বার্তা ও চ্যাটে পাঠানো মিডিয়া কথোপকথন পরিচালনার জন্য সংরক্ষিত হয়, এবং হয়রানির অভিযোগে বা আইন মানতে তা পর্যালোচনা করা হতে পারে।",
+    "fr": "Le texte, les photos et les vidéos de vos annonces sont téléversés et stockés auprès du service Cloudinary et affichés publiquement à toute personne parcourant la plateforme. Les messages et médias envoyés dans les discussions sont stockés pour faire fonctionner la conversation et peuvent être examinés en cas de signalement d'abus ou pour respecter la loi."
+  },
   "المالية": {
     "en": "Finance",
     "ur": "مالیات",
@@ -5865,6 +6096,13 @@
     "bn": "বিজ্ঞাপন যোগ করুন",
     "fr": "Ajouter une annonce"
   },
+  "التكلفة التقديرية (دولار)": {
+    "en": "Estimated cost (USD)",
+    "ur": "تخمینی لاگت (ڈالر)",
+    "hi": "अनुमانित लागत (USD)",
+    "bn": "আনুমانিক খরচ (USD)",
+    "fr": "Coût estimé (USD)"
+  },
   "كل الفئات — سيارات • عقارات • إلكترونيات • أثاث • أزياء ...": {
     "en": "All categories — Cars • Real Estate • Electronics • Furniture • Fashion ...",
     "ur": "تمام زمرے — گاڑیاں • جائیداد • الیکٹرانکس • فرنیچر • فیشن ...",
@@ -5955,6 +6193,13 @@
     "hi": "रिज़र्व कीमत अभी पूरी नहीं हुई",
     "bn": "রিজার্ভ দাম এখনো পূর্ণ হয়নি",
     "fr": "Prix de réserve pas encore atteint"
+  },
+  "الموقع وعنوان IP": {
+    "en": "Location and IP address",
+    "ur": "مقام اور IP پتہ",
+    "hi": "स्थान और IP पता",
+    "bn": "অবস্থান ও IP ঠিকানা",
+    "fr": "Localisation et adresse IP"
   },
   "جاري التحديد...": {
     "en": "Locating...",
@@ -6159,6 +6404,13 @@
     "bn": "গত 7 দিনের কার্যকলাপ",
     "fr": "Activité des 7 derniers jours"
   },
+  "لتحديد دولتك تلقائياً قد يُرسَل عنوان IP الخاص بك إلى خدمات تحديد الموقع ip-api.com وipapi.co وipinfo.io. ولا نطلب موقعك الدقيق إلا بإذن جهازك أو متصفحك، مثلاً لعرض الإعلانات القريبة أو مشاركة موقعك في محادثة، ويمكنك رفض الإذن أو إيقافه من إعدادات الجهاز.": {
+    "en": "To detect your country automatically, your IP address may be sent to the location services ip-api.com, ipapi.co, and ipinfo.io. We only request your precise location with your device or browser permission, for example to show nearby listings or share your location in a chat, and you can refuse or turn off that permission in your device settings.",
+    "ur": "آپ کے ملک کا خودکار تعین کرنے کے لیے آپ کا IP پتہ مقام کی خدمات ip-api.com، ipapi.co اور ipinfo.io کو بھیجا جا سکتا ہے۔ ہم آپ کا درست مقام صرف آپ کے آلے یا براؤزر کی اجازت سے مانگتے ہیں، مثلاً قریبی اشتہارات دکھانے یا چیٹ میں اپنا مقام شیئر کرنے کے لیے، اور آپ اجازت سے انکار کر سکتے ہیں یا آلے کی ترتیبات سے اسے بند کر سکتے ہیں۔",
+    "hi": "आपके देश का स्वचालित पता लगाने के लिए आपका IP पता स्थान सेवाओं ip-api.com, ipapi.co और ipinfo.io को भेजा जा सकता है। हम आपका सटीक स्थान केवल आपके डिवाइस या ब्राउज़र की अनुमति से माँगते हैं, उदाहरण के लिए निकटवर्ती विज्ञापन दिखाने या चैट में अपना स्थान साझा करने के लिए, और आप अनुमति से इनकार कर सकते हैं या डिवाइस सेटिंग्स से उसे बंद कर सकते हैं।",
+    "bn": "আপনার দেশ স্বয়ংক্রিয়ভাবে শনাক্ত করতে আপনার IP ঠিকানা অবস্থান সেবা ip-api.com, ipapi.co ও ipinfo.io-তে পাঠানো হতে পারে। আমরা আপনার সঠিক অবস্থান শুধু আপনার ডিভাইস বা ব্রাউজারের অনুমতিতে চাই, যেমন কাছের বিজ্ঞাপন দেখাতে বা চ্যাটে অবস্থান শেয়ার করতে, এবং আপনি অনুমতি প্রত্যাখ্যান করতে বা ডিভাইস সেটিংস থেকে বন্ধ করতে পারেন।",
+    "fr": "Pour détecter automatiquement votre pays, votre adresse IP peut être envoyée aux services de localisation ip-api.com, ipapi.co et ipinfo.io. Nous ne demandons votre localisation précise qu'avec l'autorisation de votre appareil ou navigateur, par exemple pour afficher les annonces proches ou partager votre position dans une discussion, et vous pouvez refuser ou désactiver cette autorisation dans les réglages de votre appareil."
+  },
   "مستخدمون جدد": {
     "en": "New users",
     "ur": "نئے صارفین",
@@ -6355,6 +6607,13 @@
     "bn": "আপনার উত্তর লিখুন",
     "fr": "Écrivez votre réponse"
   },
+  "الجهاز والإشعارات": {
+    "en": "Device and notifications",
+    "ur": "آلہ اور اطلاعات",
+    "hi": "डिवाइस और सूचनाएँ",
+    "bn": "ডিভাইস ও বিজ্ঞপ্তি",
+    "fr": "Appareil et notifications"
+  },
   "اختر مدينة من القائمة": {
     "en": "Pick a city from the list",
     "ur": "فہرست سے شہر منتخب کریں",
@@ -6396,6 +6655,13 @@
     "hi": "शहर का नाम लिखें...",
     "bn": "শহরের নাম লিখুন...",
     "fr": "Tapez le nom de la ville..."
+  },
+  "صفحة الويب تحمّل سكريبتاً خارجياً من assets.emergent.sh (Emergent) قد يتلقى بيانات تقنية مثل عنوان IP ونوع المتصفح وبيانات استخدام الصفحة. كما قد تُفعَّل خدمة Sentry اختيارياً في بيئة النشر لمراقبة أخطاء الخادم، فتتلقى تقارير الأخطاء وبيانات تقنية عن الجهاز والطلب دون إرسال بيانات شخصية افتراضياً. إن لم تُفعَّل الخدمة لا تُرسَل إليها بيانات.": {
+    "en": "The web page loads an external script from assets.emergent.sh (Emergent), which may receive technical data such as your IP address, browser type and page-usage data. The Sentry service may also be optionally enabled in the deployment to monitor server errors; it then receives error reports and technical data about the device and request, without personal data being sent by default. If the service is not enabled, no data is sent to it.",
+    "ur": "ویب صفحہ assets.emergent.sh (Emergent) سے ایک بیرونی اسکرپٹ لوڈ کرتا ہے جو تکنیکی ڈیٹا جیسے آپ کا IP پتہ، براؤزر کی قسم اور صفحے کے استعمال کا ڈیٹا وصول کر سکتا ہے۔ سرور کی خرابیوں کی نگرانی کے لیے تعیناتی میں Sentry سروس اختیاری طور پر فعال بھی کی جا سکتی ہے؛ تب وہ خرابی رپورٹس اور آلے و درخواست کا تکنیکی ڈیٹا وصول کرتی ہے، بطورِ طے شدہ ذاتی ڈیٹا بھیجے بغیر۔ اگر سروس فعال نہ ہو تو اسے کوئی ڈیٹا نہیں بھیجا جاتا۔",
+    "hi": "वेब पेज assets.emergent.sh (Emergent) से एक बाहरी स्क्रिप्ट लोड करता है, जो आपका IP पता, ब्राउज़र प्रकार और पेज-उपयोग डेटा जैसा तकनीकी डेटा प्राप्त कर सकती है। सर्वर त्रुटियों की निगरानी के लिए परिनियोजन में Sentry सेवा वैकल्पिक रूप से सक्षम भी की जा सकती है; तब वह त्रुटि रिपोर्ट और डिवाइस व अनुरोध का तकनीकी डेटा प्राप्त करती है, बिना डिफ़ॉल्ट रूप से व्यक्तिगत डेटा भेजे। यदि सेवा सक्षम नहीं है, तो उसे कोई डेटा नहीं भेजा जाता।",
+    "bn": "ওয়েব পৃষ্ঠা assets.emergent.sh (Emergent) থেকে একটি বাইরের স্ক্রিপ্ট লোড করে, যা আপনার IP ঠিকানা, ব্রাউজারের ধরন ও পৃষ্ঠা ব্যবহারের ডেটার মতো প্রযুক্তিগত ডেটা পেতে পারে। সার্ভার ত্রুটি পর্যবেক্ষণে স্থাপনায় Sentry সেবা ঐচ্ছিকভাবে চালুও করা যেতে পারে; তখন তা ত্রুটির প্রতিবেদন এবং ডিভাইস ও অনুরোধের প্রযুক্তিগত ডেটা পায়, ডিফল্টভাবে ব্যক্তিগত ডেটা না পাঠিয়ে। সেবা চালু না থাকলে তাতে কোনো ডেটা পাঠানো হয় না।",
+    "fr": "La page web charge un script externe depuis assets.emergent.sh (Emergent), qui peut recevoir des données techniques telles que votre adresse IP, le type de navigateur et des données d'utilisation de la page. Le service Sentry peut aussi être activé en option dans le déploiement pour surveiller les erreurs du serveur ; il reçoit alors des rapports d'erreurs et des données techniques sur l'appareil et la requête, sans envoi de données personnelles par défaut. Si le service n'est pas activé, aucune donnée ne lui est envoyée."
   },
   "اكتب اسم الحي...": {
     "en": "Type district name...",
@@ -6557,6 +6823,13 @@
     "hi": "प्लेटफ़ॉर्म गतिविधि",
     "bn": "প্ল্যাটফর্ম কার্যকলাপ",
     "fr": "Activité de la plateforme"
+  },
+  "نجمع معلومات أساسية عن الجهاز والمتصفح لتشغيل الخدمة وتأمينها. وإن فعّلت الإشعارات، نخزّن رموز إشعارات Expo للتطبيق ورموز Web Push للمتصفح لإرسال تنبيهات الرسائل والعروض، ويمكنك إيقاف الإشعارات من إعدادات الجهاز أو المتصفح في أي وقت.": {
+    "en": "We collect basic device and browser information to operate and secure the service. If you enable notifications, we store Expo push tokens for the app and Web Push tokens for the browser to send message and offer alerts, and you can turn notifications off in your device or browser settings at any time.",
+    "ur": "ہم خدمت چلانے اور محفوظ رکھنے کے لیے آلے اور براؤزر کی بنیادی معلومات جمع کرتے ہیں۔ اگر آپ اطلاعات فعال کریں تو ہم پیغامات اور پیشکشوں کے الرٹ بھیجنے کے لیے ایپ کے Expo پش ٹوکن اور براؤزر کے Web Push ٹوکن ذخیرہ کرتے ہیں، اور آپ کسی بھی وقت آلے یا براؤزر کی ترتیبات سے اطلاعات بند کر سکتے ہیں۔",
+    "hi": "हम सेवा चलाने और सुरक्षित रखने के लिए डिवाइस और ब्राउज़र की बुनियादी जानकारी एकत्र करते हैं। यदि आप सूचनाएँ चालू करें तो हम संदेश और प्रस्ताव अलर्ट भेजने के लिए ऐप के Expo पुश टोकन और ब्राउज़र के Web Push टोकन संग्रहीत करते हैं, और आप किसी भी समय डिवाइस या ब्राउज़र सेटिंग्स से सूचनाएँ बंद कर सकते हैं।",
+    "bn": "সেবা পরিচালনা ও সুরক্ষিত রাখতে আমরা ডিভাইস ও ব্রাউজারের মৌলিক তথ্য সংগ্রহ করি। বিজ্ঞপ্তি চালু করলে বার্তা ও অফারের সতর্কবার্তা পাঠাতে অ্যাপের Expo পুশ টোকেন ও ব্রাউজারের Web Push টোকেন সংরক্ষণ করি, এবং আপনি যেকোনো সময় ডিভাইস বা ব্রাউজার সেটিংস থেকে বিজ্ঞপ্তি বন্ধ করতে পারেন।",
+    "fr": "Nous collectons des informations de base sur l'appareil et le navigateur pour faire fonctionner et sécuriser le service. Si vous activez les notifications, nous stockons les jetons push Expo pour l'application et les jetons Web Push pour le navigateur afin d'envoyer des alertes de messages et d'offres, et vous pouvez désactiver les notifications à tout moment dans les réglages de votre appareil ou navigateur."
   },
   "المراسلات": {
     "en": "Messaging",
@@ -6761,6 +7034,13 @@
     "bn": "শেষ বার্তা",
     "fr": "Dernier message"
   },
+  "تحليلاتنا الداخلية": {
+    "en": "Our first-party analytics",
+    "ur": "ہماری داخلی تجزیات",
+    "hi": "हमारा आंतरिक विश्लेषण",
+    "bn": "আমাদের অভ্যন্তরীণ বিশ্লেষণ",
+    "fr": "Nos analyses internes"
+  },
   "تعذر إلغاء الحظر": {
     "en": "Could not unblock",
     "ur": "بلاک ختم نہیں ہو سکا",
@@ -6963,6 +7243,13 @@
     "hi": "योग्य रेफ़रल",
     "bn": "যোগ্য রেফারেল",
     "fr": "Parrainages éligibles"
+  },
+  "نسجّل أحداث استخدام داخل المنصة، مثل مشاهدات الصفحات والإعلانات وعمليات البحث والجلسات، في سجلات تحليل خاصة بنا لقياس الأداء وتحسين الخدمة ومنع إساءة الاستخدام والاحتيال.": {
+    "en": "We record usage events inside the platform, such as page and listing views, searches, and sessions, in our own analytics records to measure performance, improve the service, and prevent abuse and fraud.",
+    "ur": "ہم پلیٹ فارم کے اندر استعمال کے واقعات، جیسے صفحات اور اشتہارات کے مشاہدات، تلاشیں اور سیشن، اپنے تجزیاتی ریکارڈ میں درج کرتے ہیں تاکہ کارکردگی ناپی جا سکے، خدمت بہتر ہو اور بدسلوکی و دھوکہ دہی روکی جا سکے۔",
+    "hi": "हम प्लेटफ़ॉर्म के भीतर उपयोग की घटनाएँ, जैसे पृष्ठ और विज्ञापन दृश्य, खोजें और सत्र, अपने विश्लेषण रिकॉर्ड में दर्ज करते हैं ताकि प्रदर्शन मापा जा सके, सेवा बेहतर हो और दुरुपयोग व धोखाधड़ी रोकी जा सके।",
+    "bn": "কার্যকারিতা মাপতে, সেবা উন্নত করতে এবং অপব্যবহার ও প্রতারণা রোধ করতে আমরা প্ল্যাটফর্মের ভিতরের ব্যবহারের ঘটনা, যেমন পৃষ্ঠা ও বিজ্ঞাপন দেখা, অনুসন্ধান ও সেশন, আমাদের নিজস্ব বিশ্লেষণ রেকর্ডে লিপিবদ্ধ করি।",
+    "fr": "Nous enregistrons les événements d'utilisation au sein de la plateforme, comme les vues de pages et d'annonces, les recherches et les sessions, dans nos propres registres d'analyse afin de mesurer les performances, d'améliorer le service et de prévenir les abus et la fraude."
   },
   "إخفاء الفلاتر": {
     "en": "Hide filters",
@@ -7167,6 +7454,13 @@
     "bn": "দুর্ঘটনা",
     "fr": "Accident"
   },
+  "PostHog وGoogle Analytics": {
+    "en": "PostHog and Google Analytics",
+    "ur": "PostHog اور Google Analytics",
+    "hi": "PostHog और Google Analytics",
+    "bn": "PostHog ও Google Analytics",
+    "fr": "PostHog et Google Analytics"
+  },
   "آخر حالات المراقبة": {
     "en": "Latest monitoring states",
     "ur": "نگرانی کی تازہ ترین حالتیں",
@@ -7201,6 +7495,13 @@
     "hi": "API त्रुटियाँ",
     "bn": "API ত্রুটি",
     "fr": "Erreurs API"
+  },
+  "ملخص مدد الاحتفاظ": {
+    "en": "Retention summary",
+    "ur": "برقرار رکھنے کا خلاصہ",
+    "hi": "धारण सारांश",
+    "bn": "সংরক্ষণের সারসংক্ষেপ",
+    "fr": "Résumé des durées de conservation"
   },
   "أدخل رقم هاتف صالحًا": {
     "en": "Enter a valid phone number",
@@ -7362,6 +7663,13 @@
     "hi": "कुल क्लिक",
     "bn": "মোট ক্লিক",
     "fr": "Clics au total"
+  },
+  "نستخدم خدمة PostHog لتحليل استخدام الواجهة، وقد يشمل ذلك تسجيل جلسات لتفاعلات الواجهة لفهم الأعطال وتحسين التجربة. كما قد يعمل Google Analytics 4 فقط عندما يكون معرّفه مضبوطاً في بيئة النشر، مع تفعيل إخفاء عنوان IP. قد تُعالَج بيانات التحليل هذه لدى هذين المزوّدين خارج بلدك.": {
+    "en": "We use the PostHog service to analyze interface usage, which may include session recording of interface interactions to understand faults and improve the experience. Google Analytics 4 may also run only when its ID is configured in the deployment environment, with IP anonymization enabled. This analytics data may be processed by these providers outside your country.",
+    "ur": "ہم انٹرفیس کے استعمال کا تجزیہ کرنے کے لیے PostHog سروس استعمال کرتے ہیں، جس میں خرابیوں کو سمجھنے اور تجربہ بہتر بنانے کے لیے انٹرفیس تعاملات کی سیشن ریکارڈنگ شامل ہو سکتی ہے۔ Google Analytics 4 بھی صرف اس وقت چل سکتا ہے جب اس کی شناخت تعیناتی ماحول میں مقرر ہو، IP گمنام کرنے کے ساتھ۔ اس تجزیاتی ڈیٹا پر یہ فراہم کنندگان آپ کے ملک سے باہر کارروائی کر سکتے ہیں۔",
+    "hi": "हम इंटरफ़ेस उपयोग का विश्लेषण करने के लिए PostHog सेवा का उपयोग करते हैं, जिसमें ख़राबियों को समझने और अनुभव बेहतर बनाने के लिए इंटरफ़ेस इंटरैक्शन की सत्र रिकॉर्डिंग शामिल हो सकती है। Google Analytics 4 भी केवल तब चल सकता है जब उसकी आईडी परिनियोजन वातावरण में सेट हो, IP गुमनाम करने के साथ। इस विश्लेषण डेटा को ये प्रदाता आपके देश के बाहर संसाधित कर सकते हैं।",
+    "bn": "ইন্টারফেস ব্যবহার বিশ্লেষণে আমরা PostHog সেবা ব্যবহার করি, যাতে ত্রুটি বুঝতে ও অভিজ্ঞতা উন্নত করতে ইন্টারফেস মিথস্ক্রিয়ার সেশন রেকর্ডিং থাকতে পারে। Google Analytics 4-ও শুধু তখনই চলতে পারে যখন এর আইডি প্রকাশনার পরিবেশে সেট থাকে, IP গোপন করার সুবিধাসহ। এই বিশ্লেষণ তথ্য এই প্রদানকারীরা আপনার দেশের বাইরে প্রক্রিয়া করতে পারে।",
+    "fr": "Nous utilisons le service PostHog pour analyser l'utilisation de l'interface, ce qui peut inclure l'enregistrement de sessions d'interactions avec l'interface afin de comprendre les dysfonctionnements et d'améliorer l'expérience. Google Analytics 4 ne peut également fonctionner que lorsque son identifiant est configuré dans l'environnement de déploiement, avec l'anonymisation de l'adresse IP activée. Ces données d'analyse peuvent être traitées par ces fournisseurs en dehors de votre pays."
   },
   "إرسال البلاغ": {
     "en": "Submit report",
@@ -7566,6 +7874,13 @@
     "bn": "ছবি দিয়ে অনুসন্ধান",
     "fr": "Recherche par image"
   },
+  "ميزات الذكاء الاصطناعي": {
+    "en": "AI features",
+    "ur": "مصنوعی ذہانت کی خصوصیات",
+    "hi": "AI सुविधाएँ",
+    "bn": "AI বৈশিষ্ট্য",
+    "fr": "Fonctionnalités d'IA"
+  },
   "البيانات سليمة وفق فحص الدولة والمدينة والعملة": {
     "en": "Data is consistent per the country, city and currency check",
     "ur": "ڈیٹا ملک، شہر اور کرنسی جانچ کے مطابق درست ہے",
@@ -7769,6 +8084,13 @@
     "bn": "ওয়েব সংস্করণ আপনার ডিভাইসে ইনস্টল করুন",
     "fr": "Installez la version web sur votre appareil"
   },
+  "عند استخدام ميزات الذكاء الاصطناعي، قد يُرسَل نص إعلانك أو صورته أو سؤالك إلى مزوّدي ذكاء اصطناعي خارجيين يضبطهم مشغّل المنصة، مثل Gemini أو مزوّد متوافق مع OpenAI، لإنتاج اقتراح سعر أو وصف أو رد، أو للمساعدة في الإشراف على المحتوى. لا ترسل عبر هذه الميزات بيانات حساسة لا تحتاجها الميزة.": {
+    "en": "When you use AI features, your listing text or photo or your question may be sent to external AI providers configured by the platform operator, such as Gemini or an OpenAI-compatible provider, to produce a price suggestion, description, or reply, or to help moderate content. Do not send sensitive data through these features that the feature does not need.",
+    "ur": "جب آپ مصنوعی ذہانت کی خصوصیات استعمال کرتے ہیں تو آپ کے اشتہار کا متن یا تصویر یا آپ کا سوال پلیٹ فارم آپریٹر کے مقرر کردہ بیرونی AI فراہم کنندگان کو بھیجا جا سکتا ہے، جیسے Gemini یا OpenAI سے ہم آہنگ فراہم کنندہ، تاکہ قیمت کی تجویز، تفصیل یا جواب تیار ہو، یا مواد کی نگرانی میں مدد ملے۔ ان خصوصیات کے ذریعے حساس ڈیٹا نہ بھیجیں جس کی خصوصیت کو ضرورت نہ ہو۔",
+    "hi": "जब आप AI सुविधाएँ उपयोग करते हैं तो आपके विज्ञापन का पाठ या फ़ोटो या आपका प्रश्न प्लेटफ़ॉर्म संचालक द्वारा सेट बाहरी AI प्रदाताओं को भेजा जा सकता है, जैसे Gemini या OpenAI-संगत प्रदाता, ताकि कीमत सुझाव, विवरण या उत्तर तैयार हो, या सामग्री मॉडरेशन में मदद मिले। इन सुविधाओं के माध्यम से संवेदनशील डेटा न भेजें जिसकी सुविधा को आवश्यकता न हो।",
+    "bn": "AI বৈশিষ্ট্য ব্যবহার করলে আপনার বিজ্ঞাপনের লেখা বা ছবি বা আপনার প্রশ্ন প্ল্যাটফর্ম পরিচালকের সেট করা বাহ্যিক AI প্রদানকারীদের কাছে পাঠানো হতে পারে, যেমন Gemini বা OpenAI-সামঞ্জস্যপূর্ণ প্রদানকারী, মূল্যের পরামর্শ, বিবরণ বা উত্তর তৈরি করতে, বা বিষয়বস্তু তদারকিতে সাহায্য করতে। এই বৈশিষ্ট্যগুলোর মাধ্যমে এমন সংবেদনশীল তথ্য পাঠাবেন না যা বৈশিষ্ট্যটির প্রয়োজন নেই।",
+    "fr": "Lorsque vous utilisez les fonctionnalités d'IA, le texte ou la photo de votre annonce ou votre question peut être envoyé à des fournisseurs d'IA externes configurés par l'opérateur de la plateforme, comme Gemini ou un fournisseur compatible OpenAI, afin de produire une suggestion de prix, une description ou une réponse, ou d'aider à modérer le contenu. N'envoyez pas via ces fonctionnalités de données sensibles dont la fonctionnalité n'a pas besoin."
+  },
   "تحذيرات": {
     "en": "Warnings",
     "ur": "انتباہات",
@@ -7866,6 +8188,13 @@
     "hi": "निष्क्रिय",
     "bn": "নিষ্ক্রিয়",
     "fr": "Inactif"
+  },
+  "لا توجد بيانات استخدام بعد": {
+    "en": "No usage data yet",
+    "ur": "ابھی استعمال کا ڈیٹا نہیں",
+    "hi": "अभी उपयोग डेटा नहीं है",
+    "bn": "এখনো ব্যবহারের ডেটা নেই",
+    "fr": "Aucune donnée d'utilisation pour le moment"
   },
   "تعذر الترويج؛ تحقق من رصيد Coins.": {
     "en": "Could not promote; check your Coins balance.",
@@ -7965,6 +8294,13 @@
     "bn": "ভিডিও লোড করা যায়নি",
     "fr": "Impossible de charger les vidéos"
   },
+  "نرسل رسائل التحقق واستعادة كلمة المرور والتنبيهات عبر خدمة Resend، التي تعالج بريدك الإلكتروني ومحتوى الرسالة لغرض الإرسال فقط.": {
+    "en": "We send verification, password-reset, and alert emails through the Resend service, which processes your email address and the message content for the purpose of sending only.",
+    "ur": "ہم تصدیق، پاس ورڈ دوبارہ ترتیب دینے اور الرٹ ای میلز Resend سروس کے ذریعے بھیجتے ہیں، جو صرف بھیجنے کے مقصد کے لیے آپ کے ای میل پتے اور پیغام کے مواد پر کارروائی کرتی ہے۔",
+    "hi": "हम सत्यापन, पासवर्ड रीसेट और अलर्ट ईमेल Resend सेवा के माध्यम से भेजते हैं, जो केवल भेजने के उद्देश्य से आपके ईमेल पते और संदेश सामग्री को संसाधित करती है।",
+    "bn": "আমরা যাচাইকরণ, পাসওয়ার্ড পুনঃনির্ধারণ ও সতর্কবার্তার ইমেইল Resend সেবার মাধ্যমে পাঠাই, যা শুধু পাঠানোর উদ্দেশ্যে আপনার ইমেইল ঠিকানা ও বার্তার বিষয়বস্তু প্রক্রিয়া করে।",
+    "fr": "Nous envoyons les e-mails de vérification, de réinitialisation de mot de passe et d'alerte via le service Resend, qui traite votre adresse e-mail et le contenu du message uniquement aux fins d'envoi."
+  },
   "تعذر تحميل حالة المراقبة": {
     "en": "Could not load monitoring status",
     "ur": "نگرانی کی حالت لوڈ نہیں ہو سکی",
@@ -7999,6 +8335,13 @@
     "hi": "रिकॉर्डिंग को टेक्स्ट में बदला नहीं जा सका। फिर से प्रयास करें।",
     "bn": "রেকর্ডিংকে টেক্সটে রূপান্তর করা যায়নি। আবার চেষ্টা করুন।",
     "fr": "Impossible de transcrire l'enregistrement. Réessayez."
+  },
+  "باختصار: بيانات الحساب والإعلانات والمحادثات تبقى ما دام الحساب نشطاً أو بقدر ما يلزم للخدمة والامتثال ومنع الاحتيال؛ رموز التحقق وحالات تسجيل الدخول الخارجي قصيرة العمر وتنتهي تلقائياً؛ مسودات الإعلانات غير المنشورة تنتهي وتُحذف مع وسائطها اليتيمة؛ سجلات التحليل والأمان والنسخ الاحتياطية قد تبقى فترة إضافية بعد حذف الحساب قبل حذفها أو جعلها مجهولة. لا نطبّق حالياً حذفاً تلقائياً شاملاً بموعد موحّد لكل البيانات.": {
+    "en": "In short: account, listing and chat data remain while the account is active or as long as needed for the service, compliance and fraud prevention; verification codes and external sign-in states are short-lived and expire automatically; unpublished listing drafts expire and are deleted together with their orphaned media; analytics and security logs and backups may remain for an additional period after account deletion before being deleted or anonymised. We do not currently apply a single automatic deletion deadline to all data.",
+    "ur": "مختصراً: اکاؤنٹ، اشتہار اور چیٹ کا ڈیٹا اس وقت تک رہتا ہے جب تک اکاؤنٹ فعال ہو یا خدمت، تعمیل اور دھوکا دہی کی روک تھام کے لیے ضروری ہو؛ تصدیقی کوڈز اور بیرونی سائن ان حالتیں قلیل مدتی ہیں اور خودکار طور پر ختم ہو جاتی ہیں؛ غیر شائع شدہ اشتہار مسودے ختم ہو کر اپنے یتیم میڈیا سمیت حذف ہو جاتے ہیں؛ تجزیاتی و حفاظتی لاگز اور بیک اپ اکاؤنٹ حذف ہونے کے بعد اضافی مدت رہ سکتے ہیں قبل اس کے کہ حذف یا گمنام کیے جائیں۔ ہم فی الحال تمام ڈیٹا پر ایک ہی خودکار حذف کی آخری تاریخ لاگو نہیں کرتے۔",
+    "hi": "संक्षेप में: खाता, विज्ञापन और चैट डेटा तब तक रहता है जब तक खाता सक्रिय हो या सेवा, अनुपालन और धोखाधड़ी रोकथाम के लिए आवश्यक हो; सत्यापन कोड और बाहरी साइन-इन स्थितियाँ अल्पकालिक हैं और स्वतः समाप्त हो जाती हैं; अप्रकाशित विज्ञापन ड्राफ़्ट समाप्त होकर अपने अनाथ मीडिया सहित हटा दिए जाते हैं; एनालिटिक्स व सुरक्षा लॉग और बैकअप खाता हटाने के बाद अतिरिक्त अवधि तक रह सकते हैं, फिर हटाए या गुमनाम किए जाते हैं। हम वर्तमान में सभी डेटा पर एक समान स्वतः हटाने की समय-सीमा लागू नहीं करते।",
+    "bn": "সংক্ষেপে: অ্যাকাউন্ট, বিজ্ঞাপন ও চ্যাটের ডেটা অ্যাকাউন্ট সক্রিয় থাকা পর্যন্ত বা সেবা, আইনি বাধ্যবাধকতা ও প্রতারণা প্রতিরোধে যতদিন প্রয়োজন ততদিন থাকে; যাচাই কোড ও বাইরের সাইন-ইন অবস্থা স্বল্পমেয়াদি ও স্বয়ংক্রিয়ভাবে শেষ হয়; অপ্রকাশিত বিজ্ঞাপনের খসড়া মেয়াদ শেষে তার অনাথ মিডিয়াসহ মুছে যায়; অ্যানালিটিক্স ও নিরাপত্তা লগ এবং ব্যাকআপ অ্যাকাউন্ট মুছে ফেলার পর অতিরিক্ত সময় থাকতে পারে, তারপর মুছে বা বেনামি করা হয়। আমরা বর্তমানে সব ডেটায় একক স্বয়ংক্রিয় মুছে ফেলার সময়সীমা প্রয়োগ করি না।",
+    "fr": "En résumé : les données du compte, des annonces et des discussions restent tant que le compte est actif ou aussi longtemps que nécessaire pour le service, la conformité et la prévention de la fraude ; les codes de vérification et les états de connexion externe sont de courte durée et expirent automatiquement ; les brouillons d'annonces non publiés expirent et sont supprimés avec leurs médias orphelins ; les journaux d'analyse et de sécurité et les sauvegardes peuvent rester une période supplémentaire après la suppression du compte avant d'être supprimés ou anonymisés. Nous n'appliquons pas actuellement un délai unique de suppression automatique à toutes les données."
   },
   "تعذر تشغيل الفيديو": {
     "en": "Could not play the video",
@@ -8160,6 +8503,13 @@
     "hi": "लिस्टिंग सफलतापूर्वक प्रमोट हुई",
     "bn": "তালিকা সফলভাবে প্রচারিত হয়েছে",
     "fr": "Annonce promue avec succès"
+  },
+  "ملفات تعريف الارتباط والتخزين المحلي": {
+    "en": "Cookies and local storage",
+    "ur": "کوکیز اور مقامی ذخیرہ",
+    "hi": "कुकीज़ और स्थानीय भंडारण",
+    "bn": "কুকি ও স্থানীয় সংরক্ষণ",
+    "fr": "Cookies et stockage local"
   },
   "تم تعطيل التحقق الثنائي. سجّل الدخول مرة أخرى.": {
     "en": "Two-factor authentication was disabled. Sign in again.",
@@ -8364,6 +8714,13 @@
     "bn": "যাচাইকরণ কোড বা পুনরুদ্ধার কোড",
     "fr": "Code de vérification ou code de récupération"
   },
+  "نستخدم ملفات تعريف الارتباط والتخزين المحلي في متصفحك لحفظ جلستك ورموز تسجيل الدخول واللغة والمظهر والدولة والتفضيلات ومسودات الإعلانات، إضافة إلى معرّفات التحليل لدى PostHog وGoogle Analytics عند عملهما. حذف هذه البيانات من المتصفح قد يسجّل خروجك ويفقد تفضيلاتك.": {
+    "en": "We use cookies and local storage in your browser to keep your session and sign-in tokens, language, theme, country, preferences, and listing drafts, in addition to analytics identifiers from PostHog and Google Analytics when they run. Deleting this data from your browser may sign you out and lose your preferences.",
+    "ur": "ہم آپ کے براؤزر میں کوکیز اور مقامی ذخیرہ استعمال کرتے ہیں تاکہ آپ کا سیشن اور سائن ان ٹوکن، زبان، تھیم، ملک، ترجیحات اور اشتہار کے مسودے محفوظ رہیں، اس کے علاوہ PostHog اور Google Analytics کے تجزیاتی شناخت کنندگان جب وہ چلیں۔ براؤزر سے یہ ڈیٹا حذف کرنے سے آپ سائن آؤٹ ہو سکتے ہیں اور ترجیحات ختم ہو سکتی ہیں۔",
+    "hi": "हम आपके ब्राउज़र में कुकीज़ और स्थानीय भंडारण का उपयोग करते हैं ताकि आपका सत्र और साइन-इन टोकन, भाषा, थीम, देश, प्राथमिकताएँ और विज्ञापन ड्राफ़्ट सहेजे रहें, इसके अलावा PostHog और Google Analytics के विश्लेषण पहचानकर्ता जब वे चलें। ब्राउज़र से यह डेटा हटाने से आप साइन आउट हो सकते हैं और प्राथमिकताएँ खो सकती हैं।",
+    "bn": "আপনার সেশন ও সাইন-ইন টোকেন, ভাষা, থিম, দেশ, পছন্দ ও বিজ্ঞাপনের খসড়া রাখতে আমরা আপনার ব্রাউজারে কুকি ও স্থানীয় সংরক্ষণ ব্যবহার করি, পাশাপাশি PostHog ও Google Analytics চললে তাদের বিশ্লেষণ শনাক্তকারী। ব্রাউজার থেকে এই তথ্য মুছলে আপনি সাইন আউট হতে পারেন এবং পছন্দ হারাতে পারেন।",
+    "fr": "Nous utilisons des cookies et le stockage local de votre navigateur pour conserver votre session et vos jetons de connexion, la langue, le thème, le pays, les préférences et les brouillons d'annonces, en plus des identifiants d'analyse de PostHog et Google Analytics lorsqu'ils fonctionnent. Supprimer ces données de votre navigateur peut vous déconnecter et faire perdre vos préférences."
+  },
   "رمز التحقق غير صحيح": {
     "en": "Incorrect verification code",
     "ur": "تصدیقی کوڈ غلط ہے",
@@ -8566,6 +8923,13 @@
     "hi": "रेफ़रल लिंक खुलना",
     "bn": "রেফারেল লিংক খোলা",
     "fr": "Ouvertures du lien de parrainage"
+  },
+  "المشاركة وعدم بيع البيانات": {
+    "en": "Sharing and no sale of data",
+    "ur": "اشتراک اور ڈیٹا نہ بیچنا",
+    "hi": "साझाकरण और डेटा न बेचना",
+    "bn": "ভাগাভাগি ও তথ্য বিক্রি না করা",
+    "fr": "Partage et non-vente des données"
   },
   "أسماء بديلة (مفصولة بفاصلة)": {
     "en": "Aliases (comma-separated)",
@@ -8770,6 +9134,13 @@
     "bn": "লঙ্ঘনকারী বিষয়বস্তু",
     "fr": "Contenu en infraction"
   },
+  "لا نبيع بياناتك لأي طرف ثالث. نشارك البيانات فقط مع مزوّدي الخدمة المذكورين في هذه السياسة لتشغيل المنصة، أو عند وجود طلب قانوني ملزم، أو لحماية الحقوق والسلامة ومنع الاحتيال. وما تنشره في إعلانك أو ملفك الشخصي يراه الجمهور، فلا تنشر ما لا تريد إظهاره.": {
+    "en": "We do not sell your data to any third party. We share data only with the service providers named in this policy to operate the platform, when there is a binding legal request, or to protect rights and safety and prevent fraud. What you publish in your listing or profile is visible to the public, so do not publish anything you do not want shown.",
+    "ur": "ہم آپ کا ڈیٹا کسی تیسرے فریق کو نہیں بیچتے۔ ہم ڈیٹا صرف اس پالیسی میں مذکور خدمت فراہم کنندگان کے ساتھ پلیٹ فارم چلانے کے لیے، کسی پابند قانونی درخواست پر، یا حقوق و حفاظت کے تحفظ اور دھوکہ دہی روکنے کے لیے بانٹتے ہیں۔ جو کچھ آپ اپنے اشتہار یا پروفائل میں شائع کرتے ہیں وہ عوام کو نظر آتا ہے، لہٰذا وہ شائع نہ کریں جو آپ دکھانا نہیں چاہتے۔",
+    "hi": "हम आपका डेटा किसी तीसरे पक्ष को नहीं बेचते। हम डेटा केवल इस नीति में बताए सेवा प्रदाताओं के साथ प्लेटफ़ॉर्म चलाने के लिए, किसी बाध्यकारी कानूनी अनुरोध पर, या अधिकारों व सुरक्षा की रक्षा और धोखाधड़ी रोकने के लिए साझा करते हैं। जो कुछ आप अपने विज्ञापन या प्रोफ़ाइल में प्रकाशित करते हैं वह जनता को दिखता है, इसलिए वह प्रकाशित न करें जो आप दिखाना नहीं चाहते।",
+    "bn": "আমরা আপনার তথ্য কোনো তৃতীয় পক্ষের কাছে বিক্রি করি না। আমরা তথ্য শুধু এই নীতিতে উল্লিখিত সেবা প্রদানকারীদের সঙ্গে প্ল্যাটফর্ম পরিচালনার জন্য, বাধ্যতামূলক আইনি অনুরোধ থাকলে, অথবা অধিকার ও নিরাপত্তা রক্ষা এবং প্রতারণা রোধে ভাগ করি। বিজ্ঞাপন বা প্রোফাইলে যা প্রকাশ করেন তা জনসাধারণ দেখতে পায়, তাই যা দেখাতে চান না তা প্রকাশ করবেন না।",
+    "fr": "Nous ne vendons pas vos données à des tiers. Nous ne partageons les données qu'avec les prestataires nommés dans cette politique pour faire fonctionner la plateforme, en cas de demande légale contraignante, ou pour protéger les droits et la sécurité et prévenir la fraude. Ce que vous publiez dans votre annonce ou votre profil est visible du public : ne publiez donc rien que vous ne souhaitez pas montrer."
+  },
   "قيمة العرض غير صالحة": {
     "en": "Invalid offer amount",
     "ur": "پیشکش کی رقم درست نہیں",
@@ -8804,6 +9175,13 @@
     "hi": "शहर देश से मेल नहीं खाता",
     "bn": "শহর দেশের সাথে মেলে না",
     "fr": "La ville ne correspond pas au pays"
+  },
+  "مستوى التوثيق": {
+    "en": "Verification level",
+    "ur": "تصدیق کی سطح",
+    "hi": "सत्यापन स्तर",
+    "bn": "যাচাইয়ের স্তর",
+    "fr": "Niveau de vérification"
   },
   "تعذر الفحص": {
     "en": "Scan failed",
@@ -8966,6 +9344,13 @@
     "bn": "প্রচারিত",
     "fr": "Promu"
   },
+  "الاحتفاظ بالبيانات وحذف الحساب": {
+    "en": "Data retention and account deletion",
+    "ur": "ڈیٹا رکھنا اور اکاؤنٹ حذف کرنا",
+    "hi": "डेटा प्रतिधारण और खाता हटाना",
+    "bn": "তথ্য সংরক্ষণ ও অ্যাকাউন্ট মোছা",
+    "fr": "Conservation des données et suppression du compte"
+  },
   "وثّق حسابك أولاً لإتاحة مكافأة الترحيب بالـCoins إن كانت مفعلة.": {
     "en": "Verify your account first to unlock the Coins welcome bonus if it is enabled.",
     "ur": "Coins خوش آمدید بونس فعال ہونے کی صورت میں اسے کھولنے کے لیے پہلے اپنا اکاؤنٹ تصدیق کریں۔",
@@ -9014,6 +9399,13 @@
     "hi": "केवल Coins बैलेंस से कटौती",
     "bn": "শুধুমাত্র Coins ব্যালেন্স থেকে কাটা হয়",
     "fr": "Déduit du solde Coins uniquement"
+  },
+  "أسعار التوكنات غير مضبوطة على الخادم؛ التكلفة غير محسوبة": {
+    "en": "Token prices are not configured on the server; cost is not calculated",
+    "ur": "سرور پر ٹوکن قیمتیں مقرر نہیں؛ لاگت شمار نہیں ہوئی",
+    "hi": "सर्वर पर टोकन कीमतें कॉन्फ़िगर नहीं हैं; लागत की गणना नहीं हुई",
+    "bn": "সার্ভারে টোকেনের দাম কনফিগার করা নেই; খরচ হিসাব করা হয়নি",
+    "fr": "Les prix des jetons ne sont pas configurés sur le serveur ; le coût n'est pas calculé"
   },
   "نُشر": {
     "en": "Posted",
@@ -9161,6 +9553,13 @@
     "hi": "बंद करें",
     "bn": "থামান",
     "fr": "Arrêter"
+  },
+  "نحتفظ ببياناتك ما دام حسابك نشطاً أو بقدر ما يلزم لتشغيل الخدمة والامتثال للأنظمة ومنع الاحتيال. يمكنك طلب حذف حسابك من الإعدادات؛ يُراجَع الطلب من الإدارة ولا يُنفَّذ فوراً، وقد تبقى نسخ احتياطية أو سجلات أمنية لفترة إضافية قبل حذفها أو جعلها مجهولة.": {
+    "en": "We keep your data while your account is active or as needed to operate the service, comply with the law, and prevent fraud. You can request account deletion from Settings; the request is reviewed by the administration and is not carried out immediately, and backups or security logs may remain for an additional period before being deleted or anonymized.",
+    "ur": "ہم آپ کا ڈیٹا اس وقت تک رکھتے ہیں جب تک آپ کا اکاؤنٹ فعال ہو یا خدمت چلانے، قانون کی تعمیل اور دھوکہ دہی روکنے کے لیے ضرورت ہو۔ آپ ترتیبات سے اکاؤنٹ حذف کرنے کی درخواست کر سکتے ہیں؛ درخواست کا انتظامیہ جائزہ لیتی ہے اور یہ فوراً نافذ نہیں ہوتی، اور بیک اپ یا حفاظتی ریکارڈ حذف یا گمنام کیے جانے سے پہلے اضافی مدت تک رہ سکتے ہیں۔",
+    "hi": "हम आपका डेटा तब तक रखते हैं जब तक आपका खाता सक्रिय हो या सेवा चलाने, कानून के पालन और धोखाधड़ी रोकने के लिए आवश्यक हो। आप सेटिंग्स से खाता हटाने का अनुरोध कर सकते हैं; अनुरोध की प्रशासन समीक्षा करता है और यह तुरंत लागू नहीं होता, और बैकअप या सुरक्षा रिकॉर्ड हटाए या गुमनाम किए जाने से पहले अतिरिक्त अवधि तक रह सकते हैं।",
+    "bn": "আপনার অ্যাকাউন্ট সক্রিয় থাকা পর্যন্ত বা সেবা পরিচালনা, আইন মানা ও প্রতারণা রোধে যতটা দরকার ততটা আমরা আপনার তথ্য রাখি। সেটিংস থেকে অ্যাকাউন্ট মোছার অনুরোধ করতে পারেন; প্রশাসন অনুরোধ পর্যালোচনা করে এবং তা অবিলম্বে কার্যকর হয় না, এবং ব্যাকআপ বা নিরাপত্তা রেকর্ড মোছা বা বেনামি করার আগে অতিরিক্ত সময় থাকতে পারে।",
+    "fr": "Nous conservons vos données tant que votre compte est actif ou dans la mesure nécessaire pour faire fonctionner le service, respecter la loi et prévenir la fraude. Vous pouvez demander la suppression de votre compte depuis les Réglages ; la demande est examinée par l'administration et n'est pas exécutée immédiatement, et des sauvegardes ou journaux de sécurité peuvent subsister pendant une période supplémentaire avant d'être supprimés ou anonymisés."
   },
   "إيقاف مؤقت": {
     "en": "Pause",
@@ -9365,6 +9764,13 @@
     "bn": "ঘোরাতে সোয়াইপ করুন; জুম করতে দুইটি আঙুল ব্যবহার করুন",
     "fr": "Faites glisser pour faire pivoter ; utilisez deux doigts pour zoomer"
   },
+  "حقوقك والتواصل معنا": {
+    "en": "Your rights and contacting us",
+    "ur": "آپ کے حقوق اور ہم سے رابطہ",
+    "hi": "आपके अधिकार और हमसे संपर्क",
+    "bn": "আপনার অধিকার ও আমাদের সঙ্গে যোগাযোগ",
+    "fr": "Vos droits et nous contacter"
+  },
   "حفظ الأسئلة": {
     "en": "Save questions",
     "ur": "سوالات محفوظ کریں",
@@ -9568,6 +9974,13 @@
     "bn": "বিজ্ঞাপন",
     "fr": "Annonce"
   },
+  "يمكنك تعديل بيانات ملفك وإيقاف الإشعارات بنفسك، ويمكنك مراسلتنا لطلب الاطلاع على بياناتك أو تصحيحها أو حذفها أو الاعتراض على معالجة معينة، وسنرد بقدر ما يتيحه القانون المطبق عليك.": {
+    "en": "You can edit your profile data and turn off notifications yourself, and you can write to us to request access to, correction of, or deletion of your data, or to object to a particular processing, and we will respond to the extent the law applicable to you allows.",
+    "ur": "آپ اپنے پروفائل کا ڈیٹا خود تبدیل کر سکتے ہیں اور اطلاعات بند کر سکتے ہیں، اور آپ اپنے ڈیٹا تک رسائی، اس کی تصحیح یا حذف، یا کسی خاص کارروائی پر اعتراض کی درخواست کے لیے ہمیں لکھ سکتے ہیں، اور ہم آپ پر لاگو قانون کی اجازت کی حد تک جواب دیں گے۔",
+    "hi": "आप अपने प्रोफ़ाइल डेटा को स्वयं बदल सकते हैं और सूचनाएँ बंद कर सकते हैं, और आप अपने डेटा तक पहुँच, उसके सुधार या हटाने, या किसी विशेष प्रसंस्करण पर आपत्ति के अनुरोध के लिए हमें लिख सकते हैं, और हम आप पर लागू कानून की अनुमति की सीमा तक जवाब देंगे।",
+    "bn": "আপনি নিজের প্রোফাইলের তথ্য বদলাতে ও বিজ্ঞপ্তি বন্ধ করতে পারেন, এবং আপনার তথ্যে প্রবেশ, সংশোধন বা মোছা, অথবা নির্দিষ্ট প্রক্রিয়াকরণে আপত্তির অনুরোধ জানাতে আমাদের লিখতে পারেন, এবং আপনার ক্ষেত্রে প্রযোজ্য আইন যতটা অনুমতি দেয় আমরা সাড়া দেব।",
+    "fr": "Vous pouvez modifier les données de votre profil et désactiver les notifications vous-même, et vous pouvez nous écrire pour demander l'accès à vos données, leur correction ou leur suppression, ou pour vous opposer à un traitement particulier ; nous répondrons dans la mesure permise par la loi qui vous est applicable."
+  },
   "الإعلان لا تنتهي صلاحيته تلقائيًا؛ هذه أدوات مراجعة وحذف يدوية تحت تحكم الإدارة.": {
     "en": "Ads don't expire automatically; these are manual review and deletion tools under admin control.",
     "ur": "اشتہارات خود بخود ختم نہیں ہوتیں؛ یہ دستی جائزہ اور حذف کے اوزار ہیں جو ایڈمن کے کنٹرول میں ہیں۔",
@@ -9602,6 +10015,13 @@
     "hi": "अभी कोई फ़ॉलो नहीं",
     "bn": "এখনো কোনো ফলো নেই",
     "fr": "Aucun suivi pour le moment"
+  },
+  "هوية موثّقة": {
+    "en": "Identity verified",
+    "ur": "شناخت تصدیق شدہ",
+    "hi": "पहचान सत्यापित",
+    "bn": "পরিচয় যাচাইকৃত",
+    "fr": "Identité vérifiée"
   },
   "الإعلانات المرفوع عنها علامات فقط": {
     "en": "Flagged ads only",
@@ -9763,6 +10183,13 @@
     "hi": "कोई अनाथ आइटम नहीं",
     "bn": "কোনো অরফান আইটেম নেই",
     "fr": "Aucun élément orphelin"
+  },
+  "طبيعة نقاط Coins": {
+    "en": "Nature of Coins points",
+    "ur": "Coins پوائنٹس کی نوعیت",
+    "hi": "Coins पॉइंट्स की प्रकृति",
+    "bn": "Coins পয়েন্টের প্রকৃতি",
+    "fr": "Nature des points Coins"
   },
   "التكرار": {
     "en": "Frequency",
@@ -9967,6 +10394,13 @@
     "bn": "লাইভ ভিজিটর",
     "fr": "Visiteurs en direct"
   },
+  "نقاط Coins نقاط ترويجية داخل المنصة فقط: ليست عملة ولا مالاً ولا رصيداً نقدياً، ولا قيمة نقدية لها، ولا يمكن سحبها أو تحويلها إلى نقد أو إلى حساب بنكي، ولا بيعها أو نقلها مقابل مال، ولا تستحق عليها أي فوائد.": {
+    "en": "Coins are promotional points inside the platform only: they are not currency, money, or a cash balance, they have no cash value, and they cannot be withdrawn, converted to cash or to a bank account, sold, or transferred for money, and no interest accrues on them.",
+    "ur": "Coins صرف پلیٹ فارم کے اندر تشہیری پوائنٹس ہیں: یہ کرنسی، رقم یا نقد بیلنس نہیں ہیں، ان کی کوئی نقد قدر نہیں، اور انہیں نکالا، نقد یا بینک اکاؤنٹ میں تبدیل، بیچا یا رقم کے بدلے منتقل نہیں کیا جا سکتا، اور ان پر کوئی سود نہیں ملتا۔",
+    "hi": "Coins केवल प्लेटफ़ॉर्म के भीतर प्रचार पॉइंट्स हैं: ये मुद्रा, धन या नकद शेष नहीं हैं, इनका कोई नकद मूल्य नहीं है, और इन्हें निकाला, नकद या बैंक खाते में बदला, बेचा या धन के बदले हस्तांतरित नहीं किया जा सकता, और इन पर कोई ब्याज नहीं मिलता।",
+    "bn": "Coins শুধু প্ল্যাটফর্মের ভিতরের প্রচারমূলক পয়েন্ট: এগুলো মুদ্রা, অর্থ বা নগদ ব্যালেন্স নয়, এদের কোনো নগদ মূল্য নেই, এবং এগুলো তোলা, নগদ বা ব্যাংক অ্যাকাউন্টে রূপান্তর, বিক্রি বা অর্থের বিনিময়ে হস্তান্তর করা যায় না, এবং এতে কোনো সুদ জমে না।",
+    "fr": "Les Coins sont des points promotionnels au sein de la plateforme uniquement : ce ne sont ni une monnaie, ni de l'argent, ni un solde en espèces, ils n'ont aucune valeur en espèces et ne peuvent être ni retirés, ni convertis en espèces ou vers un compte bancaire, ni vendus, ni transférés contre de l'argent, et ils ne produisent aucun intérêt."
+  },
   "سجل صيانة ومستندات سيارتك في مكان واحد، وتنبيه قبل انتهاء الاستمارة والفحص والتأمين، وبيع بضغطة واحدة بسجل يثق فيه المشتري": {
     "en": "Your car's service log and documents in one place, reminders before registration/inspection/insurance expire, and one-tap selling with a record buyers trust",
     "ur": "آپ کی گاڑی کا سروس ریکارڈ اور دستاویزات ایک جگہ، رجسٹریشن/معائنہ/انشورنس ختم ہونے سے پہلے یاددہانی، اور ایک ٹیپ میں فروخت",
@@ -10156,12 +10590,26 @@
     "bn": "ফিল্টার",
     "fr": "Filtres"
   },
+  "أحداث بلا عدد توكنات": {
+    "en": "Events without token counts",
+    "ur": "ٹوکن گنتی کے بغیر ایونٹس",
+    "hi": "टोकن संख्या के बिना इवेंट",
+    "bn": "টোকেন সংখ্যা ছাড়া ইভেন্ট",
+    "fr": "Événements sans nombre de jetons"
+  },
   "تم إنشاء تنبيه السعر": {
     "en": "Price alert created",
     "ur": "قیمت الرٹ بن گیا",
     "hi": "मूल्य अलर्ट बनाया गया",
     "bn": "দামের অ্যালার্ট তৈরি হয়েছে",
     "fr": "Alerte de prix créée"
+  },
+  "كسب النقاط وإنفاقها": {
+    "en": "Earning and spending points",
+    "ur": "پوائنٹس کمانا اور خرچ کرنا",
+    "hi": "पॉइंट्स कमाना और खर्च करना",
+    "bn": "পয়েন্ট অর্জন ও ব্যয়",
+    "fr": "Gagner et dépenser des points"
   },
   "الفولت / الجهد": {
     "en": "Volt / Voltage",
@@ -10366,6 +10814,13 @@
     "bn": "পদবী",
     "fr": "Intitulé du poste"
   },
+  "قد تُكسب النقاط من مكافأة ترحيبية أو إحالة مؤهلة أو فتح روابط مشاركة، وفق القواعد والمبالغ المعروضة في المنصة وقت الكسب، وقد تتغير هذه المبالغ والقواعد. وتُنفق النقاط على ترويج الإعلانات وخدمات داخل المنصة إن أُتيحت، ويُخصم الإنفاق من رصيد Coins فقط.": {
+    "en": "Points may be earned from a welcome reward, a qualifying referral, or opens of share links, under the rules and amounts shown in the platform at the time of earning, and those amounts and rules may change. Points are spent on promoting listings and on in-platform services if offered, and spending is deducted from the Coins balance only.",
+    "ur": "پوائنٹس خوش آمدیدی انعام، اہل ریفرل، یا شیئر لنکس کھلنے سے کمائے جا سکتے ہیں، کمانے کے وقت پلیٹ فارم میں دکھائے گئے قواعد اور مقدار کے مطابق، اور یہ مقدار و قواعد بدل سکتے ہیں۔ پوائنٹس اشتہارات کی تشہیر اور پلیٹ فارم کے اندر کی خدمات پر خرچ ہوتے ہیں اگر پیش کی جائیں، اور خرچ صرف Coins بیلنس سے کٹتا ہے۔",
+    "hi": "पॉइंट्स स्वागत पुरस्कार, योग्य रेफ़रल, या शेयर लिंक खुलने से कमाए जा सकते हैं, कमाने के समय प्लेटफ़ॉर्म में दिखाए गए नियमों और राशियों के अनुसार, और ये राशियाँ व नियम बदल सकते हैं। पॉइंट्स विज्ञापनों के प्रचार और प्लेटफ़ॉर्म के भीतर की सेवाओं पर खर्च होते हैं यदि पेश की जाएँ, और खर्च केवल Coins शेष से कटता है।",
+    "bn": "স্বাগত পুরস্কার, যোগ্য রেফারেল, বা শেয়ার লিংক খোলা থেকে পয়েন্ট অর্জন করা যেতে পারে, অর্জনের সময় প্ল্যাটফর্মে দেখানো নিয়ম ও পরিমাণ অনুযায়ী, এবং এই পরিমাণ ও নিয়ম বদলাতে পারে। বিজ্ঞাপন প্রচার ও প্ল্যাটফর্মের ভিতরের সেবায় পয়েন্ট ব্যয় হয় যদি দেওয়া হয়, এবং ব্যয় শুধু Coins ব্যালেন্স থেকে কাটে।",
+    "fr": "Les points peuvent être gagnés grâce à une récompense de bienvenue, un parrainage éligible ou des ouvertures de liens de partage, selon les règles et montants affichés dans la plateforme au moment du gain, et ces montants et règles peuvent changer. Les points sont dépensés pour promouvoir des annonces et pour des services au sein de la plateforme s'ils sont proposés, et la dépense est déduite du seul solde Coins."
+  },
   "المشاهدات": {
     "en": "Views",
     "ur": "مشاہدات",
@@ -10400,6 +10855,13 @@
     "hi": "पैदल रास्ता (كم)",
     "bn": "পথচলা (كم)",
     "fr": "Promenade (كم)"
+  },
+  "توثيق الهوية سارٍ حتى": {
+    "en": "Identity verification valid until",
+    "ur": "شناخت کی تصدیق اس تاریخ تک مؤثر ہے",
+    "hi": "पहचान सत्यापन इस तिथि तक मान्य है",
+    "bn": "পরিচয় যাচাই এই তারিখ পর্যন্ত বৈধ",
+    "fr": "Vérification d'identité valable jusqu'au"
   },
   "المهارات والقدرات": {
     "en": "Skills & abilities",
@@ -10561,6 +11023,13 @@
     "hi": "अपने फोन के कैमरे से QR स्कैन करें या सीधे बटन दबाएँ",
     "bn": "আপনার ফোন ক্যামেরা দিয়ে QR স্ক্যান করুন বা সরাসরি বোতাম চাপুন",
     "fr": "Scannez le QR avec la caméra de votre téléphone ou appuyez directement sur le bouton"
+  },
+  "تنفيذ الترويج": {
+    "en": "Delivery of promotion",
+    "ur": "تشہیر کی فراہمی",
+    "hi": "प्रचार की डिलीवरी",
+    "bn": "প্রচার সরবরাহ",
+    "fr": "Exécution de la promotion"
   },
   "صورة أو كلمة واحدة تكفي للبدء": {
     "en": "One photo or one word is enough to start",
@@ -10765,6 +11234,13 @@
     "bn": "CRM বিশ্লেষণ এবং কনভার্শন ফানেল",
     "fr": "Analyses CRM et entonnoir de conversion"
   },
+  "يبدأ ترويج الإعلان بعد نجاح خصم النقاط، ويظهر الإعلان مروَّجاً للمدة والقوة المشتراة. ترتيب الظهور وعدد المشاهدات والرسائل يتأثر بعوامل أخرى، ولا نضمن بيع السلعة أو عدداً محدداً من المشاهدات أو الرسائل.": {
+    "en": "Listing promotion starts after the points are successfully deducted, and the listing appears promoted for the purchased duration and strength. Ranking, views, and messages are affected by other factors, and we do not guarantee a sale or a specific number of views or messages.",
+    "ur": "اشتہار کی تشہیر پوائنٹس کی کامیاب کٹوتی کے بعد شروع ہوتی ہے، اور اشتہار خریدی گئی مدت اور قوت کے لیے تشہیر شدہ ظاہر ہوتا ہے۔ درجہ بندی، مشاہدات اور پیغامات دیگر عوامل سے متاثر ہوتے ہیں، اور ہم فروخت یا مشاہدات یا پیغامات کی مخصوص تعداد کی ضمانت نہیں دیتے۔",
+    "hi": "विज्ञापन प्रचार पॉइंट्स की सफल कटौती के बाद शुरू होता है, और विज्ञापन खरीदी गई अवधि और शक्ति के लिए प्रचारित दिखता है। रैंकिंग, दृश्य और संदेश अन्य कारकों से प्रभावित होते हैं, और हम बिक्री या दृश्यों या संदेशों की निश्चित संख्या की गारंटी नहीं देते।",
+    "bn": "পয়েন্ট সফলভাবে কাটার পর বিজ্ঞাপনের প্রচার শুরু হয়, এবং বিজ্ঞাপন কেনা মেয়াদ ও শক্তির জন্য প্রচারিত দেখায়। র‍্যাংকিং, দেখা ও বার্তা অন্যান্য কারণে প্রভাবিত হয়, এবং আমরা বিক্রি বা নির্দিষ্ট সংখ্যক দেখা বা বার্তার গ্যারান্টি দিই না।",
+    "fr": "La promotion d'une annonce commence après la déduction réussie des points, et l'annonce apparaît promue pour la durée et l'intensité achetées. Le classement, les vues et les messages dépendent d'autres facteurs, et nous ne garantissons ni une vente ni un nombre précis de vues ou de messages."
+  },
   "تحميل": {
     "en": "Loading",
     "ur": "لوڈنگ",
@@ -10967,6 +11443,13 @@
     "hi": "जोड़ना विफल रहा",
     "bn": "যোগ করা ব্যর্থ হলো",
     "fr": "Échec de l'ajout"
+  },
+  "متى نعيد النقاط": {
+    "en": "When we re-credit points",
+    "ur": "ہم پوائنٹس کب واپس کرتے ہیں",
+    "hi": "हम पॉइंट्स कब वापस करते हैं",
+    "bn": "কখন আমরা পয়েন্ট ফেরত দিই",
+    "fr": "Quand nous recréditons les points"
   },
   "تم إنشاء رموز استرداد جديدة": {
     "en": "New recovery codes created",
@@ -11171,6 +11654,13 @@
     "bn": "নির্বাচিত নয়",
     "fr": "Non retenu"
   },
+  "إذا خُصمت نقاطك بسبب خطأ تقني أو خصم مكرر، أو لم يُنفَّذ الترويج بسبب المنصة، راسلنا وسنراجع الحالة؛ وبعد تحقق الإدارة نعيد النقاط المخصومة إلى رصيد Coins الخاص بك. الإعادة تكون نقاطاً لا نقداً. ولا تُعاد النقاط لمجرد عدم بيع السلعة أو تغيير الرأي بعد بدء ترويج نُفِّذ فعلاً.": {
+    "en": "If your points were deducted because of a technical error or a duplicate deduction, or the promotion was not delivered because of the platform, write to us and we will review the case; after the administration verifies it, we will re-credit the deducted points to your Coins balance. Re-credit is in points, not cash. Points are not re-credited merely because the item did not sell or you changed your mind after a promotion that was actually delivered had started.",
+    "ur": "اگر آپ کے پوائنٹس تکنیکی خرابی یا دہری کٹوتی کی وجہ سے کٹے ہوں، یا تشہیر پلیٹ فارم کی وجہ سے فراہم نہ ہوئی ہو، تو ہمیں لکھیں اور ہم معاملے کا جائزہ لیں گے؛ انتظامیہ کی تصدیق کے بعد ہم کٹے ہوئے پوائنٹس آپ کے Coins بیلنس میں واپس کر دیں گے۔ واپسی پوائنٹس میں ہوتی ہے نقد میں نہیں۔ صرف چیز نہ بکنے یا واقعی فراہم شدہ تشہیر شروع ہونے کے بعد رائے بدلنے پر پوائنٹس واپس نہیں ہوتے۔",
+    "hi": "यदि आपके पॉइंट्स तकनीकी त्रुटि या दोहरी कटौती के कारण कटे हों, या प्रचार प्लेटफ़ॉर्म के कारण न मिला हो, तो हमें लिखें और हम मामले की समीक्षा करेंगे; प्रशासन के सत्यापन के बाद हम कटे हुए पॉइंट्स आपके Coins शेष में वापस कर देंगे। वापसी पॉइंट्स में होती है नकद में नहीं। केवल वस्तु न बिकने या वास्तव में दिए गए प्रचार के शुरू होने के बाद मन बदलने पर पॉइंट्स वापस नहीं होते।",
+    "bn": "কারিগরি ত্রুটি বা দ্বিগুণ কাটার কারণে আপনার পয়েন্ট কাটা হলে, অথবা প্ল্যাটফর্মের কারণে প্রচার না পেলে, আমাদের লিখুন এবং আমরা বিষয়টি পর্যালোচনা করব; প্রশাসন যাচাই করার পর কাটা পয়েন্ট আপনার Coins ব্যালেন্সে ফেরত দেব। ফেরত পয়েন্টে হয়, নগদে নয়। শুধু পণ্য বিক্রি না হওয়া বা প্রকৃতপক্ষে দেওয়া প্রচার শুরু হওয়ার পর মত বদলানোর কারণে পয়েন্ট ফেরত হয় না।",
+    "fr": "Si vos points ont été déduits en raison d'une erreur technique ou d'une double déduction, ou si la promotion n'a pas été exécutée du fait de la plateforme, écrivez-nous et nous examinerons le cas ; après vérification par l'administration, nous recréditerons les points déduits sur votre solde Coins. Le recrédit se fait en points, pas en espèces. Les points ne sont pas recrédités au seul motif que l'article ne s'est pas vendu ou que vous avez changé d'avis après le début d'une promotion effectivement exécutée."
+  },
   "ثانية": {
     "en": "second",
     "ur": "سیکنڈ",
@@ -11205,6 +11695,13 @@
     "hi": "नक्शा लोड हो रहा है...",
     "bn": "মানচিত্র লোড হচ্ছে...",
     "fr": "Chargement de la carte..."
+  },
+  "انتهى توثيق الهوية": {
+    "en": "Identity verification has expired",
+    "ur": "شناخت کی تصدیق ختم ہو گئی ہے",
+    "hi": "पहचान सत्यापन समाप्त हो गया है",
+    "bn": "পরিচয় যাচাইয়ের মেয়াদ শেষ হয়েছে",
+    "fr": "La vérification d'identité a expiré"
   },
   "جاري تحميل العارض...": {
     "en": "Loading viewer...",
@@ -11304,6 +11801,13 @@
     "bn": "সমস্ত বিজ্ঞাপন",
     "fr": "Toutes les annonces"
   },
+  "حسب الميزة": {
+    "en": "By feature",
+    "ur": "فیچر کے مطابق",
+    "hi": "फ़ीचर अनुसार",
+    "bn": "ফিচার অনুযায়ী",
+    "fr": "Par fonctionnalité"
+  },
   "جوالات": {
     "en": "Mobile phones",
     "ur": "موبائل فونز",
@@ -11359,6 +11863,13 @@
     "hi": "शहर हटाएँ:",
     "bn": "শহর মুছুন:",
     "fr": "Supprimer la ville:"
+  },
+  "صفقات البائع والمشتري": {
+    "en": "Buyer and seller deals",
+    "ur": "خریدار اور فروخت کنندہ کے سودے",
+    "hi": "खरीदार और विक्रेता के सौदे",
+    "bn": "ক্রেতা ও বিক্রেতার লেনদেন",
+    "fr": "Transactions entre acheteurs et vendeurs"
   },
   "حذف جماعي": {
     "en": "Bulk delete",
@@ -11563,6 +12074,13 @@
     "bn": "মোবাইল স্প্যাম",
     "fr": "Spam mobile"
   },
+  "المنصة لا تستلم ثمن السلع ولا تحتفظ به، لذلك لا تستطيع رد ثمن أي صفقة بين مستخدمين. أي استرداد لثمن سلعة يتفق عليه البائع والمشتري مباشرة بينهما، ويمكنك إبلاغنا عن أي احتيال مشتبه به لمراجعته من جهة الإشراف.": {
+    "en": "The platform does not receive or hold the price of items, so it cannot refund the price of any deal between users. Any refund of an item price is agreed directly between the seller and the buyer, and you can report suspected fraud to us for moderation review.",
+    "ur": "پلیٹ فارم چیزوں کی قیمت وصول نہیں کرتا اور اپنے پاس نہیں رکھتا، اس لیے وہ صارفین کے درمیان کسی سودے کی قیمت واپس نہیں کر سکتا۔ کسی چیز کی قیمت کی کوئی بھی واپسی فروخت کنندہ اور خریدار کے درمیان براہ راست طے ہوتی ہے، اور آپ مشتبہ دھوکہ دہی کی اطلاع نگرانی کے جائزے کے لیے ہمیں دے سکتے ہیں۔",
+    "hi": "प्लेटफ़ॉर्म वस्तुओं की कीमत प्राप्त नहीं करता और अपने पास नहीं रखता, इसलिए वह उपयोगकर्ताओं के बीच किसी सौदे की कीमत वापस नहीं कर सकता। किसी वस्तु की कीमत की कोई भी वापसी विक्रेता और खरीदार के बीच सीधे तय होती है, और आप संदिग्ध धोखाधड़ी की सूचना मॉडरेशन समीक्षा के लिए हमें दे सकते हैं।",
+    "bn": "প্ল্যাটফর্ম পণ্যের মূল্য গ্রহণ করে না বা নিজের কাছে রাখে না, তাই ব্যবহারকারীদের মধ্যে কোনো লেনদেনের মূল্য ফেরত দিতে পারে না। কোনো পণ্যের মূল্য ফেরত বিক্রেতা ও ক্রেতার মধ্যে সরাসরি ঠিক হয়, এবং সন্দেহজনক প্রতারণা তদারকি পর্যালোচনার জন্য আমাদের জানাতে পারেন।",
+    "fr": "La plateforme ne reçoit ni ne détient le prix des articles, elle ne peut donc pas rembourser le prix d'une transaction entre utilisateurs. Tout remboursement du prix d'un article se convient directement entre le vendeur et l'acheteur, et vous pouvez nous signaler toute fraude suspectée pour examen par la modération."
+  },
   "سبب الخطأ": {
     "en": "Error reason",
     "ur": "غلطی کی وجہ",
@@ -11765,6 +12283,13 @@
     "hi": "अभी आपकी फ़ाइल में कोई कार नहीं",
     "bn": "আপনার ফাইলে এখনো কোনো গাড়ি নেই",
     "fr": "Aucune voiture pour le moment"
+  },
+  "انتهاء صلاحية النقاط": {
+    "en": "Expiry of points",
+    "ur": "پوائنٹس کی میعاد ختم ہونا",
+    "hi": "पॉइंट्स की समाप्ति",
+    "bn": "পয়েন্টের মেয়াদ শেষ",
+    "fr": "Expiration des points"
   },
   "طلب تحويل بنكي / IBAN": {
     "en": "Request bank transfer / IBAN",
@@ -11969,6 +12494,13 @@
     "bn": "ব্যর্থ",
     "fr": "Échec"
   },
+  "حالياً لا تنتهي نقاط Coins بموعد انتهاء مطبّق في النظام. وإن أُدخل انتهاء للصلاحية مستقبلاً، فسيُعلَن عنه داخل المنصة قبل تطبيقه بمهلة معقولة.": {
+    "en": "Currently Coins points do not expire under any expiry date applied in the system. If an expiry is introduced in the future, it will be announced inside the platform a reasonable time before it is applied.",
+    "ur": "فی الحال Coins پوائنٹس نظام میں لاگو کسی میعاد ختم ہونے کی تاریخ سے ختم نہیں ہوتے۔ اگر مستقبل میں میعاد ختم ہونا متعارف کرایا گیا تو اس کے اطلاق سے معقول مدت پہلے پلیٹ فارم کے اندر اس کا اعلان کیا جائے گا۔",
+    "hi": "वर्तमान में Coins पॉइंट्स प्रणाली में लागू किसी समाप्ति तिथि से समाप्त नहीं होते। यदि भविष्य में समाप्ति शुरू की गई तो उसके लागू होने से उचित समय पहले प्लेटफ़ॉर्म के भीतर इसकी घोषणा की जाएगी।",
+    "bn": "বর্তমানে Coins পয়েন্ট ব্যবস্থায় প্রযোজ্য কোনো মেয়াদ শেষের তারিখে শেষ হয় না। ভবিষ্যতে মেয়াদ শেষ চালু হলে প্রয়োগের যুক্তিসংগত সময় আগে প্ল্যাটফর্মের ভিতরে তা জানানো হবে।",
+    "fr": "Actuellement, les points Coins n'expirent pas selon une date d'expiration appliquée dans le système. Si une expiration est introduite à l'avenir, elle sera annoncée au sein de la plateforme un délai raisonnable avant son application."
+  },
   "فشل الإرسال": {
     "en": "Failed to send",
     "ur": "ارسال ناکام",
@@ -12003,6 +12535,13 @@
     "hi": "हटाना विफल",
     "bn": "মুছা ব্যর্থ",
     "fr": "Échec de la suppression"
+  },
+  "سيتم إرسال طلب حذف حسابك لمراجعته من الإدارة، ولن يُحذف فوراً. هل أنت متأكد؟": {
+    "en": "A request to delete your account will be sent for admin review; it will not be deleted immediately. Are you sure?",
+    "ur": "آپ کے اکاؤنٹ کو حذف کرنے کی درخواست انتظامی جائزے کے لیے بھیجی جائے گی؛ یہ فوراً حذف نہیں ہوگا۔ کیا آپ کو یقین ہے؟",
+    "hi": "आपके खाते को हटाने का अनुरोध प्रशासनिक समीक्षा के लिए भेजा जाएगा; यह तुरंत नहीं हटाया जाएगा। क्या आप निश्चित हैं?",
+    "bn": "আপনার অ্যাকাউন্ট মুছে ফেলার অনুরোধ প্রশাসনিক পর্যালোচনায় পাঠানো হবে; এটি সঙ্গে সঙ্গে মুছে যাবে না। আপনি কি নিশ্চিত?",
+    "fr": "Une demande de suppression de votre compte sera envoyée pour examen administratif ; il ne sera pas supprimé immédiatement. Êtes-vous sûr ?"
   },
   "قبول": {
     "en": "Accept",
@@ -12164,6 +12703,13 @@
     "hi": "रेफ़रल कोड",
     "bn": "রেফারাল কোড",
     "fr": "Code de parrainage"
+  },
+  "إساءة الاستخدام والاحتيال": {
+    "en": "Abuse and fraud",
+    "ur": "غلط استعمال اور دھوکہ دہی",
+    "hi": "दुरुपयोग और धोखाधड़ी",
+    "bn": "অপব্যবহার ও প্রতারণা",
+    "fr": "Abus et fraude"
   },
   "لا تملك ملف GLB أو GLTF؟": {
     "en": "Don't have a GLB or GLTF file?",
@@ -12368,6 +12914,13 @@
     "bn": "গড় সেশন সময়কাল",
     "fr": "Durée moyenne de session"
   },
+  "إنشاء حسابات وهمية أو إحالة النفس أو التلاعب بروابط المشاركة لكسب النقاط قد يؤدي إلى عكس النقاط المكتسبة بهذه الطرق وتعليق الحساب. كما قد تُصحَّح النقاط الممنوحة بخطأ واضح في الرصيد.": {
+    "en": "Creating fake accounts, referring yourself, or manipulating share links to earn points may lead to reversal of points earned in these ways and suspension of the account. Points granted by a clear balance error may also be corrected.",
+    "ur": "جعلی اکاؤنٹس بنانا، خود کو ریفر کرنا، یا پوائنٹس کمانے کے لیے شیئر لنکس میں ہیرا پھیری کرنا ان طریقوں سے کمائے گئے پوائنٹس کی واپسی اور اکاؤنٹ کی معطلی کا سبب بن سکتا ہے۔ واضح بیلنس خرابی سے دیے گئے پوائنٹس بھی درست کیے جا سکتے ہیں۔",
+    "hi": "नकली खाते बनाना, स्वयं को रेफ़र करना, या पॉइंट्स कमाने के लिए शेयर लिंक में हेरफेर करना इन तरीकों से कमाए पॉइंट्स की वापसी और खाते के निलंबन का कारण बन सकता है। स्पष्ट शेष त्रुटि से दिए गए पॉइंट्स भी सुधरे जा सकते हैं।",
+    "bn": "ভুয়া অ্যাকাউন্ট তৈরি, নিজেকে রেফার করা, বা পয়েন্ট অর্জনের জন্য শেয়ার লিংকে কারসাজি করলে এসব উপায়ে অর্জিত পয়েন্ট প্রত্যাহার ও অ্যাকাউন্ট স্থগিত হতে পারে। স্পষ্ট ব্যালেন্স ত্রুটিতে দেওয়া পয়েন্টও সংশোধন করা হতে পারে।",
+    "fr": "Créer de faux comptes, se parrainer soi-même ou manipuler les liens de partage pour gagner des points peut entraîner l'annulation des points gagnés de ces manières et la suspension du compte. Les points accordés par une erreur manifeste de solde peuvent également être corrigés."
+  },
   "متوقفة": {
     "en": "Paused",
     "ur": "معطل",
@@ -12451,6 +13004,13 @@
     "hi": "उपयोग अवधि",
     "bn": "ব্যবহারের সময়কাল",
     "fr": "Durée d'utilisation"
+  },
+  "حسب اليوم": {
+    "en": "By day",
+    "ur": "دن کے مطابق",
+    "hi": "दिन अनुसार",
+    "bn": "দিন অনুযায়ী",
+    "fr": "Par jour"
   },
   "مدة التسليم": {
     "en": "Delivery time",
@@ -12563,6 +13123,13 @@
     "hi": "स्थान फ़िल्टर साफ करें",
     "bn": "অবস্থান ফিল্টার মুছুন",
     "fr": "Effacer le filtre de localisation"
+  },
+  "سياسة الاسترداد ونقاط Coins": {
+    "en": "Refunds and Coins Policy",
+    "ur": "ریفنڈ اور Coins پالیسی",
+    "hi": "रिफंड और Coins नीति",
+    "bn": "রিফান্ড ও Coins নীতি",
+    "fr": "Politique de remboursement et des Coins"
   },
   "مشاهدة": {
     "en": "View",
@@ -12767,6 +13334,13 @@
     "bn": "যোগ্য আমন্ত্রণ পয়েন্ট",
     "fr": "Points d'invitation éligibles"
   },
+  "توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.": {
+    "en": "This policy explains the nature of Coins points, how they are earned and spent, and when they are re-credited to your balance.",
+    "ur": "یہ پالیسی Coins پوائنٹس کی نوعیت، انہیں کمانے اور خرچ کرنے کا طریقہ، اور آپ کے بیلنس میں واپسی کا وقت واضح کرتی ہے۔",
+    "hi": "यह नीति Coins पॉइंट्स की प्रकृति, उन्हें कमाने और खर्च करने का तरीका, और आपके शेष में वापसी का समय स्पष्ट करती है।",
+    "bn": "এই নীতি Coins পয়েন্টের প্রকৃতি, কীভাবে অর্জন ও ব্যয় হয়, এবং কখন আপনার ব্যালেন্সে ফেরত দেওয়া হয় তা ব্যাখ্যা করে।",
+    "fr": "Cette politique explique la nature des points Coins, comment ils sont gagnés et dépensés, et quand ils sont recrédités sur votre solde."
+  },
   "شراء فوري": {
     "en": "Buy now",
     "ur": "فوری خریداری",
@@ -12801,6 +13375,13 @@
     "hi": "ड्रॉप-ऑफ़ पॉइंट",
     "bn": "ড্রপ-অফ পয়েন্ট",
     "fr": "Point d'arrivée"
+  },
+  "نحرص على حماية بياناتك، ولا نبيعها لأي طرف ثالث. نشارك البيانات فقط مع مزوّدي الخدمة اللازمين لتشغيل المنصة كما هو موضح في سياسة الخصوصية الكاملة على الموقع.": {
+    "en": "We protect your data and do not sell it to any third party. We share data only with the service providers needed to run the platform, as described in the full privacy policy on the website.",
+    "ur": "ہم آپ کے ڈیٹا کی حفاظت کرتے ہیں اور اسے کسی تیسرے فریق کو نہیں بیچتے۔ ہم ڈیٹا صرف پلیٹ فارم چلانے کے لیے ضروری سروس فراہم کنندگان کے ساتھ بانٹتے ہیں، جیسا کہ ویب سائٹ پر مکمل رازداری پالیسی میں بیان ہے۔",
+    "hi": "हम आपके डेटा की सुरक्षा करते हैं और उसे किसी तीसरे पक्ष को नहीं बेचते। हम डेटा केवल प्लेटफ़ॉर्म चलाने के लिए आवश्यक सेवा प्रदाताओं के साथ साझा करते हैं, जैसा कि वेबसाइट पर पूरी गोपनीयता नीति में बताया गया है।",
+    "bn": "আমরা আপনার ডেটা সুরক্ষিত রাখি এবং কোনো তৃতীয় পক্ষের কাছে বিক্রি করি না। আমরা ডেটা শুধু প্ল্যাটফর্ম চালানোর জন্য প্রয়োজনীয় সেবা প্রদানকারীদের সঙ্গে ভাগ করি, যেমন ওয়েবসাইটের পূর্ণ গোপনীয়তা নীতিতে বর্ণিত আছে।",
+    "fr": "Nous protégeons vos données et ne les vendons à aucun tiers. Nous ne partageons les données qu'avec les prestataires nécessaires au fonctionnement de la plateforme, comme décrit dans la politique de confidentialité complète sur le site web."
   },
   "نمط التدريس": {
     "en": "Teaching mode",
@@ -12962,6 +13543,13 @@
     "hi": "ईंधन का प्रकार",
     "bn": "ইন্ধনের ধরন",
     "fr": "Type de carburant"
+  },
+  "للاستفسار عن هذه السياسة راسلنا على:": {
+    "en": "For questions about this policy, write to us at:",
+    "ur": "سوالات یا کٹوتی کے جائزے کی درخواست کے لیے ہمیں لکھیں:",
+    "hi": "प्रश्नों या कटौती की समीक्षा के अनुरोध के लिए हमें लिखें:",
+    "bn": "প্রশ্ন বা কাটার পর্যালোচনার অনুরোধের জন্য আমাদের লিখুন:",
+    "fr": "Pour toute question sur cette politique, écrivez-nous à :"
   },
   "معلومات جهة التوظيف": {
     "en": "Employer info",
@@ -13166,6 +13754,13 @@
     "bn": "📤 টেস্ট বিজ্ঞপ্তি পাঠানো হয়েছে — কয়েক সেকেন্ডের মধ্যে পরীক্ষা করুন",
     "fr": "📤 Notification de test envoyée — vérifiez dans quelques secondes"
   },
+  "اذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى نتمكن من التحقق بسرعة.": {
+    "en": "Mention your account email, the deduction date, and the listing concerned so we can verify quickly.",
+    "ur": "اپنے اکاؤنٹ کا ای میل، کٹوتی کی تاریخ اور متعلقہ اشتہار ذکر کریں تاکہ ہم جلد تصدیق کر سکیں۔",
+    "hi": "अपने खाते का ईमेल, कटौती की तिथि और संबंधित विज्ञापन बताएँ ताकि हम जल्दी सत्यापित कर सकें।",
+    "bn": "দ্রুত যাচাই করতে আপনার অ্যাকাউন্টের ইমেইল, কাটার তারিখ ও সংশ্লিষ্ট বিজ্ঞাপন উল্লেখ করুন।",
+    "fr": "Indiquez l'e-mail de votre compte, la date de déduction et l'annonce concernée afin que nous puissions vérifier rapidement."
+  },
   "وظائف أخرى من نفس الجهة": {
     "en": "More jobs from this employer",
     "ur": "اسی آجر کی دیگر ملازمتیں",
@@ -13305,6 +13900,13 @@
     "hi": "Buy requests",
     "bn": "Buy requests",
     "fr": "Buy requests"
+  },
+  "حسب النموذج": {
+    "en": "By model",
+    "ur": "ماڈل کے مطابق",
+    "hi": "मॉडل अनुसार",
+    "bn": "মডেল অনুযায়ী",
+    "fr": "Par modèle"
   },
   "طلبات حقيقية مرتبطة بالدولة والفئة والميزانية": {
     "en": "Real requests linked to country, category, and budget",
@@ -13620,6 +14222,13 @@
     "hi": "गैर-गोपनीय एडमिन नियंत्रण; API कुंजियां सर्वर वेरिएबल में रहती हैं और यहां संग्रहीत नहीं होतीं",
     "bn": "অ-গোপন অ্যাডমিন নিয়ন্ত্রণ; API কী সার্ভার ভেরিয়েবলে থাকে এবং এখানে সংরক্ষিত হয় না",
     "fr": "Contrôle admin non secret ; les clés API restent dans les variables serveur et ne sont pas stockées ici"
+  },
+  "نقاط Coins نقاط ترويجية داخل المنصة فقط، بلا قيمة نقدية ولا يمكن سحبها. تُعاد النقاط فقط عند خطأ تقني أو ترويج لم يُنفَّذ بسبب المنصة بعد مراجعة الإدارة.": {
+    "en": "Coins are promotional points inside the platform only, with no cash value and no withdrawal. Points are re-credited only for a technical error or a boost not delivered because of the platform, after admin review.",
+    "ur": "Coins صرف پلیٹ فارم کے اندر تشہیری پوائنٹس ہیں، جن کی کوئی نقد قدر نہیں اور انہیں نکالا نہیں جا سکتا۔ پوائنٹس صرف تکنیکی خرابی یا پلیٹ فارم کی وجہ سے نہ چلنے والی تشہیر پر انتظامی جائزے کے بعد واپس کیے جاتے ہیں۔",
+    "hi": "Coins केवल प्लेटफ़ॉर्म के अंदर प्रचार बिंदु हैं, जिनका कोई नकद मूल्य नहीं है और जिन्हें निकाला नहीं जा सकता। बिंदु केवल तकनीकी त्रुटि या प्लेटफ़ॉर्म के कारण न चले बूस्ट पर प्रशासनिक समीक्षा के बाद वापस किए जाते हैं।",
+    "bn": "Coins শুধু প্ল্যাটফর্মের ভিতরে প্রচারমূলক পয়েন্ট, যার কোনো নগদ মূল্য নেই এবং তোলা যায় না। পয়েন্ট শুধু প্রযুক্তিগত ত্রুটি বা প্ল্যাটফর্মের কারণে না-চলা বুস্টের ক্ষেত্রে প্রশাসনিক পর্যালোচনার পর ফেরত দেওয়া হয়।",
+    "fr": "Les Coins sont des points promotionnels au sein de la plateforme uniquement, sans valeur en espèces et sans retrait possible. Les points ne sont recrédités qu'en cas d'erreur technique ou de promotion non livrée à cause de la plateforme, après examen administratif."
   },
   "ترتيب التدوير": {
     "en": "Rotation order",
@@ -14313,5 +14922,26 @@
     "hi": "बातचीत नहीं हटाई जा सकी",
     "bn": "কথোপকথন মোছা যায়নি",
     "fr": "Impossible de supprimer la conversation"
+  },
+  "ℹ️ المنصة لا تحتفظ بأموال الصفقات ولا تحجزها؛ جميع المعاملات والدفع بين البائع والمشتري مباشرة وبدون رسوم منصة.": {
+    "en": "ℹ️ The platform does not hold or escrow deal funds; all transactions and payment happen directly between buyer and seller with no platform fees.",
+    "ur": "ℹ️ پلیٹ فارم سودوں کی رقم اپنے پاس نہیں رکھتا اور نہ روکتا ہے؛ تمام لین دین اور ادائیگی خریدار اور فروخت کنندہ کے درمیان براہ راست اور بغیر پلیٹ فارم فیس کے ہوتی ہے۔",
+    "hi": "ℹ️ प्लेटफ़ॉर्म सौदों की राशि अपने पास नहीं रखता और न ही रोकता है; सभी लेनदेन और भुगतान खरीदार और विक्रेता के बीच सीधे और बिना प्लेटफ़ॉर्म शुल्क के होते हैं।",
+    "bn": "ℹ️ প্ল্যাটফর্ম লেনদেনের অর্থ ধরে রাখে না বা আটকে রাখে না; সব লেনদেন ও পেমেন্ট ক্রেতা ও বিক্রেতার মধ্যে সরাসরি এবং প্ল্যাটফর্ম ফি ছাড়াই হয়।",
+    "fr": "ℹ️ La plateforme ne détient ni ne séquestre les fonds des transactions ; tous les échanges et paiements se font directement entre acheteur et vendeur, sans frais de plateforme."
+  },
+  "التكلفة جزئية: أسعار بعض المزودين غير مضبوطة، فالمبلغ المعروض يغطي جزءًا من الطلبات فقط": {
+    "en": "Partial cost: some providers have no configured rates, so the amount shown covers only part of the requests",
+    "ur": "جزوی لاگت: بعض فراہم کنندگان کی قیمتیں مقرر نہیں، اس لیے دکھائی گئی رقم صرف کچھ درخواستوں کا احاطہ کرتی ہے",
+    "hi": "आंशिक लागत: कुछ प्रदाताओं की दरें कॉन्फ़िगर नहीं हैं, इसलिए दिखाई गई राशि केवल कुछ अनुरोधों को कवर करती है",
+    "bn": "আংশিক খরচ: কিছু প্রদানকারীর হার নির্ধারিত নেই, তাই প্রদর্শিত পরিমাণ শুধু কিছু অনুরোধের ক্ষেত্রে প্রযোজ্য",
+    "fr": "Coût partiel : certains fournisseurs n'ont pas de tarifs configurés, le montant affiché ne couvre qu'une partie des requêtes"
+  },
+  "البيانات مقتطعة: عدد الأحداث تجاوز حد التقرير، فالأرقام تخص أحدث الأحداث فقط": {
+    "en": "Data truncated: event count exceeded the report limit, so figures cover only the most recent events",
+    "ur": "ڈیٹا کٹا ہوا ہے: واقعات کی تعداد رپورٹ کی حد سے بڑھ گئی، اس لیے اعداد صرف تازہ ترین واقعات کے ہیں",
+    "hi": "डेटा कटा हुआ है: इवेंट की संख्या रिपोर्ट सीमा से अधिक हो गई, इसलिए आंकड़े केवल सबसे हाल के इवेंट के हैं",
+    "bn": "ডেটা ছাঁটা হয়েছে: ইভেন্টের সংখ্যা রিপোর্টের সীমা ছাড়িয়ে গেছে, তাই সংখ্যাগুলো শুধু সাম্প্রতিক ইভেন্টের",
+    "fr": "Données tronquées : le nombre d'événements dépasse la limite du rapport, les chiffres ne couvrent que les plus récents"
   }
 }

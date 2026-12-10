@@ -3,7 +3,7 @@
  * lightweight screens to bring the mobile app to feature parity with the web.
  */
 import { useEffect, useState, useCallback } from "react";
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput } from "react-native";
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert } from "react-native";
 import api from "../api";
 import { theme, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -214,6 +214,32 @@ export function SettingsScreen({
   const { palette, isDark, themeMode, toggle: toggleDark, setThemeMode } = useThemeMode();
   const [langOpen, setLangOpen] = useState(false);
   const [countryOpen, setCountryOpen] = useState(false);
+  const { user } = useAuth();
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  // In-app account deletion (store requirement): confirm, then file
+  // the same reviewed deletion request the web settings page files.
+  // The backend does not erase immediately; admin review follows.
+  const requestAccountDeletion = () => {
+    Alert.alert(t("طلب حذف الحساب"), t("سيتم إرسال طلب حذف حسابك لمراجعته من الإدارة، ولن يُحذف فوراً. هل أنت متأكد؟"), [{
+      text: t("إلغاء"),
+      style: "cancel"
+    }, {
+      text: t("تأكيد"),
+      style: "destructive",
+      onPress: async () => {
+        if (deleteBusy) return;
+        setDeleteBusy(true);
+        try {
+          await api.post("/auth/request-account-deletion");
+          Alert.alert(t("طلب حذف الحساب"), t("تم استلام طلب حذف الحساب. سيتم مراجعته من قبل الإدارة خلال 48 ساعة."));
+        } catch (_) {
+          Alert.alert(t("طلب حذف الحساب"), t("تعذر إرسال الطلب"));
+        } finally {
+          setDeleteBusy(false);
+        }
+      }
+    }]);
+  };
 
   const LANG_LABELS = {
     auto: t("تلقائي حسب الجهاز"),
@@ -269,6 +295,11 @@ export function SettingsScreen({
                     <Text style={s.menuLabel}>{t("سياسة الخصوصية")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("StaticPage", {
+        key: "refunds"
+      })} testID="mobile-refunds-settings">
+                    <Text style={s.menuLabel}>{t("سياسة الاسترداد ونقاط Coins")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("StaticPage", {
         key: "about"
       })}>
                     <Text style={s.menuLabel}>{t("عن التطبيق")}</Text>
@@ -278,6 +309,9 @@ export function SettingsScreen({
       })}>
                     <Text style={s.menuLabel}>{t("تواصل معنا")}</Text>
                 </TouchableOpacity>
+                {user && <TouchableOpacity style={s.menuItem} onPress={requestAccountDeletion} disabled={deleteBusy} testID="mobile-delete-account">
+                    <Trash2 size={17} color="#EF4444" /><Text style={[s.menuLabel, { color: "#EF4444" }]}>{t("طلب حذف الحساب")}</Text>
+                </TouchableOpacity>}
             </View>
             {/* Language picker modal */}
             <Modal visible={langOpen} transparent animationType="fade" onRequestClose={() => setLangOpen(false)}>
@@ -391,6 +425,7 @@ export function MfaSecurityScreen({ navigation }) {
 }
 
 // Local fallback used only when the network call fails — keeps UX intact offline.
+// i18n-data: keys below are translated via t() inside StaticPageScreen.
 // Stored as plain keys; translated inside the component to avoid evaluating `t`
 // at module-load time (which would throw before any screen mounts).
 const STATIC_FALLBACK_KEYS = {
@@ -400,7 +435,11 @@ const STATIC_FALLBACK_KEYS = {
   },
   privacy: {
     title: "سياسة الخصوصية",
-    body: "نلتزم بحماية بياناتك ولا نشاركها مع أطراف ثالثة."
+    body: "نحرص على حماية بياناتك، ولا نبيعها لأي طرف ثالث. نشارك البيانات فقط مع مزوّدي الخدمة اللازمين لتشغيل المنصة كما هو موضح في سياسة الخصوصية الكاملة على الموقع." // i18n-data
+  },
+  refunds: {
+    title: "سياسة الاسترداد ونقاط Coins", // i18n-data
+    body: "نقاط Coins نقاط ترويجية داخل المنصة فقط، بلا قيمة نقدية ولا يمكن سحبها. تُعاد النقاط فقط عند خطأ تقني أو ترويج لم يُنفَّذ بسبب المنصة بعد مراجعة الإدارة." // i18n-data
   },
   about: {
     title: "عن التطبيق",
@@ -414,7 +453,7 @@ const STATIC_FALLBACK_KEYS = {
 export function StaticPageScreen({
   route
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { palette } = useThemeMode();
   
   const slug = route.params?.key || route.params?.slug || "about";
@@ -426,7 +465,7 @@ export function StaticPageScreen({
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let mounted = true;
-    api.get(`/static-pages/${slug}`).then(({
+    api.get(`/static-pages/${slug}`, { params: { lang: lang === "en" ? "en" : "ar" } }).then(({
       data
     }) => {
       if (mounted) setPage({
@@ -443,7 +482,7 @@ export function StaticPageScreen({
     return () => {
       mounted = false;
     };
-  }, [slug]);
+  }, [slug, lang]);
   if (loading) return <View style={{
     flex: 1,
     justifyContent: "center"

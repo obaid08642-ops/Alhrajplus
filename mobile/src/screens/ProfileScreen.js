@@ -28,6 +28,7 @@ export default function ProfileScreen() {
   const [stats, setStats] = useState(null);
   const [referral, setReferral] = useState(null);
   const [coins, setCoins] = useState(null);
+  const [verification, setVerification] = useState(null);
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const adminMfaRequired = user?.role === "admin" && user?.admin_mfa_required && (!user?.mfa_enabled || !user?.mfa_session_verified);
@@ -35,16 +36,19 @@ export default function ProfileScreen() {
   const load = useCallback(async () => {
     if (!user) return;
     try {
-      const [s, r, c] = await Promise.all([api.get("/auth/me/stats").catch(() => ({
+      const [s, r, c, v] = await Promise.all([api.get("/auth/me/stats").catch(() => ({
         data: null
       })), api.get("/referral/me").catch(() => ({
         data: null
       })), api.get("/coins/me").catch(() => ({
         data: null
+      })), api.get("/users/me/verification").catch(() => ({
+        data: null
       }))]);
       setStats(s.data);
       setReferral(r.data);
       setCoins(c.data);
+      setVerification(v.data);
     } catch (_) {}
   }, [user]);
   const onProfileFocus = useCallback(() => { load(); }, [load]);
@@ -198,6 +202,17 @@ export default function ProfileScreen() {
                     <Text style={s.coinsAmount}>{Number(coins.balance || 0).toLocaleString()}</Text>
                 </TouchableOpacity>}
 
+            {verification && <View style={[s.coinsCard, shadow.card]} testID="profile-verification-card">
+                    <View style={s.coinsIcon}><Shield size={22} color={colors.primary} /></View>
+                    <View style={{ flex: 1 }}>
+                        <Text style={s.coinsLabel}>{t("مستوى التوثيق")}</Text>
+                        <Text style={s.coinsSub}>
+                            {verification.tier === "identity" ? t("هوية موثّقة") : verification.tier === "contact" ? t("جوال موثّق") : t("غير موثّق")}
+                            {verification.identity_expired ? ` · ${t("انتهى توثيق الهوية")}` : verification.identity_expires_at ? ` · ${t("توثيق الهوية سارٍ حتى")} ${new Date(verification.identity_expires_at).toLocaleDateString()}` : ""}
+                        </Text>
+                    </View>
+                </View>}
+
             {/* Quick actions grid */}
             <View style={s.quickGrid}>
                 <QuickTile icon={ListIcon} label={t("إعلاناتي")} tint="#3B82F6" tintBg="#DBEAFE" onPress={() => nav.navigate("MyListings")} />
@@ -273,6 +288,9 @@ export default function ProfileScreen() {
                 <MenuRow icon={Shield} label={t("سياسة الخصوصية")} onPress={() => nav.navigate("StaticPage", {
         slug: "privacy"
       })} />
+                <MenuRow icon={Coins} label={t("سياسة الاسترداد ونقاط Coins")} onPress={() => nav.navigate("StaticPage", {
+        slug: "refunds"
+      })} testID="profile-refunds" />
                 <MenuRow icon={Mail} label={t("تواصل معنا")} onPress={() => nav.navigate("StaticPage", {
         slug: "contact"
       })} />
