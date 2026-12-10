@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Speed-budget ratchet guard (SEO S1 slice D — loading speed).
+
+Usage:
+    python3 tools/check_speed_budget.py [--json] [--require-build]
+                                        [--root PATH]
+
+Budgets are a ratchet, not an aspiration: each ceiling/floor is the
+value measured on 2026-12-10 (see docs/SEO-S1-SPEED-AR.md for the
+measured numbers and methods) plus a small stated headroom, so the
+guard fails when speed regresses but does not demand improvements
+that belong to other slices.  Tighten a budget in the same PR that
+improves the measured value; never raise one to fit a regression
+without recording why in the doc.
+
+Checks (every failure is named):
+  entry_js_gzip_over_budget     entry (main.*.js) gzip size ceiling
+  entry_css_gzip_over_budget    entry (main.*.css) gzip size ceiling
+  total_js_gzip_over_budget     all JS chunks gzip ceiling
+  img_lazy_below_floor          share of <img> with loading="lazy"
+  img_dimensions_below_floor    share of <img> with width+height
+  font_families_over_budget     Google-Fonts families in index.html
+  font_weights_over_budget      total requested font weights
+  render_blocking_over_budget   head stylesheets + sync external scripts
+  preconnect_missing            required <link rel="preconnect"> origins
+  cache_header_missing          required Cache-Control rules in code
+
+Bundle checks need a CRA production build (frontend/build).  Without
+one they are reported as "skipped" (source-only checks still run);
+pass --require-build in CI after the build step to make a missing
+build a failure (build_missing) instead of a silent skip.
+
+Exit code 0 = within budget, 1 = at least one named failure.
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# --- Budgets: measured 2026-12-10 + headroom (see SEO-S1-SPEED-AR.md) ---
+BUDGETS = {
+    # Filled from the measured build; headroom stated per line.
+    "entry_js_gzip_kb_max": 205.0,   # measured 184.8 + 10% = 203.3, rounded up
+    "entry_css_gzip_kb_max": 20.0,    # measured 16.6 + 15% = 19.1, rounded up
+    "total_js_gzip_kb_max": 1185.0,  # measured 1073.8 + 10% = 1181.2, rounded up
+    "img_lazy_pct_min": 70.0,        # measured 75.0% - 5pp
+    "img_dimensions_pct_min": 78.0,  # measured 83.3% - ~5pp
+    "font_families_max": 4,          # measured 4, no headroom
+    "font_weights_max": 13,          # measured 13 after S1 trim, no headroom
+    "render_blocking_max": 2,        # 1 font stylesheet + emergent sync script (config.js deferred in S1 re-review)
+    "required_preconnects": [
+        "https://fonts.googleapis.com",
+        "https://fonts.gstatic.com",
+        "https://res.cloudinary.com",
+    ],
+    # (relative file, regex that must match, human label)
+    "required_cache_rules": [
+        ("vercel.json", r"/static/\(.*\)[\s\S]{0,200}max-age=31536000, immutable",
+         "vercel /static immutable 1y"),
+        ("firebase.json", r"/index\.html[\s\S]{0,200}no-cache",
+         "firebase index.html no-cache"),
+        ("firebase.json", r"/sitemap\.xml[\s\S]{0,300}max-age=3600",
+         "firebase sitemap max-age=3600"),
+        ("backend/server.py", r'_SITEMAP_HEADERS\s*=\s*\{"Cache-Control": "public, max-age=3600"\}',
+         "backend sitemap Cache-Control max-age=3600"),
+        ("backend/server.py", r'/llms\.txt[\s\S]{0,300}max-age=900',
+         "backend llms.txt Cache-Control max-age=900"),
+        ("backend/server.py", r"s-maxage=120, stale-while-revalidate=300",
+         "backend public API s-maxage/SWR"),
+    ],
+}
+
+
+def _kb(n: int) -> float:
+    return round(n / 1024, 1)
+
+
+def measure_bundle(root: Path) -> dict | None:
+    static = root / "frontend" / "build" / "static"
+    if not static.is_dir():
+        return None
+    chunks = []
+    for path in sorted(static.rglob("*")):
+        if path.suffix not in (".js", ".css") or not path.is_file():
+            continue
+        raw = path.read_bytes()
+        chunks.append({
+            "file": str(path.relative_to(root / "frontend" / "build")),
+            "bytes": len(raw),
+            "gzip_kb": _kb(len(gzip.compress(raw, compresslevel=9))),
+        })
+    chunks.sort(key=lambda c: -c["gzip_kb"])
+    entry_js = next((c for c in chunks
+                     if re.search(r"static/js/main\.[^/]+\.js$", c["file"])), None)
+    entry_css = next((c for c in chunks
+                      if re.search(r"static/css/main\.[^/]+\.css$", c["file"])), None)
+    return {
+        "chunk_count": len(chunks),
+        "js_chunk_count": sum(1 for c in chunks if c["file"].endswith(".js")),
+        "css_chunk_count": sum(1 for c in chunks if c["file"].endswith(".css")),
+        "entry_js_gzip_kb": entry_js["gzip_kb"] if entry_js else None,
+        "entry_css_gzip_kb": entry_css["gzip_kb"] if entry_css else None,
+        "total_js_gzip_kb": round(sum(c["gzip_kb"] for c in chunks
+                                      if c["file"].endswith(".js")), 1),
+        "total_css_gzip_kb": round(sum(c["gzip_kb"] for c in chunks
+                                       if c["file"].endswith(".css")), 1),
+        "largest_chunks": chunks[:10],
+    }
+
+
+IMG_TAG = re.compile(r"<img\b[^>]*?/?>", re.S)
+LAZY = re.compile(r"""loading\s*=\s*(?:\{\s*["'`]lazy["'`]\s*\}|["']lazy["'])""")
+EAGER = re.compile(r"""loading\s*=\s*(?:\{\s*["'`]eager["'`]\s*\}|["']eager["'])""")
+
+
+def measure_images(root: Path) -> dict:
+    src = root / "frontend" / "src"
+    total = lazy = eager = fetch_priority = srcset = dimensions = decoding = 0
+    files = [p for p in src.rglob("*")
+             if p.suffix in (".js", ".jsx", ".ts", ".tsx") and p.is_file()] \
+        if src.is_dir() else []
+    for path in files:
+        text = path.read_text(errors="ignore")
+        for tag in IMG_TAG.findall(text):
+            total += 1
+            lazy += bool(LAZY.search(tag))
+            eager += bool(EAGER.search(tag))
+            fetch_priority += ("fetchPriority" in tag or "fetchpriority" in tag)
+            srcset += ("srcSet" in tag or "srcset" in tag)
+            dimensions += bool(re.search(r"\bwidth\s*=", tag)
+                               and re.search(r"\bheight\s*=", tag))
+            decoding += ("decoding" in tag)
+    pct = (lambda n: round(100.0 * n / total, 1) if total else 0.0)
+    return {
+        "img_total": total, "img_lazy": lazy, "img_lazy_pct": pct(lazy),
+        "img_eager": eager, "img_fetch_priority": fetch_priority,
+        "img_srcset": srcset, "img_dimensions": dimensions,
+        "img_dimensions_pct": pct(dimensions), "img_decoding": decoding,
+    }
+
+
+def measure_head(root: Path) -> dict:
+    index = root / "frontend" / "public" / "index.html"
+    html = index.read_text(errors="ignore") if index.exists() else ""
+    head = html.split("</head>")[0] if "</head>" in html else html
+    # Google Fonts families/weights from the css2 URL.
+    families: dict[str, list[str]] = {}
+    for href in re.findall(r'href="([^"]*fonts\.googleapis\.com/css2[^"]*)"', head):
+        for fam in parse_qs(urlparse(href.replace("&amp;", "&")).query).get("family", []):
+            name, _, spec = fam.partition(":")
+            weights = re.findall(r"\d{3}", spec)
+            families[name.replace("+", " ")] = weights or ["400"]
+    stylesheets = re.findall(r'<link\b[^>]*rel="stylesheet"[^>]*>', head)
+    sync_scripts = [tag for tag in re.findall(r"<script\b[^>]*>", head)
+                    if "src=" in tag and "async" not in tag and "defer" not in tag]
+    preconnects = re.findall(r'<link\b[^>]*rel="preconnect"[^>]*href="([^"]+)"', head)
+    preconnects += re.findall(r'<link\b[^>]*href="([^"]+)"[^>]*rel="preconnect"', head)
+    return {
+        "font_families": families,
+        "font_family_count": len(families),
+        "font_weight_count": sum(len(w) for w in families.values()),
+        "head_stylesheets": len(stylesheets),
+        "head_sync_external_scripts": len(sync_scripts),
+        "render_blocking": len(stylesheets) + len(sync_scripts),
+        "preconnects": sorted(set(preconnects)),
+    }
+
+
+def measure_cache_rules(root: Path, budgets: dict) -> list[dict]:
+    results = []
+    for rel, pattern, label in budgets["required_cache_rules"]:
+        path = root / rel
+        text = path.read_text(errors="ignore") if path.exists() else ""
+        results.append({"file": rel, "label": label,
+                        "present": bool(re.search(pattern, text))})
+    return results
+
+
+def evaluate(root: Path, budgets: dict | None = None,
+             require_build: bool = False) -> dict:
+    budgets = budgets or BUDGETS
+    bundle = measure_bundle(root)
+    images = measure_images(root)
+    head = measure_head(root)
+    cache = measure_cache_rules(root, budgets)
+    failures: list[dict] = []
+    skipped: list[str] = []
+
+    def fail(name: str, detail: str) -> None:
+        failures.append({"check": name, "detail": detail})
+
+    if bundle is None:
+        if require_build:
+            fail("build_missing",
+                 "frontend/build not found but --require-build was passed")
+        else:
+            skipped.append("bundle (no frontend/build; run CRA build, "
+                           "or pass --require-build in CI)")
+    else:
+        for key, measured, name in (
+            ("entry_js_gzip_kb_max", bundle["entry_js_gzip_kb"],
+             "entry_js_gzip_over_budget"),
+            ("entry_css_gzip_kb_max", bundle["entry_css_gzip_kb"],
+             "entry_css_gzip_over_budget"),
+            ("total_js_gzip_kb_max", bundle["total_js_gzip_kb"],
+             "total_js_gzip_over_budget"),
+        ):
+            ceiling = budgets.get(key)
+            if ceiling is None:
+                skipped.append(f"{name} (no ceiling set)")
+            elif measured is None:
+                fail(name, "entry chunk not found in build output")
+            elif measured > ceiling:
+                fail(name, f"measured {measured} KB gzip > ceiling {ceiling} KB")
+
+    if images["img_total"] and images["img_lazy_pct"] < budgets["img_lazy_pct_min"]:
+        fail("img_lazy_below_floor",
+             f"lazy {images['img_lazy']}/{images['img_total']} "
+             f"= {images['img_lazy_pct']}% < floor {budgets['img_lazy_pct_min']}%")
+    if images["img_total"] and \
+            images["img_dimensions_pct"] < budgets["img_dimensions_pct_min"]:
+        fail("img_dimensions_below_floor",
+             f"width+height {images['img_dimensions']}/{images['img_total']} "
+             f"= {images['img_dimensions_pct']}% "
+             f"< floor {budgets['img_dimensions_pct_min']}%")
+    if head["font_family_count"] > budgets["font_families_max"]:
+        fail("font_families_over_budget",
+             f"{head['font_family_count']} families "
+             f"{sorted(head['font_families'])} > max {budgets['font_families_max']}")
+    if head["font_weight_count"] > budgets["font_weights_max"]:
+        fail("font_weights_over_budget",
+             f"{head['font_weight_count']} weights > max {budgets['font_weights_max']}")
+    if head["render_blocking"] > budgets["render_blocking_max"]:
+        fail("render_blocking_over_budget",
+             f"{head['render_blocking']} render-blocking head resources "
+             f"({head['head_stylesheets']} stylesheet(s) + "
+             f"{head['head_sync_external_scripts']} sync script(s)) "
+             f"> max {budgets['render_blocking_max']}")
+    for origin in budgets["required_preconnects"]:
+        if origin not in head["preconnects"]:
+            fail("preconnect_missing", f"no preconnect for {origin}")
+    for rule in cache:
+        if not rule["present"]:
+            fail("cache_header_missing",
+                 f"{rule['label']} not found in {rule['file']}")
+
+    return {
+        "ok": not failures,
+        "failures": failures,
+        "skipped": skipped,
+        "measured": {"bundle": bundle, "images": images,
+                     "head": head, "cache_rules": cache},
+        "budgets": {k: v for k, v in budgets.items()
+                    if k != "required_cache_rules"},
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--require-build", action="store_true")
+    parser.add_argument("--root", type=Path, default=ROOT)
+    args = parser.parse_args(argv)
+    report = evaluate(args.root, require_build=args.require_build)
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        m = report["measured"]
+        if m["bundle"]:
+            b = m["bundle"]
+            print(f"entry JS gzip {b['entry_js_gzip_kb']} KB | "
+                  f"entry CSS gzip {b['entry_css_gzip_kb']} KB | "
+                  f"total JS gzip {b['total_js_gzip_kb']} KB | "
+                  f"chunks {b['chunk_count']}")
+        print(f"img lazy {m['images']['img_lazy']}/{m['images']['img_total']} "
+              f"({m['images']['img_lazy_pct']}%) | "
+              f"fonts {m['head']['font_family_count']} families/"
+              f"{m['head']['font_weight_count']} weights | "
+              f"render-blocking {m['head']['render_blocking']}")
+        for note in report["skipped"]:
+            print(f"SKIPPED: {note}")
+        for failure in report["failures"]:
+            print(f"FAIL {failure['check']}: {failure['detail']}")
+        print("speed budget: OK" if report["ok"] else "speed budget: FAILED")
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

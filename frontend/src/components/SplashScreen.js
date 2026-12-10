@@ -16,7 +16,7 @@ export default function SplashScreen() {
             <div className="relative flex flex-col items-center gap-5">
                 <div className="relative">
                     <div className="absolute inset-0 bg-[#4FB6E6]/40 rounded-full blur-2xl scale-110 animate-pulse"></div>
-                    <img src="/logo-haraj.png" alt={tr("الحراج بلس")} className="relative w-32 h-32 sm:w-40 sm:h-40 object-contain animate-fade-up drop-shadow-2xl" />
+                    <img src="/logo-haraj.png" alt={tr("الحراج بلس")} width={160} height={160} fetchPriority="high" decoding="async" className="relative w-32 h-32 sm:w-40 sm:h-40 object-contain animate-fade-up drop-shadow-2xl" />
                 </div>
                 <div className="text-center animate-fade-up" style={{ animationDelay: "0.3s" }}>
                     <div className="flex items-baseline justify-center gap-2">

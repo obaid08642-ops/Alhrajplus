@@ -434,7 +434,7 @@ function ClusterLayer({ items, onSelect }) {
                 <Marker key={it.id} position={[lat, lng]} icon={buildHologramIcon({ price: it.price, currency: it.currency, category: it.category })} eventHandlers={{ click: () => onSelect(it) }}>
                     <Popup>
                         <div className="font-arabic" data-testid={`map-popup-${it.id}`}>
-                            {it.images?.[0] && <img src={it.images[0]} alt="" className="w-full h-24 object-cover rounded-lg mb-2" loading="lazy" />}
+                            {it.images?.[0] && <img src={it.images[0]} alt={it.title || ""} width={320} height={96} decoding="async" className="w-full h-24 object-cover rounded-lg mb-2" loading="lazy" />}
                             <div className="font-bold text-sm">{it.title}</div>
                             {it.price != null && <div className="text-[var(--primary)] font-bold">{Number(it.price).toLocaleString()} {it.currency}</div>}
                             <div className="text-xs text-[var(--text-muted)]">{[it.city, it.district].filter(Boolean).join(" - ")}</div>

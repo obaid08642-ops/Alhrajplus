@@ -167,7 +167,7 @@ function Hero({ t }) {
                 <div className="absolute top-0 right-0 w-72 h-72 bg-[var(--primary)]/20 rounded-full blur-3xl"></div>
                 <div className="absolute bottom-0 left-0 w-80 h-80 bg-[var(--accent)]/10 rounded-full blur-3xl"></div>
                 <div className="relative px-5 py-7 sm:px-12 sm:py-10 flex items-center gap-5">
-                    <img src="/logo-haraj.png" alt="" className="hidden sm:block w-24 h-24 lg:w-32 lg:h-32 object-contain drop-shadow-2xl shrink-0" />
+                    <img src="/logo-haraj.png" alt={tr("الحراج بلس")} width={128} height={128} fetchPriority="high" decoding="async" className="hidden sm:block w-24 h-24 lg:w-32 lg:h-32 object-contain drop-shadow-2xl shrink-0" />
                     <div className="flex-1">
                         <span className="inline-flex items-center gap-1.5 bg-[var(--primary)]/15 backdrop-blur-md border border-[var(--primary)]/30 text-[var(--primary)] rounded-full px-2.5 py-1 text-[10px] font-bold mb-2 font-arabic">
                             <Sparkles className="w-3 h-3" /> {tr("مدعوم بالذكاء الاصطناعي")}
@@ -288,7 +288,7 @@ function AdSlotInline() {
     return (
         <a href={ad.link_url || "#"} target="_blank" rel="noopener noreferrer" data-testid="ad-inline" className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] transition-all relative block">
             <div className="aspect-[4/3] overflow-hidden">
-                <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={ad.title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={ad.title} loading="lazy" decoding="async" width={768} height={576} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
             </div>
             <div className="p-2.5">
                 <div className="flex items-center gap-1 mb-1">
@@ -305,7 +305,7 @@ function WideListingCard({ listing }) {
         <Link to={`/listing/${listing.id}`} className="group flex bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-lg transition-all">
             <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-elevated)]">
                 {listing.images?.[0] ? (
-                    <img src={optimizeImage(listing.images[0], { w: 480 })} srcSet={buildSrcSet(listing.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt="" loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    <img src={optimizeImage(listing.images[0], { w: 480 })} srcSet={buildSrcSet(listing.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt={listing.title || ""} loading="lazy" decoding="async" width={480} height={480} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                 ) : <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-2 p-3 text-center"><span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={30} /></span><span className="text-[11px] font-arabic font-bold text-[var(--text)] line-clamp-3">{listing.title}</span></div>}
             </div>
             <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">

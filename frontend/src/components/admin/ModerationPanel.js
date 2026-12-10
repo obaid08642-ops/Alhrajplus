@@ -44,7 +44,7 @@ export default function ModerationPanel() {
         <div className="space-y-3" data-testid="moderation-list">
             {items.map((l) => (
                 <div key={l.id} className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-                    {l.images?.[0] && <img src={l.images[0]} alt="" className="w-20 h-20 rounded-xl object-cover shrink-0" />}
+                    {l.images?.[0] && <img src={l.images[0]} alt={l.title || ""} loading="lazy" decoding="async" width={80} height={80} className="w-20 h-20 rounded-xl object-cover shrink-0" />}
                     <div className="flex-1 min-w-0">
                         <Link to={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block">{l.title}</Link>
                         <p className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2">{l.description}</p>

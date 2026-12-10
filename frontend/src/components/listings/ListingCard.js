@@ -87,7 +87,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
         >
             <div className={`relative overflow-hidden select-none ${compact ? "aspect-[4/3]" : "aspect-square"}`} style={cover ? { backgroundImage: `url(${lqipUrl(cover)})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
                 {cover ? (
-                    <img src={optimizeImage(cover, { w: 480 })} srcSet={buildSrcSet(cover, [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 240px" alt={listing.title} loading="lazy" decoding="async" onLoad={(e) => { e.currentTarget.style.opacity = 1; }} style={{ opacity: 0, transition: "opacity 280ms ease-out" }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                    <img src={optimizeImage(cover, { w: 480 })} srcSet={buildSrcSet(cover, [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 240px" alt={listing.title} loading="lazy" decoding="async" width={480} height={compact ? 360 : 480} onLoad={(e) => { e.currentTarget.style.opacity = 1; }} style={{ opacity: 0, transition: "opacity 280ms ease-out" }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 ) : (
                     <div data-testid={`text-cover-${listing.id}`} className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-1.5 p-4 text-center">
                         <span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={34} /></span>

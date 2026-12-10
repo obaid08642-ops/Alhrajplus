@@ -118,11 +118,14 @@ def test_agent_headers_and_robots_preserve_public_only_policy(monkeypatch):
     assert headers["Content-Signal"] == "ai-train=no, search=yes, ai-input=yes"
     assert headers["Vary"] == "User-Agent, Accept"
 
-    source = (ROOT / "backend" / "server.py").read_text(encoding="utf-8")
-    assert "Content-Signal: ai-train=no, search=yes, ai-input=yes" in source
+    # SEO S1: robots policy lives in seo_surfaces; assert the generated
+    # document, not source literals.
+    import seo_surfaces
+    robots = seo_surfaces.default_robots_txt("https://www.alhraj.online")
+    assert "Content-Signal: ai-train=no, search=yes, ai-input=yes" in robots
     for path in ("/chat", "/profile", "/wallet", "/admin"):
-        assert f"Disallow: {path}" in source
-    assert "Agentmap:" in source
+        assert f"Disallow: {path}" in robots
+    assert "Agentmap:" in robots
 
 
 def test_web_and_deployment_register_only_safe_agent_entrypoints():

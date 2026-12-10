@@ -191,7 +191,7 @@ export function JobDetailSections({ listing, category, onApply }) {
                     </h2>
                     <div className="flex items-center gap-3">
                         {employer.avatar_url
-                            ? <img src={employer.avatar_url} alt="" className="w-12 h-12 rounded-2xl object-cover" loading="lazy" />
+                            ? <img src={employer.avatar_url} alt={employer.name || ""} width={48} height={48} decoding="async" className="w-12 h-12 rounded-2xl object-cover" loading="lazy" />
                             : <div className="w-12 h-12 rounded-2xl bg-[var(--primary)] flex items-center justify-center text-[var(--primary-fg)] font-bold text-lg font-arabic">{(employer.name || "U")[0]}</div>}
                         <div className="flex-1 min-w-0">
                             <Link to={`/company/${listing.user_id}`} className="font-arabic font-bold text-[var(--text)] hover:text-[var(--primary)] hover:underline">

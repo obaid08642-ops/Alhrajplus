@@ -57,7 +57,7 @@ export default function CompanyPage() {
             <div className="rounded-[2rem] border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8 shadow-xl">
                 <div className="flex flex-wrap items-center gap-4">
                     {company.avatar_url
-                        ? <img src={company.avatar_url} alt="" className="w-20 h-20 rounded-3xl object-cover" />
+                        ? <img src={company.avatar_url} alt={company.name || ""} width={80} height={80} decoding="async" className="w-20 h-20 rounded-3xl object-cover" />
                         : <div className="w-20 h-20 rounded-3xl bg-[var(--primary)] flex items-center justify-center text-[var(--primary-fg)] text-3xl font-black font-arabic">{(company.name || "U")[0]}</div>}
                     <div className="flex-1 min-w-[220px]">
                         <h1 className="font-arabic font-black text-2xl text-[var(--text)]">{company.name}</h1>

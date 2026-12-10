@@ -69,7 +69,7 @@ export default function AdsPanel() {
                                 <span className="text-[var(--primary-hover)] font-arabic font-bold text-sm">🌐 iframe ({a.iframe_width}×{a.iframe_height})</span>
                             </div>
                         ) : (
-                            <img src={a.image_url} alt={a.title} className="w-full h-32 object-cover" />
+                            <img src={a.image_url} alt={a.title} loading="lazy" decoding="async" width={480} height={128} className="w-full h-32 object-cover" />
                         )}
                         <div className="p-3 flex items-center justify-between">
                             <div className="min-w-0 flex-1">
