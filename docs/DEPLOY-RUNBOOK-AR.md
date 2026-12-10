@@ -77,15 +77,22 @@ python migrate_taxonomy.py            # dry-run: تقرير أعداد فقط
 python migrate_taxonomy.py --apply    # كتابة (idempotent، الأصول في custom_fields_legacy)
 python migrate_locations.py           # dry-run
 python migrate_locations.py --apply   # أسماء مدينة/حي -> معرّفات (الأصول في location_legacy)
+python reindex_search_blob.py         # dry-run: missing/stale/unchanged
+python reindex_search_blob.py --apply # إعادة بناء search_blob (بعد الترحيلين)
 ```
 
 - راجع تقارير dry-run: غير المُطابَق يُبلَّغ بالأعداد ولا يُحذف ولا
   يُخمَّن. أي عدد غير متوقع = توقف وحقّق قبل `--apply`.
 - أعد تشغيل كل ترحيل مرة ثانية بعد التطبيق: يجب أن يكون no-op
   (idempotency مثبتة بالاختبارات، تأكد على بياناتك).
-- `search_blob` لا يُعاد بناؤه في الترحيل: النص العربي القديم يبقي
-  البحث شغالًا أثناء الانتقال، ويتجدد عند أول تعديل للإعلان. مرادفات
-  اللهجات تعتمد على توسعة الاستعلام حتى تتجدد الـblobs.
+- `search_blob` لا يُعاد بناؤه داخل ترحيل التصنيف نفسه: النص العربي
+  القديم يبقي البحث شغالًا أثناء الانتقال. بعد الترحيلين شغّل
+  `reindex_search_blob.py` (dry-run ثم `--apply`؛ `--apply` يرفض
+  العمل بلا `MONGO_URL`+`DB_NAME` صريحين، وكتاباته دفعات bulk
+  idempotent — إعادة التشغيل no-op بـ`would_update=0`، و`--limit N`
+  لمرور تجريبي). يعيد الحساب بـ`build_search_blob` الحالي شاملًا
+  مرادفات اللهجات من التصنيف، فيلتقط الإعلانات القديمة التسميات
+  الجديدة دون انتظار أول تعديل لكل إعلان.
 
 انتهاء الإعلانات (Phase 5): لا سكربت يدوي — عامل الخلفية يملأ
 `expires_at` للإعلانات القديمة بمهلة 7 أيام عند أول مسح (لا انتهاء

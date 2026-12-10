@@ -373,3 +373,46 @@ def test_internal_search_pii_dropped_and_variants_aggregated():
     assert rows[0]["evidence_date"] == "2026-12-10"
     assert kw.looks_like_pii("+966 55 123 4567")
     assert not kw.looks_like_pii("كامري 2020 ب5000 ريال")
+
+
+# --- ownership resolutions (slice B: 34 -> 15 warnings) ------------------
+def test_ownership_resolutions_single_owner():
+    rows = kw.load_registry()
+    problems, warnings = kw.validate_registry(rows)
+    assert problems == []
+    # Remaining queue is exactly the human-decision groups.
+    assert len(warnings) == 15
+    assert all(("اثاث اطفال" in w or "سيكل" in w or "سياكل" in w)
+               for w in warnings)
+    owners = {}
+    for row in rows:
+        key = kw.normalize_keyword(row["keyword_ar"])
+        if key in ("استراحه", "شاليه", "جوالات", "موبايلات"):
+            owners.setdefault((key, row["country"]), set()).add(
+                (row["category_key"], row["subcategory_key"]))
+    for (term, _country), targets in owners.items():
+        assert len(targets) == 1, (term, targets)
+    assert {t for (term, _), ts in owners.items()
+            if term == "استراحه" for t in ts} == {
+                ("realestate", "resthouse")}
+    assert {t for (term, _), ts in owners.items()
+            if term == "شاليه" for t in ts} == {("realestate", "chalet")}
+    assert {t for (term, _), ts in owners.items()
+            if term in ("جوالات", "موبايلات") for t in ts} == {
+                ("phones", "smartphones")}
+    # EG has no resthouse node: استراحة unseeded there, not
+    # mis-targeted at chalet.
+    assert ("استراحه", "EG") not in owners
+    # Resolution approves nothing: surviving rows stay candidate.
+    assert all(r["status"] == "candidate" for r in rows
+               if kw.normalize_keyword(r["keyword_ar"]) in
+               ("استراحه", "شاليه", "جوالات", "موبايلات"))
+
+
+def test_ownership_resolution_keeps_search_synonyms():
+    # Keyword ownership must not narrow internal search: taxonomy
+    # cross-synonyms stay, so a سيكل/شاليه query still expands.
+    assert "شاليه" in tx.SEARCH_SYNONYMS_AR["sub:resthouse"]
+    assert "استراحة" in tx.SEARCH_SYNONYMS_AR["sub:chalet"]
+    assert "سيكل" in tx.SEARCH_SYNONYMS_AR["sub:motorcycles"]
+    assert "سيكل" in tx.SEARCH_SYNONYMS_AR["sub:bicycles"]

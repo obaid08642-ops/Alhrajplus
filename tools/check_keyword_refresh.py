@@ -12,13 +12,15 @@ proves the registry is not silently rotting:
 * generated-pending ageing: taxonomy-seed rows carry no date, so
   their age is measured from the S2 registry baseline
   (2026-12-10, docs/SEO-S2-CLOSURE-AR.md). The backlog count is a
-  ratchet (--max-generated-pending, default the S2 census 2438):
+  ratchet (--max-generated-pending, default 2418 after the
+  2026-12-10 ownership resolutions suppressed 20 non-owner seeds):
   growth FAILs, because new generated rows without evidence are
   accumulation, not coverage. Age past --pending-age-days (90)
   warns; --strict-ageing makes it fail.
 * Cannibalization queue status: candidate-level warnings from
   validate_registry are the resolution queue. Count is a ratchet
-  (--max-cannibalization-warnings, default the S2/S3 queue 34);
+  (--max-cannibalization-warnings, default 15: the human-
+  decision queue left after ownership resolutions, was 34);
   growth FAILs. Publishable cannibalization already FAILs in
   check_keyword_map and is re-reported here as a problem.
 * Cluster refresh queue: per category cluster, evidence-backed vs
@@ -50,8 +52,8 @@ sys.path.insert(0, os.path.join(
 import keywords as kw  # noqa: E402
 
 REGISTRY_BASELINE_DATE = date(2026, 12, 10)  # S2 closure census
-BASELINE_GENERATED_PENDING = 2438            # S2 census
-BASELINE_CANNIBALIZATION_WARNINGS = 34       # S2/S3 resolution queue
+BASELINE_GENERATED_PENDING = 2418            # 2438 - 20 suppressed seeds
+BASELINE_CANNIBALIZATION_WARNINGS = 15       # human queue (was 34)
 DEFAULT_STALE_DAYS = 180
 DEFAULT_FAIL_DAYS = 365
 DEFAULT_PENDING_AGE_DAYS = 90

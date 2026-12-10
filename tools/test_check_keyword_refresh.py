@@ -36,8 +36,8 @@ class RefreshTest(unittest.TestCase):
         report = kr.refresh_report(kw.load_registry(),
                                    date(2026, 12, 10))
         self.assertEqual(report["problems"], [])
-        self.assertEqual(report["generated_pending"]["count"], 2438)
-        self.assertEqual(report["cannibalization_queue"]["warnings"], 34)
+        self.assertEqual(report["generated_pending"]["count"], 2418)
+        self.assertEqual(report["cannibalization_queue"]["warnings"], 15)
         self.assertEqual(report["evidence"]["dated_rows"], 202)
         self.assertTrue(any("no approved/published" in w
                             for w in report["warnings"]))

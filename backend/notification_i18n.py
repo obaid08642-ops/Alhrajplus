@@ -274,6 +274,34 @@ TEMPLATES: dict = {
         "bn": ("🏷️ দাম কি এখনও ঠিক আছে?", "«{title}»-এর দাম অনেকদিন বদলায়নি — প্রাপ্যতা নিশ্চিত করুন বা দাম বদলান"),
         "fr": ("🏷️ Le prix est-il toujours juste ?", "Le prix de « {title} » n'a pas changé depuis longtemps — confirmez la disponibilité ou ajustez-le"),
     },
+    # Remaining-items A: saved-search alerts (alerts_enabled dispatch).
+    "saved_search_match": {
+        "ar": ("🔎 إعلان جديد يطابق بحثك «{query}»", "«{title}» — {price}"),
+        "en": ("🔎 New listing matching your search “{query}”", "“{title}” — {price}"),
+        "ur": ("🔎 آپ کی تلاش «{query}» سے میل کھاتا نیا اشتہار", "«{title}» — {price}"),
+        "hi": ("🔎 आपकी खोज “{query}” से मेल खाता नया विज्ञापन", "“{title}” — {price}"),
+        "bn": ("🔎 আপনার খোঁজ “{query}”-এর সাথে মিলে যাওয়া নতুন বিজ্ঞাপন", "“{title}” — {price}"),
+        "fr": ("🔎 Nouvelle annonce pour votre recherche « {query} »", "« {title} » — {price}"),
+    },
+    # Remaining-items A: car-document (استمارة/فحص/تأمين) expiry sweep.
+    # {document} arrives as a stable key and is localized via
+    # CAR_DOCUMENT_LABELS in _send_user_notification.
+    "car_document_expiring": {
+        "ar": ("🚗 {document} سيارتك يقترب من الانتهاء", "{car}: ينتهي {document} بتاريخ {expiry} — متبقٍ {days} يوم"),
+        "en": ("🚗 Your car {document} is about to expire", "{car}: {document} expires on {expiry} — {days} day(s) left"),
+        "ur": ("🚗 آپ کی گاڑی کا {document} ختم ہونے والا ہے", "{car}: {document} {expiry} کو ختم ہوگا — {days} دن باقی"),
+        "hi": ("🚗 आपकी कार का {document} समाप्त होने वाला है", "{car}: {document} {expiry} को समाप्त होगा — {days} दिन शेष"),
+        "bn": ("🚗 আপনার গাড়ির {document} শেষ হতে চলেছে", "{car}: {document} {expiry} তারিখে শেষ হবে — {days} দিন বাকি"),
+        "fr": ("🚗 Le {document} de votre voiture va expirer", "{car} : {document} expire le {expiry} — plus que {days} jour(s)"),
+    },
+    "car_document_expired": {
+        "ar": ("🚗 انتهى {document} سيارتك", "{car}: انتهى {document} بتاريخ {expiry} — جدّده في أقرب وقت"),
+        "en": ("🚗 Your car {document} has expired", "{car}: {document} expired on {expiry} — renew it as soon as possible"),
+        "ur": ("🚗 آپ کی گاڑی کا {document} ختم ہو گیا", "{car}: {document} {expiry} کو ختم ہو گیا — جلد تجدید کریں"),
+        "hi": ("🚗 आपकी कार का {document} समाप्त हो गया", "{car}: {document} {expiry} को समाप्त हो गया — जल्द नवीनीकृत करें"),
+        "bn": ("🚗 আপনার গাড়ির {document} শেষ হয়ে গেছে", "{car}: {document} {expiry} তারিখে শেষ হয়েছে — দ্রুত নবায়ন করুন"),
+        "fr": ("🚗 Le {document} de votre voiture a expiré", "{car} : {document} a expiré le {expiry} — renouvelez-le dès que possible"),
+    },
 }
 
 EMAIL_STRINGS: dict = {
@@ -434,6 +462,18 @@ def email_strings(kind: str, language, name: str = "") -> dict:
     strings["lang"] = lang
     return strings
 
+
+CAR_DOCUMENT_LABELS = {
+    "registration": {"ar": "استمارة", "en": "registration",
+                     "ur": "رجسٹریشن", "hi": "पंजीकरण",
+                     "bn": "রেজিস্ট্রেশন", "fr": "carte grise"},
+    "inspection": {"ar": "فحص", "en": "inspection",
+                   "ur": "معائنہ", "hi": "निरीक्षण",
+                   "bn": "পরিদর্শন", "fr": "contrôle technique"},
+    "insurance": {"ar": "تأمين", "en": "insurance",
+                  "ur": "انشورنس", "hi": "बीमा",
+                  "bn": "বীমা", "fr": "assurance"},
+}
 
 JOB_STATUS_LABELS = {
     "submitted": {"ar": "تم إرسال طلبك", "en": "application submitted",
