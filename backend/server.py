@@ -1982,14 +1982,8 @@ async def get_countries(response: Response):
     """Country metadata + cities/districts DERIVED from the canonical
     locations index (Phase 2 slice 2A — seed_data.COUNTRIES no longer
     carries the city gate; it only supplies phone/currency/flag).
-    Legacy admin geo overrides are still merged for back-compat; new
-    admin editing is /api/locations/admin/nodes."""
-    overrides = {}
-    try:
-        async for d in db.geo_overrides.find({}, {"_id": 0}):
-            overrides[d["country_code"]] = d
-    except Exception:
-        _no_store(response)  # DB-fallback payload: never public-cache it
+    Admin editing is /api/locations/admin/nodes (legacy geo overrides
+    retired in Phase 9)."""
     out = []
     for c in COUNTRIES:
         cc = c["code"]
@@ -2011,32 +2005,6 @@ async def get_countries(response: Response):
             })
         merged = {k: v for k, v in c.items() if k != "cities"}
         merged["cities"] = cities
-        ov = overrides.get(cc)
-        if ov:
-            names = {x.get("name_ar") for x in cities}
-            for nc in (ov.get("add_cities") or []):
-                if isinstance(nc, dict) and nc.get("name_ar") and nc["name_ar"] not in names:
-                    cities.append(nc)
-                    names.add(nc["name_ar"])
-            rm = set(ov.get("remove_cities") or [])
-            if rm:
-                cities = [x for x in cities if x.get("name_ar") not in rm]
-                merged["cities"] = cities
-            dist_ov = ov.get("districts") or {}
-            if dist_ov:
-                for i, city in enumerate(cities):
-                    co = dist_ov.get(city.get("name_ar"))
-                    if not co:
-                        continue
-                    dlist = list(city.get("districts") or [])
-                    for nd in (co.get("add") or []):
-                        if nd and nd not in dlist:
-                            dlist.append(nd)
-                    rmd = set(co.get("remove") or [])
-                    if rmd:
-                        dlist = [x for x in dlist if x not in rmd]
-                    cities[i] = {**city, "districts": dlist}
-                merged["cities"] = cities
         out.append(merged)
     return out
 
@@ -2655,7 +2623,7 @@ async def verify_seller_by_phone(phone: str, country_code: Optional[str] = None)
         candidates.add(f"+{digits}")
     user = await db.users.find_one(
         {"phone_full": {"$in": sorted(candidates)}},
-        {"_id": 0, "phone_verified": 1, "verified": 1, "identity_expires_at": 1, "trust_score": 1, "created_at": 1, "country_code": 1, "id": 1},
+        {"_id": 0, "phone_verified": 1, "verified": 1, "identity_expires_at": 1, "created_at": 1, "country_code": 1, "id": 1},
     )
     if not user:
         return {"found": False}
@@ -2666,7 +2634,10 @@ async def verify_seller_by_phone(phone: str, country_code: Optional[str] = None)
         "found": True,
         "phone_verified": bool(user.get("phone_verified")),
         "identity_verified": identity_verified_active(user),
-        "trust_score": user.get("trust_score"),
+        # Phase 9: computed trust only — stored signup default is not a signal.
+        "seller_trust": _trust.public_trust(
+            (await _seller_trust_map([user["id"]])).get(user["id"])
+            or _trust.compute_trust({})),
         "member_since": created[:4] if len(created) >= 4 else None,
         "country_code": user.get("country_code"),
         "active_listings": active_listings,
@@ -5270,7 +5241,7 @@ async def search_listings(request: Request, q: str = "", limit: int = 20, countr
         content=jsonable_encoder({"items": items, "total": len(items), "q": q.strip()}),
         headers={
             "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-            "Vary": "Accept-Encoding",
+            "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
     )
@@ -5305,7 +5276,7 @@ async def recommended_listings(request: Request, category: Optional[str] = None,
         content=jsonable_encoder({"items": merged, "total": len(merged)}),
         headers={
             "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-            "Vary": "Accept-Encoding",
+            "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
     )
@@ -5542,7 +5513,7 @@ async def list_following(country_code: Optional[str] = None, user: dict = Depend
     seller_ids = [row.get("seller_id") for row in sellers if row.get("seller_id")]
     profiles = {}
     if seller_ids:
-        async for profile in db.users.find({"id": {"$in": seller_ids}, "country_code": active_cc}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "identity_expires_at": 1, "trust_score": 1}):
+        async for profile in db.users.find({"id": {"$in": seller_ids}, "country_code": active_cc}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "identity_expires_at": 1}):
             _public_verified(profile)
             profiles[profile["id"]] = profile
     sellers = [{**row, "seller": profiles.get(row.get("seller_id"))} for row in sellers if profiles.get(row.get("seller_id"))]
@@ -5744,7 +5715,7 @@ async def discovery_listings(
         }),
         headers={
             "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-            "Vary": "Accept-Encoding",
+            "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Agent-Read-Only": "true",
         },
     )
@@ -5764,7 +5735,7 @@ async def trending_listings(request: Request, limit: int = 20, country_code: Opt
         content=jsonable_encoder({"items": items, "total": len(items), "country_code": country_code_or_default(country_code)}),
         headers={
             "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-            "Vary": "Accept-Encoding",
+            "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
     )
@@ -5832,12 +5803,16 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
         item["title"] = localized["title"]
         item["description"] = localized["description"]
         item["seo_content_language"] = (lang or "ar").lower()
-    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "trust_score": 1, "avatar_url": 1, "created_at": 1})
+    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "avatar_url": 1, "created_at": 1})
     if seller:
         _public_verified(seller)
-    # Decide which phone the seller actually exposes on THIS listing.
+    # Phase 9 parity with id detail: seeker contact privacy applies on
+    # the canonical slug URL too, not only the id path.
+    item["contact_hidden"] = _jobs.seeker_contact_hidden(item)
+    if item["contact_hidden"]:
+        item["contact_phone"] = None
     if seller:
-        if not item.get("show_phone", True):
+        if item["contact_hidden"] or not item.get("show_phone", True):
             seller["phone_full"] = None
             seller["phone"] = None
         elif (item.get("contact_phone_source") == "custom") and item.get("contact_phone"):
@@ -5853,8 +5828,10 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
     item["car_file"] = await _car_files.trust_summary_for_listing(
         db.user_cars, item)
     item["re_license"] = _re_license_block(item)
+    item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
     await _attach_auction_state(item)
-    return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "public, s-maxage=300, stale-while-revalidate=600", "Vary": "Accept-Encoding", "X-Cache-Ready": "true"})
+    # Phase 9 cache honesty: detail carries seller phone — never shared-cache it.
+    return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
 
 
 @api.get("/listings/{listing_id}/neighbors")
@@ -5921,7 +5898,7 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
         item["title"] = localized["title"]
         item["description"] = localized["description"]
         item["seo_content_language"] = (lang or "ar").lower()
-    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "trust_score": 1, "avatar_url": 1, "created_at": 1})
+    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "avatar_url": 1, "created_at": 1})
     if seller:
         _public_verified(seller)
     # 4J-3 seeker privacy: job seekers are reached via in-app chat;
@@ -5948,7 +5925,7 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     item["re_license"] = _re_license_block(item)
     item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
     await _attach_auction_state(item)
-    return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "public, s-maxage=300, stale-while-revalidate=600", "Vary": "Accept-Encoding", "X-Cache-Ready": "true"})
+    return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
 
 @api.get("/listings/{listing_id}/comments")
 async def list_listing_comments(listing_id: str, country_code: Optional[str] = None, limit: int = 50, before: Optional[str] = None):
@@ -6473,6 +6450,13 @@ def _auction_end_datetime(listing: dict) -> Optional[datetime]:
         return None
 
 
+def _public_bid(bid):
+    """Phase 9: public bid projection — amount/time only, never bidder identity."""
+    if not bid:
+        return None
+    return {k: bid.get(k) for k in ("amount", "created_at", "is_buy_now") if bid.get(k) is not None}
+
+
 @api.get("/auctions/active")
 async def active_auctions(request: Request, country_code: Optional[str] = None, limit: int = 30):
     limit = max(1, min(limit, 20))
@@ -6504,7 +6488,7 @@ async def active_auctions(request: Request, country_code: Optional[str] = None, 
             _bid_stats[_row["_id"]] = (_top or None, _row.get("bid_count") or 0)
     for it in items:
         top, bid_count = _bid_stats.get(it["id"], (None, 0))
-        it["top_bid"] = top
+        it["top_bid"] = _public_bid(top)
         it["bid_count"] = bid_count
         it["auction_state"] = _auction_public_state(
             it, it.get("top_bid"), it["bid_count"])
@@ -6526,13 +6510,16 @@ async def auction_bids(listing_id: str, country_code: Optional[str] = None, limi
                 {"_id": 0, "id": 1, "name": 1, "verified": 1,
                  "identity_expires_at": 1}):
             _bidders[_u["id"]] = _u
+    out = []
     for b in bids:
         u = _bidders.get(b["user_id"])
+        pub = _public_bid(b)
         if u:
             name = u.get("name") or "مستخدم"
-            b["bidder_name"] = name[:1] + "***" + (name[-1:] if len(name) > 1 else "")
-            b["verified"] = identity_verified_active(u)
-    return bids
+            pub["bidder_name"] = name[:1] + "***" + (name[-1:] if len(name) > 1 else "")
+            pub["verified"] = identity_verified_active(u)
+        out.append(pub)
+    return out
 
 # ============================================================
 # Auctions live WebSocket — fan-out new bids to all watchers of a listing.
@@ -6561,7 +6548,7 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
     """Live bid stream. On connect we push the current top bid + bid count so
     the client can render instantly without an extra REST call. Then any new
     bid placed via POST /auctions/{id}/bid is fanned out as:
-      {type:"bid", amount, user_id, ts, count}
+      {type:"bid", amount, ts, count}
     Clients should treat dropped sockets as a signal to reconnect with backoff."""
     country_code = websocket.query_params.get("country_code")
     listing_guard = await db.listings.find_one(public_listing_filter_for_country(country_code, {"id": listing_id, **_lfmt.auction_match_clause()}), {"_id": 0})
@@ -6579,7 +6566,7 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
         _state = _auction_public_state(listing or {}, top, count) or {}
         await websocket.send_json({
             "type": "snapshot",
-            "top_bid": top,
+            "top_bid": _public_bid(top),
             "bid_count": count,
             "starting_price": (listing or {}).get("price"),
             "auction_end_at": _state.get("auction_end_at")
@@ -6842,7 +6829,7 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
     _reserve = _lfmt.auction_terms(listing).get("reserve_price")
     event = {
         "type": "bid",
-        "bid": bid,
+        "bid": _public_bid(bid),
         "bid_count": count,
         "has_reserve": _reserve is not None,
         "reserve_met": bool(_reserve is not None
@@ -6972,7 +6959,7 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
                            country_code=active_cc, listing_id=listing_id)
     count = await db.bids.count_documents({"listing_id": listing_id})
     asyncio.create_task(_broadcast_auction_event(listing_id, {
-        "type": "ended", "reason": "buy_now", "bid": bid,
+        "type": "ended", "reason": "buy_now", "bid": _public_bid(bid),
         "bid_count": count}))
     for recipient, template in (
         (listing.get("user_id"), "auction_buy_now_seller"),
@@ -11395,76 +11382,44 @@ async def create_scheduled_broadcast(body: ScheduleBroadcastIn):
     return doc
 
 
-@admin_router.get("/geo/overrides")
-async def list_geo_overrides():
-    docs = await db.geo_overrides.find({}, {"_id": 0}).to_list(length=50)
-    return docs
+# Phase 9: contact_messages was write-only; admin queue reader.
+@admin_router.get("/contact-messages")
+async def admin_contact_messages(status: str = "", limit: int = 100,
+                                 offset: int = 0):
+    # An unknown filter must not silently widen to "all" (the PATCH below
+    # already rejects unknown statuses with 422; keep both consistent).
+    if status and status not in ("open", "read", "closed"):
+        raise HTTPException(422, "invalid_status")
+    q = {"status": status} if status else {}
+    page_limit = max(1, min(limit, 500))
+    page_offset = max(0, offset)
+    cursor = db.contact_messages.find(q, {"_id": 0}).sort("created_at", -1)
+    if page_offset:
+        cursor = cursor.skip(page_offset)
+    rows = await cursor.to_list(length=page_limit)
+    counts = {}
+    for st in ("open", "read", "closed"):
+        counts[st] = await db.contact_messages.count_documents({"status": st})
+    return {"items": rows, "counts": counts,
+            "total": await db.contact_messages.count_documents(q),
+            "limit": page_limit, "offset": page_offset}
 
 
-class AddCityIn(BaseModel):
-    country_code: str = Field(min_length=2, max_length=2)
-    name_ar: str = Field(min_length=2, max_length=80)
-    name_en: Optional[str] = ""
-    districts: List[str] = []
+class ContactStatusIn(BaseModel):
+    status: str
 
 
-@admin_router.post("/geo/cities/add")
-async def admin_add_city(body: AddCityIn):
-    cc = body.country_code.upper()
-    await db.geo_overrides.update_one(
-        {"country_code": cc},
-        {"$push": {"add_cities": {
-            "name_ar": body.name_ar.strip(),
-            "name_en": (body.name_en or "").strip(),
-            "districts": list(body.districts or []),
-        }},
-         "$setOnInsert": {"country_code": cc}},
-        upsert=True,
-    )
-    return {"ok": True}
-
-
-class RemoveCityIn(BaseModel):
-    country_code: str = Field(min_length=2, max_length=2)
-    name_ar: str = Field(min_length=1, max_length=80)
-
-
-@admin_router.post("/geo/cities/remove")
-async def admin_remove_city(body: RemoveCityIn):
-    cc = body.country_code.upper()
-    await db.geo_overrides.update_one(
-        {"country_code": cc},
-        {"$addToSet": {"remove_cities": body.name_ar.strip()},
-         "$setOnInsert": {"country_code": cc}},
-        upsert=True,
-    )
-    return {"ok": True}
-
-
-class DistrictsIn(BaseModel):
-    country_code: str = Field(min_length=2, max_length=2)
-    city_name_ar: str = Field(min_length=1, max_length=80)
-    add: List[str] = []
-    remove: List[str] = []
-
-
-@admin_router.post("/geo/districts/update")
-async def admin_update_districts(body: DistrictsIn):
-    cc = body.country_code.upper()
-    key = f"districts.{body.city_name_ar}"
-    setters = {}
-    if body.add:
-        setters[f"{key}.add"] = list(set([x.strip() for x in body.add if x.strip()]))
-    if body.remove:
-        setters[f"{key}.remove"] = list(set([x.strip() for x in body.remove if x.strip()]))
-    if not setters:
-        return {"ok": True, "skipped": True}
-    await db.geo_overrides.update_one(
-        {"country_code": cc},
-        {"$set": setters, "$setOnInsert": {"country_code": cc}},
-        upsert=True,
-    )
-    return {"ok": True}
+@admin_router.patch("/contact-messages/{message_id}")
+async def admin_contact_message_status(message_id: str, body: ContactStatusIn):
+    if body.status not in ("open", "read", "closed"):
+        raise HTTPException(422, "invalid_status")
+    r = await db.contact_messages.update_one(
+        {"id": message_id},
+        {"$set": {"status": body.status,
+                           "updated_at": datetime.now(timezone.utc).isoformat()}})
+    if not r.matched_count:
+        raise HTTPException(404, "message_not_found")
+    return {"ok": True, "status": body.status}
 
 
 @admin_router.get("/notifications/schedule")
@@ -12160,7 +12115,7 @@ async def get_seller_profile(seller_id: str):
     s = await db.users.find_one(
         {"id": seller_id},
         {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "bio": 1, "verified": 1,
-         "trust_score": 1, "city": 1, "country_code": 1, "created_at": 1,
+         "city": 1, "country_code": 1, "created_at": 1,
          "store_name": 1, "store_slug": 1, "store_description": 1, "store_logo": 1,
          "store_cover": 1, "business_hours": 1, "response_rate": 1}
     )
@@ -13659,11 +13614,15 @@ async def _find_active_listing_for_seo(ref: str) -> Optional[dict]:
     ref = str(ref or "").strip()
     if not ref:
         return None
-    return await db.listings.find_one(
-        {"status": {"$in": ["active", "expired"]},
-         "$or": [{"slug": ref}, {"id": ref}]},
-        {"_id": 0, "password_hash": 0},
-    )
+    # Phase 9: same moderation/demo/test policy as public discovery —
+    # a pending/rejected/demo listing must never become crawlable via
+    # its slug. Status widened to active+expired (honest noindex page),
+    # expiry clause dropped (direct link opens, discovery excludes).
+    query = public_listing_filter({"$or": [{"slug": ref}, {"id": ref}]})
+    query["$and"][0] = {"status": {"$in": ["active", "expired"]}}
+    query["$and"] = [c for c in query["$and"]
+                     if not (isinstance(c, dict) and "expires_at" in str(c))]
+    return await db.listings.find_one(query, {"_id": 0, "password_hash": 0})
 
 
 def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: Optional[dict] = None, language: str = "ar") -> dict:
