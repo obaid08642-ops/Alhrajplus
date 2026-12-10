@@ -435,54 +435,80 @@ def t_label(text: str, lang: str) -> str:
     return entry.get(lang) or entry.get("en") or text
 
 
-def localize_categories(categories: list, lang: str) -> list:
-    """Return a deep-copied categories list with `name`, `subcategories[].name`,
-    `fields[].label`, and `fields[].options[]` translated to `lang`.
+def localize_categories(categories: list, lang: str, country: str = None) -> list:
+    """Return a deep-copied categories list localized to `lang` (+ dialect).
 
-    The original `name_ar` / `name_en` / `label_ar` / `label_en` are preserved
-    so older clients keep working.
+    Phase 1: labels come from taxonomy.py (embedded `labels` dicts on
+    categories/subcategories/fields and `options_detail[].labels`), keyed
+    by stable option keys — not by Arabic source text. The legacy shape is
+    preserved exactly: `name`, `subcategories[].name`, `fields[].label`,
+    `fields[].options[]` (localized, index-aligned) and
+    `fields[].options_ar[]` (canonical Arabic strings legacy clients
+    store), plus `name_ar`/`name_en`/`label_ar`/`label_en` untouched.
+    `options_detail[].label` is added for new clients storing stable keys.
+
+    Dialect layer (spec §3.2): when `country` is given and lang == "ar",
+    display labels resolve label_ar_by_country[country] -> generic ar.
+    Canonical `options_ar`/`name_ar`/`label_ar` never change. Nodes with a
+    `countries` scope not containing `country` (subcategories, fields,
+    options) are removed from the payload so posting and filters match;
+    country=None returns the full generic payload.
     """
-    if lang == "ar":
-        # Fast path — return as-is with `name`/`label` aliases for parity
-        return [_inject_aliases(c, "ar") for c in categories]
+    if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
+        lang = "ar"
+    country = (country or "").upper().strip() or None
+
+    def visible(node):
+        countries = node.get("countries")
+        return not countries or country is None or country in countries
+
+    def display_label(node, labels, fallback_en, fallback_ar):
+        if lang == "ar" and country:
+            override = (node.get("label_ar_by_country") or {}).get(country)
+            if override:
+                return override
+        return labels.get(lang) or fallback_en or fallback_ar
+
     out = []
     for c in categories:
         nc = {**c}
-        nc["name"] = t_category(c.get("name_ar", ""), lang) or c.get("name_en", "")
+        labels = c.get("labels") or {}
+        nc["name"] = display_label(c, labels, c.get("name_en"), c.get("name_ar", ""))
         nc["subcategories"] = [
-            {**s, "name": t_category(s.get("name_ar", ""), lang) or s.get("name_en", "")}
-            for s in c.get("subcategories", [])
+            {**s, "name": display_label(s, s.get("labels") or {},
+                                        s.get("name_en"), s.get("name_ar", ""))}
+            for s in c.get("subcategories", []) if visible(s)
         ]
-        nc["fields"] = []
-        for f in c.get("fields", []):
+        def localize_field(f):
             nf = {**f}
-            # Label — try FIELDS_I18N first, then OPTIONS_I18N, finally fall back to label_en or Arabic
-            ar_label = f.get("label_ar", "")
-            en_label = f.get("label_en", "")
-            translated_label = t_label(ar_label, lang) if ar_label else ""
-            if translated_label and translated_label != ar_label:
-                nf["label"] = translated_label
-            else:
-                nf["label"] = en_label or ar_label
-            # Options
+            flabels = f.get("labels") or {}
+            nf["label"] = display_label(f, flabels, f.get("label_en"), f.get("label_ar", ""))
             if isinstance(f.get("options"), list):
-                nf["options"] = [t_option(opt, lang) for opt in f["options"]]
-                # Also send original Arabic so the form posts the canonical key
-                nf["options_ar"] = list(f["options"])
-            nc["fields"].append(nf)
+                detail = f.get("options_detail") or []
+                if len(detail) == len(f["options"]):
+                    pairs = [(d, ar) for d, ar in zip(detail, f["options"])
+                             if visible(d)]
+                    nf["options_ar"] = [ar for _d, ar in pairs]
+                    nf["options"] = [
+                        display_label(d, d.get("labels") or {},
+                                      d.get("label_en"), ar)
+                        for d, ar in pairs
+                    ]
+                    nf["options_detail"] = [
+                        {**d, "label": display_label(
+                            d, d.get("labels") or {}, d.get("label_en"),
+                            d.get("label_ar", ""))}
+                        for d, _ar in pairs
+                    ]
+                else:
+                    nf["options_ar"] = list(f["options"])
+                    nf["options"] = [t_option(opt, lang) for opt in f["options"]]
+            if f.get("variants"):
+                nf["variants"] = [localize_field(v) for v in f["variants"]
+                                  if visible(v)]
+            return nf
+
+        nc["fields"] = [localize_field(f) for f in c.get("fields", [])
+                        if visible(f)]
         out.append(nc)
     return out
-
-
-def _inject_aliases(c: dict, lang: str) -> dict:
-    """Even when lang=ar, add a `name` field so frontend code can always read `cat.name`."""
-    nc = {**c}
-    nc["name"] = c.get("name_ar", "")
-    nc["subcategories"] = [{**s, "name": s.get("name_ar", "")} for s in c.get("subcategories", [])]
-    nc["fields"] = []
-    for f in c.get("fields", []):
-        nf = {**f, "label": f.get("label_ar", "")}
-        if isinstance(f.get("options"), list):
-            nf["options_ar"] = list(f["options"])
-        nc["fields"].append(nf)
-    return nc

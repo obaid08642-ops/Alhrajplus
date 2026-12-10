@@ -14,6 +14,7 @@ import AdSlot from "@/components/listings/AdSlot";
 import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
 import { ListingSEO } from "@/components/SEO";
+import ListingSpecs from "@/components/ListingSpecs";
 import PriceBadge from "@/components/PriceBadge";
 import PricePositionBar from "@/components/PricePositionBar";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
@@ -99,7 +100,7 @@ export default function ListingDetail() {
 
                 const [similarResult, categoriesResult] = await Promise.allSettled([
                     api.get(`/listings/${normalizedListing.id}/similar`),
-                    api.get("/meta/categories", { params: { lang } }),
+                    api.get("/meta/categories", { params: { lang, country_code: normalizedListing.country_code } }),
                 ]);
                 if (cancelled) return;
                 if (similarResult.status === "fulfilled") {
@@ -514,28 +515,14 @@ export default function ListingDetail() {
                         {comments.length === 0 ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تعليقات بعد")}</p> : <div className="space-y-3">{comments.filter((comment) => !comment.parent_id).map((comment) => <div key={comment.id} id={`comment-${comment.id}`} className={`rounded-2xl bg-[var(--surface-elevated)] p-3 ${new URLSearchParams(window.location.search).get("comment") === comment.id ? "ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={comment} user={user} lang={lang} tr={tr} onReply={setReplyTo} onDelete={deleteComment} onReport={reportComment} />{comments.filter((reply) => reply.parent_id === comment.id).map((reply) => <div key={reply.id} id={`comment-${reply.id}`} className={`mt-2 ms-4 border-s-2 border-[var(--primary)]/30 ps-3 ${new URLSearchParams(window.location.search).get("comment") === reply.id ? "rounded-xl ring-2 ring-[var(--primary)]" : ""}`}><CommentCard comment={reply} user={user} lang={lang} tr={tr} onReply={setReplyTo} onDelete={deleteComment} onReport={reportComment} /></div>)}</div>)}</div>}
                     </div>
 
-                    {/* Custom fields */}
-                    {listing.custom_fields && Object.keys(listing.custom_fields).length > 0 && (
-                        <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
-                            <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3">{tr("المواصفات")}</h2>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-arabic-body">
-                                {cat?.fields?.filter((f) => listing.custom_fields[f.key]).map((f) => {
-                                    const rawVal = listing.custom_fields[f.key];
-                                    let displayVal = rawVal;
-                                    if (Array.isArray(f.options_ar) && Array.isArray(f.options)) {
-                                        const idx = f.options_ar.indexOf(rawVal);
-                                        if (idx >= 0 && f.options[idx]) displayVal = f.options[idx];
-                                    }
-                                    return (
-                                        <div key={f.key} className="bg-[var(--surface-elevated)] rounded-xl p-3 border border-[var(--border)]">
-                                            <div className="text-xs text-[var(--text-muted)] mb-1">{pickLabel(f)}</div>
-                                            <div className="text-sm font-bold text-[var(--text)]">{displayVal}</div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
+                    {/* Custom fields — labeled spec table from taxonomy (1H) */}
+                    <ListingSpecs
+                        category={cat}
+                        subcategory={listing.subcategory}
+                        customFields={listing.custom_fields}
+                        lang={lang}
+                        title={tr("المواصفات")}
+                    />
 
                     {/* Videos */}
                     {videos.length > 0 && (

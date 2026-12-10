@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -10,6 +10,7 @@ import { useCountry } from "@/contexts/CountryContext";
 import { useFeatureFlag } from "@/contexts/FeatureFlagsContext";
 import ListingCard from "@/components/listings/ListingCard";
 import LocationPicker from "@/components/LocationPicker";
+import TaxonomyFilters, { cfParams, cfFromSearchParams } from "@/components/TaxonomyFilters";
 import { Search as SearchIcon, Mic, Image as ImageIcon, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -111,7 +112,17 @@ export function SearchPage() {
     const [minPrice, setMinPrice] = useState(searchParams.get("min") || "");
     const [maxPrice, setMaxPrice] = useState(searchParams.get("max") || "");
     const [locationFilter, setLocationFilter] = useState({});
+    const [categories, setCategories] = useState([]);
+    const [categoryKey, setCategoryKey] = useState(searchParams.get("category") || "");
+    const [subcategoryKey, setSubcategoryKey] = useState(searchParams.get("sub") || "");
+    const [cfFilters, setCfFilters] = useState(() => cfFromSearchParams(searchParams));
     const [userLoc, setUserLoc] = useState(null);
+
+    useEffect(() => {
+        api.get("/meta/categories", { params: { lang } })
+            .then(({ data }) => setCategories(Array.isArray(data) ? data : []))
+            .catch(() => setCategories([]));
+    }, [lang, country]);
 
     useEffect(() => {
         if ((sortBy === "nearest" || sortBy === "farthest") && navigator?.geolocation) {
@@ -131,6 +142,9 @@ export function SearchPage() {
             try {
                 const params = { q: q || undefined, country_code: country || "SA", limit: 30, sort: sortBy };
                 if (days) params.days = days;
+                if (categoryKey) params.category = categoryKey;
+                if (categoryKey && subcategoryKey) params.subcategory = subcategoryKey;
+                if (categoryKey) Object.assign(params, cfParams(cfFilters));
                 if (minPrice) params.min_price = minPrice;
                 if (maxPrice) params.max_price = maxPrice;
                 // Geonames-backed location filter — pick the deepest selected level as the `city` server filter.
@@ -157,7 +171,7 @@ export function SearchPage() {
             } catch (_) { /* ignore — search aborted or transient network */ } finally { setLoading(false); }
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter]);
+    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters]);
 
     const updateQueryFromAssist = (text) => {
         const query = String(text || "").trim();
@@ -297,6 +311,30 @@ export function SearchPage() {
                             <input data-testid="filter-min" type="number" placeholder={tr("السعر من")} value={minPrice} onChange={(e) => setMinPrice(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                             <input data-testid="filter-max" type="number" placeholder={tr("السعر إلى")} value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                         </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            <select data-testid="search-category" value={categoryKey} onChange={(e) => { setCategoryKey(e.target.value); setSubcategoryKey(""); setCfFilters({}); }} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic">
+                                <option value="">{tr("كل الفئات")}</option>
+                                {categories.filter((c) => c.key !== "all").map((c) => (
+                                    <option key={c.key} value={c.key}>{c.name}</option>
+                                ))}
+                            </select>
+                            <select data-testid="search-subcategory" value={subcategoryKey} disabled={!categoryKey} onChange={(e) => setSubcategoryKey(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic disabled:opacity-60">
+                                <option value="">{tr("الكل")}</option>
+                                {(categories.find((c) => c.key === categoryKey)?.subcategories || []).map((sub) => (
+                                    <option key={sub.key} value={sub.key}>{sub.name}</option>
+                                ))}
+                            </select>
+                        </div>
+                        {categoryKey && (
+                            <TaxonomyFilters
+                                category={categories.find((c) => c.key === categoryKey)}
+                                subcategory={subcategoryKey}
+                                value={cfFilters}
+                                onChange={setCfFilters}
+                                tr={tr}
+                                lang={lang}
+                            />
+                        )}
                         {/* Geonames cascading location filter (محافظة → مركز → حي → قرية for EG) */}
                         <LocationPicker country={country || "EG"} value={locationFilter} onChange={setLocationFilter} />
                         {Object.keys(locationFilter).length > 0 && (

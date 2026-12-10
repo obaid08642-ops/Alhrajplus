@@ -1,12 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import imageCompression from "browser-image-compression";
 import api, { formatApiError } from "@/lib/api";
-import { CarCascade, PhoneCascade, FurnitureCascade, HomeAppliancesCascade } from "@/components/CategoryCascades";
-import { JobsDetailsBox, RealEstateDetailsBox } from "@/components/JobsRealEstateBoxes";
-import { AuctionsDetailsBox, ServicesProDetailsBox } from "@/components/AuctionsServicesBoxes";
-import { AnimalsDetailsBox, EquipmentDetailsBox } from "@/components/AnimalsEquipmentBoxes";
+import TaxonomyFields, { firstMissingRequired } from "@/components/TaxonomyFields";
 import * as Icons from "lucide-react";
 import { Upload, X, Image as ImageIcon, Video, ChevronRight, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Megaphone, Gavel, Briefcase, Wrench, Film, Tag } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -62,7 +59,7 @@ export default function PostListing() {
         api.get("/meta/countries")
             .then(({ data }) => setCountries(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : [])))
             .catch(() => { setCountries([]); setErr(tr("تعذر تحميل الدول")); });
-    }, [lang]);
+    }, [lang, ctxCountryCode]); // dialect labels: refetch on country switch
 
     // Derived values must be computed BEFORE any useEffect that depends on them
     // (otherwise we get a "Cannot access ... before initialization" TDZ error).
@@ -97,6 +94,62 @@ export default function PostListing() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editId]);
 
+
+    // Edit flow: display pre-Phase-1 listings as stable taxonomy values.
+    // The legacy map (category/subcategory/field-key/Arabic-value aliases)
+    // comes from the backend; normalization runs once categories + the
+    // listing + the map are all loaded.
+    const [legacyMap, setLegacyMap] = useState(null);
+    const legacyNormalizedRef = useRef(false);
+    useEffect(() => {
+        if (!editId) return;
+        api.get("/meta/taxonomy-legacy-map")
+            .then(({ data }) => setLegacyMap(data))
+            .catch(() => setLegacyMap({}));
+    }, [editId]);
+
+    useEffect(() => {
+        if (!editId || !legacyMap || !safeCategories.length || !form.category) return;
+        if (legacyNormalizedRef.current) return;
+        legacyNormalizedRef.current = true;
+        const subHit = legacyMap.subcategory_migration?.[`${form.category}.${form.subcategory}`];
+        const nextCategory = subHit?.category
+            || legacyMap.category_migration?.[form.category]
+            || form.category;
+        const nextCat = safeCategories.find((c) => c.key === nextCategory);
+        let nextSubcategory = subHit?.subcategory || form.subcategory || "";
+        if (nextCat && nextSubcategory
+            && !nextCat.subcategories?.some((sub) => sub.key === nextSubcategory)) {
+            nextSubcategory = "";
+        }
+        const fieldKeys = new Set((nextCat?.fields || []).map((f) => f.key));
+        const mapValue = (fieldKey, value) => {
+            const aliases = legacyMap.value_aliases?.[fieldKey] || {};
+            const one = (v) => {
+                if (typeof v !== "string") return v;
+                if (aliases[v] !== undefined) return aliases[v];
+                const field = nextCat?.fields?.find((f) => f.key === fieldKey);
+                const detail = field?.options_detail?.find((d) => d.label_ar === v);
+                return detail ? detail.key : v;
+            };
+            return Array.isArray(value) ? value.map(one) : one(value);
+        };
+        const nextFields = { ...(subHit?.extra_fields || {}) };
+        for (const [key, value] of Object.entries(form.custom_fields || {})) {
+            const aliasTarget = legacyMap.field_key_aliases?.[key];
+            const targetKey = aliasTarget && fieldKeys.has(aliasTarget) ? aliasTarget : key;
+            if (nextFields[targetKey] !== undefined && targetKey !== key) continue;
+            nextFields[targetKey] = mapValue(targetKey, value);
+        }
+        setForm((f) => ({
+            ...f,
+            category: nextCategory,
+            subcategory: nextSubcategory,
+            custom_fields: nextFields,
+        }));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editId, legacyMap, categories, form.category]);
+
     useEffect(() => {
         if (user?.city) setForm((f) => ({ ...f, city: user.city }));
     }, [user]);
@@ -129,18 +182,18 @@ export default function PostListing() {
         const titleNorm = form.title.toLowerCase();
         const KEYWORDS = {
             cars: ["سيارة", "سياره", "كامري", "كرولا", "هوندا", "تويوتا", "نيسان", "بي ام", "بمب", "مرسيدس", "لكزس", "هيونداي", "كيا", "فورد", "car", "toyota", "honda", "bmw"],
-            real_estate: ["شقة", "فيلا", "أرض", "ارض", "بيت", "منزل", "عمارة", "محل", "مكتب", "إيجار", "للإيجار", "تمليك", "للبيع شقة", "دور", "استراحة"],
+            realestate: ["شقة", "فيلا", "أرض", "ارض", "بيت", "منزل", "عمارة", "محل", "مكتب", "إيجار", "للإيجار", "تمليك", "للبيع شقة", "دور", "استراحة"], // i18n-data: title keyword matching
             phones: ["ايفون", "آيفون", "iphone", "سامسونج", "samsung", "هواوي", "huawei", "شاومي", "xiaomi", "ساعة ذكية", "smart watch", "تابلت", "tablet", "ايباد", "ipad", "جوال", "موبايل", "هاتف"],
             electronics: ["لاب توب", "لابتوب", "laptop", "تلفزيون", "tv", "كمبيوتر", "سماعة", "بلايستيشن", "playstation", "اكس بوكس", "xbox", "شاشة", "مكيف", "ثلاجة", "غسالة"],
             furniture: ["كنبة", "كنب", "كرسي", "طاولة", "غرفة نوم", "سرير", "ديكور", "مفروشات", "ستارة", "خزانة"],
-            fashion: ["ثوب", "عباية", "حذاء", "ملابس", "حقيبة", "شنطة", "جزمة", "فستان", "قميص", "بنطلون"],
+            personal: ["ثوب", "عباية", "حذاء", "ملابس", "حقيبة", "شنطة", "جزمة", "فستان", "قميص", "بنطلون"], // i18n-data: title keyword matching
             jobs: ["وظيفة", "موظف", "موظفة", "للعمل", "للتوظيف", "مطلوب موظف", "مطلوب عامل"],
             services: ["خدمة", "تركيب", "صيانة", "نقل عفش", "تنظيف", "سباك", "كهربائي", "دهان", "نجار"],
-            pets: ["قطة", "قط ", "كلب", "كلاب", "طيور", "عصافير", "ببغاء", "اسماك", "أسماك", "هامستر", "أرنب"],
+            livestock: ["قطة", "قط ", "كلب", "كلاب", "طيور", "عصافير", "ببغاء", "اسماك", "أسماك", "هامستر", "أرنب"], // i18n-data: title keyword matching
             beauty_health: ["عطر", "عطور", "مكياج", "كريم", "سيروم", "مكمل", "vitamin", "فيتامين", "perfume"],
             food: ["عسل", "تمر", "حلويات", "كيك", "أكل منزلي", "اكل منزلي", "مخبوزات", "بقالة"],
             equipment: ["لودر", "حفار", "شيول", "كرين", "خلاطة", "جرار", "مولد", "شاحنة", "تريلا", "ديانة"],
-            books_courses: ["كتاب", "كتب", "رواية", "كورس", "دورة", "مذكرة", "ملخص"],
+            books: ["كتاب", "كتب", "رواية", "كورس", "دورة", "مذكرة", "ملخص"], // i18n-data: title keyword matching
             tickets_events: ["تذاكر", "تذكرة", "حفل", "حفلة", "مباراة", "concert"],
             sports: ["دراجة", "سيكل", "جيم", "كرة", "كرسي رياضي", "تخييم", "هوب"],
             kids: ["مهد", "عربة اطفال", "كرسي سيارة", "حفاضات", "حفاظات", "العاب اطفال", "ألعاب أطفال", "لعبة طفل"],
@@ -295,19 +348,15 @@ export default function PostListing() {
 
 
     const validateSpecializedFields = () => {
-        const cf = form.custom_fields || {};
-        const required = {
-            cars: [["make", "الماركة"], ["model", "الموديل"], ["year", "سنة الصنع"], ["transmission", "ناقل الحركة"], ["fuel_type", "نوع الوقود"], ["condition", "الحالة"]],
-            phones: [["brand", "الماركة"], ["model", "الموديل"], ["condition", "الحالة"]],
-            electronics: [["brand", "الماركة"], ["model", "الموديل"], ["condition", "الحالة"]],
-            jobs: [["job_title", "المسمى الوظيفي"], ["employment_type", "نوع الوظيفة"], ["experience_level", "مستوى الخبرة"], ["education", "المؤهل العلمي"], ["industry", "المجال"]],
-            realestate: [["property_type", "نوع العقار"], ["listing_type", "نوع الإعلان"], ["rooms", "عدد الغرف"], ["bathrooms", "عدد الحمامات"], ["area_m2", "المساحة"], ["furnishing", "الفرش"], ["condition", "حالة العقار"], ["building_age", "عمر البناء"], ["payment_method", "طريقة الدفع"]],
-        }[form.category] || [];
-        const aliases = { make: ["make", "car_brand"], model: ["model", "car_model"], year: ["year", "car_year"], brand: ["brand", "phone_brand"], employment_type: ["employment_type", "job_type"], education: ["education", "education_level"], industry: ["industry", "field"], area_m2: ["area_m2", "area"] };
-        for (const [key, label] of required) {
-            const value = (aliases[key] || [key]).some((name) => String(cf[name] ?? "").trim());
-            if (!value) return `${tr("حقل مطلوب:")} ${tr(label)}`;
+        // Taxonomy-driven (Phase 1): mirror the server rule — applicable,
+        // visible required fields on create; auctions exempt (auction
+        // submission shape is normalized server-side).
+        if (editId || !cat || form.category === "auctions" || form.custom_fields?.is_story) return null;
+        if (form.category !== "jobs" && cat.subcategories?.length && !form.subcategory) {
+            return `${tr("حقل مطلوب:")} ${tr("الفئة الفرعية")}`;
         }
+        const missing = firstMissingRequired(cat, form.subcategory, form.custom_fields || {});
+        if (missing) return `${tr("حقل مطلوب:")} ${pickLabel(missing)}`;
         return null;
     };
 
@@ -346,8 +395,18 @@ export default function PostListing() {
         }
         setBusy(true);
         try {
+            const submitFields = { ...(form.custom_fields || {}) };
+            if (form.category === "auctions") {
+                if (form.price) submitFields.starting_bid = parseFloat(form.price);
+                if (submitFields.min_increment) submitFields.bid_increment = submitFields.min_increment;
+                if (submitFields.end_date) submitFields.end_time = submitFields.end_date;
+                // custom_date means "use end_time"; the server duration
+                // parser only accepts preset durations.
+                if (submitFields.auction_duration === "custom_date") delete submitFields.auction_duration;
+            }
             const payload = {
                 ...form,
+                custom_fields: submitFields,
                 price: form.price ? parseFloat(form.price) : null,
                 country_code: activeCountryCode || undefined,  // STRICT: post in active country
                 contact_phone_source: form.show_phone ? (form.contact_phone ? "custom" : "account") : null,
@@ -575,6 +634,91 @@ export default function PostListing() {
         } finally { setAiBusy(false); }
     };
 
+    // Taxonomy fields box (Phase 1): title/icon per category preserve the
+    // old Details Box look; field definitions come from the backend.
+    const TAXONOMY_BOX_TITLES = {
+        cars: ["🚗", tr("تفاصيل السيارة")], phones: ["📱", tr("تفاصيل الجوال")],
+        furniture: ["🛋️", tr("تفاصيل الأثاث")], electronics: ["⚡", tr("تفاصيل الجهاز")],
+        jobs: ["💼", tr("تفاصيل الوظيفة")], realestate: ["🏠", tr("تفاصيل العقار")],
+        auctions: ["🏷️", tr("تفاصيل المزاد")], services: ["🛠️", tr("تفاصيل الخدمة")],
+        livestock: ["🐄", tr("تفاصيل الحيوان")], equipment: ["🏗️", tr("تفاصيل المعدات")],
+    };
+    const taxonomyBox = (extraProps = {}) => {
+        if (!cat) return null;
+        const [icon, titleKey] = TAXONOMY_BOX_TITLES[form.category] || ["🏷️", null];
+        const priceInside = ["realestate", "livestock", "equipment", "auctions"].includes(form.category);
+        return (
+            <TaxonomyFields
+                category={cat}
+                subcategory={form.subcategory}
+                value={form.custom_fields}
+                onChange={(patch) => setForm({ ...form, custom_fields: { ...form.custom_fields, ...patch } })}
+                tr={tr}
+                lang={lang}
+                excludeKeys={["jobs", "services"].includes(form.category)
+                    ? ["post_type"]
+                    : form.category === "auctions" ? ["starting_bid"] : []}
+                icon={icon}
+                title={titleKey || pickName(cat)}
+                priceCell={priceInside ? (
+                    <label className="block">
+                        <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">
+                            {form.category === "auctions" ? tr("سعر البداية") : t("price")} <span className="text-red-500">*</span>
+                        </span>
+                        <div className="relative">
+                            <input
+                                type="number" inputMode="numeric" value={form.price}
+                                onChange={(e) => setForm({ ...form, price: e.target.value })}
+                                data-testid="post-price"
+                                className="w-full bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin font-bold pe-10"
+                            />
+                            <span className="absolute end-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--primary)] pointer-events-none">{country?.currency || tr("ر.س")}</span>
+                        </div>
+                    </label>
+                ) : null}
+                {...extraProps}
+            />
+        );
+    };
+
+    // Auction extras kept from the old box: reserve / buy-now are system
+    // keys (not taxonomy fields), plus the inline validation hints.
+    const auctionExtras = () => {
+        const cf = form.custom_fields || {};
+        const startNum = parseFloat(form.price || 0);
+        const incrementNum = parseFloat(cf.min_increment || cf.bid_increment || 0);
+        const buyNowNum = parseFloat(cf.buy_now_price || 0);
+        const incrementTooLow = incrementNum > 0 && startNum > 0 && incrementNum < startNum * 0.01;
+        const buyNowBelowStart = buyNowNum > 0 && startNum > 0 && buyNowNum <= startNum;
+        const numCell = (label, key, hint) => (
+            <label className="block">
+                <span className="block text-[10px] font-arabic font-bold text-[var(--text-muted)] mb-1">{label}</span>
+                <div className="relative">
+                    <input
+                        type="number" inputMode="numeric" value={cf[key] || ""}
+                        onChange={(e) => setForm({ ...form, custom_fields: { ...form.custom_fields, [key]: e.target.value } })}
+                        data-testid={`field-${key}`}
+                        className="w-full bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin pe-10"
+                    />
+                    <span className="absolute end-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--primary)] pointer-events-none">{country?.currency || tr("ر.س")}</span>
+                </div>
+                {hint && <span className="block text-[9px] font-arabic-body text-[var(--text-muted)] mt-1">{hint}</span>}
+            </label>
+        );
+        return (
+            <>
+                {numCell(tr("السعر الاحتياطي (سري)"), "reserve_price", tr("لن يُباع تحته"))}
+                {numCell(tr("اشتر الآن (Buy Now)"), "buy_now_price", buyNowNum > 0 ? "⚡ " + tr("سيُبرز في الكرت") : null)}
+                {(incrementTooLow || buyNowBelowStart) && (
+                    <div className="col-span-2 text-[10px] font-arabic-body text-amber-600 dark:text-amber-400 space-y-0.5" data-testid="auc-validation">
+                        {incrementTooLow && <div>⚠️ {tr("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</div>}
+                        {buyNowBelowStart && <div>⚠️ {tr("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</div>}
+                    </div>
+                )}
+            </>
+        );
+    };
+
     const canNext = () => {
         // Step 1 auto-advances on card click; skip the "category required" gate here.
         if (step === 1) return true;
@@ -771,8 +915,8 @@ export default function PostListing() {
                                 <button
                                     type="button"
                                     data-testid="post-type-service-offer"
-                                    onClick={() => setForm({ ...form, custom_fields: { ...form.custom_fields, post_type: "تقديم خدمة" } })}
-                                    className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${form.custom_fields.post_type === "تقديم خدمة" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
+                                    onClick={() => setForm({ ...form, custom_fields: { ...form.custom_fields, post_type: "offer" } })}
+                                    className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${["offer"].includes(form.custom_fields.post_type) ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
                                 >
                                     🟢 {tr("تقديم خدمة")}
                                     <div className="text-[10px] font-arabic-body font-normal opacity-80 mt-0.5">{tr("أنا مقدّم خدمة")}</div>
@@ -780,8 +924,8 @@ export default function PostListing() {
                                 <button
                                     type="button"
                                     data-testid="post-type-service-request"
-                                    onClick={() => setForm({ ...form, custom_fields: { ...form.custom_fields, post_type: "طلب خدمة" } })}
-                                    className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${form.custom_fields.post_type === "طلب خدمة" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
+                                    onClick={() => setForm({ ...form, custom_fields: { ...form.custom_fields, post_type: "request" } })}
+                                    className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${["request"].includes(form.custom_fields.post_type) ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
                                 >
                                     🔵 {tr("طلب خدمة")}
                                     <div className="text-[10px] font-arabic-body font-normal opacity-80 mt-0.5">{tr("أحتاج هذه الخدمة")}</div>
@@ -802,8 +946,8 @@ export default function PostListing() {
                                 <button
                                     type="button"
                                     data-testid="post-type-job-offer"
-                                    onClick={() => setForm({ ...form, custom_fields: { ...form.custom_fields, post_type: "عرض وظيفة" }, subcategory: "job_offer" })}
-                                    className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${form.custom_fields.post_type === "عرض وظيفة" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
+                                    onClick={() => setForm({ ...form, custom_fields: { ...form.custom_fields, post_type: "offer" }, subcategory: "job_offer" })}
+                                    className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${["offer"].includes(form.custom_fields.post_type) ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
                                 >
                                     🟢 {tr("عرض وظيفة")}
                                     <div className="text-[10px] font-arabic-body font-normal opacity-80 mt-0.5">{tr("أنا أوظّف شخص")}</div>
@@ -811,8 +955,8 @@ export default function PostListing() {
                                 <button
                                     type="button"
                                     data-testid="post-type-job-seeker"
-                                    onClick={() => setForm({ ...form, custom_fields: { ...form.custom_fields, post_type: "باحث عن عمل" }, subcategory: "job_seeker" })}
-                                    className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${form.custom_fields.post_type === "باحث عن عمل" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
+                                    onClick={() => setForm({ ...form, custom_fields: { ...form.custom_fields, post_type: "seeker" }, subcategory: "job_seeker" })}
+                                    className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${["seeker"].includes(form.custom_fields.post_type) ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
                                 >
                                     🔵 {tr("باحث عن عمل")}
                                     <div className="text-[10px] font-arabic-body font-normal opacity-80 mt-0.5">{tr("أنا أبحث عن وظيفة")}</div>
@@ -836,7 +980,13 @@ export default function PostListing() {
                             <select
                                 data-testid="category-dropdown"
                                 value={form.category}
-                                onChange={(e) => setForm({ ...form, category: e.target.value, subcategory: "" })}
+                                onChange={(e) => {
+                                    const keep = {};
+                                    for (const k of ["is_story", "is_auction", "is_deal", "model_3d_url"]) {
+                                        if (form.custom_fields?.[k] !== undefined) keep[k] = form.custom_fields[k];
+                                    }
+                                    setForm({ ...form, category: e.target.value, subcategory: "", custom_fields: keep });
+                                }}
                                 className="w-full appearance-none bg-[var(--surface-elevated)] rounded-xl px-3 py-3 pr-10 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body cursor-pointer"
                             >
                                 <option value="">{tr("— اختر التصنيف —")}</option>
@@ -858,86 +1008,54 @@ export default function PostListing() {
                         )}
                     </div>
 
-                    {/* Cascading brand→model→year→trim for cars only. Phones cascade lives
-                        AFTER the description as a Details Box. */}
-                    {form.category === "cars" && (
-                        <CarCascade
-                            value={form.custom_fields}
-                            onChange={(patch) => setForm({ ...form, custom_fields: { ...form.custom_fields, ...patch } })}
-                            tr={tr}
-                        />
+                    {/* Subcategory (product type) from the taxonomy definition.
+                        Jobs set it via the post-type buttons above instead. */}
+                    {cat?.subcategories?.length > 0 && form.category !== "jobs" && (
+                        <div>
+                            <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">
+                                {tr("الفئة الفرعية")} <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                data-testid="subcategory-dropdown"
+                                value={form.subcategory || ""}
+                                onChange={(e) => {
+                                    const sub = e.target.value;
+                                    const mirror = { services: "service_type", livestock: "animal_type", realestate: "property_type" }[form.category];
+                                    setForm({
+                                        ...form,
+                                        subcategory: sub,
+                                        custom_fields: mirror
+                                            ? { ...form.custom_fields, [mirror]: sub }
+                                            : form.custom_fields,
+                                    });
+                                }}
+                                className="w-full appearance-none bg-[var(--surface-elevated)] rounded-xl px-3 py-3 pr-10 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body cursor-pointer"
+                            >
+                                <option value="">{tr("— اختر الفئة الفرعية —")}</option>
+                                {cat.subcategories.map((sub) => (
+                                    <option key={sub.key} value={sub.key}>{pickName(sub)}</option>
+                                ))}
+                            </select>
+                        </div>
                     )}
+
+                    {/* Cars taxonomy fields (brand>model>trim cascade) before description, as before. */}
+                    {form.category === "cars" && taxonomyBox()}
 
                     <div>
                         <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{t("description")} *</label>
                         <textarea data-testid="post-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" placeholder={tr("اكتب وصفاً تفصيلياً...")} />
                     </div>
 
-                    {/* ===== PHONES Details Box (placed AFTER description, BEFORE price) =====
-                        Strict 2-column grid (brand | model / storage | color / condition | RAM /
-                        warranty | —). Lives inside <CarCascade/PhoneCascade> components which
-                        already render `grid grid-cols-2`. Generic renderer below is suppressed
-                        for `phones` so there are zero duplicates. */}
-                    {form.category === "phones" && (
-                        <PhoneCascade
-                            value={form.custom_fields}
-                            onChange={(patch) => setForm({ ...form, custom_fields: { ...form.custom_fields, ...patch } })}
-                            tr={tr}
-                        />
+                    {/* Taxonomy fields for every non-cars category (jobs/realestate
+                        render after the price block below, as before). */}
+                    {form.category && !["cars", "jobs", "realestate"].includes(form.category) && (
+                        form.category === "auctions"
+                            ? taxonomyBox({ children: auctionExtras() })
+                            : taxonomyBox()
                     )}
-
-                    {/* ===== FURNITURE Details Box (AFTER description) =====
-                        Strict 2-col, mirrors PhoneCascade visual style. Generic renderer below
-                        is suppressed for `furniture` so there are zero duplicates. */}
-                    {form.category === "furniture" && (
-                        <FurnitureCascade
-                            value={form.custom_fields}
-                            onChange={(patch) => setForm({ ...form, custom_fields: { ...form.custom_fields, ...patch } })}
-                            tr={tr}
-                        />
-                    )}
-
-                    {/* ===== HOME APPLIANCES Details Box (AFTER description) =====
-                        Strict 2-col. Wired for `electronics` category (where أجهزة منزلية lives
-                        in seed_data subcategories). Generic renderer below is suppressed. */}
-                    {form.category === "electronics" && (
-                        <HomeAppliancesCascade
-                            value={form.custom_fields}
-                            onChange={(patch) => setForm({ ...form, custom_fields: { ...form.custom_fields, ...patch } })}
-                            tr={tr}
-                        />
-                    )}
-
-                    {/* ===== SERVICES PRO Details Box (AFTER description) =====
-                        Strict 2-col with full conditional logic per service_type bucket
-                        (delivery / cleaning / dev / education). Generic renderer below is
-                        suppressed for `services` → no duplicates. */}
-                    {form.category === "services" && (
-                        <ServicesProDetailsBox form={form} setForm={setForm} tr={tr} />
-                    )}
-
-                    {/* ===== AUCTIONS Details Box (AFTER description) =====
-                        Strict 2-col, 5 rows × 2 fields. Auto-calculates end_time from duration;
-                        flags low bid_increment and buy_now_below_start with inline warnings.
-                        Generic renderer below is suppressed for `auctions` → no duplicates. */}
                     {form.category === "auctions" && (
-                        <AuctionsDetailsBox form={form} setForm={setForm} tr={tr} currency={country?.currency || "ر.س"} />
-                    )}
-
-                    {/* ===== ANIMALS / LIVESTOCK Details Box (AFTER description) =====
-                        Strict 2-col, 5 base rows + conditional branches (طيور adds 1 row,
-                        خيول adds 1 row). breed cascade is bound to animal_type. Price renders
-                        inside the box → standalone price block is suppressed for `livestock`. */}
-                    {form.category === "livestock" && (
-                        <AnimalsDetailsBox form={form} setForm={setForm} tr={tr} country={country} />
-                    )}
-
-                    {/* ===== EQUIPMENT / HEAVY MACHINERY Details Box (AFTER description) =====
-                        Strict 2-col, 5 base rows + rental block (rental_period +
-                        insurance_required) when rental_or_sale includes إيجار. Generic renderer
-                        is suppressed for `equipment`. */}
-                    {form.category === "equipment" && (
-                        <EquipmentDetailsBox form={form} setForm={setForm} tr={tr} country={country} />
+                        <p className="text-[10px] font-arabic-body text-[var(--text-muted)]">{tr("مدة المزاد من يوم إلى 7 أيام كحد أقصى؛ وينتهي تلقائيًا ويُنقل إلى ملفك الشخصي.")}</p>
                     )}
 
                     {form.category !== "jobs" && form.category !== "services" && form.category !== "realestate" && form.category !== "auctions" && form.category !== "livestock" && form.category !== "equipment" && (
@@ -946,7 +1064,7 @@ export default function PostListing() {
                             <div className="flex gap-2 items-stretch">
                                 <div className="flex-1 min-w-0 relative">
                                     <input data-testid="post-price" type="number" inputMode="numeric" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="w-full bg-[var(--surface-elevated)] rounded-xl ps-4 pe-16 py-3 text-base border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin font-bold tracking-wider" placeholder={tr("اتركه فارغاً للسوم")} style={{ minHeight: "48px" }} />
-                                    <span className="absolute end-3 top-1/2 -translate-y-1/2 text-sm font-bold text-[var(--primary)] font-arabic-body pointer-events-none whitespace-nowrap">{country?.currency || "ر.س"}</span>
+                                    <span className="absolute end-3 top-1/2 -translate-y-1/2 text-sm font-bold text-[var(--primary)] font-arabic-body pointer-events-none whitespace-nowrap">{country?.currency || tr("ر.س")}</span>
                                 </div>
                                 <button type="button" data-testid="ai-price-btn" onClick={aiSuggestPrice} className="shrink-0 flex items-center gap-1 bg-gradient-to-r from-[var(--accent)] to-amber-400 text-[var(--secondary)] rounded-xl px-3 py-2.5 text-xs font-bold font-arabic" style={{ minHeight: "48px" }}>
                                     <Sparkle className="w-3.5 h-3.5" /> {t("ai_price_suggest")}
@@ -956,43 +1074,7 @@ export default function PostListing() {
                         </div>
                     )}
 
-                    {/* ===== JOBS Details Box (full OLX/Haraj-level spec) =====
-                        Strict 2-column grid. Generic renderer below is suppressed for `jobs`. */}
-                    {form.category === "jobs" && (
-                        <JobsDetailsBox form={form} setForm={setForm} tr={tr} />
-                    )}
-
-                    {/* ===== REAL ESTATE Details Box (full OLX/Haraj-level spec) =====
-                        Strict 2-column grid. Price moves INTO the box (global price hidden
-                        for realestate). Generic renderer below is suppressed for `realestate`. */}
-                    {form.category === "realestate" && (
-                        <RealEstateDetailsBox form={form} setForm={setForm} tr={tr} country={country} />
-                    )}
-
-                    {/* Custom fields for category — skip post_type since it's at the top for jobs/services */}
-                    {/* Generic dynamic fields renderer (from i18n_data CATEGORIES.fields).
-                        Skipped entirely for cars / phones / services / jobs / realestate /
-                        furniture / electronics — each has its own structured Details Box above. */}
-                    {!(form.category === "cars" || form.category === "phones" || form.category === "services" || form.category === "jobs" || form.category === "realestate" || form.category === "furniture" || form.category === "electronics" || form.category === "auctions" || form.category === "livestock" || form.category === "equipment") && cat?.fields?.filter((f) => f.key !== "post_type").map((f) => (
-                        <div key={f.key}>
-                            <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">
-                                {pickLabel(f)} {f.required && <span className="text-red-500">*</span>}
-                            </label>
-                            {f.type === "select" ? (
-                                <select data-testid={`field-${f.key}`} value={form.custom_fields[f.key] || ""} onChange={(e) => setForm({ ...form, custom_fields: { ...form.custom_fields, [f.key]: e.target.value } })} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body">
-                                    <option value="">{tr("اختر...")}</option>
-                                    {(f.options_ar || f.options || []).map((canonical, i) => {
-                                        const label = (f.options && f.options[i]) || canonical;
-                                        return <option key={canonical} value={canonical}>{label}</option>;
-                                    })}
-                                </select>
-                            ) : f.type === "number" || f.type === "date" || f.type === "url" ? (
-                                <input data-testid={`field-${f.key}`} type={f.type} value={form.custom_fields[f.key] || ""} onChange={(e) => setForm({ ...form, custom_fields: { ...form.custom_fields, [f.key]: e.target.value } })} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" placeholder={f.placeholder || ""} />
-                            ) : (
-                                <input data-testid={`field-${f.key}`} value={form.custom_fields[f.key] || ""} onChange={(e) => setForm({ ...form, custom_fields: { ...form.custom_fields, [f.key]: e.target.value } })} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" placeholder={f.placeholder || ""} />
-                            )}
-                        </div>
-                    ))}
+                    {["jobs", "realestate"].includes(form.category) && taxonomyBox()}
 
                     <div>
                         <div className="flex items-center justify-between mb-1.5 gap-2 flex-wrap">
