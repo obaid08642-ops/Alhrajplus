@@ -1,8 +1,11 @@
-"""Canonical marketplace country, location, and currency policy.
+"""Canonical marketplace country and currency policy.
 
-This module has no database dependency. It validates new user/listing mutations
-against the same `seed_data.COUNTRIES` reference used by clients, while exposing
-normalisation helpers that make legacy repair conservative and reversible.
+Phase 2 slice 2A: location validation moved to locations_core (single
+source: canonical slug-ID nodes). `seed_data.COUNTRIES` is no longer a
+write gate — it only carries country metadata (phone/currency/flag).
+The normalize_location/is_city_known helpers below are a pure, DB-free
+compat shim over the seed location index for legacy callers/tests;
+server write paths resolve against the DB index via locations_core.
 """
 from __future__ import annotations
 
@@ -75,30 +78,45 @@ def country_rules(country_code: str) -> CountryRules:
     )
 
 
-def normalize_location(country_code: str, city: Optional[str], district: Optional[str]) -> tuple[str, str]:
-    """Return canonical Arabic city/district for a supported country.
+def _seed_location_index(country_code: str):
+    from locations_core import seed_index
+    return seed_index(country_code)
 
-    A new listing may not carry a city from another country or an unrecognised
-    free-text city. Blank district is allowed; a supplied district must belong
-    to the chosen city. English city names are accepted and canonicalised to
-    the catalogue's Arabic display name.
-    """
-    rules = country_rules(country_code)
-    raw_city = _clean(city)
-    if not raw_city:
-        raise ValueError("city_required")
-    city_doc = rules.cities_by_name.get(_key(raw_city))
-    if not city_doc:
-        raise ValueError("city_not_in_country")
-    canonical_city = _clean(city_doc.get("name_ar")) or raw_city
-    raw_district = _clean(district)
-    if not raw_district:
-        return canonical_city, ""
-    districts = {_key(item): _clean(item) for item in city_doc.get("districts") or [] if _key(item)}
-    canonical_district = districts.get(_key(raw_district))
-    if not canonical_district:
-        raise ValueError("district_not_in_city")
-    return canonical_city, canonical_district
+
+def normalize_location(country_code: str, city: Optional[str], district: Optional[str]) -> tuple[str, str]:
+    """Legacy compat: canonical (city, district) via the seed location
+    index (alias-aware: حي الملقا = الملقا). Raises ValueError with the
+    same machine codes as before. Server writes use locations_core
+    resolve_location against the DB index instead."""
+    from locations_core import LocationError, resolve_location
+    try:
+        snap = resolve_location(_seed_location_index(country_code),
+                                country_code, city=city, district=district)
+    except LocationError as exc:
+        raise ValueError(str(exc)) from exc
+    return snap["city"] or "", snap["district"] or ""
+
+
+def city_country_codes(city: Optional[str]) -> set[str]:
+    """Every supported country whose location index knows this city name."""
+    from locations_core import SUPPORTED_COUNTRIES
+    if not _clean(city):
+        return set()
+    matches = set()
+    for code in SUPPORTED_COUNTRIES:
+        if _seed_location_index(code).find_by_name(code, city, levels=("adm2",)):
+            matches.add(code)
+    return matches
+
+
+def is_city_known_for_country(country_code: str, city: Optional[str]) -> bool:
+    if not _clean(city):
+        return False
+    try:
+        return bool(_seed_location_index(country_code).find_by_name(
+            country_code, city, levels=("adm2", "adm1")))
+    except Exception:
+        return False
 
 
 def normalize_currency(country_code: str, currency: Optional[str], currency_code: Optional[str] = None) -> tuple[str, str]:
@@ -113,25 +131,6 @@ def normalize_currency(country_code: str, currency: Optional[str], currency_code
     if supplied and not supplied.issubset(expected):
         raise ValueError("currency_not_in_country")
     return rules.currency, rules.currency_code
-
-
-def city_country_codes(city: Optional[str]) -> set[str]:
-    """Return every configured marketplace country containing a city alias."""
-    needle = _key(city)
-    if not needle:
-        return set()
-    matches: set[str] = set()
-    for code in supported_country_codes():
-        if needle in country_rules(code).cities_by_name:
-            matches.add(code)
-    return matches
-
-
-def is_city_known_for_country(country_code: str, city: Optional[str]) -> bool:
-    try:
-        return bool(_key(city)) and _key(city) in country_rules(country_code).cities_by_name
-    except ValueError:
-        return False
 
 
 def known_currency_values() -> set[str]:

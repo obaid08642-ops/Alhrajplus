@@ -113,7 +113,13 @@ def build_search_blob(listing: dict) -> str:
         listing.get("subcategory", ""),
         listing.get("city", ""),
         listing.get("district", ""),
+        listing.get("region", ""),
     ]
+    # Canonical location path names (region/city/district, ar+en) so a
+    # listing is findable by any level name regardless of snapshot form.
+    for node in listing.get("location_path") or []:
+        if isinstance(node, dict):
+            fields.extend([node.get("name_ar", ""), node.get("name_en", "")])
     cf = listing.get("custom_fields") or {}
     if isinstance(cf, dict):
         fields.extend(str(v) for v in cf.values() if v is not None)

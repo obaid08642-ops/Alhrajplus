@@ -1,143 +1,114 @@
-// LocationPicker (Web) — cascading dropdown backed by /api/locations/children.
-// Mirrors mobile LocationPicker. Renders one chip per level (governorate →
-// city → district → village). Auto-refreshes when `lang` changes and clears
-// descendants on selection. Includes an inline search box per level.
-//
-// Props:
-//   country   : ISO-2 (e.g. "EG"). Drives the level set + initial filter.
-//   value     : { adm1, adm2, adm3, city }  (each is { id, name, ... } | null)
-//   onChange  : (next) => void   new value with selected levels.
-//   className : optional outer wrapper className.
-import { useEffect, useMemo, useRef, useState } from "react";
+// LocationPicker (Web) — Phase 2 (2C-web) cascading picker by stable ID,
+// backed by /api/locations/children. One row per level
+// (region/governorate/emirate → city → district → EG village), each with
+// debounced server-side search-in-list (q param, alias-aware). Selection value is { adm1, adm2, adm3, city } of API nodes;
+// callers derive region_id/city_id/district_id/location_id via
+// @/lib/locationSelection. Labels follow the UI language (name_ar/name_en).
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, X, Search as SearchIcon, MapPin, Check } from "lucide-react";
 import api from "@/lib/api";
 import { useI18n, tr } from "@/contexts/I18nContext";
-const LEVELS_BY_COUNTRY = {
-    EG: ["adm1", "adm2", "adm3", "city"],
-    SA: ["adm1", "adm2", "adm3"],
-    AE: ["adm1", "adm2"],
-    KW: ["adm1", "adm2"],
-    QA: ["adm1", "adm2"],
-    BH: ["adm1", "adm2"],
-    OM: ["adm1", "adm2"],
-    default: ["adm1", "adm2"],
-};
-
-function levelsFor(country) {
-    return LEVELS_BY_COUNTRY[country] || LEVELS_BY_COUNTRY.default;
-}
+import {
+    levelsForCountry, nodeLabel, selectionFromPath,
+} from "@/lib/locationSelection";
 
 function labelFor(country, level) {
-    if (country === "EG") {
-        if (level === "adm1") return tr("المحافظة");
-        if (level === "adm2") return tr("المدينة / المركز");
-        if (level === "adm3") return tr("الحي / القسم");
-        if (level === "city") return tr("القرية / المنطقة");
+    if (level === "adm1") {
+        if (country === "EG" || country === "KW" || country === "BH" || country === "OM") return tr("المحافظة");
+        if (country === "AE") return tr("الإمارة");
+        if (country === "QA") return tr("البلدية");
+        return tr("المنطقة");
     }
-    if (country === "SA") {
-        if (level === "adm1") return tr("المنطقة");
-        if (level === "adm2") return tr("المدينة");
-        if (level === "adm3") return tr("الحي");
-    }
-    if (country === "AE") {
-        if (level === "adm1") return tr("الإمارة");
-        if (level === "adm2") return tr("المدينة");
-    }
-    if (country === "QA") {
-        if (level === "adm1") return tr("البلدية");
-        if (level === "adm2") return tr("المدينة");
-    }
-    if (country === "KW" || country === "BH" || country === "OM") {
-        if (level === "adm1") return tr("المحافظة");
-        if (level === "adm2") return tr("المدينة");
-    }
-    if (level === "adm1") return tr("المنطقة");
-    if (level === "adm2") return tr("المدينة");
-    if (level === "adm3") return tr("الحي");
-    if (level === "city") return tr("الحي");
+    if (level === "adm2") return country === "EG" ? tr("المدينة / المركز") : tr("المدينة");
+    if (level === "adm3") return country === "EG" ? tr("الحي / القسم") : tr("الحي");
+    if (level === "city") return tr("القرية / المنطقة");
     return tr("الموقع");
 }
 
-function LevelRow({ country, level, value, parent, lang, onPick, disabled }) {
+function LevelRow({ country, level, value, parent, lang, onPick, onClear, disabled }) {
     const [open, setOpen] = useState(false);
     const [options, setOptions] = useState([]);
     const [q, setQ] = useState("");
     const [loading, setLoading] = useState(false);
-    const [fetchError, setFetchError] = useState("");
+    const [fetchError, setFetchError] = useState(false);
     const wrapRef = useRef(null);
 
-    // Close on outside click.
     useEffect(() => {
         const onDoc = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
         document.addEventListener("mousedown", onDoc);
         return () => document.removeEventListener("mousedown", onDoc);
     }, []);
 
-    // Fetch children when opened or when language/parent changes.
+    // Server-side search-in-list: q is debounced and matched against
+    // names+aliases on the backend, so long district/village lists stay
+    // complete without shipping thousands of rows to the client.
     useEffect(() => {
         if (!open) return undefined;
         let cancelled = false;
-        const load = async () => {
+        const timer = setTimeout(async () => {
             setLoading(true);
-            setFetchError("");
-            const params = { lang: lang || "ar", country: country || "EG", limit: 800 };
-            if (parent?.id) {
-                params.parent_id = parent.id;
-                // Strict level filter; if empty, we'll widen below.
-                params.level = level;
-            } else {
-                params.level = level;
-            }
+            setFetchError(false);
+            const params = {
+                lang: lang || "ar", country, limit: 500, level,
+            };
+            if (parent?.id) params.parent_id = parent.id;
+            if (q.trim()) params.q = q.trim();
             try {
-                let r = await api.get("/locations/children", { params });
-                let data = Array.isArray(r.data) ? r.data : [];
-                // Smart widening: when a parent has no children at the
-                // requested level (common for Egyptian governorates that
-                // skip the markaz layer, or for cities with no listed
-                // sub-districts), re-query with the next deeper level too.
+                let { data } = await api.get("/locations/children", { params });
+                data = Array.isArray(data) ? data : [];
+                // Widening: a parent may skip a level (EG governorates
+                // without a markaz layer, cities whose children are
+                // villages). Offer the next deeper level too; picking one
+                // re-fills ancestors via /locations/path.
                 const widerByLevel = { adm2: "adm2,adm3", adm3: "adm3,city" };
                 if (data.length === 0 && parent?.id && widerByLevel[level]) {
-                    const widened = { ...params, level: widerByLevel[level] };
-                    r = await api.get("/locations/children", { params: widened });
-                    data = Array.isArray(r.data) ? r.data : [];
+                    const widened = await api.get("/locations/children", {
+                        params: { ...params, level: widerByLevel[level] },
+                    });
+                    data = Array.isArray(widened.data) ? widened.data : [];
                 }
                 if (!cancelled) setOptions(data);
-            } catch (e) {
-                const detail = `${e?.response?.status || ""} ${e?.message || ""} ${e?.config?.url || ""}`.trim();
-                if (!cancelled) { setOptions([]); setFetchError(detail || "network error"); }
+            } catch (_) {
+                if (!cancelled) { setOptions([]); setFetchError(true); }
             } finally {
                 if (!cancelled) setLoading(false);
             }
-        };
-        load();
-        return () => { cancelled = true; };
-    }, [open, lang, level, country, parent?.id]);
-
-    const filtered = useMemo(() => {
-        if (!q.trim()) return options;
-        const s = q.toLowerCase();
-        return options.filter((o) => (o.name || "").toLowerCase().includes(s));
-    }, [q, options]);
+        }, q ? 300 : 0);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [open, q, lang, level, country, parent?.id]);
 
     const label = labelFor(country, level);
     return (
         <div ref={wrapRef} className="relative" data-testid={`location-picker-${level}`}>
             <label className="block text-[11px] font-arabic font-bold text-[var(--text-muted)] mb-1.5">{label}</label>
-            <button
-                type="button"
-                disabled={disabled}
-                onClick={() => setOpen((o) => !o)}
-                data-testid={`location-picker-${level}-trigger`}
-                className={`w-full flex items-center justify-between gap-2 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${open ? "border-[var(--primary)]" : "border-[var(--border)]"} text-[var(--text)] outline-none font-arabic-body ${disabled ? "opacity-50 cursor-not-allowed" : "hover:border-[var(--primary)]/60"}`}
-            >
-                <span className="flex items-center gap-2 min-w-0 flex-1 text-start">
-                    <MapPin className="w-4 h-4 text-[var(--primary)] shrink-0" />
-                    <span className={`truncate ${value ? "text-[var(--text)] font-bold" : "text-[var(--text-muted)]"}`}>
-                        {value?.name || tr("اختر")}
+            <div className={`w-full flex items-center gap-1 bg-[var(--surface-elevated)] rounded-xl border ${open ? "border-[var(--primary)]" : "border-[var(--border)]"} ${disabled ? "opacity-50" : ""}`}>
+                <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setOpen((o) => !o)}
+                    data-testid={`location-picker-${level}-trigger`}
+                    className="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 text-sm text-[var(--text)] outline-none font-arabic-body min-w-0 disabled:cursor-not-allowed"
+                >
+                    <span className="flex items-center gap-2 min-w-0 flex-1 text-start">
+                        <MapPin className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                        <span className={`truncate ${value ? "text-[var(--text)] font-bold" : "text-[var(--text-muted)]"}`}>
+                            {value ? nodeLabel(value, lang) : tr("اختر")}
+                        </span>
                     </span>
-                </span>
-                <ChevronDown className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
-            </button>
+                    <ChevronDown className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+                </button>
+                {value && !disabled && (
+                    <button
+                        type="button"
+                        aria-label={tr("مسح")}
+                        data-testid={`location-picker-${level}-clear`}
+                        onClick={() => { onClear(); setQ(""); setOpen(false); }}
+                        className="p-1.5 me-1 rounded-md text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--surface)]"
+                    >
+                        <X className="w-3.5 h-3.5" />
+                    </button>
+                )}
+            </div>
 
             {open && (
                 <div className="absolute top-full mt-1 left-0 right-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-2xl z-50 max-h-[60vh] overflow-hidden flex flex-col">
@@ -164,15 +135,15 @@ function LevelRow({ country, level, value, parent, lang, onPick, disabled }) {
                                 {tr("جاري التحميل...")}
                             </div>
                         ) : fetchError ? (
-                            <div className="px-3 py-4 text-center text-[11px] text-red-500 font-arabic-body break-all">
-                                ⚠️ {tr("خطأ في الاتصال")}: {fetchError}
+                            <div className="px-3 py-4 text-center text-[11px] text-red-500 font-arabic-body">
+                                {tr("خطأ في الاتصال")}
                             </div>
-                        ) : filtered.length === 0 ? (
+                        ) : options.length === 0 ? (
                             <div className="px-3 py-6 text-center text-[11px] text-[var(--text-muted)] font-arabic-body">
                                 {tr("لا توجد نتائج")}
                             </div>
                         ) : (
-                            filtered.map((it) => (
+                            options.map((it) => (
                                 <button
                                     key={it.id}
                                     type="button"
@@ -180,13 +151,8 @@ function LevelRow({ country, level, value, parent, lang, onPick, disabled }) {
                                     data-testid={`location-opt-${it.id}`}
                                     className={`w-full text-start px-3 py-2.5 hover:bg-[var(--primary)]/10 border-b border-[var(--border)]/50 last:border-b-0 flex items-center justify-between gap-2 ${value?.id === it.id ? "bg-[var(--primary)]/10" : ""}`}
                                 >
-                                    <span className="text-sm font-arabic-body text-[var(--text)] truncate">{it.name}</span>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        {it.population > 1000 && (
-                                            <span className="text-[10px] text-[var(--text-muted)]">{it.population.toLocaleString()}</span>
-                                        )}
-                                        {value?.id === it.id && <Check className="w-4 h-4 text-[var(--primary)]" />}
-                                    </div>
+                                    <span className="text-sm font-arabic-body text-[var(--text)] truncate">{nodeLabel(it, lang)}</span>
+                                    {value?.id === it.id && <Check className="w-4 h-4 text-[var(--primary)] shrink-0" />}
                                 </button>
                             ))
                         )}
@@ -197,79 +163,68 @@ function LevelRow({ country, level, value, parent, lang, onPick, disabled }) {
     );
 }
 
-export default function LocationPicker({ country = "EG", value, onChange, className = "" }) {
+export default function LocationPicker({ country = "SA", value, onChange, className = "" }) {
     const { lang } = useI18n();
-    const [supportedCountries, setSupportedCountries] = useState(null);
-    const [bootError, setBootError] = useState("");
-    // Auto-fallback: if the requested country has no imported data yet (e.g.
-    // user is on SA but only EG is seeded), silently switch to EG so the
-    // dropdown is never empty.
+    const pickTokenRef = useRef(0);
+    const levels = levelsForCountry(country);
+
+    // A selection from another country is stale by definition — country
+    // isolation means it can never be submitted/filtered here.
+    const leafCountry = value?.city?.country || value?.adm3?.country
+        || value?.adm2?.country || value?.adm1?.country;
     useEffect(() => {
-        let cancelled = false;
-        api.get("/locations/countries")
-            .then((r) => {
-                const codes = (r.data || []).map((x) => x.code);
-                if (!cancelled) setSupportedCountries(codes);
-            })
-            .catch((e) => {
-                const detail = `${e?.response?.status || ""} ${e?.message || ""}`.trim();
-                if (!cancelled) { setSupportedCountries([]); setBootError(detail || "network"); }
-            });
-        return () => { cancelled = true; };
-    }, []);
+        if (leafCountry && leafCountry !== country) onChange?.({});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [country, leafCountry]);
 
-    // While only Egypt is imported, hard-lock the picker to EG regardless of
-    // the user's selected country. As soon as additional Gulf countries are
-    // imported (and surfaced via /locations/countries) this falls back to the
-    // dynamic supported-list logic.
-    const effectiveCountry = useMemo(() => {
-        if (!supportedCountries || supportedCountries.length === 0) {
-            // No data fetched yet → still default to EG so the picker
-            // labels render with the 4-level Egyptian hierarchy.
-            return "EG";
-        }
-        if (supportedCountries.includes(country)) return country;
-        return supportedCountries.includes("EG") ? "EG" : supportedCountries[0];
-    }, [country, supportedCountries]);
-
-    const levels = levelsFor(effectiveCountry);
-    const showFallbackNotice = effectiveCountry !== country && supportedCountries && supportedCountries.length > 0;
-
-    const handlePick = (level, item) => {
+    const handlePick = async (level, item) => {
+        const token = ++pickTokenRef.current;
         const idx = levels.indexOf(level);
         const next = { ...(value || {}) };
-        next[level] = item;
-        // Clear all descendant levels — the chain restarts from here.
-        for (let j = idx + 1; j < levels.length; j++) delete next[levels[j]];
+        for (let j = idx; j < levels.length; j++) delete next[levels[j]];
+        next[item.level || level] = item;
+        onChange?.(next);
+        // Normalize through the canonical path: fills ancestors when the
+        // picked node came from a widened level, and refreshes names in
+        // the current language.
+        try {
+            const { data } = await api.get(`/locations/path/${encodeURIComponent(item.id)}`, {
+                params: { country, lang: lang || "ar" },
+            });
+            if (token === pickTokenRef.current && Array.isArray(data) && data.length) {
+                onChange?.(selectionFromPath(data));
+            }
+        } catch (_) { /* local selection already applied */ }
+    };
+
+    const handleClear = (level) => {
+        pickTokenRef.current += 1;
+        const idx = levels.indexOf(level);
+        const next = { ...(value || {}) };
+        for (let j = idx; j < levels.length; j++) delete next[levels[j]];
         onChange?.(next);
     };
 
     return (
         <div className={className} data-testid="location-picker-root">
-            {bootError && (
-                <div className="mb-2 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-[11px] text-red-700 dark:text-red-300 font-arabic-body break-all">
-                    ⚠️ {tr("لا يمكن الاتصال بخدمة المواقع")}: <code>{bootError}</code> @ <code>{api.defaults.baseURL}</code>
-                </div>
-            )}
-            {showFallbackNotice && (
-                <div className="mb-2 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-700 dark:text-amber-300 font-arabic-body">
-                    {tr("بيانات الموقع متاحة حالياً لـ")} <strong>{effectiveCountry}</strong> {tr("فقط — استخدامه مؤقتاً.")}
-                </div>
-            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {levels.map((lvl, i) => {
                     const parent = i === 0 ? null : value?.[levels[i - 1]];
-                    const disabled = i > 0 && !parent;
+                    // A deeper value can exist without its parent row filled
+                    // (widened pick before path normalization) — keep the
+                    // row usable in that case.
+                    const disabled = i > 0 && !parent && !value?.[lvl];
                     return (
                         <LevelRow
-                            key={`${effectiveCountry}-${lvl}-${lang}`}
-                            country={effectiveCountry}
+                            key={`${country}-${lvl}-${lang}`}
+                            country={country}
                             level={lvl}
                             value={value?.[lvl]}
                             parent={parent}
                             lang={lang}
                             disabled={disabled}
                             onPick={(item) => handlePick(lvl, item)}
+                            onClear={() => handleClear(lvl)}
                         />
                     );
                 })}
