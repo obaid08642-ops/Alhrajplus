@@ -11378,6 +11378,7 @@
    ],
    "confidence": "geonames-exact-name-near-parent",
    "country": "SA",
+   "former_parent_id": "sa-tif",
    "id": "sa-tif-026",
    "kind": "district",
    "lat": 21.62435,
@@ -31007,6 +31008,7 @@
     "Ar Rabie"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-ar-rabie",
    "kind": "district",
    "lat": 21.9243905,
@@ -31035,6 +31037,7 @@
     "Al Muruj"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-muruj",
    "kind": "district",
    "lat": 21.872302,
@@ -31091,6 +31094,7 @@
     "Al Jazirah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-jazirah",
    "kind": "district",
    "lat": 21.9779131,
@@ -31119,6 +31123,7 @@
     "Ad Durrah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-ad-durrah",
    "kind": "district",
    "lat": 21.9543373,
@@ -31147,6 +31152,7 @@
     "Al Abeer"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-abeer",
    "kind": "district",
    "lat": 21.9510018,
@@ -31175,6 +31181,7 @@
     "Al Yusr"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-yusr",
    "kind": "district",
    "lat": 21.9794012,
@@ -31203,6 +31210,7 @@
     "Al Furqan"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-furqan",
    "kind": "district",
    "lat": 21.9804518,
@@ -31231,6 +31239,7 @@
     "Al Ghadir"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-ghadir",
    "kind": "district",
    "lat": 21.9268074,
@@ -31259,6 +31268,7 @@
     "Al Aqiq"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-aqiq",
    "kind": "district",
    "lat": 21.9410217,
@@ -31287,6 +31297,7 @@
     "Al Majami"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-majami",
    "kind": "district",
    "lat": 21.9571771,
@@ -31315,6 +31326,7 @@
     "Al Muzairah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-muzairah",
    "kind": "district",
    "lat": 21.9820956,
@@ -31343,6 +31355,7 @@
     "Tabah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-tabah",
    "kind": "district",
    "lat": 21.9585205,
@@ -31455,6 +31468,7 @@
     "Al Shuwaidhi"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-shuwaidhi",
    "kind": "district",
    "lat": 21.9187454,
@@ -31483,6 +31497,7 @@
     "Al Gharbiyyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-gharbiyyah",
    "kind": "district",
    "lat": 21.9132709,
@@ -31511,6 +31526,7 @@
     "Dhahban Town"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-dhahban-town",
    "kind": "district",
    "lat": 21.9344866,
@@ -31539,6 +31555,7 @@
     "Al Sharqiyyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-sharqiyyah",
    "kind": "district",
    "lat": 21.9286622,
@@ -31792,6 +31809,7 @@
     "Asharai District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-asharai",
    "kind": "district",
    "lat": 22.1967166,
@@ -31820,6 +31838,7 @@
     "Al Uwayjaa"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-uwayjaa",
    "kind": "district",
    "lat": 22.1747495,
@@ -31848,6 +31867,7 @@
     "Umm Sidra"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-umm-sidra",
    "kind": "district",
    "lat": 22.1305459,
@@ -31876,6 +31896,7 @@
     "Al Bawadir"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-bawadir",
    "kind": "district",
    "lat": 22.1101103,
@@ -31904,6 +31925,7 @@
     "Radwa"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-radwa",
    "kind": "district",
    "lat": 22.0921723,
@@ -31932,6 +31954,7 @@
     "Al Wiam"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-wiam",
    "kind": "district",
    "lat": 22.0548521,
@@ -31960,6 +31983,7 @@
     "Al Majd"
    ],
    "country": "SA",
+   "former_parent_id": "sa-jed",
    "id": "sa-jed-al-majd",
    "kind": "district",
    "lat": 22.0622751,
@@ -35358,6 +35382,7 @@
     "Al Quds"
    ],
    "country": "SA",
+   "former_parent_id": "sa-mak",
    "id": "sa-mak-al-quds",
    "kind": "district",
    "lat": 21.6342927,
@@ -41532,6 +41557,7 @@
     "Al Yasmin"
    ],
    "country": "SA",
+   "former_parent_id": "sa-ahs",
    "id": "sa-ahs-al-yasmin",
    "kind": "district",
    "lat": 23.3041872,
@@ -41560,6 +41586,7 @@
     "Al Muruj"
    ],
    "country": "SA",
+   "former_parent_id": "sa-ahs",
    "id": "sa-ahs-al-muruj",
    "kind": "district",
    "lat": 23.3052151,
@@ -41588,6 +41615,7 @@
     "Ash Shuruq"
    ],
    "country": "SA",
+   "former_parent_id": "sa-ahs",
    "id": "sa-ahs-ash-shuruq",
    "kind": "district",
    "lat": 23.3109466,
@@ -41617,6 +41645,7 @@
     "حي الدوائر الحكوميه"
    ],
    "country": "SA",
+   "former_parent_id": "sa-ahs",
    "id": "sa-ahs-government-departments",
    "kind": "district",
    "lat": 23.2956341,
@@ -41645,6 +41674,7 @@
     "Ar Rabie"
    ],
    "country": "SA",
+   "former_parent_id": "sa-ahs",
    "id": "sa-ahs-ar-rabie",
    "kind": "district",
    "lat": 23.3061579,
@@ -41673,6 +41703,7 @@
     "Al Ekhaa"
    ],
    "country": "SA",
+   "former_parent_id": "sa-ahs",
    "id": "sa-ahs-al-ekhaa",
    "kind": "district",
    "lat": 23.3065154,
@@ -46692,6 +46723,7 @@
     "Qarn Al Manazil"
    ],
    "country": "SA",
+   "former_parent_id": "sa-tif",
    "id": "sa-tif-qarn-al-manazil",
    "kind": "district",
    "lat": 21.6332555,
@@ -46720,6 +46752,7 @@
     "Al Bihita"
    ],
    "country": "SA",
+   "former_parent_id": "sa-tif",
    "id": "sa-tif-al-bihita",
    "kind": "district",
    "lat": 21.656152,
@@ -51736,6 +51769,7 @@
     "Almontazah District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-bur",
    "id": "sa-bur-almontazah",
    "kind": "district",
    "lat": 26.053933,
@@ -51765,6 +51799,7 @@
     "Addeerah neighbourhood District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-bur",
    "id": "sa-bur-addeerah-neighbourhood",
    "kind": "district",
    "lat": 26.0631016,
@@ -51794,6 +51829,7 @@
     "Almorooj neighbourhood District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-bur",
    "id": "sa-bur-almorooj-neighbourhood",
    "kind": "district",
    "lat": 26.058696,
@@ -51823,6 +51859,7 @@
     "Assalam neighbourhood District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-bur",
    "id": "sa-bur-assalam-neighbourhood",
    "kind": "district",
    "lat": 26.0695607,
@@ -71127,6 +71164,7 @@
     "As Salam"
    ],
    "country": "SA",
+   "former_parent_id": "sa-qry",
    "id": "sa-qry-as-salam",
    "kind": "district",
    "lat": 30.7190194,
@@ -71155,6 +71193,7 @@
     "Al Bustan"
    ],
    "country": "SA",
+   "former_parent_id": "sa-qry",
    "id": "sa-qry-al-bustan",
    "kind": "district",
    "lat": 30.7169623,
@@ -71183,6 +71222,7 @@
     "Al Jawharah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-qry",
    "id": "sa-qry-al-jawharah",
    "kind": "district",
    "lat": 30.7207873,
@@ -71211,6 +71251,7 @@
     "Ar Rabwah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-qry",
    "id": "sa-qry-ar-rabwah",
    "kind": "district",
    "lat": 30.7284825,
@@ -71239,6 +71280,7 @@
     "As Sulimaniyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-qry",
    "id": "sa-qry-as-sulimaniyah",
    "kind": "district",
    "lat": 30.7113456,
@@ -72248,6 +72290,7 @@
     "Ar Rabah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-ar-rabah",
    "kind": "district",
    "lat": 25.6025392,
@@ -72276,6 +72319,7 @@
     "Al Khalij"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-khalij",
    "kind": "district",
    "lat": 25.5490186,
@@ -72304,6 +72348,7 @@
     "An Nada"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-an-nada",
    "kind": "district",
    "lat": 25.5563628,
@@ -72332,6 +72377,7 @@
     "Al Aziziyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-aziziyah",
    "kind": "district",
    "lat": 25.5967334,
@@ -72360,6 +72406,7 @@
     "Badr"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-badr",
    "kind": "district",
    "lat": 25.5980335,
@@ -72388,6 +72435,7 @@
     "Al Muruj"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-muruj",
    "kind": "district",
    "lat": 25.6074854,
@@ -72416,6 +72464,7 @@
     "Al Fath"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-fath",
    "kind": "district",
    "lat": 25.5871942,
@@ -72444,6 +72493,7 @@
     "As Salam"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-as-salam",
    "kind": "district",
    "lat": 25.583542,
@@ -72472,6 +72522,7 @@
     "Al Wadi"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-wadi",
    "kind": "district",
    "lat": 25.6473441,
@@ -72528,6 +72579,7 @@
     "An Nahdah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-an-nahdah",
    "kind": "district",
    "lat": 25.6019189,
@@ -72556,6 +72608,7 @@
     "Al Qadisiyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-qadisiyah",
    "kind": "district",
    "lat": 25.5929096,
@@ -72584,6 +72637,7 @@
     "Ash Shifa"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-ash-shifa",
    "kind": "district",
    "lat": 25.591466,
@@ -72612,6 +72666,7 @@
     "Ar Rahmanyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-ar-rahmanyah",
    "kind": "district",
    "lat": 25.5874575,
@@ -72640,6 +72695,7 @@
     "Al Halah At Taliyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-halah-at-taliyah",
    "kind": "district",
    "lat": 25.5941887,
@@ -72668,6 +72724,7 @@
     "Umm Aneq"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-umm-aneq",
    "kind": "district",
    "lat": 25.5983974,
@@ -72696,6 +72753,7 @@
     "Az Zuhur"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-az-zuhur",
    "kind": "district",
    "lat": 25.5643239,
@@ -72724,6 +72782,7 @@
     "Al Masif"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-masif",
    "kind": "district",
    "lat": 25.573131,
@@ -72754,6 +72813,7 @@
     "Ash Shibilyah2 District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-ash-shibilyah2",
    "kind": "district",
    "lat": 25.6009545,
@@ -72782,6 +72842,7 @@
     "Qurtubah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-qurtubah",
    "kind": "district",
    "lat": 25.5891584,
@@ -72810,6 +72871,7 @@
     "An Nuzhah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-an-nuzhah",
    "kind": "district",
    "lat": 25.5810985,
@@ -72838,6 +72900,7 @@
     "Al Nakhil"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-nakhil",
    "kind": "district",
    "lat": 25.5647416,
@@ -72866,6 +72929,7 @@
     "An Narjis"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-an-narjis",
    "kind": "district",
    "lat": 25.5848276,
@@ -72896,6 +72960,7 @@
     "Ash Shabilia1 District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-ash-shabilia1",
    "kind": "district",
    "lat": 25.6024826,
@@ -72924,6 +72989,7 @@
     "Ghirnatah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-ghirnatah",
    "kind": "district",
    "lat": 25.5661473,
@@ -72952,6 +73018,7 @@
     "Al Wahah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-wahah",
    "kind": "district",
    "lat": 25.5594546,
@@ -72980,6 +73047,7 @@
     "Al Falah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-falah",
    "kind": "district",
    "lat": 25.6881771,
@@ -73008,6 +73076,7 @@
     "Al Khalidiyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-khalidiyah",
    "kind": "district",
    "lat": 25.6976151,
@@ -73036,6 +73105,7 @@
     "Industrial"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-industrial",
    "kind": "district",
    "lat": 25.7389849,
@@ -73064,6 +73134,7 @@
     "Al Faisaliyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-faisaliyah",
    "kind": "district",
    "lat": 25.7246045,
@@ -73092,6 +73163,7 @@
     "An Nafl"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-an-nafl",
    "kind": "district",
    "lat": 25.7032659,
@@ -73121,6 +73193,7 @@
     "Alwatan District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-alwatan",
    "kind": "district",
    "lat": 25.7037662,
@@ -73149,6 +73222,7 @@
     "Wadi Al Khalij"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-wadi-al-khalij",
    "kind": "district",
    "lat": 25.7061175,
@@ -73177,6 +73251,7 @@
     "At Taawun"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-at-taawun",
    "kind": "district",
    "lat": 25.6908439,
@@ -73205,6 +73280,7 @@
     "Al Maarif"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-majmaah",
    "id": "sa-al-majmaah-al-maarif",
    "kind": "district",
    "lat": 25.7179318,
@@ -73317,6 +73393,7 @@
     "Al Radifah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-radifah",
    "kind": "district",
    "lat": 24.2948132,
@@ -73345,6 +73422,7 @@
     "Al Aqishiyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-aqishiyah",
    "kind": "district",
    "lat": 24.3207709,
@@ -73373,6 +73451,7 @@
     "Saqrah Northern"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-saqrah-northern",
    "kind": "district",
    "lat": 24.3215596,
@@ -73401,6 +73480,7 @@
     "Al Yasmin"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-yasmin",
    "kind": "district",
    "lat": 24.3200458,
@@ -73429,6 +73509,7 @@
     "Al Maslakh"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-maslakh",
    "kind": "district",
    "lat": 24.3123942,
@@ -73457,6 +73538,7 @@
     "Al Alawat"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-alawat",
    "kind": "district",
    "lat": 24.290061,
@@ -73485,6 +73567,7 @@
     "Al Shatinia"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-shatinia",
    "kind": "district",
    "lat": 24.2722872,
@@ -73513,6 +73596,7 @@
     "Ar Rafiah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-ar-rafiah",
    "kind": "district",
    "lat": 24.2916609,
@@ -73541,6 +73625,7 @@
     "Al Qassima"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-qassima",
    "kind": "district",
    "lat": 24.3095352,
@@ -73569,6 +73654,7 @@
     "King Faisal"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-king-faisal",
    "kind": "district",
    "lat": 24.2958306,
@@ -73597,6 +73683,7 @@
     "Faydat Al Fawazin"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-faydat-al-fawazin",
    "kind": "district",
    "lat": 24.3387545,
@@ -73625,6 +73712,7 @@
     "Mishrifah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-mishrifah",
    "kind": "district",
    "lat": 24.2855305,
@@ -73653,6 +73741,7 @@
     "Al Zuaibah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-zuaibah",
    "kind": "district",
    "lat": 24.3183996,
@@ -73681,6 +73770,7 @@
     "Sahara"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-sahara",
    "kind": "district",
    "lat": 24.3010998,
@@ -73709,6 +73799,7 @@
     "Saqrah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-saqrah",
    "kind": "district",
    "lat": 24.3108013,
@@ -73737,6 +73828,7 @@
     "Al Teseen"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-teseen",
    "kind": "district",
    "lat": 24.3001217,
@@ -73765,6 +73857,7 @@
     "King Fahd"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-king-fahd",
    "kind": "district",
    "lat": 24.3074522,
@@ -73793,6 +73886,7 @@
     "As Salhiyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-as-salhiyah",
    "kind": "district",
    "lat": 24.267962,
@@ -73821,6 +73915,7 @@
     "Al Diyabiyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-diyabiyah",
    "kind": "district",
    "lat": 24.2761242,
@@ -73849,6 +73944,7 @@
     "Industrial"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-industrial",
    "kind": "district",
    "lat": 24.322753,
@@ -73877,6 +73973,7 @@
     "Al Faisaliyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-faisaliyah",
    "kind": "district",
    "lat": 24.2998555,
@@ -73905,6 +74002,7 @@
     "Al Balad"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-balad",
    "kind": "district",
    "lat": 24.2928459,
@@ -73933,6 +74031,7 @@
     "Al Mathawiyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-mathawiyah",
    "kind": "district",
    "lat": 24.302408,
@@ -73961,6 +74060,7 @@
     "Prince Sultan"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-prince-sultan",
    "kind": "district",
    "lat": 24.291808,
@@ -73989,6 +74089,7 @@
     "Barzan"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-barzan",
    "kind": "district",
    "lat": 24.3162025,
@@ -74017,6 +74118,7 @@
     "Al Tadamun"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-tadamun",
    "kind": "district",
    "lat": 24.2931069,
@@ -74045,6 +74147,7 @@
     "Al Badiah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-badiah",
    "kind": "district",
    "lat": 24.2990622,
@@ -74073,6 +74176,7 @@
     "Al Sharara Center"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-dawadmi",
    "id": "sa-al-dawadmi-al-sharara-center",
    "kind": "district",
    "lat": 24.2579205,
@@ -75781,6 +75885,7 @@
     "AlImarah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-bukayriyah",
    "id": "sa-al-bukayriyah-alimarah",
    "kind": "district",
    "lat": 26.4291913,
@@ -75810,6 +75915,7 @@
     "Arrehab District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-bukayriyah",
    "id": "sa-al-bukayriyah-arrehab",
    "kind": "district",
    "lat": 26.4290568,
@@ -75839,6 +75945,7 @@
     "Alyasmeen District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-bukayriyah",
    "id": "sa-al-bukayriyah-alyasmeen",
    "kind": "district",
    "lat": 26.449423,
@@ -75868,6 +75975,7 @@
     "Assalam District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-bukayriyah",
    "id": "sa-al-bukayriyah-assalam",
    "kind": "district",
    "lat": 26.4590284,
@@ -75897,6 +76005,7 @@
     "Arrabeyah District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-bukayriyah",
    "id": "sa-al-bukayriyah-arrabeyah",
    "kind": "district",
    "lat": 26.4457151,
@@ -75926,6 +76035,7 @@
     "Annahdhah District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-bukayriyah",
    "id": "sa-al-bukayriyah-annahdhah",
    "kind": "district",
    "lat": 26.4483664,
@@ -75955,6 +76065,7 @@
     "Arrwabi District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-bukayriyah",
    "id": "sa-al-bukayriyah-arrwabi",
    "kind": "district",
    "lat": 26.4363967,
@@ -75984,6 +76095,7 @@
     "Alazeezeyah District"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-bukayriyah",
    "id": "sa-al-bukayriyah-alazeezeyah",
    "kind": "district",
    "lat": 26.4351958,
@@ -84085,6 +84197,7 @@
     "Al Wahah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-wahah",
    "kind": "district",
    "lat": 23.7618372,
@@ -84113,6 +84226,7 @@
     "Al Wurud"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-wurud",
    "kind": "district",
    "lat": 23.7813628,
@@ -84141,6 +84255,7 @@
     "Industrial"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-industrial",
    "kind": "district",
    "lat": 23.7764618,
@@ -84169,6 +84284,7 @@
     "Ar Rayaan"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-ar-rayaan",
    "kind": "district",
    "lat": 23.7659608,
@@ -84197,6 +84313,7 @@
     "Al Muruj"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-muruj",
    "kind": "district",
    "lat": 23.7705707,
@@ -84225,6 +84342,7 @@
     "Al Falah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-falah",
    "kind": "district",
    "lat": 23.7740553,
@@ -84253,6 +84371,7 @@
     "Ar Rabwah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-ar-rabwah",
    "kind": "district",
    "lat": 23.7811774,
@@ -84281,6 +84400,7 @@
     "Al Masif"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-masif",
    "kind": "district",
    "lat": 23.7567561,
@@ -84309,6 +84429,7 @@
     "Al Olaya"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-olaya",
    "kind": "district",
    "lat": 23.7629832,
@@ -84337,6 +84458,7 @@
     "Al Khalij"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-khalij",
    "kind": "district",
    "lat": 23.7858518,
@@ -84365,6 +84487,7 @@
     "As Sulaymaniyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-as-sulaymaniyah",
    "kind": "district",
    "lat": 23.7791933,
@@ -84393,6 +84516,7 @@
     "Al Quds"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-quds",
    "kind": "district",
    "lat": 23.759003,
@@ -84421,6 +84545,7 @@
     "Al Khalidiyah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-khalidiyah",
    "kind": "district",
    "lat": 23.7863328,
@@ -84449,6 +84574,7 @@
     "Al Naseem"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-naseem",
    "kind": "district",
    "lat": 23.7855197,
@@ -84477,6 +84603,7 @@
     "Al Yasmin"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-yasmin",
    "kind": "district",
    "lat": 23.7616169,
@@ -84505,6 +84632,7 @@
     "Al Fayha"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-al-fayha",
    "kind": "district",
    "lat": 23.7747445,
@@ -84533,6 +84661,7 @@
     "An Nahdah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-an-nahdah",
    "kind": "district",
    "lat": 23.789297,
@@ -84561,6 +84690,7 @@
     "An Nuzhah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-an-nuzhah",
    "kind": "district",
    "lat": 23.7841561,
@@ -84589,6 +84719,7 @@
     "King Abdullah"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-king-abdullah",
    "kind": "district",
    "lat": 23.7672906,
@@ -84617,6 +84748,7 @@
     "Ash Shifa"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-ash-shifa",
    "kind": "district",
    "lat": 23.7646257,
@@ -84645,6 +84777,7 @@
     "King Abdulaziz"
    ],
    "country": "SA",
+   "former_parent_id": "sa-al-quwayiyah",
    "id": "sa-al-quwayiyah-king-abdulaziz",
    "kind": "district",
    "lat": 23.7609168,
