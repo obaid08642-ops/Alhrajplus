@@ -3273,7 +3273,7 @@ async def snap_oauth_callback_mobile(request: Request, code: str = "", state: st
 # ============================================================
 # Push Notifications (Expo + Web Push / VAPID)
 # ============================================================
-from push_service import send_push_to_users as _send_push, VAPID_PUBLIC_KEY
+from push_service import send_push_to_users as _send_push, VAPID_PUBLIC_KEY, resolve_notification_pref as _resolve_notification_pref
 
 
 class PushTokenIn(BaseModel):
@@ -3294,6 +3294,7 @@ class NotificationPrefsIn(BaseModel):
     watchlist: Optional[bool] = None
     broadcasts: Optional[bool] = None
     comments: Optional[bool] = None
+    listing_questions: Optional[bool] = None
 
 
 @api.post("/push/register")
@@ -3370,6 +3371,9 @@ async def get_notification_prefs(user: dict = Depends(get_current_user)):
         "watchlist": prefs.get("watchlist", True),
         "broadcasts": prefs.get("broadcasts", True),
         "comments": prefs.get("comments", True),
+        # Unset inherits the legacy shared "comments" value (see
+        # push_service.PREF_FALLBACKS) until set explicitly.
+        "listing_questions": _resolve_notification_pref(prefs, "listing_questions"),
     }
 
 
@@ -5709,6 +5713,8 @@ class NotifPrefsIn(BaseModel):
     category_alerts: Optional[bool] = None
     chat: Optional[bool] = None
     listing_status: Optional[bool] = None
+    comments: Optional[bool] = None
+    listing_questions: Optional[bool] = None
 
 @api.get("/users/me/notifications/settings")
 async def get_notif_settings(user: dict = Depends(get_current_user)):
@@ -5720,6 +5726,10 @@ async def get_notif_settings(user: dict = Depends(get_current_user)):
         "listing_status": prefs.get("listing_status", True),
         "watchlist": prefs.get("watchlist", True),
         "broadcasts": prefs.get("broadcasts", True),
+        "comments": prefs.get("comments", True),
+        # Unset inherits the legacy shared "comments" value (see
+        # push_service.PREF_FALLBACKS) until set explicitly.
+        "listing_questions": _resolve_notification_pref(prefs, "listing_questions"),
     }
 
 @api.put("/users/me/notifications/settings")
@@ -6483,7 +6493,7 @@ async def _qa_notify_seller(question: dict, asker_name: str):
                     "question_id": question["id"],
                     "user_id": question["asker_id"],
                     "country_code": question["country_code"]},
-        pref_key="comments", template="listing_question_new",
+        pref_key="listing_questions", template="listing_question_new",
         params={"name": asker_name or "مستخدم",
                 "text": str(question.get("text") or "")[:120]}))
 
@@ -6498,7 +6508,7 @@ async def _qa_notify_asker(question: dict):
                     "question_id": question["id"],
                     "user_id": question["seller_id"],
                     "country_code": question["country_code"]},
-        pref_key="comments", template="listing_question_answered",
+        pref_key="listing_questions", template="listing_question_answered",
         params={"text": str(answer.get("text") or "")[:120]}))
 
 
