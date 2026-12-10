@@ -2332,6 +2332,7 @@ const SHARED_UI_STRINGS = {
     "اكتب ردك على التذكرة": {"en": "Write your reply to the ticket", "ur": "ٹکٹ کا جواب لکھیں", "hi": "टिकट का जवाब लिखें", "bn": "টিকিটের উত্তর লিখুন", "fr": "Écrivez votre réponse au ticket"},
     "الأكثر رواجًا": {"en": "Trending", "ur": "مقبول ترین", "hi": "ट्रेंडिंग", "bn": "ট্রেন্ডিং", "fr": "Tendances"},
     "أسئلة وأجوبة": {"en": "Questions & Answers", "ur": "سوالات اور جوابات", "hi": "प्रश्न और उत्तर", "bn": "প্রশ্ন ও উত্তর", "fr": "Questions et réponses"},
+    "التعليقات والردود": {"en": "Comments & replies", "ur": "تبصرے اور جوابات", "hi": "टिप्पणियाँ और उत्तर", "bn": "মন্তব্য ও উত্তর", "fr": "Commentaires et réponses"},
     "عرض المزيد": {"en": "Show more", "ur": "مزید دکھائیں", "hi": "और दिखाएं", "bn": "আরও দেখান", "fr": "Afficher plus"},
     "الجلسة الحالية": {"en": "Current session", "ur": "موجودہ سیشن", "hi": "वर्तमान सत्र", "bn": "বর্তমান সেশন", "fr": "Session actuelle"},
     "أضف سيارتك": {"en": "Add your car", "ur": "اپنی گاڑی شامل کریں", "hi": "अपनी कार जोड़ें", "bn": "আপনার গাড়ি যোগ করুন", "fr": "Ajoutez votre voiture"},
