@@ -19,7 +19,7 @@ import { randomUUID } from "expo-crypto";
 import AudioModuleDefault from "expo-audio/build/AudioModule";
 import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from "expo-audio";
 const AudioRecorder = AudioModuleDefault?.AudioRecorder;
-import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, MoreVertical, X, Play, Pause } from "lucide-react-native";
+import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag } from "lucide-react-native";
 import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useChatSocket } from "../useChatSocket";
@@ -507,11 +507,11 @@ function ChatThread({
       if (blocked) {
         await api.delete(`/blocks/${other.id}`);
         setBlocked(false);
-        Alert.alert("✅", t("تم إلغاء حظر المستخدم"));
+        Alert.alert(t("تم إلغاء حظر المستخدم"));
       } else {
         await api.post(`/blocks/${other.id}`);
         setBlocked(true);
-        Alert.alert("🚫", t("تم حظر المستخدم"));
+        Alert.alert(t("تم حظر المستخدم"));
       }
     } catch (_) {
       Alert.alert(t("خطأ"), blocked ? t("تعذر إلغاء الحظر") : t("تعذر الحظر"));
@@ -1092,7 +1092,7 @@ function ChatThread({
                 target_id: other.id,
                 reason: "inappropriate"
               });
-              Alert.alert("✅", t("تم استلام بلاغك"));
+              Alert.alert(t("تم استلام بلاغك"));
             } catch (_) {
               Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ"));
             }
@@ -1279,21 +1279,21 @@ function ChatThread({
                             ))}
                         </View>
                         <TouchableOpacity onPress={() => { setReplyTo(longPressMsg); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-reply">
-                            <Text style={s.lpText}>↩  {t("الرد")}</Text>
+                            <Reply size={18} color={colors.text} /><Text style={s.lpText}>{t("الرد")}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => { setForwardSrc(longPressMsg); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-forward">
-                            <Text style={s.lpText}>↪  {t("إعادة توجيه")}</Text>
+                            <Forward size={18} color={colors.text} /><Text style={s.lpText}>{t("إعادة توجيه")}</Text>
                         </TouchableOpacity>
                         {(longPressMsg.text) ? <TouchableOpacity onPress={async () => {
                             try { const Clip = require("@react-native-clipboard/clipboard").default; Clip.setString(longPressMsg.text); }
                             catch { /* clipboard module not installed — silently skip */ }
                             setLongPressMsg(null);
                         }} style={s.lpRow} testID="msg-action-copy">
-                            <Text style={s.lpText}>📋  {t("نسخ النص")}</Text>
+                            <Copy size={18} color={colors.text} /><Text style={s.lpText}>{t("نسخ النص")}</Text>
                         </TouchableOpacity> : null}
-                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${message.id}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me"><Text style={s.lpText}>🗑  {t("حذف لدي")}</Text></TouchableOpacity>
-                        {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${message.id}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all"><Text style={[s.lpText, { color: "#DC2626" }]}>🗑  {t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
-                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${message.id}/report`, { reason: "inappropriate_content" }); Alert.alert(t("تم"), t("تم استلام بلاغك")); } catch (_) { Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ")); } }} style={s.lpRow} testID="msg-action-report"><Text style={s.lpText}>⚑  {t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
+                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${message.id}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me"><Trash2 size={18} color={colors.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
+                        {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${message.id}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all"><Trash2 size={18} color="#DC2626" /><Text style={[s.lpText, { color: "#DC2626" }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
+                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${message.id}/report`, { reason: "inappropriate_content" }); Alert.alert(t("تم"), t("تم استلام بلاغك")); } catch (_) { Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ")); } }} style={s.lpRow} testID="msg-action-report"><Flag size={18} color={colors.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
                     </View>
                 </TouchableOpacity>
             </Modal>}
@@ -1328,7 +1328,7 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
                 forwarded_from: { name: src.sender_name || "", message_id: src.id }
             });
             onForwarded();
-            Alert.alert("✓", t("تمت إعادة التوجيه"));
+            Alert.alert(t("تمت إعادة التوجيه"));
         } catch (_) {
             Alert.alert(t("خطأ"), t("تعذرت إعادة التوجيه"));
         }
@@ -1437,7 +1437,7 @@ function MessageBubble({
     },
   })).current;
   const text = m.text || "";
-  // ✅ NEW unified schema: read media from dedicated fields (matches Web).
+  // Unified schema: read media from dedicated fields (matches Web).
   //    Fallback (backward-compat): older messages stored the URL inside `text`
   //    with an emoji prefix — keep parsing those so the history still renders.
   const legacyImage = text.startsWith("📷 ");
@@ -1492,7 +1492,7 @@ function MessageBubble({
     }]}>
                 {/* Forwarded badge (shown above the bubble content). */}
                 {m.forwarded_from ? <View style={s.fwdBadge}>
-                    <Text style={s.fwdBadgeText}>↪ {t("معاد توجيهها")}{m.forwarded_from.name ? ` · ${m.forwarded_from.name}` : ""}</Text>
+                    <Forward size={12} color={colors.primaryDeep} /><Text style={s.fwdBadgeText}>{t("معاد توجيهها")}{m.forwarded_from.name ? ` · ${m.forwarded_from.name}` : ""}</Text>
                 </View> : null}
                 {/* Quoted reply preview */}
                 {replyTo && <View style={[s.replyPreview, isMine && {
@@ -2130,6 +2130,9 @@ const s = StyleSheet.create({
     ...shadow.cardLarge
   },
   lpRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     paddingVertical: 14,
     paddingHorizontal: 14,
     borderRadius: 14,

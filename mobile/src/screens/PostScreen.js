@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Image, Alert, ActivityIndicator, Modal, FlatList, KeyboardAvoidingView, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronDown, Search, Video as VideoIcon, Play, Package, Clapperboard, Gavel, BriefcaseBusiness, Wrench, Eye, Trash2, RotateCcw, Film, TrendingUp } from "lucide-react-native";
+import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronDown, Search, Video as VideoIcon, Play, Package, Clapperboard, Gavel, BriefcaseBusiness, Wrench, Eye, Trash2, RotateCcw, Film, TrendingUp, TriangleAlert, Circle } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -713,7 +713,7 @@ export default function PostScreen({
           district_id: ids.district_id,
           location_id: ids.location_id,
         }));
-        Alert.alert("✅", `${t("تم اقتراح:")} ${leaf?.name || ""}\n${t("يمكنك تغييرها يدوياً.")}`);
+        Alert.alert(`${t("تم اقتراح:")} ${leaf?.name || ""}\n${t("يمكنك تغييرها يدوياً.")}`);
         return;
       } catch (_) { /* fall through to legacy /geo/reverse */ }
       // Legacy fallback (older /geo/reverse — kept for safety).
@@ -721,7 +721,7 @@ export default function PostScreen({
         const { data } = await api.get("/geo/reverse", { params: { lat, lng, lang: "ar" } });
         if (data?.out_of_area) {
           setForm(f => ({ ...f, lat, lng }));
-          Alert.alert("⚠️", t("موقعك خارج المنطقة المدعومة. اختر المدينة يدوياً."));
+          Alert.alert(t("موقعك خارج المنطقة المدعومة. اختر المدينة يدوياً."));
         } else if (data?.city) {
           setForm(f => ({ ...f, lat, lng, city: data.city, district: data.district || "", location: {}, region_id: null, city_id: null, district_id: null, location_id: null }));
           resolveLegacySelection({ country: country?.code || "SA", lang, city: data.city, district: data.district })
@@ -732,14 +732,14 @@ export default function PostScreen({
               }
             })
             .catch(() => {});
-          Alert.alert("✅", `${t("تم اقتراح:")} ${data.city}${data.district ? " — " + data.district : ""}\n${t("يمكنك تغييرها يدوياً.")}`);
+          Alert.alert(`${t("تم اقتراح:")} ${data.city}${data.district ? " — " + data.district : ""}\n${t("يمكنك تغييرها يدوياً.")}`);
         } else {
           setForm(f => ({ ...f, lat, lng }));
-          Alert.alert("✅", t("تم تحديد موقعك. اختر المدينة يدوياً."));
+          Alert.alert(t("تم تحديد موقعك. اختر المدينة يدوياً."));
         }
       } catch (_) {
         setForm(f => ({ ...f, lat, lng }));
-        Alert.alert("✅", t("تم تحديد موقعك"));
+        Alert.alert(t("تم تحديد موقعك"));
       }
     } catch (_) {
       Alert.alert(t("خطأ"), t("تعذّر الوصول للموقع"));
@@ -1026,10 +1026,12 @@ export default function PostScreen({
                     <View testID="post-readiness-checklist"
                         style={{ marginBottom: 6, flexDirection: "row", flexWrap: "wrap" }}>
                         {readiness.map(item => (
-                          <Text key={item.key} style={[s.readinessText,
-                            { width: "50%", color: item.done ? "#059669" : colors.textMuted }]}>
-                            {`${item.done ? "✓" : "○"} ${readinessLabels[item.key] || item.key}${item.optional && !item.done ? ` — ${t("اختياري")}` : ""}`}
-                          </Text>
+                          <View key={item.key} style={{ width: "50%", flexDirection: "row", alignItems: "center", gap: 4 }}>
+                            {item.done ? <Check size={14} color="#059669" /> : <Circle size={14} color={colors.textMuted} />}
+                            <Text style={[s.readinessText, { color: item.done ? "#059669" : colors.textMuted }]}>
+                              {`${readinessLabels[item.key] || item.key}${item.optional && !item.done ? ` — ${t("اختياري")}` : ""}`}
+                            </Text>
+                          </View>
                         ))}
                     </View>
                     {discovery ? <View testID="post-discovery-readiness" style={{ marginBottom: 6 }}>
@@ -1719,8 +1721,8 @@ function Step2({
                             <TextInput value={String(cf.buy_now_price || "")} onChangeText={v => updateCF("buy_now_price", v.replace(/[^0-9.]/g, ""))} keyboardType="numeric" placeholderTextColor={colors.textMuted} style={s.input} />
                         </View>
                     </View>
-                    {auctionIncrement > 0 && auctionStart > 0 && auctionIncrement < auctionStart * 0.01 && <Text style={s.taxonomyWarn}>⚠️ {t("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</Text>}
-                    {auctionBuyNow > 0 && auctionStart > 0 && auctionBuyNow <= auctionStart && <Text style={s.taxonomyWarn}>⚠️ {t("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</Text>}
+                    {auctionIncrement > 0 && auctionStart > 0 && auctionIncrement < auctionStart * 0.01 && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><TriangleAlert size={14} color="#B45309" /><Text style={s.taxonomyWarn}>{t("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</Text></View>}
+                    {auctionBuyNow > 0 && auctionStart > 0 && auctionBuyNow <= auctionStart && <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><TriangleAlert size={14} color="#B45309" /><Text style={s.taxonomyWarn}>{t("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</Text></View>}
                 </>}
             </TaxonomyFieldsMobile>}
             {qualityWarnings.length > 0 && <Text style={s.taxonomyWarn} testID="post-quality-warnings">
@@ -1872,7 +1874,7 @@ function Step2({
             </View>}
             </View>
 
-            <Field label={t("نموذج 3D") + (cf.model_3d_url ? " ✓" : "")}>
+            <Field label={t("نموذج 3D")}>
                 <TouchableOpacity onPress={onPickModel3D} style={[s.imgBtn, { borderColor: "#7C3AED", borderWidth: 1.5 }]} testID="post-pick-model-3d-btn">
                     <Text style={[s.imgBtnText, { color: "#7C3AED" }]}>{cf.model_3d_url ? t("استبدال نموذج 3D") : t("رفع ملف GLB")}</Text>
                 </TouchableOpacity>

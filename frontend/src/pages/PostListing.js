@@ -11,7 +11,7 @@ import {
     priceModeOf, sellerTypeDefault, suggestedTitle as buildSuggestedTitle,
     validateAiFieldSuggestion,
 } from "@/lib/postingJourney";
-import { Upload, X, Image as ImageIcon, Video, ChevronRight, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Megaphone, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown, Box } from "lucide-react";
+import { Upload, X, Image as ImageIcon, Video, ChevronRight, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Megaphone, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown, Box, TriangleAlert, Star, Pencil, Circle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
@@ -561,7 +561,7 @@ export default function PostListing() {
         }));
         setUploads((u) => [...u, ...seeds]);
         setBusy(true);
-        // 🚀 Parallel — Promise.all so 5 photos go in 5 lanes, not one after another.
+        // Parallel — Promise.all so 5 photos go in 5 lanes, not one after another.
         const results = await Promise.all(seeds.map(async (seed, idx) => {
             const file = arr[idx];
             const setProg = (p) => setUploads((u) => u.map((it) => it.id === seed.id ? { ...it, progress: p } : it));
@@ -1092,7 +1092,7 @@ export default function PostListing() {
                             location: sel,
                             ...selectionNames(sel),
                         }));
-                        setGeoMsg(`✓ ${tr("تم اقتراح:")} ${leaf.name} ${tr("(يمكنك تغييرها)")}`);
+                        setGeoMsg(`${tr("تم اقتراح:")} ${leaf.name} ${tr("(يمكنك تغييرها)")}`);
                         setGeoBusy(false);
                         return;
                     }
@@ -1113,7 +1113,7 @@ export default function PostListing() {
                             city: data.city,
                             district: data.district || "",
                         }));
-                        setGeoMsg(`✓ ${tr("تم اقتراح:")} ${data.city}${data.district ? " — " + data.district : ""} ${tr("(يمكنك تغييرها)")}`);
+                        setGeoMsg(`${tr("تم اقتراح:")} ${data.city}${data.district ? " — " + data.district : ""} ${tr("(يمكنك تغييرها)")}`);
                     }
                 } catch (_) {
                     setGeoMsg(tr("⚠️ تعذّر الاتصال بخدمة الموقع. حاول لاحقاً."));
@@ -1511,7 +1511,7 @@ export default function PostListing() {
                 {numCell(tr("أقل زيادة"), "min_increment",
                     suggestedIncrement ? `${tr("المقترح:")} ${suggestedIncrement.toLocaleString()}` : null)}
                 {numCell(tr("السعر الاحتياطي (سري)"), "reserve_price", tr("لن يُباع تحته"))}
-                {numCell(tr("اشتر الآن (Buy Now)"), "buy_now_price", buyNowNum > 0 ? "⚡ " + tr("سيُبرز في الكرت") : null)}
+                {numCell(tr("اشتر الآن (Buy Now)"), "buy_now_price", buyNowNum > 0 ? tr("سيُبرز في الكرت") : null)}
                 {fieldErrors.cf_end_date && (
                     <div className="col-span-2 text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.cf_end_date}</div>
                 )}
@@ -1520,8 +1520,8 @@ export default function PostListing() {
                 )}
                 {(incrementTooLow || buyNowBelowStart) && (
                     <div className="col-span-2 text-[10px] font-arabic-body text-amber-700 dark:text-amber-400 space-y-0.5" data-testid="auc-validation">
-                        {incrementTooLow && <div>⚠️ {tr("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</div>}
-                        {buyNowBelowStart && <div>⚠️ {tr("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</div>}
+                        {incrementTooLow && <div><TriangleAlert className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)")}</div>}
+                        {buyNowBelowStart && <div><TriangleAlert className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("سعر «اشتر الآن» يجب أن يكون أعلى من سعر البداية")}</div>}
                     </div>
                 )}
             </>
@@ -1598,7 +1598,7 @@ export default function PostListing() {
                                 {u.type === "image" ? <ImageIcon className="w-3.5 h-3.5 text-[var(--text-muted)]" /> : <Video className="w-3.5 h-3.5 text-[var(--text-muted)]" />}
                                 <span className="font-arabic-body text-xs text-[var(--text)] truncate flex-1">{u.name}</span>
                                 <span className="font-latin font-bold text-[10px] tabular-nums" data-testid={`progress-${u.id}`}>
-                                    {u.status === "error" ? tr("فشل") : u.status === "done" ? "✓" : `${u.progress}%`}
+                                    {u.status === "error" ? tr("فشل") : u.status === "done" ? <Check className="w-3.5 h-3.5 inline-block" /> : `${u.progress}%`}
                                 </span>
                                 {u.status === "error" && u.file && (
                                     <button type="button" data-testid={`upload-retry-${u.id}`} onClick={() => retryUpload(u)}
@@ -1625,7 +1625,7 @@ export default function PostListing() {
                                 {i === 0 && <span className="absolute bottom-1 start-1 bg-[var(--primary)] text-[var(--primary-fg)] text-[9px] font-arabic font-bold px-1.5 py-0.5 rounded-full">{tr("الغلاف")}</span>}
                                 <button type="button" data-testid={`remove-img-${i}`} onClick={() => setForm({ ...form, images: form.images.filter((_, idx) => idx !== i) })} aria-label={tr("حذف")} className="absolute top-1 right-1 w-8 h-8 bg-[var(--danger)] text-white rounded-full flex items-center justify-center"><X className="w-3 h-3" /></button>
                                 <div className="absolute bottom-1 end-1 flex gap-1">
-                                    <button type="button" data-testid={`img-cover-${i}`} onClick={() => makeCover(i)} aria-label={tr("اجعلها الغلاف")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px]">★</button>
+                                    <button type="button" data-testid={`img-cover-${i}`} onClick={() => makeCover(i)} aria-label={tr("اجعلها الغلاف")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px] flex items-center justify-center"><Star className="w-3.5 h-3.5" /></button>
                                     <button type="button" data-testid={`img-move-prev-${i}`} onClick={() => moveImage(i, -1)} aria-label={tr("نقل للأمام")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px]">‹</button>
                                     <button type="button" data-testid={`img-move-next-${i}`} onClick={() => moveImage(i, 1)} aria-label={tr("نقل للخلف")} className="w-8 h-8 bg-black/55 text-white rounded-full text-[11px]">›</button>
                                 </div>
@@ -2285,7 +2285,7 @@ export default function PostListing() {
                                         disabled={!canUseAccountPhone}
                                         className={`rounded-xl py-2.5 px-3 text-xs font-arabic font-bold border-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${!usingOther && canUseAccountPhone ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
                                     >
-                                        ✓ {tr("استخدم رقم حسابي")}
+                                        <Check className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("استخدم رقم حسابي")}
                                         {accountPhone && <div className="text-[10px] font-normal opacity-80 mt-0.5" dir="ltr">{accountPhone}</div>}
                                         {!canUseAccountPhone && <div className="text-[10px] font-normal opacity-80 mt-0.5">{tr("يلزم توثيق رقم الحساب أولاً")}</div>}
                                     </button>
@@ -2295,7 +2295,7 @@ export default function PostListing() {
                                         onClick={useOtherPhone}
                                         className={`rounded-xl py-2.5 px-3 text-xs font-arabic font-bold border-2 transition-all ${usingOther ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}
                                     >
-                                        ✎ {tr("استخدم رقم آخر")}
+                                        <Pencil className="w-3.5 h-3.5 inline-block align-[-2px]" /> {tr("استخدم رقم آخر")}
                                     </button>
                                 </div>
                                 {!canUseAccountPhone && !usingOther && <p className="text-xs font-arabic-body text-amber-700 dark:text-amber-300 mb-2">{tr("وثّق رقمك من الملف الشخصي أو اختر رقمًا مخصصًا لهذا الإعلان")}</p>}
@@ -2343,7 +2343,7 @@ export default function PostListing() {
                         <ul className="text-sm font-arabic-body space-y-1">
                             {readiness.map((r) => (
                                 <li key={r.key} className={r.done ? "text-emerald-600" : "text-[var(--text-muted)]"}>
-                                    {r.done ? "✓" : "○"} {r.label}
+                                    {r.done ? <Check className="w-3.5 h-3.5 inline-block align-[-2px]" /> : <Circle className="w-3.5 h-3.5 inline-block align-[-2px]" />} {r.label}
                                     {r.detail ? ` (${r.detail})` : ""}
                                     {r.optional && !r.done ? ` — ${tr("اختياري")}` : ""}
                                 </li>
