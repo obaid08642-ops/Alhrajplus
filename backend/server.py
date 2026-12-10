@@ -43,7 +43,8 @@ from cryptography.fernet import Fernet, InvalidToken
 from seed_data import COUNTRIES, CATEGORIES, DEFAULT_THEME
 from taxonomy import (resolve_category_key, resolve_subcategory, catalog_payload,
                       legacy_map_payload, SUBCATEGORY_MIGRATION,
-                      listing_spec_rows, category_label, subcategory_label)
+                      listing_spec_rows, category_label, subcategory_label,
+                      card_facts, CARD_FACT_FIELD_KEYS)
 from taxonomy_validation import (
     validate_custom_fields, category_match_values,
     subcategory_match_values, custom_field_query,
@@ -64,6 +65,7 @@ from locations_core import (
 )
 from i18n_data import localize_categories, t_option, t_category
 import listing_drafts as _drafts
+import job_applications as _jobs
 import ai_suggestions as _ai_sugg
 import listing_format as _lfmt
 from price_position import compute_price_position
@@ -83,7 +85,14 @@ from seo_submitter import (
     queue_urls as _queue_indexnow_urls,
 )
 from ai_orchestrator import AIOrchestrator
-from site_controls import public_banner as _public_banner
+from site_controls import (
+    public_banner as _public_banner,
+    apply_catalog_overrides as _apply_catalog_overrides,
+    country_disabled as _country_disabled,
+    moderation_needs_review as _moderation_needs_review,
+)
+import seo_surfaces as _seo
+import notification_i18n as _notif_i18n
 
 
 # ============================================================
@@ -525,8 +534,7 @@ def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str
     ]
     price = listing.get("price")
     currency = str(listing.get("currency") or "ر.س")
-    if price not in (None, "", 0, "0"):
-        lines.extend([f"**السعر:** {price} {currency}", ""])
+    lines.extend([f"**السعر:** {_seo.price_text_ar(listing)}", ""])
     for label, value in (("المدينة", listing.get("city")),
                          ("الفئة", category_label(listing.get("category"), effective_language, listing.get("country_code"))),
                          ("التصنيف الفرعي", subcategory_label(listing.get("category"), listing.get("subcategory"), effective_language, listing.get("country_code")) if listing.get("subcategory") else "")):
@@ -765,29 +773,14 @@ async def _og_listing_share(listing_id: str, country_code: Optional[str] = None)
     currency = doc.get("currency_code") or doc.get("currency") or "SAR"
     city = doc.get("city") or ""
     spa_url = _listing_canonical_url(doc) or f"https://www.alhraj.online/listing/{listing_id}"
-    price_line = f"{price:,.0f} {currency}" if isinstance(price, (int, float)) and price > 0 else ""
+    price_line = _seo.price_text_ar(doc) if _seo.price_mode_of(doc) != "on_request" else ""
     city = html_escape(str(city), quote=True)
     image = html_escape(str(image), quote=True)
     composed_title = f"{title}" + (f" — {html_escape(price_line, quote=True)}" if price_line else "") + " | الحراج بلس"
     composed_desc = (f"{html_escape(price_line, quote=True)} • {city} — " if price_line or city else "") + desc
-    cf = doc.get("custom_fields") or {}
-    schema = {
-        "@context": "https://schema.org",
-        "@type": "Product",
-        "name": raw_title,
-        "image": images,
-        "description": raw_desc,
-        "url": spa_url,
-    }
-    if doc.get("category") == "cars":
-        schema.update({"@type": "Vehicle", "vehicleModelDate": cf.get("year"), "brand": {"@type": "Brand", "name": cf.get("make")}, "model": cf.get("model"), "mileageFromOdometer": {"@type": "QuantitativeValue", "value": cf.get("kilometers"), "unitCode": "KMT"} if cf.get("kilometers") else None})
-    elif doc.get("category") == "realestate":
-        schema.update({"@type": "Residence", "numberOfRooms": cf.get("rooms"), "floorSize": {"@type": "QuantitativeValue", "value": cf.get("area_m2"), "unitCode": "MTK"} if cf.get("area_m2") else None, "address": {"@type": "PostalAddress", "addressLocality": doc.get("city")}})
-    elif doc.get("category") == "jobs":
-        schema.update({"@type": "JobPosting", "title": cf.get("job_title") or raw_title, "datePosted": doc.get("created_at"), "employmentType": cf.get("employment_type"), "hiringOrganization": {"@type": "Organization", "name": cf.get("company_name") or "الحراج بلس"}})
-    if isinstance(price, (int, float)) and price > 0:
-        schema["offers"] = {"@type": "Offer", "price": price, "priceCurrency": currency, "availability": "https://schema.org/InStock"}
-    schema = {k: v for k, v in schema.items() if v not in (None, "")}
+    # Typed structured data (JobPosting/Vehicle/RealEstateListing/Product)
+    # from the single builder — same facts bots see on the canonical page.
+    schema = _listing_seo_schema(doc, _public_site_url(), spa_url)
     schema_json = json.dumps(schema, ensure_ascii=False).replace("</", "<\\/")
 
     html = f"""<!doctype html>
@@ -964,37 +957,31 @@ async def _record_monitoring_result(result: dict, notify: bool = True) -> dict:
 # ============================================================
 # Email helper (Resend)
 # ============================================================
-async def send_password_reset_email(to_email: str, reset_url: str, user_name: str = "") -> bool:
-    """Send password reset email via Resend. Returns True if sent, False if no API key."""
+async def send_password_reset_email(to_email: str, reset_url: str, user_name: str = "", language: str = "ar") -> bool:
+    """Send password reset email via Resend, in the user's language."""
     if not RESEND_API_KEY:
         return False
+    t = _notif_i18n.email_strings("password_reset", language, user_name)
     html = f"""
-    <div style="font-family:Arial,Tahoma,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#fff;color:#0F1A35;direction:rtl">
+    <div style="font-family:Arial,Tahoma,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#fff;color:#0F1A35;direction:{t['dir']}">
       <div style="text-align:center;padding:20px 0;border-bottom:2px solid #4FB6E6">
         <h1 style="color:#0F1A35;font-size:28px;margin:0">الحراج <span style="color:#4FB6E6">بلس</span></h1>
       </div>
-      <h2 style="color:#0F1A35;font-size:20px">مرحباً {user_name or 'عزيزي المستخدم'} 👋</h2>
-      <p style="color:#475569;font-size:14px;line-height:1.7">
-        لقد طلبت إعادة تعيين كلمة المرور لحسابك. اضغط على الزر أدناه لإنشاء كلمة مرور جديدة.
-        صلاحية الرابط <strong>ساعة واحدة</strong> فقط.
-      </p>
+      <h2 style="color:#0F1A35;font-size:20px">{t['greeting']}</h2>
+      <p style="color:#475569;font-size:14px;line-height:1.7">{t['body']}</p>
       <div style="text-align:center;padding:24px 0">
-        <a href="{reset_url}" style="background:#4FB6E6;color:#fff;text-decoration:none;padding:14px 32px;border-radius:999px;font-weight:bold;font-size:14px;display:inline-block">إعادة تعيين كلمة المرور</a>
+        <a href="{reset_url}" style="background:#4FB6E6;color:#fff;text-decoration:none;padding:14px 32px;border-radius:999px;font-weight:bold;font-size:14px;display:inline-block">{t['button']}</a>
       </div>
       <p style="color:#94A3B8;font-size:12px;line-height:1.7">
-        إذا لم تطلب ذلك، يمكنك تجاهل هذا البريد.<br>
-        أو انسخ الرابط: <span style="color:#4FB6E6;word-break:break-all">{reset_url}</span>
+        {t['ignore']}<br>
+        {t['copy_link']} <span style="color:#4FB6E6;word-break:break-all">{reset_url}</span>
       </p>
       <hr style="border:none;border-top:1px solid #E2E8F0;margin:24px 0">
-      <p style="color:#94A3B8;font-size:11px;text-align:center">© 2026 الحراج بلس - السوق الذكي للخليج العربي</p>
+      <p style="color:#94A3B8;font-size:11px;text-align:center">© 2026 الحراج بلس</p>
     </div>
     """
-    params = {
-        "from": SENDER_EMAIL,
-        "to": [to_email],
-        "subject": "إعادة تعيين كلمة المرور - الحراج بلس",
-        "html": html,
-    }
+    params = {"from": SENDER_EMAIL, "to": [to_email],
+              "subject": t["subject"], "html": html}
     try:
         await asyncio.to_thread(resend.Emails.send, params)
         return True
@@ -1010,7 +997,8 @@ async def send_daily_digest_to(user_id: str) -> bool:
     """Build and send a daily digest email to a single seller. Returns True if sent."""
     if not RESEND_API_KEY:
         return False
-    user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "id": 1})
+    user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "id": 1, "language": 1})
+    t = _notif_i18n.email_strings("daily_digest", user.get("language") if user else "ar", (user or {}).get("name") or "")
     if not user or not user.get("email"):
         return False
 
@@ -1038,53 +1026,53 @@ async def send_daily_digest_to(user_id: str) -> bool:
     ])
 
     html = f"""
-    <div style="font-family:Arial,Tahoma,sans-serif;max-width:600px;margin:0 auto;padding:0;background:#F0F8FE;direction:rtl">
+    <div style="font-family:Arial,Tahoma,sans-serif;max-width:600px;margin:0 auto;padding:0;background:#F0F8FE;direction:{t['dir']}">
       <div style="background:linear-gradient(135deg,#4FB6E6 0%,#3AA9DD 100%);padding:32px 24px;text-align:center;color:#fff">
-        <h1 style="margin:0;font-size:26px">📊 ملخص يومك على الحراج بلس</h1>
-        <p style="margin:8px 0 0;opacity:.9;font-size:14px">مرحباً {user.get('name', 'بائع متميز')}</p>
+        <h1 style="margin:0;font-size:26px">{t['heading']}</h1>
+        <p style="margin:8px 0 0;opacity:.9;font-size:14px">{t['greeting']}</p>
       </div>
       <div style="padding:24px;background:#fff">
         <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:24px">
           <div style="background:#F0F8FE;border-radius:12px;padding:16px;text-align:center">
             <div style="font-size:32px;font-weight:900;color:#4FB6E6">{total_views}</div>
-            <div style="font-size:12px;color:#64748B">مشاهدة إجمالية</div>
+            <div style="font-size:12px;color:#64748B">{t['views']}</div>
           </div>
           <div style="background:#FEF3C7;border-radius:12px;padding:16px;text-align:center">
             <div style="font-size:32px;font-weight:900;color:#D97706">{favs_count}</div>
-            <div style="font-size:12px;color:#64748B">مفضل اليوم</div>
+            <div style="font-size:12px;color:#64748B">{t['favorites']}</div>
           </div>
           <div style="background:#DBEAFE;border-radius:12px;padding:16px;text-align:center">
             <div style="font-size:32px;font-weight:900;color:#2563EB">{unread_msgs}</div>
-            <div style="font-size:12px;color:#64748B">رسالة لم تُقرأ</div>
+            <div style="font-size:12px;color:#64748B">{t['messages']}</div>
           </div>
           <div style="background:#DCFCE7;border-radius:12px;padding:16px;text-align:center">
             <div style="font-size:32px;font-weight:900;color:#16A34A">{new_followers}</div>
-            <div style="font-size:12px;color:#64748B">متابع جديد</div>
+            <div style="font-size:12px;color:#64748B">{t['followers']}</div>
           </div>
         </div>
 
-        <h3 style="color:#0F1A35;font-size:16px;margin:24px 0 8px">🔥 إعلاناتك الأكثر مشاهدة</h3>
+        <h3 style="color:#0F1A35;font-size:16px;margin:24px 0 8px">{t['top']}</h3>
         <table style="width:100%;border-collapse:collapse;font-size:13px">
-          {rows or '<tr><td style="padding:8px;color:#94A3B8">لا توجد إعلانات نشطة حالياً</td></tr>'}
+          {rows or '<tr><td style="padding:8px;color:#94A3B8">' + t['empty'] + '</td></tr>'}
         </table>
 
         <div style="text-align:center;padding:24px 0">
-          <a href="https://alhraj.online/profile" style="background:#4FB6E6;color:#fff;text-decoration:none;padding:14px 32px;border-radius:999px;font-weight:bold;font-size:14px;display:inline-block">عرض لوحة التحكم</a>
+          <a href="https://alhraj.online/profile" style="background:#4FB6E6;color:#fff;text-decoration:none;padding:14px 32px;border-radius:999px;font-weight:bold;font-size:14px;display:inline-block">{t['button']}</a>
         </div>
 
         <p style="color:#94A3B8;font-size:11px;text-align:center;margin-top:16px">
-          💡 نصيحة اليوم: حدّث صور إعلانك بصور عالية الجودة لزيادة المشاهدات بنسبة 3 أضعاف!
+          {t['tip']}
         </p>
       </div>
       <div style="background:#0F1A35;color:#94A3B8;padding:16px;text-align:center;font-size:11px">
-        © 2026 الحراج بلس | <a href="https://alhraj.online/settings" style="color:#4FB6E6">إيقاف التنبيهات اليومية</a>
+        © 2026 الحراج بلس | <a href="https://alhraj.online/settings" style="color:#4FB6E6">{t['unsubscribe']}</a>
       </div>
     </div>
     """
     params = {
         "from": SENDER_EMAIL,
         "to": [user["email"]],
-        "subject": f"📊 ملخصك اليومي - {total_views} مشاهدة، {unread_msgs} رسالة جديدة",
+        "subject": t["subject"].format(views=total_views, messages=unread_msgs),
         "html": html,
     }
     try:
@@ -1491,7 +1479,12 @@ class ResumeIn(BaseModel):
 class JobApplicationIn(BaseModel):
     cover_note: str = Field(default="", max_length=5000)
     resume_url: Optional[str] = Field(default=None, max_length=2000)
+    resume_file_name: str = Field(default="", max_length=180)
+    screening_answers: List[str] = Field(default_factory=list, max_length=2)
     country_code: str = Field(default="SA", min_length=2, max_length=3)
+
+class ScreeningQuestionsIn(BaseModel):
+    questions: List[str] = Field(default_factory=list, max_length=2)
 
 class SupportTicketIn(BaseModel):
     subject: str = Field(min_length=3, max_length=180)
@@ -1615,13 +1608,21 @@ async def get_feature_flags():
     )
 
 
+def _feature_flag_env_overrides() -> list:
+    """Flags pinned by FEATURE_FLAG_* env vars: env wins over the stored
+    admin value in _resolved_feature_flags, so the admin UI must be told
+    which toggles it cannot actually change from here."""
+    return sorted(name for name in ROLLOUT_FEATURE_FLAG_DEFAULTS
+                  if _feature_flag_bool(os.environ.get(f"FEATURE_FLAG_{name.upper()}")) is not None)
+
+
 @api.get("/admin/feature-flags")
 async def get_admin_feature_flags(user: dict = Depends(require_admin)):
     try:
         doc = await db.settings.find_one({"_key": "feature_flags"}, {"_id": 0, "value": 1, "updated_at": 1})
     except Exception:
         doc = None
-    return {"flags": _resolved_feature_flags(doc.get("value") if doc else None), "updated_at": doc.get("updated_at") if doc else None}
+    return {"flags": _resolved_feature_flags(doc.get("value") if doc else None), "updated_at": doc.get("updated_at") if doc else None, "env_overrides": _feature_flag_env_overrides()}
 
 
 @api.put("/admin/feature-flags")
@@ -1646,7 +1647,7 @@ async def update_admin_feature_flags(body: dict, user: dict = Depends(require_ad
         await db.settings.update_one({"_key": "feature_flags"}, {"$set": {"value": next_flags, "updated_at": updated_at, "updated_by": user.get("id")}}, upsert=True)
     except Exception:
         raise HTTPException(503, "Feature flag storage is unavailable")
-    return {"flags": _resolved_feature_flags(next_flags), "updated_at": updated_at}
+    return {"flags": _resolved_feature_flags(next_flags), "updated_at": updated_at, "env_overrides": _feature_flag_env_overrides()}
 
 
 # Site controls (admin controls pack): catalog / countries / banner /
@@ -1710,6 +1711,22 @@ async def get_site_banner():
     return _public_banner(doc.get("value") if doc else None)
 
 
+async def _site_control_value(key: str) -> dict:
+    """Stored admin control document; {} when unset/unavailable.
+
+    Enforcement fails OPEN on storage errors for catalog/country/moderation
+    reads: a settings outage must not take posting down platform-wide.
+    (The admin read endpoint stays fail-closed so a save cannot clobber.)
+    """
+    try:
+        doc = await db.settings.find_one(
+            {"_key": _site_control_doc_key(key)}, {"_id": 0, "value": 1})
+    except Exception:
+        return {}
+    value = (doc or {}).get("value")
+    return value if isinstance(value, dict) else {}
+
+
 @api.get("/meta/categories")
 async def get_categories(lang: str = "ar", country_code: str = None):
     lang = (lang or "ar").lower().strip()
@@ -1720,7 +1737,15 @@ async def get_categories(lang: str = "ar", country_code: str = None):
     cc = str(country_code or "").upper().strip()
     if cc not in supported_country_codes():
         cc = None
-    return localize_categories(CATEGORIES, lang, cc)
+    localized = localize_categories(CATEGORIES, lang, cc)
+    # Phase 4 (4S): admin catalog overrides are enforced, not just stored —
+    # disabled categories disappear, custom ones appear, order applies.
+    overrides = await _site_control_value("catalog")
+    if overrides:
+        localized = _apply_catalog_overrides(localized, overrides)
+        for entry in localized:
+            entry.setdefault("name", entry.get("name_ar") or entry.get("key"))
+    return localized
 
 
 # ============================================================
@@ -1930,7 +1955,13 @@ async def register(body: RegisterIn, request: Request, response: Response):
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.users.insert_one(user)
+    await _analytics_event("signup_completed", user_id=uid,
+                           country_code=body.country_code,
+                           referral_code=referred_by)
     if referred_by:
+        await _analytics_event("referral_registered", user_id=uid,
+                               country_code=body.country_code,
+                               referral_code=referred_by)
         cfg = await _economy_config()
         if cfg.get("referral_enabled", True):
             await db.referral_events.update_one(
@@ -1947,7 +1978,7 @@ async def register(body: RegisterIn, request: Request, response: Response):
             "created_at": datetime.now(timezone.utc),
         })
         origin = os.environ.get("FRONTEND_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
-        await send_verification_email(email, f"{origin}/verify-email?token={verify_token}", user["name"])
+        await send_verification_email(email, f"{origin}/verify-email?token={verify_token}", user["name"], user.get("language", "ar"))
     except Exception as e:
         logger.error(f"[Register verify-email] {e}")
 
@@ -1990,6 +2021,8 @@ async def login(body: LoginIn, request: Request, response: Response):
         })
         return {"mfa_required": True, "challenge_id": challenge_id, "expires_in": 300}
     access, refresh, _ = await _create_auth_session(user, request, mfa_verified=False)
+    await _analytics_event("login_completed", user_id=user["id"],
+                           country_code=user.get("country_code"))
     user.pop("password_hash", None)
     user.pop("_id", None)
     user.pop("mfa_secret", None)
@@ -2027,6 +2060,7 @@ class MeUpdateIn(BaseModel):
     country_code: Optional[str] = None  # 2-letter ISO; restricted to GCC + EG
     avatar_url: Optional[str] = None
     show_phone: Optional[bool] = None  # control whether buyers see the phone
+    language: Optional[str] = None  # ar/en/ur/hi/bn/fr — notification language
 
 
 @api.put("/users/me")
@@ -2080,6 +2114,11 @@ async def update_me(body: MeUpdateIn, user: dict = Depends(get_current_user)):
         update["avatar_url"] = body.avatar_url
     if body.show_phone is not None:
         update["show_phone"] = bool(body.show_phone)
+    if body.language is not None:
+        lang = str(body.language or "").lower().strip()
+        if lang not in _notif_i18n.LANGUAGES:
+            raise HTTPException(422, "لغة غير مدعومة")
+        update["language"] = lang
     if not update:
         return user
     update["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -2210,13 +2249,18 @@ async def mfa_disable(body: MfaDisableIn, request: Request, user: dict = Depends
 
 @api.post("/auth/mfa/recovery-codes")
 async def mfa_recovery_codes(body: MfaDisableIn, request: Request, user: dict = Depends(get_current_user)):
-    secure = await db.users.find_one({"id": user["id"], "mfa_enabled": True}, {"_id": 0, "mfa_secret": 1})
-    if not secure or not _verify_totp(_mfa_decrypt(secure.get("mfa_secret", "")), body.code):
+    secure = await db.users.find_one({"id": user["id"], "mfa_enabled": True}, {"_id": 0, "mfa_secret": 1, "mfa_recovery_hashes": 1})
+    # A recovery code is valid proof too (lost authenticator): rotation
+    # replaces the whole set, so the presented code dies with the rest.
+    proven = bool(secure) and (
+        _recovery_code_hash(body.code) in (secure.get("mfa_recovery_hashes") or [])
+        or _verify_totp(_mfa_decrypt(secure.get("mfa_secret", "")), body.code))
+    if not proven:
         raise HTTPException(401, "يلزم رمز التحقق الحالي لإنشاء رموز استرداد جديدة")
     recovery_codes = _new_recovery_codes()
     await db.users.update_one({"id": user["id"]}, {"$set": {"mfa_recovery_hashes": [_recovery_code_hash(c) for c in recovery_codes], "mfa_recovery_rotated_at": datetime.now(timezone.utc)}})
     await _security_event(user["id"], "mfa_recovery_codes_rotated", request)
-    return {"recovery_codes": recovery_codes}
+    return {"recovery_codes": recovery_codes, "recovery_codes_remaining": len(recovery_codes)}
 
 
 @api.get("/auth/sessions")
@@ -2227,7 +2271,7 @@ async def auth_sessions(request: Request, user: dict = Depends(get_current_user)
         current_sid = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM]).get("sid", "") if token else ""
     except jwt.InvalidTokenError:
         pass
-    sessions = await db.auth_sessions.find({"user_id": user["id"], "revoked_at": None}, {"_id": 0, "refresh_jti": 0}).sort("last_seen_at", -1).to_list(length=100)
+    sessions = await db.auth_sessions.find({"user_id": user["id"], "revoked_at": None, "expires_at": {"$gt": datetime.now(timezone.utc)}}, {"_id": 0, "refresh_jti": 0}).sort("last_seen_at", -1).to_list(length=100)
     return {"sessions": [{**s, "current": s.get("id") == current_sid} for s in sessions]}
 
 
@@ -2242,7 +2286,7 @@ async def auth_session_revoke(session_id: str, request: Request, user: dict = De
 
 @api.post("/auth/sessions/logout-all")
 async def auth_sessions_logout_all(request: Request, user: dict = Depends(get_current_user)):
-    result = await db.auth_sessions.update_many({"user_id": user["id"], "revoked_at": None}, {"$set": {"revoked_at": datetime.now(timezone.utc), "revoked_reason": "logout_all"}})
+    result = await db.auth_sessions.update_many({"user_id": user["id"], "revoked_at": None, "expires_at": {"$gt": datetime.now(timezone.utc)}}, {"$set": {"revoked_at": datetime.now(timezone.utc), "revoked_reason": "logout_all"}})
     await _security_event(user["id"], "logout_all", request, {"sessions": result.modified_count})
     return {"success": True, "revoked": result.modified_count}
 
@@ -2501,7 +2545,7 @@ async def forgot_password(body: ForgotIn, request: Request):
         reset_url = f"{origin}/reset-password?token={token}"
         reset_link = f"/reset-password?token={token}"
         # Try sending email
-        email_sent = await send_password_reset_email(email, reset_url, user.get("name", ""))
+        email_sent = await send_password_reset_email(email, reset_url, user.get("name", ""), user.get("language", "ar"))
         logger.info(f"[PWD-RESET] {email} sent={email_sent} -> {reset_url}")
     return {
         "message": "إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين",
@@ -2967,8 +3011,19 @@ async def register_push_token(body: PushTokenIn, user: dict = Depends(get_curren
 
 @api.delete("/push/unregister")
 async def unregister_push_token(expo_token: str, user: dict = Depends(get_current_user)):
-    await db.push_tokens.delete_one({"expo_token": expo_token, "user_id": user["id"]})
-    return {"success": True}
+    result = await db.push_tokens.delete_one({"expo_token": expo_token, "user_id": user["id"]})
+    return {"success": True, "deleted": bool(getattr(result, "deleted_count", 0))}
+
+
+class PushUnregisterIn(BaseModel):
+    expo_token: str = Field(min_length=1, max_length=512)
+
+
+@api.post("/push/unregister")
+async def unregister_push_token_body(body: PushUnregisterIn, user: dict = Depends(get_current_user)):
+    """Body variant: keeps the device token out of URLs/access logs."""
+    result = await db.push_tokens.delete_one({"expo_token": body.expo_token, "user_id": user["id"]})
+    return {"success": True, "deleted": bool(getattr(result, "deleted_count", 0))}
 
 
 @api.get("/push/web/vapid-public-key")
@@ -3745,18 +3800,37 @@ async def get_my_referral(user: dict = Depends(get_current_user)):
     return {"code": code, "invited_count": invited, "badge": badge, "next_milestone": next_m, "reward_points": reward_points, "qualified_count": sum(1 for x in referral_events if x.get("status") in {"qualified", "rewarded"}), "events": referral_events}
 
 @api.get("/referral/leaderboard")
-async def referral_leaderboard():
+async def referral_leaderboard(request: Request, country_code: Optional[str] = None, limit: int = 10):
+    """Public, but never global: one marketplace per board. Explicit
+    country_code wins; otherwise a signed-in caller gets their account
+    country (clients call this bare), anonymous defaults to SA like
+    public discovery. Only invitees in that country count, and the
+    inviter must belong to it too."""
+    if country_code:
+        active_cc = country_code_or_default(country_code)
+    else:
+        try:
+            caller = await get_current_user(request)
+            active_cc = country_code_or_default(caller.get("country_code"))
+        except HTTPException:
+            active_cc = country_code_or_default(None)
+    limit = max(1, min(int(limit or 10), 50))
     pipeline = [
-        {"$match": {"referred_by": {"$ne": None, "$exists": True}}},
+        {"$match": {"referred_by": {"$nin": [None, ""], "$exists": True},
+                    "country_code": active_cc, "banned": {"$ne": True}}},
         {"$group": {"_id": "$referred_by", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}}, {"$limit": 10},
+        {"$sort": {"count": -1}}, {"$limit": limit},
     ]
-    rows = await db.users.aggregate(pipeline).to_list(length=10)
+    rows = await db.users.aggregate(pipeline).to_list(length=limit)
     enriched = []
     for r in rows:
-        u = await db.users.find_one({"referral_code": r["_id"]}, {"_id": 0, "name": 1, "city": 1, "verified": 1})
+        u = await db.users.find_one(
+            {"referral_code": r["_id"], "country_code": active_cc, "banned": {"$ne": True}},
+            {"_id": 0, "name": 1, "city": 1, "verified": 1, "avatar_url": 1})
         if u:
             u["invites"] = r["count"]
+            u["rank"] = len(enriched) + 1
+            u["country_code"] = active_cc
             enriched.append(u)
     return enriched
 
@@ -3772,7 +3846,7 @@ async def cloudinary_signature(
 ):
     if resource_type not in ("image", "video", "raw"):
         raise HTTPException(400, "Invalid resource_type")
-    allowed = ("listings/", "stories/", "avatars/", "ads/", "chat/")
+    allowed = ("listings/", "stories/", "avatars/", "ads/", "chat/", "resumes/")
     folder_with_user = f"{folder}/{user['id']}"
     if not any(folder.startswith(p.rstrip("/")) for p in allowed):
         raise HTTPException(400, "Invalid folder")
@@ -3908,6 +3982,15 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     if requested_cc and requested_cc != profile_cc and user.get("role") != "admin":
         raise HTTPException(409, "غيّر الدولة النشطة أولاً قبل نشر الإعلان")
     effective_cc = requested_cc if user.get("role") == "admin" and requested_cc else profile_cc
+    # Phase 4 (4S): site-controls enforcement on the write path (draft
+    # publish reuses this handler, so it inherits every gate).
+    if _country_disabled(effective_cc, await _site_control_value("countries")):
+        raise HTTPException(
+            403, "النشر متوقف مؤقتًا في دولتك — سنعود قريبًا. "
+                 "Posting is temporarily paused in your country.")
+    _catalog_overrides = await _site_control_value("catalog")
+    if body.category in {str(k) for k in _catalog_overrides.get("disabled") or []}:
+        raise HTTPException(422, "هذه الفئة غير متاحة للنشر حاليًا")
     # Dialect country scoping: subcategory must be offered in the listing's
     # country (plates/falcons/floor hidden in EG, buffalo Egypt-only).
     _sub_node = next((sub for sub in cat.get("subcategories") or []
@@ -3972,6 +4055,28 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     )
     listing_id = str(uuid.uuid4())
     mod_flags = detect_moderation_flags(f"{body.title} {body.description}")
+    # Admin moderation control: brand-new (account < 7 days or zero prior
+    # approved listings), unverified and low-trust sellers wait for manual
+    # review even when the content itself is clean. The approved-listing
+    # count is supplied here because the user row does not carry it; a
+    # count failure fails OPEN (documented choice, like the settings read
+    # in _site_control_value) and the account-age signal still applies.
+    if not mod_flags:
+        _mod_settings = await _site_control_value("moderation")
+        _mod_user = user
+        if _mod_settings.get("require_review_new_sellers"):
+            try:
+                _approved_count = await db.listings.count_documents({
+                    "user_id": user["id"],
+                    "$or": [{"moderation": "approved"},
+                            {"moderation": {"$exists": False}},
+                            {"moderation": None}]})
+                _mod_user = {**user,
+                             "approved_listings_count": _approved_count}
+            except Exception:
+                pass  # fail-open: age/phone/trust signals still apply
+        if _moderation_needs_review(_mod_user, _mod_settings):
+            mod_flags = ["site_control_review"]
     is_banned = bool(mod_flags)
     doc = {
         "id": listing_id,
@@ -3988,6 +4093,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "custom_fields": custom_fields,
         "auction_end_at": auction_end_at,
         "images": body.images,
+        "image_count": len([u for u in (body.images or []) if u]),
         "videos": body.videos,
         "country_code": effective_cc,
         "region_id": _loc["region_id"],
@@ -4021,6 +4127,12 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     await db.listings.insert_one(doc)
     doc.pop("_id", None)
     _cache_invalidate()
+    await _analytics_event("listing_created", user_id=user["id"],
+                           country_code=effective_cc, listing_id=listing_id)
+    if doc.get("moderation") == "approved":
+        await _analytics_event("listing_published", user_id=user["id"],
+                               country_code=effective_cc,
+                               listing_id=listing_id)
 
     # If a banned word or suspicious pattern triggered moderation, ping all admins
     # with the specific flag codes so the queue at /admin/listings/pending is actionable.
@@ -4031,8 +4143,8 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
             for adm in admins:
                 await _send_user_notification(
                     user_id=adm["id"],
-                    title="🚩 إعلان بانتظار المراجعة",
-                    body=f"تم احتجاز إعلان «{(body.title or '')[:50]}» — السبب: {flags_summary}",
+                    template="moderation_flagged",
+                    params={"title": (body.title or '')[:50], "flags": flags_summary},
                     ntype="moderation_flagged",
                     url=f"/admin/listings/{listing_id}",
                     extra_data={"listing_id": listing_id, "flags": mod_flags},
@@ -4205,8 +4317,8 @@ async def ai_moderate_listing(listing_id: str, title: str, description: str) -> 
                 for adm in admins:
                     await _send_user_notification(
                         user_id=adm["id"],
-                        title="🤖 AI رصد إعلاناً مشتبهاً",
-                        body=f"درجة الخطر {int(score*100)}% — {', '.join(cats[:3])}",
+                        template="ai_moderation_flagged",
+                        params={"score": int(score*100), "categories": ', '.join(cats[:3])},
                         ntype="ai_moderation_flagged",
                         url=f"/admin/listings/{listing_id}",
                         extra_data={"listing_id": listing_id, "score": score, "categories": cats, "reason": reason},
@@ -4262,7 +4374,7 @@ async def create_listing_offer(listing_id: str, body: OfferIn, country_code: Opt
         await db.listing_offers.insert_one(offer)
     payload = {k: v for k, v in offer.items() if k != "_id"}
     try:
-        asyncio.create_task(_send_user_notification(listing["user_id"], "عرض سعر جديد", f"تم تقديم عرض بقيمة {offer['amount']:,.0f} {listing.get('currency') or ''} على إعلانك", "listing_offer", f"/listing/{listing_id}", {"listing_id": listing_id, "offer_id": offer["id"]}))
+        asyncio.create_task(_send_user_notification(listing["user_id"], ntype="listing_offer", url=f"/listing/{listing_id}", extra_data={"listing_id": listing_id, "offer_id": offer["id"]}, template="listing_offer", params={"amount": f"{offer['amount']:,.0f}", "currency": listing.get('currency') or ''}))
         if "_chat_hub" in globals():
             asyncio.create_task(_chat_hub.send_to_user(listing["user_id"], {"type": "listing_offer", "data": payload}))
     except Exception:
@@ -4356,14 +4468,131 @@ async def decide_listing_offer(offer_id: str, body: OfferDecisionIn, country_cod
     update["action_history"] = list(offer.get("action_history") or []) + [{"action": body.action, "by": user["id"], "at": now, "amount": update.get("amount", offer.get("amount"))}]
     await db.listing_offers.update_one({"id": offer_id}, {"$set": update})
     recipient = offer["buyer_id"] if is_seller else offer["seller_id"]
-    title = "تم قبول عرضك" if body.action == "accept" else "تم رفض العرض" if body.action == "reject" else "عرض مضاد جديد"
+    _offer_template = {"accept": "offer_accepted", "reject": "offer_rejected"}.get(body.action, "offer_counter")
     try:
-        asyncio.create_task(_send_user_notification(recipient, title, body.message or title, "listing_offer_update", f"/listing/{offer['listing_id']}", {"listing_id": offer["listing_id"], "offer_id": offer_id, "status": update["status"]}))
+        asyncio.create_task(_send_user_notification(recipient, ntype="listing_offer_update", url=f"/listing/{offer['listing_id']}", extra_data={"listing_id": offer["listing_id"], "offer_id": offer_id, "status": update["status"]}, template=_offer_template, params={"message": body.message or ""}))
         if "_chat_hub" in globals():
             asyncio.create_task(_chat_hub.send_to_user(recipient, {"type": "listing_offer_update", "data": {"offer_id": offer_id, **update}}))
     except Exception:
         logger.debug("offer decision notification scheduling failed", exc_info=True)
     return {"success": True, "offer_id": offer_id, **update}
+
+
+# --- Listing-card payload (Phase 4 slice 4D-3) -----------------------------
+# One projection for every card feed (list/search/recommended/recent/
+# trending): cover image only + image_count, honest-price keys, badge
+# keys, and the closed set of custom_fields the card-facts line reads.
+# _attach_card_facts then replaces those fact keys with short localized
+# strings and prunes custom_fields back to what clients actually read,
+# so the facts line costs ~nothing on the wire.
+_CARD_CF_KEEP = {
+    "post_type", "deal_type", "price_mode", "negotiable", "salary_min",
+    "salary_max", "salary_period", "rate", "expected_salary",
+    "salary_currency", "pricing_type", "company_name", "is_auction",
+}
+CARD_PROJECTION = {
+    "_id": 0,
+    "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
+    "currency_code": 1, "category": 1, "subcategory": 1, "city": 1,
+    "district": 1, "region": 1, "region_id": 1, "city_id": 1,
+    "district_id": 1, "location_id": 1,
+    "country_code": 1, "images": {"$slice": 1}, "image_count": 1,
+    "videos": {"$slice": 1}, "created_at": 1,
+    "views": 1, "clicks": 1, "favorites": 1, "is_demo": 1,
+    "demo_label": 1, "user_id": 1, "status": 1,
+    "listing_format": 1, "auction_end_at": 1, "is_boosted": 1,
+    "verified": 1, "ai_badge": 1, "availability_confirmed_at": 1,
+    **{f"custom_fields.{k}": 1
+       for k in sorted(_CARD_CF_KEEP | set(CARD_FACT_FIELD_KEYS))},
+}
+
+
+def _card_lang(request) -> str:
+    lang = ""
+    if request is not None:
+        lang = str(request.headers.get("x-haraj-language") or "").lower()
+    return lang if lang in ("ar", "en", "ur", "hi", "bn", "fr") else "ar"
+
+
+def _attach_card_facts(items, lang="ar", prune=True):
+    """Attach localized card_facts; optionally prune fact source keys."""
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            facts = card_facts(item, lang)
+        except Exception:
+            facts = []
+        if facts:
+            item["card_facts"] = facts
+        if prune and isinstance(item.get("custom_fields"), dict):
+            item["custom_fields"] = {
+                k: v for k, v in item["custom_fields"].items()
+                if k in _CARD_CF_KEEP}
+        if not item.get("image_count"):
+            imgs = item.get("images") or []
+            item["image_count"] = len(imgs) if isinstance(imgs, list) else 0
+    return items
+
+
+def _auction_public_state(item, top_bid=None, bid_count=None):
+    """Public auction state for detail/card payloads (4D-4).
+
+    Reserve price itself is secret («السعر الاحتياطي (سري)») — only
+    has_reserve/reserve_met booleans leave the server. Callers strip
+    cf.reserve_price via _strip_auction_secrets before responding.
+    """
+    if not _lfmt.is_auction_listing(item):
+        return None
+    cf = item.get("custom_fields") or {}
+    terms = _lfmt.auction_terms(item)
+    top_amount = None
+    if isinstance(top_bid, dict) and top_bid.get("amount") is not None:
+        try:
+            top_amount = float(top_bid["amount"])
+        except (TypeError, ValueError):
+            top_amount = None
+    reserve = terms.get("reserve_price")
+    end_dt = _auction_end_datetime(item)
+    ended = item.get("status") == "ended" or bool(
+        end_dt and end_dt <= datetime.now(timezone.utc))
+    return {
+        "starting_bid": terms.get("starting_bid"),
+        "current_bid": top_amount,
+        "bid_count": bid_count,
+        "min_increment": terms.get("min_increment"),
+        "buy_now_price": terms.get("buy_now_price"),
+        "has_reserve": reserve is not None,
+        "reserve_met": bool(
+            reserve is not None and top_amount is not None
+            and top_amount >= reserve),
+        "auction_end_at": end_dt.isoformat() if end_dt else None,
+        "ended": ended,
+        "ended_reason": item.get("ended_reason"),
+        "winner_id": item.get("winner_id"),
+    }
+
+
+def _strip_auction_secrets(item):
+    cf = item.get("custom_fields") if isinstance(item, dict) else None
+    if isinstance(cf, dict):
+        cf.pop("reserve_price", None)
+    meta = item.get("auction_meta") if isinstance(item, dict) else None
+    if isinstance(meta, dict):
+        meta.pop("reserve_price", None)
+    return item
+
+
+async def _attach_auction_state(item):
+    """Detail payload: auction_state + reserve secret stripped."""
+    if not _lfmt.is_auction_listing(item):
+        # Stale cf.reserve_price on a non-auction listing is still secret.
+        return _strip_auction_secrets(item)
+    top = await db.bids.find_one(
+        {"listing_id": item["id"]}, {"_id": 0}, sort=[("amount", -1)])
+    count = await db.bids.count_documents({"listing_id": item["id"]})
+    item["auction_state"] = _auction_public_state(item, top, count)
+    return _strip_auction_secrets(item)
 
 @api.get("/listings")
 async def list_listings(
@@ -4399,7 +4628,9 @@ async def list_listings(
     skip = max(0, skip)
 
     # Check in-memory cache before hitting Mongo. Honors If-None-Match.
-    cache_key = f"{request.url.path}?{request.url.query}" if request else None
+    # Card facts are localized, so language is part of the cache identity.
+    card_lang = _card_lang(request)
+    cache_key = f"{request.url.path}?{request.url.query}|lang={card_lang}" if request else None
     if cache_key and not (q and q.strip()):
         cached = _cache_get(cache_key)
         if cached:
@@ -4409,7 +4640,7 @@ async def list_listings(
             hdrs = {
                 "ETag": f'"{etag_cached}"',
                 "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-                "Vary": "Accept-Encoding",
+                "Vary": "Accept-Encoding, X-Haraj-Language",
                 "X-Cache-Ready": "true",
             }
             if inm_c and inm_c.strip('"') == etag_cached:
@@ -4489,27 +4720,17 @@ async def list_listings(
     elif sort == "popular":
         sort_field = [("is_boosted", -1), ("views", -1)]
 
-    # Slim projection — only the fields a listing card actually renders.
-    # Cuts response size by ~70% (no custom_fields/search_blob/media_urls/etc).
-    SLIM_PROJ = {
-        "_id": 0,
-        "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
-        "currency_code": 1, "category": 1, "subcategory": 1, "city": 1,
-        "district": 1, "region": 1, "region_id": 1, "city_id": 1,
-        "district_id": 1, "location_id": 1,
-        "country_code": 1, "images": {"$slice": 1}, "videos": 1, "created_at": 1,
-        "views": 1, "favorites": 1, "is_demo": 1, "demo_label": 1,
-        "user_id": 1, "status": 1,
-        # ListingTypeBadge on cards reads intent from these two fields;
-        # without them the badge can never render in list views.
-        "custom_fields.post_type": 1, "custom_fields.deal_type": 1,
-    }
-    projection = SLIM_PROJ if fields != "full" else {"_id": 0}
+    # Slim projection — only the fields a listing card actually renders
+    # (shared CARD_PROJECTION, Phase 4 slice 4D-3).
+    projection = CARD_PROJECTION if fields != "full" else {"_id": 0}
 
     if q and q.strip():
         items, total, fuzzy_used = await _search_listings_engine(
             db, q.strip(), query, sort_field, limit=limit, skip=skip
         )
+        _attach_card_facts(items, card_lang, prune=(fields != "full"))
+        for _it in items:
+            _strip_auction_secrets(_it)
         return {"total": total, "items": items, "fuzzy": fuzzy_used, "page": page or (skip // limit + 1), "limit": limit}
 
     if sort in ("nearest", "farthest") and lat is not None and lng is not None:
@@ -4521,6 +4742,9 @@ async def list_listings(
             return (la - lat) ** 2 + (ln - lng) ** 2
         pool.sort(key=_dist, reverse=(sort == "farthest"))
         items = pool[skip:skip + limit]
+        _attach_card_facts(items, card_lang, prune=(fields != "full"))
+        for _it in items:
+            _strip_auction_secrets(_it)
         return {"total": len(pool), "items": items, "page": page or (skip // limit + 1), "limit": limit}
 
     # Skip the expensive count when paginating by cursor — Mongo can't short-circuit
@@ -4530,6 +4754,9 @@ async def list_listings(
     cursor_q = db.listings.find(query, projection).sort(sort_field).skip(effective_skip).limit(limit)
     items = await cursor_q.to_list(length=limit)
     next_cursor = items[-1].get("created_at") if (using_cursor and items and len(items) == limit) else None
+    _attach_card_facts(items, card_lang, prune=(fields != "full"))
+    for _it in items:
+        _strip_auction_secrets(_it)
     body = {"total": total, "items": items, "page": page or (skip // limit + 1), "limit": limit, "next_cursor": next_cursor}
     # Edge-cacheable for 120s with 300s stale-while-revalidate.
     import hashlib as _hl
@@ -4539,13 +4766,12 @@ async def list_listings(
     final_hdrs = {
         "ETag": f'"{etag}"',
         "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
-        "Vary": "Accept-Encoding",
+        "Vary": "Accept-Encoding, X-Haraj-Language",
         "X-Cache-Ready": "true",
     }
     if inm and inm.strip('"') == etag:
         return Response(status_code=304, headers=final_hdrs)
     # Stash in memory for the next 60s so repeated identical requests skip the DB
-    cache_key = f"{request.url.path}?{request.url.query}" if request else None
     if cache_key:
         _cache_set(cache_key, (payload_str, etag))
     return JSONResponse(content=payload_str, headers=final_hdrs)
@@ -4659,17 +4885,13 @@ def _cache_invalidate():
 # No ElasticSearch, no fancy ranking — keeps infra cost flat.
 # ============================================================
 @api.get("/search")
-async def search_listings(q: str = "", limit: int = 20, country_code: Optional[str] = None):
+async def search_listings(request: Request, q: str = "", limit: int = 20, country_code: Optional[str] = None):
     """Full-text search over active listings. Ranked by score=views*0.7 + recency*0.3. Hard cap 20."""
     limit = max(1, min(limit, 20))
     if not q or not q.strip():
         return {"items": [], "total": 0, "q": ""}
     query: dict = public_listing_filter_for_country(country_code, {"$text": {"$search": q.strip()}})
-    SLIM = {
-        "_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
-        "currency_code": 1, "category": 1, "city": 1, "country_code": 1,
-        "images": {"$slice": 1}, "created_at": 1, "views": 1, "clicks": 1, "is_demo": 1,
-    }
+    SLIM = CARD_PROJECTION
     # Pull a slightly bigger candidate set, then score in Python (cheap, ≤ 60 docs).
     try:
         pool = await db.listings.find(query, SLIM).sort([("created_at", -1)]).limit(60).to_list(length=60)
@@ -4695,6 +4917,11 @@ async def search_listings(q: str = "", limit: int = 20, country_code: Optional[s
         return v_norm * 0.7 + recency * 0.3
     pool.sort(key=_score, reverse=True)
     items = pool[:limit]
+    _search_user = await _get_user_from_cookie(request)
+    await _analytics_event(
+        "search", user_id=(_search_user or {}).get("id"),
+        country_code=country_code_or_default(country_code))
+    _attach_card_facts(items, _card_lang(request))
     return JSONResponse(
         content=jsonable_encoder({"items": items, "total": len(items), "q": q.strip()}),
         headers={
@@ -4706,30 +4933,30 @@ async def search_listings(q: str = "", limit: int = 20, country_code: Optional[s
 
 
 @api.get("/listings/recommended")
-async def recommended_listings(category: Optional[str] = None, country_code: Optional[str] = None, limit: int = 20):
+async def recommended_listings(request: Request, category: Optional[str] = None, country_code: Optional[str] = None, limit: int = 20):
     """Lightweight recommendation: 60% category similarity + 40% trending mix.
     Anonymous-friendly — works for logged-out users too."""
     limit = max(1, min(limit, 20))
-    SLIM = {
-        "_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
-        "currency_code": 1, "category": 1, "city": 1, "country_code": 1,
-        "images": {"$slice": 1}, "created_at": 1, "views": 1, "is_demo": 1,
-    }
+    SLIM = CARD_PROJECTION
     base_query: dict = public_listing_filter_for_country(country_code)
-    cat_split = max(1, int(limit * 0.6))
-    trend_split = limit - cat_split
+    cat_split = max(1, int(limit * 0.6)) if category else 0
     cat_items = []
     if category:
         cq = {**base_query, "category": {"$in": category_match_values(category)}}
         cat_items = await db.listings.find(cq, SLIM).sort([("created_at", -1)]).limit(cat_split).to_list(length=cat_split)
-    # Trending: views DESC + recent
+    # Trending fills whatever the category slice did not (no category, or
+    # a thin category, must not shrink the feed below `limit`).
+    trend_split = max(0, limit - len(cat_items))
     cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
     tq = {**base_query, "created_at": {"$gte": cutoff}}
     if cat_items:
         seen = [it["id"] for it in cat_items]
         tq["id"] = {"$nin": seen}
-    trend_items = await db.listings.find(tq, SLIM).sort([("views", -1), ("created_at", -1)]).limit(trend_split or limit).to_list(length=trend_split or limit)
+    trend_items = []
+    if trend_split:
+        trend_items = await db.listings.find(tq, SLIM).sort([("views", -1), ("created_at", -1)]).limit(trend_split).to_list(length=trend_split)
     merged = (cat_items + trend_items)[:limit]
+    _attach_card_facts(merged, _card_lang(request))
     return JSONResponse(
         content=jsonable_encoder({"items": merged, "total": len(merged)}),
         headers={
@@ -4780,23 +5007,21 @@ async def track_view(listing_id: str, request: Request, country_code: Optional[s
 
 
 @api.get("/listings/recent")
-async def recent_listings(country_code: Optional[str] = None, user: dict = Depends(get_current_user), limit: int = 20):
+async def recent_listings(request: Request, country_code: Optional[str] = None, user: dict = Depends(get_current_user), limit: int = 20):
     """Recently viewed listings for the authenticated user, newest first."""
     limit = max(1, min(limit, 20))
+    active_cc = _require_active_country(user, country_code, action="عرض المشاهدات الأخيرة")
     rv = await db.recently_viewed.find({"user_id": user["id"]}, {"_id": 0, "listing_id": 1, "ts": 1}).sort("ts", -1).limit(limit).to_list(length=limit)
     ids = [r["listing_id"] for r in rv]
     if not ids:
-        return {"items": [], "total": 0}
-    SLIM = {
-        "_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
-        "currency_code": 1, "category": 1, "city": 1, "country_code": 1,
-        "images": {"$slice": 1}, "created_at": 1, "views": 1, "is_demo": 1,
-    }
-    docs = await db.listings.find(public_listing_filter_for_country(country_code, {"id": {"$in": ids}}), SLIM).to_list(length=limit)
+        return {"items": [], "total": 0, "country_code": active_cc}
+    SLIM = CARD_PROJECTION
+    docs = await db.listings.find(public_listing_filter_for_country(active_cc, {"id": {"$in": ids}}), SLIM).to_list(length=limit)
     # Preserve recently-viewed order.
     by_id = {d["id"]: d for d in docs}
     items = [by_id[i] for i in ids if i in by_id]
-    return {"items": items, "total": len(items)}
+    _attach_card_facts(items, _card_lang(request))
+    return {"items": items, "total": len(items), "country_code": active_cc}
 
 
 class SavedSearchIn(BaseModel):
@@ -4921,7 +5146,9 @@ async def run_saved_search(sid: str, country_code: Optional[str] = None, limit: 
         base.setdefault("$and", []).append({"search_blob": {"$regex": re.escape(q_norm), "$options": "i"}})
     count = await db.listings.count_documents(base)
     items = await db.listings.find(base, {"_id": 0}).sort("created_at", -1).limit(max(1, min(limit, 100))).to_list(length=max(1, min(limit, 100)))
-    return {"saved_search": saved, "items": items, "total": count}
+    return {"saved_search": saved,
+            "items": [_strip_auction_secrets(x) for x in items],
+            "total": count}
 
 
 @api.delete("/search/saved/{sid}")
@@ -5090,12 +5317,14 @@ async def _notify_category_watchers(listing: dict):
         owner = listing.get("user_id")
         watchers = [w for w in watchers if w != owner][:200]
         for uid in watchers:
-            asyncio.create_task(_send_push(
-                uid,
-                "🆕 إعلان جديد في تصنيفك",
-                listing.get("title") or "",
-                {"type": "category_new", "listing_id": listing.get("id"), "category": cat},
-            ))
+            asyncio.create_task(_send_user_notification(
+                uid, ntype="category_new",
+                url=f"/listing/{listing.get('id')}",
+                extra_data={"listing_id": listing.get("id"), "category": cat,
+                            "country_code": listing.get("country_code")},
+                pref_key="broadcasts", template="category_new_listing",
+                params={"title": listing.get("title") or "",
+                        "price": _seo.price_text_ar(listing)}))
     except Exception as _e:
         logger.warning(f"[notify] category-watchers failed: {_e}")
 
@@ -5118,7 +5347,7 @@ async def discovery_listings(
     """
     extra: dict = {}
     if category:
-        extra["category"] = category.strip().lower()
+        extra["category"] = {"$in": category_match_values(category.strip())}
     if city:
         extra["city"] = city.strip()
     if cursor:
@@ -5158,6 +5387,7 @@ async def discovery_listings(
         # public agent feed must stay safe if another data adapter changes it.
         for private_key in ("user_id", "seller", "contact_phone", "contact_phone_source", "show_phone", "phone", "phone_full", "email", "moderation_flags"):
             item.pop(private_key, None)
+        _strip_auction_secrets(item)  # cf.reserve_price is never public
         payload.append(item)
     return JSONResponse(
         content=jsonable_encoder({
@@ -5176,20 +5406,17 @@ async def discovery_listings(
 
 
 @api.get("/listings/trending")
-async def trending_listings(limit: int = 20, country_code: Optional[str] = None, days: int = 7):
+async def trending_listings(request: Request, limit: int = 20, country_code: Optional[str] = None, days: int = 7):
     """Most-viewed active listings in the past `days`. Hard cap 20."""
     limit = max(1, min(limit, 20))
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=max(1, days))).isoformat()
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=max(1, min(int(days or 7), 90)))).isoformat()
     query: dict = public_listing_filter_for_country(country_code, {"created_at": {"$gte": cutoff}})
-    SLIM = {
-        "_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
-        "currency_code": 1, "category": 1, "city": 1, "country_code": 1,
-        "images": {"$slice": 1}, "created_at": 1, "views": 1, "is_demo": 1,
-    }
+    SLIM = CARD_PROJECTION
     cursor = db.listings.find(query, SLIM).sort([("views", -1), ("created_at", -1)]).limit(limit)
     items = await cursor.to_list(length=limit)
+    _attach_card_facts(items, _card_lang(request))
     return JSONResponse(
-        content=jsonable_encoder({"items": items, "total": len(items)}),
+        content=jsonable_encoder({"items": items, "total": len(items), "country_code": country_code_or_default(country_code)}),
         headers={
             "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
             "Vary": "Accept-Encoding",
@@ -5197,11 +5424,54 @@ async def trending_listings(limit: int = 20, country_code: Optional[str] = None,
         },
     )
 
+
+@api.get("/listings/stories")
+@api.get("/stories")
+async def story_feed(request: Request, country_code: Optional[str] = None,
+                     category: Optional[str] = None, limit: int = 20):
+    """Story-format feed (Phase 3 D13 wiring point).
+
+    Matches every story shape via listing_format.story_match_clause()
+    (explicit format + legacy is_story, never resurrecting a listing
+    converted to standard/auction), inside the same public country
+    boundary as every other feed. Cards are normalized to
+    listing_format="story" so clients need one check."""
+    limit = max(1, min(limit, 20))
+    extra = dict(_lfmt.story_match_clause())
+    if category:
+        extra["category"] = {"$in": category_match_values(category)}
+    query = public_listing_filter_for_country(country_code, extra)
+    items = await db.listings.find(query, CARD_PROJECTION).sort(
+        [("created_at", -1)]).limit(limit).to_list(length=limit)
+    for item in items:
+        item["listing_format"] = "story"
+        _strip_auction_secrets(item)
+    _attach_card_facts(items, _card_lang(request))
+    return JSONResponse(
+        content=jsonable_encoder({"items": items, "total": len(items),
+                                  "country_code": country_code_or_default(country_code)}),
+        headers={
+            "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+            "Vary": "Accept-Encoding, X-Haraj-Language",
+            "X-Cache-Ready": "true",
+        },
+    )
+
+def _detail_listing_filter(country_code, extra):
+    """Direct-link detail filter (4D-4): discovery stays active-only,
+    but a shared link to a sold/paused/ended listing must open and show
+    its state instead of 404. Moderation/demo/test-title/country rules
+    are unchanged."""
+    query = public_listing_filter_for_country(country_code, extra)
+    query["$and"][0] = {"status": {
+        "$in": ["active", "sold", "paused", "ended", "expired"]}}
+    return query
+
 @api.get("/listings/by-slug/{slug}")
 async def get_listing_by_slug(slug: str, request: Request, country_code: Optional[str] = None, lang: Optional[str] = None):
     """Resolve a listing by its SEO slug. Used by /listing/:slug URLs."""
     item = await db.listings.find_one(
-        public_listing_filter_for_country(country_code, {"slug": slug}),
+        _detail_listing_filter(country_code, {"slug": slug}),
         {"_id": 0},
     )
     if not item:
@@ -5222,6 +5492,7 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
         elif (item.get("contact_phone_source") == "custom") and item.get("contact_phone"):
             seller["phone_full"] = item["contact_phone"]
     item["seller"] = seller
+    await _attach_auction_state(item)
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "public, s-maxage=300, stale-while-revalidate=600", "Vary": "Accept-Encoding", "X-Cache-Ready": "true"})
 
 
@@ -5277,7 +5548,7 @@ async def listing_discovery_profile(listing_id: str, user: dict = Depends(get_cu
 async def get_listing(listing_id: str, request: Request, country_code: Optional[str] = None, lang: Optional[str] = None):
     # Accept either UUID or slug for legacy/SEO URL compatibility
     item = await db.listings.find_one(
-        public_listing_filter_for_country(country_code, {"$or": [{"id": listing_id}, {"slug": listing_id}]}),
+        _detail_listing_filter(country_code, {"$or": [{"id": listing_id}, {"slug": listing_id}]}),
         {"_id": 0},
     )
     if not item:
@@ -5290,8 +5561,13 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
         item["description"] = localized["description"]
         item["seo_content_language"] = (lang or "ar").lower()
     seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "trust_score": 1, "avatar_url": 1, "created_at": 1})
+    # 4J-3 seeker privacy: job seekers are reached via in-app chat;
+    # phone/WhatsApp stay hidden unless they opted to publish contact.
+    item["contact_hidden"] = _jobs.seeker_contact_hidden(item)
+    if item["contact_hidden"]:
+        item["contact_phone"] = None
     if seller:
-        if not item.get("show_phone", True):
+        if item["contact_hidden"] or not item.get("show_phone", True):
             seller["phone_full"] = None
             seller["phone"] = None
         elif (item.get("contact_phone_source") == "custom") and item.get("contact_phone"):
@@ -5299,6 +5575,7 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     item["seller"] = seller
     item["like_count"] = await db.listing_likes.count_documents({"listing_id": item["id"]})
     item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
+    await _attach_auction_state(item)
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "public, s-maxage=300, stale-while-revalidate=600", "Vary": "Accept-Encoding", "X-Cache-Ready": "true"})
 
 @api.get("/listings/{listing_id}/like/check")
@@ -5370,8 +5647,7 @@ async def create_listing_comment(listing_id: str, body: ListingCommentIn, countr
     if recipient_id and recipient_id != user["id"]:
         ntype = "comment_reply" if parent else "comment"
         route = f"/listing/{listing_id}?focus=comments&comment={comment['id']}#comments"
-        title = "رد جديد على تعليقك" if parent else "تعليق جديد على إعلانك"
-        asyncio.create_task(_send_user_notification(recipient_id, title, (user.get("name") or "مستخدم") + ": " + comment["text"][:120], ntype, route, {"entity": "comment", "entity_id": comment["id"], "listing_id": listing_id, "comment_id": comment["id"], "parent_id": body.parent_id, "user_id": user["id"], "country_code": active_cc}, pref_key="comments"))
+        asyncio.create_task(_send_user_notification(recipient_id, ntype=ntype, url=route, extra_data={"entity": "comment", "entity_id": comment["id"], "listing_id": listing_id, "comment_id": comment["id"], "parent_id": body.parent_id, "user_id": user["id"], "country_code": active_cc}, pref_key="comments", template="comment_reply" if parent else "comment_new", params={"name": user.get("name") or "مستخدم", "text": comment["text"][:120]}))
     return comment
 
 @api.post("/listing-comments/{comment_id}/report")
@@ -5398,7 +5674,7 @@ async def delete_listing_comment(comment_id: str, user: dict = Depends(get_curre
     return {"ok": True}
 
 @api.get("/listings/{listing_id}/similar")
-async def similar_listings(listing_id: str, limit: int = 12, country_code: Optional[str] = None):
+async def similar_listings(request: Request, listing_id: str, limit: int = 12, country_code: Optional[str] = None):
     base = await db.listings.find_one(
         public_listing_filter_for_country(country_code, {"id": listing_id}),
         {"_id": 0},
@@ -5433,7 +5709,7 @@ async def similar_listings(listing_id: str, limit: int = 12, country_code: Optio
                 {"_id": 0}
             ).limit(limit - len(same_city)).to_list(length=limit)
             same_city.extend(more)
-        return same_city
+        return [_strip_auction_secrets(x) for x in _attach_card_facts(same_city, _card_lang(request), prune=False)]
 
     # Build OR query: any candidate listing whose title contains any base token,
     # OR whose description contains any base token, plus same category as a soft filter.
@@ -5494,7 +5770,7 @@ async def similar_listings(listing_id: str, limit: int = 12, country_code: Optio
     ranked = sorted(candidates, key=lambda c: (-score(c), -_ts(c)))
     # Filter out completely-irrelevant items (zero score)
     ranked = [c for c in ranked if score(c) > 0]
-    return ranked[:limit]
+    return [_strip_auction_secrets(x) for x in _attach_card_facts(ranked[:limit], _card_lang(request), prune=False)]
 
 @api.delete("/listings/{listing_id}")
 async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)):
@@ -5840,7 +6116,7 @@ def _auction_end_datetime(listing: dict) -> Optional[datetime]:
 
 
 @api.get("/auctions/active")
-async def active_auctions(country_code: Optional[str] = None, limit: int = 30):
+async def active_auctions(request: Request, country_code: Optional[str] = None, limit: int = 30):
     limit = max(1, min(limit, 20))
     q: dict = public_listing_filter_for_country(country_code, _lfmt.auction_match_clause())
     candidates = await db.listings.find(q, {"_id": 0}).sort("created_at", -1).limit(min(60, limit * 3)).to_list(length=min(60, limit * 3))
@@ -5863,7 +6139,10 @@ async def active_auctions(country_code: Optional[str] = None, limit: int = 30):
         )
         it["top_bid"] = top
         it["bid_count"] = await db.bids.count_documents({"listing_id": it["id"]})
-    return items
+        it["auction_state"] = _auction_public_state(
+            it, it.get("top_bid"), it["bid_count"])
+        _strip_auction_secrets(it)
+    return _attach_card_facts(items, _card_lang(request), prune=False)
 
 @api.get("/auctions/{listing_id}/bids")
 async def auction_bids(listing_id: str, country_code: Optional[str] = None, limit: int = 20):
@@ -5922,14 +6201,18 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
         # Snapshot — current state at connect time.
         top = await db.bids.find_one({"listing_id": listing_id}, {"_id": 0}, sort=[("amount", -1)])
         count = await db.bids.count_documents({"listing_id": listing_id})
-        listing = await db.listings.find_one({"id": listing_id}, {"_id": 0, "price": 1, "auction_end_at": 1, "status": 1})
+        listing = await db.listings.find_one({"id": listing_id}, {"_id": 0})
+        _state = _auction_public_state(listing or {}, top, count) or {}
         await websocket.send_json({
             "type": "snapshot",
             "top_bid": top,
             "bid_count": count,
             "starting_price": (listing or {}).get("price"),
-            "auction_end_at": (listing or {}).get("auction_end_at"),
+            "auction_end_at": _state.get("auction_end_at")
+                or (listing or {}).get("auction_end_at"),
             "status": (listing or {}).get("status"),
+            "has_reserve": _state.get("has_reserve", False),
+            "reserve_met": _state.get("reserve_met", False),
         })
         # Keep the connection alive — we only push from server side. Read loop
         # handles client-side ping messages and ignores everything else.
@@ -6010,6 +6293,8 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
     }
     await db.bids.insert_one(bid)
     bid.pop("_id", None)
+    await _analytics_event("auction_bid", user_id=user["id"],
+                           country_code=active_cc, listing_id=listing_id)
     # ---- Anti-snipe: if this bid lands within the last 60 seconds of the
     # auction window, automatically push `end_time` forward by 60 seconds so
     # other bidders get a fair chance to respond. We update the `custom_fields.
@@ -6039,10 +6324,14 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
         logger.warning(f"[anti-snipe] {_e}")
     # Live fan-out — every connected watcher sees the new bid within <100ms.
     count = await db.bids.count_documents({"listing_id": listing_id})
+    _reserve = _lfmt.auction_terms(listing).get("reserve_price")
     event = {
         "type": "bid",
         "bid": bid,
         "bid_count": count,
+        "has_reserve": _reserve is not None,
+        "reserve_met": bool(_reserve is not None
+                            and float(body.amount) >= float(_reserve)),
     }
     if extended_to:
         event["extended_to"] = extended_to
@@ -6052,8 +6341,8 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
         try:
             asyncio.create_task(_send_user_notification(
                 user_id=top["user_id"],
-                title="📈 تم تجاوز عرضك!",
-                body=f"عرض جديد بقيمة {body.amount} {listing.get('currency', 'ر.س')} على «{(listing.get('title') or '')[:40]}»",
+                template="auction_outbid",
+                params={"amount": body.amount, "currency": listing.get('currency', 'ر.س'), "title": (listing.get('title') or '')[:40]},
                 ntype="auction_outbid",
                 url=f"/listing/{listing_id}",
                 extra_data={"listing_id": listing_id, "amount": body.amount},
@@ -6062,6 +6351,101 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
         except Exception:
             pass
     return {"success": True, "bid": bid, "bid_count": count}
+
+@api.get("/auctions/{listing_id}/state")
+async def auction_state(listing_id: str, country_code: Optional[str] = None):
+    """Public auction state (4D-4) for clients without the live socket:
+    current bid, count, reserve-met boolean, buy-now, end, ended.
+    The reserve price itself never leaves the server."""
+    listing = await db.listings.find_one(
+        public_listing_filter_for_country(
+            country_code, {"id": listing_id, **_lfmt.auction_match_clause()}),
+        {"_id": 0})
+    if not listing:
+        # Ended auctions drop out of the public active filter; the detail
+        # page still needs the final state, so fall back to any status
+        # within the same country.
+        listing = await db.listings.find_one(
+            {"id": listing_id,
+             "country_code": country_code_or_default(country_code),
+             **_lfmt.auction_match_clause()}, {"_id": 0})
+    if not listing:
+        raise HTTPException(404, "المزاد غير موجود")
+    top = await db.bids.find_one(
+        {"listing_id": listing_id}, {"_id": 0}, sort=[("amount", -1)])
+    count = await db.bids.count_documents({"listing_id": listing_id})
+    state = _auction_public_state(listing, top, count) or {}
+    state["top_bid"] = (
+        {"amount": top.get("amount"), "ts": top.get("ts"),
+         "kind": top.get("kind")} if top else None)
+    return state
+
+@api.post("/auctions/{listing_id}/buy-now")
+async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    """Buy-now (4D-4): records a winning bid at the buy-now price and
+    ends the auction. No money moves through the platform (owner rule:
+    no payment holding) — buyer and seller arrange payment directly,
+    exactly like a winning bid."""
+    active_cc = _require_active_country(user, country_code, action="الشراء الفوري")
+    listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id, **_lfmt.auction_match_clause()}), {"_id": 0})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود")
+    if listing.get("user_id") == user["id"]:
+        raise HTTPException(400, "لا يمكنك الشراء الفوري لإعلانك")
+    buy_now = _lfmt.auction_terms(listing).get("buy_now_price")
+    if not buy_now:
+        raise HTTPException(400, "هذا المزاد بلا سعر شراء فوري")
+    end_dt = _auction_end_datetime(listing)
+    if listing.get("status") != "active" or (end_dt and end_dt <= datetime.now(timezone.utc)):
+        raise HTTPException(409, "انتهى وقت المزاد")
+    top = await db.bids.find_one({"listing_id": listing_id}, {"_id": 0}, sort=[("amount", -1)])
+    if top and float(top.get("amount") or 0) >= float(buy_now):
+        raise HTTPException(409, "تجاوزت المزايدات سعر الشراء الفوري")
+    now = datetime.now(timezone.utc)
+    bid = {
+        "id": str(uuid.uuid4()),
+        "listing_id": listing_id,
+        "user_id": user["id"],
+        "amount": float(buy_now),
+        "currency": listing.get("currency", "ر.س"),
+        "ts": now.isoformat(),
+        "kind": "buy_now",
+    }
+    await db.bids.insert_one(bid)
+    bid.pop("_id", None)
+    await _analytics_event("auction_bid", user_id=user["id"],
+                           country_code=active_cc, listing_id=listing_id)
+    # Atomic claim: only the first buy-now ends the auction.
+    claimed = await db.listings.update_one(
+        {"id": listing_id, "status": "active"},
+        {"$set": {"status": "ended", "ended_at": now.isoformat(),
+                  "ended_reason": "buy_now", "winner_id": user["id"]}})
+    if not getattr(claimed, "modified_count", 1):
+        await db.bids.delete_one({"id": bid["id"]})
+        raise HTTPException(409, "انتهى وقت المزاد")
+    count = await db.bids.count_documents({"listing_id": listing_id})
+    asyncio.create_task(_broadcast_auction_event(listing_id, {
+        "type": "ended", "reason": "buy_now", "bid": bid,
+        "bid_count": count}))
+    for recipient, template in (
+        (listing.get("user_id"), "auction_buy_now_seller"),
+        ((top or {}).get("user_id"), "auction_buy_now_loser"),
+    ):
+        if recipient and recipient != user["id"]:
+            try:
+                asyncio.create_task(_send_user_notification(
+                    user_id=recipient, template=template,
+                    params={"title": (listing.get('title') or '')[:40],
+                            "amount": f"{float(buy_now):,.0f}",
+                            "currency": listing.get('currency', 'ر.س')},
+                    ntype="auction_buy_now", url=f"/listing/{listing_id}",
+                    extra_data={"listing_id": listing_id,
+                                "amount": float(buy_now)},
+                    pref_key="broadcasts"))
+            except Exception:
+                pass
+    return {"success": True, "bid": bid, "bid_count": count,
+            "status": "ended", "ended_reason": "buy_now"}
 
 # Map endpoint - returns listings with lat/lng
 @api.get("/listings/map/nearby")
@@ -6097,6 +6481,8 @@ async def toggle_favorite(listing_id: str, country_code: Optional[str] = None, u
         "created_at": datetime.now(timezone.utc).isoformat()
     })
     await db.listings.update_one({"id": listing_id}, {"$inc": {"favorites": 1}})
+    await _analytics_event("favorite_added", user_id=user["id"],
+                           country_code=active_cc, listing_id=listing_id)
     return {"favorited": True}
 
 @api.delete("/favorites/{listing_id}")
@@ -6125,7 +6511,7 @@ async def list_favorites(country_code: Optional[str] = None, user: dict = Depend
     favs = await db.favorites.find({"user_id": user["id"]}, {"_id": 0}).to_list(length=500)
     listing_ids = [f["listing_id"] for f in favs]
     listings = await db.listings.find(public_listing_filter_for_country(active_cc, {"id": {"$in": listing_ids}}), {"_id": 0}).to_list(length=500)
-    return listings
+    return [_strip_auction_secrets(x) for x in listings]
 
 
 # ============================================================
@@ -6136,12 +6522,20 @@ async def list_favorites(country_code: Optional[str] = None, user: dict = Depend
 @api.post("/price-alerts/{listing_id}")
 async def create_price_alert(listing_id: str, payload: dict, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     active_cc = _require_active_country(user, country_code, action="إنشاء تنبيه سعر")
-    target = float(payload.get("target_price") or 0)
-    if target <= 0:
-        raise HTTPException(400, "target_price required")
-    listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 0, "id": 1, "price": 1, "title": 1, "country_code": 1})
+    raw_target = (payload or {}).get("target_price")
+    if isinstance(raw_target, bool):
+        raise HTTPException(422, "target_price must be a positive number")
+    try:
+        target = float(raw_target)
+    except (TypeError, ValueError):
+        raise HTTPException(422, "target_price must be a positive number")
+    if not math.isfinite(target) or target <= 0:
+        raise HTTPException(422, "target_price must be a positive number")
+    listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 0, "id": 1, "price": 1, "title": 1, "country_code": 1, "user_id": 1, "currency": 1, "currency_code": 1})
     if not listing:
         raise HTTPException(404, "Listing not found")
+    if listing.get("user_id") == user["id"]:
+        raise HTTPException(400, "لا يمكنك إنشاء تنبيه سعر على إعلانك")
     doc = {
         "id": uuid.uuid4().hex,
         "user_id": user["id"],
@@ -6151,26 +6545,33 @@ async def create_price_alert(listing_id: str, payload: dict, country_code: Optio
         "created_at": datetime.now(timezone.utc).isoformat(),
         "current_price": listing.get("price"),
         "title": listing.get("title"),
+        "currency": listing.get("currency"),
+        "currency_code": listing.get("currency_code"),
     }
+    current = listing.get("price")
+    if isinstance(current, (int, float)) and not isinstance(current, bool) and current <= target:
+        # Already at/under target: tell the client now instead of storing
+        # an alert that only fires on some later, unrelated price edit.
+        return {"ok": True, "alert": doc, "triggered": True, "stored": False}
     # Upsert by (user, listing) — one alert per user per listing.
     await db.price_alerts.update_one(
         {"user_id": user["id"], "listing_id": listing_id, "country_code": active_cc},
         {"$set": doc},
         upsert=True,
     )
-    return {"ok": True, "alert": doc}
+    return {"ok": True, "alert": doc, "triggered": False, "stored": True}
 
 @api.get("/price-alerts")
 async def list_price_alerts(country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     active_cc = _require_active_country(user, country_code, action="عرض تنبيهات السعر")
-    items = await db.price_alerts.find({"user_id": user["id"], "country_code": active_cc}, {"_id": 0}).to_list(length=200)
+    items = await db.price_alerts.find({"user_id": user["id"], "country_code": active_cc}, {"_id": 0}).sort("created_at", -1).to_list(length=200)
     return items
 
 @api.delete("/price-alerts/{listing_id}")
 async def delete_price_alert(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     active_cc = _require_active_country(user, country_code, action="إزالة تنبيه السعر")
-    await db.price_alerts.delete_one({"user_id": user["id"], "listing_id": listing_id, "country_code": active_cc})
-    return {"ok": True}
+    result = await db.price_alerts.delete_one({"user_id": user["id"], "listing_id": listing_id, "country_code": active_cc})
+    return {"ok": True, "deleted": bool(getattr(result, "deleted_count", 0))}
 
 
 # ============================================================
@@ -6180,6 +6581,8 @@ async def delete_price_alert(listing_id: str, country_code: Optional[str] = None
 async def block_user(target_id: str, user: dict = Depends(get_current_user)):
     if target_id == user["id"]:
         raise HTTPException(400, "لا يمكنك حظر نفسك")
+    if not await db.users.find_one({"id": target_id}, {"_id": 0, "id": 1}):
+        raise HTTPException(404, "المستخدم غير موجود")
     await db.blocks.update_one(
         {"blocker_id": user["id"], "blocked_id": target_id},
         {"$set": {"blocker_id": user["id"], "blocked_id": target_id, "ts": datetime.now(timezone.utc).isoformat()}},
@@ -6195,23 +6598,50 @@ async def unblock_user(target_id: str, user: dict = Depends(get_current_user)):
 @api.get("/blocks/{target_id}/status")
 async def block_status(target_id: str, user: dict = Depends(get_current_user)):
     exists = await db.blocks.find_one({"blocker_id": user["id"], "blocked_id": target_id}, {"_id": 0, "blocker_id": 1})
-    return {"blocked": bool(exists)}
+    # Only "blocked by me" is disclosed; whether they blocked me stays
+    # private (chat/send already refuses either direction generically).
+    return {"blocked": bool(exists), "blocked_by_me": bool(exists), "target_id": target_id}
 
-async def _check_price_alerts(listing_id: str, new_price: Optional[float]):
-    """Fire push notifications to anyone whose target_price >= new_price."""
-    if new_price is None:
+async def _check_price_alerts(listing_id: str, new_price: Optional[float], old_price: Optional[float] = None):
+    """Fire push notifications to anyone whose target_price >= new_price.
+
+    Only a genuine drop triggers: an edit that re-saves the same price (or
+    raises it while staying under someone's target) must not consume the
+    one-shot alert. Callers pass old_price; unknown old price keeps the
+    legacy behaviour for direct callers."""
+    if new_price is None or isinstance(new_price, bool):
         return
+    try:
+        new_price = float(new_price)
+    except (TypeError, ValueError):
+        return
+    if not math.isfinite(new_price) or new_price <= 0:
+        return
+    if old_price is not None:
+        try:
+            if new_price >= float(old_price):
+                return
+        except (TypeError, ValueError):
+            pass
     alerts = await db.price_alerts.find({"listing_id": listing_id, "target_price": {"$gte": new_price}}, {"_id": 0}).to_list(length=500)
     for a in alerts:
         try:
-            asyncio.create_task(_send_push(
-                a["user_id"],
-                "🔔 سعر مناسب!",
-                f"{a.get('title','إعلان')} — السعر الآن {new_price}",
-                {"type": "price_alert", "listing_id": listing_id},
-            ))
+            _alert_user = await db.users.find_one(
+                {"id": a["user_id"]}, {"_id": 0, "language": 1})
+            _alert_title, _alert_body = _notif_i18n.render(
+                "price_alert", (_alert_user or {}).get("language"),
+                title=a.get('title', 'إعلان'), price=f"{new_price:g}")
+            await _send_push(
+                db, [a["user_id"]],
+                title=_alert_title,
+                body=_alert_body,
+                url=f"/listing/{listing_id}",
+                data={"type": "price_alert", "listing_id": listing_id,
+                      "country_code": a.get("country_code")},
+                pref_key="price_alerts",
+            )
         except Exception:
-            pass
+            logger.warning("[price-alert] push failed listing=%s", listing_id, exc_info=True)
         # Auto-remove the alert so the user is only notified once.
         await db.price_alerts.delete_one({"id": a["id"]})
 
@@ -6518,14 +6948,25 @@ async def voice_call_history(limit: int = 50, user: dict = Depends(get_current_u
     limit = max(1, min(int(limit or 50), 100))
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     now_iso = datetime.now(timezone.utc).isoformat()
+    mine = {"$or": [{"caller_id": user["id"]}, {"callee_id": user["id"]}]}
     await db.call_sessions.update_many(
-        {"status": {"$in": ["ringing", "offered"]}, "expires_at": {"$lte": now_iso}},
+        {**mine, "status": {"$in": ["ringing", "offered"]}, "expires_at": {"$lte": now_iso}},
         {"$set": {"status": "missed", "ended_at": now_iso, "updated_at": now_iso, "end_reason": "invite_expired"}},
     )
-    return await db.call_sessions.find(
-        {"$or": [{"caller_id": user["id"]}, {"callee_id": user["id"]}], "country_code": active_cc},
-        {"_id": 0},
+    # Explicit projection: pending_signals (SDP/ICE, incl. IPs) are
+    # signaling state, never history payload.
+    rows = await db.call_sessions.find(
+        {**mine, "country_code": active_cc},
+        {"_id": 0, "id": 1, "convo_id": 1, "caller_id": 1, "callee_id": 1,
+         "country_code": 1, "status": 1, "created_at": 1, "accepted_at": 1,
+         "ended_at": 1, "end_reason": 1, "updated_at": 1},
     ).sort("created_at", -1).to_list(length=limit)
+    for row in rows:
+        outgoing = row.get("caller_id") == user["id"]
+        row["direction"] = "outgoing" if outgoing else "incoming"
+        row["peer_id"] = row.get("callee_id") if outgoing else row.get("caller_id")
+        row["duration_seconds"] = _call_duration_seconds(row) if row.get("status") == "ended" else 0
+    return rows
 
 
 @app.websocket("/api/ws/chat")
@@ -6626,7 +7067,7 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
                     caller = await db.users.find_one({"id": user_id}, {"_id": 0, "name": 1}) or {}
                     caller_name = str(caller.get("name") or "Haraj Plus")[:120]
                     route = f"/chat?to={user_id}&convo={convo_id}&call_id={call_id}"
-                    await _send_user_notification(to, "مكالمة واردة", "لديك مكالمة صوتية واردة", "incoming_call", route, {"entity": "conversation", "entity_id": convo_id, "conversation_id": convo_id, "convo_id": convo_id, "caller_id": user_id, "caller_name": caller_name, "call_id": call_id, "country_code": session.get("country_code")}, pref_key="messages")
+                    await _send_user_notification(to, ntype="incoming_call", url=route, template="incoming_call", extra_data={"entity": "conversation", "entity_id": convo_id, "conversation_id": convo_id, "convo_id": convo_id, "caller_id": user_id, "caller_name": caller_name, "call_id": call_id, "country_code": session.get("country_code")}, pref_key="messages")
                 continue
             if etype == "read":
                 convo_id = event.get("convo_id")
@@ -6710,6 +7151,11 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         if not linked_listing:
             raise HTTPException(404, "الإعلان المرتبط غير موجود في الدولة المختارة")
     convo_id = "_".join(sorted([user["id"], body.receiver_id]))
+    _first_listing_contact = False
+    if body.listing_id:
+        _first_listing_contact = not await db.messages.find_one(
+            {"convo_id": convo_id, "listing_id": body.listing_id,
+             "sender_id": user["id"]}, {"_id": 1})
     reply_to = None
     reply_id = (body.reply_to or {}).get("id") if isinstance(body.reply_to, dict) else None
     if reply_id:
@@ -6760,6 +7206,10 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         upsert=True
     )
     logger.info("[chat] message persisted id=%s convo=%s sender=%s receiver=%s", msg["id"], convo_id, user["id"], body.receiver_id)
+    if _first_listing_contact:
+        await _analytics_event("contact_seller", user_id=user["id"],
+                               country_code=active_cc,
+                               listing_id=body.listing_id)
     msg.pop("_id", None)
     # Real-time fan-out via WebSocket (instant). Both receiver AND sender's
     # other devices/tabs get the message so they all stay in sync.
@@ -6796,11 +7246,11 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
             try:
                 await _send_user_notification(
                     body.receiver_id,
-                    f"رسالة جديدة من {user.get('name', 'مستخدم')}",
-                    preview,
-                    "new_message",
-                    route,
-                    {"entity": "conversation", "entity_id": convo_id, "conversation_id": convo_id, "convo_id": convo_id, "sender_id": user["id"], "listing_id": body.listing_id, "message_id": msg["id"], "country_code": active_cc},
+                    ntype="new_message",
+                    url=route,
+                    template="new_message",
+                    params={"name": user.get('name', 'مستخدم'), "preview": preview},
+                    extra_data={"entity": "conversation", "entity_id": convo_id, "conversation_id": convo_id, "convo_id": convo_id, "sender_id": user["id"], "listing_id": body.listing_id, "message_id": msg["id"], "country_code": active_cc},
                     pref_key="messages",
                 )
             except Exception as exc:
@@ -6982,6 +7432,10 @@ async def submit_report(body: ReportIn, user: dict = Depends(get_current_user)):
         "status": "open",
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
+    await _analytics_event(
+        "report_submitted", user_id=user["id"],
+        country_code=user.get("country_code"),
+        listing_id=body.target_id if body.target_type == "listing" else None)
     return {"id": rid, "success": True}
 
 
@@ -7121,10 +7575,10 @@ async def respond_buy_request(request_id: str, body: BuyRequestRespondIn, user: 
     try:
         await _send_user_notification(
             req["user_id"],
-            "📩 رد جديد على طلب الشراء",
-            f"ردّ بائع على طلبك «{(req.get('title') or '')[:60]}»: {body.message.strip()[:120]}",
-            "buy_request_response", "/buy-requests",
-            {"request_id": request_id, "match_id": match["id"], "listing_id": body.listing_id or ""},
+            ntype="buy_request_response", url="/buy-requests",
+            template="buy_request_response",
+            params={"title": (req.get('title') or '')[:60], "message": body.message.strip()[:120]},
+            extra_data={"request_id": request_id, "match_id": match["id"], "listing_id": body.listing_id or ""},
         )
     except Exception:
         pass
@@ -7148,47 +7602,50 @@ async def get_resume(user: dict = Depends(get_current_user)):
 @api.post("/listings/{listing_id}/applications")
 async def apply_to_job(listing_id: str, body: JobApplicationIn, user: dict = Depends(get_current_user)):
     cc = _supported_country_or_default(body.country_code, user.get("country_code") or "SA")
-    listing = await db.listings.find_one(public_listing_filter_for_country(cc, {"id": listing_id}), {"_id": 0, "id": 1, "user_id": 1, "category": 1, "country_code": 1})
-    if not listing:
-        raise HTTPException(404, "Listing not found in selected country")
-    if listing.get("user_id") == user["id"]:
-        raise HTTPException(400, "Cannot apply to your own listing")
-    existing = await db.job_applications.find_one({"listing_id": listing_id, "applicant_id": user["id"]}, {"_id": 0})
-    if existing:
-        return {**existing, "already_applied": True}
-    resume_url = body.resume_url
-    if not resume_url:
-        me = await db.users.find_one({"id": user["id"]}, {"_id": 0, "resume": 1})
-        resume_url = ((me or {}).get("resume") or {}).get("url")
-    if not resume_url:
-        raise HTTPException(400, "Upload a resume before applying")
-    now = datetime.now(timezone.utc).isoformat()
-    application = {"id": str(uuid.uuid4()), "listing_id": listing_id, "applicant_id": user["id"], "owner_id": listing["user_id"], "country_code": cc, "resume_url": resume_url, "cover_note": body.cover_note.strip(), "status": "submitted", "created_at": now, "updated_at": now}
-    await db.job_applications.insert_one(application)
-    return {k: v for k, v in application.items() if k != "_id"}
+    result = await _jobs.apply_to_job(db, listing_id, body.model_dump(), user, cc)
+    if not result.get("already_applied"):
+        listing = await db.listings.find_one({"id": listing_id}, {"_id": 0, "title": 1, "user_id": 1})
+        if listing:
+            asyncio.create_task(_send_user_notification(
+                listing["user_id"],
+                ntype="job_application", url=f"/listing/{listing_id}",
+                template="job_application_new",
+                params={"name": user.get('name') or 'مستخدم', "title": (listing.get('title') or '')[:60]},
+                extra_data={"entity": "job_application", "entity_id": result["id"],
+                 "listing_id": listing_id, "country_code": cc},
+                pref_key="jobs"))
+    return result
 
 @api.get("/listings/{listing_id}/applications")
 async def list_job_applications(listing_id: str, user: dict = Depends(get_current_user)):
-    listing = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1})
-    if not listing or listing.get("user_id") != user["id"]:
-        raise HTTPException(403, "Only the listing owner can view applications")
-    return await db.job_applications.find({"listing_id": listing_id}, {"_id": 0}).sort("created_at", -1).limit(500).to_list(length=500)
+    return await _jobs.listing_applicants(db, listing_id, user)
+
+@api.get("/users/me/job-applications")
+async def my_job_applications(user: dict = Depends(get_current_user)):
+    return await _jobs.my_applications(db, user)
+
+@api.get("/users/me/job-applicants")
+async def my_job_applicants(user: dict = Depends(get_current_user)):
+    return await _jobs.employer_inbox(db, user)
+
+@api.put("/listings/{listing_id}/screening-questions")
+async def set_screening_questions(listing_id: str, body: ScreeningQuestionsIn, user: dict = Depends(get_current_user)):
+    return await _jobs.set_screening_questions(db, listing_id, body.questions, user)
 
 @api.patch("/job-applications/{application_id}")
 async def update_job_application(application_id: str, status: str = Query(..., min_length=3, max_length=30), user: dict = Depends(get_current_user)):
-    allowed = {"submitted", "reviewing", "shortlisted", "rejected", "accepted"}
-    if status not in allowed:
-        raise HTTPException(400, "Unsupported application status")
-    result = await db.job_applications.update_one({"id": application_id, "owner_id": user["id"]}, {"$set": {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()}})
-    if not result.modified_count:
-        raise HTTPException(404, "Application not found")
-    return {"success": True, "id": application_id, "status": status}
+    return await _jobs.update_application_status(
+        db, application_id, status, user, notify=_send_user_notification)
+
+@api.get("/employers/{employer_id}")
+async def get_employer_profile(employer_id: str, country_code: Optional[str] = None):
+    return await _jobs.employer_profile(db, employer_id, country_code)
 
 @api.post("/support/tickets")
 async def create_support_ticket(body: SupportTicketIn, user: dict = Depends(get_current_user)):
     priority = body.priority if body.priority in {"low", "normal", "high", "urgent"} else "normal"
     now = datetime.now(timezone.utc).isoformat()
-    ticket = {"id": str(uuid.uuid4()), "user_id": user["id"], "subject": body.subject.strip(), "message": body.message.strip(), "category": body.category.strip() or "general", "priority": priority, "listing_id": body.listing_id, "status": "open", "messages": [{"id": str(uuid.uuid4()), "author_id": user["id"], "message": body.message.strip(), "created_at": now}], "created_at": now, "updated_at": now}
+    ticket = {"id": str(uuid.uuid4()), "user_id": user["id"], "country_code": country_code_or_default(user.get("country_code"), "SA"), "subject": body.subject.strip(), "message": body.message.strip(), "category": body.category.strip() or "general", "priority": priority, "listing_id": body.listing_id, "status": "open", "messages": [{"id": str(uuid.uuid4()), "author_id": user["id"], "author_role": user.get("role") or "user", "message": body.message.strip(), "created_at": now}], "created_at": now, "updated_at": now}
     await db.support_tickets.insert_one(ticket)
     return {k: v for k, v in ticket.items() if k != "_id"}
 
@@ -7211,10 +7668,17 @@ async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict 
     if user.get("role") != "admin": query["user_id"] = user["id"]
     ticket = await db.support_tickets.find_one(query, {"_id": 0, "status": 1})
     if not ticket: raise HTTPException(404, "Ticket not found")
+    text = body.message.strip()
+    if not text:
+        raise HTTPException(422, "الرسالة فارغة")
     now = datetime.now(timezone.utc).isoformat()
-    item = {"id": str(uuid.uuid4()), "author_id": user["id"], "message": body.message.strip(), "created_at": now}
-    await db.support_tickets.update_one({"id": ticket_id}, {"$push": {"messages": item}, "$set": {"status": "open" if user.get("role") != "admin" else "pending_user", "updated_at": now}})
-    return {"success": True, "message": item}
+    is_admin = user.get("role") == "admin"
+    item = {"id": str(uuid.uuid4()), "author_id": user["id"], "author_role": "admin" if is_admin else "user", "message": text, "created_at": now}
+    # Replying reopens a closed/resolved ticket (user) or moves it to
+    # awaiting-user (admin); the resulting status is reported, not hidden.
+    status = "pending_user" if is_admin else "open"
+    await db.support_tickets.update_one({"id": ticket_id}, {"$push": {"messages": item}, "$set": {"status": status, "updated_at": now}})
+    return {"success": True, "message": item, "status": status, "ticket_id": ticket_id}
 
 @api.post("/auth/request-account-deletion")
 async def request_account_deletion(user: dict = Depends(get_current_user)):
@@ -7806,6 +8270,13 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         raise HTTPException(409, "لا يمكن تغيير دولة الإعلان عبر التعديل")
     if user.get("role") != "admin" and profile_cc != listing_cc:
         raise HTTPException(409, "غيّر الدولة النشطة إلى دولة الإعلان قبل تعديله")
+    # Phase 4 closure D7: the country pause binds edits exactly like
+    # creates — a paused market accepts no listing writes at all.
+    # (Settings read fails open, documented in _site_control_value.)
+    if _country_disabled(listing_cc, await _site_control_value("countries")):
+        raise HTTPException(
+            403, "النشر متوقف مؤقتًا في دولتك — سنعود قريبًا. "
+                 "Posting is temporarily paused in your country.")
     _loc_keys = ("region_id", "city_id", "district_id", "location_id",
                  "city", "district")
     if any(update_data.get(k) is not None for k in _loc_keys):
@@ -7937,6 +8408,15 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         raise HTTPException(
             422, "فئة المزادات لا تقترن بصيغة عادية/ستوري — اختر فئة حقيقية للمزاد أو غيّر الفئة")
     _category_changed = _edit_cat != _stored_cat
+    # Phase 4 closure D7: an edit may not move a listing INTO an
+    # admin-disabled category (same 422 as create). Staying in a category
+    # that was disabled after posting is not trapped — only the move in
+    # is refused. Settings read fails open (see _site_control_value).
+    if _category_changed:
+        _edit_catalog = await _site_control_value("catalog")
+        if _edit_cat in {str(k) for k in
+                         _edit_catalog.get("disabled") or []}:
+            raise HTTPException(422, "هذه الفئة غير متاحة للنشر حاليًا")
     _pair_changed = (_edit_cat, _edit_sub) != (_stored_cat, _stored_sub)
     _format_changed = _edit_format != _stored_format
     _migrating_legacy = _legacy_general and _category_changed
@@ -8107,8 +8587,8 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
                 for adm in admins:
                     await _send_user_notification(
                         user_id=adm["id"],
-                        title="🚩 تعديل إعلان بانتظار المراجعة",
-                        body=f"«{edited_title[:50]}» — {flags_summary}",
+                        template="moderation_flagged",
+                        params={"title": edited_title[:50], "flags": flags_summary},
                         ntype="moderation_flagged",
                         url=f"/admin/listings/{listing_id}",
                         extra_data={"listing_id": listing_id, "flags": new_flags, "kind": "update"},
@@ -8117,6 +8597,9 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
             except Exception as _ne:
                 logger.warning(f"[mod-update] admin notify failed: {_ne}")
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    # Card cover count (4D-3) stays truthful across edits.
+    update_data["image_count"] = len(
+        [u for u in (merged_images or []) if u])
     old_price = item.get("price") or 0
     new_price = update_data.get("price", old_price)
     # Refresh searchable blob if any text-bearing field changed
@@ -8135,7 +8618,7 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         asyncio.create_task(_cleanup_listing_media(listing_id, media_removed_on_update))
     # Trigger price-alert notifications (best-effort; non-blocking)
     if "price" in update_data:
-        asyncio.create_task(_check_price_alerts(listing_id, update_data.get("price")))
+        asyncio.create_task(_check_price_alerts(listing_id, update_data.get("price"), old_price))
 
     # Re-run AI moderation when title or description changed (fire-and-forget)
     if "title" in update_data or "description" in update_data:
@@ -8150,27 +8633,43 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
             now_iso = datetime.now(timezone.utc).isoformat()
             pct = round((1 - (new_price / old_price)) * 100)
             title = item.get("title", "إعلان")
-            for w in watchers:
-                if w["user_id"] == item["user_id"]:
-                    continue
-                route = f"/listing/{listing_id}"
-                notification_data = _notification_payload("price_drop", route, {"entity": "listing", "entity_id": listing_id, "listing_id": listing_id, "old_price": old_price, "new_price": new_price, "country_code": item.get("country_code")})
+            watcher_ids = [w["user_id"] for w in watchers
+                           if w["user_id"] != item["user_id"]]
+            languages = {}
+            if watcher_ids:
+                async for u in db.users.find(
+                        {"id": {"$in": watcher_ids}},
+                        {"_id": 0, "id": 1, "language": 1}):
+                    languages[u["id"]] = _notif_i18n.normalize_language(
+                        u.get("language"))
+            route = f"/listing/{listing_id}"
+            notification_data = _notification_payload("price_drop", route, {"entity": "listing", "entity_id": listing_id, "listing_id": listing_id, "old_price": old_price, "new_price": new_price, "country_code": item.get("country_code")})
+            for watcher_id in watcher_ids:
+                lang = languages.get(watcher_id, "ar")
+                drop_title, drop_body = _notif_i18n.render(
+                    "price_drop", lang, pct=pct, title=title,
+                    price=f"{new_price:,.0f}")
                 await db.notifications.insert_one({
-                    "id": str(uuid.uuid4()), "user_id": w["user_id"], "type": "price_drop",
-                    "title": f"💸 تخفيض في السعر -{pct}%", "body": f"تم تخفيض سعر «{title}» إلى {new_price:,.0f}",
+                    "id": str(uuid.uuid4()), "user_id": watcher_id, "type": "price_drop",
+                    "title": drop_title, "body": drop_body,
                     "url": route, "data": notification_data, "schema_version": notification_data["schema_version"], "entity_type": notification_data["entity_type"], "entity_id": listing_id,
                     "read": False, "created_at": now_iso,
+                    "language": lang, "template": "price_drop",
                 })
-            # Push (unified Expo + Web)
+            # Push (unified Expo + Web), grouped by recipient language
             try:
-                watcher_ids = [w["user_id"] for w in watchers if w["user_id"] != item["user_id"]]
-                if watcher_ids:
+                by_language: dict = {}
+                for watcher_id in watcher_ids:
+                    by_language.setdefault(
+                        languages.get(watcher_id, "ar"), []).append(watcher_id)
+                for lang, ids in by_language.items():
+                    drop_title, drop_body = _notif_i18n.render(
+                        "price_drop", lang, pct=pct, title=title,
+                        price=f"{new_price:,.0f}")
                     asyncio.create_task(_send_push(
-                        db, watcher_ids,
-                        title=f"💸 تخفيض سعر -{pct}%",
-                        body=f"«{title}» الآن بـ {new_price:,.0f}",
-                        url=f"/listing/{listing_id}",
-                        data={"type": "price_drop", **_notification_payload("price_drop", f"/listing/{listing_id}", {"entity": "listing", "entity_id": listing_id, "listing_id": listing_id, "country_code": item.get("country_code")})},
+                        db, ids, title=drop_title, body=drop_body,
+                        url=route,
+                        data={"type": "price_drop", **notification_data},
                         pref_key="watchlist",
                     ))
             except Exception:
@@ -8291,24 +8790,36 @@ async def mark_sold(listing_id: str, user: dict = Depends(get_current_user)):
 # Live Location Sharing (consent-based, time-limited)
 # ============================================================
 class LocationShareIn(BaseModel):
-    receiver_id: str
-    lat: float
-    lng: float
+    receiver_id: str = Field(min_length=1, max_length=120)
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
     duration_minutes: int = Field(default=15, ge=1, le=60)
+
+
+class LocationShareUpdateIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
 
 @api.post("/chat/location-share")
 async def share_live_location(body: LocationShareIn, user: dict = Depends(get_current_user)):
     if body.receiver_id == user["id"]:
         raise HTTPException(400, "لا يمكنك مشاركة موقعك مع نفسك")
-    receiver = await db.users.find_one({"id": body.receiver_id}, {"_id": 0, "id": 1})
-    if not receiver:
-        raise HTTPException(404, "المستقبل غير موجود")
+    # Same guards as chat/send: a location share is a chat message, so it
+    # must not bypass blocks or the country boundary.
+    blocked = await db.blocks.find_one({"$or": [
+        {"blocker_id": user["id"], "blocked_id": body.receiver_id},
+        {"blocker_id": body.receiver_id, "blocked_id": user["id"]},
+    ]}, {"_id": 0, "blocker_id": 1})
+    if blocked:
+        raise HTTPException(403, "Messaging is unavailable for this user")
+    receiver, active_cc = await _chat_receiver_for_active_country(user, body.receiver_id)
     sid = str(uuid.uuid4())
     expires = datetime.now(timezone.utc) + timedelta(minutes=body.duration_minutes)
     doc = {
         "id": sid,
         "sender_id": user["id"],
         "receiver_id": body.receiver_id,
+        "country_code": active_cc,
         "lat": body.lat, "lng": body.lng,
         "expires_at": expires.isoformat(),
         "active": True,
@@ -8324,12 +8835,64 @@ async def share_live_location(body: LocationShareIn, user: dict = Depends(get_cu
         "receiver_id": body.receiver_id,
         "text": f"📍 شارك موقعه الحي ({body.duration_minutes} دقيقة)",
         "image": None, "voice": None,
+        "country_code": active_cc,
         "location": {"lat": body.lat, "lng": body.lng, "live_share_id": sid, "expires_at": expires.isoformat()},
         "read": False,
         "ts": datetime.now(timezone.utc).isoformat(),
     })
     doc.pop("_id", None)
     return doc
+
+async def _scrub_location_share_coords(share_id: str) -> None:
+    """Phase 4 closure D2: once a share stops or expires, its coordinates
+    must not survive anywhere persisted — not on the share row, not on
+    the chat-message copy, not inside a reply_to snapshot of that
+    message. live_share_id/expires_at stay so clients can still render
+    the ended-share state."""
+    await db.location_shares.update_one(
+        {"id": share_id},
+        {"$set": {"active": False, "lat": None, "lng": None}})
+    await db.messages.update_many(
+        {"location.live_share_id": share_id},
+        {"$set": {"location.lat": None, "location.lng": None}})
+    await db.messages.update_many(
+        {"reply_to.location.live_share_id": share_id},
+        {"$set": {"reply_to.location.lat": None,
+                  "reply_to.location.lng": None}})
+
+
+async def _location_share_view(doc: dict) -> dict:
+    """Expire lazily; coordinates are only served while the share is live
+    (stopped/expired shares return lat/lng as null, and the persisted
+    copies are scrubbed the moment expiry/stop is observed)."""
+    expires_at = doc.get("expires_at")
+    if isinstance(expires_at, str):
+        try:
+            expires_at = datetime.fromisoformat(expires_at)
+        except ValueError:
+            expires_at = None
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if doc.get("active") and (expires_at is None or expires_at < datetime.now(timezone.utc)):
+        doc["active"] = False
+    if not doc.get("active"):
+        # Lazy expiry / already stopped: scrub every persisted copy, not
+        # just this response, so chat history cannot resurrect the coords.
+        await _scrub_location_share_coords(doc["id"])
+        doc["lat"] = None
+        doc["lng"] = None
+    return doc
+
+
+@api.get("/chat/location-share")
+async def list_location_shares(user: dict = Depends(get_current_user), limit: int = 50):
+    """My shares (sent or received), newest first."""
+    limit = max(1, min(int(limit or 50), 100))
+    rows = await db.location_shares.find(
+        {"$or": [{"sender_id": user["id"]}, {"receiver_id": user["id"]}]},
+        {"_id": 0}).sort("created_at", -1).limit(limit).to_list(length=limit)
+    return [await _location_share_view(dict(r)) for r in rows]
+
 
 @api.get("/chat/location-share/{share_id}")
 async def get_location_share(share_id: str, user: dict = Depends(get_current_user)):
@@ -8338,14 +8901,24 @@ async def get_location_share(share_id: str, user: dict = Depends(get_current_use
         raise HTTPException(404, "غير موجود")
     if user["id"] not in (doc["sender_id"], doc["receiver_id"]):
         raise HTTPException(403, "غير مصرح")
-    expires_at = doc["expires_at"]
-    if isinstance(expires_at, str):
-        expires_at = datetime.fromisoformat(expires_at)
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if expires_at < datetime.now(timezone.utc):
-        await db.location_shares.update_one({"id": share_id}, {"$set": {"active": False}})
-        doc["active"] = False
+    return await _location_share_view(doc)
+
+
+@api.patch("/chat/location-share/{share_id}")
+async def update_location_share(share_id: str, body: LocationShareUpdateIn, user: dict = Depends(get_current_user)):
+    """Live position update by the sender while the share is active."""
+    doc = await db.location_shares.find_one({"id": share_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(404, "غير موجود")
+    if doc["sender_id"] != user["id"]:
+        raise HTTPException(403, "غير مصرح")
+    doc = await _location_share_view(doc)
+    if not doc.get("active"):
+        raise HTTPException(409, "انتهت مشاركة الموقع")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.location_shares.update_one(
+        {"id": share_id}, {"$set": {"lat": body.lat, "lng": body.lng, "updated_at": now}})
+    doc.update({"lat": body.lat, "lng": body.lng, "updated_at": now})
     return doc
 
 @api.post("/chat/location-share/{share_id}/stop")
@@ -8355,7 +8928,7 @@ async def stop_location_share(share_id: str, user: dict = Depends(get_current_us
         raise HTTPException(404)
     if doc["sender_id"] != user["id"]:
         raise HTTPException(403)
-    await db.location_shares.update_one({"id": share_id}, {"$set": {"active": False}})
+    await _scrub_location_share_coords(share_id)
     return {"success": True}
 
 
@@ -8438,14 +9011,17 @@ async def _analytics_event(event: str, *, user_id: Optional[str] = None, visitor
     collection = getattr(db, "analytics_events", None)
     if collection is None:
         return
-    await collection.insert_one({
+    try:
+        await collection.insert_one({
         "event": event, "user_id": user_id, "visitor_id": visitor_id, "session_id": session_id,
         "country_code": country_code, "listing_id": listing_id, "share_id": share_id,
         "referral_code": referral_code, "promotion_id": promotion_id,
         "path": None, "category": None, "device_type": None, "os": None, "browser": None,
         "source": "server", "campaign": None, "referrer_host": None, "duration_ms": 0,
         "screen_width": None, "screen_height": None, "created_at": datetime.now(timezone.utc).isoformat(),
-    })
+        })
+    except Exception:
+        pass  # analytics never blocks a user action
 
 
 # ============================================================
@@ -8955,7 +9531,7 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
         item = await db.listings.find_one({"id": lid}, {"_id": 0, "user_id": 1, "title": 1})
         if item and item.get("user_id"):
             title = item.get("title", "إعلانك")
-            await _send_user_notification(item["user_id"], "✅ تمت الموافقة على إعلانك", f"«{title}» متاح الآن للجميع", "listing_approved", f"/listing/{lid}", {"entity": "listing", "entity_id": lid, "listing_id": lid}, pref_key="listing_status")
+            await _send_user_notification(item["user_id"], ntype="listing_approved", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid}, pref_key="listing_status", template="listing_approved", params={"title": title})
     return {"updated": r.modified_count}
 
 
@@ -8967,7 +9543,7 @@ async def admin_reject(lid: str, user: dict = Depends(require_admin)):
         item = await db.listings.find_one({"id": lid}, {"_id": 0, "user_id": 1, "title": 1})
         if item and item.get("user_id"):
             title = item.get("title", "إعلانك")
-            await _send_user_notification(item["user_id"], "❌ تم رفض إعلانك", f"«{title}» — يرجى مراجعة الشروط وإعادة النشر", "listing_rejected", f"/listing/{lid}", {"entity": "listing", "entity_id": lid, "listing_id": lid}, pref_key="listing_status")
+            await _send_user_notification(item["user_id"], ntype="listing_rejected", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid}, pref_key="listing_status", template="listing_rejected", params={"title": title})
     return {"updated": r.modified_count}
 
 @admin_router.get("/users")
@@ -9137,6 +9713,7 @@ async def admin_delete_listing(lid: str, user: dict = Depends(require_admin)):
 @admin_router.get("/media-cleanup/log")
 async def admin_media_cleanup_log(limit: int = 50):
     """Recent media-cleanup audit entries (newest first)."""
+    limit = max(1, min(int(limit or 50), 200))
     items = await db.media_cleanup_log.find({}, {"_id": 0}).sort("at", -1).limit(limit).to_list(length=limit)
     return {"items": items, "count": len(items)}
 
@@ -9145,7 +9722,14 @@ async def admin_media_cleanup_log(limit: int = 50):
 async def admin_media_cleanup_scan(folder: str = "listings", max_resources: int = 200):
     """Scan Cloudinary for orphan media — public_ids whose listing no longer exists.
     Does NOT delete anything; returns a list the admin can choose to clean.
+    Only listing-media folders are scannable: the referenced set is built
+    from listings, so scanning e.g. avatars would flag every live avatar
+    as an orphan.
     """
+    folder = str(folder or "listings").strip().strip("/")
+    if folder not in {"listings", "stories"}:
+        raise HTTPException(422, "folder must be listings or stories")
+    max_resources = max(1, min(int(max_resources or 200), 500))
     try:
         # List Cloudinary resources in the listings folder (default).
         res = await asyncio.to_thread(cloudinary.api.resources, type="upload", prefix=folder, max_results=max_resources)
@@ -9175,16 +9759,39 @@ async def admin_media_cleanup_delete(body: dict, user: dict = Depends(require_ad
     """Delete a specific list of public_ids from Cloudinary.
     Body: {"items": [{"public_id": "...", "resource_type": "image|video"}, ...]}
     """
-    items = body.get("items") or []
+    items = (body or {}).get("items") or []
+    if not isinstance(items, list):
+        raise HTTPException(422, "items must be a list")
     if not items:
-        return {"deleted": 0, "failed": 0}
+        return {"deleted": 0, "failed": 0, "details": []}
+    # Never delete media a live listing still references, even if an
+    # admin pastes it here by mistake.
+    referenced: set = set()
+    async for d in db.listings.aggregate(
+            [{"$project": {"_id": 0, "images": 1, "videos": 1, "custom_fields.model_3d_url": 1}}]):
+        for url in (d.get("images") or []) + (d.get("videos") or []) + ([((d.get("custom_fields") or {}).get("model_3d_url"))] if ((d.get("custom_fields") or {}).get("model_3d_url")) else []):
+            info = _cloudinary_extract_public_id(url)
+            if info:
+                referenced.add(info[0])
     deleted = 0
     failed = 0
     details = []
     for it in items[:100]:
+        if not isinstance(it, dict):
+            failed += 1
+            continue
         pid = it.get("public_id")
         rtype = it.get("resource_type", "image")
-        if not pid:
+        if not pid or not isinstance(pid, str):
+            failed += 1
+            continue
+        if rtype not in {"image", "video", "raw"}:
+            failed += 1
+            details.append({"public_id": pid, "status": "invalid_resource_type"})
+            continue
+        if pid in referenced:
+            failed += 1
+            details.append({"public_id": pid, "status": "in_use"})
             continue
         try:
             res = await asyncio.to_thread(cloudinary.uploader.destroy, pid, resource_type=rtype, invalidate=True)
@@ -9198,7 +9805,8 @@ async def admin_media_cleanup_delete(body: dict, user: dict = Depends(require_ad
             failed += 1
             details.append({"public_id": pid, "error": str(e)[:80]})
     await _admin_log(user["id"], "media_cleanup_delete", f"count={len(items)}")
-    return {"deleted": deleted, "failed": failed, "details": details[:50]}
+    return {"deleted": deleted, "failed": failed, "details": details[:50],
+            "truncated": len(items) > 100}
 
 
 # Theme settings
@@ -10157,8 +10765,29 @@ def _notification_payload(ntype: str, url: str, extra_data: Optional[dict] = Non
                     break
     return data
 
-async def _send_user_notification(user_id: str, title: str, body: str, ntype: str, url: str, extra_data: Optional[dict] = None, pref_key: Optional[str] = None):
-    """Persist and push one notification; optional dedupe_key makes worker retries safe."""
+async def _send_user_notification(user_id: str, title: str = "", body: str = "", ntype: str = "", url: str = "/", extra_data: Optional[dict] = None, pref_key: Optional[str] = None, template: Optional[str] = None, params: Optional[dict] = None):
+    """Persist and push one notification in the recipient's language.
+
+    Phase 4 (4S): pass template+params for localized title/body (rendered
+    from users.language, Arabic fallback). Legacy title/body callers keep
+    working verbatim (admin-authored broadcasts stay as written).
+    Optional dedupe_key makes worker retries safe.
+    """
+    language = "ar"
+    if template:
+        try:
+            recipient = await db.users.find_one(
+                {"id": user_id}, {"_id": 0, "language": 1})
+            language = _notif_i18n.normalize_language(
+                (recipient or {}).get("language"))
+        except Exception:
+            language = "ar"
+        render_params = dict(params or {})
+        if template == "job_application_status":
+            status_key = str(render_params.get("status") or "")
+            labels = _notif_i18n.JOB_STATUS_LABELS.get(status_key) or {}
+            render_params["status"] = labels.get(language) or labels.get("ar") or status_key
+        title, body = _notif_i18n.render(template, language, **render_params)
     now = datetime.now(timezone.utc).isoformat()
     data = _notification_payload(ntype, url, extra_data)
     dedupe_key = data.get("dedupe_key")
@@ -10168,6 +10797,7 @@ async def _send_user_notification(user_id: str, title: str, body: str, ntype: st
         "url": url, "data": data, "dedupe_key": dedupe_key,
         "schema_version": data["schema_version"], "entity_type": data["entity_type"], "entity_id": data.get("entity_id"),
         "read": False, "ts": now, "created_at": now,
+        "language": language, "template": template,
     }
     try:
         await db.notifications.insert_one(doc)
@@ -10205,15 +10835,14 @@ async def _process_abandoned_drafts(now_iso: str, cutoff_iso: str) -> int:
             await db.draft_listings.delete_one({"_id": d["_id"]})
             continue
         title_hint = (d.get("title") or "").strip()
-        body_text = (
-            f"إعلانك «{title_hint}» في انتظارك — أكمله الآن لتظهر للمشترين 🚀"
-            if title_hint else
-            "بدأت نشر إعلان ولم تكمله — أكمله الآن ليصل لآلاف المشترين 🚀"
-        )
         await _send_user_notification(
             user_id=uid,
-            title="📝 أكمل إعلانك الآن",
-            body=body_text,
+            template="abandoned_draft",
+            params={"body": _notif_i18n.render(
+                "abandoned_draft_body_titled" if title_hint
+                else "abandoned_draft_body_plain",
+                (await db.users.find_one({"id": uid}, {"_id": 0, "language": 1}) or {}).get("language"),
+                title=title_hint)[1]},
             ntype="abandoned_draft",
             url="/post",
             extra_data={"deep_link": "post", "draft_title": title_hint, "dedupe_key": f"abandoned_draft:{uid}:{d.get('_id')}"},
@@ -10249,18 +10878,16 @@ async def _process_abandoned_searches(now_iso: str, cutoff_iso: str) -> int:
         q = (s.get("query") or "").strip()
         cat = s.get("category") or ""
         if q:
-            title = f"🔎 لقد بحثت عن «{q}»"
-            body_text = "يوجد لدينا الكثير من الإعلانات — حاول مرة أخرى وقد تجد أفضل صفقة لك إن شاء الله 🛍️"
+            template, params = "abandoned_search_query", {"query": q}
             deep_url = f"/search?q={q}"
         elif cat:
-            title = f"🛍️ إعلانات جديدة في «{cat}»"
-            body_text = "تصفّح أحدث الإعلانات في الفئة التي تهمّك — قد تجد ما تبحث عنه بأفضل سعر."
+            template, params = "abandoned_search_category", {"category": cat}
             deep_url = f"/c/{cat}"
         else:
             await db.search_events.update_one({"_id": s["_id"]}, {"$set": {"reminded": True}})
             continue
         await _send_user_notification(
-            user_id=uid, title=title, body=body_text,
+            user_id=uid, template=template, params=params,
             ntype="abandoned_search", url=deep_url,
             extra_data={"deep_link": "search", "query": q, "category": cat, "country_code": s.get("country_code") or "SA", "dedupe_key": f"abandoned_search:{uid}:{s.get('_id')}"},
             pref_key="broadcasts",
@@ -10345,6 +10972,32 @@ async def _process_due_schedules(now_iso: str) -> int:
     return sent
 
 
+async def _process_boost_expiry(now_iso: str) -> int:
+    """Clear expired boosts once and emit boost_expired per listing.
+
+    The claim update (is_boosted True -> False) makes concurrent workers
+    safe: only the worker that flips the flag records the event.
+    """
+    expired = 0
+    cursor = db.listings.find(
+        {"is_boosted": True, "boost_until": {"$lte": now_iso}},
+        {"_id": 0, "id": 1, "user_id": 1, "country_code": 1,
+         "boost_product_id": 1}).limit(100)
+    async for listing in cursor:
+        claimed = await db.listings.update_one(
+            {"id": listing["id"], "is_boosted": True,
+             "boost_until": {"$lte": now_iso}},
+            {"$set": {"is_boosted": False}, "$unset": {"boost_until": ""}})
+        if getattr(claimed, "modified_count", 0):
+            expired += 1
+            await _analytics_event(
+                "boost_expired", user_id=listing.get("user_id"),
+                country_code=listing.get("country_code"),
+                listing_id=listing["id"],
+                promotion_id=listing.get("boost_product_id"))
+    return expired
+
+
 _SMART_NOTIF_TASK: Optional[asyncio.Task] = None
 _MEDIA_CLEANUP_TASK: Optional[asyncio.Task] = None
 
@@ -10376,8 +11029,8 @@ async def _process_viewed_no_action(now_iso: str, cutoff_iso: str) -> int:
                 continue
             await _send_user_notification(
                 user_id=uid,
-                title="هل لا زلت مهتماً؟",
-                body=f"إعلان «{(listing.get('title') or '')[:50]}» ينتظرك — اضغط لإعادة فتحه.",
+                template="viewed_no_action",
+                params={"title": (listing.get('title') or '')[:50]},
                 ntype="viewed_no_action",
                 url=f"/listing/{lid}",
                 extra_data={"deep_link": f"listing/{lid}", "listing_id": lid, "dedupe_key": f"viewed_no_action:{uid}:{lid}"},
@@ -10403,8 +11056,7 @@ async def _process_inactive_users(now_iso: str, cutoff_iso: str) -> int:
             uid = u["id"]
             await _send_user_notification(
                 user_id=uid,
-                title="اشتقنا لك 👋",
-                body="إعلانات جديدة وصفقات في بلدك بانتظارك — افتح الحراج بلس الآن.",
+                template="reengage",
                 ntype="reengage",
                 url="/",
                 extra_data={"deep_link": "", "dedupe_key": f"reengage:{uid}:{now_iso[:10]}"},
@@ -10450,6 +11102,7 @@ async def _smart_notifications_worker():
             v = await _process_viewed_no_action(now_iso, v_cutoff)
             i = await _process_inactive_users(now_iso, i_cutoff)
             sch = await _process_due_schedules(now_iso)
+            await _process_boost_expiry(now_iso)
             if d or s or v or i or sch:
                 logger.info(f"[smart-notif] sent drafts={d} searches={s} viewed={v} reengage={i} scheduled={sch}")
         except Exception as e:
@@ -10460,30 +11113,31 @@ async def _smart_notifications_worker():
 # ============================================================
 # Email verification (on registration)
 # ============================================================
-async def send_verification_email(to_email: str, verify_url: str, name: str = "") -> bool:
+async def send_verification_email(to_email: str, verify_url: str, name: str = "", language: str = "ar") -> bool:
+    """Send email-verification mail via Resend, in the user's language."""
     if not RESEND_API_KEY:
         return False
+    t = _notif_i18n.email_strings("verify_email", language, name)
     html = f"""
-    <div style="font-family:Arial,Tahoma,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#fff;color:#0F1A35;direction:rtl">
+    <div style="font-family:Arial,Tahoma,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#fff;color:#0F1A35;direction:{t['dir']}">
       <div style="text-align:center;padding:20px 0;border-bottom:2px solid #4FB6E6">
         <h1 style="color:#0F1A35;font-size:28px;margin:0">الحراج <span style="color:#4FB6E6">بلس</span></h1>
       </div>
-      <h2 style="color:#0F1A35;font-size:20px">مرحباً {name or 'عزيزي'} 👋</h2>
-      <p style="color:#475569;font-size:14px;line-height:1.7">
-        شكراً لتسجيلك في الحراج بلس! اضغط على الزر أدناه لتأكيد بريدك الإلكتروني وتفعيل حسابك.
-      </p>
+      <h2 style="color:#0F1A35;font-size:20px">{t['greeting']}</h2>
+      <p style="color:#475569;font-size:14px;line-height:1.7">{t['body']}</p>
       <div style="text-align:center;padding:24px 0">
-        <a href="{verify_url}" style="background:#4FB6E6;color:#fff;text-decoration:none;padding:14px 32px;border-radius:999px;font-weight:bold;font-size:14px;display:inline-block">تأكيد البريد الإلكتروني</a>
+        <a href="{verify_url}" style="background:#4FB6E6;color:#fff;text-decoration:none;padding:14px 32px;border-radius:999px;font-weight:bold;font-size:14px;display:inline-block">{t['button']}</a>
       </div>
       <p style="color:#94A3B8;font-size:12px;line-height:1.7">
-        أو انسخ الرابط: <span style="color:#4FB6E6;word-break:break-all">{verify_url}</span><br>
-        إذا لم تسجل في الحراج بلس، تجاهل هذا البريد.
+        {t['copy_link']} <span style="color:#4FB6E6;word-break:break-all">{verify_url}</span><br>
+        {t['ignore']}
       </p>
       <hr style="border:none;border-top:1px solid #E2E8F0;margin:24px 0">
       <p style="color:#94A3B8;font-size:11px;text-align:center">© 2026 الحراج بلس - alhraj.online</p>
     </div>
     """
-    params = {"from": SENDER_EMAIL, "to": [to_email], "subject": "أهلاً بك في الحراج بلس - تأكيد البريد", "html": html}
+    params = {"from": SENDER_EMAIL, "to": [to_email],
+              "subject": t["subject"], "html": html}
     try:
         await asyncio.to_thread(resend.Emails.send, params)
         return True
@@ -10526,7 +11180,24 @@ async def verify_email(token: str, request: Request):
 @api.post("/auth/resend-verification")
 async def resend_verification(request: Request, user: dict = Depends(get_current_user)):
     if user.get("email_verified"):
-        return {"already_verified": True}
+        return {"already_verified": True, "sent": False}
+    now = datetime.now(timezone.utc)
+    latest = await db.email_verify_tokens.find_one(
+        {"user_id": user["id"]}, {"_id": 0, "created_at": 1}, sort=[("created_at", -1)])
+    created_at = (latest or {}).get("created_at")
+    if isinstance(created_at, str):
+        try:
+            created_at = datetime.fromisoformat(created_at)
+        except ValueError:
+            created_at = None
+    if created_at is not None:
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        wait = 60 - int((now - created_at).total_seconds())
+        if wait > 0:
+            raise HTTPException(429, f"انتظر {wait} ثانية قبل إعادة الإرسال")
+    # Only the newest link stays valid.
+    await db.email_verify_tokens.delete_many({"user_id": user["id"]})
     token = secrets.token_urlsafe(32)
     await db.email_verify_tokens.insert_one({
         "token": token, "user_id": user["id"],
@@ -10535,8 +11206,8 @@ async def resend_verification(request: Request, user: dict = Depends(get_current
     })
     origin = os.environ.get("FRONTEND_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
     verify_url = f"{origin}/verify-email?token={token}"
-    sent = await send_verification_email(user["email"], verify_url, user.get("name", ""))
-    return {"sent": sent}
+    sent = await send_verification_email(user["email"], verify_url, user.get("name", ""), user.get("language", "ar"))
+    return {"sent": sent, "already_verified": False, "cooldown_seconds": 60}
 
 
 # ============================================================
@@ -10656,19 +11327,39 @@ class StorefrontUpdateIn(BaseModel):
 
 @api.put("/users/me/storefront")
 async def update_my_storefront(body: StorefrontUpdateIn, user: dict = Depends(get_current_user)):
-    name = (body.store_name or "").strip()[:100]
-    description = (body.store_description or "").strip()[:1000]
-    update = {
-        "store_name": name or user.get("name", "").strip()[:100],
-        "store_description": description,
-        "store_logo": (body.store_logo or "").strip()[:500] or None,
-        "store_cover": (body.store_cover or "").strip()[:500] or None,
-        "business_hours": body.business_hours if isinstance(body.business_hours, dict) else {},
-        "store_slug": _slugify(name or user.get("name", "user"))[:80] or f"store-{user['id'][:8]}",
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-    }
+    """Partial update: omitted fields keep their stored values (a client
+    saving only the name must not wipe logo/cover/hours). Send an empty
+    string to clear a text/URL field."""
+    provided = body.model_fields_set
+    update: dict = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    if "store_name" in provided:
+        name = (body.store_name or "").strip()[:100]
+        update["store_name"] = name or (user.get("name") or "").strip()[:100]
+        slug = _slugify(update["store_name"])[:80] or f"store-{user['id'][:8]}"
+        clash = await db.users.find_one(
+            {"store_slug": slug, "id": {"$ne": user["id"]}}, {"_id": 0, "id": 1})
+        if clash:
+            slug = f"{slug[:71]}-{user['id'][:8]}"
+        update["store_slug"] = slug
+    if "store_description" in provided:
+        update["store_description"] = (body.store_description or "").strip()[:1000]
+    for field in ("store_logo", "store_cover"):
+        if field in provided:
+            url = (getattr(body, field) or "").strip()[:500]
+            if url and not url.lower().startswith(("https://", "http://")):
+                raise HTTPException(422, f"{field} must be an http(s) URL")
+            update[field] = url or None
+    if "business_hours" in provided:
+        hours = body.business_hours if isinstance(body.business_hours, dict) else {}
+        if len(json.dumps(hours, default=str)) > 4000:
+            raise HTTPException(422, "business_hours is too large")
+        update["business_hours"] = hours
     await db.users.update_one({"id": user["id"]}, {"$set": update})
-    return {"success": True, **update}
+    current = await db.users.find_one(
+        {"id": user["id"]},
+        {"_id": 0, "store_name": 1, "store_slug": 1, "store_description": 1,
+         "store_logo": 1, "store_cover": 1, "business_hours": 1}) or {}
+    return {"success": True, **current, "updated_at": update["updated_at"]}
 
 @api.get("/sellers/{seller_id}/trust")
 async def seller_trust_graph(seller_id: str, country_code: Optional[str] = None):
@@ -11137,6 +11828,47 @@ def _listing_sitemap_entry(listing: dict, site: str) -> str:
     )
 
 
+
+async def _sitemap_hub_rows() -> Optional[list]:
+    """(path, priority) for country hubs + city pages with inventory.
+
+    Returns None when aggregation is unavailable so the caller falls back
+    to the legacy category-only list instead of an empty sitemap section.
+    """
+    try:
+        rows = await db.listings.aggregate([
+            {"$match": public_listing_filter({})},
+            {"$group": {"_id": {"category": "$category",
+                                "country": "$country_code",
+                                "city_id": "$city_id"},
+                        "n": {"$sum": 1}}},
+        ]).to_list(length=20000)
+    except Exception:
+        return None
+    known = {str(item.get("key") or "").lower() for item in CATEGORIES}
+    hubs, cities, city_cats = set(), {}, {}
+    for row in rows:
+        key = row.get("_id") or {}
+        category = resolve_category_key(str(key.get("category") or "").lower())
+        country = str(key.get("country") or "").upper()
+        if category not in known or country not in _seo.SUPPORTED_COUNTRIES:
+            continue
+        hubs.add((category, country))
+        city_id = str(key.get("city_id") or "").strip().lower()
+        if city_id and city_id.split("-")[0].upper() == country:
+            cities[city_id] = cities.get(city_id, 0) + int(row.get("n") or 0)
+            pair = (city_id, category)
+            city_cats[pair] = city_cats.get(pair, 0) + int(row.get("n") or 0)
+    out = [(f"/category/{quote(cat, safe='-._~')}?country_code={cc}", 0.8)
+           for cat, cc in sorted(hubs)]
+    threshold = _seo.CITY_INDEX_MIN_LISTINGS
+    out += [(f"/city/{quote(city_id, safe='-._~')}", 0.7)
+            for city_id, n in sorted(cities.items()) if n >= threshold]
+    out += [(f"/city/{quote(city_id, safe='-._~')}/{quote(cat, safe='-._~')}", 0.6)
+            for (city_id, cat), n in sorted(city_cats.items()) if n >= threshold]
+    return out
+
+
 async def _build_static_sitemap_xml() -> str:
     site = _sitemap_site_url()
     parts = [
@@ -11145,10 +11877,15 @@ async def _build_static_sitemap_xml() -> str:
     ]
     for path, priority, frequency in _sitemap_static_pages():
         parts.append(f"<url><loc>{site}{path}</loc><changefreq>{frequency}</changefreq><priority>{priority}</priority></url>")
-    # Category hubs are useful discovery pages only when they contain public
-    # inventory. Empty filters are intentionally excluded to avoid thin URLs.
-    for category_key in await _public_category_keys():
-        parts.append(f"<url><loc>{site}/category/{quote(category_key, safe='-._~')}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>")
+    # Phase 4 (4S): hubs are per-country; city and city+category pages
+    # enter the sitemap only at/above the index threshold — no thin URLs.
+    hub_rows = await _sitemap_hub_rows()
+    if hub_rows is None:
+        for category_key in await _public_category_keys():
+            parts.append(f"<url><loc>{site}/category/{quote(category_key, safe='-._~')}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>")
+    else:
+        for path, priority in hub_rows:
+            parts.append(f"<url><loc>{site}{path}</loc><changefreq>daily</changefreq><priority>{priority}</priority></url>")
     parts.append("</urlset>")
     return "\n".join(parts)
 
@@ -11344,7 +12081,7 @@ def _apple_app_site_association() -> dict:
     app_ids = [value.strip() for value in raw_ids.split(",") if re.fullmatch(r"[A-Z0-9]{10}\.[A-Za-z0-9.-]+", value.strip())]
     if not app_ids:
         return {}
-    paths = ["/listing/*", "/seller/*", "/category/*", "/auctions", "/deals", "/reels", "/map", "/search"]
+    paths = ["/listing/*", "/seller/*", "/category/*", "/city/*", "/auctions", "/deals", "/reels", "/map", "/search"]
     return {"applinks": {"details": [{"appIDs": app_ids, "components": [{"/": path} for path in paths]}]}}
 
 
@@ -11920,7 +12657,41 @@ def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: 
     fields = listing.get("custom_fields") or {}
     category = str(listing.get("category") or "").strip().lower()
     images = [str(url) for url in (listing.get("images") or []) if str(url).startswith(("https://", "http://"))]
-    schema_types: object = ["Product", "Car"] if category == "cars" else "Product"
+    # Phase 4 (4S/4D-5): typed structured data per category. JobPosting /
+    # Vehicle / RealEstateListing replace the generic Product; specs stay
+    # as additionalProperty and price_mode stays honest (free=0,
+    # on_request=no Offer) via seo_surfaces.offer_schema.
+    if category in ("jobs", "cars", "realestate"):
+        builder = {"jobs": _seo.job_posting_schema,
+                   "cars": _seo.vehicle_schema,
+                   "realestate": _seo.real_estate_schema}[category]
+        typed = builder(listing, canonical, title, description, language)
+        typed["mainEntityOfPage"] = {"@type": "WebPage", "@id": canonical}
+        if images:
+            typed["image"] = images
+        typed["category"] = category_label(category, language,
+                                           listing.get("country_code"))
+        typed["additionalProperty"] = [
+            {"@type": "PropertyValue", "name": row["label"],
+             "value": row["value"]}
+            for row in listing_spec_rows(listing, language)[:30]
+        ]
+        offer = typed.get("offers")
+        if offer:
+            condition = str(fields.get("condition")
+                            or listing.get("condition") or "").strip()
+            if condition.lower().startswith("new") or condition.startswith("جديد"):
+                offer["itemCondition"] = "https://schema.org/NewCondition"
+            elif condition:
+                offer["itemCondition"] = "https://schema.org/UsedCondition"
+            seller_name = (listing.get("seller") or {}).get("name")
+            if seller_name:
+                offer["seller"] = {
+                    "@type": "Organization" if str(fields.get("seller_type"))
+                    in ("معرض", "dealer") else "Person",
+                    "name": str(seller_name)}
+        return {k: v for k, v in typed.items() if v not in (None, "", [])}
+    schema_types: object = "Product"
     schema: dict = {
         "@context": "https://schema.org",
         "@id": f"{canonical}#product",
@@ -11963,21 +12734,10 @@ def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: 
     if properties:
         schema["additionalProperty"] = properties
 
-    price = listing.get("price")
-    try:
-        price_number = float(price) if price is not None and str(price).strip() else None
-    except (TypeError, ValueError):
-        price_number = None
-    # Do not invent a zero price or an expiry date for listings that say
-    # "contact seller". Google requires offer data to be accurate.
-    if price_number is not None and price_number > 0:
-        offer: dict = {
-            "@type": "Offer",
-            "url": canonical,
-            "priceCurrency": str(listing.get("currency_code") or "SAR"),
-            "price": price_number,
-            "availability": "https://schema.org/InStock",
-        }
+    # Honest price_mode: free publishes Offer price 0, on_request (and
+    # legacy no-price) publishes no Offer — never a fake price.
+    offer = _seo.offer_schema(listing, canonical)
+    if offer:
         condition = text_value("condition") or (str(listing.get("condition")).strip() if listing.get("condition") else "")
         normalized_condition = condition.lower()
         if normalized_condition.startswith("new") or condition.startswith("جديد"):
@@ -12033,7 +12793,7 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
     description = str(localization.get("description") or listing.get("description") or title).strip()[:300]
     price = listing.get("price")
     currency = str(listing.get("currency") or "ر.س")
-    price_text = f"{price} {currency}" if price not in (None, "", 0, "0") else "السعر عند التواصل"
+    price_text = _seo.price_text_ar(listing)
     full_title = f"{title} - {price_text} - الحراج بلس".strip(" -")[:240]
     image_urls = [str(url) for url in (listing.get("images") or []) if str(url).startswith(("https://", "http://"))]
     image = image_urls[0] if image_urls else f"{site}/og-image.png"
@@ -12190,27 +12950,41 @@ async def primary_listing_page(listing_ref: str, request: Request):
 async def _category_public_inventory(category_key: str, limit: int = 20,
                                      country_code: Optional[str] = None) -> tuple[int, list[dict]]:
     extra = {"category": {"$in": category_match_values(category_key)}}
-    # ?country_code=EG scopes the hub to one market (isolation rule);
-    # without it the legacy global hub behaviour is preserved.
-    query = (public_listing_filter_for_country(country_code, extra)
-             if country_code else public_listing_filter(extra))
+    # Phase 4 (4S): hub isolation — inventory is ALWAYS scoped to exactly
+    # one market; the legacy global hub mixing countries/currencies is gone.
+    query = public_listing_filter_for_country(
+        country_code or _seo.DEFAULT_HUB_COUNTRY, extra)
     count = await db.listings.count_documents(query)
+    # Phase 4 closure D6: custom_fields/currency_code/category must ride
+    # along or price_text_ar renders free/on-request and jobs/services
+    # listings with a wrong sale price in bot HTML.
     cursor = db.listings.find(
         query,
-        {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "city": 1, "images": 1, "created_at": 1, "updated_at": 1},
+        {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1, "price": 1, "currency": 1, "currency_code": 1, "category": 1, "country_code": 1, "custom_fields": 1, "city": 1, "images": 1, "created_at": 1, "updated_at": 1},
     ).sort("updated_at", -1).limit(limit)
-    return count, await cursor.to_list(length=limit)
+    listings = await cursor.to_list(length=limit)
+    return count, [_strip_auction_secrets(x) for x in listings]
 
 
 def _category_seo_html(category: dict, count: int, listings: list[dict],
-                       country_code: Optional[str] = None) -> str:
-    """Render a fact-based category hub for crawlers; never fabricate inventory."""
+                       country_code: Optional[str] = None,
+                       city_links: Optional[list] = None) -> str:
+    """Render a fact-based, single-market category hub for crawlers."""
     site = _sitemap_site_url()
     category_key = str(category.get("key") or "").strip().lower()
-    # Dialect title for the requested market (جوالات SA / موبايلات EG).
-    category_name = category_label(category_key, "ar", country_code) \
+    hub_country = (country_code or _seo.DEFAULT_HUB_COUNTRY).upper()
+    # Dialect title for the hub market (جوالات SA / موبايلات EG).
+    category_name = category_label(category_key, "ar", hub_country) \
         or str(category.get("name_ar") or category_key).strip()
-    canonical = f"{site}/category/{quote(category_key, safe='-._~')}"
+    country_name = _seo.COUNTRY_NAMES_AR.get(hub_country, "")
+    canonical = (f"{site}/category/{quote(category_key, safe='-._~')}"
+                 f"?country_code={hub_country}")
+    alternates = "".join(
+        f'<link rel="alternate" hreflang="ar-{cc}" '
+        f'href="{html_escape(site + "/category/" + quote(category_key, safe="-._~") + "?country_code=" + cc, quote=True)}" />'
+        for cc in _seo.SUPPORTED_COUNTRIES)
+    alternates += (f'<link rel="alternate" hreflang="x-default" '
+                   f'href="{html_escape(site + "/category/" + quote(category_key, safe="-._~"), quote=True)}" />')
     shown = []
     item_list = []
     for position, listing in enumerate(listings, start=1):
@@ -12221,7 +12995,7 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
         price = listing.get("price")
         currency = str(listing.get("currency") or "ر.س")
         city = str(listing.get("city") or "").strip()
-        price_text = f"{price} {currency}" if price not in (None, "", 0, "0") else "السعر عند التواصل"
+        price_text = _seo.price_text_ar(listing)
         shown.append(
             f'<li><a href="{html_escape(listing_url, quote=True)}">{html_escape(title, quote=True)}</a>'
             f' — {html_escape(price_text, quote=True)}'
@@ -12229,18 +13003,31 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
             + "</li>"
         )
         item_list.append({"@type": "ListItem", "position": position, "url": listing_url, "name": title})
-    description = f"تصفح أحدث إعلانات {category_name} العامة على الحراج بلس. عدد الإعلانات المتاحة حاليًا: {count}."
+    description = (f"تصفح أحدث إعلانات {category_name} في {country_name} على الحراج بلس. "
+                   f"عدد الإعلانات المتاحة حاليًا: {count}.")
     document = {
         "@context": "https://schema.org",
         "@type": "CollectionPage",
         "@id": canonical,
         "url": canonical,
-        "name": f"إعلانات {category_name} | الحراج بلس",
+        "name": f"إعلانات {category_name} في {country_name} | الحراج بلس",
         "description": description,
         "inLanguage": "ar",
         "mainEntity": {"@type": "ItemList", "numberOfItems": count, "itemListElement": item_list},
     }
     schema_json = json.dumps(document, ensure_ascii=False).replace("<", "\\u003c")
+    city_links_html = ""
+    if city_links:
+        items = "".join(
+            f'<li><a href="{html_escape(url, quote=True)}">'
+            f'{html_escape(label, quote=True)}</a></li>'
+            for label, url in city_links)
+        city_links_html = (f"<h2>{html_escape(category_name, quote=True)} حسب المدينة</h2>"
+                           f"<ul>{items}</ul>")
+    country_links_html = " · ".join(
+        f'<a href="{html_escape(site + "/category/" + quote(category_key, safe="-._~") + "?country_code=" + cc, quote=True)}">'
+        f'{html_escape(category_name, quote=True)} في {html_escape(_seo.COUNTRY_NAMES_AR[cc], quote=True)}</a>'
+        for cc in _seo.SUPPORTED_COUNTRIES if cc != hub_country)
     return f'''<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -12250,6 +13037,7 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
 <title>{html_escape(document["name"], quote=True)}</title>
 <meta name="description" content="{html_escape(description, quote=True)}" />
 <link rel="canonical" href="{html_escape(canonical, quote=True)}" />
+{alternates}
 <meta property="og:type" content="website" />
 <meta property="og:title" content="{html_escape(document["name"], quote=True)}" />
 <meta property="og:description" content="{html_escape(description, quote=True)}" />
@@ -12259,10 +13047,12 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
 <body>
 <main>
 <nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <span>{html_escape(category_name, quote=True)}</span></nav>
-<h1>إعلانات {html_escape(category_name, quote=True)}</h1>
+<h1>إعلانات {html_escape(category_name, quote=True)} في {html_escape(country_name, quote=True)}</h1>
 <p>{html_escape(description, quote=True)}</p>
-<h2>أحدث الإعلانات العامة</h2>
+<h2>أحدث الإعلانات</h2>
 <ul>{''.join(shown)}</ul>
+{city_links_html}
+<p>{country_links_html}</p>
 <p><a href="{html_escape(canonical, quote=True)}">عرض إعلانات {html_escape(category_name, quote=True)} على الحراج بلس</a></p>
 </main>
 </body>
@@ -12275,7 +13065,8 @@ def _category_agent_markdown(category: dict, count: int, listings: list[dict],
     category_key = str(category.get("key") or "").strip().lower()
     category_name = category_label(category_key, "ar", country_code) \
         or str(category.get("name_ar") or category_key).strip()
-    canonical = f"{site}/category/{quote(category_key, safe='-._~')}"
+    canonical = (f"{site}/category/{quote(category_key, safe='-._~')}"
+                 f"?country_code={(country_code or _seo.DEFAULT_HUB_COUNTRY).upper()}")
     lines = [
         "---",
         f"title: {json.dumps(f'إعلانات {category_name} | الحراج بلس', ensure_ascii=False)}",
@@ -12298,6 +13089,32 @@ def _category_agent_markdown(category: dict, count: int, listings: list[dict],
     return "\n".join(lines).strip() + "\n"
 
 
+async def _empty_hub_response(request: Request, title: str):
+    """Phase 4 closure D5: a real hub with zero inventory in this market.
+
+    Bots/agents keep the honest doorway guard — bare 404 + noindex, never
+    an indexable empty page. Humans get the SPA shell (200) so the app
+    renders its empty state instead of a dead-end 404. If the shell is
+    unreachable the 404 stands (fail-safe, same as the listing route)."""
+    accepts_markdown = "text/markdown" in request.headers.get(
+        "accept", "").lower()
+    if accepts_markdown or BOT_UAS.search(
+            request.headers.get("user-agent", "")):
+        return HTMLResponse(
+            f"<h1>{title}</h1>", status_code=404,
+            headers={"Vary": "User-Agent, Accept",
+                     "X-Robots-Tag": "noindex"})
+    shell = await _frontend_shell_for_listing()
+    if shell:
+        headers = _agent_public_headers(vary="User-Agent, Accept")
+        headers["Cache-Control"] = "no-store"
+        return HTMLResponse(shell, headers=headers)
+    return HTMLResponse(
+        f"<h1>{title}</h1>", status_code=404,
+        headers={"Vary": "User-Agent, Accept",
+                 "X-Robots-Tag": "noindex"})
+
+
 @app.get("/category/{category_key}", include_in_schema=False)
 async def primary_category_page(category_key: str, request: Request):
     """Canonical public category route: Markdown for agents, factual HTML for bots, SPA for people."""
@@ -12309,20 +13126,24 @@ async def primary_category_page(category_key: str, request: Request):
     category = _category_definition(category_key)
     if not category:
         return HTMLResponse("<h1>Category not found</h1>", status_code=404, headers={"Vary": "User-Agent, Accept"})
-    hub_country = str(request.query_params.get("country_code") or "").upper().strip()
-    if hub_country not in supported_country_codes():
-        hub_country = None
+    # Hub isolation: explicit selector > CDN geo header > saved-country
+    # cookie > platform default. Never a mixed-country hub.
+    hub_country = _seo.hub_country(
+        request.query_params.get("country_code"),
+        {k.lower(): v for k, v in request.headers.items()},
+        request.cookies.get("hp_country"))
     count, listings = await _category_public_inventory(
         str(category.get("key") or ""), country_code=hub_country)
+    city_links = await _hub_city_links(str(category.get("key") or ""), hub_country)
     if not count:
-        return HTMLResponse("<h1>Category not found</h1>", status_code=404, headers={"Vary": "User-Agent, Accept"})
+        return await _empty_hub_response(request, "Category not found")
     accepts_markdown = "text/markdown" in request.headers.get("accept", "").lower()
     if accepts_markdown:
         markdown = _category_agent_markdown(category, count, listings, hub_country)
         return Response(content=markdown, media_type="text/markdown", headers=_agent_markdown_headers(markdown, vary="User-Agent"))
     user_agent = request.headers.get("user-agent", "")
     if BOT_UAS.search(user_agent):
-        return HTMLResponse(_category_seo_html(category, count, listings, hub_country), headers=_agent_public_headers(vary="User-Agent, Accept"))
+        return HTMLResponse(_category_seo_html(category, count, listings, hub_country, city_links), headers=_agent_public_headers(vary="User-Agent, Accept, Cookie"))
     shell = await _frontend_shell_for_listing()
     if shell:
         headers = _agent_public_headers(vary="User-Agent, Accept")
@@ -12330,7 +13151,198 @@ async def primary_category_page(category_key: str, request: Request):
         return HTMLResponse(shell, headers=headers)
     headers = _agent_public_headers(vary="User-Agent, Accept")
     headers["Cache-Control"] = "no-store"
-    return HTMLResponse(_category_seo_html(category, count, listings, hub_country), headers=headers)
+    return HTMLResponse(_category_seo_html(category, count, listings, hub_country, city_links), headers=headers)
+
+
+async def _hub_city_links(category_key: str, country_code: str,
+                          limit: int = 12) -> list:
+    """Internal links hub -> city+category pages with real inventory."""
+    try:
+        rows = await db.listings.aggregate([
+            {"$match": public_listing_filter_for_country(country_code, {
+                "category": {"$in": category_match_values(category_key)},
+                "city_id": {"$nin": [None, ""]}})},
+            {"$group": {"_id": "$city_id", "n": {"$sum": 1}}},
+            {"$match": {"n": {"$gte": _seo.CITY_INDEX_MIN_LISTINGS}}},
+            {"$sort": {"n": -1}}, {"$limit": limit},
+        ]).to_list(length=limit)
+        if not rows:
+            return []
+        index = await _load_location_index(db, country_code)
+        site = _sitemap_site_url()
+        links = []
+        for row in rows:
+            node = index.get(row["_id"])
+            if node and node.get("level") == "adm2":
+                links.append((
+                    f"{category_label(category_key, 'ar', country_code)} في {node.get('name_ar')}",
+                    f"{site}/city/{quote(str(node['id']), safe='-._~')}"
+                    f"/{quote(category_key, safe='-._~')}"))
+        return links
+    except Exception:
+        return []
+
+
+async def _city_node(slug: str) -> Optional[dict]:
+    """Resolve /city/{node_id} to an active adm2 location node."""
+    node_id = str(slug or "").strip().lower()
+    country = node_id.split("-")[0].upper()
+    if country not in supported_country_codes() or "-" not in node_id:
+        return None
+    try:
+        index = await _load_location_index(db, country)
+    except Exception:
+        return None
+    node = index.get(node_id)
+    if not node or node.get("level") != "adm2" or node.get("active") is False:
+        return None
+    return {**node, "country_code": country}
+
+
+def _city_listing_query(node: dict, category_key: Optional[str] = None) -> dict:
+    names = [node.get("name_ar")] + list(node.get("aliases") or [])
+    names = [str(n).strip() for n in names if str(n or "").strip()]
+    extra: dict = {"$or": [
+        {"location_path_ids": node["id"]},
+        {"city_id": node["id"]},
+        {"city": {"$in": names}},
+    ]}
+    if category_key:
+        extra["category"] = {"$in": category_match_values(category_key)}
+    return public_listing_filter_for_country(node["country_code"], extra)
+
+
+async def _city_public_inventory(node: dict, category_key: Optional[str] = None,
+                                 limit: int = 20) -> tuple[int, list[dict]]:
+    query = _city_listing_query(node, category_key)
+    count = await db.listings.count_documents(query)
+    cursor = db.listings.find(
+        query,
+        {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1,
+         "price": 1, "currency": 1, "currency_code": 1, "category": 1,
+         "country_code": 1, "city": 1,
+         "images": 1, "custom_fields": 1, "created_at": 1,
+         "updated_at": 1},
+    ).sort("updated_at", -1).limit(limit)
+    listings = await cursor.to_list(length=limit)
+    return count, [_strip_auction_secrets(x) for x in listings]
+
+
+async def _city_category_links(node: dict, limit: int = 12) -> list:
+    """City -> city+category links, only where inventory clears threshold."""
+    try:
+        rows = await db.listings.aggregate([
+            {"$match": _city_listing_query(node)},
+            {"$group": {"_id": "$category", "n": {"$sum": 1}}},
+            {"$match": {"n": {"$gte": _seo.CITY_INDEX_MIN_LISTINGS}}},
+            {"$sort": {"n": -1}}, {"$limit": limit},
+        ]).to_list(length=limit)
+    except Exception:
+        return []
+    site = _sitemap_site_url()
+    links = []
+    for row in rows:
+        key = resolve_category_key(str(row.get("_id") or "").strip().lower())
+        if not _category_definition(key):
+            continue
+        links.append((
+            f"{category_label(key, 'ar', node['country_code'])} في {node.get('name_ar')}",
+            f"{site}/city/{quote(str(node['id']), safe='-._~')}"
+            f"/{quote(key, safe='-._~')}"))
+    return links
+
+
+async def _city_sibling_links(node: dict, limit: int = 12) -> list:
+    """City -> sibling cities (same region) that have public inventory."""
+    try:
+        index = await _load_location_index(db, node["country_code"])
+        siblings = [n for n in index.descendants(node.get("parent_id") or "",
+                                                 include_self=False)
+                    if n.get("level") == "adm2" and n.get("id") != node["id"]
+                    and n.get("active") is not False]
+        if not siblings:
+            return []
+        rows = await db.listings.aggregate([
+            {"$match": public_listing_filter_for_country(
+                node["country_code"],
+                {"city_id": {"$in": [n["id"] for n in siblings]}})},
+            {"$group": {"_id": "$city_id", "n": {"$sum": 1}}},
+            {"$sort": {"n": -1}}, {"$limit": limit},
+        ]).to_list(length=limit)
+    except Exception:
+        return []
+    by_id = {n["id"]: n for n in siblings}
+    site = _sitemap_site_url()
+    return [(f"إعلانات {by_id[row['_id']].get('name_ar')}",
+             f"{site}/city/{quote(str(row['_id']), safe='-._~')}")
+            for row in rows if row.get("_id") in by_id]
+
+
+async def _serve_city_page(slug: str, request: Request,
+                           category_key: Optional[str] = None):
+    node = await _city_node(slug)
+    category = None
+    if category_key:
+        resolved = resolve_category_key(str(category_key).strip().lower())
+        if resolved != str(category_key).strip().lower():
+            return RedirectResponse(f"/city/{slug}/{resolved}", status_code=301)
+        category = _category_definition(category_key)
+        if not category:
+            return HTMLResponse("<h1>Category not found</h1>", status_code=404,
+                                headers={"Vary": "User-Agent, Accept"})
+        category = {**category,
+                    "name_ar": category_label(resolved, "ar",
+                                              node["country_code"] if node else None)
+                    or category.get("name_ar")}
+    if not node:
+        return HTMLResponse("<h1>City not found</h1>", status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    count, listings = await _city_public_inventory(
+        node, str(category.get("key")) if category else None)
+    if not count:
+        # No inventory, no indexable page: bots/agents keep 404+noindex,
+        # humans get the SPA empty state (Phase 4 closure D5).
+        return await _empty_hub_response(request, "City not found")
+    site = _sitemap_site_url()
+    if "text/markdown" in request.headers.get("accept", "").lower():
+        markdown = _seo.city_agent_markdown(
+            site, node, count, listings, _listing_canonical_url, category)
+        return Response(content=markdown, media_type="text/markdown",
+                        headers=_agent_markdown_headers(markdown, vary="User-Agent"))
+    user_agent = request.headers.get("user-agent", "")
+    if BOT_UAS.search(user_agent):
+        html = _seo.city_seo_html(
+            site, node, count, listings, _listing_canonical_url, category,
+            category_links=None if category else await _city_category_links(node),
+            sibling_links=await _city_sibling_links(node))
+        return HTMLResponse(html, headers=_agent_public_headers(
+            vary="User-Agent, Accept"))
+    shell = await _frontend_shell_for_listing()
+    if shell:
+        headers = _agent_public_headers(vary="User-Agent, Accept")
+        headers["Cache-Control"] = "no-store"
+        return HTMLResponse(shell, headers=headers)
+    html = _seo.city_seo_html(
+        site, node, count, listings, _listing_canonical_url, category,
+        category_links=None if category else await _city_category_links(node),
+        sibling_links=await _city_sibling_links(node))
+    headers = _agent_public_headers(vary="User-Agent, Accept")
+    headers["Cache-Control"] = "no-store"
+    return HTMLResponse(html, headers=headers)
+
+
+@app.get("/city/{slug}", include_in_schema=False)
+async def primary_city_page(slug: str, request: Request):
+    """City landing: Markdown for agents, factual HTML for bots, SPA for people."""
+    return await _serve_city_page(slug, request)
+
+
+@app.get("/city/{slug}/{category_key}", include_in_schema=False)
+async def primary_city_category_page(slug: str, category_key: str,
+                                     request: Request):
+    """City+category landing with the same honest inventory threshold."""
+    return await _serve_city_page(slug, request, category_key)
+
 
 
 # ============================================================
@@ -12556,9 +13568,12 @@ async def coins_me(user: dict = Depends(get_current_user)):
 
 
 @api.get("/coins/ledger")
-async def coins_ledger(limit: int = 50, user: dict = Depends(get_current_user)):
+async def coins_ledger(limit: int = 50, skip: int = 0, user: dict = Depends(get_current_user)):
+    """Points-only history, newest first. Bare array (legacy shape);
+    page with limit+skip. Balance lives on GET /coins/me."""
     limit = max(1, min(int(limit or 50), 200))
-    return await db.coins_ledger.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(limit).to_list(length=limit)
+    skip = max(0, min(int(skip or 0), 100000))
+    return await db.coins_ledger.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(length=limit)
 
 
 def _welcome_coins_amount() -> int:
@@ -12784,7 +13799,14 @@ async def ai_assistant(body: AssistantIn, request: Request):
     if lang not in _LANG_NAMES:
         lang = "ar"
 
-    sid = body.session_id or f"anon-{_client_ip(request)}-{int(time.time() // 600)}"
+    # Authenticated turns are bound to the account so history/delete can
+    # enforce ownership; anonymous sessions get an unguessable id (the old
+    # anon-{ip}-{time-bucket} id let anyone who knew an IP read history).
+    try:
+        caller = await get_current_user(request)
+    except HTTPException:
+        caller = None
+    sid = (body.session_id or "").strip()[:120] or f"anon-{uuid.uuid4().hex}"
     # Load previous history for this session (last 10 turns) so multi-turn works
     prev = await db.ai_chats.find(
         {"session_id": sid}, {"_id": 0, "role": 1, "text": 1}
@@ -12809,22 +13831,53 @@ async def ai_assistant(body: AssistantIn, request: Request):
         raise HTTPException(503, "تعذر الوصول للمساعد الذكي. حاول لاحقاً.")
 
     now = datetime.now(timezone.utc).isoformat()
+    owner_id = caller["id"] if caller else None
     await db.ai_chats.insert_many([
-        {"id": str(uuid.uuid4()), "session_id": sid, "role": "user", "text": body.message, "created_at": now},
-        {"id": str(uuid.uuid4()), "session_id": sid, "role": "assistant", "text": reply, "created_at": now},
+        {"id": str(uuid.uuid4()), "session_id": sid, "user_id": owner_id, "role": "user", "text": body.message, "created_at": now},
+        {"id": str(uuid.uuid4()), "session_id": sid, "user_id": owner_id, "role": "assistant", "text": reply, "created_at": now},
     ])
     return {"session_id": sid, "reply": reply}
 
 
+async def _ai_history_owner_check(request: Request, session_id: str) -> None:
+    """Rows bound to an account are only readable/deletable by that
+    account. Legacy/anonymous rows (user_id null) rely on the
+    unguessable session id as the capability."""
+    bound = await db.ai_chats.find_one(
+        {"session_id": session_id, "user_id": {"$nin": [None, ""]}},
+        {"_id": 0, "user_id": 1})
+    if not bound:
+        return
+    try:
+        caller = await get_current_user(request)
+    except HTTPException:
+        caller = None
+    if not caller or caller["id"] != bound["user_id"]:
+        raise HTTPException(403, "غير مصرح")
+
+
 @api.get("/ai/assistant/history")
-async def ai_assistant_history(session_id: str, limit: int = 30):
+async def ai_assistant_history(request: Request, session_id: str, limit: int = 30):
     if not session_id:
         return []
+    await _ai_history_owner_check(request, session_id)
     limit = max(1, min(int(limit or 30), 100))
+    # Latest `limit` messages, returned oldest-first for rendering.
     msgs = await db.ai_chats.find(
-        {"session_id": session_id}, {"_id": 0, "role": 1, "text": 1, "created_at": 1}
-    ).sort("created_at", 1).limit(limit).to_list(length=limit)
+        {"session_id": session_id}, {"_id": 0, "id": 1, "role": 1, "text": 1, "created_at": 1}
+    ).sort("created_at", -1).limit(limit).to_list(length=limit)
+    msgs.reverse()
     return msgs
+
+
+@api.delete("/ai/assistant/history")
+async def ai_assistant_history_delete(request: Request, session_id: str):
+    if not session_id:
+        raise HTTPException(422, "session_id required")
+    await _ai_history_owner_check(request, session_id)
+    result = await db.ai_chats.delete_many({"session_id": session_id})
+    return {"success": True, "deleted": int(getattr(result, "deleted_count", 0) or 0),
+            "session_id": session_id}
 
 
 # ============================================================
@@ -13451,6 +14504,15 @@ async def startup():
     await _safe_index(db.users, "phone_full")
     await _safe_index(db.users, "id", unique=True)
     await _safe_index(db.listings, "id", unique=True)
+    # Card cover count backfill (4D-3): legacy listings predate image_count;
+    # one pipeline update fills only the missing ones, best-effort.
+    try:
+        await db.listings.update_many(
+            {"image_count": {"$exists": False}},
+            [{"$set": {"image_count": {
+                "$size": {"$ifNull": ["$images", []]}}}}])
+    except Exception as _e:
+        logger.warning(f"[startup] image_count backfill failed: {_e}")
     await _safe_index(db.listings, "slug")  # NEW: fast lookup by SEO slug
     await _safe_index(db.listings, "is_demo")  # NEW: fast demo filter / bulk delete
     await _safe_index(db.listings, [("created_at", -1)])  # NEW: list-newest pagination
