@@ -13,6 +13,7 @@ import AuctionPanelMobile from "../components/AuctionPanelMobile";
 import PriceDisplay, { priceInfo, priceLabel, canOfferOrAlert } from "../components/PriceDisplay";
 import Model3DViewerMobile from "../components/Model3DViewerMobile";
 import ListingSpecsMobile, { buildSpecRows } from "../components/ListingSpecsMobile";
+import { CarFileTrustBlockMobile } from "./MyCarsScreen";
 import { JobDetailSectionsMobile, ApplyModalMobile, isJobListing, isSeekerListing } from "../components/JobSectionsMobile";
 import { trackEvent } from "../analytics";
 export default function ListingDetailScreen({
@@ -545,6 +546,9 @@ export default function ListingDetailScreen({
                 {listing.status === "sold" && <View style={styles.soldBanner} testID="listing-sold-banner">
                         <Text style={styles.pausedBannerText}>{t("تم البيع")}</Text>
                     </View>}
+                {(listing.status === "expired" || (listing.expires_at && new Date(listing.expires_at).getTime() <= Date.now())) && <View style={styles.soldBanner} testID="listing-expired-banner">
+                        <Text style={styles.pausedBannerText}>{t("إعلان منتهٍ")}</Text>
+                    </View>}
                 {!!typeBadge && <View style={styles.typeBadge} testID="listing-type-badge"><Text style={styles.typeBadgeText}>{typeBadge}</Text></View>}
                 <View style={styles.titleRow}>
                     <Text style={[styles.title, { flex: 1 }]}>{listing.title}</Text>
@@ -593,6 +597,7 @@ export default function ListingDetailScreen({
                     navigation={navigation}
                     onApply={() => { if (!user) { navigation.navigate("Login"); return; } setShowApply(true); }}
                 />}
+                {!!listing.car_file && <CarFileTrustBlockMobile carFile={listing.car_file} />}
                 <ListingSpecsMobile
                     category={catDef}
                     subcategory={listing.subcategory}
@@ -615,6 +620,7 @@ export default function ListingDetailScreen({
           flex: 1
         }}>
                         <Text style={styles.sellerName}>{listing.seller?.name}</Text>
+                        {listing.seller?.seller_trust?.badge && <Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: "#059669", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text>}
                         <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
                     </View>
                     {!isOwner && listing.seller?.id && user && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn">

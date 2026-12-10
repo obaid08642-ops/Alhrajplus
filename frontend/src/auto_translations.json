@@ -251,6 +251,13 @@
     "bn": "আমরা পারস্য উপসাগরের বিক্রেতা ও ক্রেতাদের মধ্যে একটি বিলাসবহুল এবং মসৃণ অভিজ্ঞতার মাধ্যমে সংযোগ স্থাপন করতে চাই, একচেটিয়া বৈশিষ্ট্য সহ যেমন:",
     "fr": "Notre objectif est de connecter les vendeurs et les acheteurs dans le Golfe arabe grâce à une expérience luxueuse et fluide, avec des fonctionnalités exclusives telles que :"
   },
+  "آخر صيانة": {
+    "en": "Last service",
+    "ur": "آخری سروس",
+    "hi": "अंतिम सर्विस",
+    "bn": "শেষ সার্ভিস",
+    "fr": "Dernier entretien"
+  },
   "3. يُمنع نشر أي محتوى مخالف للأنظمة أو الذوق العام، وستُحذف الإعلانات المخالفة فوراً.": {
     "en": "3. Publishing any content that violates regulations or public taste is prohibited, and infringing ads will be deleted immediately.",
     "ur": "3. سسٹم یا عوامی ذوق کے خلاف کسی بھی مواد کو شائع کرنا ممنوع ہے، اور خلاف ورزی کرنے والے اشتہارات کو فوری طور پر حذف کر دیا جائے گا۔",
@@ -495,6 +502,20 @@
     "hi": "विज्ञापन को सूची में सबसे ऊपर फिर से पोस्ट किया जाएगा। जारी रखें?",
     "bn": "বিজ্ঞাপনটি তালিকার শীর্ষে পুনরায় প্রকাশ করা হবে। চালিয়ে যাবেন?",
     "fr": "L'annonce sera republiée en haut de la liste. Continuer ?"
+  },
+  "بائع موثوق": {
+    "en": "Trusted seller",
+    "ur": "قابلِ اعتماد بیچنے والا",
+    "hi": "विश्वसनीय विक्रेता",
+    "bn": "বিশ্বস্ত বিক্রেতা",
+    "fr": "Vendeur de confiance"
+  },
+  "أخرى": {
+    "en": "Other",
+    "ur": "دیگر",
+    "hi": "अन्य",
+    "bn": "অন্যান্য",
+    "fr": "Autre"
   },
   "لا يمكن أن يكون مطار المغادرة والوصول متشابهين": {
     "en": "Departure and arrival airports cannot be the same",
@@ -741,6 +762,13 @@
     "bn": "প্লাম্বার • ইলেকট্রিশিয়ান • পরিচ্ছন্নতা • পরিবহন ...",
     "fr": "Plombier • Électricien • Nettoyage • Déménagement ..."
   },
+  "أضف سيارتك": {
+    "en": "Add your car",
+    "ur": "اپنی گاڑی شامل کریں",
+    "hi": "अपनी कार जोड़ें",
+    "bn": "আপনার গাড়ি যোগ করুন",
+    "fr": "Ajoutez votre voiture"
+  },
   "لا توجد إعلانات في هذه الفئة بعد": {
     "en": "No ads in this category yet",
     "ur": "اس زمرے میں ابھی تک کوئی اشتہار نہیں ہے",
@@ -985,6 +1013,20 @@
     "hi": "अभी कोई खास डील नहीं है",
     "bn": "বর্তমানে কোনো উল্লেখযোগ্য ডিল নেই",
     "fr": "Aucune offre spéciale pour le moment"
+  },
+  "بائع راسخ": {
+    "en": "Established seller",
+    "ur": "مستحکم بیچنے والا",
+    "hi": "स्थापित विक्रेता",
+    "bn": "প্রতিষ্ঠিত বিক্রেতা",
+    "fr": "Vendeur établi"
+  },
+  "إصلاح": {
+    "en": "Repair",
+    "ur": "مرمت",
+    "hi": "मरम्मत",
+    "bn": "মেরামত",
+    "fr": "Réparation"
   },
   "لا توجد مزادات نشطة الآن": {
     "en": "No active auctions now",
@@ -1231,6 +1273,13 @@
     "bn": "সমস্ত দেশ থেকে শেয়ার করুন",
     "fr": "Participation de tous les pays"
   },
+  "إضافة سجل": {
+    "en": "Add record",
+    "ur": "ریکارڈ شامل کریں",
+    "hi": "रिकॉर्ड जोड़ें",
+    "bn": "রেকর্ড যোগ করুন",
+    "fr": "Ajouter un enregistrement"
+  },
   "مشاركة من الدولة المختارة": {
     "en": "Participation in the selected country",
     "ur": "منتخب ملک میں شرکت",
@@ -1475,6 +1524,20 @@
     "hi": "पासवर्ड की पुष्टि करें",
     "bn": "পাসওয়ার্ড নিশ্চিত করুন",
     "fr": "Confirmer le mot de passe"
+  },
+  "تواصل موثّق": {
+    "en": "Verified contact",
+    "ur": "تصدیق شدہ رابطہ",
+    "hi": "सत्यापित संपर्क",
+    "bn": "যাচাইকৃত যোগাযোগ",
+    "fr": "Contact vérifié"
+  },
+  "إنشاء الملف": {
+    "en": "Create file",
+    "ur": "فائل بنائیں",
+    "hi": "फ़ाइल बनाएं",
+    "bn": "ফাইল তৈরি করুন",
+    "fr": "Créer le dossier"
   },
   "تعذر اقتراح السعر": {
     "en": "Unable to suggest price",
@@ -1721,6 +1784,13 @@
     "bn": "মদিনা মুনাওয়ারা",
     "fr": "Médine"
   },
+  "إيقاف مشاركة التقرير": {
+    "en": "Stop sharing report",
+    "ur": "رپورٹ شیئر کرنا بند کریں",
+    "hi": "रिपोर्ट साझा करना बंद करें",
+    "bn": "রিপোর্ট শেয়ার বন্ধ করুন",
+    "fr": "Arrêter le partage du rapport"
+  },
   "المزادات النشطة": {
     "en": "Active Auctions",
     "ur": "فعال نیلامیاں",
@@ -1965,6 +2035,20 @@
     "hi": "कासाब्लांका",
     "bn": "কাসাব্লাঙ্কা",
     "fr": "Casablanca"
+  },
+  "بائع جديد": {
+    "en": "New seller",
+    "ur": "نیا بیچنے والا",
+    "hi": "नया विक्रेता",
+    "bn": "নতুন বিক্রেতা",
+    "fr": "Nouveau vendeur"
+  },
+  "الاستمارة": {
+    "en": "Registration",
+    "ur": "رجسٹریشن",
+    "hi": "पंजीकरण",
+    "bn": "রেজিস্ট্রেশন",
+    "fr": "Carte grise"
   },
   "السبب الكامل:": {
     "en": "Full Reason:",
@@ -2211,6 +2295,13 @@
     "bn": "যাওয়ার তারিখ",
     "fr": "Date de départ"
   },
+  "التأمين": {
+    "en": "Insurance",
+    "ur": "انشورنس",
+    "hi": "बीमा",
+    "bn": "বিমা",
+    "fr": "Assurance"
+  },
   "تاريخ العودة": {
     "en": "Return Date",
     "ur": "واپسی کی تاریخ",
@@ -2455,6 +2546,20 @@
     "hi": "सभी डिवाइस से लॉग आउट करें",
     "bn": "সব ডিভাইস থেকে লগ আউট করুন",
     "fr": "Se déconnecter de tous les appareils"
+  },
+  "جوال موثّق": {
+    "en": "Verified phone",
+    "ur": "تصدیق شدہ موبائل",
+    "hi": "सत्यापित फोन",
+    "bn": "যাচাইকৃত ফোন",
+    "fr": "Téléphone vérifié"
+  },
+  "الفئة (اختياري)": {
+    "en": "Trim (optional)",
+    "ur": "ٹرم (اختیاری)",
+    "hi": "ट्रिम (वैकल्पिक)",
+    "bn": "ট্রিম (ঐচ্ছিক)",
+    "fr": "Finition (optionnel)"
   },
   "عرض الإعلان": {
     "en": "View Ad",
@@ -2701,6 +2806,13 @@
     "bn": "নবায়ন করা হয়েছে",
     "fr": "Renouvelé"
   },
+  "الفحص الدوري": {
+    "en": "Periodic inspection",
+    "ur": "دورانیہ معائنہ",
+    "hi": "आवधिक निरीक्षण",
+    "bn": "পর্যায়ক্রমিক পরিদর্শন",
+    "fr": "Contrôle technique"
+  },
   "الجهاز الحالي": {
     "en": "Current device",
     "ur": "موجودہ آلہ",
@@ -2945,6 +3057,20 @@
     "hi": "यात्री",
     "bn": "যাত্রীগণ",
     "fr": "Voyageurs"
+  },
+  "بريد موثّق": {
+    "en": "Verified email",
+    "ur": "تصدیق شدہ ای میل",
+    "hi": "सत्यापित ईमेल",
+    "bn": "যাচাইকৃত ইমেল",
+    "fr": "E-mail vérifié"
+  },
+  "الممشى الحالي (كم)": {
+    "en": "Current mileage (km)",
+    "ur": "موجودہ مائلیج (کلومیٹر)",
+    "hi": "वर्तमान माइलेज (किमी)",
+    "bn": "বর্তমান মাইলেজ (কিমি)",
+    "fr": "Kilométrage actuel (km)"
   },
   "المواصفات": {
     "en": "Specifications",
@@ -3191,6 +3317,13 @@
     "bn": "মালদ্বীপ",
     "fr": "Maldives"
   },
+  "الممشى عند السجل": {
+    "en": "Mileage at record",
+    "ur": "ریکارڈ پر مائلیج",
+    "hi": "रिकॉर्ड पर माइलेज",
+    "bn": "রেকর্ডে মাইলেজ",
+    "fr": "Kilométrage à l'enregistrement"
+  },
   "المدينة:": {
     "en": "City:",
     "ur": "شہر:",
@@ -3435,6 +3568,20 @@
     "hi": "AI वीडियो विश्लेषण विफल",
     "bn": "AI ভিডিও বিশ্লেষণ ব্যর্থ",
     "fr": "Échec de l'analyse vidéo par IA"
+  },
+  "حساب موثّق من الإدارة": {
+    "en": "Account verified by admin",
+    "ur": "انتظامیہ سے تصدیق شدہ اکاؤنٹ",
+    "hi": "प्रशासन द्वारा सत्यापित खाता",
+    "bn": "প্রশাসন দ্বারা যাচাইকৃত অ্যাকাউন্ট",
+    "fr": "Compte vérifié par l'administration"
+  },
+  "الممشى غير مسجل": {
+    "en": "Mileage not recorded",
+    "ur": "مائلیج درج نہیں",
+    "hi": "माइलेज दर्ज नहीं",
+    "bn": "মাইলেজ রেকর্ড নেই",
+    "fr": "Kilométrage non enregistré"
   },
   "حجم الفيديو كبير جداً (الحد الأقصى 60MB)": {
     "en": "Video is too large (max 60MB)",
@@ -3681,6 +3828,13 @@
     "bn": "চাকরি 💼",
     "fr": "Emplois 💼"
   },
+  "بيانات سجلها المالك في ملف سيارته — ليست فحصًا من المنصة": {
+    "en": "Recorded by the owner in their car file — not a platform inspection",
+    "ur": "مالک نے اپنی گاڑی کی فائل میں درج کیا — پلیٹ فارم کا معائنہ نہیں",
+    "hi": "मालिक द्वारा अपनी कार फ़ाइल में दर्ज — प्लेटफ़ॉर्म निरीक्षण नहीं",
+    "bn": "মালিক তার গাড়ির ফাইলে রেকর্ড করেছেন — প্ল্যাটফর্মের পরিদর্শন নয়",
+    "fr": "Enregistré par le propriétaire dans son dossier — pas une inspection de la plateforme"
+  },
   "🇵🇰 اردو": {
     "en": "🇵🇰 Urdu",
     "ur": "🇵🇰 اردو",
@@ -3925,6 +4079,20 @@
     "hi": "बैंकॉक",
     "bn": "ব্যাংকক",
     "fr": "Bangkok"
+  },
+  "عمر الحساب": {
+    "en": "Account age",
+    "ur": "اکاؤنٹ کی عمر",
+    "hi": "खाते की आयु",
+    "bn": "অ্যাকাউন্টের বয়স",
+    "fr": "Âge du compte"
+  },
+  "بيع هذه السيارة": {
+    "en": "Sell this car",
+    "ur": "یہ گاڑی بیچیں",
+    "hi": "यह कार बेचें",
+    "bn": "এই গাড়িটি বিক্রি করুন",
+    "fr": "Vendre cette voiture"
   },
   "بروكسل": {
     "en": "Brussels",
@@ -4171,6 +4339,13 @@
     "bn": "আঙ্কারা",
     "fr": "Ankara"
   },
+  "تاريخ الانتهاء": {
+    "en": "Expiry date",
+    "ur": "میعاد ختم ہونے کی تاریخ",
+    "hi": "समाप्ति तिथि",
+    "bn": "মেয়াদ শেষের তারিখ",
+    "fr": "Date d'expiration"
+  },
   "إخفاء": {
     "en": "Hide",
     "ur": "چھپائیں",
@@ -4415,6 +4590,20 @@
     "hi": "बिना कीमत के",
     "bn": "দাম ছাড়া",
     "fr": "Sans prix"
+  },
+  "صفقات مكتملة": {
+    "en": "Completed sales",
+    "ur": "مکمل فروخت",
+    "hi": "पूर्ण बिक्री",
+    "bn": "সম্পন্ন বিক্রি",
+    "fr": "Ventes terminées"
+  },
+  "تصفح السيارات المعروضة": {
+    "en": "Browse listed cars",
+    "ur": "درج گاڑیاں دیکھیں",
+    "hi": "सूचीबद्ध कारें देखें",
+    "bn": "তালিকাভুক্ত গাড়ি দেখুন",
+    "fr": "Parcourir les voitures"
   },
   "البائعون": {
     "en": "Sellers",
@@ -4661,6 +4850,13 @@
     "bn": "লেবানন",
     "fr": "Liban"
   },
+  "تعذر إنشاء ملف السيارة": {
+    "en": "Could not create car file",
+    "ur": "گاڑی کی فائل نہیں بن سکی",
+    "hi": "कार फ़ाइल नहीं बन सकी",
+    "bn": "গাড়ির ফাইল তৈরি করা যায়নি",
+    "fr": "Impossible de créer le dossier"
+  },
   "تم إرسال رسالة التحقق": {
     "en": "Verification email sent",
     "ur": "تصدیقی ای میل بھیج دیا گیا",
@@ -4905,6 +5101,20 @@
     "hi": "डील",
     "bn": "ডিল",
     "fr": "Bon plan"
+  },
+  "تقييمات المشترين": {
+    "en": "Buyer ratings",
+    "ur": "خریداروں کی درجہ بندی",
+    "hi": "खरीदार रेटिंग",
+    "bn": "ক্রেতাদের রেটিং",
+    "fr": "Notes des acheteurs"
+  },
+  "تقرير السيارة غير متاح": {
+    "en": "Car report unavailable",
+    "ur": "گاڑی کی رپورٹ دستیاب نہیں",
+    "hi": "कार रिपोर्ट उपलब्ध नहीं",
+    "bn": "গাড়ির রিপোর্ট পাওয়া যাচ্ছে না",
+    "fr": "Rapport indisponible"
   },
   "صورة": {
     "en": "Image",
@@ -5151,6 +5361,13 @@
     "bn": "✨ বিজ্ঞাপনটি কৃত্রিম বুদ্ধিমত্তা দ্বারা পূরণ করা হয়েছে! বিস্তারিত পর্যালোচনা করুন এবং আপনার ইচ্ছামতো পরিবর্তন করুন।",
     "fr": "✨ L'annonce a été remplie par l'intelligence artificielle ! Révisez les détails et modifiez ce que vous voulez."
   },
+  "تقرير تاريخ السيارة": {
+    "en": "Car history report",
+    "ur": "گاڑی کی تاریخ کی رپورٹ",
+    "hi": "कार इतिहास रिपोर्ट",
+    "bn": "গাড়ির ইতিহাস রিপোর্ট",
+    "fr": "Rapport d'historique"
+  },
   "✅ تم تفعيل تنبيه الأسعار. ستتلقى إشعاراً عند تخفيض السعر.": {
     "en": "✅ Price alert activated. You will receive a notification when the price is reduced.",
     "ur": "✅ قیمت کا انتباہ فعال کر دیا گیا ہے۔ قیمت کم ہونے پر آپ کو اطلاع موصول ہوگی۔",
@@ -5395,6 +5612,20 @@
     "hi": "नियंत्रण सहेजें",
     "bn": "নিয়ন্ত্রণ সংরক্ষণ",
     "fr": "Enregistrer les contrôles"
+  },
+  "مستوى مبني على التوثيق والصفقات والتقييمات — التوثيق لا يعني ضمانًا": {
+    "en": "Level based on verification, sales and ratings — verification is not a guarantee",
+    "ur": "تصدیق، فروخت اور درجہ بندی پر مبنی درجہ — تصدیق ضمانت نہیں",
+    "hi": "सत्यापन, बिक्री और रेटिंग पर आधारित स्तर — सत्यापन गारंटी नहीं है",
+    "bn": "যাচাই, বিক্রি ও রেটিং ভিত্তিক স্তর — যাচাই মানে গ্যারান্টি নয়",
+    "fr": "Niveau basé sur la vérification, les ventes et les notes — la vérification n'est pas une garantie"
+  },
+  "تقرير تاريخ سجله المالك — ليست فحصًا من المنصة": {
+    "en": "History recorded by the owner — not a platform inspection",
+    "ur": "مالک کی درج کردہ تاریخ — پلیٹ فارم کا معائنہ نہیں",
+    "hi": "मालिक द्वारा दर्ज इतिहास — प्लेटफ़ॉर्म निरीक्षण नहीं",
+    "bn": "মালিকের রেকর্ড করা ইতিহাস — প্ল্যাটফর্মের পরিদর্শন নয়",
+    "fr": "Historique enregistré par le propriétaire — pas une inspection de la plateforme"
   },
   "تم حفظ التحكمات": {
     "en": "Controls saved",
@@ -5641,6 +5872,13 @@
     "bn": "সমস্ত বিভাগ — গাড়ি • রিয়েল এস্টেট • ইলেকট্রনিক্স • আসবাব • ফ্যাশন ...",
     "fr": "Toutes les catégories — Voitures • Immobilier • Électronique • Meubles • Mode ..."
   },
+  "تم": {
+    "en": "Done",
+    "ur": "ہو گیا",
+    "hi": "हो गया",
+    "bn": "সম্পন্ন",
+    "fr": "Terminé"
+  },
   "نشر ستوري": {
     "en": "Publish Story",
     "ur": "اسٹوری شائع کریں",
@@ -5885,6 +6123,20 @@
     "hi": "जारी अंक (7 दिन)",
     "bn": "ইস্যু করা পয়েন্ট (7 দিন)",
     "fr": "Points émis (7 j)"
+  },
+  "إعلان منتهٍ": {
+    "en": "Expired listing",
+    "ur": "ختم شدہ اشتہار",
+    "hi": "समाप्त विज्ञापन",
+    "bn": "মেয়াদোত্তীর্ণ বিজ্ঞাপন",
+    "fr": "Annonce expirée"
+  },
+  "تم إنشاء ملف السيارة": {
+    "en": "Car file created",
+    "ur": "گاڑی کی فائل بن گئی",
+    "hi": "कार फ़ाइल बन गई",
+    "bn": "গাড়ির ফাইল তৈরি হয়েছে",
+    "fr": "Dossier créé"
   },
   "نقاط منفقة (7 أيام)": {
     "en": "Points spent (7d)",
@@ -6131,6 +6383,13 @@
     "bn": "পাচ্ছেন না? খুঁজুন",
     "fr": "Pas trouvé ? Rechercher"
   },
+  "تم تجهيز مسودة إعلان من ملف سيارتك": {
+    "en": "Listing draft prepared from your car file",
+    "ur": "آپ کی گاڑی کی فائل سے اشتہار کا مسودہ تیار ہے",
+    "hi": "आपकी कार फ़ाइल से लिस्टिंग ड्राफ्ट तैयार है",
+    "bn": "আপনার গাড়ির ফাইল থেকে বিজ্ঞাপনের খসড়া প্রস্তুত",
+    "fr": "Brouillon préparé depuis votre dossier"
+  },
   "اكتب اسم المدينة...": {
     "en": "Type city name...",
     "ur": "شہر کا نام لکھیں...",
@@ -6375,6 +6634,20 @@
     "hi": "अवधि की अस्वीकृतियाँ",
     "bn": "সময়কালের প্রত্যাখ্যান",
     "fr": "Rejets de la période"
+  },
+  "لا توجد إعلانات بإحداثيات في هذه الدولة بعد": {
+    "en": "No listings with coordinates in this country yet",
+    "ur": "اس ملک میں ابھی کوآرڈینیٹس والے اشتہارات نہیں",
+    "hi": "इस देश में अभी निर्देशांक वाले विज्ञापन नहीं हैं",
+    "bn": "এই দেশে এখনও স্থানাঙ্কসহ বিজ্ঞাপন নেই",
+    "fr": "Aucune annonce géolocalisée dans ce pays pour le moment"
+  },
+  "تنتهي قريبًا": {
+    "en": "Expiring soon",
+    "ur": "جلد ختم ہونے والی",
+    "hi": "जल्द समाप्त",
+    "bn": "শীঘ্রই শেষ হচ্ছে",
+    "fr": "Expire bientôt"
   },
   "تم الإرسال": {
     "en": "Submitted",
@@ -6621,6 +6894,13 @@
     "bn": "এই ব্যবহারকারী ব্লক করা",
     "fr": "Cet utilisateur est bloqué"
   },
+  "جارٍ التحميل...": {
+    "en": "Loading...",
+    "ur": "لوڈ ہو رہا ہے...",
+    "hi": "लोड हो रहा है...",
+    "bn": "লোড হচ্ছে...",
+    "fr": "Chargement..."
+  },
   "أنت": {
     "en": "You",
     "ur": "آپ",
@@ -6865,6 +7145,20 @@
     "hi": "विफलता पर fallback",
     "bn": "ব্যর্থতায় fallback",
     "fr": "solution de repli en cas d'échec"
+  },
+  "تجديد الإعلان": {
+    "en": "Renew listing",
+    "ur": "اشتہار کی تجدید",
+    "hi": "विज्ञापन नवीनीकृत करें",
+    "bn": "বিজ্ঞাপন নবায়ন করুন",
+    "fr": "Renouveler l'annonce"
+  },
+  "حادث": {
+    "en": "Accident",
+    "ur": "حادثہ",
+    "hi": "दुर्घटना",
+    "bn": "দুর্ঘটনা",
+    "fr": "Accident"
   },
   "آخر حالات المراقبة": {
     "en": "Latest monitoring states",
@@ -7111,6 +7405,13 @@
     "bn": "মোবাইল নম্বর যোগ করুন এবং যাচাই করুন",
     "fr": "Ajouter et vérifier le numéro mobile"
   },
+  "حادث مسجل من المالك": {
+    "en": "owner-recorded accident(s)",
+    "ur": "مالک کے درج حادثے",
+    "hi": "मालिक द्वारा दर्ज दुर्घटना",
+    "bn": "মালিকের রেকর্ড করা দুর্ঘটনা",
+    "fr": "accident(s) enregistré(s) par le propriétaire"
+  },
   "إعلان مكرر أو مزعج": {
     "en": "Duplicate or spam listing",
     "ur": "نقل شدہ یا سپام فہرست",
@@ -7355,6 +7656,20 @@
     "hi": "शक्ति",
     "bn": "শক্তি",
     "fr": "Intensité"
+  },
+  "ينتهي خلال": {
+    "en": "Expires in",
+    "ur": "ختم ہونے میں",
+    "hi": "समाप्ति में",
+    "bn": "শেষ হবে",
+    "fr": "Expire dans"
+  },
+  "حدث خطأ": {
+    "en": "Something went wrong",
+    "ur": "کچھ غلط ہو گیا",
+    "hi": "कुछ गलत हो गया",
+    "bn": "কিছু ভুল হয়েছে",
+    "fr": "Une erreur s'est produite"
   },
   "المحادثة": {
     "en": "Conversation",
@@ -7601,6 +7916,13 @@
     "bn": "অর্থনীতির সেটিংস লোড করা যায়নি",
     "fr": "Impossible de charger les paramètres d'économie"
   },
+  "حذف الملف": {
+    "en": "Delete file",
+    "ur": "فائل حذف کریں",
+    "hi": "फ़ाइल हटाएं",
+    "bn": "ফাইল মুছুন",
+    "fr": "Supprimer le dossier"
+  },
   "تعذر تحميل الإشعارات": {
     "en": "Could not load notifications",
     "ur": "اطلاعات لوڈ نہیں ہو سکیں",
@@ -7845,6 +8167,20 @@
     "hi": "अर्थव्यवस्था सेटिंग सहेजी गईं",
     "bn": "অর্থনীতির সেটিংস সংরক্ষিত হয়েছে",
     "fr": "Paramètres d'économie enregistrés"
+  },
+  "انتهى — جدّده ليظهر مجددًا": {
+    "en": "Expired — renew to show again",
+    "ur": "ختم ہو گیا — دوبارہ دکھانے کے لیے تجدید کریں",
+    "hi": "समाप्त — फिर दिखाने के लिए नवीनीकृत करें",
+    "bn": "শেষ — আবার দেখাতে নবায়ন করুন",
+    "fr": "Expirée — renouvelez pour la réafficher"
+  },
+  "حفظ المستندات": {
+    "en": "Save documents",
+    "ur": "دستاویزات محفوظ کریں",
+    "hi": "दस्तावेज़ सहेजें",
+    "bn": "নথি সংরক্ষণ করুন",
+    "fr": "Enregistrer les documents"
   },
   "تم رفض المكالمة": {
     "en": "Call declined",
@@ -8091,6 +8427,13 @@
     "bn": "মন্তব্য রিপোর্টের কারণ",
     "fr": "Motif du signalement du commentaire"
   },
+  "خطأ": {
+    "en": "Error",
+    "ur": "غلطی",
+    "hi": "त्रुटि",
+    "bn": "ত্রুটি",
+    "fr": "Erreur"
+  },
   "سجل Coins": {
     "en": "Coins ledger",
     "ur": "Coins کھاتہ",
@@ -8335,6 +8678,20 @@
     "hi": "नियोक्ता नहीं मिला",
     "bn": "নিয়োগকর্তা পাওয়া যায়নি",
     "fr": "Employeur introuvable"
+  },
+  "مستوى ثقتك كبائع": {
+    "en": "Your seller trust level",
+    "ur": "بطور بیچنے والے آپ کا اعتماد درجہ",
+    "hi": "विक्रेता के रूप में आपका विश्वास स्तर",
+    "bn": "বিক্রেতা হিসেবে আপনার আস্থার স্তর",
+    "fr": "Votre niveau de confiance vendeur"
+  },
+  "رقم اللوحة (خاص، لا يظهر أبدًا)": {
+    "en": "Plate number (private, never shown)",
+    "ur": "نمبر پلیٹ (نجی، کبھی ظاہر نہیں)",
+    "hi": "नंबर प्लेट (निजी, कभी नहीं दिखती)",
+    "bn": "নম্বর প্লেট (ব্যক্তিগত, কখনো দেখানো হয় না)",
+    "fr": "Plaque (privée, jamais affichée)"
   },
   "للتثبيت على iPhone أو iPad، افتح زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية».": {
     "en": "To install on iPhone or iPad, open the Share button in Safari, then choose “Add to Home Screen”.",
@@ -8581,6 +8938,13 @@
     "bn": "নির্বাচিত মুছুন",
     "fr": "Supprimer la sélection"
   },
+  "سارية": {
+    "en": "Valid",
+    "ur": "درست",
+    "hi": "वैध",
+    "bn": "বৈধ",
+    "fr": "Valide"
+  },
   "منتجات الترويج": {
     "en": "Promotion products",
     "ur": "پروموشن مصنوعات",
@@ -8825,6 +9189,20 @@
     "hi": "उन सूचनाओं के प्रकार चुनें जिन्हें आप प्राप्त करना चाहते हैं:",
     "bn": "আপনি যেসব ধরণের নোটিফিকেশন পেতে চান তা নির্বাচন করুন:",
     "fr": "Choisissez les types de notifications que vous souhaitez recevoir :"
+  },
+  "لا شارة بعد": {
+    "en": "No badge yet",
+    "ur": "ابھی کوئی بیج نہیں",
+    "hi": "अभी कोई बैज नहीं",
+    "bn": "এখনও কোনো ব্যাজ নেই",
+    "fr": "Pas encore de badge"
+  },
+  "سجل السيارة": {
+    "en": "Car log",
+    "ur": "گاڑی کا ریکارڈ",
+    "hi": "कार लॉग",
+    "bn": "গাড়ির লগ",
+    "fr": "Journal de la voiture"
   },
   "تنظيف الوسائط": {
     "en": "Media cleanup",
@@ -9071,6 +9449,13 @@
     "bn": "ইভেন্টস",
     "fr": "Événements"
   },
+  "سجل صيانة": {
+    "en": "service record(s)",
+    "ur": "سروس ریکارڈ",
+    "hi": "सर्विस रिकॉर्ड",
+    "bn": "সার্ভিস রেকর্ড",
+    "fr": "enregistrement(s) d'entretien"
+  },
   "الأحداث الأكثر تكرارًا": {
     "en": "Most frequent events",
     "ur": "اکثر پیش آنے والے واقعات",
@@ -9315,6 +9700,20 @@
     "hi": "टीकाकरण",
     "bn": "টিকাদান",
     "fr": "Vaccination"
+  },
+  "كيف ترفع مستواك؟ المستوى يُحسب من إشارات حقيقية فقط، ولا يُشترى بالنقاط. التوثيق لا يعني ضمانًا للمشتري.": {
+    "en": "How to raise your level? It is computed from real signals only and cannot be bought with points. Verification is not a guarantee to buyers.",
+    "ur": "اپنا درجہ کیسے بڑھائیں؟ یہ صرف حقیقی اشاروں سے بنتا ہے اور پوائنٹس سے نہیں خریدا جا سکتا۔ تصدیق خریدار کے لیے ضمانت نہیں۔",
+    "hi": "अपना स्तर कैसे बढ़ाएँ? यह केवल वास्तविक संकेतों से बनता है और अंकों से नहीं खरीदा जा सकता। सत्यापन खरीदार के लिए गारंटी नहीं है।",
+    "bn": "কীভাবে স্তর বাড়াবেন? এটি শুধু প্রকৃত সংকেত থেকে হিসাব হয়, পয়েন্ট দিয়ে কেনা যায় না। যাচাই ক্রেতার জন্য গ্যারান্টি নয়।",
+    "fr": "Comment élever votre niveau ? Il est calculé à partir de signaux réels uniquement et ne s'achète pas avec des points. La vérification n'est pas une garantie pour l'acheteur."
+  },
+  "سجل صيانة موثق من المالك": {
+    "en": "Owner-documented service history",
+    "ur": "مالک کی دستاویزی سروس تاریخ",
+    "hi": "मालिक द्वारा दस्तावेज़ित सर्विस इतिहास",
+    "bn": "মালিকের নথিভুক্ত সার্ভিস ইতিহাস",
+    "fr": "Historique d'entretien documenté par le propriétaire"
   },
   "التعديلات": {
     "en": "Edits",
@@ -9561,6 +9960,13 @@
     "bn": "লাইভ ভিজিটর",
     "fr": "Visiteurs en direct"
   },
+  "سجل صيانة ومستندات سيارتك في مكان واحد، وتنبيه قبل انتهاء الاستمارة والفحص والتأمين، وبيع بضغطة واحدة بسجل يثق فيه المشتري": {
+    "en": "Your car's service log and documents in one place, reminders before registration/inspection/insurance expire, and one-tap selling with a record buyers trust",
+    "ur": "آپ کی گاڑی کا سروس ریکارڈ اور دستاویزات ایک جگہ، رجسٹریشن/معائنہ/انشورنس ختم ہونے سے پہلے یاددہانی، اور ایک ٹیپ میں فروخت",
+    "hi": "आपकी कार का सर्विस लॉग और दस्तावेज़ एक जगह, पंजीकरण/निरीक्षण/बीमा समाप्ति से पहले रिमाइंडर, और एक टैप में बिक्री",
+    "bn": "আপনার গাড়ির সার্ভিস লগ ও নথি এক জায়গায়, রেজিস্ট্রেশন/পরিদর্শন/বিমা শেষের আগে রিমাইন্ডার, এবং এক ট্যাপে বিক্রি",
+    "fr": "Le journal et les documents de votre voiture au même endroit, des rappels avant expiration, et la vente en un toucher"
+  },
   "بدون أب (جذر)": {
     "en": "No parent (root)",
     "ur": "کوئی والد نہیں (جڑ)",
@@ -9805,6 +10211,20 @@
     "hi": "सामग्री",
     "bn": "উপকরণ",
     "fr": "Matière"
+  },
+  "الرقم المقنّع (إخفاء رقمك عن المشترين) قيد التجهيز ولم يُفعَّل بعد — تواصل حاليًا عبر الشات داخل المنصة لحماية رقمك.": {
+    "en": "Masked numbers (hiding your number from buyers) are being prepared and not active yet — use in-platform chat for now to protect your number.",
+    "ur": "نقاب پوش نمبر (خریداروں سے اپنا نمبر چھپانا) تیار ہو رہا ہے اور ابھی فعال نہیں — فی الحال پلیٹ فارم چیٹ استعمال کریں۔",
+    "hi": "मास्क्ड नंबर (खरीदारों से अपना नंबर छिपाना) तैयार हो रहा है और अभी सक्रिय नहीं है — फिलहाल प्लेटफ़ॉर्म चैट का उपयोग करें।",
+    "bn": "মাস্কড নম্বর (ক্রেতাদের থেকে নম্বর লুকানো) প্রস্তুত হচ্ছে, এখনও সক্রিয় নয় — আপাতত প্ল্যাটফর্ম চ্যাট ব্যবহার করুন।",
+    "fr": "Le numéro masqué (cacher votre numéro aux acheteurs) est en préparation et pas encore actif — utilisez le chat de la plateforme pour protéger votre numéro."
+  },
+  "صيانة": {
+    "en": "Service",
+    "ur": "سروس",
+    "hi": "सर्विस",
+    "bn": "সার্ভিস",
+    "fr": "Entretien"
   },
   "الماركة": {
     "en": "Brand",
@@ -10051,6 +10471,13 @@
     "bn": "তুলনা শুধুমাত্র একই দেশের মধ্যে",
     "fr": "comparaison dans le même pays uniquement"
   },
+  "عداد": {
+    "en": "Odometer",
+    "ur": "اوڈومیٹر",
+    "hi": "ओडोमीटर",
+    "bn": "ওডোমিটার",
+    "fr": "Compteur"
+  },
   "النقاط في العرض": {
     "en": "Points in offer",
     "ur": "آفر میں پوائنٹس",
@@ -10295,6 +10722,20 @@
     "hi": "हम आपका सहेजा CV उपयोग करेंगे",
     "bn": "আমরা আপনার সংরক্ষিত CV ব্যবহার করব",
     "fr": "Nous utiliserons votre CV enregistré"
+  },
+  "إشارات الثقة": {
+    "en": "Trust signals",
+    "ur": "اعتماد کے اشارے",
+    "hi": "विश्वास संकेत",
+    "bn": "আস্থার সংকেত",
+    "fr": "Signaux de confiance"
+  },
+  "عرض تقرير تاريخ السيارة الكامل": {
+    "en": "View full car history report",
+    "ur": "مکمل تاریخ کی رپورٹ دیکھیں",
+    "hi": "पूरी इतिहास रिपोर्ट देखें",
+    "bn": "সম্পূর্ণ ইতিহাস রিপোর্ট দেখুন",
+    "fr": "Voir le rapport complet"
   },
   "تحديد الصفحة": {
     "en": "Select page",
@@ -10541,6 +10982,13 @@
     "bn": "সবকে পড়া হিসেবে চিহ্নিত করুন",
     "fr": "Tout marquer comme lu"
   },
+  "عنوان السجل (مثال: تغيير زيت)": {
+    "en": "Record title (e.g. oil change)",
+    "ur": "ریکارڈ کا عنوان (مثلاً تیل کی تبدیلی)",
+    "hi": "रिकॉर्ड शीर्षक (जैसे तेल बदलाव)",
+    "bn": "রেকর্ডের শিরোনাম (যেমন তেল বদল)",
+    "fr": "Titre (ex. vidange)"
+  },
   "تفاصيل الأثاث": {
     "en": "Furniture details",
     "ur": "فرنیچر کی تفصیلات",
@@ -10785,6 +11233,20 @@
     "hi": "नए कोड बनाएँ",
     "bn": "নতুন কোড তৈরি করুন",
     "fr": "Générer de nouveaux codes"
+  },
+  "انتهاء الإعلانات وتجديدها": {
+    "en": "Listing expiry and renewal",
+    "ur": "اشتہارات کی میعاد اور تجدید",
+    "hi": "विज्ञापन समाप्ति और नवीनीकरण",
+    "bn": "বিজ্ঞাপনের মেয়াদ ও নবায়ন",
+    "fr": "Expiration et renouvellement des annonces"
+  },
+  "غير مسجلة": {
+    "en": "Not recorded",
+    "ur": "درج نہیں",
+    "hi": "दर्ज नहीं",
+    "bn": "রেকর্ড নেই",
+    "fr": "Non enregistré"
   },
   "جارٍ النشر...": {
     "en": "Publishing...",
@@ -11031,6 +11493,13 @@
     "bn": "ঐচ্ছিক বার্তা",
     "fr": "Message facultatif"
   },
+  "كم": {
+    "en": "km",
+    "ur": "کلومیٹر",
+    "hi": "किमी",
+    "bn": "কিমি",
+    "fr": "km"
+  },
   "رقم التواصل لهذا الإعلان": {
     "en": "Contact number for this listing",
     "ur": "اس اشتہار کے لیے رابطہ نمبر",
@@ -11275,6 +11744,20 @@
     "hi": "भुगतान का तरीका",
     "bn": "পেমেন্ট পদ্ধতি",
     "fr": "Méthode de paiement"
+  },
+  "مدة الإعلان الافتراضية (يوم)": {
+    "en": "Default listing lifetime (days)",
+    "ur": "اشتہار کی طے شدہ مدت (دن)",
+    "hi": "डिफ़ॉल्ट विज्ञापन अवधि (दिन)",
+    "bn": "ডিফল্ট বিজ্ঞাপনের মেয়াদ (দিন)",
+    "fr": "Durée par défaut de l'annonce (jours)"
+  },
+  "لا توجد سيارات في ملفك بعد": {
+    "en": "No cars in your file yet",
+    "ur": "ابھی آپ کی فائل میں کوئی گاڑی نہیں",
+    "hi": "अभी आपकी फ़ाइल में कोई कार नहीं",
+    "bn": "আপনার ফাইলে এখনো কোনো গাড়ি নেই",
+    "fr": "Aucune voiture pour le moment"
   },
   "طلب تحويل بنكي / IBAN": {
     "en": "Request bank transfer / IBAN",
@@ -11521,6 +12004,13 @@
     "bn": "গ্রহণ",
     "fr": "Accepter"
   },
+  "لا حوادث مسجلة من المالك": {
+    "en": "No owner-recorded accidents",
+    "ur": "مالک کے درج کوئی حادثے نہیں",
+    "hi": "मालिक द्वारा दर्ज कोई दुर्घटना नहीं",
+    "bn": "মালিকের রেকর্ড করা কোনো দুর্ঘটনা নেই",
+    "fr": "Aucun accident enregistré par le propriétaire"
+  },
   "مبروك! اشتريت بسعر الشراء الفوري — تواصل مع البائع لإتمام البيع مباشرة": {
     "en": "Congrats! You bought at the buy-now price — contact the seller to complete the sale directly",
     "ur": "مبارک ہو! آپ نے فوری قیمت پر خرید لیا — فروخت مکمل کرنے کے لیے بیچنے والے سے رابطہ کریں",
@@ -11765,6 +12255,20 @@
     "hi": "कोई परिणाम नहीं",
     "bn": "কোনও ফলাফল নেই",
     "fr": "Aucun résultat"
+  },
+  "تذكير قبل الانتهاء (يوم)": {
+    "en": "Reminder before expiry (days)",
+    "ur": "ختم ہونے سے پہلے یاد دہانی (دن)",
+    "hi": "समाप्ति से पहले अनुस्मारक (दिन)",
+    "bn": "মেয়াদ শেষের আগে স্মরণ (দিন)",
+    "fr": "Rappel avant expiration (jours)"
+  },
+  "مستند": {
+    "en": "Document",
+    "ur": "دستاویز",
+    "hi": "दस्तावेज़",
+    "bn": "নথি",
+    "fr": "Document"
   },
   "لعرض الإعلانات المتاحة في بلدك": {
     "en": "To view listings available in your country",
@@ -12011,6 +12515,13 @@
     "bn": "স্থানান্তরণের পথ",
     "fr": "Chemin de transfert"
   },
+  "مشاركة تقرير التاريخ": {
+    "en": "Share history report",
+    "ur": "تاریخ کی رپورٹ شیئر کریں",
+    "hi": "इतिहास रिपोर्ट साझा करें",
+    "bn": "ইতিহাস রিপোর্ট শেয়ার করুন",
+    "fr": "Partager le rapport"
+  },
   "معرض الأعمال": {
     "en": "Portfolio",
     "ur": "پورٹ فولیو",
@@ -12255,6 +12766,20 @@
     "hi": "तुरंत खरीद",
     "bn": "তাৎক্ষণিক কেনা",
     "fr": "Achat immédiat"
+  },
+  "تكلفة التجديد بالنقاط (0 = مجاني)": {
+    "en": "Renewal cost in points (0 = free)",
+    "ur": "تجدید کی قیمت پوائنٹس میں (0 = مفت)",
+    "hi": "नवीनीकरण लागत अंकों में (0 = मुफ़्त)",
+    "bn": "নবায়নের খরচ পয়েন্টে (0 = ফ্রি)",
+    "fr": "Coût de renouvellement en points (0 = gratuit)"
+  },
+  "ملف سيارتي": {
+    "en": "My Car File",
+    "ur": "میری گاڑی کی فائل",
+    "hi": "मेरी कार फ़ाइल",
+    "bn": "আমার গাড়ির ফাইল",
+    "fr": "Mon dossier auto"
   },
   "نقطة الالتقاط": {
     "en": "Pickup point",
@@ -12501,6 +13026,13 @@
     "bn": "মালিকের দেশটি প্রতিটি সেই বিজ্ঞাপনে কপি করে যা দেশে নেই। যেসব বিজ্ঞাপনের মালিকের কোন দেশ নেই, সেগুলো উপরের ডিফল্ট দেশটি ব্যবহার করবে।",
     "fr": "Copie le pays du propriétaire sur chaque annonce sans pays. Les annonces dont le propriétaire n'a pas de pays utiliseront le pays par défaut ci‑dessus."
   },
+  "منتهية": {
+    "en": "Expired",
+    "ur": "ختم شدہ",
+    "hi": "समाप्त",
+    "bn": "মেয়াদোত্তীর্ণ",
+    "fr": "Expiré"
+  },
   "يوم": {
     "en": "Day",
     "ur": "دن",
@@ -12745,6 +13277,20 @@
     "hi": "Saved successfully",
     "bn": "Saved successfully",
     "fr": "Saved successfully"
+  },
+  "الرقم المقنّع (يتطلب مزوّد اتصالات — غير مفعّل افتراضيًا)": {
+    "en": "Masked numbers (requires a telephony provider — off by default)",
+    "ur": "نقاب پوش نمبر (ٹیلی فونی فراہم کنندہ درکار — بطور طے بند)",
+    "hi": "मास्क्ड नंबर (टेलीफोनी प्रदाता आवश्यक — डिफ़ॉल्ट बंद)",
+    "bn": "মাস্কড নম্বর (টেলিফোনি প্রদানকারী প্রয়োজন — ডিফল্ট বন্ধ)",
+    "fr": "Numéro masqué (nécessite un fournisseur télécom — désactivé par défaut)"
+  },
+  "موعد الصيانة القادمة اقترب": {
+    "en": "Next service is due soon",
+    "ur": "اگلی سروس قریب ہے",
+    "hi": "अगली सर्विस जल्द है",
+    "bn": "পরবর্তী সার্ভিস শীঘ্রই",
+    "fr": "Prochain entretien bientôt dû"
   },
   "طلبات الشراء": {
     "en": "Buy requests",
@@ -12991,6 +13537,13 @@
     "bn": "প্রাথমিক প্রদানকারী",
     "fr": "Fournisseur principal"
   },
+  "تم حذف ملف السيارة": {
+    "en": "Car file deleted",
+    "ur": "گاڑی کی فائل حذف ہو گئی",
+    "hi": "कार फ़ाइल हटा दी गई",
+    "bn": "গাড়ির ফাইল মোছা হয়েছে",
+    "fr": "Dossier supprimé"
+  },
   "المكالمة متصلة": {
     "en": "Call connected",
     "ur": "کال منسلک ہے",
@@ -13236,6 +13789,20 @@
     "bn": "খোলা চাকরি",
     "fr": "offres ouvertes"
   },
+  "مزود الرقم المقنّع": {
+    "en": "Masked-number provider",
+    "ur": "نقاب پوش نمبر فراہم کنندہ",
+    "hi": "मास्क्ड नंबर प्रदाता",
+    "bn": "মাস্কড নম্বর প্রদানকারী",
+    "fr": "Fournisseur du numéro masqué"
+  },
+  "تمت إضافة السجل": {
+    "en": "Record added",
+    "ur": "ریکارڈ شامل ہو گیا",
+    "hi": "रिकॉर्ड जोड़ा गया",
+    "bn": "রেকর্ড যোগ হয়েছে",
+    "fr": "Enregistrement ajouté"
+  },
   "غير مهيأ": {
     "en": "Not configured",
     "ur": "ترتیب نہیں دیا گیا",
@@ -13480,6 +14047,13 @@
     "hi": "कीमत आवश्यक है",
     "bn": "দাম প্রয়োজন",
     "fr": "Prix requis"
+  },
+  "تم حفظ المستندات": {
+    "en": "Documents saved",
+    "ur": "دستاویزات محفوظ ہو گئیں",
+    "hi": "दस्तावेज़ सहेजे गए",
+    "bn": "নথি সংরক্ষিত হয়েছে",
+    "fr": "Documents enregistrés"
   },
   "الصورة الأولى هي الغلاف — استخدم الأسهم للترتيب أو النجمة لاختيار الغلاف": {
     "en": "The first photo is the cover — use arrows to reorder or the star to choose the cover",
