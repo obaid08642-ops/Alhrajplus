@@ -27,7 +27,7 @@ def test_discovery_preview_is_unpersisted_and_fact_bound():
 def test_android_association_requires_real_release_fingerprint(monkeypatch):
     monkeypatch.delenv("ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS", raising=False)
     assert server._android_asset_links() == []
-    fingerprint = ":".join(["AB"] * 32)
+    fingerprint = ":".join(f"{i:02X}" for i in range(32))
     monkeypatch.setenv("ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS", fingerprint)
     statements = server._android_asset_links()
     assert statements[0]["target"]["package_name"] == "com.harajplus.app"

@@ -94,6 +94,8 @@ from site_controls import (
     moderation_needs_review as _moderation_needs_review,
 )
 import seo_surfaces as _seo
+import seo_guides as _guides
+import seo_s5 as _seo_s5
 import keywords as _keywords
 import notification_i18n as _notif_i18n
 import trust_lifecycle as _trust
@@ -923,15 +925,18 @@ async def _og_listing_share(listing_id: str, country_code: Optional[str] = None)
     raw_title = str(doc.get("title") or "إعلان")[:200]
     raw_desc = str(doc.get("description") or "")
     raw_desc = (raw_desc[:280] + "…") if len(raw_desc) > 280 else raw_desc
-    raw_desc = raw_desc or "تصفح هذا الإعلان على الحراج بلس — أكبر سوق رقمي للخليج العربي."
+    raw_desc = raw_desc or "تصفح هذا الإعلان على الحراج بلس وتواصل مع البائع مباشرة."
     if ended:
         raw_desc = f"{_seo.ended_banner_ar(doc)} {raw_desc}"
     title = html_escape(raw_title, quote=True)
     desc = html_escape(raw_desc, quote=True)
     images = doc.get("images") or []
-    has_own_image = bool(images and str(images[0]).startswith(
-        ("https://", "http://")))
-    image = images[0] if has_own_image else f"{_public_site_url()}/og-image.png"
+    # S5 share-card audit fix: relative image paths rendered broken
+    # previews on WhatsApp/Telegram; normalize to absolute, and never
+    # let data:/blob: URLs reach a share card.
+    image = _seo_s5.absolute_image_url(
+        images[0] if images else "", _public_site_url())
+    has_own_image = not image.endswith("/og-image.png")
     spa_url = _listing_canonical_url(doc) or f"{_public_site_url()}/listing/{quote(str(listing_id), safe='-._~')}"
     price_line = (_seo.price_text_ar(doc)
                   if not ended and _seo.price_mode_of(doc) != "on_request"
@@ -956,6 +961,29 @@ async def _og_listing_share(listing_id: str, country_code: Optional[str] = None)
                   '  <meta property="og:image:height" content="512" />')
     robots_meta = ('<meta name="robots" content="noindex, follow" />'
                    if ended else "")
+    # Honest product price tags: only a real active sale price (the
+    # same gate as price_line); jobs/auctions/on-request/ended omit.
+    product_price_tags = ""
+    _raw_amount = doc.get("price")
+    _sale_price = (
+        not ended and price_line
+        and str(doc.get("category") or "").lower()
+        not in ("jobs", "services", "auctions")
+        and _seo.price_mode_of(doc) in ("fixed", "negotiable")
+        and not _seo.is_auction_listing(doc)
+        and isinstance(_raw_amount, (int, float))
+        and not isinstance(_raw_amount, bool))
+    if _sale_price:
+        _amount = float(_raw_amount)
+        _currency = str(doc.get("currency_code") or "").strip().upper()
+        if (_amount > 0 and _amount == _amount
+                and _amount not in (float("inf"), float("-inf"))
+                and len(_currency) == 3 and _currency.isalpha()):
+            product_price_tags = (
+                f'<meta property="product:price:amount" '
+                f'content="{_amount:.2f}" />\n'
+                f'  <meta property="product:price:currency" '
+                f'content="{html_escape(_currency, quote=True)}" />')
 
     html = f"""<!doctype html>
 <html lang="ar" dir="rtl">
@@ -972,14 +1000,17 @@ async def _og_listing_share(listing_id: str, country_code: Optional[str] = None)
   <meta property="og:title" content="{composed_title}" />
   <meta property="og:description" content="{composed_desc}" />
   <meta property="og:image" content="{image}" />
+  <meta property="og:image:alt" content="{title}" />
   {image_dims}
+  {product_price_tags}
   <meta property="og:site_name" content="الحراج بلس" />
-  <meta property="og:locale" content="ar_SA" />
+  <meta property="og:locale" content="ar_{str(doc.get("country_code") or "SA").upper() if str(doc.get("country_code") or "").upper() in _seo.SUPPORTED_COUNTRIES else "SA"}" />
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="{composed_title}" />
   <meta name="twitter:description" content="{composed_desc}" />
   <meta name="twitter:image" content="{image}" />
+  <meta name="twitter:image:alt" content="{title}" />
 
   <script type="application/ld+json">{schema_json}</script>
 
@@ -13450,6 +13481,47 @@ async def _build_static_sitemap_xml() -> str:
     for path, priority, frequency in _sitemap_static_pages():
         loc = f"{site}{path}" if path else f"{site}/"
         parts.append(f"<url><loc>{html_escape(loc, quote=True)}</loc><changefreq>{frequency}</changefreq><priority>{priority}</priority></url>")
+    # S5 buying guides: original dated editorial content, always
+    # indexable; lastmod is the guide's editorial update date.
+    guide_lastmod = max(
+        (guide["updated"] for guide in _guides.GUIDES), default="")
+    parts.append(
+        f"<url><loc>{html_escape(site + '/guides', quote=True)}</loc>"
+        + (f"<lastmod>{guide_lastmod}</lastmod>"
+           if guide_lastmod else "")
+        + "<changefreq>monthly</changefreq><priority>0.6</priority>"
+        + f'<xhtml:link rel="alternate" hreflang="ar" '
+          f'href="{html_escape(site + "/guides", quote=True)}"/>'
+        + f'<xhtml:link rel="alternate" hreflang="x-default" '
+          f'href="{html_escape(site + "/guides", quote=True)}"/>'
+        + "</url>")
+    for guide in _guides.GUIDES:
+        loc = site + _guides.guide_path(guide["slug"])
+        parts.append(
+            f"<url><loc>{html_escape(loc, quote=True)}</loc>"
+            f"<lastmod>{guide['updated']}</lastmod>"
+            "<changefreq>monthly</changefreq><priority>0.6</priority>"
+            f'<xhtml:link rel="alternate" hreflang="ar" '
+            f'href="{html_escape(loc, quote=True)}"/>'
+            f'<xhtml:link rel="alternate" hreflang="x-default" '
+            f'href="{html_escape(loc, quote=True)}"/>'
+            "</url>")
+    # S5 competitor comparison: dated editorial page, ar + en
+    # editions reciprocal; competitor names live only in visible
+    # page content, never in sitemap/metadata.
+    compare_loc = site + "/compare"
+    compare_en = compare_loc + "?lang=en"
+    parts.append(
+        f"<url><loc>{html_escape(compare_loc, quote=True)}</loc>"
+        f"<lastmod>{_seo_s5.COMPARISON_UPDATED_AT}</lastmod>"
+        "<changefreq>monthly</changefreq><priority>0.5</priority>"
+        f'<xhtml:link rel="alternate" hreflang="ar" '
+        f'href="{html_escape(compare_loc, quote=True)}"/>'
+        f'<xhtml:link rel="alternate" hreflang="en" '
+        f'href="{html_escape(compare_en, quote=True)}"/>'
+        f'<xhtml:link rel="alternate" hreflang="x-default" '
+        f'href="{html_escape(compare_loc, quote=True)}"/>'
+        "</url>")
     # Hubs are per-country; category x country, city and city+category
     # pages enter only above the S3 landing gate — no thin URLs.
     # Hub lastmod is the newest listing update inside the hub.
@@ -13560,6 +13632,98 @@ async def _landing_sitemap_rows() -> list:
     return rows
 
 
+# ---- S5 market-report sitemap (gate-clearing reports only) -------------
+_REPORT_SITEMAP_CACHE = {"rows": None, "ts": 0.0}
+
+
+async def _market_report_sitemap_rows() -> list:
+    """Gate-clearing market-report rows (cached with sitemaps).
+
+    Priced-only aggregations over the report window mirror
+    priced_value_in_market exactly (_priced_match_clauses), so the
+    sitemap gate counts the same priced listings/sellers as the
+    page gate; seo_surfaces.market_report_sitemap_rows
+    canonicalizes variants, merges and gates. A truncated
+    aggregation fails closed (no rows) rather than advertising a
+    partial gate verdict. City rows are node-validated here.
+    """
+    import time as _t
+    now = _t.time()
+    if (_REPORT_SITEMAP_CACHE["rows"] is not None
+            and now - _REPORT_SITEMAP_CACHE["ts"]
+            < _SITEMAP_TTL_SECONDS):
+        return _REPORT_SITEMAP_CACHE["rows"]
+    cutoff_iso, _start, _as_of = _report_window()
+    priced = {"$and": [{"created_at": {"$gte": cutoff_iso}},
+                       *_priced_match_clauses()]}
+    model_id = {
+        "category": "$category", "country": "$country_code",
+        "brand": "$custom_fields.brand", "make": "$custom_fields.make",
+        "car_brand": "$custom_fields.car_brand",
+        "phone_brand": "$custom_fields.phone_brand",
+        "model": "$custom_fields.model",
+        "car_model": "$custom_fields.car_model",
+        "phone_model": "$custom_fields.phone_model",
+    }
+    citycat_id = {"category": "$category",
+                  "country": "$country_code"}
+    try:
+        adm2_ids, name_ids = await _location_scope_maps()
+        model_match = public_listing_filter({"$and": [
+            {"category": {"$in": (
+                category_match_values("cars")
+                + category_match_values("phones"))}},
+            priced]})
+        citycat_match = public_listing_filter(priced)
+        model_rows = await db.listings.aggregate([
+            {"$match": model_match},
+            *_city_candidate_stages(adm2_ids),
+            {"$group": {"_id": {**model_id,
+                                "city_candidate": "$_city_candidates"},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=100001)
+        model_name_rows = await db.listings.aggregate([
+            {"$match": {"$and": [model_match, _NAME_ONLY_MATCH]}},
+            {"$group": {"_id": {**model_id, "city_name": "$city",
+                                "city_id": "$city_id",
+                                "city_only": {"$literal": 1}},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=20001)
+        citycat_rows = await db.listings.aggregate([
+            {"$match": citycat_match},
+            *_city_candidate_stages(adm2_ids),
+            {"$group": {"_id": {**citycat_id,
+                                "city_candidate": "$_city_candidates"},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=40001)
+        citycat_name_rows = await db.listings.aggregate([
+            {"$match": {"$and": [citycat_match, _NAME_ONLY_MATCH]}},
+            {"$group": {"_id": {**citycat_id, "city_name": "$city",
+                                "city_id": "$city_id",
+                                "city_only": {"$literal": 1}},
+                        **_SITEMAP_GROUP_TAIL}},
+            {"$project": _SITEMAP_PROJECT},
+        ]).to_list(length=20001)
+    except Exception:
+        return []
+    if (len(model_rows) > 100000 or len(model_name_rows) > 20000
+            or len(citycat_rows) > 40000
+            or len(citycat_name_rows) > 20000):
+        return []
+    known = {str(item.get("key") or "").lower() for item in CATEGORIES}
+    rows = _seo.market_report_sitemap_rows(
+        model_rows + model_name_rows,
+        citycat_rows + citycat_name_rows,
+        known_categories=known, resolve=resolve_category_key,
+        city_name_ids=name_ids)
+    rows = await _validate_city_sitemap_rows(rows)
+    _REPORT_SITEMAP_CACHE.update({"rows": rows, "ts": now})
+    return rows
+
+
 def _landing_sitemap_entry(row: dict, site: str) -> str:
     loc = site + row["path"]
     alternates = "".join(
@@ -13588,11 +13752,23 @@ def _landing_sitemap_entry(row: dict, site: str) -> str:
         + alternates + images + "</url>")
 
 
+async def _landing_and_report_sitemap_rows() -> list:
+    """S3 landing rows + S5 gate-clearing market-report rows.
+
+    Reports ride the landings child sitemap (same gated,
+    data-driven contract); they are kept out of
+    _landing_sitemap_rows itself so parent child-link derivation
+    never mistakes a report path for a model landing.
+    """
+    return (await _landing_sitemap_rows()
+            + await _market_report_sitemap_rows())
+
+
 async def _build_landing_sitemap_xml(page: int) -> str:
     if page < 1:
         raise HTTPException(404, "Sitemap page not found")
     site = _sitemap_site_url()
-    rows = await _landing_sitemap_rows()
+    rows = await _landing_and_report_sitemap_rows()
     offset = (page - 1) * _SITEMAP_LISTING_PAGE_SIZE
     page_rows = rows[offset:offset + _SITEMAP_LISTING_PAGE_SIZE]
     if page > 1 and not page_rows:
@@ -13666,8 +13842,9 @@ async def _build_sitemap_index_xml() -> str:
         + "</sitemap>",
     ]
     # S3 landing child(ren): only advertised when gate-clearing
-    # model/sector landings exist; dated by their newest listing.
-    landing_rows = await _landing_sitemap_rows()
+    # model/sector landings (or S5 market reports) exist; dated by
+    # their newest listing.
+    landing_rows = await _landing_and_report_sitemap_rows()
     landing_pages = math.ceil(
         len(landing_rows) / _SITEMAP_LISTING_PAGE_SIZE)
     for page in range(1, landing_pages + 1):
@@ -13756,6 +13933,11 @@ def _sitemap_cache_invalidate():
     _SITEMAP_CACHE.update({"index": None, "static": None, "listing_pages": {}, "landing_pages": {}, "ts": 0.0})
     _LANDING_SITEMAP_CACHE.update({"rows": None, "ts": 0.0})
     _HUB_SITEMAP_CACHE.update({"rows": None, "ts": 0.0})
+    _REPORT_SITEMAP_CACHE.update({"rows": None, "ts": 0.0})
+    # S5 report gate counts/figures derive from the same inventory;
+    # a listing transition must not leave a stale gate verdict
+    # linked or indexed for the cache TTL.
+    globals().get("_REPORT_CACHE", {}).clear()
 
 
 def _listing_is_indexable(listing: dict) -> bool:
@@ -13834,28 +14016,13 @@ def _refresh_listing_discovery(listing: dict, *, previous_slug: Optional[str] = 
 
 
 def _android_asset_links() -> list[dict]:
-    """Return Android App Links declarations from public release fingerprints only."""
-    raw = os.environ.get("ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS", "")
-    fingerprints = [value.strip().upper() for value in raw.split(",") if re.fullmatch(r"(?:[0-9A-F]{2}:){31}[0-9A-F]{2}", value.strip().upper())]
-    if not fingerprints:
-        return []
-    package = os.environ.get("ANDROID_APP_LINK_PACKAGE", "com.harajplus.app").strip()
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", package):
-        return []
-    return [{
-        "relation": ["delegate_permission/common.handle_all_urls"],
-        "target": {"namespace": "android_app", "package_name": package, "sha256_cert_fingerprints": fingerprints},
-    }]
+    """Android App Links from env only (seo_s5); [] -> endpoint 404."""
+    return _seo_s5.android_asset_links()
 
 
 def _apple_app_site_association() -> dict:
-    """Return iOS Universal Links declarations from public app identifiers only."""
-    raw_ids = os.environ.get("IOS_UNIVERSAL_LINK_APP_IDS", "")
-    app_ids = [value.strip() for value in raw_ids.split(",") if re.fullmatch(r"[A-Z0-9]{10}\.[A-Za-z0-9.-]+", value.strip())]
-    if not app_ids:
-        return {}
-    paths = ["/listing/*", "/seller/*", "/category/*", "/city/*", "/auctions", "/deals", "/reels", "/map", "/search"]
-    return {"applinks": {"details": [{"appIDs": app_ids, "components": [{"/": path} for path in paths]}]}}
+    """iOS Universal Links from env only (seo_s5); {} -> endpoint 404."""
+    return _seo_s5.apple_app_site_association()
 
 
 def _agent_well_known_headers(*, media_type: str = "application/json", max_age: int = 3600) -> dict:
@@ -14348,6 +14515,77 @@ async def apple_app_site_association_file():
     if not document:
         raise HTTPException(404, "iOS Universal Links are not configured")
     return JSONResponse(content=document, headers={"Cache-Control": "public, max-age=3600"})
+
+
+# --- SEO S5 slice B: deep-link map, comparison page, deal-post template ---
+@api.get("/seo/deep-links", include_in_schema=False)
+async def seo_deep_links():
+    """Web<->app route mapping + association config status (no values)."""
+    return JSONResponse(content=_seo_s5.deep_link_config_status(),
+                        headers={"Cache-Control": "public, max-age=3600"})
+
+
+@api.get("/seo/compare", include_in_schema=False)
+async def seo_compare_data(lang: str = "ar"):
+    """Exact comparison facts for the human /compare page (S5 parity:
+    same payload the bot HTML renders, so no cloaking gap)."""
+    return JSONResponse(
+        content=_seo_s5.comparison_payload(lang),
+        headers={"Cache-Control": "public, s-maxage=3600",
+                 "Content-Signal": "ai-train=no, search=yes, ai-input=yes"})
+
+
+@app.get("/compare", include_in_schema=False)
+async def compare_page(request: Request):
+    """Legal dated competitor comparison. Bots/agents get the same
+    facts as HTML/markdown-free document; humans get the SPA shell."""
+    lang = request.query_params.get("lang", "ar")
+    is_bot = bool(BOT_UAS.search(request.headers.get("user-agent", "")))
+    wants_markdown = "text/markdown" in request.headers.get(
+        "accept", "").lower()
+    if not is_bot and not wants_markdown:
+        shell = await _frontend_shell_for_listing()
+        if shell:
+            headers = _agent_public_headers(vary="User-Agent, Accept")
+            headers["Cache-Control"] = "no-store"
+            return HTMLResponse(shell, headers=headers)
+    if wants_markdown:
+        markdown = _seo_s5.comparison_markdown(
+            _sitemap_site_url(), lang)
+        return Response(
+            content=markdown, media_type="text/markdown",
+            headers=_agent_markdown_headers(
+                markdown, vary="User-Agent"))
+    html_doc = _seo_s5.comparison_html(_sitemap_site_url(), lang)
+    return HTMLResponse(html_doc,
+                        headers=_agent_public_headers(
+                            vary="User-Agent, Accept"))
+
+
+@api.get("/admin/seo/deal-post/{listing_id}", include_in_schema=False)
+async def admin_deal_post(listing_id: str, channel: str = "whatsapp",
+                          lang: str = "ar",
+                          user: dict = Depends(require_admin)):
+    """Manual-share deal post for one active public listing.
+
+    Admin-only generator: returns paste-ready text + UTM URL + share
+    intents. It never posts anywhere — auto-posting needs owner
+    social accounts/tokens (blocked, see docs/SEO-S5-SOCIAL-AR.md).
+    """
+    doc = await _find_active_listing_for_seo(listing_id)
+    if not doc or _seo.listing_lifecycle_state(doc) != "active":
+        raise HTTPException(404, "Listing not found or not active")
+    canonical = _listing_canonical_url(doc)
+    if not canonical:
+        raise HTTPException(404, "Listing has no canonical URL")
+    try:
+        post = _seo_s5.deal_post(doc, site=_public_site_url(),
+                                 canonical_url=canonical,
+                                 channel=channel, lang=lang)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return JSONResponse(content=post,
+                        headers={"Cache-Control": "no-store"})
 
 
 _SITEMAP_HEADERS = {"Cache-Control": "public, max-age=3600"}
@@ -15477,6 +15715,11 @@ async def primary_category_page(category_key: str, request: Request):
                 hub_country, category="jobs")
             if sector_links:
                 link_blocks.append(("قطاعات الوظائف", sector_links))
+        # S5: buying guides relevant to this category (always
+        # indexable editorial content, no gate needed).
+        guide_links = _guide_links(category_key, _sitemap_site_url())
+        if guide_links:
+            link_blocks.append(("أدلة شراء ذات صلة", guide_links))
         headers = _agent_public_headers(vary="User-Agent, Accept, Cookie")
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
@@ -15694,15 +15937,6 @@ async def _serve_city_page(slug: str, request: Request,
         node["country_code"], str(node.get("name_ar") or node["id"]),
         count, category=resolved_category)
     thin = not stats["gate"]["indexable"]
-    if "text/markdown" in request.headers.get("accept", "").lower():
-        markdown = _seo.city_agent_markdown(
-            site, node, count, listings, _listing_canonical_url, category,
-            capsule=stats["capsule"])
-        headers = _agent_markdown_headers(markdown, vary="User-Agent")
-        if thin:
-            headers["X-Robots-Tag"] = "noindex, follow"
-        return Response(content=markdown, media_type="text/markdown",
-                        headers=headers)
 
     async def link_blocks(_stats=None):
         blocks = []
@@ -15738,7 +15972,19 @@ async def _serve_city_page(slug: str, request: Request,
                 site + _seo.answer_path(
                     "best", node["id"], resolved_category)))
             blocks.append(("إجابات شراء محلية", answers))
+        if category and resolved_category not in \
+                _seo.REPORT_EXCLUDED_CATEGORIES:
+            # S5: city market report linked only when its own
+            # priced-sample gate clears (exact window counts).
+            report_scope = _report_scope_dict(
+                "city-category", resolved_category, node=node)
+            report_link = await _report_link(report_scope, site)
+            if report_link:
+                blocks.append(("تقرير أسعار السوق", [report_link]))
         if category:
+            guide_links = _guide_links(resolved_category, site)
+            if guide_links:
+                blocks.append(("أدلة شراء ذات صلة", guide_links))
             sibling_cats = await _city_category_links(node)
             sibling_cats = [(label, url) for label, url in sibling_cats
                             if not url.endswith(f"/{resolved_category}")]
@@ -15751,6 +15997,18 @@ async def _serve_city_page(slug: str, request: Request,
                 blocks.append(("مدن أخرى", siblings))
         return blocks
 
+    if "text/markdown" in request.headers.get("accept", "").lower():
+        # Markdown carries the same internal links as bot HTML
+        # (answer/report/guide parity for agents).
+        markdown = _seo.city_agent_markdown(
+            site, node, count, listings, _listing_canonical_url, category,
+            capsule=stats["capsule"],
+            link_blocks=await link_blocks())
+        headers = _agent_markdown_headers(markdown, vary="User-Agent")
+        if thin:
+            headers["X-Robots-Tag"] = "noindex, follow"
+        return Response(content=markdown, media_type="text/markdown",
+                        headers=headers)
     if BOT_UAS.search(request.headers.get("user-agent", "")):
         html = _seo.city_seo_html(
             site, node, count, listings, _listing_canonical_url, category,
@@ -15918,6 +16176,18 @@ async def _serve_model_landing(request: Request, category: str,
                 exclude_path=canonical_path)
             if siblings:
                 blocks.append((f"موديلات {make} أخرى", siblings))
+        # S5: this model's market report, linked only when its
+        # priced-sample gate clears; plus relevant buying guides.
+        report_scope = _report_scope_dict(
+            "model-city" if node else "model-country",
+            category, make, model,
+            country=country if not node else None, node=node)
+        report_link = await _report_link(report_scope, site)
+        if report_link:
+            blocks.append(("تقرير أسعار السوق", [report_link]))
+        guide_links = _guide_links(category, site)
+        if guide_links:
+            blocks.append(("أدلة شراء ذات صلة", guide_links))
         return blocks
 
     return await _serve_landing(
@@ -16150,7 +16420,11 @@ async def _serve_answer_page(request: Request, kind: str, slug: str,
                 site + _seo.answer_path(other_kind, node["id"],
                                         resolved)))
         links.append((f"إعلانات {place}", f"{site}/city/{node['id']}"))
-        return [("تصفح أيضًا", links)]
+        blocks = [("تصفح أيضًا", links)]
+        guide_links = _guide_links(resolved, site)
+        if guide_links:
+            blocks.append(("أدلة شراء ذات صلة", guide_links))
+        return blocks
 
     return await _serve_landing(
         request, page_type=f"answer-{kind}", heading=heading,
@@ -16507,6 +16781,735 @@ async def seo_landing_data(request: Request, type: str,
         "Cache-Control": ("public, max-age=60" if pinned
                           else "private, no-store"),
         "Vary": "Cookie, CF-IPCountry, X-Vercel-IP-Country"})
+
+
+# ---- S5 slice A: market price reports + buying guides -------------------
+# Reports publish median/mean/quartiles of asking prices from our own
+# public listings published in the last REPORT_WINDOW_DAYS days, one
+# country-isolated scope per page (model x country, model x city,
+# category x city). The publication gate uses exact window counts
+# (priced listings + distinct priced sellers) so page gate ==
+# internal-link gate == sitemap gate; figures come from a bounded
+# newest-first sample, labelled when truncated. Below the gate:
+# 200 noindex,follow, honest insufficient-data note, no median.
+# Zero inventory in the window: bot 404+noindex, human SPA empty
+# state — the S3/S4 landing contract. Guides are original dated
+# Arabic editorial content (seo_guides.py), brand-published.
+_REPORT_CACHE = {}
+_REPORT_CACHE_TTL_SECONDS = 600
+
+
+def _report_window():
+    now = datetime.now(timezone.utc)
+    start = now - timedelta(days=_seo.REPORT_WINDOW_DAYS)
+    return start.isoformat(), start.date().isoformat(), \
+        now.date().isoformat()
+
+
+def _windowed_query(query: dict, cutoff_iso: str) -> dict:
+    """Scope query restricted to the report window (created_at)."""
+    clauses = list(query.get("$and") or [query])
+    return {"$and": [*clauses,
+                     {"created_at": {"$gte": cutoff_iso}}]}
+
+
+def _priced_currency_expr() -> dict:
+    """Mongo mirror of seo_surfaces._currency_matches per country.
+
+    A stated currency must be the market's symbol/code; missing
+    inherits the market. Anything else is foreign and excluded.
+    """
+    branches = []
+    for cc, (symbol, code) in _seo.COUNTRY_CURRENCY.items():
+        branches.append({"$and": [
+            {"$eq": ["$country_code", cc]},
+            {"$in": [{"$trim": {"input": {"$toString": {
+                "$ifNull": ["$currency_code", ""]}}}},
+                     ["", symbol, code]]},
+            {"$in": [{"$trim": {"input": {"$toString": {
+                "$ifNull": ["$currency", ""]}}}},
+                     ["", symbol, code]]},
+        ]})
+    return {"$or": branches}
+
+
+def _priced_match_clauses() -> list:
+    """Mongo mirror of seo_surfaces.priced_value_in_market.
+
+    Real asking price in the market currency only: numeric price
+    > 0, never an auction (bid), never free/on-request. Used for
+    exact gate counts and the report sitemap aggregation so both
+    count exactly what the page gate counts.
+    """
+    return [
+        {"price": {"$type": "number", "$gt": 0}},
+        {"listing_format": {"$not": {
+            "$regex": r"^\s*auction\s*$", "$options": "i"}}},
+        {"category": {"$nin": category_match_values("auctions")}},
+        {"custom_fields.is_auction": {
+            "$nin": [True, "yes", "true", 1]}},
+        {"custom_fields.price_mode": {"$not": {
+            "$regex": r"^\s*(free|on_request)\s*$",
+            "$options": "i"}}},
+        {"$expr": _priced_currency_expr()},
+    ]
+
+
+def _report_scope_dict(report_type: str, category: str,
+                       make: Optional[str] = None,
+                       model: Optional[str] = None,
+                       country: Optional[str] = None,
+                       node: Optional[dict] = None) -> dict:
+    """Resolved report scope: heading, canonical, base query."""
+    if node:
+        country = node["country_code"]
+        place = str(node.get("name_ar") or node["id"])
+    else:
+        place = _seo.COUNTRY_NAMES_AR.get(country, country)
+    label = category_label(category, "ar", country) or category
+    heading = _seo.market_report_heading_ar(
+        category, place, make=make, model=model,
+        category_label_ar=label, country=country)
+    subject = heading.removeprefix("تقرير أسعار ").removesuffix(
+        f" في {place}")
+    if make and model:
+        base_query = _model_listing_query(
+            category, make, model, country, node)
+    else:
+        base_query = _city_listing_query(node, category)
+    return {
+        "type": report_type, "category": category, "make": make,
+        "model": model, "country": country, "node": node,
+        "city_id": node["id"] if node else None, "place": place,
+        "label": label, "heading": heading, "subject_ar": subject,
+        "canonical_path": _seo.market_report_path(
+            category, make, model, country=country,
+            city_id=node["id"] if node else None),
+        "base_query": base_query,
+        "spatial_type": "City" if node else "Country",
+    }
+
+
+def _report_breakdown_groups(scope: dict, sample: list) -> list:
+    """Priced-value groups for breakdown tables, from the sample."""
+    country, category = scope["country"], scope["category"]
+
+    def collect(key_of):
+        groups = {}
+        for item in sample:
+            label = key_of(item)
+            if not label:
+                continue
+            entry = groups.setdefault(label, [[], 0])
+            entry[1] += 1
+            price = _seo.priced_value_in_market(item, country)
+            if price:
+                entry[0].append(
+                    (price, str(item.get("user_id") or "")))
+        return [(label, values, total)
+                for label, (values, total) in groups.items()]
+
+    def year_or_storage(item):
+        fields = item.get("custom_fields") or {}
+        if category == "cars":
+            year = fields.get("year")
+            try:
+                year = int(float(year))
+            except (TypeError, ValueError):
+                return None
+            return str(year) if 1980 <= year <= 2100 else None
+        storage = str(fields.get("storage") or "").strip()
+        return storage or None
+
+    groups = []
+    if scope["type"] == "model-country":
+        groups.append(("الوسيط حسب المدينة", collect(
+            lambda item: str(item.get("city") or "").strip()
+            or None)))
+    else:
+        groups.append(("الوسيط حسب الحي", collect(
+            lambda item: str(item.get("district") or "").strip()
+            or None)))
+    if scope["make"]:
+        heading = ("الوسيط حسب سنة الصنع" if category == "cars"
+                   else "الوسيط حسب السعة")
+        groups.append((heading, collect(year_or_storage)))
+    else:
+        groups.append(("الوسيط حسب التصنيف الفرعي", collect(
+            lambda item: subcategory_label(
+                category, item.get("subcategory"), "ar", country)
+            if item.get("subcategory") else None)))
+        if category in _seo.MODEL_CATEGORIES:
+            def model_label(item):
+                fields = item.get("custom_fields") or {}
+                resolved = _seo.canonical_model_value(
+                    category,
+                    fields.get("brand") or fields.get("make"),
+                    fields.get("model"))
+                return (f"{resolved[0]} {resolved[1]}"
+                        if resolved else None)
+            groups.append(("الوسيط حسب الموديل",
+                           collect(model_label)))
+    return groups
+
+
+async def _market_report_data(scope: dict) -> dict:
+    """Exact gate counts + sample figures for one report scope.
+
+    Cached briefly (and cleared with the sitemap cache on listing
+    transitions) because parent landings check the same gate for
+    their internal report link: link gate == page gate.
+    """
+    import time as _t
+    key = (scope["type"], scope["category"], scope["make"],
+           scope["model"], scope["country"], scope["city_id"])
+    cached = _REPORT_CACHE.get(key)
+    if cached and _t.time() - cached[0] < _REPORT_CACHE_TTL_SECONDS:
+        return cached[1]
+    cutoff_iso, window_start, as_of = _report_window()
+    windowed = _windowed_query(scope["base_query"], cutoff_iso)
+    total = await db.listings.count_documents(windowed)
+    priced_query = {"$and": [*windowed["$and"],
+                             *_priced_match_clauses()]}
+    priced_total = (await db.listings.count_documents(priced_query)
+                    if total else 0)
+    sellers = (await _distinct_seller_count(priced_query)
+               if priced_total else 0)
+    sample = []
+    if total:
+        cursor = db.listings.find(
+            windowed, _LANDING_PROJECTION).sort(
+                [("created_at", -1), ("id", 1)]).limit(
+                    _seo.REPORT_SAMPLE_LIMIT)
+        sample = [_strip_auction_secrets(x) for x in
+                  await cursor.to_list(
+                      length=_seo.REPORT_SAMPLE_LIMIT)]
+    stats = _seo.market_report_stats(sample, scope["country"])
+    gate = _seo.market_report_gate(priced_total, sellers)
+    if (gate["indexable"] and total > len(sample)
+            and (stats["priced_n"] < gate["min_priced"]
+                 or stats["sellers_n"] < gate["min_sellers"])):
+        # Newest overall sample is mostly unpriced: figures from
+        # it would rest on a tiny priced subset despite a healthy
+        # exact priced total. Recompute figures from the newest
+        # priced sample instead, labelled as such; exclusion
+        # counts still describe the overall sample.
+        cursor = db.listings.find(
+            priced_query, _LANDING_PROJECTION).sort(
+                [("created_at", -1), ("id", 1)]).limit(
+                    _seo.REPORT_SAMPLE_LIMIT)
+        priced_sample = [_strip_auction_secrets(x) for x in
+                         await cursor.to_list(
+                             length=_seo.REPORT_SAMPLE_LIMIT)]
+        priced_stats = _seo.market_report_stats(
+            priced_sample, scope["country"])
+        if (priced_stats["priced_n"] > stats["priced_n"]
+                or priced_stats["sellers_n"] > stats["sellers_n"]):
+            for key in ("priced_n", "sellers_n", "min", "max",
+                        "median", "mean", "p25", "p75"):
+                stats[key] = priced_stats[key]
+            stats["priced_sample_fallback"] = True
+            sample = priced_sample
+    data = {
+        "total_count": total, "priced_total": priced_total,
+        "distinct_sellers": sellers, "stats": stats, "gate": gate,
+        "breakdowns": _seo.market_report_breakdown(
+            _report_breakdown_groups(scope, sample)),
+        "as_of": as_of, "window_start": window_start,
+        "window_days": _seo.REPORT_WINDOW_DAYS,
+        "summary_ar": _seo.market_report_summary_ar(
+            scope["subject_ar"], scope["place"], stats, gate,
+            total, priced_total, as_of),
+        "methodology_ar": _seo.market_report_methodology_ar(
+            scope["place"], stats, gate, total, priced_total,
+            sellers, as_of, window_start),
+    }
+    _REPORT_CACHE[key] = (_t.time(), data)
+    return data
+
+
+async def _report_link(scope: dict, site: str):
+    """Internal link to a report, only when its gate clears."""
+    try:
+        data = await _market_report_data(scope)
+    except Exception:
+        return None
+    if not data["gate"]["indexable"]:
+        return None
+    return (scope["heading"], site + scope["canonical_path"])
+
+
+def _guide_links(category: str, site: str) -> list:
+    return [(guide["title_ar"], site + _guides.guide_path(
+        guide["slug"]))
+        for guide in _guides.guides_for_category(category)]
+
+
+async def _report_link_blocks(scope: dict, site: str) -> list:
+    blocks = []
+    parent_links = []
+    category, country = scope["category"], scope["country"]
+    if scope["make"]:
+        parent_links.append((
+            _seo.model_heading_ar(
+                category, scope["make"], scope["model"], country,
+                city_name=scope["place"] if scope["node"] else None),
+            site + _seo.model_path(
+                category, scope["make"], scope["model"],
+                country=country, city_id=scope["city_id"])))
+        # Other-scope report (city <-> country), gate-checked.
+        if scope["node"]:
+            other = _report_scope_dict(
+                "model-country", category, scope["make"],
+                scope["model"], country=country)
+        else:
+            other = None
+        if other:
+            link = await _report_link(other, site)
+            if link:
+                parent_links.append(link)
+    else:
+        parent_links.append((
+            f"إعلانات {scope['label']} في {scope['place']}",
+            f"{site}/city/{scope['city_id']}/{category}"))
+    parent_links.append((
+        f"إعلانات {scope['label']} في "
+        f"{_seo.COUNTRY_NAMES_AR.get(country, country)}",
+        f"{site}/category/{category}?country_code={country}"))
+    if scope["node"]:
+        parent_links.append((
+            f"إعلانات {scope['place']}",
+            f"{site}/city/{scope['city_id']}"))
+    blocks.append(("تصفح أيضًا", parent_links))
+    guides = _guide_links(category, site)
+    if guides:
+        blocks.append(("أدلة شراء ذات صلة", guides))
+    return blocks
+
+
+def _report_dataset_url(scope: dict, site: str) -> str:
+    params = [("type", scope["type"]),
+              ("category", scope["category"])]
+    if scope["make"]:
+        params += [("brand", _seo.catalog_slug(scope["make"])),
+                   ("model", _seo.catalog_slug(scope["model"]))]
+    if scope["city_id"]:
+        params.append(("city_id", scope["city_id"]))
+    else:
+        params.append(("country_code", scope["country"]))
+    query = "&".join(f"{k}={quote(str(v), safe='-._~')}"
+                     for k, v in params)
+    return f"{site}/api/seo/market-report?{query}"
+
+
+async def _report_alternates(scope: dict, site: str,
+                             indexable: bool) -> list:
+    if not indexable:
+        return []
+    if scope["type"] == "model-country":
+        for row in await _market_report_sitemap_rows():
+            if row["path"] == scope["canonical_path"]:
+                return [(hreflang, site + path)
+                        for hreflang, path
+                        in row.get("alternates") or []]
+        return [(f"ar-{scope['country']}",
+                 site + scope["canonical_path"])]
+    return [("ar", site + scope["canonical_path"])]
+
+
+async def _serve_market_report(request: Request, scope: dict):
+    """Bot HTML / agent markdown / SPA shell for one report."""
+    cutoff_iso, _start, _as_of = _report_window()
+    total = await db.listings.count_documents(
+        _windowed_query(scope["base_query"], cutoff_iso))
+    if not total:
+        return await _empty_hub_response(request, scope["heading"])
+    wants_markdown = "text/markdown" in request.headers.get(
+        "accept", "").lower()
+    is_bot = bool(BOT_UAS.search(request.headers.get("user-agent", "")))
+    if not wants_markdown and not is_bot:
+        shell = await _frontend_shell_for_listing()
+        if shell:
+            headers = _agent_public_headers(vary="User-Agent, Accept")
+            headers["Cache-Control"] = "no-store"
+            return HTMLResponse(shell, headers=headers)
+    data = await _market_report_data(scope)
+    site = _sitemap_site_url()
+    link_blocks = await _report_link_blocks(scope, site)
+    thin = not data["gate"]["indexable"]
+    if wants_markdown:
+        markdown = _seo.market_report_markdown(
+            site, heading=scope["heading"],
+            canonical_path=scope["canonical_path"],
+            place_name=scope["place"],
+            subject_ar=scope["subject_ar"], stats=data["stats"],
+            gate=data["gate"], total_count=data["total_count"],
+            priced_total=data["priced_total"],
+            distinct_sellers=data["distinct_sellers"],
+            breakdowns=data["breakdowns"], as_of=data["as_of"],
+            window_start=data["window_start"],
+            link_blocks=link_blocks)
+        headers = _agent_markdown_headers(markdown, vary="User-Agent")
+        if thin:
+            headers["X-Robots-Tag"] = "noindex, follow"
+        return Response(content=markdown, media_type="text/markdown",
+                        headers=headers)
+    breadcrumb = [("الحراج بلس", f"{site}/")]
+    if scope["node"]:
+        breadcrumb.append((f"إعلانات {scope['place']}",
+                           f"{site}/city/{scope['city_id']}"))
+    breadcrumb.append((scope["heading"],
+                       site + scope["canonical_path"]))
+    html = _seo.market_report_html(
+        site, heading=scope["heading"],
+        canonical_path=scope["canonical_path"],
+        country=scope["country"], place_name=scope["place"],
+        subject_ar=scope["subject_ar"], stats=data["stats"],
+        gate=data["gate"], total_count=data["total_count"],
+        priced_total=data["priced_total"],
+        distinct_sellers=data["distinct_sellers"],
+        breakdowns=data["breakdowns"], as_of=data["as_of"],
+        window_start=data["window_start"], link_blocks=link_blocks,
+        breadcrumb=breadcrumb,
+        alternates=await _report_alternates(
+            scope, site, not thin),
+        dataset_url=_report_dataset_url(scope, site),
+        spatial_type=scope["spatial_type"])
+    headers = _agent_public_headers(vary="User-Agent, Accept")
+    if thin:
+        headers["X-Robots-Tag"] = "noindex, follow"
+    if not is_bot:
+        # Human fallback (SPA shell unavailable): same document.
+        headers["Cache-Control"] = "no-store"
+    return HTMLResponse(html, headers=headers)
+
+
+async def _serve_model_report(request: Request, category: str,
+                              make_slug: str, model_slug: str,
+                              node: Optional[dict] = None):
+    raw_category = str(category or "")
+    category = raw_category.lower()
+    resolved = _seo.resolve_model(category, make_slug, model_slug)
+    if not resolved:
+        return HTMLResponse("<h1>Model not found</h1>", status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    make, model = resolved
+    if node:
+        scope = _report_scope_dict("model-city", category, make,
+                                   model, node=node)
+    else:
+        country = _landing_country(request)
+        if not country:
+            return HTMLResponse("<h1>Country not found</h1>",
+                                status_code=404,
+                                headers={"Vary": "User-Agent, Accept"})
+        scope = _report_scope_dict("model-country", category, make,
+                                   model, country=country)
+    _supplied_cc = request.query_params.get("country_code")
+    if (raw_category != category
+            or make_slug != _seo.catalog_slug(make)
+            or model_slug != _seo.catalog_slug(model)
+            or (node and _city_slug_casing_differs(request, node))
+            or (_supplied_cc is not None and not node
+                and _supplied_cc != scope["country"])):
+        return RedirectResponse(scope["canonical_path"],
+                                status_code=301)
+    return await _serve_market_report(request, scope)
+
+
+@app.get("/market/city/{slug}/{category_key}", include_in_schema=False)
+async def primary_city_category_report_page(slug: str,
+                                            category_key: str,
+                                            request: Request):
+    """City + category market price report (no jobs/services)."""
+    node = await _city_node(slug)
+    if not node:
+        return HTMLResponse("<h1>City not found</h1>", status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    resolved = resolve_category_key(
+        str(category_key or "").strip().lower())
+    if slug != node["id"] or resolved != str(category_key).strip():
+        return RedirectResponse(
+            _seo.market_report_path(resolved, city_id=node["id"]),
+            status_code=301)
+    if (not _category_definition(resolved)
+            or resolved in _seo.REPORT_EXCLUDED_CATEGORIES):
+        return HTMLResponse("<h1>Category not found</h1>",
+                            status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    scope = _report_scope_dict("city-category", resolved, node=node)
+    return await _serve_market_report(request, scope)
+
+
+@app.get("/market/{category}/{make_slug}/{model_slug}",
+         include_in_schema=False)
+async def primary_model_report_page(category: str, make_slug: str,
+                                    model_slug: str,
+                                    request: Request):
+    """Model market price report, one country per page."""
+    return await _serve_model_report(request, category, make_slug,
+                                     model_slug)
+
+
+@app.get("/city/{slug}/market/{category}/{make_slug}/{model_slug}",
+         include_in_schema=False)
+async def primary_city_model_report_page(slug: str, category: str,
+                                         make_slug: str,
+                                         model_slug: str,
+                                         request: Request):
+    """City + model market price report."""
+    node = await _city_node(slug)
+    if not node:
+        return HTMLResponse("<h1>City not found</h1>", status_code=404,
+                            headers={"Vary": "User-Agent, Accept"})
+    return await _serve_model_report(request, category, make_slug,
+                                     model_slug, node=node)
+
+
+@api.get("/seo/market-report")
+async def seo_market_report_data(request: Request, type: str,
+                                 country_code: Optional[str] = None,
+                                 city_id: Optional[str] = None,
+                                 category: Optional[str] = None,
+                                 brand: Optional[str] = None,
+                                 model: Optional[str] = None):
+    """Exact market-report facts for the human page (S5 contract).
+
+    Same scope, window, gate and figures as the bot HTML. Figures
+    are withheld (null) below the publication gate so the SPA can
+    never render a median the bot page refuses to claim.
+    """
+    report_type = str(type or "").strip().lower()
+    if report_type not in ("model-country", "model-city",
+                           "city-category"):
+        return JSONResponse({"detail": "Unknown report type"},
+                            status_code=404)
+    category_key = resolve_category_key(
+        str(category or "").strip().lower()) if category else None
+    node = None
+    if report_type in ("model-city", "city-category"):
+        if not city_id:
+            return JSONResponse({"detail": "city_id is required"},
+                                status_code=404)
+        node = await _city_node(str(city_id or ""))
+        if not node:
+            return JSONResponse({"detail": "City not found"},
+                                status_code=404)
+    if country_code is not None:
+        country = str(country_code).upper().strip()
+        if country not in _seo.SUPPORTED_COUNTRIES:
+            return JSONResponse({"detail": "Country not found"},
+                                status_code=404)
+        if node and node["country_code"] != country:
+            return JSONResponse(
+                {"detail": "City is not in country_code"},
+                status_code=404)
+    elif node:
+        country = node["country_code"]
+    else:
+        country = _landing_country(request)
+    if report_type == "city-category":
+        if (not category_key
+                or not _category_definition(category_key)
+                or category_key in _seo.REPORT_EXCLUDED_CATEGORIES):
+            return JSONResponse({"detail": "Category not found"},
+                                status_code=404)
+        scope = _report_scope_dict(report_type, category_key,
+                                   node=node)
+    else:
+        if category_key not in _seo.MODEL_CATEGORIES:
+            return JSONResponse({"detail": "Model category not found"},
+                                status_code=404)
+        resolved = _seo.canonical_model_value(
+            category_key, brand, model) or _seo.resolve_model(
+                category_key, str(brand or ""), str(model or ""))
+        if not resolved:
+            return JSONResponse({"detail": "Model not found"},
+                                status_code=404)
+        make, model_name = resolved
+        scope = _report_scope_dict(
+            report_type, category_key, make, model_name,
+            country=country if not node else None, node=node)
+    data = await _market_report_data(scope)
+    stats, gate = data["stats"], data["gate"]
+    indexable = bool(gate["indexable"])
+    site = _sitemap_site_url()
+    link_blocks = await _report_link_blocks(scope, site)
+    payload = {
+        "type": report_type, "country_code": scope["country"],
+        "city_id": scope["city_id"], "category": scope["category"],
+        "brand": scope["make"], "model": scope["model"],
+        "heading": scope["heading"],
+        "subject_ar": scope["subject_ar"],
+        "canonical_path": scope["canonical_path"],
+        "canonical_url": site + scope["canonical_path"],
+        "summary_ar": data["summary_ar"],
+        "methodology_ar": data["methodology_ar"],
+        "as_of": data["as_of"], "window_start": data["window_start"],
+        "window_days": data["window_days"],
+        "total_count": data["total_count"],
+        "priced_total": data["priced_total"],
+        "distinct_sellers": data["distinct_sellers"],
+        "sample_n": stats["sample_n"],
+        "sample_priced_n": stats["priced_n"],
+        "sample_truncated": data["total_count"] > stats["sample_n"],
+        "excluded": {"auction": stats["auction_n"],
+                     "free": stats["free_n"],
+                     "on_request": stats["on_request_n"],
+                     "foreign_currency": stats["foreign_n"],
+                     "invalid_price": stats.get("invalid_n", 0)},
+        "currency": stats["currency"],
+        "currency_code": stats["currency_code"],
+        "price_median": stats["median"] if indexable else None,
+        "price_mean": stats["mean"] if indexable else None,
+        "price_p25": stats["p25"] if indexable else None,
+        "price_p75": stats["p75"] if indexable else None,
+        "price_min": stats["min"] if indexable else None,
+        "price_max": stats["max"] if indexable else None,
+        "breakdowns": data["breakdowns"] if indexable else [],
+        "gate": gate,
+        "labels": {"category": scope["label"],
+                   "place": scope["place"],
+                   "country": scope["country"]},
+        "alternates": [
+            {"hreflang": hreflang, "url": url}
+            for hreflang, url in await _report_alternates(
+                scope, site, indexable)],
+        "link_blocks": [
+            {"heading": heading,
+             "links": _landing_link_dicts(links, site)}
+            for heading, links in link_blocks],
+    }
+    pinned = bool(node or country_code is not None)
+    return JSONResponse(jsonable_encoder(payload), headers={
+        "Cache-Control": ("public, max-age=60" if pinned
+                          else "private, no-store"),
+        "Vary": "Cookie, CF-IPCountry, X-Vercel-IP-Country",
+        "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+    })
+
+
+async def _guide_link_blocks(guide: dict, site: str) -> list:
+    blocks = []
+    hub_links = []
+    for category in guide["categories"]:
+        # Only indexable country hubs are linked (same rule as hub
+        # hreflang/body links): a guide must not spend links on
+        # empty/thin hubs that 404/noindex for bots.
+        for cc in await _category_indexable_countries(category):
+            label = category_label(category, "ar", cc) or category
+            hub_links.append((
+                f"{label} في {_seo.COUNTRY_NAMES_AR[cc]}",
+                f"{site}/category/{category}?country_code={cc}"))
+    if hub_links:
+        blocks.append(("تصفح الإعلانات ذات الصلة", hub_links))
+    other = [(other_guide["title_ar"],
+              site + _guides.guide_path(other_guide["slug"]))
+             for other_guide in _guides.GUIDES
+             if other_guide["slug"] != guide["slug"]]
+    if other:
+        blocks.append(("أدلة أخرى", other))
+    return blocks
+
+
+@app.get("/guides", include_in_schema=False)
+async def primary_guides_page(request: Request):
+    """Buying-guides index: markdown for agents, HTML for bots,
+    SPA for people (same guide list)."""
+    site = _sitemap_site_url()
+    if "text/markdown" in request.headers.get("accept", "").lower():
+        markdown = _seo.guides_index_markdown(site)
+        return Response(
+            content=markdown, media_type="text/markdown",
+            headers=_agent_markdown_headers(markdown,
+                                            vary="User-Agent"))
+    if BOT_UAS.search(request.headers.get("user-agent", "")):
+        return HTMLResponse(
+            _seo.guides_index_html(site),
+            headers=_agent_public_headers(vary="User-Agent, Accept"))
+    shell = await _frontend_shell_for_listing()
+    if shell:
+        headers = _agent_public_headers(vary="User-Agent, Accept")
+        headers["Cache-Control"] = "no-store"
+        return HTMLResponse(shell, headers=headers)
+    headers = _agent_public_headers(vary="User-Agent, Accept")
+    headers["Cache-Control"] = "no-store"
+    return HTMLResponse(_seo.guides_index_html(site),
+                        headers=headers)
+
+
+@app.get("/guides/{slug}", include_in_schema=False)
+async def primary_guide_page(slug: str, request: Request):
+    """One buying guide at the same URL for bot, agent and human."""
+    guide = _guides.guide_by_slug(slug)
+    if not guide:
+        return await _empty_hub_response(request, "Guide not found")
+    if slug != guide["slug"]:
+        return RedirectResponse(
+            _guides.guide_path(guide["slug"]), status_code=301)
+    site = _sitemap_site_url()
+    link_blocks = await _guide_link_blocks(guide, site)
+    if "text/markdown" in request.headers.get("accept", "").lower():
+        markdown = _seo.guide_markdown(site, guide, link_blocks)
+        return Response(
+            content=markdown, media_type="text/markdown",
+            headers=_agent_markdown_headers(markdown,
+                                            vary="User-Agent"))
+    if BOT_UAS.search(request.headers.get("user-agent", "")):
+        return HTMLResponse(
+            _seo.guide_html(site, guide, link_blocks),
+            headers=_agent_public_headers(vary="User-Agent, Accept"))
+    shell = await _frontend_shell_for_listing()
+    if shell:
+        headers = _agent_public_headers(vary="User-Agent, Accept")
+        headers["Cache-Control"] = "no-store"
+        return HTMLResponse(shell, headers=headers)
+    headers = _agent_public_headers(vary="User-Agent, Accept")
+    headers["Cache-Control"] = "no-store"
+    return HTMLResponse(_seo.guide_html(site, guide, link_blocks),
+                        headers=headers)
+
+
+@api.get("/seo/guides")
+async def seo_guides_data():
+    """Guide index facts for the human page (S5 contract)."""
+    site = _sitemap_site_url()
+    return JSONResponse(content=jsonable_encoder({
+        "guides": [{
+            "slug": guide["slug"], "title_ar": guide["title_ar"],
+            "description_ar": guide["description_ar"],
+            "updated": guide["updated"],
+            "categories": guide["categories"],
+            "path": _guides.guide_path(guide["slug"]),
+            "url": site + _guides.guide_path(guide["slug"]),
+        } for guide in _guides.GUIDES],
+    }), headers={
+        "Cache-Control": "public, max-age=3600",
+        "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+    })
+
+
+@api.get("/seo/guide")
+async def seo_guide_data(slug: str):
+    """Exact guide content for the human page (S5 parity)."""
+    guide = _guides.guide_by_slug(slug)
+    if not guide:
+        return JSONResponse({"detail": "Guide not found"},
+                            status_code=404)
+    site = _sitemap_site_url()
+    payload = {
+        **guide,
+        "path": _guides.guide_path(guide["slug"]),
+        "url": site + _guides.guide_path(guide["slug"]),
+        "link_blocks": [
+            {"heading": heading,
+             "links": _landing_link_dicts(links, site)}
+            for heading, links in await _guide_link_blocks(guide, site)],
+    }
+    return JSONResponse(content=jsonable_encoder(payload), headers={
+        "Cache-Control": "public, max-age=3600",
+        "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+    })
 
 
 # ============================================================

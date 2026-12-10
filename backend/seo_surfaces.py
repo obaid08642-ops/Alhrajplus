@@ -16,6 +16,7 @@ all (never a fake price), fixed/negotiable => real price.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import statistics
@@ -26,6 +27,7 @@ from typing import Optional
 from urllib.parse import quote
 
 import catalogs as _catalogs
+import seo_guides as _guides
 import taxonomy as _tx
 
 SUPPORTED_COUNTRIES = ("SA", "AE", "KW", "QA", "BH", "OM", "EG")
@@ -240,11 +242,15 @@ _PERIOD_AR = {"monthly": "شهرياً", "annual": "سنوياً", "yearly": "س
 
 
 def _num(value):
+    # bool is an int subclass (True == 1) and inf/nan are not prices:
+    # neither may feed a median, salary or share-card figure.
+    if isinstance(value, bool):
+        return None
     try:
         number = float(value)
     except (TypeError, ValueError):
         return None
-    return number if number > 0 else None
+    return number if math.isfinite(number) and number > 0 else None
 
 
 def price_text_ar(listing: dict) -> str:
@@ -350,11 +356,15 @@ _SALARY_UNITS = {
 
 
 def _num(value):
+    # bool is an int subclass (True == 1) and inf/nan are not prices:
+    # neither may feed a median, salary or share-card figure.
+    if isinstance(value, bool):
+        return None
     try:
         number = float(value)
     except (TypeError, ValueError):
         return None
-    return number if number > 0 else None
+    return number if math.isfinite(number) and number > 0 else None
 
 
 def job_posting_schema(listing: dict, canonical: str, title: str,
@@ -609,7 +619,8 @@ def city_seo_html(site: str, node: dict, count: int, listings: list,
 
 def city_agent_markdown(site: str, node: dict, count: int, listings: list,
                         listing_url_of, category: Optional[dict] = None,
-                        capsule: Optional[dict] = None) -> str:
+                        capsule: Optional[dict] = None,
+                        link_blocks: Optional[list] = None) -> str:
     city_name = str(node.get("name_ar") or node.get("id") or "").strip()
     node_id = str(node.get("id") or "")
     if category:
@@ -621,7 +632,7 @@ def city_agent_markdown(site: str, node: dict, count: int, listings: list,
     return landing_agent_markdown(
         site, heading=heading, canonical_path=canonical_path,
         count=count, listings=listings, listing_url_of=listing_url_of,
-        capsule=capsule)
+        capsule=capsule, link_blocks=link_blocks)
 
 
 # ---- site identity schema (Organization + WebSite) ---------------------
@@ -1391,6 +1402,11 @@ def llms_txt(site: str, categories: list) -> str:
         f"category hub, default market {DEFAULT_HUB_COUNTRY}; "
         f"replace country_code for other markets"
         for key, name_ar, name_en in _category_rows(categories))
+    guide_lines = "\n".join(
+        f"- [{guide['title_ar']}]"
+        f"({site}{_guides.guide_path(guide['slug'])}): "
+        f"Arabic buying guide, updated {guide['updated']}"
+        for guide in _guides.GUIDES)
     return f"""# Haraj Plus (الحراج بلس)
 
 > Arabic-first classified marketplace: public user listings (cars, real
@@ -1417,6 +1433,12 @@ Patterns (replace the braced parts; concrete links are below):
   and per city: `{site}/city/{{city_id}}/jobs/{{sector}}`
 - Local buy-answer page (dated live facts, gated like landings):
   `{site}/answer/{{cheapest|best}}/{{city_id}}/{{category}}`
+- Market price report (median/mean of our own dated listings,
+  published only above a priced-sample gate):
+  `{site}/market/{{cars|phones}}/{{make}}/{{model}}?country_code={{CC}}`,
+  per city `{site}/city/{{city_id}}/market/{{cars|phones}}/{{make}}/{{model}}`,
+  and per city+category `{site}/market/city/{{city_id}}/{{category}}`
+- Buying guides (Arabic, dated): `{site}/guides/{{slug}}`
 - Listing: `{site}/listing/{{slug}}`
 - Seller storefront: `{site}/seller/{{seller_id}}`
 - Company profile: `{site}/company/{{employer_id}}`
@@ -1428,11 +1450,18 @@ Patterns (replace the braced parts; concrete links are below):
 - [Deals]({site}/deals): current deals
 - [Reels]({site}/reels): short listing videos
 - [Flights]({site}/flights): flight offers
+- [Platform comparison]({site}/compare): dated, sourced editorial
+  comparison with other classifieds platforms (Arabic; ?lang=en)
 - [Sitemap index]({site}/sitemap.xml): all indexable public URLs
 
 ## Categories ({len(_category_rows(categories))})
 
 {category_lines}
+
+## Buying guides
+
+- [أدلة الشراء]({site}/guides): Arabic buying guides index
+{guide_lines}
 
 ## Machine-readable access
 
@@ -1472,6 +1501,11 @@ def llms_full_txt(site: str, categories: list) -> str:
             for cc in SUPPORTED_COUNTRIES)
         category_blocks.append(
             f"- {name_en} ({name_ar}, key `{key}`): {hubs}")
+    guide_lines = "\n".join(
+        f"- [{guide['title_ar']}]"
+        f"({site}{_guides.guide_path(guide['slug'])}): "
+        f"Arabic buying guide, updated {guide['updated']}"
+        for guide in _guides.GUIDES)
     return f"""# Haraj Plus (الحراج بلس) — full agent guide
 
 > Arabic-first classified marketplace with country-isolated public
@@ -1507,6 +1541,26 @@ Patterns (replace the braced parts; concrete links are below):
   a priced sample; jobs/services excluded — salaries and mixed
   service rates are not buy prices. «Best» shows most-viewed live
   listings, labelled as such; no quality ranking is claimed.)
+- Market price report: `{site}/market/{{cars|phones}}/{{make}}/{{model}}?country_code={{CC}}`,
+  `{site}/city/{{city_id}}/market/{{cars|phones}}/{{make}}/{{model}}`,
+  `{site}/market/city/{{city_id}}/{{category}}`
+  (median/mean/quartiles of asking prices from our own public
+  listings published in the last {REPORT_WINDOW_DAYS} days, dated and
+  sourced on the page with sample size and methodology; indexable
+  only with at least {REPORT_MIN_PRICED} priced listings from at
+  least {REPORT_MIN_SELLERS} distinct sellers in the window —
+  below that the page is noindex with an honest insufficient-data
+  note and no median is claimed. Auctions, free, on-request and
+  foreign-currency listings never enter the figures. Jobs,
+  services and auctions have no report: salaries and mixed rates
+  are not buy prices. Machine-readable form:
+  `{site}/api/seo/market-report`.)
+- Buying guides: `{site}/guides` and `{site}/guides/{{slug}}`
+  (original Arabic guides — car inspection, ownership transfer,
+  renting safely, used-phone safety, job-search safety — dated,
+  published by the platform brand; procedures differ by country,
+  so guides direct readers to the official channel for binding
+  steps and state no country-specific fee or legal requirement.)
 - Listing (canonical slug): `{site}/listing/{{slug}}`
 - Seller storefront: `{site}/seller/{{seller_id}}`
 - Company profile: `{site}/company/{{employer_id}}`
@@ -1518,6 +1572,8 @@ Patterns (replace the braced parts; concrete links are below):
 - [Deals]({site}/deals): current deals
 - [Reels]({site}/reels): short listing videos
 - [Flights]({site}/flights): flight offers
+- [Platform comparison]({site}/compare): dated, sourced editorial
+  comparison with other classifieds platforms (Arabic; ?lang=en)
 - [Sitemap index]({site}/sitemap.xml): all indexable public URLs
   (children: `{site}/sitemaps/static.xml`,
   `{site}/sitemaps/landings/{{page}}.xml`,
@@ -1526,6 +1582,11 @@ Patterns (replace the braced parts; concrete links are below):
 ## Categories and country hubs ({len(_category_rows(categories))} categories)
 
 {chr(10).join(category_blocks)}
+
+## Buying guides
+
+- [أدلة الشراء]({site}/guides): Arabic buying guides index
+{guide_lines}
 
 ## Listing lifecycle and indexing policy
 
@@ -1574,7 +1635,7 @@ or stock counts are invented.
 - [API documentation]({site}/docs/api): public API docs
 - [Agent skills]({site}/.well-known/agent-skills/index.json): skill index
 - Markdown variants: send Accept: text/markdown on listing, category,
-  city, model, job-sector and answer URLs.
+  city, model, job-sector, answer, market-report and guide URLs.
 
 ## Policy
 
@@ -1910,7 +1971,15 @@ def priced_value_in_market(listing: dict, country: str):
         return None
     if price_mode_of(listing) not in ("fixed", "negotiable"):
         return None
-    price = _num(listing.get("price"))
+    # Numeric only: the exact gate count (Mongo $type:"number")
+    # excludes string/bool prices, so the sample figures must too —
+    # otherwise priced_n can exceed the exact priced_total and the
+    # "of N priced" scope sentence becomes false.
+    raw_price = listing.get("price")
+    if isinstance(raw_price, bool) or not isinstance(
+            raw_price, (int, float)):
+        return None
+    price = _num(raw_price)
     if not price:
         return None
     fields = listing.get("custom_fields") or {}
@@ -2500,3 +2569,933 @@ def landing_sitemap_rows(model_rows: list, sector_rows: list,
         lambda k: 0.7 if k[0] == "country" else 0.6,
         lambda k: (k[1],))
     return model_out + sector_out
+
+
+# ---- S5 slice A: market price reports + buying guides -------------------
+# Market reports publish median/mean/quartiles of asking prices from
+# OUR OWN public listings in one country-isolated scope:
+#   model x country  /market/{cars|phones}/{make}/{model}?country_code={CC}
+#   model x city     /city/{city_id}/market/{cars|phones}/{make}/{model}
+#   category x city  /market/city/{city_id}/{category}
+# Dataset = public listings published in the last REPORT_WINDOW_DAYS
+# days; figures come from a bounded newest-first sample (labelled
+# when truncated) while the publication gate uses exact window counts
+# (priced listings + distinct priced sellers), so sitemap/link gate
+# == page gate. Below the gate the page is 200 noindex,follow with an
+# honest insufficient-data note and NO median claim; zero inventory
+# in the window is a bot 404 like other landings. Jobs (salaries),
+# services (mixed rate periods) and auctions (bids) have no report.
+# Buying guides (seo_guides.py) are original dated Arabic editorial
+# content published by the brand Organization — no invented author
+# person or legal operator, no country-specific fee/legal claim.
+REPORT_WINDOW_DAYS = 90
+REPORT_SAMPLE_LIMIT = 1000
+REPORT_MIN_PRICED = 20
+REPORT_MIN_SELLERS = 5
+REPORT_EXCLUDED_CATEGORIES = ("jobs", "services", "auctions", "all")
+REPORT_BREAKDOWN_MIN_SELLERS = 3
+
+
+def report_thresholds(environ=None) -> tuple:
+    """(min priced listings, min distinct sellers) for a report.
+
+    Operators may retune via SEO_REPORT_MIN_PRICED /
+    SEO_REPORT_MIN_SELLERS; invalid/<1 values fall back to default,
+    mirroring the landing-threshold env contract.
+    """
+    env = os.environ if environ is None else environ
+
+    def _value(name, default):
+        try:
+            parsed = int(str(env.get(name)).strip())
+        except (TypeError, ValueError):
+            return default
+        return parsed if parsed >= 1 else default
+
+    return (_value("SEO_REPORT_MIN_PRICED", REPORT_MIN_PRICED),
+            _value("SEO_REPORT_MIN_SELLERS", REPORT_MIN_SELLERS))
+
+
+def market_report_gate(priced_total: int,
+                       distinct_sellers: Optional[int],
+                       environ=None) -> dict:
+    """Publication verdict for one market report.
+
+    Counts are exact window totals (not the bounded sample).
+    Unknown sellers fail closed: a one-seller "market median" is a
+    storefront price list, not a market report.
+    """
+    min_priced, min_sellers = report_thresholds(environ)
+    reasons = []
+    if priced_total <= 0:
+        reasons.append("empty")
+    elif priced_total < min_priced:
+        reasons.append(f"priced {priced_total} < {min_priced}")
+    if distinct_sellers is None:
+        reasons.append("distinct sellers unknown")
+    elif priced_total > 0 and distinct_sellers < min_sellers:
+        reasons.append(
+            f"distinct sellers {distinct_sellers} < {min_sellers}")
+    state = ("empty" if priced_total <= 0
+             else "indexable" if not reasons else "thin")
+    return {"state": state, "indexable": state == "indexable",
+            "min_priced": min_priced, "min_sellers": min_sellers,
+            "reasons": reasons}
+
+
+def market_report_path(category: str, make: Optional[str] = None,
+                       model: Optional[str] = None,
+                       country: Optional[str] = None,
+                       city_id: Optional[str] = None) -> str:
+    """Canonical report URL for one scope."""
+    if make and model:
+        base = (f"/market/{category}/{catalog_slug(make)}/"
+                f"{catalog_slug(model)}")
+        if city_id:
+            return (f"/city/{quote(str(city_id), safe='-._~')}"
+                    f"{base}")
+        return (f"{base}?country_code="
+                f"{str(country or DEFAULT_HUB_COUNTRY).upper()}")
+    return (f"/market/city/{quote(str(city_id), safe='-._~')}"
+            f"/{quote(str(category), safe='-._~')}")
+
+
+def market_report_heading_ar(category: str, place_name: str,
+                             make: Optional[str] = None,
+                             model: Optional[str] = None,
+                             category_label_ar: Optional[str] = None,
+                             country: Optional[str] = None) -> str:
+    if make and model:
+        noun = _MODEL_NOUN_AR.get(category, {}).get(
+            str(country or "").upper(),
+            _MODEL_NOUN_DEFAULT.get(category, "إعلانات"))
+        return (f"تقرير أسعار {noun} {make} {model} "
+                f"في {place_name}")
+    return (f"تقرير أسعار {category_label_ar or category} "
+            f"في {place_name}")
+
+
+def market_report_stats(sample: list, country: str) -> dict:
+    """Price statistics from a bounded newest-first sample.
+
+    Only real asking prices in the market currency count (the
+    priced_value_in_market honesty rules: no auctions, free,
+    on-request or foreign-currency figures). Excluded listings are
+    counted and disclosed, never silently dropped. Figures are
+    None when the sample holds no priced listing; the caller must
+    not render them below the publication gate.
+    """
+    country = str(country or "").upper()
+    currency, currency_code = COUNTRY_CURRENCY.get(country, ("", ""))
+    values, sellers = [], set()
+    free_n = on_request_n = foreign_n = auction_n = invalid_n = 0
+    for listing in sample or []:
+        if is_auction_listing(listing):
+            auction_n += 1
+            continue
+        mode = price_mode_of(listing)
+        if mode == "free":
+            free_n += 1
+            continue
+        if mode == "on_request":
+            on_request_n += 1
+            continue
+        raw_price = listing.get("price")
+        if isinstance(raw_price, bool) or not isinstance(
+                raw_price, (int, float)):
+            # String/bool/absent price: the Mongo gate count
+            # ($type:"number") excludes it; disclose, never pool.
+            if raw_price not in (None, "", 0):
+                invalid_n += 1
+            else:
+                on_request_n += 1
+            continue
+        price = _num(raw_price)
+        if not price:
+            if raw_price:
+                invalid_n += 1  # inf/nan/negative: not a price
+            else:
+                on_request_n += 1
+            continue
+        fields = listing.get("custom_fields") or {}
+        if not _currency_matches(listing, fields, currency,
+                                 currency_code):
+            foreign_n += 1
+            continue
+        values.append(price)
+        seller = str(listing.get("user_id") or "").strip()
+        if seller:
+            sellers.add(seller)
+    stats = {
+        "sample_n": len(sample or []), "priced_n": len(values),
+        "sellers_n": len(sellers), "free_n": free_n,
+        "on_request_n": on_request_n, "foreign_n": foreign_n,
+        "auction_n": auction_n, "invalid_n": invalid_n,
+        "currency": currency,
+        "currency_code": currency_code,
+        "min": None, "max": None, "median": None, "mean": None,
+        "p25": None, "p75": None,
+        # Set by the server when figures come from a priced-only
+        # fallback sample (newest overall sample mostly unpriced);
+        # summary/methodology label it explicitly.
+        "priced_sample_fallback": False,
+    }
+    if values:
+        stats.update({
+            "min": min(values), "max": max(values),
+            "median": statistics.median(values),
+            "mean": statistics.fmean(values),
+        })
+        if len(values) >= 4:
+            quartiles = statistics.quantiles(
+                values, n=4, method="inclusive")
+            stats["p25"], stats["p75"] = quartiles[0], quartiles[2]
+    return stats
+
+
+def market_report_breakdown(groups: list) -> list:
+    """Per-group medians for report breakdown tables.
+
+    `groups` is [(heading, [(label, [(priced value, seller_id)],
+    total_n)])] prepared by the caller from the same sample. A
+    group median is published only with >= CAPSULE_MIN_PRICED
+    priced listings from >= REPORT_BREAKDOWN_MIN_SELLERS distinct
+    sellers (a 2-listing or one-seller "median" is a storefront
+    price list, not a market signal); smaller groups show counts
+    only. Rows sort by priced count desc, cap 8; a breakdown
+    needs at least two groups to say anything.
+    """
+    out = []
+    for heading, rows in groups or []:
+        prepared = []
+        for label, values, total_n in rows or []:
+            label = str(label or "").strip()
+            pairs = []
+            for entry in values or []:
+                if isinstance(entry, (tuple, list)):
+                    value = entry[0] if entry else None
+                    seller = str(entry[1] or "").strip() if len(entry) > 1 else ""
+                else:
+                    value, seller = entry, ""
+                if value and math.isfinite(float(value)):
+                    pairs.append((float(value), seller))
+            amounts = [value for value, _seller in pairs]
+            sellers = {seller for _value, seller in pairs if seller}
+            if not label or int(total_n or 0) <= 0:
+                continue
+            publishable = (
+                len(amounts) >= CAPSULE_MIN_PRICED
+                and len(sellers) >= REPORT_BREAKDOWN_MIN_SELLERS)
+            prepared.append({
+                "label": label, "n_priced": len(amounts),
+                "n_sellers": len(sellers),
+                "n_total": int(total_n),
+                "median": (statistics.median(amounts)
+                           if publishable else None),
+                "mean": (statistics.fmean(amounts)
+                         if publishable else None),
+            })
+        prepared.sort(key=lambda row: (-row["n_priced"],
+                                       -row["n_total"], row["label"]))
+        prepared = prepared[:8]
+        if len(prepared) >= 2:
+            out.append({"heading": str(heading), "rows": prepared})
+    return out
+
+
+def market_report_summary_ar(subject_ar: str, place_name: str,
+                             stats: dict, gate: dict,
+                             total_count: int, priced_total: int,
+                             as_of: str,
+                             window_days: int = REPORT_WINDOW_DAYS) -> str:
+    """Dated, citable summary sentence (or insufficient-data note)."""
+    if not gate["indexable"]:
+        return (
+            f"لا توجد بيانات كافية بعد لنشر تقرير أسعار "
+            f"{subject_ar} في {place_name}: المتاح {priced_total} "
+            f"إعلانًا مسعّرًا منشورًا خلال آخر {window_days} يومًا "
+            f"حتى {as_of}، ونشر التقرير عندنا يشترط "
+            f"{gate['min_priced']} إعلانًا مسعّرًا على الأقل من "
+            f"{gate['min_sellers']} بائعين مختلفين حتى لا نقدّم "
+            f"وسيطًا مضللًا من عينة صغيرة.")
+    currency = stats["currency"]
+    if stats.get("priced_sample_fallback"):
+        scope = f"من أصل {priced_total} إعلانًا مسعّرًا في النافذة"
+    elif total_count > stats["sample_n"]:
+        scope = (f"بين أحدث {stats['sample_n']} إعلانًا من أصل "
+                 f"{total_count} إعلانًا")
+    else:
+        scope = f"بين {total_count} إعلانًا"
+    return (
+        f"بلغ وسيط أسعار {subject_ar} المعلنة في {place_name} "
+        f"{_fmt_amount(stats['median'])} {currency} ومتوسطها "
+        f"{_fmt_amount(stats['mean'])} {currency}، محسوبًا من "
+        f"{stats['priced_n']} إعلانًا مسعّرًا {scope} نُشر خلال "
+        f"آخر {window_days} يومًا حتى {as_of}. الأسعار كما نشرها "
+        f"المعلنون على الحراج بلس، وهي أسعار عرض لا أسعار بيع "
+        f"منجزة.")
+
+
+def market_report_methodology_ar(place_name: str, stats: dict,
+                                 gate: dict, total_count: int,
+                                 priced_total: int,
+                                 distinct_sellers: Optional[int],
+                                 as_of: str, window_start: str,
+                                 window_days: int = REPORT_WINDOW_DAYS) -> list:
+    """Methodology paragraphs: source, window, exclusions, gate."""
+    truncated = total_count > stats["sample_n"]
+    if stats.get("priced_sample_fallback"):
+        sample_line = (
+            f"الأرقام محسوبة من أحدث {stats['priced_n']} إعلانًا "
+            f"مسعّرًا من أصل {priced_total} إعلانًا مسعّرًا في "
+            f"النافذة، لأن أحدث {stats['sample_n']} إعلانًا إجمالًا "
+            f"كان معظمها غير مسعّر (عينة موسومة، لا أرقام سوق "
+            f"كاملة).")
+    elif truncated:
+        sample_line = (
+            f"الأرقام محسوبة من أحدث {stats['sample_n']} إعلانًا من "
+            f"أصل {total_count} إعلانًا في النافذة (عينة موسومة، "
+            f"لا أرقام سوق كاملة).")
+    else:
+        sample_line = (
+            f"الأرقام محسوبة من كل الإعلانات في النافذة وعددها "
+            f"{total_count} إعلانًا.")
+    excluded = []
+    if stats["auction_n"]:
+        excluded.append(f"{stats['auction_n']} مزادًا")
+    if stats["free_n"]:
+        excluded.append(f"{stats['free_n']} إعلانًا مجانيًا")
+    if stats["on_request_n"]:
+        excluded.append(
+            f"{stats['on_request_n']} إعلانًا بسعر عند التواصل")
+    if stats["foreign_n"]:
+        excluded.append(
+            f"{stats['foreign_n']} إعلانًا بعملة أجنبية")
+    if stats.get("invalid_n"):
+        excluded.append(
+            f"{stats['invalid_n']} إعلانًا بسعر غير رقمي")
+    excluded_line = (
+        "استُبعد من حساب الوسيط والمتوسط: " + "، ".join(excluded)
+        + "، لأنها ليست أسعار شراء قابلة للمقارنة بعملة السوق."
+        if excluded else
+        "لا توجد في العينة مزادات أو إعلانات مجانية أو بعملة "
+        "أجنبية تحتاج استبعادًا.")
+    sellers_text = (f"{distinct_sellers} بائعًا مختلفًا"
+                    if distinct_sellers is not None
+                    else "عدد بائعين غير مؤكد")
+    return [
+        (f"المصدر: إعلانات عامة منشورة على الحراج بلس في "
+         f"{place_name} بين {window_start} و{as_of} (آخر "
+         f"{window_days} يومًا)، والأسعار كما نشرها المعلنون؛ "
+         f"هي أسعار عرض معلنة، لا أسعار بيع منجزة ولا تقييم "
+         f"رسمي."),
+        sample_line,
+        (f"العينة المسعّرة في النافذة {priced_total} إعلانًا من "
+         f"{sellers_text}، منها {stats['priced_n']} إعلانًا "
+         f"مسعّرًا داخل العينة المحسوبة من "
+         f"{stats.get('sellers_n', 0)} بائعًا مختلفًا."),
+        excluded_line,
+        (f"بوابة النشر: لا يُفهرس هذا التقرير بأقل من "
+         f"{gate['min_priced']} إعلانًا مسعّرًا من "
+         f"{gate['min_sellers']} بائعين مختلفين في النافذة؛ "
+         f"الوسيط هو المؤشر الأساسي لأنه أقل تأثرًا بالأسعار "
+         f"الشاذة من المتوسط الحسابي."),
+    ]
+
+
+def _seo_head(site: str, *, title: str, description: str,
+              canonical: str, robots: str, schema: list,
+              alternates: Optional[list] = None) -> str:
+    """Shared head for S5 documents (canonical/hreflang/OG/JSON-LD)."""
+    schema_json = json.dumps(
+        schema, ensure_ascii=False).replace("<", "\\u003c")
+    alternate_tags, seen = [], set()
+    for hreflang, url in (alternates
+                          if alternates is not None
+                          else [("ar", canonical)]):
+        if hreflang in seen:
+            continue
+        seen.add(hreflang)
+        alternate_tags.append(
+            f'<link rel="alternate" hreflang="{html_escape(hreflang, quote=True)}" '
+            f'href="{html_escape(url, quote=True)}" />')
+    if alternate_tags:
+        # x-default only alongside real alternates: a noindex page
+        # (alternates=[]) must not advertise itself via hreflang.
+        alternate_tags.append(
+            f'<link rel="alternate" hreflang="x-default" '
+            f'href="{html_escape(canonical, quote=True)}" />')
+    return f'''<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="{robots}" />
+<title>{html_escape(title, quote=True)}</title>
+<meta name="description" content="{html_escape(description, quote=True)}" />
+<link rel="canonical" href="{html_escape(canonical, quote=True)}" />
+{chr(10).join(alternate_tags)}
+<meta property="og:type" content="article" />
+<meta property="og:title" content="{html_escape(title, quote=True)}" />
+<meta property="og:description" content="{html_escape(description, quote=True)}" />
+<meta property="og:url" content="{html_escape(canonical, quote=True)}" />
+<meta property="og:image" content="{html_escape(site, quote=True)}/og-image.png" />
+<meta property="og:image:alt" content="{html_escape(title, quote=True)}" />
+<meta property="og:site_name" content="الحراج بلس" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{html_escape(title, quote=True)}" />
+<meta name="twitter:description" content="{html_escape(description, quote=True)}" />
+<meta name="twitter:image" content="{html_escape(site, quote=True)}/og-image.png" />
+<meta name="twitter:image:alt" content="{html_escape(title, quote=True)}" />
+<script type="application/ld+json">{schema_json}</script>'''
+
+
+def _link_blocks_html(link_blocks: Optional[list]) -> str:
+    blocks_html = ""
+    for block_heading, links in link_blocks or []:
+        if not links:
+            continue
+        items = "".join(
+            f'<li><a href="{html_escape(url, quote=True)}">'
+            f'{html_escape(label, quote=True)}</a></li>'
+            for label, url in links)
+        blocks_html += (f"<h2>{html_escape(block_heading, quote=True)}</h2>"
+                        f"<ul>{items}</ul>")
+    return blocks_html
+
+
+def _link_blocks_markdown(link_blocks: Optional[list]) -> list:
+    lines = []
+    for block_heading, links in link_blocks or []:
+        if not links:
+            continue
+        lines += ["", f"## {block_heading}", ""]
+        for label, url in links:
+            lines.append(f"- [{label}]({url})")
+    return lines
+
+
+def _breadcrumb_schema(crumbs: list) -> dict:
+    return {
+        "@context": "https://schema.org", "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": i, "name": label,
+             "item": url}
+            for i, (label, url) in enumerate(crumbs, start=1)],
+    }
+
+
+def _report_stat_rows(stats: dict) -> list:
+    """(label_ar, value) rows for the report figures table."""
+    currency = stats["currency"]
+    rows = [
+        ("السعر الوسيط", stats["median"]),
+        ("المتوسط الحسابي", stats["mean"]),
+        ("الربع الأدنى (25%)", stats["p25"]),
+        ("الربع الأعلى (75%)", stats["p75"]),
+        ("أدنى سعر معلن", stats["min"]),
+        ("أعلى سعر معلن", stats["max"]),
+    ]
+    return [(label, f"{_fmt_amount(value)} {currency}")
+            for label, value in rows if value is not None]
+
+
+def market_report_html(site: str, *, heading: str,
+                       canonical_path: str, country: str,
+                       place_name: str, subject_ar: str,
+                       stats: dict, gate: dict, total_count: int,
+                       priced_total: int,
+                       distinct_sellers: Optional[int],
+                       breakdowns: list, as_of: str,
+                       window_start: str,
+                       window_days: int = REPORT_WINDOW_DAYS,
+                       link_blocks: Optional[list] = None,
+                       breadcrumb: Optional[list] = None,
+                       alternates: Optional[list] = None,
+                       dataset_url: Optional[str] = None,
+                       spatial_type: str = "Country") -> str:
+    """Bot/agent HTML for one market report (Dataset + Article).
+
+    Below the gate: noindex,follow, no Dataset/Article claim and no
+    median figure anywhere — only the honest insufficient-data
+    note, counts and methodology.
+    """
+    site = str(site or "").rstrip("/")
+    canonical = site + canonical_path
+    indexable = bool(gate["indexable"])
+    robots = ("index, follow, max-snippet:-1" if indexable
+              else "noindex, follow")
+    title = f"{heading} | الحراج بلس"
+    summary = market_report_summary_ar(
+        subject_ar, place_name, stats, gate, total_count,
+        priced_total, as_of, window_days)
+    methodology = market_report_methodology_ar(
+        place_name, stats, gate, total_count, priced_total,
+        distinct_sellers, as_of, window_start, window_days)
+    crumbs = breadcrumb or [("الحراج بلس", f"{site}/"),
+                            (heading, canonical)]
+    schema = []
+    if indexable:
+        measured = []
+        for name, key in (("median asking price", "median"),
+                          ("mean asking price", "mean"),
+                          ("25th percentile asking price", "p25"),
+                          ("75th percentile asking price", "p75"),
+                          ("minimum asking price", "min"),
+                          ("maximum asking price", "max")):
+            if stats.get(key) is not None:
+                measured.append({
+                    "@type": "PropertyValue", "name": name,
+                    "value": round(float(stats[key]), 2),
+                    "unitText": stats["currency_code"],
+                })
+        dataset = {
+            "@context": "https://schema.org", "@type": "Dataset",
+            "@id": f"{canonical}#dataset",
+            "name": heading, "description": summary,
+            "url": canonical, "inLanguage": "ar",
+            "dateModified": as_of,
+            "temporalCoverage": f"{window_start}/{as_of}",
+            "spatialCoverage": {
+                "@type": spatial_type, "name": place_name},
+            "variableMeasured": measured,
+            "measurementTechnique": " ".join(methodology),
+            "creator": publisher_ref(site),
+            "publisher": publisher_ref(site),
+            "isAccessibleForFree": True,
+        }
+        if dataset_url:
+            dataset["distribution"] = {
+                "@type": "DataDownload",
+                "contentUrl": dataset_url,
+                "encodingFormat": "application/json",
+            }
+        article = {
+            "@context": "https://schema.org", "@type": "Article",
+            "@id": canonical, "url": canonical,
+            "headline": heading, "description": summary,
+            "inLanguage": "ar", "dateModified": as_of,
+            "author": publisher_ref(site),
+            "publisher": publisher_ref(site),
+            "isPartOf": website_ref(site),
+            "mainEntity": {"@id": f"{canonical}#dataset"},
+        }
+        schema.extend([article, dataset])
+    else:
+        schema.append({
+            "@context": "https://schema.org", "@type": "WebPage",
+            "@id": canonical, "url": canonical, "name": title,
+            "description": summary, "inLanguage": "ar",
+            "isPartOf": website_ref(site),
+            "publisher": publisher_ref(site),
+        })
+    schema.append(_breadcrumb_schema(crumbs))
+    schema.extend(site_schema(site))
+    body = [f"<h1>{html_escape(heading, quote=True)}</h1>",
+            f'<p class="report-summary">'
+            f'{html_escape(summary, quote=True)}</p>']
+    if indexable:
+        rows = "".join(
+            f"<tr><th>{html_escape(label, quote=True)}</th>"
+            f"<td>{html_escape(value, quote=True)}</td></tr>"
+            for label, value in _report_stat_rows(stats))
+        body.append(
+            f"<h2>أرقام التقرير حتى {html_escape(as_of, quote=True)}</h2>"
+            f"<table><tbody>{rows}</tbody></table>")
+        for breakdown in breakdowns or []:
+            cells = ""
+            for row in breakdown["rows"]:
+                median = (
+                    f"{_fmt_amount(row['median'])} {stats['currency']}"
+                    if row["median"] is not None else "—")
+                cells += (
+                    f"<tr><td>{html_escape(row['label'], quote=True)}</td>"
+                    f"<td>{row['n_priced']}</td><td>{median}</td></tr>")
+            body.append(
+                f"<h2>{html_escape(breakdown['heading'], quote=True)}</h2>"
+                f"<table><thead><tr><th>الفئة</th>"
+                f"<th>إعلانات مسعّرة</th><th>الوسيط</th></tr></thead>"
+                f"<tbody>{cells}</tbody></table>")
+    body.append("<h2>المنهجية والمصدر</h2>")
+    body.extend(f"<p>{html_escape(paragraph, quote=True)}</p>"
+                for paragraph in methodology)
+    body.append(_link_blocks_html(link_blocks))
+    return f'''<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+{_seo_head(site, title=title, description=summary, canonical=canonical, robots=robots, schema=schema, alternates=alternates if indexable else [])}
+</head>
+<body>
+<main>
+<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <span>{html_escape(heading, quote=True)}</span></nav>
+{chr(10).join(body)}
+</main>
+</body>
+</html>'''
+
+
+def market_report_markdown(site: str, *, heading: str,
+                           canonical_path: str, place_name: str,
+                           subject_ar: str, stats: dict, gate: dict,
+                           total_count: int, priced_total: int,
+                           distinct_sellers: Optional[int],
+                           breakdowns: list, as_of: str,
+                           window_start: str,
+                           window_days: int = REPORT_WINDOW_DAYS,
+                           link_blocks: Optional[list] = None) -> str:
+    """Agent markdown twin of the report HTML (same facts/gate)."""
+    site = str(site or "").rstrip("/")
+    canonical = site + canonical_path
+    summary = market_report_summary_ar(
+        subject_ar, place_name, stats, gate, total_count,
+        priced_total, as_of, window_days)
+    methodology = market_report_methodology_ar(
+        place_name, stats, gate, total_count, priced_total,
+        distinct_sellers, as_of, window_start, window_days)
+    lines = [
+        "---",
+        f"title: {json.dumps(heading + ' | الحراج بلس', ensure_ascii=False)}",
+        f"url: {json.dumps(canonical, ensure_ascii=False)}",
+        "language: ar",
+        f"date_modified: {as_of}",
+        "content_signal: ai-train=no, search=yes, ai-input=yes",
+        "---", "", f"# {heading}", "", summary, "",
+    ]
+    if gate["indexable"]:
+        lines += [f"## أرقام التقرير حتى {as_of}", "",
+                  "| المؤشر | القيمة |", "|---|---|"]
+        lines += [f"| {label} | {value} |"
+                  for label, value in _report_stat_rows(stats)]
+        lines.append("")
+        for breakdown in breakdowns or []:
+            lines += [f"## {breakdown['heading']}", "",
+                      "| الفئة | إعلانات مسعّرة | الوسيط |",
+                      "|---|---:|---|"]
+            for row in breakdown["rows"]:
+                median = (
+                    f"{_fmt_amount(row['median'])} {stats['currency']}"
+                    if row["median"] is not None else "—")
+                lines.append(
+                    f"| {row['label']} | {row['n_priced']} | {median} |")
+            lines.append("")
+    lines += ["## المنهجية والمصدر", ""]
+    for paragraph in methodology:
+        lines += [paragraph, ""]
+    lines += _link_blocks_markdown(link_blocks)
+    return "\n".join(lines).strip() + "\n"
+
+
+def guide_html(site: str, guide: dict,
+               link_blocks: Optional[list] = None) -> str:
+    """Bot/agent HTML for one buying guide.
+
+    Article + FAQPage (+ HowTo where steps are genuinely
+    sequential) built verbatim from the visible text; author and
+    publisher are the brand Organization, never an invented person
+    or legal operator.
+    """
+    site = str(site or "").rstrip("/")
+    canonical = site + _guides.guide_path(guide["slug"])
+    title = f"{guide['title_ar']} | الحراج بلس"
+    crumbs = [("الحراج بلس", f"{site}/"),
+              ("أدلة الشراء", f"{site}/guides"),
+              (guide["title_ar"], canonical)]
+    article = {
+        "@context": "https://schema.org", "@type": "Article",
+        "@id": canonical, "url": canonical,
+        "headline": guide["title_ar"],
+        "description": guide["description_ar"],
+        "inLanguage": "ar",
+        "datePublished": guide["updated"],
+        "dateModified": guide["updated"],
+        "author": publisher_ref(site),
+        "publisher": publisher_ref(site),
+        "isPartOf": website_ref(site),
+    }
+    faq = {
+        "@context": "https://schema.org", "@type": "FAQPage",
+        "@id": f"{canonical}#faq", "url": canonical,
+        "inLanguage": "ar",
+        "mainEntity": [
+            {"@type": "Question", "name": question,
+             "acceptedAnswer": {"@type": "Answer", "text": answer}}
+            for question, answer in guide["faqs"]],
+    }
+    schema = [article, faq]
+    if guide["steps"]:
+        schema.append({
+            "@context": "https://schema.org", "@type": "HowTo",
+            "@id": f"{canonical}#howto", "url": canonical,
+            "name": guide["title_ar"],
+            "description": guide["description_ar"],
+            "inLanguage": "ar",
+            "step": [
+                {"@type": "HowToStep", "position": i,
+                 "name": name, "text": text}
+                for i, (name, text) in enumerate(
+                    guide["steps"], start=1)],
+        })
+    schema.append(_breadcrumb_schema(crumbs))
+    schema.extend(site_schema(site))
+    body = [f"<h1>{html_escape(guide['title_ar'], quote=True)}</h1>",
+            f'<p class="guide-updated">آخر تحديث: '
+            f'<time datetime="{guide["updated"]}">'
+            f'{guide["updated"]}</time> · الحراج بلس</p>',
+            f"<p>{html_escape(guide['description_ar'], quote=True)}</p>"]
+    for section in guide["sections"]:
+        body.append(
+            f"<h2>{html_escape(section['heading'], quote=True)}</h2>")
+        body.extend(
+            f"<p>{html_escape(paragraph, quote=True)}</p>"
+            for paragraph in section["paragraphs"])
+        if section["bullets"]:
+            items = "".join(
+                f"<li>{html_escape(bullet, quote=True)}</li>"
+                for bullet in section["bullets"])
+            body.append(f"<ul>{items}</ul>")
+    if guide["steps"]:
+        items = "".join(
+            f"<li><strong>{html_escape(name, quote=True)}</strong>: "
+            f"{html_escape(text, quote=True)}</li>"
+            for name, text in guide["steps"])
+        body.append(f"<h2>الخطوات باختصار</h2><ol>{items}</ol>")
+    body.append("<h2>أسئلة شائعة</h2>")
+    for question, answer in guide["faqs"]:
+        body.append(
+            f"<h3>{html_escape(question, quote=True)}</h3>"
+            f"<p>{html_escape(answer, quote=True)}</p>")
+    body.append(
+        "<p>هذه معلومات عامة للمساعدة على اتخاذ قرار أأمن، "
+        "وليست استشارة قانونية؛ الإجراءات والرسوم تختلف حسب "
+        "الدولة والجهة المختصة، والمرجع الملزم هو القنوات "
+        "الرسمية في بلدك.</p>")
+    body.append(_link_blocks_html(link_blocks))
+    return f'''<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+{_seo_head(site, title=title, description=guide["description_ar"], canonical=canonical, robots="index, follow, max-snippet:-1", schema=schema)}
+</head>
+<body>
+<main>
+<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <a href="{html_escape(site + '/guides', quote=True)}">أدلة الشراء</a> › <span>{html_escape(guide['title_ar'], quote=True)}</span></nav>
+{chr(10).join(body)}
+</main>
+</body>
+</html>'''
+
+
+def guide_markdown(site: str, guide: dict,
+                   link_blocks: Optional[list] = None) -> str:
+    """Agent markdown twin of the guide HTML (full text parity)."""
+    site = str(site or "").rstrip("/")
+    canonical = site + _guides.guide_path(guide["slug"])
+    lines = [
+        "---",
+        f"title: {json.dumps(guide['title_ar'] + ' | الحراج بلس', ensure_ascii=False)}",
+        f"url: {json.dumps(canonical, ensure_ascii=False)}",
+        "language: ar",
+        f"date_modified: {guide['updated']}",
+        "content_signal: ai-train=no, search=yes, ai-input=yes",
+        "---", "", f"# {guide['title_ar']}", "",
+        f"آخر تحديث: {guide['updated']} · الحراج بلس", "",
+        guide["description_ar"], "",
+    ]
+    for section in guide["sections"]:
+        lines += [f"## {section['heading']}", ""]
+        for paragraph in section["paragraphs"]:
+            lines += [paragraph, ""]
+        for bullet in section["bullets"]:
+            lines.append(f"- {bullet}")
+        if section["bullets"]:
+            lines.append("")
+    if guide["steps"]:
+        lines += ["## الخطوات باختصار", ""]
+        for i, (name, text) in enumerate(guide["steps"], start=1):
+            lines.append(f"{i}. **{name}**: {text}")
+        lines.append("")
+    lines += ["## أسئلة شائعة", ""]
+    for question, answer in guide["faqs"]:
+        lines += [f"### {question}", "", answer, ""]
+    lines += [
+        "هذه معلومات عامة للمساعدة على اتخاذ قرار أأمن، وليست "
+        "استشارة قانونية؛ الإجراءات والرسوم تختلف حسب الدولة "
+        "والجهة المختصة، والمرجع الملزم هو القنوات الرسمية في "
+        "بلدك.", ""]
+    lines += _link_blocks_markdown(link_blocks)
+    return "\n".join(lines).strip() + "\n"
+
+
+def guides_index_html(site: str) -> str:
+    """Bot/agent HTML for the /guides index (CollectionPage)."""
+    site = str(site or "").rstrip("/")
+    canonical = f"{site}/guides"
+    heading = "أدلة الشراء الآمن"
+    description = (
+        "أدلة عربية عملية من الحراج بلس: فحص سيارة مستعملة، نقل "
+        "الملكية، الاستئجار بأمان، شراء هاتف مستعمل، والبحث عن "
+        "وظيفة دون الوقوع في الاحتيال.")
+    title = f"{heading} | الحراج بلس"
+    items = [{"@type": "ListItem", "position": i,
+              "url": site + _guides.guide_path(guide["slug"]),
+              "name": guide["title_ar"]}
+             for i, guide in enumerate(_guides.GUIDES, start=1)]
+    schema = [{
+        "@context": "https://schema.org", "@type": "CollectionPage",
+        "@id": canonical, "url": canonical, "name": title,
+        "description": description, "inLanguage": "ar",
+        "isPartOf": website_ref(site),
+        "publisher": publisher_ref(site),
+        "mainEntity": {"@type": "ItemList",
+                       "numberOfItems": len(items),
+                       "itemListElement": items},
+    }, _breadcrumb_schema([("الحراج بلس", f"{site}/"),
+                           (heading, canonical)]),
+        *site_schema(site)]
+    cards = "".join(
+        f'<li><a href="{html_escape(site + _guides.guide_path(guide["slug"]), quote=True)}">'
+        f'{html_escape(guide["title_ar"], quote=True)}</a> — '
+        f'{html_escape(guide["description_ar"], quote=True)} '
+        f'(آخر تحديث {guide["updated"]})</li>'
+        for guide in _guides.GUIDES)
+    return f'''<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+{_seo_head(site, title=title, description=description, canonical=canonical, robots="index, follow, max-snippet:-1", schema=schema)}
+</head>
+<body>
+<main>
+<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <span>{heading}</span></nav>
+<h1>{heading}</h1>
+<p>{html_escape(description, quote=True)}</p>
+<ul>{cards}</ul>
+</main>
+</body>
+</html>'''
+
+
+def guides_index_markdown(site: str) -> str:
+    site = str(site or "").rstrip("/")
+    lines = [
+        "---",
+        f'title: {json.dumps("أدلة الشراء الآمن | الحراج بلس", ensure_ascii=False)}',
+        f'url: {json.dumps(site + "/guides", ensure_ascii=False)}',
+        "language: ar",
+        "content_signal: ai-train=no, search=yes, ai-input=yes",
+        "---", "", "# أدلة الشراء الآمن", "",
+    ]
+    for guide in _guides.GUIDES:
+        lines.append(
+            f"- [{guide['title_ar']}]"
+            f"({site}{_guides.guide_path(guide['slug'])}) — "
+            f"{guide['description_ar']} "
+            f"(آخر تحديث {guide['updated']})")
+    return "\n".join(lines).strip() + "\n"
+
+
+def market_report_sitemap_rows(model_rows: list, citycat_rows: list,
+                               known_categories=None, resolve=None,
+                               city_name_ids=None,
+                               environ=None) -> list:
+    """Sitemap entries for market reports clearing the gate.
+
+    Inputs are priced-only aggregation rows over the report window
+    (server mirrors priced_value_in_market in the match), shaped
+    like landing_sitemap_rows inputs. `n` is the exact priced
+    count in the window and `sellers` a capped distinct-seller
+    slice; the gate needs the full REPORT_MIN_SELLERS visible in
+    the slice, so unknown/short seller data fails closed. City
+    rows still need server-side node validation before publication.
+    """
+    known = ({str(key).lower() for key in known_categories}
+             if known_categories else None)
+    models, citycats = {}, {}
+    for row in model_rows or []:
+        key = row.get("_id") or {}
+        category = str(key.get("category") or "").lower()
+        if resolve is not None:
+            # Legacy category aliases count on the page query
+            # (category_match_values); resolve here too or an
+            # indexable model report is missing from the sitemap.
+            category = str(resolve(category) or "").strip().lower()
+        country = str(key.get("country") or "").upper()
+        if country not in SUPPORTED_COUNTRIES:
+            continue
+        brand_values = [key.get(k) for k in
+                        ("brand", "make", "car_brand", "phone_brand")]
+        model_values = [key.get(k) for k in
+                        ("model", "car_model", "phone_model")]
+        resolved_pairs = set()
+        for brand_value in brand_values:
+            for model_value in model_values:
+                resolved = canonical_model_value(
+                    category, brand_value, model_value)
+                if resolved:
+                    resolved_pairs.add(resolved)
+        if not resolved_pairs:
+            continue
+        city_ids = _row_city_scopes(key, country, city_name_ids)
+        scopes = []
+        if not key.get("city_only") and not (
+                "city_candidate" in key and key.get("city_candidate")):
+            scopes.append(("country", None))
+        scopes += [("city", city_id) for city_id in city_ids]
+        for make, model in resolved_pairs:
+            for scope, city in scopes:
+                _merge_group(models, (scope, category, make, model,
+                                      country, city),
+                             row.get("n"), row.get("sellers"),
+                             row.get("last"))
+    for row in citycat_rows or []:
+        key = row.get("_id") or {}
+        category = str(key.get("category") or "").strip().lower()
+        if resolve is not None:
+            category = str(resolve(category) or "").strip().lower()
+        country = str(key.get("country") or "").upper()
+        if (country not in SUPPORTED_COUNTRIES
+                or category in REPORT_EXCLUDED_CATEGORIES
+                or (known is not None and category not in known)):
+            continue
+        for city_id in _row_city_scopes(key, country, city_name_ids):
+            _merge_group(citycats, (city_id, category, country),
+                         row.get("n"), row.get("sellers"),
+                         row.get("last"))
+
+    def _report_entry_gate(entry) -> bool:
+        sellers = (len(entry["sellers"])
+                   if entry.get("sellers_known") else None)
+        return market_report_gate(
+            entry["n"], sellers, environ)["indexable"]
+
+    out = []
+    indexable_models = {key: entry for key, entry in models.items()
+                        if _report_entry_gate(entry)}
+    for key in sorted(indexable_models,
+                      key=lambda k: market_report_path(
+                          k[1], k[2], k[3], country=k[4],
+                          city_id=k[5])):
+        scope, category, make, model, country, city = key
+        path = market_report_path(category, make, model,
+                                  country=country, city_id=city)
+        if scope == "city":
+            alternates = [("ar", path)]
+        else:
+            alternates = [
+                (f"ar-{other[4]}",
+                 market_report_path(other[1], other[2], other[3],
+                                    country=other[4]))
+                for other in sorted(indexable_models)
+                if other[0] == "country"
+                and other[1:4] == key[1:4]]
+        entry = indexable_models[key]
+        out.append({"path": path, "priority": 0.6,
+                    "lastmod": entry["last"], "images": [],
+                    "alternates": alternates, "n": entry["n"],
+                    "country": country, "city_id": city})
+    for key in sorted(citycats):
+        entry = citycats[key]
+        if not _report_entry_gate(entry):
+            continue
+        city_id, category, country = key
+        path = market_report_path(category, city_id=city_id)
+        out.append({"path": path, "priority": 0.5,
+                    "lastmod": entry["last"], "images": [],
+                    "alternates": [("ar", path)], "n": entry["n"],
+                    "country": country, "city_id": city_id})
+    return out

@@ -342,13 +342,15 @@ export function PageSEO({ title, description, keywords, path, image, noindex = f
             <meta property="og:url" content={url} />
             <meta property="og:title" content={fullTitle} />
             {description && <meta property="og:description" content={description} />}
-            {image && <meta property="og:image" content={image} />}
+            <meta property="og:image" content={image || `${SITE}/og-image.png`} />
+            <meta property="og:image:alt" content={fullTitle} />
             <meta property="og:site_name" content={BRAND} />
             <meta property="og:locale" content={LANG_LOCALE[lang] || "ar_SA"} />
             <meta name="twitter:card" content="summary_large_image" />
             <meta name="twitter:title" content={fullTitle} />
             {description && <meta name="twitter:description" content={description} />}
-            {image && <meta name="twitter:image" content={image} />}
+            <meta name="twitter:image" content={image || `${SITE}/og-image.png`} />
+            <meta name="twitter:image:alt" content={fullTitle} />
             {jsonLd && <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>}
         </Helmet>
     );

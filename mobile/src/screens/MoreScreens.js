@@ -74,7 +74,8 @@ export function CategoryListingsScreen({
   const { palette } = useThemeMode();
   const {
     categoryKey,
-    name
+    name,
+    slug
   } = route?.params || {};
   
   const {
@@ -93,6 +94,9 @@ export function CategoryListingsScreen({
     api.get("/listings", {
       params: {
         category: categoryKey,
+        // S5 CityCategory deep link: slug is the city node id;
+        // without it this screen showed the whole country.
+        ...(slug ? { city_id: slug } : {}),
         limit: 30
       }
     }).then(({
@@ -107,7 +111,7 @@ export function CategoryListingsScreen({
     return () => {
       alive = false;
     };
-  }, [categoryKey, dataVersion]);
+  }, [categoryKey, slug, dataVersion]);
   const renderListing = useCallback(({
     item
   }) => <View style={{

@@ -15223,5 +15223,236 @@
     "hi": "यह भी देखें",
     "bn": "আরও দেখুন",
     "fr": "Voir aussi"
+  },
+  "أدلة أخرى": {
+    "en": "More guides",
+    "ur": "مزید رہنما",
+    "hi": "और गाइड",
+    "bn": "আরও গাইড",
+    "fr": "Autres guides"
+  },
+  "أدلة الشراء": {
+    "en": "Buying guides",
+    "ur": "خریداری رہنما",
+    "hi": "खरीद गाइड",
+    "bn": "কেনাকাটার গাইড",
+    "fr": "Guides d'achat"
+  },
+  "أدلة الشراء الآمن": {
+    "en": "Safe buying guides",
+    "ur": "محفوظ خریداری رہنما",
+    "hi": "सुरक्षित खरीद गाइड",
+    "bn": "নিরাপদ কেনাকাটার গাইড",
+    "fr": "Guides d'achat en sécurité"
+  },
+  "أدلة شراء ذات صلة": {
+    "en": "Related buying guides",
+    "ur": "متعلقہ خریداری رہنما",
+    "hi": "संबंधित खरीद गाइड",
+    "bn": "সংশ্লিষ্ট কেনাকাটার গাইড",
+    "fr": "Guides d'achat associés"
+  },
+  "أدلة عربية عملية للشراء والاستئجار والتوظيف بأمان.": {
+    "en": "Practical Arabic guides for buying, renting and job hunting safely.",
+    "ur": "محفوظ خریداری، کرایہ اور ملازمت کے لیے عملی عربی رہنما۔",
+    "hi": "सुरक्षित खरीद, किराए और नौकरी खोज के लिए व्यावहारिक अरबी गाइड।",
+    "bn": "নিরাপদে কেনাকাটা, ভাড়া ও চাকরি খোঁজার জন্য ব্যবহারিক আরবি গাইড।",
+    "fr": "Guides pratiques en arabe pour acheter, louer et chercher un emploi en sécurité."
+  },
+  "أدنى سعر معلن": {
+    "en": "Lowest asking price",
+    "ur": "کم ترین اعلان شدہ قیمت",
+    "hi": "सबसे कम घोषित कीमत",
+    "bn": "সর্বনিম্ন ঘোষিত দাম",
+    "fr": "Prix demandé le plus bas"
+  },
+  "أرقام التقرير": {
+    "en": "Report figures",
+    "ur": "رپورٹ کے اعداد",
+    "hi": "रिपोर्ट के आंकड़े",
+    "bn": "প্রতিবেদনের সংখ্যা",
+    "fr": "Chiffres du rapport"
+  },
+  "أسئلة شائعة": {
+    "en": "Frequently asked questions",
+    "ur": "عام سوالات",
+    "hi": "अक्सर पूछे जाने वाले प्रश्न",
+    "bn": "সাধারণ জিজ্ঞাসা",
+    "fr": "Questions fréquentes"
+  },
+  "أعلى سعر معلن": {
+    "en": "Highest asking price",
+    "ur": "زیادہ ترین اعلان شدہ قیمت",
+    "hi": "सबसे अधिक घोषित कीमत",
+    "bn": "সর্বোচ্চ ঘোষিত দাম",
+    "fr": "Prix demandé le plus élevé"
+  },
+  "إعلانات مسعّرة": {
+    "en": "Priced listings",
+    "ur": "قیمت والے اشتہارات",
+    "hi": "कीमत वाले विज्ञापन",
+    "bn": "দামসহ বিজ্ঞাপন",
+    "fr": "Annonces avec prix"
+  },
+  "الخطوات باختصار": {
+    "en": "Steps in brief",
+    "ur": "مختصر مراحل",
+    "hi": "संक्षेप में चरण",
+    "bn": "সংক্ষেপে ধাপসমূহ",
+    "fr": "Les étapes en bref"
+  },
+  "الربع الأدنى": {
+    "en": "Lower quartile (25%)",
+    "ur": "نچلا چوتھائی (25%)",
+    "hi": "निचला चतुर्थक (25%)",
+    "bn": "নিম্ন চতুর্থাংশ (25%)",
+    "fr": "Quartile inférieur (25 %)"
+  },
+  "الربع الأعلى": {
+    "en": "Upper quartile (75%)",
+    "ur": "اوپری چوتھائی (75%)",
+    "hi": "ऊपरी चतुर्थक (75%)",
+    "bn": "ঊর্ধ্ব চতুর্থাংশ (75%)",
+    "fr": "Quartile supérieur (75 %)"
+  },
+  "المتوسط الحسابي": {
+    "en": "Arithmetic mean",
+    "ur": "حسابی اوسط",
+    "hi": "अंकगणितीय माध्य",
+    "bn": "গাণিতিক গড়",
+    "fr": "Moyenne arithmétique"
+  },
+  "المنهجية والمصدر": {
+    "en": "Methodology and source",
+    "ur": "طریقہ کار اور ماخذ",
+    "hi": "कार्यप्रणाली और स्रोत",
+    "bn": "পদ্ধতি ও উৎস",
+    "fr": "Méthodologie et source"
+  },
+  "الوسيط حسب التصنيف الفرعي": {
+    "en": "Median by subcategory",
+    "ur": "ذیلی زمرے کے لحاظ سے درمیانی قیمت",
+    "hi": "उपश्रेणी के अनुसार माध्यिका",
+    "bn": "উপবিভাগ অনুযায়ী মধ্যমা",
+    "fr": "Médiane par sous-catégorie"
+  },
+  "الوسيط حسب الحي": {
+    "en": "Median by district",
+    "ur": "علاقے کے لحاظ سے درمیانی قیمت",
+    "hi": "क्षेत्र के अनुसार माध्यिका",
+    "bn": "এলাকা অনুযায়ী মধ্যমা",
+    "fr": "Médiane par quartier"
+  },
+  "الوسيط حسب السعة": {
+    "en": "Median by storage",
+    "ur": "اسٹوریج کے لحاظ سے درمیانی قیمت",
+    "hi": "स्टोरेज के अनुसार माध्यिका",
+    "bn": "স্টোরেজ অনুযায়ী মধ্যমা",
+    "fr": "Médiane par capacité"
+  },
+  "الوسيط حسب المدينة": {
+    "en": "Median by city",
+    "ur": "شہر کے لحاظ سے درمیانی قیمت",
+    "hi": "शहर के अनुसार माध्यिका",
+    "bn": "শহর অনুযায়ী মধ্যমা",
+    "fr": "Médiane par ville"
+  },
+  "الوسيط حسب الموديل": {
+    "en": "Median by model",
+    "ur": "ماڈل کے لحاظ سے درمیانی قیمت",
+    "hi": "मॉडल के अनुसार माध्यिका",
+    "bn": "মডেল অনুযায়ী মধ্যমা",
+    "fr": "Médiane par modèle"
+  },
+  "الوسيط حسب سنة الصنع": {
+    "en": "Median by year",
+    "ur": "سالِ تیاری کے لحاظ سے درمیانی قیمت",
+    "hi": "निर्माण वर्ष के अनुसार माध्यिका",
+    "bn": "তৈরির বছর অনুযায়ী মধ্যমা",
+    "fr": "Médiane par année"
+  },
+  "تصفح الإعلانات ذات الصلة": {
+    "en": "Browse related listings",
+    "ur": "متعلقہ اشتہارات دیکھیں",
+    "hi": "संबंधित विज्ञापन देखें",
+    "bn": "সংশ্লিষ্ট বিজ্ঞাপন দেখুন",
+    "fr": "Parcourir les annonces associées"
+  },
+  "تقرير أسعار {name} في {place}": {
+    "en": "{name} price report in {place}",
+    "ur": "{place} میں {name} کی قیمتوں کی رپورٹ",
+    "hi": "{place} में {name} मूल्य रिपोर्ट",
+    "bn": "{place}-এ {name} দামের প্রতিবেদন",
+    "fr": "Rapport de prix {name} à {place}"
+  },
+  "تقرير أسعار السوق": {
+    "en": "Market price report",
+    "ur": "مارکیٹ قیمت رپورٹ",
+    "hi": "बाजार मूल्य रिपोर्ट",
+    "bn": "বাজার দামের প্রতিবেদন",
+    "fr": "Rapport de prix du marché"
+  },
+  "لا توجد بيانات كافية بعد لنشر هذا التقرير.": {
+    "en": "There is not enough data yet to publish this report.",
+    "ur": "اس رپورٹ کو شائع کرنے کے لیے ابھی کافی ڈیٹا نہیں ہے۔",
+    "hi": "इस रिपोर्ट को प्रकाशित करने के लिए अभी पर्याप्त डेटा नहीं है।",
+    "bn": "এই প্রতিবেদন প্রকাশের জন্য এখনও যথেষ্ট তথ্য নেই।",
+    "fr": "Il n'y a pas encore assez de données pour publier ce rapport."
+  },
+  "لا يوجد دليل مطابق لهذا الرابط.": {
+    "en": "No guide matches this link.",
+    "ur": "اس لنک سے کوئی رہنما مطابقت نہیں رکھتا۔",
+    "hi": "इस लिंक से कोई गाइड मेल नहीं खाती।",
+    "bn": "এই লিঙ্কের সাথে কোনো গাইড মেলে না।",
+    "fr": "Aucun guide ne correspond à ce lien."
+  },
+  "هذه معلومات عامة وليست استشارة قانونية؛ الإجراءات تختلف حسب الدولة والجهة المختصة.": {
+    "en": "This is general information, not legal advice; procedures differ by country and authority.",
+    "ur": "یہ عمومی معلومات ہیں، قانونی مشورہ نہیں؛ طریقہ کار ملک اور متعلقہ ادارے کے لحاظ سے مختلف ہوتا ہے۔",
+    "hi": "यह सामान्य जानकारी है, कानूनी सलाह नहीं; प्रक्रियाएं देश और प्राधिकरण के अनुसार भिन्न होती हैं।",
+    "bn": "এটি সাধারণ তথ্য, আইনি পরামর্শ নয়; দেশ ও কর্তৃপক্ষ অনুযায়ী পদ্ধতি ভিন্ন হয়।",
+    "fr": "Informations générales, pas un avis juridique ; les procédures varient selon le pays et l'autorité."
+  },
+  "وسيط ومتوسط أسعار {name} المعلنة في {place} من إعلاناتنا المؤرخة.": {
+    "en": "Median and mean asking prices for {name} in {place}, from our dated listings.",
+    "ur": "{place} میں {name} کی اعلان شدہ قیمتوں کی درمیانی قیمت اور اوسط، ہمارے مؤرخہ اشتہارات سے۔",
+    "hi": "{place} में {name} की घोषित कीमतों की माध्यिका और माध्य, हमारे दिनांकित विज्ञापनों से।",
+    "bn": "{place}-এ {name}-এর ঘোষিত দামের মধ্যমা ও গড়, আমাদের তারিখযুক্ত বিজ্ঞাপন থেকে।",
+    "fr": "Prix demandés médian et moyen pour {name} à {place}, d'après nos annonces datées."
+  },
+  "مقارنة منصات الإعلانات المبوبة": {
+    "en": "Classifieds platform comparison",
+    "ur": "اشتہاری پلیٹ فارمز کا موازنہ",
+    "hi": "वर्गीकृत प्लेटफ़ॉर्म तुलना",
+    "bn": "শ্রেণীবদ্ধ প্ল্যাটফর্মের তুলনা",
+    "fr": "Comparaison des plateformes de petites annonces"
+  },
+  "جاري التحميل…": {
+    "en": "Loading…",
+    "ur": "لوڈ ہو رہا ہے…",
+    "hi": "लोड हो रहा है…",
+    "bn": "লোড হচ্ছে…",
+    "fr": "Chargement…"
+  },
+  "تعذر تحميل المقارنة حاليًا.": {
+    "en": "The comparison could not be loaded right now.",
+    "ur": "موازنہ اس وقت لوڈ نہیں ہو سکا۔",
+    "hi": "तुलना अभी लोड नहीं हो सकी।",
+    "bn": "তুলনাটি এখন লোড করা যায়নি।",
+    "fr": "La comparaison n'a pas pu être chargée pour le moment."
+  },
+  "تاريخ مراجعة المصادر": {
+    "en": "Sources reviewed",
+    "ur": "ماخذوں کی جانچ کی تاریخ",
+    "hi": "स्रोतों की समीक्षा तिथि",
+    "bn": "উৎস পর্যালোচনার তারিখ",
+    "fr": "Sources vérifiées le"
+  },
+  "المصادر": {
+    "en": "Sources",
+    "ur": "ماخذ",
+    "hi": "स्रोत",
+    "bn": "উৎসসমূহ",
+    "fr": "Sources"
   }
 }
