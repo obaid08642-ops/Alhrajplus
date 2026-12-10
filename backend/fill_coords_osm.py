@@ -45,7 +45,10 @@ Matching rules (mirror fill_coords_geonames.py where OSM allows):
     spread Egypt, <=7 km Gulf: a place node and its boundary centroid
     sit that far apart; distinct same-name places are wider). When the
     nearest coordinate-bearing ancestor is not the governorate itself,
-    the hit must also lie within 60 km of it.
+    the hit must also lie within 50 km of it (دار السلام under طامية
+    must not take the same-name place 56 km west in Fayoum once
+    طامية itself is filled — the far-from-parent-markaz guard below
+    only fires while the anchor is still the governorate).
   * Tier B (near parent): no same-governorate hit, but exactly one hit
     cluster within 30 km (Egypt) / 40 km (Gulf) of the nearest
     coordinate-bearing ancestor and no rival same-name hit within
@@ -65,11 +68,29 @@ Matching rules (mirror fill_coords_geonames.py where OSM allows):
     extract also contains Saudi Arabia; bbox + governorate/parent
     checks keep countries isolated).
   * Reverse ambiguity: one OSM feature claimed by several nodes is
-    accepted only when the claimants are the same place at several
-    levels (ancestor/descendant, or same parent + same name); a claim
+    accepted only when the claimants form one same-place group at
+    several levels (ancestor/descendant or same parent + same name,
+    connected through a namesake ancestor: markaz + its city section
+    + its village copy are one town); a claim
     whose point sits within 0.5 km of an existing active node with the
     same primary name (a different node already owning that place)
-    also rejects. Otherwise every claimant is rejected.
+    also rejects. Otherwise every claimant is rejected — with one
+    narrow exception: when the claimant groups (same-place groups)
+    each have a comparable non-governorate anchor and one group sits
+    within 5 km of its anchor while every rival group is at least
+    2 km and 40% farther from its own anchor, the near group wins and
+    only the rivals reject (6th of October's numbered districts vs
+    Sheikh Zayed's same-numbered districts: the OSM suburb nodes sit
+    by the October centre, 7-12 km from the Zayed centre). A
+    governorate-centroid anchor is never comparable for this.
+  * Tier A cluster poisoning: a same-governorate hit matched only by
+    generic descriptor names (e.g. English "First" hitting قسم أول
+    polygons) does not create cluster ambiguity against a hit
+    matched by the node's full name_ar/name_en; generic-only hits are
+    dropped from the in-governorate set when a full-name hit is
+    present there. A hit matched by a non-generic short name still
+    counts as a rival (حي المحطة in Kom Ombo must not silently win
+    over المحطة village for an Aswan-city node).
   Re-run until it accepts 0: filled nodes become anchors for a few
   further near-parent matches.
 """
@@ -100,8 +121,15 @@ _BBOX = {  # (lat_min, lat_max, lng_min, lng_max), as fill_coords_geonames
 _PLACE_OK = {
     "city", "town", "village", "hamlet", "suburb", "neighbourhood",
     "quarter", "borough", "district", "locality", "municipality",
-    "county", "island", "islet", "archipelago",
+    "county",
 }
+# Non-settlement place types are never identity evidence for a
+# city/district node: bh-so-hajiyat (East Riffa district) took the
+# coords of the uninhabited Al Hajiyat archipelago in Hawar, 52.6 km
+# away, via exact-name match. Refuse even if boundary=administrative.
+_PLACE_REFUSE = {"island", "islet", "archipelago", "sea", "ocean",
+                 "bay", "strait", "peninsula", "cape", "mountain",
+                 "peak", "volcano", "desert", "forest", "wetland"}
 # Normalized generic descriptors: exact match is not identity evidence.
 _GENERIC = {normalize_arabic(w) for w in (
     "الشمالية", "الجنوبية", "الشرقية", "الغربية", "الوسطى", "الجديدة",
@@ -172,6 +200,8 @@ def node_name_keys(node):
 
 def eligible(tags):
     place = tags.get("place")
+    if place in _PLACE_REFUSE:
+        return False
     if place in _PLACE_OK:
         return True
     if tags.get("boundary") == "administrative":
@@ -357,13 +387,28 @@ def match_country(nodes, features, cc):
         in_gov = refine([f for f in hits
                          if rings and point_in_rings(f["lat"], f["lng"],
                                                      rings)])
+        # Full-name hits outrank short/alias-only hits inside the
+        # governorate: "First" (name_short_en of الحي الأول) also
+        # matches قسم أول polygons, which must not poison the cluster
+        # formed by the الحي الأول suburb node itself.
+        strong_ar, strong_en = _name_keys(
+            [node.get("name_ar") or "", node.get("name_en") or ""])
+        strong = strong_ar | strong_en
+        strong_hits = [f for f in in_gov
+                       if matched.get((f["type"], f["id"]), set())
+                       & strong]
+        if strong_hits:
+            in_gov = [f for f in in_gov
+                      if f in strong_hits
+                      or not matched.get((f["type"], f["id"]), set())
+                      <= _GENERIC]
         if in_gov:
             if not cluster_ok(in_gov, cluster_km):
                 stats["ambiguous_same_governorate_spread"] += 1
             elif city_anchor and min(
                     haversine_km(f["lat"], f["lng"],
                                  city_anchor[0], city_anchor[1])
-                    for f in in_gov) > 60:
+                    for f in in_gov) > 50:
                 stats["same_governorate_far_from_parent_rejected"] += 1
             else:
                 candidate = (pick_feature(in_gov),
@@ -501,6 +546,7 @@ def match_country(nodes, features, cc):
             "matched_names": sorted(matched.get(key, set())),
             "anchor_dist_km": (round(anchor_dist, 2)
                                if anchor_dist is not None else None),
+            "anchor_level": anchor[2] if anchor else None,
         }
         stats[stat_key] += 1
 
@@ -531,9 +577,55 @@ def match_country(nodes, features, cc):
     for (ftype, fid), node_ids in by_feature.items():
         claimants = [by_id[i] for i in node_ids]
         feat = claims[node_ids[0]]["feature"]
-        ok = all(same_place(a, b) for a in claimants for b in claimants)
+        # Group claimants into same-place groups (union-find).
+        parent = {i: i for i in node_ids}
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        for a in claimants:
+            for b in claimants:
+                if same_place(a, b):
+                    parent[find(a["_id"])] = find(b["_id"])
+        groups = collections.defaultdict(list)
+        for i in node_ids:
+            groups[find(i)].append(i)
+        survivors = list(node_ids)
+        if len(groups) > 1:
+            # Anchor disambiguation (see module docstring): every
+            # group needs a comparable non-governorate anchor; the
+            # winner sits by its own anchor, rivals clearly farther
+            # from theirs. Anything else rejects every claimant.
+            group_dist = {}
+            for root, ids in groups.items():
+                dists = [claims[i]["anchor_dist_km"] for i in ids
+                         if claims[i].get("anchor_level") not in
+                         (None, "adm1")
+                         and claims[i]["anchor_dist_km"] is not None]
+                group_dist[root] = min(dists) if dists else None
+            ranked = sorted(group_dist.items(),
+                            key=lambda kv: (kv[1] is None, kv[1]))
+            win_root, win_dist = ranked[0]
+            if win_dist is not None and win_dist <= 5.0 and all(
+                    d is not None and d >= win_dist + 2.0
+                    and d >= 1.4 * win_dist
+                    for _root, d in ranked[1:]):
+                survivors = groups[win_root]
+                losers = [i for i in node_ids if i not in survivors]
+                rejected.update(losers)
+                stats["reverse_anchor_disambiguated"] += len(survivors)
+                stats["reverse_ambiguous_rejected"] += len(losers)
+                print(f"reverse-anchor-winner {ftype}/{fid}",
+                      survivors, f"{win_dist}km vs",
+                      {r: d for r, d in ranked[1:]})
+            else:
+                survivors = []
+        claimants = [by_id[i] for i in survivors]
         owners = []
-        if ok:
+        if survivors:
             names = set()
             for c in claimants:
                 (p_ar, p_en), _ = node_name_keys(c)
@@ -544,16 +636,20 @@ def match_country(nodes, features, cc):
                         continue
                     if haversine_km(owner["lat"], owner["lng"],
                                     feat["lat"], feat["lng"]) <= 0.5 and \
-                            not all(same_place(owner, c) for c in claimants):
+                            not all(same_place(owner, c)
+                                    for c in claimants):
                         owners.append(owner["_id"])
-            ok = not owners
-        if not ok:
+            if owners:
+                survivors = []
+        if not survivors:
+            stats["reverse_ambiguous_rejected"] += len(
+                [i for i in node_ids if i not in rejected])
             rejected.update(node_ids)
-            stats["reverse_ambiguous_rejected"] += len(node_ids)
             print(f"reverse-ambiguous {ftype}/{fid}",
                   [(c["_id"], c["name_short_ar"],
                     (governorate(c) or {}).get("name_short_ar"))
-                   for c in claimants], "owners", owners)
+                   for c in [by_id[i] for i in node_ids]],
+                  "owners", owners)
     for node_id in rejected:
         del claims[node_id]
     stats["missing_before"] = len(missing)

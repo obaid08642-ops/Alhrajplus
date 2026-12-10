@@ -18,7 +18,7 @@ _LOC = os.path.join(_HERE, "..", "locations_data")
 COUNTRIES = ("EG", "AE", "KW", "QA", "BH", "OM")
 # Measured 2026-12-10 (see docs/OSM-ATTRIBUTION-AR.md); floors, not exact,
 # so a future extract round can only add.
-FILL_FLOORS = {"EG": 178, "AE": 53, "KW": 20, "QA": 22,
+FILL_FLOORS = {"EG": 252, "AE": 53, "KW": 20, "QA": 22,
                "BH": 10, "OM": 6}
 
 
@@ -114,6 +114,62 @@ def test_reverse_ambiguity_refused():
     assert stats["reverse_ambiguous_rejected"] == 2
 
 
+def test_reverse_anchor_disambiguation_near_group_wins():
+    # 6th of October vs Sheikh Zayed numbered districts: one OSM
+    # suburb node by the October centre, far from the Zayed centre.
+    nodes = [
+        _node("eg-gov", "adm1", "الجيزة", "Giza", lat=30.0, lng=31.0),
+        _node("eg-oct", "adm2", "6 أكتوبر", "6th of October",
+              parent="eg-gov", lat=29.95, lng=30.92),
+        _node("eg-zayed", "adm2", "الشيخ زايد", "Sheikh Zayed",
+              parent="eg-gov", lat=30.05, lng=31.00),
+        _node("eg-oct-1", "adm3", "الحي الأول", "First District",
+              parent="eg-oct"),
+        _node("eg-zayed-1", "adm3", "الحي الأول", "First District",
+              parent="eg-zayed"),
+    ]
+    feats = [_boundary(1, "الجيزة", _gov_ring()),
+             _feat(10, 29.97, 30.95, "الحي الأول", place="suburb")]
+    claims, stats = osm.match_country(nodes, feats, "EG")
+    assert set(claims) == {"eg-oct-1"}
+    assert stats["reverse_anchor_disambiguated"] == 1
+    # A rival almost as near its own anchor refuses every claimant.
+    nodes[2]["lat"], nodes[2]["lng"] = 29.99, 30.97
+    claims, _ = osm.match_country(nodes, feats, "EG")
+    assert claims == {}
+
+
+def test_generic_only_rival_does_not_poison_full_name_cluster():
+    # English short name "First" also matches قسم أول polygons; the
+    # full-name الحي الأول suburb hit must not be cluster-poisoned.
+    nodes = [
+        _node("eg-gov", "adm1", "الجيزة", "Giza", lat=30.0, lng=31.0),
+        _node("eg-oct", "adm2", "6 أكتوبر", "6th of October",
+              parent="eg-gov", lat=29.95, lng=30.92),
+        _node("eg-oct-1", "adm3", "الحي الأول", "First District",
+              parent="eg-oct"),
+    ]
+    nodes[2]["name_short_en"] = "First"
+    feats = [_boundary(1, "الجيزة", _gov_ring()),
+             _feat(10, 29.97, 30.95, "الحي الأول", place="suburb"),
+             _feat(11, 30.02, 31.21, "أولى", name_en="First",
+                   place="neighbourhood")]
+    claims, _ = osm.match_country(nodes, feats, "EG")
+    assert claims["eg-oct-1"]["feature"]["id"] == 10
+    # But a non-generic short-name rival still creates ambiguity:
+    # حي المحطة (Kom Ombo) vs المحطة village for an Aswan node.
+    nodes[2].update({"name_ar": "حي المحطة",
+                     "name_short_ar": "المحطة",
+                     "name_en": "Station District",
+                     "name_short_en": "Station"})
+    feats = [_boundary(1, "الجيزة", _gov_ring()),
+             _feat(10, 29.65, 31.28, "حي المحطة", place="neighbourhood"),
+             _feat(11, 30.40, 31.28, "المحطة")]
+    claims, stats = osm.match_country(nodes, feats, "EG")
+    assert claims == {}
+    assert stats["ambiguous_same_governorate_spread"] == 1
+
+
 def test_alias_only_far_from_parent_refused_near_accepted():
     nodes = _base_nodes()
     nodes[2]["aliases"] = ["النور"]
@@ -131,7 +187,7 @@ def test_generic_name_needs_near_city_anchor():
     nodes = _base_nodes()
     nodes[2]["name_ar"] = nodes[2]["name_short_ar"] = "الشمالية"
     feats = [_boundary(1, "الجيزة", _gov_ring()),
-             _feat(10, 30.10, 31.28, "الشمالية", place="neighbourhood")]
+             _feat(10, 29.85, 31.28, "الشمالية", place="neighbourhood")]
     claims, stats = osm.match_country(nodes, feats, "EG")
     assert "eg-v1" not in claims
     assert stats["generic_name_rejected"] == 1
@@ -246,9 +302,23 @@ def test_osm_provenance_matches_committed_nodes():
             assert lat_min <= entry["lat"] <= lat_max
             assert lng_min <= entry["lng"] <= lng_max
             key = (entry["osm_type"], entry["osm_id"])
-            # One feature may serve same-place nodes at several levels,
-            # never two unrelated names.
-            if key in seen_features:
-                assert seen_features[key] == node["name_short_ar"], \
-                    (cc, key, node_id)
-            seen_features[key] = node["name_short_ar"]
+            # One feature may serve same-place nodes at several levels
+            # (فايد / مركز فايد, كوم أمبو / كوم أمبو الأول), never two
+            # unrelated names: every name sharing a feature must
+            # contain the shortest such name as a token sequence.
+            names = seen_features.setdefault(key, [])
+            names.append(node["name_short_ar"])
+            shortest = min(names, key=len)
+            for name in names:
+                assert shortest in name, (cc, key, node_id, names)
+
+
+def test_non_settlement_place_types_refused():
+    # bh-so-hajiyat trap: East Riffa district vs Hawar archipelago.
+    for place in ("archipelago", "island", "islet", "sea", "desert"):
+        assert not osm.eligible({"place": place})
+        assert not osm.eligible({"place": place,
+                                 "boundary": "administrative",
+                                 "admin_level": "8"})
+    assert osm.eligible({"place": "suburb"})
+    assert osm.eligible({"boundary": "administrative", "admin_level": "8"})

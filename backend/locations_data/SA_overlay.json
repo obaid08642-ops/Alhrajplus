@@ -58256,6 +58256,331 @@
    "population": null,
    "sort": 6688,
    "source": "wrong-city-reparent-2026-12-11"
+  },
+  {
+   "_id": "sa-al-mundasa",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-mundasa",
+   "kind": "city",
+   "lat": 24.6307194,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 39.3061028,
+   "name_ar": "المندسة",
+   "name_en": "Al Mundasa",
+   "name_short_ar": "المندسة",
+   "name_short_en": "Al Mundasa",
+   "names": {
+    "ar": "المندسة",
+    "en": "Al Mundasa"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6689,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-al-mulaylih",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-mulaylih",
+   "kind": "city",
+   "lat": 24.7783361,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 39.1747667,
+   "name_ar": "المليليح",
+   "name_en": "Al Mulaylih",
+   "name_short_ar": "المليليح",
+   "name_short_en": "Al Mulaylih",
+   "names": {
+    "ar": "المليليح",
+    "en": "Al Mulaylih"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6690,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-al-furaysh",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-furaysh",
+   "kind": "city",
+   "lat": 24.217,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 39.267,
+   "name_ar": "الفريش",
+   "name_en": "Al Furaysh",
+   "name_short_ar": "الفريش",
+   "name_short_en": "Al Furaysh",
+   "names": {
+    "ar": "الفريش",
+    "en": "Al Furaysh"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6691,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-abyar-al-mashi",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-abyar-al-mashi",
+   "kind": "city",
+   "lat": 24.0815793,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 39.6386664,
+   "name_ar": "أبيار الماشي",
+   "name_en": "Abyar Al Mashi",
+   "name_short_ar": "أبيار الماشي",
+   "name_short_en": "Abyar Al Mashi",
+   "names": {
+    "ar": "أبيار الماشي",
+    "en": "Abyar Al Mashi"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6692,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-as-suwaydirah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-as-suwaydirah",
+   "kind": "city",
+   "lat": 24.6757232,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 40.0767503,
+   "name_ar": "الصويدرة",
+   "name_en": "As Suwaydirah",
+   "name_short_ar": "الصويدرة",
+   "name_short_en": "As Suwaydirah",
+   "names": {
+    "ar": "الصويدرة",
+    "en": "As Suwaydirah"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6693,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-ad-damiriyah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-ad-damiriyah",
+   "kind": "city",
+   "lat": 23.9881156,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 40.382368,
+   "name_ar": "الضميرية",
+   "name_en": "Ad Damiriyah",
+   "name_short_ar": "الضميرية",
+   "name_short_en": "Ad Damiriyah",
+   "names": {
+    "ar": "الضميرية",
+    "en": "Ad Damiriyah"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6694,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-daah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-daah",
+   "kind": "city",
+   "lat": 24.1968714,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 40.001218,
+   "name_ar": "ضعة",
+   "name_en": "Daah",
+   "name_short_ar": "ضعة",
+   "name_short_en": "Daah",
+   "names": {
+    "ar": "ضعة",
+    "en": "Daah"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6695,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-ghurab",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-ghurab",
+   "kind": "city",
+   "lat": 24.1296764,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 40.1561397,
+   "name_ar": "غراب",
+   "name_en": "Ghurab",
+   "name_short_ar": "غراب",
+   "name_short_en": "Ghurab",
+   "names": {
+    "ar": "غراب",
+    "en": "Ghurab"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6696,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-al-masbaah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-masbaah",
+   "kind": "city",
+   "lat": 23.9667528,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 40.1006274,
+   "name_ar": "المسبعة",
+   "name_en": "Al Masbaah",
+   "name_short_ar": "المسبعة",
+   "name_short_en": "Al Masbaah",
+   "names": {
+    "ar": "المسبعة",
+    "en": "Al Masbaah"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6697,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-hazrat-al-janub",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-hazrat-al-janub",
+   "kind": "city",
+   "lat": 24.0814157,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 40.4791897,
+   "name_ar": "حزرة الجنوب",
+   "name_en": "Hazrat Al Janub",
+   "name_short_ar": "حزرة الجنوب",
+   "name_short_en": "Hazrat Al Janub",
+   "names": {
+    "ar": "حزرة الجنوب",
+    "en": "Hazrat Al Janub"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6698,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-al-mahani",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-mahani",
+   "kind": "city",
+   "lat": 22.4960373,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 40.4373303,
+   "name_ar": "المحاني",
+   "name_en": "Al Mahani",
+   "name_short_ar": "المحاني",
+   "name_short_en": "Al Mahani",
+   "names": {
+    "ar": "المحاني",
+    "en": "Al Mahani"
+   },
+   "parent_id": "sa-western",
+   "population": null,
+   "sort": 6699,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-samudah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-samudah",
+   "kind": "city",
+   "lat": 25.430361,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 43.8911976,
+   "name_ar": "سامودة",
+   "name_en": "Samudah",
+   "name_short_ar": "سامودة",
+   "name_short_en": "Samudah",
+   "names": {
+    "ar": "سامودة",
+    "en": "Samudah"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6700,
+   "source": "village-centre-nodes-2026-12-11"
+  },
+  {
+   "_id": "sa-al-muhammadiyah-dawadmi",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "SA",
+   "id": "sa-al-muhammadiyah-dawadmi",
+   "kind": "city",
+   "lat": 24.7920624,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": 44.8169357,
+   "name_ar": "المحمدية",
+   "name_en": "Al Muhammadiyah",
+   "name_short_ar": "المحمدية",
+   "name_short_en": "Al Muhammadiyah",
+   "names": {
+    "ar": "المحمدية",
+    "en": "Al Muhammadiyah"
+   },
+   "parent_id": "sa-central",
+   "population": null,
+   "sort": 6701,
+   "source": "village-centre-nodes-2026-12-11"
   }
  ],
  "country": "SA",
@@ -58680,6 +59005,10 @@
    "former_parent_id": "sa-al-dawadmi",
    "parent_id": "sa-al-bijadiyah"
   },
+  "sa-al-dawadmi-al-muhammadiyah": {
+   "former_parent_id": "sa-al-dawadmi",
+   "parent_id": "sa-al-muhammadiyah-dawadmi"
+  },
   "sa-al-dawadmi-al-qassima": {
    "former_parent_id": "sa-al-dawadmi",
    "parent_id": "sa-al-bijadiyah"
@@ -58962,6 +59291,10 @@
   "sa-al-majmaah-wadi-al-khalij": {
    "former_parent_id": "sa-al-majmaah",
    "parent_id": "sa-tumair"
+  },
+  "sa-al-midhnab-samudah": {
+   "former_parent_id": "sa-al-midhnab",
+   "parent_id": "sa-samudah"
   },
   "sa-al-nairyah-ashuhada": {
    "aliases": [
@@ -60462,6 +60795,30 @@
     "en": "Al Anbariyah"
    }
   },
+  "sa-med-abyar-al-mashi": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-abyar-al-mashi"
+  },
+  "sa-med-al-dhamiria": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-ad-damiriyah"
+  },
+  "sa-med-al-furaysh": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-al-furaysh"
+  },
+  "sa-med-al-masbah": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-al-masbaah"
+  },
+  "sa-med-al-mulialih": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-al-mulaylih"
+  },
+  "sa-med-al-mundasa": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-al-mundasa"
+  },
   "sa-med-an-ngma": {
    "aliases": [
     "الـنقـمى",
@@ -60474,6 +60831,10 @@
     "ar": "حي النقمى",
     "en": "An Ngma District"
    }
+  },
+  "sa-med-as-suwaydra": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-as-suwaydirah"
   },
   "sa-med-asharai": {
    "aliases": [
@@ -60508,6 +60869,10 @@
     "بني عبد الأشهل"
    ]
   },
+  "sa-med-dhaea": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-daah"
+  },
   "sa-med-e5f34c6b": {
    "name_en": "Al Salam",
    "name_short_en": "Al Salam",
@@ -60515,6 +60880,14 @@
     "ar": "السلام",
     "en": "Al Salam"
    }
+  },
+  "sa-med-ghorab": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-ghurab"
+  },
+  "sa-med-hazrat-al-janoub": {
+   "former_parent_id": "sa-med",
+   "parent_id": "sa-hazrat-al-janub"
   },
   "sa-muhayil": {
    "lat": 18.546389,
@@ -61560,6 +61933,10 @@
   "sa-tif-al-bihita": {
    "former_parent_id": "sa-tif",
    "parent_id": "sa-as-sayl-al-kabir"
+  },
+  "sa-tif-al-mahani": {
+   "former_parent_id": "sa-tif",
+   "parent_id": "sa-al-mahani"
   },
   "sa-tif-albawadi": {
    "aliases": [

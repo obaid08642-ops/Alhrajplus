@@ -1251,7 +1251,8 @@
  "deactivate": [
   "bh-ca-01-2987826b",
   "bh-mu-01-29c5129f",
-  "bh-mu-01-642c01c2"
+  "bh-mu-01-642c01c2",
+  "bh-no-al-jamrah"
  ],
  "schema": 1,
  "source_note": "Phase 2B-Gulf: towns/districts cross-checked vs repo-new Bahrain seed (4 gov/24 cities/11 districts, checked 2026-12-04 there; Jidhafs+Sitra Capital, Sanabis+A'ali Northern) and expanded; name fixes (Zallaq, Janabiya, Hamad/Isa/Zayed Town).",
@@ -1306,6 +1307,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 26.21222,
    "lng": 50.58889
+  },
+  "bh-ca-01-naim": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.2283281,
+   "lng": 50.5665721
   },
   "bh-ca-01-ras-rumman": {
    "confidence": "osm-exact-name-gov-match",
@@ -1396,6 +1402,11 @@
    "lat": 26.3139967,
    "lng": 50.637185
   },
+  "bh-mu-halat-nuaim": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.23889,
+   "lng": 50.63528
+  },
   "bh-mu-samaheej": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 26.28,
@@ -1455,12 +1466,22 @@
    "lat": 26.2175,
    "lng": 50.50694
   },
+  "bh-no-al-jamrah": {
+   "merged_into": "bh-no-bani-jamrah"
+  },
   "bh-no-al-jasra": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 26.16222,
    "lng": 50.44917
   },
   "bh-no-bani-jamrah": {
+   "aliases": [
+    "الجمرة",
+    "جمرة",
+    "Al Jamrah",
+    "Jamrah",
+    "Jamra"
+   ],
    "confidence": "geonames-exact-name-gov-match",
    "lat": 26.20972,
    "lng": 50.45972
@@ -1592,6 +1613,9 @@
    "lng": 50.55056
   },
   "bh-so-04": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.1699425,
+   "lng": 50.5388706,
    "name_ar": "مدينة زايد",
    "names": {
     "ar": "مدينة زايد",
@@ -1629,9 +1653,9 @@
    "lng": 50.61639
   },
   "bh-so-hajiyat": {
-   "confidence": "osm-exact-name-gov-match",
-   "lat": 25.6995293,
-   "lng": 50.7996808
+   "confidence": null,
+   "lat": null,
+   "lng": null
   },
   "bh-so-jaww": {
    "confidence": "geonames-exact-name-gov-match",

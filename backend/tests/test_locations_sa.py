@@ -217,9 +217,11 @@ def test_sa_wrong_city_reparenting_2026_12_11():
     kharj = by_id["sa-khj"]
     assert abs(kharj["lat"] - 24.1534515) < 1e-6
     assert abs(kharj["lng"] - 47.3034493) < 1e-6
-    # honest remainder: exactly 35 active districts still >40km from
-    # parent (governorate villages / industrial / south-Jeddah /
-    # singletons without name evidence -- listed in the slice doc)
+    # honest remainder: 35 at this slice, down to 22 after the
+    # village-centre slice (13 official مراكز إدارية got adm2 nodes;
+    # see docs/SA-VILLAGE-CENTRE-NODES-2026-12-11.md). The 22 are
+    # evidenced-correct parentage (REGA/municipality district lists):
+    # Taif 10, Tabuk 6, Jeddah 5, Riyadh 1 -- city-size/outlying.
     def hav(a, b, c, e):
         p = math.radians
         x = (math.sin(p(c - a) / 2) ** 2
@@ -230,4 +232,53 @@ def test_sa_wrong_city_reparenting_2026_12_11():
            and n.get("lat") and by_id[n["parent_id"]].get("lat")
            and hav(n["lat"], n["lng"], by_id[n["parent_id"]]["lat"],
                    by_id[n["parent_id"]]["lng"]) > 40]
-    assert len(far) == 35, far
+    assert len(far) == 22, far
+    assert collections.Counter(by_id[by_id[i]["parent_id"]]["name_ar"]
+                               for i in far) == {"الطائف": 10, "تبوك": 6,
+                                                 "جدة": 5, "الرياض": 1}
+
+
+def test_sa_village_centre_nodes_2026_12_11():
+    """13 of the 35 left-flagged districts are official administrative
+    centres (مراكز إدارية فئة أ/ب) in their own right, 43-136km from
+    the governorate capital they sat under. Each got an adm2 centre
+    node (sourced coords) and its namesake district reparented under
+    it, id unchanged, former_parent_id set. See
+    docs/SA-VILLAGE-CENTRE-NODES-2026-12-11.md."""
+    index = seed_index("SA")
+    nodes = _active()
+    kids = collections.Counter(n["parent_id"] for n in nodes
+                               if n["level"] == "adm3")
+    centres = [  # (centre_id, city_ar, district_ar, district_id, former)
+        ("sa-al-mundasa", "المندسة", "المندسة", "sa-med-al-mundasa", "sa-med"),
+        ("sa-al-mulaylih", "المليليح", "المليليح", "sa-med-al-mulialih", "sa-med"),
+        ("sa-al-furaysh", "الفريش", "الفريش", "sa-med-al-furaysh", "sa-med"),
+        ("sa-abyar-al-mashi", "أبيار الماشي", "ابيار الماشي",
+         "sa-med-abyar-al-mashi", "sa-med"),
+        ("sa-as-suwaydirah", "الصويدرة", "الصويدرة", "sa-med-as-suwaydra", "sa-med"),
+        ("sa-ad-damiriyah", "الضميرية", "الضميرية", "sa-med-al-dhamiria", "sa-med"),
+        ("sa-daah", "ضعة", "ضعة", "sa-med-dhaea", "sa-med"),
+        ("sa-ghurab", "غراب", "غراب", "sa-med-ghorab", "sa-med"),
+        ("sa-al-masbaah", "المسبعة", "المسبعة", "sa-med-al-masbah", "sa-med"),
+        ("sa-hazrat-al-janub", "حزرة الجنوب", "حزرة الجنوب",
+         "sa-med-hazrat-al-janoub", "sa-med"),
+        ("sa-al-mahani", "المحاني", "المحاني", "sa-tif-al-mahani", "sa-tif"),
+        ("sa-samudah", "سامودة", "سامودة", "sa-al-midhnab-samudah",
+         "sa-al-midhnab"),
+        ("sa-al-muhammadiyah-dawadmi", "المحمدية", "المحمدية",
+         "sa-al-dawadmi-al-muhammadiyah", "sa-al-dawadmi"),
+    ]
+    by_id = {n["_id"]: n for n in load_seed_nodes("SA")}
+    for centre_id, city, district, district_id, former in centres:
+        assert kids[centre_id] == 1, centre_id
+        node = by_id[district_id]
+        assert node["parent_id"] == centre_id, district_id
+        assert node["former_parent_id"] == former, district_id
+        snap = resolve_location(index, "SA", city=city, district=district)
+        assert snap["district_id"] == district_id, (city, district)
+        assert snap["city_id"] == centre_id, (city, district)
+        # stale pre-reparenting chain normalizes via former_parent_id
+        stale = resolve_location(index, "SA", city_id=former,
+                                 district_id=district_id)
+        assert stale["city_id"] == centre_id, district_id
+        assert former not in stale["location_path_ids"], district_id

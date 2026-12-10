@@ -531,6 +531,29 @@ def _former_excuses(index: LocationIndex, supplied: Optional[Dict],
     return False
 
 
+def _merged_excuses(index: LocationIndex, supplied: Optional[Dict],
+                    raw_losers: List[Dict]) -> bool:
+    """True when a supplied ancestor conflicts with the keeper's chain
+    only because the client named a since-merged duplicate loser
+    under its original parent (cross-parent dedup: a seed-data
+    البدرشين district under الجيزة merged into the البدرشين markaz's
+    own district). The stale chain then normalizes to the keeper's
+    ancestry, exactly like a former-parent chain. Only losers the
+    client actually named (raw ids, before redirection) witness the
+    excuse — never an unrelated merged node elsewhere in the tree.
+    """
+    if supplied is None:
+        return False
+    for loser in raw_losers:
+        # ancestors() is root-first: every entry before the loser
+        # itself is an original ancestor (adm1 included, so a
+        # cross-governorate merge's stale region is excused too).
+        if supplied["_id"] in [a["_id"]
+                               for a in index.ancestors(loser)[:-1]]:
+            return True
+    return False
+
+
 def resolve_location(index: LocationIndex, country: str, *,
                      region_id: Optional[str] = None,
                      city_id: Optional[str] = None,
@@ -546,22 +569,29 @@ def resolve_location(index: LocationIndex, country: str, *,
     node's validated ``former_parent_id`` (the chain was correct
     before a reparenting) is accepted and the snapshot is normalized
     to the CURRENT ancestry — stale clients/bookmarks keep working
-    instead of failing with location_parent_mismatch. The deepest
-    node itself must still be active and in-country; a wrong chain
-    with no former-parent link still mismatches. Name-only payloads
-    resolve via aliases (حي الملقا = الملقا, مدينة القاهرة =
-    القاهرة, Cairo = القاهرة), with the same former-parent fallback
-    for a district named under its old city. Raises LocationError
-    with a stable code; never silently accepts.
+    instead of failing with location_parent_mismatch. The same
+    normalization applies when the named deepest node is a merged
+    duplicate loser and the supplied ancestor is from the loser's
+    original chain (cross-parent dedup). The deepest node itself
+    must still be active and in-country; a wrong chain with no
+    former-parent or merged-loser link still mismatches. Name-only
+    payloads resolve via aliases (حي الملقا = الملقا, مدينة القاهرة =
+    القاهرة, Cairo = القاهرة), with the same former-parent and
+    merged-loser fallbacks for a district named under its old city.
+    Raises LocationError with a stable code; never silently accepts.
     """
     cc = str(country or "").upper()
     given = {"adm1": region_id, "adm2": city_id, "adm3": district_id}
     nodes: Dict[str, Optional[Dict]] = {"adm1": None, "adm2": None, "adm3": None}
     raw_ids: Dict[str, Optional[str]] = {}
     inactive_slots: set = set()
+    raw_losers: List[Dict] = []
 
     if location_id and not any(given.values()):
-        node = index.merged_target(index.get(location_id))
+        raw_leaf = index.get(location_id)
+        if raw_leaf is not None and raw_leaf.get("merged_into"):
+            raw_losers.append(raw_leaf)
+        node = index.merged_target(raw_leaf)
         if node is None:
             raise LocationError("location_not_found")
         given[node["level"] if node["level"] in given else "adm3"] = node["_id"]
@@ -580,6 +610,8 @@ def resolve_location(index: LocationIndex, country: str, *,
         if node["country"] != cc:
             raise LocationError("location_country_mismatch")
         raw_ids[level] = str(node_id)
+        if node.get("merged_into"):
+            raw_losers.append(node)
         # Duplicate-merge redirect: a loser id resolves to its keeper.
         node = index.merged_target(node)
         if node["country"] != cc:
@@ -614,6 +646,8 @@ def resolve_location(index: LocationIndex, country: str, *,
             raise LocationError("location_not_found")
         if leaf["country"] != cc:
             raise LocationError("location_country_mismatch")
+        if leaf.get("merged_into"):
+            raw_losers.append(leaf)
         leaf = index.merged_target(leaf)
         if leaf["country"] != cc:
             raise LocationError("location_country_mismatch")
@@ -631,7 +665,8 @@ def resolve_location(index: LocationIndex, country: str, *,
             witnesses = index.ancestors(leaf) + \
                 [n for n in nodes.values() if n]
             if not _former_excuses(index, deepest,
-                                   raw_ids.get(deepest_slot), witnesses):
+                                   raw_ids.get(deepest_slot), witnesses) \
+                    and not _merged_excuses(index, deepest, raw_losers):
                 raise LocationError("location_parent_mismatch")
             deepest = leaf
             if leaf["level"] in ("adm3", "city"):
@@ -662,7 +697,9 @@ def resolve_location(index: LocationIndex, country: str, *,
                 if ancestor["_id"] in slot_chain:
                     continue
                 if _former_excuses(index, nodes[slot],
-                                   raw_ids.get(slot), witnesses):
+                                   raw_ids.get(slot), witnesses) \
+                        or _merged_excuses(index, nodes[slot],
+                                           raw_losers):
                     excused_slots.add(slot)
                     nodes[slot] = ancestor
                     continue
@@ -677,7 +714,8 @@ def resolve_location(index: LocationIndex, country: str, *,
             if supplied is None or slot in visited_slots:
                 continue
             if _former_excuses(index, supplied, raw_ids.get(slot),
-                               witnesses):
+                               witnesses) \
+                    or _merged_excuses(index, supplied, raw_losers):
                 excused_slots.add(slot)
                 nodes[slot] = next(
                     (a for a in canonical if a["level"] == slot), None)
@@ -756,6 +794,35 @@ def resolve_location(index: LocationIndex, country: str, *,
             and fp["_id"] == candidate["_id"]]
         if former_matches:
             node = former_matches[0]
+            chain = index.ancestors(node)
+            region = next((a for a in chain if a["level"] == "adm1"), None)
+            city_node = next((a for a in chain if a["level"] == "adm2"), None)
+            return _snapshot(index, node, region, city_node, node)
+        # Stale name chain via a merged duplicate: the district name
+        # used to sit under this city as a duplicate loser that now
+        # redirects to its keeper elsewhere (cross-parent dedup).
+        # The loser's own ancestry pins the exact node; the snapshot
+        # carries the keeper's CURRENT city/region.
+        district_keys = set(alias_keys_for(district_name))
+        merged_matches = []
+        for loser in index.nodes:
+            if loser["country"] != cc or not loser.get("merged_into") \
+                    or loser["level"] not in ("adm3", "city"):
+                continue
+            if candidate["_id"] not in [a["_id"] for a in
+                                        index.ancestors(loser)[1:]]:
+                continue
+            loser_keys = set(loser.get("alias_keys") or alias_keys_for(
+                loser.get("name_ar"), loser.get("name_en"),
+                *(loser.get("aliases") or [])))
+            if not district_keys & loser_keys:
+                continue
+            keeper = index.merged_target(loser)
+            if keeper is not None and keeper.get("active", True) \
+                    and keeper["level"] in ("adm3", "city"):
+                merged_matches.append(keeper)
+        if merged_matches:
+            node = merged_matches[0]
             chain = index.ancestors(node)
             region = next((a for a in chain if a["level"] == "adm1"), None)
             city_node = next((a for a in chain if a["level"] == "adm2"), None)

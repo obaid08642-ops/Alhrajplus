@@ -69966,6 +69966,192 @@
    "population": null,
    "sort": 9268,
    "source": "geonames"
+  },
+  {
+   "_id": "eg-bns-bns-villages",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "confidence": null,
+   "country": "EG",
+   "id": "eg-bns-bns-villages",
+   "kind": "rural_unit",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm3",
+   "lng": null,
+   "name_ar": "قرى مركز بني سويف",
+   "name_en": "Beni Suef Villages",
+   "name_short_ar": "قرى مركز بني سويف",
+   "name_short_en": "Beni Suef Villages",
+   "names": {
+    "ar": "قرى مركز بني سويف",
+    "en": "Beni Suef Villages"
+   },
+   "parent_id": "eg-bns-bns",
+   "population": null,
+   "sort": 9301,
+   "source": "wikipedia-village-lists-2026-12-11"
+  },
+  {
+   "_id": "eg-bns-bns-villages-kom-ahmar",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "confidence": null,
+   "country": "EG",
+   "id": "eg-bns-bns-villages-kom-ahmar",
+   "kind": "village",
+   "lat": null,
+   "legacy_id": null,
+   "level": "city",
+   "lng": null,
+   "name_ar": "الكوم الأحمر",
+   "name_en": "Al Kawm al Ahmar",
+   "name_short_ar": "الكوم الأحمر",
+   "name_short_en": "Al Kawm al Ahmar",
+   "names": {
+    "ar": "الكوم الأحمر",
+    "en": "Al Kawm al Ahmar"
+   },
+   "parent_id": "eg-bns-bns-villages",
+   "population": null,
+   "sort": 9302,
+   "source": "wikipedia-village-lists-2026-12-11"
+  },
+  {
+   "_id": "eg-bns-bns-villages-sheikh-haroun",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "confidence": null,
+   "country": "EG",
+   "id": "eg-bns-bns-villages-sheikh-haroun",
+   "kind": "village",
+   "lat": null,
+   "legacy_id": null,
+   "level": "city",
+   "lng": null,
+   "name_ar": "الشيخ هارون",
+   "name_en": "Al Sheikh Haroun",
+   "name_short_ar": "الشيخ هارون",
+   "name_short_en": "Al Sheikh Haroun",
+   "names": {
+    "ar": "الشيخ هارون",
+    "en": "Al Sheikh Haroun"
+   },
+   "parent_id": "eg-bns-bns-villages",
+   "population": null,
+   "sort": 9303,
+   "source": "wikipedia-village-lists-2026-12-11"
+  },
+  {
+   "_id": "eg-asy-ghn-002-azayza",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "confidence": "geonames-exact-name",
+   "country": "EG",
+   "id": "eg-asy-ghn-002-azayza",
+   "kind": "village",
+   "lat": 26.9081,
+   "legacy_id": null,
+   "level": "city",
+   "lng": 31.33977,
+   "name_ar": "العزايزة",
+   "name_en": "Al Azayizah",
+   "name_short_ar": "العزايزة",
+   "name_short_en": "Al Azayizah",
+   "names": {
+    "ar": "العزايزة",
+    "en": "Al Azayizah"
+   },
+   "parent_id": "eg-asy-ghn-002",
+   "population": null,
+   "sort": 9304,
+   "source": "geonames"
+  },
+  {
+   "_id": "eg-asy-mnf-002-bani-majd",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "بني مجد"
+   ],
+   "confidence": "geonames-exact-name",
+   "country": "EG",
+   "id": "eg-asy-mnf-002-bani-majd",
+   "kind": "village",
+   "lat": 27.30991,
+   "legacy_id": null,
+   "level": "city",
+   "lng": 30.93413,
+   "name_ar": "بنى مجد",
+   "name_en": "Bani Majd",
+   "name_short_ar": "بنى مجد",
+   "name_short_en": "Bani Majd",
+   "names": {
+    "ar": "بنى مجد",
+    "en": "Bani Majd"
+   },
+   "parent_id": "eg-asy-mnf-002",
+   "population": null,
+   "sort": 9305,
+   "source": "geonames"
+  },
+  {
+   "_id": "eg-shg-akh-002-ahaiwa-sharq",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "confidence": "geonames-exact-name",
+   "country": "EG",
+   "id": "eg-shg-akh-002-ahaiwa-sharq",
+   "kind": "village",
+   "lat": 26.46338,
+   "legacy_id": null,
+   "level": "city",
+   "lng": 31.82178,
+   "name_ar": "الأحايوة شرق",
+   "name_en": "Al Ahaiwah Sharq",
+   "name_short_ar": "الأحايوة شرق",
+   "name_short_en": "Al Ahaiwah Sharq",
+   "names": {
+    "ar": "الأحايوة شرق",
+    "en": "Al Ahaiwah Sharq"
+   },
+   "parent_id": "eg-shg-akh-002",
+   "population": null,
+   "sort": 9306,
+   "source": "geonames"
+  },
+  {
+   "_id": "eg-shg-mar-002-bani-hilal",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "بني هلال"
+   ],
+   "confidence": "geonames-exact-name",
+   "country": "EG",
+   "id": "eg-shg-mar-002-bani-hilal",
+   "kind": "village",
+   "lat": 26.7281,
+   "legacy_id": null,
+   "level": "city",
+   "lng": 31.58255,
+   "name_ar": "بنى هلال",
+   "name_en": "Bani Hilal",
+   "name_short_ar": "بنى هلال",
+   "name_short_en": "Bani Hilal",
+   "names": {
+    "ar": "بنى هلال",
+    "en": "Bani Hilal"
+   },
+   "parent_id": "eg-shg-mar-002",
+   "population": null,
+   "sort": 9307,
+   "source": "geonames"
   }
  ],
  "deactivate": [
@@ -70237,7 +70423,466 @@
   "eg-matrouh",
   "ba-hurghada-1-sakala-sakala",
   "ba-hurghada-1-tourist-tourist-villages",
-  "ba-hurghada-2-ahya-neighborhoods"
+  "ba-hurghada-2-ahya-neighborhoods",
+  "eg-c-01-31-02",
+  "eg-c-01-21-03",
+  "eg-c-01-26-02",
+  "eg-c-01-25-03",
+  "eg-gz-01-da5fe998",
+  "eg-fym-01-cca55167",
+  "eg-fym-01-9da7084f",
+  "eg-gh-01-289bc12f",
+  "eg-is-01-03-01",
+  "eg-is-01-03-03",
+  "eg-is-01-03-04",
+  "eg-is-08-01-03",
+  "eg-is-01-58c0afa3",
+  "eg-asw-asw-75d441a2",
+  "eg-dam-dam-2eb2f688",
+  "suz-sue-1-03",
+  "wad-far-2-02",
+  "wad-blt-2-01",
+  "jsn-shm-2-02",
+  "lux-tod-2-01",
+  "lux-lux-e53065c4",
+  "eg-hurghada-aee83d53",
+  "eg-qly-007-001-mit-kanana-village",
+  "eg-qly-004-002",
+  "eg-qly-004-002-kafr-shukr-el-balad-area",
+  "eg-qly-009-001-kafr-shukr-village",
+  "eg-shg-akh-002-001",
+  "eg-shg-akh-002-002",
+  "eg-shg-akh-002-008",
+  "eg-shg-akh-002-012",
+  "eg-shg-akh-002-013",
+  "eg-shg-akh-002-014",
+  "eg-shg-akh-002-015",
+  "eg-shg-akh-002-018",
+  "eg-shg-bal-002-002",
+  "eg-shg-bal-002-003",
+  "eg-shg-bal-002-004",
+  "eg-shg-bal-002-005",
+  "eg-shg-bal-002-007",
+  "eg-shg-bal-002-008",
+  "eg-shg-bal-002-009",
+  "eg-shg-bal-002-010",
+  "eg-shg-bal-002-011",
+  "eg-shg-bal-002-012",
+  "eg-shg-bal-002-015",
+  "eg-shg-dar-002-002",
+  "eg-shg-dar-002-003",
+  "eg-shg-dar-002-004",
+  "eg-shg-dar-002-005",
+  "eg-shg-dar-002-006",
+  "eg-shg-dar-002-007",
+  "eg-shg-dar-002-008",
+  "eg-shg-dar-002-009",
+  "eg-shg-dar-002-010",
+  "eg-shg-dar-002-011",
+  "eg-shg-dar-002-013",
+  "eg-shg-ghn-002-002",
+  "eg-shg-ghn-002-003",
+  "eg-shg-ghn-002-004",
+  "eg-shg-ghn-002-005",
+  "eg-shg-ghn-002-006",
+  "eg-shg-ghn-002-007",
+  "eg-shg-ghn-002-008",
+  "eg-shg-ghn-002-009",
+  "eg-shg-ghn-002-010",
+  "eg-shg-ghn-002-011",
+  "eg-shg-ghn-002-013",
+  "eg-shg-mar-002-002",
+  "eg-shg-mar-002-003",
+  "eg-shg-mar-002-004",
+  "eg-shg-mar-002-005",
+  "eg-shg-mar-002-006",
+  "eg-shg-mar-002-007",
+  "eg-shg-mar-002-008",
+  "eg-shg-mar-002-009",
+  "eg-shg-mar-002-010",
+  "eg-shg-mar-002-011",
+  "eg-shg-mar-002-013",
+  "eg-shg-mns-002-002",
+  "eg-shg-mns-002-004",
+  "eg-shg-mns-002-005",
+  "eg-shg-mns-002-006",
+  "eg-shg-mns-002-007",
+  "eg-shg-mns-002-010",
+  "eg-shg-mns-002-011",
+  "eg-shg-mns-002-013",
+  "eg-shg-tht-002-002",
+  "eg-shg-tht-002-003",
+  "eg-shg-tht-002-004",
+  "eg-shg-tht-002-005",
+  "eg-shg-tht-002-006",
+  "eg-shg-tht-002-007",
+  "eg-shg-tht-002-008",
+  "eg-shg-tht-002-009",
+  "eg-shg-tht-002-010",
+  "eg-shg-tht-002-011",
+  "eg-shg-tht-002-013",
+  "eg-shg-tma-002-002",
+  "eg-shg-tma-002-003",
+  "eg-shg-tma-002-004",
+  "eg-shg-tma-002-005",
+  "eg-shg-tma-002-006",
+  "eg-shg-tma-002-007",
+  "eg-shg-tma-002-008",
+  "eg-shg-tma-002-009",
+  "eg-shg-tma-002-010",
+  "eg-shg-tma-002-011",
+  "eg-shg-tma-002-013",
+  "eg-shg-saq-002-002",
+  "eg-shg-saq-002-003",
+  "eg-shg-saq-002-004",
+  "eg-shg-saq-002-005",
+  "eg-shg-saq-002-006",
+  "eg-shg-saq-002-007",
+  "eg-shg-saq-002-008",
+  "eg-shg-saq-002-009",
+  "eg-shg-saq-002-010",
+  "eg-shg-saq-002-011",
+  "eg-shg-saq-002-013",
+  "eg-shg-ghw-002-002",
+  "eg-shg-ghw-002-003",
+  "eg-shg-ghw-002-004",
+  "eg-shg-ghw-002-005",
+  "eg-shg-ghw-002-006",
+  "eg-shg-ghw-002-007",
+  "eg-shg-ghw-002-008",
+  "eg-shg-ghw-002-009",
+  "eg-shg-ghw-002-010",
+  "eg-shg-ghw-002-011",
+  "eg-shg-ghw-002-013",
+  "eg-asw-drw-002-001",
+  "eg-asw-drw-002-002",
+  "eg-asw-drw-002-003",
+  "eg-asw-drw-002-004",
+  "eg-asw-drw-002-005",
+  "eg-asw-drw-002-006",
+  "eg-asw-drw-002-007",
+  "eg-asw-drw-002-008",
+  "eg-asw-drw-002-009",
+  "eg-asw-drw-002-010",
+  "eg-asw-drw-002-011",
+  "eg-asw-drw-002-012",
+  "eg-asw-edf-002-001",
+  "eg-asw-edf-002-002",
+  "eg-asw-edf-002-003",
+  "eg-asw-edf-002-004",
+  "eg-asw-edf-002-005",
+  "eg-asw-edf-002-006",
+  "eg-asw-edf-002-007",
+  "eg-asw-edf-002-008",
+  "eg-asw-edf-002-009",
+  "eg-asw-edf-002-010",
+  "eg-asw-edf-002-011",
+  "eg-asw-edf-002-012",
+  "eg-asw-kom-002-001",
+  "eg-asw-kom-002-002",
+  "eg-asw-kom-002-003",
+  "eg-asw-kom-002-004",
+  "eg-asw-kom-002-005",
+  "eg-asw-kom-002-006",
+  "eg-asw-kom-002-007",
+  "eg-asw-kom-002-008",
+  "eg-asw-kom-002-009",
+  "eg-asw-kom-002-010",
+  "eg-asw-kom-002-011",
+  "eg-asw-kom-002-012",
+  "eg-asw-abs-002-002",
+  "eg-asw-abs-002-003",
+  "eg-asw-abs-002-004",
+  "eg-asw-abs-002-005",
+  "eg-asw-abs-002-006",
+  "eg-asw-abs-002-007",
+  "eg-asw-abs-002-008",
+  "eg-asw-abs-002-009",
+  "eg-asw-abs-002-010",
+  "eg-asw-nsr-002-001",
+  "eg-asw-nsr-002-002",
+  "eg-asw-nsr-002-003",
+  "eg-asw-nsr-002-004",
+  "eg-asw-nsr-002-005",
+  "eg-asw-nsr-002-006",
+  "eg-asw-nsr-002-007",
+  "eg-asw-nsr-002-008",
+  "eg-asw-nsr-002-009",
+  "eg-asw-asw-m-001-001",
+  "eg-asw-asw-m-001-002",
+  "eg-asw-asw-m-001-003",
+  "eg-asw-asw-m-001-005",
+  "eg-asw-asw-m-001-006",
+  "eg-asw-asw-m-001-007",
+  "eg-asw-asw-m-001-008",
+  "eg-asw-asw-m-001-009",
+  "eg-asw-asw-m-001-010",
+  "eg-asw-asw-m-001-011",
+  "eg-asw-asw-m-001-012",
+  "eg-asy-abt-002-001",
+  "eg-asy-abt-002-002",
+  "eg-asy-abt-002-003",
+  "eg-asy-abt-002-004",
+  "eg-asy-abt-002-005",
+  "eg-asy-abt-002-006",
+  "eg-asy-abt-002-007",
+  "eg-asy-abt-002-008",
+  "eg-asy-abt-002-009",
+  "eg-asy-abt-002-010",
+  "eg-asy-abt-002-011",
+  "eg-asy-abt-002-012",
+  "eg-asy-abn-002-001",
+  "eg-asy-abn-002-002",
+  "eg-asy-abn-002-003",
+  "eg-asy-abn-002-004",
+  "eg-asy-abn-002-005",
+  "eg-asy-abn-002-007",
+  "eg-asy-abn-002-008",
+  "eg-asy-abn-002-009",
+  "eg-asy-abn-002-010",
+  "eg-asy-abn-002-011",
+  "eg-asy-abn-002-012",
+  "eg-asy-bdr-002-001",
+  "eg-asy-bdr-002-002",
+  "eg-asy-bdr-002-003",
+  "eg-asy-bdr-002-004",
+  "eg-asy-bdr-002-005",
+  "eg-asy-bdr-002-006",
+  "eg-asy-bdr-002-008",
+  "eg-asy-bdr-002-009",
+  "eg-asy-bdr-002-010",
+  "eg-asy-bdr-002-011",
+  "eg-asy-bdr-002-012",
+  "eg-asy-fth-002-001",
+  "eg-asy-fth-002-002",
+  "eg-asy-fth-002-003",
+  "eg-asy-fth-002-004",
+  "eg-asy-fth-002-005",
+  "eg-asy-fth-002-006",
+  "eg-asy-fth-002-007",
+  "eg-asy-fth-002-008",
+  "eg-asy-fth-002-010",
+  "eg-asy-fth-002-011",
+  "eg-asy-fth-002-012",
+  "eg-asy-ghn-002-001",
+  "eg-asy-ghn-002-002",
+  "eg-asy-ghn-002-003",
+  "eg-asy-ghn-002-004",
+  "eg-asy-ghn-002-005",
+  "eg-asy-ghn-002-006",
+  "eg-asy-ghn-002-007",
+  "eg-asy-ghn-002-008",
+  "eg-asy-ghn-002-009",
+  "eg-asy-ghn-002-010",
+  "eg-asy-ghn-002-011",
+  "eg-asy-ghn-002-012",
+  "eg-asy-qsy-002-001",
+  "eg-asy-qsy-002-002",
+  "eg-asy-qsy-002-003",
+  "eg-asy-qsy-002-004",
+  "eg-asy-qsy-002-005",
+  "eg-asy-qsy-002-006",
+  "eg-asy-qsy-002-007",
+  "eg-asy-qsy-002-008",
+  "eg-asy-qsy-002-009",
+  "eg-asy-qsy-002-010",
+  "eg-asy-qsy-002-012",
+  "eg-asy-drw-002-001",
+  "eg-asy-drw-002-002",
+  "eg-asy-drw-002-003",
+  "eg-asy-drw-002-004",
+  "eg-asy-drw-002-005",
+  "eg-asy-drw-002-006",
+  "eg-asy-drw-002-007",
+  "eg-asy-drw-002-008",
+  "eg-asy-drw-002-009",
+  "eg-asy-drw-002-010",
+  "eg-asy-drw-002-011",
+  "eg-asy-drw-002-012",
+  "eg-asy-mnf-002-001",
+  "eg-asy-mnf-002-002",
+  "eg-asy-mnf-002-003",
+  "eg-asy-mnf-002-004",
+  "eg-asy-mnf-002-005",
+  "eg-asy-mnf-002-006",
+  "eg-asy-mnf-002-007",
+  "eg-asy-mnf-002-008",
+  "eg-asy-mnf-002-009",
+  "eg-asy-mnf-002-010",
+  "eg-asy-mnf-002-011",
+  "eg-asy-mnf-002-012",
+  "eg-asy-shl-002-001",
+  "eg-asy-shl-002-002",
+  "eg-asy-shl-002-003",
+  "eg-asy-shl-002-004",
+  "eg-asy-shl-002-005",
+  "eg-asy-shl-002-006",
+  "eg-asy-shl-002-007",
+  "eg-asy-shl-002-008",
+  "eg-asy-shl-002-009",
+  "eg-asy-shl-002-010",
+  "eg-asy-shl-002-011",
+  "eg-asy-shl-002-012",
+  "eg-asy-sdf-002-001",
+  "eg-asy-sdf-002-002",
+  "eg-asy-sdf-002-003",
+  "eg-asy-sdf-002-004",
+  "eg-asy-sdf-002-005",
+  "eg-asy-sdf-002-006",
+  "eg-asy-sdf-002-007",
+  "eg-asy-sdf-002-008",
+  "eg-asy-sdf-002-009",
+  "eg-asy-sdf-002-010",
+  "eg-asy-sdf-002-011",
+  "eg-asy-sdf-002-012",
+  "eg-bns-wst-002-008",
+  "eg-bns-wst-002-009",
+  "eg-bns-wst-002-010",
+  "eg-bns-wst-002-011",
+  "eg-bns-wst-002-012",
+  "eg-bns-wst-002-013",
+  "eg-bns-wst-002-014",
+  "eg-bns-wst-002-015",
+  "eg-bns-wst-002-016",
+  "eg-bns-wst-002-017",
+  "eg-bns-wst-002-018",
+  "eg-bns-wst-002-019",
+  "eg-bns-nsr-002-001",
+  "eg-bns-nsr-002-002",
+  "eg-bns-nsr-002-003",
+  "eg-bns-nsr-002-004",
+  "eg-bns-nsr-002-005",
+  "eg-bns-nsr-002-006",
+  "eg-bns-nsr-002-007",
+  "eg-bns-nsr-002-008",
+  "eg-bns-nsr-002-009",
+  "eg-bns-nsr-002-010",
+  "eg-bns-nsr-002-011",
+  "eg-bns-nsr-002-012",
+  "eg-bns-ihn-002-001",
+  "eg-bns-ihn-002-002",
+  "eg-bns-ihn-002-003",
+  "eg-bns-ihn-002-004",
+  "eg-bns-ihn-002-005",
+  "eg-bns-ihn-002-006",
+  "eg-bns-ihn-002-007",
+  "eg-bns-ihn-002-008",
+  "eg-bns-ihn-002-009",
+  "eg-bns-ihn-002-010",
+  "eg-bns-ihn-002-011",
+  "eg-bns-ihn-002-012",
+  "eg-bns-bba-002-001",
+  "eg-bns-bba-002-002",
+  "eg-bns-bba-002-003",
+  "eg-bns-bba-002-004",
+  "eg-bns-bba-002-005",
+  "eg-bns-bba-002-006",
+  "eg-bns-bba-002-007",
+  "eg-bns-bba-002-008",
+  "eg-bns-bba-002-009",
+  "eg-bns-bba-002-010",
+  "eg-bns-bba-002-011",
+  "eg-bns-bba-002-012",
+  "eg-bns-sms-002-001",
+  "eg-bns-sms-002-002",
+  "eg-bns-sms-002-003",
+  "eg-bns-sms-002-004",
+  "eg-bns-sms-002-005",
+  "eg-bns-sms-002-006",
+  "eg-bns-sms-002-007",
+  "eg-bns-sms-002-008",
+  "eg-bns-sms-002-009",
+  "eg-bns-sms-002-010",
+  "eg-bns-sms-002-011",
+  "eg-bns-sms-002-012",
+  "eg-bns-fsh-002-001",
+  "eg-bns-fsh-002-002",
+  "eg-bns-fsh-002-003",
+  "eg-bns-fsh-002-004",
+  "eg-bns-fsh-002-005",
+  "eg-bns-fsh-002-006",
+  "eg-bns-fsh-002-007",
+  "eg-bns-fsh-002-008",
+  "eg-bns-fsh-002-009",
+  "eg-bns-fsh-002-010",
+  "eg-bns-fsh-002-011",
+  "eg-bns-fsh-002-012",
+  "eg-dam-far-002-001",
+  "eg-dam-far-002-002",
+  "eg-dam-far-002-003",
+  "eg-dam-far-002-004",
+  "eg-dam-far-002-005",
+  "eg-dam-far-002-006",
+  "eg-dam-far-002-007",
+  "eg-dam-far-002-008",
+  "eg-dam-far-002-010",
+  "eg-dam-far-002-011",
+  "eg-dam-far-002-012",
+  "eg-dam-zar-002-001",
+  "eg-dam-zar-002-002",
+  "eg-dam-zar-002-003",
+  "eg-dam-zar-002-004",
+  "eg-dam-zar-002-005",
+  "eg-dam-zar-002-006",
+  "eg-dam-zar-002-007",
+  "eg-dam-zar-002-008",
+  "eg-dam-zar-002-009",
+  "eg-dam-zar-002-010",
+  "eg-dam-zar-002-011",
+  "eg-dam-zar-002-012",
+  "eg-dam-ksd-002-001",
+  "eg-dam-ksd-002-002",
+  "eg-dam-ksd-002-003",
+  "eg-dam-ksd-002-004",
+  "eg-dam-ksd-002-005",
+  "eg-dam-ksd-002-006",
+  "eg-dam-ksd-002-007",
+  "eg-dam-ksd-002-008",
+  "eg-dam-ksd-002-009",
+  "eg-dam-ksd-002-010",
+  "eg-dam-ksd-002-011",
+  "eg-dam-ksd-002-012",
+  "eg-shg-bal-002-001",
+  "eg-shg-bal-002-013",
+  "eg-shg-dar-002-001",
+  "eg-shg-dar-002-012",
+  "eg-shg-ghn-002-001",
+  "eg-shg-ghn-002-012",
+  "eg-shg-mar-002-001",
+  "eg-shg-mar-002-012",
+  "eg-shg-mns-002-001",
+  "eg-shg-mns-002-012",
+  "eg-shg-tht-002-001",
+  "eg-shg-tht-002-012",
+  "eg-shg-tma-002-001",
+  "eg-shg-tma-002-012",
+  "eg-shg-saq-002-001",
+  "eg-shg-saq-002-012",
+  "eg-shg-ghw-002-001",
+  "eg-shg-ghw-002-012",
+  "eg-asw-drw-002-013",
+  "eg-asw-edf-002-013",
+  "eg-asw-kom-002-013",
+  "eg-asw-asw-m-001-013",
+  "eg-asy-abt-002-013",
+  "eg-asy-abn-002-013",
+  "eg-asy-bdr-002-013",
+  "eg-asy-fth-002-013",
+  "eg-asy-ghn-002-013",
+  "eg-asy-qsy-002-013",
+  "eg-asy-drw-002-013",
+  "eg-asy-mnf-002-013",
+  "eg-asy-shl-002-013",
+  "eg-asy-sdf-002-013",
+  "eg-bns-wst-002-020",
+  "eg-bns-nsr-002-013",
+  "eg-bns-ihn-002-013",
+  "eg-bns-bba-002-013",
+  "eg-bns-sms-002-013",
+  "eg-bns-fsh-002-013",
+  "eg-dam-far-002-013",
+  "eg-dam-zar-002-013",
+  "eg-dam-ksd-002-013"
  ],
  "update": {
   "ba-halaib": {
@@ -70282,8 +70927,15 @@
    "parent_id": "eg-hurghada"
   },
   "ba-hurghada-1-sakala": {
+   "aliases": [
+    "سقالة",
+    "Al Sakala"
+   ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "area",
-   "level": "city"
+   "lat": 27.237312,
+   "level": "city",
+   "lng": 33.8406388
   },
   "ba-hurghada-1-sakala-al-hadaba": {
    "confidence": "osm-exact-name-gov-match",
@@ -71454,6 +72106,33 @@
    "lng": 31.61624,
    "population": 5000
   },
+  "eg-asw-abs-002-002": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asw-abs-002-003": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asw-abs-002-004": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asw-abs-002-005": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asw-abs-002-006": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asw-abs-002-007": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asw-abs-002-008": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asw-abs-002-009": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asw-abs-002-010": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
   "eg-asw-asw": {
    "aliases": [
     "أسوان",
@@ -71504,6 +72183,7 @@
    "population": 79510
   },
   "eg-asw-asw-75d441a2": {
+   "merged_into": "eg-asw-kom-001",
    "name_en": "Kom Ombo",
    "name_short_en": "Kom Ombo",
    "names": {
@@ -71513,6 +72193,39 @@
   },
   "eg-asw-asw-m-001": {
    "parent_id": "eg-asw-asw"
+  },
+  "eg-asw-asw-m-001-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asw-asw-m-001-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asw-asw-m-001-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asw-asw-m-001-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asw-asw-m-001-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asw-asw-m-001-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asw-asw-m-001-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asw-asw-m-001-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asw-asw-m-001-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asw-asw-m-001-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-asw-asw-m-001-012": {
+   "merged_into": "eg-asy-drw-001"
   },
   "eg-asw-drw": {
    "aliases": [
@@ -71534,6 +72247,42 @@
    ],
    "name_ar": "دراو الأول",
    "name_short_ar": "دراو الأول"
+  },
+  "eg-asw-drw-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asw-drw-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asw-drw-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asw-drw-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asw-drw-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asw-drw-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asw-drw-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asw-drw-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asw-drw-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asw-drw-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asw-drw-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-asw-drw-002-012": {
+   "merged_into": "eg-asy-drw-001"
   },
   "eg-asw-edf": {
    "aliases": [
@@ -71565,12 +72314,51 @@
    "name_ar": "معبد أدفو",
    "name_short_ar": "معبد أدفو"
   },
+  "eg-asw-edf-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asw-edf-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asw-edf-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asw-edf-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asw-edf-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asw-edf-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asw-edf-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asw-edf-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asw-edf-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asw-edf-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asw-edf-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-asw-edf-002-012": {
+   "merged_into": "eg-asy-drw-001"
+  },
   "eg-asw-kom": {
    "aliases": [
     "كوم أمبو",
     "Kom Ombo",
     "مدينة كوم أمبو"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 24.4762478,
+   "lng": 32.9495225,
    "name_ar": "كوم أمبو",
    "name_short_ar": "كوم أمبو"
   },
@@ -71578,8 +72366,13 @@
    "aliases": [
     "كوم أمبو الأول",
     "Kom Ombo First",
-    "حي كوم أمبو الأول"
+    "حي كوم أمبو الأول",
+    "كوم أمبو",
+    "Kom Ombo"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 24.4762478,
+   "lng": 32.9495225,
    "name_ar": "كوم أمبو الأول",
    "name_short_ar": "كوم أمبو الأول"
   },
@@ -71590,6 +72383,42 @@
    ],
    "name_ar": "معبد كوم أمبو",
    "name_short_ar": "معبد كوم أمبو"
+  },
+  "eg-asw-kom-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asw-kom-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asw-kom-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asw-kom-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asw-kom-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asw-kom-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asw-kom-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asw-kom-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asw-kom-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asw-kom-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asw-kom-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-asw-kom-002-012": {
+   "merged_into": "eg-asy-drw-001"
   },
   "eg-asw-nas": {
    "aliases": [
@@ -71651,6 +72480,33 @@
    ],
    "name_ar": "نصر (أسوان)",
    "name_short_ar": "نصر (أسوان)"
+  },
+  "eg-asw-nsr-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asw-nsr-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asw-nsr-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asw-nsr-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asw-nsr-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asw-nsr-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asw-nsr-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asw-nsr-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asw-nsr-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
   },
   "eg-asw-ntk": {
    "aliases": [
@@ -71730,15 +72586,46 @@
    "name_short_ar": "أبنوب",
    "population": 111785
   },
+  "eg-asy-abn-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-abn-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-abn-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-abn-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-abn-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
   "eg-asy-abn-002-006": {
    "confidence": "geonames-exact-name-near-parent",
    "lat": 27.29722,
    "lng": 31.19181
   },
+  "eg-asy-abn-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asy-abn-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-abn-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asy-abn-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asy-abn-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
   "eg-asy-abn-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-asy-abt": {
@@ -71768,10 +72655,44 @@
    "name_ar": "دير الأنبا مقار",
    "name_short_ar": "دير الأنبا مقار"
   },
+  "eg-asy-abt-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-abt-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-abt-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-abt-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-abt-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asy-abt-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asy-abt-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asy-abt-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-abt-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asy-abt-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asy-abt-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
   "eg-asy-abt-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-asy-asy": {
@@ -71875,10 +72796,41 @@
    "name_short_ar": "البداري",
    "population": 56033
   },
+  "eg-asy-bdr-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-bdr-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-bdr-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-bdr-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-bdr-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asy-bdr-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asy-bdr-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-bdr-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asy-bdr-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asy-bdr-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
   "eg-asy-bdr-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-asy-drw": {
@@ -71907,10 +72859,44 @@
    "name_short_ar": "ديروط",
    "population": 102570
   },
+  "eg-asy-drw-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-drw-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-drw-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-drw-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-drw-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asy-drw-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asy-drw-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asy-drw-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-drw-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asy-drw-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asy-drw-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
   "eg-asy-drw-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-asy-fth": {
@@ -71939,10 +72925,46 @@
    "name_ar": "الفتح",
    "name_short_ar": "الفتح"
   },
+  "eg-asy-fth-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-fth-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-fth-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-fth-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-fth-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asy-fth-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asy-fth-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asy-fth-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-fth-002-009": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.2061092,
+   "lng": 31.1984274
+  },
+  "eg-asy-fth-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asy-fth-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
   "eg-asy-fth-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-asy-ghn": {
@@ -71973,10 +72995,44 @@
    "name_short_ar": "الغنايم",
    "population": 70884
   },
+  "eg-asy-ghn-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-ghn-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-ghn-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-ghn-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-ghn-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asy-ghn-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asy-ghn-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asy-ghn-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-ghn-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asy-ghn-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asy-ghn-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
   "eg-asy-ghn-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-asy-mnf": {
@@ -72005,10 +73061,44 @@
    "name_short_ar": "منفلوط",
    "population": 117925
   },
+  "eg-asy-mnf-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-mnf-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-mnf-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-mnf-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-mnf-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asy-mnf-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asy-mnf-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asy-mnf-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-mnf-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asy-mnf-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asy-mnf-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
   "eg-asy-mnf-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-asy-nas": {
@@ -72084,10 +73174,41 @@
    "name_short_ar": "القوصية",
    "population": 99598
   },
+  "eg-asy-qsy-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-qsy-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-qsy-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-qsy-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-qsy-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asy-qsy-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asy-qsy-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asy-qsy-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-qsy-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asy-qsy-002-010": {
+   "merged_into": "eg-gn408919"
+  },
   "eg-asy-qsy-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-asy-sdf": {
@@ -72116,10 +73237,44 @@
    "name_short_ar": "صدفا",
    "population": 30228
   },
+  "eg-asy-sdf-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-sdf-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-sdf-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-sdf-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-sdf-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asy-sdf-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asy-sdf-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asy-sdf-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-sdf-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asy-sdf-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asy-sdf-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
   "eg-asy-sdf-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-asy-shl": {
@@ -72148,10 +73303,44 @@
    "name_short_ar": "ساحل سليم",
    "population": 54094
   },
+  "eg-asy-shl-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-asy-shl-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-asy-shl-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-asy-shl-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-asy-shl-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-asy-shl-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-asy-shl-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-asy-shl-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-asy-shl-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-asy-shl-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-asy-shl-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
   "eg-asy-shl-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
    "lng": 30.81057,
+   "merged_into": "eg-asy-drw-001",
    "population": 102570
   },
   "eg-ba": {
@@ -73034,6 +74223,42 @@
    "name_short_ar": "ببا",
    "population": 94677
   },
+  "eg-bns-bba-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-bns-bba-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-bns-bba-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-bns-bba-002-004": {
+   "merged_into": "eg-bns-bns-villages-sheikh-haroun"
+  },
+  "eg-bns-bba-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-bns-bba-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-bns-bba-002-007": {
+   "merged_into": "eg-bns-bns-villages-kom-ahmar"
+  },
+  "eg-bns-bba-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-bns-bba-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-bns-bba-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-bns-bba-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-bns-bba-002-012": {
+   "merged_into": "eg-asy-drw-001"
+  },
   "eg-bns-bns": {
    "aliases": [
     "بني سويف",
@@ -73204,6 +74429,42 @@
    "name_short_ar": "الفشن",
    "population": 112999
   },
+  "eg-bns-fsh-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-bns-fsh-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-bns-fsh-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-bns-fsh-002-004": {
+   "merged_into": "eg-bns-bns-villages-sheikh-haroun"
+  },
+  "eg-bns-fsh-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-bns-fsh-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-bns-fsh-002-007": {
+   "merged_into": "eg-bns-bns-villages-kom-ahmar"
+  },
+  "eg-bns-fsh-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-bns-fsh-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-bns-fsh-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-bns-fsh-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-bns-fsh-002-012": {
+   "merged_into": "eg-asy-drw-001"
+  },
   "eg-bns-ihn": {
    "aliases": [
     "إهناسيا",
@@ -73224,6 +74485,42 @@
    "lng": 30.9448919,
    "name_ar": "إهناسيا",
    "name_short_ar": "إهناسيا"
+  },
+  "eg-bns-ihn-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-bns-ihn-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-bns-ihn-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-bns-ihn-002-004": {
+   "merged_into": "eg-bns-bns-villages-sheikh-haroun"
+  },
+  "eg-bns-ihn-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-bns-ihn-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-bns-ihn-002-007": {
+   "merged_into": "eg-bns-bns-villages-kom-ahmar"
+  },
+  "eg-bns-ihn-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-bns-ihn-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-bns-ihn-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-bns-ihn-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-bns-ihn-002-012": {
+   "merged_into": "eg-asy-drw-001"
   },
   "eg-bns-nbs": {
    "aliases": [
@@ -73271,6 +74568,42 @@
    "name_ar": "ناصر",
    "name_short_ar": "ناصر"
   },
+  "eg-bns-nsr-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-bns-nsr-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-bns-nsr-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-bns-nsr-002-004": {
+   "merged_into": "eg-bns-bns-villages-sheikh-haroun"
+  },
+  "eg-bns-nsr-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-bns-nsr-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-bns-nsr-002-007": {
+   "merged_into": "eg-bns-bns-villages-kom-ahmar"
+  },
+  "eg-bns-nsr-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-bns-nsr-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-bns-nsr-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-bns-nsr-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-bns-nsr-002-012": {
+   "merged_into": "eg-asy-drw-001"
+  },
   "eg-bns-sms": {
    "aliases": [
     "سمسطا",
@@ -73294,6 +74627,42 @@
    "lng": 30.8554361,
    "name_ar": "سمسطا",
    "name_short_ar": "سمسطا"
+  },
+  "eg-bns-sms-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-bns-sms-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-bns-sms-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-bns-sms-002-004": {
+   "merged_into": "eg-bns-bns-villages-sheikh-haroun"
+  },
+  "eg-bns-sms-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-bns-sms-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-bns-sms-002-007": {
+   "merged_into": "eg-bns-bns-villages-kom-ahmar"
+  },
+  "eg-bns-sms-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-bns-sms-002-009": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-bns-sms-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-bns-sms-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-bns-sms-002-012": {
+   "merged_into": "eg-asy-drw-001"
   },
   "eg-bns-wst": {
    "aliases": [
@@ -73341,6 +74710,42 @@
    "lat": 29.141667,
    "lng": 30.901389
   },
+  "eg-bns-wst-002-008": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-bns-wst-002-009": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-bns-wst-002-010": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-bns-wst-002-011": {
+   "merged_into": "eg-bns-bns-villages-sheikh-haroun"
+  },
+  "eg-bns-wst-002-012": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-bns-wst-002-013": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-bns-wst-002-014": {
+   "merged_into": "eg-bns-bns-villages-kom-ahmar"
+  },
+  "eg-bns-wst-002-015": {
+   "merged_into": "eg-shg-mns-001"
+  },
+  "eg-bns-wst-002-016": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-bns-wst-002-017": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-bns-wst-002-018": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-bns-wst-002-019": {
+   "merged_into": "eg-asy-drw-001"
+  },
   "eg-c": {
    "confidence": "geonames-adm1-exact-name",
    "lat": 30.05,
@@ -73382,6 +74787,15 @@
    ],
    "kind": "area"
   },
+  "eg-c-01-02-03": {
+   "aliases": [
+    "Bab El-Louq Area",
+    "منطقة باب اللوق"
+   ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0458315,
+   "lng": 31.239586
+  },
   "eg-c-01-02-04": {
    "confidence": "geonames-gov-name-match",
    "lat": 30.05623,
@@ -73412,6 +74826,16 @@
    "confidence": "geonames-gov-name-match",
    "lat": 30.05778,
    "lng": 31.34935
+  },
+  "eg-c-01-05-11": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0523737,
+   "lng": 31.3635969
+  },
+  "eg-c-01-05-12": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0524237,
+   "lng": 31.3750644
   },
   "eg-c-01-06": {
    "aliases": [
@@ -73589,7 +75013,10 @@
    "name_short_ar": "الموسكي"
   },
   "eg-c-01-12": {
-   "kind": "area"
+   "confidence": "osm-exact-name-gov-match",
+   "kind": "area",
+   "lat": 30.0668177,
+   "lng": 31.2760789
   },
   "eg-c-01-12-01": {
    "aliases": [
@@ -73597,6 +75024,9 @@
     "وايلي",
     "منطقة الوايلي"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0668177,
+   "lng": 31.2760789,
    "name_ar": "الوايلي",
    "name_short_ar": "الوايلي"
   },
@@ -73937,6 +75367,7 @@
     "وايلي",
     "منطقة الوايلي"
    ],
+   "merged_into": "eg-c-01-12-01",
    "name_ar": "الوايلي",
    "name_short_ar": "الوايلي"
   },
@@ -74040,11 +75471,19 @@
    "name_ar": "الظاهر",
    "name_short_ar": "الظاهر"
   },
+  "eg-c-01-25": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.036354,
+   "lng": 31.2840555
+  },
   "eg-c-01-25-01": {
    "aliases": [
     "منشأة ناصر",
     "منطقة منشأة ناصر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.036354,
+   "lng": 31.2840555,
    "name_ar": "منشأة ناصر",
    "name_short_ar": "منشأة ناصر"
   },
@@ -74062,11 +75501,15 @@
     "دويقة",
     "منطقة الدويقة"
    ],
+   "merged_into": "eg-c-01-26-01",
    "name_ar": "الدويقة",
    "name_short_ar": "الدويقة"
   },
   "eg-c-01-26": {
-   "kind": "area"
+   "confidence": "osm-exact-name-gov-match",
+   "kind": "area",
+   "lat": 30.0360643,
+   "lng": 31.297586
   },
   "eg-c-01-26-01": {
    "aliases": [
@@ -74074,6 +75517,9 @@
     "دويقة",
     "منطقة الدويقة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0360643,
+   "lng": 31.297586,
    "name_ar": "الدويقة",
    "name_short_ar": "الدويقة"
   },
@@ -74082,6 +75528,7 @@
     "منشأة ناصر",
     "منطقة منشأة ناصر"
    ],
+   "merged_into": "eg-c-01-25-01",
    "name_ar": "منشأة ناصر",
    "name_short_ar": "منشأة ناصر"
   },
@@ -74245,6 +75692,7 @@
     "باب اللوق",
     "منطقة باب اللوق"
    ],
+   "merged_into": "eg-c-01-02-03",
    "name_ar": "باب اللوق",
    "name_short_ar": "باب اللوق"
   },
@@ -74765,6 +76213,7 @@
    "population": 26955
   },
   "eg-dam-dam-2eb2f688": {
+   "merged_into": "eg-dam-ras-001",
    "name_en": "Ras El Bar",
    "name_short_en": "Ras El Bar",
    "names": {
@@ -74843,10 +76292,43 @@
    "name_short_ar": "فارسكور",
    "population": 43400
   },
+  "eg-dam-far-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-dam-far-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-dam-far-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-dam-far-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-dam-far-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-dam-far-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-dam-far-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-dam-far-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
   "eg-dam-far-002-009": {
    "confidence": "geonames-gov-name-match",
    "lat": 31.34271,
    "lng": 31.6424
+  },
+  "eg-dam-far-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-dam-far-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-dam-far-002-012": {
+   "merged_into": "eg-asy-drw-001"
   },
   "eg-dam-kbt": {
    "aliases": [
@@ -74910,10 +76392,44 @@
    "name_short_ar": "كفر سعد",
    "population": 18120
   },
+  "eg-dam-ksd-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-dam-ksd-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-dam-ksd-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-dam-ksd-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-dam-ksd-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-dam-ksd-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-dam-ksd-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-dam-ksd-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
   "eg-dam-ksd-002-009": {
    "confidence": "geonames-gov-name-match",
    "lat": 31.34271,
-   "lng": 31.6424
+   "lng": 31.6424,
+   "merged_into": "eg-dam-far-002-009"
+  },
+  "eg-dam-ksd-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-dam-ksd-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-dam-ksd-002-012": {
+   "merged_into": "eg-asy-drw-001"
   },
   "eg-dam-ndm": {
    "aliases": [
@@ -74978,8 +76494,20 @@
     "Ras El Bar",
     "مدينة رأس البر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.5132392,
+   "lng": 31.8337309,
    "name_ar": "رأس البر",
    "name_short_ar": "رأس البر"
+  },
+  "eg-dam-ras-001": {
+   "aliases": [
+    "رأس البر",
+    "Ras El Bar"
+   ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 31.5132392,
+   "lng": 31.8337309
   },
   "eg-dam-ras-001-005": {
    "aliases": [
@@ -75038,10 +76566,44 @@
    "name_short_ar": "الزرقا",
    "population": 26955
   },
+  "eg-dam-zar-002-001": {
+   "merged_into": "eg-gn355387"
+  },
+  "eg-dam-zar-002-002": {
+   "merged_into": "eg-p9-f0c641d334"
+  },
+  "eg-dam-zar-002-003": {
+   "merged_into": "eg-bhr-15-01"
+  },
+  "eg-dam-zar-002-004": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-dam-zar-002-005": {
+   "merged_into": "eg-qen-nag-002-013"
+  },
+  "eg-dam-zar-002-006": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-dam-zar-002-007": {
+   "merged_into": "eg-asy-bdr-002-007"
+  },
+  "eg-dam-zar-002-008": {
+   "merged_into": "eg-shg-mns-001"
+  },
   "eg-dam-zar-002-009": {
    "confidence": "geonames-gov-name-match",
    "lat": 31.34271,
-   "lng": 31.6424
+   "lng": 31.6424,
+   "merged_into": "eg-dam-far-002-009"
+  },
+  "eg-dam-zar-002-010": {
+   "merged_into": "eg-gn408919"
+  },
+  "eg-dam-zar-002-011": {
+   "merged_into": "eg-asy-qsy-002-011"
+  },
+  "eg-dam-zar-002-012": {
+   "merged_into": "eg-asy-drw-001"
   },
   "eg-dk": {
    "confidence": "geonames-adm1-exact-name",
@@ -76226,6 +77788,7 @@
    }
   },
   "eg-fym-01-9da7084f": {
+   "merged_into": "eg-fym-07-01",
    "name_en": "Tamiya",
    "name_short_en": "Tamiya",
    "names": {
@@ -76234,6 +77797,7 @@
    }
   },
   "eg-fym-01-cca55167": {
+   "merged_into": "eg-fym-04-01",
    "name_en": "Sennouras",
    "name_short_en": "Sennouras",
    "names": {
@@ -76324,12 +77888,21 @@
    "name_ar": "كفر إطسا",
    "name_short_ar": "كفر إطسا"
   },
+  "eg-fym-04": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.4136604,
+   "lng": 30.8680479
+  },
   "eg-fym-04-01": {
    "aliases": [
     "سنورس",
     "Senuris",
-    "مدينة سنورس"
+    "مدينة سنورس",
+    "Sennouras"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.4136604,
+   "lng": 30.8680479,
    "name_ar": "سنورس",
    "name_short_ar": "سنورس"
   },
@@ -76338,6 +77911,9 @@
     "سنورس",
     "منطقة سنورس"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.4136604,
+   "lng": 30.8680479,
    "name_ar": "سنورس",
    "name_short_ar": "سنورس"
   },
@@ -76440,12 +78016,20 @@
    "name_ar": "كفر يوسف الصديق",
    "name_short_ar": "كفر يوسف الصديق"
   },
+  "eg-fym-07": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.480178,
+   "lng": 30.963532
+  },
   "eg-fym-07-01": {
    "aliases": [
     "طامية",
     "Tamiya",
     "مدينة طامية"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.480178,
+   "lng": 30.963532,
    "name_ar": "طامية",
    "name_short_ar": "طامية"
   },
@@ -76588,6 +78172,7 @@
    "population": 45813
   },
   "eg-gh-01-289bc12f": {
+   "merged_into": "eg-gh-10-01",
    "name_en": "Basyoun",
    "name_short_en": "Basyoun",
    "names": {
@@ -76994,12 +78579,20 @@
    "name_ar": "كفر السنطة",
    "name_short_ar": "كفر السنطة"
   },
+  "eg-gh-10": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.9420062,
+   "lng": 30.8164604
+  },
   "eg-gh-10-01": {
    "aliases": [
     "بسيون",
     "Basyoun",
     "مدينة بسيون"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.9420062,
+   "lng": 30.8164604,
    "name_ar": "بسيون",
    "name_short_ar": "بسيون"
   },
@@ -77008,6 +78601,9 @@
     "بسيون",
     "منطقة بسيون"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.9420062,
+   "lng": 30.8164604,
    "name_ar": "بسيون",
    "name_short_ar": "بسيون"
   },
@@ -77577,6 +79173,7 @@
    "population": 94174
   },
   "eg-gz-01-da5fe998": {
+   "merged_into": "eg-gz-05-01",
    "name_en": "Al Badrashin",
    "name_short_en": "Al Badrashin",
    "names": {
@@ -77590,12 +79187,20 @@
    "lat": 29.94644,
    "lng": 30.91687
   },
+  "eg-gz-02-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9709989,
+   "lng": 30.9539846
+  },
   "eg-gz-02-01-01": {
    "aliases": [
     "الحي الأول",
     "حي الأول",
     "منطقة الحي الأول"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9709989,
+   "lng": 30.9539846,
    "name_ar": "الحي الأول",
    "name_short_ar": "الحي الأول"
   },
@@ -77607,12 +79212,20 @@
    "name_ar": "كمبوندات الحي الأول",
    "name_short_ar": "كمبوندات الحي الأول"
   },
+  "eg-gz-02-02": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9644593,
+   "lng": 30.9429339
+  },
   "eg-gz-02-02-01": {
    "aliases": [
     "الحي الثاني",
     "حي الثاني",
     "منطقة الحي الثاني"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9644593,
+   "lng": 30.9429339,
    "name_ar": "الحي الثاني",
    "name_short_ar": "الحي الثاني"
   },
@@ -77624,12 +79237,20 @@
    "name_ar": "كمبوندات الحي الثاني",
    "name_short_ar": "كمبوندات الحي الثاني"
   },
+  "eg-gz-02-03": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9586327,
+   "lng": 30.9353618
+  },
   "eg-gz-02-03-01": {
    "aliases": [
     "الحي الثالث",
     "حي الثالث",
     "منطقة الحي الثالث"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9586327,
+   "lng": 30.9353618,
    "name_ar": "الحي الثالث",
    "name_short_ar": "الحي الثالث"
   },
@@ -77641,12 +79262,20 @@
    "name_ar": "كمبوندات الحي الثالث",
    "name_short_ar": "كمبوندات الحي الثالث"
   },
+  "eg-gz-02-04": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9538924,
+   "lng": 30.9272548
+  },
   "eg-gz-02-04-01": {
    "aliases": [
     "الحي الرابع",
     "حي الرابع",
     "منطقة الحي الرابع"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9538924,
+   "lng": 30.9272548,
    "name_ar": "الحي الرابع",
    "name_short_ar": "الحي الرابع"
   },
@@ -77658,12 +79287,20 @@
    "name_ar": "كمبوندات الحي الرابع",
    "name_short_ar": "كمبوندات الحي الرابع"
   },
+  "eg-gz-02-05": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9493146,
+   "lng": 30.9173019
+  },
   "eg-gz-02-05-01": {
    "aliases": [
     "الحي الخامس",
     "حي الخامس",
     "منطقة الحي الخامس"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9493146,
+   "lng": 30.9173019,
    "name_ar": "الحي الخامس",
    "name_short_ar": "الحي الخامس"
   },
@@ -77675,12 +79312,20 @@
    "name_ar": "كمبوندات الحي الخامس",
    "name_short_ar": "كمبوندات الحي الخامس"
   },
+  "eg-gz-02-06": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9435383,
+   "lng": 30.9091724
+  },
   "eg-gz-02-06-01": {
    "aliases": [
     "الحي السادس",
     "حي السادس",
     "منطقة الحي السادس"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9435383,
+   "lng": 30.9091724,
    "name_ar": "الحي السادس",
    "name_short_ar": "الحي السادس"
   },
@@ -77692,12 +79337,20 @@
    "name_ar": "كمبوندات الحي السادس",
    "name_short_ar": "كمبوندات الحي السادس"
   },
+  "eg-gz-02-07": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9831735,
+   "lng": 30.9425992
+  },
   "eg-gz-02-07-01": {
    "aliases": [
     "الحي السابع",
     "حي السابع",
     "منطقة الحي السابع"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9831735,
+   "lng": 30.9425992,
    "name_ar": "الحي السابع",
    "name_short_ar": "الحي السابع"
   },
@@ -77709,12 +79362,20 @@
    "name_ar": "كمبوندات الحي السابع",
    "name_short_ar": "كمبوندات الحي السابع"
   },
+  "eg-gz-02-08": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9751262,
+   "lng": 30.9352695
+  },
   "eg-gz-02-08-01": {
    "aliases": [
     "الحي الثامن",
     "حي الثامن",
     "منطقة الحي الثامن"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9751262,
+   "lng": 30.9352695,
    "name_ar": "الحي الثامن",
    "name_short_ar": "الحي الثامن"
   },
@@ -77726,12 +79387,20 @@
    "name_ar": "كمبوندات الحي الثامن",
    "name_short_ar": "كمبوندات الحي الثامن"
   },
+  "eg-gz-02-09": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9702152,
+   "lng": 30.9281821
+  },
   "eg-gz-02-09-01": {
    "aliases": [
     "الحي التاسع",
     "حي التاسع",
     "منطقة الحي التاسع"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9702152,
+   "lng": 30.9281821,
    "name_ar": "الحي التاسع",
    "name_short_ar": "الحي التاسع"
   },
@@ -77743,12 +79412,20 @@
    "name_ar": "كمبوندات الحي التاسع",
    "name_short_ar": "كمبوندات الحي التاسع"
   },
+  "eg-gz-02-10": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9645838,
+   "lng": 30.9207037
+  },
   "eg-gz-02-10-01": {
    "aliases": [
     "الحي العاشر",
     "حي العاشر",
     "منطقة الحي العاشر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9645838,
+   "lng": 30.9207037,
    "name_ar": "الحي العاشر",
    "name_short_ar": "الحي العاشر"
   },
@@ -77760,12 +79437,20 @@
    "name_ar": "كمبوندات الحي العاشر",
    "name_short_ar": "كمبوندات الحي العاشر"
   },
+  "eg-gz-02-11": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9578691,
+   "lng": 30.9110371
+  },
   "eg-gz-02-11-01": {
    "aliases": [
     "الحي الحادي عشر",
     "حي الحادي عشر",
     "منطقة الحي الحادي عشر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9578691,
+   "lng": 30.9110371,
    "name_ar": "الحي الحادي عشر",
    "name_short_ar": "الحي الحادي عشر"
   },
@@ -77777,12 +79462,20 @@
    "name_ar": "كمبوندات الحي الحادي عشر",
    "name_short_ar": "كمبوندات الحي الحادي عشر"
   },
+  "eg-gz-02-12": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9531525,
+   "lng": 30.902821
+  },
   "eg-gz-02-12-01": {
    "aliases": [
     "الحي الثاني عشر",
     "حي الثاني عشر",
     "منطقة الحي الثاني عشر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.9531525,
+   "lng": 30.902821,
    "name_ar": "الحي الثاني عشر",
    "name_short_ar": "الحي الثاني عشر"
   },
@@ -78256,13 +79949,22 @@
    "name_ar": "الحوامدية الجديدة",
    "name_short_ar": "الحوامدية الجديدة"
   },
+  "eg-gz-05": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.8513253,
+   "lng": 31.2744094
+  },
   "eg-gz-05-01": {
    "aliases": [
     "البدرشين",
     "بدرشين",
     "El-Badrashin",
-    "مدينة البدرشين"
+    "مدينة البدرشين",
+    "Al Badrashin"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.8513253,
+   "lng": 31.2744094,
    "name_ar": "البدرشين",
    "name_short_ar": "البدرشين"
   },
@@ -78273,6 +79975,9 @@
     "منطقة البدرشين",
     "قرية البدرشين"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.8513253,
+   "lng": 31.2744094,
    "name_ar": "البدرشين",
    "name_short_ar": "البدرشين"
   },
@@ -78525,6 +80230,7 @@
    }
   },
   "eg-hurghada-aee83d53": {
+   "merged_into": "ba-hurghada-1-sakala",
    "name_en": "Al Sakala",
    "name_short_en": "Al Sakala",
    "names": {
@@ -78668,6 +80374,7 @@
     "فايد",
     "منطقة فايد"
    ],
+   "merged_into": "eg-is-02-01",
    "name_ar": "فايد",
    "name_short_ar": "فايد"
   },
@@ -78685,6 +80392,7 @@
     "قنطرة شرق",
     "منطقة القنطرة شرق"
    ],
+   "merged_into": "eg-is-03-01",
    "name_ar": "القنطرة شرق",
    "name_short_ar": "القنطرة شرق"
   },
@@ -78694,6 +80402,7 @@
     "قنطرة غرب",
     "منطقة القنطرة غرب"
    ],
+   "merged_into": "eg-is-04-01",
    "name_ar": "القنطرة غرب",
    "name_short_ar": "القنطرة غرب"
   },
@@ -78769,6 +80478,7 @@
    "name_short_ar": "الزراعات"
   },
   "eg-is-01-58c0afa3": {
+   "merged_into": "eg-is-07-02-04",
    "name_en": "Sheikh Zayed",
    "name_short_en": "Sheikh Zayed",
    "names": {
@@ -78791,6 +80501,9 @@
     "مركز فايد",
     "مدينة فايد"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3284806,
+   "lng": 32.3007771,
    "name_ar": "فايد",
    "name_short_ar": "فايد"
   },
@@ -78798,8 +80511,13 @@
    "aliases": [
     "فايد",
     "Fayed",
-    "حي فايد"
+    "حي فايد",
+    "Fayed Area",
+    "منطقة فايد"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3284806,
+   "lng": 32.3007771,
    "name_ar": "فايد",
    "name_short_ar": "فايد"
   },
@@ -78883,6 +80601,9 @@
     "مركز القنطرة شرق",
     "مدينة القنطرة شرق"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.8636259,
+   "lng": 32.3251656,
    "name_ar": "القنطرة شرق",
    "name_short_ar": "القنطرة شرق"
   },
@@ -78891,8 +80612,13 @@
     "القنطرة شرق",
     "قنطرة شرق",
     "East Qantara",
-    "حي القنطرة شرق"
+    "حي القنطرة شرق",
+    "East Qantara Area",
+    "منطقة القنطرة شرق"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.8636259,
+   "lng": 32.3251656,
    "name_ar": "القنطرة شرق",
    "name_short_ar": "القنطرة شرق"
   },
@@ -78931,6 +80657,9 @@
     "مركز القنطرة غرب",
     "مدينة القنطرة غرب"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.8550945,
+   "lng": 32.3096054,
    "name_ar": "القنطرة غرب",
    "name_short_ar": "القنطرة غرب"
   },
@@ -78939,8 +80668,13 @@
     "القنطرة غرب",
     "قنطرة غرب",
     "West Qantara",
-    "حي القنطرة غرب"
+    "حي القنطرة غرب",
+    "West Qantara Area",
+    "منطقة القنطرة غرب"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.8550945,
+   "lng": 32.3096054,
    "name_ar": "القنطرة غرب",
    "name_short_ar": "القنطرة غرب"
   },
@@ -79081,8 +80815,24 @@
   "eg-is-07-02": {
    "parent_id": "eg-is-01"
   },
+  "eg-is-07-02-04": {
+   "aliases": [
+    "الشيخ زايد",
+    "شيخ زايد",
+    "Sheikh Zayed"
+   ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.6067112,
+   "lng": 32.2934343
+  },
   "eg-is-08-01": {
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 30.3284806,
+   "lng": 32.3007771,
    "parent_id": "eg-is-02"
+  },
+  "eg-is-08-01-03": {
+   "merged_into": "eg-is-07-02-04"
   },
   "eg-is-08-01-04": {
    "confidence": "geonames-gov-name-match",
@@ -79090,9 +80840,15 @@
    "lng": 32.24849
   },
   "eg-is-09-01": {
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 30.8636259,
+   "lng": 32.3251656,
    "parent_id": "eg-is-03"
   },
   "eg-is-10-01": {
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 30.8550945,
+   "lng": 32.3096054,
    "parent_id": "eg-is-04"
   },
   "eg-is-11-01": {
@@ -84239,8 +85995,13 @@
   "eg-qly-001-003-mit-kanana-area": {
    "aliases": [
     "ميت كنانة",
-    "منطقة ميت كنانة"
+    "منطقة ميت كنانة",
+    "قرية ميت كنانة",
+    "Mit Kanana Village"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.3844859,
+   "lng": 31.2588711,
    "name_ar": "ميت كنانة",
    "name_short_ar": "ميت كنانة"
   },
@@ -84450,6 +86211,7 @@
     "Kafr Shukr",
     "حي كفر شكر"
    ],
+   "merged_into": "eg-qly-006-001",
    "name_ar": "كفر شكر",
    "name_short_ar": "كفر شكر"
   },
@@ -84458,6 +86220,7 @@
     "كفر شكر البلد",
     "منطقة كفر شكر البلد"
    ],
+   "merged_into": "eg-qly-006-001-kafr-shukr-el-balad-area",
    "name_ar": "كفر شكر البلد",
    "name_short_ar": "كفر شكر البلد"
   },
@@ -84505,6 +86268,9 @@
     "مركز كفر شكر",
     "مدينة كفر شكر"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.5478299,
+   "lng": 31.2594426,
    "name_ar": "كفر شكر",
    "name_short_ar": "كفر شكر"
   },
@@ -84513,8 +86279,13 @@
     "كفر شكر",
     "Kafr Shukr",
     "قسم كفر شكر",
-    "حي كفر شكر"
+    "حي كفر شكر",
+    "قرية كفر شكر",
+    "Kafr Shukr Village"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.5478299,
+   "lng": 31.2594426,
    "name_ar": "كفر شكر",
    "name_short_ar": "كفر شكر"
   },
@@ -84562,6 +86333,9 @@
    "lat": 30.16035,
    "lng": 31.23743
   },
+  "eg-qly-007-001-mit-kanana-village": {
+   "merged_into": "eg-qly-001-003-mit-kanana-area"
+  },
   "eg-qly-007-001-mit-nima-village": {
    "confidence": "geonames-gov-name-match",
    "lat": 30.14607,
@@ -84577,6 +86351,7 @@
    "parent_id": "eg-qly-004-001"
   },
   "eg-qly-009-001-kafr-shukr-village": {
+   "merged_into": "eg-qly-006-001",
    "parent_id": "eg-qly-004-001"
   },
   "eg-qly-010-001-new-toukh-village": {
@@ -84711,21 +86486,41 @@
    "name_ar": "المعابد",
    "name_short_ar": "المعابد"
   },
+  "eg-shg-akh-002-001": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-shg-akh-002-002": {
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
   "eg-shg-akh-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
    "lng": 31.78341
   },
+  "eg-shg-akh-002-008": {
+   "merged_into": "eg-asw-asw-m-001-004"
+  },
+  "eg-shg-akh-002-012": {
+   "merged_into": "eg-shg-mns-002-009"
+  },
   "eg-shg-akh-002-013": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-akh-002-014": {
+   "merged_into": "eg-asy-fth-002-009"
+  },
+  "eg-shg-akh-002-015": {
+   "merged_into": "eg-gn408919"
   },
   "eg-shg-akh-002-018": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "eg-shg-bal": {
@@ -84759,28 +86554,51 @@
   "eg-shg-bal-002-002": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.46338,
-   "lng": 31.82178
+   "lng": 31.82178,
+   "merged_into": "eg-shg-akh-002-ahaiwa-sharq"
   },
   "eg-shg-bal-002-003": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.43556,
-   "lng": 31.80649
+   "lng": 31.80649,
+   "merged_into": "eg-shg-mns-002-003"
   },
   "eg-shg-bal-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
-   "lng": 31.78341
+   "lng": 31.78341,
+   "merged_into": "eg-shg-akh-002-004"
+  },
+  "eg-shg-bal-002-005": {
+   "merged_into": "eg-gn359989"
+  },
+  "eg-shg-bal-002-007": {
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
+  "eg-shg-bal-002-008": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-shg-bal-002-009": {
+   "merged_into": "eg-shg-mns-002-008"
+  },
+  "eg-shg-bal-002-010": {
+   "merged_into": "eg-shg-mns-002-009"
   },
   "eg-shg-bal-002-011": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-bal-002-012": {
+   "merged_into": "eg-asy-mnf-002-bani-majd"
   },
   "eg-shg-bal-002-015": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "eg-shg-dar": {
@@ -84812,28 +86630,51 @@
   "eg-shg-dar-002-002": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.46338,
-   "lng": 31.82178
+   "lng": 31.82178,
+   "merged_into": "eg-shg-akh-002-ahaiwa-sharq"
   },
   "eg-shg-dar-002-003": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.43556,
-   "lng": 31.80649
+   "lng": 31.80649,
+   "merged_into": "eg-shg-mns-002-003"
   },
   "eg-shg-dar-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
-   "lng": 31.78341
+   "lng": 31.78341,
+   "merged_into": "eg-shg-akh-002-004"
+  },
+  "eg-shg-dar-002-005": {
+   "merged_into": "eg-gn359989"
+  },
+  "eg-shg-dar-002-006": {
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
+  "eg-shg-dar-002-007": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-shg-dar-002-008": {
+   "merged_into": "eg-shg-mns-002-008"
+  },
+  "eg-shg-dar-002-009": {
+   "merged_into": "eg-shg-mns-002-009"
   },
   "eg-shg-dar-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-dar-002-011": {
+   "merged_into": "eg-asy-mnf-002-bani-majd"
   },
   "eg-shg-dar-002-013": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "eg-shg-ghn": {
@@ -84861,28 +86702,51 @@
   "eg-shg-ghn-002-002": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.46338,
-   "lng": 31.82178
+   "lng": 31.82178,
+   "merged_into": "eg-shg-akh-002-ahaiwa-sharq"
   },
   "eg-shg-ghn-002-003": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.43556,
-   "lng": 31.80649
+   "lng": 31.80649,
+   "merged_into": "eg-shg-mns-002-003"
   },
   "eg-shg-ghn-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
-   "lng": 31.78341
+   "lng": 31.78341,
+   "merged_into": "eg-shg-akh-002-004"
+  },
+  "eg-shg-ghn-002-005": {
+   "merged_into": "eg-gn359989"
+  },
+  "eg-shg-ghn-002-006": {
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
+  "eg-shg-ghn-002-007": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-shg-ghn-002-008": {
+   "merged_into": "eg-shg-mns-002-008"
+  },
+  "eg-shg-ghn-002-009": {
+   "merged_into": "eg-shg-mns-002-009"
   },
   "eg-shg-ghn-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-ghn-002-011": {
+   "merged_into": "eg-asy-mnf-002-bani-majd"
   },
   "eg-shg-ghn-002-013": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "eg-shg-ghw": {
@@ -84914,28 +86778,51 @@
   "eg-shg-ghw-002-002": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.46338,
-   "lng": 31.82178
+   "lng": 31.82178,
+   "merged_into": "eg-shg-akh-002-ahaiwa-sharq"
   },
   "eg-shg-ghw-002-003": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.43556,
-   "lng": 31.80649
+   "lng": 31.80649,
+   "merged_into": "eg-shg-mns-002-003"
   },
   "eg-shg-ghw-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
-   "lng": 31.78341
+   "lng": 31.78341,
+   "merged_into": "eg-shg-akh-002-004"
+  },
+  "eg-shg-ghw-002-005": {
+   "merged_into": "eg-gn359989"
+  },
+  "eg-shg-ghw-002-006": {
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
+  "eg-shg-ghw-002-007": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-shg-ghw-002-008": {
+   "merged_into": "eg-shg-mns-002-008"
+  },
+  "eg-shg-ghw-002-009": {
+   "merged_into": "eg-shg-mns-002-009"
   },
   "eg-shg-ghw-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-ghw-002-011": {
+   "merged_into": "eg-asy-mnf-002-bani-majd"
   },
   "eg-shg-ghw-002-013": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "eg-shg-mar": {
@@ -84969,28 +86856,51 @@
   "eg-shg-mar-002-002": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.46338,
-   "lng": 31.82178
+   "lng": 31.82178,
+   "merged_into": "eg-shg-akh-002-ahaiwa-sharq"
   },
   "eg-shg-mar-002-003": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.43556,
-   "lng": 31.80649
+   "lng": 31.80649,
+   "merged_into": "eg-shg-mns-002-003"
   },
   "eg-shg-mar-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
-   "lng": 31.78341
+   "lng": 31.78341,
+   "merged_into": "eg-shg-akh-002-004"
+  },
+  "eg-shg-mar-002-005": {
+   "merged_into": "eg-gn359989"
+  },
+  "eg-shg-mar-002-006": {
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
+  "eg-shg-mar-002-007": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-shg-mar-002-008": {
+   "merged_into": "eg-shg-mns-002-008"
+  },
+  "eg-shg-mar-002-009": {
+   "merged_into": "eg-shg-mns-002-009"
   },
   "eg-shg-mar-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-mar-002-011": {
+   "merged_into": "eg-asy-mnf-002-bani-majd"
   },
   "eg-shg-mar-002-013": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "eg-shg-mns": {
@@ -85024,7 +86934,8 @@
   "eg-shg-mns-002-002": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.46338,
-   "lng": 31.82178
+   "lng": 31.82178,
+   "merged_into": "eg-shg-akh-002-ahaiwa-sharq"
   },
   "eg-shg-mns-002-003": {
    "confidence": "geonames-gov-name-match",
@@ -85034,18 +86945,33 @@
   "eg-shg-mns-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
-   "lng": 31.78341
+   "lng": 31.78341,
+   "merged_into": "eg-shg-akh-002-004"
+  },
+  "eg-shg-mns-002-005": {
+   "merged_into": "eg-gn359989"
+  },
+  "eg-shg-mns-002-006": {
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
+  "eg-shg-mns-002-007": {
+   "merged_into": "eg-asy-abn-002-006"
   },
   "eg-shg-mns-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-mns-002-011": {
+   "merged_into": "eg-asy-mnf-002-bani-majd"
   },
   "eg-shg-mns-002-013": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "eg-shg-new-akhmim": {
@@ -85082,28 +87008,51 @@
   "eg-shg-saq-002-002": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.46338,
-   "lng": 31.82178
+   "lng": 31.82178,
+   "merged_into": "eg-shg-akh-002-ahaiwa-sharq"
   },
   "eg-shg-saq-002-003": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.43556,
-   "lng": 31.80649
+   "lng": 31.80649,
+   "merged_into": "eg-shg-mns-002-003"
   },
   "eg-shg-saq-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
-   "lng": 31.78341
+   "lng": 31.78341,
+   "merged_into": "eg-shg-akh-002-004"
+  },
+  "eg-shg-saq-002-005": {
+   "merged_into": "eg-gn359989"
+  },
+  "eg-shg-saq-002-006": {
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
+  "eg-shg-saq-002-007": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-shg-saq-002-008": {
+   "merged_into": "eg-shg-mns-002-008"
+  },
+  "eg-shg-saq-002-009": {
+   "merged_into": "eg-shg-mns-002-009"
   },
   "eg-shg-saq-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-saq-002-011": {
+   "merged_into": "eg-asy-mnf-002-bani-majd"
   },
   "eg-shg-saq-002-013": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "eg-shg-soh": {
@@ -85222,28 +87171,51 @@
   "eg-shg-tht-002-002": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.46338,
-   "lng": 31.82178
+   "lng": 31.82178,
+   "merged_into": "eg-shg-akh-002-ahaiwa-sharq"
   },
   "eg-shg-tht-002-003": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.43556,
-   "lng": 31.80649
+   "lng": 31.80649,
+   "merged_into": "eg-shg-mns-002-003"
   },
   "eg-shg-tht-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
-   "lng": 31.78341
+   "lng": 31.78341,
+   "merged_into": "eg-shg-akh-002-004"
+  },
+  "eg-shg-tht-002-005": {
+   "merged_into": "eg-gn359989"
+  },
+  "eg-shg-tht-002-006": {
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
+  "eg-shg-tht-002-007": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-shg-tht-002-008": {
+   "merged_into": "eg-shg-mns-002-008"
+  },
+  "eg-shg-tht-002-009": {
+   "merged_into": "eg-shg-mns-002-009"
   },
   "eg-shg-tht-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-tht-002-011": {
+   "merged_into": "eg-asy-mnf-002-bani-majd"
   },
   "eg-shg-tht-002-013": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "eg-shg-tma": {
@@ -85275,33 +87247,54 @@
   "eg-shg-tma-002-002": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.46338,
-   "lng": 31.82178
+   "lng": 31.82178,
+   "merged_into": "eg-shg-akh-002-ahaiwa-sharq"
   },
   "eg-shg-tma-002-003": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.43556,
-   "lng": 31.80649
+   "lng": 31.80649,
+   "merged_into": "eg-shg-mns-002-003"
   },
   "eg-shg-tma-002-004": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.58207,
-   "lng": 31.78341
+   "lng": 31.78341,
+   "merged_into": "eg-shg-akh-002-004"
+  },
+  "eg-shg-tma-002-005": {
+   "merged_into": "eg-gn359989"
   },
   "eg-shg-tma-002-006": {
    "confidence": "geonames-exact-name-near-parent",
    "lat": 26.9081,
-   "lng": 31.33977
+   "lng": 31.33977,
+   "merged_into": "eg-asy-ghn-002-azayza"
+  },
+  "eg-shg-tma-002-007": {
+   "merged_into": "eg-asy-abn-002-006"
+  },
+  "eg-shg-tma-002-008": {
+   "merged_into": "eg-shg-mns-002-008"
+  },
+  "eg-shg-tma-002-009": {
+   "merged_into": "eg-shg-mns-002-009"
   },
   "eg-shg-tma-002-010": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.4775,
    "lng": 31.80394,
+   "merged_into": "eg-shg-mns-001",
    "population": 91149
+  },
+  "eg-shg-tma-002-011": {
+   "merged_into": "eg-asy-mnf-002-bani-majd"
   },
   "eg-shg-tma-002-013": {
    "confidence": "geonames-gov-name-match",
    "lat": 26.65817,
    "lng": 31.67137,
+   "merged_into": "eg-shg-saq-001",
    "population": 34273
   },
   "jsn-abr": {
@@ -85854,6 +87847,9 @@
     "خليج القرش",
     "منطقة خليج القرش"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 27.9511526,
+   "lng": 34.3811647,
    "name_ar": "خليج القرش",
    "name_short_ar": "خليج القرش"
   },
@@ -85903,6 +87899,7 @@
     "خليج القرش",
     "منطقة خليج القرش"
    ],
+   "merged_into": "jsn-shm-1-06",
    "name_ar": "خليج القرش",
    "name_short_ar": "خليج القرش"
   },
@@ -86321,7 +88318,10 @@
     "ومدينة إسنا",
     "مركز ومدينة إسنا"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "markaz",
+   "lat": 25.2936689,
+   "lng": 32.5531993,
    "name_ar": "إسنا",
    "name_short_ar": "إسنا"
   },
@@ -86331,6 +88331,9 @@
     "Esna",
     "مدينة إسنا"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2936689,
+   "lng": 32.5531993,
    "name_ar": "إسنا",
    "name_short_ar": "إسنا"
   },
@@ -86366,6 +88369,11 @@
    ],
    "name_ar": "مقابر إسنا",
    "name_short_ar": "مقابر إسنا"
+  },
+  "lux-esn-2-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2936689,
+   "lng": 32.5531993
   },
   "lux-esn-2-08": {
    "confidence": "geonames-gov-name-match",
@@ -86533,6 +88541,7 @@
    }
   },
   "lux-lux-e53065c4": {
+   "merged_into": "lux-esn-1",
    "name_en": "Esna",
    "name_short_en": "Esna",
    "names": {
@@ -86785,7 +88794,10 @@
     "ومدينة القرنة",
     "مركز ومدينة القرنة"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "markaz",
+   "lat": 25.716667,
+   "lng": 32.6,
    "name_ar": "القرنة",
    "name_short_ar": "القرنة"
   },
@@ -86796,6 +88808,9 @@
     "Qurna",
     "مدينة القرنة"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.716667,
+   "lng": 32.6,
    "name_ar": "القرنة",
    "name_short_ar": "القرنة"
   },
@@ -86890,6 +88905,11 @@
    "name_ar": "مقابر النبلاء",
    "name_short_ar": "مقابر النبلاء"
   },
+  "lux-qrn-2-01": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.716667,
+   "lng": 32.6
+  },
   "lux-qrn-2-02": {
    "confidence": "osm-exact-name-gov-match-alias",
    "lat": 25.7147184,
@@ -86908,9 +88928,13 @@
   "lux-tod": {
    "aliases": [
     "ومدينة الطود",
-    "مركز ومدينة الطود"
+    "مركز ومدينة الطود",
+    "طود"
    ],
+   "confidence": "osm-exact-name-gov-match-alias",
    "kind": "markaz",
+   "lat": 25.583701,
+   "lng": 32.531244,
    "name_ar": "الطود",
    "name_short_ar": "الطود"
   },
@@ -86919,7 +88943,9 @@
     "الطود",
     "طود",
     "Tod",
-    "مدينة الطود"
+    "مدينة الطود",
+    "قرية الطود",
+    "Tod Village"
    ],
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.58278,
@@ -86959,6 +88985,9 @@
    ],
    "name_ar": "مقابر الطود",
    "name_short_ar": "مقابر الطود"
+  },
+  "lux-tod-2-01": {
+   "merged_into": "lux-tod-1"
   },
   "lux-zin": {
    "aliases": [
@@ -89838,6 +91867,7 @@
     "فيصل",
     "منطقة فيصل"
    ],
+   "merged_into": "suz-sue-2",
    "name_ar": "فيصل",
    "name_short_ar": "فيصل"
   },
@@ -89881,8 +91911,13 @@
    "aliases": [
     "فيصل",
     "Faisal",
-    "حي فيصل"
+    "حي فيصل",
+    "Faisal Area",
+    "منطقة فيصل"
    ],
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 30.0876192,
+   "lng": 32.478363,
    "name_ar": "فيصل",
    "name_short_ar": "فيصل"
   },
@@ -90081,7 +92116,10 @@
     "ومدينة بلاط",
     "مركز ومدينة بلاط"
    ],
+   "confidence": "osm-exact-name-gov-match",
    "kind": "markaz",
+   "lat": 25.5592052,
+   "lng": 29.2651121,
    "name_ar": "بلاط",
    "name_short_ar": "بلاط"
   },
@@ -90089,7 +92127,9 @@
    "aliases": [
     "بلاط",
     "Balat",
-    "مدينة بلاط"
+    "مدينة بلاط",
+    "قرية بلاط",
+    "Balat Village"
    ],
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.56187,
@@ -90130,6 +92170,14 @@
    ],
    "name_ar": "القصر الإسلامي",
    "name_short_ar": "القصر الإسلامي"
+  },
+  "wad-blt-2-01": {
+   "merged_into": "wad-blt-1"
+  },
+  "wad-blt-2-03": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.5495622,
+   "lng": 29.2997364
   },
   "wad-brs": {
    "aliases": [
@@ -90309,6 +92357,9 @@
    ],
    "name_ar": "جبل الإنكليز",
    "name_short_ar": "جبل الإنكليز"
+  },
+  "wad-far-2-02": {
+   "merged_into": "wad-blt-2-03"
   },
   "wad-khg": {
    "aliases": [
