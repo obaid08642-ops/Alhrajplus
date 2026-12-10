@@ -16,6 +16,26 @@ import sys
 ARABIC = re.compile(r"[\u0600-\u06ff]")
 TRANSLATED = re.compile(r"\b(?:t|tr)\s*\(")
 ALLOW = re.compile(r"i18n-(?:data|allow)")
+# Only the five generated chunks are exempt, at their exact path: a
+# hand-written auto_xx.json (or one under mobile/src) is not a dictionary.
+CHUNK_FILE = re.compile(r"^frontend/src/i18n/auto_(?:en|ur|hi|bn|fr)\.json$")
+
+
+def is_dictionary_file(path: str) -> bool:
+    return (
+        path.endswith("I18nContext.js")
+        or path.endswith("auto_translations.json")
+        or bool(CHUNK_FILE.search(path))
+    )
+
+
+def is_violation(path: str, line: str) -> bool:
+    return bool(
+        ARABIC.search(line)
+        and not is_dictionary_file(path)
+        and not TRANSLATED.search(line)
+        and not ALLOW.search(line)
+    )
 
 
 def added_source_lines(base: str) -> list[tuple[str, int, str]]:
@@ -37,12 +57,27 @@ def added_source_lines(base: str) -> list[tuple[str, int, str]]:
             continue
         if raw.startswith("+") and not raw.startswith("+++"):
             line = raw[1:]
-            dictionary_file = current_file.endswith("I18nContext.js") or current_file.endswith("auto_translations.json")
-            if ARABIC.search(line) and not dictionary_file and not TRANSLATED.search(line) and not ALLOW.search(line):
+            if is_violation(current_file, line):
                 found.append((current_file, current_line, line.strip()))
             current_line += 1
         elif raw and not raw.startswith("-"):
             current_line += 1
+    # `git diff` never shows untracked files, so a brand-new source file
+    # full of Arabic literals passed locally (CI catches it only after
+    # commit). Scan untracked files under the guarded trees too; in CI
+    # there are none, so this is a no-op there.
+    untracked = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard", "--", "frontend/src", "mobile/src"],
+        cwd=root, check=True, text=True, capture_output=True,
+    ).stdout.splitlines()
+    for rel in untracked:
+        try:
+            lines = open(os.path.join(root, rel), encoding="utf-8", errors="ignore").read().splitlines()
+        except OSError:
+            continue
+        for number, line in enumerate(lines, 1):
+            if is_violation(rel, line):
+                found.append((rel, number, line.strip()))
     return found
 
 

@@ -141,7 +141,7 @@ function AirportPicker({ label, value, onChange, testid }) {
                 className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body text-start flex items-center justify-between gap-2"
             >
                 <span className="truncate">{selected ? `${selected.ar} (${selected.code})` : "اختر المطار"}</span>
-                <span className="text-[var(--text-muted)] text-xs">{selected?.country}</span>
+                <span className="text-[var(--text-muted)] text-xs">{selected ? tr(selected.country) : ""}</span>
             </button>
             {open && (
                 <div className="absolute z-30 mt-1 w-full bg-[var(--surface)] rounded-xl border border-[var(--border)] shadow-2xl overflow-hidden">
@@ -168,7 +168,7 @@ function AirportPicker({ label, value, onChange, testid }) {
                             >
                                 <div className="min-w-0">
                                     <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{a.ar} <span className="text-[var(--text-muted)] text-xs">({a.code})</span></div>
-                                    <div className="text-[10px] text-[var(--text-muted)] font-arabic-body truncate">{a.en} • {a.country}</div>
+                                    <div className="text-[10px] text-[var(--text-muted)] font-arabic-body truncate">{a.en} • {tr(a.country)}</div>
                                 </div>
                             </button>
                         ))}

@@ -1220,6 +1220,31 @@
    "population": null,
    "sort": 5046,
    "source": "phase2b-gulf"
+  },
+  {
+   "_id": "bh-ca-02-sitra-industrial",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "BH",
+   "id": "bh-ca-02-sitra-industrial",
+   "kind": "district",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm3",
+   "lng": null,
+   "name_ar": "سترة الصناعية",
+   "name_en": "Sitra Industrial",
+   "name_short_ar": "سترة الصناعية",
+   "name_short_en": "Sitra Industrial",
+   "names": {
+    "ar": "سترة الصناعية",
+    "en": "Sitra Industrial"
+   },
+   "parent_id": "bh-ca-02",
+   "population": null,
+   "sort": 9100,
+   "source": "phase9-gulf"
   }
  ],
  "country": "BH",

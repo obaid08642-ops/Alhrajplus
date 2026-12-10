@@ -1658,6 +1658,13 @@
     "bn": "আপনি যখন মোবাইল নম্বর যাচাই করেন, তখন যাচাই কোড পাঠানো ও পরীক্ষার জন্য আপনার নম্বর Twilio Verify-তে পাঠানো হতে পারে। পরিচয় যাচাই প্ল্যাটফর্মের বাইরে বা প্রশাসনিক পর্যালোচনায় হয়; আমরা যাচাইয়ের ফলাফল, মেয়াদ শেষের তারিখ ও পদ্ধতি লিপিবদ্ধ করি, এবং প্ল্যাটফর্ম চ্যাটের মাধ্যমে পরিচয়পত্রের ছবি পাঠাতে বলি না। যাচাইয়ের জন্য প্রশাসনকে নথি দিলে তা শুধু সেই যাচাই পর্যালোচনায় ব্যবহৃত হয় এবং শুধু সেই উদ্দেশ্য ও আইনি বাধ্যবাধকতার জন্য যতদিন প্রয়োজন ততদিন রাখা হয়।",
     "fr": "Lorsque vous vérifiez votre numéro de mobile, celui-ci peut être envoyé à Twilio Verify pour l'envoi et le contrôle du code de vérification. La vérification d'identité se fait hors plateforme ou par examen administratif ; nous enregistrons le résultat, sa date d'expiration et sa méthode, et nous ne demandons pas l'envoi d'images de documents d'identité via les discussions de la plateforme. Si vous fournissez un document à l'administration aux fins de vérification, il n'est utilisé que pour cet examen et conservé uniquement le temps nécessaire à cette fin et au respect de la loi."
   },
+  "رسائل التواصل": {
+    "en": "Contact messages",
+    "ur": "رابطہ پیغامات",
+    "hi": "संपर्क संदेश",
+    "bn": "যোগাযোগের বার্তা",
+    "fr": "Messages de contact"
+  },
   "إظهار رقم الجوال": {
     "en": "Show mobile number",
     "ur": "موبائل نمبر دکھائیں",
@@ -3309,6 +3316,13 @@
     "hi": "(शीर्ष)",
     "bn": "(সর্বোচ্চ)",
     "fr": "(Le plus élevé)"
+  },
+  "رسائل نموذج التواصل العامة": {
+    "en": "Messages from the public contact form",
+    "ur": "عوامی رابطہ فارم کے پیغامات",
+    "hi": "सार्वजनिक संपर्क फ़ॉर्म के संदेश",
+    "bn": "সাধারণ যোগাযোগ ফর্মের বার্তা",
+    "fr": "Messages du formulaire de contact public"
   },
   "آل مكتوم": {
     "en": "Al Maktoum",
@@ -4962,6 +4976,13 @@
     "bn": "ওমান",
     "fr": "Oman"
   },
+  "مفتوحة": {
+    "en": "Open",
+    "ur": "کھلا",
+    "hi": "खुलا",
+    "bn": "খোলا",
+    "fr": "Ouvert"
+  },
   "فرنسا": {
     "en": "France",
     "ur": "فرانس",
@@ -6613,6 +6634,13 @@
     "hi": "डिवाइस और सूचनाएँ",
     "bn": "ডিভাইস ও বিজ্ঞপ্তি",
     "fr": "Appareil et notifications"
+  },
+  "مقروءة": {
+    "en": "Read",
+    "ur": "پڑھا گیا",
+    "hi": "पढ़ा गया",
+    "bn": "পঠিত",
+    "fr": "Lu"
   },
   "اختر مدينة من القائمة": {
     "en": "Pick a city from the list",
@@ -8273,6 +8301,13 @@
     "bn": "অ্যালার্ট চালু",
     "fr": "Alertes activées"
   },
+  "مغلقة": {
+    "en": "Closed",
+    "ur": "بند",
+    "hi": "बंद",
+    "bn": "বন্ধ",
+    "fr": "Fermé"
+  },
   "تعذر تحميل الإعلانات حالياً. تحقق من الاتصال وحاول مرة أخرى.": {
     "en": "Could not load listings right now. Check your connection and try again.",
     "ur": "اس وقت فہرستیں لوڈ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
@@ -9924,6 +9959,13 @@
     "hi": "सबसे पुराना",
     "bn": "সবচেয়ে পুরনো",
     "fr": "Le plus ancien"
+  },
+  "تحديد كمقروءة": {
+    "en": "Mark as read",
+    "ur": "پڑھا ہوا نشان زد کریں",
+    "hi": "पढ़ा हुआ चिह्नित करें",
+    "bn": "পঠিত হিসেবে চিহ্নিত করুন",
+    "fr": "Marquer comme lu"
   },
   "الأقرب": {
     "en": "Nearest",
@@ -11577,6 +11619,13 @@
     "bn": "সক্রিয় করুন",
     "fr": "Activer"
   },
+  "إعادة فتح": {
+    "en": "Reopen",
+    "ur": "دوبارہ کھولیں",
+    "hi": "फिर से खोलें",
+    "bn": "আবার খুলুন",
+    "fr": "Rouvrir"
+  },
   "تفعيل البرنامج": {
     "en": "Activate program",
     "ur": "پروگرام کو فعال کریں",
@@ -13228,6 +13277,13 @@
     "hi": "उपकरण का स्थान",
     "bn": "সরঞ্জামের অবস্থান",
     "fr": "Emplacement de l'équipement"
+  },
+  "تعذر التحميل": {
+    "en": "Could not load",
+    "ur": "لوڈ نہیں ہو سکا",
+    "hi": "लोड नहीं हो सका",
+    "bn": "লোড করা যায়নি",
+    "fr": "Chargement impossible"
   },
   "موقعي الحالي": {
     "en": "My current location",

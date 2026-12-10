@@ -285,7 +285,7 @@ def test_bid_insert_failure_restores_previous_top(env):
 
 
 def test_anti_snipe_does_not_extend_ended_auction(env):
-    end = NOW + timedelta(seconds=30)
+    end = datetime.now(timezone.utc) + timedelta(seconds=30)  # Phase 9: not import-time NOW (suite-duration time bomb)
     doc = _auction(auction_end_at=end.isoformat())
     doc["custom_fields"] = {"min_increment": 100,
                             "end_time": end.isoformat()}
@@ -301,7 +301,7 @@ def test_anti_snipe_does_not_extend_ended_auction(env):
 
 
 def test_anti_snipe_extends_active_auction(env):
-    end = NOW + timedelta(seconds=30)
+    end = datetime.now(timezone.utc) + timedelta(seconds=30)  # Phase 9: not import-time NOW (suite-duration time bomb)
     doc = _auction(auction_end_at=end.isoformat())
     doc["custom_fields"] = {"min_increment": 100,
                             "end_time": end.isoformat()}

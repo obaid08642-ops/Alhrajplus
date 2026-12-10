@@ -252,7 +252,7 @@ export default function ProfilePage() {
                 <div className="mt-5 grid grid-cols-3 gap-3 text-center">
                     <Stat label={tr("إعلاناتي")} value={myListings.length} />
                     <Stat label={tr("المفضلة")} value={favorites.length} />
-                    <Stat label={tr("درجة الموثوقية")} value={user.trust_score || 50} />
+                    {user.seller_trust?.score != null && <Stat label={tr("درجة الموثوقية")} value={user.seller_trust.score} />}
                 </div>
             </div>
 

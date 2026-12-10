@@ -32,7 +32,9 @@ def test_mobile_monitoring_panel_reads_health_and_confirms_manual_run():
 
 
 def test_backend_monitoring_endpoint_remains_admin_scoped_and_read_only():
-    server = SERVER.read_text(encoding="utf-8")
+    # Phase 9: monitoring strings moved to monitoring_service.py in an
+    # earlier refactor; assert across both backend modules.
+    server = SERVER.read_text(encoding="utf-8") + (ROOT / "backend" / "monitoring_service.py").read_text(encoding="utf-8")
     assert '@admin_router.get("/monitoring")' in server
     assert '@admin_router.post("/monitoring/run")' in server
     assert "Run an on-demand check without sending a duplicate operational email" in server

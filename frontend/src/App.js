@@ -74,6 +74,7 @@ function AnalyticsRouteTracker() {
     const sessionEndedRef = useRef(false);
     useEffect(() => {
         trackEvent("page_view");
+        trackEvent("screen_view");
     }, [location.pathname, location.search]);
     // D4: one session_start per signed-in app session.
     useEffect(() => {
@@ -143,6 +144,12 @@ function Layout({ children, hideNav = false }) {
 // AppRouter: handles OAuth callback fragment detection + main routes
 function AppRouter() {
     const location = useLocation();
+    // Subscribe to i18n: many pages/panels call the imported tr() without
+    // useI18n(), and React bails out on unchanged element identity, so
+    // without a consumer here they would keep the Arabic fallback after a
+    // language chunk lands (or after a language switch) until navigation.
+    // Re-rendering the router recreates route elements (state preserved).
+    useI18n();
     // Detect any OAuth callback hash (legacy Emergent #session_id= AND new Google #access_token=)
     // This catch-all is critical: even if the URL is "/" or "/foo", if hash contains tokens,
     // we route to AuthCallback so they get captured before being lost.

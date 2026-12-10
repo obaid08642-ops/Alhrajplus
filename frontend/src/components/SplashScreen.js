@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { tr } from "@/contexts/I18nContext";
+import { tr, useI18n } from "@/contexts/I18nContext";
 
 export default function SplashScreen() {
+    useI18n(); // re-render when the language chunk lands (tr() alone does not subscribe)
     const [hide, setHide] = useState(false);
     useEffect(() => {
         const t1 = setTimeout(() => setHide(true), 2000);
