@@ -216,6 +216,13 @@
     "bn": "💬 যোগাযোগের পদ্ধতি: এই ফর্মটি জমা দিলে আপনার বার্তা আমাদের অ্যাডমিন প্যানেলে পৌঁছাবে এবং 24-48 ঘণ্টার মধ্যে আপনার ইমেলের উত্তর দেওয়া হবে। একটি সঠিক ইমেল ঠিকানা প্রবেশ করিয়েছেন তা নিশ্চিত করুন।",
     "fr": "💬 Mécanisme de contact : Lorsque vous envoyez ce formulaire, votre message nous parvient sur le tableau de bord d'administration et une réponse sera envoyée à votre adresse e-mail dans les 24-48 heures. Assurez-vous d'entrer une adresse e-mail valide."
   },
+  "آخر فئة استخدمتها:": {
+    "en": "Last category you used:",
+    "ur": "آخری استعمال شدہ زمرہ:",
+    "hi": "अंतिम उपयोग की गई श्रेणी:",
+    "bn": "সর্বশেষ ব্যবহৃত বিভাগ:",
+    "fr": "Dernière catégorie utilisée :"
+  },
   "الحراج بلس هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.": {
     "en": "Haraj Plus is a modern Arab buying and selling platform for Gulf countries, powered by artificial intelligence to make the buying and selling process faster, smarter, and more secure.",
     "ur": "الحراج بلس خلیجی ممالک کے لیے ایک جدید عربی خرید و فروخت کا پلیٹ فارم ہے، جو مصنوعی ذہانت سے تقویت یافتہ ہے تاکہ خرید و فروخت کے عمل کو تیز، ذہین اور زیادہ محفوظ بنایا جا سکے۔",
@@ -425,6 +432,13 @@
     "hi": "✅ विज्ञापन को बेचा गया चिह्नित किया गया है। Haraj Plus का उपयोग करने के लिए धन्यवाद!",
     "bn": "✅ বিজ্ঞাপনটি বিক্রি হয়েছে হিসেবে চিহ্নিত করা হয়েছে। হারাজ প্লাস ব্যবহার করার জন্য ধন্যবাদ!",
     "fr": "✅ L'annonce a été marquée comme vendue. Merci d'utiliser Haraj Plus !"
+  },
+  "أدخل السعر": {
+    "en": "Enter the price",
+    "ur": "قیمت درج کریں",
+    "hi": "कीमत दर्ज करें",
+    "bn": "দাম লিখুন",
+    "fr": "Entrez le prix"
   },
   "لا توجد فيديوهات بعد. كن أول من يرفع فيديو لمنتجاته!": {
     "en": "No videos yet. Be the first to upload a video for your products!",
@@ -636,6 +650,13 @@
     "bn": "চালিয়ে যাওয়ার জন্য OK চাপুন, অথবা বাতিল করার জন্য Cancel চাপুন।",
     "fr": "Appuyez sur OK pour continuer, ou sur Annuler pour annuler."
   },
+  "أدخل عنوانًا من 4 أحرف على الأقل": {
+    "en": "Enter a title of at least 4 characters",
+    "ur": "کم از کم 4 حروف کا عنوان درج کریں",
+    "hi": "कम से कम 4 अक्षरों का शीर्षक दर्ज करें",
+    "bn": "কমপক্ষে 4 অক্ষরের শিরোনাম লিখুন",
+    "fr": "Entrez un titre d'au moins 4 caractères"
+  },
   "لا توجد إعلانات بانتظار المراجعة ✅": {
     "en": "No ads awaiting review ✅",
     "ur": "کوئی اشتہار جائزہ کے لیے زیر التوا نہیں ✅",
@@ -846,6 +867,13 @@
     "bn": "শহর",
     "fr": "Ville"
   },
+  "أدخل وصفًا من 5 أحرف على الأقل": {
+    "en": "Enter a description of at least 5 characters",
+    "ur": "کم از کم 5 حروف کی تفصیل درج کریں",
+    "hi": "कम से कम 5 अक्षरों का विवरण दर्ज करें",
+    "bn": "কমপক্ষে 5 অক্ষরের বিবরণ লিখুন",
+    "fr": "Entrez une description d'au moins 5 caractères"
+  },
   "انضم اليوم — مجاناً تماماً": {
     "en": "Join Today — Completely Free",
     "ur": "آج ہی شامل ہوں — بالکل مفت",
@@ -958,6 +986,13 @@
     "bn": "নতুন পাসওয়ার্ড সংরক্ষণ করুন",
     "fr": "Enregistrer le nouveau mot de passe"
   },
+  "3 أيام": {
+    "en": "3 days",
+    "ur": "3 دن",
+    "hi": "3 दिन",
+    "bn": "৩ দিন",
+    "fr": "3 jours"
+  },
   "عارض صور احترافي وفيديو": {
     "en": "Professional Photo and Video Viewer",
     "ur": "پیشہ ورانہ تصاویر اور ویڈیوز کا ویور",
@@ -1055,6 +1090,13 @@
     "hi": "⚙️ अन्य (स्वयं लिखें)",
     "bn": "⚙️ অন্যান্য (নিজেই লিখুন)",
     "fr": "⚙️ Autre (écrivez-le vous-même)"
+  },
+  "أكمل العناصر الناقصة قبل النشر": {
+    "en": "Complete the missing items before publishing",
+    "ur": "شائع کرنے سے پہلے کمی پوری کریں",
+    "hi": "प्रकाशित करने से पहले अधूरी चीज़ें पूरी करें",
+    "bn": "প্রকাশের আগে অনুপস্থিত বিষয়গুলো পূরণ করুন",
+    "fr": "Complétez les éléments manquants avant de publier"
   },
   "✅ تم نسخ رابط الإعلان": {
     "en": "✅ Ad link copied",
@@ -1266,6 +1308,13 @@
     "bn": "শিরোনাম এবং লেখা পূরণ করুন",
     "fr": "Remplissez le titre et le texte"
   },
+  "أكمل وانشر": {
+    "en": "Complete & publish",
+    "ur": "مکمل کریں اور شائع کریں",
+    "hi": "पूरा करें और प्रकाशित करें",
+    "bn": "সম্পূর্ণ করুন ও প্রকাশ করুন",
+    "fr": "Compléter et publier"
+  },
   "تعذر الوصول للموقع": {
     "en": "Failed to access location",
     "ur": "مقام تک رسائی ممکن نہیں",
@@ -1475,6 +1524,13 @@
     "hi": "कीमत: उच्चतम से",
     "bn": "দাম: সর্বোচ্চ থেকে",
     "fr": "Prix : du plus élevé"
+  },
+  "إخفاء المعاينة": {
+    "en": "Hide preview",
+    "ur": "پیش منظر چھپائیں",
+    "hi": "पूर्वावलोकन छिपाएँ",
+    "bn": "প্রিভিউ লুকান",
+    "fr": "Masquer l'aperçu"
   },
   "بانتظار المراجعة": {
     "en": "Pending review",
@@ -1686,6 +1742,13 @@
     "bn": "অবস্থান লোড করা যায়নি",
     "fr": "Impossible de charger les lieux"
   },
+  "إعلانات مشابهة في دولتك:": {
+    "en": "Similar listings in your country:",
+    "ur": "آپ کے ملک میں ملتے جلتے اشتہارات:",
+    "hi": "आपके देश में समान विज्ञापन:",
+    "bn": "আপনার দেশে অনুরূপ বিজ্ঞাপন:",
+    "fr": "Annonces similaires dans votre pays :"
+  },
   "المزادات الحية": {
     "en": "Live Auctions",
     "ur": "لائیو نیلامیاں",
@@ -1896,12 +1959,26 @@
     "bn": "বিডের পরিমাণ",
     "fr": "Montant de l'enchère"
   },
+  "ابدأ": {
+    "en": "Start",
+    "ur": "شروع کریں",
+    "hi": "शुरू करें",
+    "bn": "শুরু করুন",
+    "fr": "Commencer"
+  },
   "موقع حي مباشر": {
     "en": "Live Location",
     "ur": "براہ راست مقام",
     "hi": "लाइव लोकेशन",
     "bn": "সরাসরি লাইভ অবস্থান",
     "fr": "Localisation en direct"
+  },
+  "5 أيام": {
+    "en": "5 days",
+    "ur": "5 دن",
+    "hi": "5 दिन",
+    "bn": "৫ দিন",
+    "fr": "5 jours"
   },
   "في": {
     "en": "in",
@@ -2105,6 +2182,13 @@
     "hi": "आपका वर्तमान स्थान",
     "bn": "আপনার বর্তমান অবস্থান",
     "fr": "Votre emplacement actuel"
+  },
+  "احتفظ بنسختي": {
+    "en": "Keep my version",
+    "ur": "میری نقل رکھیں",
+    "hi": "मेरा संस्करण रखें",
+    "bn": "আমার সংস্করণ রাখুন",
+    "fr": "Garder ma version"
   },
   "🔥 عرض اليوم!": {
     "en": "🔥 Today's Offer!",
@@ -2316,6 +2400,13 @@
     "bn": "X দিয়ে চালিয়ে যান",
     "fr": "Continuer avec X"
   },
+  "اختر الفئة": {
+    "en": "Choose a category",
+    "ur": "زمرہ منتخب کریں",
+    "hi": "श्रेणी चुनें",
+    "bn": "বিভাগ নির্বাচন করুন",
+    "fr": "Choisissez une catégorie"
+  },
   "نيويورك JFK": {
     "en": "New York JFK",
     "ur": "نیویارک JFK",
@@ -2525,6 +2616,13 @@
     "hi": "कुआलालंपुर",
     "bn": "কুয়ালালামপুর",
     "fr": "Kuala Lumpur"
+  },
+  "اختر الفئة الفرعية": {
+    "en": "Choose a subcategory",
+    "ur": "ذیلی زمرہ منتخب کریں",
+    "hi": "उपश्रेणी चुनें",
+    "bn": "উপবিভাগ নির্বাচন করুন",
+    "fr": "Choisissez une sous-catégorie"
   },
   "تم حفظ الموقع": {
     "en": "Location saved",
@@ -2736,6 +2834,13 @@
     "bn": "খুব শক্তিশালী",
     "fr": "Très puissant"
   },
+  "اختر فئة أو ارفع صورة للبدء": {
+    "en": "Choose a category or upload a photo to start",
+    "ur": "شروع کرنے کے لیے زمرہ منتخب کریں یا تصویر اپ لوڈ کریں",
+    "hi": "शुरू करने के लिए श्रेणी चुनें या फोटो अपलोड करें",
+    "bn": "শুরু করতে বিভাগ বেছে নিন বা ছবি আপলোড করুন",
+    "fr": "Choisissez une catégorie ou téléversez une photo pour commencer"
+  },
   "هونغ كونغ": {
     "en": "Hong Kong",
     "ur": "ہانگ کانگ",
@@ -2855,6 +2960,13 @@
     "bn": "শহর:",
     "fr": "Ville:"
   },
+  "أدخل سعر البداية": {
+    "en": "Enter the starting price",
+    "ur": "ابتدائی قیمت درج کریں",
+    "hi": "शुरुआती कीमत डालें",
+    "bn": "শুরুর দাম দিন",
+    "fr": "Entrez le prix de départ"
+  },
   "بحث صوتي": {
     "en": "Voice search",
     "ur": "صوتی تلاش",
@@ -2945,6 +3057,13 @@
     "hi": "केप टाउन",
     "bn": "কেপ টাউন",
     "fr": "Le Cap"
+  },
+  "اختياري": {
+    "en": "optional",
+    "ur": "اختیاری",
+    "hi": "वैकल्पिक",
+    "bn": "ঐচ্ছিক",
+    "fr": "optionnel"
   },
   "مونتريال": {
     "en": "Montreal",
@@ -3156,6 +3275,13 @@
     "bn": "বিষয়",
     "fr": "Sujet"
   },
+  "استخدم الوسيط": {
+    "en": "Use the median",
+    "ur": "درمیانی قیمت استعمال کریں",
+    "hi": "माध्यिका का उपयोग करें",
+    "bn": "মধ্যক ব্যবহার করুন",
+    "fr": "Utiliser la médiane"
+  },
   "اليابان": {
     "en": "Japan",
     "ur": "جاپان",
@@ -3365,6 +3491,13 @@
     "hi": "कीमत:",
     "bn": "মূল্য:",
     "fr": "Prix :"
+  },
+  "استخدم نسخة الجهاز الآخر": {
+    "en": "Use the other device's version",
+    "ur": "دوسرے آلے کی نقل استعمال کریں",
+    "hi": "दूसरे डिवाइस का संस्करण उपयोग करें",
+    "bn": "অন্য ডিভাইসের সংস্করণ ব্যবহার করুন",
+    "fr": "Utiliser la version de l'autre appareil"
   },
   "المصدر الوحيد للمواقع بمعرّفات ثابتة — التعديلات تظهر مباشرة في منتقي النشر والبحث ولا تُستبدل عند إعادة الاستيراد.": {
     "en": "The single source of locations with stable IDs — edits appear immediately in the posting and search pickers and are never overwritten on re-import.",
@@ -3576,6 +3709,13 @@
     "bn": "শেয়ার করুন",
     "fr": "Partage"
   },
+  "الأساسيات أولًا — والتفاصيل الإضافية مطوية": {
+    "en": "Basics first — extra details are folded",
+    "ur": "پہلے بنیادی چیزیں — اضافی تفصیلات تہ شدہ ہیں",
+    "hi": "पहले मूल बातें — अतिरिक्त विवरण बंद हैं",
+    "bn": "আগে মূল বিষয় — অতিরিক্ত বিবরণ ভাঁজ করা",
+    "fr": "L'essentiel d'abord — les détails supplémentaires sont repliés"
+  },
   "ملبورن": {
     "en": "Melbourne",
     "ur": "میلبورن",
@@ -3786,6 +3926,13 @@
     "bn": "নির্দিষ্ট করুন...",
     "fr": "Précisez..."
   },
+  "التواصل": {
+    "en": "Contact",
+    "ur": "رابطہ",
+    "hi": "संपर्क",
+    "bn": "যোগাযোগ",
+    "fr": "Contact"
+  },
   "تقارير السوق": {
     "en": "Market reports",
     "ur": "مارکیٹ رپورٹس",
@@ -3806,6 +3953,13 @@
     "hi": "शीर्ष खोज शब्द",
     "bn": "শীর্ষ অনুসন্ধান শব্দ",
     "fr": "Termes les plus recherchés"
+  },
+  "أقل زيادة": {
+    "en": "Minimum increment",
+    "ur": "کم از کم اضافہ",
+    "hi": "न्यूनतम वृद्धि",
+    "bn": "ন্যূনতম বৃদ্ধি",
+    "fr": "Enchère minimale"
   },
   "أحدث الإعلانات والعروض على الحراج بلس.": {
     "en": "The latest listings and offers on Haraj Plus.",
@@ -3995,6 +4149,13 @@
     "hi": "अम्मान",
     "bn": "আম্মান",
     "fr": "Amman"
+  },
+  "الدبوس اختياري: اضغط على الخريطة أو استخدم زر الموقع الحالي": {
+    "en": "The pin is optional: tap the map or use the current-location button",
+    "ur": "پن اختیاری ہے: نقشے پر کلک کریں یا موجودہ مقام کا بٹن استعمال کریں",
+    "hi": "पिन वैकल्पिक है: मानचित्र पर क्लिक करें या वर्तमान स्थान बटन का उपयोग करें",
+    "bn": "পিন ঐচ্ছিক: মানচিত্রে ক্লিক করুন বা বর্তমান অবস্থান বোতাম ব্যবহার করুন",
+    "fr": "L'épingle est optionnelle : touchez la carte ou utilisez le bouton de position actuelle"
   },
   "عُمان": {
     "en": "Oman",
@@ -4206,6 +4367,13 @@
     "bn": "তাবুক",
     "fr": "Tabuk"
   },
+  "الستوري يحتاج فيديو": {
+    "en": "A story needs a video",
+    "ur": "اسٹوری کے لیے ویڈیو درکار ہے",
+    "hi": "स्टोरी के लिए वीडियो चाहिए",
+    "bn": "স্টোরির জন্য ভিডিও দরকার",
+    "fr": "Une story nécessite une vidéo"
+  },
   "ترجم": {
     "en": "Translate",
     "ur": "ترجمہ کریں",
@@ -4415,6 +4583,13 @@
     "hi": "मिस्र",
     "bn": "মিশর",
     "fr": "Égypte"
+  },
+  "الصور والفيديو": {
+    "en": "Photos & video",
+    "ur": "تصاویر اور ویڈیو",
+    "hi": "फोटो और वीडियो",
+    "bn": "ছবি ও ভিডিও",
+    "fr": "Photos et vidéo"
   },
   "أو": {
     "en": "Or",
@@ -4626,6 +4801,13 @@
     "bn": "বিভাগ ব্যবস্থাপনা",
     "fr": "Gestion des catégories"
   },
+  "العنوان المقترح:": {
+    "en": "Suggested title:",
+    "ur": "تجویز کردہ عنوان:",
+    "hi": "सुझाया गया शीर्षक:",
+    "bn": "প্রস্তাবিত শিরোনাম:",
+    "fr": "Titre suggéré :"
+  },
   "فئات معطلة": {
     "en": "Disabled categories",
     "ur": "غیر فعال زمرے",
@@ -4766,6 +4948,13 @@
     "bn": "আর্থিক সারাংশ",
     "fr": "Résumé financier"
   },
+  "أقل زيادة يجب أن تكون أكبر من صفر": {
+    "en": "Minimum increment must be greater than zero",
+    "ur": "کم از کم اضافہ صفر سے زیادہ ہونا چاہیے",
+    "hi": "न्यूनतम वृद्धि शून्य से अधिक होनी चाहिए",
+    "bn": "ন্যূনতম বৃদ্ধি শূন্যের বেশি হতে হবে",
+    "fr": "L'enchère minimale doit être supérieure à zéro"
+  },
   "نشر إعلان": {
     "en": "Post Ad",
     "ur": "اشتہار شائع کریں",
@@ -4835,6 +5024,13 @@
     "hi": "⚠️ मोबाइल नंबर नहीं जोड़ा गया",
     "bn": "⚠️ মোবাইল নম্বর যোগ করা হয়নি",
     "fr": "⚠️ Numéro de mobile non ajouté"
+  },
+  "المواصفات المطلوبة": {
+    "en": "Required specifications",
+    "ur": "مطلوبہ خصوصیات",
+    "hi": "आवश्यक विशिष्टताएँ",
+    "bn": "প্রয়োজনীয় বিবরণ",
+    "fr": "Caractéristiques requises"
   },
   "إضافة الجوال": {
     "en": "Add Phone",
@@ -5046,6 +5242,13 @@
     "bn": "ভিডিও + শিরোনাম + মূল্য + শহর আপলোড করুন।",
     "fr": "Téléchargez vidéo + titre + prix + ville. Pas besoin de plus de détails."
   },
+  "الوسيط": {
+    "en": "median",
+    "ur": "درمیانی",
+    "hi": "माध्यिका",
+    "bn": "মধ্যক",
+    "fr": "médiane"
+  },
   "وضع المزاد": {
     "en": "Auction mode",
     "ur": "نیلامی موڈ",
@@ -5255,6 +5458,13 @@
     "hi": "आज का सौदा मोड",
     "bn": "আজকের ডিল মোড",
     "fr": "Mode offre du jour"
+  },
+  "بدون عنوان": {
+    "en": "Untitled",
+    "ur": "بغیر عنوان",
+    "hi": "बिना शीर्षक",
+    "bn": "শিরোনামহীন",
+    "fr": "Sans titre"
   },
   "يظهر إعلانك في قسم الصفقات المميزة بسعر منافس.": {
     "en": "Your listing will appear in the Featured Deals section at a competitive price.",
@@ -5466,6 +5676,13 @@
     "bn": "পাঠানো হয়েছে",
     "fr": "Envoyées"
   },
+  "تعذر حذف المسودة": {
+    "en": "Could not delete the draft",
+    "ur": "مسودہ حذف نہیں ہو سکا",
+    "hi": "ड्राफ्ट हटाया नहीं जा सका",
+    "bn": "খসড়া মুছতে ব্যর্থ",
+    "fr": "Impossible de supprimer le brouillon"
+  },
   "قُرئت": {
     "en": "Read",
     "ur": "پڑھی گئیں",
@@ -5676,6 +5893,13 @@
     "bn": "সর্বাধিক খোঁজ করা শব্দ",
     "fr": "Mots les plus recherchés"
   },
+  "تعذر حفظ المسودة": {
+    "en": "Could not save the draft",
+    "ur": "مسودہ محفوظ نہیں ہو سکا",
+    "hi": "ड्राफ्ट सहेजा नहीं जा सका",
+    "bn": "খসড়া সংরক্ষণে ব্যর্থ",
+    "fr": "Impossible d'enregistrer le brouillon"
+  },
   "أقل زيادة للمزايدة": {
     "en": "Minimum bid increment",
     "ur": "بول کی کم از کم اضافی رقم",
@@ -5718,6 +5942,13 @@
     "bn": "বিজ্ঞাপন",
     "fr": "Annonces"
   },
+  "اضغط أي اقتراح لتطبيقه — لن يُستبدل ما كتبته دون اختيارك": {
+    "en": "Tap any suggestion to apply it — what you typed is never replaced without your choice",
+    "ur": "کسی تجویز کو لاگو کرنے کے لیے اس پر دبائیں — آپ کی لکھی ہوئی چیز آپ کے انتخاب کے بغیر کبھی نہیں بدلی جاتی",
+    "hi": "किसी सुझाव को लागू करने के लिए उस पर टैप करें — आपने जो लिखा है वह आपकी पसंद के बिना कभी नहीं बदला जाता",
+    "bn": "কোনো পরামর্শ প্রয়োগ করতে তাতে চাপ দিন — আপনার লেখা আপনার পছন্দ ছাড়া কখনো বদলানো হয় না",
+    "fr": "Touchez une suggestion pour l'appliquer — ce que vous avez saisi n'est jamais remplacé sans votre choix"
+  },
   "أي إعلان يحتوي هذه الكلمات يُحفَظ كـ «بانتظار المراجعة» تلقائياً": {
     "en": "Any ad containing these words will be saved as «Pending review» automatically",
     "ur": "کوئی بھی اشتہار جس میں یہ الفاظ ہوں خود بخود «زیرِ جائزہ» کے طور پر محفوظ ہوگا",
@@ -5731,6 +5962,13 @@
     "hi": "क्रिया",
     "bn": "ক্রিয়া",
     "fr": "Action"
+  },
+  "مزيد من التفاصيل": {
+    "en": "More details",
+    "ur": "مزید تفصیلات",
+    "hi": "अधिक विवरण",
+    "bn": "আরও বিবরণ",
+    "fr": "Plus de détails"
   },
   "إحالات مؤهلة": {
     "en": "Eligible referrals",
@@ -5878,6 +6116,13 @@
     "hi": "P95 API (ms)",
     "bn": "P95 API (ms)",
     "fr": "P95 API (ms)"
+  },
+  "تعذر حفظ المسودة — ستُحاول مجددًا": {
+    "en": "Draft not saved — will retry",
+    "ur": "مسودہ محفوظ نہیں ہوا — دوبارہ کوشش ہوگی",
+    "hi": "ड्राफ्ट सहेजा नहीं गया — फिर कोशिश होगी",
+    "bn": "খসড়া সংরক্ষিত হয়নি — আবার চেষ্টা হবে",
+    "fr": "Brouillon non enregistré — nouvel essai"
   },
   "SEO": {
     "en": "SEO",
@@ -6089,6 +6334,13 @@
     "bn": "কোড পাঠান",
     "fr": "Envoyer le code"
   },
+  "تغيّرت المسودة من جهاز آخر": {
+    "en": "Draft changed on another device",
+    "ur": "مسودہ دوسرے آلے سے بدل گیا",
+    "hi": "ड्राफ्ट दूसरे डिवाइस से बदल गया",
+    "bn": "খসড়া অন্য ডিভাইস থেকে বদলেছে",
+    "fr": "Brouillon modifié sur un autre appareil"
+  },
   "إزالة نموذج 3D": {
     "en": "Remove 3D model",
     "ur": "3D ماڈل ہٹائیں",
@@ -6298,6 +6550,13 @@
     "hi": "Coins केवल प्रमोशन के लिए हैं; कोई नकद पुरस्कार या टॉप-अप गेटवे नहीं है।",
     "bn": "Coins শুধুমাত্র প্রচারের জন্য; কোনো নগদ পুরস্কার বা টপ-আপ গেটওয়ে নেই।",
     "fr": "Les Coins servent uniquement à la promotion ; aucune récompense en espèces ni passerelle de recharge."
+  },
+  "تغيّرت هذه المسودة من جهاز آخر": {
+    "en": "This draft was changed on another device",
+    "ur": "یہ مسودہ دوسرے آلے سے بدل گیا ہے",
+    "hi": "यह ड्राफ्ट दूसरे डिवाइस से बदला गया है",
+    "bn": "এই খসড়া অন্য ডিভাইস থেকে বদলেছে",
+    "fr": "Ce brouillon a été modifié sur un autre appareil"
   },
   "القوة": {
     "en": "Strength",
@@ -6509,6 +6768,13 @@
     "bn": "বিজ্ঞপ্তি আপডেট করা যায়নি",
     "fr": "Impossible de mettre à jour les notifications"
   },
+  "تم حذف المسودة": {
+    "en": "Draft deleted",
+    "ur": "مسودہ حذف ہو گیا",
+    "hi": "ड्राफ्ट हट गया",
+    "bn": "খসড়া মুছে গেছে",
+    "fr": "Brouillon supprimé"
+  },
   "تعذر تحميل إعدادات الاقتصاد": {
     "en": "Could not load economy settings",
     "ur": "معیشت کی ترتیبات لوڈ نہیں ہو سکیں",
@@ -6670,6 +6936,13 @@
     "bn": "আপনার রিপোর্ট গৃহীত হয়েছে",
     "fr": "Votre signalement a été reçu"
   },
+  "السعر الاحتياطي لا يقل عن سعر البداية": {
+    "en": "Reserve price cannot be below the starting price",
+    "ur": "ریزرو قیمت ابتدائی قیمت سے کم نہیں ہو سکتی",
+    "hi": "आरक्षित मूल्य शुरुआती कीमत से कम नहीं हो सकता",
+    "bn": "রিজার্ভ দাম শুরুর দামের কম হতে পারে না",
+    "fr": "Le prix de réserve ne peut pas être inférieur au prix de départ"
+  },
   "تم استلام مكافأة الـCoins": {
     "en": "Coins reward claimed",
     "ur": "Coins انعام حاصل ہو گیا",
@@ -6718,6 +6991,13 @@
     "hi": "कॉल अस्वीकार हुई",
     "bn": "কল প্রত্যাখ্যান করা হয়েছে",
     "fr": "Appel refusé"
+  },
+  "جارٍ الحساب...": {
+    "en": "Calculating...",
+    "ur": "حساب ہو رہا ہے...",
+    "hi": "गणना हो रही है...",
+    "bn": "হিসাব চলছে...",
+    "fr": "Calcul en cours..."
   },
   "تنبيه البريد مفعّل": {
     "en": "Email alerts enabled",
@@ -6929,6 +7209,13 @@
     "bn": "সঠিক",
     "fr": "Sain"
   },
+  "جارٍ حفظ المسودة...": {
+    "en": "Saving draft...",
+    "ur": "مسودہ محفوظ ہو رہا ہے...",
+    "hi": "ड्राफ्ट सहेजा जा रहा है...",
+    "bn": "খসড়া সংরক্ষণ হচ্ছে...",
+    "fr": "Enregistrement du brouillon..."
+  },
   "سيتم إرسال هذا الإشعار للمستخدمين": {
     "en": "This notification will be sent to users",
     "ur": "یہ اطلاع صارفین کو بھیجی جائے گی",
@@ -7138,6 +7425,13 @@
     "hi": "अभी जवाब नहीं",
     "bn": "এখনও উত্তর নেই",
     "fr": "Pas encore de réponse"
+  },
+  "جاهزية النشر": {
+    "en": "Publish readiness",
+    "ur": "اشاعت کی تیاری",
+    "hi": "प्रकाशन तैयारी",
+    "bn": "প্রকাশের প্রস্তুতি",
+    "fr": "Préparation à la publication"
   },
   "لم يُنفذ فحص بعد": {
     "en": "No check has run yet",
@@ -7349,6 +7643,13 @@
     "bn": "Coins স্বাগত বোনাস সক্রিয় থাকলে তা আনলক করতে প্রথমে আপনার অ্যাকাউন্ট যাচাই করুন।",
     "fr": "Vérifiez d'abord votre compte pour débloquer le bonus de bienvenue Coins s'il est activé."
   },
+  "حذف المسودة": {
+    "en": "Delete draft",
+    "ur": "مسودہ حذف کریں",
+    "hi": "ड्राफ्ट हटाएँ",
+    "bn": "খসড়া মুছুন",
+    "fr": "Supprimer le brouillon"
+  },
   "وثّق رقمك من الملف الشخصي أو اختر رقمًا مخصصًا لهذا الإعلان": {
     "en": "Verify your number from your profile, or choose a dedicated number for this listing",
     "ur": "اپنا نمبر پروفائل سے تصدیق کریں، یا اس فہرست کے لیے مخصوص نمبر منتخب کریں",
@@ -7559,6 +7860,13 @@
     "bn": "পাড়া/অঞ্চল ব্যবস্থাপনার জন্য বামে থেকে একটি শহর নির্বাচন করুন",
     "fr": "Sélectionnez une ville à gauche pour gérer ses quartiers"
   },
+  "حفظ التعديلات": {
+    "en": "Save changes",
+    "ur": "تبدیلیاں محفوظ کریں",
+    "hi": "बदलाव सहेजें",
+    "bn": "পরিবর্তন সংরক্ষণ করুন",
+    "fr": "Enregistrer les modifications"
+  },
   "اختر نوع الحيوان أولاً": {
     "en": "Select the animal type first",
     "ur": "پہلے جانور کی قسم منتخب کریں",
@@ -7621,6 +7929,13 @@
     "hi": "बेचें",
     "bn": "বিক্রি",
     "fr": "Vente"
+  },
+  "المقترح:": {
+    "en": "Suggested:",
+    "ur": "تجویز کردہ:",
+    "hi": "सुझाया गया:",
+    "bn": "প্রস্তাবিত:",
+    "fr": "Suggéré :"
   },
   "استخدم رقم آخر": {
     "en": "Use another number",
@@ -7768,6 +8083,13 @@
     "hi": "सबसे सस्ता",
     "bn": "সবচ্ছে সস্তা",
     "fr": "Le moins cher"
+  },
+  "حُفظت المسودة تلقائيًا": {
+    "en": "Draft saved automatically",
+    "ur": "مسودہ خودکار محفوظ ہو گیا",
+    "hi": "ड्राफ्ट स्वतः सहेजा गया",
+    "bn": "খসড়া স্বয়ংক্রিয়ভাবে সংরক্ষিত",
+    "fr": "Brouillon enregistré automatiquement"
   },
   "الأغلى": {
     "en": "Most expensive",
@@ -7979,6 +8301,13 @@
     "bn": "পুনরাবৃত্তি",
     "fr": "Fréquence"
   },
+  "رقم الهاتف مخفي": {
+    "en": "Phone number hidden",
+    "ur": "فون نمبر پوشیدہ ہے",
+    "hi": "फोन नंबर छिपा है",
+    "bn": "ফোন নম্বর লুকানো",
+    "fr": "Numéro de téléphone masqué"
+  },
   "التوافر": {
     "en": "Availability",
     "ur": "دستیابی",
@@ -8188,6 +8517,13 @@
     "hi": "रिज़र्व कीमत (गुप्त)",
     "bn": "রিজার্ভ মূল্য (গোপন)",
     "fr": "Prix de réserve (secret)"
+  },
+  "رقم حسابي": {
+    "en": "My account number",
+    "ur": "میرا اکاؤنٹ نمبر",
+    "hi": "मेरा खाता नंबर",
+    "bn": "আমার অ্যাকাউন্ট নম্বর",
+    "fr": "Mon numéro de compte"
   },
   "السعر المقترح": {
     "en": "Suggested price",
@@ -8399,6 +8735,13 @@
     "bn": "আমন্ত্রিত",
     "fr": "Invité"
   },
+  "سعر ثابت": {
+    "en": "Fixed price",
+    "ur": "مقررہ قیمت",
+    "hi": "निश्चित कीमत",
+    "bn": "নির্দিষ্ট দাম",
+    "fr": "Prix fixe"
+  },
   "المدن والأحياء": {
     "en": "Cities & neighborhoods",
     "ur": "شہر اور محلے",
@@ -8581,6 +8924,13 @@
     "bn": "মিডিয়া",
     "fr": "Médias"
   },
+  "تاريخ مخصص": {
+    "en": "Custom date",
+    "ur": "حسبِ ضرورت تاریخ",
+    "hi": "कस्टम तारीख",
+    "bn": "কাস্টম তারিখ",
+    "fr": "Date personnalisée"
+  },
   "الوقت": {
     "en": "Time",
     "ur": "وقت",
@@ -8608,6 +8958,13 @@
     "hi": "अपने फोन के कैमरे से QR स्कैन करें या सीधे बटन दबाएँ",
     "bn": "আপনার ফোন ক্যামেরা দিয়ে QR স্ক্যান করুন বা সরাসরি বোতাম চাপুন",
     "fr": "Scannez le QR avec la caméra de votre téléphone ou appuyez directement sur le bouton"
+  },
+  "صورة أو كلمة واحدة تكفي للبدء": {
+    "en": "One photo or one word is enough to start",
+    "ur": "شروع کرنے کے لیے ایک تصویر یا ایک لفظ کافی ہے",
+    "hi": "शुरू करने के लिए एक फोटो या एक शब्द काफी है",
+    "bn": "শুরু করতে একটি ছবি বা একটি শব্দই যথেষ্ট",
+    "fr": "Une photo ou un mot suffit pour commencer"
   },
   "انتهت صلاحية جلسة الدخول. حاول مرة أخرى.": {
     "en": "Login session has expired. Try again.",
@@ -8819,6 +9176,13 @@
     "bn": "টেস্ট নোটিফিকেশন পাঠানো যায়নি",
     "fr": "Impossible d'envoyer la notification de test"
   },
+  "عناصر مطلوبة": {
+    "en": "required items",
+    "ur": "مطلوبہ عناصر",
+    "hi": "आवश्यक तत्व",
+    "bn": "প্রয়োজনীয় বিষয়",
+    "fr": "éléments requis"
+  },
   "تعذر إرسال العرض": {
     "en": "Could not send the offer",
     "ur": "پیشکش بھیج نہیں سکی",
@@ -9028,6 +9392,13 @@
     "hi": "उपयोगकर्ता का विवरण",
     "bn": "ব্যবহারকারীর বিবরণ",
     "fr": "Détails de l'utilisateur"
+  },
+  "عند التواصل": {
+    "en": "On contact",
+    "ur": "رابطے پر",
+    "hi": "संपर्क पर",
+    "bn": "যোগাযোগে",
+    "fr": "Sur contact"
   },
   "تفاصيل المعدات": {
     "en": "Equipment details",
@@ -9239,6 +9610,13 @@
     "bn": "লোডের আকার / ওজন",
     "fr": "Taille/poids de la charge"
   },
+  "قابل للتفاوض": {
+    "en": "Negotiable",
+    "ur": "قابلِ گفت و شنید",
+    "hi": "बातचीत योग्य",
+    "bn": "আলোচনা সাপেক্ষ",
+    "fr": "Négociable"
+  },
   "حذف الحي:": {
     "en": "Delete neighborhood:",
     "ur": "محلہ حذف کریں:",
@@ -9449,6 +9827,13 @@
     "bn": "নোটিফিকেশন দেখতে লগইন করুন",
     "fr": "Connectez-vous pour voir les notifications"
   },
+  "لا توجد إعلانات مشابهة كافية في السوق حالياً.": {
+    "en": "Not enough similar listings in the market right now.",
+    "ur": "اس وقت مارکیٹ میں ملتے جلتے اشتہارات کافی نہیں ہیں۔",
+    "hi": "अभी बाजार में पर्याप्त समान विज्ञापन नहीं हैं।",
+    "bn": "এখন বাজারে পর্যাপ্ত অনুরূপ বিজ্ঞাপন নেই।",
+    "fr": "Pas assez d'annonces similaires sur le marché pour le moment."
+  },
   "سجل الدخول لكتابة تعليق": {
     "en": "Log in to write a comment",
     "ur": "تبصرہ لکھنے کے لیے لاگ ان کریں",
@@ -9539,6 +9924,13 @@
     "hi": "हटा दिया जाएगा",
     "bn": "মুছে ফেলা হবে",
     "fr": "Sera supprimé"
+  },
+  "تغيير الفئة عند التعديل قد يحذف حقولًا غير متوافقة مع الفئة الجديدة": {
+    "en": "Changing the category while editing may remove fields incompatible with the new category",
+    "ur": "ترمیم کے دوران زمرہ بدلنے سے نئے زمرے سے غیر مطابقت رکھنے والے خانے حذف ہو سکتے ہیں",
+    "hi": "संपादन के दौरान श्रेणी बदलने से नई श्रेणी से असंगत फ़ील्ड हट सकते हैं",
+    "bn": "সম্পাদনার সময় বিভাগ বদলালে নতুন বিভাগের সঙ্গে অসামঞ্জস্যপূর্ণ ক্ষেত্র মুছে যেতে পারে",
+    "fr": "Changer de catégorie pendant la modification peut supprimer les champs incompatibles avec la nouvelle catégorie"
   },
   "سيُبرز في الكرت": {
     "en": "Highlight on card",
@@ -9658,6 +10050,13 @@
     "hi": "काउंटर ऑफर",
     "bn": "কাউন্টার অফার",
     "fr": "Contre-offre"
+  },
+  "لا نتائج — جرّب كلمة أخرى أو تصفح الفئات": {
+    "en": "No results — try another word or browse categories",
+    "ur": "کوئی نتیجہ نہیں — دوسرا لفظ آزمائیں یا زمرے دیکھیں",
+    "hi": "कोई परिणाम नहीं — दूसरा शब्द आज़माएँ या श्रेणियाँ देखें",
+    "bn": "কোনো ফলাফল নেই — অন্য শব্দ চেষ্টা করুন বা বিভাগ দেখুন",
+    "fr": "Aucun résultat — essayez un autre mot ou parcourez les catégories"
   },
   "عرض وارد": {
     "en": "Incoming offer",
@@ -9869,6 +10268,13 @@
     "bn": "এর থেকে পুরোনো সমস্ত বিজ্ঞাপন",
     "fr": "Toutes les annonces antérieures à"
   },
+  "ما الذي تريد نشره؟ اكتب كلمة واحدة…": {
+    "en": "What do you want to post? Type one word…",
+    "ur": "آپ کیا شائع کرنا چاہتے ہیں؟ ایک لفظ لکھیں…",
+    "hi": "आप क्या पोस्ट करना चाहते हैं? एक शब्द लिखें…",
+    "bn": "আপনি কী পোস্ট করতে চান? একটি শব্দ লিখুন…",
+    "fr": "Que voulez-vous publier ? Tapez un mot…"
+  },
   "كل الإعلانات والستوريز والمزادات ستظهر لهذه الدولة فقط": {
     "en": "All ads, stories and auctions will appear only for this country",
     "ur": "تمام اشتہارات، اسٹوریز اور نیلامی صرف اسی ملک کے لیے دکھائی جائیں گی",
@@ -10078,6 +10484,13 @@
     "hi": "अभी ऑनलाइन",
     "bn": "এখন অনলাইনে",
     "fr": "En ligne maintenant"
+  },
+  "متابعة بلا صور": {
+    "en": "Continue without photos",
+    "ur": "تصاویر کے بغیر جاری رکھیں",
+    "hi": "बिना फोटो जारी रखें",
+    "bn": "ছবি ছাড়া এগিয়ে যান",
+    "fr": "Continuer sans photos"
   },
   "متوسط مدة الجلسة": {
     "en": "Average session duration",
@@ -10289,6 +10702,13 @@
     "bn": "এই ডিভাইসে সক্রিয়",
     "fr": "Activé sur cet appareil"
   },
+  "مجاني": {
+    "en": "Free",
+    "ur": "مفت",
+    "hi": "मुफ़्त",
+    "bn": "বিনামূল্যে",
+    "fr": "Gratuit"
+  },
   "مقبول": {
     "en": "Accepted",
     "ur": "قبول شدہ",
@@ -10498,6 +10918,20 @@
     "hi": "विज्ञापन का प्रकार",
     "bn": "বিজ্ঞাপনের ধরন",
     "fr": "Type d'annonce"
+  },
+  "مسوداتك المحفوظة": {
+    "en": "Your saved drafts",
+    "ur": "آپ کے محفوظ مسودے",
+    "hi": "आपके सहेजे गए ड्राफ्ट",
+    "bn": "আপনার সংরক্ষিত খসড়া",
+    "fr": "Vos brouillons enregistrés"
+  },
+  "صيغة مزاد: اختر الفئة الحقيقية ثم حدد سعر البداية والمدة": {
+    "en": "Auction format: choose the real category, then set the starting price and duration",
+    "ur": "نیلامی کی شکل: اصل زمرہ منتخب کریں، پھر ابتدائی قیمت اور مدت مقرر کریں",
+    "hi": "नीलामी प्रारूप: असली श्रेणी चुनें, फिर शुरुआती कीमत और अवधि तय करें",
+    "bn": "নিলামের ফরম্যাট: আসল বিভাগ বেছে নিন, তারপর শুরুর দাম ও মেয়াদ ঠিক করুন",
+    "fr": "Format enchère : choisissez la vraie catégorie, puis définissez le prix de départ et la durée"
   },
   "نوع الاستخدام": {
     "en": "Usage type",
@@ -10709,6 +11143,13 @@
     "bn": "✅ সমাধান করা হয়েছে",
     "fr": "✅ Résolu"
   },
+  "مسودة بدون عنوان": {
+    "en": "Untitled draft",
+    "ur": "بغیر عنوان مسودہ",
+    "hi": "बिना शीर्षक का ड्राफ्ट",
+    "bn": "শিরোনামহীন খসড়া",
+    "fr": "Brouillon sans titre"
+  },
   "✅ تم تفعيل الإشعارات على هذا المتصفح": {
     "en": "✅ Notifications enabled for this browser",
     "ur": "✅ نوٹیفیکیشن اس براؤزر پر فعال ہو گئی ہیں",
@@ -10919,6 +11360,13 @@
     "bn": "General",
     "fr": "General"
   },
+  "معاينة الإعلان قبل النشر": {
+    "en": "Preview the listing before publishing",
+    "ur": "شائع کرنے سے پہلے اشتہار کا پیش منظر",
+    "hi": "प्रकाशित करने से पहले विज्ञापन का पूर्वावलोकन",
+    "bn": "প্রকাশের আগে বিজ্ঞাপনের প্রিভিউ",
+    "fr": "Aperçu de l'annonce avant publication"
+  },
   "عنصر محفوظ": {
     "en": "Saved item",
     "ur": "Saved item",
@@ -11128,6 +11576,13 @@
     "hi": "कॉल कनेक्ट हो गई",
     "bn": "কল সংযুক্ত হয়েছে",
     "fr": "Appel connecté"
+  },
+  "نسخة الخادم:": {
+    "en": "Server version:",
+    "ur": "سرور کی نقل:",
+    "hi": "सर्वर संस्करण:",
+    "bn": "সার্ভার সংস্করণ:",
+    "fr": "Version du serveur :"
   },
   "المنطقة": {
     "en": "Region",
@@ -11471,5 +11926,271 @@
     "hi": "बाज़ार सीमा",
     "bn": "বাজারের পরিসর",
     "fr": "Fourchette du marché"
+  },
+  "أدخل الأجر أو اختر قابل للتفاوض": {
+    "en": "Enter the rate or choose negotiable",
+    "ur": "اجرت درج کریں یا قابلِ گفت و شنید منتخب کریں",
+    "hi": "दर दर्ज करें या मोलभाव योग्य चुनें",
+    "bn": "রেট লিখুন বা আলোচনাযোগ্য বেছে নিন",
+    "fr": "Saisissez le tarif ou choisissez négociable"
+  },
+  "أدخل السعر أو اختر عند التواصل": {
+    "en": "Enter a price or choose on request",
+    "ur": "قیمت درج کریں یا رابطے پر منتخب کریں",
+    "hi": "कीमत दर्ज करें या संपर्क पर चुनें",
+    "bn": "দাম লিখুন বা যোগাযোগে বেছে নিন",
+    "fr": "Saisissez un prix ou choisissez sur demande"
+  },
+  "أدخل راتبًا صحيحًا أكبر من صفر": {
+    "en": "Enter a valid salary greater than zero",
+    "ur": "صفر سے بڑی درست تنخواہ درج کریں",
+    "hi": "शून्य से अधिक मान्य वेतन दर्ज करें",
+    "bn": "শূন্যের বেশি বৈধ বেতন লিখুন",
+    "fr": "Saisissez un salaire valide supérieur à zéro"
+  },
+  "ابدأ بفيديو — تعبئة ذكية": {
+    "en": "Start with a video — smart fill",
+    "ur": "ویڈیو سے شروع کریں — اسمارٹ فل",
+    "hi": "वीडियो से शुरू करें — स्मार्ट भरें",
+    "bn": "ভিডিও দিয়ে শুরু করুন — স্মার্ট পূরণ",
+    "fr": "Commencez par une vidéo — remplissage intelligent"
+  },
+  "اجعلها الغلاف": {
+    "en": "Make it the cover",
+    "ur": "اسے سرورق بنائیں",
+    "hi": "इसे कवर बनाएं",
+    "bn": "এটিকে কভার করুন",
+    "fr": "En faire la couverture"
+  },
+  "اختر تاريخ انتهاء في المستقبل": {
+    "en": "Choose an end date in the future",
+    "ur": "مستقبل کی اختتامی تاریخ منتخب کریں",
+    "hi": "भविष्य की समाप्ति तिथि चुनें",
+    "bn": "ভবিষ্যতের শেষ তারিখ বেছে নিন",
+    "fr": "Choisissez une date de fin future"
+  },
+  "اختر نية النشر أولًا": {
+    "en": "Choose the posting intent first",
+    "ur": "پہلے پوسٹنگ کی نیت منتخب کریں",
+    "hi": "पहले पोस्टिंग का उद्देश्य चुनें",
+    "bn": "আগে পোস্টের উদ্দেশ্য বেছে নিন",
+    "fr": "Choisissez d'abord l'intention de publication"
+  },
+  "الأجر": {
+    "en": "Rate",
+    "ur": "اجرت",
+    "hi": "दर",
+    "bn": "রেট",
+    "fr": "Tarif"
+  },
+  "الأجر عند التواصل": {
+    "en": "Rate on request",
+    "ur": "اجرت رابطے پر",
+    "hi": "दर संपर्क पर",
+    "bn": "রেট যোগাযোগে",
+    "fr": "Tarif sur demande"
+  },
+  "الأجر يُدخل في مكوّن التسعير ضمن تفاصيل الخدمة أعلاه": {
+    "en": "The rate is entered in the pricing component in the service details above",
+    "ur": "اجرت اوپر سروس کی تفصیلات میں قیمت کے جز میں درج کی جاتی ہے",
+    "hi": "दर ऊपर सेवा विवरण में मूल्य घटक में दर्ज की जाती है",
+    "bn": "রেট উপরের সেবার বিবরণে মূল্য উপাদানে লিখতে হয়",
+    "fr": "Le tarif se saisit dans le composant de tarification des détails du service ci-dessus"
+  },
+  "الثقة": {
+    "en": "Confidence",
+    "ur": "اعتماد",
+    "hi": "विश्वास",
+    "bn": "আস্থা",
+    "fr": "Confiance"
+  },
+  "الحد الأعلى للراتب لا يقل عن الحد الأدنى": {
+    "en": "Maximum salary cannot be below the minimum",
+    "ur": "زیادہ سے زیادہ تنخواہ کم از کم سے کم نہیں ہو سکتی",
+    "hi": "अधिकतम वेतन न्यूनतम से कम नहीं हो सकता",
+    "bn": "সর্বোচ্চ বেতন সর্বনিম্নের কম হতে পারে না",
+    "fr": "Le salaire maximum ne peut pas être inférieur au minimum"
+  },
+  "الراتب": {
+    "en": "Salary",
+    "ur": "تنخواہ",
+    "hi": "वेतن",
+    "bn": "বেতন",
+    "fr": "Salaire"
+  },
+  "الراتب عند التواصل": {
+    "en": "Salary on request",
+    "ur": "تنخواہ رابطے پر",
+    "hi": "वेतन संपर्क पर",
+    "bn": "বেতন যোগাযোগে",
+    "fr": "Salaire sur demande"
+  },
+  "الراتب يُدخل في مكوّن الراتب ضمن تفاصيل الوظيفة أعلاه": {
+    "en": "Salary is entered in the salary component in the job details above",
+    "ur": "تنخواہ اوپر ملازمت کی تفصیلات میں تنخواہ کے جز میں درج کی جاتی ہے",
+    "hi": "वेतन ऊपर नौकरी विवरण में वेतन घटक में दर्ज किया जाता है",
+    "bn": "বেতন উপরের চাকরির বিবরণে বেতন উপাদানে লিখতে হয়",
+    "fr": "Le salaire se saisit dans le composant salaire des détails du poste ci-dessus"
+  },
+  "السعر مطلوب": {
+    "en": "Price required",
+    "ur": "قیمت درکار ہے",
+    "hi": "कीमत आवश्यक है",
+    "bn": "দাম প্রয়োজন",
+    "fr": "Prix requis"
+  },
+  "الصورة الأولى هي الغلاف — استخدم الأسهم للترتيب أو النجمة لاختيار الغلاف": {
+    "en": "The first photo is the cover — use arrows to reorder or the star to choose the cover",
+    "ur": "پہلی تصویر سرورق ہے — ترتیب کے لیے تیر یا سرورق کے لیے ستارہ استعمال کریں",
+    "hi": "पहली फोटो कवर है — क्रम के लिए तीर या कवर के लिए तारा उपयोग करें",
+    "bn": "প্রথম ছবিটি কভার — সাজাতে তীর বা কভার বাছতে তারা ব্যবহার করুন",
+    "fr": "La première photo est la couverture — utilisez les flèches pour réordonner ou l'étoile pour choisir la couverture"
+  },
+  "الغلاف": {
+    "en": "Cover",
+    "ur": "سرورق",
+    "hi": "कवर",
+    "bn": "কভার",
+    "fr": "Couverture"
+  },
+  "تعذر استخراج إطارات من الفيديو على هذا الجهاز — أُرفق الفيديو ويمكنك الإكمال يدويًا": {
+    "en": "Could not extract frames from the video on this device — the video is attached and you can continue manually",
+    "ur": "اس آلے پر ویڈیو سے فریم نہیں نکالے جا سکے — ویڈیو منسلک ہے، دستی طور پر جاری رکھیں",
+    "hi": "इस डिवाइस पर वीडियो से फ्रेम नहीं निकाले जा सके — वीडियो जुड़ा है, मैन्युअल रूप से जारी रखें",
+    "bn": "এই ডিভাইসে ভিডিও থেকে ফ্রেম বের করা যায়নি — ভিডিও সংযুক্ত আছে, ম্যানুয়ালি চালিয়ে যান",
+    "fr": "Impossible d'extraire des images de la vidéo sur cet appareil — la vidéo est jointe, continuez manuellement"
+  },
+  "تغيير الفئة": {
+    "en": "Change category",
+    "ur": "زمرہ تبدیل کریں",
+    "hi": "श्रेणी बदलें",
+    "bn": "বিভাগ পরিবর্তন",
+    "fr": "Changer de catégorie"
+  },
+  "تغيير الفئة سيحذف هذه الحقول غير المتوافقة:": {
+    "en": "Changing category will remove these incompatible fields:",
+    "ur": "زمرہ تبدیل کرنے سے یہ غیر موافق فیلڈز حذف ہو جائیں گی:",
+    "hi": "श्रेणी बदलने से ये असंगत फ़ील्ड हट जाएंगे:",
+    "bn": "বিভাগ বদলালে এই অসামঞ্জস্যপূর্ণ ক্ষেত্রগুলি মুছে যাবে:",
+    "fr": "Changer de catégorie supprimera ces champs incompatibles :"
+  },
+  "تنبيه جودة — حقول ناقصة من الإعلان الأصلي:": {
+    "en": "Quality note — fields missing from the original listing:",
+    "ur": "معیار کی تنبیہ — اصل فہرست سے غائب فیلڈز:",
+    "hi": "गुणवत्ता नोट — मूल लिस्टिंग से गायब फ़ील्ड:",
+    "bn": "মান নোট — মূল তালিকা থেকে অনুপস্থিত ক্ষেত্র:",
+    "fr": "Note qualité — champs manquants de l'annonce d'origine :"
+  },
+  "توليد الوصف من المواصفات": {
+    "en": "Generate description from specs",
+    "ur": "خصوصیات سے تفصیل بنائیں",
+    "hi": "विवरण से विवरण बनाएं",
+    "bn": "বিবরণ থেকে বিবরণ তৈরি করুন",
+    "fr": "Générer la description depuis les caractéristiques"
+  },
+  "رفض الاقتراح": {
+    "en": "Reject suggestion",
+    "ur": "تجویز مسترد کریں",
+    "hi": "सुझाव अस्वीकार करें",
+    "bn": "পরামর্শ প্রত্যাখ্যান করুন",
+    "fr": "Rejeter la suggestion"
+  },
+  "رقم مخصص": {
+    "en": "Custom number",
+    "ur": "مخصوص نمبر",
+    "hi": "कस्टम नंबर",
+    "bn": "কাস্টম নম্বর",
+    "fr": "Numéro personnalisé"
+  },
+  "سيتم الاحتفاظ بالصور والموقع والتواصل وبقية الحقول. متابعة؟": {
+    "en": "Photos, location, contact and other fields will be kept. Continue?",
+    "ur": "تصاویر، مقام، رابطہ اور باقی فیلڈز محفوظ رہیں گی۔ جاری رکھیں؟",
+    "hi": "फोटो, स्थान, संपर्क और अन्य फ़ील्ड रखे जाएंगे। जारी रखें?",
+    "bn": "ছবি, অবস্থান, যোগাযোগ ও অন্যান্য ক্ষেত্র রাখা হবে। চালিয়ে যাবেন?",
+    "fr": "Les photos, le lieu, le contact et les autres champs seront conservés. Continuer ?"
+  },
+  "عنوان وصفي": {
+    "en": "Descriptive title",
+    "ur": "وضاحتی عنوان",
+    "hi": "वर्णनात्मक शीर्षक",
+    "bn": "বর্ণনামূলক শিরোনাম",
+    "fr": "Titre descriptif"
+  },
+  "غرف": {
+    "en": "rooms",
+    "ur": "کمرے",
+    "hi": "कमरे",
+    "bn": "ঘর",
+    "fr": "pièces"
+  },
+  "فيديو الستوري": {
+    "en": "Story video",
+    "ur": "اسٹوری ویڈیو",
+    "hi": "स्टोरी वीडियो",
+    "bn": "স্টোরি ভিডিও",
+    "fr": "Vidéo de story"
+  },
+  "قبول الكل": {
+    "en": "Accept all",
+    "ur": "سب قبول کریں",
+    "hi": "सभी स्वीकार करें",
+    "bn": "সব গ্রহণ করুন",
+    "fr": "Tout accepter"
+  },
+  "م²": {
+    "en": "m²",
+    "ur": "م²",
+    "hi": "m²",
+    "bn": "m²",
+    "fr": "m²"
+  },
+  "مسح الدبوس": {
+    "en": "Clear pin",
+    "ur": "پن صاف کریں",
+    "hi": "पिन साफ़ करें",
+    "bn": "পিন মুছুন",
+    "fr": "Effacer l'épingle"
+  },
+  "ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه": {
+    "en": "Seller notes (optional) — specs are generated from the fields above",
+    "ur": "فروخت کنندہ کے نوٹس (اختیاری) — خصوصیات اوپر فیلڈز سے بنتی ہیں",
+    "hi": "विक्रेता नोट्स (वैकल्पिक) — विवरण ऊपर के फ़ील्ड से बनता है",
+    "bn": "বিক্রেতার নোট (ঐচ্ছিক) — বিবরণ উপরের ক্ষেত্র থেকে তৈরি হয়",
+    "fr": "Notes du vendeur (facultatif) — les caractéristiques sont générées depuis les champs ci-dessus"
+  },
+  "نستخرج إطارات من الفيديو ونقترح العنوان والوصف والفئة والسعر": {
+    "en": "We extract frames from the video and suggest title, description, category and price",
+    "ur": "ہم ویڈیو سے فریم نکال کر عنوان، تفصیل، زمرہ اور قیمت تجویز کرتے ہیں",
+    "hi": "हम वीडियो से फ्रेम निकालकर शीर्षक, विवरण, श्रेणी और कीमत सुझाते हैं",
+    "bn": "আমরা ভিডিও থেকে ফ্রেম বের করে শিরোনাম, বিবরণ, বিভাগ ও দাম সাজেস্ট করি",
+    "fr": "Nous extrayons des images de la vidéo et suggérons titre, description, catégorie et prix"
+  },
+  "نقل للأمام": {
+    "en": "Move forward",
+    "ur": "آگے منتقل کریں",
+    "hi": "आगे बढ़ाएं",
+    "bn": "সামনে সরান",
+    "fr": "Avancer"
+  },
+  "نقل للخلف": {
+    "en": "Move back",
+    "ur": "پیچھے منتقل کریں",
+    "hi": "पीछे बढ़ाएं",
+    "bn": "পেছনে সরান",
+    "fr": "Reculer"
+  },
+  "نية النشر": {
+    "en": "Posting intent",
+    "ur": "پوسٹنگ کی نیت",
+    "hi": "पोस्टिंग का उद्देश्य",
+    "bn": "পোস্টের উদ্দেশ্য",
+    "fr": "Intention de publication"
+  },
+  "هل تريد حذف المسودة الحالية نهائيًا؟": {
+    "en": "Delete the current draft permanently?",
+    "ur": "کیا موجودہ مسودہ مستقل حذف کریں؟",
+    "hi": "क्या वर्तमान ड्राफ्ट स्थायी रूप से हटाएँ?",
+    "bn": "বর্তমান খসড়া স্থায়ীভাবে মুছবেন?",
+    "fr": "Supprimer définitivement le brouillon actuel ?"
   }
 }
