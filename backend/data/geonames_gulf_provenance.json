@@ -1,0 +1,5318 @@
+{
+ "AE": {
+  "ae-aj": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 292933,
+   "geonames_name": "Emirate of Ajman",
+   "lat": 25.38417,
+   "lng": 55.51848
+  },
+  "ae-aj-01-al-bustan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 6691213,
+   "geonames_name": "Al Bustan",
+   "lat": 25.41041,
+   "lng": 55.44577
+  },
+  "ae-aj-01-al-hamidiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 414901,
+   "geonames_name": "Al Ḩamīdīyah",
+   "lat": 25.40001,
+   "lng": 55.52925
+  },
+  "ae-aj-01-al-rumaila": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8475866,
+   "geonames_name": "Ar Rumaylah",
+   "lat": 25.40338,
+   "lng": 55.4334
+  },
+  "ae-aj-01-al-zahra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8475920,
+   "geonames_name": "Az Zahrā’",
+   "lat": 25.38781,
+   "lng": 55.51056
+  },
+  "ae-aj-01-beb720e7": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8475910,
+   "geonames_name": "Ar Rāshidīyah",
+   "lat": 25.39613,
+   "lng": 55.44703
+  },
+  "ae-aj-01-c145d574": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8475923,
+   "geonames_name": "Al Jurf",
+   "lat": 25.41814,
+   "lng": 55.50791
+  },
+  "ae-aj-01-d61bb31d": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 6691211,
+   "geonames_name": "Al Nakhil",
+   "lat": 25.40746,
+   "lng": 55.43633
+  },
+  "ae-aj-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12060403,
+   "geonames_name": "Masfut",
+   "lat": 24.83982,
+   "lng": 56.05158
+  },
+  "ae-aj-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292799,
+   "geonames_name": "Al Manāmah",
+   "lat": 25.3299,
+   "lng": 56.02188
+  },
+  "ae-az": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 292969,
+   "geonames_name": "Abu Dhabi",
+   "lat": 23.66667,
+   "lng": 54.0
+  },
+  "ae-az-01-585fa1a7": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748125,
+   "geonames_name": "Al Reem Island",
+   "lat": 24.49448,
+   "lng": 54.40945
+  },
+  "ae-az-01-5bee2c3a": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8054096,
+   "geonames_name": "Al Mushrif",
+   "lat": 24.43499,
+   "lng": 54.3897
+  },
+  "ae-az-01-674b28e0": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ISL",
+   "geonameid": 11048856,
+   "geonames_name": "Saadiyat Island",
+   "lat": 24.53198,
+   "lng": 54.43923
+  },
+  "ae-az-01-al-bateen": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 292540,
+   "geonames_name": "Baţīn",
+   "lat": 24.4429,
+   "lng": 54.35539
+  },
+  "ae-az-01-al-falah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748123,
+   "geonames_name": "Al Falah",
+   "lat": 24.43667,
+   "lng": 54.71346
+  },
+  "ae-az-01-al-karamah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8053994,
+   "geonames_name": "Al Karāmah",
+   "lat": 24.46488,
+   "lng": 54.37136
+  },
+  "ae-az-01-al-maqtaa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 389393,
+   "geonames_name": "Al Maqţa‘",
+   "lat": 24.40618,
+   "lng": 54.48137
+  },
+  "ae-az-01-al-nahyan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8054038,
+   "geonames_name": "Āl Nahyān",
+   "lat": 24.46493,
+   "lng": 54.39134
+  },
+  "ae-az-01-al-raha-beach": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8057204,
+   "geonames_name": "Shāţi’ ar Rāḩah",
+   "lat": 24.43037,
+   "lng": 54.54072
+  },
+  "ae-az-01-al-rahba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12747965,
+   "geonames_name": "Al Rahba",
+   "lat": 24.61485,
+   "lng": 54.70285
+  },
+  "ae-az-01-al-rowdah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8053992,
+   "geonames_name": "Ar Rawḑah",
+   "lat": 24.46035,
+   "lng": 54.36709
+  },
+  "ae-az-01-al-samha": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748094,
+   "geonames_name": "Al Samha",
+   "lat": 24.66959,
+   "lng": 54.76263
+  },
+  "ae-az-01-al-shahama": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 12748922,
+   "geonames_name": "Al Shahama",
+   "lat": 24.53175,
+   "lng": 54.68629
+  },
+  "ae-az-01-al-shamkha": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748001,
+   "geonames_name": "Al Shamkha",
+   "lat": 24.38545,
+   "lng": 54.70739
+  },
+  "ae-az-01-al-shawamekh": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748084,
+   "geonames_name": "Al Shawamekh",
+   "lat": 24.35838,
+   "lng": 54.65614
+  },
+  "ae-az-01-al-wathba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292744,
+   "geonames_name": "Al Wathbah",
+   "lat": 24.25958,
+   "lng": 54.70781
+  },
+  "ae-az-01-baniyas": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748028,
+   "geonames_name": "Baniyas",
+   "lat": 24.30047,
+   "lng": 54.63611
+  },
+  "ae-az-01-bc527639": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8054072,
+   "geonames_name": "Al Murūr",
+   "lat": 24.4493,
+   "lng": 54.40297
+  },
+  "ae-az-01-e4e05544": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ISL",
+   "geonameid": 10227711,
+   "geonames_name": "Yas Island",
+   "lat": 24.49784,
+   "lng": 54.60556
+  },
+  "ae-az-01-khalifa-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748080,
+   "geonames_name": "Khalifa City",
+   "lat": 24.4186,
+   "lng": 54.5779
+  },
+  "ae-az-01-masdar-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 13118448,
+   "geonames_name": "Masdar City",
+   "lat": 24.43208,
+   "lng": 54.61582
+  },
+  "ae-az-01-mbz-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12747966,
+   "geonames_name": "Mohamed Bin Zayed City",
+   "lat": 24.33385,
+   "lng": 54.55355
+  },
+  "ae-az-01-mussafah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 12042053,
+   "geonames_name": "Musaffah",
+   "lat": 24.35893,
+   "lng": 54.48267
+  },
+  "ae-az-01-shakhbout-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8057552,
+   "geonames_name": "Shakhbout City",
+   "lat": 24.36727,
+   "lng": 54.63721
+  },
+  "ae-az-02-409d37e8": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748093,
+   "geonames_name": "Falaj Hazza",
+   "lat": 24.18909,
+   "lng": 55.72513
+  },
+  "ae-az-02-al-foah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748101,
+   "geonames_name": "Al Foah",
+   "lat": 24.3526,
+   "lng": 55.81162
+  },
+  "ae-az-02-al-hili": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12747995,
+   "geonames_name": "Hili",
+   "lat": 24.30561,
+   "lng": 55.77655
+  },
+  "ae-az-02-al-jahili": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748039,
+   "geonames_name": "Al Jahili",
+   "lat": 24.21378,
+   "lng": 55.75217
+  },
+  "ae-az-02-al-khabisi": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748006,
+   "geonames_name": "Al Khabisi",
+   "lat": 24.23045,
+   "lng": 55.69969
+  },
+  "ae-az-02-al-maqam": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748015,
+   "geonames_name": "Al Maqam",
+   "lat": 24.18217,
+   "lng": 55.63366
+  },
+  "ae-az-02-al-mutarid": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748088,
+   "geonames_name": "Al Mutaredh",
+   "lat": 24.22358,
+   "lng": 55.7418
+  },
+  "ae-az-02-al-muwaiji": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748016,
+   "geonames_name": "Al Muwaiji",
+   "lat": 24.21097,
+   "lng": 55.71133
+  },
+  "ae-az-02-al-sarooj": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748024,
+   "geonames_name": "Al Sarooj",
+   "lat": 24.19538,
+   "lng": 55.79532
+  },
+  "ae-az-02-al-towayya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748095,
+   "geonames_name": "Al Towayya",
+   "lat": 24.25554,
+   "lng": 55.69754
+  },
+  "ae-az-02-e29ca346": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292766,
+   "geonames_name": "Al Qīmī",
+   "lat": 24.24914,
+   "lng": 55.74582
+  },
+  "ae-az-02-zakher": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748068,
+   "geonames_name": "Zakhir",
+   "lat": 24.12102,
+   "lng": 55.67433
+  },
+  "ae-az-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 12748426,
+   "geonames_name": "Madinat Zayed",
+   "lat": 23.6999,
+   "lng": 53.74756
+  },
+  "ae-az-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12748106,
+   "geonames_name": "Al Marfa",
+   "lat": 24.05786,
+   "lng": 53.46104
+  },
+  "ae-az-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11048854,
+   "geonames_name": "Ghayathi",
+   "lat": 23.8425,
+   "lng": 52.81
+  },
+  "ae-az-07": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 12749493,
+   "geonames_name": "Dalma Island",
+   "lat": 24.49049,
+   "lng": 52.31183
+  },
+  "ae-az-08": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 12747983,
+   "geonames_name": "Liwa",
+   "lat": 23.10124,
+   "lng": 53.81885
+  },
+  "ae-az-09": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292688,
+   "geonames_name": "Ar Ruways",
+   "lat": 24.11028,
+   "lng": 52.73056
+  },
+  "ae-du": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 292224,
+   "geonames_name": "Dubai",
+   "lat": 25.0,
+   "lng": 55.33333
+  },
+  "ae-du-01-11d60244": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 291775,
+   "geonames_name": "Jumayrā",
+   "lat": 25.20795,
+   "lng": 55.24969
+  },
+  "ae-du-01-15276e2f": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 10172907,
+   "geonames_name": "Downtown Dubai",
+   "lat": 25.19408,
+   "lng": 55.2781
+  },
+  "ae-du-01-265ab7fe": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 13118432,
+   "geonames_name": "Business Bay",
+   "lat": 25.18544,
+   "lng": 55.26969
+  },
+  "ae-du-01-4e61e0d2": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 6691106,
+   "geonames_name": "Al Barsha",
+   "lat": 25.08972,
+   "lng": 55.22465
+  },
+  "ae-du-01-796058ad": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 6691113,
+   "geonames_name": "The Palm Jumeirah",
+   "lat": 25.11607,
+   "lng": 55.13506
+  },
+  "ae-du-01-8b88ad45": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 6691091,
+   "geonames_name": "Al Karama",
+   "lat": 25.24004,
+   "lng": 55.30106
+  },
+  "ae-du-01-abu-hail": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 292991,
+   "geonames_name": "Abū Hayl",
+   "lat": 25.28413,
+   "lng": 55.33153
+  },
+  "ae-du-01-al-furjan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 13118431,
+   "geonames_name": "Al Furjan",
+   "lat": 25.02651,
+   "lng": 55.14565
+  },
+  "ae-du-01-al-garhoud": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 13060682,
+   "geonames_name": "Al Garhoud",
+   "lat": 25.24247,
+   "lng": 55.35038
+  },
+  "ae-du-01-al-hamriya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8201249,
+   "geonames_name": "Al Ḩamrīyah",
+   "lat": 25.28868,
+   "lng": 55.33409
+  },
+  "ae-du-01-al-jadaf": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM3",
+   "geonameid": 13060663,
+   "geonames_name": "Al Jadaf",
+   "lat": 25.21644,
+   "lng": 55.32769
+  },
+  "ae-du-01-al-khawaneej": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8310107,
+   "geonames_name": "Al Khawānīj",
+   "lat": 25.22912,
+   "lng": 55.49009
+  },
+  "ae-du-01-al-mankhool": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8225407,
+   "geonames_name": "Mankhūl",
+   "lat": 25.24612,
+   "lng": 55.29222
+  },
+  "ae-du-01-al-mizhar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8200820,
+   "geonames_name": "Al Mizhar",
+   "lat": 25.24423,
+   "lng": 55.43298
+  },
+  "ae-du-01-al-muhaisnah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 291021,
+   "geonames_name": "Muḩayşnah",
+   "lat": 25.2499,
+   "lng": 55.41904
+  },
+  "ae-du-01-al-quoz": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 412584,
+   "geonames_name": "Al Qawz",
+   "lat": 25.16293,
+   "lng": 55.25005
+  },
+  "ae-du-01-al-qusais": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 292760,
+   "geonames_name": "Al Quşayş",
+   "lat": 25.26718,
+   "lng": 55.38932
+  },
+  "ae-du-01-al-raffa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8227051,
+   "geonames_name": "Ar Rifā‘ah",
+   "lat": 25.26002,
+   "lng": 55.28874
+  },
+  "ae-du-01-al-rashidiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 291061,
+   "geonames_name": "Ar Rāshidīyah",
+   "lat": 25.22499,
+   "lng": 55.38947
+  },
+  "ae-du-01-al-safa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8469819,
+   "geonames_name": "Al Safa",
+   "lat": 25.17047,
+   "lng": 55.23336
+  },
+  "ae-du-01-al-satwa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 385024,
+   "geonames_name": "As Saţwah",
+   "lat": 25.22192,
+   "lng": 55.27459
+  },
+  "ae-du-01-al-sufouh": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8469814,
+   "geonames_name": "Al Sufouh",
+   "lat": 25.12015,
+   "lng": 55.18285
+  },
+  "ae-du-01-al-twar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 412578,
+   "geonames_name": "Aţ Ţawār",
+   "lat": 25.25,
+   "lng": 55.39708
+  },
+  "ae-du-01-al-wasl": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 6691096,
+   "geonames_name": "Al Wasl",
+   "lat": 25.19881,
+   "lng": 55.25565
+  },
+  "ae-du-01-b0294cfb": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 7289825,
+   "geonames_name": "Bur Dubai",
+   "lat": 25.26038,
+   "lng": 55.29891
+  },
+  "ae-du-01-b82a0c4f": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8469788,
+   "geonames_name": "Dubai Marina",
+   "lat": 25.08525,
+   "lng": 55.14646
+  },
+  "ae-du-01-ca3f64b1": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 292261,
+   "geonames_name": "Dayrah",
+   "lat": 25.27143,
+   "lng": 55.30207
+  },
+  "ae-du-01-damac-hills": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 13118430,
+   "geonames_name": "DAMAC Hills",
+   "lat": 25.02924,
+   "lng": 55.25277
+  },
+  "ae-du-01-discovery-gardens": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8181612,
+   "geonames_name": "Discovery Gardens",
+   "lat": 25.0403,
+   "lng": 55.14167
+  },
+  "ae-du-01-festival-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8541937,
+   "geonames_name": "Dubai Festival City",
+   "lat": 25.22177,
+   "lng": 55.35733
+  },
+  "ae-du-01-hor-al-anz": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8201275,
+   "geonames_name": "Hawr al ‘Anz",
+   "lat": 25.27744,
+   "lng": 55.33675
+  },
+  "ae-du-01-international-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8469668,
+   "geonames_name": "International City",
+   "lat": 25.16383,
+   "lng": 55.40987
+  },
+  "ae-du-01-jlt": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8469754,
+   "geonames_name": "Jumeirah Lake Towers",
+   "lat": 25.07362,
+   "lng": 55.14382
+  },
+  "ae-du-01-mirdif": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8200824,
+   "geonames_name": "Mirdif",
+   "lat": 25.22443,
+   "lng": 55.41412
+  },
+  "ae-du-01-motor-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 13118429,
+   "geonames_name": "Dubai Motor City",
+   "lat": 25.04593,
+   "lng": 55.24102
+  },
+  "ae-du-01-nad-al-sheba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290784,
+   "geonames_name": "Nadd ash Shibā",
+   "lat": 25.15223,
+   "lng": 55.3383
+  },
+  "ae-du-01-oud-metha": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 6691115,
+   "geonames_name": "Oud Metha",
+   "lat": 25.23685,
+   "lng": 55.31419
+  },
+  "ae-du-01-palm-jebel-ali": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 9973323,
+   "geonames_name": "Palm Jebel Ali",
+   "lat": 25.00582,
+   "lng": 54.98829
+  },
+  "ae-du-01-ras-al-khor": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8469656,
+   "geonames_name": "Ras al Khor",
+   "lat": 25.1966,
+   "lng": 55.35902
+  },
+  "ae-du-01-silicon-oasis": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 13118424,
+   "geonames_name": "Dubai Silicon Oasis",
+   "lat": 25.11985,
+   "lng": 55.38718
+  },
+  "ae-du-01-sports-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8469805,
+   "geonames_name": "Dubai Sports City",
+   "lat": 25.03878,
+   "lng": 55.21725
+  },
+  "ae-du-01-umm-suqeim": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290581,
+   "geonames_name": "Umm Suqaym",
+   "lat": 25.15491,
+   "lng": 55.21015
+  },
+  "ae-du-01-warsan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290503,
+   "geonames_name": "Warīsān",
+   "lat": 25.16744,
+   "lng": 55.40708
+  },
+  "ae-du-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11524601,
+   "geonames_name": "Jebel Ali",
+   "lat": 25.00255,
+   "lng": 55.10811
+  },
+  "ae-du-03-jebel-ali-village": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8469749,
+   "geonames_name": "Jebel Ali Village",
+   "lat": 25.03156,
+   "lng": 55.12876
+  },
+  "ae-fu": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 292879,
+   "geonames_name": "Emirate of Fujairah",
+   "lat": 25.13333,
+   "lng": 56.25
+  },
+  "ae-fu-01-al-aqah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 6951109,
+   "geonames_name": "Al Aqqah",
+   "lat": 25.4967,
+   "lng": 56.3564
+  },
+  "ae-fu-01-al-gurfa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 292063,
+   "geonames_name": "Ghurfah",
+   "lat": 25.59769,
+   "lng": 56.27674
+  },
+  "ae-fu-01-sakamkam": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290909,
+   "geonames_name": "Sakamkam",
+   "lat": 25.17467,
+   "lng": 56.33039
+  },
+  "ae-fu-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292231,
+   "geonames_name": "Dibba Al-Fujairah",
+   "lat": 25.59246,
+   "lng": 56.26176
+  },
+  "ae-fu-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292596,
+   "geonames_name": "Badīyah",
+   "lat": 25.43227,
+   "lng": 56.34574
+  },
+  "ae-fu-05": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 291155,
+   "geonames_name": "Qadfa",
+   "lat": 25.29155,
+   "lng": 56.36352
+  },
+  "ae-rk": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 291075,
+   "geonames_name": "Emirate of Ras Al Khaimah",
+   "lat": 25.66757,
+   "lng": 56.0021
+  },
+  "ae-rk-01-al-jazeera-al-hamra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 291794,
+   "geonames_name": "Al Jazīrah al Ḩamrā’",
+   "lat": 25.7091,
+   "lng": 55.80772
+  },
+  "ae-rk-01-ghalilah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292119,
+   "geonames_name": "Ghalīlah",
+   "lat": 25.9975,
+   "lng": 56.07444
+  },
+  "ae-rk-01-khor-khwair": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 291693,
+   "geonames_name": "Khawr Khuwayr",
+   "lat": 25.96577,
+   "lng": 56.05471
+  },
+  "ae-rk-01-shaam": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292674,
+   "geonames_name": "Ash Sha‘m",
+   "lat": 26.0279,
+   "lng": 56.08352
+  },
+  "ae-rk-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292234,
+   "geonames_name": "Diqdāqah",
+   "lat": 25.66931,
+   "lng": 55.96538
+  },
+  "ae-sh": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 292673,
+   "geonames_name": "Emirate of Sharjah",
+   "lat": 25.31763,
+   "lng": 55.44057
+  },
+  "ae-sh-01-0df68121": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8476509,
+   "geonames_name": "Al Majaz",
+   "lat": 25.32354,
+   "lng": 55.38774
+  },
+  "ae-sh-01-abu-shagara": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8476511,
+   "geonames_name": "Abu Shagara",
+   "lat": 25.33727,
+   "lng": 55.3965
+  },
+  "ae-sh-01-al-ghuwair": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 6691135,
+   "geonames_name": "Al Ghuwair",
+   "lat": 25.35985,
+   "lng": 55.39191
+  },
+  "ae-sh-01-al-khan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292826,
+   "geonames_name": "Al Khān",
+   "lat": 25.33141,
+   "lng": 55.35901
+  },
+  "ae-sh-01-al-mamzar": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "ADM3",
+   "geonameid": 13060558,
+   "geonames_name": "Al Mamzar",
+   "lat": 25.30207,
+   "lng": 55.34909
+  },
+  "ae-sh-01-al-yarmook": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 6691122,
+   "geonames_name": "Al Yarmook",
+   "lat": 25.34977,
+   "lng": 55.40371
+  },
+  "ae-sh-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 291763,
+   "geonames_name": "Kalbā",
+   "lat": 25.0513,
+   "lng": 56.35422
+  },
+  "ae-sh-03-khor-kalba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 291762,
+   "geonames_name": "Khawr Kalbā",
+   "lat": 25.03712,
+   "lng": 56.36231
+  },
+  "ae-sh-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292953,
+   "geonames_name": "Adh Dhayd",
+   "lat": 25.28812,
+   "lng": 55.88157
+  },
+  "ae-sh-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 13118445,
+   "geonames_name": "Al Madam",
+   "lat": 24.97355,
+   "lng": 55.77781
+  },
+  "ae-sh-07": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 13117825,
+   "geonames_name": "Sha'biyyat Milе̄hah",
+   "lat": 25.13518,
+   "lng": 55.8843
+  },
+  "ae-sh-08": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292856,
+   "geonames_name": "Al Ḩamrīyah",
+   "lat": 25.47819,
+   "lng": 55.53377
+  },
+  "ae-sh-10": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 291434,
+   "geonames_name": "Sha'biyyat Al Qilē'ī",
+   "lat": 24.94256,
+   "lng": 56.21074
+  },
+  "ae-um": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 290595,
+   "geonames_name": "Umm al Qaywayn",
+   "lat": 25.5,
+   "lng": 55.75
+  },
+  "ae-um-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 292202,
+   "geonames_name": "Falaj al Mu‘allā",
+   "lat": 25.35401,
+   "lng": 55.85332
+  }
+ },
+ "BH": {
+  "bh-ca": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 7090954,
+   "geonames_name": "Capital Governorate",
+   "lat": 26.21667,
+   "lng": 50.58333
+  },
+  "bh-ca-01-496816a6": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 8643013,
+   "geonames_name": "Seef",
+   "lat": 26.23967,
+   "lng": 50.53685
+  },
+  "bh-ca-01-8e083770": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290377,
+   "geonames_name": "Al ‘Adlīyah",
+   "lat": 26.21722,
+   "lng": 50.54056
+  },
+  "bh-ca-01-mahooz": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290344,
+   "geonames_name": "Al Māḩūz",
+   "lat": 26.21222,
+   "lng": 50.58889
+  },
+  "bh-ca-01-zinj": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290294,
+   "geonames_name": "Az Zinj",
+   "lat": 26.21528,
+   "lng": 50.56417
+  },
+  "bh-ca-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290104,
+   "geonames_name": "Sitrah",
+   "lat": 26.15472,
+   "lng": 50.62056
+  },
+  "bh-ca-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290347,
+   "geonames_name": "Al Jufayr",
+   "lat": 26.21056,
+   "lng": 50.61167
+  },
+  "bh-ca-bilad-al-qadeem": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290282,
+   "geonames_name": "Bilād al Qadīm",
+   "lat": 26.21167,
+   "lng": 50.56194
+  },
+  "bh-ca-tubli": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290091,
+   "geonames_name": "Tūblī",
+   "lat": 26.18694,
+   "lng": 50.54944
+  },
+  "bh-mu": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 290333,
+   "geonames_name": "Muharraq Governorate",
+   "lat": 26.25,
+   "lng": 50.61667
+  },
+  "bh-mu-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290363,
+   "geonames_name": "Al Ḩadd",
+   "lat": 26.24556,
+   "lng": 50.65417
+  },
+  "bh-mu-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290316,
+   "geonames_name": "‘Arād",
+   "lat": 26.25611,
+   "lng": 50.63222
+  },
+  "bh-mu-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ISL",
+   "geonameid": 11048875,
+   "geonames_name": "Amwaj Islands",
+   "lat": 26.2922,
+   "lng": 50.6662
+  },
+  "bh-mu-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290160,
+   "geonames_name": "Qalālī",
+   "lat": 26.27333,
+   "lng": 50.65028
+  },
+  "bh-mu-al-dair": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290386,
+   "geonames_name": "Ad Dayr",
+   "lat": 26.28417,
+   "lng": 50.62361
+  },
+  "bh-mu-busaiteen": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290366,
+   "geonames_name": "Al Busaytīn",
+   "lat": 26.26944,
+   "lng": 50.60778
+  },
+  "bh-mu-samaheej": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290123,
+   "geonames_name": "Samāhīj",
+   "lat": 26.28,
+   "lng": 50.635
+  },
+  "bh-no": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 7090974,
+   "geonames_name": "Northern Governorate",
+   "lat": 26.15,
+   "lng": 50.46667
+  },
+  "bh-no-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290368,
+   "geonames_name": "Al Budayyi‘",
+   "lat": 26.21306,
+   "lng": 50.45
+  },
+  "bh-no-03": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 290121,
+   "geonames_name": "Sanābis",
+   "lat": 26.22722,
+   "lng": 50.55083
+  },
+  "bh-no-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290385,
+   "geonames_name": "Ad Dirāz",
+   "lat": 26.21806,
+   "lng": 50.47056
+  },
+  "bh-no-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290118,
+   "geonames_name": "Sār",
+   "lat": 26.19417,
+   "lng": 50.48194
+  },
+  "bh-no-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290352,
+   "geonames_name": "Al Janabīyah",
+   "lat": 26.19,
+   "lng": 50.46778
+  },
+  "bh-no-aali": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 11048876,
+   "geonames_name": "A'ali",
+   "lat": 26.16298,
+   "lng": 50.51594
+  },
+  "bh-no-abu-saiba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290392,
+   "geonames_name": "Abū Şaybi‘",
+   "lat": 26.2175,
+   "lng": 50.50694
+  },
+  "bh-no-al-jasra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290351,
+   "geonames_name": "Al Jasrah",
+   "lat": 26.16222,
+   "lng": 50.44917
+  },
+  "bh-no-bani-jamrah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290287,
+   "geonames_name": "Banī Jamrah",
+   "lat": 26.20972,
+   "lng": 50.45972
+  },
+  "bh-no-barbar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290286,
+   "geonames_name": "Bārbār",
+   "lat": 26.22944,
+   "lng": 50.48083
+  },
+  "bh-no-buri": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290274,
+   "geonames_name": "Būrī",
+   "lat": 26.15139,
+   "lng": 50.4975
+  },
+  "bh-no-dar-kulaib": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 290269,
+   "geonames_name": "Dār Kulayb",
+   "lat": 26.06861,
+   "lng": 50.50389
+  },
+  "bh-no-dumistan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290260,
+   "geonames_name": "Dumistān",
+   "lat": 26.12639,
+   "lng": 50.48111
+  },
+  "bh-no-hamala": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290359,
+   "geonames_name": "Al Hamalah",
+   "lat": 26.14333,
+   "lng": 50.45944
+  },
+  "bh-no-karbabad": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 290204,
+   "geonames_name": "Karbābād",
+   "lat": 26.23028,
+   "lng": 50.52944
+  },
+  "bh-no-karrana": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290203,
+   "geonames_name": "Karrānah",
+   "lat": 26.22917,
+   "lng": 50.50944
+  },
+  "bh-no-karzakan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290201,
+   "geonames_name": "Karzakkān",
+   "lat": 26.11556,
+   "lng": 50.48194
+  },
+  "bh-no-malkiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290342,
+   "geonames_name": "Al Mālikīyah",
+   "lat": 26.09806,
+   "lng": 50.48667
+  },
+  "bh-no-maqaba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290178,
+   "geonames_name": "Maqābā",
+   "lat": 26.21083,
+   "lng": 50.4875
+  },
+  "bh-no-markh": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290336,
+   "geonames_name": "Al Markh",
+   "lat": 26.21028,
+   "lng": 50.47333
+  },
+  "bh-no-muqsha": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 290240,
+   "geonames_name": "Almaqsha",
+   "lat": 26.22139,
+   "lng": 50.51667
+  },
+  "bh-no-sadad": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290136,
+   "geonames_name": "Şadad",
+   "lat": 26.08278,
+   "lng": 50.48972
+  },
+  "bh-no-salmabad": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290127,
+   "geonames_name": "Salmābād",
+   "lat": 26.18306,
+   "lng": 50.52472
+  },
+  "bh-no-shahrakan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290113,
+   "geonames_name": "Shahrakkān",
+   "lat": 26.07528,
+   "lng": 50.50139
+  },
+  "bh-no-shakhura": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290306,
+   "geonames_name": "Ash Shākhūrah",
+   "lat": 26.21472,
+   "lng": 50.50694
+  },
+  "bh-so": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 7090972,
+   "geonames_name": "Southern Governorate",
+   "lat": 25.86667,
+   "lng": 50.58333
+  },
+  "bh-so-01-44a0b189": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290311,
+   "geonames_name": "Ar Rifā‘ ash Sharqī",
+   "lat": 26.12389,
+   "lng": 50.57361
+  },
+  "bh-so-01-b4bbc4b2": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290315,
+   "geonames_name": "Ar Rifā‘ al Gharbī",
+   "lat": 26.13278,
+   "lng": 50.52028
+  },
+  "bh-so-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290187,
+   "geonames_name": "Madīnat ‘Īsá",
+   "lat": 26.17361,
+   "lng": 50.54778
+  },
+  "bh-so-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290299,
+   "geonames_name": "‘Awālī",
+   "lat": 26.08444,
+   "lng": 50.55056
+  },
+  "bh-so-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290296,
+   "geonames_name": "Az Zallāq",
+   "lat": 26.0475,
+   "lng": 50.48639
+  },
+  "bh-so-al-dur": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290384,
+   "geonames_name": "Ad Dūr",
+   "lat": 25.97889,
+   "lng": 50.61499
+  },
+  "bh-so-askar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290304,
+   "geonames_name": "‘Askar",
+   "lat": 26.05722,
+   "lng": 50.61639
+  },
+  "bh-so-jaww": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290221,
+   "geonames_name": "Jaww",
+   "lat": 25.99861,
+   "lng": 50.61667
+  },
+  "bh-so-jid-ali": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 290217,
+   "geonames_name": "Jidd ‘Alī",
+   "lat": 26.17917,
+   "lng": 50.56028
+  },
+  "bh-so-sakhir": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290303,
+   "geonames_name": "Aş Şakhīr",
+   "lat": 26.0625,
+   "lng": 50.52722
+  },
+  "bh-so-sanad": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 290120,
+   "geonames_name": "Sanad",
+   "lat": 26.15028,
+   "lng": 50.58194
+  }
+ },
+ "KW": {
+  "kw-ah": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 285841,
+   "geonames_name": "Muḩāfaz̧at al Aḩmadī",
+   "lat": 28.91667,
+   "lng": 48.0
+  },
+  "kw-ah-01-de015db8": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216376,
+   "geonames_name": "Fahd al Aḩmad",
+   "lat": 29.12726,
+   "lng": 48.1062
+  },
+  "kw-ah-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285778,
+   "geonames_name": "Al Manqaf",
+   "lat": 29.09611,
+   "lng": 48.13278
+  },
+  "kw-ah-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285812,
+   "geonames_name": "Al Finţās",
+   "lat": 29.17389,
+   "lng": 48.12111
+  },
+  "kw-ah-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285790,
+   "geonames_name": "Al Khīrān",
+   "lat": 28.663,
+   "lng": 48.379
+  },
+  "kw-ah-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285760,
+   "geonames_name": "Al Wafrah",
+   "lat": 28.63917,
+   "lng": 47.93056
+  },
+  "kw-ah-abu-halifa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285864,
+   "geonames_name": "Abū Ḩulayfah",
+   "lat": 29.13222,
+   "lng": 48.12611
+  },
+  "kw-ah-al-zour": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285542,
+   "geonames_name": "Az Zawr",
+   "lat": 28.7375,
+   "lng": 48.37278
+  },
+  "kw-ah-dabaiya": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 285853,
+   "geonames_name": "Aḑ Ḑibā‘īyah",
+   "lat": 28.93333,
+   "lng": 48.16667
+  },
+  "kw-ah-dhaher": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216371,
+   "geonames_name": "Az̧ Z̧ahr",
+   "lat": 29.16591,
+   "lng": 48.06463
+  },
+  "kw-ah-egaila": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216369,
+   "geonames_name": "Al ‘Uqaylah",
+   "lat": 29.16872,
+   "lng": 48.1009
+  },
+  "kw-ah-hadiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216374,
+   "geonames_name": "Hadīyah",
+   "lat": 29.15009,
+   "lng": 48.09017
+  },
+  "kw-ah-jaber-al-ali": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLL",
+   "geonameid": 8986155,
+   "geonames_name": "Jaber Al Ali",
+   "lat": 29.17082,
+   "lng": 48.0724
+  },
+  "kw-ah-mahboula": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285782,
+   "geonames_name": "Al Mahbūlah",
+   "lat": 29.145,
+   "lng": 48.13028
+  },
+  "kw-ah-riqqa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285728,
+   "geonames_name": "Ar Riqqah",
+   "lat": 29.14583,
+   "lng": 48.09472
+  },
+  "kw-ah-sabahiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285711,
+   "geonames_name": "Aş Şabāḩīyah",
+   "lat": 29.10583,
+   "lng": 48.10806
+  },
+  "kw-ah-shuaiba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285716,
+   "geonames_name": "Ash Shu‘aybah",
+   "lat": 29.04111,
+   "lng": 48.1375
+  },
+  "kw-ah-south-sabahiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216333,
+   "geonames_name": "Janūb aş Şabāḩīyah",
+   "lat": 29.08279,
+   "lng": 48.1079
+  },
+  "kw-fa": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 285816,
+   "geonames_name": "Muḩāfaz̧at al Farwānīyah",
+   "lat": 29.25,
+   "lng": 47.91667
+  },
+  "kw-fa-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216401,
+   "geonames_name": "Jalīb ash Shuyūkh",
+   "lat": 29.25962,
+   "lng": 47.93363
+  },
+  "kw-fa-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216391,
+   "geonames_name": "Al Andalus",
+   "lat": 29.30302,
+   "lng": 47.8732
+  },
+  "kw-fa-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216346,
+   "geonames_name": "Al ‘Āriḑīyah",
+   "lat": 29.28285,
+   "lng": 47.89428
+  },
+  "kw-fa-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216390,
+   "geonames_name": "Ar Raq‘ī",
+   "lat": 29.3052,
+   "lng": 47.91495
+  },
+  "kw-fa-abbasiya": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 388088,
+   "geonames_name": "Al ‘Abbāsīyah",
+   "lat": 29.25028,
+   "lng": 47.93111
+  },
+  "kw-fa-airport-district": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216347,
+   "geonames_name": "Al Maţār",
+   "lat": 29.23818,
+   "lng": 47.97349
+  },
+  "kw-fa-al-rai": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216389,
+   "geonames_name": "Ar Rayy",
+   "lat": 29.30902,
+   "lng": 47.94357
+  },
+  "kw-fa-al-rehab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216397,
+   "geonames_name": "Ar Riḩāb",
+   "lat": 29.28485,
+   "lng": 47.9383
+  },
+  "kw-fa-dajeej": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216400,
+   "geonames_name": "Aḑ Ḑajīj",
+   "lat": 29.26313,
+   "lng": 47.96305
+  },
+  "kw-fa-firdous": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216395,
+   "geonames_name": "Al Firdaws",
+   "lat": 29.2833,
+   "lng": 47.87481
+  },
+  "kw-fa-ishbiliya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216398,
+   "geonames_name": "Ishbīliyah",
+   "lat": 29.27402,
+   "lng": 47.93925
+  },
+  "kw-fa-omariya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216393,
+   "geonames_name": "Al ‘Umarīyah",
+   "lat": 29.29734,
+   "lng": 47.95335
+  },
+  "kw-fa-rabiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216394,
+   "geonames_name": "Ar Rābiyah",
+   "lat": 29.29715,
+   "lng": 47.93885
+  },
+  "kw-fa-sabah-al-nasser": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216396,
+   "geonames_name": "Şabāḩ an Nāşir",
+   "lat": 29.27081,
+   "lng": 47.88296
+  },
+  "kw-ha": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 285628,
+   "geonames_name": "Muḩāfaz̧at Ḩawallī",
+   "lat": 29.3,
+   "lng": 48.05
+  },
+  "kw-ha-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216408,
+   "geonames_name": "Al Jābirīyah",
+   "lat": 29.32002,
+   "lng": 48.02563
+  },
+  "kw-ha-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 387958,
+   "geonames_name": "Salwá",
+   "lat": 29.29583,
+   "lng": 48.07861
+  },
+  "kw-ha-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 285663,
+   "geonames_name": "Bayān",
+   "lat": 29.3032,
+   "lng": 48.04881
+  },
+  "kw-ha-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 285726,
+   "geonames_name": "Ar Rumaythīyah",
+   "lat": 29.31167,
+   "lng": 48.07417
+  },
+  "kw-ha-bidaa": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPLX",
+   "geonameid": 412799,
+   "geonames_name": "Al Bid‘",
+   "lat": 29.31222,
+   "lng": 48.08778
+  },
+  "kw-ha-hittin": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216411,
+   "geonames_name": "Ḩaţţīn",
+   "lat": 29.28388,
+   "lng": 48.01995
+  },
+  "kw-ha-maidan-hawalli": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPLX",
+   "geonameid": 387955,
+   "geonames_name": "Maydān Ḩawallī",
+   "lat": 29.33611,
+   "lng": 48.0425
+  },
+  "kw-ha-mishref": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216406,
+   "geonames_name": "Mushrif",
+   "lat": 29.27964,
+   "lng": 48.06258
+  },
+  "kw-ha-nigra": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPLX",
+   "geonameid": 285506,
+   "geonames_name": "An Nuqrah",
+   "lat": 29.3375,
+   "lng": 48.01056
+  },
+  "kw-ha-salam": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216412,
+   "geonames_name": "As Salām",
+   "lat": 29.29327,
+   "lng": 48.01669
+  },
+  "kw-ha-siddiq": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216413,
+   "geonames_name": "Aş Şadīq",
+   "lat": 29.29443,
+   "lng": 47.99195
+  },
+  "kw-ha-zahra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216415,
+   "geonames_name": "Az Zahrā’",
+   "lat": 29.27524,
+   "lng": 47.99567
+  },
+  "kw-ja": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 285798,
+   "geonames_name": "Muḩāfaz̧at al Jahrā’",
+   "lat": 29.5,
+   "lng": 47.5
+  },
+  "kw-ja-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216341,
+   "geonames_name": "Aş Şulaybīyah",
+   "lat": 29.28545,
+   "lng": 47.82631
+  },
+  "kw-ja-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11579278,
+   "geonames_name": "Mazāri‘ al ‘Abdalī",
+   "lat": 30.04219,
+   "lng": 47.72205
+  },
+  "kw-ja-amghara": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216381,
+   "geonames_name": "Amgharah",
+   "lat": 29.31568,
+   "lng": 47.74634
+  },
+  "kw-ja-naeem": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216382,
+   "geonames_name": "An Na‘īm",
+   "lat": 29.33548,
+   "lng": 47.69677
+  },
+  "kw-ja-naseem": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216386,
+   "geonames_name": "An Nasīm",
+   "lat": 29.32438,
+   "lng": 47.68024
+  },
+  "kw-ja-oyoun": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216387,
+   "geonames_name": "Al ‘Uyūn",
+   "lat": 29.32975,
+   "lng": 47.65729
+  },
+  "kw-ja-qasr": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216383,
+   "geonames_name": "Al Qaşr",
+   "lat": 29.34519,
+   "lng": 47.68575
+  },
+  "kw-ja-taima": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216385,
+   "geonames_name": "Taymā’",
+   "lat": 29.32891,
+   "lng": 47.68154
+  },
+  "kw-ja-waha": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216384,
+   "geonames_name": "Al Wāḩah",
+   "lat": 29.34244,
+   "lng": 47.6583
+  },
+  "kw-ku": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 285788,
+   "geonames_name": "Al Asimah Governorate",
+   "lat": 29.33333,
+   "lng": 47.91667
+  },
+  "kw-ku-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 387951,
+   "geonames_name": "Bunayd al Qār",
+   "lat": 29.37556,
+   "lng": 48.0025
+  },
+  "kw-ku-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285856,
+   "geonames_name": "Ad Dasmah",
+   "lat": 29.365,
+   "lng": 48.00139
+  },
+  "kw-ku-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 285721,
+   "geonames_name": "Ash Shāmīyah",
+   "lat": 29.34722,
+   "lng": 47.96167
+  },
+  "kw-ku-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 285734,
+   "geonames_name": "Ar Rawḑah",
+   "lat": 29.32472,
+   "lng": 48.00139
+  },
+  "kw-ku-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 285590,
+   "geonames_name": "Kayfān",
+   "lat": 29.34139,
+   "lng": 47.96333
+  },
+  "kw-ku-adailiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216356,
+   "geonames_name": "Al ‘Udaylīyah",
+   "lat": 29.32636,
+   "lng": 47.98148
+  },
+  "kw-ku-daiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216231,
+   "geonames_name": "Ad Du‘ayyah",
+   "lat": 29.36016,
+   "lng": 48.01206
+  },
+  "kw-ku-dasman": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216350,
+   "geonames_name": "Dasmān",
+   "lat": 29.36569,
+   "lng": 48.00013
+  },
+  "kw-ku-doha-kuwait": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216366,
+   "geonames_name": "Ad Dawḩah",
+   "lat": 29.32001,
+   "lng": 47.80345
+  },
+  "kw-ku-faiha": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216236,
+   "geonames_name": "Al Fayḩā’",
+   "lat": 29.33709,
+   "lng": 47.98136
+  },
+  "kw-ku-failaka": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ISL",
+   "geonameid": 285638,
+   "geonames_name": "Jazīrat Faylakā",
+   "lat": 29.44056,
+   "lng": 48.33472
+  },
+  "kw-ku-granada": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216364,
+   "geonames_name": "Gharnāţah",
+   "lat": 29.31538,
+   "lng": 47.87289
+  },
+  "kw-ku-khaldiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216359,
+   "geonames_name": "Al Khālidīyah",
+   "lat": 29.3266,
+   "lng": 47.96261
+  },
+  "kw-ku-mansouriya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216352,
+   "geonames_name": "Al Manşūrīyah",
+   "lat": 29.35568,
+   "lng": 47.99527
+  },
+  "kw-ku-mirqab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 387994,
+   "geonames_name": "Al Murqāb",
+   "lat": 29.36556,
+   "lng": 47.97806
+  },
+  "kw-ku-nuzha": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216355,
+   "geonames_name": "An Nuzhah",
+   "lat": 29.3427,
+   "lng": 47.99159
+  },
+  "kw-ku-qadsiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216353,
+   "geonames_name": "Al Qādisīyah",
+   "lat": 29.34888,
+   "lng": 48.00586
+  },
+  "kw-ku-qibla": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216235,
+   "geonames_name": "Qiblah",
+   "lat": 29.37076,
+   "lng": 47.97035
+  },
+  "kw-ku-qortuba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 388058,
+   "geonames_name": "Qurţubah",
+   "lat": 29.31222,
+   "lng": 47.98556
+  },
+  "kw-ku-sharq": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 387989,
+   "geonames_name": "Ash Sharq",
+   "lat": 29.37944,
+   "lng": 47.98722
+  },
+  "kw-ku-shuhada": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "ADM2",
+   "geonameid": 12216410,
+   "geonames_name": "Ash Shuhadā’",
+   "lat": 29.2714,
+   "lng": 48.03364
+  },
+  "kw-ku-shuwaikh": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 285713,
+   "geonames_name": "Ash Shuwaykh",
+   "lat": 29.34361,
+   "lng": 47.94611
+  },
+  "kw-ku-shuwaikh-shuwaikh-health": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216363,
+   "geonames_name": "Ash Shuwaykh aş Şiḩḩīyah",
+   "lat": 29.3254,
+   "lng": 47.8942
+  },
+  "kw-ku-sulaibikhat": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216365,
+   "geonames_name": "Aş Şulaybikhāt",
+   "lat": 29.31479,
+   "lng": 47.84514
+  },
+  "kw-ku-surra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216367,
+   "geonames_name": "As Surrah",
+   "lat": 29.31376,
+   "lng": 48.00741
+  },
+  "kw-ku-yarmouk": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216358,
+   "geonames_name": "Al Yarmūk",
+   "lat": 29.31118,
+   "lng": 47.96946
+  },
+  "kw-mu": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 7733358,
+   "geonames_name": "Muḩāfaz̧at Mubārak al Kabīr",
+   "lat": 29.225,
+   "lng": 48.05
+  },
+  "kw-mu-01": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLA",
+   "geonameid": 7329411,
+   "geonames_name": "Mubārak al Kabīr",
+   "lat": 29.18979,
+   "lng": 48.08716
+  },
+  "kw-mu-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 412800,
+   "geonames_name": "Şabāḩ as Sālim",
+   "lat": 29.25722,
+   "lng": 48.05722
+  },
+  "kw-mu-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216418,
+   "geonames_name": "Al ‘Adān",
+   "lat": 29.23401,
+   "lng": 48.06756
+  },
+  "kw-mu-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216420,
+   "geonames_name": "Al Quşūr",
+   "lat": 29.21604,
+   "lng": 48.07345
+  },
+  "kw-mu-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285810,
+   "geonames_name": "Al Funayţīs",
+   "lat": 29.22528,
+   "lng": 48.10167
+  },
+  "kw-mu-abu-al-hasaniya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11593501,
+   "geonames_name": "Abu Al Hasaniya",
+   "lat": 29.19076,
+   "lng": 48.11355
+  },
+  "kw-mu-abu-fatira": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11593499,
+   "geonames_name": "Abu Fatira",
+   "lat": 29.19746,
+   "lng": 48.10278
+  },
+  "kw-mu-messila": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLL",
+   "geonameid": 387962,
+   "geonames_name": "Al Masīlah",
+   "lat": 29.26194,
+   "lng": 48.07972
+  },
+  "kw-mu-qurain": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216425,
+   "geonames_name": "Al Qurayn",
+   "lat": 29.20105,
+   "lng": 48.07865
+  },
+  "kw-mu-wista": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12216423,
+   "geonames_name": "Al Wusţá",
+   "lat": 29.23887,
+   "lng": 48.03154
+  }
+ },
+ "OM": {
+  "om-ba": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 8394434,
+   "geonames_name": "Al Batinah North Governorate",
+   "lat": 24.0,
+   "lng": 56.75
+  },
+  "om-ba-01-c2d129f9": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 287378,
+   "geonames_name": "Majz aş Şughrá",
+   "lat": 24.23006,
+   "lng": 56.84441
+  },
+  "om-ba-01-falaj-al-qabail": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288427,
+   "geonames_name": "Falaj al Qabā’il",
+   "lat": 24.42509,
+   "lng": 56.60743
+  },
+  "om-ba-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288955,
+   "geonames_name": "As Suwayq",
+   "lat": 23.84944,
+   "lng": 57.43861
+  },
+  "om-ba-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286402,
+   "geonames_name": "Shināş",
+   "lat": 24.7426,
+   "lng": 56.46698
+  },
+  "om-ba-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286647,
+   "geonames_name": "Şaḩam",
+   "lat": 24.17222,
+   "lng": 56.88861
+  },
+  "om-ba-04-majaz-al-kubra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 287379,
+   "geonames_name": "Majz al Kubrá",
+   "lat": 24.24736,
+   "lng": 56.83033
+  },
+  "om-ba-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289199,
+   "geonames_name": "Al Khābūrah",
+   "lat": 23.97144,
+   "lng": 57.09313
+  },
+  "om-ba-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289174,
+   "geonames_name": "Liwá",
+   "lat": 24.53077,
+   "lng": 56.563
+  },
+  "om-bs": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 411736,
+   "geonames_name": "Al Batinah South Governorate",
+   "lat": 23.45,
+   "lng": 57.7
+  },
+  "om-bs-01-al-hazm": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 287921,
+   "geonames_name": "Al Ḩazm",
+   "lat": 23.55167,
+   "lng": 57.47617
+  },
+  "om-bs-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288935,
+   "geonames_name": "Al ‘Awābī",
+   "lat": 23.30611,
+   "lng": 57.53111
+  },
+  "om-bs-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 287023,
+   "geonames_name": "Nakhal",
+   "lat": 23.39849,
+   "lng": 57.8218
+  },
+  "om-bs-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11806628,
+   "geonames_name": "Wādī al Ma‘āwil",
+   "lat": 23.46423,
+   "lng": 57.82177
+  },
+  "om-bs-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 288789,
+   "geonames_name": "Barkā’",
+   "lat": 23.67872,
+   "lng": 57.88605
+  },
+  "om-bs-05-al-haram": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11804860,
+   "geonames_name": "Al Harm",
+   "lat": 23.68182,
+   "lng": 57.93165
+  },
+  "om-bs-05-al-sawadi": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11804792,
+   "geonames_name": "As Sawādī",
+   "lat": 23.76599,
+   "lng": 57.76958
+  },
+  "om-bs-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12215964,
+   "geonames_name": "Al Muşanna‘ah",
+   "lat": 23.687,
+   "lng": 57.582
+  },
+  "om-bu-al-buraimi": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLA",
+   "geonameid": 289317,
+   "geonames_name": "Al Buraymī",
+   "lat": 24.25088,
+   "lng": 55.79312
+  },
+  "om-bu-as-sunaynah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288958,
+   "geonames_name": "As Sunaynah",
+   "lat": 23.6065,
+   "lng": 55.95448
+  },
+  "om-bu-mahdah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 287405,
+   "geonames_name": "Mahdah",
+   "lat": 24.40052,
+   "lng": 55.96718
+  },
+  "om-da": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 411735,
+   "geonames_name": "Muḩāfaz̧at ad Dākhilīyah",
+   "lat": 22.5,
+   "lng": 57.33333
+  },
+  "om-da-01-firq": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 288362,
+   "geonames_name": "Farq",
+   "lat": 22.88171,
+   "lng": 57.53059
+  },
+  "om-da-01-tanuf": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286191,
+   "geonames_name": "Tanūf",
+   "lat": 23.05113,
+   "lng": 57.46398
+  },
+  "om-da-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 287814,
+   "geonames_name": "Izkī",
+   "lat": 22.93333,
+   "lng": 57.76667
+  },
+  "om-da-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286590,
+   "geonames_name": "Samā’il",
+   "lat": 23.29838,
+   "lng": 57.9531
+  },
+  "om-da-adam": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289433,
+   "geonames_name": "Adam",
+   "lat": 22.37934,
+   "lng": 57.52718
+  },
+  "om-da-al-hamra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289277,
+   "geonames_name": "Al Ḩamrā’",
+   "lat": 23.11519,
+   "lng": 57.29143
+  },
+  "om-da-al-jabal-al-akhdhar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11806731,
+   "geonames_name": "Al Jabal al Akhḑar",
+   "lat": 23.08148,
+   "lng": 57.67924
+  },
+  "om-da-bidbid": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288721,
+   "geonames_name": "Bidbid",
+   "lat": 23.40787,
+   "lng": 58.1283
+  },
+  "om-da-manah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288709,
+   "geonames_name": "Manaḩ",
+   "lat": 22.79203,
+   "lng": 57.60593
+  },
+  "om-dh-dhank": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288575,
+   "geonames_name": "Ḑank",
+   "lat": 23.55054,
+   "lng": 56.25725
+  },
+  "om-dh-yanqul": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 411849,
+   "geonames_name": "Yanqul",
+   "lat": 23.58645,
+   "lng": 56.53969
+  },
+  "om-ma": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 411740,
+   "geonames_name": "Muḩāfaz̧at Masqaţ",
+   "lat": 23.5835,
+   "lng": 58.40366
+  },
+  "om-ma-01-al-bustan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289311,
+   "geonames_name": "Al Bustān",
+   "lat": 23.57282,
+   "lng": 58.60982
+  },
+  "om-ma-01-b861871d": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286696,
+   "geonames_name": "Ruwī",
+   "lat": 23.59609,
+   "lng": 58.54721
+  },
+  "om-ma-01-qantab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286924,
+   "geonames_name": "Qantab",
+   "lat": 23.56027,
+   "lng": 58.62765
+  },
+  "om-ma-01-yiti": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 285919,
+   "geonames_name": "Yitī",
+   "lat": 23.53342,
+   "lng": 58.66669
+  },
+  "om-ma-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 287275,
+   "geonames_name": "Muţraḩ",
+   "lat": 23.61775,
+   "lng": 58.55717
+  },
+  "om-ma-02-al-wadi-al-kabir": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 412219,
+   "geonames_name": "Al Wādī al Kabīr",
+   "lat": 23.57517,
+   "lng": 58.57067
+  },
+  "om-ma-02-al-wattayah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 285953,
+   "geonames_name": "Al Wuţayyah",
+   "lat": 23.60382,
+   "lng": 58.51358
+  },
+  "om-ma-02-darsait": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 288560,
+   "geonames_name": "Dārsayt",
+   "lat": 23.61136,
+   "lng": 58.53792
+  },
+  "om-ma-02-hamriyah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 412227,
+   "geonames_name": "Al Ḩamrīyah",
+   "lat": 23.57873,
+   "lng": 58.5462
+  },
+  "om-ma-03-rusayl": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286709,
+   "geonames_name": "Ar Rusayl",
+   "lat": 23.5429,
+   "lng": 58.19125
+  },
+  "om-ma-04-al-ansab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 287488,
+   "geonames_name": "Al Anşab",
+   "lat": 23.538,
+   "lng": 58.35449
+  },
+  "om-ma-04-madinat-sultan-qaboos": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 7631668,
+   "geonames_name": "Madīnat as Sulţān Qābūs",
+   "lat": 23.59878,
+   "lng": 58.45486
+  },
+  "om-ma-04-qurum": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 286837,
+   "geonames_name": "Al Qurm",
+   "lat": 23.62495,
+   "lng": 58.49044
+  },
+  "om-ma-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 412215,
+   "geonames_name": "Al Amarat",
+   "lat": 23.52417,
+   "lng": 58.4975
+  },
+  "om-ma-05-al-mahaj": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 8067202,
+   "geonames_name": "Al Maḩajj",
+   "lat": 23.49695,
+   "lng": 58.50725
+  },
+  "om-ma-05-al-nahda-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8067376,
+   "geonames_name": "Madīnat An Nahḑah",
+   "lat": 23.43384,
+   "lng": 58.44663
+  },
+  "om-ma-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286839,
+   "geonames_name": "Qurayyāt",
+   "lat": 23.26298,
+   "lng": 58.92014
+  },
+  "om-ma-06-daghmar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288593,
+   "geonames_name": "Daghmar",
+   "lat": 23.18206,
+   "lng": 58.98527
+  },
+  "om-ma-06-dhabab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288508,
+   "geonames_name": "Ḑibāb",
+   "lat": 23.07836,
+   "lng": 59.05406
+  },
+  "om-mu": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 411741,
+   "geonames_name": "Musandam",
+   "lat": 26.03333,
+   "lng": 56.3
+  },
+  "om-mu-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288646,
+   "geonames_name": "Bukhā’",
+   "lat": 26.14107,
+   "lng": 56.15202
+  },
+  "om-mu-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12215992,
+   "geonames_name": "Dibbā",
+   "lat": 25.741,
+   "lng": 56.224
+  },
+  "om-mu-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 13440142,
+   "geonames_name": "Madḩā’",
+   "lat": 25.28357,
+   "lng": 56.33196
+  },
+  "om-sn-al-mudhaibi": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289156,
+   "geonames_name": "Al Muḑaybī",
+   "lat": 22.57032,
+   "lng": 58.12115
+  },
+  "om-sn-al-qabil": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289142,
+   "geonames_name": "Al Qābil",
+   "lat": 22.571,
+   "lng": 58.69472
+  },
+  "om-sn-bidiyah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12215972,
+   "geonames_name": "Bidīyah",
+   "lat": 22.141,
+   "lng": 58.825
+  },
+  "om-sn-dima-wa-at-taiyyin": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12215975,
+   "geonames_name": "Damā’ wa aţ Ţā’īyīn",
+   "lat": 23.033,
+   "lng": 58.689
+  },
+  "om-sn-ibra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLA",
+   "geonameid": 287832,
+   "geonames_name": "Ibrā’",
+   "lat": 22.69057,
+   "lng": 58.53337
+  },
+  "om-sn-sinaw": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286576,
+   "geonames_name": "Sināw",
+   "lat": 22.50114,
+   "lng": 58.0301
+  },
+  "om-sn-wadi-bani-khalid": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11846645,
+   "geonames_name": "Wādī Banī Khālid",
+   "lat": 22.58001,
+   "lng": 59.09329
+  },
+  "om-ss-al-kamil-wal-wafi": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 11054689,
+   "geonames_name": "Al Kamil Wal Wafi",
+   "lat": 22.20772,
+   "lng": 59.20643
+  },
+  "om-ss-jalan-bani-bu-ali": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12215968,
+   "geonames_name": "Ja‘lān Banī Bū ‘Alī",
+   "lat": 21.579,
+   "lng": 59.061
+  },
+  "om-ss-jalan-bani-bu-hassan": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPLX",
+   "geonameid": 11054688,
+   "geonames_name": "Jalan Bani Bu Hassan",
+   "lat": 22.0888,
+   "lng": 59.27853
+  },
+  "om-ss-sur-bilad-sur": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 288712,
+   "geonames_name": "Bilād Şūr",
+   "lat": 22.55532,
+   "lng": 59.48721
+  },
+  "om-wu-al-jazer": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12215982,
+   "geonames_name": "Al Jāzir",
+   "lat": 18.545,
+   "lng": 56.36
+  },
+  "om-wu-mahut": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11814626,
+   "geonames_name": "Maḩawt",
+   "lat": 20.76133,
+   "lng": 58.28952
+  },
+  "om-za": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 411742,
+   "geonames_name": "Dhofar Governorate",
+   "lat": 18.48333,
+   "lng": 54.18333
+  },
+  "om-za-01-al-qouf": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 7630510,
+   "geonames_name": "Al Qawf",
+   "lat": 17.02255,
+   "lng": 54.11559
+  },
+  "om-za-01-awqad": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 8356174,
+   "geonames_name": "Awqad",
+   "lat": 17.00239,
+   "lng": 54.05475
+  },
+  "om-za-01-c8a2e717": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11913752,
+   "geonames_name": "Ad Dahārīz",
+   "lat": 17.02875,
+   "lng": 54.16789
+  },
+  "om-za-01-d367f89c": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLH",
+   "geonameid": 289288,
+   "geonames_name": "Al Ḩāffah",
+   "lat": 17.00829,
+   "lng": 54.10764
+  },
+  "om-za-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286140,
+   "geonames_name": "Thamarīt",
+   "lat": 17.67,
+   "lng": 54.03333
+  },
+  "om-za-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286188,
+   "geonames_name": "Ţāqah",
+   "lat": 17.04826,
+   "lng": 54.39063
+  },
+  "om-za-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 287218,
+   "geonames_name": "Mirbāţ",
+   "lat": 16.99638,
+   "lng": 54.69063
+  },
+  "om-za-al-mazyunah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLA2",
+   "geonameid": 8549596,
+   "geonames_name": "Al Mazyūnah",
+   "lat": 17.83836,
+   "lng": 52.66042
+  },
+  "om-za-dhalkut": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286141,
+   "geonames_name": "Ḑalkūt",
+   "lat": 16.70403,
+   "lng": 53.24219
+  },
+  "om-za-muqshin": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 287152,
+   "geonames_name": "Mughshin",
+   "lat": 19.49805,
+   "lng": 54.84341
+  },
+  "om-za-rakhyut": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 286790,
+   "geonames_name": "Rakhyūt",
+   "lat": 16.74768,
+   "lng": 53.42189
+  },
+  "om-za-shalim-hallaniyat": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "ADM2",
+   "geonameid": 12215948,
+   "geonames_name": "Shalīm wa Juzur al Ḩallāniyāt",
+   "lat": 18.212,
+   "lng": 55.333
+  }
+ },
+ "QA": {
+  "qa-da": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 389470,
+   "geonames_name": "Baladīyat ad Dawḩah",
+   "lat": 25.3,
+   "lng": 51.5
+  },
+  "qa-da-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 411820,
+   "geonames_name": "As Sadd",
+   "lat": 25.28617,
+   "lng": 51.50074
+  },
+  "qa-da-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 411808,
+   "geonames_name": "Mushayrib",
+   "lat": 25.2846,
+   "lng": 51.5205
+  },
+  "qa-da-al-bidda": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 11207761,
+   "geonames_name": "Al Bid‘",
+   "lat": 25.29139,
+   "lng": 51.52362
+  },
+  "qa-da-al-duhail": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 11207533,
+   "geonames_name": "Ad Duḩayl",
+   "lat": 25.35418,
+   "lng": 51.45712
+  },
+  "qa-da-al-jasra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 411804,
+   "geonames_name": "Al Jisrah",
+   "lat": 25.28489,
+   "lng": 51.53756
+  },
+  "qa-da-al-khiesa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289959,
+   "geonames_name": "Al Khīsah",
+   "lat": 25.41644,
+   "lng": 51.45905
+  },
+  "qa-da-al-markhiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 411751,
+   "geonames_name": "Al Markhīyah",
+   "lat": 25.32488,
+   "lng": 51.49836
+  },
+  "qa-da-al-mirqab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 411807,
+   "geonames_name": "Al Mirqāb",
+   "lat": 25.27338,
+   "lng": 51.49998
+  },
+  "qa-da-al-muntazah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 411753,
+   "geonames_name": "Al Muntazah",
+   "lat": 25.27073,
+   "lng": 51.51969
+  },
+  "qa-da-al-rumaila": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 289671,
+   "geonames_name": "Ar Rumaylah",
+   "lat": 25.28273,
+   "lng": 51.53044
+  },
+  "qa-da-fereej-kulaib": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 12219798,
+   "geonames_name": "Farīj Kulayb",
+   "lat": 25.31313,
+   "lng": 51.4929
+  },
+  "qa-da-madinat-khalifa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 289738,
+   "geonames_name": "Madīnat Khalīfah",
+   "lat": 25.32047,
+   "lng": 51.47787
+  },
+  "qa-da-mansoura": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 411759,
+   "geonames_name": "Al Manşūrah",
+   "lat": 25.26807,
+   "lng": 51.53219
+  },
+  "qa-da-new-salata": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 411752,
+   "geonames_name": "As Sulţah al Jadīdah",
+   "lat": 25.2604,
+   "lng": 51.51403
+  },
+  "qa-da-onaiza": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 289511,
+   "geonames_name": "Al ‘Unayzah",
+   "lat": 25.33759,
+   "lng": 51.50953
+  },
+  "qa-da-wadi-al-sail": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 411809,
+   "geonames_name": "Wādī as Sayl",
+   "lat": 25.30804,
+   "lng": 51.505
+  },
+  "qa-kh": {
+   "confidence": "geonames-adm1-exact-name-en",
+   "feature_code": "ADM1",
+   "geonameid": 389465,
+   "geonames_name": "Baladīyat al Khawr wa adh Dhakhīrah",
+   "lat": 25.76667,
+   "lng": 51.31667
+  },
+  "qa-kh-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290025,
+   "geonames_name": "Adh Dhakhīrah",
+   "lat": 25.73201,
+   "lng": 51.54377
+  },
+  "qa-kh-al-ghuwariyah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289993,
+   "geonames_name": "Al Ghuwayrīyah",
+   "lat": 25.82882,
+   "lng": 51.24567
+  },
+  "qa-ra": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 389469,
+   "geonames_name": "Baladīyat ar Rayyān",
+   "lat": 24.91667,
+   "lng": 51.0
+  },
+  "qa-ra-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 289849,
+   "geonames_name": "‘Ayn Khālid",
+   "lat": 25.21753,
+   "lng": 51.45652
+  },
+  "qa-ra-abu-hamour": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 290052,
+   "geonames_name": "Abū Hāmūr",
+   "lat": 25.24275,
+   "lng": 51.49599
+  },
+  "qa-ra-abu-sidra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 289870,
+   "geonames_name": "Abū Sidrah",
+   "lat": 25.23488,
+   "lng": 51.42164
+  },
+  "qa-ra-al-gharafa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 442549,
+   "geonames_name": "Al Gharrāfah",
+   "lat": 25.3313,
+   "lng": 51.44404
+  },
+  "qa-ra-al-luqta": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 12219799,
+   "geonames_name": "Al Luqţah",
+   "lat": 25.31539,
+   "lng": 51.46372
+  },
+  "qa-ra-al-sailiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 393294,
+   "geonames_name": "As Saylīyah",
+   "lat": 25.21363,
+   "lng": 51.37314
+  },
+  "qa-ra-al-waab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 413259,
+   "geonames_name": "Al Wa‘b",
+   "lat": 25.2668,
+   "lng": 51.4865
+  },
+  "qa-ra-al-wajba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289916,
+   "geonames_name": "Al Waqbah",
+   "lat": 25.30498,
+   "lng": 51.40142
+  },
+  "qa-ra-bani-hajer": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 12219802,
+   "geonames_name": "Banī Hājar",
+   "lat": 25.31498,
+   "lng": 51.40351
+  },
+  "qa-sh": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 389462,
+   "geonames_name": "Baladīyat ash Shamāl",
+   "lat": 25.98333,
+   "lng": 51.2
+  },
+  "qa-sh-01": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLA",
+   "geonameid": 289739,
+   "geonames_name": "Madīnat ash Shamāl",
+   "lat": 26.12933,
+   "lng": 51.2009
+  },
+  "qa-sh-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289884,
+   "geonames_name": "Ar Ruways",
+   "lat": 26.13978,
+   "lng": 51.21493
+  },
+  "qa-sh-abu-dhalouf": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 290056,
+   "geonames_name": "Abū Z̧ulūf",
+   "lat": 26.12403,
+   "lng": 51.18151
+  },
+  "qa-sh-fuwayrit": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 406787,
+   "geonames_name": "Fuwayriţ",
+   "lat": 26.02565,
+   "lng": 51.36971
+  },
+  "qa-shn-al-jemailiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289975,
+   "geonames_name": "Al Jumaylīyah",
+   "lat": 25.61068,
+   "lng": 51.09108
+  },
+  "qa-shn-al-nasraniya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 442547,
+   "geonames_name": "An Naşrānīyah",
+   "lat": 25.407,
+   "lng": 51.07694
+  },
+  "qa-shn-al-shahaniya-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLA",
+   "geonameid": 289877,
+   "geonames_name": "Ash Shīḩānīyah",
+   "lat": 25.37088,
+   "lng": 51.22264
+  },
+  "qa-shn-dukhan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289813,
+   "geonames_name": "Dukhān",
+   "lat": 25.42485,
+   "lng": 50.78227
+  },
+  "qa-shn-rawdat-rashed": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 442550,
+   "geonames_name": "Rawḑat Rāshid",
+   "lat": 25.23306,
+   "lng": 51.20467
+  },
+  "qa-shn-umm-bab": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 289548,
+   "geonames_name": "Umm Bāb",
+   "lat": 25.21417,
+   "lng": 50.80722
+  },
+  "qa-us": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 389467,
+   "geonames_name": "Baladīyat Umm Şalāl",
+   "lat": 25.46667,
+   "lng": 51.33333
+  },
+  "qa-us-01": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLA",
+   "geonameid": 289524,
+   "geonames_name": "Umm Şalāl ‘Alī",
+   "lat": 25.46972,
+   "lng": 51.3975
+  },
+  "qa-us-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289523,
+   "geonames_name": "Umm Şalāl Muḩammad",
+   "lat": 25.41524,
+   "lng": 51.40647
+  },
+  "qa-us-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289951,
+   "geonames_name": "Al Khurayţīyāt",
+   "lat": 25.38838,
+   "lng": 51.42515
+  },
+  "qa-us-umm-al-amad": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289603,
+   "geonames_name": "Umm al ‘Amad",
+   "lat": 25.49065,
+   "lng": 51.3977
+  },
+  "qa-wa": {
+   "confidence": "geonames-adm1-exact-name",
+   "feature_code": "ADM1",
+   "geonameid": 389472,
+   "geonames_name": "Al Wakrah",
+   "lat": 24.85,
+   "lng": 51.33333
+  },
+  "qa-wa-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 12242648,
+   "geonames_name": "Al Wukayr",
+   "lat": 25.17349,
+   "lng": 51.54572
+  },
+  "qa-wa-al-mashaf": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 11207802,
+   "geonames_name": "Al Mashāf",
+   "lat": 25.17528,
+   "lng": 51.56902
+  },
+  "qa-za": {
+   "confidence": "geonames-adm1-exact-name-en",
+   "feature_code": "ADM1",
+   "geonameid": 8030540,
+   "geonames_name": "Baladīyat az̧ Z̧a‘āyin",
+   "lat": 25.51667,
+   "lng": 51.45
+  },
+  "qa-za-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPLX",
+   "geonameid": 12219793,
+   "geonames_name": "Al ‘Ab",
+   "lat": 25.39395,
+   "lng": 51.44723
+  },
+  "qa-za-simaisma": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289625,
+   "geonames_name": "Sumaysimah",
+   "lat": 25.57823,
+   "lng": 51.48319
+  },
+  "qa-za-umm-qarn": {
+   "confidence": "geonames-exact-name-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 289532,
+   "geonames_name": "Umm Qarn",
+   "lat": 25.55267,
+   "lng": 51.431
+  }
+ },
+ "SA": {
+  "sa-ahs-031": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 105252,
+   "geonames_name": "Julayjilah",
+   "lat": 25.5,
+   "lng": 49.6
+  },
+  "sa-ahs-032": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 108277,
+   "geonames_name": "Ash Shahārīn",
+   "lat": 25.38333,
+   "lng": 49.65
+  },
+  "sa-ahs-033": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 108957,
+   "geonames_name": "Al Qārah",
+   "lat": 25.41667,
+   "lng": 49.66667
+  },
+  "sa-ahs-034": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 107959,
+   "geonames_name": "Aţ Ţaraf",
+   "lat": 25.36232,
+   "lng": 49.72757
+  },
+  "sa-ahs-035": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 108834,
+   "geonames_name": "Al ‘Umrān",
+   "lat": 25.4177,
+   "lng": 49.72087
+  },
+  "sa-ahs-036": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 109502,
+   "geonames_name": "Al Jafr",
+   "lat": 25.37736,
+   "lng": 49.72154
+  },
+  "sa-ahs-037": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 109059,
+   "geonames_name": "Al Munayzilah",
+   "lat": 25.38333,
+   "lng": 49.66667
+  },
+  "sa-ahs-274f15d9": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 109571,
+   "geonames_name": "Al Hufūf",
+   "lat": 25.36467,
+   "lng": 49.58764
+  },
+  "sa-ahs-e1258310": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 105392,
+   "geonames_name": "Al Jishshah",
+   "lat": 25.38759,
+   "lng": 49.75253
+  },
+  "sa-ahs-f34f6df1": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 109101,
+   "geonames_name": "Al Mubarraz",
+   "lat": 25.40768,
+   "lng": 49.59028
+  },
+  "sa-al-uqair": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 108826,
+   "geonames_name": "Al ‘Uqayr",
+   "lat": 25.64436,
+   "lng": 50.21453
+  },
+  "sa-arr-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11800338,
+   "geonames_name": "Al Musā’idīyah",
+   "lat": 30.97239,
+   "lng": 41.01083
+  },
+  "sa-arr-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 7041571,
+   "geonames_name": "Al Fayşaliyah",
+   "lat": 30.97933,
+   "lng": 41.03658
+  },
+  "sa-arr-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 107756,
+   "geonames_name": "Badanah",
+   "lat": 30.98645,
+   "lng": 41.01899
+  },
+  "sa-bah-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 103006,
+   "geonames_name": "Raghdān",
+   "lat": 20.03277,
+   "lng": 41.44565
+  },
+  "sa-bah-5febb45c": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 110060,
+   "geonames_name": "Al ‘Aqīq",
+   "lat": 20.27358,
+   "lng": 41.66434
+  },
+  "sa-bur-01": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11829662,
+   "geonames_name": "Aş Şafrā’",
+   "lat": 26.38384,
+   "lng": 43.93722
+  },
+  "sa-bur-02": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11829661,
+   "geonames_name": "Al Fāyizīyah",
+   "lat": 26.37534,
+   "lng": 43.97073
+  },
+  "sa-bur-08": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 101808,
+   "geonames_name": "Ash Shiqqah as Suflá",
+   "lat": 26.38037,
+   "lng": 43.85888
+  },
+  "sa-bur-10": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11829658,
+   "geonames_name": "Aḑ Ḑāḩī",
+   "lat": 26.30987,
+   "lng": 44.0436
+  },
+  "sa-bur-18": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11829654,
+   "geonames_name": "Al Hudayyah",
+   "lat": 26.3803,
+   "lng": 44.06238
+  },
+  "sa-dmm-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11423657,
+   "geonames_name": "Ad Dānah",
+   "lat": 26.70561,
+   "lng": 50.06131
+  },
+  "sa-dmm-030": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11423718,
+   "geonames_name": "Ar Rawḑah",
+   "lat": 26.70751,
+   "lng": 50.07041
+  },
+  "sa-dmm-039": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 389858,
+   "geonames_name": "Al Bādīyah",
+   "lat": 26.43167,
+   "lng": 50.09611
+  },
+  "sa-dmm-074": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11423716,
+   "geonames_name": "Al Fayḩā’",
+   "lat": 26.71206,
+   "lng": 50.05745
+  },
+  "sa-hil-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 395015,
+   "geonames_name": "An Nuqrah",
+   "lat": 27.47352,
+   "lng": 41.6545
+  },
+  "sa-hil-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 395249,
+   "geonames_name": "Şadyān",
+   "lat": 27.5463,
+   "lng": 41.69747
+  },
+  "sa-hil-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 395605,
+   "geonames_name": "Al Wusaytā’",
+   "lat": 27.50263,
+   "lng": 41.68814
+  },
+  "sa-jaz-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12067344,
+   "geonames_name": "Ḩayy ash Shāţi’",
+   "lat": 16.94813,
+   "lng": 42.54848
+  },
+  "sa-jaz-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12067327,
+   "geonames_name": "Ḩayy as Suways",
+   "lat": 16.86443,
+   "lng": 42.58939
+  },
+  "sa-jaz-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 12067332,
+   "geonames_name": "Ar Rawḑah",
+   "lat": 16.91108,
+   "lng": 42.56492
+  },
+  "sa-jaz-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12067331,
+   "geonames_name": "Ḩayy al Qal‘ah",
+   "lat": 16.88169,
+   "lng": 42.55662
+  },
+  "sa-jaz-009": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12067297,
+   "geonames_name": "Ḩayy al Bashā’ir",
+   "lat": 16.83544,
+   "lng": 42.62361
+  },
+  "sa-jaz-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 12067336,
+   "geonames_name": "Al Ma‘būj",
+   "lat": 16.89791,
+   "lng": 42.59746
+  },
+  "sa-jed-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715383,
+   "geonames_name": "Ash Shāţi’",
+   "lat": 21.59967,
+   "lng": 39.11359
+  },
+  "sa-jed-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410020,
+   "geonames_name": "Ubḩur al Janūbīyah",
+   "lat": 21.72916,
+   "lng": 39.13348
+  },
+  "sa-jed-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715310,
+   "geonames_name": "Ubḩur ash Shamālīyah",
+   "lat": 21.76092,
+   "lng": 39.11701
+  },
+  "sa-jed-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715386,
+   "geonames_name": "Al Muḩammadīyah",
+   "lat": 21.64896,
+   "lng": 39.12368
+  },
+  "sa-jed-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715319,
+   "geonames_name": "Al Murjān",
+   "lat": 21.68439,
+   "lng": 39.10107
+  },
+  "sa-jed-006": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715320,
+   "geonames_name": "Al Basātīn",
+   "lat": 21.68388,
+   "lng": 39.1178
+  },
+  "sa-jed-007": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715385,
+   "geonames_name": "An Na‘īm",
+   "lat": 21.62731,
+   "lng": 39.14329
+  },
+  "sa-jed-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715384,
+   "geonames_name": "An Nahḑah",
+   "lat": 21.619,
+   "lng": 39.12715
+  },
+  "sa-jed-009": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715380,
+   "geonames_name": "As Salāmah",
+   "lat": 21.59419,
+   "lng": 39.15132
+  },
+  "sa-jed-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715375,
+   "geonames_name": "Ar Rawḑah",
+   "lat": 21.56415,
+   "lng": 39.15787
+  },
+  "sa-jed-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 415779,
+   "geonames_name": "Az Zahrā’",
+   "lat": 21.59158,
+   "lng": 39.13482
+  },
+  "sa-jed-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715601,
+   "geonames_name": "Al Ḩamrā’",
+   "lat": 21.52434,
+   "lng": 39.15751
+  },
+  "sa-jed-013": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715388,
+   "geonames_name": "Al Andalus",
+   "lat": 21.54532,
+   "lng": 39.16396
+  },
+  "sa-jed-014": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410039,
+   "geonames_name": "Aş Şafā",
+   "lat": 21.58391,
+   "lng": 39.20911
+  },
+  "sa-jed-015": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715381,
+   "geonames_name": "Al Marwah",
+   "lat": 21.61685,
+   "lng": 39.20269
+  },
+  "sa-jed-016": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715374,
+   "geonames_name": "Al Fayşalīyah",
+   "lat": 21.57432,
+   "lng": 39.19463
+  },
+  "sa-jed-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410038,
+   "geonames_name": "Ar Rabwah",
+   "lat": 21.59956,
+   "lng": 39.18334
+  },
+  "sa-jed-018": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715382,
+   "geonames_name": "An Nuzhah",
+   "lat": 21.62644,
+   "lng": 39.16991
+  },
+  "sa-jed-019": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715376,
+   "geonames_name": "Al Buwādī",
+   "lat": 21.59943,
+   "lng": 39.16661
+  },
+  "sa-jed-020": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715373,
+   "geonames_name": "Mushrifah",
+   "lat": 21.53899,
+   "lng": 39.19717
+  },
+  "sa-jed-021": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410042,
+   "geonames_name": "Ar Riḩāb",
+   "lat": 21.55068,
+   "lng": 39.22116
+  },
+  "sa-jed-022": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715340,
+   "geonames_name": "As Sāmir",
+   "lat": 21.58058,
+   "lng": 39.24515
+  },
+  "sa-jed-023": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410019,
+   "geonames_name": "Ḩayy al Ḩamdānīyah",
+   "lat": 21.74284,
+   "lng": 39.19642
+  },
+  "sa-jed-024": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410018,
+   "geonames_name": "Ḩayy aş Şāliḩīyah",
+   "lat": 21.76636,
+   "lng": 39.21167
+  },
+  "sa-jed-026": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715365,
+   "geonames_name": "Al Kundurah",
+   "lat": 21.49374,
+   "lng": 39.20141
+  },
+  "sa-jed-027": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715364,
+   "geonames_name": "Aş Şaḩīfah",
+   "lat": 21.48794,
+   "lng": 39.19541
+  },
+  "sa-jed-028": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8726083,
+   "geonames_name": "Al ‘Ammārīyah",
+   "lat": 21.49169,
+   "lng": 39.19375
+  },
+  "sa-jed-029": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410043,
+   "geonames_name": "Al Balad",
+   "lat": 21.4853,
+   "lng": 39.1903
+  },
+  "sa-jed-02e656c0": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12452207,
+   "geonames_name": "Al Wāḩah",
+   "lat": 21.55767,
+   "lng": 39.24461
+  },
+  "sa-jed-031": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715368,
+   "geonames_name": "Al Baghdādīyah al Gharbīyah",
+   "lat": 21.49662,
+   "lng": 39.1803
+  },
+  "sa-jed-032": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715367,
+   "geonames_name": "Ash Sharafīyah",
+   "lat": 21.51741,
+   "lng": 39.18789
+  },
+  "sa-jed-033": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 102792,
+   "geonames_name": "Ar Ruways",
+   "lat": 21.51392,
+   "lng": 39.17176
+  },
+  "sa-jed-034": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715344,
+   "geonames_name": "An Nasīm",
+   "lat": 21.51914,
+   "lng": 39.23275
+  },
+  "sa-jed-035": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 107637,
+   "geonames_name": "Banī Mālik",
+   "lat": 21.53062,
+   "lng": 39.20128
+  },
+  "sa-jed-036": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715372,
+   "geonames_name": "Al Wurūd",
+   "lat": 21.51723,
+   "lng": 39.20267
+  },
+  "sa-jed-037": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410045,
+   "geonames_name": "Al Jāmi‘ah",
+   "lat": 21.47148,
+   "lng": 39.24889
+  },
+  "sa-jed-038": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715347,
+   "geonames_name": "Ar Rawābī",
+   "lat": 21.46442,
+   "lng": 39.26591
+  },
+  "sa-jed-039": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715346,
+   "geonames_name": "As Sulaymānīyah",
+   "lat": 21.49016,
+   "lng": 39.24981
+  },
+  "sa-jed-040": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715366,
+   "geonames_name": "Al Fayḩā’",
+   "lat": 21.50991,
+   "lng": 39.22167
+  },
+  "sa-jed-041": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715363,
+   "geonames_name": "Ath Thaghr",
+   "lat": 21.48041,
+   "lng": 39.2236
+  },
+  "sa-jed-044": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 107293,
+   "geonames_name": "Buraymān",
+   "lat": 21.65336,
+   "lng": 39.23846
+  },
+  "sa-jed-045": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715335,
+   "geonames_name": "Al Ajwād",
+   "lat": 21.60343,
+   "lng": 39.25712
+  },
+  "sa-jed-052": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410047,
+   "geonames_name": "Al Maḩjar",
+   "lat": 21.42959,
+   "lng": 39.21163
+  },
+  "sa-jed-055": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 104914,
+   "geonames_name": "Khumrah",
+   "lat": 21.30562,
+   "lng": 39.25497
+  },
+  "sa-jed-074": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715360,
+   "geonames_name": "Al Hindāwīyah",
+   "lat": 21.47326,
+   "lng": 39.18687
+  },
+  "sa-jed-075": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715362,
+   "geonames_name": "As Sabīl",
+   "lat": 21.48039,
+   "lng": 39.2011
+  },
+  "sa-jed-076": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8715359,
+   "geonames_name": "Ath Tha‘ālibah",
+   "lat": 21.46384,
+   "lng": 39.18628
+  },
+  "sa-kho-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 107991,
+   "geonames_name": "Thuqbah",
+   "lat": 26.26022,
+   "lng": 50.20486
+  },
+  "sa-mak-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410075,
+   "geonames_name": "Ḩayy al ‘Azīzīyah",
+   "lat": 21.40275,
+   "lng": 39.87205
+  },
+  "sa-mak-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8717036,
+   "geonames_name": "Ḩayy ash Shawqīyah",
+   "lat": 21.39215,
+   "lng": 39.80293
+  },
+  "sa-mak-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448582,
+   "geonames_name": "Ḩayy al ‘Awālī",
+   "lat": 21.30116,
+   "lng": 39.92985
+  },
+  "sa-mak-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448509,
+   "geonames_name": "Ḩayy an Nuzhah",
+   "lat": 21.4297,
+   "lng": 39.76963
+  },
+  "sa-mak-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12453376,
+   "geonames_name": "Ḩayy Baţḩā’ Quraysh",
+   "lat": 21.36489,
+   "lng": 39.82956
+  },
+  "sa-mak-006": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8716994,
+   "geonames_name": "An Nasīm",
+   "lat": 21.38197,
+   "lng": 39.87969
+  },
+  "sa-mak-007": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448504,
+   "geonames_name": "Ḩayy ar Ruşayfah",
+   "lat": 21.41061,
+   "lng": 39.78875
+  },
+  "sa-mak-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8717037,
+   "geonames_name": "Ḩayy al Khālidīyah",
+   "lat": 21.40172,
+   "lng": 39.80086
+  },
+  "sa-mak-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 411490,
+   "geonames_name": "Ḩayy al ‘Utaybīyah",
+   "lat": 21.45074,
+   "lng": 39.81538
+  },
+  "sa-mak-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410071,
+   "geonames_name": "Ḩayy az Zāhir",
+   "lat": 21.44733,
+   "lng": 39.79664
+  },
+  "sa-mak-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8716997,
+   "geonames_name": "Ḩayy al Ka‘kīyah",
+   "lat": 21.38455,
+   "lng": 39.81005
+  },
+  "sa-mak-014": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 107962,
+   "geonames_name": "Ḩayy at Tan‘īm",
+   "lat": 21.4901,
+   "lng": 39.81243
+  },
+  "sa-mak-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12454311,
+   "geonames_name": "Ḩayy ar Rāshidīyah",
+   "lat": 21.47336,
+   "lng": 39.94422
+  },
+  "sa-mak-018": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12454553,
+   "geonames_name": "Jabal an Nūr",
+   "lat": 21.4578,
+   "lng": 39.86039
+  },
+  "sa-mak-019": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448551,
+   "geonames_name": "Ḩayy al Ma‘ābidah",
+   "lat": 21.43341,
+   "lng": 39.8415
+  },
+  "sa-mak-022": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8716961,
+   "geonames_name": "Ḩayy Ray‘ Dhākhir",
+   "lat": 21.44438,
+   "lng": 39.83711
+  },
+  "sa-mak-023": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8716995,
+   "geonames_name": "Ḩayy al Hijrah",
+   "lat": 21.3781,
+   "lng": 39.85262
+  },
+  "sa-mak-024": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410074,
+   "geonames_name": "Ḩayy al Misfalah",
+   "lat": 21.40481,
+   "lng": 39.82312
+  },
+  "sa-mak-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448543,
+   "geonames_name": "Ḩayy Ajyād",
+   "lat": 21.41866,
+   "lng": 39.83356
+  },
+  "sa-mak-026": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448587,
+   "geonames_name": "Al Ghassālah",
+   "lat": 21.44806,
+   "lng": 39.875
+  },
+  "sa-mak-027": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12454554,
+   "geonames_name": "Ḩayy al Buḩayrāt",
+   "lat": 21.50129,
+   "lng": 39.75331
+  },
+  "sa-mak-029": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410072,
+   "geonames_name": "Ḩayy al Hindāwīyah",
+   "lat": 21.41567,
+   "lng": 39.79756
+  },
+  "sa-mak-030": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 411489,
+   "geonames_name": "Ḩayy Jarwal",
+   "lat": 21.43201,
+   "lng": 39.8191
+  },
+  "sa-mak-031": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448538,
+   "geonames_name": "Ḩayy as Sulaymānīyah",
+   "lat": 21.43319,
+   "lng": 39.83338
+  },
+  "sa-mak-033": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448555,
+   "geonames_name": "Ḩayy al Ḩujūn",
+   "lat": 21.43722,
+   "lng": 39.81366
+  },
+  "sa-mak-034": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448511,
+   "geonames_name": "Ḩayy ash Shuhadā’",
+   "lat": 21.45876,
+   "lng": 39.80667
+  },
+  "sa-mak-035": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8716996,
+   "geonames_name": "Ḩayy Kudayy",
+   "lat": 21.3989,
+   "lng": 39.84571
+  },
+  "sa-mak-038": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 8716991,
+   "geonames_name": "Al Mashā‘ir",
+   "lat": 21.42583,
+   "lng": 39.86538
+  },
+  "sa-mak-fa8ddf7d": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 410041,
+   "geonames_name": "Ḩayy az Zahrā’",
+   "lat": 21.42724,
+   "lng": 39.79855
+  },
+  "sa-med-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 108784,
+   "geonames_name": "Al ‘Uyūn",
+   "lat": 24.55002,
+   "lng": 39.57973
+  },
+  "sa-med-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 399457,
+   "geonames_name": "Al ‘Uqūl",
+   "lat": 24.53162,
+   "lng": 39.77979
+  },
+  "sa-med-036": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 9616339,
+   "geonames_name": "Al Wu’ayrah",
+   "lat": 24.5499,
+   "lng": 39.67833
+  },
+  "sa-muhayil-9a7c138c": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 103947,
+   "geonames_name": "Muḩāyil",
+   "lat": 18.54639,
+   "lng": 42.04889
+  },
+  "sa-njr-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9864650,
+   "geonames_name": "Al Fahd",
+   "lat": 17.5719,
+   "lng": 44.22689
+  },
+  "sa-njr-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9864647,
+   "geonames_name": "Al Khalidiyyah",
+   "lat": 17.53815,
+   "lng": 44.22413
+  },
+  "sa-njr-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9864666,
+   "geonames_name": "Ad Dubat",
+   "lat": 17.53077,
+   "lng": 44.20493
+  },
+  "sa-njr-007": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9864674,
+   "geonames_name": "Al Faysaliyyah",
+   "lat": 17.52445,
+   "lng": 44.19508
+  },
+  "sa-njr-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9864637,
+   "geonames_name": "Ash Shurfah",
+   "lat": 17.52349,
+   "lng": 44.3095
+  },
+  "sa-njr-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9864843,
+   "geonames_name": "Al Jurbah",
+   "lat": 17.47346,
+   "lng": 44.1462
+  },
+  "sa-njr-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 104023,
+   "geonames_name": "Al Mūfajah",
+   "lat": 17.44033,
+   "lng": 44.06771
+  },
+  "sa-njr-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9865204,
+   "geonames_name": "Nahūqah",
+   "lat": 17.4359,
+   "lng": 44.11573
+  },
+  "sa-onz-03": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11830809,
+   "geonames_name": "Al Ashrafīyah",
+   "lat": 26.1,
+   "lng": 44.00429
+  },
+  "sa-onz-05": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 11830810,
+   "geonames_name": "Ash Shifā’",
+   "lat": 26.07791,
+   "lng": 44.00455
+  },
+  "sa-qat-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 104464,
+   "geonames_name": "Mallahah",
+   "lat": 26.51583,
+   "lng": 50.0
+  },
+  "sa-qat-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 105301,
+   "geonames_name": "Al Jishsh",
+   "lat": 26.50495,
+   "lng": 49.9993
+  },
+  "sa-qat-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 102318,
+   "geonames_name": "Sayhāt",
+   "lat": 26.48345,
+   "lng": 50.04849
+  },
+  "sa-qat-013": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 108655,
+   "geonames_name": "‘Inak",
+   "lat": 26.51959,
+   "lng": 50.02715
+  },
+  "sa-qat-014": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 102585,
+   "geonames_name": "Şafwá",
+   "lat": 26.6497,
+   "lng": 49.95522
+  },
+  "sa-qat-015": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 110107,
+   "geonames_name": "Al Awjām",
+   "lat": 26.56324,
+   "lng": 49.94331
+  },
+  "sa-qat-016": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 109998,
+   "geonames_name": "Al ‘Awwāmīyah",
+   "lat": 26.59144,
+   "lng": 49.97951
+  },
+  "sa-qat-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 101554,
+   "geonames_name": "Tārūt",
+   "lat": 26.5733,
+   "lng": 50.04028
+  },
+  "sa-qry-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12603550,
+   "geonames_name": "Ḩaşīdah",
+   "lat": 31.32113,
+   "lng": 37.36357
+  },
+  "sa-qry-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 106491,
+   "geonames_name": "Ghuţţī",
+   "lat": 31.26655,
+   "lng": 37.52612
+  },
+  "sa-qry-007": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12603574,
+   "geonames_name": "Al ‘Azīzīyah",
+   "lat": 31.3377,
+   "lng": 37.34074
+  },
+  "sa-qry-02e656c0": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12603563,
+   "geonames_name": "Al Wāḩah",
+   "lat": 31.33582,
+   "lng": 37.37119
+  },
+  "sa-ruh-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103407,
+   "geonames_name": "Al Malqā",
+   "lat": 24.79899,
+   "lng": 46.59754
+  },
+  "sa-ruh-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448515,
+   "geonames_name": "Al Yāsamīn",
+   "lat": 24.82288,
+   "lng": 46.64381
+  },
+  "sa-ruh-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103419,
+   "geonames_name": "Aş Şaḩāfah",
+   "lat": 24.79992,
+   "lng": 46.63901
+  },
+  "sa-ruh-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448524,
+   "geonames_name": "Ḩiţţīn",
+   "lat": 24.76442,
+   "lng": 46.60455
+  },
+  "sa-ruh-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448661,
+   "geonames_name": "An Narjis",
+   "lat": 24.91864,
+   "lng": 46.62567
+  },
+  "sa-ruh-006": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448525,
+   "geonames_name": "Al ‘Aqīq",
+   "lat": 24.77365,
+   "lng": 46.63003
+  },
+  "sa-ruh-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103436,
+   "geonames_name": "Al ‘Āriḑ",
+   "lat": 24.94077,
+   "lng": 46.57386
+  },
+  "sa-ruh-009": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448526,
+   "geonames_name": "Al Ghadīr",
+   "lat": 24.7732,
+   "lng": 46.65448
+  },
+  "sa-ruh-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448528,
+   "geonames_name": "An Nafal",
+   "lat": 24.78194,
+   "lng": 46.67352
+  },
+  "sa-ruh-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448529,
+   "geonames_name": "Al Wādī",
+   "lat": 24.78821,
+   "lng": 46.69138
+  },
+  "sa-ruh-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 400677,
+   "geonames_name": "Al Murūj",
+   "lat": 24.75795,
+   "lng": 46.6629
+  },
+  "sa-ruh-013": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448542,
+   "geonames_name": "Al Maşīf",
+   "lat": 24.76558,
+   "lng": 46.68075
+  },
+  "sa-ruh-014": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448537,
+   "geonames_name": "At Ta‘āwun",
+   "lat": 24.77328,
+   "lng": 46.70041
+  },
+  "sa-ruh-015": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448535,
+   "geonames_name": "Al Izdihār",
+   "lat": 24.78017,
+   "lng": 46.71641
+  },
+  "sa-ruh-016": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448609,
+   "geonames_name": "Al ‘Ulayyā",
+   "lat": 24.69205,
+   "lng": 46.68492
+  },
+  "sa-ruh-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448643,
+   "geonames_name": "As Sulaymānīyah",
+   "lat": 24.69853,
+   "lng": 46.70914
+  },
+  "sa-ruh-018": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 400678,
+   "geonames_name": "Al Wurūd",
+   "lat": 24.72569,
+   "lng": 46.6816
+  },
+  "sa-ruh-019": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9079975,
+   "geonames_name": "Al Malik ‘Abd Allāh",
+   "lat": 24.73035,
+   "lng": 46.7431
+  },
+  "sa-ruh-020": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9261350,
+   "geonames_name": "Al Malik ‘Abd al ‘Azīz",
+   "lat": 24.72216,
+   "lng": 46.72289
+  },
+  "sa-ruh-021": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448562,
+   "geonames_name": "Şalāḩ ad Dīn",
+   "lat": 24.73245,
+   "lng": 46.69814
+  },
+  "sa-ruh-022": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9079974,
+   "geonames_name": "Al Wāḩah",
+   "lat": 24.73942,
+   "lng": 46.71741
+  },
+  "sa-ruh-023": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 413833,
+   "geonames_name": "Al Mursalāt",
+   "lat": 24.74936,
+   "lng": 46.6893
+  },
+  "sa-ruh-024": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448558,
+   "geonames_name": "An Nuzhah",
+   "lat": 24.75668,
+   "lng": 46.70746
+  },
+  "sa-ruh-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 104015,
+   "geonames_name": "Mugharazāt",
+   "lat": 24.76329,
+   "lng": 46.72613
+  },
+  "sa-ruh-026": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448549,
+   "geonames_name": "Al Malik Fahd",
+   "lat": 24.74165,
+   "lng": 46.67101
+  },
+  "sa-ruh-027": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448647,
+   "geonames_name": "Ar Raḩmānīyah",
+   "lat": 24.71666,
+   "lng": 46.65986
+  },
+  "sa-ruh-028": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448546,
+   "geonames_name": "Al Muḩammadīyah",
+   "lat": 24.73371,
+   "lng": 46.64963
+  },
+  "sa-ruh-029": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9079949,
+   "geonames_name": "Ar Rā’id",
+   "lat": 24.70782,
+   "lng": 46.63902
+  },
+  "sa-ruh-030": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103409,
+   "geonames_name": "Jāmi‘at al Malik Su‘ūd",
+   "lat": 24.72547,
+   "lng": 46.62331
+  },
+  "sa-ruh-031": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448592,
+   "geonames_name": "Ar Rabwah",
+   "lat": 24.69923,
+   "lng": 46.75456
+  },
+  "sa-ruh-032": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448593,
+   "geonames_name": "Ar Rawābī",
+   "lat": 24.6935,
+   "lng": 46.78981
+  },
+  "sa-ruh-033": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9129931,
+   "geonames_name": "Ar Rayyān",
+   "lat": 24.71179,
+   "lng": 46.77957
+  },
+  "sa-ruh-034": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448594,
+   "geonames_name": "As Salām",
+   "lat": 24.7084,
+   "lng": 46.81067
+  },
+  "sa-ruh-035": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103410,
+   "geonames_name": "Al Manār",
+   "lat": 24.72441,
+   "lng": 46.79704
+  },
+  "sa-ruh-036": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448574,
+   "geonames_name": "An Nasīm ash Sharqī",
+   "lat": 24.73772,
+   "lng": 46.84609
+  },
+  "sa-ruh-037": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448575,
+   "geonames_name": "An Nasīm al Gharbī",
+   "lat": 24.72481,
+   "lng": 46.82431
+  },
+  "sa-ruh-038": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 413847,
+   "geonames_name": "Ar Rawḑah",
+   "lat": 24.73406,
+   "lng": 46.76719
+  },
+  "sa-ruh-039": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448571,
+   "geonames_name": "Al Andalus",
+   "lat": 24.74639,
+   "lng": 46.78867
+  },
+  "sa-ruh-040": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9079976,
+   "geonames_name": "Al Ḩamrā’",
+   "lat": 24.77648,
+   "lng": 46.75322
+  },
+  "sa-ruh-041": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448570,
+   "geonames_name": "Al Quds",
+   "lat": 24.75262,
+   "lng": 46.75442
+  },
+  "sa-ruh-043": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448532,
+   "geonames_name": "Qurţubah",
+   "lat": 24.81423,
+   "lng": 46.73512
+  },
+  "sa-ruh-044": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448522,
+   "geonames_name": "Al Muwanisīyah",
+   "lat": 24.83696,
+   "lng": 46.76798
+  },
+  "sa-ruh-045": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448579,
+   "geonames_name": "Al Yarmūk",
+   "lat": 24.8097,
+   "lng": 46.78509
+  },
+  "sa-ruh-046": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448573,
+   "geonames_name": "Al Khalīj",
+   "lat": 24.77457,
+   "lng": 46.80321
+  },
+  "sa-ruh-047": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448578,
+   "geonames_name": "An Nahḑah",
+   "lat": 24.76646,
+   "lng": 46.82136
+  },
+  "sa-ruh-048": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103408,
+   "geonames_name": "Ishbīliyah",
+   "lat": 24.79452,
+   "lng": 46.79538
+  },
+  "sa-ruh-049": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448533,
+   "geonames_name": "Gharnāţah",
+   "lat": 24.79183,
+   "lng": 46.74426
+  },
+  "sa-ruh-051": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9642340,
+   "geonames_name": "Ar Rimāl",
+   "lat": 24.96758,
+   "lng": 46.76405
+  },
+  "sa-ruh-052": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448584,
+   "geonames_name": "Al Qādisīyah",
+   "lat": 24.81823,
+   "lng": 46.82784
+  },
+  "sa-ruh-053": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448581,
+   "geonames_name": "Al Mu‘ayzīlah",
+   "lat": 24.78869,
+   "lng": 46.83839
+  },
+  "sa-ruh-054": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448572,
+   "geonames_name": "Al Malik Fayşal",
+   "lat": 24.76188,
+   "lng": 46.77511
+  },
+  "sa-ruh-056": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 400669,
+   "geonames_name": "Ash Shifā",
+   "lat": 24.5646,
+   "lng": 46.69767
+  },
+  "sa-ruh-057": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448669,
+   "geonames_name": "Al Marwah",
+   "lat": 24.54187,
+   "lng": 46.67651
+  },
+  "sa-ruh-058": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 413946,
+   "geonames_name": "Al ‘Azīzīyah",
+   "lat": 24.58869,
+   "lng": 46.7691
+  },
+  "sa-ruh-059": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 400668,
+   "geonames_name": "Ad Dār al Bayḑā’",
+   "lat": 24.56552,
+   "lng": 46.78764
+  },
+  "sa-ruh-061": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448640,
+   "geonames_name": "Al Yamāmah",
+   "lat": 24.59495,
+   "lng": 46.71802
+  },
+  "sa-ruh-062": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 400686,
+   "geonames_name": "Badr",
+   "lat": 24.52733,
+   "lng": 46.69606
+  },
+  "sa-ruh-063": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448642,
+   "geonames_name": "Namār",
+   "lat": 24.56692,
+   "lng": 46.676
+  },
+  "sa-ruh-064": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448674,
+   "geonames_name": "Ţuwayq",
+   "lat": 24.56623,
+   "lng": 46.53069
+  },
+  "sa-ruh-065": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103414,
+   "geonames_name": "Al ‘Awālī",
+   "lat": 24.55287,
+   "lng": 46.63038
+  },
+  "sa-ruh-066": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448663,
+   "geonames_name": "As Suwaydī",
+   "lat": 24.5932,
+   "lng": 46.67265
+  },
+  "sa-ruh-067": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448664,
+   "geonames_name": "As Suwaydī al Gharbī",
+   "lat": 24.57166,
+   "lng": 46.62987
+  },
+  "sa-ruh-069": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448672,
+   "geonames_name": "Z̧ahrat Laban",
+   "lat": 24.62923,
+   "lng": 46.54248
+  },
+  "sa-ruh-070": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448673,
+   "geonames_name": "Laban",
+   "lat": 24.63717,
+   "lng": 46.60878
+  },
+  "sa-ruh-072": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448666,
+   "geonames_name": "Al ‘Urayjā’ al Gharbīyah",
+   "lat": 24.59735,
+   "lng": 46.59892
+  },
+  "sa-ruh-073": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448657,
+   "geonames_name": "Al ‘Urayjā’ al Awsaţ",
+   "lat": 24.60721,
+   "lng": 46.63744
+  },
+  "sa-ruh-075": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448714,
+   "geonames_name": "Al Khuzāmá",
+   "lat": 24.71636,
+   "lng": 46.60188
+  },
+  "sa-ruh-076": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448659,
+   "geonames_name": "As Sifārāt",
+   "lat": 24.68154,
+   "lng": 46.62204
+  },
+  "sa-ruh-077": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 413925,
+   "geonames_name": "Al Murabba‘",
+   "lat": 24.6579,
+   "lng": 46.70564
+  },
+  "sa-ruh-078": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448616,
+   "geonames_name": "Al Fūţah",
+   "lat": 24.64093,
+   "lng": 46.71005
+  },
+  "sa-ruh-079": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448613,
+   "geonames_name": "Al ‘Amal",
+   "lat": 24.64833,
+   "lng": 46.72285
+  },
+  "sa-ruh-080": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448615,
+   "geonames_name": "Thulaym",
+   "lat": 24.64071,
+   "lng": 46.72846
+  },
+  "sa-ruh-081": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 413926,
+   "geonames_name": "Aş Şāliḩīyah",
+   "lat": 24.63461,
+   "lng": 46.73267
+  },
+  "sa-ruh-082": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9079970,
+   "geonames_name": "Al Baţḩā’",
+   "lat": 24.62277,
+   "lng": 46.72227
+  },
+  "sa-ruh-083": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448632,
+   "geonames_name": "Ad Dīrah",
+   "lat": 24.63278,
+   "lng": 46.71015
+  },
+  "sa-ruh-084": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448614,
+   "geonames_name": "Al Marqab",
+   "lat": 24.63618,
+   "lng": 46.72375
+  },
+  "sa-ruh-085": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 104433,
+   "geonames_name": "Manfūḩah",
+   "lat": 24.6005,
+   "lng": 46.72722
+  },
+  "sa-ruh-086": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448637,
+   "geonames_name": "Manfūḩah al Jadīdah",
+   "lat": 24.6107,
+   "lng": 46.71884
+  },
+  "sa-ruh-087": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9079968,
+   "geonames_name": "Ghubayrā",
+   "lat": 24.61677,
+   "lng": 46.7311
+  },
+  "sa-ruh-088": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448590,
+   "geonames_name": "Jarīr",
+   "lat": 24.67822,
+   "lng": 46.75099
+  },
+  "sa-ruh-089": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 413923,
+   "geonames_name": "Al Malazz",
+   "lat": 24.66381,
+   "lng": 46.7341
+  },
+  "sa-ruh-090": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448608,
+   "geonames_name": "Aḑ Ḑubbāţ",
+   "lat": 24.67752,
+   "lng": 46.72221
+  },
+  "sa-ruh-091": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448607,
+   "geonames_name": "Az Zahrā’",
+   "lat": 24.68591,
+   "lng": 46.72923
+  },
+  "sa-ruh-092": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448591,
+   "geonames_name": "Aş Şafā",
+   "lat": 24.66704,
+   "lng": 46.76435
+  },
+  "sa-ruh-094": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448596,
+   "geonames_name": "Al Fārūq",
+   "lat": 24.65177,
+   "lng": 46.76721
+  },
+  "sa-ruh-095": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103426,
+   "geonames_name": "Al Mashā‘il",
+   "lat": 24.61512,
+   "lng": 46.87133
+  },
+  "sa-ruh-096": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 400683,
+   "geonames_name": "As Sulayy",
+   "lat": 24.63852,
+   "lng": 46.85699
+  },
+  "sa-ruh-097": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448597,
+   "geonames_name": "Al Jazīrah",
+   "lat": 24.66632,
+   "lng": 46.79564
+  },
+  "sa-ruh-098": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448605,
+   "geonames_name": "As Sa‘ādah",
+   "lat": 24.69459,
+   "lng": 46.8404
+  },
+  "sa-ruh-099": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448595,
+   "geonames_name": "Al Fayḩā’",
+   "lat": 24.6806,
+   "lng": 46.8112
+  },
+  "sa-ruh-100": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448598,
+   "geonames_name": "An Nūr",
+   "lat": 24.63145,
+   "lng": 46.81695
+  },
+  "sa-ruh-101": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 9080006,
+   "geonames_name": "Ad Difā‘",
+   "lat": 24.58622,
+   "lng": 46.83232
+  },
+  "sa-ruh-102": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448599,
+   "geonames_name": "Al Manākh",
+   "lat": 24.60876,
+   "lng": 46.8028
+  },
+  "sa-ruh-103": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103411,
+   "geonames_name": "Al Iskān",
+   "lat": 24.57343,
+   "lng": 46.84539
+  },
+  "sa-ruh-104": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 109716,
+   "geonames_name": "Al Ḩā’ir",
+   "lat": 24.40486,
+   "lng": 46.84367
+  },
+  "sa-ruh-105": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 109782,
+   "geonames_name": "Al Ghannāmīyah",
+   "lat": 24.47188,
+   "lng": 46.80571
+  },
+  "sa-ruh-106": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103441,
+   "geonames_name": "‘Urayḑ",
+   "lat": 24.44194,
+   "lng": 46.7329
+  },
+  "sa-ruh-107": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12103423,
+   "geonames_name": "Al Mahdīyah",
+   "lat": 24.65191,
+   "lng": 46.51157
+  },
+  "sa-ruh-109": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448668,
+   "geonames_name": "Al Ḩazm",
+   "lat": 24.54515,
+   "lng": 46.65299
+  },
+  "sa-ruh-112": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448544,
+   "geonames_name": "An Nakhīl",
+   "lat": 24.74522,
+   "lng": 46.63328
+  },
+  "sa-ruh-7025078a": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 448518,
+   "geonames_name": "An Nadá",
+   "lat": 24.80584,
+   "lng": 46.68298
+  },
+  "sa-skk-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 399452,
+   "geonames_name": "Al Laqāyiţ",
+   "lat": 29.98847,
+   "lng": 40.25404
+  },
+  "sa-skk-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 103331,
+   "geonames_name": "Qārā",
+   "lat": 29.88,
+   "lng": 40.22215
+  },
+  "sa-skk-1f7f16fd": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 399158,
+   "geonames_name": "Al Fayşalīyah",
+   "lat": 29.94102,
+   "lng": 40.20244
+  },
+  "sa-tif-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 109626,
+   "geonames_name": "Al Hawiyah",
+   "lat": 21.42415,
+   "lng": 40.49303
+  },
+  "sa-tif-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 12089886,
+   "geonames_name": "Shihār",
+   "lat": 21.24944,
+   "lng": 40.39798
+  },
+  "sa-tif-016": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 108774,
+   "geonames_name": "Al Wahţ",
+   "lat": 21.19151,
+   "lng": 40.35057
+  },
+  "sa-tif-020": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 103537,
+   "geonames_name": "Nikhb",
+   "lat": 21.26463,
+   "lng": 40.44131
+  },
+  "sa-tif-024": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 12089891,
+   "geonames_name": "Rayḩah",
+   "lat": 21.48458,
+   "lng": 40.45327
+  },
+  "sa-tif-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 410088,
+   "geonames_name": "As Sayl aş Şaghīr",
+   "lat": 21.50436,
+   "lng": 40.48452
+  },
+  "sa-tif-026": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 108085,
+   "geonames_name": "As Sayl al Kabīr",
+   "lat": 21.62435,
+   "lng": 40.4186
+  },
+  "sa-umluj": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPL",
+   "geonameid": 100926,
+   "geonames_name": "Umluj",
+   "lat": 25.02126,
+   "lng": 37.2685
+  },
+  "sa-yanbu-al-nakhal": {
+   "confidence": "geonames-exact-name-unique-country",
+   "feature_code": "PPLX",
+   "geonameid": 100424,
+   "geonames_name": "Yanbu‘ an Nakhl",
+   "lat": 24.39993,
+   "lng": 38.44371
+  }
+ }
+}

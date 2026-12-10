@@ -3676,11 +3676,39 @@
  "schema": 1,
  "source_note": "Phase 2B-Gulf: Dubai/Abu Dhabi/Al Ain/Sharjah/Ajman/RAK/Fujairah/UAQ districts (well-known official/common areas), seed-district English names, capital coordinates. Sources: emirate municipality area names in common marketplace usage (Dubizzle AE area lists).",
  "update": {
+  "ae-aj": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 25.38417,
+   "lng": 55.51848
+  },
   "ae-aj-01": {
    "lat": 25.4052,
    "lng": 55.5136
   },
+  "ae-aj-01-al-bustan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.41041,
+   "lng": 55.44577
+  },
+  "ae-aj-01-al-hamidiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.40001,
+   "lng": 55.52925
+  },
+  "ae-aj-01-al-rumaila": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.40338,
+   "lng": 55.4334
+  },
+  "ae-aj-01-al-zahra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.38781,
+   "lng": 55.51056
+  },
   "ae-aj-01-beb720e7": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.39613,
+   "lng": 55.44703,
    "name_en": "Al Rashidiya",
    "name_short_en": "Al Rashidiya",
    "names": {
@@ -3689,6 +3717,9 @@
    }
   },
   "ae-aj-01-c145d574": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.41814,
+   "lng": 55.50791,
    "name_en": "Al Jurf",
    "name_short_en": "Al Jurf",
    "names": {
@@ -3697,12 +3728,30 @@
    }
   },
   "ae-aj-01-d61bb31d": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.40746,
+   "lng": 55.43633,
    "name_en": "Al Nakhil",
    "name_short_en": "Al Nakhil",
    "names": {
     "ar": "النخيل",
     "en": "Al Nakhil"
    }
+  },
+  "ae-aj-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.83982,
+   "lng": 56.05158
+  },
+  "ae-aj-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.3299,
+   "lng": 56.02188
+  },
+  "ae-az": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 23.66667,
+   "lng": 54.0
   },
   "ae-az-01": {
    "lat": 24.4539,
@@ -3717,6 +3766,9 @@
    }
   },
   "ae-az-01-585fa1a7": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.49448,
+   "lng": 54.40945,
    "name_en": "Al Reem Island",
    "name_short_en": "Al Reem Island",
    "names": {
@@ -3725,6 +3777,9 @@
    }
   },
   "ae-az-01-5bee2c3a": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.43499,
+   "lng": 54.3897,
    "name_en": "Al Mushrif",
    "name_short_en": "Al Mushrif",
    "names": {
@@ -3733,6 +3788,9 @@
    }
   },
   "ae-az-01-674b28e0": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.53198,
+   "lng": 54.43923,
    "name_en": "Saadiyat Island",
    "name_short_en": "Saadiyat Island",
    "names": {
@@ -3740,7 +3798,80 @@
     "en": "Saadiyat Island"
    }
   },
+  "ae-az-01-al-bateen": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.4429,
+   "lng": 54.35539
+  },
+  "ae-az-01-al-falah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.43667,
+   "lng": 54.71346
+  },
+  "ae-az-01-al-karamah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.46488,
+   "lng": 54.37136
+  },
+  "ae-az-01-al-maqtaa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.40618,
+   "lng": 54.48137
+  },
+  "ae-az-01-al-nahyan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.46493,
+   "lng": 54.39134
+  },
+  "ae-az-01-al-raha-beach": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.43037,
+   "lng": 54.54072
+  },
+  "ae-az-01-al-rahba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.61485,
+   "lng": 54.70285
+  },
+  "ae-az-01-al-rowdah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.46035,
+   "lng": 54.36709
+  },
+  "ae-az-01-al-samha": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.66959,
+   "lng": 54.76263
+  },
+  "ae-az-01-al-shahama": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.53175,
+   "lng": 54.68629
+  },
+  "ae-az-01-al-shamkha": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.38545,
+   "lng": 54.70739
+  },
+  "ae-az-01-al-shawamekh": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.35838,
+   "lng": 54.65614
+  },
+  "ae-az-01-al-wathba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.25958,
+   "lng": 54.70781
+  },
+  "ae-az-01-baniyas": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.30047,
+   "lng": 54.63611
+  },
   "ae-az-01-bc527639": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.4493,
+   "lng": 54.40297,
    "name_en": "Al Muroor",
    "name_short_en": "Al Muroor",
    "names": {
@@ -3757,6 +3888,9 @@
    }
   },
   "ae-az-01-e4e05544": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.49784,
+   "lng": 54.60556,
    "name_en": "Yas Island",
    "name_short_en": "Yas Island",
    "names": {
@@ -3764,11 +3898,39 @@
     "en": "Yas Island"
    }
   },
+  "ae-az-01-khalifa-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.4186,
+   "lng": 54.5779
+  },
+  "ae-az-01-masdar-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.43208,
+   "lng": 54.61582
+  },
+  "ae-az-01-mbz-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.33385,
+   "lng": 54.55355
+  },
+  "ae-az-01-mussafah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.35893,
+   "lng": 54.48267
+  },
+  "ae-az-01-shakhbout-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.36727,
+   "lng": 54.63721
+  },
   "ae-az-02": {
    "lat": 24.2075,
    "lng": 55.7447
   },
   "ae-az-02-409d37e8": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.18909,
+   "lng": 55.72513,
    "name_en": "Falaj Hazza",
    "name_short_en": "Falaj Hazza",
    "names": {
@@ -3776,7 +3938,55 @@
     "en": "Falaj Hazza"
    }
   },
+  "ae-az-02-al-foah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.3526,
+   "lng": 55.81162
+  },
+  "ae-az-02-al-hili": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.30561,
+   "lng": 55.77655
+  },
+  "ae-az-02-al-jahili": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.21378,
+   "lng": 55.75217
+  },
+  "ae-az-02-al-khabisi": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.23045,
+   "lng": 55.69969
+  },
+  "ae-az-02-al-maqam": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.18217,
+   "lng": 55.63366
+  },
+  "ae-az-02-al-mutarid": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.22358,
+   "lng": 55.7418
+  },
+  "ae-az-02-al-muwaiji": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.21097,
+   "lng": 55.71133
+  },
+  "ae-az-02-al-sarooj": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.19538,
+   "lng": 55.79532
+  },
+  "ae-az-02-al-towayya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.25554,
+   "lng": 55.69754
+  },
   "ae-az-02-e29ca346": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.24914,
+   "lng": 55.74582,
    "name_en": "Al Jimi",
    "name_short_en": "Al Jimi",
    "names": {
@@ -3784,11 +3994,54 @@
     "en": "Al Jimi"
    }
   },
+  "ae-az-02-zakher": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.12102,
+   "lng": 55.67433
+  },
+  "ae-az-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.6999,
+   "lng": 53.74756
+  },
+  "ae-az-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.05786,
+   "lng": 53.46104
+  },
+  "ae-az-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.8425,
+   "lng": 52.81
+  },
+  "ae-az-07": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.49049,
+   "lng": 52.31183
+  },
+  "ae-az-08": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.10124,
+   "lng": 53.81885
+  },
+  "ae-az-09": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.11028,
+   "lng": 52.73056
+  },
+  "ae-du": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 25.0,
+   "lng": 55.33333
+  },
   "ae-du-01": {
    "lat": 25.2048,
    "lng": 55.2708
   },
   "ae-du-01-11d60244": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.20795,
+   "lng": 55.24969,
    "name_en": "Jumeirah",
    "name_short_en": "Jumeirah",
    "names": {
@@ -3797,6 +4050,9 @@
    }
   },
   "ae-du-01-15276e2f": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.19408,
+   "lng": 55.2781,
    "name_en": "Downtown Dubai",
    "name_short_en": "Downtown Dubai",
    "names": {
@@ -3805,6 +4061,9 @@
    }
   },
   "ae-du-01-265ab7fe": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.18544,
+   "lng": 55.26969,
    "name_en": "Business Bay",
    "name_short_en": "Business Bay",
    "names": {
@@ -3813,6 +4072,9 @@
    }
   },
   "ae-du-01-4e61e0d2": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.08972,
+   "lng": 55.22465,
    "name_en": "Al Barsha",
    "name_short_en": "Al Barsha",
    "names": {
@@ -3821,6 +4083,9 @@
    }
   },
   "ae-du-01-796058ad": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.11607,
+   "lng": 55.13506,
    "name_en": "Palm Jumeirah",
    "name_short_en": "Palm Jumeirah",
    "names": {
@@ -3829,6 +4094,9 @@
    }
   },
   "ae-du-01-8b88ad45": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.24004,
+   "lng": 55.30106,
    "name_en": "Al Karama",
    "name_short_en": "Al Karama",
    "names": {
@@ -3836,7 +4104,100 @@
     "en": "Al Karama"
    }
   },
+  "ae-du-01-abu-hail": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.28413,
+   "lng": 55.33153
+  },
+  "ae-du-01-al-furjan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.02651,
+   "lng": 55.14565
+  },
+  "ae-du-01-al-garhoud": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.24247,
+   "lng": 55.35038
+  },
+  "ae-du-01-al-hamriya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.28868,
+   "lng": 55.33409
+  },
+  "ae-du-01-al-jadaf": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.21644,
+   "lng": 55.32769
+  },
+  "ae-du-01-al-khawaneej": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.22912,
+   "lng": 55.49009
+  },
+  "ae-du-01-al-mankhool": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.24612,
+   "lng": 55.29222
+  },
+  "ae-du-01-al-mizhar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.24423,
+   "lng": 55.43298
+  },
+  "ae-du-01-al-muhaisnah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.2499,
+   "lng": 55.41904
+  },
+  "ae-du-01-al-quoz": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.16293,
+   "lng": 55.25005
+  },
+  "ae-du-01-al-qusais": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.26718,
+   "lng": 55.38932
+  },
+  "ae-du-01-al-raffa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.26002,
+   "lng": 55.28874
+  },
+  "ae-du-01-al-rashidiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.22499,
+   "lng": 55.38947
+  },
+  "ae-du-01-al-safa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.17047,
+   "lng": 55.23336
+  },
+  "ae-du-01-al-satwa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.22192,
+   "lng": 55.27459
+  },
+  "ae-du-01-al-sufouh": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.12015,
+   "lng": 55.18285
+  },
+  "ae-du-01-al-twar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.25,
+   "lng": 55.39708
+  },
+  "ae-du-01-al-wasl": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.19881,
+   "lng": 55.25565
+  },
   "ae-du-01-b0294cfb": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.26038,
+   "lng": 55.29891,
    "name_en": "Bur Dubai",
    "name_short_en": "Bur Dubai",
    "names": {
@@ -3845,6 +4206,9 @@
    }
   },
   "ae-du-01-b82a0c4f": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.08525,
+   "lng": 55.14646,
    "name_en": "Dubai Marina",
    "name_short_en": "Dubai Marina",
    "names": {
@@ -3853,12 +4217,25 @@
    }
   },
   "ae-du-01-ca3f64b1": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.27143,
+   "lng": 55.30207,
    "name_en": "Deira",
    "name_short_en": "Deira",
    "names": {
     "ar": "ديرة",
     "en": "Deira"
    }
+  },
+  "ae-du-01-damac-hills": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.02924,
+   "lng": 55.25277
+  },
+  "ae-du-01-discovery-gardens": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.0403,
+   "lng": 55.14167
   },
   "ae-du-01-f0827365": {
    "name_en": "Arabian Ranches",
@@ -3868,13 +4245,133 @@
     "en": "Arabian Ranches"
    }
   },
+  "ae-du-01-festival-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.22177,
+   "lng": 55.35733
+  },
+  "ae-du-01-hor-al-anz": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.27744,
+   "lng": 55.33675
+  },
+  "ae-du-01-international-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.16383,
+   "lng": 55.40987
+  },
+  "ae-du-01-jlt": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.07362,
+   "lng": 55.14382
+  },
+  "ae-du-01-mirdif": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.22443,
+   "lng": 55.41412
+  },
+  "ae-du-01-motor-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.04593,
+   "lng": 55.24102
+  },
+  "ae-du-01-nad-al-sheba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.15223,
+   "lng": 55.3383
+  },
+  "ae-du-01-oud-metha": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.23685,
+   "lng": 55.31419
+  },
+  "ae-du-01-palm-jebel-ali": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.00582,
+   "lng": 54.98829
+  },
+  "ae-du-01-ras-al-khor": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.1966,
+   "lng": 55.35902
+  },
+  "ae-du-01-silicon-oasis": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.11985,
+   "lng": 55.38718
+  },
+  "ae-du-01-sports-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.03878,
+   "lng": 55.21725
+  },
+  "ae-du-01-umm-suqeim": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.15491,
+   "lng": 55.21015
+  },
+  "ae-du-01-warsan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.16744,
+   "lng": 55.40708
+  },
   "ae-du-02": {
    "lat": 24.8093,
    "lng": 56.1168
   },
+  "ae-du-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.00255,
+   "lng": 55.10811
+  },
+  "ae-du-03-jebel-ali-village": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.03156,
+   "lng": 55.12876
+  },
+  "ae-fu": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 25.13333,
+   "lng": 56.25
+  },
   "ae-fu-01": {
    "lat": 25.1288,
    "lng": 56.3265
+  },
+  "ae-fu-01-al-aqah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.4967,
+   "lng": 56.3564
+  },
+  "ae-fu-01-al-gurfa": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.59769,
+   "lng": 56.27674
+  },
+  "ae-fu-01-sakamkam": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.17467,
+   "lng": 56.33039
+  },
+  "ae-fu-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.59246,
+   "lng": 56.26176
+  },
+  "ae-fu-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.43227,
+   "lng": 56.34574
+  },
+  "ae-fu-05": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 25.29155,
+   "lng": 56.36352
+  },
+  "ae-rk": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 25.66757,
+   "lng": 56.0021
   },
   "ae-rk-01": {
    "lat": 25.7895,
@@ -3887,6 +4384,11 @@
     "ar": "النعيم",
     "en": "Al Naeem"
    }
+  },
+  "ae-rk-01-al-jazeera-al-hamra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.7091,
+   "lng": 55.80772
   },
   "ae-rk-01-d61bb31d": {
    "name_en": "Al Nakhil",
@@ -3904,6 +4406,31 @@
     "en": "Al Hamra"
    }
   },
+  "ae-rk-01-ghalilah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.9975,
+   "lng": 56.07444
+  },
+  "ae-rk-01-khor-khwair": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.96577,
+   "lng": 56.05471
+  },
+  "ae-rk-01-shaam": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.0279,
+   "lng": 56.08352
+  },
+  "ae-rk-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.66931,
+   "lng": 55.96538
+  },
+  "ae-sh": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 25.31763,
+   "lng": 55.44057
+  },
   "ae-sh-01": {
    "lat": 25.3463,
    "lng": 55.4209
@@ -3917,6 +4444,9 @@
    }
   },
   "ae-sh-01-0df68121": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.32354,
+   "lng": 55.38774,
    "name_en": "Al Majaz",
    "name_short_en": "Al Majaz",
    "names": {
@@ -3932,6 +4462,31 @@
     "en": "Al Nasiriyah"
    }
   },
+  "ae-sh-01-abu-shagara": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.33727,
+   "lng": 55.3965
+  },
+  "ae-sh-01-al-ghuwair": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.35985,
+   "lng": 55.39191
+  },
+  "ae-sh-01-al-khan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.33141,
+   "lng": 55.35901
+  },
+  "ae-sh-01-al-mamzar": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.30207,
+   "lng": 55.34909
+  },
+  "ae-sh-01-al-yarmook": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.34977,
+   "lng": 55.40371
+  },
   "ae-sh-01-d371cbba": {
    "name_en": "Al Nahda",
    "name_short_en": "Al Nahda",
@@ -3943,6 +4498,46 @@
   "ae-sh-02": {
    "lat": 25.3314,
    "lng": 56.3419
+  },
+  "ae-sh-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.0513,
+   "lng": 56.35422
+  },
+  "ae-sh-03-khor-kalba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.03712,
+   "lng": 56.36231
+  },
+  "ae-sh-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.28812,
+   "lng": 55.88157
+  },
+  "ae-sh-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.97355,
+   "lng": 55.77781
+  },
+  "ae-sh-07": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.13518,
+   "lng": 55.8843
+  },
+  "ae-sh-08": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.47819,
+   "lng": 55.53377
+  },
+  "ae-sh-10": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 24.94256,
+   "lng": 56.21074
+  },
+  "ae-um": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 25.5,
+   "lng": 55.75
   },
   "ae-um-01": {
    "lat": 25.5647,
@@ -3963,6 +4558,11 @@
     "ar": "الراس",
     "en": "Al Raas"
    }
+  },
+  "ae-um-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.35401,
+   "lng": 55.85332
   }
  }
 }
