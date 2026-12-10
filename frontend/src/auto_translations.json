@@ -825,6 +825,13 @@
     "bn": "আপনার অ্যাকাউন্ট নিষ্ক্রিয় করা হবে। আপনি কি নিশ্চিত?",
     "fr": "Votre compte sera désactivé. Êtes-vous sûr ?"
   },
+  "مراجعة الأسئلة والأجوبة": {
+    "en": "Q&A review",
+    "ur": "سوالات و جوابات کا جائزہ",
+    "hi": "प्रश्न-उत्तर समीक्षा",
+    "bn": "প্রশ্নোত্তর পর্যালোচনা",
+    "fr": "Modération des questions-réponses"
+  },
   "التحقق من الجوال والهوية": {
     "en": "Phone and identity verification",
     "ur": "فون اور شناخت کی تصدیق",
@@ -1658,6 +1665,13 @@
     "bn": "মোট বিজ্ঞাপন",
     "fr": "Total des annonces"
   },
+  "أسئلة المشترين وإجابات البائعين بانتظار الاعتماد، الأقدم أولاً": {
+    "en": "Buyer questions and seller answers awaiting approval, oldest first",
+    "ur": "خریداروں کے سوالات اور فروخت کنندگان کے جوابات منظوری کے منتظر، پرانے پہلے",
+    "hi": "खरीदारों के प्रश्न और विक्रेताओं के उत्तर स्वीकृति की प्रतीक्षा में, सबसे पुराने पहले",
+    "bn": "ক্রেতাদের প্রশ্ন ও বিক্রেতাদের উত্তর অনুমোদনের অপেক্ষায়, পুরনো আগে",
+    "fr": "Questions des acheteurs et réponses des vendeurs en attente d'approbation, les plus anciennes d'abord"
+  },
   "إضافة بنر إعلاني": {
     "en": "Add ad banner",
     "ur": "اشتہاری بینر شامل کریں",
@@ -2483,6 +2497,13 @@
     "hi": "सभी विज्ञापन",
     "bn": "সব বিজ্ঞাপন",
     "fr": "Toutes les annonces"
+  },
+  "سؤال بانتظار المراجعة": {
+    "en": "Question awaiting review",
+    "ur": "سوال جائزے کا منتظر",
+    "hi": "प्रश्न समीक्षा की प्रतीक्षा में",
+    "bn": "প্রশ্ন পর্যালোচনার অপেক্ষায়",
+    "fr": "Question en attente de modération"
   },
   "لا توجد صورة": {
     "en": "No Image",
@@ -3317,6 +3338,13 @@
     "bn": "ভিডিও গল্প",
     "fr": "Stories vidéo"
   },
+  "إجابة بانتظار المراجعة": {
+    "en": "Answer awaiting review",
+    "ur": "جواب جائزے کا منتظر",
+    "hi": "उत्तर समीक्षा की प्रतीक्षा में",
+    "bn": "উত্তর পর্যালোচনার অপেক্ষায়",
+    "fr": "Réponse en attente de modération"
+  },
   "قوية جداً": {
     "en": "Very Strong",
     "ur": "بہت مضبوط",
@@ -4142,6 +4170,13 @@
     "hi": "वॉलेट और Coins पॉइंट्स",
     "bn": "ওয়ালেট ও Coins পয়েন্ট",
     "fr": "Portefeuille et points Coins"
+  },
+  "اعتماد السؤال": {
+    "en": "Approve question",
+    "ur": "سوال منظور کریں",
+    "hi": "प्रश्न स्वीकृत करें",
+    "bn": "প্রশ্ন অনুমোদন করুন",
+    "fr": "Approuver la question"
   },
   "الرياض": {
     "en": "Riyadh",
@@ -4976,6 +5011,13 @@
     "bn": "সালালা",
     "fr": "Salalah"
   },
+  "رفض السؤال": {
+    "en": "Reject question",
+    "ur": "سوال مسترد کریں",
+    "hi": "प्रश्न अस्वीकार करें",
+    "bn": "প্রশ্ন প্রত্যাখ্যান করুন",
+    "fr": "Rejeter la question"
+  },
   "صنعاء": {
     "en": "Sana'a",
     "ur": "صنعا",
@@ -5809,6 +5851,13 @@
     "bn": "কীওয়ার্ড",
     "fr": "Mots-clés"
   },
+  "اعتماد الإجابة": {
+    "en": "Approve answer",
+    "ur": "جواب منظور کریں",
+    "hi": "उत्तर स्वीकृत करें",
+    "bn": "উত্তর অনুমোদন করুন",
+    "fr": "Approuver la réponse"
+  },
   "معاملات هذا الشهر": {
     "en": "This month's transactions",
     "ur": "اس مہینے کے لین دین",
@@ -6634,6 +6683,13 @@
     "hi": "पहुँच दें",
     "bn": "অনুমতি দিন",
     "fr": "Accorder l'accès"
+  },
+  "رفض الإجابة": {
+    "en": "Reject answer",
+    "ur": "جواب مسترد کریں",
+    "hi": "उत्तर अस्वीकार करें",
+    "bn": "উত্তর প্রত্যাখ্যান করুন",
+    "fr": "Rejeter la réponse"
   },
   "تم منح صلاحية الأدمن": {
     "en": "Admin access granted",
@@ -7468,6 +7524,13 @@
     "bn": "ইংরেজি নাম (ঐচ্ছিক)",
     "fr": "Nom en anglais (optionnel)"
   },
+  "لا توجد أسئلة أو إجابات بانتظار المراجعة ✅": {
+    "en": "No questions or answers awaiting review ✅",
+    "ur": "جائزے کے منتظر کوئی سوالات یا جوابات نہیں ✅",
+    "hi": "समीक्षा की प्रतीक्षा में कोई प्रश्न या उत्तर नहीं ✅",
+    "bn": "পর্যালোচনার অপেক্ষায় কোনো প্রশ্ন বা উত্তর নেই ✅",
+    "fr": "Aucune question ni réponse en attente de modération ✅"
+  },
   "Google Play": {
     "en": "Google Play",
     "ur": "Google Play",
@@ -8293,6 +8356,13 @@
     "hi": "निष्क्रिय",
     "bn": "নিষ্ক্রিয়",
     "fr": "Inactif"
+  },
+  "في قائمة المراجعة": {
+    "en": "In the review queue",
+    "ur": "جائزہ قطار میں",
+    "hi": "समीक्षा कतार में",
+    "bn": "পর্যালোচনার সারিতে",
+    "fr": "Dans la file de modération"
   },
   "لا توجد بيانات استخدام بعد": {
     "en": "No usage data yet",
@@ -9127,6 +9197,13 @@
     "bn": "এখন কোনো সক্রিয় প্রচার প্যাকেজ নেই",
     "fr": "Aucun forfait de promotion actif pour le moment"
   },
+  "الأعداد التفصيلية للمعروض حالياً فقط": {
+    "en": "Breakdown counts cover currently shown items only",
+    "ur": "تفصیلی تعداد صرف موجودہ دکھائے گئے آئٹمز کے لیے ہے",
+    "hi": "विस्तृत गिनती केवल वर्तमान में दिखाए गए आइटमों की है",
+    "bn": "বিস্তারিত সংখ্যা শুধু বর্তমানে দেখানো আইটেমের জন্য",
+    "fr": "Le détail ne couvre que les éléments affichés"
+  },
   "لا توجد حركات Coins بعد": {
     "en": "No Coins activity yet",
     "ur": "ابھی کوئی Coins سرگرمی نہیں",
@@ -9952,6 +10029,13 @@
     "hi": "डिफ़ॉल्ट",
     "bn": "ডিফল্ট",
     "fr": "Par défaut"
+  },
+  "هل تريد الرفض؟ لن يظهر هذا المحتوى للمستخدمين.": {
+    "en": "Reject this? The content will not be shown to users.",
+    "ur": "مسترد کریں؟ یہ مواد صارفین کو نہیں دکھایا جائے گا۔",
+    "hi": "अस्वीकार करें? यह सामग्री उपयोगकर्ताओं को नहीं दिखेगी।",
+    "bn": "প্রত্যাখ্যান করবেন? এই কনটেন্ট ব্যবহারকারীদের দেখানো হবে না।",
+    "fr": "Rejeter ? Ce contenu ne sera pas affiché aux utilisateurs."
   },
   "اقتراحات": {
     "en": "Suggestions",
@@ -10786,6 +10870,13 @@
     "bn": "নিষিদ্ধ শব্দ",
     "fr": "Mots interdits"
   },
+  "تم اعتماد المحتوى": {
+    "en": "Content approved",
+    "ur": "مواد منظور کر لیا گیا",
+    "hi": "सामग्री स्वीकृत",
+    "bn": "কনটেন্ট অনুমোদিত হয়েছে",
+    "fr": "Contenu approuvé"
+  },
   "الكلمة": {
     "en": "Word",
     "ur": "لفظ",
@@ -11619,6 +11710,13 @@
     "bn": "শিডিউল করা ব্যর্থ হলো",
     "fr": "Échec de la planification"
   },
+  "تم رفض المحتوى": {
+    "en": "Content rejected",
+    "ur": "مواد مسترد کر دیا گیا",
+    "hi": "सामग्री अस्वीकृत",
+    "bn": "কনটেন্ট প্রত্যাখ্যাত হয়েছে",
+    "fr": "Contenu rejeté"
+  },
   "تعليم الكل كمقروء": {
     "en": "Mark all as read",
     "ur": "سب کو پڑھا ہوا نشان زد کریں",
@@ -12444,6 +12542,13 @@
     "hi": "डिफ़ॉल्ट विज्ञापन अवधि (दिन)",
     "bn": "ডিফল্ট বিজ্ঞাপনের মেয়াদ (দিন)",
     "fr": "Durée par défaut de l'annonce (jours)"
+  },
+  "معتمدة": {
+    "en": "Approved",
+    "ur": "منظور شدہ",
+    "hi": "स्वीकृत",
+    "bn": "অনুমোদিত",
+    "fr": "Approuvée"
   },
   "لا توجد سيارات في ملفك بعد": {
     "en": "No cars in your file yet",
@@ -13278,6 +13383,13 @@
     "bn": "দেশবিহীন ব্যবহারকারী",
     "fr": "Utilisateurs sans pays"
   },
+  "مرفوضة": {
+    "en": "Rejected",
+    "ur": "مسترد",
+    "hi": "अस्वीकृत",
+    "bn": "প্রত্যাখ্যাত",
+    "fr": "Rejetée"
+  },
   "مستوى التدريب": {
     "en": "Training level",
     "ur": "تربیت کی سطح",
@@ -14103,6 +14215,13 @@
     "hi": "Real requests linked to country, category, and budget",
     "bn": "Real requests linked to country, category, and budget",
     "fr": "Real requests linked to country, category, and budget"
+  },
+  "كلمة محظورة": {
+    "en": "Banned word",
+    "ur": "ممنوعہ لفظ",
+    "hi": "प्रतिबंधित शब्द",
+    "bn": "নিষিদ্ধ শব্দ",
+    "fr": "Mot interdit"
   },
   "عاجل": {
     "en": "Urgent",
@@ -14936,6 +15055,13 @@
     "hi": "कस्टम नंबर",
     "bn": "কাস্টম নম্বর",
     "fr": "Numéro personnalisé"
+  },
+  "يُعرض أقدم 200 عنصر فقط؛ اعتمد أو ارفض لتظهر العناصر التالية": {
+    "en": "Showing only the oldest 200 items; approve or reject to reveal the next ones",
+    "ur": "صرف پرانے ترین 200 آئٹمز دکھائے جا رہے ہیں؛ اگلے دیکھنے کے لیے منظور یا مسترد کریں",
+    "hi": "केवल सबसे पुराने 200 आइटम दिखाए जा रहे हैं; अगले देखने के लिए स्वीकृत या अस्वीकार करें",
+    "bn": "শুধু সবচেয়ে পুরনো 200টি আইটেম দেখানো হচ্ছে; পরেরগুলো দেখতে অনুমোদন বা প্রত্যাখ্যান করুন",
+    "fr": "Seuls les 200 éléments les plus anciens sont affichés ; approuvez ou rejetez pour voir les suivants"
   },
   "سيتم الاحتفاظ بالصور والموقع والتواصل وبقية الحقول. متابعة؟": {
     "en": "Photos, location, contact and other fields will be kept. Continue?",
