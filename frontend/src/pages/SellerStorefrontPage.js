@@ -1,24 +1,36 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3 } from "lucide-react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import PriceDisplay from "@/components/listings/PriceDisplay";
+import { BlockStatusBanner, BlockToggleButton } from "@/components/account/AccountPanels";
 
 export default function SellerStorefrontPage() {
     const { sellerId } = useParams();
     const [seller, setSeller] = useState(null);
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
-    useEffect(() => {
+    // D8: a 404 (no such seller) is distinct from a load failure (retryable).
+    const [loadError, setLoadError] = useState(null); // null | "not_found" | "error"
+    const load = useCallback(() => {
         let active = true;
+        setLoading(true); setLoadError(null);
         Promise.all([api.get(`/sellers/${sellerId}`), api.get(`/sellers/${sellerId}/listings`, { params: { limit: 24 } })])
             .then(([s, l]) => { if (active) { setSeller(s.data); setItems(l.data?.items || []); } })
-            .catch(() => { if (active) setSeller(null); })
+            .catch((e) => { if (active) { setSeller(null); setLoadError(e?.response?.status === 404 ? "not_found" : "error"); } })
             .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
     }, [sellerId]);
+    useEffect(() => load(), [load]);
     if (loading) return <div className="min-h-[60vh] flex items-center justify-center font-arabic">{tr("جاري التحميل...")}</div>;
-    if (!seller) return <div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]">{tr("البائع غير موجود")}</div>;
+    if (!seller && loadError === "error") return (
+        <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 font-arabic" role="alert" data-testid="seller-storefront-error">
+            <p className="text-[var(--text-muted)]">{tr("تعذر تحميل البيانات")}</p>
+            <button onClick={load} data-testid="seller-storefront-retry" className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-bold text-sm">{tr("إعادة المحاولة")}</button>
+        </div>
+    );
+    if (!seller) return <div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]" data-testid="seller-storefront-not-found">{tr("البائع غير موجود")}</div>;
     const title = seller.store_name || seller.name;
     return (
         <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5" dir="rtl" data-testid="seller-storefront-page">
@@ -32,13 +44,14 @@ export default function SellerStorefrontPage() {
                             {seller.store_logo || seller.avatar_url ? <img src={seller.store_logo || seller.avatar_url} alt="" className="w-full h-full object-cover" /> : (seller.name || "U")[0]}
                         </div>
                         <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <BadgeCheck className="w-5 h-5 text-[var(--primary)]" />}</h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers || 0} {tr("متابع")}</span><span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{seller.rating_avg || 0} ({seller.rating_count || 0})</span></div></div>
-                        <Link to={`/chat?to=${seller.id}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link>
+                        <Link to={`/chat?to=${seller.id}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link><BlockToggleButton userId={seller.id} />
                     </div>
                     {(seller.store_description || seller.bio) && <p className="max-w-3xl mt-5 text-sm leading-7 text-[var(--text-muted)] font-arabic-body">{seller.store_description || seller.bio}</p>}
                 </div>
             </div>
+            <BlockStatusBanner userId={seller.id} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers || 0} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg || 0} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
-            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{items.length} {tr("إعلان")}</span></div><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${item.id}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={item.images[0]} alt={item.title || ""} className="w-full h-full object-cover" loading="lazy" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><b className="font-latin text-[var(--primary)]">{item.price ? `${Number(item.price).toLocaleString()} ${item.currency || ""}` : tr("السعر عند التواصل")}</b><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات نشطة")}</div>}</section>
+            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{items.length} {tr("إعلان")}</span></div><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${item.id}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={item.images[0]} alt={item.title || ""} className="w-full h-full object-cover" loading="lazy" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات نشطة")}</div>}</section>
         </main>
     );
 }

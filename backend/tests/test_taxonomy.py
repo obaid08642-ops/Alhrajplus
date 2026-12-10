@@ -1,7 +1,7 @@
 """Phase 1 slice T1 — taxonomy definition machine checks.
 
 Spec: docs/PHASE1-TAXONOMY-DESIGN-AR.md
-- 20 mains + all, 185 subcategories (153 + competitor gap-fill + Egypt buffalo
+- 20 mains + all, 205 subcategories (185 after Phase 1 + jobs sectors 4J-1
   2026-12-10), zero duplicated subcategory keys
 - every category/subcategory/field/option/catalog entry labelled in
   ar/en/ur/hi/bn/fr (no option ships without all 6 languages)
@@ -25,7 +25,7 @@ LANGS = ("ar", "en", "ur", "hi", "bn", "fr")
 def test_counts_and_zero_duplicated_subcategory_keys():
     counts = tax.taxonomy_counts()
     assert counts["mains"] == 20
-    assert counts["subcategories"] == 185
+    assert counts["subcategories"] == 205
     sub_keys = [s["key"] for c in tax.TAXONOMY for s in c["subcategories"]]
     assert len(sub_keys) == len(set(sub_keys)), "duplicated subcategory keys"
     cat_keys = [c["key"] for c in tax.TAXONOMY]
@@ -147,7 +147,7 @@ def test_catalog_payload():
 
 def test_seed_categories_derived_shape():
     assert len(CATEGORIES) == 21
-    assert sum(len(c["subcategories"]) for c in CATEGORIES) == 185
+    assert sum(len(c["subcategories"]) for c in CATEGORIES) == 205
     for cat in CATEGORIES:
         assert cat["key"] and cat["name_ar"] and cat["name_en"] and cat["icon"]
         for sub in cat["subcategories"]:
@@ -248,7 +248,10 @@ def test_competitor_gap_fill_subcategories_and_fields():
     purpose = {o["key"] for o in fields("livestock")["purpose"]["options"]}
     assert "adoption" in purpose
     assert "instrument_type" in fields("electronics")
-    # negotiable is global
+    # negotiable is global except jobs (salary_mode there, 4J-1)
     for cat in tax.TAXONOMY:
         neg = [f for f in cat["fields"] if f["key"] == "negotiable"]
-        assert len(neg) == 1 and neg[0]["type"] == "boolean", cat["key"]
+        if cat["key"] == "jobs":
+            assert neg == []
+        else:
+            assert len(neg) == 1 and neg[0]["type"] == "boolean", cat["key"]

@@ -2,8 +2,9 @@
 Single source of truth for the marketplace taxonomy (Phase 1, slice T1).
 
 Spec: docs/PHASE1-TAXONOMY-DESIGN-AR.md
-  - 20 main categories + `all`, 184 subcategories (153 + competitor
-    gap-fill 2026-12-10, see phase1-competitor-categories.md), zero duplicated
+  - 20 main categories + `all`, 205 subcategories (185 after Phase 1 +
+    jobs sector rebuild Phase 4 slice 4J-1: job_offer/job_seeker replaced
+    by 22 professional sectors), zero duplicated
     subcategory keys (machine-checked in tests/test_taxonomy.py).
   - Every select/multi option has a stable English key (stored in
     `custom_fields`) and labels in all 6 languages (ar/en/ur/hi/bn/fr).
@@ -343,6 +344,107 @@ OPTION_LABELS = {k: _l(v) for k, v in {
     "manager": ("مدير", "Manager", "مینیجر", "प्रबंधक", "ব্যবস্থাপক", "Manager"),
     "director": ("تنفيذي", "Director / VP", "ایگزیکٹو", "निदेशक", "পরিচালক", "Directeur"),
     "expert": ("خبير", "Expert", "ماہر", "विशेषज्ञ", "বিশেষজ্ঞ", "Expert"),
+    # jobs rebuild (Phase 4 slice 4J-1): sectors/fields vocabulary
+    "sales": ("مبيعات", "Sales", "سیلز", "बिक्री", "বিক্রয়", "Ventes"),
+    "marketing": ("تسويق", "Marketing", "مارکیٹنگ", "मार्केटिंग", "মার্কেটিং", "Marketing"),
+    "temporary": ("مؤقت", "Temporary", "عارضی", "अस्थायी", "অস্থায়ী", "Temporaire"),
+    "on_site": ("في مقر العمل", "On-site", "مقام پر", "कार्यस्थल पर", "কর্মস্থলে", "Sur site"),
+    "field_based": ("ميداني", "Field-based", "میدانی", "क्षेत्र आधारित", "মাঠভিত্তিক", "Terrain"),
+    "disclosed": ("راتب معلن", "Salary Disclosed", "تنخواہ ظاہر", "वेतन घोषित", "বেতন ঘোষিত", "Salaire affiché"),
+    "after_interview": ("يُحدد بعد المقابلة", "Set After Interview", "انٹرویو کے بعد", "साक्षात्कार के बाद", "সাক্ষাৎকারের পর", "Après entretien"),
+    "company": ("شركة", "Company", "کمپنی", "कंपनी", "কোম্পানি", "Entreprise"),
+    "recruitment_agency": ("مكتب توظيف", "Recruitment Agency", "بھرتی ایجنسی", "भर्ती एजेंसी", "নিয়োগ সংস্থা", "Agence de recrutement"),
+    "government": ("جهة حكومية", "Government", "سرکاری ادارہ", "सरकारी संस्था", "সরকারি প্রতিষ্ঠান", "Secteur public"),
+    "startup": ("شركة ناشئة", "Startup", "اسٹارٹ اپ", "स्टार्टअप", "স্টার্টআপ", "Startup"),
+    "includes_allowances": ("شامل البدلات", "Includes Allowances", "الاؤنسز شامل", "भत्ते शामिल", "ভাতাসহ", "Allocations incluses"),
+    "basic_only": ("راتب أساسي فقط", "Basic Salary Only", "صرف بنیادی تنخواہ", "केवल मूल वेतन", "শুধু মূল বেতন", "Salaire de base uniquement"),
+    "plus_commission": ("راتب + عمولة", "Salary + Commission", "تنخواہ + کمیشن", "वेतन + कमीशन", "বেতন + কমিশন", "Salaire + commission"),
+    "commission_only": ("عمولة فقط", "Commission Only", "صرف کمیشن", "केवल कमीशन", "শুধু কমিশন", "Commission uniquement"),
+    "includes_housing": ("شامل السكن", "Includes Housing", "رہائش شامل", "आवास शामिल", "আবাসনসহ", "Logement inclus"),
+    "includes_transport": ("شامل المواصلات", "Includes Transport", "نقل شامل", "परिवहन शामिल", "পরিবহনসহ", "Transport inclus"),
+    "commission": ("عمولة", "Commission", "کمیشن", "कमीशन", "কমিশন", "Commission"),
+    "bonuses": ("مكافآت", "Bonuses", "بونس", "बोनस", "বোনাস", "Primes"),
+    "social_insurance": ("تأمينات اجتماعية", "Social Insurance", "سماجی بیمہ", "सामाजिक बीमा", "সামাজিক বিমা", "Assurance sociale"),
+    "training": ("تدريب وتطوير", "Training & Development", "تربیت", "प्रशिक्षण", "প্রশিক্ষণ", "Formation"),
+    "overtime": ("بدل عمل إضافي", "Overtime Pay", "اوور ٹائم", "ओवरटाइम वेतन", "ওভারটাইম বেতন", "Heures supplémentaires"),
+    "immediate": ("فورًا", "Immediately", "فوری طور پر", "तुरंत", "অবিলম্বে", "Immédiatement"),
+    "one_week": ("أسبوع", "One Week", "ایک ہفتہ", "एक सप्ताह", "এক সপ্তাহ", "Une semaine"),
+    "two_weeks": ("أسبوعان", "Two Weeks", "دو ہفتے", "दो सप्ताह", "দুই সপ্তাহ", "Deux semaines"),
+    "one_month": ("شهر", "One Month", "ایک ماہ", "एक महीना", "এক মাস", "Un mois"),
+    "two_months": ("شهران", "Two Months", "دو ماہ", "दो महीने", "দুই মাস", "Deux mois"),
+    "three_months": ("ثلاثة أشهر", "Three Months", "تین ماہ", "तीन महीने", "তিন মাস", "Trois mois"),
+    "transferable": ("إقامة قابلة للنقل", "Transferable Iqama", "قابل منتقلی اقامہ", "हस्तांतरणीय इक़ामा", "হস্তান্তরযোগ্য ইকামা", "Iqama transférable"),
+    "not_transferable": ("إقامة غير قابلة للنقل", "Non-transferable Iqama", "غیر قابل منتقلی اقامہ", "अहस्तांतरणीय इक़ामा", "অহস্তান্তরযোগ্য ইকামা", "Iqama non transférable"),
+    "new_visa": ("تأشيرة / إقامة جديدة", "New Visa / Iqama", "نیا ویزا / اقامہ", "नया वीज़ा / इक़ामा", "নতুন ভিসা / ইকামা", "Nouveau visa / iqama"),
+    "night_shift": ("دوام ليلي", "Night Shift", "رات کی شفٹ", "रात्रि शिफ्ट", "রাতের শিফট", "Nuit"),
+    "rotating_shifts": ("مناوبات متناوبة", "Rotating Shifts", "گردشی شفٹیں", "घूर्णन शिफ्ट", "ঘূর্ণায়মান শিফট", "Équipes tournantes"),
+    "basic": ("أساسي", "Basic", "بنیادی", "मूल", "মৌলিক", "De base"),
+    "fluent": ("بطلاقة", "Fluent", "روانی سے", "धाराप्रवाह", "সাবলীল", "Courant"),
+    "native": ("لغة أم", "Native", "مادری زبان", "मातृभाषा", "মাতৃভাষা", "Langue maternelle"),
+    "driving_license": ("رخصة قيادة", "Driving License", "ڈرائیونگ لائسنس", "ड्राइविंग लाइसेंस", "ড্রাইভিং লাইসেন্স", "Permis de conduire"),
+    "heavy_vehicle_license": ("رخصة نقل ثقيل", "Heavy Vehicle License", "بھاری گاڑی لائسنس", "भारी वाहन लाइसेंस", "ভারী যান লাইসেন্স", "Permis poids lourd"),
+    "motorcycle_license": ("رخصة دراجة نارية", "Motorcycle License", "موٹر سائیکل لائسنس", "मोटरसाइकिल लाइसेंस", "মোটরসাইকেল লাইসেন্স", "Permis moto"),
+    "health_practitioner_license": ("ترخيص ممارس صحي", "Health Practitioner License", "صحت پیشہ ور لائسنس", "स्वास्थ्य चिकित्सक लाइसेंस", "স্বাস্থ্য পেশাদার লাইসেন্স", "Licence de santé"),
+    "lawyer_license": ("ترخيص محاماة", "Lawyer License", "وکیل لائسنس", "वकील लाइसेंस", "আইনজীবী লাইসেন্স", "Licence d'avocat"),
+    "teacher_license": ("رخصة / إجازة تدريس", "Teaching License", "تدریسی لائسنس", "शिक्षण लाइसेंस", "শিক্ষকতা লাইসেন্স", "Licence d'enseignement"),
+    "forklift_license": ("رخصة رافعة شوكية", "Forklift License", "فورک لفٹ لائسنس", "फोर्कलिफ्ट लाइसेंस", "ফর্কলিফট লাইসেন্স", "Permis chariot élévateur"),
+    "welding_certificate": ("شهادة لحام", "Welding Certificate", "ویلڈنگ سرٹیفکیٹ", "वेल्डिंग प्रमाणपत्र", "ওয়েল্ডিং সার্টিফিকেট", "Certificat de soudure"),
+    "food_safety_certificate": ("شهادة سلامة غذاء", "Food Safety Certificate", "خوراک حفاظت سرٹیفکیٹ", "खाद्य सुरक्षा प्रमाणपत्र", "খাদ্য নিরাপত্তা সার্টিফিকেট", "Certificat sécurité alimentaire"),
+    "security_license": ("ترخيص أمني", "Security License", "سیکیورٹی لائسنس", "सुरक्षा लाइसेंस", "নিরাপত্তা লাইসেন্স", "Licence de sécurité"),
+    # skills catalog vocabulary (multi-select tags)
+    "communication": ("تواصل", "Communication", "مواصلات", "संचार", "যোগাযোগ", "Communication"),
+    "teamwork": ("عمل جماعي", "Teamwork", "ٹیم ورک", "टीम वर्क", "দলগত কাজ", "Travail d'équipe"),
+    "leadership": ("قيادة", "Leadership", "قیادت", "नेतृत्व", "নেতৃত্ব", "Leadership"),
+    "negotiation": ("تفاوض", "Negotiation", "مذاکرات", "बातचीत", "আলোচনা", "Négociation"),
+    "excel": ("إكسل", "Excel", "ایکسل", "एक्सेल", "এক্সেল", "Excel"),
+    "word_processing": ("وورد", "Word", "ورڈ", "वर्ड", "ওয়ার্ড", "Word"),
+    "powerpoint": ("بوربوينت", "PowerPoint", "پاورپوائنٹ", "पावरपॉइंट", "পাওয়ারপয়েন্ট", "PowerPoint"),
+    "computer_skills": ("حاسب آلي", "Computer Skills", "کمپیوٹر مہارت", "कंप्यूटर कौशल", "কম্পিউটার দক্ষতা", "Informatique"),
+    "typing": ("كتابة سريعة", "Fast Typing", "تیز ٹائپنگ", "तेज़ टाइपिंग", "দ্রুত টাইপিং", "Saisie rapide"),
+    "data_entry": ("إدخال بيانات", "Data Entry", "ڈیٹا انٹری", "डेटा एंट्री", "ডেটা এন্ট্রি", "Saisie de données"),
+    "accounting": ("محاسبة", "Accounting", "اکاؤنٹنگ", "लेखांकन", "হিসাবরক্ষণ", "Comptabilité"),
+    "bookkeeping": ("مسك دفاتر", "Bookkeeping", "کھاتہ داری", "बहीखाता", "বুককিপিং", "Tenue de livres"),
+    "financial_analysis": ("تحليل مالي", "Financial Analysis", "مالی تجزیہ", "वित्तीय विश्लेषण", "আর্থিক বিশ্লেষণ", "Analyse financière"),
+    "social_media": ("سوشيال ميديا", "Social Media", "سوشل میڈیا", "सोशल मीडिया", "সোশ্যাল মিডিয়া", "Réseaux sociaux"),
+    "seo": ("تحسين محركات البحث SEO", "SEO", "SEO", "SEO", "SEO", "SEO"),
+    "graphic_design": ("تصميم جرافيك", "Graphic Design", "گرافک ڈیزائن", "ग्राफ़िक डिज़ाइन", "গ্রাফিক ডিজাইন", "Design graphique"),
+    "video_editing": ("مونتاج فيديو", "Video Editing", "ویڈیو ایڈیٹنگ", "वीडियो संपादन", "ভিডিও সম্পাদনা", "Montage vidéo"),
+    "photography": ("تصوير", "Photography", "فوٹوگرافی", "फोटोग्राफी", "ফটোগ্রাফি", "Photographie"),
+    "programming": ("برمجة", "Programming", "پروگرامنگ", "प्रोग्रामिंग", "প্রোগ্রামিং", "Programmation"),
+    "web_development": ("تطوير ويب", "Web Development", "ویب ڈویلپمنٹ", "वेब विकास", "ওয়েব ডেভেলপমেন্ট", "Développement web"),
+    "mobile_development": ("تطوير تطبيقات", "Mobile Development", "موبائل ڈویلپمنٹ", "मोबाइल विकास", "মোবাইল ডেভেলপমেন্ট", "Développement mobile"),
+    "networking": ("شبكات", "Networking", "نیٹ ورکنگ", "नेटवर्किंग", "নেটওয়ার্কিং", "Réseaux"),
+    "it_support": ("دعم فني", "IT Support", "آئی ٹی سپورٹ", "आईटी समर्थन", "আইটি সহায়তা", "Support informatique"),
+    "teaching": ("تدريس", "Teaching", "تدریس", "शिक्षण", "শিক্ষকতা", "Enseignement"),
+    "nursing": ("تمريض", "Nursing", "نرسنگ", "नर्सिंग", "নার্সিং", "Soins infirmiers"),
+    "pharmacy_skill": ("صيدلة", "Pharmacy", "فارمیسی", "फार्मेसी", "ফার্মেসি", "Pharmacie"),
+    "medical_coding": ("ترميز طبي", "Medical Coding", "طبی کوڈنگ", "चिकित्सा कोडिंग", "মেডিকেল কোডিং", "Codage médical"),
+    "cooking": ("طبخ", "Cooking", "کھانا پکانا", "खाना बनाना", "রান্না", "Cuisine"),
+    "barista": ("باريستا", "Barista", "باریسٹا", "बारिस्टा", "বারিস্তা", "Barista"),
+    "cashier": ("كاشير", "Cashier", "کیشئر", "कैशियर", "ক্যাশিয়ার", "Caissier"),
+    "driving": ("قيادة", "Driving", "ڈرائیونگ", "ड्राइविंग", "ড্রাইভিং", "Conduite"),
+    "delivery_skill": ("توصيل", "Delivery", "ڈیلیوری", "डिलीवरी", "ডেলিভারি", "Livraison"),
+    "forklift_operation": ("تشغيل رافعة شوكية", "Forklift Operation", "فورک لفٹ چلانا", "फोर्कलिफ्ट संचालन", "ফর্কলিফট পরিচালনা", "Conduite de chariot"),
+    "warehouse_management": ("إدارة مخازن", "Warehouse Management", "گودام انتظام", "गोदाम प्रबंधन", "গুদাম ব্যবস্থাপনা", "Gestion d'entrepôt"),
+    "inventory": ("جرد ومخزون", "Inventory", "انوینٹری", "इन्वेंट्री", "মজুদ", "Inventaire"),
+    "electrical_maintenance": ("صيانة كهرباء", "Electrical Maintenance", "بجلی دیکھ بھال", "विद्युत रखरखाव", "বৈদ্যুতিক রক্ষণাবেক্ষণ", "Maintenance électrique"),
+    "plumbing_skill": ("سباكة", "Plumbing", "پلمبنگ", "प्लंबिंग", "প্লাম্বিং", "Plomberie"),
+    "carpentry_skill": ("نجارة", "Carpentry", "بڑھئی", "बढ़ईगीरी", "কাঠমিস্ত্রি", "Menuiserie"),
+    "welding": ("لحام", "Welding", "ویلڈنگ", "वेल्डिंग", "ওয়েল্ডিং", "Soudure"),
+    "painting_skill": ("دهانات", "Painting", "رنگ سازی", "पेंटिंग", "রং করা", "Peinture"),
+    "ac_maintenance": ("صيانة تكييف", "AC Maintenance", "اے سی دیکھ بھال", "एसी रखरखाव", "এসি রক্ষণাবেক্ষণ", "Maintenance climatisation"),
+    "auto_mechanics": ("ميكانيكا سيارات", "Auto Mechanics", "آٹو میکینکس", "ऑटो मैकेनिक्स", "অটো মেকানিক্স", "Mécanique auto"),
+    "tailoring_skill": ("خياطة", "Tailoring", "سلائی", "सिलाई", "সেলাই", "Couture"),
+    "hairdressing": ("حلاقة وتصفيف شعر", "Hairdressing", "حجامت", "केश सज्जा", "চুল কাটা", "Coiffure"),
+    "makeup": ("مكياج", "Makeup", "میک اپ", "मेकअप", "মেকআপ", "Maquillage"),
+    "cleaning_skill": ("تنظيف", "Cleaning", "صفائی", "सफाई", "পরিষ্কার", "Nettoyage"),
+    "childcare": ("رعاية أطفال", "Childcare", "بچوں کی دیکھ بھال", "बाल देखभाल", "শিশু যত্ন", "Garde d'enfants"),
+    "elderly_care": ("رعاية مسنين", "Elderly Care", "بزرگوں کی دیکھ بھال", "बुजुर्ग देखभाल", "বৃদ্ধ যত্ন", "Soins aux aînés"),
+    "legal_drafting": ("صياغة قانونية", "Legal Drafting", "قانونی مسودہ", "कानूनी प्रारूपण", "আইনি খসড়া", "Rédaction juridique"),
+    "realestate_sales": ("مبيعات عقارية", "Real Estate Sales", "رئیل اسٹیٹ سیلز", "रियल एस्टेट बिक्री", "রিয়েল এস্টেট বিক্রয়", "Vente immobilière"),
+    "project_management": ("إدارة مشاريع", "Project Management", "پراجیکٹ مینجمنٹ", "परियोजना प्रबंधन", "প্রকল্প ব্যবস্থাপনা", "Gestion de projet"),
+    "quality_control": ("مراقبة جودة", "Quality Control", "کوالٹی کنٹرول", "गुणवत्ता नियंत्रण", "মান নিয়ন্ত্রণ", "Contrôle qualité"),
+    "machine_operation": ("تشغيل ماكينات", "Machine Operation", "مشین چلانا", "मशीन संचालन", "মেশিন পরিচালনা", "Conduite de machines"),
     # services
     "hourly": ("بالساعة", "Per Hour", "فی گھنٹہ", "प्रति घंटा", "প্রতি ঘণ্টা", "À l'heure"),
     "per_visit": ("بالزيارة", "Per Visit", "فی وزٹ", "प्रति दौरा", "প্রতি পরিদর্শন", "Par visite"),
@@ -712,6 +814,21 @@ FIELD_LABELS = {k: _l(v) for k, v in {
     "origin": ("بلد الصنع", "Country of Origin", "اصل ملک", "मूल देश", "উৎপত্তির দেশ", "Pays d'origine"),
     "job_title": ("المسمى الوظيفي", "Job Title", "عہدہ", "पदनाम", "পদবি", "Intitulé du poste"),
     "industry": ("المجال", "Industry", "شعبہ", "क्षेत्र", "শিল্প", "Secteur"),
+    "workplace_type": ("مكان العمل", "Workplace Type", "کام کی جگہ", "कार्यस्थल प्रकार", "কর্মস্থলের ধরন", "Lieu de travail"),
+    "vacancies": ("عدد الشواغر", "Vacancies", "آسامیوں کی تعداد", "रिक्तियों की संख्या", "শূন্যপদের সংখ্যা", "Nombre de postes"),
+    "employer_type": ("نوع جهة التوظيف", "Employer Type", "آجر کی قسم", "नियोक्ता प्रकार", "নিয়োগকর্তার ধরন", "Type d'employeur"),
+    "salary_mode": ("وضع الراتب", "Salary Mode", "تنخواہ وضع", "वेतन मोड", "বেতনের ধরন", "Mode de salaire"),
+    "salary_currency": ("عملة الراتب", "Salary Currency", "تنخواہ کرنسی", "वेतन मुद्रा", "বেতনের মুদ্রা", "Devise du salaire"),
+    "salary_includes": ("الراتب يشمل", "Salary Includes", "تنخواہ شامل", "वेतन में शामिल", "বেতনে অন্তর্ভুক্ত", "Salaire inclus"),
+    "expected_salary_min": ("الراتب المتوقع من", "Expected Salary From", "متوقع تنخواہ سے", "अपेक्षित वेतन से", "প্রত্যাশিত বেতন থেকে", "Salaire attendu min"),
+    "expected_salary_max": ("الراتب المتوقع إلى", "Expected Salary To", "متوقع تنخواہ تک", "अपेक्षित वेतन तक", "প্রত্যাশিত বেতন পর্যন্ত", "Salaire attendu max"),
+    "notice_period": ("فترة الإشعار", "Notice Period", "نوٹس مدت", "नोटिस अवधि", "নোটিশের সময়কাল", "Préavis"),
+    "licenses": ("رخص وشهادات", "Licenses & Certificates", "لائسنس و سرٹیفکیٹ", "लाइसेंस और प्रमाणपत्र", "লাইসেন্স ও সার্টিফিকেট", "Licences et certificats"),
+    "skills_other": ("مهارات أخرى", "Other Skills", "دیگر مہارتیں", "अन्य कौशल", "অন্যান্য দক্ষতা", "Autres compétences"),
+    "english_level": ("مستوى الإنجليزية", "English Level", "انگریزی سطح", "अंग्रेज़ी स्तर", "ইংরেজির স্তর", "Niveau d'anglais"),
+    "transferable_iqama": ("نقل الكفالة / الإقامة", "Sponsorship / Iqama Transfer", "کفالت / اقامہ منتقلی", "कफ़ाला / इक़ामा स्थानांतरण", "কাফালা / ইকামা হস্তান্তর", "Transfert de parrainage / iqama"),
+    "start_date": ("تاريخ بدء العمل", "Start Date", "آغاز تاریخ", "प्रारंभ तिथि", "শুরুর তারিখ", "Date de début"),
+    "urgent_hiring": ("تعيين فوري", "Urgent Hiring", "فوری بھرتی", "तत्काल भर्ती", "জরুরি নিয়োগ", "Recrutement urgent"),
     "experience": ("سنوات الخبرة", "Experience", "تجربہ", "अनुभव", "অভিজ্ঞতা", "Expérience"),
     "experience_level": ("مستوى الخبرة", "Experience Level", "تجربہ سطح", "अनुभव स्तर", "অভিজ্ঞতার স্তর", "Niveau d'expérience"),
     "education": ("المؤهل العلمي", "Education", "تعلیم", "योग्यता", "যোগ্যতা", "Diplôme"),
@@ -939,9 +1056,31 @@ _SUB_DEFS = {
         ("printers", "طابعات", "Printers", "پرنٹرز", "प्रिंटर", "প্রিন্টার", "Imprimantes", "Printer"),
         ("musical_instruments", "آلات موسيقية", "Musical Instruments", "موسیقی کے آلات", "वाद्य यंत्र", "বাদ্যযন্ত্র", "Instruments de musique", "Music"),
     ],
+    # Phase 4 slice 4J-1: professional sectors (incl. trades/crafts).
+    # Intent (offer/seeker) is post_type, never a subcategory.
     "jobs": [
-        ("job_offer", "عرض وظيفة", "Job Offered", "ملازمت کی پیشکش", "नौकरी की पेशकश", "চাকরির অফার", "Offre d'emploi", "Briefcase"),
-        ("job_seeker", "باحث عن عمل", "Job Wanted", "ملازمت کی تلاش", "नौकरी की तलाश", "চাকরি প্রত্যাশী", "Recherche d'emploi", "UserSearch"),
+        ("sales_retail", "مبيعات وتجزئة", "Sales & Retail", "سیلز و ریٹیل", "बिक्री और खुदरा", "বিক্রয় ও খুচরা", "Ventes & Commerce", "ShoppingBag"),
+        ("customer_service", "خدمة عملاء وكول سنتر", "Customer Service & Call Center", "کسٹمر سروس و کال سینٹر", "ग्राहक सेवा और कॉल सेंटर", "গ্রাহক সেবা ও কল সেন্টার", "Service client & Centre d'appels", "Headphones"),
+        ("admin_secretarial", "إدارة وسكرتارية", "Admin & Secretarial", "انتظامی و سیکرٹری", "प्रशासन और सचिवालय", "প্রশাসন ও সচিবালয়", "Administration & Secrétariat", "ClipboardList"),
+        ("accounting_finance", "محاسبة ومالية وبنوك", "Accounting, Finance & Banking", "اکاؤنٹنگ، مالیات و بینک", "लेखा, वित्त और बैंकिंग", "হিসাব, অর্থ ও ব্যাংকিং", "Comptabilité, Finance & Banque", "Calculator"),
+        ("marketing_media_design", "تسويق وإعلام وتصميم", "Marketing, Media & Design", "مارکیٹنگ، میڈیا و ڈیزائن", "मार्केटिंग, मीडिया और डिज़ाइन", "মার্কেটিং, মিডিয়া ও ডিজাইন", "Marketing, Médias & Design", "Megaphone"),
+        ("it_software", "تقنية معلومات وبرمجة", "IT & Software", "آئی ٹی و سافٹ ویئر", "आईटी और सॉफ़्टवेयर", "আইটি ও সফটওয়্যার", "Informatique & Logiciel", "Laptop"),
+        ("engineering_construction", "هندسة ومقاولات", "Engineering & Construction", "انجینئرنگ و تعمیرات", "इंजीनियरिंग और निर्माण", "ইঞ্জিনিয়ারিং ও নির্মাণ", "Ingénierie & Construction", "HardHat"),
+        ("medical_healthcare", "طب وتمريض وصيدلة", "Medical, Nursing & Pharmacy", "طبی، نرسنگ و فارمیسی", "चिकित्सा, नर्सिंग और फार्मेसी", "চিকিৎসা, নার্সিং ও ফার্মেসি", "Médical, Soins & Pharmacie", "Stethoscope"),
+        ("education_training", "تعليم وتدريب", "Education & Training", "تعلیم و تربیت", "शिक्षा और प्रशिक्षण", "শিক্ষা ও প্রশিক্ষণ", "Éducation & Formation", "GraduationCap"),
+        ("hospitality_restaurants", "فندقة ومطاعم وكافيهات", "Hospitality, Restaurants & Cafés", "مہمان نوازی، ریستوران و کیفے", "आतिथ्य, रेस्तरां और कैफ़े", "আতিথেয়তা, রেস্তোরাঁ ও ক্যাফে", "Hôtellerie, Restaurants & Cafés", "UtensilsCrossed"),
+        ("drivers_logistics", "سائقون وتوصيل ولوجستيات", "Drivers, Delivery & Logistics", "ڈرائیور، ڈیلیوری و لاجسٹکس", "चालक, डिलीवरी और लॉजिस्टिक्स", "চালক, ডেলিভারি ও লজিস্টিকস", "Chauffeurs, Livraison & Logistique", "Truck"),
+        ("technicians_crafts", "فنيون وحرفيون وصيانة", "Technicians, Crafts & Maintenance", "ٹیکنیشن، دستکار و دیکھ بھال", "तकनीशियन, शिल्प और रखरखाव", "টেকনিশিয়ান, কারিগর ও রক্ষণাবেক্ষণ", "Techniciens, Artisans & Maintenance", "Wrench"),
+        ("labor_production", "عمالة وإنتاج ومصانع", "Labor, Production & Factories", "مزدوری، پیداوار و فیکٹریاں", "श्रम, उत्पादन और कारखाने", "শ্রম, উৎপাদন ও কারখানা", "Main-d'œuvre, Production & Usines", "Factory"),
+        ("security_guards", "أمن وحراسة", "Security & Guards", "سیکیورٹی و گارڈز", "सुरक्षा और गार्ड", "নিরাপত্তা ও প্রহরী", "Sécurité & Gardiennage", "ShieldCheck"),
+        ("human_resources", "موارد بشرية", "Human Resources", "انسانی وسائل", "मानव संसाधन", "মানবসম্পদ", "Ressources humaines", "Users"),
+        ("legal", "قانون ومحاماة", "Legal & Law", "قانون و وکالت", "कानून और वकालत", "আইন ও ওকালতি", "Juridique & Droit", "Scale"),
+        ("realestate_jobs", "وظائف عقارية", "Real Estate Jobs", "رئیل اسٹیٹ ملازمتیں", "रियल एस्टेट नौकरियाँ", "রিয়েল এস্টেট চাকরি", "Emplois immobiliers", "Building2"),
+        ("automotive_mechanics", "سيارات وميكانيكا", "Automotive & Mechanics", "آٹوموٹو و میکینکس", "ऑटोमोटिव और मैकेनिक्स", "অটোমোটিভ ও মেকানিক্স", "Automobile & Mécanique", "Cog"),
+        ("beauty_care", "تجميل وعناية", "Beauty & Care", "خوبصورتی و نگہداشت", "सौंदर्य और देखभाल", "সৌন্দর্য ও যত্ন", "Beauté & Soins", "Sparkles"),
+        ("agriculture", "زراعة", "Agriculture", "زراعت", "कृषि", "কৃষি", "Agriculture", "Sprout"),
+        ("domestic_care", "خدمة منزلية ورعاية", "Domestic Service & Care", "گھریلو خدمت و نگہداشت", "घरेलू सेवा और देखभाल", "গৃহসেবা ও যত্ন", "Service domestique & Soins", "HeartHandshake"),
+        ("general_jobs", "وظائف عامة وأخرى", "General & Other Jobs", "عام و دیگر ملازمتیں", "सामान्य और अन्य नौकरियाँ", "সাধারণ ও অন্যান্য চাকরি", "Emplois généraux & autres", "Briefcase"),
     ],
     "services": [
         ("plumbing", "سباكة", "Plumbing", "پلمبنگ", "नलसाज़ी", "প্লাম্বিং", "Plomberie", "Wrench"),
@@ -1401,7 +1540,8 @@ _COLORS = _opts("white", "black", "silver", "grey", "blue", "red", "gold",
 _CONDITION_FULL = _opts("new", "excellent", "very_good", "good", "needs_repair")
 _CONDITION_SEALED = _opts("new_sealed", "like_new", "excellent", "good", "needs_repair")
 _WARRANTY_AGENT = [_opt("agent_warranty"), _opt("store"), _opt("expired"), _opt("none")]
-_INDUSTRY_KEYS = ["it", "engineering", "healthcare", "education", "sales_marketing",
+_INDUSTRY_KEYS = ["it", "engineering", "healthcare", "education", "sales",
+                  "marketing", "sales_marketing",
                   "accounting_finance", "hr", "legal", "media", "hospitality",
                   "construction_ind", "manufacturing", "logistics", "customer_service",
                   "admin", "domestic", "agriculture", "design_creative", "security_ind",
@@ -1418,6 +1558,31 @@ _INDUSTRY_OPTS = [
 ]
 _STORAGE_OPTS = _unit_opts("32GB", "64GB", "128GB", "256GB", "512GB", "1TB", "2TB")
 _RAM_OPTS = _unit_opts("2GB", "3GB", "4GB", "6GB", "8GB", "12GB", "16GB", "24GB", "32GB")
+
+# Jobs skills vocabulary (Phase 4 slice 4J-1): filterable multi-select tags;
+# free tags land in skills_other, normalized server-side (cap 8 total).
+_SKILL_KEYS = [
+    "communication", "teamwork", "leadership", "negotiation", "sales",
+    "customer_service", "excel", "word_processing", "powerpoint",
+    "computer_skills", "typing", "data_entry", "accounting", "bookkeeping",
+    "financial_analysis", "marketing", "social_media", "seo",
+    "digital_marketing", "content_writing", "graphic_design",
+    "video_editing", "photography", "programming", "web_development",
+    "mobile_development", "networking", "it_support", "teaching", "nursing",
+    "pharmacy_skill", "medical_coding", "cooking", "barista", "cashier",
+    "driving", "delivery_skill", "forklift_operation", "warehouse_management",
+    "inventory", "electrical_maintenance", "plumbing_skill",
+    "carpentry_skill", "welding", "painting_skill", "ac_maintenance",
+    "auto_mechanics", "tailoring_skill", "hairdressing", "makeup",
+    "cleaning_skill", "childcare", "elderly_care", "legal_drafting",
+    "realestate_sales", "project_management", "quality_control",
+    "machine_operation", "translation", "agriculture",
+]
+_SKILL_OPTS = _opts(*_SKILL_KEYS)
+_CURRENCY_OPTS = [_brand(c, ar) for c, ar in (
+    ("SAR", "ريال سعودي"), ("AED", "درهم إماراتي"), ("KWD", "دينار كويتي"),
+    ("QAR", "ريال قطري"), ("BHD", "دينار بحريني"), ("OMR", "ريال عماني"),
+    ("EGP", "جنيه مصري"), ("USD", "دولار أمريكي"))]
 
 _FIELDS = {
     "cars": [
@@ -1682,46 +1847,115 @@ _FIELDS = {
                 _opt("home_theater")],
                filterable=True, subcategories=["audio"]),
     ],
+    # Phase 4 slice 4J-1: intent variants via visible_when post_type —
+    # offer-only (company/vacancies/deadline/CV/benefits/kafala offer),
+    # seeker-only (expected salary/notice/available-from/portfolio),
+    # shared (title/experience/education/employment/workplace/skills/
+    # languages/licenses). industry is derived from the sector
+    # subcategory (never asked twice); negotiable is not a jobs field.
     "jobs": [
         _field("post_type", "select", [_opt("offer", ("عرض وظيفة", "Job Offered", "ملازمت کی پیشکش", "नौकरी की पेशकश", "চাকরির অফার", "Offre d'emploi")),
                                        _opt("seeker")],
                required=True, filterable=True),
         _field("job_title", "text", required=True),
-        _field("industry", "select", _INDUSTRY_OPTS, required=True, filterable=True),
+        _field("industry", "select", _INDUSTRY_OPTS, filterable=True),
         _field("experience", "select", [_opt("exp_none"), _opt("1_2"), _opt("3_5"), _opt("6_10"), _opt("gt_10")],
                required=True, filterable=True),
         _field("experience_level", "select",
                _opts("entry", "junior", "mid", "senior", "lead", "manager", "director"),
-               filterable=True),  # harvested
+               filterable=True),  # derived from experience
         _field("education", "select",
                [_opt("high_school"), _opt("diploma"), _opt("bachelor"), _opt("master"),
                 _opt("phd"), _opt("none", ("بدون مؤهل", "No Degree", "بغیر ڈگری", "बिना डिग्री", "ডিগ্রি ছাড়া", "Sans diplôme"))],
                filterable=True),
         _field("employment_type", "select",
-               [_opt("full_time"), _opt("part_time"), _opt("contract"), _opt("internship"),
-                _opt("freelance"), _opt("remote"), _opt("seasonal"), _opt("volunteer")],
+               [_opt("full_time"), _opt("part_time"), _opt("contract"),
+                _opt("temporary"), _opt("internship"), _opt("freelance"),
+                _opt("seasonal"), _opt("volunteer")],
                required=True, filterable=True),
-        _field("salary_min", "number", filterable=True),
-        _field("salary_max", "number", filterable=True),
-        _field("salary_period", "select", _opts("monthly", "annual", "hourly"),
+        _field("workplace_type", "select",
+               [_opt("on_site"), _opt("remote"), _opt("hybrid"),
+                _opt("field_based")],
+               required=True, filterable=True),
+        _field("vacancies", "number", filterable=True, min=1, max=10000,
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("salary_mode", "select",
+               [_opt("disclosed"), _opt("after_interview"), _opt("negotiable")],
+               filterable=True,
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("salary_min", "number", filterable=True,
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("salary_max", "number", filterable=True,
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("expected_salary_min", "number", filterable=True,
+               visible_when={"field": "post_type", "in": ["seeker"]}),
+        _field("expected_salary_max", "number", filterable=True,
+               visible_when={"field": "post_type", "in": ["seeker"]}),
+        _field("salary_period", "select",
+               _opts("monthly", "annual", "weekly", "daily", "hourly"),
                filterable=True),
-        _field("skills", "text"),
-        _field("languages", "multi", _opts("arabic", "english", "urdu", "hindi", "bengali", "french", "other")),
-        _field("gender_preference", "select", _opts("any", "male", "female")),
-        _field("nationality_preference", "text"),
-        _field("benefits", "multi", [_opt("housing"), _opt("insurance"), _opt("transport"),
-                                     _opt("meals"), _opt("tickets")]),
-        _field("company_name", "text"),
+        _field("salary_currency", "select", _CURRENCY_OPTS, filterable=True),
+        _field("salary_includes", "multi",
+               _opts("includes_allowances", "basic_only", "plus_commission",
+                     "commission_only", "includes_housing",
+                     "includes_transport"),
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("skills", "multi", _SKILL_OPTS, filterable=True),
+        _field("skills_other", "text"),
+        _field("languages", "multi", _opts("arabic", "english", "urdu", "hindi", "bengali", "french", "other"),
+               filterable=True),
+        _field("english_level", "select",
+               [_opt("basic"), _opt("intermediate"), _opt("fluent"),
+                _opt("native")],
+               filterable=True),
+        _field("licenses", "multi",
+               _opts("driving_license", "heavy_vehicle_license",
+                     "motorcycle_license", "health_practitioner_license",
+                     "lawyer_license", "teacher_license", "forklift_license",
+                     "welding_certificate", "food_safety_certificate",
+                     "security_license"),
+               filterable=True),
+        _field("employer_type", "select",
+               [_opt("company"), _opt("recruitment_agency"), _opt("individual"),
+                _opt("government"), _opt("startup")],
+               filterable=True,
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("company_name", "text",
+               visible_when={"field": "post_type", "in": ["offer"]}),
         _field("company_size", "select",
-               _unit_opts("1-10", "11-50", "51-200", "201-500", "500+") + [_opt("individual")]),
-        _field("remote_allowed", "select", [_opt("yes"), _opt("hybrid_work"), _opt("no")],
-               filterable=True),
-        _field("visa_status", "select", _opts("provided", "transfer", "not_required", "unspecified"),
-               filterable=True),
-        _field("application_deadline", "date"),
-        _field("cv_required", "boolean"),
-        _field("portfolio_url", "url"),
-        _field("work_schedule", "select", _opts("morning", "evening", "two_shifts", "weekend", "flexible")),  # harvested
+               _unit_opts("1-10", "11-50", "51-200", "201-500", "500+") + [_opt("individual")],
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("benefits", "multi",
+               [_opt("housing"), _opt("insurance"), _opt("social_insurance"),
+                _opt("transport"), _opt("meals"), _opt("tickets"),
+                _opt("commission"), _opt("bonuses"), _opt("training"),
+                _opt("overtime")],
+               filterable=True,
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("application_deadline", "date", filterable=True,
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("start_date", "date",
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("urgent_hiring", "boolean", filterable=True,
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("cv_required", "boolean",
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("gender_preference", "select", _opts("any", "male", "female"),
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("nationality_preference", "text",
+               visible_when={"field": "post_type", "in": ["offer"]}),
+        _field("available_from", "date", filterable=True,
+               visible_when={"field": "post_type", "in": ["seeker"]}),
+        _field("notice_period", "select",
+               _opts("immediate", "one_week", "two_weeks", "one_month",
+                     "two_months", "three_months"),
+               filterable=True,
+               visible_when={"field": "post_type", "in": ["seeker"]}),
+        _field("portfolio_url", "url",
+               visible_when={"field": "post_type", "in": ["seeker"]}),
+        _field("work_schedule", "select",
+               _opts("morning", "evening", "night_shift", "two_shifts",
+                     "rotating_shifts", "weekend", "flexible")),
     ],
     "services": [
         _field("post_type", "select",
@@ -2112,9 +2346,11 @@ _FIELDS = {
     ],
 }
 
-# negotiable is a global price flag on every listing (competitor gap-fill)
-for _cat_fields in _FIELDS.values():
-    _cat_fields.append(_field("negotiable", "boolean", filterable=True))
+# negotiable is a global price flag on every listing (competitor gap-fill),
+# except jobs: salary negotiability is salary_mode (Phase 4 slice 4J-1).
+for _cat_key, _cat_fields in _FIELDS.items():
+    if _cat_key != "jobs":
+        _cat_fields.append(_field("negotiable", "boolean", filterable=True))
 
 # industries / services_tree catalogs derive from the definitions above
 CATALOGS["industries"] = {"kind": "types", "entries": list(_INDUSTRY_OPTS)}
@@ -2327,10 +2563,18 @@ _COUNTRY_FIELDS = {
                        "দলিল ধরন", "Type d'acte")),
     ],
     "jobs": [
-        _field("nationality_required", "text", countries=GULF_COUNTRIES,
-               labels=("الجنسية المطلوبة", "Required Nationality", "مطلوبہ قومیت",
-                       "आवश्यक राष्ट्रीयता", "প্রয়োজনীয় জাতীয়তা", "Nationalité requise")),
+        # Kafala/iqama transfer (Gulf only, both intents: employer offers
+        # transfer/new visa; seeker states iqama transferability).
+        _field("transferable_iqama", "select", filterable=True,
+               countries=GULF_COUNTRIES,
+               options=[_opt("transferable"), _opt("not_transferable"),
+                        _opt("new_visa"), _opt("not_required")],
+               labels=("نقل الكفالة / الإقامة", "Sponsorship / Iqama Transfer",
+                       "کفالت / اقامہ منتقلی", "कफ़ाला / इक़ामा स्थानांतरण",
+                       "কাফালা / ইকামা হস্তান্তর",
+                       "Transfert de parrainage / iqama")),
         _field("saudization", "boolean", filterable=True, countries=["SA"],
+               visible_when={"field": "post_type", "in": ["offer"]},
                labels=("للسعوديين فقط", "Saudis Only", "صرف سعودیوں کے لیے",
                        "केवल सऊदियों के लिए", "শুধু সৌদিদের জন্য", "Saoudiens uniquement")),
     ],
@@ -2483,9 +2727,6 @@ def _scope_existing_fields():
     def find(cat, key):
         return [f for f in _FIELDS[cat] if f["key"] == key]
 
-    # visa_status: no sponsorship system in Egypt
-    for f in find("jobs", "visa_status"):
-        f["countries"] = list(GULF_COUNTRIES)
     # agent_license: FAL (SA) / Gulf licence; AE uses trakheesi_permit, EG n/a
     for f in find("realestate", "agent_license"):
         f["countries"] = ["SA", "KW", "QA", "BH", "OM"]
@@ -2590,9 +2831,9 @@ _PRIMARY_FIELDS = {
     "electronics": {"brand", "model", "condition", "warranty",
                     "appliance_type", "cpu", "storage", "screen_size",
                     "camera_type", "instrument_type", "audio_type"},
-    "jobs": {"post_type", "job_title", "industry", "experience",
-             "education", "employment_type", "salary_min", "salary_max",
-             "salary_period", "remote_allowed"},
+    "jobs": {"post_type", "job_title", "experience", "education",
+             "employment_type", "workplace_type", "salary_min",
+             "salary_max", "salary_period"},
     "services": {"post_type", "pricing_type", "rate", "experience",
                  "service_area", "schedule_type", "pickup_location",
                  "dropoff_location", "vehicle_type", "service_duration",
@@ -2630,13 +2871,14 @@ _PRIMARY_FIELDS = {
 _ADVANCED_FIELDS = {
     "vin", "inspection_report_url", "virtual_tour_url", "agent_license",
     "trakheesi_permit", "portfolio_url", "traffic_department",
-    "gender_preference", "nationality_preference", "nationality_required",
-    "experience_level",
+    "gender_preference", "nationality_preference", "experience_level",
+    "industry",
 }
 
 _FIELD_GROUP_BY_KEY = {}
 for _g, _keys in {
     "identity": {"brand", "model", "trim", "item_type", "furniture_type",
+                 "employer_type", "company_name", "company_size",
                  "equipment_type", "sport_type", "item_kind", "food_type",
                  "biz_kind", "ticket_type", "boat_type", "truck_type",
                  "part_type", "compatible_brand", "compatible_model",
@@ -2658,6 +2900,8 @@ for _g, _keys in {
                   "production_date", "age_years", "finishing_level",
                   "completion_status"},
     "commerce": {"negotiable", "down_payment", "monthly_installment",
+                 "salary_mode", "salary_currency", "salary_includes",
+                 "expected_salary_min", "expected_salary_max", "benefits",
                  "installment_available", "installment_years",
                  "finance_available", "lease_final_payment", "salary_min",
                  "salary_max", "salary_period", "pricing_type", "rate",
@@ -2668,6 +2912,8 @@ for _g, _keys in {
                  "rent_period", "rent_payment_terms", "tenant_type",
                  "old_rent", "min_order", "quantity"},
     "logistics": {"delivery_available", "shipping_option", "service_area",
+                  "workplace_type", "vacancies", "notice_period",
+                  "start_date", "urgent_hiring",
                   "pickup_location", "dropoff_location", "distance_km",
                   "delivery_date", "delivery_time", "delivery_time_window",
                   "delivery_recurrence", "delivery_mode", "available_from",
@@ -2680,13 +2926,14 @@ for _g, _keys in {
                   "application_deadline", "event_date", "rental_period",
                   "driver_included", "availability"},
     "compliance": {"vin", "inspection_report_url", "agent_license",
+                   "licenses", "transferable_iqama",
                    "trakheesi_permit", "ejar_registered", "deed_type_gulf",
                    "ownership_document_eg", "land_share",
                    "registration_valid_until", "traffic_department",
                    "ownership_transfer_method", "plate_distinctive",
-                   "visa_status", "saudization", "certified",
+                   "saudization", "certified",
                    "insurance_required", "gender_preference",
-                   "nationality_preference", "nationality_required",
+                   "nationality_preference",
                    "domestic_worker_nationality", "school_curriculum",
                    "exam_system", "certificate", "cv_required",
                    "portfolio_url", "virtual_tour_url"},
@@ -2697,6 +2944,7 @@ for _g, _keys in {
 # (category, field) -> (derive_from, suggest_from); "*" = every category.
 _DERIVE_SUGGEST = {
     ("jobs", "experience_level"): ("experience", None),
+    ("jobs", "industry"): ("subcategory", None),
     ("*", "negotiable"): ("price_mode", None),
     ("auctions", "end_date"): ("auction_duration", None),
     ("cars", "seller_type"): (None, "profile:account_type"),
@@ -2758,6 +3006,48 @@ _SUBCATEGORY_OWNER = {}
 for _c in TAXONOMY:
     for _s in _c["subcategories"]:
         _SUBCATEGORY_OWNER[_s["key"]] = _c["key"]
+
+# Jobs sector (subcategory) <-> legacy industry field (Phase 4 slice 4J-1).
+# industry is derived from the sector on write so saved searches / filters
+# on the old field keep working; migration maps stored industry -> sector.
+JOB_SECTOR_TO_INDUSTRY = {
+    "sales_retail": "sales", "customer_service": "customer_service",
+    "admin_secretarial": "admin", "accounting_finance": "accounting_finance",
+    "marketing_media_design": "marketing", "it_software": "it",
+    "engineering_construction": "engineering",
+    "medical_healthcare": "healthcare", "education_training": "education",
+    "hospitality_restaurants": "hospitality",
+    "drivers_logistics": "driving_transport",
+    "technicians_crafts": "manufacturing", "labor_production": "manufacturing",
+    "security_guards": "security", "human_resources": "hr",
+    "legal": "legal", "realestate_jobs": "realestate",
+    "automotive_mechanics": "manufacturing", "beauty_care": "beauty_wellness",
+    "agriculture": "agriculture", "domestic_care": "domestic",
+    "general_jobs": "other",
+}
+INDUSTRY_TO_JOB_SECTOR = {
+    "it": "it_software", "engineering": "engineering_construction",
+    "healthcare": "medical_healthcare", "education": "education_training",
+    "sales": "sales_retail", "marketing": "marketing_media_design",
+    "sales_marketing": "sales_retail",
+    "accounting_finance": "accounting_finance", "hr": "human_resources",
+    "legal": "legal", "media": "marketing_media_design",
+    "hospitality": "hospitality_restaurants",
+    "construction": "engineering_construction",
+    "manufacturing": "labor_production", "logistics": "drivers_logistics",
+    "customer_service": "customer_service", "admin": "admin_secretarial",
+    "domestic": "domestic_care", "agriculture": "agriculture",
+    "design_creative": "marketing_media_design",
+    "security": "security_guards", "retail": "sales_retail",
+    "realestate": "realestate_jobs",
+    "driving_transport": "drivers_logistics",
+    "banking": "accounting_finance",
+    "oil_gas_energy": "engineering_construction",
+    "beauty_wellness": "beauty_care",
+    "textiles_garment": "labor_production",
+    "food_beverage": "hospitality_restaurants",
+    "secretarial_admin": "admin_secretarial", "other": "general_jobs",
+}
 
 
 # ============================================================================
@@ -2861,8 +3151,22 @@ AR_COUNTRY_OVERRIDES = {
     "field:gpu": {"EG": "كارت الشاشة"},
     "field:voltage": {"EG": "الفولت"},
     # --- jobs / services ---
-    "opt:visa_status.transfer": {"AE": "نقل / تعديل وضع"},
     "opt:employment_type.freelance": {"EG": "فريلانس"},
+    "sub:technicians_crafts": {"EG": "صنايعية وفنيين وصيانة"},
+    "sub:drivers_logistics": {"EG": "سواقين وتوصيل ولوجستيات"},
+    "sub:labor_production": {"EG": "عمال وإنتاج ومصانع"},
+    "sub:sales_retail": {"EG": "مبيعات ومحلات"},
+    "sub:domestic_care": {"EG": "عمالة منزلية ورعاية"},
+    "field:salary_min": {"EG": "المرتب من"},
+    "field:salary_max": {"EG": "المرتب إلى"},
+    "field:expected_salary_min": {"EG": "المرتب المتوقع من"},
+    "field:expected_salary_max": {"EG": "المرتب المتوقع إلى"},
+    "field:vacancies": {"EG": "العدد المطلوب"},
+    "field:transferable_iqama": {"AE": "نقل كفالة / تعديل وضع"},
+    "opt:transferable_iqama.transferable": {"AE": "قابل للنقل / تعديل وضع"},
+    "opt:workplace_type.remote": {"EG": "عن بُعد / من البيت"},
+    "opt:employment_type.full_time": {"EG": "دوام كامل / فل تايم"},
+    "opt:employment_type.part_time": {"EG": "دوام جزئي / بارت تايم"},
     "sub:drivers": {"EG": "سواقين"},
     "sub:domestic_workers": {"EG": "خدمات منزلية / عاملات"},
     "sub:tutoring": {"EG": "دروس خصوصية"},
@@ -2943,7 +3247,21 @@ SEARCH_SYNONYMS_AR = {
     "sub:resthouse": ["استراحة", "شاليه"],
     "sub:chalet": ["شاليه", "استراحة"],
     "sub:shop": ["محل", "دكان"],
-    "main:jobs": ["وظيفة", "شغل", "وظائف"],
+    "main:jobs": ["وظيفة", "شغل", "وظائف", "مطلوب موظفين", "فرص عمل"],
+    "sub:technicians_crafts": ["صنايعي", "حرفي", "فني صيانة", "صنايعية"],
+    "sub:drivers_logistics": ["سواق", "سائق", "مندوب توصيل", "دليفري", "كابتن توصيل"],
+    "sub:medical_healthcare": ["تمريض", "صيدلي", "طبيب", "ممرض"],
+    "sub:accounting_finance": ["محاسب", "محاسبة", "كاشير محاسبة"],
+    "sub:it_software": ["برمجة", "مبرمج", "تقنية", "مطور"],
+    "sub:hospitality_restaurants": ["شيف", "طباخ", "باريستا", "ويتر", "كابتن صالة"],
+    "sub:security_guards": ["حارس أمن", "سيكيورتي", "أفراد أمن"],
+    "sub:labor_production": ["عامل", "عمالة", "عمال إنتاج", "مشغل ماكينة"],
+    "sub:sales_retail": ["بائع", "سيلز", "مندوب مبيعات", "كاشير"],
+    "sub:domestic_care": ["عاملة منزلية", "خادمة", "مربية", "جليسة"],
+    "field:transferable_iqama": ["نقل كفالة", "كفالة", "إقامة قابلة للنقل"],
+    "opt:workplace_type.remote": ["عن بعد", "ريموت", "من المنزل", "من البيت", "أونلاين"],
+    "opt:post_type.seeker": ["باحث عن عمل", "أبحث عن عمل", "بدور على شغل"],
+    "opt:post_type.offer": ["وظيفة شاغرة", "مطلوب موظف", "فرصة عمل"],
     "opt:condition.like_new": ["كسر زيرو", "شبه جديد", "كالجديد"],
     "opt:condition.new_sealed": ["متبرشم", "بكرتونه", "بالكرتونة"],
     "opt:condition.used": ["مستعمل", "مستخدم"],
@@ -2984,7 +3302,6 @@ SEARCH_SYNONYMS_AR = {
     "opt:accessories_included.box": ["كرتونة", "كرتون", "علبة"],
     "field:ram": ["رام", "رامات", "ذاكرة"],
     "sub:phone_numbers": ["أرقام مميزة", "خطوط مميزة"],
-    "field:visa_status": ["تأشيرة", "كفالة", "نقل كفالة"],
     "opt:body_type.van": ["فان", "ميكروباص", "باص"],
     "opt:truck_type.bus": ["حافلة", "باص", "أتوبيس"],
     "field:body_type": ["بدي", "هيكل"],
@@ -3222,6 +3539,9 @@ _SUB_MIGRATION_OVERRIDES = {
     ("books_courses", "books"): ("books", "academic", {}),
     ("books_courses", "online_courses"): ("books", "online_courses", {}),
     ("books_courses", "schoolbooks"): ("books", "schoolbooks", {}),
+    # Phase 4 slice 4J-1: intent-as-subcategory -> sector + post_type.
+    ("jobs", "job_offer"): ("jobs", "general_jobs", {"post_type": "offer"}),
+    ("jobs", "job_seeker"): ("jobs", "general_jobs", {"post_type": "seeker"}),
 }
 
 # Complete legacy inventory (118 subcategories across 23 mains, measured
@@ -3412,6 +3732,16 @@ _MANUAL_LEGACY_ALIASES = {
     "education_level": {"ثانوي": "high_school", "دبلوم": "diploma",
                         "بكالوريوس": "bachelor", "ماجستير": "master",
                         "دكتوراه": "phd", "غير محدد": "none"},
+    "workplace_type": {"عن بُعد": "remote", "ريموت": "remote",
+                       "من المنزل": "remote", "هجين": "hybrid",
+                       "حضوري": "on_site", "في مقر العمل": "on_site",
+                       "ميداني": "field_based"},
+    "transferable_iqama": {"نقل كفالة": "transferable",
+                           "تأشيرة متوفرة": "new_visa",
+                           "لا تتطلب": "not_required",
+                           "غير محدد": "not_required"},
+    "salary_mode": {"يُحدد بعد المقابلة": "after_interview",
+                    "حسب الاتفاق": "negotiable", "قابل للتفاوض": "negotiable"},
     "employment_type": {"عقد محدد المدة": "contract", "تدريب / Internship": "internship",
                         "فريلانس / عمل حر": "freelance", "موسمي": "seasonal",
                         "تطوع": "volunteer"},
@@ -3900,8 +4230,8 @@ def validate_taxonomy():
     if len(TAXONOMY) != 21:
         problems.append(f"mains+all = {len(TAXONOMY)}, expected 21")
     sub_keys = [s["key"] for c in TAXONOMY for s in c["subcategories"]]
-    if len(sub_keys) != 185:
-        problems.append(f"subcategories = {len(sub_keys)}, expected 185")
+    if len(sub_keys) != 205:
+        problems.append(f"subcategories = {len(sub_keys)}, expected 205")
     dupes = sorted({k for k in sub_keys if sub_keys.count(k) > 1})
     if dupes:
         problems.append(f"duplicated subcategory keys: {dupes}")
@@ -4192,3 +4522,131 @@ def listing_spec_rows(listing, lang="ar", country=None):
         seen.add(key)
         emit(key, key.replace("_", " ").strip().title(), cf.get(key))
     return rows
+
+
+# ---------------------------------------------------------------------------
+# Card facts (Phase 4 slice 4D-3): one short comparison line per card,
+# curated per category (year·km·gear for cars, rooms·area for realestate,
+# storage·condition for phones, employment·experience for jobs, ...).
+# Server-computed so option/dialect labels resolve exactly like the spec
+# table; clients only join the strings. Keys double as the closed set the
+# slim list projection is allowed to fetch from custom_fields.
+# ---------------------------------------------------------------------------
+CARD_FACT_KEYS = {
+    "cars": ("year", "kilometers", "transmission", "fuel_type"),
+    "realestate": ("rooms", "bathrooms", "area_m2", "furnished"),
+    "phones": ("storage", "ram", "condition", "battery_health"),
+    "electronics": ("condition", "storage", "screen_size", "warranty"),
+    "jobs": ("employment_type", "experience", "workplace_type"),
+    "services": ("experience", "service_area", "schedule_type"),
+    "furniture": ("condition", "material", "size", "delivery_available"),
+    "livestock": ("breed", "age_months", "gender", "quantity"),
+    "personal": ("brand", "size", "condition"),
+    "beauty_health": ("brand", "condition", "volume_ml"),
+    "kids": ("age_range", "brand", "condition"),
+    "games": ("platform", "condition", "storage"),
+    "sports": ("sport_type", "size", "condition"),
+    "garden": ("plant_type", "item_kind", "size", "condition"),
+    "books": ("author", "condition", "level"),
+    "food": ("weight", "min_order", "delivery_available"),
+    "business": ("years_operating", "monthly_rent"),
+    "equipment": ("year", "hours_used", "condition"),
+    "tickets_events": ("event_date", "quantity", "seat_class"),
+    "auctions": ("condition", "shipping_option"),
+    "all": ("condition", "item_type"),
+}
+# Union fetched by the slim projection (closed, small).
+CARD_FACT_FIELD_KEYS = tuple(sorted(
+    {key for keys in CARD_FACT_KEYS.values() for key in keys}))
+
+
+def _card_fact_text(key, raw, field, lang, country):
+    """Short card string for one fact value, or "" to skip it."""
+    if raw is None or raw is False or raw == "" or raw == []:
+        return ""
+    ar = lang == "ar"
+    # Booleans only earn card space when true (delivery available, ...);
+    # the field label itself is the fact («التوصيل متاح»).
+    if isinstance(raw, bool):
+        return node_label(field, lang, country) if field else ""
+    num = None
+    if isinstance(raw, (int, float)):
+        num = float(raw)
+    elif isinstance(raw, str):
+        try:
+            num = float(raw.replace(",", "").strip())
+        except ValueError:
+            num = None
+    if num is not None:
+        n = int(num) if num.is_integer() else num
+        if key == "kilometers":
+            if num >= 1000:
+                k = round(num / 1000)
+                return f"{k} ألف كم" if ar else f"{k}k km"
+            return f"{n} كم" if ar else f"{n} km"
+        if key == "area_m2":
+            return f"{n} م²" if ar else f"{n} m²"
+        if key == "rooms":
+            return (f"{n} غرفة" if n == 1 else f"{n} غرف") if ar \
+                else (f"{n} room" if n == 1 else f"{n} rooms")
+        if key == "bathrooms":
+            return f"{n} حمام" if ar else f"{n} baths"
+        if key == "battery_health":
+            return f"بطارية {n}%" if ar else f"Battery {n}%"
+        if key == "age_months":
+            if num >= 12:
+                y = round(num / 12)
+                return f"{y} سنة" if ar else f"{y} yr"
+            return f"{n} شهور" if ar else f"{n} mo"
+        if key == "hours_used":
+            return f"{n:,} ساعة" if ar else f"{n:,} hrs"
+        if key == "volume_ml":
+            return f"{n} مل" if ar else f"{n} ml"
+        if key == "screen_size":
+            return f"{n} بوصة" if ar else f"{n} in"
+        if key == "quantity":
+            return f"العدد {n}" if ar else f"Qty {n}"
+        if key == "years_operating":
+            return f"{n} سنوات تشغيل" if ar else f"{n} yrs operating"
+        if key == "monthly_rent":
+            return f"إيجار {n:,}" if ar else f"Rent {n:,}"
+        if key == "year":
+            return str(int(num))
+    text = _spec_value_label(field, raw, lang, country)
+    if key == "event_date":
+        text = text[:10]
+    # Card space is precious: drop paragraph-length free text.
+    return text if 0 < len(text) <= 28 else ""
+
+
+def card_facts(listing, lang="ar", country=None, limit=4):
+    """[str] short type facts for a listing card (Phase 4 slice 4D-3).
+
+    Dialect follows the listing's own country, language the viewer's.
+    Legacy Arabic stored values resolve through the same alias path as
+    the spec table. Unknown categories fall back to condition/item_type.
+    """
+    if lang not in LANGS:
+        lang = "ar"
+    country = country or listing.get("country_code")
+    cf = listing.get("custom_fields") or {}
+    if not isinstance(cf, dict) or not cf:
+        return []
+    cat_key = resolve_category_key(listing.get("category")) \
+        if listing.get("category") else "all"
+    keys = CARD_FACT_KEYS.get(cat_key) or CARD_FACT_KEYS["all"]
+    cat = get_category(cat_key) if cat_key else None
+    fields = {}
+    for field in (cat or {}).get("fields") or []:
+        fields.setdefault(field["key"], field)
+    facts = []
+    for key in keys:
+        if key not in cf:
+            continue
+        text = _card_fact_text(key, cf.get(key), fields.get(key),
+                               lang, country)
+        if text and text not in facts:
+            facts.append(text)
+        if len(facts) >= limit:
+            break
+    return facts

@@ -37,6 +37,23 @@ export default function PostListing() {
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState("");
     const [qualityWarnings, setQualityWarnings] = useState([]);
+    const [discovery, setDiscovery] = useState(null);
+    const [discoveryBusy, setDiscoveryBusy] = useState(false);
+    const previewDiscovery = async () => {
+        setDiscoveryBusy(true);
+        try {
+            const { data } = await api.post("/listings/discovery-preview", {
+                title: form.title, description: form.description,
+                price: form.price ? Number(form.price) : null,
+                category: form.category, city: form.city, district: form.district,
+                custom_fields: form.custom_fields || {}, images: form.images || [],
+                post_type: form.custom_fields?.post_type || form.post_type || "offer",
+            });
+            setDiscovery(data || null);
+        } catch (e) {
+            setErr(formatApiError(e.response?.data?.detail) || tr("تعذر تقييم اكتمال الإعلان"));
+        } finally { setDiscoveryBusy(false); }
+    };
     // Phase 3 (3D): two-stage journey state.
     const [catQuery, setCatQuery] = useState("");
     const [browseCats, setBrowseCats] = useState(false);
@@ -173,8 +190,10 @@ export default function PostListing() {
         const mirror = { services: "service_type", livestock: "animal_type", realestate: "property_type" }[categoryKey];
         const cf = { ...kept, ...extraFields };
         if (mirror && subcategoryKey) cf[mirror] = subcategoryKey;
-        if (categoryKey === "jobs" && cf.post_type) {
-            subcategoryKey = cf.post_type === "seeker" ? "job_seeker" : "job_offer";
+        // Jobs (4J-1): subcategory is the professional sector; intent is
+        // post_type only. Legacy intent-subcategories map to general.
+        if (categoryKey === "jobs" && ["job_offer", "job_seeker"].includes(subcategoryKey)) {
+            subcategoryKey = "general_jobs";
         }
         if (categoryKey === "cars" && !cf.seller_type) {
             cf.seller_type = sellerTypeDefault(user);
@@ -602,7 +621,7 @@ export default function PostListing() {
         if (!form.category) errors.category = tr("اختر الفئة");
         if (["jobs", "services"].includes(form.category) && !cf.post_type) {
             errors.intent = tr("اختر نية النشر أولًا");
-        } else if (cat?.subcategories?.length && form.category !== "jobs"
+        } else if (cat?.subcategories?.length
             && !form.subcategory && !cf.is_story) {
             errors.subcategory = tr("اختر الفئة الفرعية");
         }
@@ -1902,9 +1921,7 @@ export default function PostListing() {
                                             <button key={key} type="button" data-testid={`intent-${key}`}
                                                 onClick={() => setForm((f) => ({
                                                     ...f,
-                                                    subcategory: f.category === "jobs"
-                                                        ? (key === "seeker" ? "job_seeker" : "job_offer")
-                                                        : f.subcategory,
+                                                    subcategory: f.subcategory,
                                                     custom_fields: { ...f.custom_fields, post_type: key },
                                                 }))}
                                                 className={`rounded-xl py-3 px-3 font-arabic font-black text-sm border-2 transition-all ${form.custom_fields?.post_type === key ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
@@ -1915,7 +1932,7 @@ export default function PostListing() {
                                     {fieldErrors.intent && <p className="text-[11px] text-red-500 font-arabic-body mt-1">{fieldErrors.intent}</p>}
                                 </div>
                             )}
-                            {cat?.subcategories?.length > 0 && form.category !== "jobs" && (
+                            {cat?.subcategories?.length > 0 && (
                                 <div data-testid="subcategory-panel" tabIndex={-1}
                                     className={`rounded-2xl border-2 p-3 ${fieldErrors.subcategory ? "border-red-400" : "border-[var(--border)]"}`}>
                                     <div className="text-sm font-arabic font-black text-[var(--text)] mb-2">{tr("الفئة الفرعية")} *</div>
@@ -2334,6 +2351,16 @@ export default function PostListing() {
                                 {Object.values(fieldErrors).filter(Boolean).map((msg, i) => <li key={i}>• {msg}</li>)}
                             </ul>
                         )}
+                        <button type="button" data-testid="post-discovery-preview" disabled={discoveryBusy || busy} onClick={previewDiscovery} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline disabled:opacity-50">
+                            {discoveryBusy ? tr("جاري التقييم...") : discovery ? tr("تحديث تقييم الظهور") : tr("تقييم ظهور الإعلان")}
+                        </button>
+                        {discovery && (
+                            <div data-testid="post-discovery-readiness" className="mt-2 text-xs font-arabic-body space-y-0.5">
+                                <div className="font-bold text-[var(--text)]">{tr("جاهزية الظهور والاكتشاف")}: {discovery.quality_score ?? ""}</div>
+                                {!!discovery.missing?.length && <div className="text-[var(--text-muted)]">{tr("أكمل هذه العناصر")}: {discovery.missing.join(" · ")}</div>}
+                                <div className="text-[var(--text-muted)]">{tr("تقييم من حقائق الإعلان الحالية فقط؛ لا يضمن ترتيبًا أو فهرسة.")}</div>
+                            </div>
+                        )}
                         <button type="button" data-testid="preview-toggle" onClick={() => setShowPreview((v) => !v)} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
                             <Eye className="w-3.5 h-3.5" /> {showPreview ? tr("إخفاء المعاينة") : tr("معاينة الإعلان قبل النشر")}
                         </button>
@@ -2378,7 +2405,7 @@ export default function PostListing() {
                             data-testid="continue-no-photos-btn"
                             disabled={!form.category
                                 || (["jobs", "services"].includes(form.category) && !form.custom_fields?.post_type)
-                                || (form.category !== "jobs" && cat?.subcategories?.length && !form.subcategory)}
+                                || (cat?.subcategories?.length && !form.subcategory)}
                             onClick={() => setStep(2)}
                             className="px-6 py-2.5 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] font-bold font-arabic disabled:opacity-40 flex items-center gap-1.5 text-sm hover:bg-[var(--primary-hover)]"
                         >

@@ -13,7 +13,16 @@ export function ListingSEO({ listing, language = "ar" }) {
     const baseUrl = `${SITE}/listing/${ref}`;
     const effectiveLanguage = listing.seo_content_language || "ar";
     const url = effectiveLanguage === "ar" ? baseUrl : `${baseUrl}?lang=${effectiveLanguage}`;
-    const title = `${listing.title} ${listing.price ? `بسعر ${Number(listing.price).toLocaleString("en-US")} ${listing.currency || "ر.س"}` : ""} | ${listing.city || ""} - الحراج بلس`.slice(0, 200);
+    // Honest price (Phase 4): a salary/rate/starting-bid/on-request price
+    // is never advertised as a sale price in title or schema.
+    const cf = listing.custom_fields || {};
+    const priceMode = cf.price_mode || null;
+    const isJobOrService = listing.category === "jobs" || listing.category === "services";
+    const isAuction = listing.category === "auctions" || listing.listing_format === "auction"
+        || cf.is_auction === true || cf.is_auction === "yes";
+    const salePrice = !isJobOrService && !isAuction && priceMode !== "on_request"
+        && Number(listing.price) > 0 ? Number(listing.price) : null;
+    const title = `${listing.title} ${salePrice ? `بسعر ${salePrice.toLocaleString("en-US")} ${listing.currency || "ر.س"}` : ""} | ${listing.city || ""} - الحراج بلس`.slice(0, 200); // i18n-data: SEO title template
     const description = (listing.description || listing.title).slice(0, 300);
     const image = listing.images?.[0] || `${SITE}/og-image.png`;
     const tokens = (listing.title + " " + (listing.description || "")).split(/\s+/).filter(w => w.length > 2).slice(0, 30);
@@ -48,13 +57,13 @@ export function ListingSEO({ listing, language = "ar" }) {
             { "@type": "ListItem", position: listing.category ? 3 : 2, name: listing.title, item: url },
         ],
     };
-    if (Number(listing.price) > 0 && listing.status === "active") {
+    if ((salePrice || priceMode === "free") && listing.status === "active" && !isJobOrService) {
         const condition = listing.custom_fields?.condition || "";
         schema.offers = {
             "@type": "Offer",
             "url": url,
             "priceCurrency": listing.currency_code || "SAR",
-            "price": Number(listing.price),
+            "price": priceMode === "free" ? 0 : salePrice,
             "availability": "https://schema.org/InStock",
             ...(condition ? { "itemCondition": String(condition).toLowerCase() === "new" || String(condition).startsWith("جديد") ? "https://schema.org/NewCondition" : "https://schema.org/UsedCondition" } : {}),
             ...(listing.seller?.name ? { seller: { "@type": "Person", name: listing.seller.name } } : {}),

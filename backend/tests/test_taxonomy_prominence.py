@@ -60,7 +60,7 @@ def test_reference_scenario_primary_counts():
         "fuel_type", "body_type", "condition", "color"]
     assert len(_primary_keys("realestate", "apartment")) == 8
     assert len(_primary_keys("phones", "smartphones")) == 8
-    assert len(_primary_keys("jobs", "job_offer")) == 10
+    assert len(_primary_keys("jobs", "accounting_finance")) == 7
     assert len(_primary_keys("furniture", "bedroom")) == 6
     for cat in tax.TAXONOMY:
         for sub in cat["subcategories"]:
@@ -97,9 +97,10 @@ def test_duplicate_pairs_contract():
 
 def test_experience_level_derived_server_side():
     out, errors = tv.validate_custom_fields(
-        "jobs", "job_offer",
-        {"post_type": "offer", "job_title": "x", "industry": "it",
+        "jobs", "it_software",
+        {"post_type": "offer", "job_title": "x",
          "experience": "3_5", "employment_type": "full_time",
+         "workplace_type": "remote",
          "experience_level": "director"},
         enforce_required=True, country="SA")
     assert errors == []

@@ -384,6 +384,13 @@
     "bn": "জবাব দিন",
     "fr": "Répondre"
   },
+  "آخر يوم للتقديم اليوم": {
+    "en": "Last day to apply is today",
+    "ur": "درخواست کا آخری دن آج ہے",
+    "hi": "आवेदन का अंतिम दिन आज है",
+    "bn": "আবেদনের শেষ দিন আজ",
+    "fr": "Dernier jour pour postuler : aujourd'hui"
+  },
   "اكتب ردك للبائع أو المشتري": {
     "en": "Write your reply",
     "ur": "اپنا جواب لکھیں",
@@ -573,6 +580,13 @@
     "bn": "পাসওয়ার্ডে কমপক্ষে 8টি অক্ষর থাকতে হবে",
     "fr": "Le mot de passe doit contenir au moins 8 caractères"
   },
+  "أسئلة فرز للمتقدمين": {
+    "en": "Screening questions for applicants",
+    "ur": "درخواست دہندگان کے لیے اسکریننگ سوالات",
+    "hi": "आवेदकों के लिए स्क्रीनिंग प्रश्न",
+    "bn": "আবেদনকারীদের জন্য স্ক্রিনিং প্রশ্ন",
+    "fr": "Questions de présélection"
+  },
   "منطقة / محافظة": {
     "en": "Region / Governorate",
     "ur": "علاقہ / گورنریٹ",
@@ -663,6 +677,13 @@
     "hi": "समीक्षा के लिए कोई विज्ञापन लंबित नहीं है ✅",
     "bn": "পর্যালোচনার জন্য কোনো বিজ্ঞাপন নেই ✅",
     "fr": "Aucune annonce en attente de révision ✅"
+  },
+  "موقوف مؤقتاً": {
+    "en": "Temporarily paused",
+    "ur": "عارضی طور پر رکا ہوا",
+    "hi": "अस्थायी रूप से रुका",
+    "bn": "সাময়িকভাবে বন্ধ",
+    "fr": "En pause temporaire"
   },
   "يبدأ بـ 50/52/54/55/56/58، 9 أرقام": {
     "en": "Starts with 50/52/54/55/56/58, 9 digits",
@@ -768,6 +789,13 @@
     "hi": "आपका खाता निष्क्रिय कर दिया जाएगा। क्या आप निश्चित हैं?",
     "bn": "আপনার অ্যাকাউন্ট নিষ্ক্রিয় করা হবে। আপনি কি নিশ্চিত?",
     "fr": "Votre compte sera désactivé. Êtes-vous sûr ?"
+  },
+  "إدارة المتقدمين": {
+    "en": "Manage applicants",
+    "ur": "درخواست دہندگان کا انتظام",
+    "hi": "आवेदकों का प्रबंधन",
+    "bn": "আবেদনকারী পরিচালনা",
+    "fr": "Gérer les candidats"
   },
   "عرض ثلاثي الأبعاد حقيقي (WebGL)": {
     "en": "Real 3D view (WebGL)",
@@ -965,6 +993,13 @@
     "bn": "বর্তমানে কোনো সক্রিয় নিলাম নেই",
     "fr": "Aucune enchère active pour le moment"
   },
+  "إرسال الطلب": {
+    "en": "Submit application",
+    "ur": "درخواست بھیجیں",
+    "hi": "आवेदन भेजें",
+    "bn": "আবেদন পাঠান",
+    "fr": "Envoyer la candidature"
+  },
   "يبدأ بـ 3/5/6/7، 8 أرقام": {
     "en": "Starts with 3/5/6/7, 8 digits",
     "ur": "3/5/6/7 سے شروع ہوتا ہے، 8 ہندسے",
@@ -1154,6 +1189,13 @@
     "bn": "একটি ত্রুটি হয়েছে, পরে চেষ্টা করুন",
     "fr": "Une erreur s'est produite, veuillez réessayer plus tard."
   },
+  "اختيارية": {
+    "en": "Optional",
+    "ur": "اختیاری",
+    "hi": "वैकल्पिक",
+    "bn": "ঐচ্ছিক",
+    "fr": "Facultatif"
+  },
   "خطأ في البحث بالصورة": {
     "en": "Image search error",
     "ur": "تصویر کی تلاش میں خامی",
@@ -1315,6 +1357,13 @@
     "bn": "সম্পূর্ণ করুন ও প্রকাশ করুন",
     "fr": "Compléter et publier"
   },
+  "انتهى المزاد": {
+    "en": "Auction ended",
+    "ur": "نیلامی ختم ہو گئی",
+    "hi": "नीलामी समाप्त",
+    "bn": "নিলাম শেষ",
+    "fr": "Enchère terminée"
+  },
   "تعذر الوصول للموقع": {
     "en": "Failed to access location",
     "ur": "مقام تک رسائی ممکن نہیں",
@@ -1350,12 +1399,26 @@
     "bn": "নতুন ব্যবহারকারী (24ঘ)",
     "fr": "Nouveaux utilisateurs (24h)"
   },
+  "ارفع سيرتك الذاتية (PDF)": {
+    "en": "Upload your CV (PDF)",
+    "ur": "اپنا CV اپ لوڈ کریں (PDF)",
+    "hi": "अपना CV अपलोड करें (PDF)",
+    "bn": "আপনার CV আপলোড করুন (PDF)",
+    "fr": "Téléversez votre CV (PDF)"
+  },
   "يبدأ بـ 5، 9 أرقام": {
     "en": "Starts with 5, 9 digits",
     "ur": "5 سے شروع ہوتا ہے، 9 ہندسے",
     "hi": "5 से शुरू होता है, 9 अंक",
     "bn": "শুরু হবে 5 দিয়ে, 9 সংখ্যা",
     "fr": "Commence par 5, 9 chiffres"
+  },
+  "تنبيهات الأسعار": {
+    "en": "Price alerts",
+    "ur": "قیمت کے الرٹس",
+    "hi": "मूल्य अलर्ट",
+    "bn": "দামের অ্যালার্ট",
+    "fr": "Alertes de prix"
   },
   "🗺️ خريطة قريبة منك": {
     "en": "🗺️ Map near you",
@@ -1476,6 +1539,13 @@
     "bn": "আমার এই পরিষেবাটি প্রয়োজন",
     "fr": "J'ai besoin de ce service"
   },
+  "لا توجد تنبيهات أسعار بعد": {
+    "en": "No price alerts yet",
+    "ur": "ابھی کوئی قیمت الرٹ نہیں",
+    "hi": "अभी कोई मूल्य अलर्ट नहीं",
+    "bn": "এখনো কোনো দামের অ্যালার্ট নেই",
+    "fr": "Aucune alerte de prix pour le moment"
+  },
   "إجمالي الإعلانات": {
     "en": "Total ads",
     "ur": "کل اشتہارات",
@@ -1546,6 +1616,13 @@
     "bn": "বাজারের তুলনায় দাম",
     "fr": "Prix par rapport au marché"
   },
+  "التقديم مجاني دائمًا — لا تدفع أي رسوم للتوظيف": {
+    "en": "Applying is always free — never pay a hiring fee",
+    "ur": "درخواست ہمیشہ مفت ہے — بھرتی کی کوئی فیس نہ دیں",
+    "hi": "आवेदन हमेशा मुफ़्त है — नौकरी के लिए कोई शुल्क न दें",
+    "bn": "আবেদন সবসময় ফ্রি — চাকরির জন্য কোনো ফি দেবেন না",
+    "fr": "Postuler est toujours gratuit — ne payez jamais de frais d'embauche"
+  },
   "وسيط السوق": {
     "en": "Market median",
     "ur": "مارکیٹ کی اوسط قیمت",
@@ -1587,6 +1664,13 @@
     "hi": "मुख्य पृष्ठ पर जाएं",
     "bn": "হোমে যান",
     "fr": "Aller à l'accueil"
+  },
+  "تنبيه عند": {
+    "en": "Alert at",
+    "ur": "الرٹ اس قیمت پر",
+    "hi": "इस कीमत पर अलर्ट",
+    "bn": "এই দামে অ্যালার্ট",
+    "fr": "Alerte à"
   },
   "الرئيسية - أسفل": {
     "en": "Home - Bottom",
@@ -1714,6 +1798,13 @@
     "bn": "আমি একজন সেবা প্রদানকারী",
     "fr": "Je suis un fournisseur de services"
   },
+  "السعر الحالي": {
+    "en": "Current price",
+    "ur": "موجودہ قیمت",
+    "hi": "वर्तमान कीमत",
+    "bn": "বর্তমান দাম",
+    "fr": "Prix actuel"
+  },
   "افتح الاتجاهات": {
     "en": "Open Directions",
     "ur": "سمتیں کھولیں",
@@ -1734,6 +1825,13 @@
     "hi": "मुख्य पृष्ठ - मध्य",
     "bn": "হোম - মাঝখানে",
     "fr": "Accueil - Milieu"
+  },
+  "الراتب المعلن": {
+    "en": "Advertised salary",
+    "ur": "اعلان کردہ تنخواہ",
+    "hi": "घोषित वेतन",
+    "bn": "ঘোষিত বেতন",
+    "fr": "Salaire annoncé"
   },
   "تعذر تحميل المواقع": {
     "en": "Could not load locations",
@@ -1826,12 +1924,26 @@
     "bn": "ইস্তাম্বুল সাবিহা",
     "fr": "Istanbul Sabiha"
   },
+  "إلغاء التنبيه": {
+    "en": "Remove alert",
+    "ur": "الرٹ ختم کریں",
+    "hi": "अलर्ट हटाएँ",
+    "bn": "অ্যালার্ট সরান",
+    "fr": "Supprimer l'alerte"
+  },
   "إيقاف الدوران": {
     "en": "Stop Rotation",
     "ur": "گھومنا بند کریں",
     "hi": "घुमाव बंद करें",
     "bn": "ঘূর্ণন বন্ধ করুন",
     "fr": "Arrêter la rotation"
+  },
+  "تقييم ظهور الإعلان": {
+    "en": "Evaluate listing visibility",
+    "ur": "اشتہار کی نمائش کا جائزہ",
+    "hi": "विज्ञापन दृश्यता का मूल्यांकन",
+    "bn": "বিজ্ঞাপনের দৃশ্যমানতা মূল্যায়ন",
+    "fr": "Évaluer la visibilité de l'annonce"
   },
   "اكتب اسم الحي": {
     "en": "Enter Neighborhood Name",
@@ -1931,6 +2043,13 @@
     "bn": "বিডের সংখ্যা",
     "fr": "Nombre d'enchères"
   },
+  "الراتب قابل للتفاوض": {
+    "en": "Salary negotiable",
+    "ur": "تنخواہ قابلِ گفت و شنید",
+    "hi": "वेतन पर बातचीत संभव",
+    "bn": "বেতন আলোচনাসাপেক্ষ",
+    "fr": "Salaire négociable"
+  },
   "عدد المسافرين": {
     "en": "Number of Travelers",
     "ur": "مسافروں کی تعداد",
@@ -1945,6 +2064,13 @@
     "bn": "হারাজ প্লাস সম্পর্কে",
     "fr": "À propos de Haraj Plus"
   },
+  "تعذر تحميل الجلسات": {
+    "en": "Could not load sessions",
+    "ur": "سیشنز لوڈ نہیں ہو سکے",
+    "hi": "सत्र लोड नहीं हो सके",
+    "bn": "সেশন লোড করা যায়নি",
+    "fr": "Impossible de charger les sessions"
+  },
   "عنوان الإعلان": {
     "en": "Ad Title",
     "ur": "اشتہار کا عنوان",
@@ -1958,6 +2084,13 @@
     "hi": "बोली राशि",
     "bn": "বিডের পরিমাণ",
     "fr": "Montant de l'enchère"
+  },
+  "خدمة": {
+    "en": "Service",
+    "ur": "سروس",
+    "hi": "सेवा",
+    "bn": "সেবা",
+    "fr": "Service"
   },
   "ابدأ": {
     "en": "Start",
@@ -2057,6 +2190,13 @@
     "bn": "শুধুমাত্র যাচাইকৃত",
     "fr": "Vérifiés uniquement"
   },
+  "تم إنهاء الجلسة": {
+    "en": "Session ended",
+    "ur": "سیشن ختم کر دیا گیا",
+    "hi": "सत्र समाप्त किया गया",
+    "bn": "সেশন শেষ করা হয়েছে",
+    "fr": "Session terminée"
+  },
   "الوضع الداكن": {
     "en": "Dark Mode",
     "ur": "ڈارک موڈ",
@@ -2120,6 +2260,13 @@
     "bn": "বিজ্ঞাপন মুছবেন?",
     "fr": "Supprimer l'annonce ?"
   },
+  "الراتب يُحدد بعد المقابلة": {
+    "en": "Salary set after the interview",
+    "ur": "تنخواہ انٹرویو کے بعد طے ہوگی",
+    "hi": "वेतन साक्षात्कार के बाद तय होगा",
+    "bn": "বেতন সাক্ষাৎকারের পর নির্ধারিত",
+    "fr": "Salaire fixé après l'entretien"
+  },
   "طوكيو ناريتا": {
     "en": "Tokyo Narita",
     "ur": "ٹوکیو نریتا",
@@ -2168,6 +2315,13 @@
     "hi": "तत्काल बोली",
     "bn": "তাৎক্ষণিক বিড",
     "fr": "Enchère immédiate"
+  },
+  "تعذر إنهاء الجلسة": {
+    "en": "Could not end the session",
+    "ur": "سیشن ختم نہیں ہو سکا",
+    "hi": "सत्र समाप्त नहीं हो सका",
+    "bn": "সেশন শেষ করা যায়নি",
+    "fr": "Impossible de terminer la session"
   },
   "ملخص الإعلان": {
     "en": "Ad Summary",
@@ -2295,6 +2449,13 @@
     "bn": "আজকের ডিল",
     "fr": "Offres du jour"
   },
+  "تسجيل الخروج من كل الأجهزة": {
+    "en": "Log out of all devices",
+    "ur": "تمام آلات سے لاگ آؤٹ کریں",
+    "hi": "सभी डिवाइस से लॉग आउट करें",
+    "bn": "সব ডিভাইস থেকে লগ আউট করুন",
+    "fr": "Se déconnecter de tous les appareils"
+  },
   "عرض الإعلان": {
     "en": "View Ad",
     "ur": "اعلان دیکھیں",
@@ -2315,6 +2476,13 @@
     "hi": "विक्रेता सत्यापित करें",
     "bn": "বিক্রেতা যাচাই করুন",
     "fr": "Vérifier un vendeur"
+  },
+  "السيرة الذاتية": {
+    "en": "CV / Resume",
+    "ur": "CV",
+    "hi": "CV",
+    "bn": "CV",
+    "fr": "CV"
   },
   "أدخل رقم جوال البائع للتحقق من حسابه قبل التعامل معه": {
     "en": "Enter the seller's phone number to check their account before dealing",
@@ -2406,6 +2574,13 @@
     "hi": "श्रेणी चुनें",
     "bn": "বিভাগ নির্বাচন করুন",
     "fr": "Choisissez une catégorie"
+  },
+  "لا توجد جلسات نشطة": {
+    "en": "No active sessions",
+    "ur": "کوئی فعال سیشن نہیں",
+    "hi": "कोई सक्रिय सत्र नहीं",
+    "bn": "কোনো সক্রিয় সেশন নেই",
+    "fr": "Aucune session active"
   },
   "نيويورك JFK": {
     "en": "New York JFK",
@@ -2512,12 +2687,26 @@
     "bn": "নিশ্চিত করা হয়েছে",
     "fr": "Confirmé"
   },
+  "السيرة الذاتية أكبر من 10 ميجابايت": {
+    "en": "CV is larger than 10 MB",
+    "ur": "CV 10 MB سے بڑا ہے",
+    "hi": "CV 10 MB से बड़ा है",
+    "bn": "CV 10 MB-এর বেশি",
+    "fr": "Le CV dépasse 10 Mo"
+  },
   "تم التجديد": {
     "en": "Renewed",
     "ur": "تجدید شدہ",
     "hi": "नवीनीकृत",
     "bn": "নবায়ন করা হয়েছে",
     "fr": "Renouvelé"
+  },
+  "الجهاز الحالي": {
+    "en": "Current device",
+    "ur": "موجودہ آلہ",
+    "hi": "वर्तमान डिवाइस",
+    "bn": "বর্তমান ডিভাইস",
+    "fr": "Appareil actuel"
   },
   "تواصل معنا": {
     "en": "Contact Us",
@@ -2610,6 +2799,13 @@
     "bn": "অ্যাপ সম্পর্কে",
     "fr": "À propos de l'application"
   },
+  "المزاد": {
+    "en": "Auction",
+    "ur": "نیلامی",
+    "hi": "नीलामी",
+    "bn": "নিলাম",
+    "fr": "Enchère"
+  },
   "كوالالمبور": {
     "en": "Kuala Lumpur",
     "ur": "کوالالمپور",
@@ -2624,6 +2820,13 @@
     "bn": "উপবিভাগ নির্বাচন করুন",
     "fr": "Choisissez une sous-catégorie"
   },
+  "إزالة من المفضلة": {
+    "en": "Remove from favorites",
+    "ur": "پسندیدہ سے ہٹائیں",
+    "hi": "पसंदीदा से हटाएँ",
+    "bn": "পছন্দ থেকে সরান",
+    "fr": "Retirer des favoris"
+  },
   "تم حفظ الموقع": {
     "en": "Location saved",
     "ur": "مقام محفوظ ہو گیا",
@@ -2637,6 +2840,13 @@
     "hi": "लंदन हीथ्रो",
     "bn": "লন্ডন হিথ্রো",
     "fr": "Londres Heathrow"
+  },
+  "إنهاء الجلسة": {
+    "en": "End session",
+    "ur": "سیشن ختم کریں",
+    "hi": "सत्र समाप्त करें",
+    "bn": "সেশন শেষ করুন",
+    "fr": "Terminer la session"
   },
   "لوس أنجلوس": {
     "en": "Los Angeles",
@@ -2701,6 +2911,13 @@
     "bn": "বিজ্ঞাপনগুলি",
     "fr": "Annonces"
   },
+  "القائمة المختصرة": {
+    "en": "Shortlisted",
+    "ur": "شارٹ لسٹ",
+    "hi": "शॉर्टलिस्ट",
+    "bn": "সংক্ষিপ্ত তালিকা",
+    "fr": "Présélectionné"
+  },
   "السعر إلى": {
     "en": "Price To",
     "ur": "قیمت تک",
@@ -2749,6 +2966,13 @@
     "hi": "जोहान्सबर्ग",
     "bn": "জোহানেসবার্গ",
     "fr": "Johannesbourg"
+  },
+  "لوحة المتصدرين": {
+    "en": "Leaderboard",
+    "ur": "لیڈر بورڈ",
+    "hi": "लीडरबोर्ड",
+    "bn": "লিডারবোর্ড",
+    "fr": "Classement"
   },
   "حجز طيران": {
     "en": "Book Flight",
@@ -2876,6 +3100,13 @@
     "bn": "আমস্টারডাম",
     "fr": "Amsterdam"
   },
+  "دعوات": {
+    "en": "invites",
+    "ur": "دعوتیں",
+    "hi": "आमंत्रण",
+    "bn": "আমন্ত্রণ",
+    "fr": "invitations"
+  },
   "إعلاناتي": {
     "en": "My Ads",
     "ur": "میرے اشتہارات",
@@ -2896,6 +3127,13 @@
     "hi": "अमीरात",
     "bn": "সংযুক্ত আরব আমিরাত",
     "fr": "Émirats"
+  },
+  "المتقدمون": {
+    "en": "Applicants",
+    "ur": "درخواست دہندگان",
+    "hi": "आवेदक",
+    "bn": "আবেদনকারী",
+    "fr": "Candidats"
   },
   "البرازيل": {
     "en": "Brazil",
@@ -2988,6 +3226,13 @@
     "bn": "বাংলাদেশ",
     "fr": "Bangladesh"
   },
+  "تعذر تحميل سجل المكالمات": {
+    "en": "Could not load call history",
+    "ur": "کال ہسٹری لوڈ نہیں ہو سکی",
+    "hi": "कॉल इतिहास लोड नहीं हो सका",
+    "bn": "কলের ইতিহাস লোড করা যায়নি",
+    "fr": "Impossible de charger l'historique des appels"
+  },
   "للبيع": {
     "en": "For sale",
     "ur": "برائے فروخت",
@@ -3044,6 +3289,13 @@
     "bn": "সব দেখুন",
     "fr": "Voir tout"
   },
+  "يُحدد بعد المقابلة": {
+    "en": "To be determined after the interview",
+    "ur": "انٹرویو کے بعد طے ہوگا",
+    "hi": "साक्षात्कार के बाद तय होगा",
+    "bn": "সাক্ষাৎকারের পরে নির্ধারিত হবে",
+    "fr": "À déterminer après l'entretien"
+  },
   "عرض كامل": {
     "en": "Full View",
     "ur": "مکمل دیکھیں",
@@ -3086,12 +3338,26 @@
     "bn": "আন্তালিয়া",
     "fr": "Antalya"
   },
+  "المتقدمون لوظائفي": {
+    "en": "Applicants to my jobs",
+    "ur": "میری ملازمتوں کے درخواست دہندگان",
+    "hi": "मेरी नौकरियों के आवेदक",
+    "bn": "আমার চাকরির আবেদনকারী",
+    "fr": "Candidats à mes offres"
+  },
   "إثيوبيا": {
     "en": "Ethiopia",
     "ur": "ایتھوپیا",
     "hi": "इथियोपिया",
     "bn": "ইথিওপিয়া",
     "fr": "Éthiopie"
+  },
+  "مكالمة صادرة": {
+    "en": "Outgoing call",
+    "ur": "آؤٹ گوئنگ کال",
+    "hi": "आउटगोइंग कॉल",
+    "bn": "আউটগোয়িং কল",
+    "fr": "Appel sortant"
   },
   "إجراءات": {
     "en": "Actions",
@@ -3219,6 +3485,13 @@
     "bn": "শারজাহ",
     "fr": "Charjah"
   },
+  "سجل المكالمات": {
+    "en": "Call history",
+    "ur": "کال ہسٹری",
+    "hi": "कॉल इतिहास",
+    "bn": "কলের ইতিহাস",
+    "fr": "Historique des appels"
+  },
   "العنوان": {
     "en": "Address",
     "ur": "پتہ",
@@ -3254,6 +3527,13 @@
     "bn": "কায়রো",
     "fr": "Le Caire"
   },
+  "السعر النهائي": {
+    "en": "Final price",
+    "ur": "حتمی قیمت",
+    "hi": "अंतिम कीमत",
+    "bn": "চূড়ান্ত দাম",
+    "fr": "Prix final"
+  },
   "المدينة": {
     "en": "City",
     "ur": "شہر",
@@ -3275,6 +3555,13 @@
     "bn": "বিষয়",
     "fr": "Sujet"
   },
+  "المزايا": {
+    "en": "Benefits",
+    "ur": "مراعات",
+    "hi": "लाभ",
+    "bn": "সুবিধা",
+    "fr": "Avantages"
+  },
   "استخدم الوسيط": {
     "en": "Use the median",
     "ur": "درمیانی قیمت استعمال کریں",
@@ -3288,6 +3575,13 @@
     "hi": "जापान",
     "bn": "জাপান",
     "fr": "Japon"
+  },
+  "حسب الطلب": {
+    "en": "On request",
+    "ur": "درخواست پر",
+    "hi": "मांग पर",
+    "bn": "অনুরোধ অনুযায়ী",
+    "fr": "Sur demande"
   },
   "اليونان": {
     "en": "Greece",
@@ -3316,6 +3610,20 @@
     "hi": "बेंगलुरु",
     "bn": "বেঙ্গালুরু",
     "fr": "Bangalore"
+  },
+  "إلغاء المتابعة": {
+    "en": "Unfollow",
+    "ur": "ان فالو کریں",
+    "hi": "अनफ़ॉलो करें",
+    "bn": "আনফলো করুন",
+    "fr": "Ne plus suivre"
+  },
+  "لا توجد مكالمات بعد": {
+    "en": "No calls yet",
+    "ur": "ابھی کوئی کال نہیں",
+    "hi": "अभी कोई कॉल नहीं",
+    "bn": "এখনো কোনো কল নেই",
+    "fr": "Aucun appel pour le moment"
   },
   "تايلاند": {
     "en": "Thailand",
@@ -3436,6 +3744,13 @@
     "bn": "পরবর্তী",
     "fr": "Suivant"
   },
+  "إعدادات المتجر": {
+    "en": "Store settings",
+    "ur": "اسٹور کی ترتیبات",
+    "hi": "स्टोर सेटिंग्स",
+    "bn": "স্টোর সেটিংস",
+    "fr": "Paramètres de la boutique"
+  },
   "الحالة": {
     "en": "Status",
     "ur": "حالت",
@@ -3463,6 +3778,13 @@
     "hi": "दोहा",
     "bn": "দোহা",
     "fr": "Doha"
+  },
+  "المهارات": {
+    "en": "Skills",
+    "ur": "مہارتیں",
+    "hi": "कौशल",
+    "bn": "দক্ষতা",
+    "fr": "Compétences"
   },
   "الدولة": {
     "en": "Country",
@@ -3534,6 +3856,13 @@
     "bn": "ইরাক",
     "fr": "Irak"
   },
+  "يبدأ من": {
+    "en": "Starting from",
+    "ur": "سے شروع",
+    "hi": "से शुरू",
+    "bn": "থেকে শুরু",
+    "fr": "À partir de"
+  },
   "العملة": {
     "en": "Currency",
     "ur": "کرنسی",
@@ -3547,6 +3876,20 @@
     "hi": "वापसी",
     "bn": "ফিরে যান",
     "fr": "Retour"
+  },
+  "تحديث تقييم الظهور": {
+    "en": "Refresh visibility evaluation",
+    "ur": "نمائش کا جائزہ تازہ کریں",
+    "hi": "दृश्यता मूल्यांकन ताज़ा करें",
+    "bn": "দৃশ্যমানতা মূল্যায়ন হালনাগাদ",
+    "fr": "Actualiser l'évaluation de visibilité"
+  },
+  "اسم المتجر": {
+    "en": "Store name",
+    "ur": "اسٹور کا نام",
+    "hi": "स्टोर का नाम",
+    "bn": "স্টোরের নাম",
+    "fr": "Nom de la boutique"
   },
   "الفئة:": {
     "en": "Category:",
@@ -3646,6 +3989,13 @@
     "bn": "সাংহাই",
     "fr": "Shanghai"
   },
+  "الوظائف المفتوحة": {
+    "en": "Open jobs",
+    "ur": "کھلی ملازمتیں",
+    "hi": "खुली नौकरियाँ",
+    "bn": "খোলা চাকরি",
+    "fr": "Offres ouvertes"
+  },
   "شيكاغو": {
     "en": "Chicago",
     "ur": "شکاگو",
@@ -3659,6 +4009,13 @@
     "hi": "त्रिपोली",
     "bn": "ত্রিপোলি",
     "fr": "Tripoli"
+  },
+  "وصف المتجر": {
+    "en": "Store description",
+    "ur": "اسٹور کی تفصیل",
+    "hi": "स्टोर विवरण",
+    "bn": "স্টোরের বিবরণ",
+    "fr": "Description de la boutique"
   },
   "كراتشي": {
     "en": "Karachi",
@@ -3779,6 +4136,20 @@
     "bn": "এথেন্স",
     "fr": "Athènes"
   },
+  "شهرياً": {
+    "en": "per month",
+    "ur": "ماہانہ",
+    "hi": "प्रति माह",
+    "bn": "প্রতি মাসে",
+    "fr": "par mois"
+  },
+  "رابط الشعار": {
+    "en": "Logo URL",
+    "ur": "لوگو کا لنک",
+    "hi": "लोगो लिंक",
+    "bn": "লোগোর লিংক",
+    "fr": "URL du logo"
+  },
   "أربيل": {
     "en": "Erbil",
     "ur": "اربیل",
@@ -3835,6 +4206,13 @@
     "bn": "বন্ধ করুন",
     "fr": "Fermer"
   },
+  "انتهى موعد التقديم": {
+    "en": "Application deadline passed",
+    "ur": "درخواست کی آخری تاریخ گزر گئی",
+    "hi": "आवेदन की समयसीमा समाप्त",
+    "bn": "আবেদনের সময়সীমা শেষ",
+    "fr": "Date limite de candidature dépassée"
+  },
   "إيران": {
     "en": "Iran",
     "ur": "ایران",
@@ -3877,12 +4255,26 @@
     "bn": "বিবরণ",
     "fr": "Description"
   },
+  "بدأ من": {
+    "en": "Started at",
+    "ur": "شروع ہوا",
+    "hi": "शुरू हुआ",
+    "bn": "শুরু হয়েছিল",
+    "fr": "Débuté à"
+  },
   "اليمن": {
     "en": "Yemen",
     "ur": "یمن",
     "hi": "यमन",
     "bn": "ইয়েমেন",
     "fr": "Yémen"
+  },
+  "رابط الغلاف": {
+    "en": "Cover URL",
+    "ur": "کور کا لنک",
+    "hi": "कवर लिंक",
+    "bn": "কভারের লিংক",
+    "fr": "URL de la couverture"
   },
   "باريس": {
     "en": "Paris",
@@ -4003,6 +4395,13 @@
     "bn": "বিজ্ঞাপনের মান",
     "fr": "Qualité des annonces"
   },
+  "ساعات العمل": {
+    "en": "Business hours",
+    "ur": "کاروباری اوقات",
+    "hi": "व्यावसायिक घंटे",
+    "bn": "ব্যবসার সময়",
+    "fr": "Horaires d'ouverture"
+  },
   "بدون صور": {
     "en": "No images",
     "ur": "تصاویر کے بغیر",
@@ -4017,12 +4416,33 @@
     "bn": "দাম ছাড়া",
     "fr": "Sans prix"
   },
+  "البائعون": {
+    "en": "Sellers",
+    "ur": "بیچنے والے",
+    "hi": "विक्रेता",
+    "bn": "বিক্রেতা",
+    "fr": "Vendeurs"
+  },
+  "سنوياً": {
+    "en": "per year",
+    "ur": "سالانہ",
+    "hi": "प्रति वर्ष",
+    "bn": "প্রতি বছরে",
+    "fr": "par an"
+  },
   "لم تُشاهد أبدًا": {
     "en": "Never viewed",
     "ur": "کبھی نہیں دیکھا گیا",
     "hi": "कभी नहीं देखा गया",
     "bn": "কখনো দেখা হয়নি",
     "fr": "Jamais vues"
+  },
+  "بيانات تواصل الباحث خاصة — تواصل معه داخل المنصة أولًا": {
+    "en": "The seeker's contact details are private — message them in the app first",
+    "ur": "ملازمت تلاش کرنے والے کی رابطہ معلومات نجی ہیں — پہلے ایپ میں پیغام بھیجیں",
+    "hi": "नौकरी खोजने वाले का संपर्क निजी है — पहले ऐप में संदेश भेजें",
+    "bn": "চাকরিপ্রার্থীর যোগাযোগ ব্যক্তিগত — প্রথমে অ্যাপে বার্তা পাঠান",
+    "fr": "Les coordonnées du candidat sont privées — contactez-le d'abord dans l'app"
   },
   "مع فيديو": {
     "en": "With video",
@@ -4114,6 +4534,13 @@
     "hi": "सिडनी",
     "bn": "সিডনি",
     "fr": "Sydney"
+  },
+  "بريدك موثّق بالفعل": {
+    "en": "Your email is already verified",
+    "ur": "آپ کا ای میل پہلے سے تصدیق شدہ ہے",
+    "hi": "आपका ईमेल पहले से सत्यापित है",
+    "bn": "আপনার ইমেইল ইতিমধ্যে যাচাই করা",
+    "fr": "Votre e-mail est déjà vérifié"
   },
   "صلالة": {
     "en": "Salalah",
@@ -4213,6 +4640,13 @@
     "bn": "লাগোস",
     "fr": "Lagos"
   },
+  "تابع حالة طلباتك خطوة بخطوة": {
+    "en": "Track your applications step by step",
+    "ur": "اپنی درخواستوں کی حالت دیکھیں",
+    "hi": "अपने आवेदनों की स्थिति देखें",
+    "bn": "আপনার আবেদনের অবস্থা দেখুন",
+    "fr": "Suivez vos candidatures étape par étape"
+  },
   "لاهور": {
     "en": "Lahore",
     "ur": "لاہور",
@@ -4226,6 +4660,13 @@
     "hi": "लेबनान",
     "bn": "লেবানন",
     "fr": "Liban"
+  },
+  "تم إرسال رسالة التحقق": {
+    "en": "Verification email sent",
+    "ur": "تصدیقی ای میل بھیج دیا گیا",
+    "hi": "सत्यापन ईमेल भेजा गया",
+    "bn": "যাচাইকরণ ইমেইল পাঠানো হয়েছে",
+    "fr": "E-mail de vérification envoyé"
   },
   "ليبيا": {
     "en": "Libya",
@@ -4261,6 +4702,13 @@
     "hi": "मैड्रिड",
     "bn": "মাদ্রিদ",
     "fr": "Madrid"
+  },
+  "يومياً": {
+    "en": "per day",
+    "ur": "روزانہ",
+    "hi": "प्रति दिन",
+    "bn": "প্রতি দিনে",
+    "fr": "par jour"
   },
   "مراكش": {
     "en": "Marrakech",
@@ -4346,6 +4794,13 @@
     "bn": "পাঠ্য",
     "fr": "Texte"
   },
+  "تعذر إرسال رسالة التحقق": {
+    "en": "Could not send the verification email",
+    "ur": "تصدیقی ای میل نہیں بھیجا جا سکا",
+    "hi": "सत्यापन ईमेल नहीं भेजा जा सका",
+    "bn": "যাচাইকরণ ইমেইল পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer l'e-mail de vérification"
+  },
   "بالي": {
     "en": "Bali",
     "ur": "بالی",
@@ -4401,6 +4856,13 @@
     "hi": "जिनेवा",
     "bn": "জেনেভা",
     "fr": "Genève"
+  },
+  "تابع حالة طلبك من «تقديماتي» — سنعلمك عند أي تغيير": {
+    "en": "Track your application in My Applications — we'll notify you of any change",
+    "ur": "اپنی درخواست کی حالت «میری درخواستیں» میں دیکھیں",
+    "hi": "अपने आवेदन की स्थिति देखें — बदलाव पर सूचित करेंगे",
+    "bn": "আপনার আবেদনের অবস্থা দেখুন — পরিবর্তনে জানাব",
+    "fr": "Suivez votre candidature — nous vous préviendrons de tout changement"
   },
   "دلهي": {
     "en": "Delhi",
@@ -4458,6 +4920,13 @@
     "bn": "সাধারণ",
     "fr": "Normal"
   },
+  "إعادة إرسال رسالة التحقق": {
+    "en": "Resend verification email",
+    "ur": "تصدیقی ای میل دوبارہ بھیجیں",
+    "hi": "सत्यापन ईमेल फिर से भेजें",
+    "bn": "যাচাইকরণ ইমেইল আবার পাঠান",
+    "fr": "Renvoyer l'e-mail de vérification"
+  },
   "قوية": {
     "en": "Strong",
     "ur": "مضبوط",
@@ -4506,6 +4975,20 @@
     "hi": "को",
     "bn": "প্রতি",
     "fr": "À"
+  },
+  "بالساعة": {
+    "en": "per hour",
+    "ur": "فی گھنٹہ",
+    "hi": "प्रति घंटा",
+    "bn": "প্রতি ঘণ্টায়",
+    "fr": "par heure"
+  },
+  "تم بلوغ السعر الاحتياطي": {
+    "en": "Reserve price met",
+    "ur": "ریزرو قیمت پوری ہو گئی",
+    "hi": "रिज़र्व कीमत पूरी हुई",
+    "bn": "রিজার্ভ দাম পূর্ণ হয়েছে",
+    "fr": "Prix de réserve atteint"
   },
   "بلس": {
     "en": "Plus",
@@ -4563,6 +5046,13 @@
     "bn": "প্রত্যাখ্যান করুন",
     "fr": "Refuser"
   },
+  "تعذر تحميل سجل المساعد": {
+    "en": "Could not load assistant history",
+    "ur": "اسسٹنٹ ہسٹری لوڈ نہیں ہو سکی",
+    "hi": "असिस्टेंट इतिहास लोड नहीं हो सका",
+    "bn": "সহকারীর ইতিহাস লোড করা যায়নি",
+    "fr": "Impossible de charger l'historique de l'assistant"
+  },
   "عدن": {
     "en": "Aden",
     "ur": "عدن",
@@ -4590,6 +5080,13 @@
     "hi": "फोटो और वीडियो",
     "bn": "ছবি ও ভিডিও",
     "fr": "Photos et vidéo"
+  },
+  "تبقّى": {
+    "en": "Remaining",
+    "ur": "باقی",
+    "hi": "शेष",
+    "bn": "বাকি",
+    "fr": "Restant"
   },
   "أو": {
     "en": "Or",
@@ -4682,6 +5179,13 @@
     "bn": "লেনদেন এবং যাচাইকৃত বিক্রেতারা সক্রিয় হলে এখানে প্রদর্শিত হবে।",
     "fr": "S'affichera ici lorsque les transactions et les vendeurs vérifiés seront activés."
   },
+  "تم مسح سجل المساعد": {
+    "en": "Assistant history cleared",
+    "ur": "اسسٹنٹ ہسٹری صاف کر دی گئی",
+    "hi": "असिस्टेंट इतिहास साफ़ किया गया",
+    "bn": "সহকারীর ইতিহাস মুছে ফেলা হয়েছে",
+    "fr": "Historique de l'assistant effacé"
+  },
   "فشل تحليل الصورة بالذكاء الاصطناعي": {
     "en": "AI image analysis failed.",
     "ur": "مصنوعی ذہانت کے ذریعے تصویر کا تجزیہ ناکام ہو گیا۔",
@@ -4709,6 +5213,13 @@
     "hi": "SEO और सर्च इंजन सेटिंग्स",
     "bn": "SEO এবং সার্চ ইঞ্জিন সেটিংস",
     "fr": "Paramètres SEO et moteurs de recherche."
+  },
+  "التصنيفات": {
+    "en": "Categories",
+    "ur": "زمرے",
+    "hi": "श्रेणियाँ",
+    "bn": "বিভাগ",
+    "fr": "Catégories"
   },
   "الحراج بلس | بيع و اشتري": {
     "en": "Haraj Plus | Buy & Sell",
@@ -4752,6 +5263,13 @@
     "bn": "সাইটের শিরোনাম (শিরোনাম)",
     "fr": "Titre du site (Title)"
   },
+  "للزيارة": {
+    "en": "per visit",
+    "ur": "فی دورہ",
+    "hi": "प्रति विज़िट",
+    "bn": "প্রতি ভিজিটে",
+    "fr": "par visite"
+  },
   "✅ تم حفظ إعدادات SEO": {
     "en": "✅ SEO settings saved",
     "ur": "✅ SEO کی ترتیبات محفوظ ہو گئی ہیں۔",
@@ -4773,6 +5291,13 @@
     "bn": "ক্রিয়াটি সম্পাদন করা যায়নি",
     "fr": "Impossible d'effectuer l'action."
   },
+  "تعذر الحفظ": {
+    "en": "Could not save",
+    "ur": "محفوظ نہیں ہو سکا",
+    "hi": "सहेजा नहीं जा सका",
+    "bn": "সংরক্ষণ করা যায়নি",
+    "fr": "Enregistrement impossible"
+  },
   "الكلمات المفتاحية": {
     "en": "Keywords",
     "ur": "کلیدی الفاظ",
@@ -4786,6 +5311,13 @@
     "hi": "इस महीने के लेनदेन",
     "bn": "এই মাসের লেনদেন",
     "fr": "Transactions de ce mois."
+  },
+  "تعذر مسح سجل المساعد": {
+    "en": "Could not clear assistant history",
+    "ur": "اسسٹنٹ ہسٹری صاف نہیں ہو سکی",
+    "hi": "असिस्टेंट इतिहास साफ़ नहीं हो सका",
+    "bn": "সহকারীর ইতিহাস মোছা যায়নি",
+    "fr": "Impossible d'effacer l'historique de l'assistant"
   },
   "تحكمات الموقع": {
     "en": "Site controls",
@@ -4906,6 +5438,13 @@
     "bn": "মোট কমিশন",
     "fr": "Total des commissions."
   },
+  "سجل المساعد الذكي": {
+    "en": "AI assistant history",
+    "ur": "AI اسسٹنٹ ہسٹری",
+    "hi": "AI असिस्टेंट इतिहास",
+    "bn": "AI সহকারীর ইতিহাস",
+    "fr": "Historique de l'assistant IA"
+  },
   "عرض sitemap.xml": {
     "en": "View sitemap.xml",
     "ur": "sitemap.xml دیکھیں",
@@ -4969,6 +5508,13 @@
     "bn": "শুধু প্যারেন্ট প্রয়োজন",
     "fr": "Parent requis uniquement"
   },
+  "تعذر تحديث الحالة": {
+    "en": "Could not update status",
+    "ur": "حالت اپ ڈیٹ نہیں ہو سکی",
+    "hi": "स्थिति अपडेट नहीं हो सकी",
+    "bn": "অবস্থা আপডেট করা যায়নি",
+    "fr": "Mise à jour du statut impossible"
+  },
   "+ متابعة": {
     "en": "+ Follow",
     "ur": "+ فالو کریں",
@@ -4997,6 +5543,13 @@
     "bn": "আরও",
     "fr": "Plus"
   },
+  "للمهمة": {
+    "en": "per task",
+    "ur": "فی کام",
+    "hi": "प्रति कार्य",
+    "bn": "প্রতি কাজে",
+    "fr": "par tâche"
+  },
   "حفظ...": {
     "en": "Save...",
     "ur": "محفوظ کریں...",
@@ -5017,6 +5570,13 @@
     "hi": "मोबाइल नंबर नहीं जोड़ा गया",
     "bn": "মোবাইল নম্বর যোগ করা হয়নি",
     "fr": "Numéro de mobile non ajouté"
+  },
+  "مسح السجل": {
+    "en": "Clear history",
+    "ur": "ہسٹری صاف کریں",
+    "hi": "इतिहास साफ़ करें",
+    "bn": "ইতিহাস মুছুন",
+    "fr": "Effacer l'historique"
   },
   "⚠️ لم يتم إضافة رقم جوال": {
     "en": "⚠️ Phone number not added",
@@ -5137,6 +5697,13 @@
     "bn": "📍 আমার অবস্থান ব্যবহার করুন",
     "fr": "📍 Utiliser ma position"
   },
+  "لا يوجد سجل للمساعد بعد": {
+    "en": "No assistant history yet",
+    "ur": "ابھی اسسٹنٹ ہسٹری نہیں",
+    "hi": "अभी असिस्टेंट इतिहास नहीं",
+    "bn": "এখনো সহকারীর ইতিহাস নেই",
+    "fr": "Aucun historique d'assistant pour le moment"
+  },
   "اقترح المدينة والحي من موقعك الحالي": {
     "en": "Suggest the city and district from your current location",
     "ur": "اپنی موجودہ پوزیشن سے شہر اور علاقہ تجویز کریں",
@@ -5144,12 +5711,26 @@
     "bn": "আপনার বর্তমান অবস্থান থেকে শহর ও জেলা সুপারিশ করুন",
     "fr": "Suggérer la ville et le quartier depuis votre position"
   },
+  "لم يُبلغ السعر الاحتياطي بعد": {
+    "en": "Reserve price not met yet",
+    "ur": "ریزرو قیمت ابھی پوری نہیں ہوئی",
+    "hi": "रिज़र्व कीमत अभी पूरी नहीं हुई",
+    "bn": "রিজার্ভ দাম এখনো পূর্ণ হয়নি",
+    "fr": "Prix de réserve pas encore atteint"
+  },
   "جاري التحديد...": {
     "en": "Locating...",
     "ur": "تلاش کر رہا ہے...",
     "hi": "खोज रहा है...",
     "bn": "অবস্থান নির্ণয় হচ্ছে...",
     "fr": "Localisation..."
+  },
+  "تعذر رفع السيرة الذاتية": {
+    "en": "Could not upload the CV",
+    "ur": "CV اپ لوڈ نہیں ہو سکا",
+    "hi": "CV अपलोड नहीं हो सका",
+    "bn": "CV আপলোড করা যায়নি",
+    "fr": "Échec du téléversement du CV"
   },
   "تم اقتراح:": {
     "en": "Suggested:",
@@ -5241,6 +5822,27 @@
     "hi": "वीडियो + शीर्षक + मूल्य + शहर अपलोड करें। ज़्यादा विवरण की ज़रूरत नहीं।",
     "bn": "ভিডিও + শিরোনাম + মূল্য + শহর আপলোড করুন।",
     "fr": "Téléchargez vidéo + titre + prix + ville. Pas besoin de plus de détails."
+  },
+  "جاهزية الظهور والاكتشاف": {
+    "en": "Visibility and discovery readiness",
+    "ur": "نمائش اور دریافت کی تیاری",
+    "hi": "दृश्यता और खोज तैयारी",
+    "bn": "দৃশ্যমানতা ও আবিষ্কার প্রস্তুতি",
+    "fr": "Préparation à la visibilité et à la découverte"
+  },
+  "للمتر المربع": {
+    "en": "per m²",
+    "ur": "فی مربع میٹر",
+    "hi": "प्रति वर्ग मीटर",
+    "bn": "প্রতি বর্গমিটারে",
+    "fr": "par m²"
+  },
+  "لا توجد ردود بعد": {
+    "en": "No replies yet",
+    "ur": "ابھی کوئی جواب نہیں",
+    "hi": "अभी कोई उत्तर नहीं",
+    "bn": "এখনো কোনো উত্তর নেই",
+    "fr": "Aucune réponse pour le moment"
   },
   "الوسيط": {
     "en": "median",
@@ -5340,6 +5942,13 @@
     "bn": "সর্বশেষ প্রশাসনিক পদক্ষেপ",
     "fr": "Dernières actions d'administration"
   },
+  "تقديماتي": {
+    "en": "My Applications",
+    "ur": "میری درخواستیں",
+    "hi": "मेरे आवेदन",
+    "bn": "আমার আবেদন",
+    "fr": "Mes candidatures"
+  },
   "لا توجد إجراءات بعد": {
     "en": "No actions yet",
     "ur": "ابھی کوئی اقدام نہیں",
@@ -5353,6 +5962,13 @@
     "hi": "कुल दृश्य",
     "bn": "মোট ভিউ",
     "fr": "Vues totales"
+  },
+  "فريق الدعم": {
+    "en": "Support team",
+    "ur": "سپورٹ ٹیم",
+    "hi": "सहायता टीम",
+    "bn": "সাপোর্ট টিম",
+    "fr": "Équipe d'assistance"
   },
   "البريد الإلكتروني": {
     "en": "Email",
@@ -5395,6 +6011,13 @@
     "hi": "व्यवस्थापक पहुँच हटाएँ",
     "bn": "প্রশাসক অনুমতি প্রত্যাহার",
     "fr": "Retirer l'accès admin de"
+  },
+  "التنبيهات متوقفة": {
+    "en": "Alerts off",
+    "ur": "الرٹس بند ہیں",
+    "hi": "अलर्ट बंद हैं",
+    "bn": "অ্যালার্ট বন্ধ",
+    "fr": "Alertes désactivées"
   },
   "تمت إزالة الصلاحية": {
     "en": "Access revoked",
@@ -5473,12 +6096,26 @@
     "bn": "আপনার বিজ্ঞাপন বিশেষ অফার বিভাগে দেখাবে।",
     "fr": "Votre annonce apparaîtra dans la section Offres spéciales."
   },
+  "اكتب ردك": {
+    "en": "Write your reply",
+    "ur": "اپنا جواب لکھیں",
+    "hi": "अपना उत्तर लिखें",
+    "bn": "আপনার উত্তর লিখুন",
+    "fr": "Écrivez votre réponse"
+  },
   "اختر مدينة من القائمة": {
     "en": "Pick a city from the list",
     "ur": "فہرست سے شہر منتخب کریں",
     "hi": "सूची से शहर चुनें",
     "bn": "তালিকা থেকে শহর নির্বাচন করুন",
     "fr": "Choisir une ville dans la liste"
+  },
+  "اشتراك": {
+    "en": "subscription",
+    "ur": "سبسکرپشن",
+    "hi": "सदस्यता",
+    "bn": "সাবস্ক্রিপশন",
+    "fr": "abonnement"
   },
   "اختر حياً من القائمة": {
     "en": "Pick a district from the list",
@@ -5528,6 +6165,13 @@
     "hi": "अभी कोई वीडियो उपलब्ध नहीं है",
     "bn": "এই মুহূর্তে কোনো ভিডিও উপলব্ধ নেই",
     "fr": "Aucune vidéo n'est disponible pour le moment"
+  },
+  "تم إرسال طلبك بنجاح": {
+    "en": "Your application was sent",
+    "ur": "آپ کی درخواست بھیج دی گئی",
+    "hi": "आपका आवेदन भेज दिया गया",
+    "bn": "আপনার আবেদন পাঠানো হয়েছে",
+    "fr": "Votre candidature a été envoyée"
   },
   "موصى به": {
     "en": "Recommended",
@@ -5584,6 +6228,13 @@
     "hi": "हराज प्लस केवल मध्यस्थ है • परिणाम और कीमतें सीधे ऊपर दिए गए इंजन से हैं • 1,200 से अधिक एयरलाइंस",
     "bn": "হারাজ প্লাস কেবল মধ্যস্থতাকারী • ফলাফল ও দাম সরাসরি উপরের ইঞ্জিন থেকে • ১,২০০টিরও বেশি এয়ারলাইন",
     "fr": "Haraj Plus est uniquement un intermédiaire • Résultats et prix directement issus des moteurs ci-dessus • Plus de 1 200 compagnies aériennes"
+  },
+  "إرسال الرد": {
+    "en": "Send reply",
+    "ur": "جواب بھیجیں",
+    "hi": "उत्तर भेजें",
+    "bn": "উত্তর পাঠান",
+    "fr": "Envoyer la réponse"
   },
   "جاري إعادة الاتصال...": {
     "en": "Reconnecting...",
@@ -5704,6 +6355,13 @@
     "bn": "তালিকা মডারেশন",
     "fr": "Modération des annonces"
   },
+  "تم إلغاء الحظر": {
+    "en": "User unblocked",
+    "ur": "بلاک ختم کر دیا گیا",
+    "hi": "ब्लॉक हटाया गया",
+    "bn": "ব্লক তুলে নেওয়া হয়েছে",
+    "fr": "Utilisateur débloqué"
+  },
   "موافقات الفترة": {
     "en": "Approvals in period",
     "ur": "مدت کی منظوریاں",
@@ -5718,12 +6376,26 @@
     "bn": "সময়কালের প্রত্যাখ্যান",
     "fr": "Rejets de la période"
   },
+  "تم الإرسال": {
+    "en": "Submitted",
+    "ur": "بھیج دیا گیا",
+    "hi": "भेजा गया",
+    "bn": "পাঠানো হয়েছে",
+    "fr": "Envoyée"
+  },
   "جدد في الفترة": {
     "en": "New in period",
     "ur": "مدت میں نئے",
     "hi": "अवधि में नए",
     "bn": "সময়কালে নতুন",
     "fr": "Nouveaux sur la période"
+  },
+  "حفظ في المفضلة": {
+    "en": "Save to favorites",
+    "ur": "پسندیدہ میں محفوظ کریں",
+    "hi": "पसंदीदा में सहेजें",
+    "bn": "পছন্দে সংরক্ষণ করুন",
+    "fr": "Enregistrer dans les favoris"
   },
   "حسابات موثقة": {
     "en": "Verified accounts",
@@ -5767,6 +6439,13 @@
     "bn": "Google OAuth সার্ভারে কনফিগার করা হয়নি। সাপোর্টের সাথে যোগাযোগ করুন.",
     "fr": "Google OAuth n'est pas configuré sur le serveur. Contactez le support."
   },
+  "هذا مزادك — تابع المزايدات هنا مباشرة": {
+    "en": "This is your auction — follow bids here live",
+    "ur": "یہ آپ کی نیلامی ہے — بولیاں یہاں براہ راست دیکھیں",
+    "hi": "यह आपकी नीलामी है — बोलियाँ यहाँ लाइव देखें",
+    "bn": "এটি আপনার নিলাম — এখানে লাইভ বিড দেখুন",
+    "fr": "C'est votre enchère — suivez les offres ici en direct"
+  },
   "آخر 7 أيام": {
     "en": "Last 7 days",
     "ur": "گزشتہ 7 دن",
@@ -5808,6 +6487,13 @@
     "hi": "आखिरी संदेश",
     "bn": "শেষ বার্তা",
     "fr": "Dernier message"
+  },
+  "تعذر إلغاء الحظر": {
+    "en": "Could not unblock",
+    "ur": "بلاک ختم نہیں ہو سکا",
+    "hi": "ब्लॉक नहीं हटाया जा सका",
+    "bn": "ব্লক তোলা যায়নি",
+    "fr": "Impossible de débloquer"
   },
   "آخر شهر": {
     "en": "Last month",
@@ -5907,6 +6593,13 @@
     "bn": "বিড বাড়ানোর সর্বনিম্ন ইঙ্ক্রিমেন্ট",
     "fr": "Incrément minimum d'enchère"
   },
+  "تم الاطّلاع": {
+    "en": "Viewed",
+    "ur": "دیکھا گیا",
+    "hi": "देखा गया",
+    "bn": "দেখা হয়েছে",
+    "fr": "Consultée"
+  },
   "أقل زيادة منخفضة جداً (يفضّل 1% من سعر البداية أو أعلى)": {
     "en": "Very low minimum increment (preferably 1% of starting price or higher)",
     "ur": "بہت کم کم از کم اضافہ (ترجیحاً شروعاتی قیمت کا 1% یا اس سے زیادہ)",
@@ -5920,6 +6613,13 @@
     "hi": "सबसे अधिक देखे गए स्क्रीन",
     "bn": "সবচেয়ে দর্শিত স্ক্রিন",
     "fr": "Écrans les plus visités"
+  },
+  "هذا المستخدم محظور": {
+    "en": "This user is blocked",
+    "ur": "یہ صارف بلاک ہے",
+    "hi": "यह उपयोगकर्ता ब्लॉक है",
+    "bn": "এই ব্যবহারকারী ব্লক করা",
+    "fr": "Cet utilisateur est bloqué"
   },
   "أنت": {
     "en": "You",
@@ -5969,6 +6669,13 @@
     "hi": "अधिक विवरण",
     "bn": "আরও বিবরণ",
     "fr": "Plus de détails"
+  },
+  "عرض المزيد": {
+    "en": "Show more",
+    "ur": "مزید دکھائیں",
+    "hi": "और दिखाएं",
+    "bn": "আরও দেখান",
+    "fr": "Afficher plus"
   },
   "إحالات مؤهلة": {
     "en": "Eligible referrals",
@@ -6033,6 +6740,13 @@
     "bn": "7 দিন",
     "fr": "7 jours"
   },
+  "لن تتمكن من مراسلة هذا المستخدم": {
+    "en": "You cannot message this user",
+    "ur": "آپ اس صارف کو پیغام نہیں بھیج سکتے",
+    "hi": "आप इस उपयोगकर्ता को संदेश नहीं भेज सकते",
+    "bn": "আপনি এই ব্যবহারকারীকে বার্তা পাঠাতে পারবেন না",
+    "fr": "Vous ne pouvez pas écrire à cet utilisateur"
+  },
   "90 يومًا": {
     "en": "90 days",
     "ur": "90 دن",
@@ -6096,6 +6810,20 @@
     "bn": "Google Play",
     "fr": "Google Play"
   },
+  "بائع": {
+    "en": "Seller",
+    "ur": "بیچنے والا",
+    "hi": "विक्रेता",
+    "bn": "বিক্রেতা",
+    "fr": "Vendeur"
+  },
+  "تم القبول": {
+    "en": "Hired",
+    "ur": "قبول کر لیا گیا",
+    "hi": "चयनित",
+    "bn": "গৃহীত",
+    "fr": "Recruté"
+  },
   "IndexNow بانتظار الإرسال": {
     "en": "IndexNow awaiting submission",
     "ur": "IndexNow جمع کرانے کا منتظر",
@@ -6151,6 +6879,13 @@
     "hi": "उप-स्थान",
     "bn": "উপ-অবস্থান",
     "fr": "sous-lieux"
+  },
+  "حظر هذا المستخدم": {
+    "en": "Block this user",
+    "ur": "اس صارف کو بلاک کریں",
+    "hi": "इस उपयोगकर्ता को ब्लॉक करें",
+    "bn": "এই ব্যবহারকারীকে ব্লক করুন",
+    "fr": "Bloquer cet utilisateur"
   },
   "آخر فحص:": {
     "en": "Last check:",
@@ -6215,6 +6950,13 @@
     "bn": "মেনু",
     "fr": "Menu"
   },
+  "معلومات المعلن": {
+    "en": "Advertiser info",
+    "ur": "اشتہار دینے والے کی معلومات",
+    "hi": "विज्ञापनदाता की जानकारी",
+    "bn": "বিজ্ঞাপনদাতার তথ্য",
+    "fr": "Infos de l'annonceur"
+  },
   "أدخل رمز التحقق الصحيح": {
     "en": "Enter the correct verification code",
     "ur": "درست تصدیقی کوڈ درج کریں",
@@ -6264,6 +7006,13 @@
     "bn": "নতুন ব্যবহারকারী (7 দিন)",
     "fr": "Nouveaux utilisateurs (7 j)"
   },
+  "تعذر الحظر": {
+    "en": "Could not block",
+    "ur": "بلاک نہیں ہو سکا",
+    "hi": "ब्लॉक नहीं हो सका",
+    "bn": "ব্লক করা যায়নি",
+    "fr": "Impossible de bloquer"
+  },
   "مزادات نشطة": {
     "en": "Active auctions",
     "ur": "فعال نیلامیاں",
@@ -6277,6 +7026,13 @@
     "hi": "बिके विज्ञापन",
     "bn": "বিক্রিত বিজ্ঞাপন",
     "fr": "Annonces vendues"
+  },
+  "تم تحديث الحالة وإعلام المتقدم": {
+    "en": "Status updated and applicant notified",
+    "ur": "حالت اپ ڈیٹ اور درخواست دہندہ کو اطلاع دی گئی",
+    "hi": "स्थिति अपडेट हुई और आवेदक को सूचित किया गया",
+    "bn": "অবস্থা আপডেট ও আবেদনকারীকে জানানো হয়েছে",
+    "fr": "Statut mis à jour et candidat informé"
   },
   "أحداث (7 أيام)": {
     "en": "Events (7 days)",
@@ -6376,6 +7132,13 @@
     "bn": "শেষ করুন",
     "fr": "Terminer"
   },
+  "تعذر تحميل هذا القسم": {
+    "en": "Could not load this section",
+    "ur": "یہ سیکشن لوڈ نہیں ہو سکا",
+    "hi": "यह अनुभाग लोड नहीं हो सका",
+    "bn": "এই বিভাগ লোড করা যায়নি",
+    "fr": "Impossible de charger cette section"
+  },
   "اتصال محمي": {
     "en": "Secure connection",
     "ur": "محفوظ کنکشن",
@@ -6403,6 +7166,13 @@
     "hi": "पैकेज चुनें",
     "bn": "প্যাকেজ বেছে নিন",
     "fr": "Choisir un forfait"
+  },
+  "الحد الأدنى": {
+    "en": "Minimum",
+    "ur": "کم از کم",
+    "hi": "न्यूनतम",
+    "bn": "সর্বনিম্ন",
+    "fr": "Minimum"
   },
   "اختر سبب الإبلاغ": {
     "en": "Choose a report reason",
@@ -6460,12 +7230,26 @@
     "bn": "অর্থনীতি ও প্রচার",
     "fr": "Économie et promotion"
   },
+  "تواصل مع المعلن": {
+    "en": "Contact the advertiser",
+    "ur": "اشتہار دینے والے سے رابطہ کریں",
+    "hi": "विज्ञापनदाता से संपर्क करें",
+    "bn": "বিজ্ঞাপনদাতার সঙ্গে যোগাযোগ করুন",
+    "fr": "Contacter l'annonceur"
+  },
   "البحث الصوتي": {
     "en": "Voice search",
     "ur": "صوتی تلاش",
     "hi": "वॉइस खोज",
     "bn": "ভয়েস অনুসন্ধান",
     "fr": "Recherche vocale"
+  },
+  "تم حفظ أسئلة الفرز": {
+    "en": "Screening questions saved",
+    "ur": "اسکریننگ سوالات محفوظ ہو گئے",
+    "hi": "स्क्रीनिंग प्रश्न सहेजे गए",
+    "bn": "স্ক্রিনিং প্রশ্ন সংরক্ষিত",
+    "fr": "Questions enregistrées"
   },
   "البحث بالصورة": {
     "en": "Image search",
@@ -6480,6 +7264,13 @@
     "hi": "डेटा देश, शहर और मुद्रा जाँच के अनुसार सही है",
     "bn": "দেশ, শহর এবং মুদ্রা পরীক্ষা অনুযায়ী ডেটা সঠিক",
     "fr": "Les données sont cohérentes selon le contrôle pays, ville et devise"
+  },
+  "الأكثر رواجاً": {
+    "en": "Trending",
+    "ur": "ٹرینڈنگ",
+    "hi": "ट्रेंडिंग",
+    "bn": "ট্রেন্ডিং",
+    "fr": "Tendances"
   },
   "التراجع عن آخر دفعة": {
     "en": "Roll back the last batch",
@@ -6600,6 +7391,13 @@
     "bn": "প্রচার প্যাকেজ",
     "fr": "Forfait de promotion"
   },
+  "مقترحة لك": {
+    "en": "Recommended for you",
+    "ur": "آپ کے لیے تجویز کردہ",
+    "hi": "आपके लिए सुझाए गए",
+    "bn": "আপনার জন্য প্রস্তাবিত",
+    "fr": "Recommandé pour vous"
+  },
   "بانتظار الفحص": {
     "en": "Awaiting review",
     "ur": "جائزے کا منتظر",
@@ -6656,6 +7454,13 @@
     "bn": "সতর্কতা",
     "fr": "Avertissements"
   },
+  "تواصل": {
+    "en": "Contact",
+    "ur": "رابطہ کریں",
+    "hi": "संपर्क करें",
+    "bn": "যোগাযোগ",
+    "fr": "Contacter"
+  },
   "تشغيل": {
     "en": "Run",
     "ur": "چلائیں",
@@ -6705,12 +7510,26 @@
     "bn": "কলটি সম্পূর্ণ করা যায়নি। আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
     "fr": "Impossible de terminer l'appel. Vérifiez votre connexion internet et réessayez."
   },
+  "اطلب الخدمة": {
+    "en": "Request the service",
+    "ur": "خدمت کی درخواست کریں",
+    "hi": "सेवा का अनुरोध करें",
+    "bn": "সেবাটি অনুরোধ করুন",
+    "fr": "Demander le service"
+  },
   "تعذر إنشاء معاينة الإصلاح": {
     "en": "Could not create the fix preview",
     "ur": "اصلاح کا پیش نظارہ بنایا نہیں جا سکا",
     "hi": "सुधार पूर्वावलोकन बनाया नहीं जा सका",
     "bn": "সংশোধনের প্রিভিউ তৈরি করা যায়নি",
     "fr": "Impossible de créer l'aperçu de correction"
+  },
+  "شاهدتها مؤخراً": {
+    "en": "Recently viewed",
+    "ur": "حال ہی میں دیکھے گئے",
+    "hi": "हाल ही में देखे गए",
+    "bn": "সম্প্রতি দেখা",
+    "fr": "Vus récemment"
   },
   "تعذر استلام مكافأة الـCoins": {
     "en": "Could not claim the Coins reward",
@@ -6789,6 +7608,13 @@
     "bn": "বিজ্ঞপ্তি লোড করা যায়নি",
     "fr": "Impossible de charger les notifications"
   },
+  "تنبيهات مفعلة": {
+    "en": "Alerts on",
+    "ur": "الرٹس آن ہیں",
+    "hi": "अलर्ट चालू हैं",
+    "bn": "অ্যালার্ট চালু",
+    "fr": "Alertes activées"
+  },
   "تعذر تحميل الإعلانات حالياً. تحقق من الاتصال وحاول مرة أخرى.": {
     "en": "Could not load listings right now. Check your connection and try again.",
     "ur": "اس وقت فہرستیں لوڈ نہیں ہو سکیں۔ اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
@@ -6831,6 +7657,13 @@
     "bn": "Coins খাতা লোড করা যায়নি",
     "fr": "Impossible de charger l'historique Coins"
   },
+  "تعذر تحميل القصص": {
+    "en": "Could not load stories",
+    "ur": "اسٹوریز لوڈ نہیں ہو سکیں",
+    "hi": "स्टोरीज़ लोड नहीं हो सकीं",
+    "bn": "স্টোরি লোড করা যায়নি",
+    "fr": "Impossible de charger les stories"
+  },
   "تعذر تحويل التسجيل إلى نص. حاول مرة أخرى.": {
     "en": "Could not transcribe the recording. Try again.",
     "ur": "ریکارڈنگ کو متن میں تبدیل نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔",
@@ -6844,6 +7677,13 @@
     "hi": "वीडियो चलाया नहीं जा सका",
     "bn": "ভিডিও চালানো যায়নি",
     "fr": "Impossible de lire la vidéo"
+  },
+  "تواصل مع جهة التوظيف": {
+    "en": "Contact the employer",
+    "ur": "آجر سے رابطہ کریں",
+    "hi": "नियोक्ता से संपर्क करें",
+    "bn": "নিয়োগকর্তার সাথে যোগাযোগ",
+    "fr": "Contacter l'employeur"
   },
   "تعذر تغيير مخرج الصوت في هذا المتصفح. استخدم إعدادات الصوت في الجهاز.": {
     "en": "Could not change the audio output in this browser. Use the device audio settings.",
@@ -6922,6 +7762,13 @@
     "bn": "বিজ্ঞপ্তি পাঠানো হয়েছে",
     "fr": "Notification envoyée à"
   },
+  "أكمل هذه العناصر": {
+    "en": "Complete these items",
+    "ur": "یہ عناصر مکمل کریں",
+    "hi": "ये तत्व पूरे करें",
+    "bn": "এই উপাদানগুলো সম্পূর্ণ করুন",
+    "fr": "Complétez ces éléments"
+  },
   "تم إنشاء معاينة آمنة": {
     "en": "A safe preview was created",
     "ur": "محفوظ پیش نظارہ بنایا گیا",
@@ -6942,6 +7789,20 @@
     "hi": "आरक्षित मूल्य शुरुआती कीमत से कम नहीं हो सकता",
     "bn": "রিজার্ভ দাম শুরুর দামের কম হতে পারে না",
     "fr": "Le prix de réserve ne peut pas être inférieur au prix de départ"
+  },
+  "تعذر تحميل أعلام الميزات": {
+    "en": "Could not load feature flags",
+    "ur": "فیچر فلیگز لوڈ نہیں ہو سکے",
+    "hi": "फ़ीचर फ़्लैग लोड नहीं हो सके",
+    "bn": "ফিচার ফ্ল্যাগ লোড করা যায়নি",
+    "fr": "Impossible de charger les feature flags"
+  },
+  "هذا الإعلان مباع": {
+    "en": "This listing is sold",
+    "ur": "یہ اشتہار فروخت ہو چکا ہے",
+    "hi": "यह विज्ञापन बिक गया है",
+    "bn": "এই বিজ্ঞাপনটি বিক্রি হয়ে গেছে",
+    "fr": "Cette annonce est vendue"
   },
   "تم استلام مكافأة الـCoins": {
     "en": "Coins reward claimed",
@@ -7034,6 +7895,20 @@
     "bn": "পরীক্ষা চলছে...",
     "fr": "Vérification..."
   },
+  "اشتر الآن": {
+    "en": "Buy now",
+    "ur": "ابھی خریدیں",
+    "hi": "अभी खरीदें",
+    "bn": "এখনই কিনুন",
+    "fr": "Acheter maintenant"
+  },
+  "جارٍ الحفظ...": {
+    "en": "Saving...",
+    "ur": "محفوظ ہو رہا ہے...",
+    "hi": "सहेजा जा रहा है...",
+    "bn": "সংরক্ষণ হচ্ছে...",
+    "fr": "Enregistrement..."
+  },
   "جاري تحميل الفيديوهات...": {
     "en": "Loading videos...",
     "ur": "ویڈیوز لوڈ ہو رہی ہیں...",
@@ -7047,6 +7922,13 @@
     "hi": "प्रमोशन हो रहा है...",
     "bn": "প্রচার চলছে...",
     "fr": "Promotion en cours..."
+  },
+  "تم تحديث أعلام الميزات": {
+    "en": "Feature flags updated",
+    "ur": "فیچر فلیگز اپ ڈیٹ ہو گئے",
+    "hi": "फ़ीचर फ़्लैग अपडेट हुए",
+    "bn": "ফিচার ফ্ল্যাগ আপডেট হয়েছে",
+    "fr": "Feature flags mis à jour"
   },
   "جارٍ التسجيل... اضغط لإيقافه.": {
     "en": "Recording... tap to stop.",
@@ -7167,6 +8049,13 @@
     "bn": "শেয়ার লিংক",
     "fr": "Liens de partage"
   },
+  "تعذر تحديث أعلام الميزات": {
+    "en": "Could not update feature flags",
+    "ur": "فیچر فلیگز اپ ڈیٹ نہیں ہو سکے",
+    "hi": "फ़ीचर फ़्लैग अपडेट नहीं हो सके",
+    "bn": "ফিচার ফ্ল্যাগ আপডেট করা যায়নি",
+    "fr": "Impossible de mettre à jour les feature flags"
+  },
   "روابط مشاركة منشأة": {
     "en": "Created share links",
     "ur": "بنائے گئے شیئر لنکس",
@@ -7187,6 +8076,13 @@
     "hi": "कोई अन्य कारण",
     "bn": "অন্য কারণ",
     "fr": "Autre motif"
+  },
+  "هذا الإعلان موقوف مؤقتاً": {
+    "en": "This listing is paused",
+    "ur": "یہ اشتہار عارضی طور پر رکا ہوا ہے",
+    "hi": "यह विज्ञापन अस्थायी रूप से रुका है",
+    "bn": "এই বিজ্ঞাপনটি সাময়িকভাবে বন্ধ আছে",
+    "fr": "Cette annonce est en pause"
   },
   "سبب الإبلاغ عن التعليق": {
     "en": "Reason for reporting the comment",
@@ -7215,6 +8111,13 @@
     "hi": "ड्राफ्ट सहेजा जा रहा है...",
     "bn": "খসড়া সংরক্ষণ হচ্ছে...",
     "fr": "Enregistrement du brouillon..."
+  },
+  "جهة التوظيف": {
+    "en": "Employer",
+    "ur": "آجر",
+    "hi": "नियोक्ता",
+    "bn": "নিয়োগকর্তা",
+    "fr": "Employeur"
   },
   "سيتم إرسال هذا الإشعار للمستخدمين": {
     "en": "This notification will be sent to users",
@@ -7278,6 +8181,13 @@
     "hi": "प्रमोशन कार्य",
     "bn": "প্রচার কার্য",
     "fr": "Actions de promotion"
+  },
+  "أعلام تشغيل الميزات": {
+    "en": "Feature flags",
+    "ur": "فیچر فلیگز",
+    "hi": "फ़ीचर फ़्लैग",
+    "bn": "ফিচার ফ্ল্যাগ",
+    "fr": "Feature flags"
   },
   "عينة من المخالفات": {
     "en": "Sample of violations",
@@ -7398,6 +8308,13 @@
     "bn": "কোনো পণ্য নেই; একটি পণ্য যোগ করুন, তারপর সংরক্ষণ করুন।",
     "fr": "Aucun produit ; ajoutez un produit, puis enregistrez."
   },
+  "آخر تحديث": {
+    "en": "Last updated",
+    "ur": "آخری اپ ڈیٹ",
+    "hi": "अंतिम अपडेट",
+    "bn": "সর্বশেষ আপডেট",
+    "fr": "Dernière mise à jour"
+  },
   "لا توجد نتائج بعد": {
     "en": "No results yet",
     "ur": "ابھی کوئی نتائج نہیں",
@@ -7411,6 +8328,13 @@
     "hi": "सुधार अनुमान से लिस्टिंग को देशों के बीच नहीं ले जाता। यह केवल स्पष्ट स्थानीय मुद्रा को सही करता है और उल्लंघन करने वाले शहर को समीक्षा के लिए चिह्नित करके साफ़ करता है, वापस लेने योग्य preimage सहेजने के बाद।",
     "bn": "সংশোধন অনুমান করে তালিকাকে দেশগুলির মধ্যে সরায় না। এটি শুধুমাত্র স্পষ্ট স্থানীয় মুদ্রা সংশোধন করে এবং লঙ্ঘনকারী শহরকে পর্যালোচনার জন্য চিহ্নিত করে মোছে, ফিরিয়ে নেওয়ার যোগ্য preimage সংরক্ষণের পরে।",
     "fr": "La correction ne déplace jamais une annonce entre pays par déduction. Elle corrige uniquement la devise locale évidente et efface la ville en infraction en la signalant pour examen, après l'enregistrement d'une pré-image annulable."
+  },
+  "جهة التوظيف غير موجودة": {
+    "en": "Employer not found",
+    "ur": "آجر نہیں ملا",
+    "hi": "नियोक्ता नहीं मिला",
+    "bn": "নিয়োগকর্তা পাওয়া যায়নি",
+    "fr": "Employeur introuvable"
   },
   "للتثبيت على iPhone أو iPad، افتح زر المشاركة في Safari ثم اختر «إضافة إلى الشاشة الرئيسية».": {
     "en": "To install on iPhone or iPad, open the Share button in Safari, then choose “Add to Home Screen”.",
@@ -7432,6 +8356,13 @@
     "hi": "प्रकाशन तैयारी",
     "bn": "প্রকাশের প্রস্তুতি",
     "fr": "Préparation à la publication"
+  },
+  "هذا الإعلان منتهٍ": {
+    "en": "This listing has expired",
+    "ur": "یہ اشتہار ختم ہو چکا ہے",
+    "hi": "यह विज्ञापन समाप्त हो गया है",
+    "bn": "এই বিজ্ঞাপনটির মেয়াদ শেষ",
+    "fr": "Cette annonce a expiré"
   },
   "لم يُنفذ فحص بعد": {
     "en": "No check has run yet",
@@ -7475,6 +8406,13 @@
     "bn": "লঙ্ঘনকারী বিষয়বস্তু",
     "fr": "Contenu en infraction"
   },
+  "قيمة العرض غير صالحة": {
+    "en": "Invalid offer amount",
+    "ur": "پیشکش کی رقم درست نہیں",
+    "hi": "ऑफ़र राशि अमान्य है",
+    "bn": "অফারের পরিমাণ সঠিক নয়",
+    "fr": "Montant d'offre invalide"
+  },
   "مخالفة قابلة للمراجعة": {
     "en": "Reviewable violation",
     "ur": "قابلِ جائزہ خلاف ورزی",
@@ -7502,6 +8440,13 @@
     "hi": "शहर देश से मेल नहीं खाता",
     "bn": "শহর দেশের সাথে মেলে না",
     "fr": "La ville ne correspond pas au pays"
+  },
+  "تعذر الفحص": {
+    "en": "Scan failed",
+    "ur": "اسکین ناکام ہو گیا",
+    "hi": "स्कैन विफल रहा",
+    "bn": "স্ক্যান ব্যর্থ হয়েছে",
+    "fr": "Échec de l'analyse"
   },
   "مراقبة المنصة والفهرسة": {
     "en": "Platform & indexing monitoring",
@@ -7601,6 +8546,13 @@
     "bn": "অক্ষাংশ",
     "fr": "Latitude"
   },
+  "حجم الشركة": {
+    "en": "Company size",
+    "ur": "کمپنی کا حجم",
+    "hi": "कंपनी का आकार",
+    "bn": "কোম্পানির আকার",
+    "fr": "Taille de l'entreprise"
+  },
   "مكالمة فائتة": {
     "en": "Missed call",
     "ur": "مسڈ کال",
@@ -7621,6 +8573,13 @@
     "hi": "उत्पाद",
     "bn": "পণ্য",
     "fr": "Produit"
+  },
+  "حذف المحدد": {
+    "en": "Delete selected",
+    "ur": "منتخب حذف کریں",
+    "hi": "चयनित हटाएँ",
+    "bn": "নির্বাচিত মুছুন",
+    "fr": "Supprimer la sélection"
   },
   "منتجات الترويج": {
     "en": "Promotion products",
@@ -7664,6 +8623,13 @@
     "bn": "প্রথমে অ্যাকাউন্ট নম্বর যাচাই করা আবশ্যক",
     "fr": "Le numéro du compte doit d'abord être vérifié"
   },
+  "شراء فوري بسعر": {
+    "en": "Buy now for",
+    "ur": "فوری خریداری قیمت",
+    "hi": "तुरंत खरीद कीमत",
+    "bn": "তাৎক্ষণিক কেনা দামে",
+    "fr": "Achat immédiat pour"
+  },
   "يمكن التراجع عن هذه الدفعة": {
     "en": "This batch can be rolled back",
     "ur": "اس بیچ کو واپس لیا جا سکتا ہے",
@@ -7677,6 +8643,13 @@
     "hi": "केवल Coins बैलेंस से कटौती",
     "bn": "শুধুমাত্র Coins ব্যালেন্স থেকে কাটা হয়",
     "fr": "Déduit du solde Coins uniquement"
+  },
+  "نُشر": {
+    "en": "Posted",
+    "ur": "شائع ہوا",
+    "hi": "प्रकाशित",
+    "bn": "প্রকাশিত",
+    "fr": "Publié"
   },
   "إشعار تجريبي": {
     "en": "Test notification",
@@ -7726,6 +8699,13 @@
     "hi": "नया शहर जोड़ें",
     "bn": "নতুন শহর যোগ করুন",
     "fr": "Ajouter une nouvelle ville"
+  },
+  "تم حذف الوسائط اليتيمة": {
+    "en": "Orphan media deleted",
+    "ur": "یتیم میڈیا حذف کر دیا گیا",
+    "hi": "अनाथ मीडिया हटाया गया",
+    "bn": "অরফান মিডিয়া মুছে ফেলা হয়েছে",
+    "fr": "Médias orphelins supprimés"
   },
   "إعجاب بالإعلان": {
     "en": "Like listing",
@@ -7783,6 +8763,13 @@
     "bn": "অনব্লক করুন",
     "fr": "Débloquer"
   },
+  "حساب موثّق الهوية — لا يعني ضمانًا من المنصة": {
+    "en": "Identity-verified account — not a platform guarantee",
+    "ur": "شناخت تصدیق شدہ اکاؤنٹ — پلیٹ فارم کی ضمانت نہیں",
+    "hi": "पहचान-सत्यापित खाता — प्लेटफ़ॉर्म की गारंटी नहीं",
+    "bn": "পরিচয় যাচাইকৃত অ্যাকাউন্ট — প্ল্যাটফর্মের গ্যারান্টি নয়",
+    "fr": "Compte à identité vérifiée — sans garantie de la plateforme"
+  },
   "إلغاء هذا الإشعار المجدول؟": {
     "en": "Cancel this scheduled notification?",
     "ur": "اس شیڈیول کردہ نوٹیفیکیشن کو منسوخ کریں؟",
@@ -7838,6 +8825,13 @@
     "hi": "उन सूचनाओं के प्रकार चुनें जिन्हें आप प्राप्त करना चाहते हैं:",
     "bn": "আপনি যেসব ধরণের নোটিফিকেশন পেতে চান তা নির্বাচন করুন:",
     "fr": "Choisissez les types de notifications que vous souhaitez recevoir :"
+  },
+  "تنظيف الوسائط": {
+    "en": "Media cleanup",
+    "ur": "میڈیا صفائی",
+    "hi": "मीडिया सफ़ाई",
+    "bn": "মিডিয়া পরিষ্কার",
+    "fr": "Nettoyage des médias"
   },
   "اختر تاريخ ووقت الإرسال": {
     "en": "Choose send date and time",
@@ -7923,6 +8917,13 @@
     "bn": "Trip.com-এর ডিফল্ট ব্যানার ব্যবহার করুন",
     "fr": "Utiliser la bannière par défaut de Trip.com"
   },
+  "ينتهي في": {
+    "en": "Ends on",
+    "ur": "ختم ہوگا",
+    "hi": "समाप्त होगा",
+    "bn": "শেষ হবে",
+    "fr": "Se termine le"
+  },
   "بيع": {
     "en": "Sell",
     "ur": "فروخت",
@@ -7958,6 +8959,13 @@
     "bn": "সম্পর্কে জিজ্ঞাসা",
     "fr": "Demande à propos de"
   },
+  "فحص": {
+    "en": "Scan",
+    "ur": "اسکین کریں",
+    "hi": "स्कैन करें",
+    "bn": "স্ক্যান করুন",
+    "fr": "Analyser"
+  },
   "استهلاك الطاقة": {
     "en": "Power consumption",
     "ur": "توانائی کی کھپت",
@@ -7971,6 +8979,13 @@
     "hi": "घुमाने के लिए स्वाइप करें; ज़ूम करने के लिए दो उंगलियाँ इस्तेमाल करें",
     "bn": "ঘোরাতে সোয়াইপ করুন; জুম করতে দুইটি আঙুল ব্যবহার করুন",
     "fr": "Faites glisser pour faire pivoter ; utilisez deux doigts pour zoomer"
+  },
+  "حفظ الأسئلة": {
+    "en": "Save questions",
+    "ur": "سوالات محفوظ کریں",
+    "hi": "प्रश्न सहेजें",
+    "bn": "প্রশ্ন সংরক্ষণ",
+    "fr": "Enregistrer les questions"
   },
   "اسم الحي الجديد": {
     "en": "New neighborhood name",
@@ -8070,6 +9085,13 @@
     "bn": "পাড়া (কমা দিয়ে পৃথক)",
     "fr": "Quartiers (séparés par des virgules)"
   },
+  "تم الفحص": {
+    "en": "Scanned",
+    "ur": "اسکین ہو گیا",
+    "hi": "स्कैन किया गया",
+    "bn": "স্ক্যান করা হয়েছে",
+    "fr": "Analysés"
+  },
   "الأدمن": {
     "en": "Admin",
     "ur": "ایڈمن",
@@ -8161,12 +9183,33 @@
     "bn": "বিজ্ঞাপনগুলো স্বয়ংক্রিয়ভাবে মেয়াদ শেষ হয় না; এগুলো প্রশাসকের নিয়ন্ত্রণে ম্যানুয়াল পর্যালোচনা ও মুছার সরঞ্জাম।",
     "fr": "Les annonces n'expirent pas automatiquement ; ce sont des outils de révision et de suppression manuelle sous le contrôle de l'administration."
   },
+  "راجع الطلبات وحدّث حالتها — يصل المتقدم إشعار بكل تغيير": {
+    "en": "Review applications and update their status — applicants are notified of every change",
+    "ur": "درخواستوں کا جائزہ لیں اور حالت اپ ڈیٹ کریں",
+    "hi": "आवेदनों की समीक्षा करें और स्थिति अपडेट करें",
+    "bn": "আবেদন পর্যালোচনা ও অবস্থা আপডেট করুন",
+    "fr": "Examinez les candidatures et mettez à jour leur statut"
+  },
   "الإعلانات الأعلى جذبًا": {
     "en": "Most engaging ads",
     "ur": "سب سے زیادہ دلکش اشتہارات",
     "hi": "सबसे आकर्षक विज्ञापन",
     "bn": "সবচেয়ে আকর্ষণীয় বিজ্ঞাপন",
     "fr": "Annonces les plus attractives"
+  },
+  "أقل من أسعار إعلانات مشابهة في دولتك": {
+    "en": "Below prices of similar listings in your country",
+    "ur": "آپ کے ملک میں ملتے جلتے اشتہارات کی قیمتوں سے کم",
+    "hi": "आपके देश में समान विज्ञापनों की कीमतों से कम",
+    "bn": "আপনার দেশে একই ধরনের বিজ্ঞাপনের দামের চেয়ে কম",
+    "fr": "En dessous des prix d'annonces similaires dans votre pays"
+  },
+  "لا توجد متابعات بعد": {
+    "en": "No follows yet",
+    "ur": "ابھی کوئی فالو نہیں",
+    "hi": "अभी कोई फ़ॉलो नहीं",
+    "bn": "এখনো কোনো ফলো নেই",
+    "fr": "Aucun suivi pour le moment"
   },
   "الإعلانات المرفوع عنها علامات فقط": {
     "en": "Flagged ads only",
@@ -8181,6 +9224,13 @@
     "hi": "प्रकाशित विज्ञापन",
     "bn": "প্রকাশিত বিজ্ঞাপন",
     "fr": "Annonces publiées"
+  },
+  "الأيتام": {
+    "en": "Orphans",
+    "ur": "یتیم",
+    "hi": "अनाथ",
+    "bn": "অরফান",
+    "fr": "Orphelins"
   },
   "الإعلانات النشطة": {
     "en": "Active ads",
@@ -8294,6 +9344,20 @@
     "bn": "রেটিং",
     "fr": "Évaluation"
   },
+  "سيُنهي هذا المزاد فورًا وتتفق مع البائع على الدفع مباشرة.": {
+    "en": "This ends the auction immediately and you arrange payment directly with the seller.",
+    "ur": "اس سے نیلامی فوراً ختم ہو جائے گی اور ادائیگی بیچنے والے سے براہ راست طے کریں گے۔",
+    "hi": "इससे नीलामी तुरंत समाप्त होगी और भुगतान विक्रेता से सीधे तय करेंगे।",
+    "bn": "এতে নিলাম তাৎক্ষণিক শেষ হবে এবং বিক্রেতার সঙ্গে সরাসরি পেমেন্ট ঠিক করবেন।",
+    "fr": "Cela termine l'enchère immédiatement et vous convenez du paiement directement avec le vendeur."
+  },
+  "لا توجد عناصر يتيمة": {
+    "en": "No orphan items",
+    "ur": "کوئی یتیم آئٹم نہیں",
+    "hi": "कोई अनाथ आइटम नहीं",
+    "bn": "কোনো অরফান আইটেম নেই",
+    "fr": "Aucun élément orphelin"
+  },
   "التكرار": {
     "en": "Frequency",
     "ur": "تکرار",
@@ -8350,6 +9414,13 @@
     "bn": "লিঙ্গ",
     "fr": "Genre"
   },
+  "رسالة تعريفية اختيارية": {
+    "en": "Optional cover note",
+    "ur": "اختیاری تعارفی پیغام",
+    "hi": "वैकल्पिक परिचय संदेश",
+    "bn": "ঐচ্ছিক পরিচিতি বার্তা",
+    "fr": "Message de présentation facultatif"
+  },
   "الجهاز": {
     "en": "Device",
     "ur": "آلہ",
@@ -8405,6 +9476,20 @@
     "hi": "भूमिका",
     "bn": "ভূমিকা",
     "fr": "Rôle"
+  },
+  "سجل التنظيف": {
+    "en": "Cleanup log",
+    "ur": "صفائی کا لاگ",
+    "hi": "सफ़ाई लॉग",
+    "bn": "পরিষ্কারের লগ",
+    "fr": "Journal de nettoyage"
+  },
+  "قريب من أسعار إعلانات مشابهة في دولتك": {
+    "en": "Close to prices of similar listings in your country",
+    "ur": "آپ کے ملک میں ملتے جلتے اشتہارات کی قیمتوں کے قریب",
+    "hi": "आपके देश में समान विज्ञापनों की कीमतों के करीब",
+    "bn": "আপনার দেশে একই ধরনের বিজ্ঞাপনের দামের কাছাকাছি",
+    "fr": "Proche des prix d'annonces similaires dans votre pays"
   },
   "الدول ومصادر التفاعل": {
     "en": "Countries and interaction sources",
@@ -8525,6 +9610,13 @@
     "bn": "আমার অ্যাকাউন্ট নম্বর",
     "fr": "Mon numéro de compte"
   },
+  "أدخل سعراً مستهدفاً صحيحاً": {
+    "en": "Enter a valid target price",
+    "ur": "درست ہدف قیمت درج کریں",
+    "hi": "मान्य लक्ष्य कीमत दर्ज करें",
+    "bn": "সঠিক লক্ষ্য দাম দিন",
+    "fr": "Entrez un prix cible valide"
+  },
   "السعر المقترح": {
     "en": "Suggested price",
     "ur": "تجویز کردہ قیمت",
@@ -8538,6 +9630,13 @@
     "hi": "संपर्क पर कीमत",
     "bn": "যোগাযোগে মূল্য",
     "fr": "Prix sur contact"
+  },
+  "سؤال الفرز": {
+    "en": "Screening question",
+    "ur": "اسکریننگ سوال",
+    "hi": "स्क्रीनिंग प्रश्न",
+    "bn": "স্ক্রিনিং প্রশ্ন",
+    "fr": "Question de présélection"
   },
   "السلالة": {
     "en": "Breed",
@@ -8609,6 +9708,13 @@
     "bn": "উদ্দেশ্য",
     "fr": "But"
   },
+  "تقييم من حقائق الإعلان الحالية فقط؛ لا يضمن ترتيبًا أو فهرسة.": {
+    "en": "An evaluation from the listing's current facts only; it does not guarantee ranking or indexing.",
+    "ur": "تشخیص صرف فہرست کے موجودہ حقائق سے ہے؛ یہ درجہ بندی یا انڈیکسنگ کی ضمانت نہیں دیتی۔",
+    "hi": "मूल्यांकन केवल लिस्टिंग के वर्तमान तथ्यों से है; यह रैंकिंग या इंडेक्सिंग की गारंटी नहीं देता।",
+    "bn": "মূল্যায়ন শুধুমাত্র তালিকার বর্তমান তথ্য থেকে; এটি র‌্যাঙ্কিং বা ইনডেক্সিংয়ের নিশ্চয়তা দেয় না।",
+    "fr": "Une évaluation basée uniquement sur les faits actuels de l'annonce ; elle ne garantit ni classement ni indexation."
+  },
   "الفئات الأكثر مشاهدة": {
     "en": "Most viewed categories",
     "ur": "سب سے زیادہ دیکھے گئے زمرے",
@@ -8637,6 +9743,13 @@
     "bn": "ফিল্টার",
     "fr": "Filtres"
   },
+  "تم إنشاء تنبيه السعر": {
+    "en": "Price alert created",
+    "ur": "قیمت الرٹ بن گیا",
+    "hi": "मूल्य अलर्ट बनाया गया",
+    "bn": "দামের অ্যালার্ট তৈরি হয়েছে",
+    "fr": "Alerte de prix créée"
+  },
   "الفولت / الجهد": {
     "en": "Volt / Voltage",
     "ur": "وولٹ / وولٹیج",
@@ -8650,6 +9763,13 @@
     "hi": "वीडियो 60 मेगाबाइट से बड़ी है",
     "bn": "ভিডিওটি 60 মেগাবাইটের বেশি",
     "fr": "La vidéo dépasse 60 Mo"
+  },
+  "أعلى من أسعار إعلانات مشابهة في دولتك": {
+    "en": "Above prices of similar listings in your country",
+    "ur": "آپ کے ملک میں ملتے جلتے اشتہارات کی قیمتوں سے زیادہ",
+    "hi": "आपके देश में समान विज्ञापनों की कीमतों से अधिक",
+    "bn": "আপনার দেশে একই ধরনের বিজ্ঞাপনের দামের চেয়ে বেশি",
+    "fr": "Au-dessus des prix d'annonces similaires dans votre pays"
   },
   "الكلمات المحظورة": {
     "en": "Banned words",
@@ -8721,6 +9841,13 @@
     "bn": "ক্ষেত্র / বিশেষায়ন",
     "fr": "Domaine / Spécialisation"
   },
+  "سؤالان كحد أقصى — يجيب عنهما المتقدم قبل إرسال طلبه": {
+    "en": "Up to two questions — applicants answer them before submitting",
+    "ur": "زیادہ سے زیادہ دو سوالات",
+    "hi": "अधिकतम दो प्रश्न",
+    "bn": "সর্বোচ্চ দুটি প্রশ্ন",
+    "fr": "Deux questions maximum"
+  },
   "المدة": {
     "en": "Duration",
     "ur": "مدت",
@@ -8748,6 +9875,13 @@
     "hi": "शहर और मोहल्ले",
     "bn": "শহর ও পাড়া",
     "fr": "Villes et quartiers"
+  },
+  "تعذر إنشاء التنبيه": {
+    "en": "Could not create the alert",
+    "ur": "الرٹ نہیں بن سکا",
+    "hi": "अलर्ट नहीं बनाया जा सका",
+    "bn": "অ্যালার্ট তৈরি করা যায়নি",
+    "fr": "Impossible de créer l'alerte"
   },
   "المدينة، الحي": {
     "en": "City, neighborhood",
@@ -8868,6 +10002,20 @@
     "bn": "অবস্থান নির্দিষ্ট নয়",
     "fr": "Emplacement non spécifié"
   },
+  "تنبيه سعر بسعر مستهدف": {
+    "en": "Price alert with a target price",
+    "ur": "ہدف قیمت کے ساتھ قیمت الرٹ",
+    "hi": "लक्ष्य कीमत के साथ मूल्य अलर्ट",
+    "bn": "লক্ষ্য দামসহ দামের অ্যালার্ট",
+    "fr": "Alerte de prix avec prix cible"
+  },
+  "متابعة الإعلان": {
+    "en": "Following this listing",
+    "ur": "اس اشتہار کو فالو کر رہے ہیں",
+    "hi": "इस लिस्टिंग को फ़ॉलो कर रहे हैं",
+    "bn": "এই বিজ্ঞাপনটি ফলো করছেন",
+    "fr": "Vous suivez cette annonce"
+  },
   "النزول": {
     "en": "Drop-off",
     "ur": "ڈراپ-آف",
@@ -8896,6 +10044,13 @@
     "bn": "পয়েন্টস",
     "fr": "Points"
   },
+  "المقارنة داخل نفس الدولة فقط": {
+    "en": "comparison within the same country only",
+    "ur": "موازنہ صرف اسی ملک کے اندر",
+    "hi": "तुलना केवल उसी देश के भीतर",
+    "bn": "তুলনা শুধুমাত্র একই দেশের মধ্যে",
+    "fr": "comparaison dans le même pays uniquement"
+  },
   "النقاط في العرض": {
     "en": "Points in offer",
     "ur": "آفر میں پوائنٹس",
@@ -8910,12 +10065,26 @@
     "bn": "লক্ষ্য",
     "fr": "Objectif"
   },
+  "سبق أن قدّمت على هذه الوظيفة": {
+    "en": "You already applied to this job",
+    "ur": "آپ پہلے ہی اس ملازمت کے لیے درخواست دے چکے ہیں",
+    "hi": "आप इस नौकरी के लिए पहले आवेदन कर चुके हैं",
+    "bn": "আপনি ইতিমধ্যে এই চাকরিতে আবেদন করেছেন",
+    "fr": "Vous avez déjà postulé à cette offre"
+  },
   "الوزن (كجم)": {
     "en": "Weight (كجم)",
     "ur": "وزن (كجم)",
     "hi": "वज़न (كجم)",
     "bn": "ওজন (كجم)",
     "fr": "Poids (كجم)"
+  },
+  "تم إيداع مزايدتك — أنت الأعلى الآن": {
+    "en": "Your bid is in — you're the highest now",
+    "ur": "آپ کی بولی لگ گئی — اب آپ سب سے اوپر ہیں",
+    "hi": "आपकी बोली लग गई — अब आप सबसे ऊँचे हैं",
+    "bn": "আপনার বিড হয়েছে — এখন আপনিই সর্বোচ্চ",
+    "fr": "Votre enchère est placée — vous êtes le plus haut"
   },
   "الوسائط": {
     "en": "Media",
@@ -8965,6 +10134,13 @@
     "hi": "शुरू करने के लिए एक फोटो या एक शब्द काफी है",
     "bn": "শুরু করতে একটি ছবি বা একটি শব্দই যথেষ্ট",
     "fr": "Une photo ou un mot suffit pour commencer"
+  },
+  "السعر المستهدف": {
+    "en": "Target price",
+    "ur": "ہدف قیمت",
+    "hi": "लक्ष्य कीमत",
+    "bn": "লক্ষ্য দাম",
+    "fr": "Prix cible"
   },
   "انتهت صلاحية جلسة الدخول. حاول مرة أخرى.": {
     "en": "Login session has expired. Try again.",
@@ -9092,6 +10268,13 @@
     "bn": "দ্রুততর অভিজ্ঞতা, তাত্ক্ষণিক নোটিফিকেশন, এবং আপনার মোবাইলে লাইভ চ্যাট",
     "fr": "Expérience plus rapide, notifications instantanées et chat en direct sur votre mobile"
   },
+  "إنشاء تنبيه": {
+    "en": "Create alert",
+    "ur": "الرٹ بنائیں",
+    "hi": "अलर्ट बनाएँ",
+    "bn": "অ্যালার্ট তৈরি করুন",
+    "fr": "Créer l'alerte"
+  },
   "تجربة أسرع، إشعارات فورية، ومميزات حصرية على الجوال.": {
     "en": "Faster experience, instant notifications, and exclusive mobile features.",
     "ur": "تیز تر تجربہ، فوری نوٹیفیکیشنز، اور موبائل پر خصوصی خصوصیات.",
@@ -9105,6 +10288,13 @@
     "hi": "अपडेट",
     "bn": "আপডেট",
     "fr": "Mettre à jour"
+  },
+  "سنستخدم سيرتك المحفوظة": {
+    "en": "We'll use your saved CV",
+    "ur": "ہم آپ کا محفوظ CV استعمال کریں گے",
+    "hi": "हम आपका सहेजा CV उपयोग करेंगे",
+    "bn": "আমরা আপনার সংরক্ষিত CV ব্যবহার করব",
+    "fr": "Nous utiliserons votre CV enregistré"
   },
   "تحديد الصفحة": {
     "en": "Select page",
@@ -9140,6 +10330,13 @@
     "hi": "CRM एनालिटिक्स लोड हो रहा है...",
     "bn": "CRM বিশ্লেষণ লোড হচ্ছে...",
     "fr": "Chargement des analyses CRM..."
+  },
+  "مرحباً، بخصوص إعلان": {
+    "en": "Hello, about the listing",
+    "ur": "السلام علیکم، اشتہار کے بارے میں",
+    "hi": "नमस्ते, विज्ञापन के बारे में",
+    "bn": "হ্যালো, বিজ্ঞাপন সম্পর্কে",
+    "fr": "Bonjour, à propos de l'annonce"
   },
   "تصدير CSV": {
     "en": "Export CSV",
@@ -9196,6 +10393,13 @@
     "hi": "एक साथ हटाना असफल हुआ",
     "bn": "গুচ্ছ মুছে ফেলা ব্যর্থ",
     "fr": "Suppression en masse échouée"
+  },
+  "سننبهك عندما ينخفض السعر إلى السعر المستهدف أو أقل.": {
+    "en": "We will alert you when the price drops to your target or below.",
+    "ur": "جب قیمت آپ کے ہدف یا اس سے کم ہو جائے گی تو ہم آپ کو مطلع کریں گے۔",
+    "hi": "जब कीमत आपके लक्ष्य या उससे नीचे जाएगी तो हम आपको सूचित करेंगे।",
+    "bn": "দাম আপনার লক্ষ্য বা তার নিচে নামলে আমরা জানাব।",
+    "fr": "Nous vous alerterons lorsque le prix atteindra votre cible ou moins."
   },
   "تعذر المعاينة": {
     "en": "Could not preview",
@@ -9288,6 +10492,13 @@
     "bn": "মানচিত্রের ডেটা পড়া যায়নি",
     "fr": "Impossible de lire les données de la carte"
   },
+  "عرّف بنفسك باختصار...": {
+    "en": "Introduce yourself briefly...",
+    "ur": "اپنا مختصر تعارف لکھیں...",
+    "hi": "अपना संक्षिप्त परिचय लिखें...",
+    "bn": "সংক্ষেপে নিজের পরিচয় দিন...",
+    "fr": "Présentez-vous brièvement..."
+  },
   "تعذر قراءة سلامة البيانات من الخادم": {
     "en": "Unable to read data integrity from server",
     "ur": "سرور سے ڈیٹا کی سالمیت پڑھا نہیں جا سکی",
@@ -9308,6 +10519,13 @@
     "hi": "जोड़ना विफल रहा",
     "bn": "যোগ করা ব্যর্থ হলো",
     "fr": "Échec de l'ajout"
+  },
+  "تم إنشاء رموز استرداد جديدة": {
+    "en": "New recovery codes created",
+    "ur": "نئے ریکوری کوڈز بن گئے",
+    "hi": "नए रिकवरी कोड बनाए गए",
+    "bn": "নতুন রিকভারি কোড তৈরি হয়েছে",
+    "fr": "Nouveaux codes de récupération créés"
   },
   "تعذرت الجدولة": {
     "en": "Failed to schedule",
@@ -9435,6 +10653,13 @@
     "bn": "আপনার প্রস্তাব সফলভাবে বিক্রেতাকে পাঠানো হয়েছে",
     "fr": "Votre offre a été envoyée au vendeur avec succès"
   },
+  "أدخل رمز التحقق الحالي": {
+    "en": "Enter your current verification code",
+    "ur": "موجودہ تصدیقی کوڈ درج کریں",
+    "hi": "अपना वर्तमान सत्यापन कोड दर्ज करें",
+    "bn": "আপনার বর্তমান যাচাইকরণ কোড দিন",
+    "fr": "Entrez votre code de vérification actuel"
+  },
   "تم إيقاف الإشعارات على هذا المتصفح": {
     "en": "Notifications have been disabled on this browser",
     "ur": "اس براؤزر پر نوٹیفیکیشنز بند کر دی گئی ہیں",
@@ -9483,6 +10708,13 @@
     "hi": "डिवाइस वितरण",
     "bn": "ডিভাইস বিতরণ",
     "fr": "Distribution des appareils"
+  },
+  "غير مختار": {
+    "en": "Not selected",
+    "ur": "منتخب نہیں",
+    "hi": "चयनित नहीं",
+    "bn": "নির্বাচিত নয়",
+    "fr": "Non retenu"
   },
   "ثانية": {
     "en": "second",
@@ -9547,6 +10779,13 @@
     "bn": "প্রেরণ করা হচ্ছে...",
     "fr": "Envoi en cours..."
   },
+  "إنشاء رموز جديدة": {
+    "en": "Generate new codes",
+    "ur": "نئے کوڈز بنائیں",
+    "hi": "नए कोड बनाएँ",
+    "bn": "নতুন কোড তৈরি করুন",
+    "fr": "Générer de nouveaux codes"
+  },
   "جارٍ النشر...": {
     "en": "Publishing...",
     "ur": "شائع کیا جا رہا ہے...",
@@ -9560,6 +10799,20 @@
     "hi": "कार्य शेड्यूल",
     "bn": "কর্ম সূচি",
     "fr": "Planning de travail"
+  },
+  "نتائج البحث المحفوظ": {
+    "en": "Saved search results",
+    "ur": "محفوظ تلاش کے نتائج",
+    "hi": "सहेजी गई खोज के परिणाम",
+    "bn": "সংরক্ষিত অনুসন্ধানের ফলাফল",
+    "fr": "Résultats de la recherche enregistrée"
+  },
+  "تعذر الشراء الفوري": {
+    "en": "Buy now failed",
+    "ur": "فوری خریداری ناکام",
+    "hi": "तुरंत खरीद विफल",
+    "bn": "তাৎক্ষণিক কেনা ব্যর্থ",
+    "fr": "Échec de l'achat immédiat"
   },
   "جدولة": {
     "en": "Schedule",
@@ -9666,12 +10919,26 @@
     "bn": "ডিভাইস সেটিংস ব্যবহার করুন",
     "fr": "Utiliser les paramètres de l'appareil"
   },
+  "رموز الاسترداد المتبقية": {
+    "en": "Recovery codes remaining",
+    "ur": "باقی ریکوری کوڈز",
+    "hi": "शेष रिकवरी कोड",
+    "bn": "অবশিষ্ট রিকভারি কোড",
+    "fr": "Codes de récupération restants"
+  },
   "حسب التصنيف": {
     "en": "By category",
     "ur": "زمرہ کے مطابق",
     "hi": "श्रेणी के अनुसार",
     "bn": "বিভাগ অনুযায়ী",
     "fr": "Par catégorie"
+  },
+  "قدّم الآن": {
+    "en": "Apply now",
+    "ur": "ابھی درخواست دیں",
+    "hi": "अभी आवेदन करें",
+    "bn": "এখনই আবেদন করুন",
+    "fr": "Postuler"
   },
   "حمّل التطبيق": {
     "en": "Download the app",
@@ -9778,6 +11045,13 @@
     "bn": "টেক্সটে ফোন নম্বর",
     "fr": "Numéro de téléphone dans le texte"
   },
+  "أعلام الميزات وتنظيف الوسائط": {
+    "en": "Feature flags & media cleanup",
+    "ur": "فیچر فلیگز اور میڈیا صفائی",
+    "hi": "फ़ीचर फ़्लैग और मीडिया सफ़ाई",
+    "bn": "ফিচার ফ্ল্যাগ ও মিডিয়া পরিষ্কার",
+    "fr": "Feature flags et nettoyage des médias"
+  },
   "روابط/IBAN/خارج التطبيق": {
     "en": "Links/IBAN/outside the app",
     "ur": "لنکس/IBAN/ایپ کے باہر",
@@ -9869,6 +11143,13 @@
     "bn": "শুরু মূল্য",
     "fr": "Prix de départ"
   },
+  "قدّمت في": {
+    "en": "Applied on",
+    "ur": "درخواست کی تاریخ",
+    "hi": "आवेदन तिथि",
+    "bn": "আবেদনের তারিখ",
+    "fr": "Postulé le"
+  },
   "سلامة البيانات": {
     "en": "Data safety",
     "ur": "ڈیٹا کی سالمیت",
@@ -9889,6 +11170,13 @@
     "hi": "कारें",
     "bn": "গাড়ি",
     "fr": "Voitures"
+  },
+  "إخفاء الردود": {
+    "en": "Hide replies",
+    "ur": "جوابات چھپائیں",
+    "hi": "उत्तर छिपाएँ",
+    "bn": "উত্তর লুকান",
+    "fr": "Masquer les réponses"
   },
   "سيتم إيقاف الإعلان مؤقتاً (لن يظهر في القوائم) لكنه لن يُحذف. تستطيع استئنافه أي وقت. متابعة؟": {
     "en": "This listing will be paused (it won't appear in listings) but won't be deleted. You can resume it at any time. Continue?",
@@ -10016,6 +11304,13 @@
     "bn": "সেশনের সংখ্যা",
     "fr": "Nombre de sessions"
   },
+  "عرض الردود والرد": {
+    "en": "View replies & reply",
+    "ur": "جوابات دیکھیں اور جواب دیں",
+    "hi": "उत्तर देखें और उत्तर दें",
+    "bn": "উত্তর দেখুন ও উত্তর দিন",
+    "fr": "Voir les réponses et répondre"
+  },
   "عدد الحمامات": {
     "en": "Number of bathrooms",
     "ur": "باتھ رومز کی تعداد",
@@ -10064,6 +11359,13 @@
     "hi": "प्राप्त प्रस्ताव",
     "bn": "প্রাপ্ত প্রস্তাব",
     "fr": "Offre reçue"
+  },
+  "لا متقدمون بعد": {
+    "en": "No applicants yet",
+    "ur": "ابھی کوئی درخواست دہندہ نہیں",
+    "hi": "अभी कोई आवेदक नहीं",
+    "bn": "এখনো কোনো আবেদনকারী নেই",
+    "fr": "Aucun candidat pour le moment"
   },
   "عرضي": {
     "en": "My offer",
@@ -10127,6 +11429,13 @@
     "hi": "वर्तमान में अनुपलब्ध",
     "bn": "বর্তমানে উপলব্ধ নয়",
     "fr": "Actuellement indisponible"
+  },
+  "إيقاف المشاركة": {
+    "en": "Stop sharing",
+    "ur": "شیئرنگ روکیں",
+    "hi": "साझा करना बंद करें",
+    "bn": "শেয়ার করা বন্ধ করুন",
+    "fr": "Arrêter le partage"
   },
   "غير مفعّل": {
     "en": "Not activated",
@@ -10212,6 +11521,13 @@
     "bn": "গ্রহণ",
     "fr": "Accepter"
   },
+  "مبروك! اشتريت بسعر الشراء الفوري — تواصل مع البائع لإتمام البيع مباشرة": {
+    "en": "Congrats! You bought at the buy-now price — contact the seller to complete the sale directly",
+    "ur": "مبارک ہو! آپ نے فوری قیمت پر خرید لیا — فروخت مکمل کرنے کے لیے بیچنے والے سے رابطہ کریں",
+    "hi": "बधाई हो! आपने तुरंत कीमत पर खरीदा — बिक्री पूरी करने के लिए विक्रेता से संपर्क करें",
+    "bn": "অভিনন্দন! তাৎক্ষণিক দামে কিনেছেন — বিক্রি সম্পন্ন করতে বিক্রেতার সঙ্গে যোগাযোগ করুন",
+    "fr": "Félicitations ! Acheté au prix immédiat — contactez le vendeur pour finaliser la vente directement"
+  },
   "قدم عرض سعر": {
     "en": "Make an offer",
     "ur": "عرض قیمت پیش کریں",
@@ -10240,6 +11556,13 @@
     "bn": "শহর সংরক্ষণ করা যায়নি",
     "fr": "Impossible d'enregistrer votre ville"
   },
+  "شارك موقعك الحي لمدة 15 دقيقة. هل تريد المتابعة؟": {
+    "en": "Share your live location for 15 minutes. Continue?",
+    "ur": "اپنا لائیو مقام 15 منٹ کے لیے شیئر کریں۔ جاری رکھیں؟",
+    "hi": "अपना लाइव स्थान 15 मिनट के लिए साझा करें। जारी रखें?",
+    "bn": "15 মিনিটের জন্য আপনার লাইভ অবস্থান শেয়ার করুন। চালিয়ে যাবেন?",
+    "fr": "Partager votre position en direct pendant 15 minutes. Continuer ?"
+  },
   "قيمة العرض": {
     "en": "Offer value",
     "ur": "پیشکش کی رقم",
@@ -10253,6 +11576,13 @@
     "hi": "स्टोर कैटलॉग",
     "bn": "দোকানের ক্যাটালগ",
     "fr": "Catalogue du magasin"
+  },
+  "لا وظائف مفتوحة حاليًا في دولتك": {
+    "en": "No open jobs in your country right now",
+    "ur": "آپ کے ملک میں ابھی کوئی کھلی ملازمت نہیں",
+    "hi": "आपके देश में अभी कोई खुली नौकरी नहीं",
+    "bn": "আপনার দেশে এখন কোনো খোলা চাকরি নেই",
+    "fr": "Aucune offre ouverte dans votre pays"
   },
   "كل أنواع العلامات": {
     "en": "All tag types",
@@ -10317,6 +11647,13 @@
     "bn": "নিষিদ্ধ শব্দ",
     "fr": "Mots interdits"
   },
+  "تعذر تقييم اكتمال الإعلان": {
+    "en": "Could not evaluate listing completeness",
+    "ur": "اشتہار کی تکمیل کا جائزہ نہیں ہو سکا",
+    "hi": "विज्ञापन पूर्णता का मूल्यांकन नहीं हो सका",
+    "bn": "বিজ্ঞাপনের সম্পূর্ণতা মূল্যায়ন করা যায়নি",
+    "fr": "Impossible d'évaluer l'exhaustivité de l'annonce"
+  },
   "كلمة محظورة:": {
     "en": "Banned word:",
     "ur": "ممنوعہ لفظ:",
@@ -10358,6 +11695,13 @@
     "hi": "वर्तमान में कोई शेड्यूल की गई सूचनाएँ नहीं।",
     "bn": "এখন কোনো নির্ধারিত নোটিফিকেশন নেই।",
     "fr": "Aucune notification programmée pour le moment."
+  },
+  "تمت مشاركة موقعك الحي": {
+    "en": "Live location shared",
+    "ur": "لائیو مقام شیئر کر دیا گیا",
+    "hi": "लाइव स्थान साझा किया गया",
+    "bn": "লাইভ অবস্থান শেয়ার করা হয়েছে",
+    "fr": "Position en direct partagée"
   },
   "لا توجد إعلانات": {
     "en": "No ads",
@@ -10450,6 +11794,13 @@
     "bn": "এর নিচে বিক্রি হবে না",
     "fr": "Ne sera pas vendu en dessous"
   },
+  "لم تقدّم على أي وظيفة بعد": {
+    "en": "You haven't applied to any job yet",
+    "ur": "آپ نے ابھی کسی ملازمت کے لیے درخواست نہیں دی",
+    "hi": "आपने अभी किसी नौकरी के लिए आवेदन नहीं किया",
+    "bn": "আপনি এখনো কোনো চাকরিতে আবেদন করেননি",
+    "fr": "Vous n'avez encore postulé à aucune offre"
+  },
   "لهذه الدولة overrides مخصصة:": {
     "en": "Custom overrides for this country:",
     "ur": "اس ملک کے لیے مخصوص اووررائیڈز:",
@@ -10470,6 +11821,13 @@
     "hi": "अनुयायी",
     "bn": "ফলোয়ার",
     "fr": "Abonné"
+  },
+  "تعذر مشاركة الموقع الحي": {
+    "en": "Could not share live location",
+    "ur": "لائیو مقام شیئر نہیں ہو سکا",
+    "hi": "लाइव स्थान साझा नहीं हो सका",
+    "bn": "লাইভ অবস্থান শেয়ার করা যায়নি",
+    "fr": "Impossible de partager la position en direct"
   },
   "متابعة بحساب Apple": {
     "en": "Continue with Apple",
@@ -10597,6 +11955,13 @@
     "bn": "সেশন সময়কাল",
     "fr": "Durée de la session"
   },
+  "تم إيقاف مشاركة الموقع الحي": {
+    "en": "Live location sharing stopped",
+    "ur": "لائیو مقام کی شیئرنگ روک دی گئی",
+    "hi": "लाइव स्थान साझा करना बंद किया गया",
+    "bn": "লাইভ অবস্থান শেয়ার বন্ধ করা হয়েছে",
+    "fr": "Partage de position en direct arrêté"
+  },
   "مدة الخدمة": {
     "en": "Service duration",
     "ur": "سروس کی مدت",
@@ -10645,6 +12010,13 @@
     "hi": "स्थानांतरण पथ",
     "bn": "স্থানান্তরণের পথ",
     "fr": "Chemin de transfert"
+  },
+  "معرض الأعمال": {
+    "en": "Portfolio",
+    "ur": "پورٹ فولیو",
+    "hi": "पोर्टफोलियो",
+    "bn": "পোর্টফোলিও",
+    "fr": "Portfolio"
   },
   "مستخدمون بدون دولة": {
     "en": "Users without country",
@@ -10708,6 +12080,13 @@
     "hi": "मुफ़्त",
     "bn": "বিনামূল্যে",
     "fr": "Gratuit"
+  },
+  "تعذر إيقاف مشاركة الموقع الحي": {
+    "en": "Could not stop live location sharing",
+    "ur": "لائیو مقام کی شیئرنگ نہیں رک سکی",
+    "hi": "लाइव स्थान साझा करना बंद नहीं हो सका",
+    "bn": "লাইভ অবস্থান শেয়ার বন্ধ করা যায়নি",
+    "fr": "Impossible d'arrêter le partage de position en direct"
   },
   "مقبول": {
     "en": "Accepted",
@@ -10828,12 +12207,26 @@
     "bn": "সক্রিয়",
     "fr": "Actifs"
   },
+  "شارك موقعي الحي": {
+    "en": "Share my live location",
+    "ur": "میرا لائیو مقام شیئر کریں",
+    "hi": "मेरा लाइव स्थान साझा करें",
+    "bn": "আমার লাইভ অবস্থান শেয়ার করুন",
+    "fr": "Partager ma position en direct"
+  },
   "نشطون آخر دقيقتين": {
     "en": "Active in the last 2 minutes",
     "ur": "پچھلے 2 منٹ میں فعال",
     "hi": "पिछले 2 मिनट में सक्रिय",
     "bn": "গত 2 মিনিটে সক্রিয়",
     "fr": "Actifs dans les 2 dernières minutes"
+  },
+  "معلومات الباحث عن عمل": {
+    "en": "Job seeker info",
+    "ur": "ملازمت تلاش کرنے والے کی معلومات",
+    "hi": "नौकरी खोजने वाले की जानकारी",
+    "bn": "চাকরিপ্রার্থীর তথ্য",
+    "fr": "Infos du candidat"
   },
   "نطاق الراتب": {
     "en": "Salary range",
@@ -10855,6 +12248,13 @@
     "hi": "योग्य आमंत्रण अंक",
     "bn": "যোগ্য আমন্ত্রণ পয়েন্ট",
     "fr": "Points d'invitation éligibles"
+  },
+  "شراء فوري": {
+    "en": "Buy now",
+    "ur": "فوری خریداری",
+    "hi": "तुरंत खरीद",
+    "bn": "তাৎক্ষণিক কেনা",
+    "fr": "Achat immédiat"
   },
   "نقطة الالتقاط": {
     "en": "Pickup point",
@@ -11030,6 +12430,13 @@
     "hi": "ईंधन का प्रकार",
     "bn": "ইন্ধনের ধরন",
     "fr": "Type de carburant"
+  },
+  "معلومات جهة التوظيف": {
+    "en": "Employer info",
+    "ur": "آجر کی معلومات",
+    "hi": "नियोक्ता की जानकारी",
+    "bn": "নিয়োগকর্তার তথ্য",
+    "fr": "Infos de l'employeur"
   },
   "هذا الحساب محظور": {
     "en": "This account is blocked",
@@ -11219,6 +12626,13 @@
     "hi": "📤 परीक्षण नोटिफिकेशन भेजा गया — कुछ सेकंड में जाँच करें",
     "bn": "📤 টেস্ট বিজ্ঞপ্তি পাঠানো হয়েছে — কয়েক সেকেন্ডের মধ্যে পরীক্ষা করুন",
     "fr": "📤 Notification de test envoyée — vérifiez dans quelques secondes"
+  },
+  "وظائف أخرى من نفس الجهة": {
+    "en": "More jobs from this employer",
+    "ur": "اسی آجر کی دیگر ملازمتیں",
+    "hi": "इसी नियोक्ता की अन्य नौकरियाँ",
+    "bn": "একই নিয়োগকর্তার অন্য চাকরি",
+    "fr": "Autres offres de cet employeur"
   },
   "مدة المزاد من يوم إلى 7 أيام كحد أقصى؛ وينتهي تلقائيًا ويُنقل إلى ملفك الشخصي.": {
     "en": "Auction duration is 1 to 7 days maximum; it ends automatically and moves to your profile.",
@@ -11416,6 +12830,13 @@
     "bn": "Request description",
     "fr": "Request description"
   },
+  "وظيفة": {
+    "en": "Job",
+    "ur": "ملازمت",
+    "hi": "नौकरी",
+    "bn": "চাকরি",
+    "fr": "Emploi"
+  },
   "آخر حركة": {
     "en": "Latest activity",
     "ur": "حالیہ سرگرمی",
@@ -11612,6 +13033,13 @@
     "bn": "মোড",
     "fr": "Mode"
   },
+  "وظيفة شاغرة": {
+    "en": "Job opening",
+    "ur": "خالی ملازمت",
+    "hi": "रिक्त पद",
+    "bn": "শূন্য পদ",
+    "fr": "Poste vacant"
+  },
   "انتظر عرض المكالمة ثم حاول مرة أخرى": {
     "en": "Wait for the call offer, then try again",
     "ur": "کال آفر کا انتظار کریں، پھر دوبارہ کوشش کریں",
@@ -11800,6 +13228,13 @@
     "hi": "कोटा सीमा %",
     "bn": "কোটা সীমা %",
     "fr": "Seuil de quota %"
+  },
+  "وظيفة مفتوحة": {
+    "en": "open jobs",
+    "ur": "کھلی ملازمتیں",
+    "hi": "खुली नौकरियाँ",
+    "bn": "খোলা চাকরি",
+    "fr": "offres ouvertes"
   },
   "غير مهيأ": {
     "en": "Not configured",
@@ -11997,6 +13432,13 @@
     "bn": "রেট উপরের সেবার বিবরণে মূল্য উপাদানে লিখতে হয়",
     "fr": "Le tarif se saisit dans le composant de tarification des détails du service ci-dessus"
   },
+  "يوم للتقديم": {
+    "en": "days left to apply",
+    "ur": "دن درخواست کے لیے باقی",
+    "hi": "दिन आवेदन के लिए शेष",
+    "bn": "দিন আবেদনের বাকি",
+    "fr": "jours pour postuler"
+  },
   "الثقة": {
     "en": "Confidence",
     "ur": "اعتماد",
@@ -12192,5 +13634,103 @@
     "hi": "क्या वर्तमान ड्राफ्ट स्थायी रूप से हटाएँ?",
     "bn": "বর্তমান খসড়া স্থায়ীভাবে মুছবেন?",
     "fr": "Supprimer définitivement le brouillon actuel ?"
+  },
+  "أدوات الإدارة": {
+    "en": "Admin tools",
+    "ur": "ایڈمن ٹولز",
+    "hi": "एडमिन टूल्स",
+    "bn": "অ্যাডমিন টুলস",
+    "fr": "Outils d'administration"
+  },
+  "معرف المستخدم": {
+    "en": "User ID",
+    "ur": "صارف کی شناخت",
+    "hi": "उपयोगकर्ता आईडी",
+    "bn": "ব্যবহারকারীর আইডি",
+    "fr": "ID utilisateur"
+  },
+  "عدد النقاط": {
+    "en": "Number of points",
+    "ur": "پوائنٹس کی تعداد",
+    "hi": "पॉइंट्स की संख्या",
+    "bn": "পয়েন্টের সংখ্যা",
+    "fr": "Nombre de points"
+  },
+  "منح النقاط": {
+    "en": "Grant points",
+    "ur": "پوائنٹس دیں",
+    "hi": "पॉइंट्स दें",
+    "bn": "পয়েন্ট দিন",
+    "fr": "Attribuer des points"
+  },
+  "تم منح النقاط بنجاح": {
+    "en": "Points granted successfully",
+    "ur": "پوائنٹس کامیابی سے دیے گئے",
+    "hi": "पॉइंट्स सफलतापूर्वक दिए गए",
+    "bn": "পয়েন্ট সফলভাবে দেওয়া হয়েছে",
+    "fr": "Points attribués avec succès"
+  },
+  "تعذر منح النقاط": {
+    "en": "Could not grant points",
+    "ur": "پوائنٹس نہیں دیے جا سکے",
+    "hi": "पॉइंट्स नहीं दिए जा सके",
+    "bn": "পয়েন্ট দেওয়া যায়নি",
+    "fr": "Impossible d'attribuer les points"
+  },
+  "حذف الإعلانات التجريبية": {
+    "en": "Delete demo listings",
+    "ur": "ڈیمو اشتہارات حذف کریں",
+    "hi": "डेमो विज्ञापन हटाएँ",
+    "bn": "ডেমো বিজ্ঞাপন মুছুন",
+    "fr": "Supprimer les annonces de démonstration"
+  },
+  "سيتم حذف جميع الإعلانات التجريبية نهائياً. متابعة؟": {
+    "en": "All demo listings will be permanently deleted. Continue?",
+    "ur": "تمام ڈیمو اشتہارات مستقل طور پر حذف ہو جائیں گے۔ جاری رکھیں؟",
+    "hi": "सभी डेमो विज्ञापन स्थायी रूप से हटा दिए जाएँगे। जारी रखें?",
+    "bn": "সব ডেমো বিজ্ঞাপন স্থায়ীভাবে মুছে যাবে। চালিয়ে যাবেন?",
+    "fr": "Toutes les annonces de démonstration seront définitivement supprimées. Continuer ?"
+  },
+  "تم حذف الإعلانات التجريبية": {
+    "en": "Demo listings deleted",
+    "ur": "ڈیمو اشتہارات حذف ہو گئے",
+    "hi": "डेमो विज्ञापन हटाए गए",
+    "bn": "ডেমো বিজ্ঞাপন মুছে ফেলা হয়েছে",
+    "fr": "Annonces de démonstration supprimées"
+  },
+  "تعذر حذف الإعلانات التجريبية": {
+    "en": "Could not delete demo listings",
+    "ur": "ڈیمو اشتہارات حذف نہیں ہو سکے",
+    "hi": "डेमो विज्ञापन नहीं हटाए जा सके",
+    "bn": "ডেমো বিজ্ঞাপন মোছা যায়নি",
+    "fr": "Impossible de supprimer les annonces de démonstration"
+  },
+  "إرسال ملخص يومي تجريبي": {
+    "en": "Send test daily digest",
+    "ur": "ٹیسٹ روزانہ خلاصہ بھیجیں",
+    "hi": "टेस्ट दैनिक सारांश भेजें",
+    "bn": "পরীক্ষামূলক দৈনিক সারাংশ পাঠান",
+    "fr": "Envoyer un résumé quotidien de test"
+  },
+  "تم إرسال الملخص التجريبي": {
+    "en": "Test digest sent",
+    "ur": "ٹیسٹ خلاصہ بھیج دیا گیا",
+    "hi": "टेस्ट सारांश भेजा गया",
+    "bn": "পরীক্ষামূলক সারাংশ পাঠানো হয়েছে",
+    "fr": "Résumé de test envoyé"
+  },
+  "تعذر إرسال الملخص التجريبي": {
+    "en": "Could not send the test digest",
+    "ur": "ٹیسٹ خلاصہ نہیں بھیجا جا سکا",
+    "hi": "टेस्ट सारांश नहीं भेजा जा सका",
+    "bn": "পরীক্ষামূলক সারাংশ পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer le résumé de test"
+  },
+  "تعذر حذف المحادثة": {
+    "en": "Could not delete the conversation",
+    "ur": "گفتگو حذف نہیں ہو سکی",
+    "hi": "बातचीत नहीं हटाई जा सकी",
+    "bn": "কথোপকথন মোছা যায়নি",
+    "fr": "Impossible de supprimer la conversation"
   }
 }

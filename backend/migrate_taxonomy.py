@@ -36,8 +36,17 @@ from collections import Counter
 import taxonomy as tx
 from taxonomy_validation import (
     LEGACY_FIELD_KEY_ALIASES, SYSTEM_CUSTOM_FIELD_KEYS, _is_empty,
-    field_definition, normalize_value,
+    field_definition, jobs_intent, normalize_jobs_legacy, normalize_value,
 )
+
+
+def _jobs_sector_from_industry(cf):
+    """Stored industry (stable key or legacy Arabic) -> sector subcategory."""
+    raw = str((cf or {}).get("industry") or "").strip()
+    if not raw:
+        return None
+    key = tx.LEGACY_VALUE_ALIASES.get("industry", {}).get(raw, raw)
+    return tx.INDUSTRY_TO_JOB_SECTOR.get(key)
 
 
 def _resolve_listing_taxonomy(doc, report):
@@ -57,6 +66,14 @@ def _resolve_listing_taxonomy(doc, report):
             target = tx.LEGACY_VALUE_ALIASES.get("property_type", {}).get(prop)
             if target in ("shop", "office", "warehouse"):
                 new_sub = target
+        # Phase 4 slice 4J-1: legacy jobs intent-subcategories map to the
+        # professional sector named by the stored industry field (general
+        # sector when absent/unmapped); intent rides in extra post_type.
+        if (category, subcategory) in (("jobs", "job_offer"),
+                                       ("jobs", "job_seeker")):
+            sector = _jobs_sector_from_industry(doc.get("custom_fields"))
+            if sector:
+                new_sub = sector
         return new_cat, new_sub, dict(extra)
     if tx.get_category(category):
         # Known main, unknown/absent subcategory: keep subcategory as-is
@@ -75,6 +92,15 @@ def _resolve_listing_taxonomy(doc, report):
 def transform_custom_fields(category, subcategory, custom_fields, report):
     """Normalize one custom_fields dict; unmapped kept + reported."""
     cf = dict(custom_fields or {})
+    if category == "jobs":
+        intent = jobs_intent(subcategory, cf)
+        cf, transformed = normalize_jobs_legacy(cf, intent)
+        for item in transformed:
+            report["field_key_renamed"][item] += 1
+        # industry derives from the sector (general keeps stored value).
+        sector_industry = tx.JOB_SECTOR_TO_INDUSTRY.get(subcategory or "")
+        if sector_industry and subcategory != "general_jobs":
+            cf["industry"] = sector_industry
 
     for legacy_key, target_key in LEGACY_FIELD_KEY_ALIASES.items():
         if legacy_key not in cf or _is_empty(cf.get(legacy_key)):
@@ -147,7 +173,11 @@ def transform_listing(doc, report=None):
         new_doc["subcategory"] = new_sub
 
     original_cf = doc.get("custom_fields") or {}
-    new_cf = transform_custom_fields(new_cat, new_sub, original_cf, report)
+    cf_in = dict(original_cf)
+    for key, value in extra.items():
+        if _is_empty(cf_in.get(key)):
+            cf_in[key] = value
+    new_cf = transform_custom_fields(new_cat, new_sub, cf_in, report)
     for key, value in extra.items():
         if _is_empty(new_cf.get(key)):
             new_cf[key] = value
@@ -172,15 +202,26 @@ def transform_saved_search(doc, report=None):
     if category:
         resolved = tx.resolve_subcategory(category, doc.get("subcategory"))
         if resolved:
-            new_doc["category"], new_sub, _ = resolved
+            new_doc["category"], new_sub, extra = resolved
+            if (category, doc.get("subcategory")) in (
+                    ("jobs", "job_offer"), ("jobs", "job_seeker")):
+                sector = _jobs_sector_from_industry(doc.get("custom_fields"))
+                if sector:
+                    new_sub = sector
+                if extra:
+                    cf = dict(new_doc.get("custom_fields") or {})
+                    for key, value in extra.items():
+                        cf.setdefault(key, value)
+                    new_doc["custom_fields"] = cf
             if doc.get("subcategory"):
                 new_doc["subcategory"] = new_sub
         else:
             new_doc["category"] = tx.resolve_category_key(category)
-    if isinstance(doc.get("custom_fields"), dict) and doc["custom_fields"]:
+    if isinstance(new_doc.get("custom_fields"), dict) and \
+            new_doc["custom_fields"]:
         new_doc["custom_fields"] = transform_custom_fields(
             new_doc.get("category"), new_doc.get("subcategory"),
-            doc["custom_fields"], report)
+            new_doc["custom_fields"], report)
     changed = new_doc != doc
     if changed:
         report["changed"] += 1

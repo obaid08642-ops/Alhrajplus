@@ -394,7 +394,7 @@ def test_d13_story_create_enforces_host_required_fields(db):
     assert exc.value.status_code == 422
     body.custom_fields = {"post_type": "offer", "job_title": "محاسب",
                           "industry": "accounting_finance", "experience": "3_5",
-                          "employment_type": "full_time"}
+                          "employment_type": "full_time", "workplace_type": "on_site"}
     created = run(server.create_listing(body, USER))
     assert created["listing_format"] == "story"
     assert created["custom_fields"]["is_story"] is True
@@ -938,7 +938,7 @@ def test_d19_post_type_validated_and_synced(db):
         custom_fields={"post_type": "seeker", "job_title": "محاسب",
                        "industry": "accounting_finance",
                        "experience": "3_5",
-                       "employment_type": "full_time"}), USER))
+                       "employment_type": "full_time", "workplace_type": "on_site"}), USER))
     assert created["post_type"] == "seeker"
     assert created["custom_fields"]["post_type"] == "seeker"
     # Top level only mirrors into custom_fields and satisfies required.

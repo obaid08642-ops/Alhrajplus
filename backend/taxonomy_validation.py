@@ -83,6 +83,8 @@ LEGACY_FIELD_KEY_ALIASES = {
     "power": "inverter",
     "phone_color": "color",
     "mileage": "kilometers",
+    # Phase 4 slice 4J-1: duplicate nationality question merged.
+    "nationality_required": "nationality_preference",
 }
 
 # Presence of the legacy key satisfies the required taxonomy field even
@@ -114,11 +116,14 @@ def category_fields(category_key):
     return list(cat["fields"]) if cat else []
 
 
-def applicable_fields(category_key, subcategory_key, country=None):
+def applicable_fields(category_key, subcategory_key, country=None,
+                      post_type=None):
     """Fields applying to this subcategory (subcategory-less fields always).
 
     Country-scoped fields (dialect spec §2) apply only in their countries;
     country=None keeps the generic behaviour for migration/admin paths.
+    `post_type` (Phase 4 slice 4J-1) filters intent variants: fields whose
+    visible_when pins post_type apply only to that intent.
     """
     out = []
     for f in category_fields(category_key):
@@ -127,8 +132,156 @@ def applicable_fields(category_key, subcategory_key, country=None):
             continue
         if country and not tx.node_visible_in_country(f, country):
             continue
+        vw = f.get("visible_when") or {}
+        if post_type and vw.get("field") == "post_type" and \
+                post_type not in (vw.get("in") or []):
+            continue
         out.append(f)
     return out
+
+
+# ============================================================================
+# Jobs legacy transforms + intent variants (Phase 4 slice 4J-1)
+# ============================================================================
+_REMOTE_ALLOWED_TO_WORKPLACE = {
+    "yes": "remote", "hybrid_work": "hybrid", "no": "on_site",
+    "نعم": "remote", "هجين": "hybrid", "لا": "on_site",
+}
+_VISA_STATUS_TO_IQAMA = {
+    "provided": "new_visa", "transfer": "transferable",
+    "not_required": "not_required",
+    "تأشيرة متوفرة": "new_visa", "نقل كفالة": "transferable",
+    "لا تتطلب": "not_required",
+    # "unspecified" carries no information: dropped, reported by migration.
+}
+_SKILL_TAG_SPLIT = re.compile(r"[,،;؛|/\n]+")
+
+
+def _skill_key_by_label():
+    out = {}
+    for key in tx._SKILL_KEYS:
+        out[key] = key
+        out[tx.OPTION_LABELS[key]["ar"]] = key
+        out[tx.OPTION_LABELS[key]["en"].lower()] = key
+    return out
+
+
+def parse_skill_tags(value):
+    """Free-text/list skills -> (catalog_keys, free_tags) normalized.
+
+    Catalog matches by stable key or Arabic/English label; the rest are
+    free tags, trimmed and de-duplicated case-insensitively.
+    """
+    if value is None:
+        return [], []
+    items = value if isinstance(value, list) else _SKILL_TAG_SPLIT.split(str(value))
+    by_label = _skill_key_by_label()
+    keys, free, seen = [], [], set()
+    for item in items:
+        if not isinstance(item, str):
+            continue
+        tag = item.strip()
+        if not tag:
+            continue
+        hit = by_label.get(tag) or by_label.get(tag.lower())
+        if hit:
+            if hit not in keys:
+                keys.append(hit)
+        elif tag.lower() not in seen:
+            seen.add(tag.lower())
+            free.append(tag)
+    return keys, free
+
+
+def normalize_jobs_legacy(cf, intent=None):
+    """Rewrite pre-4J-1 jobs custom_fields keys/values in place copy.
+
+    Returns (cf, transformed) where transformed lists "old->new" / dropped
+    keys for migration reporting. Never invents data: unmapped values are
+    left for the caller to keep + report (migration) or reject (create).
+    """
+    cf = dict(cf or {})
+    transformed = []
+    if "remote_allowed" in cf and not _is_empty(cf.get("remote_allowed")):
+        mapped = _REMOTE_ALLOWED_TO_WORKPLACE.get(
+            str(cf["remote_allowed"]).strip())
+        if mapped and _is_empty(cf.get("workplace_type")):
+            cf["workplace_type"] = mapped
+            transformed.append("remote_allowed->workplace_type")
+        if mapped:
+            cf.pop("remote_allowed")
+    if "visa_status" in cf and not _is_empty(cf.get("visa_status")):
+        mapped = _VISA_STATUS_TO_IQAMA.get(str(cf["visa_status"]).strip())
+        if mapped and _is_empty(cf.get("transferable_iqama")):
+            cf["transferable_iqama"] = mapped
+            transformed.append("visa_status->transferable_iqama")
+        elif str(cf["visa_status"]).strip() in ("unspecified", "غير محدد"):
+            transformed.append("visa_status(dropped:unspecified)")
+            cf.pop("visa_status")
+        if mapped:
+            cf.pop("visa_status", None)
+    # employment_type=remote was a second remote question: it is workplace.
+    if str(cf.get("employment_type") or "").strip() in ("remote", "عن بُعد"):
+        if _is_empty(cf.get("workplace_type")):
+            cf["workplace_type"] = "remote"
+        cf.pop("employment_type")
+        transformed.append("employment_type=remote->workplace_type")
+    if intent == "seeker":
+        # Legacy seekers stored expected pay in the offer salary fields.
+        for old, new in (("salary_min", "expected_salary_min"),
+                         ("salary_max", "expected_salary_max")):
+            if not _is_empty(cf.get(old)) and _is_empty(cf.get(new)):
+                cf[new] = cf.pop(old)
+                transformed.append(f"{old}->{new}")
+    if "negotiable" in cf:
+        # Salary negotiability is salary_mode now; the price flag is
+        # meaningless on jobs (originals preserved by migration).
+        cf.pop("negotiable")
+        transformed.append("negotiable(dropped:jobs)")
+    # skills: free text / mixed list -> catalog keys + normalized free tags.
+    if "skills" in cf and not _is_empty(cf.get("skills")):
+        keys, free = parse_skill_tags(cf["skills"])
+        existing_other = cf.get("skills_other")
+        if existing_other:
+            _k, more = parse_skill_tags(existing_other)
+            for tag in more:
+                if tag.lower() not in {t.lower() for t in free}:
+                    free.append(tag)
+            keys = list(dict.fromkeys(keys + _k))
+        if keys:
+            cf["skills"] = keys
+        else:
+            cf.pop("skills", None)
+        if free:
+            cf["skills_other"] = "، ".join(free)
+        elif "skills_other" in cf:
+            cf.pop("skills_other", None)
+        transformed.append("skills->tags")
+    elif "skills_other" in cf and not _is_empty(cf.get("skills_other")):
+        keys, free = parse_skill_tags(cf["skills_other"])
+        if keys:
+            merged = list(dict.fromkeys(
+                (cf.get("skills") or []) + keys)) \
+                if isinstance(cf.get("skills"), list) else keys
+            cf["skills"] = merged
+        if free:
+            cf["skills_other"] = "، ".join(free)
+        else:
+            cf.pop("skills_other", None)
+    return cf, transformed
+
+
+def jobs_intent(subcategory_key, cf):
+    """offer/seeker from post_type, falling back to legacy subcategory."""
+    value = str((cf or {}).get("post_type") or "").strip().lower()
+    value = {"عرض وظيفة": "offer", "باحث عن عمل": "seeker"}.get(value, value)
+    if value in ("offer", "seeker"):
+        return value
+    if subcategory_key == "job_seeker":
+        return "seeker"
+    if subcategory_key == "job_offer":
+        return "offer"
+    return None
 
 
 def field_definition(category_key, subcategory_key, field_key):
@@ -346,6 +499,10 @@ def validate_custom_fields(category_key, subcategory_key, custom_fields,
     cf = dict(custom_fields or {})
     errors = []
     out = {}
+    jobs_intent_value = None
+    if category_key == "jobs":
+        jobs_intent_value = jobs_intent(subcategory_key, cf)
+        cf, _transformed = normalize_jobs_legacy(cf, jobs_intent_value)
 
     # 1) Rename legacy field keys when the target exists in this category.
     for legacy_key, target_key in LEGACY_FIELD_KEY_ALIASES.items():
@@ -412,6 +569,17 @@ def validate_custom_fields(category_key, subcategory_key, custom_fields,
                 errors.append(f"{key}: حقل غير متاح في دولة الإعلان")
             # edit: strip silently (stored pre-scoping value)
             continue
+        # Intent variants (4J-1): a seeker is never asked company/deadline/
+        # CV-required; an employer is never asked expected salary/notice.
+        # Create rejects the wrong-intent field, edit strips it (stored
+        # pre-variant listings stay editable).
+        vw = field.get("visible_when") or {}
+        if jobs_intent_value and vw.get("field") == "post_type" and \
+                jobs_intent_value not in (vw.get("in") or []):
+            if not edit:
+                errors.append(
+                    f"{key}: حقل لا ينطبق على نوع الإعلان ({jobs_intent_value})")
+            continue
         ok, normalized, error = normalize_value(field, value)
         if ok and country:
             bad = _country_inapplicable_values(field, normalized, country)
@@ -442,6 +610,31 @@ def validate_custom_fields(category_key, subcategory_key, custom_fields,
             EXPERIENCE_LEVEL_BY_RANGE:
         out["experience_level"] = \
             EXPERIENCE_LEVEL_BY_RANGE[out["experience"]]
+    if category_key == "jobs":
+        # industry derives from the sector subcategory (never asked twice);
+        # legacy/general subcategories keep a provided industry verbatim.
+        sector_industry = tx.JOB_SECTOR_TO_INDUSTRY.get(subcategory_key or "")
+        if sector_industry and subcategory_key != "general_jobs":
+            out["industry"] = sector_industry
+        # "Set after interview" with numbers attached is contradictory
+        # display data: the mode wins, numbers are dropped.
+        if out.get("salary_mode") == "after_interview":
+            out.pop("salary_min", None)
+            out.pop("salary_max", None)
+        # Skills cap (competitor anti-bloat): catalog + free tags <= 8.
+        skill_count = len(out.get("skills") or []) + len(
+            parse_skill_tags(out.get("skills_other"))[1])
+        if skill_count > 8:
+            if edit:
+                free = parse_skill_tags(out.get("skills_other"))[1]
+                keep = max(0, 8 - len(out.get("skills") or []))
+                if keep:
+                    out["skills_other"] = "، ".join(free[:keep])
+                else:
+                    out.pop("skills_other", None)
+                    out["skills"] = (out.get("skills") or [])[:8]
+            else:
+                errors.append("skills: حد أقصى 8 مهارات")
     price_mode = out.get("price_mode")
     if price_mode is not None:
         if price_mode not in tx.PRICE_MODES:
@@ -454,7 +647,8 @@ def validate_custom_fields(category_key, subcategory_key, custom_fields,
 
     # 2) Required fields (create only; auctions exempt, see module doc).
     if enforce_required and category_key != "auctions":
-        for field in applicable_fields(category_key, subcategory_key, country):
+        for field in applicable_fields(category_key, subcategory_key, country,
+                                       post_type=jobs_intent_value):
             if not field.get("required"):
                 continue
             if not _is_empty(out.get(field["key"])):

@@ -10,6 +10,7 @@ import { signInWithGoogle, signInWithApple, signInWithX, signInWithSnapchat } fr
 import { isBiometricAvailable, isBiometricEnabled, enableBiometric, tryBiometricLogin } from "../biometric";
 import { useI18n } from "../I18nContext";
 import { validatePhone, phoneExampleFor } from "../phoneValidator";
+import { trackEvent } from "../analytics";
 
 // Helper: navigate to the main tabs in a way that clears the auth stack so
 // the user cannot accidentally swipe back into the login screen post-login.
@@ -310,6 +311,8 @@ export function RegisterScreen({
   useEffect(() => {
     if (user && user.id) goHome(navigation);
   }, [user, navigation]);
+  // D4: funnel entry — reaching the register screen starts a signup.
+  useEffect(() => { trackEvent("signup_started", { path: "/register" }); }, []);
   const submit = async () => {
     setErr("");
     setBusy(true);

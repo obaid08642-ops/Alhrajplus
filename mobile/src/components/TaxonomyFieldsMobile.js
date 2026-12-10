@@ -94,7 +94,7 @@ export function isFieldVisible(field, category, subcategory, cf) {
 // TaxonomyFields.groupFieldsByProminence: primary in basics,
 // secondary/advanced collapsed under "more details", required always in
 // basics, pure derived fields (experience_level) never asked.
-const HIDDEN_DERIVE_SOURCES = ["experience"];
+const HIDDEN_DERIVE_SOURCES = ["experience", "subcategory"];
 
 export function isDerivedHidden(field) {
   return HIDDEN_DERIVE_SOURCES.includes(field.derive_from);

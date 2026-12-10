@@ -4,6 +4,9 @@ import * as Linking from "expo-linking";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import api from "./api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const PUSH_TOKEN_KEY = "hp_expo_push_token";
 
 // SDK 53+ exposes new banner/list iOS keys. Set them ALL so the OS shows
 // the alert and plays sound both in the foreground AND when the app is
@@ -233,6 +236,9 @@ export async function registerForNotifications() {
         const expoToken = tokenResp.data;
         if (!expoToken) return null;
 
+        // Remember the token so logout can unregister exactly this device
+        // (DELETE /push/unregister?expo_token=...) even if the OS token rotates.
+        try { await AsyncStorage.setItem(PUSH_TOKEN_KEY, expoToken); } catch (_) {}
         // Send to backend (auth required)
         try {
             await api.post("/push/register", {
@@ -245,6 +251,45 @@ export async function registerForNotifications() {
         return expoToken;
     } catch (e) {
         return null;
+    }
+}
+
+/**
+ * Unregister this device's push token for the signed-in user.
+ * MUST run while the auth token is still present (before clearToken),
+ * otherwise the backend cannot attribute the token to the account.
+ * Best-effort: a failure never blocks logout.
+ */
+export async function unregisterForNotifications() {
+    try {
+        let expoToken = null;
+        try { expoToken = await AsyncStorage.getItem(PUSH_TOKEN_KEY); } catch (_) {}
+        if (!expoToken && Device.isDevice) {
+            try {
+                const projectId =
+                    Constants.expoConfig?.extra?.eas?.projectId ||
+                    Constants.easConfig?.projectId;
+                const tokenResp = projectId
+                    ? await Notifications.getExpoPushTokenAsync({ projectId })
+                    : await Notifications.getExpoPushTokenAsync();
+                expoToken = tokenResp?.data || null;
+            } catch (_) {}
+        }
+        if (expoToken) {
+            try {
+                // Body variant keeps the device token out of URLs/logs.
+                await api.post("/push/unregister", { expo_token: expoToken });
+            } catch (e) {
+                const status = e?.response?.status;
+                if (status === 404 || status === 405) {
+                    await api.delete("/push/unregister", { params: { expo_token: expoToken } });
+                } else throw e;
+            }
+        }
+    } catch (_) {
+        // Offline / already removed — logout proceeds regardless.
+    } finally {
+        try { await AsyncStorage.removeItem(PUSH_TOKEN_KEY); } catch (_) {}
     }
 }
 

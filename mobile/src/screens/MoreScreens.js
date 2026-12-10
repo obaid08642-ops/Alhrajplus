@@ -12,7 +12,7 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
-import { MessageCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck } from "lucide-react-native";
+import { MessageCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived } from "../notifications";
 
 // FlatList perf defaults — defined once at module scope.
@@ -246,6 +246,11 @@ export function SettingsScreen({
                     <Users size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("متابعاتي")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("MfaSecurity")} testID="mobile-mfa-settings"><Settings size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("التحقق بخطوتين")}</Text></TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("Sessions")} testID="mobile-sessions-settings"><ShieldCheck size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("جلسات تسجيل الدخول")}</Text></TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("PriceAlerts")} testID="mobile-price-alerts-settings"><Bell size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("تنبيهات الأسعار")}</Text></TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("StorefrontSettings")} testID="mobile-storefront-settings"><Settings size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("إعدادات واجهة المتجر")}</Text></TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("CallHistory")} testID="mobile-call-history-settings"><Bell size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("سجل المكالمات الصوتية")}</Text></TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("Support")} testID="mobile-support-settings"><Settings size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("الدعم والمساعدة")}</Text></TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("NotifSettings")}>
                     <Bell size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("إعدادات الإشعارات")}</Text>
                 </TouchableOpacity>
@@ -304,20 +309,84 @@ export function SettingsScreen({
         </ScrollView>;
 }
 
-export function MfaSecurityScreen() {
+export function MfaSecurityScreen({ navigation }) {
   const { t } = useI18n();
   const { palette } = useThemeMode();
   const [status, setStatus] = useState(null);
+  const [statusError, setStatusError] = useState("");
   const [setup, setSetup] = useState(null);
   const [code, setCode] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [newRecoveryCodes, setNewRecoveryCodes] = useState(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => { try { const { data } = await api.get("/auth/mfa/status"); setStatus(data); } catch { setStatus(null); } }, []);
+  const load = useCallback(async () => {
+    setStatusError("");
+    try { const { data } = await api.get("/auth/mfa/status"); setStatus(data); }
+    catch (e) { setStatus(null); setStatusError(e.response?.data?.detail || t("تعذر تحميل البيانات")); }
+  }, [t]);
   useEffect(() => { load(); }, [load]);
   const enroll = async () => { setBusy(true); setNotice(""); try { const { data } = await api.post("/auth/mfa/enroll"); setSetup(data); } catch (e) { setNotice(e.response?.data?.detail || t("تعذر بدء التحقق الثنائي")); } finally { setBusy(false); } };
   const verify = async () => { setBusy(true); setNotice(""); try { const { data } = await api.post("/auth/mfa/enroll/verify", { code }); setSetup({ ...setup, recovery_codes: data.recovery_codes }); setCode(""); await load(); } catch (e) { setNotice(e.response?.data?.detail || t("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
-  const disable = async () => { setBusy(true); setNotice(""); try { await api.post("/auth/mfa/disable", { code }); setSetup(null); setCode(""); await load(); setNotice(t("تم تعطيل التحقق الثنائي. سجّل الدخول مجددًا.")); } catch (e) { setNotice(e.response?.data?.detail || t("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
-  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={{ padding: 18 }}><Text style={s.pageTitle}>{t("التحقق بخطوتين")}</Text><Text style={s.staticBody}>{status?.enabled ? t("الحماية مفعّلة لحسابك.") : t("أضف تطبيق مصادقة لحماية تسجيل الدخول.")}</Text>{notice ? <Text style={s.errorText}>{notice}</Text> : null}{setup?.recovery_codes ? <View style={s.enableBioBox}><Text style={s.enableBioText}>{t("احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.")}</Text><Text selectable style={s.staticBody}>{setup.recovery_codes.join("\n")}</Text></View> : setup ? <View style={s.enableBioBox}><Text style={s.enableBioText}>{t("أضف المفتاح التالي في تطبيق المصادقة ثم أدخل الرمز:")}</Text><Text selectable style={s.staticBody}>{setup.secret}</Text><TextInput placeholder={t("رمز من 6 أرقام")} value={code} onChangeText={setCode} style={s.input} testID="mobile-mfa-enroll-code" /><TouchableOpacity onPress={verify} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll-verify"><Text style={s.btnText}>{t("تأكيد وتفعيل")}</Text></TouchableOpacity></View> : status?.enabled ? <View style={s.enableBioBox}><TextInput placeholder={t("رمز لتعطيل الحماية")} value={code} onChangeText={setCode} style={s.input} testID="mobile-mfa-disable-code" /><TouchableOpacity onPress={disable} disabled={busy} style={s.enableBioNo}><Text style={s.enableBioNoText}>{t("تعطيل التحقق بخطوتين")}</Text></TouchableOpacity></View> : <TouchableOpacity onPress={enroll} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll"><Text style={s.btnText}>{t("تفعيل التحقق بخطوتين")}</Text></TouchableOpacity>}</ScrollView>;
+  const disable = async () => { setBusy(true); setNotice(""); try { await api.post("/auth/mfa/disable", { code }); setSetup(null); setNewRecoveryCodes(null); setCode(""); await load(); setNotice(t("تم تعطيل التحقق الثنائي. سجّل الدخول مجددًا.")); } catch (e) { setNotice(e.response?.data?.detail || t("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
+  // POST /auth/mfa/recovery-codes {code} — rotates the whole set; the old
+  // codes stop working immediately, so this needs the current TOTP code.
+  const regenerateRecoveryCodes = async () => {
+    if (!recoveryCode.trim() || busy) return;
+    setBusy(true); setNotice("");
+    try {
+      const { data } = await api.post("/auth/mfa/recovery-codes", { code: recoveryCode.trim() });
+      setNewRecoveryCodes(Array.isArray(data?.recovery_codes) ? data.recovery_codes : []);
+      setRecoveryCode("");
+      await load();
+    } catch (e) {
+      setNotice(e.response?.data?.detail || t("رمز التحقق غير صحيح"));
+    } finally { setBusy(false); }
+  };
+  const shownCodes = setup?.recovery_codes || newRecoveryCodes;
+  return (
+    <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={{ padding: 18 }}>
+      <Text style={s.pageTitle}>{t("التحقق بخطوتين")}</Text>
+      <Text style={s.staticBody}>{status?.enabled ? t("الحماية مفعّلة لحسابك.") : t("أضف تطبيق مصادقة لحماية تسجيل الدخول.")}</Text>
+      {status?.enabled ? <Text style={s.staticBody} testID="mobile-mfa-recovery-remaining">{t("رموز الاسترداد المتبقية")}: {status.recovery_codes_remaining ?? 0}</Text> : null}
+      {statusError ? <View><Text style={s.errorText}>{statusError}</Text><TouchableOpacity onPress={load} testID="mobile-mfa-retry"><Text style={[s.staticBody, { color: theme.colors.primary, fontWeight: "900" }]}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}
+      {notice ? <Text style={s.errorText}>{notice}</Text> : null}
+      {shownCodes ? (
+        <View style={s.enableBioBox} testID="mobile-mfa-recovery-codes">
+          <Text style={s.enableBioText}>{t("احفظ رموز الاسترداد الآن؛ لن تظهر مرة أخرى.")}</Text>
+          <Text selectable style={s.staticBody}>{shownCodes.join("\n")}</Text>
+        </View>
+      ) : null}
+      {setup && !setup.recovery_codes ? (
+        <View style={s.enableBioBox}>
+          <Text style={s.enableBioText}>{t("أضف المفتاح التالي في تطبيق المصادقة ثم أدخل الرمز:")}</Text>
+          <Text selectable style={s.staticBody}>{setup.secret}</Text>
+          <TextInput placeholder={t("رمز من 6 أرقام")} value={code} onChangeText={setCode} style={s.input} testID="mobile-mfa-enroll-code" />
+          <TouchableOpacity onPress={verify} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll-verify"><Text style={s.btnText}>{t("تأكيد وتفعيل")}</Text></TouchableOpacity>
+        </View>
+      ) : status?.enabled ? (
+        <>
+          <View style={s.enableBioBox}>
+            <Text style={s.enableBioText}>{t("رموز الاسترداد")}</Text>
+            <Text style={s.staticBody}>{t("أدخل رمز تطبيق المصادقة لإنشاء رموز جديدة؛ ستُلغى الرموز القديمة فورًا.")}</Text>
+            <TextInput placeholder={t("رمز من 6 أرقام")} value={recoveryCode} onChangeText={setRecoveryCode} keyboardType="numeric" style={s.input} testID="mobile-mfa-recovery-code" />
+            <TouchableOpacity onPress={regenerateRecoveryCodes} disabled={busy || !recoveryCode.trim()} style={[s.btn, (busy || !recoveryCode.trim()) && s.btnDisabled]} testID="mobile-mfa-recovery-regenerate">
+              <Text style={s.btnText}>{t("إنشاء رموز استرداد جديدة")}</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={s.enableBioBox}>
+            <TextInput placeholder={t("رمز لتعطيل الحماية")} value={code} onChangeText={setCode} style={s.input} testID="mobile-mfa-disable-code" />
+            <TouchableOpacity onPress={disable} disabled={busy} style={s.enableBioNo}><Text style={s.enableBioNoText}>{t("تعطيل التحقق بخطوتين")}</Text></TouchableOpacity>
+          </View>
+        </>
+      ) : !setup ? (
+        <TouchableOpacity onPress={enroll} disabled={busy} style={[s.btn, busy && s.btnDisabled]} testID="mobile-mfa-enroll"><Text style={s.btnText}>{t("تفعيل التحقق بخطوتين")}</Text></TouchableOpacity>
+      ) : null}
+      <TouchableOpacity onPress={() => navigation?.navigate?.("Sessions")} style={[s.btn, { marginTop: 14 }]} testID="mobile-mfa-sessions">
+        <Text style={s.btnText}>{t("جلسات تسجيل الدخول")}</Text>
+      </TouchableOpacity>
+    </ScrollView>
+  );
 }
 
 // Local fallback used only when the network call fails — keeps UX intact offline.
@@ -573,7 +642,30 @@ const s = StyleSheet.create({
     fontWeight: "700",
     fontSize: 14,
     textAlign: "right"
-  }
+  },
+  // MFA security screen (previously referenced but never defined)
+  enableBioBox: {
+    backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border,
+    borderRadius: 16, padding: 14, marginTop: 14, gap: 10
+  },
+  enableBioText: { color: theme.colors.text, fontSize: 14, fontWeight: "800", lineHeight: 21 },
+  enableBioNo: {
+    borderWidth: 1, borderColor: "#DC2626", borderRadius: 14,
+    paddingVertical: 12, alignItems: "center"
+  },
+  enableBioNoText: { color: "#DC2626", fontWeight: "900", fontSize: 14 },
+  input: {
+    borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14,
+    paddingHorizontal: 13, paddingVertical: 12, fontSize: 15, color: theme.colors.text,
+    backgroundColor: theme.colors.surface
+  },
+  btn: {
+    backgroundColor: theme.colors.primary, borderRadius: 14,
+    paddingVertical: 13, alignItems: "center"
+  },
+  btnDisabled: { opacity: 0.55 },
+  btnText: { color: "#fff", fontWeight: "900", fontSize: 14 },
+  errorText: { color: "#DC2626", fontSize: 13, fontWeight: "700", marginTop: 10, lineHeight: 19 }
 });
 
 // ---------- SAVED SEARCHES + FOLLOWING ----------

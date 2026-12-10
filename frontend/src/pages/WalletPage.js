@@ -21,6 +21,8 @@ export default function WalletPage() {
     const [loading, setLoading] = useState(true);
     const [claiming, setClaiming] = useState(false);
     const [msg, setMsg] = useState("");
+    const [ledgerLimit, setLedgerLimit] = useState(50);
+    const [loadingMore, setLoadingMore] = useState(false);
 
     const load = () => {
         if (!user) return;
@@ -33,6 +35,15 @@ export default function WalletPage() {
 
     useEffect(() => { load(); }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    const loadMoreLedger = async () => {
+        const next = Math.min(200, ledgerLimit + 50);
+        setLoadingMore(true);
+        try {
+            const { data } = await api.get("/coins/ledger", { params: { limit: next } });
+            if (Array.isArray(data)) { setCoins((old) => ({ ...(old || emptyCoins), ledger: data })); setLedgerLimit(next); }
+        } catch (_) { setMsg(tr("تعذر تحميل سجل Coins")); }
+        finally { setLoadingMore(false); }
+    };
     const hasWelcomeCoins = (coins?.ledger || []).some((tx) => tx.type === "welcome_bonus" || tx.idempotency_key === "welcome_coins_v1");
     const claimWelcomeCoins = async () => {
         setClaiming(true);
@@ -90,9 +101,9 @@ export default function WalletPage() {
                 <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]"><Gift className="w-6 h-6 text-amber-600 mb-2" /><div className="font-arabic font-bold text-sm text-[var(--text)]">{tr("مكافأة الترحيب بالـCoins")}</div><div className="font-arabic-body text-xs text-[var(--text-muted)]">{tr("مكافأة افتراضية اختيارية بعد توثيق الحساب؛ لا تضيف أي رصيد نقدي.")}</div></div>
             </div>
 
-            <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+            <section className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden" data-testid="coins-ledger">
                 <div className="px-4 py-3 border-b border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">{tr("سجل Coins")}</div>
-                {loading ? <div className="p-6 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-[var(--text-muted)]" /></div> : !coins ? <div className="p-7 text-center font-arabic-body text-xs text-[var(--text-muted)]">{tr("تعذر تحميل سجل Coins")}</div> : coins.ledger.length === 0 ? <div className="p-7 text-center font-arabic-body text-xs text-[var(--text-muted)]">{tr("لا توجد حركات Coins بعد")}</div> : <div className="divide-y divide-[var(--border)]">{coins.ledger.map((tx) => <LedgerRow key={tx.id} tx={tx} locale={locale} />)}</div>}
+                {loading ? <div className="p-6 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-[var(--text-muted)]" /></div> : !coins ? <div className="p-7 text-center font-arabic-body text-xs text-[var(--text-muted)]">{tr("تعذر تحميل سجل Coins")}</div> : coins.ledger.length === 0 ? <div className="p-7 text-center font-arabic-body text-xs text-[var(--text-muted)]">{tr("لا توجد حركات Coins بعد")}</div> : <><div className="divide-y divide-[var(--border)]">{coins.ledger.map((tx) => <LedgerRow key={tx.id} tx={tx} locale={locale} />)}</div>{coins.ledger.length >= ledgerLimit && ledgerLimit < 200 && <div className="p-3 text-center border-t border-[var(--border)]"><button disabled={loadingMore} onClick={loadMoreLedger} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 rounded-full font-arabic font-bold text-xs disabled:opacity-50" data-testid="coins-ledger-more">{loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}</button></div>}</>}
             </section>
         </div>
     );

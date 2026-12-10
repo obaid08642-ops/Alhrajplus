@@ -1,7 +1,7 @@
 import "@/App.css";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { Toaster } from "sonner";
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { HelmetProvider } from "react-helmet-async";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
@@ -51,7 +51,10 @@ const ContactPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.Con
 const DownloadPage = lazy(() => import("@/pages/DownloadPage"));
 const AccountCollectionPage = lazy(() => import("@/pages/AccountCollectionPage"));
 const WorkflowPage = lazy(() => import("@/pages/WorkflowPage"));
+const MyApplicationsPage = lazy(() => import("@/pages/MyApplicationsPage"));
+const CompanyPage = lazy(() => import("@/pages/CompanyPage"));
 const VerifySellerPage = lazy(() => import("@/pages/VerifySellerPage"));
+const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
 
 function PageFallback() {
     return (
@@ -63,13 +66,42 @@ function PageFallback() {
 
 function AnalyticsRouteTracker() {
     const location = useLocation();
+    const { user } = useAuth();
+    const sessionStartedRef = useRef(false);
+    const sessionEndedRef = useRef(false);
     useEffect(() => {
         trackEvent("page_view");
     }, [location.pathname, location.search]);
+    // D4: one session_start per signed-in app session.
     useEffect(() => {
-        trackSessionHeartbeat();
-        const timer = window.setInterval(trackSessionHeartbeat, 30000);
-        return () => window.clearInterval(timer);
+        if (user && user !== false && !sessionStartedRef.current) {
+            sessionStartedRef.current = true;
+            trackEvent("session_start");
+        }
+        if (user === false) sessionStartedRef.current = false;
+    }, [user]);
+    useEffect(() => {
+        // D4: session_end on tab hide / unload (once per hide episode), and a
+        // lighter heartbeat: 60s, skipped while the tab is hidden.
+        const endSession = () => {
+            if (sessionEndedRef.current) return;
+            sessionEndedRef.current = true;
+            trackEvent("session_end");
+        };
+        const onVisibility = () => {
+            if (document.hidden) endSession();
+            else sessionEndedRef.current = false;
+        };
+        const heartbeat = () => { if (!document.hidden) trackSessionHeartbeat(); };
+        heartbeat();
+        const timer = window.setInterval(heartbeat, 60000);
+        window.addEventListener("beforeunload", endSession);
+        document.addEventListener("visibilitychange", onVisibility);
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener("beforeunload", endSession);
+            document.removeEventListener("visibilitychange", onVisibility);
+        };
     }, []);
     return null;
 }
@@ -130,13 +162,18 @@ function AppRouter() {
             <Route path="/auth/snapchat/callback" element={<SnapAuthCallback />} />
             <Route path="/" element={<Layout><HomePage /></Layout>} />
             <Route path="/category/:categoryKey" element={<Layout><CategoryPage /></Layout>} />
+            <Route path="/city/:slug" element={<CityLandingRedirect />} />
+            <Route path="/city/:slug/:categoryKey" element={<CityLandingRedirect />} />
             <Route path="/listing/:id" element={<Layout><ListingDetail /></Layout>} />
             <Route path="/seller/:sellerId" element={<Layout><SellerStorefrontPage /></Layout>} />
+            <Route path="/company/:employerId" element={<Layout><CompanyPage /></Layout>} />
+            <Route path="/my-applications" element={<Layout><MyApplicationsPage /></Layout>} />
             <Route path="/post" element={<Layout><PostListing /></Layout>} />
             <Route path="/chat" element={<Layout><ChatPage /></Layout>} />
             <Route path="/profile" element={<Layout><ProfilePage /></Layout>} />
             <Route path="/favorites" element={<Layout><AccountCollectionPage /></Layout>} />
             <Route path="/watchlist" element={<Layout><AccountCollectionPage /></Layout>} />
+            <Route path="/price-alerts" element={<Layout><PriceAlertsPage /></Layout>} />
             <Route path="/my-listings" element={<Layout><AccountCollectionPage /></Layout>} />
             <Route path="/offers" element={<Layout><AccountCollectionPage /></Layout>} />
             <Route path="/following" element={<Layout><AccountCollectionPage /></Layout>} />
@@ -161,6 +198,17 @@ function AppRouter() {
         </Routes>
         </Suspense>
     );
+}
+
+
+// Phase 4 (4S): /city/{node_id}[/{category}] landing URLs are rendered
+// server-side for crawlers; humans land on the equivalent filtered view.
+function CityLandingRedirect() {
+    const { slug, categoryKey } = useParams();
+    const target = categoryKey
+        ? `/category/${encodeURIComponent(categoryKey)}?location_id=${encodeURIComponent(slug)}`
+        : `/search?location_id=${encodeURIComponent(slug)}`;
+    return <Navigate to={target} replace />;
 }
 
 function App() {

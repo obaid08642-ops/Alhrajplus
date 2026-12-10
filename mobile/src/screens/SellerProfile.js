@@ -2,7 +2,7 @@
  * Public seller profile — info + rating + their listings.
  * Tapped from the seller card on any listing detail.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, TextInput, Modal } from "react-native";
 import api from "../api";
 import { theme } from "../theme";
@@ -29,37 +29,58 @@ export default function SellerProfileScreen({
   const [ratings, setRatings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [following, setFollowing] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const [showRate, setShowRate] = useState(false);
   const [stars, setStars] = useState(5);
   const [comment, setComment] = useState("");
-  useEffect(() => {
-    if (!sellerId) return;
-    (async () => {
+  // D8: a 404 (seller gone) and a load failure (network/5xx) are different
+  // states — only the latter gets a retry, and neither renders as the old
+  // generic "no data" for the whole profile.
+  const [loadState, setLoadState] = useState("loading"); // loading|ready|not_found|error
+  const loadSeqRef = useRef(0);
+  const userId = user?.id || null;
+  const load = useCallback(async () => {
+    if (!sellerId) { setLoadState("not_found"); setLoading(false); return; }
+    const seq = ++loadSeqRef.current;
+    setLoading(true);
+    setLoadState("loading");
+    try {
+      const sRes = await api.get(`/sellers/${sellerId}`);
+      if (seq !== loadSeqRef.current) return;
+      setSeller(sRes.data);
+      setLoadState("ready");
+    } catch (e) {
+      if (seq !== loadSeqRef.current) return;
+      setSeller(null);
+      setLoadState(e?.response?.status === 404 ? "not_found" : "error");
+      setLoading(false);
+      return;
+    }
+    // Listings/ratings/follow/block are best-effort: their failure must not
+    // blank a profile that loaded fine.
+    const [lRes, rRes] = await Promise.allSettled([
+      api.get(`/sellers/${sellerId}/listings`, { params: { limit: 20 } }),
+      api.get(`/sellers/${sellerId}/ratings`, { params: { limit: 20 } }),
+    ]);
+    if (seq !== loadSeqRef.current) return;
+    if (lRes.status === "fulfilled") {
+      setListings(lRes.value.data?.items || []);
+      setListingTotal(Number(lRes.value.data?.total || 0));
+    }
+    if (rRes.status === "fulfilled") setRatings(rRes.value.data || []);
+    if (userId) {
       try {
-        const [sRes, lRes, rRes] = await Promise.all([api.get(`/sellers/${sellerId}`), api.get(`/sellers/${sellerId}/listings`, {
-          params: {
-            limit: 20
-          }
-        }), api.get(`/sellers/${sellerId}/ratings`, {
-          params: {
-            limit: 20
-          }
-        })]);
-        setSeller(sRes.data);
-        setListings(lRes.data?.items || []);
-        setListingTotal(Number(lRes.data?.total || 0));
-        setRatings(rRes.data || []);
-        if (user) {
-          try {
-            const fs = await api.get(`/sellers/${sellerId}/follow-status`);
-            setFollowing(!!fs.data?.following);
-          } catch (_) {}
-        }
-      } catch (_) {} finally {
-        setLoading(false);
-      }
-    })();
-  }, [sellerId, user]);
+        const fs = await api.get(`/sellers/${sellerId}/follow-status`);
+        if (seq === loadSeqRef.current) setFollowing(!!fs.data?.following);
+      } catch (_) {}
+      try {
+        const bs = await api.get(`/blocks/${sellerId}/status`);
+        if (seq === loadSeqRef.current) setBlocked(!!bs.data?.blocked);
+      } catch (_) {}
+    }
+    if (seq === loadSeqRef.current) setLoading(false);
+  }, [sellerId, userId]);
+  useEffect(() => { load(); }, [load]);
   const toggleFollow = async () => {
     if (!user) {
       navigation.navigate("Login");
@@ -94,14 +115,21 @@ export default function SellerProfileScreen({
       Alert.alert(t("خطأ"), e.response?.data?.detail || t("حدث خطأ. حاول مرة أخرى."));
     }
   };
-  if (loading) return <View style={s.center}><ActivityIndicator color={theme.colors.primary} /></View>;
-  if (!seller) return <View style={s.center}><Text style={{
+  if (loading && !seller) return <View style={s.center}><ActivityIndicator color={theme.colors.primary} /></View>;
+  if (!seller && loadState === "not_found") return <View style={s.center} testID="seller-not-found"><Text style={{
       color: theme.colors.text
-    }}>{t("لا توجد بيانات")}</Text></View>;
+    }}>{t("البائع غير موجود")}</Text></View>;
+  if (!seller) return <View style={s.center} testID="seller-load-error">
+      <Text style={{ color: theme.colors.text }}>{t("تعذر تحميل ملف البائع")}</Text>
+      <TouchableOpacity onPress={load} testID="seller-retry" style={[s.actionBtn, { marginTop: 14 }]}>
+        <Text style={s.actionText}>{t("إعادة المحاولة")}</Text>
+      </TouchableOpacity>
+    </View>;
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]}>
             <View style={s.header}>
                 <View style={s.avatar}><Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text></View>
                 <Text style={s.name}>{seller.store_name || seller.name}{seller.verified ? " ✓" : ""}</Text>
+                {blocked && <Text style={[s.muted, { color: "#DC2626", fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
                 {(seller.store_description || seller.bio) ? <Text style={s.bio}>{seller.store_description || seller.bio}</Text> : null}
                 {seller.store_slug ? <Text style={s.muted}>{seller.store_slug}</Text> : null}
                 <View style={s.stats}>
@@ -142,13 +170,22 @@ export default function SellerProfileScreen({
               } catch (_) {}
             }
           }, {
-            text: t("حظر"),
-            style: "destructive",
+            text: blocked ? t("إلغاء حظر المستخدم") : t("حظر"),
+            style: blocked ? "default" : "destructive",
             onPress: async () => {
               try {
-                await api.post(`/blocks/${sellerId}`);
-                Alert.alert("🚫", t("تم الحظر"));
-              } catch (_) {}
+                if (blocked) {
+                  await api.delete(`/blocks/${sellerId}`);
+                  setBlocked(false);
+                  Alert.alert("✅", t("تم إلغاء حظر المستخدم"));
+                } else {
+                  await api.post(`/blocks/${sellerId}`);
+                  setBlocked(true);
+                  Alert.alert("🚫", t("تم الحظر"));
+                }
+              } catch (_) {
+                Alert.alert(t("خطأ"), blocked ? t("تعذر إلغاء الحظر") : t("تعذر الحظر"));
+              }
             }
           }, {
             text: t("إلغاء"),

@@ -128,6 +128,23 @@ export async function clearToken() {
     await delStored(REFRESH_KEY);
 }
 
+// D1: keep the server profile language (notification/email language) in sync
+// with the language picked on this device. Fire-and-forget: a failed sync
+// must never block a language pick or a login, and it is a no-op when logged
+// out (no stored token) so guests never trigger an auth error.
+export async function syncProfileLanguage(language) {
+    const lang = String(language || "").toLowerCase();
+    if (!SUPPORTED_LANGUAGES.has(lang)) return false;
+    try {
+        const token = await getStored(TOKEN_KEY);
+        if (!token) return false;
+        await api.put("/users/me", { language: lang });
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
 let clientContractPromise = null;
 
 // Uses the same public compatibility descriptor as Web.  The request is lazy

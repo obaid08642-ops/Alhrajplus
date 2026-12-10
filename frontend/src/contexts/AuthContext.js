@@ -1,5 +1,11 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import api, { formatApiError, tokenStore } from "@/lib/api";
+import { unsubscribeWebPush } from "@/lib/webPush";
+import { syncProfileLanguage } from "@/contexts/I18nContext";
+
+const syncUiLanguage = () => {
+    try { syncProfileLanguage(localStorage.getItem("hp_lang")); } catch (_) {}
+};
 
 const AuthCtx = createContext(null);
 
@@ -43,6 +49,7 @@ export function AuthProvider({ children }) {
         if (data.access_token) tokenStore.save({ access_token: data.access_token, refresh_token: data.refresh_token });
         setUser(data.user);
         setMfaChallenge(null);
+        syncUiLanguage();
         return data.user;
     };
     const verifyMfa = async (code) => {
@@ -51,12 +58,14 @@ export function AuthProvider({ children }) {
         if (data.access_token) tokenStore.save({ access_token: data.access_token, refresh_token: data.refresh_token });
         setUser(data.user);
         setMfaChallenge(null);
+        syncUiLanguage();
         return data.user;
     };
     const register = async (payload) => {
         const { data } = await api.post("/auth/register", payload);
         if (data.access_token) tokenStore.save({ access_token: data.access_token, refresh_token: data.refresh_token });
         setUser(data.user);
+        syncUiLanguage();
         return data.user;
     };
     const updateUser = useCallback((patch) => {
@@ -64,6 +73,9 @@ export function AuthProvider({ children }) {
     }, []);
 
     const logout = async () => {
+        // Unregister web push first, while still authenticated, so this
+        // browser stops receiving the previous account's notifications.
+        try { await unsubscribeWebPush(); } catch (_) {}
         try { await api.post("/auth/logout"); } catch (_) {}
         tokenStore.clear();
         setUser(false);

@@ -26,6 +26,7 @@ import { useChatSocket } from "../useChatSocket";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import NativeVoiceCall from "../components/NativeVoiceCall";
+import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
 import {
   endNativeCall,
   ensureNativeCallSystem,
@@ -278,6 +279,9 @@ export default function ChatScreen() {
       paddingTop: insets.top + 2
     }]}>
                 <Text style={s.listTitle}>{t("الرسائل")}</Text>
+                <TouchableOpacity onPress={() => nav.navigate("CallHistory")} style={{ padding: 8 }} hitSlop={8} testID="chat-call-history-btn" accessibilityLabel={t("سجل المكالمات الصوتية")}>
+                    <Phone size={20} color={colors.primary} />
+                </TouchableOpacity>
                 <TouchableOpacity style={s.searchPillBtn}>
                     <Search size={15} color={colors.textMuted} />
                     <TextInput value={search} onChangeText={setSearch} placeholder={t("ابحث عن محادثة...")} placeholderTextColor={colors.textMuted} style={s.searchInput} />
@@ -384,6 +388,7 @@ function ChatThread({
     online: false,
     last_seen: null
   });
+  const [blocked, setBlocked] = useState(false);
   const [otherTyping, setOtherTyping] = useState(false);
   const [recording, setRecording] = useState(null);
   const [uploading, setUploading] = useState(false);
@@ -487,6 +492,31 @@ function ChatThread({
     } catch (_) {}
   }, [other.id]);
     useEffect(() => { loadHistory(); loadPresence(); }, [loadHistory, loadPresence]);
+  // Block status for this participant (GET /blocks/{id}/status) so the
+  // thread can show the blocked state and offer unblock instead of only
+  // ever offering "block".
+  useEffect(() => {
+    let alive = true;
+    api.get(`/blocks/${other.id}/status`)
+      .then(({ data }) => { if (alive) setBlocked(!!data?.blocked); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [other.id]);
+  const toggleBlock = async () => {
+    try {
+      if (blocked) {
+        await api.delete(`/blocks/${other.id}`);
+        setBlocked(false);
+        Alert.alert("✅", t("تم إلغاء حظر المستخدم"));
+      } else {
+        await api.post(`/blocks/${other.id}`);
+        setBlocked(true);
+        Alert.alert("🚫", t("تم حظر المستخدم"));
+      }
+    } catch (_) {
+      Alert.alert(t("خطأ"), blocked ? t("تعذر إلغاء الحظر") : t("تعذر الحظر"));
+    }
+  };
 
   // REST remains authoritative for messages. Poll only while the real-time
   // channel reconnects so an intermittent socket cannot make chat appear dead.
@@ -731,7 +761,7 @@ function ChatThread({
     if (alreadyMentioned) { autoSentRef.current = true; return; }
     autoSentRef.current = true;
     const url = `https://www.alhraj.online/listing/${listing.slug || listing.id}`;
-    const priceLine = listing.price ? ` (${Number(listing.price).toLocaleString()} ${listing.currency || ""})` : "";
+    const priceLine = ` (${priceLabel(listing, t)})`;
     const text = `${t("مرحباً، أنا مهتم بإعلانك")}: ${listing.title}${priceLine}\n${url}`;
     (async () => {
       try {
@@ -856,6 +886,15 @@ function ChatThread({
   };
   const sendLocation = async () => {
     setShowActions(false);
+    // Static pin (/chat/send with location) vs time-limited live share
+    // (POST /chat/location-share, 15 minutes, stoppable from the bubble).
+    Alert.alert(t("مشاركة الموقع"), "", [
+      { text: t("إرسال موقعي الحالي"), onPress: () => shareLocation(false) },
+      { text: t("مشاركة موقعي الحي"), onPress: () => shareLocation(true) },
+      { text: t("إلغاء"), style: "cancel" },
+    ]);
+  };
+  const shareLocation = async (live) => {
     try {
       const {
         status
@@ -865,15 +904,35 @@ function ChatThread({
         return;
       }
       const loc = await Location.getCurrentPositionAsync({});
-      const {
-        data
-      } = await api.post("/chat/send", {
-        receiver_id: other.id,
-        listing_id: listing?.id || null,
-        location: { lat: loc.coords.latitude, lng: loc.coords.longitude },
-        text: null
-      });
-      setMessages(m => [...m, data]);
+      const coords = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+      if (live) {
+        const { data: share } = await api.post("/chat/location-share", {
+          receiver_id: other.id,
+          ...coords,
+          duration_minutes: 15,
+        });
+        // The backend persists the share message but does not fan it out
+        // over the socket, so append it locally, then reconcile with history.
+        setMessages(m => [...m, {
+          id: `live-${share.id}`,
+          sender_id: user.id,
+          receiver_id: other.id,
+          text: null,
+          location: { ...coords, live_share_id: share.id, expires_at: share.expires_at },
+          ts: share.created_at || new Date().toISOString(),
+        }]);
+        loadHistory();
+      } else {
+        const {
+          data
+        } = await api.post("/chat/send", {
+          receiver_id: other.id,
+          listing_id: listing?.id || null,
+          location: coords,
+          text: null
+        });
+        setMessages(m => [...m, data]);
+      }
     } catch (_) {
       Alert.alert(t("خطأ"), t("تعذر إرسال الموقع"));
     }
@@ -1017,7 +1076,7 @@ function ChatThread({
                         {other.verified && <View style={s.verifiedDot} />}
                     </View>
                     <Text style={s.threadStatus} numberOfLines={1}>
-                        {otherTyping ? t("يكتب الآن...") : presenceText}
+                        {blocked ? t("هذا المستخدم محظور") : otherTyping ? t("يكتب الآن...") : presenceText}
                     </Text>
                 </View>
                 <TouchableOpacity onPress={() => { setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); setOutgoingCall({ call_id: randomUUID() }); setVoiceCallVisible(true); }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
@@ -1039,17 +1098,9 @@ function ChatThread({
             }
           }
         }, {
-          text: t("حظر المستخدم"),
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await api.post(`/blocks/${other.id}`);
-              Alert.alert("🚫", t("تم حظر المستخدم"));
-              onBack?.();
-            } catch (_) {
-              Alert.alert(t("خطأ"), t("تعذر الحظر"));
-            }
-          }
+          text: blocked ? t("إلغاء حظر المستخدم") : t("حظر المستخدم"),
+          style: blocked ? "default" : "destructive",
+          onPress: toggleBlock
         }, {
           text: t("حذف المحادثة لدي"),
           style: "destructive",
@@ -1082,7 +1133,7 @@ function ChatThread({
         flex: 1
       }}>
                         <Text style={s.listingTitle} numberOfLines={1}>{listing.title}</Text>
-                        {listing.price && <Text style={s.listingPrice}>{Number(listing.price).toLocaleString()} {listing.currency}</Text>}
+                        <PriceDisplay listing={listing} />
                     </View>
                 </TouchableOpacity>}
 
@@ -1141,6 +1192,13 @@ function ChatThread({
                         <Text style={s.actionLabel}>{t("إغلاق")}</Text>
                     </TouchableOpacity>
                 </View>}
+
+            {blocked && <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#FEF2F2" }} testID="chat-blocked-banner">
+                <Text style={{ flex: 1, color: "#B91C1C", fontSize: 12.5, fontWeight: "700" }}>{t("هذا المستخدم محظور")}</Text>
+                <TouchableOpacity onPress={toggleBlock} testID="chat-unblock-btn">
+                    <Text style={{ color: "#B91C1C", fontWeight: "900", fontSize: 12.5 }}>{t("إلغاء حظر المستخدم")}</Text>
+                </TouchableOpacity>
+            </View>}
 
             {/* Composer */}
             <View style={{
@@ -1301,6 +1359,60 @@ function MessageBubble({
   onSwipeReply
 }) {
   const { t } = useI18n();
+  const [shareStopped, setShareStopped] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [liveCoords, setLiveCoords] = useState(null);
+  // D2: keep a live share actually live while this bubble is mounted.
+  // Sender: PATCH the current position on an interval. Receiver: poll the
+  // share and move the pin. Both stop on unmount, on explicit stop
+  // (shareStopped), at expiry, or when the backend says the share is over
+  // (409/404/403 sender-side, active=false receiver-side); transient
+  // network errors just skip a tick.
+  const liveShareId = m.location?.live_share_id || null;
+  const liveExpiresAt = m.location?.expires_at || null;
+  useEffect(() => {
+    if (!liveShareId || shareStopped) return undefined;
+    const expiresMs = liveExpiresAt ? new Date(liveExpiresAt).getTime() : NaN;
+    if (!Number.isNaN(expiresMs) && expiresMs <= Date.now()) return undefined;
+    let cancelled = false;
+    let ticking = false;
+    const stop = () => { if (!cancelled) setShareStopped(true); };
+    const tick = async () => {
+      if (cancelled || ticking) return;
+      ticking = true;
+      try {
+        if (isMine) {
+          const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
+          if (cancelled || perm?.status !== "granted") return;
+          const loc = await Location.getCurrentPositionAsync({});
+          if (cancelled) return;
+          const coords = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+          await api.patch(`/chat/location-share/${liveShareId}`, coords);
+          if (!cancelled) setLiveCoords(coords);
+        } else {
+          const { data } = await api.get(`/chat/location-share/${liveShareId}`);
+          if (cancelled) return;
+          if (!data?.active || data.lat == null || data.lng == null) { stop(); return; }
+          setLiveCoords({ lat: data.lat, lng: data.lng });
+        }
+      } catch (e) {
+        const status = e?.response?.status;
+        if (status === 409 || status === 404 || status === 403) stop();
+      } finally {
+        ticking = false;
+      }
+    };
+    tick();
+    const interval = setInterval(tick, isMine ? 15000 : 10000);
+    const expiryTimer = Number.isNaN(expiresMs)
+      ? null
+      : setTimeout(stop, Math.max(0, expiresMs - Date.now()));
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      if (expiryTimer) clearTimeout(expiryTimer);
+    };
+  }, [liveShareId, liveExpiresAt, isMine, shareStopped]);
   // Swipe-to-reply (WhatsApp-style). Horizontal pan ≥ 60 px in the user's
   // natural reading direction (RTL → swipe LEFT, LTR → swipe RIGHT) triggers
   // onSwipeReply(m). The bubble follows the finger up to ±90 px then springs
@@ -1338,6 +1450,8 @@ function MessageBubble({
   let url = null;
   if (m.image) url = m.image;
   else if (m.voice) url = m.voice;
+  else if (liveCoords && liveCoords.lat != null && liveCoords.lng != null)
+    url = `https://maps.google.com/?q=${liveCoords.lat},${liveCoords.lng}`;
   else if (m.location && (m.location.lat != null) && (m.location.lng != null))
     url = `https://maps.google.com/?q=${m.location.lat},${m.location.lng}`;
   else if (legacyImage) url = text.slice("📷 ".length).trim();
@@ -1406,12 +1520,29 @@ function MessageBubble({
                         <Image source={{
           uri: url
         }} style={s.bubbleImg} resizeMode="cover" />
-                    </TouchableOpacity> : isVoice && url ? <VoicePlayer url={url} isMine={isMine} duration_ms={m.voice_duration_ms} /> : isLocation && url ? <TouchableOpacity onPress={() => Linking.openURL(url)} style={s.locationBubble}>
+                    </TouchableOpacity> : isVoice && url ? <VoicePlayer url={url} isMine={isMine} duration_ms={m.voice_duration_ms} /> : isLocation && url ? (() => {
+                        const expiresAt = m.location?.expires_at ? new Date(m.location.expires_at) : null;
+                        const expired = shareStopped || (expiresAt && !Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() <= Date.now());
+                        return <View>
+                        <TouchableOpacity onPress={() => Linking.openURL(url)} style={s.locationBubble} testID={liveShareId ? `live-location-${liveShareId}` : undefined}>
                         <MapPin size={14} color={isMine ? "#fff" : colors.primary} />
                         <Text style={[s.bubbleText, isMine && {
           color: "#fff"
-        }]}>{t("📍 الموقع المشترك")}</Text>
-                    </TouchableOpacity> : showText ? <Text style={[s.bubbleText, isMine && {
+        }]}>{liveShareId ? (expired ? t("انتهت مشاركة الموقع") : `${t("موقع حي حتى")} ${expiresAt ? expiresAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}`) : t("📍 الموقع المشترك")}</Text>
+                    </TouchableOpacity>
+                        {isMine && liveShareId && !expired && <TouchableOpacity disabled={shareBusy} onPress={async () => {
+                            setShareBusy(true);
+                            try {
+                              await api.post(`/chat/location-share/${liveShareId}/stop`);
+                              setShareStopped(true);
+                            } catch (_) {
+                              Alert.alert(t("خطأ"), t("تعذر إيقاف مشاركة الموقع"));
+                            } finally { setShareBusy(false); }
+                          }} style={{ paddingVertical: 6 }} testID={`live-location-stop-${liveShareId}`}>
+                            <Text style={{ color: "#DC2626", fontWeight: "900", fontSize: 12 }}>{shareBusy ? t("جاري الحفظ...") : t("إيقاف مشاركة الموقع")}</Text>
+                          </TouchableOpacity>}
+                        </View>;
+                      })() : showText ? <Text style={[s.bubbleText, isMine && {
         color: "#fff"
       }]} selectable>{renderLinkedText(text, isMine)}</Text> : null}
                 <View style={[s.metaRow, isImage && {

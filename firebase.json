@@ -28,6 +28,14 @@
         "run": { "serviceId": "haraj-api", "region": "me-central1" }
       },
       {
+        "source": "/category/**",
+        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+      },
+      {
+        "source": "/city/**",
+        "run": { "serviceId": "haraj-api", "region": "me-central1" }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

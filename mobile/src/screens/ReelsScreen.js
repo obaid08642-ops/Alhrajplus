@@ -9,6 +9,7 @@ import { useNavigation, useFocusEffect, useIsFocused } from "@react-navigation/n
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
+import PriceDisplay from "../components/PriceDisplay";
 const {
   height: SCREEN_H,
   width: SCREEN_W
@@ -310,7 +311,7 @@ function ReelItem({
 
                 <View style={styles.bottomBar}>
                     <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
-                    {item.price ? <Text style={styles.price}>{Number(item.price).toLocaleString()} <Text style={styles.currency}>{item.currency || t("ر.س")}</Text></Text> : null}
+                    <PriceDisplay listing={item} color="#fff" />
                     {item.city ? <Text style={styles.meta}>📍 {item.city}</Text> : null}
                     {/* Twin CTA row — Open Ad + Contact Seller — fills the bottom whitespace
                         the owner highlighted in their screenshot. */}

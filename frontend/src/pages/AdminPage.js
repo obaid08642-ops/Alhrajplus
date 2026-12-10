@@ -33,6 +33,7 @@ import ListingLifecyclePanel from "@/components/admin/ListingLifecyclePanel";
 import DataIntegrityPanel from "@/components/admin/DataIntegrityPanel";
 import ReportsPanel from "@/components/admin/ReportsPanel";
 import BannedWordsPanel from "@/components/admin/BannedWordsPanel";
+import { AdminToolsPanel, FeatureFlagsPanel, MediaCleanupPanel } from "@/components/admin/OpsPanels";
 
 const ECONOMY_DEFAULTS = { welcome_coins: 10, referral_coins: 25, share_open_coins: 2, referral_enabled: true, share_rewards_enabled: true, boost_products: [] };
 
@@ -80,13 +81,14 @@ export default function AdminPage() {
         { key: "buy_requests", label: tr("طلبات الشراء"), icon: ShoppingBag },
         { key: "support", label: tr("تذاكر الدعم"), icon: LifeBuoy },
         { key: "ai", label: tr("مزودو الذكاء الاصطناعي"), icon: Sparkles },
+        { key: "ops", label: tr("أعلام الميزات وتنظيف الوسائط"), icon: Flag },
     ];
 
     const groups = [
         { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
         { title: tr("الإدارة والمحتوى"), keys: ["moderation", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
         { title: tr("النمو والتقارير"), keys: ["referrals", "economy", "finance", "insights", "reports_center"] },
-        { title: tr("النظام والتحكم"), keys: ["controls", "banned_words", "notifications", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
+        { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
     ];
     const byKey = Object.fromEntries(tabs.map((t) => [t.key, t]));
     const ADMIN_COUNTRIES = [
@@ -188,6 +190,7 @@ export default function AdminPage() {
                 {tab === "buy_requests" && <AdminBuyRequestsPanel />}
                 {tab === "support" && <AdminSupportPanel />}
                 {tab === "ai" && <AIProvidersPanel />}
+                {tab === "ops" && <><FeatureFlagsPanel /><MediaCleanupPanel /><AdminToolsPanel /></>}
                 </div>
             </main>
         </div>

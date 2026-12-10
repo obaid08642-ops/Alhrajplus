@@ -18,6 +18,7 @@ import NotificationBell from "../components/NotificationBell";
 // NOTE: CountrySwitcher is intentionally NOT imported here — owner directive:
 // the country selector lives exclusively inside the Settings screen.
 import { SkeletonListingGrid } from "../components/Skeleton";
+import HomeDiscovery from "../components/HomeDiscovery";
 import { resolveCategoryIcon } from "../categoryIcons";
 const {
   width: SCREEN_W
@@ -112,6 +113,7 @@ export default function HomeScreen() {
             <Hero nav={nav} />
             <QuickActions nav={nav} />
             <CategoriesStrip cats={visibleCats} nav={nav} lang={lang} expanded={showAllCats} onToggle={() => setShowAllCats(s => !s)} total={categories.length} />
+            <HomeDiscovery />
             <View style={styles.sectionHead}>
                 <View>
                     <Text style={styles.sectionTitle}>{t("قريب منك")}</Text>

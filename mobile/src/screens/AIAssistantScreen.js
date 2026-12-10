@@ -1,9 +1,9 @@
 // AIAssistantScreen — mirrors web /app/frontend/src/components/AIAssistantWidget.js (as full screen)
 import { useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, FlatList, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Modal, ScrollView, Alert } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Send, Bot, Sparkles, RotateCcw } from "lucide-react-native";
+import { Send, Bot, Sparkles, RotateCcw, History, Trash2, X } from "lucide-react-native";
 import api from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -27,15 +27,40 @@ export default function AIAssistantScreen() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const listRef = useRef(null);
+  // Server history (GET /ai/assistant/history?session_id=) is authoritative
+  // when it has rows; the on-device copy is the offline fallback.
+  const loadServerHistory = async () => {
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const sid = await AsyncStorage.getItem(SESSION_KEY);
+      if (!sid) return [];
+      const { data } = await api.get("/ai/assistant/history", { params: { session_id: sid, limit: 100 } });
+      const rows = (Array.isArray(data) ? data : [])
+        .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
+        .map(m => ({ role: m.role, text: m.text, created_at: m.created_at || null }));
+      if (rows.length) setMessages(rows);
+      return rows;
+    } catch (_) {
+      setHistoryError(t("تعذر تحميل سجل محادثات المساعد"));
+      return [];
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
   useEffect(() => {
-    AsyncStorage.getItem(HIST_KEY).then(raw => {
+    (async () => {
+      const raw = await AsyncStorage.getItem(HIST_KEY).catch(() => null);
       if (raw) {
-        try {
-          setMessages(JSON.parse(raw));
-        } catch (_) {}
+        try { setMessages(JSON.parse(raw)); } catch (_) {}
       }
-    });
+      loadServerHistory();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     AsyncStorage.setItem(HIST_KEY, JSON.stringify(messages.slice(-30))).catch(() => {});
@@ -82,6 +107,27 @@ export default function AIAssistantScreen() {
     await AsyncStorage.removeItem(HIST_KEY);
     setMessages([]);
   };
+  // DELETE /ai/assistant/history?session_id= erases the server rows for
+  // this session; then clear the on-device copy and rotate the session id.
+  const deleteHistory = () => {
+    Alert.alert(t("حذف سجل المحادثة"), t("سيُحذف سجل هذه المحادثة وتبدأ محادثة جديدة."), [
+      { text: t("إلغاء"), style: "cancel" },
+      {
+        text: t("حذف"), style: "destructive",
+        onPress: async () => {
+          try {
+            const sid = await AsyncStorage.getItem(SESSION_KEY);
+            if (sid) await api.delete("/ai/assistant/history", { params: { session_id: sid } });
+          } catch (_) {
+            Alert.alert(t("خطأ"), t("تعذر حذف سجل محادثات المساعد"));
+            return;
+          }
+          await reset();
+          setHistoryOpen(false);
+        },
+      },
+    ]);
+  };
   return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{
     flex: 1,
     backgroundColor: palette.bg
@@ -103,6 +149,9 @@ export default function AIAssistantScreen() {
                         <Text style={styles.headerTitle}>{t("المساعد الذكي")}</Text>
                         <Text style={styles.headerSub}>{t("اسألني عن أي شيء في الحراج بلس")}</Text>
                     </View>
+                    <TouchableOpacity onPress={() => { setHistoryOpen(true); loadServerHistory(); }} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={t("سجل محادثات المساعد")}>
+                            <History size={14} color="#fff" />
+                        </TouchableOpacity>
                     {messages.length > 0 && <TouchableOpacity onPress={reset} style={styles.resetBtn}>
                             <RotateCcw size={14} color="#fff" />
                         </TouchableOpacity>}
@@ -148,6 +197,38 @@ export default function AIAssistantScreen() {
         }}>{t("يكتب...")}</Text>
                             </View>
                         </View> : null} />}
+
+            {/* History list / delete */}
+            <Modal visible={historyOpen} transparent animationType="fade" onRequestClose={() => setHistoryOpen(false)}>
+                <View style={styles.historyBg}>
+                    <View style={[styles.historySheet, { backgroundColor: palette.surface }]}>
+                        <View style={styles.historyHead}>
+                            <Text style={[styles.historyTitle, { color: palette.text }]}>{t("سجل محادثات المساعد")}</Text>
+                            <TouchableOpacity onPress={() => setHistoryOpen(false)} hitSlop={8} testID="ai-history-close">
+                                <X size={18} color={palette.textMuted} />
+                            </TouchableOpacity>
+                        </View>
+                        {historyLoading ? <ActivityIndicator color={colors.primary} style={{ padding: 24 }} testID="ai-history-loading" />
+                          : historyError ? <View style={{ padding: 16, gap: 10 }}>
+                              <Text style={{ color: "#DC2626", fontSize: 13 }}>{historyError}</Text>
+                              <TouchableOpacity onPress={loadServerHistory} testID="ai-history-retry"><Text style={{ color: colors.primary, fontWeight: "900" }}>{t("إعادة المحاولة")}</Text></TouchableOpacity>
+                            </View>
+                          : messages.length === 0 ? <Text style={{ color: palette.textMuted, fontSize: 13, padding: 16 }} testID="ai-history-empty">{t("لا توجد محادثات سابقة مع المساعد")}</Text>
+                          : <ScrollView style={{ maxHeight: 380 }}>
+                              {messages.map((m, i) => (
+                                <View key={i} style={styles.historyRow} testID={`ai-history-row-${i}`}>
+                                    <Text style={[styles.historyRole, { color: m.role === "user" ? colors.primary : palette.textMuted }]}>{m.role === "user" ? t("أنت") : t("المساعد الذكي")}</Text>
+                                    <Text style={[styles.historyText, { color: palette.text }]} numberOfLines={3}>{m.text}</Text>
+                                </View>
+                              ))}
+                            </ScrollView>}
+                        {messages.length > 0 && <TouchableOpacity onPress={deleteHistory} style={styles.historyDelete} testID="ai-history-delete">
+                            <Trash2 size={15} color="#DC2626" />
+                            <Text style={styles.historyDeleteText}>{t("حذف سجل المحادثة")}</Text>
+                        </TouchableOpacity>}
+                    </View>
+                </View>
+            </Modal>
 
             {/* Input bar */}
             <View style={styles.inputBar}>
@@ -262,6 +343,20 @@ const styles = StyleSheet.create({
     color: colors.text,
     maxHeight: 100
   },
+  historyBg: {
+    flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center", padding: 20
+  },
+  historySheet: { borderRadius: 20, padding: 16, maxHeight: "85%" },
+  historyHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
+  historyTitle: { fontSize: 16, fontWeight: "900" },
+  historyRow: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.border },
+  historyRole: { fontSize: 11, fontWeight: "900", marginBottom: 2 },
+  historyText: { fontSize: 13, lineHeight: 19 },
+  historyDelete: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7,
+    borderWidth: 1, borderColor: "#DC2626", borderRadius: 14, paddingVertical: 12, marginTop: 14
+  },
+  historyDeleteText: { color: "#DC2626", fontWeight: "900", fontSize: 13 },
   sendBtn: {
     width: 42,
     height: 42,
