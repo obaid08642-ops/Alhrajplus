@@ -4,7 +4,7 @@ import ControlsPanel from "@/components/admin/ControlsPanel";
 import { useNavigate, Link } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
-import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight } from "lucide-react";
+import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight, HelpCircle } from "lucide-react";
 import { tr } from "@/contexts/I18nContext";
 import { canAccessAdmin } from "@/lib/accessControl";
 import AnalyticsPanel from "@/components/admin/AnalyticsPanel";
@@ -20,6 +20,7 @@ import LocationsPanel from "@/components/admin/LocationsPanel";
 import AIProvidersPanel from "@/components/admin/AIProvidersPanel";
 import AdminBuyRequestsPanel from "@/components/admin/AdminBuyRequestsPanel";
 import AdminSupportPanel from "@/components/admin/AdminSupportPanel";
+import AdminQuestionsPanel from "@/components/admin/AdminQuestionsPanel";
 import VisitorsPanel from "@/components/admin/VisitorsPanel";
 import ReferralsPanel from "@/components/admin/ReferralsPanel";
 import LogsPanel from "@/components/admin/LogsPanel";
@@ -60,6 +61,7 @@ export default function AdminPage() {
         { key: "referrals", label: tr("الإحالات والنمو"), icon: Gift },
         { key: "economy", label: tr("الاقتصاد والترويج"), icon: DollarSign },
         { key: "moderation", label: tr("مراجعة الإعلانات"), icon: Shield },
+        { key: "questions", label: tr("مراجعة الأسئلة والأجوبة"), icon: HelpCircle },
         { key: "banned_words", label: tr("الكلمات المحظورة"), icon: Flag },
         { key: "listings", label: tr("جميع الإعلانات"), icon: FileText },
         { key: "lifecycle", label: tr("عمر وتنظيف الإعلانات"), icon: Trash2 },
@@ -86,7 +88,7 @@ export default function AdminPage() {
 
     const groups = [
         { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
-        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
+        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
         { title: tr("النمو والتقارير"), keys: ["referrals", "economy", "finance", "insights", "reports_center"] },
         { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
     ];
@@ -169,6 +171,7 @@ export default function AdminPage() {
                 {tab === "referrals" && <ReferralsPanel />}
                 {tab === "economy" && <EconomyPanel />}
                 {tab === "moderation" && <ModerationPanel />}
+                {tab === "questions" && <AdminQuestionsPanel country={adminCountry} />}
                 {tab === "banned_words" && <BannedWordsPanel />}
                 {tab === "listings" && <ListingsPanel />}
                 {tab === "lifecycle" && <ListingLifecyclePanel />}

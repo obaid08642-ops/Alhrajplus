@@ -138,6 +138,38 @@ async def _send_web(subscriptions: list[dict], payload: dict, on_gone=None) -> i
     return sum(1 for ok in results if ok)
 
 
+# ---------- Preference resolution ----------
+# A pref split out of an older shared key inherits that key's value until
+# the user sets the new key explicitly: listing Q&A used to ride on
+# "comments", so a user who turned comments off must not suddenly start
+# receiving Q&A push just because the keys were separated. Once
+# "listing_questions" is stored (True or False) it is fully independent.
+PREF_FALLBACKS = {"listing_questions": "comments"}
+
+
+def resolve_notification_pref(prefs: Optional[dict], pref_key: str) -> bool:
+    """Effective value of one notification pref (default: on)."""
+    prefs = prefs or {}
+    value = prefs.get(pref_key)
+    if value is None:
+        fallback = PREF_FALLBACKS.get(pref_key)
+        value = prefs.get(fallback) if fallback else None
+    return True if value is None else bool(value)
+
+
+def _opted_out_query(uids: list, pref_key: str) -> dict:
+    """Users among `uids` whose effective `pref_key` value is off."""
+    fallback = PREF_FALLBACKS.get(pref_key)
+    if not fallback:
+        return {"id": {"$in": uids}, f"notification_prefs.{pref_key}": False}
+    # {field: None} matches a missing or null field in MongoDB.
+    return {"id": {"$in": uids}, "$or": [
+        {f"notification_prefs.{pref_key}": False},
+        {f"notification_prefs.{pref_key}": None,
+         f"notification_prefs.{fallback}": False},
+    ]}
+
+
 # ---------- Unified ----------
 async def send_push_to_users(
     db,
@@ -166,7 +198,7 @@ async def send_push_to_users(
     if pref_key:
         # Filter out users who opted out
         opted_out = await db.users.find(
-            {"id": {"$in": uids}, f"notification_prefs.{pref_key}": False},
+            _opted_out_query(uids, pref_key),
             {"_id": 0, "id": 1},
         ).to_list(length=len(uids))
         if opted_out:

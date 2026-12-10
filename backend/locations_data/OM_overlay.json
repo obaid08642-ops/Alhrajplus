@@ -1962,6 +1962,11 @@
  "schema": 1,
  "source_note": "Phase 2B-Gulf: all 11 governorates / 63 wilayats (Royal Decree 101/2020, qanoon.om; ar.wikipedia.org التقسيم الإداري في سلطنة عمان), Muscat/Salalah/Sohar/Nizwa/Sur/Rustaq districts, seed duplicates deactivated, Ruwi/Azaiba re-parented to Mutrah/Bausher.",
  "update": {
+  "om-ba": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 24.0,
+   "lng": 56.75
+  },
   "om-ba-01": {
    "lat": 24.3461,
    "lng": 56.7292
@@ -1975,6 +1980,9 @@
    }
   },
   "om-ba-01-c2d129f9": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.23006,
+   "lng": 56.84441,
    "name_en": "Majz As Sughra",
    "name_short_en": "Majz As Sughra",
    "names": {
@@ -1982,13 +1990,173 @@
     "en": "Majz As Sughra"
    }
   },
+  "om-ba-01-falaj-al-qabail": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.42509,
+   "lng": 56.60743
+  },
+  "om-ba-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.84944,
+   "lng": 57.43861
+  },
+  "om-ba-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.7426,
+   "lng": 56.46698
+  },
+  "om-ba-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.17222,
+   "lng": 56.88861
+  },
+  "om-ba-04-majaz-al-kubra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.24736,
+   "lng": 56.83033
+  },
+  "om-ba-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.97144,
+   "lng": 57.09313
+  },
+  "om-ba-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.53077,
+   "lng": 56.563
+  },
+  "om-bs": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 23.45,
+   "lng": 57.7
+  },
   "om-bs-01": {
    "lat": 23.3906,
    "lng": 57.4244
   },
+  "om-bs-01-al-hazm": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.55167,
+   "lng": 57.47617
+  },
+  "om-bs-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.30611,
+   "lng": 57.53111
+  },
+  "om-bs-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.39849,
+   "lng": 57.8218
+  },
+  "om-bs-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.46423,
+   "lng": 57.82177
+  },
+  "om-bs-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.67872,
+   "lng": 57.88605
+  },
+  "om-bs-05-al-haram": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.68182,
+   "lng": 57.93165
+  },
+  "om-bs-05-al-sawadi": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.76599,
+   "lng": 57.76958
+  },
+  "om-bs-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.687,
+   "lng": 57.582
+  },
+  "om-bu-al-buraimi": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.25088,
+   "lng": 55.79312
+  },
+  "om-bu-as-sunaynah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.6065,
+   "lng": 55.95448
+  },
+  "om-bu-mahdah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 24.40052,
+   "lng": 55.96718
+  },
+  "om-da": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 22.5,
+   "lng": 57.33333
+  },
   "om-da-01": {
    "lat": 22.9333,
    "lng": 57.5333
+  },
+  "om-da-01-firq": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.88171,
+   "lng": 57.53059
+  },
+  "om-da-01-tanuf": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.05113,
+   "lng": 57.46398
+  },
+  "om-da-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.93333,
+   "lng": 57.76667
+  },
+  "om-da-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.29838,
+   "lng": 57.9531
+  },
+  "om-da-adam": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.37934,
+   "lng": 57.52718
+  },
+  "om-da-al-hamra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.11519,
+   "lng": 57.29143
+  },
+  "om-da-al-jabal-al-akhdhar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.08148,
+   "lng": 57.67924
+  },
+  "om-da-bidbid": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.40787,
+   "lng": 58.1283
+  },
+  "om-da-manah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.79203,
+   "lng": 57.60593
+  },
+  "om-dh-dhank": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.55054,
+   "lng": 56.25725
+  },
+  "om-dh-yanqul": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.58645,
+   "lng": 56.53969
+  },
+  "om-ma": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 23.5835,
+   "lng": 58.40366
   },
   "om-ma-01": {
    "lat": 23.588,
@@ -2003,7 +2171,15 @@
    },
    "parent_id": "om-ma-04"
   },
+  "om-ma-01-al-bustan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.57282,
+   "lng": 58.60982
+  },
   "om-ma-01-b861871d": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.59609,
+   "lng": 58.54721,
    "name_en": "Ruwi",
    "name_short_en": "Ruwi",
    "names": {
@@ -2012,23 +2188,211 @@
    },
    "parent_id": "om-ma-02"
   },
+  "om-ma-01-qantab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.56027,
+   "lng": 58.62765
+  },
+  "om-ma-01-yiti": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.53342,
+   "lng": 58.66669
+  },
+  "om-ma-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.61775,
+   "lng": 58.55717
+  },
+  "om-ma-02-al-wadi-al-kabir": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.57517,
+   "lng": 58.57067
+  },
+  "om-ma-02-al-wattayah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.60382,
+   "lng": 58.51358
+  },
+  "om-ma-02-darsait": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.61136,
+   "lng": 58.53792
+  },
+  "om-ma-02-hamriyah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.57873,
+   "lng": 58.5462
+  },
   "om-ma-03": {
    "lat": 23.67,
    "lng": 58.19
+  },
+  "om-ma-03-rusayl": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.5429,
+   "lng": 58.19125
   },
   "om-ma-04": {
    "lat": 23.59,
    "lng": 58.4
   },
+  "om-ma-04-al-ansab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.538,
+   "lng": 58.35449
+  },
+  "om-ma-04-madinat-sultan-qaboos": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.59878,
+   "lng": 58.45486
+  },
+  "om-ma-04-qurum": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.62495,
+   "lng": 58.49044
+  },
+  "om-ma-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.52417,
+   "lng": 58.4975
+  },
+  "om-ma-05-al-mahaj": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.49695,
+   "lng": 58.50725
+  },
+  "om-ma-05-al-nahda-city": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.43384,
+   "lng": 58.44663
+  },
+  "om-ma-06": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.26298,
+   "lng": 58.92014
+  },
+  "om-ma-06-daghmar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.18206,
+   "lng": 58.98527
+  },
+  "om-ma-06-dhabab": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.07836,
+   "lng": 59.05406
+  },
+  "om-mu": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 26.03333,
+   "lng": 56.3
+  },
   "om-mu-01": {
    "lat": 26.1814,
    "lng": 56.2496
+  },
+  "om-mu-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.14107,
+   "lng": 56.15202
+  },
+  "om-mu-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.741,
+   "lng": 56.224
+  },
+  "om-mu-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.28357,
+   "lng": 56.33196
+  },
+  "om-sn-al-mudhaibi": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.57032,
+   "lng": 58.12115
+  },
+  "om-sn-al-qabil": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.571,
+   "lng": 58.69472
+  },
+  "om-sn-bidiyah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.141,
+   "lng": 58.825
+  },
+  "om-sn-dima-wa-at-taiyyin": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 23.033,
+   "lng": 58.689
+  },
+  "om-sn-ibra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.69057,
+   "lng": 58.53337
+  },
+  "om-sn-sinaw": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.50114,
+   "lng": 58.0301
+  },
+  "om-sn-wadi-bani-khalid": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.58001,
+   "lng": 59.09329
+  },
+  "om-ss-al-kamil-wal-wafi": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 22.20772,
+   "lng": 59.20643
+  },
+  "om-ss-jalan-bani-bu-ali": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 21.579,
+   "lng": 59.061
+  },
+  "om-ss-jalan-bani-bu-hassan": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 22.0888,
+   "lng": 59.27853
+  },
+  "om-ss-sur-bilad-sur": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 22.55532,
+   "lng": 59.48721
+  },
+  "om-wu-al-jazer": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 18.545,
+   "lng": 56.36
+  },
+  "om-wu-mahut": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 20.76133,
+   "lng": 58.28952
+  },
+  "om-za": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 18.48333,
+   "lng": 54.18333
   },
   "om-za-01": {
    "lat": 17.0151,
    "lng": 54.0924
   },
+  "om-za-01-al-qouf": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 17.02255,
+   "lng": 54.11559
+  },
+  "om-za-01-awqad": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 17.00239,
+   "lng": 54.05475
+  },
   "om-za-01-c8a2e717": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 17.02875,
+   "lng": 54.16789,
    "name_en": "Dahariz",
    "name_short_en": "Dahariz",
    "names": {
@@ -2037,12 +2401,55 @@
    }
   },
   "om-za-01-d367f89c": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 17.00829,
+   "lng": 54.10764,
    "name_en": "Al Haffa",
    "name_short_en": "Al Haffa",
    "names": {
     "ar": "الحافة",
     "en": "Al Haffa"
    }
+  },
+  "om-za-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 17.67,
+   "lng": 54.03333
+  },
+  "om-za-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 17.04826,
+   "lng": 54.39063
+  },
+  "om-za-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 16.99638,
+   "lng": 54.69063
+  },
+  "om-za-al-mazyunah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 17.83836,
+   "lng": 52.66042
+  },
+  "om-za-dhalkut": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 16.70403,
+   "lng": 53.24219
+  },
+  "om-za-muqshin": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 19.49805,
+   "lng": 54.84341
+  },
+  "om-za-rakhyut": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 16.74768,
+   "lng": 53.42189
+  },
+  "om-za-shalim-hallaniyat": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 18.212,
+   "lng": 55.333
   }
  }
 }

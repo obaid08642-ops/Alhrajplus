@@ -16,7 +16,7 @@ const UNSUPPORTED_REASONS = {
  *
  * Two sections:
  *   1. Browser permission / subscription toggle.
- *   2. Per-event preferences (messages, listing_status, deals, watchlist, broadcasts, comments).
+ *   2. Per-event preferences (messages, listing_status, deals, watchlist, broadcasts, comments, listing_questions).
  */
 
 const PREF_KEYS = [
@@ -25,6 +25,7 @@ const PREF_KEYS = [
     { key: "deals", label: "صفقات اليوم والمزادات" },
     { key: "watchlist", label: "تحديثات قائمة الاهتمام (مثل تخفيض الأسعار)" },
     { key: "comments", label: "التعليقات والردود" },
+    { key: "listing_questions", label: "أسئلة وأجوبة" }, // i18n-data: source key rendered via tr(p.label) below
     { key: "broadcasts", label: "إعلانات الإدارة والعروض" },
 ];
 
