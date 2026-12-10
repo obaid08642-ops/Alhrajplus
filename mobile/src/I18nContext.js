@@ -2915,6 +2915,7 @@ const SHARED_UI_STRINGS = {
     "تاريخ مخصص": {"en": "Custom date", "ur": "حسبِ ضرورت تاریخ", "hi": "कस्टम तारीख", "bn": "কাস্টম তারিখ", "fr": "Date personnalisée"},
     "مبلغ المزايدة": {"en": "Bid Amount", "ur": "بولی کی رقم", "hi": "बोली राशि", "bn": "বিডের পরিমাণ", "fr": "Montant de l'enchère"},
     "متصل": {"en": "Online", "ur": "آن لائن", "hi": "ऑनलाइन", "bn": "অনলাইন", "fr": "En ligne"},
+    "تم تحديد الموقع": {"en": "Location selected", "ur": "مقام منتخب ہو گیا", "hi": "स्थान चुना गया", "bn": "লোকেশন চিহ্নিত করা হয়েছে", "fr": "Position définie"},
     "متوسط السوق": {"en": "Market average", "ur": "مارکیٹ اوسط", "hi": "बाज़ार औसत", "bn": "বাজারের গড়", "fr": "Moyenne du marché"},
     "متى تريد الخدمة؟": {"en": "When do you want the service?", "ur": "آپ سروس کب چاہتے ہیں؟", "hi": "आप सेवा कब चाहते हैं?", "bn": "আপনি কখন সেবা চান?", "fr": "Quand souhaitez-vous le service ?"},
     "مثال: 5xxxxxxxx (بدون كود الدولة)": {"en": "Example: 5xxxxxxxx (without country code)", "ur": "مثال: 5xxxxxxxx (ملک کوڈ کے بغیر)", "hi": "उदाहरण: 5xxxxxxxx (देश कोड के बिना)", "bn": "উদাহরণ: 5xxxxxxxx (দেশের কোড ছাড়া)", "fr": "Exemple : 5xxxxxxxx (sans indicatif du pays)"},
