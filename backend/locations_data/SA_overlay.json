@@ -58130,7 +58130,45 @@
    "lat": 25.3877578,
    "lng": 49.5626628
   },
+  "sa-ahs-031": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.5,
+   "lng": 49.6
+  },
+  "sa-ahs-032": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.38333,
+   "lng": 49.65
+  },
+  "sa-ahs-033": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.41667,
+   "lng": 49.66667
+  },
+  "sa-ahs-034": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.36232,
+   "lng": 49.72757
+  },
+  "sa-ahs-035": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.4177,
+   "lng": 49.72087
+  },
+  "sa-ahs-036": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.37736,
+   "lng": 49.72154
+  },
+  "sa-ahs-037": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.38333,
+   "lng": 49.66667
+  },
   "sa-ahs-274f15d9": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.36467,
+   "lng": 49.58764,
    "name_en": "Al Hofuf",
    "name_short_en": "Al Hofuf",
    "names": {
@@ -58139,6 +58177,9 @@
    }
   },
   "sa-ahs-e1258310": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.38759,
+   "lng": 49.75253,
    "name_en": "Al Jishah",
    "name_short_en": "Al Jishah",
    "names": {
@@ -58147,6 +58188,9 @@
    }
   },
   "sa-ahs-f34f6df1": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 25.40768,
+   "lng": 49.59028,
    "name_en": "Al Mubarraz",
    "name_short_en": "Al Mubarraz",
    "names": {
@@ -58199,6 +58243,9 @@
    }
   },
   "sa-al-uqair": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 25.64436,
+   "lng": 50.21453,
    "needs_parent": false,
    "parent_id": "sa-eastern"
   },
@@ -58211,6 +58258,21 @@
   "sa-arr": {
    "lat": 30.9815531,
    "lng": 41.0164788
+  },
+  "sa-arr-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 30.97239,
+   "lng": 41.01083
+  },
+  "sa-arr-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 30.97933,
+   "lng": 41.03658
+  },
+  "sa-arr-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 30.98645,
+   "lng": 41.01899
   },
   "sa-arr-3cf5ac62": {
    "name_en": "Al Namuthajiyah",
@@ -58230,7 +58292,15 @@
    "lat": 20.0137941,
    "lng": 41.4656378
   },
+  "sa-bah-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 20.03277,
+   "lng": 41.44565
+  },
   "sa-bah-5febb45c": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 20.27358,
+   "lng": 41.66434,
    "name_en": "Al Aqiq",
    "name_short_en": "Al Aqiq",
    "names": {
@@ -58263,6 +58333,31 @@
   "sa-bur": {
    "lat": 26.331667,
    "lng": 43.971667
+  },
+  "sa-bur-01": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.38384,
+   "lng": 43.93722
+  },
+  "sa-bur-02": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.37534,
+   "lng": 43.97073
+  },
+  "sa-bur-08": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.38037,
+   "lng": 43.85888
+  },
+  "sa-bur-10": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.30987,
+   "lng": 44.0436
+  },
+  "sa-bur-18": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.3803,
+   "lng": 44.06238
   },
   "sa-bur-18220f85": {
    "name_en": "Al Nafl",
@@ -58311,6 +58406,11 @@
     "حمراء"
    ]
   },
+  "sa-dmm-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.70561,
+   "lng": 50.06131
+  },
   "sa-dmm-011": {
    "aliases": [
     "An Noor",
@@ -58353,7 +58453,20 @@
     "Ar Rawdah",
     "الروضة",
     "روضة"
-   ]
+   ],
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.70751,
+   "lng": 50.07041
+  },
+  "sa-dmm-039": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.43167,
+   "lng": 50.09611
+  },
+  "sa-dmm-074": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.71206,
+   "lng": 50.05745
   },
   "sa-dmm-1af68173": {
    "name_en": "Al Shati",
@@ -58430,9 +58543,54 @@
    "lat": 27.5208716,
    "lng": 41.6985992
   },
+  "sa-hil-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 27.47352,
+   "lng": 41.6545
+  },
+  "sa-hil-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 27.5463,
+   "lng": 41.69747
+  },
+  "sa-hil-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 27.50263,
+   "lng": 41.68814
+  },
   "sa-jaz": {
    "lat": 16.893285,
    "lng": 42.4878667
+  },
+  "sa-jaz-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 16.94813,
+   "lng": 42.54848
+  },
+  "sa-jaz-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 16.86443,
+   "lng": 42.58939
+  },
+  "sa-jaz-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 16.91108,
+   "lng": 42.56492
+  },
+  "sa-jaz-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 16.88169,
+   "lng": 42.55662
+  },
+  "sa-jaz-009": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 16.83544,
+   "lng": 42.62361
+  },
+  "sa-jaz-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 16.89791,
+   "lng": 42.59746
   },
   "sa-jaz-b06fff14": {
    "name_en": "Al Salamah",
@@ -58454,13 +58612,246 @@
    "lat": 21.5504432,
    "lng": 39.1742363
   },
+  "sa-jed-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.59967,
+   "lng": 39.11359
+  },
+  "sa-jed-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.72916,
+   "lng": 39.13348
+  },
+  "sa-jed-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.76092,
+   "lng": 39.11701
+  },
+  "sa-jed-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.64896,
+   "lng": 39.12368
+  },
+  "sa-jed-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.68439,
+   "lng": 39.10107
+  },
+  "sa-jed-006": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.68388,
+   "lng": 39.1178
+  },
+  "sa-jed-007": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.62731,
+   "lng": 39.14329
+  },
+  "sa-jed-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.619,
+   "lng": 39.12715
+  },
+  "sa-jed-009": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.59419,
+   "lng": 39.15132
+  },
+  "sa-jed-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.56415,
+   "lng": 39.15787
+  },
+  "sa-jed-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.59158,
+   "lng": 39.13482
+  },
+  "sa-jed-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.52434,
+   "lng": 39.15751
+  },
+  "sa-jed-013": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.54532,
+   "lng": 39.16396
+  },
+  "sa-jed-014": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.58391,
+   "lng": 39.20911
+  },
+  "sa-jed-015": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.61685,
+   "lng": 39.20269
+  },
+  "sa-jed-016": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.57432,
+   "lng": 39.19463
+  },
+  "sa-jed-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.59956,
+   "lng": 39.18334
+  },
+  "sa-jed-018": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.62644,
+   "lng": 39.16991
+  },
+  "sa-jed-019": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.59943,
+   "lng": 39.16661
+  },
+  "sa-jed-020": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.53899,
+   "lng": 39.19717
+  },
+  "sa-jed-021": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.55068,
+   "lng": 39.22116
+  },
+  "sa-jed-022": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.58058,
+   "lng": 39.24515
+  },
+  "sa-jed-023": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.74284,
+   "lng": 39.19642
+  },
+  "sa-jed-024": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.76636,
+   "lng": 39.21167
+  },
+  "sa-jed-026": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.49374,
+   "lng": 39.20141
+  },
+  "sa-jed-027": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.48794,
+   "lng": 39.19541
+  },
+  "sa-jed-028": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.49169,
+   "lng": 39.19375
+  },
+  "sa-jed-029": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.4853,
+   "lng": 39.1903
+  },
   "sa-jed-02e656c0": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.55767,
+   "lng": 39.24461,
    "name_en": "Al Wahah",
    "name_short_en": "Al Wahah",
    "names": {
     "ar": "الواحة",
     "en": "Al Wahah"
    }
+  },
+  "sa-jed-031": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.49662,
+   "lng": 39.1803
+  },
+  "sa-jed-032": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.51741,
+   "lng": 39.18789
+  },
+  "sa-jed-033": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.51392,
+   "lng": 39.17176
+  },
+  "sa-jed-034": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.51914,
+   "lng": 39.23275
+  },
+  "sa-jed-035": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.53062,
+   "lng": 39.20128
+  },
+  "sa-jed-036": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.51723,
+   "lng": 39.20267
+  },
+  "sa-jed-037": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.47148,
+   "lng": 39.24889
+  },
+  "sa-jed-038": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.46442,
+   "lng": 39.26591
+  },
+  "sa-jed-039": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.49016,
+   "lng": 39.24981
+  },
+  "sa-jed-040": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.50991,
+   "lng": 39.22167
+  },
+  "sa-jed-041": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.48041,
+   "lng": 39.2236
+  },
+  "sa-jed-044": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.65336,
+   "lng": 39.23846
+  },
+  "sa-jed-045": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.60343,
+   "lng": 39.25712
+  },
+  "sa-jed-052": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.42959,
+   "lng": 39.21163
+  },
+  "sa-jed-055": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.30562,
+   "lng": 39.25497
+  },
+  "sa-jed-074": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.47326,
+   "lng": 39.18687
+  },
+  "sa-jed-075": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.48039,
+   "lng": 39.2011
+  },
+  "sa-jed-076": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.46384,
+   "lng": 39.18628
   },
   "sa-jed-ca08ed40": {
    "name_en": "Al Corniche",
@@ -58560,6 +58951,11 @@
     "en": "Al Rakah"
    }
   },
+  "sa-kho-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.26022,
+   "lng": 50.20486
+  },
   "sa-kho-21678077": {
    "name_en": "South Khobar",
    "name_short_en": "South Khobar",
@@ -58571,6 +58967,146 @@
   "sa-mak": {
    "lat": 21.420847,
    "lng": 39.826869
+  },
+  "sa-mak-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.40275,
+   "lng": 39.87205
+  },
+  "sa-mak-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.39215,
+   "lng": 39.80293
+  },
+  "sa-mak-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.30116,
+   "lng": 39.92985
+  },
+  "sa-mak-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.4297,
+   "lng": 39.76963
+  },
+  "sa-mak-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.36489,
+   "lng": 39.82956
+  },
+  "sa-mak-006": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.38197,
+   "lng": 39.87969
+  },
+  "sa-mak-007": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.41061,
+   "lng": 39.78875
+  },
+  "sa-mak-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.40172,
+   "lng": 39.80086
+  },
+  "sa-mak-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.45074,
+   "lng": 39.81538
+  },
+  "sa-mak-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.44733,
+   "lng": 39.79664
+  },
+  "sa-mak-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.38455,
+   "lng": 39.81005
+  },
+  "sa-mak-014": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.4901,
+   "lng": 39.81243
+  },
+  "sa-mak-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.47336,
+   "lng": 39.94422
+  },
+  "sa-mak-018": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.4578,
+   "lng": 39.86039
+  },
+  "sa-mak-019": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.43341,
+   "lng": 39.8415
+  },
+  "sa-mak-022": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.44438,
+   "lng": 39.83711
+  },
+  "sa-mak-023": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.3781,
+   "lng": 39.85262
+  },
+  "sa-mak-024": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.40481,
+   "lng": 39.82312
+  },
+  "sa-mak-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.41866,
+   "lng": 39.83356
+  },
+  "sa-mak-026": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.44806,
+   "lng": 39.875
+  },
+  "sa-mak-027": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.50129,
+   "lng": 39.75331
+  },
+  "sa-mak-029": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.41567,
+   "lng": 39.79756
+  },
+  "sa-mak-030": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.43201,
+   "lng": 39.8191
+  },
+  "sa-mak-031": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.43319,
+   "lng": 39.83338
+  },
+  "sa-mak-033": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.43722,
+   "lng": 39.81366
+  },
+  "sa-mak-034": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.45876,
+   "lng": 39.80667
+  },
+  "sa-mak-035": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.3989,
+   "lng": 39.84571
+  },
+  "sa-mak-038": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.42583,
+   "lng": 39.86538
   },
   "sa-mak-165e8344": {
    "name_en": "Al Shishah",
@@ -58589,6 +59125,9 @@
    }
   },
   "sa-mak-fa8ddf7d": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.42724,
+   "lng": 39.79855,
    "name_en": "Al Zahra",
    "name_short_en": "Al Zahra",
    "names": {
@@ -58599,6 +59138,21 @@
   "sa-med": {
    "lat": 24.471153,
    "lng": 39.6111216
+  },
+  "sa-med-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.55002,
+   "lng": 39.57973
+  },
+  "sa-med-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.53162,
+   "lng": 39.77979
+  },
+  "sa-med-036": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.5499,
+   "lng": 39.67833
   },
   "sa-med-1aacb23c": {
    "name_en": "Al Jamiah",
@@ -58639,6 +59193,9 @@
    "parent_id": "sa-southern"
   },
   "sa-muhayil-9a7c138c": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 18.54639,
+   "lng": 42.04889,
    "name_en": "Muhayil",
    "name_short_en": "Muhayil",
    "names": {
@@ -58649,6 +59206,46 @@
   "sa-njr": {
    "lat": 17.5439809,
    "lng": 44.2246817
+  },
+  "sa-njr-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 17.5719,
+   "lng": 44.22689
+  },
+  "sa-njr-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 17.53815,
+   "lng": 44.22413
+  },
+  "sa-njr-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 17.53077,
+   "lng": 44.20493
+  },
+  "sa-njr-007": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 17.52445,
+   "lng": 44.19508
+  },
+  "sa-njr-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 17.52349,
+   "lng": 44.3095
+  },
+  "sa-njr-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 17.47346,
+   "lng": 44.1462
+  },
+  "sa-njr-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 17.44033,
+   "lng": 44.06771
+  },
+  "sa-njr-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 17.4359,
+   "lng": 44.11573
   },
   "sa-njr-zur-al-al-harith": {
    "name_en": "Zur Al Harith District",
@@ -58661,6 +59258,16 @@
   "sa-onz": {
    "lat": 26.0908582,
    "lng": 43.9864354
+  },
+  "sa-onz-03": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.1,
+   "lng": 44.00429
+  },
+  "sa-onz-05": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.07791,
+   "lng": 44.00455
   },
   "sa-onz-fb1131f8": {
    "name_en": "Al Fahd",
@@ -58682,6 +59289,46 @@
    "lat": 26.5586004,
    "lng": 50.0087399
   },
+  "sa-qat-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.51583,
+   "lng": 50.0
+  },
+  "sa-qat-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.50495,
+   "lng": 49.9993
+  },
+  "sa-qat-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.48345,
+   "lng": 50.04849
+  },
+  "sa-qat-013": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.51959,
+   "lng": 50.02715
+  },
+  "sa-qat-014": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.6497,
+   "lng": 49.95522
+  },
+  "sa-qat-015": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.56324,
+   "lng": 49.94331
+  },
+  "sa-qat-016": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.59144,
+   "lng": 49.97951
+  },
+  "sa-qat-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 26.5733,
+   "lng": 50.04028
+  },
   "sa-qat-02e656c0": {
    "name_en": "Al Wahah",
    "name_short_en": "Al Wahah",
@@ -58694,7 +59341,25 @@
    "lat": 31.333333,
    "lng": 37.341944
   },
+  "sa-qry-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 31.32113,
+   "lng": 37.36357
+  },
+  "sa-qry-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 31.26655,
+   "lng": 37.52612
+  },
+  "sa-qry-007": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 31.3377,
+   "lng": 37.34074
+  },
   "sa-qry-02e656c0": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 31.33582,
+   "lng": 37.37119,
    "name_en": "Al Wahah",
    "name_short_en": "Al Wahah",
    "names": {
@@ -58734,19 +59399,370 @@
    "lat": 24.638916,
    "lng": 46.7160104
   },
+  "sa-ruh-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.79899,
+   "lng": 46.59754
+  },
+  "sa-ruh-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.82288,
+   "lng": 46.64381
+  },
+  "sa-ruh-003": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.79992,
+   "lng": 46.63901
+  },
+  "sa-ruh-004": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.76442,
+   "lng": 46.60455
+  },
+  "sa-ruh-005": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.91864,
+   "lng": 46.62567
+  },
+  "sa-ruh-006": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.77365,
+   "lng": 46.63003
+  },
+  "sa-ruh-008": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.94077,
+   "lng": 46.57386
+  },
+  "sa-ruh-009": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.7732,
+   "lng": 46.65448
+  },
+  "sa-ruh-010": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.78194,
+   "lng": 46.67352
+  },
+  "sa-ruh-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.78821,
+   "lng": 46.69138
+  },
+  "sa-ruh-012": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.75795,
+   "lng": 46.6629
+  },
+  "sa-ruh-013": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.76558,
+   "lng": 46.68075
+  },
+  "sa-ruh-014": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.77328,
+   "lng": 46.70041
+  },
+  "sa-ruh-015": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.78017,
+   "lng": 46.71641
+  },
+  "sa-ruh-016": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.69205,
+   "lng": 46.68492
+  },
+  "sa-ruh-017": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.69853,
+   "lng": 46.70914
+  },
+  "sa-ruh-018": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.72569,
+   "lng": 46.6816
+  },
+  "sa-ruh-019": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.73035,
+   "lng": 46.7431
+  },
+  "sa-ruh-020": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.72216,
+   "lng": 46.72289
+  },
+  "sa-ruh-021": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.73245,
+   "lng": 46.69814
+  },
+  "sa-ruh-022": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.73942,
+   "lng": 46.71741
+  },
+  "sa-ruh-023": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.74936,
+   "lng": 46.6893
+  },
+  "sa-ruh-024": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.75668,
+   "lng": 46.70746
+  },
+  "sa-ruh-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.76329,
+   "lng": 46.72613
+  },
+  "sa-ruh-026": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.74165,
+   "lng": 46.67101
+  },
+  "sa-ruh-027": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.71666,
+   "lng": 46.65986
+  },
+  "sa-ruh-028": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.73371,
+   "lng": 46.64963
+  },
+  "sa-ruh-029": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.70782,
+   "lng": 46.63902
+  },
+  "sa-ruh-030": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.72547,
+   "lng": 46.62331
+  },
+  "sa-ruh-031": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.69923,
+   "lng": 46.75456
+  },
+  "sa-ruh-032": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.6935,
+   "lng": 46.78981
+  },
+  "sa-ruh-033": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.71179,
+   "lng": 46.77957
+  },
+  "sa-ruh-034": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.7084,
+   "lng": 46.81067
+  },
+  "sa-ruh-035": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.72441,
+   "lng": 46.79704
+  },
+  "sa-ruh-036": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.73772,
+   "lng": 46.84609
+  },
+  "sa-ruh-037": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.72481,
+   "lng": 46.82431
+  },
+  "sa-ruh-038": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.73406,
+   "lng": 46.76719
+  },
+  "sa-ruh-039": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.74639,
+   "lng": 46.78867
+  },
+  "sa-ruh-040": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.77648,
+   "lng": 46.75322
+  },
   "sa-ruh-041": {
    "aliases": [
     "Al Quds",
     "القدس",
     "قدس"
-   ]
+   ],
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.75262,
+   "lng": 46.75442
+  },
+  "sa-ruh-043": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.81423,
+   "lng": 46.73512
+  },
+  "sa-ruh-044": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.83696,
+   "lng": 46.76798
+  },
+  "sa-ruh-045": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.8097,
+   "lng": 46.78509
+  },
+  "sa-ruh-046": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.77457,
+   "lng": 46.80321
+  },
+  "sa-ruh-047": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.76646,
+   "lng": 46.82136
+  },
+  "sa-ruh-048": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.79452,
+   "lng": 46.79538
+  },
+  "sa-ruh-049": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.79183,
+   "lng": 46.74426
+  },
+  "sa-ruh-051": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.96758,
+   "lng": 46.76405
+  },
+  "sa-ruh-052": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.81823,
+   "lng": 46.82784
+  },
+  "sa-ruh-053": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.78869,
+   "lng": 46.83839
+  },
+  "sa-ruh-054": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.76188,
+   "lng": 46.77511
+  },
+  "sa-ruh-056": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.5646,
+   "lng": 46.69767
+  },
+  "sa-ruh-057": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.54187,
+   "lng": 46.67651
+  },
+  "sa-ruh-058": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.58869,
+   "lng": 46.7691
+  },
+  "sa-ruh-059": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.56552,
+   "lng": 46.78764
+  },
+  "sa-ruh-061": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.59495,
+   "lng": 46.71802
+  },
+  "sa-ruh-062": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.52733,
+   "lng": 46.69606
+  },
+  "sa-ruh-063": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.56692,
+   "lng": 46.676
+  },
+  "sa-ruh-064": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.56623,
+   "lng": 46.53069
+  },
+  "sa-ruh-065": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.55287,
+   "lng": 46.63038
+  },
+  "sa-ruh-066": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.5932,
+   "lng": 46.67265
+  },
+  "sa-ruh-067": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.57166,
+   "lng": 46.62987
+  },
+  "sa-ruh-069": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.62923,
+   "lng": 46.54248
+  },
+  "sa-ruh-070": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.63717,
+   "lng": 46.60878
+  },
+  "sa-ruh-072": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.59735,
+   "lng": 46.59892
+  },
+  "sa-ruh-073": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.60721,
+   "lng": 46.63744
   },
   "sa-ruh-075": {
    "aliases": [
     "Al Khozama",
     "الخزامى",
     "خزامى"
-   ]
+   ],
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.71636,
+   "lng": 46.60188
+  },
+  "sa-ruh-076": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.68154,
+   "lng": 46.62204
+  },
+  "sa-ruh-077": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.6579,
+   "lng": 46.70564
+  },
+  "sa-ruh-078": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.64093,
+   "lng": 46.71005
+  },
+  "sa-ruh-079": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.64833,
+   "lng": 46.72285
   },
   "sa-ruh-080": {
    "aliases": [
@@ -58754,14 +59770,155 @@
     "Thulaim",
     "ثليم",
     "ثليّم"
-   ]
+   ],
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.64071,
+   "lng": 46.72846
   },
   "sa-ruh-081": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.63461,
+   "lng": 46.73267,
    "name_en": "Al Salihiyah District",
    "name_short_en": "Al Salihiyah",
    "names": {
     "en": "Al Salihiyah District"
    }
+  },
+  "sa-ruh-082": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.62277,
+   "lng": 46.72227
+  },
+  "sa-ruh-083": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.63278,
+   "lng": 46.71015
+  },
+  "sa-ruh-084": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.63618,
+   "lng": 46.72375
+  },
+  "sa-ruh-085": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.6005,
+   "lng": 46.72722
+  },
+  "sa-ruh-086": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.6107,
+   "lng": 46.71884
+  },
+  "sa-ruh-087": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.61677,
+   "lng": 46.7311
+  },
+  "sa-ruh-088": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.67822,
+   "lng": 46.75099
+  },
+  "sa-ruh-089": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.66381,
+   "lng": 46.7341
+  },
+  "sa-ruh-090": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.67752,
+   "lng": 46.72221
+  },
+  "sa-ruh-091": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.68591,
+   "lng": 46.72923
+  },
+  "sa-ruh-092": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.66704,
+   "lng": 46.76435
+  },
+  "sa-ruh-094": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.65177,
+   "lng": 46.76721
+  },
+  "sa-ruh-095": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.61512,
+   "lng": 46.87133
+  },
+  "sa-ruh-096": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.63852,
+   "lng": 46.85699
+  },
+  "sa-ruh-097": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.66632,
+   "lng": 46.79564
+  },
+  "sa-ruh-098": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.69459,
+   "lng": 46.8404
+  },
+  "sa-ruh-099": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.6806,
+   "lng": 46.8112
+  },
+  "sa-ruh-100": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.63145,
+   "lng": 46.81695
+  },
+  "sa-ruh-101": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.58622,
+   "lng": 46.83232
+  },
+  "sa-ruh-102": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.60876,
+   "lng": 46.8028
+  },
+  "sa-ruh-103": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.57343,
+   "lng": 46.84539
+  },
+  "sa-ruh-104": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.40486,
+   "lng": 46.84367
+  },
+  "sa-ruh-105": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.47188,
+   "lng": 46.80571
+  },
+  "sa-ruh-106": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.44194,
+   "lng": 46.7329
+  },
+  "sa-ruh-107": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.65191,
+   "lng": 46.51157
+  },
+  "sa-ruh-109": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.54515,
+   "lng": 46.65299
+  },
+  "sa-ruh-112": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.74522,
+   "lng": 46.63328
   },
   "sa-ruh-3f384ec5": {
    "name_en": "Al Rehab",
@@ -58772,6 +59929,9 @@
    }
   },
   "sa-ruh-7025078a": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 24.80584,
+   "lng": 46.68298,
    "name_en": "Al Nada",
    "name_short_en": "Al Nada",
    "names": {
@@ -58817,7 +59977,20 @@
    "lat": 29.9784008,
    "lng": 40.2047701
   },
+  "sa-skk-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 29.98847,
+   "lng": 40.25404
+  },
+  "sa-skk-011": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 29.88,
+   "lng": 40.22215
+  },
   "sa-skk-1f7f16fd": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 29.94102,
+   "lng": 40.20244,
    "name_en": "Al Faisaliyah",
    "name_short_en": "Al Faisaliyah",
    "names": {
@@ -58857,6 +60030,41 @@
    "lat": 21.2702801,
    "lng": 40.4158308
   },
+  "sa-tif-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.42415,
+   "lng": 40.49303
+  },
+  "sa-tif-002": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.24944,
+   "lng": 40.39798
+  },
+  "sa-tif-016": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.19151,
+   "lng": 40.35057
+  },
+  "sa-tif-020": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.26463,
+   "lng": 40.44131
+  },
+  "sa-tif-024": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.48458,
+   "lng": 40.45327
+  },
+  "sa-tif-025": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.50436,
+   "lng": 40.48452
+  },
+  "sa-tif-026": {
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 21.62435,
+   "lng": 40.4186
+  },
   "sa-tif-57de897c": {
    "name_en": "Al Shuhada",
    "name_short_en": "Al Shuhada",
@@ -58869,6 +60077,9 @@
    "aliases": [
     "املج"
    ],
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 25.02126,
+   "lng": 37.2685,
    "name_ar": "أملج",
    "name_en": "Umluj",
    "name_short_ar": "أملج",
@@ -58885,6 +60096,11 @@
    "lng": 44.799553,
    "needs_parent": false,
    "parent_id": "sa-central"
+  },
+  "sa-yanbu-al-nakhal": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 24.39993,
+   "lng": 38.44371
   },
   "sa-ynb": {
    "lat": 24.089019,
