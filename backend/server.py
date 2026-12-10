@@ -5709,10 +5709,16 @@ async def list_following(country_code: Optional[str] = None, user: dict = Depend
 # Stored as a sub-document on the user row to avoid an extra collection.
 # ============================================================
 class NotifPrefsIn(BaseModel):
+    # Must mirror every key GET /users/me/notifications/settings returns
+    # (and the mobile NotifSettingsScreen rows): a missing field here is
+    # silently dropped by pydantic, so the toggle looks saved but never
+    # persists. ``chat`` was such a dead key — push reads ``messages``.
     price_alerts: Optional[bool] = None
     category_alerts: Optional[bool] = None
-    chat: Optional[bool] = None
+    messages: Optional[bool] = None
     listing_status: Optional[bool] = None
+    watchlist: Optional[bool] = None
+    broadcasts: Optional[bool] = None
     comments: Optional[bool] = None
     listing_questions: Optional[bool] = None
 
@@ -11139,11 +11145,17 @@ async def admin_verify(uid: str, user: dict = Depends(require_admin)):
 
 @admin_router.get("/listing-questions/pending")
 async def admin_pending_questions(country_code: Optional[str] = None,
-                                  limit: int = 100):
+                                  limit: int = 100, offset: int = 0):
     """Public Replies moderation queue: pending questions and pending
     seller answers, oldest first. Reports about Q&A land in the same
-    reports collection/centre as every other target type."""
+    reports collection/centre as every other target type.
+
+    Offset pagination over a stable ordering (created_at, then id as
+    tiebreak — bulk-seeded rows can share a timestamp, and without the
+    tiebreak pages could repeat/skip rows). ``total`` is the true
+    queue depth for the filter, so clients can render a pager."""
     limit = max(1, min(limit, 200))
+    offset = max(0, offset)
     # Actionable rows only: pending answers count only on approved
     # questions (approve would 409 on hidden/deleted/rejected ones,
     # stranding them in the queue forever).
@@ -11153,7 +11165,9 @@ async def admin_pending_questions(country_code: Optional[str] = None,
     if (country_code or "").strip():
         query["country_code"] = country_code_or_default(country_code)
     rows = await db.listing_questions.find(
-        query, {"_id": 0}).sort("created_at", 1).limit(limit).to_list(length=limit)
+        query, {"_id": 0}).sort(
+            [("created_at", 1), ("id", 1)]).skip(offset).limit(
+                limit).to_list(length=limit)
     listing_ids = list({q.get("listing_id") for q in rows if q.get("listing_id")})
     titles = {}
     if listing_ids:
@@ -11172,8 +11186,9 @@ async def admin_pending_questions(country_code: Optional[str] = None,
             "question" if q.get("status") == "pending" else "answer")
         items.append(item)
     # True queue depth, not the page size.
-    return {"items": items,
-            "total": await db.listing_questions.count_documents(query)}
+    total = await db.listing_questions.count_documents(query)
+    return {"items": items, "total": total, "offset": offset,
+            "limit": limit, "has_more": offset + len(items) < total}
 
 
 @admin_router.post("/listing-questions/{question_id}/approve")
