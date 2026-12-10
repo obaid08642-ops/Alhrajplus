@@ -48,6 +48,7 @@ from taxonomy_validation import (
     validate_custom_fields, category_match_values,
     subcategory_match_values, custom_field_query,
     build_custom_field_filters, custom_field_pairs,
+    normalize_price_mode_relation, sync_post_type, remap_custom_fields,
 )
 from country_policy import (
     country_code_or_default,
@@ -62,6 +63,9 @@ from locations_core import (
     resolve_location as _resolve_location,
 )
 from i18n_data import localize_categories, t_option, t_category
+import listing_drafts as _drafts
+import ai_suggestions as _ai_sugg
+import listing_format as _lfmt
 from price_position import compute_price_position
 from search_engine import (
     normalize_arabic,
@@ -1363,12 +1367,14 @@ class ListingIn(BaseModel):
     location_id: Optional[str] = None
     city: Optional[str] = None
     district: Optional[str] = None
-    lat: Optional[float] = None
-    lng: Optional[float] = None
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lng: Optional[float] = Field(default=None, ge=-180, le=180)
     show_phone: bool = True
     contact_phone: Optional[str] = None  # optional override phone for this listing
     contact_phone_source: Optional[str] = None  # "account" | "custom"
     post_type: Optional[str] = None  # offer | request
+    # Phase 3 (3G): posting format over a real category.
+    listing_format: Optional[str] = Field(default=None, pattern="^(standard|auction|story)$")
 
 class ListingDiscoveryPreviewIn(BaseModel):
     """Unpersisted, fact-bound discovery readiness input for listing authors."""
@@ -3550,23 +3556,39 @@ class PriceSuggestIn(BaseModel):
 
 @api.post("/ai/price-suggest")
 async def ai_price_suggest(body: PriceSuggestIn):
+    # D17: same law as /listings/suggest-price — approved moderation
+    # only, one country, deterministic recent-first sample, currency
+    # from the country, country/currency/confidence echoed.
     q: dict = {"category": {"$in": category_match_values(body.category)}, "status": "active", "moderation": "approved", "price": {"$gt": 0}}
     # Price statistics are never global: mixing currencies/markets produces a
     # meaningless average. Missing/invalid selection follows the platform
     # default, exactly like public discovery.
     q["country_code"] = country_code_or_default(body.country_code)
-    cursor = db.listings.find(q, {"_id": 0, "price": 1}).limit(100)
+    _currency_code = normalize_currency(q["country_code"], None)[1]
+    cursor = db.listings.find(q, {"_id": 0, "price": 1}).sort(
+        "created_at", -1).limit(100)
     items = await cursor.to_list(length=100)
     if len(items) < 2:
-        return {"suggested_min": None, "suggested_max": None, "average": None, "samples": len(items),
+        return {"suggested_min": None, "suggested_max": None, "average": None,
+                "median": None, "samples": len(items),
+                "confidence": "none", "country_code": q["country_code"],
+                "currency": _currency_code, "currency_code": _currency_code,
                 "note": "لا توجد بيانات كافية بعد. كن أول من ينشر!"}
     prices = sorted([i["price"] for i in items if i.get("price")])
     avg = sum(prices) / len(prices)
     p25 = prices[len(prices) // 4]
     p75 = prices[(3 * len(prices)) // 4]
+    _mid = len(prices) // 2
+    median = prices[_mid] if len(prices) % 2 else (prices[_mid - 1] + prices[_mid]) / 2
+    confidence = ("high" if len(prices) >= 30 else
+                  "medium" if len(prices) >= 10 else
+                  "low" if len(prices) >= 5 else "very_low")
     return {"suggested_min": round(p25, 2), "suggested_max": round(p75, 2),
-            "average": round(avg, 2), "samples": len(prices),
-            "note": f"متوسط السوق بناءً على {len(prices)} إعلان مماثل"}
+            "average": round(avg, 2), "median": round(median, 2),
+            "samples": len(prices), "confidence": confidence,
+            "country_code": q["country_code"],
+            "currency": _currency_code, "currency_code": _currency_code,
+            "note": f"وسيط السوق بناءً على {len(prices)} إعلان مماثل معتمد"}
 
 
 # ============================================================
@@ -3772,55 +3794,17 @@ async def cloudinary_signature(
 # Listings
 # ============================================================
 def _normalize_auction_submission(custom_fields: Optional[dict], now_dt: Optional[datetime] = None) -> tuple[dict, Optional[str]]:
-    """Normalize a new auction and enforce the one-week maximum server-side."""
-    cf = dict(custom_fields or {})
-    if not cf.get("auction_duration") and not (cf.get("end_time") or cf.get("auction_end_at")):
-        now_dt = now_dt or datetime.now(timezone.utc)
-        end_dt = now_dt + timedelta(days=7)
-        cf["auction_duration"] = "7_days"
-        cf["end_time"] = end_dt.isoformat()
-        return cf, end_dt.isoformat()
-
-    now_dt = now_dt or datetime.now(timezone.utc)
-    duration_days = {
-        "3 أيام": 3, "5 أيام": 5, "7 أيام": 7,
-        "3 days": 3, "5 days": 5, "7 days": 7,
-        "3_days": 3, "5_days": 5, "7_days": 7,
-    }
-    raw_duration = cf.get("auction_duration")
-    raw_end = cf.get("end_time") or cf.get("auction_end_at")
-    end_dt: Optional[datetime] = None
-    if raw_duration:
-        if isinstance(raw_duration, (int, float)):
-            days = int(raw_duration)
-        else:
-            normalized_duration = str(raw_duration).strip().lower()
-            days = duration_days.get(normalized_duration)
-            if days is None:
-                import re
-                match = re.search(r"(\d+)", normalized_duration)
-                days = int(match.group(1)) if match else None
-        if not days or days < 1 or days > 7:
-            raise HTTPException(400, "مدة المزاد يجب أن تكون بين يوم واحد و7 أيام كحد أقصى")
-        end_dt = now_dt + timedelta(days=days)
-    elif raw_end:
-        try:
-            end_dt = datetime.fromisoformat(str(raw_end).replace("Z", "+00:00"))
-            if end_dt.tzinfo is None:
-                end_dt = end_dt.replace(tzinfo=timezone.utc)
-            else:
-                end_dt = end_dt.astimezone(timezone.utc)
-        except (TypeError, ValueError):
-            raise HTTPException(400, "وقت انتهاء المزاد غير صالح")
-        if end_dt <= now_dt:
-            raise HTTPException(400, "وقت انتهاء المزاد يجب أن يكون في المستقبل")
-        if end_dt > now_dt + timedelta(days=7):
-            raise HTTPException(400, "لا يمكن أن تتجاوز مدة المزاد 7 أيام")
-    else:
-        end_dt = now_dt + timedelta(days=7)
-    cf["end_time"] = end_dt.isoformat()
-    return cf, end_dt.isoformat()
-
+    """Normalize a new auction (Phase 3 slice 3G: listing_format owns the
+    contract; this wrapper keeps the legacy call shape + HTTP errors)."""
+    cf, _price, end_iso, errors = _lfmt.normalize_auction(
+        custom_fields, None, now=now_dt)
+    # Legacy callers may omit starting_bid (price carries it); only the
+    # schedule errors are this wrapper's business.
+    errors = [e for e in errors if not e.startswith("starting_bid")]
+    if errors:
+        raise HTTPException(400, "؛ ".join(
+            e.split(": ", 1)[-1] for e in errors))
+    return cf, end_iso
 
 def _validate_model_3d(custom_fields: Optional[dict]) -> None:
     """Accept only an uploaded/hosted GLB or GLTF asset; no fake conversion."""
@@ -3882,6 +3866,16 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     else:
         body.category = resolve_category_key(body.category)
         _extra_fields = {}
+    # D12: category=auctions + explicit standard/story is contradictory;
+    # converting requires a real host category.
+    if _lfmt.format_category_contradiction(body.listing_format, body.category):
+        raise HTTPException(
+            422, "فئة المزادات لا تقترن بصيغة عادية/ستوري — اختر فئة حقيقية للمزاد أو غيّر الفئة")
+    # D13: a story needs a real host category (legacy "general" stories
+    # stay editable, but new stories post over a real category).
+    if body.category in ("general", "all") and _lfmt.resolve_format(
+            body.listing_format, body.category, body.custom_fields) == "story":
+        raise HTTPException(422, "category: الستوري يحتاج فئة حقيقية")
     cat = next((c for c in CATEGORIES if c["key"] == body.category), None)
     if not cat:
         raise HTTPException(400, "فئة غير صالحة")
@@ -3925,16 +3919,46 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     # definition. Legacy Arabic values/keys from current clients normalize
     # to stable keys; unknown keys and invalid values are 422. Country-
     # scoped fields/values validate against the listing's country.
+    _listing_format = _lfmt.resolve_format(
+        body.listing_format, body.category, custom_fields)
+    # D19: sync post_type before validation so a top-level value can
+    # satisfy the taxonomy required field (and vice versa).
+    custom_fields, body.post_type, _pt_errors = sync_post_type(
+        body.category, body.subcategory, custom_fields, body.post_type)
+    if _pt_errors:
+        raise HTTPException(422, "؛ ".join(_pt_errors))
+    # D13: story create enforces the host category's required fields
+    # like every other format (plus the video requirement below); the
+    # legacy auctions category stays exempt inside validate_custom_fields.
     custom_fields, _cf_errors = validate_custom_fields(
         body.category, body.subcategory, custom_fields,
-        enforce_required=True, country=effective_cc)
+        enforce_required=True, country=effective_cc,
+        listing_format=_listing_format)
     if _cf_errors:
         raise HTTPException(422, "؛ ".join(_cf_errors))
     _validate_model_3d(custom_fields)
     _validate_listing_media_for_user(user, body.images, body.videos, custom_fields)
-    auction_end_at: Optional[str] = None
-    if body.category == "auctions":
-        custom_fields, auction_end_at = _normalize_auction_submission(custom_fields)
+    # Phase 3 (3G): format contract — auction derives end/increment and
+    # validates price relations; story requires a real category + video.
+    (_listing_format, custom_fields, _fmt_price, auction_end_at,
+     _fmt_errors) = _lfmt.normalize_format(
+        body.listing_format, body.category, custom_fields, body.price,
+        body.videos)
+    if _fmt_errors:
+        raise HTTPException(422, "؛ ".join(_fmt_errors))
+    if _listing_format == "auction":
+        body.price = _fmt_price
+    else:
+        # D19: price_mode/price relation + post_type single source.
+        custom_fields, body.price, _pm_errors = \
+            normalize_price_mode_relation(
+                custom_fields, body.price, require_price=True)
+        if _pm_errors:
+            raise HTTPException(422, "؛ ".join(_pm_errors))
+    custom_fields, body.post_type, _pt_errors = sync_post_type(
+        body.category, body.subcategory, custom_fields, body.post_type)
+    if _pt_errors:
+        raise HTTPException(422, "؛ ".join(_pt_errors))
     _loc = await _resolve_location_snapshot(
         effective_cc, region_id=body.region_id, city_id=body.city_id,
         district_id=body.district_id, location_id=body.location_id,
@@ -3960,6 +3984,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "category": body.category,
         "subcategory": body.subcategory,
         "post_type": body.post_type,
+        "listing_format": _listing_format,
         "custom_fields": custom_fields,
         "auction_end_at": auction_end_at,
         "images": body.images,
@@ -5817,7 +5842,7 @@ def _auction_end_datetime(listing: dict) -> Optional[datetime]:
 @api.get("/auctions/active")
 async def active_auctions(country_code: Optional[str] = None, limit: int = 30):
     limit = max(1, min(limit, 20))
-    q: dict = public_listing_filter_for_country(country_code, {"category": "auctions"})
+    q: dict = public_listing_filter_for_country(country_code, _lfmt.auction_match_clause())
     candidates = await db.listings.find(q, {"_id": 0}).sort("created_at", -1).limit(min(60, limit * 3)).to_list(length=min(60, limit * 3))
     items = []
     now = datetime.now(timezone.utc)
@@ -5842,7 +5867,7 @@ async def active_auctions(country_code: Optional[str] = None, limit: int = 30):
 
 @api.get("/auctions/{listing_id}/bids")
 async def auction_bids(listing_id: str, country_code: Optional[str] = None, limit: int = 20):
-    listing = await db.listings.find_one(public_listing_filter_for_country(country_code, {"id": listing_id, "category": "auctions"}), {"_id": 0})
+    listing = await db.listings.find_one(public_listing_filter_for_country(country_code, {"id": listing_id, **_lfmt.auction_match_clause()}), {"_id": 0})
     if not listing:
         raise HTTPException(404, "المزاد غير موجود")
     limit = max(1, min(limit, 100))
@@ -5886,7 +5911,7 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
       {type:"bid", amount, user_id, ts, count}
     Clients should treat dropped sockets as a signal to reconnect with backoff."""
     country_code = websocket.query_params.get("country_code")
-    listing_guard = await db.listings.find_one(public_listing_filter_for_country(country_code, {"id": listing_id, "category": "auctions"}), {"_id": 0})
+    listing_guard = await db.listings.find_one(public_listing_filter_for_country(country_code, {"id": listing_id, **_lfmt.auction_match_clause()}), {"_id": 0})
     if not listing_guard:
         await websocket.close(code=1008)
         return
@@ -5932,7 +5957,7 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
 @api.post("/auctions/{listing_id}/bid")
 async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     active_cc = _require_active_country(user, country_code, action="المزايدة")
-    listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id, "category": "auctions"}), {"_id": 0})
+    listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id, **_lfmt.auction_match_clause()}), {"_id": 0})
     if not listing:
         raise HTTPException(404, "الإعلان غير موجود")
     if listing.get("user_id") == user["id"]:
@@ -6005,7 +6030,7 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
                 extended_to = new_end.isoformat()
                 # Write back in the same place we read it from so the form
                 # round-trips correctly. We update both keys for safety.
-                update_doc = {"custom_fields.end_time": extended_to}
+                update_doc = {"custom_fields.end_time": extended_to, "custom_fields.end_date": extended_to, "custom_fields.auction_end_at": extended_to, "auction_end_at": extended_to}
                 if "end_time" in (auction_meta or {}):
                     update_doc["auction_meta.end_time"] = extended_to
                 await db.listings.update_one({"id": listing_id}, {"$set": update_doc})
@@ -7340,6 +7365,10 @@ async def update_ai_config(body: dict, user: dict = Depends(require_admin)):
 # ============================================================
 class AIListingFillIn(BaseModel):
     image_base64: str
+    # 3F: when the seller already chose a category, field suggestions
+    # target it; otherwise the model proposes category+subcategory first.
+    category_key: Optional[str] = None
+    subcategory_key: Optional[str] = None
 
 
 class MarketPriceIn(BaseModel):
@@ -7358,9 +7387,13 @@ async def market_based_price_suggest(body: MarketPriceIn):
     just statistical aggregation over comparable items currently for sale.
     Cheap, deterministic, and explainable to the user."""
     # Build a narrowing query.
-    q = {"status": "active", "category": {"$in": category_match_values(body.category)}, "price": {"$gt": 0}}
+    # D17: approved moderation only — pending/rejected listings must
+    # not move the market estimate.
+    q = {"status": "active", "moderation": "approved", "category": {"$in": category_match_values(body.category)}, "price": {"$gt": 0}}
     if body.subcategory:
         q["subcategory"] = {"$in": subcategory_match_values(body.category, body.subcategory)}
+    if body.city:
+        q["city"] = body.city
     # Never global (see ai_price_suggest): default to the platform country.
     q["country_code"] = country_code_or_default(body.country_code)
     cf = body.custom_fields or {}
@@ -7374,12 +7407,17 @@ async def market_based_price_suggest(body: MarketPriceIn):
 
     # Try narrow → wider fallback if too few samples (<5).
     samples = []
-    for attempt in range(3):
-        cursor = db.listings.find(q, {"_id": 0, "price": 1, "currency": 1})
+    for attempt in range(6):
+        # Deterministic recent-first sample (D17), never an arbitrary
+        # storage-order slice.
+        cursor = db.listings.find(
+            q, {"_id": 0, "price": 1, "currency": 1}).sort(
+                "created_at", -1).limit(400)
         samples = await cursor.to_list(length=400)
         if len(samples) >= 5:
             break
-        # Loosen: drop the most specific filter, then try again.
+        # Loosen stepwise: model/year, then city, then remaining
+        # custom-field narrowing, then subcategory.
         dropped = False
         for clause in list(q.get("$and") or []):
             text = str(clause)
@@ -7388,16 +7426,24 @@ async def market_based_price_suggest(body: MarketPriceIn):
                 q["$and"].remove(clause)
                 dropped = True
                 break
-        if not dropped:
-            if attempt == 0 and "city" in q:
-                del q["city"]
-            else:
-                break
+        if dropped:
+            continue
+        if "city" in q:
+            del q["city"]
+        elif q.get("$and"):
+            q["$and"].pop()
+        elif "subcategory" in q:
+            del q["subcategory"]
+        else:
+            break
 
+    _currency_code = normalize_currency(q["country_code"], None)[1]
     if not samples:
         return {"confidence": "none", "sample_size": 0,
                 "p25": None, "median": None, "p75": None,
-                "suggested": None, "currency": normalize_currency(q["country_code"], None)[1],
+                "suggested": None, "currency": _currency_code,
+                "currency_code": _currency_code,
+                "country_code": q["country_code"],
                 "method": "market-aggregation",
                 "note": "لا توجد إعلانات مشابهة كافية في السوق حالياً."}
 
@@ -7413,7 +7459,8 @@ async def market_based_price_suggest(body: MarketPriceIn):
     p25 = percentile(prices, 0.25)
     p50 = percentile(prices, 0.50)
     p75 = percentile(prices, 0.75)
-    currency = samples[0].get("currency") or "SAR"
+    # Currency comes from the country, never from a sample row (D17).
+    currency = _currency_code
     # confidence based on sample size
     if n >= 30: conf = "high"
     elif n >= 10: conf = "medium"
@@ -7427,31 +7474,61 @@ async def market_based_price_suggest(body: MarketPriceIn):
         "p75": round(p75, 2),
         "suggested": round(p50, 2),
         "currency": currency,
+        "currency_code": currency,
+        "country_code": q["country_code"],
         "method": "market-aggregation",
-        "note": f"المتوسط مبني على {n} إعلاناً مشابهاً نشطاً في السوق.",
+        "note": f"الوسيط مبني على {n} إعلاناً مشابهاً معتمداً في السوق.",
     }
+
+
+def _parse_ai_json(text: str) -> Optional[dict]:
+    """First JSON object in a model reply, code fences tolerated."""
+    cleaned = (text or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.split("```", 2)[1]
+        if cleaned.startswith("json"):
+            cleaned = cleaned[4:]
+        cleaned = cleaned.strip()
+    m = re.search(r"\{.*\}", cleaned, re.DOTALL)
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(0))
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 @api.post("/ai/listing-autofill")
 async def ai_listing_autofill(body: AIListingFillIn, user: dict = Depends(get_current_user)):
     """
-    Analyze a product image and return a safe, structured listing draft.
-    All providers go through the shared orchestrator for rotation, fallback,
-    quotas, and usage telemetry.
+    Analyze a product image and return listing *suggestions* (3F):
+    title/description/category/subcategory plus taxonomy field
+    suggestions with confidence where the model supplied it. Every
+    subcategory/field value is validated against the taxonomy —
+    unknown keys/values are dropped server-side, never stored. Clients
+    show chips/diff review and apply only on tap. Provider failure is
+    a graceful 503 the clients treat as "continue manually".
     """
     raw = body.image_base64
     if "," in raw:
         raw = raw.split(",", 1)[1]
     if len(raw) < 100 or len(raw) > 12_000_000:
         raise HTTPException(400, "صورة غير صالحة أو كبيرة جدًا")
-
-    cat_keys = [c["key"] for c in CATEGORIES]
+    country = country_code_or_default(user.get("country_code"), "SA")
+    hint_cat = resolve_category_key(body.category_key) if body.category_key else ""
+    cat_keys = [c["key"] for c in CATEGORIES
+                if c["key"] not in ("auctions", "all")]
+    subs_by_cat = {k: _ai_sugg.subcategory_keys(k) for k in cat_keys}
     prompt = (
         "أنت مساعد ذكي لإنشاء إعلان مبوب. حلل صورة المنتج وأرجع JSON صحيح فقط دون شرح أو markdown. "
         "استخدم العربية في title وdescription. العنوان 4-9 كلمات، والوصف 2-3 جمل عملية. "
         "لا تخترع رقمًا دقيقًا إن لم يظهر السعر؛ استخدم 0 للسعر غير المعروف. "
         f"category_key يجب أن يكون من القائمة التالية فقط: {','.join(cat_keys)}. "
+        f"subcategory_key يجب أن يكون من فرعيات الفئة المختارة: {json.dumps(subs_by_cat, ensure_ascii=False)}. "
+        "confidence رقم بين 0 و1 لثقتك في الفئة. "
         'المخطط: {"title":"string","description":"string","category_key":"string",'
+        '"subcategory_key":"string","confidence":0.0,'
         '"condition":"new|used|like_new","suggested_price_min":0,"suggested_price_max":0,"currency":"SAR"}'
     )
     try:
@@ -7459,53 +7536,85 @@ async def ai_listing_autofill(body: AIListingFillIn, user: dict = Depends(get_cu
         text = result.get("text") or ""
     except Exception as e:
         logger.error("[AI listing-autofill] orchestrator error: %s", e)
-        raise HTTPException(503, "تعذر تحليل الصورة حاليًا؛ حاول مرة أخرى")
+        raise HTTPException(503, "تعذر تحليل الصورة حاليًا؛ أكمل يدويًا")
+    data = _parse_ai_json(text)
+    if data is None:
+        raise HTTPException(503, "تعذر فهم استجابة الذكاء الاصطناعي؛ أكمل يدويًا")
 
-    # Parse JSON from response (strip code fences if present)
-    cleaned = (text or "").strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.split("```", 2)[1]
-        if cleaned.startswith("json"):
-            cleaned = cleaned[4:]
-        cleaned = cleaned.strip()
-    # Extract first JSON object
-    import json as _json
-    import re as _re
-    m = _re.search(r"\{.*\}", cleaned, _re.DOTALL)
-    if not m:
-        raise HTTPException(500, "تعذر فهم استجابة الذكاء الاصطناعي")
-    try:
-        data = _json.loads(m.group(0))
-    except Exception:
-        raise HTTPException(500, "تنسيق غير صالح من الذكاء الاصطناعي")
+    cat = hint_cat or data.get("category_key") or ""
+    if cat not in cat_keys:
+        cat = ""
+    # D16: an invalid client subcategory falls back to the model's
+    # (validated) subcategory instead of discarding both.
+    sub = _ai_sugg.sanitize_subcategory(
+        cat, body.subcategory_key, country=country) or \
+        _ai_sugg.sanitize_subcategory(
+            cat, data.get("subcategory_key"), country=country)
+    title = str(data.get("title") or "")[:120]
+    desc = str(data.get("description") or "")[:1000]
+    # D16: condition is never invented (absent/invalid -> omitted) and
+    # the price range must be valid in the country currency.
+    _currency_symbol, _currency_code = normalize_currency(country, None)
+    cond, pmin, pmax, _model_currency = \
+        _ai_sugg.sanitize_condition_and_price(
+            data, {_currency_code, _currency_symbol})
+    currency = _currency_code
+    confidence = _ai_sugg._confidence(data.get("confidence"))
 
-    # Validate / sanitize
-    valid_categories = set(cat_keys)
-    cat = data.get("category_key") or "other"
-    if cat not in valid_categories:
-        cat = "other"
-    title = (data.get("title") or "")[:120]
-    desc = (data.get("description") or "")[:1000]
-    cond = data.get("condition") or "used"
-    if cond not in {"new", "used", "like_new"}:
-        cond = "used"
-    try:
-        pmin = float(data.get("suggested_price_min") or 0)
-        pmax = float(data.get("suggested_price_max") or pmin)
-    except Exception:
-        pmin, pmax = 0, 0
-    currency = data.get("currency") or "SAR"
+    # Second pass: taxonomy field suggestions for the chosen category.
+    # Failure here never sinks the first pass — suggestions just stay [].
+    field_suggestions: list = []
+    if cat:
+        try:
+            spec = _ai_sugg.field_spec_for_prompt(cat, sub or None)
+            prompt2 = (
+                "من صورة المنتج والعنوان التالي، اقترح قيم حقول الإعلان. "
+                "أرجع JSON فقط بالمخطط: "
+                '{"fields":[{"key":"string","value":"string|number|boolean|array","confidence":0.0}]}. '
+                "استخدم مفاتيح الحقول وقيم الخيارات التالية فقط، ولا تقترح حقلًا "
+                f"لا تستطيع استنتاجه من الصورة: {spec}. "
+                f"العنوان: {title}"
+            )
+            result2 = await ai_orchestrator.text(
+                "listing_autofill_fields", prompt2,
+                image_base64=body.image_base64)
+            data2 = _parse_ai_json(result2.get("text") or "") or {}
+            field_suggestions, _dropped = _ai_sugg.sanitize_suggestions(
+                cat, sub or None, data2.get("fields"), country=country)
+        except Exception as e:
+            logger.warning("[AI listing-autofill] field pass failed: %s", e)
+            field_suggestions = []
+    # Condition rides along as a field suggestion when the category has
+    # it and the model did not already suggest it.
+    if cond and cat and not any(f["key"] == "condition" for f in field_suggestions):
+        extra, _ = _ai_sugg.sanitize_suggestions(
+            cat, sub or None,
+            [{"key": "condition", "value": cond, "confidence": confidence}],
+            country=country)
+        field_suggestions = extra + field_suggestions
 
-    return {
+    out = {
         "title": title,
         "description": desc,
         "category_key": cat,
-        "condition": cond,
+        "subcategory_key": sub,
+        "subcategory": sub,
+        "confidence": confidence,
+        "country_code": country,
         "suggested_price_min": pmin,
         "suggested_price_max": pmax,
+        "suggested_price_range": {
+            "min": pmin, "max": pmax,
+            "mid": round((pmin + pmax) / 2) if pmin and pmax else None,
+        },
         "currency": currency,
+        "field_suggestions": field_suggestions,
+        # Back-compat shape mobile already consumed (now real, validated).
+        "custom_fields": {f["key"]: f["value"] for f in field_suggestions},
     }
-
+    if cond is not None:
+        out["condition"] = cond  # omitted entirely when not suggested
+    return out
 
 
 class AISuggestCategoryIn(BaseModel):
@@ -7513,48 +7622,62 @@ class AISuggestCategoryIn(BaseModel):
 
 
 _CAT_SUGGEST_CACHE: dict = {}
+_CAT_SUGGEST_CACHE_MAX = 512
 
 
 @api.post("/ai/suggest-category")
 async def ai_suggest_category(body: AISuggestCategoryIn, user: dict = Depends(get_current_user)):
-    """Suggest the best category key for a listing title using the LLM.
-    Falls back gracefully — frontend already has a keyword matcher, this only
-    helps when keywords don't match (e.g. uncommon brand names).
+    """Suggest category + subcategory for a listing title (3F).
+
+    Suggestion only — clients show it as a chip and apply on tap.
+    Provider failure returns empty (graceful no-op); subcategory is
+    validated against the category, confidence carried only if given.
     """
     title = body.title.strip()
+    empty = {"category": "", "subcategory": "", "confidence": None}
     if not title:
-        return {"category": ""}
-    key = f"CAT|{title.lower()}"
+        return empty
+    # D18: subcategory applicability is country-scoped, so the cache
+    # key must carry the country; the cache is size-bounded below.
+    country = country_code_or_default(user.get("country_code"), "SA")
+    key = f"CAT|{country}|{title.lower()}"
     now = time.time()
     if key in _CAT_SUGGEST_CACHE:
-        ts, c = _CAT_SUGGEST_CACHE[key]
+        ts, cached = _CAT_SUGGEST_CACHE[key]
         if now - ts < 86400:
-            return {"category": c}
-    valid_keys = [c["key"] for c in CATEGORIES]
+            return cached
+    valid_keys = [c["key"] for c in CATEGORIES
+                  if c["key"] not in ("auctions", "all")]
+    subs_by_cat = {k: _ai_sugg.subcategory_keys(k) for k in valid_keys}
     try:
         prompt = (
-            "صنّف عنوان إعلان مبوب إلى مفتاح فئة واحد فقط من القائمة. "
-            "أرجع المفتاح فقط بدون شرح أو علامات اقتباس.\n"
-            f"عنوان الإعلان: {title}\nالفئات المتاحة: {', '.join(valid_keys)}\nالفئة الأنسب فقط:"
+            "صنّف عنوان إعلان مبوب. أرجع JSON فقط بالمخطط: "
+            '{"category":"string","subcategory":"string","confidence":0.0}. '
+            f"الفئات المتاحة: {', '.join(valid_keys)}. "
+            f"فرعيات كل فئة: {json.dumps(subs_by_cat, ensure_ascii=False)}.\n"
+            f"عنوان الإعلان: {title}"
         )
         result = await ai_orchestrator.text("suggest_category", prompt)
-        reply = (result.get("text") or "").strip().lower()
-        # Clean reply — sometimes the model wraps in backticks
-        reply = reply.replace("`", "").replace("\"", "").replace("'", "").replace("-", "_").strip()
-        # Use the first matching valid key in the reply.
-        # Also tolerate the model returning hyphen/underscore variants.
-        chosen = ""
-        for k in valid_keys:
-            if k in reply or k.replace("_", "") in reply.replace("_", ""):
-                chosen = k
-                break
+        reply = result.get("text") or ""
+        data = _parse_ai_json(reply) or {}
+        chosen = str(data.get("category") or "").strip().lower()
+        if chosen not in valid_keys:
+            # Tolerate a bare-key reply from older/weaker models.
+            cleaned = reply.strip().lower().replace("`", "").replace("-", "_")
+            chosen = next((k for k in valid_keys if k in cleaned), "")
+            data = {}
+        sub = _ai_sugg.sanitize_subcategory(
+            chosen, data.get("subcategory"), country=country)
+        out = {"category": chosen, "subcategory": sub,
+               "confidence": _ai_sugg._confidence(data.get("confidence"))}
         if chosen:
-            _CAT_SUGGEST_CACHE[key] = (now, chosen)
-        return {"category": chosen}
+            while len(_CAT_SUGGEST_CACHE) >= _CAT_SUGGEST_CACHE_MAX:
+                _CAT_SUGGEST_CACHE.pop(next(iter(_CAT_SUGGEST_CACHE)))
+            _CAT_SUGGEST_CACHE[key] = (now, out)
+        return out
     except Exception as e:
         logger.warning(f"[ai/suggest-category] {e}")
-        return {"category": ""}
-
+        return empty
 
 @api.post("/ai/translate")
 async def ai_translate(body: AITranslateIn):
@@ -7619,11 +7742,18 @@ class ListingUpdateIn(BaseModel):
     location_id: Optional[str] = None
     city: Optional[str] = None
     district: Optional[str] = None
-    lat: Optional[float] = None
-    lng: Optional[float] = None
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lng: Optional[float] = Field(default=None, ge=-180, le=180)
     show_phone: Optional[bool] = None
     contact_phone: Optional[str] = None
     contact_phone_source: Optional[str] = Field(default=None, pattern="^(account|custom)$")
+    # Phase 3 (3G): category/format change is a real server contract now
+    # (was display-only in both clients). Revalidated in update_listing;
+    # incompatible custom_fields are dropped and reported, never kept.
+    category: Optional[str] = None
+    subcategory: Optional[str] = None
+    listing_format: Optional[str] = Field(default=None, pattern="^(standard|auction|story)$")
+    post_type: Optional[str] = None
 
 @api.post("/listings/{listing_id}/confirm-availability")
 async def confirm_listing_availability(listing_id: str, user: dict = Depends(get_current_user)):
@@ -7655,7 +7785,16 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         raise HTTPException(404, "الإعلان غير موجود")
     if item["user_id"] != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح بتعديل هذا الإعلان")
-    update_data = body.model_dump(exclude_unset=True, exclude_none=True)
+    # Explicit nulls (D7): clearable fields are honored as clearing
+    # (price/subcategory/contact/lat/lng/district/post_type); a null for
+    # anything else means "no change" and is dropped, as before.
+    _raw_update = body.model_dump(exclude_unset=True)
+    _CLEARABLE = {"price", "subcategory", "contact_phone",
+                  "contact_phone_source", "lat", "lng", "district",
+                  "district_id", "post_type"}
+    _explicit_nulls = {k for k, v in _raw_update.items() if v is None}
+    update_data = {k: v for k, v in _raw_update.items()
+                   if v is not None or k in _CLEARABLE}
     if not update_data:
         raise HTTPException(400, "لا يوجد بيانات للتعديل")
     listing_cc = country_code_or_default(item.get("country_code"), "SA")
@@ -7669,7 +7808,7 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         raise HTTPException(409, "غيّر الدولة النشطة إلى دولة الإعلان قبل تعديله")
     _loc_keys = ("region_id", "city_id", "district_id", "location_id",
                  "city", "district")
-    if any(k in update_data for k in _loc_keys):
+    if any(update_data.get(k) is not None for k in _loc_keys):
         _loc = await _resolve_location_snapshot(
             listing_cc,
             region_id=update_data.get("region_id"),
@@ -7677,11 +7816,15 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
             district_id=update_data.get("district_id"),
             location_id=update_data.get("location_id"),
             city=update_data.get("city", item.get("city")),
-            district=update_data.get("district", item.get("district")))
+            district=None if "district" in _explicit_nulls
+            else update_data.get("district", item.get("district")))
         for _k in ("region_id", "city_id", "district_id", "location_id",
                    "location_path_ids", "location_path", "region",
                    "city", "district"):
             update_data[_k] = _loc[_k]
+    if "district" in _explicit_nulls:
+        update_data["district"] = None
+        update_data["district_id"] = None
     try:
         if "currency" in update_data:
             canonical_currency, canonical_currency_code = normalize_currency(
@@ -7692,33 +7835,245 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     except ValueError as exc:
         raise _country_policy_http_error(exc)
     if any(key in update_data for key in ("show_phone", "contact_phone", "contact_phone_source")):
-        effective_show_phone = bool(update_data.get("show_phone", item.get("show_phone", True)))
-        resolved_contact_phone, resolved_contact_source = _resolve_listing_contact_phone(
-            user,
-            effective_show_phone,
-            update_data.get("contact_phone_source", item.get("contact_phone_source")),
-            update_data.get("contact_phone", item.get("contact_phone")),
-        )
-        update_data["show_phone"] = effective_show_phone
-        update_data["contact_phone"] = resolved_contact_phone
-        update_data["contact_phone_source"] = resolved_contact_source
-    # Phase 1 (1D): validate provided custom_fields against the listing's
-    # (legacy-resolved) category; Arabic legacy values normalize to stable
-    # keys. Stored legacy category/subcategory migrate opportunistically.
-    _resolved_tax = resolve_subcategory(item.get("category"), item.get("subcategory"))
-    _edit_cat, _edit_sub = (_resolved_tax[0], _resolved_tax[1]) if _resolved_tax else (
-        resolve_category_key(item.get("category")), item.get("subcategory"))
-    if _edit_cat != item.get("category"):
-        update_data["category"] = _edit_cat
-    if _edit_sub != item.get("subcategory"):
-        update_data["subcategory"] = _edit_sub
-    if "custom_fields" in update_data:
-        _normalized_cf, _cf_errors = validate_custom_fields(
-            _edit_cat, _edit_sub, update_data.get("custom_fields"), edit=True,
-            country=listing_cc)
-        if _cf_errors:
-            raise HTTPException(422, "؛ ".join(_cf_errors))
+        if "contact_phone" in _explicit_nulls \
+                and update_data.get("show_phone") is not True \
+                and not update_data.get("contact_phone_source"):
+            # Explicit contact clear (D7): no phone shown or stored.
+            update_data["show_phone"] = False
+            update_data["contact_phone"] = None
+            update_data["contact_phone_source"] = None
+        else:
+            effective_show_phone = bool(update_data.get("show_phone", item.get("show_phone", True)))
+            resolved_contact_phone, resolved_contact_source = _resolve_listing_contact_phone(
+                user,
+                effective_show_phone,
+                update_data.get("contact_phone_source", item.get("contact_phone_source")),
+                update_data.get("contact_phone", item.get("contact_phone")),
+            )
+            update_data["show_phone"] = effective_show_phone
+            update_data["contact_phone"] = resolved_contact_phone
+            update_data["contact_phone_source"] = resolved_contact_source
+    # Phase 1 (1D) + Phase 3 (3G) + closure D1/D12/D13/D14:
+    # category/subcategory/format change is a real contract. Provided
+    # custom_fields validate against the *target* category; on a
+    # category change, fields that do not exist (or do not validate) in
+    # the new category are dropped and reported in the response, and
+    # the new category's required fields must be satisfied by the
+    # merged result. Stored legacy category/subcategory still migrate
+    # opportunistically when no change is requested; a legacy
+    # general+is_story listing may keep "general" or migrate to a sent
+    # real category without a 422 trap (D13).
+    _legacy_general = str(item.get("category") or "").strip().lower() == "general"
+    _resolved_tax = None if _legacy_general else resolve_subcategory(
+        item.get("category"), item.get("subcategory"))
+    _stored_cat, _stored_sub = (_resolved_tax[0], _resolved_tax[1]) if _resolved_tax else (
+        "general" if _legacy_general
+        else resolve_category_key(item.get("category")),
+        item.get("subcategory"))
+    _req_cat = update_data.pop("category", None)
+    _req_sub_present = "subcategory" in _raw_update
+    _req_sub = update_data.pop("subcategory", None)
+    _req_format = update_data.pop("listing_format", None)
+    _subcategory_cleared = False
+    if _req_cat and str(_req_cat).strip().lower() == "general" and _legacy_general:
+        _edit_cat = "general"
+        _edit_sub = _req_sub if _req_sub_present else _stored_sub
+    elif _req_cat:
+        _pair_resolved = resolve_subcategory(_req_cat, _req_sub) \
+            if _req_sub_present and _req_sub else None
+        if _pair_resolved and (
+                (str(_req_cat).lower(), str(_req_sub or "").lower())
+                in SUBCATEGORY_MIGRATION
+                or _pair_resolved[0] == resolve_category_key(_req_cat)):
+            _edit_cat, _edit_sub = _pair_resolved[0], _pair_resolved[1]
+        else:
+            _edit_cat = resolve_category_key(_req_cat)
+            if _req_sub_present:
+                _edit_sub = _req_sub  # may be None: explicit clear
+            else:
+                # D14: category sent without subcategory preserves a
+                # compatible stored subcategory, else clears + reports.
+                _new_node = next((c for c in CATEGORIES
+                                  if c["key"] == _edit_cat), None)
+                _new_subs = {str(sub.get("key") or "") for sub in
+                             (_new_node or {}).get("subcategories") or []}
+                if _stored_sub and _stored_sub in _new_subs:
+                    _edit_sub = _stored_sub
+                else:
+                    _edit_sub = None
+                    _subcategory_cleared = bool(_stored_sub)
+    else:
+        _edit_cat = _stored_cat
+        _edit_sub = _req_sub if _req_sub_present else _stored_sub
+    _cat_node = next((c for c in CATEGORIES if c["key"] == _edit_cat), None)
+    # Legacy listings with a missing/unresolvable stored category must not
+    # be trapped: an edit that does not send a category preserves the
+    # stored value verbatim and skips taxonomy validation (same spirit as
+    # the D13 general+story rule). Only an explicitly sent invalid
+    # category 422s.
+    _legacy_no_category = not _req_cat and not _cat_node
+    if not _cat_node and not (_legacy_general and _edit_cat == "general") \
+            and not _legacy_no_category:
+        raise HTTPException(422, "فئة غير صالحة")
+    if _cat_node and _edit_sub and _edit_sub not in {
+            str(sub.get("key") or "") for sub in _cat_node.get("subcategories") or []}:
+        raise HTTPException(422, "فئة فرعية غير صالحة لهذه الفئة")
+    _sub_node = next((sub for sub in (_cat_node or {}).get("subcategories") or []
+                      if sub.get("key") == _edit_sub), None)
+    if _sub_node and _sub_node.get("countries") \
+            and listing_cc not in _sub_node["countries"]:
+        raise HTTPException(422, "هذه الفئة الفرعية غير متاحة في دولة الإعلان")
+    _stored_format = _lfmt.resolve_format(
+        item.get("listing_format"), item.get("category"),
+        item.get("custom_fields"))
+    _merged_cf_in = dict(update_data.get(
+        "custom_fields", item.get("custom_fields") or {}) or {})
+    _edit_format = _lfmt.resolve_format(_req_format, _edit_cat, _merged_cf_in) \
+        if _req_format else _stored_format
+    # D12: auctions category with a non-auction format is contradictory
+    # on every path (explicit format, or category change keeping the
+    # stored standard/story format).
+    if _lfmt.format_category_contradiction(_edit_format, _edit_cat):
+        raise HTTPException(
+            422, "فئة المزادات لا تقترن بصيغة عادية/ستوري — اختر فئة حقيقية للمزاد أو غيّر الفئة")
+    _category_changed = _edit_cat != _stored_cat
+    _pair_changed = (_edit_cat, _edit_sub) != (_stored_cat, _stored_sub)
+    _format_changed = _edit_format != _stored_format
+    _migrating_legacy = _legacy_general and _category_changed
+    _price_provided = "price" in update_data
+    _cf_provided = "custom_fields" in update_data
+    # A price-only edit of an auction moves the starting bid (D1): the
+    # stored custom_fields.starting_bid must not shadow it. Same when a
+    # draft carries a changed price beside a stale starting_bid.
+    if _stored_format == "auction" and _price_provided:
+        _stored_starting = _lfmt.auction_terms(item)["starting_bid"]
+        if _merged_cf_in.get("starting_bid") is None or (
+                update_data.get("price") != _stored_starting
+                and _merged_cf_in.get("starting_bid") == _stored_starting):
+            _merged_cf_in["starting_bid"] = update_data.get("price")
+    _needs_format_norm = (
+        _cf_provided or _pair_changed or _format_changed
+        or (_stored_format == "auction" and _price_provided))
+    if _needs_format_norm:
+        # D19: sync post_type before validation (see create_listing).
+        _merged_cf_in, _synced_top, _pt_errors = sync_post_type(
+            _edit_cat, _edit_sub, _merged_cf_in,
+            update_data.get("post_type", item.get("post_type")))
+        if _pt_errors:
+            raise HTTPException(422, "؛ ".join(_pt_errors))
+        update_data["post_type"] = _synced_top
+    _dropped_cf_keys: list = []
+    if _needs_format_norm:
+        if _pair_changed and _edit_sub is not None or _category_changed:
+            # Remap (D14): renamed legacy keys land under the new key;
+            # incompatible/system keys drop + report. Clearing the
+            # subcategory alone never remaps or re-requires fields.
+            _normalized_cf, _dropped_cf_keys = remap_custom_fields(
+                _edit_cat, _edit_sub, _merged_cf_in, country=listing_cc,
+                listing_format=_edit_format)
+            if not _migrating_legacy:
+                _req_cf, _req_errors = validate_custom_fields(
+                    _edit_cat, _edit_sub, _normalized_cf,
+                    enforce_required=True, edit=True, country=listing_cc,
+                    listing_format=_edit_format)
+                if _req_errors:
+                    raise HTTPException(422, "؛ ".join(_req_errors))
+                _normalized_cf = _req_cf
+        elif (_legacy_general and _edit_cat == "general") \
+                or _legacy_no_category:
+            # Keeping the legacy category: no taxonomy to validate
+            # against; strip server-owned keys only (D13, no trap).
+            _normalized_cf = {k: v for k, v in _merged_cf_in.items()
+                              if k not in ("current_bid", "experience_level")}
+            if _edit_format != "auction":
+                _normalized_cf = _lfmt.strip_auction_keys(_normalized_cf)
+        else:
+            # D13: standard->auction/story enforces host required fields.
+            _enforce = _format_changed and _stored_format == "standard" \
+                and _edit_format in ("auction", "story")
+            _normalized_cf, _cf_errors = validate_custom_fields(
+                _edit_cat, _edit_sub, _merged_cf_in, edit=True,
+                country=listing_cc, listing_format=_edit_format,
+                enforce_required=_enforce)
+            if _cf_errors:
+                raise HTTPException(422, "؛ ".join(_cf_errors))
+        # Format contract on the merged result (auction end is preserved
+        # when the schedule did not change; story needs its video).
+        _merged_videos = update_data.get("videos", item.get("videos") or [])
+        _merged_price = update_data.get("price", item.get("price"))
+        (_edit_format, _normalized_cf, _fmt_price, _fmt_end,
+         _fmt_errors) = _lfmt.normalize_format(
+            _edit_format, _edit_cat, _normalized_cf, _merged_price,
+            _merged_videos, stored=item)
+        if _fmt_errors and _stored_format == "auction" and (
+                _format_changed or _category_changed
+                or _lfmt.auction_terms_changed(
+                    item, _normalized_cf, _fmt_price, _fmt_end)):
+            # A frozen auction answers 409 even when the attempted
+            # terms are also invalid (D1).
+            _bid_count = await db.bids.count_documents(
+                {"listing_id": listing_id})
+            if _lfmt.auction_terms_frozen(item, _bid_count):
+                raise HTTPException(409, _lfmt.AUCTION_FREEZE_MESSAGE)
+        if _fmt_errors:
+            raise HTTPException(422, "؛ ".join(_fmt_errors))
+        # D1 freeze: any term change (incl. price-only and edit-draft
+        # publish, which funnels here) on a bid/ended/sold auction is
+        # a 409; non-term edits pass through untouched.
+        if _stored_format == "auction" and (
+                _format_changed or _category_changed
+                or _lfmt.auction_terms_changed(
+                    item, _normalized_cf, _fmt_price, _fmt_end)):
+            _bid_count = await db.bids.count_documents(
+                {"listing_id": listing_id})
+            if _lfmt.auction_terms_frozen(item, _bid_count):
+                raise HTTPException(409, _lfmt.AUCTION_FREEZE_MESSAGE)
         update_data["custom_fields"] = _normalized_cf
+        update_data["auction_end_at"] = _fmt_end
+        if _edit_format == "auction":
+            update_data["price"] = _fmt_price
+    elif "videos" in update_data and _stored_format == "story" \
+            and not [v for v in (update_data.get("videos") or []) if v]:
+        raise HTTPException(422, "videos: الستوري يتطلب رفع فيديو")
+    # D19 relations, only when the edit touches price/custom_fields/
+    # post_type/format/category (legacy untouched edits stay exempt).
+    if _needs_format_norm or _price_provided or "post_type" in update_data:
+        _effective_cf = dict(update_data.get(
+            "custom_fields", item.get("custom_fields") or {}) or {})
+        if _edit_format != "auction":
+            _stored_mode = (item.get("custom_fields") or {}).get("price_mode")
+            _require_price = _price_provided or (
+                _effective_cf.get("price_mode") != _stored_mode)
+            _effective_cf, _rel_price, _pm_errors = \
+                normalize_price_mode_relation(
+                    _effective_cf,
+                    update_data.get("price", item.get("price")),
+                    require_price=_require_price)
+            if _pm_errors:
+                raise HTTPException(422, "؛ ".join(_pm_errors))
+            if _price_provided or _rel_price != item.get("price"):
+                update_data["price"] = _rel_price
+        _top_post_type = update_data.get("post_type", item.get("post_type"))
+        _effective_cf, _synced_post_type, _pt_errors = sync_post_type(
+            _edit_cat, _edit_sub, _effective_cf, _top_post_type)
+        if _pt_errors:
+            raise HTTPException(422, "؛ ".join(_pt_errors))
+        update_data["post_type"] = _synced_post_type
+        if _effective_cf != (item.get("custom_fields") or {}) \
+                or "custom_fields" in update_data:
+            update_data["custom_fields"] = _effective_cf
+    if _legacy_no_category:
+        # Preserve the stored (missing/legacy) category verbatim; never
+        # overwrite it with a resolved None on an unrelated edit.
+        update_data.pop("category", None)
+        if not _req_sub_present:
+            update_data.pop("subcategory", None)
+        else:
+            update_data["subcategory"] = _edit_sub
+    else:
+        update_data["category"] = _edit_cat
+        update_data["subcategory"] = _edit_sub
+    update_data["listing_format"] = _edit_format
     old_images = list(item.get("images") or [])
     old_videos = list(item.get("videos") or [])
     old_model_url = (item.get("custom_fields") or {}).get("model_3d_url")
@@ -7823,6 +8178,10 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     except Exception as e:
         logger.warning(f"price-drop notify failed: {e}")
     new_item = await db.listings.find_one({"id": listing_id}, {"_id": 0})
+    if isinstance(new_item, dict) and (_dropped_cf_keys or _subcategory_cleared):
+        new_item["category_change_report"] = {
+            "dropped_custom_fields": sorted(_dropped_cf_keys),
+            "subcategory_cleared": _subcategory_cleared}
     discovery_fields = {"title", "description", "price", "currency", "currency_code", "custom_fields", "images", "city", "district", "slug", "moderation"}
     if any(key in update_data for key in discovery_fields):
         discovery_listing = new_item or item
@@ -8011,6 +8370,12 @@ _ANALYTICS_EVENTS = {
     "signup_started", "signup_completed", "login_completed", "auction_bid",
     "session_start", "session_heartbeat", "session_end", "screen_view",
     "referral_link_open", "referral_registered", "referral_qualified", "share_created", "share_opened", "share_qualified", "boost_purchased", "boost_expired", "coins_earned", "coins_spent",
+    # Phase 3 (3H) posting funnel. Payload stays the existing doc fields
+    # (category/country/path/source) — never listing content or precise
+    # location.
+    "posting_started", "posting_category_selected", "posting_media_added",
+    "posting_more_details_opened", "posting_validation_error",
+    "posting_publish_attempt", "draft_resumed", "draft_saved",
 }
 
 
@@ -8463,7 +8828,7 @@ async def admin_country_overview(country_code: str):
             "total": await db.listings.count_documents(cq),
             "active": await db.listings.count_documents({**cq, "status": "active"}),
             "pending_moderation": await db.listings.count_documents({**cq, "moderation": "pending"}),
-            "auctions_active": await db.listings.count_documents({**cq, "category": "auctions", "status": "active"}),
+            "auctions_active": await db.listings.count_documents({**cq, **_lfmt.auction_match_clause(), "status": "active"}),
             "sold": await db.listings.count_documents({**cq, "status": "sold"}),
             "created_7d": await db.listings.count_documents({**cq, "created_at": {"$gte": since7}}),
         },
@@ -9271,7 +9636,7 @@ async def ai_suggest_notifications():
     new_listings_24h = await db.listings.count_documents({
         "created_at": {"$gte": (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()}
     })
-    active_auctions = await db.listings.count_documents({"category": "auctions", "status": "active"})
+    active_auctions = await db.listings.count_documents({**_lfmt.auction_match_clause(), "status": "active"})
 
     try:
         from llm_shim import LlmChat, UserMessage
@@ -9374,6 +9739,228 @@ async def clear_draft_listing(user: dict = Depends(get_current_user)):
     """Called after a successful publish — removes the draft so we don't nudge."""
     await db.draft_listings.delete_one({"user_id": user["id"]})
     return {"ok": True}
+
+
+# ============================================================
+# Phase 3 (3C): full resumable listing drafts.
+# The legacy snapshot above stays only as the abandoned-draft nudge
+# source until the 3D/3E clients move to this contract.
+# ============================================================
+class ListingDraftIn(BaseModel):
+    kind: str = Field(default="create", pattern="^(create|edit)$")
+    listing_id: Optional[str] = Field(default=None, max_length=64)
+    client_draft_id: Optional[str] = Field(default=None, min_length=8, max_length=100)
+    country_code: Optional[str] = None  # echo only; server derives the boundary
+    payload: dict = Field(default_factory=dict)
+
+
+class ListingDraftAutosaveIn(BaseModel):
+    country_code: Optional[str] = None
+    payload: dict = Field(default_factory=dict)
+    base_version: Optional[int] = None
+    force: bool = False
+
+
+class ListingDraftPublishIn(BaseModel):
+    # Stable key makes a network retry return the original listing.
+    idempotency_key: Optional[str] = Field(default=None, min_length=8, max_length=100)
+    country_code: Optional[str] = None  # echo only; foreign echo rejected (D8)
+    # Edit-draft publish conflict override (D7): publish even though the
+    # listing changed after the draft snapshot was taken.
+    force: bool = False
+
+
+def _draft_account_country(user: dict, echoed: Optional[str]) -> str:
+    """Same account-country boundary as create_listing."""
+    stored_cc = str(user.get("country_code") or "").upper().strip()
+    if stored_cc:
+        try:
+            profile_cc = country_code_strict(stored_cc)
+        except ValueError:
+            raise HTTPException(422, "دولة حسابك غير مدعومة — حدّث دولتك من الإعدادات")
+    else:
+        profile_cc = country_code_or_default(user.get("country_code"), "SA")
+    requested_cc = str(echoed or "").upper().strip()
+    # D8: drafts reject a foreign-country echo for everyone, admins
+    # included (unlike create_listing's admin cross-country feature) —
+    # draft country is always the account country, isolation stays
+    # simple and list/get/publish need no echo handling.
+    if requested_cc and requested_cc != profile_cc:
+        raise HTTPException(409, "غيّر الدولة النشطة أولاً")
+    return profile_cc
+
+
+def _draft_http_error(exc: "_drafts.DraftError") -> HTTPException:
+    detail: object = exc.detail
+    if exc.draft is not None:
+        detail = {"message": exc.detail, "draft": exc.draft}
+    return HTTPException(exc.status, detail)
+
+
+def _validate_draft_media(user: dict, payload: dict) -> None:
+    # Always validate (D9): custom_fields.model_3d_url ownership must
+    # be checked even when no images/videos ride along.
+    _validate_listing_media_for_user(
+        user, payload.get("images") or [], payload.get("videos") or [],
+        payload.get("custom_fields") or {})
+
+
+@api.post("/users/me/listing-drafts")
+async def create_listing_draft(body: ListingDraftIn,
+                               user: dict = Depends(get_current_user)):
+    country = _draft_account_country(user, body.country_code)
+    base_listing_updated_at = None
+    if body.kind == "edit":
+        listing = await db.listings.find_one(
+            {"id": body.listing_id, "user_id": user["id"]},
+            {"_id": 0, "id": 1, "country_code": 1, "updated_at": 1})
+        if not listing:
+            raise HTTPException(404, "الإعلان غير موجود")
+        if listing.get("country_code") != country:
+            raise HTTPException(409, "هذا الإعلان يخص دولة أخرى")
+        # Snapshot for the publish-time conflict check (D7).
+        base_listing_updated_at = listing.get("updated_at")
+    _validate_draft_media(user, body.payload)
+    try:
+        return await _drafts.create_draft(
+            db.listing_drafts, user["id"], country, body.payload,
+            kind=body.kind, listing_id=body.listing_id,
+            client_draft_id=body.client_draft_id,
+            base_listing_updated_at=base_listing_updated_at)
+    except _drafts.DraftError as exc:
+        raise _draft_http_error(exc)
+
+
+@api.get("/users/me/listing-drafts")
+async def list_listing_drafts(user: dict = Depends(get_current_user),
+                              country_code: Optional[str] = None):
+    country = _draft_account_country(user, country_code)
+    return {"drafts": await _drafts.list_drafts(
+        db.listing_drafts, user["id"], country),
+        "max_create_drafts": _drafts.MAX_CREATE_DRAFTS,
+        "expiry_days": _drafts.EXPIRY_DAYS}
+
+
+@api.get("/users/me/listing-drafts/{draft_id}")
+async def get_listing_draft(draft_id: str,
+                            user: dict = Depends(get_current_user),
+                            country_code: Optional[str] = None):
+    country = _draft_account_country(user, country_code)
+    try:
+        return await _drafts.get_draft(
+            db.listing_drafts, user["id"], draft_id, country)
+    except _drafts.DraftError as exc:
+        raise _draft_http_error(exc)
+
+
+@api.put("/users/me/listing-drafts/{draft_id}")
+async def autosave_listing_draft(draft_id: str,
+                                 body: ListingDraftAutosaveIn,
+                                 user: dict = Depends(get_current_user)):
+    country = _draft_account_country(user, body.country_code)
+    _validate_draft_media(user, body.payload)
+    try:
+        return await _drafts.autosave_draft(
+            db.listing_drafts, user["id"], draft_id, country, body.payload,
+            base_version=body.base_version, force=body.force)
+    except _drafts.DraftError as exc:
+        raise _draft_http_error(exc)
+
+
+@api.delete("/users/me/listing-drafts/{draft_id}")
+async def discard_listing_draft(draft_id: str,
+                                user: dict = Depends(get_current_user),
+                                country_code: Optional[str] = None):
+    country = _draft_account_country(user, country_code)
+    try:
+        doc = await _drafts.discard_draft(
+            db.listing_drafts, user["id"], draft_id, country)
+    except _drafts.DraftError as exc:
+        raise _draft_http_error(exc)
+    orphan = await _drafts.unreferenced_media(db, doc)
+    if orphan["images"] or orphan["videos"]:
+        asyncio.create_task(_cleanup_listing_media(draft_id, orphan))
+    return {"ok": True}
+
+
+@api.post("/users/me/listing-drafts/{draft_id}/publish")
+async def publish_listing_draft(draft_id: str,
+                                body: ListingDraftPublishIn,
+                                user: dict = Depends(get_current_user)):
+    """Publish through the exact create/update validation path. Success
+    tombstones the draft (retry with the same key returns the listing);
+    failure returns the draft to active with the error kept."""
+    country = _draft_account_country(user, body.country_code)
+    try:
+        doc, already = await _drafts.claim_for_publish(
+            db.listing_drafts, user["id"], draft_id, country,
+            body.idempotency_key)
+    except _drafts.DraftError as exc:
+        raise _draft_http_error(exc)
+    if already:
+        return {"ok": True, "already_published": True,
+                "listing_id": doc.get("published_listing_id")}
+    # D7: edit drafts carry explicit nulls through so clearing
+    # price/subcategory/contact actually clears; create drafts drop
+    # nulls (incomplete fields fail publish validation as before).
+    if doc.get("kind") == "edit":
+        # Conflict check: the listing changed after this draft's
+        # snapshot — publishing would silently overwrite that change.
+        base_snapshot = doc.get("base_listing_updated_at")
+        if base_snapshot and not body.force:
+            listing = await db.listings.find_one(
+                {"id": doc["listing_id"]}, {"_id": 0, "updated_at": 1})
+            current_updated = (listing or {}).get("updated_at")
+            if current_updated and str(current_updated) > str(base_snapshot):
+                message = ("تغيّر الإعلان بعد بدء هذه المسودة — "
+                           "راجع التعديلات أو انشر بالقوة")
+                await _drafts.fail_publish(db.listing_drafts, draft_id, message)
+                raise HTTPException(409, message)
+        payload = {k: doc[k] for k in _drafts.DRAFT_FIELDS if k in doc}
+    else:
+        payload = {k: doc.get(k) for k in _drafts.DRAFT_FIELDS
+                   if doc.get(k) is not None}
+    payload.pop("step", None)
+    payload.pop("ai_state", None)
+    payload.pop("region", None)
+    try:
+        if doc.get("kind") == "edit":
+            # 3G: category/subcategory/format changes publish through the
+            # same update contract (revalidated + dropped-fields report).
+            pass
+            result = await update_listing(
+                doc["listing_id"],
+                ListingUpdateIn(country_code=country, **payload), user)
+            listing_id = doc["listing_id"]
+        else:
+            result = await create_listing(
+                ListingIn(country_code=country, **payload), user)
+            listing_id = result["id"]
+    except HTTPException as exc:
+        await _drafts.fail_publish(
+            db.listing_drafts, draft_id, str(exc.detail))
+        raise
+    except Exception as exc:  # pydantic validation of an incomplete draft
+        fields = []
+        errors = getattr(exc, "errors", None)
+        if callable(errors):
+            fields = [".".join(str(p) for p in e.get("loc") or ())
+                      for e in errors()]
+        message = ("المسودة غير مكتملة — حقول ناقصة أو غير صالحة: "
+                   + "، ".join(fields)) if fields else str(exc)
+        await _drafts.fail_publish(db.listing_drafts, draft_id, message)
+        raise HTTPException(422, message)
+    if not await _drafts.complete_publish(
+            db.listing_drafts, draft_id, listing_id,
+            publish_key=body.idempotency_key):
+        # Listing exists; the draft changed state under us (lease
+        # recovery/discard). Never fail the publish retroactively.
+        logger.warning(
+            f"[drafts] complete_publish did not tombstone {draft_id}")
+    # The legacy nudge snapshot must not fire for a published draft.
+    await db.draft_listings.delete_one({"user_id": user["id"]})
+    return {"ok": True, "already_published": False,
+            "listing_id": listing_id, "listing": result}
 
 
 class SearchEventIn(BaseModel):
@@ -9852,6 +10439,12 @@ async def _smart_notifications_worker():
             s_cutoff = (now - timedelta(minutes=SEARCH_DELAY_MIN)).isoformat()
             v_cutoff = (now - timedelta(hours=VIEW_DELAY_HOURS)).isoformat()
             i_cutoff = (now - timedelta(days=INACTIVE_DAYS)).isoformat()
+            # Phase 3 (3C): expired full drafts + orphan media, hourly.
+            if now.minute == 0:
+                swept = await _drafts.sweep_expired_drafts(
+                    db, _cleanup_listing_media)
+                if swept:
+                    logger.info(f"[drafts] swept {swept} expired drafts")
             d = await _process_abandoned_drafts(now_iso, d_cutoff)
             s = await _process_abandoned_searches(now_iso, s_cutoff)
             v = await _process_viewed_no_action(now_iso, v_cutoff)
@@ -12896,6 +13489,14 @@ async def startup():
     await db.call_sessions.create_index([("status", 1), ("expires_at", 1)])
     await _safe_index(db.messages, [("call.id", 1)], unique=True, partialFilterExpression={"system_type": "call"})
     await db.favorites.create_index([("user_id", 1), ("listing_id", 1)], unique=True)
+    # Phase 3 (3C): resumable drafts — lookup, per-country list, expiry sweep.
+    await _safe_index(db.listing_drafts, "id", unique=True)
+    await _safe_index(db.listing_drafts, [("user_id", 1), ("country_code", 1), ("status", 1), ("updated_at", -1)])
+    await _safe_index(db.listing_drafts, [("user_id", 1), ("client_draft_id", 1)], unique=True, partialFilterExpression={"client_draft_id": {"$type": "string"}})
+    # D6: one live edit draft per (user, listing); published tombstones
+    # and expired corpses are excluded so a fresh edit draft can start.
+    await _safe_index(db.listing_drafts, [("user_id", 1), ("kind", 1), ("listing_id", 1)], unique=True, partialFilterExpression={"kind": "edit", "listing_id": {"$type": "string"}, "status": {"$in": ["active", "publishing"]}})
+    await _safe_index(db.listing_drafts, "expires_at")
     await db.bids.create_index([("listing_id", 1), ("amount", -1)])
     await db.bids.create_index("ts")
     await db.location_shares.create_index("expires_at", expireAfterSeconds=0)
