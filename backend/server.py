@@ -67,6 +67,7 @@ from seo_submitter import (
     queue_urls as _queue_indexnow_urls,
 )
 from ai_orchestrator import AIOrchestrator
+from site_controls import public_banner as _public_banner
 
 
 # ============================================================
@@ -170,10 +171,44 @@ def _env(key: str, *, required: bool = False, default: str = "") -> str:
 
 MONGO_URL = _env("MONGO_URL", required=True, default="mongodb://localhost:27017")
 DB_NAME = _env("DB_NAME", required=True, default="haraj_plus_db")
-JWT_SECRET = _env("JWT_SECRET", required=True, default="change-me-in-production")
+# Repository-known fallback credentials. These exist only so a fresh local
+# checkout can boot; _assert_no_known_secret_defaults() refuses them in
+# every environment that does not explicitly declare itself dev/test.
+_KNOWN_JWT_SECRET_DEFAULT = 'change-me-in-production'
+_KNOWN_ADMIN_PASSWORD_DEFAULT = 'Admin@HarajPlus2026'
+JWT_SECRET = _env("JWT_SECRET", required=True, default=_KNOWN_JWT_SECRET_DEFAULT)
 JWT_ALGORITHM = "HS256"
 ADMIN_EMAIL = _env("ADMIN_EMAIL", default="admin@harajplus.com")
-ADMIN_PASSWORD = _env("ADMIN_PASSWORD", default="Admin@HarajPlus2026")
+ADMIN_PASSWORD = _env("ADMIN_PASSWORD", default=_KNOWN_ADMIN_PASSWORD_DEFAULT)
+
+
+_DEV_ENVIRONMENTS = {"dev", "development", "test", "local"}
+
+
+def _assert_no_known_secret_defaults():
+    """Fail closed on repository-known JWT/admin defaults.
+
+    The defaults are tolerated only when APP_ENV/ENVIRONMENT explicitly
+    declares a dev/test environment. Any other value — including unset —
+    must provide real secrets, so a deploy that forgets APP_ENV=production
+    (or runs on a host without a RENDER-style marker) cannot silently serve
+    traffic with credentials anyone can read in this repository.
+    """
+    runtime_env = (os.environ.get("APP_ENV") or os.environ.get("ENVIRONMENT") or "").strip().lower()
+    if runtime_env in _DEV_ENVIRONMENTS:
+        return
+    weak = []
+    if JWT_SECRET == _KNOWN_JWT_SECRET_DEFAULT:
+        weak.append("JWT_SECRET")
+    if ADMIN_PASSWORD == _KNOWN_ADMIN_PASSWORD_DEFAULT:
+        weak.append("ADMIN_PASSWORD")
+    if weak:
+        raise RuntimeError(
+            "Unsafe configuration: set real values for " + ", ".join(weak)
+            + " (repository defaults are refused outside an explicit dev/test environment)"
+        )
+
+
 # MFA secrets are encrypted at rest. Set a dedicated Fernet key in production;
 # a deterministic JWT-derived key preserves backward-compatible startup but is
 # logged as an operational hardening gap at startup.
@@ -1555,6 +1590,67 @@ async def update_admin_feature_flags(body: dict, user: dict = Depends(require_ad
     except Exception:
         raise HTTPException(503, "Feature flag storage is unavailable")
     return {"flags": _resolved_feature_flags(next_flags), "updated_at": updated_at}
+
+
+# Site controls (admin controls pack): catalog / countries / banner /
+# moderation documents in db.settings (same _key/value pattern as feature
+# flags); pure decision logic lives in site_controls.py. The admin panel
+# (ControlsPanel) reads and writes {"value": {...}} per key; the public
+# banner endpoint serves only the sanitized public_banner payload so the
+# announcement bar (SiteBanner) renders nothing while disabled.
+_SITE_CONTROL_KEYS = {"catalog", "countries", "banner", "moderation"}
+
+
+def _site_control_doc_key(key: str) -> str:
+    if key not in _SITE_CONTROL_KEYS:
+        raise HTTPException(404, "Unknown site control")
+    return f"site_controls_{key}"
+
+
+@api.get("/admin/controls/{key}")
+async def get_admin_site_control(key: str, user: dict = Depends(require_admin)):
+    doc_key = _site_control_doc_key(key)
+    try:
+        doc = await db.settings.find_one({"_key": doc_key}, {"_id": 0, "value": 1, "updated_at": 1})
+    except Exception:
+        # Never fake an empty document: the panel would show defaults and a
+        # save could overwrite the real stored control.
+        raise HTTPException(503, "Site control storage is unavailable")
+    value = doc.get("value") if doc else None
+    return {
+        "key": key,
+        "value": value if isinstance(value, dict) else {},
+        "updated_at": doc.get("updated_at") if doc else None,
+    }
+
+
+@api.put("/admin/controls/{key}")
+async def update_admin_site_control(key: str, body: dict, user: dict = Depends(require_admin)):
+    doc_key = _site_control_doc_key(key)
+    value = (body or {}).get("value")
+    if not isinstance(value, dict):
+        raise HTTPException(422, "value must be an object")
+    updated_at = datetime.now(timezone.utc).isoformat()
+    try:
+        await db.settings.update_one(
+            {"_key": doc_key},
+            {"$set": {"value": value, "updated_at": updated_at, "updated_by": user.get("id")}},
+            upsert=True,
+        )
+    except Exception:
+        raise HTTPException(503, "Site control storage is unavailable")
+    await _admin_log(user.get("id"), "site_control_update", key, {"fields": sorted(value.keys())})
+    return {"key": key, "value": value, "updated_at": updated_at}
+
+
+@api.get("/site/banner")
+async def get_site_banner():
+    """Public announcement banner; {} when disabled, unset, or unavailable."""
+    try:
+        doc = await db.settings.find_one({"_key": "site_controls_banner"}, {"_id": 0, "value": 1})
+    except Exception:
+        doc = None
+    return _public_banner(doc.get("value") if doc else None)
 
 
 @api.get("/meta/categories")
@@ -10927,8 +11023,8 @@ async def robots_txt_root():
 BOT_UAS = re.compile(
     r"(googlebot|bingbot|yandex|duckduckbot|baiduspider|facebookexternalhit|twitterbot|"
     r"linkedinbot|whatsapp|telegrambot|slackbot|discordbot|oai-searchbot|gptbot|"
-    r"claude(bot|-searchbot)?|perplexitybot|chatgpt|anthropic|google-extended|"
-    r"bytespider|applebot)",
+    r"claude(bot|-searchbot|-user)?|perplexity(bot|-user)|chatgpt|anthropic|"
+    r"google-extended|meta-externalagent|ccbot|cohere-ai|bytespider|applebot)",
     re.IGNORECASE,
 )
 
@@ -12396,20 +12492,12 @@ async def startup():
     the container to be listening within ~240s; blocking on Mongo here would
     surface as 'failed to start and listen on the port'.
     """
-    # ----- ENV validation (production hardening). -----
-    # Render exposes `RENDER=true`; APP_ENV can be used by other hosts. In a
-    # production-like runtime, silently accepting the repository defaults would
-    # make account takeover possible, so fail closed before serving traffic.
-    runtime_env = (os.environ.get("APP_ENV") or os.environ.get("ENVIRONMENT") or "").strip().lower()
-    production_like = runtime_env in {"prod", "production", "staging"} or os.environ.get("RENDER", "").strip().lower() == "true"
-    if production_like:
-        weak = []
-        if JWT_SECRET == "change-me-in-production" or len(JWT_SECRET) < 32:
-            weak.append("JWT_SECRET")
-        if ADMIN_PASSWORD == "Admin@HarajPlus2026":
-            weak.append("ADMIN_PASSWORD")
-        if weak:
-            raise RuntimeError("Unsafe production configuration: rotate " + ", ".join(weak))
+    # ----- ENV validation (fail-closed secret defaults). -----
+    # Repository-known JWT/admin defaults are refused unless APP_ENV or
+    # ENVIRONMENT explicitly declares dev/development/test/local, so a
+    # deploy that forgets to mark itself production cannot silently run
+    # with credentials readable in this repository.
+    _assert_no_known_secret_defaults()
 
     _env_advice = {
         "JWT_SECRET": "JWT signing secret — set to a 32+ random string in production.",

@@ -19,6 +19,8 @@ export default function CategoryPage() {
     const [category, setCategory] = useState(null);
     const [listings, setListings] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
+    const [reloadTick, setReloadTick] = useState(0);
     const [filters, setFilters] = useState({
         subcategory: searchParams.get("sub") || "",
         city: searchParams.get("city") || "",
@@ -50,6 +52,7 @@ export default function CategoryPage() {
     useEffect(() => {
         const load = async () => {
             setLoading(true);
+            setLoadError(false);
             try {
                 const params = {
                     category: categoryKey,
@@ -68,10 +71,14 @@ export default function CategoryPage() {
                 }
                 const { data } = await api.get("/listings", { params });
                 setListings(data.items || []);
-            } catch (_) {} finally { setLoading(false); }
+            } catch (_) {
+                // A failed fetch is not an empty category: surface it with a
+                // retry instead of silently rendering "no listings".
+                setLoadError(true);
+            } finally { setLoading(false); }
         };
         load();
-    }, [categoryKey, user, filters, userLoc, country]);
+    }, [categoryKey, user, filters, userLoc, country, reloadTick]);
 
     const updateFilter = (k, v) => {
         const newF = { ...filters, [k]: v };
@@ -143,9 +150,21 @@ export default function CategoryPage() {
                 </div>
             )}
 
+            {loadError && listings.length > 0 && (
+                <div data-testid="category-load-error" className="mb-4 rounded-2xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 font-arabic-body flex items-center justify-between gap-3">
+                    <span>{tr("تعذر تحميل البيانات")}</span>
+                    <button data-testid="category-retry" onClick={() => setReloadTick((t) => t + 1)} className="font-bold underline shrink-0">{tr("إعادة المحاولة")}</button>
+                </div>
+            )}
+
             {loading ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     {Array.from({ length: 10 }).map((_, i) => <div key={i} className="aspect-[4/3] rounded-2xl bg-[var(--surface-elevated)] animate-pulse"></div>)}
+                </div>
+            ) : loadError && listings.length === 0 ? (
+                <div data-testid="category-load-error" className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-red-500/30">
+                    <p className="text-red-700 font-arabic-body mb-4">{tr("تعذر تحميل البيانات")}</p>
+                    <button data-testid="category-retry" onClick={() => setReloadTick((t) => t + 1)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 rounded-full font-arabic font-bold text-sm">{tr("إعادة المحاولة")}</button>
                 </div>
             ) : listings.length === 0 ? (
                 <div className="bg-[var(--surface)] rounded-2xl p-10 text-center border border-[var(--border)]">
