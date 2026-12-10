@@ -1,5 +1,15 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import AUTO_TRANSLATIONS from "@/auto_translations.json";
+import api from "@/lib/api";
+
+// D1: persist the UI language on the profile so server-side notifications
+// localize. Fire-and-forget: anonymous picks 401 and are swallowed; the
+// choice is re-synced on login/register (AuthContext).
+export function syncProfileLanguage(language) {
+    const lang = String(language || "").toLowerCase();
+    if (!["ar", "en", "ur", "hi", "bn", "fr"].includes(lang)) return;
+    api.put("/users/me", { language: lang }).catch(() => {});
+}
 
 const I18nCtx = createContext(null);
 
@@ -323,13 +333,16 @@ export function I18nProvider({ children }) {
         if (next === "auto") {
             localStorage.removeItem("hp_lang_manual");
             setManualLanguage(false);
-            setLang(detectDeviceLanguage());
+            const detected = detectDeviceLanguage();
+            setLang(detected);
+            syncProfileLanguage(detected);
             return;
         }
         if (!next || !TRANSLATIONS[next]) return;
         localStorage.setItem("hp_lang_manual", "1");
         setManualLanguage(true);
         setLang(next);
+        syncProfileLanguage(next);
     };
     return (
         <I18nCtx.Provider value={{ lang, setLang: chooseLanguage, t, tr, isRTL, pickName, pickLabel, isAutoLanguage: !manualLanguage, available: ["auto", "ar", "en", "ur", "hi", "bn", "fr"] }}>

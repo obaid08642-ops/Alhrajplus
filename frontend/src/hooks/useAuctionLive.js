@@ -20,6 +20,7 @@ export function useAuctionLive(listingId) {
     const [startingPrice, setStartingPrice] = useState(null);
     const [auctionEndAt, setAuctionEndAt] = useState(null);
     const [connected, setConnected] = useState(false);
+    const [reserveMet, setReserveMet] = useState(null);
     const [lastEventAt, setLastEventAt] = useState(null);
     const wsRef = useRef(null);
     const reconnectTimer = useRef(null);
@@ -58,10 +59,18 @@ export function useAuctionLive(listingId) {
                         setStatus(msg.status || null);
                         setStartingPrice(msg.starting_price ?? null);
                         setAuctionEndAt(msg.auction_end_at || null);
+                        if (msg.reserve_met != null) setReserveMet(!!msg.reserve_met);
                         setLastEventAt(Date.now());
                     } else if (msg.type === "bid") {
                         setTopBid(msg.bid || null);
                         setBidCount(msg.bid_count || 0);
+                        if (msg.extended_to) setAuctionEndAt(msg.extended_to);
+                        if (msg.reserve_met != null) setReserveMet(!!msg.reserve_met);
+                        setLastEventAt(Date.now());
+                    } else if (msg.type === "ended") {
+                        if (msg.bid) setTopBid(msg.bid);
+                        if (msg.bid_count != null) setBidCount(msg.bid_count);
+                        setStatus("ended");
                         setLastEventAt(Date.now());
                     } else if (msg.type === "heartbeat") {
                         // server-side keep-alive, ignore
@@ -97,6 +106,7 @@ export function useAuctionLive(listingId) {
         startingPrice,
         auctionEndAt,
         connected,
+        reserveMet,
         lastEventAt,
         // No-op manual refresh placeholder so callers used to polling can switch
         // their UI button to this without rewriting handlers.

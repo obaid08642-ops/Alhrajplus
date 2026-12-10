@@ -6,7 +6,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { Plus, Sparkles, ChevronDown, Flame, Gavel, Clapperboard, Plane, MapPinned } from "lucide-react";
 import ListingCard from "@/components/listings/ListingCard";
+import PriceDisplay from "@/components/listings/PriceDisplay";
 import AdSlot from "@/components/listings/AdSlot";
+import { StoryStrip, TrendingSection, RecommendedSection, RecentSection } from "@/components/discovery/HomeDiscovery";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 
 export default function HomePage() {
@@ -116,6 +118,10 @@ export default function HomePage() {
             <Hero t={t} />
             <QuickActions />
             <CategoriesStrip categories={categories} t={t} pickName={pickName} expanded={showAllCats} onToggle={() => setShowAllCats(!showAllCats)} />
+            <StoryStrip />
+            <TrendingSection />
+            <RecommendedSection />
+            <RecentSection />
             {loadError && !loading ? (
                 <section className="max-w-7xl mx-auto px-3 sm:px-6" data-testid="home-load-error">
                     <div role="alert" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 text-center">
@@ -299,7 +305,7 @@ function WideListingCard({ listing }) {
             <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-elevated)]">
                 {listing.images?.[0] ? (
                     <img src={listing.images[0]} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                ) : <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] text-xs font-arabic">{tr("لا توجد صورة")}</div>}
+                ) : <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-2 p-3 text-center"><span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={30} /></span><span className="text-[11px] font-arabic font-bold text-[var(--text)] line-clamp-3">{listing.title}</span></div>}
             </div>
             <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">
                 <div>
@@ -307,11 +313,7 @@ function WideListingCard({ listing }) {
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2">{listing.description}</p>
                 </div>
                 <div className="flex items-baseline justify-between mt-2 gap-2">
-                    <div>
-                        {listing.price ? (
-                            <span className="font-latin font-black text-lg sm:text-xl text-[var(--primary)]">{Number(listing.price).toLocaleString()} <span className="text-xs">{listing.currency}</span></span>
-                        ) : <span className="text-xs text-[var(--text-muted)] font-arabic">{tr("على السوم")}</span>}
-                    </div>
+                    <div><PriceDisplay listing={listing} size="wide" /></div>
                     <span className="text-[10px] text-[var(--text-muted)] font-arabic-body truncate">{listing.city}</span>
                 </div>
             </div>

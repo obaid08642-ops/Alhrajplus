@@ -1,0 +1,429 @@
+"""Phase 4 slice 4S: backend notification/email localization.
+
+Templates keyed by stable id, rendered in the recipient's stored
+language (users.language; ar default). All six platform languages are
+covered for every template; unknown language/template falls back to
+Arabic so a notification is never lost. Admin-authored broadcast text
+is intentionally NOT templated — it is sent exactly as written.
+"""
+from __future__ import annotations
+
+LANGUAGES = ("ar", "en", "ur", "hi", "bn", "fr")
+
+
+def normalize_language(value) -> str:
+    lang = str(value or "").lower().strip()[:2]
+    return lang if lang in LANGUAGES else "ar"
+
+
+# template_id -> lang -> (title, body) with {param} placeholders.
+TEMPLATES: dict = {
+    "listing_approved": {
+        "ar": ("✅ تمت الموافقة على إعلانك", "«{title}» متاح الآن للجميع"),
+        "en": ("✅ Your listing was approved", "“{title}” is now visible to everyone"),
+        "ur": ("✅ آپ کا اشتہار منظور ہو گیا", "«{title}» اب سب کو نظر آ رہا ہے"),
+        "hi": ("✅ आपका विज्ञापन स्वीकृत हो गया", "“{title}” अब सभी को दिख रहा है"),
+        "bn": ("✅ আপনার বিজ্ঞাপন অনুমোদিত হয়েছে", "“{title}” এখন সবার কাছে দৃশ্যমান"),
+        "fr": ("✅ Votre annonce a été approuvée", "« {title} » est maintenant visible par tous"),
+    },
+    "listing_rejected": {
+        "ar": ("❌ تم رفض إعلانك", "«{title}» — يرجى مراجعة الشروط وإعادة النشر"),
+        "en": ("❌ Your listing was rejected", "“{title}” — please review the rules and post again"),
+        "ur": ("❌ آپ کا اشتہار مسترد ہو گیا", "«{title}» — براہ کرم شرائط دیکھ کر دوبارہ شائع کریں"),
+        "hi": ("❌ आपका विज्ञापन अस्वीकृत हो गया", "“{title}” — कृपया नियम देखें और फिर से पोस्ट करें"),
+        "bn": ("❌ আপনার বিজ্ঞাপন প্রত্যাখ্যাত হয়েছে", "“{title}” — অনুগ্রহ করে নিয়ম দেখে আবার পোস্ট করুন"),
+        "fr": ("❌ Votre annonce a été refusée", "« {title} » — veuillez relire les règles et republier"),
+    },
+    "listing_offer": {
+        "ar": ("عرض سعر جديد", "تم تقديم عرض بقيمة {amount} {currency} على إعلانك"),
+        "en": ("New price offer", "An offer of {amount} {currency} was made on your listing"),
+        "ur": ("نئی قیمت کی پیشکش", "آپ کے اشتہار پر {amount} {currency} کی پیشکش آئی ہے"),
+        "hi": ("नया मूल्य प्रस्ताव", "आपके विज्ञापन पर {amount} {currency} का प्रस्ताव आया है"),
+        "bn": ("নতুন দামের প্রস্তাব", "আপনার বিজ্ঞাপনে {amount} {currency} প্রস্তাব এসেছে"),
+        "fr": ("Nouvelle offre de prix", "Une offre de {amount} {currency} a été faite sur votre annonce"),
+    },
+    "listing_offer_update": {
+        "ar": ("تحديث على عرض السعر", "{message}"),
+        "en": ("Price offer update", "{message}"),
+        "ur": ("قیمت کی پیشکش میں تبدیلی", "{message}"),
+        "hi": ("मूल्य प्रस्ताव अपडेट", "{message}"),
+        "bn": ("দামের প্রস্তাবের আপডেট", "{message}"),
+        "fr": ("Mise à jour de l'offre", "{message}"),
+    },
+    "comment_new": {
+        "ar": ("تعليق جديد على إعلانك", "{name}: {text}"),
+        "en": ("New comment on your listing", "{name}: {text}"),
+        "ur": ("آپ کے اشتہار پر نیا تبصرہ", "{name}: {text}"),
+        "hi": ("आपके विज्ञापन पर नई टिप्पणी", "{name}: {text}"),
+        "bn": ("আপনার বিজ্ঞাপনে নতুন মন্তব্য", "{name}: {text}"),
+        "fr": ("Nouveau commentaire sur votre annonce", "{name} : {text}"),
+    },
+    "comment_reply": {
+        "ar": ("رد جديد على تعليقك", "{name}: {text}"),
+        "en": ("New reply to your comment", "{name}: {text}"),
+        "ur": ("آپ کے تبصرے کا نیا جواب", "{name}: {text}"),
+        "hi": ("आपकी टिप्पणी पर नया उत्तर", "{name}: {text}"),
+        "bn": ("আপনার মন্তব্যের নতুন উত্তর", "{name}: {text}"),
+        "fr": ("Nouvelle réponse à votre commentaire", "{name} : {text}"),
+    },
+    "incoming_call": {
+        "ar": ("مكالمة واردة", "لديك مكالمة صوتية واردة"),
+        "en": ("Incoming call", "You have an incoming voice call"),
+        "ur": ("آنے والی کال", "آپ کو ایک صوتی کال آ رہی ہے"),
+        "hi": ("आने वाली कॉल", "आपको एक वॉइस कॉल आ रही है"),
+        "bn": ("ইনকামিং কল", "আপনার একটি ভয়েস কল আসছে"),
+        "fr": ("Appel entrant", "Vous avez un appel vocal entrant"),
+    },
+    "abandoned_draft": {
+        "ar": ("📝 أكمل إعلانك الآن", "{body}"),
+        "en": ("📝 Finish your listing", "{body}"),
+        "ur": ("📝 اپنا اشتہار مکمل کریں", "{body}"),
+        "hi": ("📝 अपना विज्ञापन पूरा करें", "{body}"),
+        "bn": ("📝 আপনার বিজ্ঞাপন শেষ করুন", "{body}"),
+        "fr": ("📝 Terminez votre annonce", "{body}"),
+    },
+    "abandoned_draft_body_titled": {
+        "ar": ("", "إعلانك «{title}» في انتظارك — أكمله الآن لتظهر للمشترين 🚀"),
+        "en": ("", "Your listing “{title}” is waiting — finish it now to reach buyers 🚀"),
+        "ur": ("", "آپ کا اشتہار «{title}» منتظر ہے — خریداروں تک پہنچنے کے لیے ابھی مکمل کریں 🚀"),
+        "hi": ("", "आपका विज्ञापन “{title}” प्रतीक्षा कर रहा है — खरीदारों तक पहुँचने के लिए अभी पूरा करें 🚀"),
+        "bn": ("", "আপনার বিজ্ঞাপন “{title}” অপেক্ষা করছে — ক্রেতাদের কাছে পৌঁছাতে এখনই শেষ করুন 🚀"),
+        "fr": ("", "Votre annonce « {title} » vous attend — terminez-la pour toucher les acheteurs 🚀"),
+    },
+    "abandoned_draft_body_plain": {
+        "ar": ("", "بدأت نشر إعلان ولم تكمله — أكمله الآن ليصل لآلاف المشترين 🚀"),
+        "en": ("", "You started a listing and didn't finish — complete it now to reach thousands of buyers 🚀"),
+        "ur": ("", "آپ نے اشتہار شروع کیا مگر مکمل نہیں کیا — ہزاروں خریداروں تک پہنچنے کے لیے ابھی مکمل کریں 🚀"),
+        "hi": ("", "आपने विज्ञापन शुरू किया पर पूरा नहीं किया — हज़ारों खरीदारों तक पहुँचने के लिए अभी पूरा करें 🚀"),
+        "bn": ("", "আপনি একটি বিজ্ঞাপন শুরু করে শেষ করেননি — হাজারো ক্রেতার কাছে পৌঁছাতে এখনই শেষ করুন 🚀"),
+        "fr": ("", "Vous avez commencé une annonce sans la terminer — finissez-la pour toucher des milliers d'acheteurs 🚀"),
+    },
+    "abandoned_search_query": {
+        "ar": ("🔎 لقد بحثت عن «{query}»", "يوجد لدينا الكثير من الإعلانات — حاول مرة أخرى وقد تجد أفضل صفقة لك 🛍️"),
+        "en": ("🔎 You searched for “{query}”", "We have plenty of listings — try again and you may find your best deal 🛍️"),
+        "ur": ("🔎 آپ نے «{query}» تلاش کیا تھا", "ہمارے پاس بہت سے اشتہارات ہیں — دوبارہ کوشش کریں، بہترین سودا مل سکتا ہے 🛍️"),
+        "hi": ("🔎 आपने “{query}” खोजा था", "हमारे पास बहुत से विज्ञापन हैं — फिर कोशिश करें, सबसे अच्छा सौदा मिल सकता है 🛍️"),
+        "bn": ("🔎 আপনি “{query}” খুঁজেছিলেন", "আমাদের কাছে অনেক বিজ্ঞাপন আছে — আবার চেষ্টা করুন, সেরা ডিল পেতে পারেন 🛍️"),
+        "fr": ("🔎 Vous avez cherché « {query} »", "Nous avons de nombreuses annonces — réessayez, la meilleure affaire vous attend 🛍️"),
+    },
+    "abandoned_search_category": {
+        "ar": ("🛍️ إعلانات جديدة في «{category}»", "تصفّح أحدث الإعلانات في الفئة التي تهمّك — قد تجد ما تبحث عنه بأفضل سعر."),
+        "en": ("🛍️ New listings in “{category}”", "Browse the newest listings in the category you care about — you may find what you want at the best price."),
+        "ur": ("🛍️ «{category}» میں نئے اشتہارات", "اپنی پسندیدہ قسم کے تازہ ترین اشتہارات دیکھیں — بہترین قیمت پر مطلوبہ چیز مل سکتی ہے۔"),
+        "hi": ("🛍️ “{category}” में नए विज्ञापन", "अपनी पसंद की श्रेणी के नए विज्ञापन देखें — सबसे अच्छी कीमत पर मनचाही चीज़ मिल सकती है।"),
+        "bn": ("🛍️ “{category}”-এ নতুন বিজ্ঞাপন", "আপনার পছন্দের ক্যাটাগরির নতুন বিজ্ঞাপন দেখুন — সেরা দামে কাঙ্ক্ষিত জিনিস পেতে পারেন।"),
+        "fr": ("🛍️ Nouvelles annonces dans « {category} »", "Parcourez les dernières annonces de la catégorie qui vous intéresse — au meilleur prix."),
+    },
+    "moderation_flagged": {
+        "ar": ("🚩 إعلان بانتظار المراجعة", "تم احتجاز إعلان «{title}» — السبب: {flags}"),
+        "en": ("🚩 Listing awaiting review", "Listing “{title}” was held — reason: {flags}"),
+        "ur": ("🚩 اشتہار جائزے کا منتظر ہے", "اشتہار «{title}» روک دیا گیا — وجہ: {flags}"),
+        "hi": ("🚩 विज्ञापन समीक्षा की प्रतीक्षा में है", "विज्ञापन “{title}” रोका गया — कारण: {flags}"),
+        "bn": ("🚩 বিজ্ঞাপন পর্যালোচনার অপেক্ষায়", "বিজ্ঞাপন “{title}” আটকানো হয়েছে — কারণ: {flags}"),
+        "fr": ("🚩 Annonce en attente de révision", "L'annonce « {title} » a été retenue — raison : {flags}"),
+    },
+    "category_new_listing": {
+        "ar": ("إعلان جديد في فئة تتابعها", "«{title}» — {price}"),
+        "en": ("New listing in a category you follow", "“{title}” — {price}"),
+        "ur": ("آپ کی فالو کردہ قسم میں نیا اشتہار", "«{title}» — {price}"),
+        "hi": ("आपकी फ़ॉलो की गई श्रेणी में नया विज्ञापन", "“{title}” — {price}"),
+        "bn": ("আপনার অনুসরণ করা ক্যাটাগরিতে নতুন বিজ্ঞাপন", "“{title}” — {price}"),
+        "fr": ("Nouvelle annonce dans une catégorie suivie", "« {title} » — {price}"),
+    },
+    "price_alert": {
+        "ar": ("🔔 تنبيه سعر", "«{title}» أصبح بسعر {price}"),
+        "en": ("🔔 Price alert", "“{title}” is now {price}"),
+        "ur": ("🔔 قیمت کی اطلاع", "«{title}» اب {price} پر ہے"),
+        "hi": ("🔔 मूल्य अलर्ट", "“{title}” अब {price} पर है"),
+        "bn": ("🔔 দামের সতর্কতা", "“{title}” এখন {price}"),
+        "fr": ("🔔 Alerte prix", "« {title} » est maintenant à {price}"),
+    },
+    "job_application_new": {
+        "ar": ("تقديم جديد على وظيفتك", "{name} قدّم على «{title}»"),
+        "en": ("New application for your job", "{name} applied to “{title}”"),
+        "ur": ("آپ کی ملازمت کے لیے نئی درخواست", "{name} نے «{title}» کے لیے درخواست دی"),
+        "hi": ("आपकी नौकरी के लिए नया आवेदन", "{name} ने “{title}” के लिए आवेदन किया"),
+        "bn": ("আপনার চাকরির জন্য নতুন আবেদন", "{name} “{title}”-এ আবেদন করেছেন"),
+        "fr": ("Nouvelle candidature pour votre poste", "{name} a postulé à « {title} »"),
+    },
+    "job_application_status": {
+        "ar": ("تحديث حالة تقديمك", "حالة تقديمك على «{title}»: {status}"),
+        "en": ("Application status update", "Your application to “{title}” is now: {status}"),
+        "ur": ("درخواست کی صورتحال میں تبدیلی", "«{title}» کے لیے آپ کی درخواست اب: {status}"),
+        "hi": ("आवेदन स्थिति अपडेट", "“{title}” के लिए आपका आवेदन अब: {status}"),
+        "bn": ("আবেদনের অবস্থা আপডেট", "“{title}”-এ আপনার আবেদন এখন: {status}"),
+        "fr": ("Mise à jour de votre candidature", "Votre candidature à « {title} » est maintenant : {status}"),
+    },
+    "auction_outbid": {
+        "ar": ("تم تجاوز مزايدتك", "مزايدة جديدة على «{title}» بقيمة {amount} {currency}"),
+        "en": ("You've been outbid", "A new bid of {amount} {currency} on “{title}”"),
+        "ur": ("آپ کی بولی سے آگے نکل گئے", "«{title}» پر {amount} {currency} کی نئی بولی"),
+        "hi": ("आपकी बोली से आगे निकल गए", "“{title}” पर {amount} {currency} की नई बोली"),
+        "bn": ("আপনার বিড ছাড়িয়ে গেছে", "“{title}”-এ {amount} {currency} নতুন বিড"),
+        "fr": ("Vous avez été surenchéri", "Nouvelle enchère de {amount} {currency} sur « {title} »"),
+    },
+    "auction_won": {
+        "ar": ("🎉 فزت بالمزاد", "فزت بـ«{title}» بقيمة {amount} {currency}"),
+        "en": ("🎉 You won the auction", "You won “{title}” for {amount} {currency}"),
+        "ur": ("🎉 آپ نیلامی جیت گئے", "آپ نے «{title}» {amount} {currency} میں جیتا"),
+        "hi": ("🎉 आप नीलामी जीत गए", "आपने “{title}” {amount} {currency} में जीता"),
+        "bn": ("🎉 আপনি নিলাম জিতেছেন", "আপনি “{title}” {amount} {currency}-এ জিতেছেন"),
+        "fr": ("🎉 Vous avez gagné l'enchère", "Vous avez gagné « {title} » pour {amount} {currency}"),
+    },
+    "viewed_no_action": {
+        "ar": ("👀 ما زلت مهتمًا؟", "«{title}» ما زال متاحًا — تواصل مع البائع قبل أن يُباع"),
+        "en": ("👀 Still interested?", "“{title}” is still available — contact the seller before it sells"),
+        "ur": ("👀 اب بھی دلچسپی ہے؟", "«{title}» اب بھی دستیاب ہے — بکنے سے پہلے بیچنے والے سے رابطہ کریں"),
+        "hi": ("👀 अभी भी रुचि है?", "“{title}” अभी भी उपलब्ध है — बिकने से पहले विक्रेता से संपर्क करें"),
+        "bn": ("👀 এখনও আগ্রহী?", "“{title}” এখনও পাওয়া যাচ্ছে — বিক্রি হওয়ার আগে বিক্রেতার সাথে যোগাযোগ করুন"),
+        "fr": ("👀 Toujours intéressé ?", "« {title} » est toujours disponible — contactez le vendeur avant la vente"),
+    },
+    "new_message": {
+        "ar": ("رسالة جديدة من {name}", "{preview}"),
+        "en": ("New message from {name}", "{preview}"),
+        "ur": ("{name} کا نیا پیغام", "{preview}"),
+        "hi": ("{name} का नया संदेश", "{preview}"),
+        "bn": ("{name}-এর নতুন বার্তা", "{preview}"),
+        "fr": ("Nouveau message de {name}", "{preview}"),
+    },
+    "buy_request_response": {
+        "ar": ("📩 رد جديد على طلب الشراء", "ردّ بائع على طلبك «{title}»: {message}"),
+        "en": ("📩 New reply to your buy request", "A seller replied to “{title}”: {message}"),
+        "ur": ("📩 خریداری کی درخواست کا نیا جواب", "ایک بیچنے والے نے «{title}» کا جواب دیا: {message}"),
+        "hi": ("📩 आपके खरीद अनुरोध का नया उत्तर", "एक विक्रेता ने “{title}” का उत्तर दिया: {message}"),
+        "bn": ("📩 আপনার কেনার অনুরোধের নতুন উত্তর", "একজন বিক্রেতা “{title}”-এর উত্তর দিয়েছেন: {message}"),
+        "fr": ("📩 Nouvelle réponse à votre demande d'achat", "Un vendeur a répondu à « {title} » : {message}"),
+    },
+    "reengage": {
+        "ar": ("اشتقنا لك 👋", "إعلانات جديدة وصفقات في بلدك بانتظارك — افتح الحراج بلس الآن."),
+        "en": ("We miss you 👋", "New listings and deals in your country are waiting — open Haraj Plus now."),
+        "ur": ("آپ کی یاد آئی 👋", "آپ کے ملک میں نئے اشتہارات اور سودے منتظر ہیں — ابھی حراج پلس کھولیں۔"),
+        "hi": ("आपकी याद आई 👋", "आपके देश में नए विज्ञापन और सौदे प्रतीक्षा कर रहे हैं — अभी हराज प्लस खोलें।"),
+        "bn": ("আপনাকে মিস করছি 👋", "আপনার দেশে নতুন বিজ্ঞাপন ও ডিল অপেক্ষা করছে — এখনই হারাজ প্লাস খুলুন।"),
+        "fr": ("Vous nous manquez 👋", "De nouvelles annonces et offres dans votre pays vous attendent — ouvrez Haraj Plus."),
+    },
+    "ai_moderation_flagged": {
+        "ar": ("🤖 AI رصد إعلاناً مشتبهاً", "درجة الخطر {score}% — {categories}"),
+        "en": ("🤖 AI flagged a suspicious listing", "Risk score {score}% — {categories}"),
+        "ur": ("🤖 AI نے مشتبہ اشتہار پکڑا", "خطرے کا اسکور {score}% — {categories}"),
+        "hi": ("🤖 AI ने संदिग्ध विज्ञापन पकड़ा", "जोखिम स्कोर {score}% — {categories}"),
+        "bn": ("🤖 AI সন্দেহজনক বিজ্ঞাপন ধরেছে", "ঝুঁকির স্কোর {score}% — {categories}"),
+        "fr": ("🤖 L'IA a signalé une annonce suspecte", "Score de risque {score} % — {categories}"),
+    },
+    "auction_buy_now_seller": {
+        "ar": ("⚡ بيع فوري!", "تم شراء «{title}» بسعر الشراء الفوري {amount} {currency} — تواصل مع المشتري لإتمام البيع مباشرة"),
+        "en": ("⚡ Buy-now sale!", "“{title}” was bought at the buy-now price {amount} {currency} — contact the buyer to complete the sale directly"),
+        "ur": ("⚡ فوری خریداری!", "«{title}» فوری قیمت {amount} {currency} پر خریدا گیا — فروخت مکمل کرنے کے لیے خریدار سے رابطہ کریں"),
+        "hi": ("⚡ तुरंत खरीद बिक्री!", "“{title}” तुरंत-खरीद मूल्य {amount} {currency} पर खरीदा गया — बिक्री पूरी करने के लिए खरीदार से संपर्क करें"),
+        "bn": ("⚡ তাৎক্ষণিক কেনা বিক্রি!", "“{title}” তাৎক্ষণিক দামে {amount} {currency}-এ কেনা হয়েছে — বিক্রি শেষ করতে ক্রেতার সাথে যোগাযোগ করুন"),
+        "fr": ("⚡ Vente immédiate !", "« {title} » a été acheté au prix d'achat immédiat {amount} {currency} — contactez l'acheteur pour finaliser"),
+    },
+    "auction_buy_now_loser": {
+        "ar": ("انتهى المزاد بشراء فوري", "اشترى مستخدم آخر «{title}» بسعر الشراء الفوري"),
+        "en": ("Auction ended by buy-now", "Another user bought “{title}” at the buy-now price"),
+        "ur": ("نیلامی فوری خریداری پر ختم ہوئی", "ایک اور صارف نے «{title}» فوری قیمت پر خریدا"),
+        "hi": ("नीलामी तुरंत-खरीद से समाप्त हुई", "एक अन्य उपयोगकर्ता ने “{title}” तुरंत-खरीद मूल्य पर खरीदा"),
+        "bn": ("নিলাম তাৎক্ষণিক কেনায় শেষ হয়েছে", "অন্য একজন ব্যবহারকারী “{title}” তাৎক্ষণিক দামে কিনেছেন"),
+        "fr": ("Enchère terminée par achat immédiat", "Un autre utilisateur a acheté « {title} » au prix d'achat immédiat"),
+    },
+    "offer_accepted": {
+        "ar": ("تم قبول عرضك", "{message}"), "en": ("Your offer was accepted", "{message}"),
+        "ur": ("آپ کی پیشکش منظور ہو گئی", "{message}"), "hi": ("आपका प्रस्ताव स्वीकृत हो गया", "{message}"),
+        "bn": ("আপনার প্রস্তাব গৃহীত হয়েছে", "{message}"), "fr": ("Votre offre a été acceptée", "{message}"),
+    },
+    "offer_rejected": {
+        "ar": ("تم رفض العرض", "{message}"), "en": ("The offer was rejected", "{message}"),
+        "ur": ("پیشکش مسترد ہو گئی", "{message}"), "hi": ("प्रस्ताव अस्वीकृत हो गया", "{message}"),
+        "bn": ("প্রস্তাব প্রত্যাখ্যাত হয়েছে", "{message}"), "fr": ("L'offre a été refusée", "{message}"),
+    },
+    "offer_counter": {
+        "ar": ("عرض مضاد جديد", "{message}"), "en": ("New counter-offer", "{message}"),
+        "ur": ("نئی جوابی پیشکش", "{message}"), "hi": ("नया प्रति-प्रस्ताव", "{message}"),
+        "bn": ("নতুন পাল্টা প্রস্তাব", "{message}"), "fr": ("Nouvelle contre-offre", "{message}"),
+    },
+    "price_drop": {
+        "ar": ("💸 تخفيض في السعر -{pct}%", "تم تخفيض سعر «{title}» إلى {price}"),
+        "en": ("💸 Price drop -{pct}%", "“{title}” dropped to {price}"),
+        "ur": ("💸 قیمت میں کمی -{pct}%", "«{title}» کی قیمت {price} ہو گئی"),
+        "hi": ("💸 कीमत में गिरावट -{pct}%", "“{title}” की कीमत {price} हो गई"),
+        "bn": ("💸 দাম কমেছে -{pct}%", "“{title}”-এর দাম {price} হয়েছে"),
+        "fr": ("💸 Baisse de prix -{pct} %", "« {title} » est passé à {price}"),
+    },
+}
+
+EMAIL_STRINGS: dict = {
+    "password_reset": {
+        "ar": {"subject": "إعادة تعيين كلمة المرور - الحراج بلس",
+               "greeting": "مرحباً {name} 👋",
+               "body": "لقد طلبت إعادة تعيين كلمة المرور لحسابك. اضغط على الزر أدناه لإنشاء كلمة مرور جديدة. صلاحية الرابط <strong>ساعة واحدة</strong> فقط.",
+               "button": "إعادة تعيين كلمة المرور",
+               "ignore": "إذا لم تطلب ذلك، يمكنك تجاهل هذا البريد.",
+               "copy_link": "أو انسخ الرابط:"},
+        "en": {"subject": "Reset your password - Haraj Plus",
+               "greeting": "Hello {name} 👋",
+               "body": "You asked to reset your account password. Tap the button below to create a new one. The link is valid for <strong>one hour</strong> only.",
+               "button": "Reset password",
+               "ignore": "If you didn't request this, you can ignore this email.",
+               "copy_link": "Or copy the link:"},
+        "ur": {"subject": "پاس ورڈ دوبارہ ترتیب دیں - حراج پلس",
+               "greeting": "السلام علیکم {name} 👋",
+               "body": "آپ نے اپنے اکاؤنٹ کا پاس ورڈ دوبارہ ترتیب دینے کی درخواست کی ہے۔ نیا پاس ورڈ بنانے کے لیے نیچے والا بٹن دبائیں۔ لنک صرف <strong>ایک گھنٹے</strong> کے لیے کارآمد ہے۔",
+               "button": "پاس ورڈ دوبارہ ترتیب دیں",
+               "ignore": "اگر آپ نے یہ درخواست نہیں کی تو اس ای میل کو نظر انداز کر دیں۔",
+               "copy_link": "یا لنک کاپی کریں:"},
+        "hi": {"subject": "पासवर्ड रीसेट करें - हराज प्लस",
+               "greeting": "नमस्ते {name} 👋",
+               "body": "आपने अपने खाते का पासवर्ड रीसेट करने का अनुरोध किया है। नया पासवर्ड बनाने के लिए नीचे का बटन दबाएँ। लिंक केवल <strong>एक घंटे</strong> के लिए मान्य है।",
+               "button": "पासवर्ड रीसेट करें",
+               "ignore": "यदि आपने यह अनुरोध नहीं किया, तो इस ईमेल को अनदेखा कर सकते हैं।",
+               "copy_link": "या लिंक कॉपी करें:"},
+        "bn": {"subject": "পাসওয়ার্ড রিসেট করুন - হারাজ প্লাস",
+               "greeting": "হ্যালো {name} 👋",
+               "body": "আপনি আপনার অ্যাকাউন্টের পাসওয়ার্ড রিসেট করতে চেয়েছেন। নতুন পাসওয়ার্ড তৈরি করতে নিচের বোতামে চাপ দিন। লিঙ্কটি শুধুমাত্র <strong>এক ঘণ্টা</strong> বৈধ।",
+               "button": "পাসওয়ার্ড রিসেট করুন",
+               "ignore": "আপনি যদি এটি অনুরোধ না করে থাকেন, এই ইমেলটি উপেক্ষা করতে পারেন।",
+               "copy_link": "অথবা লিঙ্কটি কপি করুন:"},
+        "fr": {"subject": "Réinitialisez votre mot de passe - Haraj Plus",
+               "greeting": "Bonjour {name} 👋",
+               "body": "Vous avez demandé la réinitialisation du mot de passe de votre compte. Cliquez sur le bouton ci-dessous pour en créer un nouveau. Le lien n'est valable qu'<strong>une heure</strong>.",
+               "button": "Réinitialiser le mot de passe",
+               "ignore": "Si vous n'avez pas fait cette demande, ignorez cet e-mail.",
+               "copy_link": "Ou copiez le lien :"},
+    },
+    "verify_email": {
+        "ar": {"subject": "تأكيد بريدك الإلكتروني - الحراج بلس",
+               "greeting": "مرحباً {name} 👋",
+               "body": "أهلاً بك في الحراج بلس! اضغط على الزر أدناه لتأكيد بريدك الإلكتروني وتفعيل حسابك.",
+               "button": "تأكيد البريد الإلكتروني",
+               "ignore": "إذا لم تنشئ حسابًا لدينا، يمكنك تجاهل هذا البريد.",
+               "copy_link": "أو انسخ الرابط:"},
+        "en": {"subject": "Verify your email - Haraj Plus",
+               "greeting": "Hello {name} 👋",
+               "body": "Welcome to Haraj Plus! Tap the button below to verify your email and activate your account.",
+               "button": "Verify email",
+               "ignore": "If you didn't create an account with us, you can ignore this email.",
+               "copy_link": "Or copy the link:"},
+        "ur": {"subject": "اپنا ای میل تصدیق کریں - حراج پلس",
+               "greeting": "السلام علیکم {name} 👋",
+               "body": "حراج پلس میں خوش آمدید! اپنا ای میل تصدیق کرنے اور اکاؤنٹ فعال کرنے کے لیے نیچے والا بٹن دبائیں۔",
+               "button": "ای میل تصدیق کریں",
+               "ignore": "اگر آپ نے ہمارے پاس اکاؤنٹ نہیں بنایا تو اس ای میل کو نظر انداز کر دیں۔",
+               "copy_link": "یا لنک کاپی کریں:"},
+        "hi": {"subject": "अपना ईमेल सत्यापित करें - हराज प्लस",
+               "greeting": "नमस्ते {name} 👋",
+               "body": "हराज प्लस में आपका स्वागत है! अपना ईमेल सत्यापित करने और खाता सक्रिय करने के लिए नीचे का बटन दबाएँ।",
+               "button": "ईमेल सत्यापित करें",
+               "ignore": "यदि आपने हमारे पास खाता नहीं बनाया, तो इस ईमेल को अनदेखा कर सकते हैं।",
+               "copy_link": "या लिंक कॉपी करें:"},
+        "bn": {"subject": "আপনার ইমেল যাচাই করুন - হারাজ প্লাস",
+               "greeting": "হ্যালো {name} 👋",
+               "body": "হারাজ প্লাসে স্বাগতম! আপনার ইমেল যাচাই করতে এবং অ্যাকাউন্ট সক্রিয় করতে নিচের বোতামে চাপ দিন।",
+               "button": "ইমেল যাচাই করুন",
+               "ignore": "আপনি যদি আমাদের কাছে অ্যাকাউন্ট না তৈরি করে থাকেন, এই ইমেলটি উপেক্ষা করতে পারেন।",
+               "copy_link": "অথবা লিঙ্কটি কপি করুন:"},
+        "fr": {"subject": "Vérifiez votre e-mail - Haraj Plus",
+               "greeting": "Bonjour {name} 👋",
+               "body": "Bienvenue sur Haraj Plus ! Cliquez sur le bouton ci-dessous pour vérifier votre e-mail et activer votre compte.",
+               "button": "Vérifier l'e-mail",
+               "ignore": "Si vous n'avez pas créé de compte chez nous, ignorez cet e-mail.",
+               "copy_link": "Ou copiez le lien :"},
+    },
+    "daily_digest": {
+        "ar": {"subject": "📊 ملخصك اليومي - {views} مشاهدة، {messages} رسالة جديدة",
+               "heading": "📊 ملخص يومك على الحراج بلس", "greeting": "مرحباً {name}",
+               "views": "مشاهدة إجمالية", "favorites": "مفضل اليوم",
+               "messages": "رسالة لم تُقرأ", "followers": "متابع جديد",
+               "top": "🔥 إعلاناتك الأكثر مشاهدة", "empty": "لا توجد إعلانات نشطة حالياً",
+               "button": "عرض لوحة التحكم",
+               "tip": "💡 نصيحة اليوم: حدّث صور إعلانك بصور عالية الجودة لزيادة المشاهدات بنسبة 3 أضعاف!",
+               "unsubscribe": "إيقاف التنبيهات اليومية"},
+        "en": {"subject": "📊 Your daily summary - {views} views, {messages} new messages",
+               "heading": "📊 Your day on Haraj Plus", "greeting": "Hello {name}",
+               "views": "total views", "favorites": "favorites today",
+               "messages": "unread messages", "followers": "new followers",
+               "top": "🔥 Your most viewed listings", "empty": "No active listings right now",
+               "button": "View dashboard",
+               "tip": "💡 Tip of the day: refresh your listing photos with high-quality images to triple views!",
+               "unsubscribe": "Turn off daily digest"},
+        "ur": {"subject": "📊 آپ کا روزانہ خلاصہ - {views} ملاحظات، {messages} نئے پیغامات",
+               "heading": "📊 حراج پلس پر آپ کا دن", "greeting": "السلام علیکم {name}",
+               "views": "کل ملاحظات", "favorites": "آج کے پسندیدہ",
+               "messages": "غیر پڑھے پیغامات", "followers": "نئے فالوورز",
+               "top": "🔥 آپ کے سب سے زیادہ دیکھے گئے اشتہارات", "empty": "اس وقت کوئی فعال اشتہار نہیں",
+               "button": "ڈیش بورڈ دیکھیں",
+               "tip": "💡 آج کی تجویز: اعلیٰ معیار کی تصاویر سے ملاحظات تین گنا بڑھائیں!",
+               "unsubscribe": "روزانہ خلاصہ بند کریں"},
+        "hi": {"subject": "📊 आपका दैनिक सारांश - {views} व्यू, {messages} नए संदेश",
+               "heading": "📊 हराज प्लस पर आपका दिन", "greeting": "नमस्ते {name}",
+               "views": "कुल व्यू", "favorites": "आज के पसंदीदा",
+               "messages": "अपठित संदेश", "followers": "नए फ़ॉलोअर",
+               "top": "🔥 आपके सबसे अधिक देखे गए विज्ञापन", "empty": "अभी कोई सक्रिय विज्ञापन नहीं",
+               "button": "डैशबोर्ड देखें",
+               "tip": "💡 आज की सलाह: उच्च-गुणवत्ता वाली तस्वीरों से व्यू तीन गुना बढ़ाएँ!",
+               "unsubscribe": "दैनिक सारांश बंद करें"},
+        "bn": {"subject": "📊 আপনার দৈনিক সারাংশ - {views} ভিউ, {messages} নতুন বার্তা",
+               "heading": "📊 হারাজ প্লাসে আপনার দিন", "greeting": "হ্যালো {name}",
+               "views": "মোট ভিউ", "favorites": "আজকের পছন্দ",
+               "messages": "অপঠিত বার্তা", "followers": "নতুন অনুসরণকারী",
+               "top": "🔥 আপনার সবচেয়ে বেশি দেখা বিজ্ঞাপন", "empty": "এখন কোনো সক্রিয় বিজ্ঞাপন নেই",
+               "button": "ড্যাশবোর্ড দেখুন",
+               "tip": "💡 আজকের পরামর্শ: উচ্চমানের ছবি দিয়ে ভিউ তিন গুণ বাড়ান!",
+               "unsubscribe": "দৈনিক সারাংশ বন্ধ করুন"},
+        "fr": {"subject": "📊 Votre résumé quotidien - {views} vues, {messages} nouveaux messages",
+               "heading": "📊 Votre journée sur Haraj Plus", "greeting": "Bonjour {name}",
+               "views": "vues totales", "favorites": "favoris aujourd'hui",
+               "messages": "messages non lus", "followers": "nouveaux abonnés",
+               "top": "🔥 Vos annonces les plus vues", "empty": "Aucune annonce active pour le moment",
+               "button": "Voir le tableau de bord",
+               "tip": "💡 Astuce du jour : des photos de qualité triplent les vues !",
+               "unsubscribe": "Désactiver le résumé quotidien"},
+    },
+}
+
+_DEFAULT_NAME = {
+    "ar": "عزيزي المستخدم", "en": "there", "ur": "عزیز صارف",
+    "hi": "प्रिय उपयोगकर्ता", "bn": "প্রিয় ব্যবহারকারী", "fr": "",
+}
+
+
+def render(template_id: str, language, **params) -> tuple:
+    """Return (title, body) in the recipient language; ar fallback."""
+    lang = normalize_language(language)
+    entry = TEMPLATES.get(template_id) or {}
+    title, body = entry.get(lang) or entry.get("ar") or (template_id, "")
+    safe = {k: ("" if v is None else str(v)) for k, v in params.items()}
+    try:
+        return title.format(**safe), body.format(**safe)
+    except (KeyError, IndexError):
+        return title, body
+
+
+def email_strings(kind: str, language, name: str = "") -> dict:
+    lang = normalize_language(language)
+    entry = (EMAIL_STRINGS.get(kind) or {})
+    strings = dict(entry.get(lang) or entry.get("ar") or {})
+    display_name = (name or "").strip() or _DEFAULT_NAME.get(lang, "")
+    if "greeting" in strings:
+        strings["greeting"] = strings["greeting"].format(name=display_name).strip()
+    strings["dir"] = "rtl" if lang in ("ar", "ur") else "ltr"
+    strings["lang"] = lang
+    return strings
+
+
+JOB_STATUS_LABELS = {
+    "submitted": {"ar": "تم إرسال طلبك", "en": "application submitted",
+                  "ur": "درخواست بھیج دی گئی", "hi": "आवेदन भेजा गया",
+                  "bn": "আবেদন পাঠানো হয়েছে", "fr": "candidature envoyée"},
+    "viewed": {"ar": "اطّلع صاحب العمل على طلبك", "en": "viewed by the employer",
+               "ur": "آجر نے دیکھ لیا", "hi": "नियोक्ता ने देखा",
+               "bn": "নিয়োগকর্তা দেখেছেন", "fr": "vue par l'employeur"},
+    "shortlisted": {"ar": "أنت في القائمة المختصرة", "en": "shortlisted",
+                    "ur": "مختصر فہرست میں شامل", "hi": "शॉर्टलिस्ट किया गया",
+                    "bn": "সংক্ষিপ্ত তালিকায় আছেন", "fr": "présélectionné"},
+    "rejected": {"ar": "لم يتم اختيارك لهذه الوظيفة", "en": "not selected",
+                 "ur": "منتخب نہیں ہوئے", "hi": "चयन नहीं हुआ",
+                 "bn": "নির্বাচিত হননি", "fr": "non retenu"},
+    "hired": {"ar": "تم قبولك في الوظيفة", "en": "hired",
+              "ur": "ملازمت مل گئی", "hi": "नौकरी मिल गई",
+              "bn": "চাকরি পেয়েছেন", "fr": "embauché"},
+}

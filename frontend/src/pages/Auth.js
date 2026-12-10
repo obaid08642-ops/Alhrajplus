@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { trackEvent } from "@/lib/analytics";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, Mail, Lock, User, Phone, Globe, MapPin, ArrowLeft, Gift } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -42,57 +43,41 @@ function LangButton() {
     );
 }
 
-// Direct Google OAuth — no third-party auth proxy.
-// Backend exposes /api/auth/google/start which returns a Google consent URL.
-async function startGoogleLogin() {
-    try {
-        const { data } = await api.get("/auth/google/start");
-        if (data?.auth_url) {
-            window.location.href = data.auth_url;
-        } else {
-            toast.error(tr("تعذر بدء تسجيل الدخول بـ Google"));
-        }
-    } catch (e) {
-        toast.error(tr("Google OAuth غير مُعد على الخادم. تواصل مع الدعم."));
-    }
-}
-
 function SocialLoginButtons() {
     // Fetch which OAuth providers are configured on the backend so we can hide buttons
     // that would otherwise show a misleading "غير مُعد على الخادم" error.
     const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true });
+    // D8: which OAuth provider is starting — all buttons disable meanwhile.
+    const [oauthBusy, setOauthBusy] = useState("");
     useEffect(() => {
         api.get("/auth/providers").then(({ data }) => setProviders(data)).catch(() => {});
     }, []);
 
-    const startX = async () => {
+    // Direct OAuth — no third-party auth proxy. Backend /auth/<p>/start
+    // returns the provider consent URL; busy state holds until redirect.
+    const startOAuth = async (provider, path, failMsg, noUrlMsg) => {
+        if (oauthBusy) return;
+        setOauthBusy(provider);
         try {
-            const { data } = await api.get("/auth/x/start");
-            window.location.href = data.auth_url;
-        } catch (e) {
-            toast.error(tr("تعذر بدء تسجيل الدخول بـ X — تأكد من إعدادات Developer Portal"));
-        }
-    };
-    const startSnap = async () => {
-        try {
-            const { data } = await api.get("/auth/snapchat/start");
-            window.location.href = data.auth_url;
-        } catch (e) {
-            toast.error(tr("تعذر بدء تسجيل الدخول بـ Snapchat. تأكد من إعدادات Snap Developer Portal."));
-        }
-    };
-    const startApple = async () => {
-        try {
-            const { data } = await api.get("/auth/apple/start");
+            const { data } = await api.get(path);
             if (data?.auth_url) {
                 window.location.href = data.auth_url;
-            } else {
-                toast.error(tr("تعذر بدء تسجيل الدخول بـ Apple"));
+                return; // redirecting — keep buttons disabled
             }
+            toast.error(noUrlMsg || failMsg);
         } catch (e) {
-            toast.error(tr("Apple Sign In غير مُعد على الخادم. تواصل مع الدعم."));
+            toast.error(failMsg);
         }
+        setOauthBusy("");
     };
+    const startGoogleLogin = () => startOAuth("google", "/auth/google/start",
+        tr("Google OAuth غير مُعد على الخادم. تواصل مع الدعم."), tr("تعذر بدء تسجيل الدخول بـ Google"));
+    const startX = () => startOAuth("x", "/auth/x/start",
+        tr("تعذر بدء تسجيل الدخول بـ X — تأكد من إعدادات Developer Portal"));
+    const startSnap = () => startOAuth("snapchat", "/auth/snapchat/start",
+        tr("تعذر بدء تسجيل الدخول بـ Snapchat. تأكد من إعدادات Snap Developer Portal."));
+    const startApple = () => startOAuth("apple", "/auth/apple/start",
+        tr("Apple Sign In غير مُعد على الخادم. تواصل مع الدعم."), tr("تعذر بدء تسجيل الدخول بـ Apple"));
     return (
         <div className="space-y-2">
             <div className="flex items-center gap-2 my-3">
@@ -103,9 +88,10 @@ function SocialLoginButtons() {
             <button
                 type="button"
                 data-testid="google-login-btn"
+                disabled={!!oauthBusy} aria-busy={oauthBusy === "google"}
                 onClick={startGoogleLogin}
                 style={{ display: providers.google ? undefined : "none" }}
-                className="w-full bg-white hover:bg-gray-50 text-gray-800 border border-[var(--border)] py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic"
+                className="w-full bg-white hover:bg-gray-50 text-gray-800 border border-[var(--border)] py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
             >
                 <svg className="w-5 h-5" viewBox="0 0 24 24">
                     <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -113,40 +99,43 @@ function SocialLoginButtons() {
                     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
                     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
                 </svg>
-                {tr("متابعة بحساب Google")}
+                {oauthBusy === "google" ? tr("جاري التحميل...") : tr("متابعة بحساب Google")}
             </button>
             <button
                 type="button"
                 data-testid="apple-login-btn"
+                disabled={!!oauthBusy} aria-busy={oauthBusy === "apple"}
                 onClick={startApple}
                 style={{ display: providers.apple ? undefined : "none" }}
-                className="w-full bg-black hover:bg-gray-900 text-white border border-black py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic"
+                className="w-full bg-black hover:bg-gray-900 text-white border border-black py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
             >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M17.04 12.65c-.02-2.18 1.78-3.23 1.86-3.28-1.02-1.49-2.6-1.69-3.16-1.71-1.34-.14-2.62.79-3.31.79-.68 0-1.74-.77-2.86-.75-1.47.02-2.83.85-3.59 2.17-1.53 2.65-.39 6.58 1.1 8.73.73 1.05 1.59 2.24 2.72 2.2 1.09-.04 1.51-.71 2.83-.71 1.32 0 1.69.71 2.85.69 1.18-.02 1.92-1.07 2.63-2.13.83-1.22 1.18-2.4 1.2-2.46-.03-.01-2.3-.88-2.32-3.5zM14.97 6.16c.6-.73 1-1.74.89-2.74-.86.04-1.9.57-2.52 1.29-.56.64-1.05 1.67-.92 2.65.96.08 1.94-.49 2.55-1.2z" />
                 </svg>
-                {tr("متابعة بحساب Apple")}
+                {oauthBusy === "apple" ? tr("جاري التحميل...") : tr("متابعة بحساب Apple")}
             </button>
             <div className="grid grid-cols-2 gap-2" style={{ display: (providers.x || providers.snapchat) ? undefined : "none" }}>
                 <button
                     type="button"
                     data-testid="x-login-btn"
+                    disabled={!!oauthBusy} aria-busy={oauthBusy === "x"}
                     onClick={startX}
                     style={{ display: providers.x ? undefined : "none" }}
-                    className="bg-black hover:bg-gray-900 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic"
+                    className="bg-black hover:bg-gray-900 text-white py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
                 >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2H21.5l-7.55 8.625L23 22h-6.844l-5.36-7.005L4.62 22H1.36l8.07-9.225L1 2h7l4.846 6.405L18.244 2zm-1.197 18h1.86L7.04 4H5.07l11.977 16z"/></svg>
-                    {tr("متابعة بـ X")}
+                    {oauthBusy === "x" ? tr("جاري التحميل...") : tr("متابعة بـ X")}
                 </button>
                 <button
                     type="button"
                     data-testid="snapchat-login-btn"
+                    disabled={!!oauthBusy} aria-busy={oauthBusy === "snapchat"}
                     onClick={startSnap}
                     style={{ display: providers.snapchat ? undefined : "none" }}
-                    className="bg-yellow-400 hover:bg-yellow-500 text-black py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic"
+                    className="bg-yellow-400 hover:bg-yellow-500 text-black py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all font-arabic disabled:opacity-50"
                 >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12.166.34c2.853-.04 5.49 1.92 6.34 4.6.31 1.05.21 2.18.21 3.27 0 .85-.21 1.7-.07 2.55.31 0 .61-.07.92-.13.21-.04.42-.07.62-.04.42.07.85.21.92.71.07.55-.42.85-.85.99-.42.21-.92.28-1.34.42-.42.21-.71.55-.85.99-.07.21-.07.42 0 .62.42 1.27 1.34 2.4 2.55 3.06.42.21.92.42 1.41.42.21 0 .42-.07.62.07.21.21.21.55 0 .78-.34.42-.85.71-1.34.99-.71.34-1.55.42-2.33.42-.42 0-.85.13-1.2.42-.42.34-.62.85-.92 1.27-.34.42-.78.55-1.27.55-.42 0-.85-.13-1.27-.21-.42-.07-.85-.07-1.27 0-.55.07-1.06.34-1.55.42-.21.07-.42.07-.62 0-.42-.13-.71-.42-.92-.78-.34-.42-.62-.85-1.06-1.13-.42-.28-.99-.34-1.48-.42-.71-.07-1.41-.13-2.05-.42-.55-.21-.99-.55-1.34-.99-.21-.21-.21-.55-.07-.78.21-.21.42-.13.62-.13.42 0 .85-.13 1.27-.34 1.27-.62 2.26-1.84 2.69-3.21.07-.21 0-.42-.07-.62-.21-.42-.55-.78-.99-.92-.42-.13-.85-.21-1.27-.42-.42-.13-.92-.42-.85-.99 0-.42.42-.62.85-.71.21-.07.42 0 .62.04.34.07.62.13.92.13.13-.85-.07-1.7-.07-2.55 0-1.06-.07-2.18.21-3.21C6.747 2.18 9.319.3 12.166.34z"/></svg>
-                    Snapchat
+                    {oauthBusy === "snapchat" ? tr("جاري التحميل...") : "Snapchat"}
                 </button>
             </div>
         </div>
@@ -235,6 +224,12 @@ export function RegisterPage() {
     const [countries, setCountries] = useState([]);
     const [err, setErr] = useState("");
     const [busy, setBusy] = useState(false);
+    const signupStartedRef = useRef(false);
+    useEffect(() => {
+        if (signupStartedRef.current) return;
+        signupStartedRef.current = true;
+        trackEvent("signup_started");
+    }, []);
 
     // Country metadata is requested once; tr is a stable translation helper for the fallback message.
     // eslint-disable-next-line react-hooks/exhaustive-deps

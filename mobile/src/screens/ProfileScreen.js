@@ -10,7 +10,7 @@ import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Platform, Linking } from "react-native";
 import { User, Heart, ListIcon, LogOut, Settings, Info, FileText, Mail, Shield, ChevronLeft, Wallet, Coins, Sparkles, Bell, Bookmark, Users as UsersIcon, Award, Copy, MapPin, Gavel, Plane, Flame, Tag, Download, Apple, Smartphone } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
-import api from "../api";
+import api, { formatApiError } from "../api";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import CountrySwitcher from "../components/CountrySwitcher";
@@ -29,6 +29,7 @@ export default function ProfileScreen() {
   const [referral, setReferral] = useState(null);
   const [coins, setCoins] = useState(null);
   const [phoneBusy, setPhoneBusy] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
   const adminMfaRequired = user?.role === "admin" && user?.admin_mfa_required && (!user?.mfa_enabled || !user?.mfa_session_verified);
   const canAccessAdmin = user?.role === "admin" && !adminMfaRequired;
   const load = useCallback(async () => {
@@ -102,6 +103,23 @@ export default function ProfileScreen() {
     } finally {
       setPhoneBusy(false);
     }
+  };
+  const resendVerification = async () => {
+    if (verifyBusy) return;
+    setVerifyBusy(true);
+    try {
+      const { data } = await api.post("/auth/resend-verification");
+      if (data?.already_verified) {
+        Alert.alert(t("تم"), t("بريدك موثّق بالفعل"));
+        await refreshUser?.();
+      } else if (data?.sent) {
+        Alert.alert(t("تم"), `${t("تم إرسال بريد التحقق")}\n${t("تحقق من بريدك الإلكتروني")}`);
+      } else {
+        Alert.alert(t("تنبيه"), t("تعذر إرسال بريد التحقق"));
+      }
+    } catch (e) {
+      Alert.alert(t("خطأ"), formatApiError(e) || t("تعذر إرسال بريد التحقق"));
+    } finally { setVerifyBusy(false); }
   };
   const onLogout = () => {
     Alert.alert(t("تأكيد"), t("هل تريد تسجيل الخروج؟"), [{
@@ -206,10 +224,16 @@ export default function ProfileScreen() {
                             <Text style={s.refInvited}>{referral.invited_count || 0} مدعوين</Text>
                         </View>
                     </View>
+                    <View style={{ gap: 8 }}>
                     <TouchableOpacity onPress={copyReferral} style={s.refShareBtn} testID="profile-copy-referral">
                         <Copy size={14} color={colors.secondary} />
                         <Text style={s.refShareText}>{t("مشاركة")}</Text>
                     </TouchableOpacity>
+                    <TouchableOpacity onPress={() => nav.navigate("ReferralLeaderboard")} style={s.refShareBtn} testID="profile-referral-leaderboard">
+                        <Award size={14} color={colors.secondary} />
+                        <Text style={s.refShareText}>{t("لوحة صدارة الإحالات")}</Text>
+                    </TouchableOpacity>
+                    </View>
                 </View>}
 
             {/* Menu list */}
@@ -220,6 +244,18 @@ export default function ProfileScreen() {
                 {adminMfaRequired && <MenuRow icon={Shield} label={t("فعّل التحقق بخطوتين للدخول إلى لوحة الإدارة")} onPress={() => nav.navigate("MfaSecurity")} testID="menu-admin-mfa-required" />}
                 <MenuRow icon={UsersIcon} label={t("متابعاتي")} onPress={() => nav.navigate("Following")} />
                 <MenuRow icon={Bell} label={t("قائمة المتابعة")} onPress={() => nav.navigate("Watchlist")} testID="profile-watchlist" />
+                <MenuRow icon={Bell} label={t("تنبيهات الأسعار")} onPress={() => nav.navigate("PriceAlerts")} testID="profile-price-alerts" />
+                <MenuRow icon={Shield} label={t("جلسات تسجيل الدخول")} onPress={() => nav.navigate("Sessions")} testID="profile-sessions" />
+                <MenuRow icon={Shield} label={t("التحقق بخطوتين")} onPress={() => nav.navigate("MfaSecurity")} testID="profile-mfa" />
+                <MenuRow icon={Smartphone} label={t("سجل المكالمات الصوتية")} onPress={() => nav.navigate("CallHistory")} testID="profile-call-history" />
+                <MenuRow icon={Award} label={t("لوحة صدارة الإحالات")} onPress={() => nav.navigate("ReferralLeaderboard")} testID="profile-leaderboard" />
+                <MenuRow icon={Settings} label={t("إعدادات واجهة المتجر")} onPress={() => nav.navigate("StorefrontSettings")} testID="profile-storefront" />
+                <MenuRow icon={Mail} label={t("الدعم والمساعدة")} onPress={() => nav.navigate("Support")} testID="profile-support" />
+                {!user.email_verified && <TouchableOpacity onPress={resendVerification} activeOpacity={0.65} disabled={verifyBusy} style={[s.menuRow, s.menuRowBorder]} testID="profile-resend-verification">
+                    <Mail size={18} color={colors.primary} />
+                    <Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
+                    {verifyBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <ChevronLeft size={14} color={colors.textMuted} />}
+                </TouchableOpacity>}
                 <MenuRow icon={Smartphone} label={user.phone_verified ? t("رقم الهاتف موثّق") : t("إضافة وتوثيق رقم الهاتف")} onPress={() => nav.navigate("PhoneVerification")} testID="profile-phone-verification" />
                 <TouchableOpacity onPress={togglePhoneVisibility} activeOpacity={0.65} disabled={phoneBusy} style={[s.menuRow, s.menuRowBorder]} testID="profile-toggle-phone">
                     <MapPin size={18} color={colors.primary} />

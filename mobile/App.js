@@ -30,7 +30,7 @@ import { NavigationContainer, useNavigationContainerRef } from "@react-navigatio
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, View, I18nManager, Text } from "react-native";
+import { ActivityIndicator, View, I18nManager, Text, AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import FloatingTabBar from "./src/components/FloatingTabBar";
@@ -61,11 +61,13 @@ import WalletScreen from "./src/screens/WalletScreen";
 import AIAssistantScreen from "./src/screens/AIAssistantScreen";
 import AdminDashboardScreen from "./src/screens/AdminDashboardScreen";
 import { BuyRequestsScreen, SupportTicketsScreen } from "./src/screens/WorkflowScreens";
+import { MyApplicationsScreen, CompanyScreen } from "./src/screens/JobsScreens";
+import { PriceAlertsScreen, SessionsScreen, SupportTicketDetailScreen, ReferralLeaderboardScreen, CallHistoryScreen, StorefrontSettingsScreen } from "./src/screens/JourneyScreens";
 import { theme, colors } from "./src/theme";
 import { registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
 import { useI18n } from "./src/I18nContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { trackEvent } from "./src/analytics";
+import { trackEvent, startAnalyticsSession, endAnalyticsSession } from "./src/analytics";
 
 // Apply RTL at module load from a saved language when available; otherwise
 // follow the device locale. Arabic and Urdu are RTL; unsupported locale lookup
@@ -115,6 +117,30 @@ function Navigation() {
         if (user) registerForNotifications();
     }, [user]);
 
+    // D4 analytics session lifecycle: session_start on foreground (and as a
+    // fresh session on login), session_end on background. "inactive" (iOS
+    // control centre / call banner) deliberately does not end the session.
+    useEffect(() => {
+        startAnalyticsSession({ source: "app_foreground" });
+        const sub = AppState.addEventListener("change", (state) => {
+            if (state === "active") startAnalyticsSession({ source: "app_foreground" });
+            else if (state === "background") endAnalyticsSession({ source: "app_background" });
+        });
+        return () => sub.remove();
+    }, []);
+
+    const wasLoggedInRef = useRef(null);
+    useEffect(() => {
+        if (user === null) return; // still restoring the session
+        const loggedIn = !!user;
+        // Guest -> logged-in transition only; a restored session already
+        // emitted session_start on foreground above.
+        if (wasLoggedInRef.current === false && loggedIn) {
+            startAnalyticsSession({ force: true, source: "login" });
+        }
+        wasLoggedInRef.current = loggedIn;
+    }, [user]);
+
     useEffect(() => {
         const trackIncomingLink = (value) => {
             if (!value) return;
@@ -146,6 +172,8 @@ function Navigation() {
                 },
                 ListingDetail: "listing/:id",
                 SellerProfile: "seller/:sellerId",
+                Company: "company/:employerId",
+                MyApplications: "my-applications",
                 Chat: "chat-thread/:to?",
                 CategoryListings: "category/:categoryKey",
                 Categories: "categories",
@@ -162,6 +190,12 @@ function Navigation() {
                 AIAssistant: "ai",
                 Settings: "settings",
                 MfaSecurity: "settings/mfa",
+                Sessions: "settings/sessions",
+                PriceAlerts: "price-alerts",
+                SupportTicketDetail: "support/:ticketId",
+                ReferralLeaderboard: "referral/leaderboard",
+                CallHistory: "calls",
+                StorefrontSettings: "settings/storefront",
                 NotifSettings: "settings/notifications",
                 SavedSearches: "saved-searches",
                 Following: "following",
@@ -228,6 +262,14 @@ function Navigation() {
                 <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} options={{ title: t("لوحة الإدارة") }} />
                 <Stack.Screen name="BuyRequests" component={BuyRequestsScreen} options={{ title: t("طلبات الشراء") }} />
                 <Stack.Screen name="Support" component={SupportTicketsScreen} options={{ title: t("الدعم والمساعدة") }} />
+                <Stack.Screen name="SupportTicketDetail" component={SupportTicketDetailScreen} options={{ title: t("تفاصيل تذكرة الدعم") }} />
+                <Stack.Screen name="PriceAlerts" component={PriceAlertsScreen} options={{ title: t("تنبيهات الأسعار") }} />
+                <Stack.Screen name="Sessions" component={SessionsScreen} options={{ title: t("جلسات تسجيل الدخول") }} />
+                <Stack.Screen name="ReferralLeaderboard" component={ReferralLeaderboardScreen} options={{ title: t("لوحة صدارة الإحالات") }} />
+                <Stack.Screen name="CallHistory" component={CallHistoryScreen} options={{ title: t("سجل المكالمات الصوتية") }} />
+                <Stack.Screen name="StorefrontSettings" component={StorefrontSettingsScreen} options={{ title: t("إعدادات واجهة المتجر") }} />
+                <Stack.Screen name="MyApplications" component={MyApplicationsScreen} options={{ title: t("تقديماتي") }} />
+                <Stack.Screen name="Company" component={CompanyScreen} options={{ title: t("جهة التوظيف") }} />
                 {/* Auth screens — always available so guests can sign up */}
                 <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Register" component={RegisterScreen} options={{ title: t("إنشاء حساب") }} />

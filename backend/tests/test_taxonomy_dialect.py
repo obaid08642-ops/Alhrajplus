@@ -27,7 +27,7 @@ def _field(cat, key):
 def test_validate_taxonomy_clean_and_rejects_bad_overrides():
     assert tx.validate_taxonomy() == []
     counts = tx.taxonomy_counts()
-    assert counts["subcategories"] == 185
+    assert counts["subcategories"] == 205
     assert counts["label_override_rows"] >= 110
     assert counts["country_scoped_fields"] >= 25
 
@@ -90,10 +90,10 @@ def test_country_scoped_fields_payload_and_validation():
     sa = localize_categories(CATEGORIES, "ar", "SA")
     generic = localize_categories(CATEGORIES, "ar", None)
 
-    # visa_status hidden in EG, present SA + generic
-    assert "visa_status" not in [f["key"] for f in _cat(eg, "jobs")["fields"]]
-    assert "visa_status" in [f["key"] for f in _cat(sa, "jobs")["fields"]]
-    assert "visa_status" in [f["key"] for f in _cat(generic, "jobs")["fields"]]
+    # transferable_iqama hidden in EG, present SA + generic (4J-1)
+    assert "transferable_iqama" not in [f["key"] for f in _cat(eg, "jobs")["fields"]]
+    assert "transferable_iqama" in [f["key"] for f in _cat(sa, "jobs")["fields"]]
+    assert "transferable_iqama" in [f["key"] for f in _cat(generic, "jobs")["fields"]]
     # Egypt-only fields present in EG only
     assert "traffic_department" in [f["key"] for f in _cat(eg, "cars")["fields"]]
     assert "traffic_department" not in [f["key"] for f in _cat(sa, "cars")["fields"]]
@@ -108,13 +108,13 @@ def test_country_scoped_fields_payload_and_validation():
 
     # validation keyed to listing country: reject create, strip edit
     out, errors = validate_custom_fields(
-        "jobs", "job_offer", {"visa_status": "provided"}, country="EG")
+        "jobs", "general_jobs", {"transferable_iqama": "new_visa"}, country="EG")
     assert errors and out == {}
     out, errors = validate_custom_fields(
-        "jobs", "job_offer", {"visa_status": "provided"}, country="SA")
-    assert not errors and out["visa_status"] == "provided"
+        "jobs", "general_jobs", {"transferable_iqama": "new_visa"}, country="SA")
+    assert not errors and out["transferable_iqama"] == "new_visa"
     out, errors = validate_custom_fields(
-        "jobs", "job_offer", {"visa_status": "provided"},
+        "jobs", "general_jobs", {"transferable_iqama": "new_visa"},
         country="EG", edit=True)
     assert not errors and out == {}
     # country-scoped option + catalog entry values

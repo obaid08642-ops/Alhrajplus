@@ -83,7 +83,7 @@ export function visibleFields(category, subcategory, values, excludeKeys = []) {
 // (experience_level from experience) are never asked. negotiable /
 // auction end_date stay visible until the price-mode / duration UI lands
 // in 3D/3G — their derive_from is contract, not yet client behaviour.
-const HIDDEN_DERIVE_SOURCES = ["experience"];
+const HIDDEN_DERIVE_SOURCES = ["experience", "subcategory"];
 
 export function isDerivedHidden(field) {
     return HIDDEN_DERIVE_SOURCES.includes(field.derive_from);

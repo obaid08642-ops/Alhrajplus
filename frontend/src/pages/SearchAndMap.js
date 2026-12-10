@@ -402,7 +402,7 @@ export function SearchPage() {
                 </div>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-                    {results.map((l) => <ListingCard key={l.id} listing={l} compact />)}
+                    {results.map((l) => <ListingCard key={l.id} listing={l} compact showPriceAlert />)}
                 </div>
             )}
         </div>

@@ -14,7 +14,7 @@ import { resolveFieldVariant } from "@/components/TaxonomyFields";
 const SKIP_KEYS = new Set([
     "model_3d_url", "end_time", "auction_end_at", "bid_increment",
     "current_bid", "is_auction", "is_story", "buy_now_price",
-    "reserve_price",
+    "reserve_price", "price_mode",
 ]);
 
 const LEGACY_KEY_FALLBACKS = {

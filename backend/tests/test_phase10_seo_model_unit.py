@@ -137,12 +137,12 @@ def test_car_schema_uses_verified_custom_fields_and_correct_condition():
         },
     }
     schema = server._listing_seo_schema(listing, "https://www.alhraj.online", "https://www.alhraj.online/listing/toyota-camry-2024")
-    assert schema["@type"] == ["Product", "Car"]
+    assert schema["@type"] == "Vehicle"  # Phase 4 (4S) typed schema
     assert schema["brand"]["name"] == "تويوتا"
     assert schema["vehicleIdentificationNumber"] == "ABC123456789"
     values = {item["name"]: item["value"] for item in schema["additionalProperty"]}
-    assert values["model"] == "كامري"
-    assert values["kilometers"] == "22000"
+    assert values["الموديل"] == "كامري"
+    assert values["الكيلومترات"] == "22000"
     assert schema["offers"]["itemCondition"].endswith("NewCondition")
     assert schema["offers"]["seller"]["@type"] == "Organization"
 
@@ -303,7 +303,7 @@ def test_listing_html_emits_product_webpage_and_visible_breadcrumb_schema():
         "city": "الرياض",
     }
     body = server._listing_seo_html(listing)
-    assert '"@id": "https://www.alhraj.online/listing/schema-car#product"' in body
+    assert '"@id": "https://www.alhraj.online/listing/schema-car#vehicle"' in body
     assert '"mainEntityOfPage": {"@type": "WebPage", "@id": "https://www.alhraj.online/listing/schema-car"}' in body
     assert '"@type": "BreadcrumbList"' in body
     assert 'href="https://www.alhraj.online/category/cars"' in body

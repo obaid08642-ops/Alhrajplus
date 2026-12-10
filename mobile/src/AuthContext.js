@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import * as Linking from "expo-linking";
-import api, { saveToken, clearToken } from "./api";
+import api, { saveToken, clearToken, syncProfileLanguage } from "./api";
+import { currentLang } from "./I18nContext";
+import { unregisterForNotifications } from "./notifications";
 
 const AuthCtx = createContext(null);
 
@@ -9,16 +11,27 @@ export function AuthProvider({ children }) {
     const [loading, setLoading] = useState(true);
     const [mfaChallenge, setMfaChallenge] = useState(null);
 
+    // D1: after any login path (password, MFA, register, social/deep-link
+    // refresh, restored session) push the device language to the profile so
+    // notifications/emails follow the pick. Skipped when already in sync.
+    const syncLanguageIfNeeded = useCallback((profile) => {
+        const lang = currentLang();
+        if (profile && lang && profile.language !== lang) {
+            syncProfileLanguage(lang);
+        }
+    }, []);
+
     const fetchMe = useCallback(async () => {
         try {
             const { data } = await api.get("/auth/me");
             setUser(data);
+            syncLanguageIfNeeded(data);
         } catch {
             setUser(false);
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [syncLanguageIfNeeded]);
 
     useEffect(() => { fetchMe(); }, [fetchMe]);
 
@@ -54,6 +67,7 @@ export function AuthProvider({ children }) {
         if (data.access_token) await saveToken(data.access_token, data.refresh_token);
         setUser(data.user);
         setMfaChallenge(null);
+        syncLanguageIfNeeded(data.user);
         return data.user;
     };
     const verifyMfa = async (code) => {
@@ -62,17 +76,22 @@ export function AuthProvider({ children }) {
         if (data.access_token) await saveToken(data.access_token, data.refresh_token);
         setUser(data.user);
         setMfaChallenge(null);
+        syncLanguageIfNeeded(data.user);
         return data.user;
     };
     const register = async (payload) => {
         const { data } = await api.post("/auth/register", payload);
         if (data.access_token) await saveToken(data.access_token, data.refresh_token);
         setUser(data.user);
+        syncLanguageIfNeeded(data.user);
         return data.user;
     };
     const logout = async () => {
-        await clearToken();
+        // Unregister push + revoke the server session BEFORE dropping the
+        // local tokens; both calls need the Authorization header.
+        await unregisterForNotifications();
         try { await api.post("/auth/logout"); } catch (_) {}
+        await clearToken();
         setUser(false);
         setMfaChallenge(null);
     };

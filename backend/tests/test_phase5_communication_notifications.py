@@ -89,9 +89,11 @@ def test_comment_reply_notifies_parent_author_with_deep_focus(monkeypatch):
     assert result["parent_id"] == "parent-1"
     assert db.listing_comments.inserted[0]["country_code"] == "SA"
     assert sent[0][0][0] == "parent-author"
-    assert sent[0][0][3] == "comment_reply"
-    assert sent[0][0][4].endswith(f"comment={result['id']}#comments")
-    assert sent[0][0][5]["comment_id"] == result["id"]
+    # Phase 4 (4S): localized template kwargs contract
+    assert sent[0][1]["ntype"] == "comment_reply"
+    assert sent[0][1]["template"] == "comment_reply"
+    assert sent[0][1]["url"].endswith(f"comment={result['id']}#comments")
+    assert sent[0][1]["extra_data"]["comment_id"] == result["id"]
 
 
 def test_comment_rejects_parent_from_another_listing(monkeypatch):

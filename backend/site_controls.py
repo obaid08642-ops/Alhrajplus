@@ -14,6 +14,13 @@ without a database; server.py only does the storage and wiring.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
+# A seller counts as brand-new for the require_review_new_sellers hold
+# while their account is younger than this, or until their first listing
+# has been approved — whichever signal the caller can supply.
+NEW_SELLER_MAX_AGE = timedelta(days=7)
+
 
 def apply_catalog_overrides(categories: list, overrides: dict | None) -> list:
     """Filter disabled categories, append admin-created ones, reorder.
@@ -57,12 +64,58 @@ def country_disabled(country_code: str | None, overrides: dict | None) -> bool:
     return str(country_code).upper() in disabled
 
 
-def moderation_needs_review(user: dict, settings: dict | None) -> bool:
+def _account_created_at(user: dict) -> datetime | None:
+    raw = user.get("created_at")
+    if isinstance(raw, datetime):
+        created = raw
+    elif isinstance(raw, str) and raw.strip():
+        try:
+            created = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    return created
+
+
+def _is_brand_new_seller(user: dict, now: datetime | None = None) -> bool:
+    """Brand-new = account younger than 7 days OR zero prior approved
+    listings. Each signal only counts when actually supplied: a missing
+    ``created_at`` / ``approved_listings_count`` is unknown, not proof of
+    newness, so legacy callers keep the documented fail-open behaviour
+    (server.py supplies both signals on the create path)."""
+    created = _account_created_at(user)
+    if created is not None:
+        moment = now or datetime.now(timezone.utc)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        if moment - created < NEW_SELLER_MAX_AGE:
+            return True
+    approved = user.get("approved_listings_count")
+    if approved is not None:
+        try:
+            if int(approved) <= 0:
+                return True
+        except (TypeError, ValueError):
+            pass
+    return False
+
+
+def moderation_needs_review(user: dict, settings: dict | None,
+                            now: datetime | None = None) -> bool:
     """Should a clean (no banned words) listing from this user wait for
-    manual review under the admin's auto-moderation rules?"""
+    manual review under the admin's auto-moderation rules?
+
+    With the toggle on, a brand-new seller (account < 7 days old or no
+    prior approved listing) is always held; phone/trust rules then apply
+    on top for everyone else."""
     settings = settings or {}
     if not settings.get("require_review_new_sellers"):
         return False
+    if _is_brand_new_seller(user, now):
+        return True
     if settings.get("require_phone_verified", True) and not user.get("phone_verified"):
         return True
     min_trust = settings.get("min_trust_score")

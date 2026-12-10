@@ -1,30 +1,41 @@
 // Reusable ListingCard for mobile — mirrors web /app/frontend/src/components/listings/ListingCard.js
-import { View, Text, Image, TouchableOpacity, StyleSheet, PanResponder } from "react-native";
+import { View, Text, Image, TouchableOpacity, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { Heart, MapPin, BadgeCheck, Flame } from "lucide-react-native";
+import { Heart, MapPin, BadgeCheck, Flame, Camera } from "lucide-react-native";
 import { colors, radius, shadow } from "../theme";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
+import PriceDisplay from "./PriceDisplay";
+
+// Quiet relative publish time (slim payload carries created_at).
+export function relativeTime(iso, lang) {
+  const then = iso ? new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(then)) return "";
+  const diff = Math.max(0, Date.now() - then);
+  const units = [[31536e6, "year"], [2592e6, "month"], [6048e5, "week"], [864e5, "day"], [36e5, "hour"], [6e4, "minute"]];
+  try {
+    const rtf = new Intl.RelativeTimeFormat(lang || "ar", { numeric: "auto" });
+    for (const [ms, unit] of units) if (diff >= ms) return rtf.format(-Math.floor(diff / ms), unit);
+    return rtf.format(0, "minute");
+  } catch (_) { return new Date(iso).toLocaleDateString(); }
+}
 export default function ListingCard({
   listing,
   wide = false
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   
   const nav = useNavigation();
   const {
     user
   } = useAuth();
   const [fav, setFav] = useState(false);
-  const [imageIndex, setImageIndex] = useState(0);
   const images = (listing.images || []).filter(Boolean);
-  useEffect(() => {
-    if (images.length < 2) return undefined;
-    const id = setInterval(() => setImageIndex(i => (i + 1) % images.length), 2800);
-    return () => clearInterval(id);
-  }, [listing?.id, images.length]);
+  // Static cover + count (4D-3): no auto-rotating card photos.
+  const imageCount = Math.max(Number(listing.image_count) || 0, images.length);
+  const facts = Array.isArray(listing.card_facts) ? listing.card_facts : [];
   const isOwner = user && user.id === listing.user_id;
   const status = listing.status;
   const boosted = !!listing.is_boosted;
@@ -57,15 +68,16 @@ export default function ListingCard({
       }
     } catch (_) {}
   };
-  const price = listing.price ? Number(listing.price).toLocaleString() : null;
-  const img = images[imageIndex] || images[0];
-  const imagePanResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => images.length > 1 && Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderRelease: (_, g) => {
-      if (Math.abs(g.dx) < 24 || images.length < 2) return;
-      setImageIndex(i => (i + (g.dx < 0 ? 1 : -1) + images.length) % images.length);
-    },
-  })).current;
+  const img = images[0];
+  const place = [listing.city, listing.district].filter(Boolean).join(" - ");
+  const published = relativeTime(listing.created_at, lang);
+  const coverLabel = listing.category === "jobs"
+    ? (listing.custom_fields?.post_type === "seeker" ? t("باحث عن عمل") : t("عرض وظيفة"))
+    : listing.category === "services" ? t("خدمة") : (listing.title || "").trim().slice(0, 1);
+  const textCover = <View style={[styles.imgPlaceholder, styles.textCover]} testID={`text-cover-${listing.id}`}>
+                    <Text style={styles.textCoverLabel} numberOfLines={2}>{coverLabel}</Text>
+                    <Text style={styles.textCoverTitle} numberOfLines={2}>{listing.title}</Text>
+                </View>;
   if (wide) {
     return <TouchableOpacity activeOpacity={0.9} onPress={() => nav.navigate("ListingDetail", {
       id: listing.id
@@ -73,16 +85,21 @@ export default function ListingCard({
                 <View style={styles.wideImgBox}>
                     {img ? <Image source={{
           uri: img
-        }} style={styles.wideImg} /> : <View style={styles.imgPlaceholder} />}
+        }} style={styles.wideImg} /> : textCover}
+                    {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
+                    <TouchableOpacity onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
+                        <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
+                    </TouchableOpacity>
                 </View>
                 <View style={styles.wideBody}>
                     <Text style={styles.title} numberOfLines={2}>{listing.title}</Text>
+                    {facts.length > 0 ? <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text> : null}
                     {listing.description ? <Text style={styles.desc} numberOfLines={2}>{listing.description}</Text> : null}
                     <View style={styles.wideFoot}>
-                        {price ? <Text style={styles.price}>{price} <Text style={styles.currency}>{listing.currency || t("ر.س")}</Text></Text> : <Text style={styles.muted}>{t("على السوم")}</Text>}
+                        <PriceDisplay listing={listing} />
                         <View style={styles.cityRow}>
                             <MapPin size={11} color={colors.textMuted} />
-                            <Text style={styles.muted} numberOfLines={1}>{listing.city || ""}</Text>
+                            <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
                         </View>
                     </View>
                 </View>
@@ -91,15 +108,15 @@ export default function ListingCard({
   return <TouchableOpacity activeOpacity={0.85} onPress={() => nav.navigate("ListingDetail", {
     id: listing.id
   })} style={[styles.card, shadow.card]}>
-            <View style={styles.imgBox} {...imagePanResponder.panHandlers}>
-                {img ? <Image key={`${img}-${imageIndex}`} source={{
+            <View style={styles.imgBox}>
+                {img ? <Image source={{
           uri: img
-        }} style={styles.img} /> : <View style={styles.imgPlaceholder} />}
-                {images.length > 1 && <View style={styles.imageDots} pointerEvents="none">{images.slice(0, 5).map((_, i) => <View key={i} style={[styles.imageDot, i === imageIndex % Math.min(images.length, 5) && styles.imageDotActive]} />)}</View>}
+        }} style={styles.img} /> : textCover}
+                {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
                 <TouchableOpacity onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
                     <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                 </TouchableOpacity>
-                {boosted && <View style={styles.boostBadge}>
+                {boosted && status !== "sold" && status !== "paused" && status !== "ended" && <View style={styles.boostBadge}>
                         <Flame size={10} color="#fff" />
                         <Text style={styles.boostText}>{t("مميز")}</Text>
                     </View>}
@@ -113,15 +130,21 @@ export default function ListingCard({
       }]} testID={`badge-sold-${listing.id}`}>
                         <Text style={styles.statusText}>{t("✓ تم البيع")}</Text>
                     </View>}
+                {status === "ended" && <View style={[styles.statusBadge, {
+        backgroundColor: "#334155"
+      }]} testID={`badge-ended-${listing.id}`}>
+                        <Text style={styles.statusText}>{t("انتهى المزاد")}</Text>
+                    </View>}
             </View>
             <View style={styles.body}>
                 <Text style={styles.title} numberOfLines={2}>{listing.title}</Text>
                 <View style={styles.footer}>
-                    {price ? <Text style={styles.price}>{price} <Text style={styles.currency}>{listing.currency || t("ر.س")}</Text></Text> : <Text style={styles.muted}>{t("على السوم")}</Text>}
+                    <PriceDisplay listing={listing} />
                 </View>
+                {facts.length > 0 && <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text>}
                 <View style={styles.cityRow}>
                     <MapPin size={10} color={colors.textMuted} />
-                    <Text style={styles.muted} numberOfLines={1}>{listing.city || ""}</Text>
+                    <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
                     {listing.verified && <BadgeCheck size={12} color={colors.primary} style={{
           marginStart: 4
         }} />}
@@ -156,24 +179,28 @@ const styles = StyleSheet.create({
     height: "100%",
     backgroundColor: colors.surfaceElevated
   },
-  imageDots: {
+  imageCount: {
     position: "absolute",
     bottom: 7,
-    left: 0,
-    right: 0,
+    start: 7,
     flexDirection: "row",
-    justifyContent: "center",
-    gap: 4,
-  },
-  imageDot: {
-    width: 5,
-    height: 5,
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "rgba(0,0,0,0.6)",
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.55)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
   },
-  imageDotActive: {
-    backgroundColor: "#fff",
-    width: 7,
+  imageCountText: {
+    color: "#fff",
+    fontSize: 9,
+    fontWeight: "800",
+  },
+  facts: {
+    fontSize: 10,
+    color: colors.textMuted,
+    fontWeight: "600",
+    marginTop: 2,
   },
   favBtn: {
     position: "absolute",
@@ -270,7 +297,26 @@ const styles = StyleSheet.create({
   wideImgBox: {
     width: 120,
     height: 120,
-    backgroundColor: colors.surfaceElevated
+    backgroundColor: colors.surfaceElevated,
+    position: "relative"
+  },
+  textCover: {
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 10,
+    gap: 4
+  },
+  textCoverLabel: {
+    fontSize: 13,
+    fontWeight: "900",
+    color: colors.primary,
+    textAlign: "center"
+  },
+  textCoverTitle: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.textMuted,
+    textAlign: "center"
   },
   wideImg: {
     width: "100%",

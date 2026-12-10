@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { toast } from "sonner";
+import PriceDisplay from "@/components/listings/PriceDisplay";
 
 export default function ReelsPage() {
     const nav = useNavigate();
@@ -158,7 +159,7 @@ export default function ReelsPage() {
                         <div className="absolute inset-x-0 bottom-0 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-black/90 via-black/60 to-transparent">
                             <Link to={`/listing/${l.id}`} className="block text-white mb-3">
                                 <h3 className="font-arabic font-bold text-base line-clamp-2 mb-1">{l.title}</h3>
-                                {l.price && <div className="font-latin font-black text-xl text-[var(--primary)]">{Number(l.price).toLocaleString()} {l.currency}</div>}
+                                <div className="text-white [&_*]:!text-white"><PriceDisplay listing={l} size="wide" /></div>
                                 <div className="text-xs text-white/70 font-arabic-body">{l.city}</div>
                             </Link>
                             {/* Twin CTA row — owner mandate: never leave the

@@ -1,19 +1,32 @@
 import { Link } from "react-router-dom";
-import { Heart, MapPin, TrendingUp, Star, Sparkles, Crown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Heart, MapPin, TrendingUp, Star, Camera } from "lucide-react";
+import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { optimizeImage, buildSrcSet, lqipUrl } from "@/lib/imageOptimizer";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
+import PriceDisplay from "@/components/listings/PriceDisplay";
+import { PriceAlertCardButton } from "@/components/listings/PriceAlertButton";
+import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 
-export default function ListingCard({ listing, compact = true }) {
+/**
+ * Listing card (Phase 4 slice 4D-3): static cover + photo count (no
+ * auto-rotation — a grid of moving cards is noise and battery), one
+ * status badge max, honest price, one type-facts line from the server
+ * (`card_facts`: year·km·gear / rooms·area / storage·condition /
+ * employment·experience), city-district + relative time. Jobs,
+ * services and photo-less listings get a text cover instead of an
+ * empty box.
+ */
+export default function ListingCard({ listing, compact = true, showPriceAlert = false }) {
     const { user } = useAuth();
     const { lang } = useI18n();
     const [fav, setFav] = useState(false);
-    const [imageIndex, setImageIndex] = useState(0);
-    const swipeStartX = useRef(null);
     const images = (listing.images || []).filter(Boolean);
+    const cover = images[0];
+    const imageCount = Math.max(
+        Number(listing.image_count) || 0, images.length);
 
     useEffect(() => {
         let cancelled = false;
@@ -26,14 +39,6 @@ export default function ListingCard({ listing, compact = true }) {
         }).catch(() => { if (!cancelled) setFav(false); });
         return () => { cancelled = true; };
     }, [user, listing?.id]);
-
-    useEffect(() => {
-        if (images.length < 2) return undefined;
-        const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-        if (reduceMotion) return undefined;
-        const id = window.setInterval(() => setImageIndex((i) => (i + 1) % images.length), 2800);
-        return () => window.clearInterval(id);
-    }, [listing.id, images.length]);
 
     const toggleFav = async (e) => {
         e.preventDefault(); e.stopPropagation();
@@ -48,7 +53,30 @@ export default function ListingCard({ listing, compact = true }) {
     const confirmedAt = listing.availability_confirmed_at ? new Date(listing.availability_confirmed_at) : null;
     const availabilityFresh = Boolean(confirmedAt && (Date.now() - confirmedAt.getTime()) < 7 * 24 * 3600 * 1000);
     const timeAgo = ts ? formatTimeAgo(ts, lang) : "";
-    const numberLocale = lang === "ar" ? "ar-SA" : lang === "fr" ? "fr-FR" : lang === "tr" ? "tr-TR" : "en-US";
+    const place = [listing.city, listing.district].filter(Boolean).join(" - ");
+    const facts = Array.isArray(listing.card_facts) ? listing.card_facts : [];
+    const isJob = listing.category === "jobs";
+    const isService = listing.category === "services";
+    const coverLabel = isJob
+        ? (listing.custom_fields?.post_type === "seeker" ? tr("باحث عن عمل") : tr("عرض وظيفة"))
+        : isService ? tr("خدمة") : null;
+    const company = listing.custom_fields?.company_name;
+
+    // One badge max over the cover (plus heart + type badge): the most
+    // decision-relevant state wins instead of stacking four chips.
+    const badge = listing.status === "sold"
+        ? { text: tr("تم البيع"), cls: "bg-emerald-600/95 text-white" }
+        : listing.status === "paused"
+            ? { text: tr("موقوف مؤقتاً"), cls: "bg-amber-500/95 text-white" }
+            : listing.status === "ended"
+                ? { text: tr("انتهى المزاد"), cls: "bg-slate-700/95 text-white" }
+                : listing.ai_badge === "good"
+                    ? { text: tr("صفقة"), cls: "bg-[var(--success)]/95 text-white", icon: <TrendingUp className="w-2.5 h-2.5" /> }
+                    : availabilityFresh
+                        ? { text: tr("متاح الآن"), cls: "bg-emerald-600/95 text-white", dot: true }
+                        : listing.verified
+                            ? { text: tr("موثّق"), cls: "bg-[var(--primary)]/95 text-[var(--primary-fg)]", icon: <Star className="w-2.5 h-2.5 fill-current" /> }
+                            : null;
 
     return (
         <Link
@@ -56,52 +84,49 @@ export default function ListingCard({ listing, compact = true }) {
             data-testid={`listing-card-${listing.id}`}
             className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:-translate-y-1 hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 cursor-pointer flex flex-col"
         >
-            <div className={`relative overflow-hidden select-none ${compact ? "aspect-[4/3]" : "aspect-square"}`} onPointerDown={(e) => { swipeStartX.current = e.clientX; }} onPointerUp={(e) => { if (swipeStartX.current == null || images.length < 2) return; const dx = e.clientX - swipeStartX.current; swipeStartX.current = null; if (Math.abs(dx) < 24) return; setImageIndex((i) => (i + (dx < 0 ? 1 : -1) + images.length) % images.length); }} style={listing.images?.[0] ? { backgroundImage: `url(${lqipUrl(listing.images[0])})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
-                {images[imageIndex] ? (
-                    <img key={images[imageIndex]} src={optimizeImage(images[imageIndex], { w: 480 })} srcSet={buildSrcSet(images[imageIndex], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 240px" alt={listing.title} loading="lazy" decoding="async" onLoad={(e) => { e.currentTarget.style.opacity = 1; }} style={{ opacity: 0, transition: "opacity 280ms ease-out" }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <div className={`relative overflow-hidden select-none ${compact ? "aspect-[4/3]" : "aspect-square"}`} style={cover ? { backgroundImage: `url(${lqipUrl(cover)})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
+                {cover ? (
+                    <img src={optimizeImage(cover, { w: 480 })} srcSet={buildSrcSet(cover, [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 240px" alt={listing.title} loading="lazy" decoding="async" onLoad={(e) => { e.currentTarget.style.opacity = 1; }} style={{ opacity: 0, transition: "opacity 280ms ease-out" }} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 ) : (
-                    <div className="w-full h-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)] text-xs font-arabic">{tr("لا توجد صورة")}</div>
+                    <div data-testid={`text-cover-${listing.id}`} className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-1.5 p-4 text-center">
+                        <span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={34} /></span>
+                        {coverLabel && <span className="text-[11px] font-arabic font-black text-[var(--primary)]">{coverLabel}</span>}
+                        <span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-2">{listing.title}</span>
+                        {company && <span className="text-[10px] font-arabic-body text-[var(--text-muted)] line-clamp-1">{company}</span>}
+                    </div>
                 )}
-                {images.length > 1 && <div className="absolute bottom-2 inset-x-0 flex justify-center gap-1 pointer-events-none">{images.slice(0, 5).map((_, i) => <span key={i} className={`w-1.5 h-1.5 rounded-full ${i === imageIndex % Math.min(images.length, 5) ? "bg-white" : "bg-white/45"}`} />)}</div>}
-                <button onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur">
+                {imageCount > 1 && (
+                    <span data-testid={`image-count-${listing.id}`} className="absolute bottom-2 start-2 bg-black/60 text-white rounded-full px-1.5 py-0.5 text-[9px] font-bold font-latin flex items-center gap-1 backdrop-blur">
+                        <Camera className="w-2.5 h-2.5" /> {imageCount}
+                    </span>
+                )}
+                {showPriceAlert && <PriceAlertCardButton listing={listing} />}
+                <button onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-8 h-8 rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur">
                     <Heart className={`w-3.5 h-3.5 ${fav ? "fill-red-500 text-red-500" : "text-[var(--secondary)]"}`} />
                 </button>
-                {listing.verified && (
-                    <span className="absolute top-2 left-2 bg-[var(--primary)]/95 text-[var(--primary-fg)] rounded-full px-2 py-0.5 text-[9px] font-black font-arabic flex items-center gap-1">
-                        <Star className="w-2.5 h-2.5 fill-current" /> {tr("موثّق")}
+                {badge && (
+                    <span data-testid={`card-badge-${listing.id}`} className={`absolute top-2 start-2 ${badge.cls} rounded-full px-2 py-0.5 text-[9px] font-black font-arabic flex items-center gap-1`}>
+                        {badge.dot && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+                        {badge.icon} {badge.text}
                     </span>
                 )}
-                {availabilityFresh && (
-                    <span className={`absolute ${listing.ai_badge === "good" ? "bottom-9" : "bottom-2"} left-2 bg-emerald-600/95 text-white rounded-full px-2 py-0.5 text-[9px] font-black font-arabic flex items-center gap-1`}>
-                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /> {tr("متاح الآن")}
-                    </span>
-                )}
-                {listing.ai_badge === "good" && (
-                    <span className="absolute bottom-2 left-2 bg-[var(--success)]/95 text-white rounded-full px-2 py-0.5 text-[9px] font-black font-arabic flex items-center gap-1">
-                        <TrendingUp className="w-2.5 h-2.5" /> صفقة
-                    </span>
-                )}
-                {/* Jobs / services intent badge — shown on top-right corner of the image overlay.
-                    Auto-hidden for non-job/service listings via the component itself. */}
-                <div className="absolute bottom-2 right-2 z-[1]">
+                {/* Jobs / services intent badge — auto-hidden for other
+                    listings via the component itself. */}
+                <div className="absolute bottom-2 end-2 z-[1]">
                     <ListingTypeBadge listing={listing} />
                 </div>
             </div>
             <div className="p-2.5 flex-1 flex flex-col justify-between">
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 mb-1.5 group-hover:text-[var(--primary)] transition-colors min-h-[2.5em]">{listing.title}</h3>
                 <div>
-                    <div className="flex items-baseline gap-1 mb-1">
-                        {listing.price ? (
-                            <>
-                                <span className="font-latin font-black text-base text-[var(--secondary)] dark:text-[var(--primary)]">{Number(listing.price).toLocaleString(numberLocale)}</span>
-                                <span className="text-[10px] text-[var(--text-muted)] font-arabic-body">{listing.currency || "ر.س"}</span>
-                            </>
-                        ) : (
-                            <span className="text-xs text-[var(--text-muted)] font-arabic">{tr("على السوم")}</span>
-                        )}
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)] font-arabic-body">
-                        <span className="flex items-center gap-0.5 truncate"><MapPin className="w-2.5 h-2.5 shrink-0" /> {listing.city}</span>
+                    <div className="mb-0.5"><PriceDisplay listing={listing} /></div>
+                    {facts.length > 0 && (
+                        <div data-testid={`card-facts-${listing.id}`} className="text-[10px] text-[var(--text-muted)] font-arabic-body truncate mb-1">
+                            {facts.join(" · ")}
+                        </div>
+                    )}
+                    <div className="flex items-center justify-between gap-1 text-[10px] text-[var(--text-muted)] font-arabic-body">
+                        <span className="flex items-center gap-0.5 truncate"><MapPin className="w-2.5 h-2.5 shrink-0" /> {place}</span>
                         <span className="shrink-0">{timeAgo}</span>
                     </div>
                 </div>

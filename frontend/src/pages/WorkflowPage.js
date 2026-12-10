@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { LifeBuoy, Plus, RefreshCw, Send, ShoppingBag } from "lucide-react";
 import LocationPicker from "@/components/LocationPicker";
 import { selectionToIds, selectionNames } from "@/lib/locationSelection";
+import { SupportTicketThread } from "@/components/account/AccountPanels";
 
 export default function WorkflowPage({ kind = "buy" }) {
   const { t } = useI18n();
@@ -20,6 +21,7 @@ export default function WorkflowPage({ kind = "buy" }) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [openTicket, setOpenTicket] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true); setMessage("");
@@ -51,6 +53,6 @@ export default function WorkflowPage({ kind = "buy" }) {
       <button disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2.5 font-arabic font-bold disabled:opacity-50"><Send className="w-4 h-4" />{busy ? t("جاري الحفظ...") : t(isBuy ? "نشر طلب الشراء" : "إرسال التذكرة")}</button>
     </form>
     {isBuy && <div className="flex gap-2 mb-4"><button onClick={() => setTab("board")} className={`rounded-xl px-4 py-2 text-sm font-arabic font-bold border ${tab === "board" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text)]"}`}>{t("طلبات السوق")}</button><button onClick={() => setTab("mine")} className={`rounded-xl px-4 py-2 text-sm font-arabic font-bold border ${tab === "mine" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-transparent" : "bg-[var(--surface)] border-[var(--border)] text-[var(--text)]"}`}>{t("طلباتي")}</button></div>}
-    <div className="space-y-3">{!loading && rows.length === 0 && <div className="text-center py-10 text-[var(--text-muted)] font-arabic-body">{t("لا توجد بيانات بعد")}</div>}{rows.map((row) => <article key={row.id} className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4"><div className="flex items-start justify-between gap-3"><div><h2 className="font-arabic font-bold text-[var(--text)]">{row.title || row.subject}</h2><p className="text-sm text-[var(--text-muted)] mt-1">{row.description || row.message}</p></div><span className="text-xs rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary)]">{row.status}</span></div><div className="mt-3 text-xs text-[var(--text-muted)]">{row.country_code || row.category || ""} · {row.created_at ? new Date(row.created_at).toLocaleString() : ""}</div>{isBuy && tab === "board" && row.user_id !== user?.id && <div className="mt-3"><button onClick={() => respond(row)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)]"><Send className="w-3.5 h-3.5" />{t("رد على الطلب")}</button></div>}</article>)}</div>
+    <div className="space-y-3">{!loading && rows.length === 0 && <div className="text-center py-10 text-[var(--text-muted)] font-arabic-body">{t("لا توجد بيانات بعد")}</div>}{rows.map((row) => <article key={row.id} className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4"><div className="flex items-start justify-between gap-3"><div><h2 className="font-arabic font-bold text-[var(--text)]">{row.title || row.subject}</h2><p className="text-sm text-[var(--text-muted)] mt-1">{row.description || row.message}</p></div><span className="text-xs rounded-full px-2.5 py-1 bg-[var(--primary)]/10 text-[var(--primary)]">{row.status}</span></div><div className="mt-3 text-xs text-[var(--text-muted)]">{row.country_code || row.category || ""} · {row.created_at ? new Date(row.created_at).toLocaleString() : ""}</div>{!isBuy && <div className="mt-3"><button onClick={() => setOpenTicket(openTicket === row.id ? null : row.id)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)]" data-testid={`support-open-${row.id}`}>{openTicket === row.id ? t("إخفاء الردود") : t("عرض الردود والرد")}</button>{openTicket === row.id && <SupportTicketThread ticketId={row.id} onReplied={load} />}</div>}{isBuy && tab === "board" && row.user_id !== user?.id && <div className="mt-3"><button onClick={() => respond(row)} className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)]"><Send className="w-3.5 h-3.5" />{t("رد على الطلب")}</button></div>}</article>)}</div>
   </main>;
 }
