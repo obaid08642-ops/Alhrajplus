@@ -20,6 +20,14 @@ class _Collection:
 
     def _match(self, doc, flt):
         for k, v in (flt or {}).items():
+            if k == "$or":
+                if not any(self._match(doc, sub) for sub in v):
+                    return False
+                continue
+            if k == "$and":
+                if not all(self._match(doc, sub) for sub in v):
+                    return False
+                continue
             if isinstance(v, dict) and "$gte" in v:
                 if not (str(doc.get(k) or "") >= str(v["$gte"])):
                     return False

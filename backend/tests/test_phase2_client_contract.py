@@ -44,7 +44,8 @@ def test_client_contract_route_is_registered_on_api_router():
     assert len(matching) == 1
     assert "GET" in matching[0].methods
 
-    response = asyncio.run(matching[0].endpoint())
+    from fastapi import Response
+    response = asyncio.run(matching[0].endpoint(Response()))
     assert response["version"] == CLIENT_CONTRACT_VERSION
     assert response["capabilities"]["public_discovery"]["method"] == "GET"
 

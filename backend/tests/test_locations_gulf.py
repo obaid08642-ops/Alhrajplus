@@ -88,6 +88,16 @@ def test_named_additions_resolve():
             assert snap["district_id"], (cc, city, district)
 
 
+def test_phase9_qatar_corrections():
+    idx = seed_index("QA")
+    # Al Kheesa is in Al Daayen municipality, not Doha.
+    assert idx.get("qa-da-al-khiesa")["parent_id"] == "qa-za"
+    snap = resolve_location(idx, "QA", location_id="qa-da-al-khiesa")
+    assert snap["region_id"] == "qa-za"
+    # No evidence of a Doha district called Al Jabiriya; stays inactive.
+    assert idx.get("qa-da-al-jabiriya").get("active") is False
+
+
 def test_muscat_districts_parentage():
     idx = seed_index("OM")
     ruwi = idx.get("om-ma-01-b861871d")

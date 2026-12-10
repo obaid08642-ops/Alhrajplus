@@ -200,7 +200,7 @@ function ReelItem({
   // mandate: video should NEVER keep playing after leaving Reels.
   const isFocused = useIsFocused();
   const [liked, setLiked] = useState(false);
-  const [likes, setLikes] = useState(item.likes || 0);
+  const [likes, setLikes] = useState(item.favorites || 0);
   // User-controlled pause via tap-on-video (separate from auto-pause when reel
   // scrolls off-screen). Default = playing.
   const [userPaused, setUserPaused] = useState(false);
@@ -248,17 +248,15 @@ function ReelItem({
 
   const onLike = async () => {
     if (!user) { nav.navigate("Login"); return; }
-    const next = !liked;
-    setLiked(next);
-    setLikes(n => n + (next ? 1 : -1));
+    // Phase 9: POST /favorites is a toggle — trust the server's
+    // favorited flag (web Reels pattern) instead of assuming local
+    // state, so an already-favorited reel never inverts.
     try {
-      if (next) await api.post(`/favorites/${item.id}`);
-      else await api.delete(`/favorites/${item.id}`);
-    } catch (_) {
-      // Roll back on failure.
-      setLiked(!next);
-      setLikes(n => n - (next ? 1 : -1));
-    }
+      const { data } = await api.post(`/favorites/${item.id}`);
+      const now = !!data?.favorited;
+      setLikes(n => Math.max(0, n + (now === liked ? 0 : now ? 1 : -1)));
+      setLiked(now);
+    } catch (_) {}
   };
   const onShare = async () => {
     try {

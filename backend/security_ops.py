@@ -103,7 +103,7 @@ INDEX_REGISTRY = (
         (("country_code", ASC), ("status", ASC), ("created_at", DESC))),
     # Expiry sweep / public open-and-unexpired filter reads expires_at.
     _ix("buy_requests", (("expires_at", ASC),)),
-    # contact_messages: insert-only today; id + admin queue by status.
+    # contact_messages: public contact form + admin queue by status.
     _ix("contact_messages", (("id", ASC),), unique=True),
     _ix("contact_messages", (("status", ASC), ("created_at", DESC))),
     # data_integrity_repairs: find/update {id} (+kind).
@@ -119,8 +119,6 @@ INDEX_REGISTRY = (
     _ix("email_verify_tokens", (("token", ASC),), unique=True),
     _ix("email_verify_tokens", (("user_id", ASC), ("created_at", DESC))),
     _ix("email_verify_tokens", (("expires_at", ASC),), expireAfterSeconds=0),
-    # geo_overrides: one doc per country (upsert {country_code}).
-    _ix("geo_overrides", (("country_code", ASC),), unique=True),
     # job_applications (job_applications.py): by id (+owner_id); duplicate
     # check {listing_id, applicant_id}; mine {applicant_id}, employer inbox
     # {owner_id}, listing applicants {listing_id} — all sort created_at desc.

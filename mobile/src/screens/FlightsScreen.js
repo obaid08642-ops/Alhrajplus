@@ -317,7 +317,7 @@ function AirportPickerModal({
             flex: 1
           }}>
                                     <Text style={pStyles.rowAr}>{item.ar} <Text style={pStyles.rowCode}>({item.code})</Text></Text>
-                                    <Text style={pStyles.rowCountry}>{item.country}</Text>
+                                    <Text style={pStyles.rowCountry}>{t(item.country)}</Text>
                                 </View>
                             </TouchableOpacity>} />
                 </View>
@@ -467,14 +467,14 @@ export default function FlightsScreen() {
                         <View style={styles.fieldLabel}><MapPin size={11} color={colors.text} /><Text style={styles.fieldLabelText}>{t("من")}</Text></View>
                         <TouchableOpacity onPress={() => setPickerFor("from")} style={styles.fieldBtn}>
                             <Text style={styles.fieldValue}>{fromAirport?.ar} ({from})</Text>
-                            <Text style={styles.fieldHint}>{fromAirport?.country}</Text>
+                            <Text style={styles.fieldHint}>{fromAirport ? t(fromAirport.country) : ""}</Text>
                         </TouchableOpacity>
                     </View>
                     <View>
                         <View style={styles.fieldLabel}><MapPin size={11} color={colors.text} /><Text style={styles.fieldLabelText}>{t("إلى")}</Text></View>
                         <TouchableOpacity onPress={() => setPickerFor("to")} style={styles.fieldBtn}>
                             <Text style={styles.fieldValue}>{toAirport?.ar} ({to})</Text>
-                            <Text style={styles.fieldHint}>{toAirport?.country}</Text>
+                            <Text style={styles.fieldHint}>{toAirport ? t(toAirport.country) : ""}</Text>
                         </TouchableOpacity>
                     </View>
                 </View>

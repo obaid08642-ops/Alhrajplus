@@ -1,6 +1,50 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import AUTO_TRANSLATIONS from "@/auto_translations.json";
 import api from "@/lib/api";
+
+// Phase 9 slice B: per-language translation chunks. The canonical table
+// (frontend/src/auto_translations.json) is split by
+// tools/split_translations.py into src/i18n/auto_<lang>.json; each chunk is
+// a separate webpack chunk fetched only when that language is active.
+// Arabic (the default) needs no chunk at all: tr() returns the source text.
+// Until a chunk lands, tr()/t() fall back to the Arabic source — the same
+// fallback as a missing key — and the provider re-renders on load.
+const AUTO_LOADERS = {
+    en: () => import("@/i18n/auto_en.json"),
+    ur: () => import("@/i18n/auto_ur.json"),
+    hi: () => import("@/i18n/auto_hi.json"),
+    bn: () => import("@/i18n/auto_bn.json"),
+    fr: () => import("@/i18n/auto_fr.json"),
+};
+const _autoTables = {}; // lang -> {arabicSource: translation}
+const _autoLoading = {}; // lang -> Promise
+const _autoListeners = new Set();
+
+export function loadAutoTranslations(lang) {
+    // hasOwnProperty, not truthiness: a corrupt stored language such as
+    // "__proto__"/"toString"/"constructor" must not resolve through
+    // Object.prototype (that threw at module init and blanked the app).
+    if (!Object.prototype.hasOwnProperty.call(AUTO_LOADERS, lang)) return Promise.resolve(null);
+    if (_autoTables[lang]) return Promise.resolve(_autoTables[lang]);
+    if (!_autoLoading[lang]) {
+        _autoLoading[lang] = Promise.resolve()
+            .then(() => AUTO_LOADERS[lang]())
+            .then((mod) => {
+                _autoTables[lang] = mod.default || mod;
+                _autoListeners.forEach((fn) => fn(lang));
+                return _autoTables[lang];
+            })
+            .catch(() => {
+                // Chunk fetch failed (offline, or stale HTML after a deploy
+                // pointing at a gone chunk): Arabic fallback stays for now,
+                // but forget the attempt so the next language switch /
+                // provider effect retries instead of pinning Arabic until
+                // a full page reload.
+                delete _autoLoading[lang];
+                return null;
+            });
+    }
+    return _autoLoading[lang];
+}
 
 // D1: persist the UI language on the profile so server-side notifications
 // localize. Fire-and-forget: anonymous picks 401 and are swallowed; the
@@ -264,7 +308,11 @@ function detectDeviceLanguage() {
 
 const _storedLang = typeof window !== "undefined" ? localStorage.getItem("hp_lang") : null;
 const _manualLang = typeof window !== "undefined" ? localStorage.getItem("hp_lang_manual") === "1" : false;
-let _currentLang = (_manualLang && _storedLang) || detectDeviceLanguage();
+// Only a supported language may seed module state; anything else in
+// localStorage (corrupt/tampered/legacy) falls back to device detection.
+let _currentLang = (_manualLang && Object.prototype.hasOwnProperty.call(TRANSLATIONS, _storedLang) && _storedLang) || detectDeviceLanguage();
+// Preload the active language chunk immediately (no-op for Arabic).
+loadAutoTranslations(_currentLang);
 
 export function tr(text) {
     if (text == null) return text;
@@ -272,11 +320,15 @@ export function tr(text) {
     if (typeof text !== "string") return text;
     const trimmed = text.trim();
     if (!trimmed) return text;
-    const entry = AUTO_TRANSLATIONS[trimmed];
-    if (entry && entry[_currentLang]) {
+    const translated = _autoTables[_currentLang]?.[trimmed];
+    // typeof guard: dynamic text like "toString" would otherwise resolve
+    // through Object.prototype and stringify a function into the UI.
+    // Missing key / missing language / empty string all fall back to the
+    // Arabic source, exactly as before the split.
+    if (typeof translated === "string" && translated) {
         const lead = text.match(/^\s*/)[0];
         const tail = text.match(/\s*$/)[0];
-        return lead + entry[_currentLang] + tail;
+        return lead + translated + tail;
     }
     return text;
 }
@@ -285,9 +337,26 @@ export function I18nProvider({ children }) {
     const [manualLanguage, setManualLanguage] = useState(() => localStorage.getItem("hp_lang_manual") === "1");
     const [lang, setLang] = useState(() => {
         const manual = localStorage.getItem("hp_lang_manual") === "1";
-        return manual ? (localStorage.getItem("hp_lang") || detectDeviceLanguage()) : detectDeviceLanguage();
+        const stored = localStorage.getItem("hp_lang");
+        return manual && Object.prototype.hasOwnProperty.call(TRANSLATIONS, stored)
+            ? stored
+            : detectDeviceLanguage();
     });
     _currentLang = lang;
+    // Re-render once the active language chunk arrives so tr()/t() pick it up.
+    const [, setAutoVersion] = useState(0);
+    useEffect(() => {
+        const onLoad = (loaded) => { if (loaded === lang) setAutoVersion((v) => v + 1); };
+        _autoListeners.add(onLoad);
+        // Race: the chunk may have landed between this render and the
+        // effect registering its listener (module preload + cached chunk),
+        // in which case no notification will ever fire for it. If the table
+        // is already here, re-render once so this paint picks it up. (When
+        // it landed before the render, this is one harmless extra render.)
+        if (_autoTables[lang]) setAutoVersion((v) => v + 1);
+        else loadAutoTranslations(lang);
+        return () => _autoListeners.delete(onLoad);
+    }, [lang]);
     useEffect(() => {
         document.documentElement.lang = lang;
         document.documentElement.dir = RTL_LANGS.includes(lang) ? "rtl" : "ltr";
@@ -311,8 +380,8 @@ export function I18nProvider({ children }) {
         if (key == null) return key;
         const direct = TRANSLATIONS[lang]?.[key];
         if (direct) return direct;
-        const auto = typeof key === "string" ? AUTO_TRANSLATIONS[key.trim()]?.[lang] : null;
-        return auto || TRANSLATIONS.ar[key] || key;
+        const auto = typeof key === "string" ? _autoTables[lang]?.[key.trim()] : null;
+        return (typeof auto === "string" && auto) || TRANSLATIONS.ar[key] || key;
     };
     const isRTL = RTL_LANGS.includes(lang);
     // helper: pick best name from object {name, name_ar, name_en}
@@ -338,7 +407,7 @@ export function I18nProvider({ children }) {
             syncProfileLanguage(detected);
             return;
         }
-        if (!next || !TRANSLATIONS[next]) return;
+        if (!next || !Object.prototype.hasOwnProperty.call(TRANSLATIONS, next)) return;
         localStorage.setItem("hp_lang_manual", "1");
         setManualLanguage(true);
         setLang(next);
