@@ -1,0 +1,246 @@
+import { useState, useEffect, useCallback, useRef } from "react";
+import { Link } from "react-router-dom";
+import api from "@/lib/api";
+import { tr } from "@/contexts/I18nContext";
+import { toast } from "sonner";
+import { Check, X, RefreshCw, Flag, HelpCircle } from "lucide-react";
+
+// Public Replies moderation queue: pending buyer questions and pending
+// seller answers on listings, oldest first. The API
+// (GET /admin/listing-questions/pending) returns {items, total} and
+// supports country_code + limit (max 200) but no offset, so "load more"
+// widens the limit and the queue is worked from the oldest end: acting
+// on rows pulls the next ones into view. Each row carries
+// pending_target ("question" | "answer") — the one thing that can be
+// approved/rejected on it. A pending answer on a still-pending question
+// is shown for context but only becomes actionable (as its own queue
+// row) once the question is approved, matching the API's 409 rules.
+const PAGE = 50;
+const MAX_LIMIT = 200;
+
+const errText = (e, fallback) =>
+    (typeof e?.response?.data?.detail === "string" ? e.response.data.detail : fallback);
+
+export default function AdminQuestionsPanel({ country = "ALL" }) {
+    const [items, setItems] = useState([]);
+    const [total, setTotal] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(false);
+    const [filter, setFilter] = useState(country || "ALL");
+    const [limit, setLimit] = useState(PAGE);
+    const [busy, setBusy] = useState("");
+    const seq = useRef(0);
+
+    // The shell's global country selector drives the initial filter;
+    // the in-panel select can then narrow/widen independently.
+    useEffect(() => { setFilter(country || "ALL"); setLimit(PAGE); }, [country]);
+
+    const load = useCallback(async () => {
+        const mine = ++seq.current;
+        setLoading(true);
+        setError(false);
+        try {
+            const params = { limit };
+            if (filter && filter !== "ALL") params.country_code = filter;
+            const { data } = await api.get("/admin/listing-questions/pending", { params });
+            if (seq.current !== mine) return;
+            const rows = Array.isArray(data?.items) ? data.items : [];
+            setItems(rows);
+            setTotal(typeof data?.total === "number" ? data.total : rows.length);
+        } catch (_) {
+            if (seq.current !== mine) return;
+            setError(true);
+        } finally {
+            if (seq.current === mine) setLoading(false);
+        }
+    }, [filter, limit]);
+    useEffect(() => { load(); }, [load]);
+
+    const act = async (row, action) => {
+        const target = row.pending_target === "answer" ? "answer" : "question";
+        if (action === "reject" && !confirm(tr("هل تريد الرفض؟ لن يظهر هذا المحتوى للمستخدمين."))) return;
+        setBusy(`${row.id}:${action}`);
+        try {
+            if (action === "approve") {
+                await api.post(`/admin/listing-questions/${row.id}/approve`, { target });
+                toast.success(tr("تم اعتماد المحتوى"));
+            } else {
+                await api.post(`/admin/listing-questions/${row.id}/reject`, { target });
+                toast.success(tr("تم رفض المحتوى"));
+            }
+            await load();
+        } catch (e) {
+            toast.error(errText(e, tr("تعذر تنفيذ الإجراء")));
+            // A 409 means the row changed under us (already moderated);
+            // refresh so the queue shows the true state.
+            if (e?.response?.status === 409) await load();
+        } finally {
+            setBusy("");
+        }
+    };
+
+    // Same flag vocabulary as ModerationPanel (backend
+    // detect_moderation_flags codes).
+    const FLAG_LABELS = {
+        phone_spam: tr("رقم هاتف ضمن النص"),
+        offsite_contact: tr("طلب تواصل خارج التطبيق (WhatsApp/Telegram)"),
+        external_link: tr("رابط خارجي"),
+        bank_request: tr("طلب تحويل بنكي / IBAN"),
+    };
+    const flagLabel = (code) => {
+        if (code?.startsWith("banned_word:")) return `${tr("كلمة محظورة")}: ${code.slice("banned_word:".length)}`;
+        return FLAG_LABELS[code] || code;
+    };
+    const flagChips = (flags, testid) => flags?.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-2" data-testid={testid}>
+            {flags.map((c) => (
+                <span key={c} className="inline-flex items-center gap-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/30 text-[10px] font-arabic-body font-bold px-2 py-0.5 rounded-full">
+                    <Flag className="w-2.5 h-2.5" /> {flagLabel(c)}
+                </span>
+            ))}
+        </div>
+    );
+    const statusChip = (status) => {
+        if (status === "pending") return <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[10px] font-arabic font-bold">{tr("بانتظار المراجعة")}</span>;
+        if (status === "approved") return <span className="rounded-full bg-[var(--success)]/15 text-[var(--success)] px-2 py-0.5 text-[10px] font-arabic font-bold">{tr("معتمدة")}</span>;
+        if (status === "rejected") return <span className="rounded-full bg-[var(--danger)]/15 text-[var(--danger)] px-2 py-0.5 text-[10px] font-arabic font-bold">{tr("مرفوضة")}</span>;
+        return null;
+    };
+    const when = (iso) => (iso || "").slice(0, 16).replace("T", " ");
+
+    const COUNTRIES = [
+        ["ALL", tr("كل الدول")],
+        ["SA", tr("السعودية")],
+        ["AE", tr("الإمارات")],
+        ["KW", tr("الكويت")],
+        ["QA", tr("قطر")],
+        ["BH", tr("البحرين")],
+        ["OM", tr("عُمان")],
+        ["EG", tr("مصر")],
+    ];
+    const pendingQuestions = items.filter((r) => r.pending_target !== "answer").length;
+    const pendingAnswers = items.length - pendingQuestions;
+    const partial = items.length < total;
+
+    return (
+        <div className="space-y-3" data-testid="admin-questions-panel">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                    <h2 className="font-arabic font-black text-xl text-[var(--text)] flex items-center gap-2">
+                        <HelpCircle className="w-5 h-5 text-[var(--accent)]" />{tr("مراجعة الأسئلة والأجوبة")}
+                    </h2>
+                    <p className="text-xs text-[var(--text-muted)]">{tr("أسئلة المشترين وإجابات البائعين بانتظار الاعتماد، الأقدم أولاً")}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <select
+                        value={filter}
+                        onChange={(e) => { setFilter(e.target.value); setLimit(PAGE); }}
+                        data-testid="admin-questions-country"
+                        aria-label={tr("الدولة")}
+                        className="bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none"
+                    >
+                        {COUNTRIES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                    </select>
+                    <button onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")} data-testid="admin-questions-refresh">
+                        <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                    </button>
+                </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs font-arabic font-bold" data-testid="admin-questions-counts">
+                <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-3 py-1">{tr("في قائمة المراجعة")}: {total}</span>
+                <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1">{tr("سؤال بانتظار المراجعة")}: {pendingQuestions}</span>
+                <span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1">{tr("إجابة بانتظار المراجعة")}: {pendingAnswers}</span>
+                {partial && <span className="text-[var(--text-muted)] font-arabic-body font-normal">{tr("الأعداد التفصيلية للمعروض حالياً فقط")}</span>}
+            </div>
+
+            {error && (
+                <div className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]" data-testid="admin-questions-error">
+                    {tr("تعذر التحميل")}{" "}
+                    <button onClick={load} className="font-bold text-[var(--primary)]">{tr("إعادة المحاولة")}</button>
+                </div>
+            )}
+            {!error && loading && items.length === 0 && (
+                <div className="p-8 text-center font-arabic text-[var(--text-muted)]" data-testid="admin-questions-loading">{tr("جاري التحميل...")}</div>
+            )}
+            {!error && !loading && items.length === 0 && (
+                <div className="p-8 text-center text-[var(--text-muted)] bg-[var(--surface)] border border-[var(--border)] rounded-2xl font-arabic-body" data-testid="admin-questions-empty">
+                    {tr("لا توجد أسئلة أو إجابات بانتظار المراجعة ✅")}
+                </div>
+            )}
+
+            {items.map((row) => {
+                const isAnswer = row.pending_target === "answer";
+                const rowBusy = busy.startsWith(`${row.id}:`);
+                return (
+                    <article key={row.id} className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)]" data-testid={`admin-question-${row.id}`}>
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-arabic font-bold ${isAnswer ? "bg-[var(--primary)]/10 text-[var(--primary)]" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>
+                                {isAnswer ? tr("إجابة بانتظار المراجعة") : tr("سؤال بانتظار المراجعة")}
+                            </span>
+                            <span className="text-[11px] text-[var(--text-muted)] font-latin">{row.country_code || ""} · {when(row.created_at)}</span>
+                        </div>
+
+                        <div className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">
+                            <span className="font-bold text-[var(--text)]">{row.author?.name || tr("مستخدم")}</span>
+                            {row.author?.verified && <span className="text-[var(--primary)]"> · {tr("موثّق")}</span>}
+                            {" · "}
+                            {row.listing_id
+                                ? <Link to={`/listing/${row.listing_id}`} target="_blank" rel="noreferrer" className="font-bold text-[var(--text)] hover:text-[var(--primary)]">{row.listing?.title || tr("إعلان غير متاح")}</Link>
+                                : <span>{tr("إعلان غير متاح")}</span>}
+                        </div>
+
+                        <p className="mt-2 text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{row.text}</p>
+                        {flagChips(row.moderation_flags, `question-flags-${row.id}`)}
+
+                        {row.answer?.text && (
+                            <div className="mt-3 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border)] p-3">
+                                <div className="flex items-center gap-2 text-[11px] font-arabic font-bold text-[var(--text-muted)]">
+                                    {tr("إجابة البائع")} {statusChip(row.answer.status)}
+                                    <span className="font-latin font-normal">{when(row.answer.created_at)}</span>
+                                </div>
+                                <p className="mt-1 text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{row.answer.text}</p>
+                                {flagChips(row.answer_moderation_flags, `answer-flags-${row.id}`)}
+                            </div>
+                        )}
+
+                        <div className="flex gap-2 mt-3">
+                            <button
+                                data-testid={`question-approve-${row.id}`}
+                                disabled={rowBusy}
+                                onClick={() => act(row, "approve")}
+                                className="bg-[var(--success)] text-white px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
+                            >
+                                <Check className="w-3 h-3" />{isAnswer ? tr("اعتماد الإجابة") : tr("اعتماد السؤال")}
+                            </button>
+                            <button
+                                data-testid={`question-reject-${row.id}`}
+                                disabled={rowBusy}
+                                onClick={() => act(row, "reject")}
+                                className="bg-amber-500 text-white px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1 disabled:opacity-50"
+                            >
+                                <X className="w-3 h-3" />{isAnswer ? tr("رفض الإجابة") : tr("رفض السؤال")}
+                            </button>
+                        </div>
+                    </article>
+                );
+            })}
+
+            {partial && limit < MAX_LIMIT && (
+                <button
+                    onClick={() => setLimit(Math.min(MAX_LIMIT, limit + PAGE))}
+                    disabled={loading}
+                    className="px-3 py-2 rounded-xl text-xs font-arabic font-bold bg-[var(--primary)]/10 text-[var(--primary)] disabled:opacity-50"
+                    data-testid="admin-questions-more"
+                >
+                    {tr("عرض المزيد")}
+                </button>
+            )}
+            {partial && limit >= MAX_LIMIT && (
+                <p className="text-xs text-[var(--text-muted)] font-arabic-body" data-testid="admin-questions-cap">
+                    {tr("يُعرض أقدم 200 عنصر فقط؛ اعتمد أو ارفض لتظهر العناصر التالية")}
+                </p>
+            )}
+        </div>
+    );
+}

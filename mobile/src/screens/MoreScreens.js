@@ -12,7 +12,7 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
-import { MessageCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList } from "lucide-react-native";
+import { MessageCircle, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived } from "../notifications";
 
 // FlatList perf defaults — defined once at module scope.
@@ -915,7 +915,7 @@ export function NotifSettingsScreen() {
       });
     } catch (_) {}
   };
-  const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["broadcasts", Megaphone, t("الإعلانات العامة")]];
+  const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")]];
   if (!loaded) return <View style={{
     flex: 1,
     justifyContent: "center"

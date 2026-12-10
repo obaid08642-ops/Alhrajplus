@@ -1,47 +1,80 @@
-"""fill_coords_geonames.py — fill missing EG location coordinates from the
-in-repo GeoNames dump (backend/data/geonames_EG.txt, CC BY 4.0).
+"""fill_coords_geonames.py — fill missing location coordinates from a
+GeoNames country dump (CC BY 4.0; see docs/GEONAMES-ATTRIBUTION-AR.md).
 
-Egypt is the only supported country with a GeoNames dump in this repo
-(SA/AE/BH/KW/OM/QA have none), so only EG nodes can be filled this way;
-no coordinate is ever invented or taken from outside the repo.
+Egypt (default) uses the in-repo dump backend/data/geonames_EG.txt.
+Gulf countries (SA/AE/BH/KW/OM/QA) use a dump supplied with
+--geonames-dir (geonames_<CC>.txt or <CC>.txt, as extracted from
+https://download.geonames.org/export/dump/<CC>.zip); the raw Gulf
+dumps are not committed (9.2 MB of text), only the per-fill provenance
+(backend/data/geonames_gulf_provenance.json) is. No coordinate is ever
+invented: every fill is an exact-name GeoNames row, ambiguity refused.
 
-Matching rules (exact name + country EG, ambiguity rejected):
+Matching rules (exact name + country, ambiguity rejected):
   * Candidate names are the node's own Arabic names (name_short_ar,
     name_ar, Arabic aliases; compared after normalize_arabic) and English
     names (name_short_en, name_en; exact, case-insensitive) against the
-    GeoNames row's name/asciiname/alternatenames. Populated-place rows
-    only (feature class P); governorates match ADM1 rows by exact Arabic
-    name.
+    GeoNames row's name/asciiname/alternatenames. Egypt: populated-place
+    rows only (feature class P); governorates match ADM1 rows by exact
+    Arabic name. Gulf: P rows plus ADM2/ADM3/ISL rows (Kuwaiti areas and
+    Omani wilayat are ADM2 in GeoNames, Emirati districts ADM3), with
+    populated-place rows preferred over administrative centroids of the
+    same name, and primary-name matches preferred over alias-only ones.
+    Gulf ADM1 rows may also match by exact English name (أبوظبي vs
+    GeoNames أبو ظبي; الخور والدخيرة vs الخور والذخيرة) — Egypt keeps
+    the settled Arabic-only rule so its fills do not change.
+  * Saudi adm1 nodes are the owner's five macro-regions (الوسطى/الغربية/
+    الشرقية/الجنوبية/الشمالية), not GeoNames' 13 provinces: they are
+    never filled from ADM1 rows (الشرقية would collide with Eastern
+    Province) and no admin1-code filter is derived for SA. SA districts
+    anchor on their parent city instead.
   * Tier A (same governorate): GeoNames admin1 code must map to the
-    node's governorate, and all same-governorate hits must form a single
-    cluster (<=1 km spread; duplicate GeoNames rows for one place).
-    Same-name places in other governorates never supply coordinates
-    (e.g. العامرية in Fayoum must not inherit Alexandria's).
+    node's adm1 ancestor, and all same-governorate hits must form a
+    single cluster (<=1 km spread Egypt, <=5 km Gulf — duplicate
+    GeoNames rows for one district sit a few km apart; distinct
+    same-name places in one emirate/governorate are far wider, e.g.
+    الخالدية in Abu Dhabi city vs Al Ain, 139 km). Same-name places in
+    other governorates never supply coordinates. Gulf: when the nearest
+    coordinate-bearing ancestor is a city (not the governorate itself),
+    the hit must also lie within 60 km of it (a same-emirate hit 128 km
+    from the parent city is a different place, e.g. الغدير).
   * Tier B (near parent): no same-governorate hit, but exactly one hit
-    cluster within 15 km of the nearest coordinate-bearing ancestor and
-    no rival hit within 45 km. This rescues GeoNames admin1 errors
-    around Greater Cairo / split governorates (الزمالك coded Giza,
-    أرمنت coded Qena) without accepting far-away same-name places.
+    cluster near the nearest coordinate-bearing ancestor and no rival
+    hit a little farther out. Egypt: <=15 km, rival <=45 km (rescues
+    GeoNames admin1 errors around Greater Cairo / split governorates).
+    Gulf: <=40 km (Riyadh/Jeddah districts sit that far from the city
+    point), rival within max(45 km, twice the near distance).
+  * Tier C (unique in country, Gulf only): no city anchor (adm2 nodes
+    whose only ancestor is the governorate, SA adm2 under a macro
+    region) and every exact-name hit in the country forms one cluster.
+    A same-name place GeoNames does not list cannot be ruled out, so
+    this tier never applies when a city anchor exists to check against.
   * Alias-only matches (the row matches an Arabic alias but none of the
     node's primary Arabic/English names) additionally require a
     coordinate-bearing ancestor within 30 km: aliases are often generic
     (زيتون under الضبعة must not inherit a Zaytun near Siwa, 330 km
-    away, just because both are in Matrouh governorate).
+    away, just because both are in Matrouh governorate). Gulf adm1
+    fills from this same run count as anchors for their children.
+  * Gulf rows outside a generous country bounding box are refused
+    outright (the dumps contain misfiled rows, e.g. BH "Magsha" at
+    lng 40, an SA PPLX in Iraq).
   * Reverse ambiguity: one GeoNames row claimed by several nodes is
     accepted only when the claimants are the same place at several
     levels (ancestor/descendant, or same parent + same name); a row
     whose exact coordinates an existing node elsewhere already carries
     also rejects the claim. Otherwise every claimant is rejected.
-    Re-run until it accepts 0: filled governorates become anchors for
-    a few further near-parent matches.
+    Re-run until it accepts 0: filled nodes become anchors for a few
+    further near-parent matches.
 
-Usage: python fill_coords_geonames.py [--apply]
+Usage: python fill_coords_geonames.py [--country CC] [--geonames-dir DIR]
+                                      [--apply]
   default  dry-run report only
-  --apply  merge {lat, lng, confidence} into EG_overlay.json "update"
-           (then run build_locations_data.py to regenerate EG.json)
+  --apply  merge {lat, lng, confidence} into <CC>_overlay.json "update"
+           (then run build_locations_data.py to regenerate <CC>.json);
+           Gulf fills also merge into geonames_gulf_provenance.json
 """
 from __future__ import annotations
 
+import argparse
 import collections
 import json
 import math
@@ -53,12 +86,20 @@ sys.path.insert(0, os.path.dirname(__file__))
 from search_engine import normalize_arabic  # noqa: E402
 
 _HERE = os.path.dirname(__file__)
-_GEONAMES = os.path.join(_HERE, "data", "geonames_EG.txt")
-_NODES = os.path.join(_HERE, "locations_data", "EG.json")
-_OVERLAY = os.path.join(_HERE, "locations_data", "EG_overlay.json")
 _AR = re.compile(r"[؀-ۿ]")
 _FEATURE_RANK = {"PPLC": 0, "PPLA": 1, "PPLA2": 2, "PPLA3": 3,
                  "PPLA4": 4, "PPLX": 5, "PPL": 6}
+# Generous country bounding boxes (lat_min, lat_max, lng_min, lng_max),
+# Gulf only; Egypt keeps its settled behaviour (no box).
+_BBOX = {
+    "SA": (16.0, 32.2, 34.5, 55.7),
+    "AE": (22.5, 26.5, 51.0, 56.5),
+    "KW": (28.5, 30.2, 46.5, 48.9),   # incl. Umm al Maradim / Qaruh is.
+    "QA": (24.4, 26.3, 50.7, 52.5),   # incl. Halul island
+    "BH": (25.5, 26.4, 50.3, 50.9),   # incl. Hawar islands
+    "OM": (16.5, 26.6, 52.0, 59.9),   # incl. Musandam islands
+}
+_PROVENANCE = os.path.join(_HERE, "data", "geonames_gulf_provenance.json")
 
 
 def haversine_km(lat1, lng1, lat2, lng2):
@@ -69,11 +110,11 @@ def haversine_km(lat1, lng1, lat2, lng2):
     return 12742 * math.asin(math.sqrt(a))
 
 
-def load_geonames():
+def load_geonames(path, cc):
     rows = []
-    for line in open(_GEONAMES, encoding="utf-8"):
+    for line in open(path, encoding="utf-8"):
         cols = line.rstrip("\n").split("\t")
-        if len(cols) >= 19 and cols[8] == "EG":
+        if len(cols) >= 19 and cols[8] == cc:
             rows.append({
                 "geonameid": cols[0], "name": cols[1], "ascii": cols[2],
                 "alternates": cols[3].split(","),
@@ -105,7 +146,7 @@ def english_names(row):
 
 
 def pick_row(rows):
-    """Deterministic representative of a <=1 km duplicate cluster."""
+    """Deterministic representative of a duplicate cluster."""
     return sorted(rows, key=lambda r: (_FEATURE_RANK.get(r["fcode"], 9),
                                        -r["population"], r["geonameid"]))[0]
 
@@ -116,10 +157,32 @@ def cluster_ok(rows, max_spread_km=1.0):
 
 
 def main() -> int:
-    apply_changes = "--apply" in sys.argv
-    nodes = json.load(open(_NODES, encoding="utf-8"))["nodes"]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--country", default="EG")
+    parser.add_argument("--geonames-dir", default=os.path.join(_HERE, "data"))
+    parser.add_argument("--apply", action="store_true")
+    args = parser.parse_args()
+    cc = args.country.upper()
+    gulf = cc != "EG"
+    dump = next((p for p in (os.path.join(args.geonames_dir,
+                                          f"geonames_{cc}.txt"),
+                             os.path.join(args.geonames_dir, f"{cc}.txt"))
+                 if os.path.exists(p)), None)
+    if dump is None:
+        raise SystemExit(f"no GeoNames dump for {cc} in {args.geonames_dir} "
+                         f"(expected geonames_{cc}.txt or {cc}.txt; "
+                         f"download https://download.geonames.org/export/"
+                         f"dump/{cc}.zip)")
+    nodes_path = os.path.join(_HERE, "locations_data", f"{cc}.json")
+    overlay_path = os.path.join(_HERE, "locations_data", f"{cc}_overlay.json")
+    nodes = json.load(open(nodes_path, encoding="utf-8"))["nodes"]
     by_id = {n["_id"]: n for n in nodes}
-    rows = load_geonames()
+    rows = load_geonames(dump, cc)
+    bbox = _BBOX.get(cc)
+
+    def in_bbox(row):
+        return bbox is None or (bbox[0] <= row["lat"] <= bbox[1]
+                                and bbox[2] <= row["lng"] <= bbox[3])
 
     def ancestors(node):
         out, seen = [], set()
@@ -136,36 +199,55 @@ def main() -> int:
         return next((a for a in ancestors(node) if a["level"] == "adm1"),
                     None)
 
-    # GeoNames admin1 code -> governorate node, by exact Arabic name on
-    # the ADM1 row. 26/27 map exactly; the leftover pair (code 22
-    # محافظة مطروح vs node مرسى مطروح) is matched by elimination for
+    # GeoNames admin1 code -> adm1 node, by exact name on the ADM1 row.
+    # Egypt: Arabic only; 26/27 map exactly and the leftover pair (code
+    # 22 محافظة مطروح vs node مرسى مطروح) is matched by elimination for
     # governorate filtering only — its own coordinates stay unfilled
-    # because the name is not exact.
+    # because the name is not exact. Gulf: Arabic or English exact
+    # (see module docstring); Qatar's الشحانية (GeoNames "Al-Shahaniya",
+    # no Arabic alternate) is the elimination pair there. SA macro
+    # regions never map.
     adm1_nodes = [n for n in nodes if n["level"] == "adm1"]
-    code_to_gov, adm1_row_for_gov = {}, {}
-    for row in rows:
-        if row["fcode"] != "ADM1":
-            continue
-        names = arabic_names(row)
-        hits = [n for n in adm1_nodes
-                if normalize_arabic(n["name_short_ar"]) in names
-                or normalize_arabic(n["name_ar"]) in names]
-        if len(hits) == 1:
-            code_to_gov[row["admin1"]] = hits[0]["_id"]
-            adm1_row_for_gov[hits[0]["_id"]] = row
-    unmapped_codes = {r["admin1"] for r in rows if r["fcode"] == "ADM1"} \
-        - set(code_to_gov)
-    unmapped_govs = [n for n in adm1_nodes
-                     if n["_id"] not in code_to_gov.values()]
-    if len(unmapped_codes) == len(unmapped_govs) == 1:
-        code_to_gov[unmapped_codes.pop()] = unmapped_govs[0]["_id"]
-        print(f"admin1 elimination mapping: {unmapped_govs[0]['_id']} "
-              "(name not exact; governorate filter only)")
+    code_to_gov, adm1_row_for_gov, adm1_match_lang = {}, {}, {}
+    if cc != "SA":
+        for row in rows:
+            if row["fcode"] != "ADM1" or not in_bbox(row):
+                continue
+            ar_names, en_names = arabic_names(row), english_names(row)
+            hits = []
+            for n in adm1_nodes:
+                if (normalize_arabic(n["name_short_ar"]) in ar_names
+                        or normalize_arabic(n["name_ar"]) in ar_names):
+                    hits.append((n, "ar"))
+                elif gulf and ((n.get("name_short_en") or "").lower()
+                               in en_names
+                               or (n.get("name_en") or "").lower()
+                               in en_names):
+                    hits.append((n, "en"))
+            if len(hits) == 1:
+                node, lang = hits[0]
+                code_to_gov[row["admin1"]] = node["_id"]
+                adm1_row_for_gov[node["_id"]] = row
+                adm1_match_lang[node["_id"]] = lang
+        unmapped_codes = {r["admin1"] for r in rows if r["fcode"] == "ADM1"} \
+            - set(code_to_gov)
+        unmapped_govs = [n for n in adm1_nodes
+                         if n["_id"] not in code_to_gov.values()]
+        if len(unmapped_codes) == len(unmapped_govs) == 1:
+            code_to_gov[unmapped_codes.pop()] = unmapped_govs[0]["_id"]
+            print(f"admin1 elimination mapping: {unmapped_govs[0]['_id']} "
+                  "(name not exact; governorate filter only)")
 
     index_ar, index_en = collections.defaultdict(list), \
         collections.defaultdict(list)
     for row in rows:
-        if row["fclass"] != "P":
+        if gulf:
+            if not (row["fclass"] == "P"
+                    or row["fcode"] in ("ADM2", "ADM3", "ISL")):
+                continue
+        elif row["fclass"] != "P":
+            continue
+        if not in_bbox(row):
             continue
         for name in arabic_names(row):
             index_ar[name].append(row)
@@ -176,12 +258,47 @@ def main() -> int:
                and not (n.get("lat") and n.get("lng"))]
     stats = collections.Counter()
     claims = {}  # node_id -> (row, confidence)
+    # Gulf adm1 fills double as anchors for their children in this run.
+    virtual_anchor = {}
+    if gulf:
+        for node in missing:
+            if node["level"] == "adm1" and node["_id"] in adm1_row_for_gov:
+                row = adm1_row_for_gov[node["_id"]]
+                virtual_anchor[node["_id"]] = (row["lat"], row["lng"])
+
+    def anchor_of(node):
+        """(lat, lng, level) of nearest coordinate-bearing ancestor."""
+        for anc in ancestors(node):
+            if anc.get("lat") and anc.get("lng"):
+                return anc["lat"], anc["lng"], anc["level"]
+            if anc["_id"] in virtual_anchor:
+                lat, lng = virtual_anchor[anc["_id"]]
+                return lat, lng, anc["level"]
+        return None
+
+    def refine(hits, primary_ids):
+        """Gulf: prefer primary-name matches, then populated places."""
+        if not gulf:
+            return hits
+        primary = [r for r in hits if r["geonameid"] in primary_ids]
+        if primary:
+            hits = primary
+        populated = [r for r in hits if r["fclass"] == "P"]
+        return populated or hits
+
+    cluster_km = 5.0 if gulf else 1.0
     for node in missing:
         gov = governorate(node)
         if node["level"] == "adm1":
+            if cc == "SA":
+                stats["adm1_macro_region_skipped"] += 1
+                continue
             row = adm1_row_for_gov.get(node["_id"])
             if row:
-                claims[node["_id"]] = (row, "geonames-adm1-exact-name")
+                conf = ("geonames-adm1-exact-name"
+                        if adm1_match_lang[node["_id"]] == "ar"
+                        else "geonames-adm1-exact-name-en")
+                claims[node["_id"]] = (row, conf)
                 stats["adm1_exact"] += 1
             else:
                 stats["adm1_no_exact_name"] += 1
@@ -207,28 +324,56 @@ def main() -> int:
         if not hits:
             stats["no_exact_name_hit"] += 1
             continue
-        anchor = next((a for a in ancestors(node)
-                       if a.get("lat") and a.get("lng")), None)
-        same_gov = [r for r in hits
-                    if gov and code_to_gov.get(r["admin1"]) == gov["_id"]]
+        anchor = anchor_of(node)
+        city_anchor = anchor if anchor and anchor[2] != "adm1" else None
+        same_gov = refine([r for r in hits
+                           if gov and code_to_gov.get(r["admin1"])
+                           == gov["_id"]], primary_ids)
         candidate = None
         if same_gov:
-            if cluster_ok(same_gov):
+            if not cluster_ok(same_gov, cluster_km):
+                stats["ambiguous_same_governorate_spread"] += 1
+            elif gulf and city_anchor and min(
+                    haversine_km(r["lat"], r["lng"],
+                                 city_anchor[0], city_anchor[1])
+                    for r in same_gov) > 60:
+                stats["same_governorate_far_from_parent_rejected"] += 1
+                print("same-governorate far reject", node["_id"],
+                      node["name_short_ar"], "->",
+                      [(r["name"], r["lat"], r["lng"]) for r in same_gov])
+            else:
                 candidate = (pick_row(same_gov),
                              "geonames-exact-name-gov-match",
                              "tier_a_same_governorate")
+        elif gulf and city_anchor is None:
+            country_hits = refine(hits, primary_ids)
+            if cluster_ok(country_hits, cluster_km):
+                candidate = (pick_row(country_hits),
+                             "geonames-exact-name-unique-country",
+                             "tier_c_unique_country")
             else:
-                stats["ambiguous_same_governorate_spread"] += 1
+                stats["no_anchor_ambiguous_country"] += 1
         elif anchor is None:
             stats["other_governorate_only_no_anchor"] += 1
         else:
-            near = [r for r in hits
-                    if haversine_km(r["lat"], r["lng"],
-                                    anchor["lat"], anchor["lng"]) <= 15]
-            rivals = [r for r in hits if r not in near
+            near_km = 40 if gulf else 15
+            near = refine([r for r in hits
+                           if haversine_km(r["lat"], r["lng"],
+                                           anchor[0], anchor[1]) <= near_km],
+                          primary_ids)
+            near_ids = {r["geonameid"] for r in near}
+            if gulf and near:
+                near_dist = min(haversine_km(r["lat"], r["lng"],
+                                             anchor[0], anchor[1])
+                                for r in near)
+                rival_km = max(45.0, 2 * near_dist)
+            else:
+                rival_km = 45.0
+            rivals = [r for r in refine(hits, primary_ids)
+                      if r["geonameid"] not in near_ids
                       and haversine_km(r["lat"], r["lng"],
-                                       anchor["lat"], anchor["lng"]) <= 45]
-            if near and not rivals and cluster_ok(near):
+                                       anchor[0], anchor[1]) <= rival_km]
+            if near and not rivals and cluster_ok(near, cluster_km):
                 candidate = (pick_row(near),
                              "geonames-exact-name-near-parent",
                              "tier_b_near_parent")
@@ -240,7 +385,7 @@ def main() -> int:
         if row["geonameid"] not in primary_ids and (
                 anchor is None
                 or haversine_km(row["lat"], row["lng"],
-                                anchor["lat"], anchor["lng"]) > 30):
+                                anchor[0], anchor[1]) > 30):
             stats["alias_only_far_from_parent_rejected"] += 1
             print("alias-only far reject", node["_id"],
                   node["name_short_ar"], "->", row["name"],
@@ -293,7 +438,7 @@ def main() -> int:
     for node_id in rejected:
         del claims[node_id]
 
-    print(f"EG active nodes missing coordinates: {len(missing)}")
+    print(f"{cc} active nodes missing coordinates: {len(missing)}")
     for key in sorted(stats):
         print(f"  {key}: {stats[key]}")
     print(f"accepted fills: {len(claims)}")
@@ -305,10 +450,10 @@ def main() -> int:
               f"-> geonames {row['geonameid']} {row['name']} "
               f"{row['lat']},{row['lng']} [{conf}]")
 
-    if not apply_changes:
-        print("dry-run only; pass --apply to write EG_overlay.json")
+    if not args.apply:
+        print(f"dry-run only; pass --apply to write {cc}_overlay.json")
         return 0
-    overlay = json.load(open(_OVERLAY, encoding="utf-8"))
+    overlay = json.load(open(overlay_path, encoding="utf-8"))
     update = overlay.setdefault("update", {})
     for node_id, (row, conf) in claims.items():
         entry = update.setdefault(node_id, {})
@@ -318,10 +463,30 @@ def main() -> int:
         entry["lat"] = row["lat"]
         entry["lng"] = row["lng"]
     overlay["update"] = {k: update[k] for k in sorted(update)}
-    with open(_OVERLAY, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(overlay, ensure_ascii=False, indent=1))
-    print(f"wrote {len(claims)} updates to EG_overlay.json; "
+    with open(overlay_path, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(overlay, ensure_ascii=False, indent=1,
+                            sort_keys=True) + "\n")
+    print(f"wrote {len(claims)} updates to {cc}_overlay.json; "
           "now run build_locations_data.py")
+    if gulf and claims:
+        provenance = {}
+        if os.path.exists(_PROVENANCE):
+            provenance = json.load(open(_PROVENANCE, encoding="utf-8"))
+        fills = provenance.setdefault(cc, {})
+        for node_id, (row, conf) in claims.items():
+            fills[node_id] = {
+                "geonameid": int(row["geonameid"]),
+                "geonames_name": row["name"],
+                "feature_code": row["fcode"],
+                "lat": row["lat"], "lng": row["lng"],
+                "confidence": conf,
+            }
+        provenance[cc] = {k: fills[k] for k in sorted(fills)}
+        with open(_PROVENANCE, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(provenance, ensure_ascii=False, indent=1,
+                                sort_keys=True) + "\n")
+        print(f"merged {len(claims)} fills into "
+              "data/geonames_gulf_provenance.json")
     return 0
 
 

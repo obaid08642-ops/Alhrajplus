@@ -1256,11 +1256,19 @@
  "schema": 1,
  "source_note": "Phase 2B-Gulf: towns/districts cross-checked vs repo-new Bahrain seed (4 gov/24 cities/11 districts, checked 2026-12-04 there; Jidhafs+Sitra Capital, Sanabis+A'ali Northern) and expanded; name fixes (Zallaq, Janabiya, Hamad/Isa/Zayed Town).",
  "update": {
+  "bh-ca": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 26.21667,
+   "lng": 50.58333
+  },
   "bh-ca-01": {
    "lat": 26.2285,
    "lng": 50.586
   },
   "bh-ca-01-496816a6": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.23967,
+   "lng": 50.53685,
    "name_en": "Seef",
    "name_short_en": "Seef",
    "names": {
@@ -1269,6 +1277,9 @@
    }
   },
   "bh-ca-01-8e083770": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21722,
+   "lng": 50.54056,
    "name_en": "Adliya",
    "name_short_en": "Adliya",
    "names": {
@@ -1276,19 +1287,117 @@
     "en": "Adliya"
    }
   },
+  "bh-ca-01-mahooz": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21222,
+   "lng": 50.58889
+  },
+  "bh-ca-01-zinj": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21528,
+   "lng": 50.56417
+  },
+  "bh-ca-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.15472,
+   "lng": 50.62056
+  },
+  "bh-ca-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21056,
+   "lng": 50.61167
+  },
+  "bh-ca-bilad-al-qadeem": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21167,
+   "lng": 50.56194
+  },
+  "bh-ca-tubli": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.18694,
+   "lng": 50.54944
+  },
+  "bh-mu": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 26.25,
+   "lng": 50.61667
+  },
   "bh-mu-01": {
    "lat": 26.2572,
    "lng": 50.6111
   },
+  "bh-mu-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.24556,
+   "lng": 50.65417
+  },
+  "bh-mu-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.25611,
+   "lng": 50.63222
+  },
+  "bh-mu-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.2922,
+   "lng": 50.6662
+  },
+  "bh-mu-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.27333,
+   "lng": 50.65028
+  },
+  "bh-mu-al-dair": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.28417,
+   "lng": 50.62361
+  },
+  "bh-mu-busaiteen": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.26944,
+   "lng": 50.60778
+  },
+  "bh-mu-samaheej": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.28,
+   "lng": 50.635
+  },
+  "bh-no": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 26.15,
+   "lng": 50.46667
+  },
   "bh-no-01": {
    "lat": 26.1147,
    "lng": 50.5069
+  },
+  "bh-no-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21306,
+   "lng": 50.45
+  },
+  "bh-no-03": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 26.22722,
+   "lng": 50.55083
+  },
+  "bh-no-04": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21806,
+   "lng": 50.47056
+  },
+  "bh-no-05": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.19417,
+   "lng": 50.48194
   },
   "bh-no-06": {
    "aliases": [
     "جنبية",
     "Janabiya"
    ],
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.19,
+   "lng": 50.46778,
    "name_ar": "الجنبية",
    "name_short_ar": "الجنبية",
    "names": {
@@ -1296,11 +1405,119 @@
     "en": "Janabiya"
    }
   },
+  "bh-no-aali": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.16298,
+   "lng": 50.51594
+  },
+  "bh-no-abu-saiba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.2175,
+   "lng": 50.50694
+  },
+  "bh-no-al-jasra": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.16222,
+   "lng": 50.44917
+  },
+  "bh-no-bani-jamrah": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.20972,
+   "lng": 50.45972
+  },
+  "bh-no-barbar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.22944,
+   "lng": 50.48083
+  },
+  "bh-no-buri": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.15139,
+   "lng": 50.4975
+  },
+  "bh-no-dar-kulaib": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 26.06861,
+   "lng": 50.50389
+  },
+  "bh-no-dumistan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.12639,
+   "lng": 50.48111
+  },
+  "bh-no-hamala": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.14333,
+   "lng": 50.45944
+  },
+  "bh-no-karbabad": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 26.23028,
+   "lng": 50.52944
+  },
+  "bh-no-karrana": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.22917,
+   "lng": 50.50944
+  },
+  "bh-no-karzakan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.11556,
+   "lng": 50.48194
+  },
+  "bh-no-malkiya": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.09806,
+   "lng": 50.48667
+  },
+  "bh-no-maqaba": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21083,
+   "lng": 50.4875
+  },
+  "bh-no-markh": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21028,
+   "lng": 50.47333
+  },
+  "bh-no-muqsha": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 26.22139,
+   "lng": 50.51667
+  },
+  "bh-no-sadad": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.08278,
+   "lng": 50.48972
+  },
+  "bh-no-salmabad": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.18306,
+   "lng": 50.52472
+  },
+  "bh-no-shahrakan": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.07528,
+   "lng": 50.50139
+  },
+  "bh-no-shakhura": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.21472,
+   "lng": 50.50694
+  },
+  "bh-so": {
+   "confidence": "geonames-adm1-exact-name",
+   "lat": 25.86667,
+   "lng": 50.58333
+  },
   "bh-so-01": {
    "lat": 26.13,
    "lng": 50.555
   },
   "bh-so-01-44a0b189": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.12389,
+   "lng": 50.57361,
    "name_en": "East Riffa",
    "name_short_en": "East Riffa",
    "names": {
@@ -1309,6 +1526,9 @@
    }
   },
   "bh-so-01-b4bbc4b2": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.13278,
+   "lng": 50.52028,
    "name_en": "West Riffa",
    "name_short_en": "West Riffa",
    "names": {
@@ -1317,11 +1537,19 @@
    }
   },
   "bh-so-02": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.17361,
+   "lng": 50.54778,
    "name_ar": "مدينة عيسى",
    "names": {
     "ar": "مدينة عيسى",
     "en": "Isa Town"
    }
+  },
+  "bh-so-03": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.08444,
+   "lng": 50.55056
   },
   "bh-so-04": {
    "name_ar": "مدينة زايد",
@@ -1335,12 +1563,45 @@
     "بلاج الجزائر",
     "Zallaq"
    ],
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.0475,
+   "lng": 50.48639,
    "name_ar": "الزلاق",
    "name_short_ar": "الزلاق",
    "names": {
     "ar": "الزلاق",
     "en": "Zallaq"
    }
+  },
+  "bh-so-al-dur": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.97889,
+   "lng": 50.61499
+  },
+  "bh-so-askar": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.05722,
+   "lng": 50.61639
+  },
+  "bh-so-jaww": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 25.99861,
+   "lng": 50.61667
+  },
+  "bh-so-jid-ali": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 26.17917,
+   "lng": 50.56028
+  },
+  "bh-so-sakhir": {
+   "confidence": "geonames-exact-name-gov-match",
+   "lat": 26.0625,
+   "lng": 50.52722
+  },
+  "bh-so-sanad": {
+   "confidence": "geonames-exact-name-unique-country",
+   "lat": 26.15028,
+   "lng": 50.58194
   }
  }
 }
