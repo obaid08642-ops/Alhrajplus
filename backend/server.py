@@ -93,6 +93,7 @@ from site_controls import (
     moderation_needs_review as _moderation_needs_review,
 )
 import seo_surfaces as _seo
+import keywords as _keywords
 import notification_i18n as _notif_i18n
 import trust_lifecycle as _trust
 import masked_numbers as _masked
@@ -9998,6 +9999,37 @@ async def admin_search_report(country_code: Optional[str] = None):
     }
 
 
+@admin_router.get("/reports/keyword-evidence")
+async def admin_keyword_evidence_report(
+    country_code: Optional[str] = None,
+    limit: int = Query(100, ge=1, le=500),
+    min_count: int = Query(1, ge=1),
+):
+    """Top internal search queries as keyword-registry evidence (SEO S2).
+
+    Internal search demand already exists: POST /api/search/log
+    maintains search_terms (query + country + counters, no PII).
+    This report shapes the top terms as unmapped candidate evidence
+    rows (evidence_class=internal-search) for the keyword registry;
+    a human assigns category/target before any row can be approved —
+    nothing here is auto-published. Country isolation: terms are
+    never aggregated across countries; without country_code each row
+    still carries its own country.
+    """
+    query = {"count": {"$gte": min_count}}
+    if country_code:
+        query["country_code"] = country_code.upper()
+    docs = await db.search_terms.find(query, {"_id": 0}).sort(
+        "count", -1).limit(limit).to_list(length=limit)
+    rows = _keywords.internal_search_evidence_rows(docs, min_count=min_count)
+    return {
+        "evidence_class": "internal-search",
+        "country_code": country_code.upper() if country_code else None,
+        "terms": rows[:limit],
+        "distinct_terms": len(rows),
+    }
+
+
 @admin_router.get("/reports/funnel")
 async def admin_funnel_report(days: int = Query(30, ge=1, le=90)):
     """Conversion funnel from analytics_events + offers (admin pack 1)."""
@@ -12539,7 +12571,14 @@ async def log_search(body: SearchLogIn, request: Request, country_code: Optional
     cc = country_code_or_default(body.country_code or country_code)
     # Trending is market-scoped. Never aggregate a query from one country into
     # another country's discovery surface.
-    if body.results is None:
+    # PII-shaped queries (phone/email/URL pasted into search) never enter
+    # aggregate search_terms: it feeds the public trending surface and the
+    # admin keyword-evidence report. The user's own history below is private
+    # and unaffected.
+    aggregate = not _keywords.looks_like_pii(q)
+    if not aggregate:
+        pass
+    elif body.results is None:
         # Submit-time log (no result count known): trending counter only.
         await db.search_terms.update_one(
             {"country_code": cc, "q_lower": q.lower()},
@@ -12578,8 +12617,12 @@ async def trending_searches(country_code: Optional[str] = None, limit: int = 10)
     cc = country_code_or_default(country_code)
     items = await db.search_terms.find(
         {"country_code": cc}, {"_id": 0, "q": 1, "count": 1}
-    ).sort("count", -1).limit(max(1, min(limit, 30))).to_list(length=30)
-    return [{"query": it["q"], "count": it.get("count", 0)} for it in items]
+    ).sort("count", -1).limit(max(1, min(limit, 30)) * 3).to_list(length=90)
+    # Legacy rows recorded before the PII recording filter must not
+    # surface on this public endpoint either.
+    clean = [it for it in items if not _keywords.looks_like_pii(it["q"])]
+    return [{"query": it["q"], "count": it.get("count", 0)}
+            for it in clean[:max(1, min(limit, 30))]]
 
 
 @api.get("/search/suggest")
@@ -15969,7 +16012,13 @@ async def startup():
     await _safe_index(db.phone_verification_attempts, [("user_id", 1), ("created_at", -1)])
     await _safe_index(db.security_events, [("user_id", 1), ("at", -1)])
     await db.reports.create_index("status")
-    await db.search_terms.create_index("q_lower", unique=True)
+    # search_terms is country-scoped (trending/evidence never aggregate
+    # across markets): uniqueness is (country_code, q_lower). The old
+    # unique q_lower-only index made the same query in a second country
+    # fail its upsert insert, silently losing that market's demand.
+    await _drop_legacy_index(db.search_terms, "q_lower_1")
+    await _safe_index(db.search_terms, [("country_code", 1), ("q_lower", 1)],
+                      unique=True)
     await db.search_terms.create_index([("count", -1)])
     await db.search_history.create_index([("user_id", 1), ("q_lower", 1)], unique=True)
     await db.search_history.create_index([("user_id", 1), ("ts", -1)])
