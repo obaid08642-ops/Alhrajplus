@@ -177,6 +177,11 @@ function Navigation() {
                 MyApplications: "my-applications",
                 Chat: "chat-thread/:to?",
                 CategoryListings: "category/:categoryKey",
+                // S5 deep-link map (backend/seo_s5.py DEEP_LINK_ROUTES):
+                // /city/:slug/:categoryKey -> category list in that
+                // city; /city/:slug -> Search pre-filtered by city.
+                CityCategory: "city/:slug/:categoryKey",
+                CitySearch: "city/:slug",
                 Categories: "categories",
                 Search: "search",
                 Map: "map",
@@ -243,6 +248,8 @@ function Navigation() {
                 <Stack.Screen name="Search" component={SearchScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: t("التصنيفات") }} />
                 <Stack.Screen name="CategoryListings" component={CategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || "" })} />
+                <Stack.Screen name="CityCategory" component={CategoryListingsScreen} options={({ route }) => ({ title: route.params?.name || "" })} />
+                <Stack.Screen name="CitySearch" component={SearchScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t("الإشعارات") }} />
                 <Stack.Screen name="NotifSettings" component={NotifSettingsScreen} options={{ title: t("إعدادات الإشعارات") }} />
                 <Stack.Screen name="SavedSearches" component={SavedSearchesScreen} options={{ title: t("الأبحاث المحفوظة") }} />

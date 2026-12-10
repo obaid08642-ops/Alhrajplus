@@ -175,6 +175,41 @@ def _validate_city_sitemap_rows(rows):
 
 def _landing_child_links(country):
     return _landing_sitemap_rows()
+
+
+# S5-B surfaces (deep links / comparison / deal posts)
+ROUTES_S5B = ("/seo/deep-links", "/compare", "/seo/compare",
+              "/admin/seo/deal-post/{listing_id}")
+ASSOCIATION_404 = ("Android App Links are not configured",
+                   "iOS Universal Links are not configured")
+
+
+# S5-A surfaces (market reports / buying guides)
+ROUTES_S5A = ("/market/city/{slug}/{category_key}",
+              "/market/{category}/{make_slug}/{model_slug}",
+              "/city/{slug}/market/{category}/{make_slug}/{model_slug}",
+              "/seo/market-report", "/guides", "/guides/{slug}",
+              "/seo/guides", "/seo/guide")
+
+
+def _priced_match_clauses():
+    return []
+
+
+async def _market_report_sitemap_rows():
+    return []
+
+
+async def _landing_and_report_sitemap_rows():
+    return []
+
+
+async def _report_link(scope, site):
+    return None
+
+
+def _guide_links(category, site):
+    return []
 '''
 
 SEO_SURFACES = '''
@@ -248,6 +283,78 @@ def city_seo_html(site, node):
     breadcrumb = {"@type": "BreadcrumbList", "itemListElement": []}
     return ('<link rel="canonical" href="x" />'
             '<link rel="alternate" hreflang="x-default" href="x" />')
+
+
+# S5-A market reports + guides
+REPORT_WINDOW_DAYS = 90
+REPORT_MIN_PRICED = 20
+REPORT_MIN_SELLERS = 5
+REPORT_EXCLUDED_CATEGORIES = ("jobs", "services", "auctions", "all")
+REPORT_BREAKDOWN_MIN_SELLERS = 3
+OG = "og:image"
+LLMS_S5A_PATTERNS = "/market/{{cars|phones}}/ /guides/{{slug}}/"
+
+
+def market_report_gate(priced_total, sellers):
+    return {"indexable": priced_total >= REPORT_MIN_PRICED}
+
+
+def market_report_html(site):
+    return {"@type": "Dataset", "temporalCoverage": "2026-01-01/2026-04-01",
+            "measurementTechnique": "median of asking prices",
+            "article": {"@type": "Article"}}
+
+
+def market_report_markdown(site):
+    return "# report"
+
+
+def market_report_sitemap_rows(model_rows, citycat_rows):
+    return []
+
+
+def guide_html(site, guide):
+    return {"@type": "FAQPage", "howto": {"@type": "HowTo"}}
+
+
+def guides_index_html(site):
+    return "guides"
+
+
+def llms_guide_lines(site, guides):
+    return [site + guide_path(guide['slug']) for guide in guides]
+'''
+
+SEO_S5 = '''
+ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS = "env"
+IOS_UNIVERSAL_LINK_APP_IDS = "env"
+_PLACEHOLDER = ("example",)
+DEEP_LINK_ROUTES = ("/listing/:id", "/category/:categoryKey",
+                    "/city/:slug", "CityCategory", "CitySearch")
+COMPARISON_REVIEWED_AT = "2026-12-10"
+UTM_SOURCES = ("share",)
+
+
+def comparison_payload(lang):
+    return {"manual_only": True, "auto_posting": False}
+
+
+def comparison_html(site, lang):
+    return "<html></html>"
+
+
+def comparison_markdown(site, lang):
+    return "# compare"
+'''
+
+SEO_GUIDES = '''
+GUIDES = [
+    {"slug": "car-inspection"},
+    {"slug": "car-ownership-transfer"},
+    {"slug": "renting-safely"},
+    {"slug": "phone-buying-safety"},
+    {"slug": "job-safety"},
+]
 '''
 
 
@@ -280,7 +387,14 @@ INDEX_HTML = '''<!doctype html>
 </head><body><div id="root"></div></body></html>
 '''
 
-APP_JS = 'export const A = () => <img src="/logo.png" alt="logo" />;\n'
+APP_JS = (
+    'export const A = () => <img src="/logo.png" alt="logo" />;\n'
+    '<Route path="/compare" />\n'
+    '<Route path="/market/city/:slug/:categoryKey" />\n'
+    '<Route path="/market/:categoryKey/:brand/:model" />\n'
+    '<Route path="/city/:slug/market/:categoryKey/:brand/:model" />\n'
+    '<Route path="/guides" />\n'
+    '<Route path="/guides/:slug" />\n')
 
 
 def build_tree(root: Path, overrides: dict[str, str] | None = None) -> Path:
@@ -295,7 +409,15 @@ def build_tree(root: Path, overrides: dict[str, str] | None = None) -> Path:
         "frontend/src/pages/CategoryPage.js":
             'api.get("/seo/landing");',
         "frontend/src/pages/AnswerPage.js":
-            'api.get("/seo/answer");', 
+            'api.get("/seo/answer");',
+        "backend/seo_s5.py": SEO_S5,
+        "backend/seo_guides.py": SEO_GUIDES,
+        "docs/SEO-S5-ASO-AR.md": "# ASO pack\nStore copy.\n",
+        "mobile/App.js": "CityCategory CitySearch",
+        "frontend/src/pages/MarketReportPage.js":
+            'api.get("/seo/market-report");',
+        "frontend/src/pages/GuidePage.js":
+            'api.get("/seo/guide"); api.get("/seo/guides");',
         "tools/seo_guard_allowlist.json": json.dumps(
             {"same_as": {}, "img_alt": {}}),
     }

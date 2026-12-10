@@ -64,6 +64,12 @@ const IntentLandingPage = lazy(() => import("@/pages/IntentLandingPage"));
 const CategoryPage = lazy(() => import("@/pages/CategoryPage"));
 // S4 local buy-answer page: lazy, consumes /api/seo/answer.
 const AnswerPage = lazy(() => import("@/pages/AnswerPage"));
+// S5 competitor comparison: lazy, consumes /api/seo/compare.
+const ComparePage = lazy(() => import("@/pages/ComparePage"));
+// S5 market price reports + buying guides: lazy, consume
+// /api/seo/market-report and /api/seo/guide(s).
+const MarketReportPage = lazy(() => import("@/pages/MarketReportPage"));
+const GuidePage = lazy(() => import("@/pages/GuidePage"));
 const VerifySellerPage = lazy(() => import("@/pages/VerifySellerPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
 
@@ -189,6 +195,13 @@ function AppRouter() {
             <Route path="/city/:slug/:categoryKey" element={<Layout><IntentLandingPage kind="city-category" /></Layout>} />
             <Route path="/city/:slug" element={<Layout><IntentLandingPage kind="city" /></Layout>} />
             <Route path="/answer/:kind/:slug/:categoryKey" element={<Layout><AnswerPage /></Layout>} />
+            {/* S5 market reports + guides: human pages at the same
+                URLs the bot surfaces serve, same facts and gate. */}
+            <Route path="/market/city/:slug/:categoryKey" element={<Layout><MarketReportPage kind="city-category" /></Layout>} />
+            <Route path="/market/:categoryKey/:brand/:model" element={<Layout><MarketReportPage kind="model-country" /></Layout>} />
+            <Route path="/city/:slug/market/:categoryKey/:brand/:model" element={<Layout><MarketReportPage kind="model-city" /></Layout>} />
+            <Route path="/guides" element={<Layout><GuidePage /></Layout>} />
+            <Route path="/guides/:slug" element={<Layout><GuidePage /></Layout>} />
             <Route path="/listing/:id" element={<Layout><ListingDetail /></Layout>} />
             <Route path="/seller/:sellerId" element={<Layout><SellerStorefrontPage /></Layout>} />
             <Route path="/company/:employerId" element={<Layout><CompanyPage /></Layout>} />
@@ -216,6 +229,7 @@ function AppRouter() {
             <Route path="/auctions" element={<Layout><AuctionsPage /></Layout>} />
             <Route path="/flights" element={<Layout><FlightsPage /></Layout>} />
             <Route path="/deals" element={<Layout><DealsPage /></Layout>} />
+            <Route path="/compare" element={<Layout><ComparePage /></Layout>} />
             <Route path="/wallet" element={<><NoIndexSEO /><Layout><WalletPage /></Layout></>} />
             <Route path="/settings" element={<><NoIndexSEO /><Layout><SettingsPage /></Layout></>} />
             <Route path="/terms" element={<Layout><TermsPage /></Layout>} />

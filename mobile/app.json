@@ -91,15 +91,123 @@
           "data": [
             {
               "scheme": "https",
-              "host": "alhraj.online"
+              "host": "alhraj.online",
+              "pathPrefix": "/listing/"
             },
             {
               "scheme": "https",
-              "host": "www.alhraj.online"
+              "host": "alhraj.online",
+              "pathPrefix": "/category/"
             },
             {
               "scheme": "https",
-              "host": "alhrajplus.com"
+              "host": "alhraj.online",
+              "pathPrefix": "/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/seller/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/company/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/deals"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/auctions"
+            },
+            {
+              "scheme": "https",
+              "host": "alhraj.online",
+              "pathPrefix": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/seller/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/company/"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/deals"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/auctions"
+            },
+            {
+              "scheme": "https",
+              "host": "www.alhraj.online",
+              "pathPrefix": "/reels"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/listing/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/category/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/city/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/seller/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/company/"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/deals"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/auctions"
+            },
+            {
+              "scheme": "https",
+              "host": "alhrajplus.com",
+              "pathPrefix": "/reels"
             }
           ]
         }
