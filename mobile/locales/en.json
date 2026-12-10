@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "infoPlist": {
+      "NSLocationWhenInUseUsageDescription": "The app uses your location to show listings near you",
+      "NSCameraUsageDescription": "The app needs your permission to use the camera to add photos to your listings",
+      "NSPhotoLibraryUsageDescription": "The app needs your permission to access your photos to upload your listings",
+      "NSMicrophoneUsageDescription": "The app uses the microphone for voice calls and voice messages",
+      "NSFaceIDUsageDescription": "The app uses Face ID for secure sign-in"
+    }
+  }
+}

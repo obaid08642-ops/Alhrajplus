@@ -120,8 +120,15 @@ def moderation_needs_review(user: dict, settings: dict | None,
         return True
     min_trust = settings.get("min_trust_score")
     if min_trust is not None:
+        # Phase 7: computed trust (real signals) is the gate input. The
+        # stored trust_score is a 50/60 signup default and must never
+        # satisfy the gate; it is only a legacy fallback for callers that
+        # do not supply computed_trust_score at all.
+        score = user.get("computed_trust_score")
+        if score is None:
+            score = user.get("trust_score")
         try:
-            if float(user.get("trust_score") or 0) < float(min_trust):
+            if float(score or 0) < float(min_trust):
                 return True
         except (TypeError, ValueError):
             pass

@@ -22,6 +22,14 @@ async function getOrCreate(key, prefix) {
     }
 }
 
+export async function getAnalyticsIds() {
+    const [visitor_id, session_id] = await Promise.all([
+        getOrCreate(VISITOR_KEY, "v"),
+        getOrCreate(SESSION_KEY, "s"),
+    ]);
+    return { visitor_id, session_id };
+}
+
 export async function trackEvent(event, details = {}) {
     try {
         const [visitor_id, session_id] = await Promise.all([

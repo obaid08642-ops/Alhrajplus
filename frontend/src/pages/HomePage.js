@@ -10,6 +10,7 @@ import PriceDisplay from "@/components/listings/PriceDisplay";
 import AdSlot from "@/components/listings/AdSlot";
 import { StoryStrip, TrendingSection, RecommendedSection, RecentSection } from "@/components/discovery/HomeDiscovery";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
+import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 
 export default function HomePage() {
     const { t, pickName, tr, lang } = useI18n();
@@ -287,7 +288,7 @@ function AdSlotInline() {
     return (
         <a href={ad.link_url || "#"} target="_blank" rel="noopener noreferrer" data-testid="ad-inline" className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] transition-all relative block">
             <div className="aspect-[4/3] overflow-hidden">
-                <img src={ad.image_url} alt={ad.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                <img src={optimizeImage(ad.image_url, { w: 768 })} srcSet={buildSrcSet(ad.image_url, [320, 480, 768, 1024])} sizes="(max-width: 768px) 100vw, 768px" alt={ad.title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
             </div>
             <div className="p-2.5">
                 <div className="flex items-center gap-1 mb-1">
@@ -304,7 +305,7 @@ function WideListingCard({ listing }) {
         <Link to={`/listing/${listing.id}`} className="group flex bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:shadow-lg transition-all">
             <div className="w-32 sm:w-48 shrink-0 aspect-square overflow-hidden bg-[var(--surface-elevated)]">
                 {listing.images?.[0] ? (
-                    <img src={listing.images[0]} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    <img src={optimizeImage(listing.images[0], { w: 480 })} srcSet={buildSrcSet(listing.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 128px, 192px" alt="" loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                 ) : <div className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-2 p-3 text-center"><span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={30} /></span><span className="text-[11px] font-arabic font-bold text-[var(--text)] line-clamp-3">{listing.title}</span></div>}
             </div>
             <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">

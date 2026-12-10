@@ -86,6 +86,12 @@ def compute_trust(signals: dict, now: Optional[datetime] = None) -> dict:
     rating_count = max(0, int(signals.get("rating_count") or 0))
     rating_avg = float(signals.get("rating_avg") or 0)
     open_reports = max(0, int(signals.get("open_reports") or 0))
+    # Phase 7: identity verification expires. An expired identity earns
+    # no points and no badge credit until renewed; legacy verified rows
+    # without an expiry keep counting (expiry unknown, not expired).
+    identity_expires = _parse_dt(signals.get("identity_expires_at"))
+    identity_expired = bool(identity_expires and identity_expires <= now)
+    identity_ok = bool(signals.get("identity_verified")) and not identity_expired
 
     completed_points = min(POINTS["completed_listings"],
                            round(sold / 10 * POINTS["completed_listings"]))
@@ -103,8 +109,8 @@ def compute_trust(signals: dict, now: Optional[datetime] = None) -> dict:
         {"key": "email_verified", "earned": bool(signals.get("email_verified")),
          "points": POINTS["email_verified"] if signals.get("email_verified") else 0,
          "max_points": POINTS["email_verified"]},
-        {"key": "identity_verified", "earned": bool(signals.get("identity_verified")),
-         "points": POINTS["identity_verified"] if signals.get("identity_verified") else 0,
+        {"key": "identity_verified", "earned": identity_ok,
+         "points": POINTS["identity_verified"] if identity_ok else 0,
          "max_points": POINTS["identity_verified"]},
         {"key": "account_age", "earned": _age_points(age_days) > 0,
          "points": _age_points(age_days), "max_points": POINTS["account_age"],
@@ -145,7 +151,10 @@ def compute_trust(signals: dict, now: Optional[datetime] = None) -> dict:
         "signals": {
             "phone_verified": bool(signals.get("phone_verified")),
             "email_verified": bool(signals.get("email_verified")),
-            "identity_verified": bool(signals.get("identity_verified")),
+            "identity_verified": identity_ok,
+            "identity_expired": identity_expired,
+            "identity_expires_at": (identity_expires.isoformat()
+                                    if identity_expires else None),
             "age_days": age_days,
             "sold_count": sold,
             "active_count": max(0, int(signals.get("active_count") or 0)),
@@ -168,6 +177,81 @@ def public_trust(trust: dict) -> dict:
         "rating_avg": trust["signals"]["rating_avg"],
         "rating_count": trust["signals"]["rating_count"],
         "sold_count": trust["signals"]["sold_count"],
+    }
+
+
+def identity_verified_active(user: Optional[dict],
+                               now: Optional[datetime] = None) -> bool:
+    """Central identity-verification check honoring expiry (Phase 7 closure).
+
+    Every surface (detail, cards, comments, chat, leaderboard, search /
+    admin filters, broadcasts, phone lookup, welcome coins) must use
+    this instead of the raw ``verified`` flag, so an expired identity
+    stops counting everywhere at once. Legacy rows verified before
+    expiry existed have no ``identity_expires_at`` and keep counting
+    (expiry unknown, not expired) — documented legacy behaviour; every
+    NEW verification written by the admin endpoints always carries an
+    expiry, so the legacy population only shrinks.
+    """
+    if not user or not user.get("verified"):
+        return False
+    expires = _parse_dt(user.get("identity_expires_at"))
+    if expires is None:
+        return True  # legacy row without expiry: keep counting
+    return expires > (now or datetime.now(timezone.utc))
+
+
+def identity_verified_query(now: Optional[datetime] = None) -> dict:
+    """Mongo filter matching exactly identity_verified_active() rows.
+
+    ``identity_expires_at`` is stored as an ISO-8601 UTC string by the
+    admin endpoints, so a lexical ``$gt`` against the ISO now-string is
+    a correct chronological comparison; missing/null expiry is the
+    legacy keep-counting case.
+    """
+    now_iso = (now or datetime.now(timezone.utc)).isoformat()
+    return {"verified": True, "$or": [
+        {"identity_expires_at": {"$exists": False}},
+        {"identity_expires_at": None},
+        {"identity_expires_at": {"$gt": now_iso}},
+    ]}
+
+
+def identity_unverified_query(now: Optional[datetime] = None) -> dict:
+    """Mongo filter matching rows identity_verified_active() rejects:
+    never verified, or verified but expired."""
+    now_iso = (now or datetime.now(timezone.utc)).isoformat()
+    return {"$or": [
+        {"verified": {"$ne": True}},
+        {"identity_expires_at": {"$lte": now_iso}},
+    ]}
+
+
+def verification_block(user: dict, now: Optional[datetime] = None) -> dict:
+    """Phase 7 verification tiers (backend fields of record).
+
+    Tiers: none -> contact (phone verified) -> identity (identity
+    verified and unexpired). Email is a signal, not a tier. The block is
+    derived from stored fields (verified / identity_verified_at /
+    identity_expires_at / identity_method) so every surface renders the
+    same tier and the same expiry — an expired identity drops the tier
+    back to contact automatically, no cron needed.
+    """
+    now = now or datetime.now(timezone.utc)
+    expires = _parse_dt(user.get("identity_expires_at"))
+    expired = bool(expires and expires <= now)
+    identity = identity_verified_active(user, now)
+    contact = bool(user.get("phone_verified"))
+    tier = "identity" if identity else ("contact" if contact else "none")
+    return {
+        "tier": tier,
+        "phone_verified": contact,
+        "email_verified": bool(user.get("email_verified")),
+        "identity_verified": identity,
+        "identity_expired": expired,
+        "identity_verified_at": user.get("identity_verified_at"),
+        "identity_expires_at": (expires.isoformat() if expires else None),
+        "identity_method": user.get("identity_method"),
     }
 
 
