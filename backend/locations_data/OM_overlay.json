@@ -2193,6 +2193,11 @@
    "lat": 23.56027,
    "lng": 58.62765
   },
+  "om-ma-01-sidab": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 23.5955057,
+   "lng": 58.597595
+  },
   "om-ma-01-yiti": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 23.53342,
@@ -2227,6 +2232,11 @@
    "lat": 23.67,
    "lng": 58.19
   },
+  "om-ma-03-al-khoud": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 23.6182509,
+   "lng": 58.1802184
+  },
   "om-ma-03-rusayl": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 23.5429,
@@ -2240,6 +2250,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 23.538,
    "lng": 58.35449
+  },
+  "om-ma-04-al-khuwair": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 23.5862946,
+   "lng": 58.4297409
   },
   "om-ma-04-madinat-sultan-qaboos": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2355,6 +2370,16 @@
    "lat": 22.0888,
    "lng": 59.27853
   },
+  "om-ss-masirah": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 20.4162857,
+   "lng": 58.7319337
+  },
+  "om-ss-sur-al-ayjah": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 22.569792,
+   "lng": 59.5401851
+  },
   "om-ss-sur-bilad-sur": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 22.55532,
@@ -2445,6 +2470,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 16.74768,
    "lng": 53.42189
+  },
+  "om-za-sadah": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 17.0519074,
+   "lng": 55.0711265
   },
   "om-za-shalim-hallaniyat": {
    "confidence": "geonames-exact-name-gov-match",

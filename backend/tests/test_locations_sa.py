@@ -140,3 +140,94 @@ def test_sa_osm_review_facilities_inactive_and_renames_keep_old_names():
     assert index.get("sa-jed-037")["name_en"] == "Al Jamiah District"
     assert index.get("sa-has-07")["parent_id"] == "sa-hil"
     assert index.get("sa-has-07")["name_ar"] == "حي تركي"
+
+
+def test_sa_wrong_city_reparenting_2026_12_11():
+    """Wrong-city districts (OSM extract assigned neighbouring towns'
+    districts to the nearest big city) reparented to their real towns
+    on coords-cluster + district-name evidence (REGA/municipality
+    lists); see docs/SA-WRONG-CITY-REPARENT-2026-12-11.md.
+    198 flagged >40km -> 132 reparented, 31 resolved by fixing the
+    الخرج node coords (السيح), 35 left flagged with reasons."""
+    import math
+
+    from locations_core import LocationError
+
+    index = seed_index("SA")
+    nodes = _active()
+    by_id = {n["_id"]: n for n in load_seed_nodes("SA")}
+    kids = collections.Counter(n["parent_id"] for n in nodes
+                               if n["level"] == "adm3")
+    # new town nodes + previously zero-district towns now populated
+    assert kids["sa-hawtat-sudayr"] == 25   # ex-المجمعة
+    assert kids["sa-tumair"] == 9           # ex-المجمعة, new node
+    assert kids["sa-al-bijadiyah"] == 28    # ex-الدوادمي, new node
+    assert kids["sa-ruwaydat-al-ard"] == 21  # ex-القويعية (all of them)
+    assert kids["sa-dhahban"] == 16         # ex-جدة
+    assert kids["sa-thuwal"] == 7           # ex-جدة
+    assert kids["sa-al-fuwayliq"] == 8      # ex-البكيرية (all of them)
+    assert kids["sa-al-fawarah"] == 4       # ex-بريدة, new node
+    assert kids["sa-yabrin"] == 6           # ex-الأحساء, new node
+    assert kids["sa-tabarjal"] == 5         # ex-القريات
+    # 3 flagged + namesake حي السيل الكبير coherence move
+    assert kids["sa-as-sayl-al-kabir"] == 4
+    # القويعية had ONLY رويضة districts; البكيرية keeps حي الهلالية (at its coords)
+    assert kids["sa-al-quwayiyah"] == 0 and kids["sa-al-bukayriyah"] == 1
+    for town, region in [("تمير", "sa-central"), ("البجادية", "sa-central"),
+                         ("رويضة العرض", "sa-central"),
+                         ("الفويلق", "sa-central"), ("الفوارة", "sa-central"),
+                         ("يبرين", "sa-eastern"),
+                         ("السيل الكبير", "sa-western")]:
+        snap = resolve_location(index, "SA", city=town)
+        assert snap["region_id"] == region, town
+    # reparented districts resolve/post under the correct town; the
+    # district id itself is unchanged, so id-only references from
+    # existing listings/clients keep resolving (path shows new city)
+    for city, district, district_id in [
+            ("حوطة سدير", "الربعة", "sa-al-majmaah-ar-rabah"),
+            ("تمير", "الخالدية", "sa-al-majmaah-al-khalidiyah"),
+            ("البجادية", "صقرة", "sa-al-dawadmi-saqrah"),
+            ("رويضة العرض", "الواحة", "sa-al-quwayiyah-al-wahah"),
+            ("ذهبان", "بلدة ذهبان", "sa-jed-dhahban-town"),
+            ("ثول", "الشرائع", "sa-jed-asharai"),
+            ("الفويلق", "الإمارة", "sa-al-bukayriyah-alimarah"),
+            ("الفوارة", "الديرة", "sa-bur-addeerah-neighbourhood"),
+            ("يبرين", "الدوائر الحكومية", "sa-ahs-government-departments"),
+            ("طبرجل", "الجوهرة", "sa-qry-al-jawharah"),
+            ("السيل الكبير", "القدس", "sa-mak-al-quds")]:
+        snap = resolve_location(index, "SA", city=city, district=district)
+        assert snap["district_id"] == district_id, (city, district)
+        assert snap["location_path_ids"][-2] == snap["city_id"]
+        by_id_snap = resolve_location(index, "SA", district_id=district_id)
+        assert by_id_snap["city_id"] == snap["city_id"], district_id
+        # new-town filter clause includes the district; old city no longer
+        clause = location_filter_clause(index, "SA",
+                                        city_id=snap["city_id"])
+        assert district_id in clause["$or"][0]["location_path_ids"]["$in"]
+    # stale full chain (cached picker: old city_id + district_id) now
+    # normalizes via former_parent_id (backfilled for all 133 moved
+    # nodes) and returns the canonical current ancestry
+    stale = resolve_location(index, "SA", city_id="sa-al-majmaah",
+                             district_id="sa-al-majmaah-ar-rabah")
+    assert stale["district_id"] == "sa-al-majmaah-ar-rabah"
+    assert stale["city_id"] != "sa-al-majmaah"
+    assert "sa-al-majmaah" not in stale["location_path_ids"]
+    # الخرج: parentage was right, node coords were wrong (23.83,47.54
+    # desert SE); السيح city proper is 24.153,47.303
+    kharj = by_id["sa-khj"]
+    assert abs(kharj["lat"] - 24.1534515) < 1e-6
+    assert abs(kharj["lng"] - 47.3034493) < 1e-6
+    # honest remainder: exactly 35 active districts still >40km from
+    # parent (governorate villages / industrial / south-Jeddah /
+    # singletons without name evidence -- listed in the slice doc)
+    def hav(a, b, c, e):
+        p = math.radians
+        x = (math.sin(p(c - a) / 2) ** 2
+             + math.cos(p(a)) * math.cos(p(c)) * math.sin(p(e - b) / 2) ** 2)
+        return 2 * 6371 * math.asin(math.sqrt(x))
+
+    far = [n["_id"] for n in nodes if n["level"] == "adm3"
+           and n.get("lat") and by_id[n["parent_id"]].get("lat")
+           and hav(n["lat"], n["lng"], by_id[n["parent_id"]]["lat"],
+                   by_id[n["parent_id"]]["lng"]) > 40]
+    assert len(far) == 35, far
