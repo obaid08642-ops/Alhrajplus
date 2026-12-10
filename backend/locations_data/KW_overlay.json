@@ -2608,6 +2608,11 @@
    "lat": 28.63917,
    "lng": 47.93056
   },
+  "kw-ah-07": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 28.7823563,
+   "lng": 48.0636544
+  },
   "kw-ah-abu-halifa": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.13222,
@@ -2617,6 +2622,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 28.7375,
    "lng": 48.37278
+  },
+  "kw-ah-ali-sabah-al-salem": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 28.9555874,
+   "lng": 48.1507963
   },
   "kw-ah-dabaiya": {
    "confidence": "geonames-exact-name-unique-country",
@@ -2648,10 +2658,20 @@
    "lat": 29.145,
    "lng": 48.13028
   },
+  "kw-ah-mina-abdullah": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 28.9776635,
+   "lng": 48.092151
+  },
   "kw-ah-riqqa": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.14583,
    "lng": 48.09472
+  },
+  "kw-ah-sabah-al-ahmad-sea-city": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 28.6503241,
+   "lng": 48.3468112
   },
   "kw-ah-sabahiya": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2676,6 +2696,11 @@
   "kw-fa-01": {
    "lat": 29.2778,
    "lng": 47.9583
+  },
+  "kw-fa-02": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2828632,
+   "lng": 47.9758203
   },
   "kw-fa-03": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2747,6 +2772,11 @@
    "lat": 29.27081,
    "lng": 47.88296
   },
+  "kw-fa-west-abdullah-al-mubarak": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2365685,
+   "lng": 47.8519614
+  },
   "kw-ha": {
    "confidence": "geonames-adm1-exact-name",
    "lat": 29.3,
@@ -2779,6 +2809,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.31167,
    "lng": 48.07417
+  },
+  "kw-ha-anjafa": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2935751,
+   "lng": 48.0879269
   },
   "kw-ha-bidaa": {
    "confidence": "geonames-exact-name-unique-country",
@@ -2844,6 +2879,16 @@
    "lat": 29.31568,
    "lng": 47.74634
   },
+  "kw-ja-kabd": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.0966692,
+   "lng": 47.7422957
+  },
+  "kw-ja-mutlaa": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.4727409,
+   "lng": 47.6031282
+  },
   "kw-ja-naeem": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.33548,
@@ -2863,6 +2908,16 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.34519,
    "lng": 47.68575
+  },
+  "kw-ja-salmi": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.0986411,
+   "lng": 46.6787785
+  },
+  "kw-ja-sulaibiya-industrial": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.2872398,
+   "lng": 47.8475184
   },
   "kw-ja-taima": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2908,10 +2963,20 @@
    "lat": 29.34139,
    "lng": 47.96333
   },
+  "kw-ku-abdullah-al-salem": {
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 29.3535991,
+   "lng": 47.9802873
+  },
   "kw-ku-adailiya": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.32636,
    "lng": 47.98148
+  },
+  "kw-ku-al-sour-gardens": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.3634778,
+   "lng": 47.9823419
   },
   "kw-ku-daiya": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2943,6 +3008,11 @@
    "lat": 29.31538,
    "lng": 47.87289
   },
+  "kw-ku-jaber-al-ahmad": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.3427117,
+   "lng": 47.7639361
+  },
   "kw-ku-khaldiya": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.3266,
@@ -2958,6 +3028,18 @@
    "lat": 29.36556,
    "lng": 47.97806
   },
+  "kw-ku-nahda": {
+   "confidence": "osm-exact-name-unique-country",
+   "former_parent_id": "kw-ku",
+   "lat": 29.3028796,
+   "lng": 47.8609025,
+   "parent_id": "kw-ja"
+  },
+  "kw-ku-northwest-sulaibikhat": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.328167,
+   "lng": 47.8068916
+  },
   "kw-ku-nuzha": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.3427,
@@ -2967,6 +3049,13 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.34888,
    "lng": 48.00586
+  },
+  "kw-ku-qairawan": {
+   "confidence": "osm-exact-name-unique-country",
+   "former_parent_id": "kw-ku",
+   "lat": 29.3013827,
+   "lng": 47.8004084,
+   "parent_id": "kw-ja"
   },
   "kw-ku-qibla": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2978,6 +3067,13 @@
    "lat": 29.31222,
    "lng": 47.98556
   },
+  "kw-ku-shaab": {
+   "confidence": "osm-exact-name-unique-country",
+   "former_parent_id": "kw-ku",
+   "lat": 29.351113,
+   "lng": 48.0246731,
+   "parent_id": "kw-ha"
+  },
   "kw-ku-sharq": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.37944,
@@ -2985,18 +3081,30 @@
   },
   "kw-ku-shuhada": {
    "confidence": "geonames-exact-name-unique-country",
+   "former_parent_id": "kw-ku",
    "lat": 29.2714,
-   "lng": 48.03364
+   "lng": 48.03364,
+   "parent_id": "kw-ha"
   },
   "kw-ku-shuwaikh": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.34361,
    "lng": 47.94611
   },
+  "kw-ku-shuwaikh-industrial": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.323567,
+   "lng": 47.9361162
+  },
   "kw-ku-shuwaikh-shuwaikh-health": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 29.3254,
    "lng": 47.8942
+  },
+  "kw-ku-shuwaikh-shuwaikh-residential": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 29.3544104,
+   "lng": 47.9563788
   },
   "kw-ku-sulaibikhat": {
    "confidence": "geonames-exact-name-gov-match",

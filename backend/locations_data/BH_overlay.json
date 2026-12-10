@@ -1287,10 +1287,35 @@
     "en": "Adliya"
    }
   },
+  "bh-ca-01-diplomatic-area": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.2441939,
+   "lng": 50.5885595
+  },
+  "bh-ca-01-gudaibiya": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.2259731,
+   "lng": 50.5930672
+  },
+  "bh-ca-01-hoora": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.2306683,
+   "lng": 50.5873935
+  },
   "bh-ca-01-mahooz": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 26.21222,
    "lng": 50.58889
+  },
+  "bh-ca-01-ras-rumman": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.2371465,
+   "lng": 50.5849785
+  },
+  "bh-ca-01-salmaniya": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.2197138,
+   "lng": 50.5724754
   },
   "bh-ca-01-zinj": {
    "confidence": "geonames-exact-name-gov-match",
@@ -1302,6 +1327,11 @@
    "lat": 26.15472,
    "lng": 50.62056
   },
+  "bh-ca-03": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.1823812,
+   "lng": 50.5843011
+  },
   "bh-ca-04": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 26.21056,
@@ -1311,6 +1341,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 26.21167,
    "lng": 50.56194
+  },
+  "bh-ca-jidhafs": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.2163449,
+   "lng": 50.5407172
   },
   "bh-ca-tubli": {
    "confidence": "geonames-exact-name-gov-match",
@@ -1355,6 +1390,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 26.26944,
    "lng": 50.60778
+  },
+  "bh-mu-diyar-al-muharraq": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 26.3139967,
+   "lng": 50.637185
   },
   "bh-mu-samaheej": {
    "confidence": "geonames-exact-name-gov-match",
@@ -1573,6 +1613,11 @@
     "en": "Zallaq"
    }
   },
+  "bh-so-06": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.6622605,
+   "lng": 50.7631708
+  },
   "bh-so-al-dur": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.97889,
@@ -1582,6 +1627,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 26.05722,
    "lng": 50.61639
+  },
+  "bh-so-hajiyat": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.6995293,
+   "lng": 50.7996808
   },
   "bh-so-jaww": {
    "confidence": "geonames-exact-name-gov-match",

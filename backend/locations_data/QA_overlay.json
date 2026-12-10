@@ -2048,6 +2048,36 @@
     "en": "Corniche"
    }
   },
+  "qa-da-02": {
+   "confidence": "osm-exact-name-gov-match-alias",
+   "lat": 25.3702514,
+   "lng": 51.5512033
+  },
+  "qa-da-02-abraj-quartier": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.3724101,
+   "lng": 51.5348272
+  },
+  "qa-da-02-costa-malaz": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.3760921,
+   "lng": 51.549646
+  },
+  "qa-da-02-porto-arabia": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.3704179,
+   "lng": 51.5402436
+  },
+  "qa-da-02-qanat-quartier": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.3776818,
+   "lng": 51.5448663
+  },
+  "qa-da-02-viva-bahriya": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.3670712,
+   "lng": 51.5571982
+  },
   "qa-da-03": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.28617,
@@ -2063,10 +2093,20 @@
    "lat": 25.29139,
    "lng": 51.52362
   },
+  "qa-da-al-dafna": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.323485,
+   "lng": 51.5281062
+  },
   "qa-da-al-duhail": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.35418,
    "lng": 51.45712
+  },
+  "qa-da-al-hilal": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2603758,
+   "lng": 51.5464884
   },
   "qa-da-al-jasra": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2098,6 +2138,21 @@
    "lat": 25.28273,
    "lng": 51.53044
   },
+  "qa-da-al-thumama": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.234937,
+   "lng": 51.5614654
+  },
+  "qa-da-fereej-abdul-aziz": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2781946,
+   "lng": 51.5241898
+  },
+  "qa-da-fereej-bin-mahmoud": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2875192,
+   "lng": 51.5118194
+  },
   "qa-da-fereej-kulaib": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.31313,
@@ -2113,20 +2168,40 @@
    "lat": 25.26807,
    "lng": 51.53219
   },
+  "qa-da-najma": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2689532,
+   "lng": 51.5424004
+  },
   "qa-da-new-salata": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.2604,
    "lng": 51.51403
+  },
+  "qa-da-old-airport": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2504992,
+   "lng": 51.5539414
   },
   "qa-da-onaiza": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.33759,
    "lng": 51.50953
   },
+  "qa-da-umm-ghuwailina": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.275782,
+   "lng": 51.5478665
+  },
   "qa-da-wadi-al-sail": {
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.30804,
    "lng": 51.505
+  },
+  "qa-da-west-bay": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.3228997,
+   "lng": 51.5329934
   },
   "qa-kh": {
    "confidence": "geonames-adm1-exact-name-en",
@@ -2147,6 +2222,11 @@
    "lat": 25.82882,
    "lng": 51.24567
   },
+  "qa-kh-ras-laffan": {
+   "confidence": "osm-exact-name-unique-country",
+   "lat": 25.8976567,
+   "lng": 51.5331527
+  },
   "qa-ra": {
    "confidence": "geonames-adm1-exact-name",
    "lat": 24.91667,
@@ -2155,6 +2235,11 @@
   "qa-ra-01": {
    "lat": 25.2919,
    "lng": 51.4244
+  },
+  "qa-ra-03": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2743043,
+   "lng": 51.4160217
   },
   "qa-ra-04": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2170,6 +2255,11 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.23488,
    "lng": 51.42164
+  },
+  "qa-ra-al-aziziya": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2482362,
+   "lng": 51.4442638
   },
   "qa-ra-al-gharafa": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2200,6 +2290,16 @@
    "confidence": "geonames-exact-name-gov-match",
    "lat": 25.31498,
    "lng": 51.40351
+  },
+  "qa-ra-fereej-al-sudan": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2667555,
+   "lng": 51.486813
+  },
+  "qa-ra-new-al-rayyan": {
+   "confidence": "osm-exact-name-gov-match",
+   "lat": 25.2914562,
+   "lng": 51.4229965
   },
   "qa-sh": {
    "confidence": "geonames-adm1-exact-name",
@@ -2312,6 +2412,16 @@
   "qa-za-01": {
    "lat": 25.4167,
    "lng": 51.4833
+  },
+  "qa-za-01-marina-district": {
+   "confidence": "osm-exact-name-near-parent",
+   "lat": 25.3891076,
+   "lng": 51.524688
+  },
+  "qa-za-01-waterfront-district": {
+   "confidence": "osm-exact-name-near-parent",
+   "lat": 25.4221284,
+   "lng": 51.5112608
   },
   "qa-za-02": {
    "confidence": "geonames-exact-name-gov-match",
