@@ -23,7 +23,7 @@ import PriceDisplay, { resolvePriceDisplay, priceActionsAllowed } from "@/compon
 import { JobDetailSections, ApplyModal, isJobListing, isSeekerListing } from "@/components/jobs/JobSections";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
-import { trackEvent } from "@/lib/analytics";
+import { trackEvent, getAnalyticsIds } from "@/lib/analytics";
 import { toast } from "sonner";
 
 
@@ -162,6 +162,21 @@ export default function ListingDetail() {
         }).catch(() => { if (active) { setBoostProducts([]); setBoostProductId(""); } });
         return () => { active = false; };
     }, [currentUserId, listingId, listingOwnerId]);
+
+    // Share landing: qualify the share-open so the sharer earns the
+    // configured Coins reward (POST /shares/{id}/open is idempotent
+    // per visitor; sessionStorage dedupe avoids repeat calls on
+    // re-render/back-navigation within the tab).
+    useEffect(() => {
+        const shareId = new URLSearchParams(location.search).get("share");
+        if (!shareId) return;
+        const key = `hp_share_open_${shareId}`;
+        try {
+            if (sessionStorage.getItem(key)) return;
+            sessionStorage.setItem(key, "1");
+        } catch (_) {}
+        api.post(`/shares/${shareId}/open`, { ...getAnalyticsIds(), platform: "web" }).catch(() => {});
+    }, [location.search]);
 
     useEffect(() => {
         const commentId = new URLSearchParams(location.search).get("comment");

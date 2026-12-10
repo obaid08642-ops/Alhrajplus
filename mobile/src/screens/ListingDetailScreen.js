@@ -15,7 +15,7 @@ import Model3DViewerMobile from "../components/Model3DViewerMobile";
 import ListingSpecsMobile, { buildSpecRows } from "../components/ListingSpecsMobile";
 import { CarFileTrustBlockMobile } from "./MyCarsScreen";
 import { JobDetailSectionsMobile, ApplyModalMobile, isJobListing, isSeekerListing } from "../components/JobSectionsMobile";
-import { trackEvent } from "../analytics";
+import { trackEvent, getAnalyticsIds } from "../analytics";
 export default function ListingDetailScreen({
   route,
   navigation
@@ -126,6 +126,22 @@ export default function ListingDetailScreen({
     }).catch(() => { if (active) setBoostProducts([]); });
     return () => { active = false; };
   }, [listing?.id, listing?.user_id, user?.id]);
+
+  // Share landing (deep link ?share=<id>): qualify the share-open so
+  // the sharer earns the configured Coins reward. The endpoint is
+  // idempotent per visitor; the ref dedupes re-renders.
+  const shareOpenedRef = useRef(null);
+  useEffect(() => {
+    const shareId = route.params?.share || route.params?.share_id;
+    if (!shareId || shareOpenedRef.current === shareId) return;
+    shareOpenedRef.current = shareId;
+    (async () => {
+      try {
+        const ids = await getAnalyticsIds();
+        await api.post(`/shares/${shareId}/open`, { ...ids, platform: "mobile" });
+      } catch (_) {}
+    })();
+  }, [route.params?.share, route.params?.share_id]);
 
   useEffect(() => {
     if (route.params?.focus !== "comments" || commentsY == null || !listing) return;

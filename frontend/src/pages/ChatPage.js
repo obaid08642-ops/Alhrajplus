@@ -175,7 +175,7 @@ const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, trans
             {m.deleted ? (
                 <span className="italic opacity-70" data-testid="deleted-message">{tr("تم حذف هذه الرسالة")}</span>
             ) : (<>
-            {m.image && <img src={m.image} alt="" onClick={() => onImageClick(m.image)} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />}
+            {m.image && <img src={m.image} alt="" loading="lazy" decoding="async" onClick={() => onImageClick(m.image)} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />}
             {m.voice && <audio controls src={m.voice} className="max-w-full mt-1" />}
             {m.location && !liveShare && (
                 <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 underline">

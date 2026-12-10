@@ -3119,7 +3119,7 @@ AR_COUNTRY_OVERRIDES = {
                                            "OM": "سند / صك"},
     "opt:ownership_type.off_plan": {"EG": "تحت الإنشاء / استلام مستقبلي",
                                     "AE": "على الخارطة / قيد الإنشاء"},
-    "field:agent_license": {"SA": "رقم ترخيص فال / الإعلان"},
+    "field:agent_license": {"SA": "رقم فال (مُدخل من المعلن)"},
     "opt:listed_by.agent": {"SA": "وسيط / مكتب عقار", "EG": "سمسار / مكتب تسويق عقاري"},
     "opt:realestate.condition.needs_renovation": {"EG": "يحتاج تشطيب / على المحارة"},
     "field:down_payment": {"EG": "المقدم"},
