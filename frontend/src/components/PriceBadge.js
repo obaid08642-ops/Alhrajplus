@@ -3,9 +3,9 @@ import api from "@/lib/api";
 import { Sparkles } from "lucide-react";
 
 const COLORS = {
-    emerald: "bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400",
-    blue: "bg-sky-500/15 border-sky-500/40 text-sky-600 dark:text-sky-400",
-    amber: "bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-500",
+    emerald: "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-400",
+    blue: "bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-400",
+    amber: "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-400",
 };
 
 /**

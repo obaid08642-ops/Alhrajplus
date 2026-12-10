@@ -235,7 +235,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
                             {live.connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
                             {live.connected ? tr("مباشر") : tr("جاري الاتصال")}
                         </span>
-                        <button data-testid="bid-close-btn" onClick={onClose} className="w-8 h-8 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"><X className="w-4 h-4" /></button>
+                        <button data-testid="bid-close-btn" onClick={onClose} className="w-8 h-8 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
                     </div>
                 </div>
                 <div className="p-4 space-y-4">

@@ -88,7 +88,7 @@ export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
                     <Gavel className="w-5 h-5 text-[var(--accent)]" /> {tr("المزاد")}
                 </h2>
                 {!ended && (
-                    <span data-testid="auction-live-status" className={`inline-flex items-center gap-1 text-[10px] font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
+                    <span data-testid="auction-live-status" className={`inline-flex items-center gap-1 text-[10px] font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400"}`}>
                         {live.connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
                         {live.connected ? tr("مباشر") : tr("جاري الاتصال")}
                     </span>

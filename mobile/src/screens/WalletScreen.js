@@ -7,6 +7,7 @@ import api, { formatApiError } from "../api";
 import { colors, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const emptyCoins = { balance: 0, ledger: [] };
 
@@ -16,6 +17,7 @@ export default function WalletScreen() {
   const { user } = useAuth();
   const { palette } = useThemeMode();
   const nav = useNavigation();
+  const insets = useSafeAreaInsets();
   const [coins, setCoins] = useState(emptyCoins);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -67,7 +69,7 @@ export default function WalletScreen() {
     </View>;
   }
 
-  return <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 12, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}>
+  return <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 12, paddingTop: insets.top + 12, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}>
     <View style={styles.balanceGrid}>
       <View style={[styles.coinsCard, shadow.card]} testID="coins-wallet-card">
         <View style={styles.coinsRow}><CoinsIcon size={19} color="#B7791F" /><Text style={styles.coinsLabel}>{t("رصيد Coins")}</Text></View>

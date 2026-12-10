@@ -54,7 +54,7 @@ export default function ControlsPanel() {
         <div className="space-y-4" data-testid="admin-controls-panel">
             <div className="flex items-center justify-between">
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("تحكمات الموقع")}</h2>
-                <button onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]"><RefreshCw className="w-4 h-4" /></button>
+                <button onClick={load} className="p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label={tr("تحديث")}><RefreshCw className="w-4 h-4" /></button>
             </div>
             {error && <div className="p-3 rounded-xl bg-red-500/10 text-red-600 text-sm">{error}</div>}
             {saved && <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-600 text-sm">{saved}</div>}

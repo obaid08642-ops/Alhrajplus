@@ -515,7 +515,7 @@ function PhoneEditor({ user, onUpdated }) {
         </div>
     );
     return <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-1 flex items-center gap-2 flex-wrap">
-        {display ? <><span className="font-latin tracking-wider">{display}</span><span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${verified ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{verified ? tr("موثّق") : tr("غير موثّق")}</span>{user.city && <span> • {user.city}</span>}</> : <span className="text-amber-600 dark:text-amber-400">{tr("لم يتم إضافة رقم جوال")}</span>}
+        {display ? <><span className="font-latin tracking-wider">{display}</span><span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${verified ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{verified ? tr("موثّق") : tr("غير موثّق")}</span>{user.city && <span> • {user.city}</span>}</> : <span className="text-amber-700 dark:text-amber-400">{tr("لم يتم إضافة رقم جوال")}</span>}
         <button data-testid="profile-phone-edit" onClick={() => setEditing(true)} className="inline-flex items-center gap-1 text-[var(--primary)] hover:underline text-[10px] font-arabic font-bold"><Edit3 className="w-3 h-3" /> {verified ? tr("تعديل الرقم") : tr("إضافة وتوثيق الجوال")}</button>
     </p>;
 }

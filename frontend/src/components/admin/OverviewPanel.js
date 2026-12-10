@@ -49,7 +49,7 @@ export default function OverviewPanel({ country = "ALL" }) {
             </div>
 
             {countryData && (
-                <div className="bg-[var(--surface)] border border-[#D4AF37]/50 rounded-2xl p-4" data-testid="overview-country">
+                <div className="bg-[var(--surface)] border border-[var(--accent)]/50 rounded-2xl p-4" data-testid="overview-country">
                     <div className="font-arabic font-black text-sm text-[var(--text)] mb-3">{tr("نظرة الدولة")} — {countryData.country_code} · {countryData.currency}</div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {[

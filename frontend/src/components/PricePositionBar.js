@@ -3,9 +3,9 @@ import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
 
 const BAND_STYLES = {
-    deal: "text-emerald-600 dark:text-emerald-400",
-    fair: "text-sky-600 dark:text-sky-400",
-    high: "text-amber-600 dark:text-amber-500",
+    deal: "text-emerald-700 dark:text-emerald-400",
+    fair: "text-sky-700 dark:text-sky-400",
+    high: "text-amber-700 dark:text-amber-400",
 };
 
 /**

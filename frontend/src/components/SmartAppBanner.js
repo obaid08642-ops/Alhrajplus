@@ -70,7 +70,7 @@ export default function SmartAppBanner() {
                     : tr("اعرف المزيد");
 
     return (
-        <div data-testid="smart-app-banner" className="relative bg-gradient-to-r from-[#4FB6E6] via-[#3AA9DD] to-[#2196D9] text-white shadow-md">
+        <div data-testid="smart-app-banner" className="relative bg-gradient-to-r from-[var(--primary)] to-[var(--primary-hover)] text-white shadow-md">
             <div className="max-w-7xl mx-auto flex items-center gap-2 px-3 py-2">
                 <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center shrink-0">
                     <Smartphone className="w-5 h-5" />

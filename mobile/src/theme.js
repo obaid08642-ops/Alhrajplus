@@ -1,4 +1,6 @@
-// Design tokens — Phase 18 redesign (Feb 2026).
+// Design tokens — Phase 6 slice 6A: values unified with web
+// frontend/src/index.css (:root light / .dark). Parity is enforced by
+// tools/check_design_tokens.py; change both sides together.
 // Primary = web-parity medium sky-blue (#4FB6E6 → #2196D9 hover) applied
 // across BOTH top header AND bottom tab bar. FAB stays vibrant orange so
 // the central "create listing" CTA pops against the primary blue surface.
@@ -18,19 +20,19 @@ export const colors = {
     focusRing: "#0F1B3A",
 
     // Surfaces — pure white background + soft off-white card surface.
-    bg: "#FFFFFF",
+    bg: "#F1F6FA",
     surface: "#FFFFFF",
-    surfaceCard: "#F8FAFC",    // off-white cards
-    surfaceElevated: "#F1F5F9",
+    surfaceCard: "#FFFFFF",    // cards sit on the tinted bg
+    surfaceElevated: "#E8F2FA",
 
     // Text — deep navy on white passes AAA.
-    text: "#0B1530",
+    text: "#0F172A",
     textMuted: "#475569",
     textSubtle: "#64748B",
 
     // Border — kept very light so soft shadows do the work.
-    border: "#E2E8F0",
-    borderSubtle: "#F1F5F9",
+    border: "#CBD5E1",
+    borderSubtle: "#E2E8F0",
 
     // Semantics
     success: "#10B981",
@@ -44,7 +46,7 @@ export const colors = {
     navBg: "#4FB6E6",
 
     // Legacy alias kept so older screens compile until migration finishes.
-    secondary: "#0F1A35",
+    secondary: "#0A1128",
 };
 
 // Unified radius scale — Phase 4 mandate: every card / button / image in 16-24.
@@ -111,11 +113,11 @@ export const theme = {
         ...colors,
         primaryDark: colors.primaryDeep,
         bgDark: "#0A1128",
-        surfaceDark: "#162033",
-        surfaceElevatedDark: "#1E2A44",
-        textDark: "#E7EEF8",
+        surfaceDark: "#151E32",
+        surfaceElevatedDark: "#1E293B",
+        textDark: "#F8FAFC",
         textMutedDark: "#94A3B8",
-        borderDark: "#1E2A44",
+        borderDark: "#334155",
         info: colors.info,
         focusRing: colors.focusRing,
     },

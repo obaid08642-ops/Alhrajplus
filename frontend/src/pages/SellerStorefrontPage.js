@@ -36,7 +36,7 @@ export default function SellerStorefrontPage() {
     return (
         <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5" dir="rtl" data-testid="seller-storefront-page">
             <div className="relative overflow-hidden rounded-[2rem] border border-[var(--border)] bg-[var(--surface)] shadow-xl">
-                <div className="h-36 sm:h-52 bg-gradient-to-br from-[#102b3f] via-[#19556d] to-[#4FB6E6]">
+                <div className="h-36 sm:h-52 bg-gradient-to-br from-[#102b3f] via-[#19556d] to-[var(--primary)]">
                     {seller.store_cover && <img src={seller.store_cover} alt="" className="w-full h-full object-cover opacity-70" />}
                 </div>
                 <div className="px-4 sm:px-8 pb-6 -mt-10 relative">

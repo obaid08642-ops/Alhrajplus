@@ -974,9 +974,9 @@ export default function ChatPage() {
                                 <button data-testid="chat-location-btn" onClick={sendLocation} disabled={peerBlocked} aria-label={tr("عرض الموقع")} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0 disabled:opacity-40"><MapPin className="w-4 h-4" /></button>
                                 <button data-testid="chat-live-location-btn" onClick={sendLiveLocation} disabled={peerBlocked} aria-label={tr("شارك موقعي الحي")} title={tr("شارك موقعي الحي")} className="w-9 h-9 rounded-full bg-red-500/10 hover:bg-red-500/20 text-red-500 flex items-center justify-center shrink-0 disabled:opacity-40"><Radio className="w-4 h-4" /></button>
                                 {recording ? (
-                                    <button data-testid="chat-stop-rec" onClick={stopRecord} className="w-9 h-9 rounded-full bg-red-500 text-white flex items-center justify-center animate-pulse shrink-0"><Square className="w-3 h-3 fill-current" /></button>
+                                    <button data-testid="chat-stop-rec" onClick={stopRecord} aria-label={tr("إيقاف")} className="w-9 h-9 rounded-full bg-red-500 text-white flex items-center justify-center animate-pulse shrink-0"><Square className="w-3 h-3 fill-current" /></button>
                                 ) : (
-                                    <button data-testid="chat-mic" onClick={startRecord} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0"><Mic className="w-4 h-4" /></button>
+                                    <button data-testid="chat-mic" onClick={startRecord} aria-label={tr("رسالة صوتية")} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0"><Mic className="w-4 h-4" /></button>
                                 )}
                                 <textarea
                                     ref={inputRef} data-testid="chat-input"

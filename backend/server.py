@@ -5680,30 +5680,9 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     # listing owner owns the linked file in the listing's country.
     item["car_file"] = await _car_files.trust_summary_for_listing(
         db.user_cars, item)
-    item["like_count"] = await db.listing_likes.count_documents({"listing_id": item["id"]})
     item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
     await _attach_auction_state(item)
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "public, s-maxage=300, stale-while-revalidate=600", "Vary": "Accept-Encoding", "X-Cache-Ready": "true"})
-
-@api.get("/listings/{listing_id}/like/check")
-async def check_listing_like(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
-    active_cc = _require_active_country(user, country_code, action="عرض الإعجاب")
-    if not await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 1}):
-        raise HTTPException(404, "الإعلان غير موجود")
-    return {"liked": bool(await db.listing_likes.find_one({"listing_id": listing_id, "user_id": user["id"]}, {"_id": 1}))}
-@api.post("/listings/{listing_id}/like")
-async def toggle_listing_like(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
-    active_cc = _require_active_country(user, country_code, action="تسجيل إعجاب")
-    if not await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 1}):
-        raise HTTPException(404, "الإعلان غير موجود")
-    existing = await db.listing_likes.find_one({"listing_id": listing_id, "user_id": user["id"]})
-    if existing:
-        await db.listing_likes.delete_one({"listing_id": listing_id, "user_id": user["id"]})
-        liked = False
-    else:
-        await db.listing_likes.insert_one({"id": uuid.uuid4().hex, "listing_id": listing_id, "user_id": user["id"], "created_at": datetime.now(timezone.utc).isoformat()})
-        liked = True
-    return {"liked": liked, "like_count": await db.listing_likes.count_documents({"listing_id": listing_id})}
 
 @api.get("/listings/{listing_id}/comments")
 async def list_listing_comments(listing_id: str, country_code: Optional[str] = None, limit: int = 50, before: Optional[str] = None):
@@ -15120,8 +15099,6 @@ async def startup():
     await _safe_index(db.listing_offers, [("buyer_id", 1), ("updated_at", -1)])
     await _safe_index(db.listing_offers, [("seller_id", 1), ("status", 1), ("updated_at", -1)])
     await _safe_index(db.listing_offers, [("buyer_id", 1), ("listing_id", 1), ("client_offer_id", 1)], unique=True, partialFilterExpression={"client_offer_id": {"$type": "string"}})
-    await _safe_index(db.listing_likes, [("listing_id", 1), ("user_id", 1)], unique=True)
-    await _safe_index(db.listing_likes, [("listing_id", 1), ("created_at", -1)])
     await _safe_index(db.listing_comments, [("listing_id", 1), ("created_at", -1)])
     await _safe_index(db.listing_comments, [("user_id", 1), ("created_at", -1)])
     await _safe_index(db.listing_comments, [("listing_id", 1), ("user_id", 1), ("client_comment_id", 1)], unique=True, partialFilterExpression={"client_comment_id": {"$type": "string"}})

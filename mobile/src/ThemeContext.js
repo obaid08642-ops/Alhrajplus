@@ -5,17 +5,27 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { colors as lightColors } from "./theme";
 import api from "./api";
 
+// Dark tokens unified with web .dark in frontend/src/index.css (6A);
+// parity enforced by tools/check_design_tokens.py.
 const darkColors = {
   ...lightColors,
+  primary: "#6CC2EE",
+  primaryHover: "#89CFF0",
+  primaryFg: "#0A1128",
+  accent: "#E8C547",
+  info: "#60A5FA",
+  focusRing: "#E7EEF8",
+  secondary: "#1E293B",
   bg: "#0A1128",
-  surface: "#0F1B3A",
-  surfaceCard: "#152244",
-  surfaceElevated: "#1E2A4E",
-  text: "#E7EEF8",
+  surface: "#151E32",
+  surfaceCard: "#151E32",
+  surfaceElevated: "#1E293B",
+  text: "#F8FAFC",
   textMuted: "#94A3B8",
   textSubtle: "#64748B",
-  border: "#1E2A44",
-  borderSubtle: "#152244",
+  border: "#334155",
+  borderSubtle: "#1E293B",
+  navBg: "#6CC2EE",
 };
 
 const Ctx = createContext({ isDark: false, themeMode: "system", palette: lightColors, toggle: () => {}, setThemeMode: () => {} });
@@ -45,10 +55,10 @@ export function ThemeModeProvider({ children }) {
 
   const isDark = themeMode === "dark" || (themeMode === "system" && systemScheme === "dark");
   const palette = useMemo(() => {
-    const primary = remoteTheme?.primary_color || lightColors.primary;
-    const primaryHover = remoteTheme?.primary_hover || lightColors.primaryHover;
-    const accent = remoteTheme?.accent_color || lightColors.accent;
     const base = isDark ? darkColors : lightColors;
+    const primary = remoteTheme?.primary_color || base.primary;
+    const primaryHover = remoteTheme?.primary_hover || base.primaryHover;
+    const accent = remoteTheme?.accent_color || base.accent;
     return {
       ...base,
       primary,
