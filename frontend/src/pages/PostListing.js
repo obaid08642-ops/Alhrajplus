@@ -11,9 +11,11 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import GeoAutocomplete from "@/components/GeoAutocomplete";
-import CitySelect from "@/components/CitySelect";
 import LocationPicker from "@/components/LocationPicker";
+import {
+    selectionToIds, selectionNames, selectionCoords,
+    fetchSelectionById, resolveLegacySelection,
+} from "@/lib/locationSelection";
 
 export default function PostListing() {
     const nav = useNavigate();
@@ -85,11 +87,27 @@ export default function PostListing() {
                 videos: data.videos || [],
                 city: data.city || "",
                 district: data.district || "",
+                location: {},
                 lat: data.lat || null,
                 lng: data.lng || null,
                 show_phone: data.show_phone !== false,
                 contact_phone: data.contact_phone || "",
             });
+            // Preselect the picker from stored canonical IDs; legacy
+            // name-only listings resolve through alias search.
+            setEditCountry((data.country_code || "").toUpperCase() || null);
+            if (data.lat && data.lng) pinManualRef.current = true;
+            const storedId = data.location_id || data.district_id
+                || data.city_id || data.region_id;
+            const cc = (data.country_code || activeCountryCode || "SA").toUpperCase();
+            const preselect = storedId
+                ? fetchSelectionById(storedId, cc, lang)
+                : resolveLegacySelection(cc, data.city, data.district, lang);
+            preselect.then((selection) => {
+                if (selection && Object.keys(selection).length) {
+                    setForm((f) => ({ ...f, location: selection }));
+                }
+            }).catch(() => {});
         }).catch(() => toast.error(tr("تعذر تحميل الإعلان")));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editId]);
@@ -151,8 +169,22 @@ export default function PostListing() {
     }, [editId, legacyMap, categories, form.category]);
 
     useEffect(() => {
-        if (user?.city) setForm((f) => ({ ...f, city: user.city }));
-    }, [user]);
+        if (editId || !user?.city) return;
+        setForm((f) => (f.city ? f : { ...f, city: user.city }));
+        const cc = (user.country_code || activeCountryCode || "").toUpperCase();
+        if (!cc) return;
+        const storedId = user.location_id || user.city_id;
+        const preselect = storedId
+            ? fetchSelectionById(storedId, cc, lang)
+            : resolveLegacySelection(cc, user.city, "", lang);
+        preselect.then((selection) => {
+            if (selection && Object.keys(selection).length) {
+                setForm((f) => (Object.keys(f.location || {}).length
+                    ? f : { ...f, location: selection, ...selectionNames(selection) }));
+            }
+        }).catch(() => {});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user, editId]);
 
     // Keep a new listing's display currency aligned with the selected market.
     // Existing listings retain their stored value and can only be edited after
@@ -162,17 +194,19 @@ export default function PostListing() {
         setForm((f) => f.currency === country.currency ? f : ({ ...f, currency: country.currency }));
     }, [country?.currency, editId]);
 
-    // When user switches active country, clear stale city/district from previous country.
+    // Country switch resets the location picker: a selection from the
+    // previous market can never be posted in the new one. Edits keep the
+    // listing's own country (the server forbids cross-country moves).
+    const prevCountryRef = useRef("");
     useEffect(() => {
         if (!activeCountryCode) return;
-        const c = safeCountries.find((x) => x.code === activeCountryCode);
-        if (!c || !form.city) return;
-        const stillValid = (c.cities || []).some((x) => x.name_ar === form.city);
-        if (!stillValid) {
-            setForm((f) => ({ ...f, city: "", district: "" }));
-        }
+        const prev = prevCountryRef.current;
+        prevCountryRef.current = activeCountryCode;
+        if (editId || !prev || prev === activeCountryCode) return;
+        pinManualRef.current = false;
+        setForm((f) => ({ ...f, city: "", district: "", location: {}, lat: null, lng: null }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeCountryCode, countries]);
+    }, [activeCountryCode, editId]);
 
     // Auto-suggest category from the title (keyword match + AI fallback).
     // Runs only when no category yet. Debounced.
@@ -404,8 +438,15 @@ export default function PostListing() {
                 // parser only accepts preset durations.
                 if (submitFields.auction_duration === "custom_date") delete submitFields.auction_duration;
             }
+            const { location: _locationSelection, ...formRest } = form;
             const payload = {
-                ...form,
+                ...formRest,
+                // Canonical location IDs (Phase 2); city/district name
+                // snapshots ride along and are re-derived server-side.
+                ...selectionToIds(form.location),
+                // Empty selection = legacy name-only flow: keep form names.
+                ...(Object.keys(form.location || {}).length
+                    ? selectionNames(form.location) : {}),
                 custom_fields: submitFields,
                 price: form.price ? parseFloat(form.price) : null,
                 country_code: activeCountryCode || undefined,  // STRICT: post in active country
@@ -465,6 +506,8 @@ export default function PostListing() {
 
     // Sell-with-AI: upload image and auto-fill listing fields
     const [aiBusy, setAiBusy] = useState(false);
+    const [editCountry, setEditCountry] = useState(null);
+    const pinManualRef = useRef(false);
     const [geoBusy, setGeoBusy] = useState(false);
     const [geoMsg, setGeoMsg] = useState("");
 
@@ -486,12 +529,12 @@ export default function PostListing() {
                     const sel = data?.selection || {};
                     const leaf = sel.city || sel.adm3 || sel.adm2 || sel.adm1;
                     if (leaf) {
+                        pinManualRef.current = true;
                         setForm((f) => ({
                             ...f,
                             lat, lng,
                             location: sel,
-                            city: sel.adm2?.name || sel.adm1?.name || leaf.name,
-                            district: sel.adm3?.name || sel.city?.name || "",
+                            ...selectionNames(sel),
                         }));
                         setGeoMsg(`✓ ${tr("تم اقتراح:")} ${leaf.name} ${tr("(يمكنك تغييرها)")}`);
                         setGeoBusy(false);
@@ -506,9 +549,11 @@ export default function PostListing() {
                     } else if (!data.city) {
                         setGeoMsg(tr("⚠️ تعذّر تحديد المدينة من موقعك. اختر يدوياً من القائمة."));
                     } else {
+                        pinManualRef.current = true;
                         setForm((f) => ({
                             ...f,
                             lat, lng,
+                            location: {},
                             city: data.city,
                             district: data.district || "",
                         }));
@@ -1101,19 +1146,21 @@ export default function PostListing() {
                             </div>
                         )}
                         <LocationPicker
-                            country={activeCountryCode || "SA"}
+                            country={(editId && editCountry) || activeCountryCode || "SA"}
                             value={form.location || {}}
                             onChange={(next) => {
-                                // Mirror the legacy `city`/`district` string fields so the
-                                // existing backend / draft-listing flow keeps working.
-                                const leaf = next.city || next.adm3 || next.adm2 || next.adm1;
-                                const district = next.city ? (next.adm3?.name || "") : "";
-                                setForm({
-                                    ...form,
+                                // Mirror Arabic city/district snapshots for
+                                // drafts/display; submit sends canonical IDs.
+                                // Pin defaults to the selected node coords
+                                // until the user places it manually.
+                                const coords = pinManualRef.current
+                                    ? null : selectionCoords(next);
+                                setForm((f) => ({
+                                    ...f,
                                     location: next,
-                                    city: next.adm2?.name || next.adm1?.name || leaf?.name || "",
-                                    district: next.adm3?.name || (next.city?.name && district) || "",
-                                });
+                                    ...selectionNames(next),
+                                    ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
+                                }));
                             }}
                         />
                     </div>
@@ -1210,7 +1257,7 @@ export default function PostListing() {
                         <button type="button" data-testid="use-my-location-btn" onClick={() => {
                             if (!navigator.geolocation) { toast.error(tr("المتصفح لا يدعم تحديد الموقع")); return; }
                             navigator.geolocation.getCurrentPosition(
-                                (pos) => setForm((f) => ({ ...f, lat: pos.coords.latitude, lng: pos.coords.longitude })),
+                                (pos) => { pinManualRef.current = true; setForm((f) => ({ ...f, lat: pos.coords.latitude, lng: pos.coords.longitude })); },
                                 () => toast.error(tr("تعذر الوصول للموقع. تأكد من السماح بالموقع"))
                             );
                         }} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-bold flex items-center gap-1 font-arabic">
@@ -1221,7 +1268,7 @@ export default function PostListing() {
                     <div className="h-64 sm:h-80 rounded-2xl overflow-hidden border border-[var(--border)]">
                         <MapContainer center={[form.lat || 24.7136, form.lng || 46.6753]} zoom={form.lat ? 14 : 6} className="w-full h-full">
                             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; OpenStreetMap' />
-                            <ClickHandler onClick={(latlng) => setForm({ ...form, lat: latlng.lat, lng: latlng.lng })} />
+                            <ClickHandler onClick={(latlng) => { pinManualRef.current = true; setForm((f) => ({ ...f, lat: latlng.lat, lng: latlng.lng })); }} />
                             {form.lat && <Marker position={[form.lat, form.lng]} />}
                         </MapContainer>
                     </div>

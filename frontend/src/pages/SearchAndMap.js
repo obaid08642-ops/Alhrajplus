@@ -10,6 +10,10 @@ import { useCountry } from "@/contexts/CountryContext";
 import { useFeatureFlag } from "@/contexts/FeatureFlagsContext";
 import ListingCard from "@/components/listings/ListingCard";
 import LocationPicker from "@/components/LocationPicker";
+import {
+    selectionLeaf, selectionPathLabel, selectionNames,
+    fetchSelectionById, resolveLegacySelection,
+} from "@/lib/locationSelection";
 import TaxonomyFilters, { cfParams, cfFromSearchParams } from "@/components/TaxonomyFilters";
 import { Search as SearchIcon, Mic, Image as ImageIcon, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -112,11 +116,38 @@ export function SearchPage() {
     const [minPrice, setMinPrice] = useState(searchParams.get("min") || "");
     const [maxPrice, setMaxPrice] = useState(searchParams.get("max") || "");
     const [locationFilter, setLocationFilter] = useState({});
+    const initialLocationId = searchParams.get("location_id") || "";
+    const initialCityName = searchParams.get("city") || "";
     const [categories, setCategories] = useState([]);
     const [categoryKey, setCategoryKey] = useState(searchParams.get("category") || "");
     const [subcategoryKey, setSubcategoryKey] = useState(searchParams.get("sub") || "");
     const [cfFilters, setCfFilters] = useState(() => cfFromSearchParams(searchParams));
     const [userLoc, setUserLoc] = useState(null);
+
+    // Preselect from ?location_id= (canonical) or legacy ?city= name.
+    const preselectedRef = useRef(false);
+    useEffect(() => {
+        if (!country || preselectedRef.current) return;
+        preselectedRef.current = true;
+        const preselect = initialLocationId
+            ? fetchSelectionById(initialLocationId, country, lang)
+            : initialCityName
+                ? resolveLegacySelection(country, initialCityName, "", lang)
+                : Promise.resolve({});
+        preselect.then((selection) => {
+            if (selection && Object.keys(selection).length) setLocationFilter(selection);
+        }).catch(() => {});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [country]);
+
+    // Country switch resets the location filter (isolation).
+    const prevSearchCountryRef = useRef("");
+    useEffect(() => {
+        if (!country) return;
+        const prev = prevSearchCountryRef.current;
+        prevSearchCountryRef.current = country;
+        if (prev && prev !== country) setLocationFilter({});
+    }, [country]);
 
     useEffect(() => {
         api.get("/meta/categories", { params: { lang } })
@@ -147,9 +178,10 @@ export function SearchPage() {
                 if (categoryKey) Object.assign(params, cfParams(cfFilters));
                 if (minPrice) params.min_price = minPrice;
                 if (maxPrice) params.max_price = maxPrice;
-                // Geonames-backed location filter — pick the deepest selected level as the `city` server filter.
-                const leaf = locationFilter?.city || locationFilter?.adm3 || locationFilter?.adm2 || locationFilter?.adm1;
-                if (leaf?.name) params.city = leaf.name;
+                // Canonical location filter by ID; the server expands to
+                // descendants and dual-reads legacy name-only listings.
+                const leaf = selectionLeaf(locationFilter);
+                if (leaf?.id) params.location_id = leaf.id;
                 if ((sortBy === "nearest" || sortBy === "farthest") && userLoc) {
                     params.lat = userLoc.lat;
                     params.lng = userLoc.lng;
@@ -164,7 +196,7 @@ export function SearchPage() {
                     api.post("/search/log", { query: q.trim(), country_code: country || "SA", results: nextItems.length }).catch(() => {});
                     api.post("/users/me/search-event", {
                         query: q.trim(),
-                        city: user?.city || "",
+                        city: selectionNames(locationFilter).city || user?.city || "",
                         results_count: nextItems.length,
                     }).catch(() => {});
                 }
@@ -335,12 +367,17 @@ export function SearchPage() {
                                 lang={lang}
                             />
                         )}
-                        {/* Geonames cascading location filter (محافظة → مركز → حي → قرية for EG) */}
-                        <LocationPicker country={country || "EG"} value={locationFilter} onChange={setLocationFilter} />
+                        {/* Canonical cascading location filter by ID */}
+                        <LocationPicker country={country || "SA"} value={locationFilter} onChange={setLocationFilter} />
                         {Object.keys(locationFilter).length > 0 && (
-                            <button type="button" data-testid="clear-location-filter" onClick={() => setLocationFilter({})} className="text-[11px] font-arabic text-[var(--danger)] hover:underline">
-                                {tr("مسح فلتر الموقع")}
-                            </button>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <span data-testid="location-filter-chip" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--primary)]/10 border border-[var(--primary)]/30 px-3 py-1 text-[11px] font-arabic font-bold text-[var(--text)]">
+                                    {selectionPathLabel(locationFilter, lang)}
+                                </span>
+                                <button type="button" data-testid="clear-location-filter" onClick={() => setLocationFilter({})} className="text-[11px] font-arabic text-[var(--danger)] hover:underline">
+                                    {tr("مسح فلتر الموقع")}
+                                </button>
+                            </div>
                         )}
                     </div>
                 )}

@@ -1,0 +1,1971 @@
+{
+ "add": [
+  {
+   "_id": "kw-ku-shuwaikh",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "شويخ"
+   ],
+   "country": "KW",
+   "id": "kw-ku-shuwaikh",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الشويخ",
+   "name_en": "Shuwaikh",
+   "name_short_ar": "الشويخ",
+   "name_short_en": "Shuwaikh",
+   "names": {
+    "ar": "الشويخ",
+    "en": "Shuwaikh"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4800,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-shuwaikh-industrial",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "شويخ الصناعية"
+   ],
+   "country": "KW",
+   "id": "kw-ku-shuwaikh-industrial",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الشويخ الصناعية",
+   "name_en": "Shuwaikh Industrial",
+   "name_short_ar": "الشويخ الصناعية",
+   "name_short_en": "Shuwaikh Industrial",
+   "names": {
+    "ar": "الشويخ الصناعية",
+    "en": "Shuwaikh Industrial"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4801,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-surra",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "سرة"
+   ],
+   "country": "KW",
+   "id": "kw-ku-surra",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "السرة",
+   "name_en": "Surra",
+   "name_short_ar": "السرة",
+   "name_short_en": "Surra",
+   "names": {
+    "ar": "السرة",
+    "en": "Surra"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4802,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-qortuba",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ku-qortuba",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "قرطبة",
+   "name_en": "Qortuba",
+   "name_short_ar": "قرطبة",
+   "name_short_en": "Qortuba",
+   "names": {
+    "ar": "قرطبة",
+    "en": "Qortuba"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4803,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-yarmouk",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "يرموك"
+   ],
+   "country": "KW",
+   "id": "kw-ku-yarmouk",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "اليرموك",
+   "name_en": "Yarmouk",
+   "name_short_ar": "اليرموك",
+   "name_short_en": "Yarmouk",
+   "names": {
+    "ar": "اليرموك",
+    "en": "Yarmouk"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4804,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-khaldiya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "خالدية"
+   ],
+   "country": "KW",
+   "id": "kw-ku-khaldiya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الخالدية",
+   "name_en": "Khaldiya",
+   "name_short_ar": "الخالدية",
+   "name_short_en": "Khaldiya",
+   "names": {
+    "ar": "الخالدية",
+    "en": "Khaldiya"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4805,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-adailiya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "عديلية"
+   ],
+   "country": "KW",
+   "id": "kw-ku-adailiya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "العديلية",
+   "name_en": "Adailiya",
+   "name_short_ar": "العديلية",
+   "name_short_en": "Adailiya",
+   "names": {
+    "ar": "العديلية",
+    "en": "Adailiya"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4806,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-faiha",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "فيحاء"
+   ],
+   "country": "KW",
+   "id": "kw-ku-faiha",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الفيحاء",
+   "name_en": "Faiha",
+   "name_short_ar": "الفيحاء",
+   "name_short_en": "Faiha",
+   "names": {
+    "ar": "الفيحاء",
+    "en": "Faiha"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4807,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-nuzha",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "نزهة"
+   ],
+   "country": "KW",
+   "id": "kw-ku-nuzha",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "النزهة",
+   "name_en": "Nuzha",
+   "name_short_ar": "النزهة",
+   "name_short_en": "Nuzha",
+   "names": {
+    "ar": "النزهة",
+    "en": "Nuzha"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4808,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-qadsiya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "قادسية"
+   ],
+   "country": "KW",
+   "id": "kw-ku-qadsiya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "القادسية",
+   "name_en": "Qadsiya",
+   "name_short_ar": "القادسية",
+   "name_short_en": "Qadsiya",
+   "names": {
+    "ar": "القادسية",
+    "en": "Qadsiya"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4809,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-mansouriya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "منصورية"
+   ],
+   "country": "KW",
+   "id": "kw-ku-mansouriya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "المنصورية",
+   "name_en": "Mansouriya",
+   "name_short_ar": "المنصورية",
+   "name_short_en": "Mansouriya",
+   "names": {
+    "ar": "المنصورية",
+    "en": "Mansouriya"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4810,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-abdullah-al-salem",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ku-abdullah-al-salem",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "ضاحية عبدالله السالم",
+   "name_en": "Abdullah Al Salem",
+   "name_short_ar": "ضاحية عبدالله السالم",
+   "name_short_en": "Abdullah Al Salem",
+   "names": {
+    "ar": "ضاحية عبدالله السالم",
+    "en": "Abdullah Al Salem"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4811,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-shuhada",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "شهداء"
+   ],
+   "country": "KW",
+   "id": "kw-ku-shuhada",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الشهداء",
+   "name_en": "Shuhada",
+   "name_short_ar": "الشهداء",
+   "name_short_en": "Shuhada",
+   "names": {
+    "ar": "الشهداء",
+    "en": "Shuhada"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4812,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-granada",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ku-granada",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "غرناطة",
+   "name_en": "Granada",
+   "name_short_ar": "غرناطة",
+   "name_short_en": "Granada",
+   "names": {
+    "ar": "غرناطة",
+    "en": "Granada"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4813,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-sulaibikhat",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "صليبخات"
+   ],
+   "country": "KW",
+   "id": "kw-ku-sulaibikhat",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الصليبخات",
+   "name_en": "Sulaibikhat",
+   "name_short_ar": "الصليبخات",
+   "name_short_en": "Sulaibikhat",
+   "names": {
+    "ar": "الصليبخات",
+    "en": "Sulaibikhat"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4814,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-doha-kuwait",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "دوحة"
+   ],
+   "country": "KW",
+   "id": "kw-ku-doha-kuwait",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الدوحة",
+   "name_en": "Doha",
+   "name_short_ar": "الدوحة",
+   "name_short_en": "Doha",
+   "names": {
+    "ar": "الدوحة",
+    "en": "Doha"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4815,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-jaber-al-ahmad",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "جابر الأحمد",
+    "Jaber Al Ahmad"
+   ],
+   "country": "KW",
+   "id": "kw-ku-jaber-al-ahmad",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "مدينة جابر الأحمد",
+   "name_en": "Jaber Al Ahmad City",
+   "name_short_ar": "جابر الأحمد",
+   "name_short_en": "Jaber Al Ahmad City",
+   "names": {
+    "ar": "مدينة جابر الأحمد",
+    "en": "Jaber Al Ahmad City"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4816,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-qairawan",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "قيروان"
+   ],
+   "country": "KW",
+   "id": "kw-ku-qairawan",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "القيروان",
+   "name_en": "Qairawan",
+   "name_short_ar": "القيروان",
+   "name_short_en": "Qairawan",
+   "names": {
+    "ar": "القيروان",
+    "en": "Qairawan"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4817,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-nahda",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "نهضة"
+   ],
+   "country": "KW",
+   "id": "kw-ku-nahda",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "النهضة",
+   "name_en": "Nahda",
+   "name_short_ar": "النهضة",
+   "name_short_en": "Nahda",
+   "names": {
+    "ar": "النهضة",
+    "en": "Nahda"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4818,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-sharq",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "شرق"
+   ],
+   "country": "KW",
+   "id": "kw-ku-sharq",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الشرق",
+   "name_en": "Sharq",
+   "name_short_ar": "الشرق",
+   "name_short_en": "Sharq",
+   "names": {
+    "ar": "الشرق",
+    "en": "Sharq"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4819,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-mirqab",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "مرقاب"
+   ],
+   "country": "KW",
+   "id": "kw-ku-mirqab",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "المرقاب",
+   "name_en": "Mirqab",
+   "name_short_ar": "المرقاب",
+   "name_short_en": "Mirqab",
+   "names": {
+    "ar": "المرقاب",
+    "en": "Mirqab"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4820,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-qibla",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "قبلة"
+   ],
+   "country": "KW",
+   "id": "kw-ku-qibla",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "القبلة",
+   "name_en": "Qibla",
+   "name_short_ar": "القبلة",
+   "name_short_en": "Qibla",
+   "names": {
+    "ar": "القبلة",
+    "en": "Qibla"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4821,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-dasman",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ku-dasman",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "دسمان",
+   "name_en": "Dasman",
+   "name_short_ar": "دسمان",
+   "name_short_en": "Dasman",
+   "names": {
+    "ar": "دسمان",
+    "en": "Dasman"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4822,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-sawaber",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "صوابر"
+   ],
+   "country": "KW",
+   "id": "kw-ku-sawaber",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الصوابر",
+   "name_en": "Sawaber",
+   "name_short_ar": "الصوابر",
+   "name_short_en": "Sawaber",
+   "names": {
+    "ar": "الصوابر",
+    "en": "Sawaber"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4823,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-watiya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "وطية"
+   ],
+   "country": "KW",
+   "id": "kw-ku-watiya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الوطية",
+   "name_en": "Watiya",
+   "name_short_ar": "الوطية",
+   "name_short_en": "Watiya",
+   "names": {
+    "ar": "الوطية",
+    "en": "Watiya"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4824,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ku-shaab",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "شعب"
+   ],
+   "country": "KW",
+   "id": "kw-ku-shaab",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الشعب",
+   "name_en": "Shaab",
+   "name_short_ar": "الشعب",
+   "name_short_en": "Shaab",
+   "names": {
+    "ar": "الشعب",
+    "en": "Shaab"
+   },
+   "parent_id": "kw-ku",
+   "population": null,
+   "sort": 4825,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ha-mishref",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ha-mishref",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "مشرف",
+   "name_en": "Mishref",
+   "name_short_ar": "مشرف",
+   "name_short_en": "Mishref",
+   "names": {
+    "ar": "مشرف",
+    "en": "Mishref"
+   },
+   "parent_id": "kw-ha",
+   "population": null,
+   "sort": 4826,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ha-shaab-al-bahri",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "شعب البحري"
+   ],
+   "country": "KW",
+   "id": "kw-ha-shaab-al-bahri",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الشعب البحري",
+   "name_en": "Shaab Al Bahri",
+   "name_short_ar": "الشعب البحري",
+   "name_short_en": "Shaab Al Bahri",
+   "names": {
+    "ar": "الشعب البحري",
+    "en": "Shaab Al Bahri"
+   },
+   "parent_id": "kw-ha",
+   "population": null,
+   "sort": 4827,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ha-bidaa",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "بدع"
+   ],
+   "country": "KW",
+   "id": "kw-ha-bidaa",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "البدع",
+   "name_en": "Bidaa",
+   "name_short_ar": "البدع",
+   "name_short_en": "Bidaa",
+   "names": {
+    "ar": "البدع",
+    "en": "Bidaa"
+   },
+   "parent_id": "kw-ha",
+   "population": null,
+   "sort": 4828,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ha-anjafa",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ha-anjafa",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "أنجفة",
+   "name_en": "Anjafa",
+   "name_short_ar": "أنجفة",
+   "name_short_en": "Anjafa",
+   "names": {
+    "ar": "أنجفة",
+    "en": "Anjafa"
+   },
+   "parent_id": "kw-ha",
+   "population": null,
+   "sort": 4829,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ha-hittin",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ha-hittin",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "حطين",
+   "name_en": "Hittin",
+   "name_short_ar": "حطين",
+   "name_short_en": "Hittin",
+   "names": {
+    "ar": "حطين",
+    "en": "Hittin"
+   },
+   "parent_id": "kw-ha",
+   "population": null,
+   "sort": 4830,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ha-zahra",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "زهراء"
+   ],
+   "country": "KW",
+   "id": "kw-ha-zahra",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الزهراء",
+   "name_en": "Zahra",
+   "name_short_ar": "الزهراء",
+   "name_short_en": "Zahra",
+   "names": {
+    "ar": "الزهراء",
+    "en": "Zahra"
+   },
+   "parent_id": "kw-ha",
+   "population": null,
+   "sort": 4831,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ha-siddiq",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "صديق"
+   ],
+   "country": "KW",
+   "id": "kw-ha-siddiq",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الصديق",
+   "name_en": "Siddiq",
+   "name_short_ar": "الصديق",
+   "name_short_en": "Siddiq",
+   "names": {
+    "ar": "الصديق",
+    "en": "Siddiq"
+   },
+   "parent_id": "kw-ha",
+   "population": null,
+   "sort": 4832,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ha-salam",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "سلام"
+   ],
+   "country": "KW",
+   "id": "kw-ha-salam",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "السلام",
+   "name_en": "Salam",
+   "name_short_ar": "السلام",
+   "name_short_en": "Salam",
+   "names": {
+    "ar": "السلام",
+    "en": "Salam"
+   },
+   "parent_id": "kw-ha",
+   "population": null,
+   "sort": 4833,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ha-mubarak-al-abdullah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ha-mubarak-al-abdullah",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "ضاحية مبارك العبدالله",
+   "name_en": "Mubarak Al Abdullah",
+   "name_short_ar": "ضاحية مبارك العبدالله",
+   "name_short_en": "Mubarak Al Abdullah",
+   "names": {
+    "ar": "ضاحية مبارك العبدالله",
+    "en": "Mubarak Al Abdullah"
+   },
+   "parent_id": "kw-ha",
+   "population": null,
+   "sort": 4834,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-fa-omariya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "عمرية"
+   ],
+   "country": "KW",
+   "id": "kw-fa-omariya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "العمرية",
+   "name_en": "Omariya",
+   "name_short_ar": "العمرية",
+   "name_short_en": "Omariya",
+   "names": {
+    "ar": "العمرية",
+    "en": "Omariya"
+   },
+   "parent_id": "kw-fa",
+   "population": null,
+   "sort": 4835,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-fa-rabiya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "رابية"
+   ],
+   "country": "KW",
+   "id": "kw-fa-rabiya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الرابية",
+   "name_en": "Rabiya",
+   "name_short_ar": "الرابية",
+   "name_short_en": "Rabiya",
+   "names": {
+    "ar": "الرابية",
+    "en": "Rabiya"
+   },
+   "parent_id": "kw-fa",
+   "population": null,
+   "sort": 4836,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-fa-ishbiliya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-fa-ishbiliya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "إشبيلية",
+   "name_en": "Ishbiliya",
+   "name_short_ar": "إشبيلية",
+   "name_short_en": "Ishbiliya",
+   "names": {
+    "ar": "إشبيلية",
+    "en": "Ishbiliya"
+   },
+   "parent_id": "kw-fa",
+   "population": null,
+   "sort": 4837,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-fa-ardiya-industrial",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "عارضية الصناعية"
+   ],
+   "country": "KW",
+   "id": "kw-fa-ardiya-industrial",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "العارضية الصناعية",
+   "name_en": "Ardiya Industrial",
+   "name_short_ar": "العارضية الصناعية",
+   "name_short_en": "Ardiya Industrial",
+   "names": {
+    "ar": "العارضية الصناعية",
+    "en": "Ardiya Industrial"
+   },
+   "parent_id": "kw-fa",
+   "population": null,
+   "sort": 4838,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-fa-dajeej",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "ضجيج"
+   ],
+   "country": "KW",
+   "id": "kw-fa-dajeej",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الضجيج",
+   "name_en": "Dajeej",
+   "name_short_ar": "الضجيج",
+   "name_short_en": "Dajeej",
+   "names": {
+    "ar": "الضجيج",
+    "en": "Dajeej"
+   },
+   "parent_id": "kw-fa",
+   "population": null,
+   "sort": 4839,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-fa-firdous",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "فردوس"
+   ],
+   "country": "KW",
+   "id": "kw-fa-firdous",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الفردوس",
+   "name_en": "Firdous",
+   "name_short_ar": "الفردوس",
+   "name_short_en": "Firdous",
+   "names": {
+    "ar": "الفردوس",
+    "en": "Firdous"
+   },
+   "parent_id": "kw-fa",
+   "population": null,
+   "sort": 4840,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-fa-sabah-al-nasser",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-fa-sabah-al-nasser",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "صباح الناصر",
+   "name_en": "Sabah Al Nasser",
+   "name_short_ar": "صباح الناصر",
+   "name_short_en": "Sabah Al Nasser",
+   "names": {
+    "ar": "صباح الناصر",
+    "en": "Sabah Al Nasser"
+   },
+   "parent_id": "kw-fa",
+   "population": null,
+   "sort": 4841,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-fa-abdullah-al-mubarak",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-fa-abdullah-al-mubarak",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "ضاحية عبدالله المبارك",
+   "name_en": "Abdullah Al Mubarak",
+   "name_short_ar": "ضاحية عبدالله المبارك",
+   "name_short_en": "Abdullah Al Mubarak",
+   "names": {
+    "ar": "ضاحية عبدالله المبارك",
+    "en": "Abdullah Al Mubarak"
+   },
+   "parent_id": "kw-fa",
+   "population": null,
+   "sort": 4842,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-fa-west-abdullah-al-mubarak",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-fa-west-abdullah-al-mubarak",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "غرب عبدالله المبارك",
+   "name_en": "West Abdullah Al Mubarak",
+   "name_short_ar": "غرب عبدالله المبارك",
+   "name_short_en": "West Abdullah Al Mubarak",
+   "names": {
+    "ar": "غرب عبدالله المبارك",
+    "en": "West Abdullah Al Mubarak"
+   },
+   "parent_id": "kw-fa",
+   "population": null,
+   "sort": 4843,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-mahboula",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "مهبولة"
+   ],
+   "country": "KW",
+   "id": "kw-ah-mahboula",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "المهبولة",
+   "name_en": "Mahboula",
+   "name_short_ar": "المهبولة",
+   "name_short_en": "Mahboula",
+   "names": {
+    "ar": "المهبولة",
+    "en": "Mahboula"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4844,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-abu-halifa",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ah-abu-halifa",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "أبو حليفة",
+   "name_en": "Abu Halifa",
+   "name_short_ar": "أبو حليفة",
+   "name_short_en": "Abu Halifa",
+   "names": {
+    "ar": "أبو حليفة",
+    "en": "Abu Halifa"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4845,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-egaila",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "عقيلة"
+   ],
+   "country": "KW",
+   "id": "kw-ah-egaila",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "العقيلة",
+   "name_en": "Egaila",
+   "name_short_ar": "العقيلة",
+   "name_short_en": "Egaila",
+   "names": {
+    "ar": "العقيلة",
+    "en": "Egaila"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4846,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-riqqa",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "رقة"
+   ],
+   "country": "KW",
+   "id": "kw-ah-riqqa",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الرقة",
+   "name_en": "Riqqa",
+   "name_short_ar": "الرقة",
+   "name_short_en": "Riqqa",
+   "names": {
+    "ar": "الرقة",
+    "en": "Riqqa"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4847,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-hadiya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ah-hadiya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "هدية",
+   "name_en": "Hadiya",
+   "name_short_ar": "هدية",
+   "name_short_en": "Hadiya",
+   "names": {
+    "ar": "هدية",
+    "en": "Hadiya"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4848,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-dhaher",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "ظهر"
+   ],
+   "country": "KW",
+   "id": "kw-ah-dhaher",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الظهر",
+   "name_en": "Dhaher",
+   "name_short_ar": "الظهر",
+   "name_short_en": "Dhaher",
+   "names": {
+    "ar": "الظهر",
+    "en": "Dhaher"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4849,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-jaber-al-ali",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ah-jaber-al-ali",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "جابر العلي",
+   "name_en": "Jaber Al Ali",
+   "name_short_ar": "جابر العلي",
+   "name_short_en": "Jaber Al Ali",
+   "names": {
+    "ar": "جابر العلي",
+    "en": "Jaber Al Ali"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4850,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-sabah-al-ahmad-sea-city",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "صباح الأحمد البحرية",
+    "Sabah Al Ahmad Sea"
+   ],
+   "country": "KW",
+   "id": "kw-ah-sabah-al-ahmad-sea-city",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "مدينة صباح الأحمد البحرية",
+   "name_en": "Sabah Al Ahmad Sea City",
+   "name_short_ar": "صباح الأحمد البحرية",
+   "name_short_en": "Sabah Al Ahmad Sea City",
+   "names": {
+    "ar": "مدينة صباح الأحمد البحرية",
+    "en": "Sabah Al Ahmad Sea City"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4851,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-mina-abdullah",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ah-mina-abdullah",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "ميناء عبدالله",
+   "name_en": "Mina Abdullah",
+   "name_short_ar": "ميناء عبدالله",
+   "name_short_en": "Mina Abdullah",
+   "names": {
+    "ar": "ميناء عبدالله",
+    "en": "Mina Abdullah"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4852,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-shuaiba",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "شعيبة"
+   ],
+   "country": "KW",
+   "id": "kw-ah-shuaiba",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الشعيبة",
+   "name_en": "Shuaiba",
+   "name_short_ar": "الشعيبة",
+   "name_short_en": "Shuaiba",
+   "names": {
+    "ar": "الشعيبة",
+    "en": "Shuaiba"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4853,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-bnaider",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ah-bnaider",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "بنيدر",
+   "name_en": "Bnaider",
+   "name_short_ar": "بنيدر",
+   "name_short_en": "Bnaider",
+   "names": {
+    "ar": "بنيدر",
+    "en": "Bnaider"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4854,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-julaia",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "جليعة"
+   ],
+   "country": "KW",
+   "id": "kw-ah-julaia",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الجليعة",
+   "name_en": "Julai'a",
+   "name_short_ar": "الجليعة",
+   "name_short_en": "Julai'a",
+   "names": {
+    "ar": "الجليعة",
+    "en": "Julai'a"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4855,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ah-dabaiya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "ضباعية"
+   ],
+   "country": "KW",
+   "id": "kw-ah-dabaiya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الضباعية",
+   "name_en": "Dabaiya",
+   "name_short_ar": "الضباعية",
+   "name_short_en": "Dabaiya",
+   "names": {
+    "ar": "الضباعية",
+    "en": "Dabaiya"
+   },
+   "parent_id": "kw-ah",
+   "population": null,
+   "sort": 4856,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-taima",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ja-taima",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "تيماء",
+   "name_en": "Taima",
+   "name_short_ar": "تيماء",
+   "name_short_en": "Taima",
+   "names": {
+    "ar": "تيماء",
+    "en": "Taima"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4857,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-naeem",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "نعيم"
+   ],
+   "country": "KW",
+   "id": "kw-ja-naeem",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "النعيم",
+   "name_en": "Naeem",
+   "name_short_ar": "النعيم",
+   "name_short_en": "Naeem",
+   "names": {
+    "ar": "النعيم",
+    "en": "Naeem"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4858,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-waha",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "واحة"
+   ],
+   "country": "KW",
+   "id": "kw-ja-waha",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الواحة",
+   "name_en": "Waha",
+   "name_short_ar": "الواحة",
+   "name_short_en": "Waha",
+   "names": {
+    "ar": "الواحة",
+    "en": "Waha"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4859,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-qasr",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "قصر"
+   ],
+   "country": "KW",
+   "id": "kw-ja-qasr",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "القصر",
+   "name_en": "Qasr",
+   "name_short_ar": "القصر",
+   "name_short_en": "Qasr",
+   "names": {
+    "ar": "القصر",
+    "en": "Qasr"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4860,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-oyoun",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "عيون"
+   ],
+   "country": "KW",
+   "id": "kw-ja-oyoun",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "العيون",
+   "name_en": "Oyoun",
+   "name_short_ar": "العيون",
+   "name_short_en": "Oyoun",
+   "names": {
+    "ar": "العيون",
+    "en": "Oyoun"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4861,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-naseem",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "نسيم"
+   ],
+   "country": "KW",
+   "id": "kw-ja-naseem",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "النسيم",
+   "name_en": "Naseem",
+   "name_short_ar": "النسيم",
+   "name_short_en": "Naseem",
+   "names": {
+    "ar": "النسيم",
+    "en": "Naseem"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4862,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-kabd",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ja-kabd",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "كبد",
+   "name_en": "Kabd",
+   "name_short_ar": "كبد",
+   "name_short_en": "Kabd",
+   "names": {
+    "ar": "كبد",
+    "en": "Kabd"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4863,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-sulaibiya-industrial",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "صليبية الصناعية"
+   ],
+   "country": "KW",
+   "id": "kw-ja-sulaibiya-industrial",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "الصليبية الصناعية",
+   "name_en": "Sulaibiya Industrial",
+   "name_short_ar": "الصليبية الصناعية",
+   "name_short_en": "Sulaibiya Industrial",
+   "names": {
+    "ar": "الصليبية الصناعية",
+    "en": "Sulaibiya Industrial"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4864,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-amghara",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-ja-amghara",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "أمغرة",
+   "name_en": "Amghara",
+   "name_short_ar": "أمغرة",
+   "name_short_en": "Amghara",
+   "names": {
+    "ar": "أمغرة",
+    "en": "Amghara"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4865,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-mutlaa",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "المطلاع",
+    "مطلاع",
+    "Al Mutlaa"
+   ],
+   "country": "KW",
+   "id": "kw-ja-mutlaa",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "مدينة المطلاع",
+   "name_en": "Al Mutlaa City",
+   "name_short_ar": "المطلاع",
+   "name_short_en": "Al Mutlaa City",
+   "names": {
+    "ar": "مدينة المطلاع",
+    "en": "Al Mutlaa City"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4866,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-ja-salmi",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "سالمي"
+   ],
+   "country": "KW",
+   "id": "kw-ja-salmi",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "السالمي",
+   "name_en": "Salmi",
+   "name_short_ar": "السالمي",
+   "name_short_en": "Salmi",
+   "names": {
+    "ar": "السالمي",
+    "en": "Salmi"
+   },
+   "parent_id": "kw-ja",
+   "population": null,
+   "sort": 4867,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-mu-qurain",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "قرين"
+   ],
+   "country": "KW",
+   "id": "kw-mu-qurain",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "القرين",
+   "name_en": "Qurain",
+   "name_short_ar": "القرين",
+   "name_short_en": "Qurain",
+   "names": {
+    "ar": "القرين",
+    "en": "Qurain"
+   },
+   "parent_id": "kw-mu",
+   "population": null,
+   "sort": 4868,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-mu-abu-fatira",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-mu-abu-fatira",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "أبو فطيرة",
+   "name_en": "Abu Fatira",
+   "name_short_ar": "أبو فطيرة",
+   "name_short_en": "Abu Fatira",
+   "names": {
+    "ar": "أبو فطيرة",
+    "en": "Abu Fatira"
+   },
+   "parent_id": "kw-mu",
+   "population": null,
+   "sort": 4869,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-mu-messila",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [
+    "مسيلة"
+   ],
+   "country": "KW",
+   "id": "kw-mu-messila",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "المسيلة",
+   "name_en": "Messila",
+   "name_short_ar": "المسيلة",
+   "name_short_en": "Messila",
+   "names": {
+    "ar": "المسيلة",
+    "en": "Messila"
+   },
+   "parent_id": "kw-mu",
+   "population": null,
+   "sort": 4870,
+   "source": "phase2b-gulf"
+  },
+  {
+   "_id": "kw-mu-abu-al-hasaniya",
+   "active": true,
+   "admin_edited": false,
+   "aliases": [],
+   "country": "KW",
+   "id": "kw-mu-abu-al-hasaniya",
+   "kind": "city",
+   "lat": null,
+   "legacy_id": null,
+   "level": "adm2",
+   "lng": null,
+   "name_ar": "أبو الحصانية",
+   "name_en": "Abu Al Hasaniya",
+   "name_short_ar": "أبو الحصانية",
+   "name_short_en": "Abu Al Hasaniya",
+   "names": {
+    "ar": "أبو الحصانية",
+    "en": "Abu Al Hasaniya"
+   },
+   "parent_id": "kw-mu",
+   "population": null,
+   "sort": 4871,
+   "source": "phase2b-gulf"
+  }
+ ],
+ "country": "KW",
+ "deactivate": [
+  "kw-ku-01-d8dff16f",
+  "kw-ku-01-e6a282e7",
+  "kw-ku-01-6fe70d90",
+  "kw-ku-01-391100a5",
+  "kw-ku-01-242bbc47",
+  "kw-fa-01-836a408c",
+  "kw-fa-01-9b079375",
+  "kw-fa-01-bab96187",
+  "kw-ah-01-0d85c597",
+  "kw-ah-01-87a5dff7",
+  "kw-ja-01-bef4eb83",
+  "kw-ja-01-8b900ead",
+  "kw-ja-01-02e656c0",
+  "kw-mu-01-9f5471f5",
+  "kw-mu-01-d663db19",
+  "kw-mu-01-677eda53"
+ ],
+ "schema": 1,
+ "source_note": "Phase 2B-Gulf: Kuwait areas per governorate (official area names in common marketplace usage), corrupted/mislabeled English names fixed, seed duplicates deactivated.",
+ "update": {
+  "kw-ah-01": {
+   "lat": 29.0833,
+   "lng": 48.0833
+  },
+  "kw-ah-01-de015db8": {
+   "name_en": "Fahad Al Ahmad",
+   "name_short_en": "Fahad Al Ahmad"
+  },
+  "kw-ah-02": {
+   "lat": 29.0825,
+   "lng": 48.135
+  },
+  "kw-ah-04": {
+   "name_en": "Fintas",
+   "name_short_en": "Fintas"
+  },
+  "kw-fa-01": {
+   "lat": 29.2778,
+   "lng": 47.9583
+  },
+  "kw-ha-01": {
+   "lat": 29.3333,
+   "lng": 48.0333
+  },
+  "kw-ha-02": {
+   "lat": 29.3333,
+   "lng": 48.0833
+  },
+  "kw-ja-01": {
+   "lat": 29.3375,
+   "lng": 47.6581
+  },
+  "kw-ku-01": {
+   "lat": 29.3759,
+   "lng": 47.9774
+  },
+  "kw-mu-04": {
+   "name_en": "Al Qusour",
+   "name_short_en": "Al Qusour"
+  }
+ }
+}

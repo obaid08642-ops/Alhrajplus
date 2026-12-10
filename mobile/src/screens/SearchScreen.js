@@ -19,7 +19,7 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import ListingCard from "../components/ListingCard";
-import LocationPicker from "../components/LocationPicker";
+import LocationPicker, { selectionIds, selectionPathLabel, leafNode } from "../components/LocationPicker";
 import TaxonomyFiltersMobile, { cfParams, activeFilterCount as cfActiveCount } from "../components/TaxonomyFiltersMobile";
 const {
   width: SCREEN_W
@@ -73,7 +73,9 @@ export default function SearchScreen({
   const [filters, setFilters] = useState({
     category: initialCat,
     city: "",
-    location: {},  // Geonames-backed cascading selection
+    location: {},  // canonical-ID cascading selection (2C)
+    locationId: null,
+    locationLabel: "",
     priceMin: "",
     priceMax: "",
     subcategory: "",
@@ -206,7 +208,8 @@ export default function SearchScreen({
     };
     if (q) p.q = q;
     if (filters.category) p.category = filters.category;
-    if (filters.city) p.city = filters.city;
+    if (filters.locationId) p.location_id = filters.locationId;
+    else if (filters.city) p.city = filters.city;
     if (filters.priceMin) p.min_price = filters.priceMin;
     if (filters.priceMax) p.max_price = filters.priceMax;
     if (filters.category && filters.subcategory) p.subcategory = filters.subcategory;
@@ -258,6 +261,12 @@ export default function SearchScreen({
   // Re-run last search whenever the user switches country, so results never
   // leak across regions.
   useEffect(() => {
+    if (dataVersion > 0) {
+      // Location IDs are country-scoped: reset on country switch.
+      setFilters(f => (f.locationId || f.city)
+        ? { ...f, location: {}, locationId: null, locationLabel: "", city: "" }
+        : f);
+    }
     if (q && dataVersion > 0) {
       runSearch(q);
     }
@@ -266,15 +275,15 @@ export default function SearchScreen({
 
   // Re-search when filters change (skip query field updates — keypress is handled below)
   useEffect(() => {
-    if (filters.category || filters.city || filters.priceMin || filters.priceMax || cfActiveCount(filters.cf) || filters.sort !== "newest") {
+    if (filters.category || filters.locationId || filters.city || filters.priceMin || filters.priceMax || cfActiveCount(filters.cf) || filters.sort !== "newest") {
       runSearch();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.category, filters.subcategory, filters.city, filters.priceMin, filters.priceMax, JSON.stringify(filters.cf), filters.sort]);
+  }, [filters.category, filters.subcategory, filters.locationId, filters.city, filters.priceMin, filters.priceMax, JSON.stringify(filters.cf), filters.sort]);
   const activeFiltersCount = useMemo(() => {
     let n = 0;
     if (filters.category) n++;
-    if (filters.city) n++;
+    if (filters.locationId || filters.city) n++;
     if (filters.priceMin || filters.priceMax) n++;
     n += cfActiveCount(filters.cf);
     if (filters.sort !== "newest") n++;
@@ -284,6 +293,8 @@ export default function SearchScreen({
     category: "",
     city: "",
     location: {},
+    locationId: null,
+    locationLabel: "",
     priceMin: "",
     priceMax: "",
     subcategory: "",
@@ -296,10 +307,16 @@ export default function SearchScreen({
       return;
     }
     try {
+      const locIds = selectionIds(filters.location || {});
       await api.post("/search/save", {
         q: q.trim(),
         category: filters.category || null,
         country_code: country?.code || null,
+        region_id: locIds.region_id,
+        city_id: locIds.city_id,
+        district_id: locIds.district_id,
+        location_id: filters.locationId || locIds.location_id,
+        city: locIds.city || filters.city || null,
         min_price: filters.priceMin ? parseFloat(filters.priceMin) : null,
         max_price: filters.priceMax ? parseFloat(filters.priceMax) : null,
         custom_fields: filters.category ? filters.cf : {}
@@ -358,9 +375,12 @@ export default function SearchScreen({
         ...filters,
         cf: {}
       })} />}
-                    {filters.city && <Chip label={`📍 ${filters.city}`} onClose={() => setFilters({
+                    {(filters.locationId || filters.city) && <Chip label={`📍 ${filters.locationLabel || filters.city}`} onClose={() => setFilters({
         ...filters,
-        city: ""
+        city: "",
+        location: {},
+        locationId: null,
+        locationLabel: ""
       })} />}
                     {(filters.priceMin || filters.priceMax) && <Chip label={`💰 ${filters.priceMin || "0"} - ${filters.priceMax || "∞"}`} onClose={() => setFilters({
         ...filters,
@@ -512,15 +532,21 @@ function FiltersModal({
                         {/* City — Geonames cascading picker (محافظة → مركز → حي → قرية) */}
                         <Text style={s.sectionLabel}>{t("الموقع")}</Text>
                         <LocationPicker
-                            country={country?.code || "EG"}
+                            country={country?.code || "SA"}
                             value={local.location || {}}
                             onChange={(next) => {
-                                const leaf = next.city || next.adm3 || next.adm2 || next.adm1;
-                                setLocal({ ...local, location: next, city: leaf?.name || "" });
+                                const ids = selectionIds(next);
+                                setLocal({
+                                    ...local,
+                                    location: next,
+                                    locationId: leafNode(next)?.id || null,
+                                    locationLabel: selectionPathLabel(next),
+                                    city: ids.city || "",
+                                });
                             }}
                         />
-                        {local.city ? (
-                            <TouchableOpacity onPress={() => setLocal({ ...local, location: {}, city: "" })} style={{ alignSelf: "flex-start", marginTop: 6 }}>
+                        {(local.locationId || local.city) ? (
+                            <TouchableOpacity onPress={() => setLocal({ ...local, location: {}, locationId: null, locationLabel: "", city: "" })} style={{ alignSelf: "flex-start", marginTop: 6 }}>
                                 <Text style={{ color: colors.danger || "#ef4444", fontSize: 11, fontWeight: "700" }}>{t("مسح فلتر الموقع")}</Text>
                             </TouchableOpacity>
                         ) : null}
@@ -566,6 +592,9 @@ function FiltersModal({
             setLocal({
               category: "",
               city: "",
+              location: {},
+              locationId: null,
+              locationLabel: "",
               priceMin: "",
               priceMax: "",
               subcategory: "",

@@ -444,224 +444,237 @@ def _cache_clear():
     _CACHE.clear()
 
 
-def build_router(db, get_current_user_optional=None) -> APIRouter:
+
+# ============================================================
+# API router — Phase 2 slice 2A: canonical slug-ID nodes.
+# Cascade children-by-parent with Arabic-normalized search-in-list,
+# get/path by slug (legacy int ids still resolve), admin CRUD with
+# audit log. Data lives in locations_core / locations_data/*.json.
+# ============================================================
+from locations_core import (
+    SUPPORTED_COUNTRIES as _CORE_COUNTRIES,
+    alias_keys_for as _alias_keys_for,
+    convert_legacy_records as _convert_legacy_records,
+    import_nodes as _import_nodes,
+    import_seed as _import_seed,
+    invalidate_index_cache as _invalidate_index_cache,
+    load_index as _load_index,
+    make_node_id as _make_node_id,
+    short_name_ar as _short_name_ar,
+)
+from search_engine import normalize_arabic as _normalize_arabic
+
+
+class LocationNodeIn(BaseModel):
+    country: str
+    level: str  # adm1|adm2|adm3|city
+    parent_id: Optional[str] = None
+    name_ar: str
+    name_en: Optional[str] = None
+    aliases: List[str] = []
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    population: Optional[int] = None
+    sort: Optional[int] = None
+
+
+class LocationNodePatch(BaseModel):
+    name_ar: Optional[str] = None
+    name_en: Optional[str] = None
+    aliases: Optional[List[str]] = None
+    parent_id: Optional[str] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    population: Optional[int] = None
+    sort: Optional[int] = None
+    active: Optional[bool] = None
+
+
+def _public_node(node: Dict, lang: str) -> Dict:
+    names = node.get("names") or {}
+    text = (names.get(lang) or (node.get("name_ar") if lang == "ar" else None)
+            or node.get("name_en") or node.get("name_ar") or "")
+    return {
+        "id": node["_id"],
+        "country": node["country"],
+        "level": node["level"],
+        "kind": node.get("kind"),
+        "parent_id": node.get("parent_id"),
+        "name": text,
+        "name_ar": node.get("name_ar"),
+        "name_en": node.get("name_en"),
+        "name_short_ar": node.get("name_short_ar"),
+        "aliases": node.get("aliases") or [],
+        "lat": node.get("lat"), "lng": node.get("lng"),
+        "population": node.get("population") or 0,
+        "active": node.get("active", True),
+        "needs_parent": bool(node.get("needs_parent")),
+        "path_ids": node.get("path_ids") or [],
+    }
+
+
+def build_router(db, get_current_user_optional=None, require_admin=None,
+                 admin_log=None) -> APIRouter:
     router = APIRouter(prefix="/api/locations", tags=["locations"])
 
-    def _localise(loc: Dict, lang: str) -> Dict:
-        names = loc.get("names") or {}
-        # Fallback chain: requested → en → first available.
-        text = names.get(lang) or names.get("en") or next(iter(names.values()), loc.get("name", ""))
-        return {
-            "id": loc["_id"],
-            "country": loc["country"],
-            "level": loc["level"],
-            "parent_id": loc.get("parent_id"),
-            "name": text,
-            "lat": loc.get("lat"), "lng": loc.get("lng"),
-            "population": loc.get("population", 0),
-        }
+    async def _index_for(country: Optional[str]):
+        cc = str(country or "").upper()
+        if cc not in _CORE_COUNTRIES:
+            cc = "SA"
+        return cc, await _load_index(db, cc)
+
+    def _admin_dep():
+        if require_admin is None:
+            async def _unavailable():
+                raise HTTPException(503, "admin locations API not wired")
+            return Depends(_unavailable)
+        return Depends(require_admin)
+
+    async def _audit(user, action, target_id, meta=None):
+        if admin_log is not None:
+            await admin_log((user or {}).get("id"), action, target_id, meta or {})
 
     @router.get("/countries")
     async def list_countries(lang: str = "en"):
-        """List all countries that have at least one imported location."""
-        ccs = await db.locations.distinct("country")
-        result = []
-        for cc in ccs:
-            # Try to fetch country root record (we don't store one yet; emit ISO code).
-            result.append({"code": cc, "name": cc})
-        return result
-
-    @router.get("/locate")
-    async def locate(
-        lat: float = Query(...),
-        lng: float = Query(...),
-        country: Optional[str] = Query(None),
-        lang: str = Query("en"),
-    ):
-        """Reverse-geocode GPS → full breadcrumb path inside our Geonames-backed
-        collection. Returns `{adm1, adm2, adm3, city}` (only the levels that
-        have a candidate) so the front-end can pre-populate the cascading
-        picker with one call.
-
-        Algorithm: pick the country (auto-fallback to EG if the requested
-        one has no data), find the leaf-most level present, return the row
-        with the smallest haversine distance, then walk parents up.
-        Cached for 60 s — GPS rarely changes that quickly.
-        """
-        lang = lang if lang in SUPPORTED_LANGS else "en"
-        cc = (country or "").upper()
-        # Auto-fallback: if requested country has no data, pick the first one that does.
-        available = await db.locations.distinct("country")
-        if cc not in available:
-            cc = "EG" if "EG" in available else (available[0] if available else "")
-        if not cc:
-            raise HTTPException(404, "no location data imported")
-
-        cache_key = ("locate", round(lat, 3), round(lng, 3), cc, lang)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return cached
-
-        # Pick the deepest level that exists for this country.
-        priority = ["city", "adm3", "adm2", "adm1"]
-        leaf_level = None
-        for lvl in priority:
-            if await db.locations.count_documents({"country": cc, "level": lvl}) > 0:
-                leaf_level = lvl
-                break
-        if not leaf_level:
-            raise HTTPException(404, f"no rows for {cc}")
-
-        # Find nearest by scanning bounding box (cheap — 1° ≈ 111 km).
-        BOX = 0.5  # ±0.5° ≈ 55 km — large enough to catch nearest even in deserts.
-        cur = db.locations.find({
-            "country": cc, "level": leaf_level,
-            "lat": {"$gte": lat - BOX, "$lte": lat + BOX},
-            "lng": {"$gte": lng - BOX, "$lte": lng + BOX},
-        }, projection={"_id": 1, "lat": 1, "lng": 1, "parent_id": 1}).limit(2000)
-        candidates = [d async for d in cur]
-        if not candidates:
-            # Widen — fall back to a country-wide top-population scan.
-            cur = db.locations.find({"country": cc, "level": leaf_level}, projection={"_id": 1, "lat": 1, "lng": 1, "parent_id": 1}).sort("population", -1).limit(500)
-            candidates = [d async for d in cur]
-        if not candidates:
-            raise HTTPException(404, "no candidates")
-
-        def _hav(la1, lo1, la2, lo2):
-            from math import radians, sin, cos, asin, sqrt
-            la1, lo1, la2, lo2 = map(radians, (la1, lo1, la2, lo2))
-            dlat = la2 - la1
-            dlon = lo2 - lo1
-            a = sin(dlat / 2) ** 2 + cos(la1) * cos(la2) * sin(dlon / 2) ** 2
-            return 6371.0 * 2 * asin(sqrt(a))
-
-        nearest = min(candidates, key=lambda d: _hav(lat, lng, d.get("lat") or 0.0, d.get("lng") or 0.0))
-
-        # Walk parents to build the full path.
-        path: List[Dict] = []
-        cur_id = nearest["_id"]
-        seen = set()
-        while cur_id and cur_id not in seen:
-            seen.add(cur_id)
-            doc = await db.locations.find_one({"_id": cur_id}, projection={"_id": 1, "country": 1, "level": 1, "parent_id": 1, "names": 1, "name": 1, "lat": 1, "lng": 1, "population": 1})
-            if not doc:
-                break
-            path.append(_localise(doc, lang))
-            cur_id = doc.get("parent_id")
-
-        # Build the {adm1,adm2,adm3,city} result.
-        out: Dict[str, Dict] = {}
-        for node in path:
-            out[node["level"]] = node
-        result = {"country": cc, "selection": out, "matched_id": nearest["_id"]}
-        _cache_set(cache_key, result)
-        return result
+        return [{"code": cc, "name": cc} for cc in _CORE_COUNTRIES]
 
     @router.get("/children")
     async def list_children(
-        parent_id: Optional[int] = Query(None),
+        parent_id: Optional[str] = Query(None),
         country: Optional[str] = Query(None),
         level: Optional[str] = Query(None),
         q: Optional[str] = Query(None),
         lang: str = Query("en"),
         limit: int = Query(500, le=2000),
+        include_inactive: bool = Query(False),
     ):
-        """Cascading dropdown helper.
-
-        Common usage:
-        • Top-level: `?country=SA&level=adm2` → all SA cities.
-        • Cascading: `?parent_id=361291` → all direct children of Cairo.
-        • Search:    `?country=EG&q=قاهرة` → top matches across levels.
-        """
+        """Cascade helper. `parent_id` is a slug id (legacy int ids still
+        resolve). `q` searches names+aliases Arabic-normalized, so «ملقا»
+        finds «حي الملقا» and «القاهرة» finds «مدينة القاهرة»."""
         if lang not in SUPPORTED_LANGS:
             lang = "en"
-        cache_key = ("children", parent_id, country, level, q or "", lang, limit)
+        cache_key = ("children2", parent_id, country, level, q or "", lang,
+                     limit, include_inactive)
         cached = _cache_get(cache_key)
         if cached is not None:
             return cached
-        filt: Dict = {}
-        if parent_id is not None:
-            filt["parent_id"] = parent_id
-        if country:
-            filt["country"] = country
-        if level:
-            # Allow comma-separated levels: e.g. `level=adm3,city` returns both
-            # adm3 districts AND city villages for the same parent. The picker
-            # uses this to gracefully merge depths when one is empty.
-            levels = [lv.strip() for lv in level.split(",") if lv.strip()]
-            if len(levels) == 1:
-                filt["level"] = levels[0]
-            elif levels:
-                filt["level"] = {"$in": levels}
+        cc, index = await _index_for(country)
+        levels = [lv.strip() for lv in (level or "").split(",") if lv.strip()]
+        if parent_id:
+            parent = index.get(parent_id)
+            if parent is None:
+                # Parent may belong to another country than the default.
+                for other in _CORE_COUNTRIES:
+                    if other == cc:
+                        continue
+                    other_index = await _load_index(db, other)
+                    parent = other_index.get(parent_id)
+                    if parent is not None:
+                        cc, index = other, other_index
+                        break
+            if parent is None:
+                result = []
+                _cache_set(cache_key, result)
+                return result
+            rows = list(index.children.get(parent["_id"], []))
+        else:
+            rows = [n for n in index.nodes if n["country"] == cc]
+            if not levels:
+                rows = [n for n in rows if n.get("parent_id") is None]
+        if levels:
+            rows = [n for n in rows if n["level"] in levels]
+        if not include_inactive:
+            rows = [n for n in rows if n.get("active", True)]
         if q:
-            # Search across ALL language fields.
-            or_clauses = [{f"names.{lg}": {"$regex": re.escape(q), "$options": "i"}} for lg in SUPPORTED_LANGS]
-            or_clauses.append({"name": {"$regex": re.escape(q), "$options": "i"}})
-            filt["$or"] = or_clauses
-        cur = db.locations.find(filt, projection={"_id": 1, "country": 1, "level": 1, "parent_id": 1, "names": 1, "name": 1, "lat": 1, "lng": 1, "population": 1}).sort([("population", -1), ("name", 1)]).limit(limit)
-        rows = [doc async for doc in cur]
-        result = [_localise(r, lang) for r in rows]
+            q_keys = set(_alias_keys_for(q))
+            q_norm = _normalize_arabic(q)
+            def _hit(node):
+                keys = node.get("alias_keys") or []
+                return any(k == q_norm or k.startswith(q_norm) or q_norm in k
+                           for k in keys) or bool(q_keys & set(keys))
+            rows = [n for n in rows if _hit(n)]
+        rows.sort(key=lambda n: (n.get("sort") or 0, n.get("name_ar") or ""))
+        result = [_public_node(n, lang) for n in rows[:limit]]
         _cache_set(cache_key, result)
         return result
 
     @router.get("/get/{loc_id}")
-    async def get_location(loc_id: int, lang: str = "en"):
+    async def get_location(loc_id: str, lang: str = "en",
+                           country: Optional[str] = Query(None)):
         lang = lang if lang in SUPPORTED_LANGS else "en"
-        cache_key = ("get", loc_id, lang)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return cached
-        doc = await db.locations.find_one({"_id": loc_id}, projection={"_id": 1, "country": 1, "level": 1, "parent_id": 1, "names": 1, "name": 1, "lat": 1, "lng": 1, "population": 1})
-        if not doc:
-            raise HTTPException(404)
-        result = _localise(doc, lang)
-        _cache_set(cache_key, result)
-        return result
+        cc, index = await _index_for(country)
+        node = index.get(loc_id)
+        if node is None:
+            for other in _CORE_COUNTRIES:
+                if other == cc:
+                    continue
+                node = (await _load_index(db, other)).get(loc_id)
+                if node is not None:
+                    break
+        if node is None:
+            raise HTTPException(404, "location not found")
+        return _public_node(node, lang)
 
     @router.get("/path/{loc_id}")
-    async def get_path(loc_id: int, lang: str = "en"):
-        """Return the breadcrumb (country → ... → loc) for a given location."""
+    async def get_path(loc_id: str, lang: str = "en",
+                       country: Optional[str] = Query(None)):
         lang = lang if lang in SUPPORTED_LANGS else "en"
-        cache_key = ("path", loc_id, lang)
-        cached = _cache_get(cache_key)
-        if cached is not None:
-            return cached
-        out = []
-        cur_id: Optional[int] = loc_id
-        seen = set()
-        while cur_id is not None and cur_id not in seen:
-            seen.add(cur_id)
-            doc = await db.locations.find_one({"_id": cur_id}, projection={"_id": 1, "country": 1, "level": 1, "parent_id": 1, "names": 1, "name": 1, "lat": 1, "lng": 1, "population": 1})
-            if not doc:
-                break
-            out.append(_localise(doc, lang))
-            cur_id = doc.get("parent_id")
-        result = list(reversed(out))
-        _cache_set(cache_key, result)
-        return result
+        cc, index = await _index_for(country)
+        node = index.get(loc_id)
+        if node is None:
+            for other in _CORE_COUNTRIES:
+                if other == cc:
+                    continue
+                other_index = await _load_index(db, other)
+                node = other_index.get(loc_id)
+                if node is not None:
+                    index = other_index
+                    break
+        if node is None:
+            raise HTTPException(404, "location not found")
+        return [_public_node(n, lang) for n in index.ancestors(node)]
 
-    # ============================================================
-    # IP-based country detection (multi-provider fallback)
-    # ============================================================
+    @router.get("/locate")
+    async def locate(lat: float = Query(...), lng: float = Query(...),
+                     country: Optional[str] = Query(None),
+                     lang: str = Query("en")):
+        """Reverse-geocode GPS to the nearest node WITH coordinates.
+        Master seed rows have no coordinates yet (2B); when none exist in
+        the country this returns 404 instead of a bogus 0,0 match."""
+        lang = lang if lang in SUPPORTED_LANGS else "en"
+        cc, index = await _index_for(country)
+        candidates = [n for n in index.nodes
+                      if n.get("lat") is not None and n.get("lng") is not None
+                      and n.get("active", True)]
+        if not candidates:
+            raise HTTPException(404, "no geocoded locations for country")
+        nearest = min(candidates,
+                      key=lambda n: _haversine_km(lat, lng, n["lat"], n["lng"]))
+        selection = {n["level"]: _public_node(n, lang)
+                     for n in index.ancestors(nearest)}
+        return {"country": cc, "selection": selection,
+                "matched_id": nearest["_id"]}
+
     @router.get("/detect-country")
-    async def detect_country(request: Request, x_forwarded_for: Optional[str] = Header(None)):
-        """Best-effort IP→country lookup. Tries ip-api.com → ipapi.co → ipinfo.io.
-        Returns: {"country": "SA", "source": "ip-api.com"} or {"country": null}."""
-        # Pick the real client IP — strip the load balancer hop.
-        ip = (x_forwarded_for or "").split(",")[0].strip() or (request.client.host if request.client else "")
+    async def detect_country(request: Request,
+                             x_forwarded_for: Optional[str] = Header(None)):
+        """Best-effort IP→country lookup (ip-api.com → ipapi.co → ipinfo.io)."""
+        ip = (x_forwarded_for or "").split(",")[0].strip() or (
+            request.client.host if request.client else "")
         if not ip or ip.startswith(("127.", "10.", "192.168.", "::1")):
-            ip = ""  # Let the providers infer from the request origin.
+            ip = ""
         providers = [
             ("ip-api.com", f"http://ip-api.com/json/{ip}?fields=countryCode" if ip else "http://ip-api.com/json/?fields=countryCode", "countryCode"),
-            ("ipapi.co",   f"https://ipapi.co/{ip}/json/" if ip else "https://ipapi.co/json/",                                    "country"),
-            ("ipinfo.io",  f"https://ipinfo.io/{ip}/json" if ip else "https://ipinfo.io/json",                                    "country"),
+            ("ipapi.co", f"https://ipapi.co/{ip}/json/" if ip else "https://ipapi.co/json/", "country"),
+            ("ipinfo.io", f"https://ipinfo.io/{ip}/json" if ip else "https://ipinfo.io/json", "country"),
         ]
         async with httpx.AsyncClient(timeout=2.5) as client:
             for name, url, field in providers:
                 try:
                     r = await client.get(url, headers={"Accept": "application/json"})
                     if r.status_code == 200:
-                        data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+                        data = r.json() if r.headers.get(
+                            "content-type", "").startswith("application/json") else {}
                         code = (data.get(field) or "").upper()
                         if code and len(code) == 2:
                             return {"country": code, "source": name, "ip": ip or None}
@@ -670,26 +683,204 @@ def build_router(db, get_current_user_optional=None) -> APIRouter:
         return {"country": None, "source": None, "ip": ip or None}
 
     # ============================================================
-    # ADMIN: import a Geonames file. Auth: requires `is_admin` claim.
+    # ADMIN CRUD — create / rename / move / deactivate, audited.
+    # Edits set admin_edited=True so seed re-import never overwrites them.
     # ============================================================
-    @router.post("/admin/import")
-    async def admin_import(
-        country: str = Query(..., min_length=2, max_length=2),
-        file: UploadFile = File(...),
-        user=Depends(get_current_user_optional) if get_current_user_optional else None,
-    ):
-        """Upload a Geonames `XX.txt` and reseed the `locations` collection
-        for that country. Idempotent — replaces any existing rows for the
-        same country code.
+    @router.get("/admin/overview")
+    async def admin_overview(user=_admin_dep()):
+        """Per-country node counts by level + needs_parent queue size,
+        for the admin locations panel header (Phase 2 slice 2C)."""
+        out = {}
+        for cc in _CORE_COUNTRIES:
+            index = await _load_index(db, cc)
+            levels: Dict[str, int] = {}
+            inactive = needs_parent = 0
+            for node in index.nodes:
+                if node["country"] != cc:
+                    continue
+                levels[node["level"]] = levels.get(node["level"], 0) + 1
+                if not node.get("active", True):
+                    inactive += 1
+                if node.get("needs_parent"):
+                    needs_parent += 1
+            out[cc] = {"total": sum(levels.values()), "levels": levels,
+                       "inactive": inactive, "needs_parent": needs_parent}
+        return out
 
-        Requires the caller to be authenticated as admin (best-effort
-        check; if no auth dep is wired, the endpoint stays accessible from
-        the internal network only — protect it with a reverse-proxy ACL)."""
-        # Best-effort admin check.
-        if user is not None:
-            is_admin = bool(getattr(user, "is_admin", False) or (isinstance(user, dict) and user.get("is_admin")))
-            if not is_admin:
-                raise HTTPException(403, "admin only")
+    @router.get("/admin/nodes")
+    async def admin_list_nodes(
+        country: str = Query("SA"),
+        q: Optional[str] = Query(None),
+        level: Optional[str] = Query(None),
+        parent_id: Optional[str] = Query(None),
+        needs_parent: bool = Query(False),
+        include_inactive: bool = Query(True),
+        limit: int = Query(200, le=2000),
+        user=_admin_dep(),
+    ):
+        """Admin tree browse + global search within one country. Unlike
+        /children (picker cascade), q searches every level at once and
+        inactive / needs_parent nodes stay visible for repair."""
+        cc, index = await _index_for(country)
+        rows = [n for n in index.nodes if n["country"] == cc]
+        if parent_id:
+            rows = list(index.children.get(parent_id, []))
+        elif not q and not level and not needs_parent:
+            rows = [n for n in rows if n.get("parent_id") is None]
+        if level:
+            levels = [lv.strip() for lv in level.split(",") if lv.strip()]
+            rows = [n for n in rows if n["level"] in levels]
+        if needs_parent:
+            rows = [n for n in rows if n.get("needs_parent")]
+        if not include_inactive:
+            rows = [n for n in rows if n.get("active", True)]
+        if q:
+            q_keys = set(_alias_keys_for(q))
+            q_norm = _normalize_arabic(q)
+
+            def _hit(node):
+                keys = node.get("alias_keys") or []
+                return any(k == q_norm or k.startswith(q_norm) or q_norm in k
+                           for k in keys) or bool(q_keys & set(keys))
+            rows = [n for n in rows if _hit(n)]
+        order = {"adm1": 1, "adm2": 2, "adm3": 3, "city": 4}
+        rows.sort(key=lambda n: (order.get(n["level"], 9),
+                                 n.get("sort") or 0, n.get("name_ar") or ""))
+        items = []
+        for node in rows[:limit]:
+            item = _public_node(node, "ar")
+            path = index.ancestors(node)
+            item["path_names_ar"] = [p.get("name_short_ar") or p.get("name_ar")
+                                     for p in path]
+            item["path_names_en"] = [p.get("name_en") or p.get("name_ar")
+                                     for p in path]
+            item["children_count"] = len(index.children.get(node["_id"], []))
+            items.append(item)
+        return {"country": cc, "total": len(rows), "items": items}
+
+    @router.post("/admin/nodes")
+    async def admin_create_node(body: LocationNodeIn, user=_admin_dep()):
+        cc = body.country.upper()
+        if cc not in _CORE_COUNTRIES:
+            raise HTTPException(422, "unsupported country")
+        if body.level not in ("adm1", "adm2", "adm3", "city"):
+            raise HTTPException(422, "invalid level")
+        index = await _load_index(db, cc)
+        parent = None
+        if body.parent_id:
+            parent = index.get(body.parent_id)
+            if parent is None or parent["country"] != cc:
+                raise HTTPException(422, "parent not found in country")
+        slug = _make_node_id(cc, body.parent_id, body.name_en or "", body.name_ar)
+        base, n = slug, 2
+        while index.get(slug) is not None:
+            slug = f"{base}-{n}"
+            n += 1
+        from locations_core import COUNTRY_SCHEMES as _SCHEMES
+        node = {
+            "_id": slug, "id": slug, "legacy_id": None, "country": cc,
+            "level": body.level, "kind": _SCHEMES[cc].get(body.level, body.level),
+            "parent_id": body.parent_id, "name_ar": body.name_ar.strip(),
+            "name_en": (body.name_en or body.name_ar).strip(),
+            "name_short_ar": _short_name_ar(body.name_ar, body.level),
+            "name_short_en": (body.name_en or body.name_ar).strip(),
+            "names": {"ar": body.name_ar.strip(),
+                      "en": (body.name_en or body.name_ar).strip()},
+            "aliases": list(body.aliases or []),
+            "alias_keys": _alias_keys_for(body.name_ar, body.name_en,
+                                          *(body.aliases or [])),
+            "lat": body.lat, "lng": body.lng, "population": body.population,
+            "sort": body.sort if body.sort is not None else 10 ** 9,
+            "active": True, "source": "admin", "admin_edited": True,
+            "path_ids": ([a["_id"] for a in index.ancestors(parent)] + [slug])
+            if parent else [slug],
+        }
+        node["depth"] = len(node["path_ids"])
+        await db.locations.replace_one({"_id": slug}, node, upsert=True)
+        _cache_clear()
+        _invalidate_index_cache()
+        await _audit(user, "location_create", slug,
+                     {"country": cc, "level": body.level})
+        return _public_node(node, "ar")
+
+    @router.patch("/admin/nodes/{loc_id}")
+    async def admin_patch_node(loc_id: str, body: LocationNodePatch,
+                               user=_admin_dep()):
+        doc = await db.locations.find_one({"_id": loc_id})
+        if not doc:
+            raise HTTPException(404, "location not found")
+        updates = body.model_dump(exclude_unset=True)
+        descendant_paths = []
+        if "parent_id" in updates:
+            index = await _load_index(db, doc["country"])
+            if updates["parent_id"]:
+                parent = index.get(updates["parent_id"])
+                if parent is None or parent["country"] != doc["country"]:
+                    raise HTTPException(422, "parent not found in country")
+                if loc_id in [a["_id"] for a in index.ancestors(parent)]:
+                    raise HTTPException(422, "cannot move node under its descendant")
+                updates["path_ids"] = [a["_id"] for a in index.ancestors(parent)] + [loc_id]
+            else:
+                updates["path_ids"] = [loc_id]  # move to root
+            updates["depth"] = len(updates["path_ids"])
+            # Recompute descendant paths so descendant search stays exact.
+            old_path = doc.get("path_ids") or [loc_id]
+            for desc in index.descendants(loc_id, include_self=False):
+                desc_path = desc.get("path_ids") or []
+                tail = desc_path[len(old_path):] \
+                    if desc_path[:len(old_path)] == old_path else [desc["_id"]]
+                new_path = updates["path_ids"] + tail
+                descendant_paths.append((desc["_id"], new_path))
+        if updates.get("name_ar"):
+            updates["name_short_ar"] = _short_name_ar(updates["name_ar"], doc["level"])
+            doc_names = dict(doc.get("names") or {})
+            doc_names["ar"] = updates["name_ar"]
+            updates["names"] = doc_names
+        if updates.get("name_en"):
+            doc_names = dict(updates.get("names") or doc.get("names") or {})
+            doc_names["en"] = updates["name_en"]
+            updates["names"] = doc_names
+        updates["admin_edited"] = True
+        merged = {**doc, **updates}
+        merged["alias_keys"] = _alias_keys_for(
+            merged.get("name_ar"), merged.get("name_en"),
+            *(merged.get("aliases") or []))
+        await db.locations.update_one({"_id": loc_id}, {"$set": {
+            **updates, "alias_keys": merged["alias_keys"]}})
+        for desc_id, desc_path in descendant_paths:
+            await db.locations.update_one({"_id": desc_id}, {"$set": {
+                "path_ids": desc_path, "depth": len(desc_path)}})
+        _cache_clear()
+        _invalidate_index_cache()
+        await _audit(user, "location_update", loc_id,
+                     {"fields": sorted(updates.keys())})
+        return _public_node(merged, "ar")
+
+    @router.delete("/admin/nodes/{loc_id}")
+    async def admin_deactivate_node(loc_id: str, user=_admin_dep()):
+        """Deactivate (never hard-delete: listings may reference the id)."""
+        result = await db.locations.update_one(
+            {"_id": loc_id}, {"$set": {"active": False, "admin_edited": True}})
+        if not result.matched_count:
+            raise HTTPException(404, "location not found")
+        _cache_clear()
+        _invalidate_index_cache()
+        await _audit(user, "location_deactivate", loc_id, {})
+        return {"ok": True, "id": loc_id, "active": False}
+
+    @router.post("/admin/import-seed")
+    async def admin_import_seed(country: Optional[str] = Query(None),
+                                user=_admin_dep()):
+        counts = await _import_seed(db, country.upper() if country else None)
+        _cache_clear()
+        await _audit(user, "location_import_seed", country or "all", counts)
+        return {"ok": True, **counts}
+
+    @router.post("/admin/import")
+    async def admin_import(country: str = Query(..., min_length=2, max_length=2),
+                           file: UploadFile = File(...), user=_admin_dep()):
+        """Upload a GeoNames XX.txt; rows convert to canonical nodes and
+        upsert by slug id (admin edits preserved, nothing wiped)."""
         cc = country.upper()
         try:
             raw = (await file.read()).decode("utf-8", errors="replace")
@@ -699,79 +890,15 @@ def build_router(db, get_current_user_optional=None) -> APIRouter:
         if not records:
             raise HTTPException(400, "no records matched — wrong country file?")
         link_parents(records)
-        # Wipe + bulk-insert.
-        await db.locations.delete_many({"country": cc})
-        # Mongo `_id` collision guard — Geonames IDs are globally unique so
-        # OK to set as `_id`. Use ordered=False to skip duplicates if any.
-        try:
-            await db.locations.insert_many(records, ordered=False)
-        except Exception:
-            # Fallback to upsert one-by-one (slow but resilient).
-            for r in records:
-                await db.locations.replace_one({"_id": r["_id"]}, r, upsert=True)
-        # Indexes (idempotent).
-        await db.locations.create_index([("country", 1), ("level", 1)])
-        await db.locations.create_index([("parent_id", 1)])
-        await db.locations.create_index([("country", 1), ("name", 1)])
-        # Bust the in-memory cache so the new data is reflected immediately.
+        nodes = _convert_legacy_records(records)
+        counts = await _import_nodes(db, nodes)
         _cache_clear()
-        return {"country": cc, "imported": len(records)}
-
-    @router.get("/admin/import")
-    async def admin_import_get(
-        country: str = Query(..., min_length=2, max_length=2),
-        url: str = Query(..., description="Public HTTPS URL of a Geonames XX.txt"),
-        token: Optional[str] = Query(None, description="Admin token (matches LOCATIONS_ADMIN_TOKEN env var)"),
-    ):
-        """GET-trigger variant of `/admin/import` — useful when you want to
-        kick off a re-seed from a browser tab or a one-line `curl` without
-        crafting a multipart upload.
-
-        Security: requires `?token=` to match the `LOCATIONS_ADMIN_TOKEN`
-        env var. Without that env var set, the endpoint is disabled.
-
-        Example:
-            GET /api/locations/admin/import?country=EG
-                &url=https://download.geonames.org/export/dump/EG.txt
-                &token=<your-token>
-        """
-        import os as _os
-        import httpx as _httpx
-        expected = _os.environ.get("LOCATIONS_ADMIN_TOKEN", "")
-        if not expected:
-            raise HTTPException(503, "admin GET import disabled (set LOCATIONS_ADMIN_TOKEN to enable)")
-        if token != expected:
-            raise HTTPException(403, "invalid admin token")
-        if not url.startswith(("http://", "https://")):
-            raise HTTPException(400, "url must be http(s)")
-        cc = country.upper()
-        # Download the file (large — 6-30 MB typically).
-        try:
-            async with _httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
-                resp = await client.get(url)
-                resp.raise_for_status()
-                raw = resp.text
-        except Exception as e:
-            raise HTTPException(502, f"download failed: {e}")
-        records = parse_geonames_file(raw, cc)
-        if not records:
-            raise HTTPException(400, "no records matched — wrong country file or URL?")
-        link_parents(records)
-        await db.locations.delete_many({"country": cc})
-        try:
-            await db.locations.insert_many(records, ordered=False)
-        except Exception:
-            for r in records:
-                await db.locations.replace_one({"_id": r["_id"]}, r, upsert=True)
-        await db.locations.create_index([("country", 1), ("level", 1)])
-        await db.locations.create_index([("parent_id", 1)])
-        await db.locations.create_index([("country", 1), ("name", 1)])
-        _cache_clear()
-        return {"country": cc, "imported": len(records), "via": "GET"}
+        await _audit(user, "location_import_geonames", cc, counts)
+        return {"country": cc, "imported": len(nodes), **counts}
 
     @router.get("/cache/stats")
     async def cache_stats():
-        """Visibility into the in-memory cache (size, TTL)."""
-        return {"entries": len(_CACHE), "max": _CACHE_MAX, "ttl_seconds": _CACHE_TTL}
+        return {"entries": len(_CACHE), "max": _CACHE_MAX,
+                "ttl_seconds": _CACHE_TTL}
 
     return router
