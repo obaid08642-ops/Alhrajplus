@@ -192,7 +192,8 @@ def test_google_callback_wrong_cookie_rejected_row_kept(fake_db):
 
 def test_google_callback_correct_cookie_proceeds(fake_db, monkeypatch):
     # Secret unset: reaching server_misconfigured proves the binding
-    # check passed and the state was claimed.
+    # check passed. Smoke15-A: the config precheck peeks, so the
+    # one-time state is NOT burned by a misconfigured server.
     monkeypatch.setattr(server, "GOOGLE_CLIENT_ID", "")
     monkeypatch.setattr(server, "GOOGLE_CLIENT_SECRET", "")
     fake_db.google_oauth_states.docs.append(bound_state())
@@ -200,7 +201,7 @@ def test_google_callback_correct_cookie_proceeds(fake_db, monkeypatch):
         req(cookies={"oauth_state_google": "binder-1"}),
         code="c", state="st-1"))
     assert "error=server_misconfigured" in resp.headers["location"]
-    assert fake_db.google_oauth_states.docs == []
+    assert len(fake_db.google_oauth_states.docs) == 1
 
 
 def test_google_callback_legacy_unbound_web_row_fails_closed(fake_db):
@@ -220,7 +221,7 @@ def test_google_callback_mobile_row_exempt_from_cookie(
         legacy_state(mobile_redirect="harajplus://auth/callback"))
     resp = run(server.google_oauth_callback(req(), code="c", state="st-1"))
     assert "error=server_misconfigured" in resp.headers["location"]
-    assert fake_db.google_oauth_states.docs == []
+    assert len(fake_db.google_oauth_states.docs) == 1
 
 
 def test_apple_callback_missing_cookie_rejected_row_kept(fake_db):

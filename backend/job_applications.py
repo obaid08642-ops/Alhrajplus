@@ -80,6 +80,24 @@ def validate_resume_url(url: str) -> str:
     return url
 
 
+def safe_resume_url(url) -> Optional[str]:
+    """Smoke15-B: a stored resume URL is revalidated on every read/
+    reuse — legacy rows can carry javascript:/userinfo shapes that
+    predate validate_resume_url, and employers render the link."""
+    if not url:
+        return None
+    try:
+        return validate_resume_url(str(url))
+    except HTTPException:
+        return None
+
+
+def _scrub_resume(row: dict) -> dict:
+    if isinstance(row, dict) and "resume_url" in row:
+        row["resume_url"] = safe_resume_url(row.get("resume_url"))
+    return row
+
+
 def _active_cc(user: dict) -> str:
     return str((user or {}).get("country_code") or "SA").upper().strip() or "SA"
 
@@ -178,7 +196,7 @@ async def apply_to_job(db, listing_id: str, body: dict, user: dict,
         {"listing_id": listing_id, "applicant_id": user["id"]}, {"_id": 0})
     if existing:
         existing["status"] = normalize_status(existing.get("status"))
-        return {**existing, "already_applied": True}
+        return {**_scrub_resume(existing), "already_applied": True}
     if _deadline_passed(listing):
         raise HTTPException(400, "انتهى موعد التقديم على هذه الوظيفة")
     questions = screening_questions(listing)
@@ -197,7 +215,9 @@ async def apply_to_job(db, listing_id: str, body: dict, user: dict,
         me = await db.users.find_one({"id": user["id"]},
                                      {"_id": 0, "resume": 1})
         saved = (me or {}).get("resume") or {}
-        resume_url = saved.get("url")
+        # Revalidate the saved link; an invalid legacy URL counts as
+        # no resume (CV-required gate below), never reaches employer.
+        resume_url = safe_resume_url(saved.get("url"))
         resume_name = resume_name or saved.get("file_name") or ""
     if not resume_url and cf.get("cv_required") is not False:
         raise HTTPException(400, "Upload a resume before applying")
@@ -224,7 +244,7 @@ async def apply_to_job(db, listing_id: str, body: dict, user: dict,
             {"_id": 0})
         if winner:
             winner["status"] = normalize_status(winner.get("status"))
-            return {**winner, "already_applied": True}
+            return {**_scrub_resume(winner), "already_applied": True}
         raise
     # A freshly uploaded CV becomes the saved resume for next time.
     if resume_url and body.get("resume_url"):
@@ -257,6 +277,7 @@ async def my_applications(db, user: dict) -> list:
     listings = await _listing_summaries(
         db, list({r["listing_id"] for r in rows}))
     for row in rows:
+        _scrub_resume(row)
         row["status"] = normalize_status(row.get("status"))
         listing = listings.get(row["listing_id"]) or {}
         cf = listing.get("custom_fields") or {}
@@ -290,6 +311,7 @@ async def _applicant_cards(db, rows: list) -> list:
             u.pop("banned", None)
             users[u["id"]] = u
     for row in rows:
+        _scrub_resume(row)
         row["status"] = normalize_status(row.get("status"))
         row["applicant"] = users.get(row["applicant_id"]) or {
             "id": row["applicant_id"], "name": "مستخدم"}
@@ -337,6 +359,18 @@ async def update_application_status(db, application_id: str, status: str,
         {"id": application_id, "owner_id": user["id"]}, {"_id": 0})
     if not app:
         raise HTTPException(404, "Application not found")
+    # Smoke15-B: PATCH is country-scoped like every other jobs
+    # surface — an employer who switched market cannot move an
+    # application from the old market. Legacy rows derive country
+    # from their listing.
+    app_cc = str(app.get("country_code") or "").upper().strip()
+    if not app_cc:
+        _listing = await db.listings.find_one(
+            {"id": app.get("listing_id")},
+            {"_id": 0, "country_code": 1}) or {}
+        app_cc = str(_listing.get("country_code") or "SA").upper()
+    if app_cc != _active_cc(user):
+        raise HTTPException(404, "Application not found")
     current = normalize_status(app.get("status"))
     if status == current:
         return {"success": True, "id": application_id, "status": status,
@@ -350,6 +384,7 @@ async def update_application_status(db, application_id: str, status: str,
     # no lost status_history entry ($push, not stale-list rewrite).
     claimed = await db.job_applications.update_one(
         {"id": application_id, "owner_id": user["id"],
+         "country_code": app.get("country_code"),
          "status": app.get("status")},
         {"$set": {"status": status, "updated_at": now},
          "$push": {"status_history": {"status": status, "at": now}}})

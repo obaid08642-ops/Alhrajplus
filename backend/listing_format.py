@@ -59,13 +59,18 @@ AUCTION_FREEZE_MESSAGE = (
     "أقل زيادة/المدة) بعد وجود مزايدات أو انتهاء المزاد")
 
 
+def _cf_dict(value) -> dict:
+    """custom_fields as a dict, whatever shape was stored."""
+    return value if isinstance(value, dict) else {}
+
+
 def resolve_format(listing_format=None, category=None,
                    custom_fields=None) -> str:
     """Explicit format wins; legacy flags/category dual-read after it."""
     fmt = str(listing_format or "").strip().lower()
     if fmt in FORMATS:
         return fmt
-    cf = custom_fields or {}
+    cf = _cf_dict(custom_fields)
     if cf.get("is_story"):
         return "story"
     if cf.get("is_auction") or category == "auctions":
@@ -169,10 +174,10 @@ def normalize_auction(custom_fields, price, *, now=None,
     title must not extend a running auction; only an explicit
     duration/end change re-derives, and the D1 freeze then applies.
     """
-    cf = dict(custom_fields or {})
+    cf = dict(_cf_dict(custom_fields))
     errors: list[str] = []
     now = now or datetime.now(timezone.utc)
-    stored_cf = (stored or {}).get("custom_fields") or {}
+    stored_cf = _cf_dict((stored or {}).get("custom_fields"))
 
     # current_bid is server-owned: ignore any client value, carry the
     # stored one forward on edit so display state is not lost.
@@ -311,7 +316,7 @@ def _end_changed(explicit_end, stored_end) -> bool:
 
 def auction_terms(stored: dict) -> dict:
     """Comparable term snapshot of a stored auction listing."""
-    cf = (stored or {}).get("custom_fields") or {}
+    cf = _cf_dict((stored or {}).get("custom_fields"))
     starting = _num(cf.get("starting_bid"))
     if starting is None:
         starting = _num((stored or {}).get("price"))
@@ -344,7 +349,7 @@ def auction_terms_changed(stored: dict, candidate_cf, candidate_price,
     compares different. Removing reserve/buy-now is a term change.
     """
     before = auction_terms(stored)
-    cf = candidate_cf or {}
+    cf = _cf_dict(candidate_cf)
     after = {
         "starting_bid": _num(cf.get("starting_bid"))
         if _num(cf.get("starting_bid")) is not None
@@ -392,7 +397,7 @@ def auction_terms_frozen(stored: dict, bid_count: int, *, now=None) -> bool:
 
 def strip_auction_keys(custom_fields) -> dict:
     """Standard/story normalization: no auction system key survives."""
-    cf = dict(custom_fields or {})
+    cf = dict(_cf_dict(custom_fields))
     for key in AUCTION_CUSTOM_FIELD_KEYS:
         cf.pop(key, None)
     return cf
@@ -417,7 +422,7 @@ def normalize_format(listing_format, category, custom_fields, price,
     Returns ``(format, custom_fields, price, auction_end_at, errors)``.
     """
     fmt = resolve_format(listing_format, category, custom_fields)
-    cf = dict(custom_fields or {})
+    cf = dict(_cf_dict(custom_fields))
     if fmt == "auction":
         cf, price, end_iso, errors = normalize_auction(
             cf, price, now=now, stored=stored)

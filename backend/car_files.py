@@ -25,6 +25,7 @@ import secrets
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
+from urllib.parse import urlparse
 
 MAX_CARS_PER_USER_COUNTRY = 10
 MAX_RECORDS_PER_CAR = 500
@@ -89,6 +90,33 @@ def _clean_number(value, *, lo, hi, integer=False):
     return int(num) if integer else num
 
 
+def _clean_url(value, *, cap: int = 2048):
+    """Smoke15-B: photo/receipt URLs are rendered as <img>/links —
+    only absolute http(s) without userinfo, or a same-origin path.
+    javascript:/data:/blob: and whitespace smuggling are 422, and
+    overlong URLs reject instead of silently truncating."""
+    if value is None or value == "":
+        return None
+    text = str(value).strip()
+    if len(text) > cap or any(ord(c) <= 32 or ord(c) == 127
+                              for c in text):
+        raise CarFileError(422, "رابط غير صالح")
+    if text.startswith("/") and not text.startswith("//"):
+        return text
+    parsed = urlparse(text)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname \
+            or parsed.username or parsed.password:
+        raise CarFileError(422, "رابط غير صالح")
+    return text
+
+
+def _url_ok(value) -> bool:
+    try:
+        return _clean_url(value) is not None
+    except CarFileError:
+        return False
+
+
 def sanitize_car(payload: dict, *, partial: bool = False) -> dict:
     """Whitelist + validate client car fields. Raises CarFileError."""
     if not isinstance(payload, dict):
@@ -98,7 +126,9 @@ def sanitize_car(payload: dict, *, partial: bool = False) -> dict:
         if key not in payload:
             continue
         value = payload[key]
-        if key in _STR_CAPS:
+        if key == "photo_url":
+            out[key] = _clean_url(value, cap=_STR_CAPS[key])
+        elif key in _STR_CAPS:
             if value is None:
                 out[key] = None
                 continue
@@ -166,8 +196,7 @@ def sanitize_record(payload: dict) -> dict:
     severity = payload.get("severity")
     if kind == "accident" and severity not in ACCIDENT_SEVERITIES:
         severity = "minor"
-    receipt = payload.get("receipt_url")
-    receipt = str(receipt).strip()[:2048] if receipt else None
+    receipt = _clean_url(payload.get("receipt_url"))
     return {
         "id": uuid.uuid4().hex,
         "kind": kind,
@@ -274,14 +303,19 @@ def public_view(car: dict) -> dict:
 
 def owner_view(car: dict) -> dict:
     out = {k: v for k, v in car.items() if k != "_id"}
+    if not _url_ok(out.get("photo_url")):
+        out["photo_url"] = None
     out["documents_status"] = document_status(car)
     out["reminders"] = reminders(car)
     out["summary"] = summary(car)
     share = car.get("share") or {}
     out["share"] = {"enabled": bool(share.get("enabled")),
                     "token": share.get("token") if share.get("enabled") else None}
-    out["records"] = sorted(car.get("records") or [],
-                            key=lambda r: r.get("date") or "", reverse=True)
+    out["records"] = sorted(
+        [{**r, "receipt_url": r.get("receipt_url")
+          if _url_ok(r.get("receipt_url")) else None}
+         for r in (car.get("records") or [])],
+        key=lambda r: r.get("date") or "", reverse=True)
     return out
 
 
@@ -325,7 +359,7 @@ def sell_draft_payload(car: dict) -> dict:
         "description": "\n".join(lines),
         "category": "cars", "subcategory": "cars_used",
         "custom_fields": custom,
-        "images": [car["photo_url"]] if car.get("photo_url") else [],
+        "images": [car["photo_url"]] if _url_ok(car.get("photo_url")) else [],
         "post_type": "offer",
     }
 
@@ -383,14 +417,21 @@ async def update_car(coll, user_id: str, car_id: str, country: str,
         merged.update(changes["documents"])
         changes["documents"] = merged
     changes["updated_at"] = _now()
-    await coll.update_one({"id": car_id}, {"$set": changes})
+    claimed = await coll.update_one(
+        {"id": car_id, "user_id": user_id, "country_code": country},
+        {"$set": changes})
+    if not getattr(claimed, "matched_count", 0):
+        raise CarFileError(404, "ملف السيارة غير موجود")
     car.update(changes)
     return owner_view(car)
 
 
 async def delete_car(coll, user_id: str, car_id: str, country: str) -> dict:
     await _get_owned(coll, user_id, car_id, country)
-    await coll.delete_one({"id": car_id})
+    deleted = await coll.delete_one(
+        {"id": car_id, "user_id": user_id, "country_code": country})
+    if not getattr(deleted, "deleted_count", 0):
+        raise CarFileError(404, "ملف السيارة غير موجود")
     return {"ok": True}
 
 
@@ -400,28 +441,45 @@ async def add_record(coll, user_id: str, car_id: str, country: str,
     if len(car.get("records") or []) >= MAX_RECORDS_PER_CAR:
         raise CarFileError(422, "وصلت للحد الأقصى لسجلات هذه السيارة")
     record = sanitize_record(payload)
-    records = list(car.get("records") or []) + [record]
-    changes = {"records": records, "updated_at": _now()}
-    # A mileage-bearing record advances the car's odometer (never back).
-    if record.get("mileage_km") is not None and (
-            car.get("mileage_km") is None
-            or record["mileage_km"] > car["mileage_km"]):
-        changes["mileage_km"] = record["mileage_km"]
-    await coll.update_one({"id": car_id}, {"$set": changes})
-    car.update(changes)
-    return owner_view(car)
+    # Smoke15-B atomic $push with the cap inside the filter
+    # (records[MAX-1] must not exist): concurrent adds cannot lose
+    # each other's records (read-modify-write $set did) or race
+    # past the cap.
+    claimed = await coll.update_one(
+        {"id": car_id, "user_id": user_id, "country_code": country,
+         f"records.{MAX_RECORDS_PER_CAR - 1}": {"$exists": False}},
+        {"$push": {"records": record},
+         "$set": {"updated_at": _now()}})
+    if not getattr(claimed, "matched_count", 0):
+        raise CarFileError(422, "وصلت للحد الأقصى لسجلات هذه السيارة")
+    # A mileage-bearing record advances the car's odometer (never
+    # back) — conditional max, not a stale-read overwrite.
+    if record.get("mileage_km") is not None:
+        await coll.update_one(
+            {"id": car_id, "user_id": user_id, "country_code": country,
+             "$or": [{"mileage_km": None},
+                     {"mileage_km": {"$exists": False}},
+                     {"mileage_km": {"$lt": record["mileage_km"]}}]},
+            {"$set": {"mileage_km": record["mileage_km"]}})
+    return owner_view(await _get_owned(coll, user_id, car_id, country))
 
 
 async def delete_record(coll, user_id: str, car_id: str, country: str,
                         record_id: str) -> dict:
     car = await _get_owned(coll, user_id, car_id, country)
-    records = [r for r in (car.get("records") or []) if r.get("id") != record_id]
-    if len(records) == len(car.get("records") or []):
+    if not any(r.get("id") == record_id
+               for r in (car.get("records") or [])):
         raise CarFileError(404, "السجل غير موجود")
-    changes = {"records": records, "updated_at": _now()}
-    await coll.update_one({"id": car_id}, {"$set": changes})
-    car.update(changes)
-    return owner_view(car)
+    # Smoke15-B atomic $pull: concurrent add/delete cannot
+    # resurrect the deleted record via a stale records rewrite.
+    claimed = await coll.update_one(
+        {"id": car_id, "user_id": user_id, "country_code": country,
+         "records.id": record_id},
+        {"$pull": {"records": {"id": record_id}},
+         "$set": {"updated_at": _now()}})
+    if not getattr(claimed, "matched_count", 0):
+        raise CarFileError(404, "السجل غير موجود")
+    return owner_view(await _get_owned(coll, user_id, car_id, country))
 
 
 async def set_share(coll, user_id: str, car_id: str, country: str,
@@ -433,8 +491,11 @@ async def set_share(coll, user_id: str, car_id: str, country: str,
                  "token": share.get("token") or secrets.token_urlsafe(24)}
     else:
         share = {"enabled": False, "token": None}
-    await coll.update_one({"id": car_id},
-                          {"$set": {"share": share, "updated_at": _now()}})
+    claimed = await coll.update_one(
+        {"id": car_id, "user_id": user_id, "country_code": country},
+        {"$set": {"share": share, "updated_at": _now()}})
+    if not getattr(claimed, "matched_count", 0):
+        raise CarFileError(404, "ملف السيارة غير موجود")
     car["share"] = share
     return owner_view(car)
 

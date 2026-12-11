@@ -25,12 +25,47 @@ class _Cursor:
 
 
 class _Coll:
+    """Fake honoring the atomic operators car_files now uses
+    (Smoke15-B $push/$pull + records.<cap> $exists guard)."""
     def __init__(self):
         self.rows = []
 
-    @staticmethod
-    def _match(doc, query):
-        return all(doc.get(k) == v for k, v in query.items())
+    @classmethod
+    def _match(cls, doc, query):
+        for key, cond in (query or {}).items():
+            if key == "$or":
+                if not any(cls._match(doc, q) for q in cond):
+                    return False
+                continue
+            if key == "$and":
+                if not all(cls._match(doc, q) for q in cond):
+                    return False
+                continue
+            if key.startswith("records.") and key[8:].isdigit():
+                exists = len(doc.get("records") or []) > int(key[8:])
+                if isinstance(cond, dict) and "$exists" in cond:
+                    if exists != bool(cond["$exists"]):
+                        return False
+                    continue
+            if key == "records.id":
+                if not any(r.get("id") == cond
+                           for r in doc.get("records") or []):
+                    return False
+                continue
+            val = doc.get(key)
+            if isinstance(cond, dict) and any(
+                    k.startswith("$") for k in cond):
+                for op, arg in cond.items():
+                    if op == "$exists" and (key in doc) != bool(arg):
+                        return False
+                    if op == "$lt" and not (val is not None and val < arg):
+                        return False
+                    if op == "$ne" and val == arg:
+                        return False
+                continue
+            if val != cond:
+                return False
+        return True
 
     async def find_one(self, query, projection=None):
         for row in self.rows:
@@ -45,12 +80,24 @@ class _Coll:
         self.rows.append(dict(doc))
 
     async def update_one(self, query, update):
+        from types import SimpleNamespace
         for row in self.rows:
             if self._match(row, query):
                 row.update(update.get("$set") or {})
+                for key, value in (update.get("$push") or {}).items():
+                    row.setdefault(key, []).append(value)
+                for key, cond in (update.get("$pull") or {}).items():
+                    row[key] = [r for r in row.get(key) or []
+                                if not all(r.get(k) == v
+                                           for k, v in cond.items())]
+                return SimpleNamespace(matched_count=1, modified_count=1)
+        return SimpleNamespace(matched_count=0, modified_count=0)
 
     async def delete_one(self, query):
+        from types import SimpleNamespace
+        before = len(self.rows)
         self.rows = [r for r in self.rows if not self._match(r, query)]
+        return SimpleNamespace(deleted_count=before - len(self.rows))
 
 
 def _car_payload(**over):
