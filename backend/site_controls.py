@@ -144,9 +144,15 @@ def public_banner(settings: dict | None) -> dict:
     text_en = str(settings.get("text_en") or "").strip()
     if not text_ar and not text_en:
         return {}
+    url = str(settings.get("url") or "").strip()[:300]
+    # Defense in depth (round 9): only https or in-app relative
+    # links are ever served publicly, whatever was stored.
+    if url and not (url.startswith("https://")
+                    or (url.startswith("/") and not url.startswith("//"))):
+        url = ""
     return {
         "text_ar": text_ar,
         "text_en": text_en,
-        "url": str(settings.get("url") or "")[:300],
+        "url": url,
         "level": "warning" if settings.get("level") == "warning" else "info",
     }

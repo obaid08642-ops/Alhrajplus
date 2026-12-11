@@ -138,9 +138,13 @@ INDEX_REGISTRY = (
     # media_cleanup_log: admin audit sort at desc; per-listing history.
     _ix("media_cleanup_log", (("at", DESC),)),
     _ix("media_cleanup_log", (("listing_id", ASC), ("at", DESC))),
-    # password_reset_tokens: lookup {token, used=False}; 1h expiry (TTL
-    # also reaps used tokens once they expire).
-    _ix("password_reset_tokens", (("token", ASC),), unique=True),
+    # password_reset_tokens: round 8 stores SHA-256 token_hash only
+    # (raw token travels by email). Partial-unique so legacy plaintext
+    # rows and new hashed rows coexist during the 1h transition.
+    _ix("password_reset_tokens", (("token_hash", ASC),), unique=True,
+        partialFilterExpression={"token_hash": {"$type": "string"}}),
+    _ix("password_reset_tokens", (("token", ASC),), unique=True,
+        partialFilterExpression={"token": {"$type": "string"}}),
     _ix("password_reset_tokens", (("expires_at", ASC),),
         expireAfterSeconds=0),
     _ix("referral_config", (("id", ASC),), unique=True),
@@ -200,6 +204,15 @@ async def ensure_security_indexes(db: Any, logger: Optional[Any] = None) -> dict
     log = logger or globals()["logger"]
     failures = []
     ok = 0
+    # Round 8 migration: the pre-existing non-partial unique index on
+    # password_reset_tokens.token would reject every hashed row
+    # (token missing -> null collides). Drop it; the registry above
+    # recreates it partial-unique for legacy rows only.
+    try:
+        await _collection(db, "password_reset_tokens").drop_index(
+            "password_reset_tokens_token_asc_uniq")
+    except Exception:
+        pass  # fresh DB / already migrated
     for collection, keys, kwargs in INDEX_REGISTRY:
         try:
             await _collection(db, collection).create_index(

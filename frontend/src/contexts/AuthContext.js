@@ -31,7 +31,7 @@ export function AuthProvider({ children }) {
             const p = window.location.pathname || "";
             const h = window.location.hash || "";
             if (p.startsWith("/auth/callback") || p.startsWith("/auth/google/callback") ||
-                h.includes("access_token=") || h.includes("session_id=")) {
+                h.includes("access_token=") || h.includes("session_id=") || h.includes("mfa_required=")) {
                 setLoading(false);
                 return;
             }
@@ -52,6 +52,11 @@ export function AuthProvider({ children }) {
         syncUiLanguage();
         return data.user;
     };
+    // OAuth callbacks redirect with #mfa_required=1&challenge_id=…
+    // (round 8: social login no longer bypasses MFA).
+    const startMfaChallenge = useCallback((challengeId) => {
+        if (challengeId) setMfaChallenge({ id: challengeId, expiresIn: 300 });
+    }, []);
     const verifyMfa = async (code) => {
         if (!mfaChallenge?.id) throw new Error("لا يوجد طلب تحقق ثنائي نشط");
         const { data } = await api.post("/auth/mfa/login/verify", { challenge_id: mfaChallenge.id, code });
@@ -83,7 +88,7 @@ export function AuthProvider({ children }) {
     };
 
     return (
-        <AuthCtx.Provider value={{ user, loading, login, register, logout, updateUser, refresh: fetchMe, formatApiError, mfaChallenge, verifyMfa, clearMfaChallenge: () => setMfaChallenge(null) }}>
+        <AuthCtx.Provider value={{ user, loading, login, register, logout, updateUser, refresh: fetchMe, formatApiError, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => setMfaChallenge(null) }}>
             {children}
         </AuthCtx.Provider>
     );

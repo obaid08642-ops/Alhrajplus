@@ -12,10 +12,14 @@ class _Users:
         self.user = user
 
     async def find_one(self, flt, proj=None):
-        if not self.user:
+        if not self.user or self.user.get("banned"):
             return None
-        wanted = set((flt.get("phone_full") or {}).get("$in") or [])
-        return dict(self.user) if self.user.get("phone_full") in wanted else None
+        if self.user.get("phone_full") != flt.get("phone_full"):
+            return None
+        if flt.get("country_code") and \
+                self.user.get("country_code") != flt["country_code"]:
+            return None
+        return dict(self.user)
 
 
 class _Listings:
@@ -48,19 +52,19 @@ def test_verified_seller_found_with_coarse_fields_only():
     assert result["found"] is True
     assert result["phone_verified"] is True
     assert result["member_since"] == "2023"
-    assert result["active_listings"] == 3
-    # privacy: nothing identifying leaks
-    for leaked in ("email", "name", "id", "phone_full", "phone"):
+    # round 9 minimal fields: no trust/listings oracle either
+    for leaked in ("email", "name", "id", "phone_full", "phone",
+                   "seller_trust", "active_listings"):
         assert leaked not in result
 
 
 def test_international_format_matches():
-    result = _call(_DB(USER), "+966 512 345 678")
+    result = _call(_DB(USER), "+966 512 345 678", "SA")
     assert result["found"] is True
 
 
 def test_unknown_number_uniform_not_found():
-    result = _call(_DB(USER), "+971500000000")
+    result = _call(_DB(USER), "+971500000000", "AE")
     assert result == {"found": False}
 
 
@@ -71,5 +75,21 @@ def test_no_user_at_all():
 
 def test_garbage_number_422():
     with pytest.raises(HTTPException) as exc:
-        _call(_DB(USER), "123")
+        _call(_DB(USER), "123", "SA")
     assert exc.value.status_code == 422
+
+
+def test_country_code_required_and_scoped():
+    # round 9: no country -> 422; SA number under EG -> not found
+    with pytest.raises(HTTPException) as exc:
+        _call(_DB(USER), "0512345678")
+    assert exc.value.status_code == 422
+    try:
+        assert _call(_DB(USER), "+966512345678", "EG") == {"found": False}
+    except HTTPException as exc:  # SA number is not a valid EG number
+        assert exc.status_code == 422
+
+
+def test_banned_seller_not_found():
+    assert _call(_DB({**USER, "banned": True}),
+                 "0512345678", "SA") == {"found": False}

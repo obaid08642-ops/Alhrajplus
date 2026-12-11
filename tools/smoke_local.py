@@ -5,7 +5,7 @@ Boots the real FastAPI app in-process against mongomock-motor
 (in-memory Mongo), runs the DEPLOY-RUNBOOK smoke checklist as far as
 it can run locally, and prints PASS/FAIL per check. Exit 1 on failure.
 
-Coverage (185 checks): locations seed/import, health/readiness,
+Coverage (228 + round-9 checks): locations seed/import, health/readiness,
 categories, locations cascade, register (SA/EG), car + job listings,
 search + country isolation, detail/bot HTML, robots/llms, job apply;
 auction (create, reserve_price secrecy on every public surface,
@@ -55,7 +55,15 @@ storefront moderation/https, ratings chat-gate/country/author privacy,
 AI auth gates, Cloudinary signature folder exact-match, banned seller
 public-surface removal. Round 7 adds: composite cursor pagination,
 per-user row caps, trending vote dedupe, media refcount,
-referral unique index, reputation country snapshot.
+referral unique index, reputation country snapshot. Round 8 adds:
+forgot/reset constant-shape + hashed token + session revocation,
+CORS vercel pinning, OAuth mobile_redirect allowlist + MFA gate +
+revocable sessions, refresh mfa-claim, MFA-enroll session revoke,
+edit auto-approve + republish/mark-sold/pause state machine,
+deals/fields=full/similar/map raw-doc leaks + block feeds,
+body country_code isolation (job/buy), OAuth email-link verified
+checks, mfa_secret serializer, web-push SSRF + token hijack,
+chat WS token type + typing authorization, limit clamps.
 
 Requires: pip install mongomock-motor (dev only, not in requirements).
 Run:  ~/workspace/.tools/alhraj-venv/bin/python tools/smoke_local.py
@@ -81,6 +89,9 @@ os.environ.setdefault("CRON_SECRET", "smoke-cron-secret")
 # a minute (rounds 4-5 register ~25 users); prod limits stay default.
 os.environ.setdefault("RATE_LIMIT_AUTH", "10000")
 os.environ.setdefault("RATE_LIMIT_LISTINGS", "10000")
+for _k in ("CONTACT", "ANALYTICS", "SUPPORT", "WATCHES", "GEO", "VERIFY",
+           "ADMIN", "AI", "AGENT"):
+    os.environ.setdefault(f"RATE_LIMIT_{_k}", "10000")
 
 BACKEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
 sys.path.insert(0, os.path.abspath(BACKEND))
@@ -1706,11 +1717,13 @@ def main():
                              headers=h_admin)
             r_g_404 = c.post("/api/admin/coins/grant",
                              json={"user_id": "no-such-user", "amount": 10,
-                                   "purpose": "smoke_grant5"},
+                                   "purpose": "smoke_grant5",
+                                   "idempotency_key": f"smoke-grant5-404-{suffix}"},
                              headers=h_admin)
             r_g_neg = c.post("/api/admin/coins/grant",
                              json={"user_id": grant_id, "amount": -10,
-                                   "purpose": "smoke_grant5"},
+                                   "purpose": "smoke_grant5",
+                                   "idempotency_key": f"smoke-grant5-neg-{suffix}"},
                              headers=h_admin)
             check("grant: once, same-key mismatch 409, unknown 404, neg 422",
                   r_g.status_code == 200
@@ -2864,6 +2877,1411 @@ def main():
                     os.environ.pop(_k, None)
                 else:
                     os.environ[_k] = _v
+        # ============================================================
+        # Round 8: uncovered-surface root-cause fixes (auth/OAuth/CORS,
+        # listing lifecycle + raw-doc leaks, country/block isolation,
+        # push SSRF, chat WS). Self-contained users/listings.
+        # ============================================================
+        import hashlib as _hl8
+        import time as _time8
+        from datetime import datetime as _dt8, timezone as _tz8, timedelta as _td8
+
+        def _reg8(tag, country="SA"):
+            _digits8 = "".join(str(int(ch, 16) % 10)
+                               for ch in uuid.uuid4().hex[:8])
+            r = c.post("/api/auth/register", json={
+                "name": f"Smoke8 {tag}",
+                "email": f"smoke8_{tag}_{suffix}@example.com",
+                "password": "StrongPass@123",
+                "phone": (f"10{_digits8}" if country == "EG"
+                          else f"5{_digits8}"),
+                "country_code": country,
+            })
+            c.cookies.clear()
+            if r.status_code != 200:
+                print(f"r8 register {tag} failed: {r.status_code} {r.text[:200]}")
+            return r
+
+        def _hdr8(r):
+            return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+        _now8 = _dt8.now(_tz8.utc)
+        _r8a = _reg8("a")          # main actor SA
+        _r8b = _reg8("b")          # blocked seller SA
+        _r8eg = _reg8("eg", "EG")
+        _h8a, _h8b = _hdr8(_r8a), _hdr8(_r8b)
+        _uid8a = _r8a.json()["user"]["id"]
+        _uid8b = _r8b.json()["user"]["id"]
+        _email8a = f"smoke8_a_{suffix}@example.com"
+
+        def _listing8(lid, uid, **kw):
+            doc = {
+                "id": lid, "user_id": uid,
+                "title": f"SMOKE8 سيارة {lid}",
+                "description": "وصف إعلان جولة ثمانية للفحص",
+                "price": 50000, "currency": "ر.س", "currency_code": "SAR",
+                "category": "cars", "subcategory": "cars_used",
+                "custom_fields": {"make": "تويوتا", "model": "كامري"},
+                "country_code": "SA", "city": "الرياض",
+                "status": "active", "moderation": "approved",
+                "slug": lid, "images": [], "views": 999, "favorites": 0,
+                "created_at": _now8.isoformat(),
+                "updated_at": _now8.isoformat(),
+                "expires_at": (_now8 + _td8(days=30)).isoformat(),
+            }
+            doc.update(kw)
+            return doc
+
+        async def _seed8(docs):
+            if docs:
+                await server.db.listings.insert_many(docs)
+
+        # Block A<->B for the feed checks below.
+        async def _block8():
+            await server.db.blocks.insert_one({
+                "id": f"smoke8-block-{suffix}", "blocker_id": _uid8a,
+                "blocked_id": _uid8b,
+                "created_at": _now8.isoformat()})
+        asyncio.run(_block8())
+
+        # --- 1. forgot-password: constant shape, no token leak ---
+        _rf = c.post("/api/auth/forgot-password", json={"email": _email8a})
+        _rf_body = _rf.json() if _rf.status_code == 200 else {}
+        check("r8 forgot known email: no dev link/token/email_sent",
+              _rf.status_code == 200
+              and set(_rf_body) == {"message"}
+              and "token" not in _rf.text,
+              f"{_rf.status_code} keys={sorted(_rf_body)}")
+        _rf2 = c.post("/api/auth/forgot-password",
+                      json={"email": f"nobody_{suffix}@example.com"})
+        check("r8 forgot unknown email: identical response (no enumeration)",
+              _rf2.status_code == 200 and _rf2.json() == _rf_body,
+              f"{_rf2.status_code} {_rf2.text[:100]}")
+
+        async def _reset_row8():
+            return await server.db.password_reset_tokens.find_one(
+                {"user_id": _uid8a}, {"_id": 0})
+        _row8 = asyncio.run(_reset_row8()) or {}
+        check("r8 reset token stored hashed only",
+              bool(_row8.get("token_hash")) and "token" not in _row8,
+              f"keys={sorted(_row8)}")
+
+        # --- reset: atomic claim + session revocation ---
+        _raw8 = "smoke8-reset-token-" + suffix
+        async def _plant_reset8():
+            await server.db.password_reset_tokens.insert_one({
+                "token_hash": _hl8.sha256(_raw8.encode()).hexdigest(),
+                "user_id": _uid8a,
+                "expires_at": _now8 + _td8(hours=1),
+                "used": False, "created_at": _now8})
+        asyncio.run(_plant_reset8())
+        _rr = c.post("/api/auth/reset-password", json={
+            "token": _raw8, "new_password": "NewStrong@123"})
+        check("r8 reset with hashed token works", _rr.status_code == 200,
+              f"{_rr.status_code} {_rr.text[:100]}")
+        _rr2 = c.post("/api/auth/reset-password", json={
+            "token": _raw8, "new_password": "NewStrong@123"})
+        check("r8 reset token reuse rejected", _rr2.status_code == 400,
+              f"{_rr2.status_code}")
+        _rme = c.get("/api/auth/me", headers=_h8a)
+        check("r8 reset revokes existing sessions", _rme.status_code == 401,
+              f"{_rme.status_code}")
+        _rl = c.post("/api/auth/login", json={
+            "email": _email8a, "password": "NewStrong@123"})
+        c.cookies.clear()
+        _h8a = _hdr8(_rl)
+        _refresh8a = _rl.json()["refresh_token"]
+        check("r8 login with new password", _rl.status_code == 200,
+              f"{_rl.status_code}")
+
+        # --- 2. CORS: evil vercel origin not reflected, own is ---
+        _rc = c.options("/api/auth/me", headers={
+            "Origin": "https://evil.vercel.app",
+            "Access-Control-Request-Method": "GET"})
+        check("r8 CORS evil *.vercel.app not reflected with credentials",
+              _rc.headers.get("access-control-allow-origin")
+              != "https://evil.vercel.app",
+              f"acao={_rc.headers.get('access-control-allow-origin')}")
+        _rc2 = c.options("/api/auth/me", headers={
+            "Origin": "https://haraj-plus-git-main-team.vercel.app",
+            "Access-Control-Request-Method": "GET"})
+        check("r8 CORS own vercel preview reflected",
+              _rc2.headers.get("access-control-allow-origin")
+              == "https://haraj-plus-git-main-team.vercel.app",
+              f"acao={_rc2.headers.get('access-control-allow-origin')}")
+
+        # --- 3. OAuth mobile_redirect allowlist ---
+        _saved_gid = server.GOOGLE_CLIENT_ID
+        server.GOOGLE_CLIENT_ID = "smoke8-client"
+        try:
+            _ro = c.get("/api/auth/google/start", params={
+                "mobile_redirect": "https://evil.example/c"})
+            check("r8 OAuth start evil mobile_redirect 422",
+                  _ro.status_code == 422, f"{_ro.status_code}")
+            _ro2 = c.get("/api/auth/google/start", params={
+                "mobile_redirect": "harajplus://auth/callback"})
+            check("r8 OAuth start app deep-link allowed",
+                  _ro2.status_code == 200
+                  and "auth_url" in _ro2.json(), f"{_ro2.status_code}")
+        finally:
+            server.GOOGLE_CLIENT_ID = _saved_gid
+
+        # --- 4. OAuth minting: MFA gate + revocable session ---
+        class _Req8:
+            headers = {}
+            cookies = {}
+            client = None
+        async def _oauth_mfa8():
+            await server.db.users.update_one(
+                {"id": _uid8b}, {"$set": {"mfa_enabled": True}})
+            user = await server.db.users.find_one({"id": _uid8b}, {"_id": 0})
+            return await server._oauth_issue_tokens(user, _Req8())
+        _issued8 = asyncio.run(_oauth_mfa8())
+        check("r8 OAuth MFA user gets challenge, no tokens",
+              _issued8.get("mfa_required") is True
+              and "access_token" not in _issued8, str(sorted(_issued8)))
+        async def _oauth_plain8():
+            await server.db.users.update_one(
+                {"id": _uid8b}, {"$set": {"mfa_enabled": False}})
+            user = await server.db.users.find_one({"id": _uid8b}, {"_id": 0})
+            return await server._oauth_issue_tokens(user, _Req8())
+        _issued8b = asyncio.run(_oauth_plain8())
+        _ho8 = {"Authorization": f"Bearer {_issued8b['access_token']}"}
+        _rme = c.get("/api/auth/me", headers=_ho8)
+        _rlo = c.post("/api/auth/sessions/logout-all", headers=_ho8)
+        c.cookies.clear()
+        _rme2 = c.get("/api/auth/me", headers=_ho8)
+        check("r8 OAuth session is revocable (logout-all kills it)",
+              _rme.status_code == 200 and _rlo.status_code == 200
+              and _rme2.status_code == 401,
+              f"me={_rme.status_code} logout-all={_rlo.status_code} "
+              f"after={_rme2.status_code}")
+
+        # sid-less legacy token rejected
+        _legacy8 = server.create_access_token(_uid8a, _email8a, "user")
+        _rleg = c.get("/api/auth/me",
+                      headers={"Authorization": f"Bearer {_legacy8}"})
+        check("r8 session-less access token rejected",
+              _rleg.status_code == 401, f"{_rleg.status_code}")
+
+        # --- 5. refresh must not upgrade mfa claim ---
+        async def _enable_mfa_db8():
+            await server.db.users.update_one(
+                {"id": _uid8a}, {"$set": {"mfa_enabled": True}})
+        asyncio.run(_enable_mfa_db8())
+        _rref = c.post("/api/auth/refresh",
+                       json={"refresh_token": _refresh8a})
+        c.cookies.clear()
+        _mfa_claim8 = None
+        if _rref.status_code == 200:
+            import jwt as _jwt8
+            _mfa_claim8 = _jwt8.decode(
+                _rref.json()["access_token"],
+                options={"verify_signature": False}).get("mfa")
+            _h8a = _hdr8(_rref)
+            _refresh8a = _rref.json()["refresh_token"]
+        check("r8 refresh of pre-enrollment session keeps mfa=false",
+              _rref.status_code == 200 and _mfa_claim8 is False,
+              f"{_rref.status_code} mfa={_mfa_claim8}")
+        async def _disable_mfa_db8():
+            await server.db.users.update_one(
+                {"id": _uid8a}, {"$set": {"mfa_enabled": False}})
+        asyncio.run(_disable_mfa_db8())
+
+        # MFA enroll verify revokes other sessions
+        _r8c = _reg8("c")
+        _h8c = _hdr8(_r8c)
+        _rl2 = c.post("/api/auth/login", json={
+            "email": f"smoke8_c_{suffix}@example.com",
+            "password": "StrongPass@123"})
+        c.cookies.clear()
+        _h8c2 = _hdr8(_rl2)
+        _ren = c.post("/api/auth/mfa/enroll", headers=_h8c)
+        _secret8 = _ren.json().get("secret", "") if _ren.status_code == 200 else ""
+        _code8 = server._totp_code(_secret8, int(_time8.time()) // 30) \
+            if _secret8 else "000000"
+        _rev = c.post("/api/auth/mfa/enroll/verify",
+                      json={"code": _code8}, headers=_h8c)
+        _rother = c.get("/api/auth/me", headers=_h8c2)
+        check("r8 MFA enroll revokes other sessions",
+              _rev.status_code == 200 and _rother.status_code == 401,
+              f"enroll={_ren.status_code} verify={_rev.status_code} "
+              f"other={_rother.status_code}")
+
+        # --- 6/7. edit auto-approve + lifecycle state machine ---
+        asyncio.run(_seed8([
+            _listing8(f"smoke8-rejected-{suffix}", _uid8a,
+                      moderation="rejected",
+                      moderation_flags=["site_control_review"]),
+            _listing8(f"smoke8-approved-{suffix}", _uid8a,
+                      images=[f"https://res.cloudinary.com/smokecloud"
+                              f"/image/upload/v1/listings/{_uid8a}/a.jpg"]),
+            _listing8(f"smoke8-sold-{suffix}", _uid8a, status="sold"),
+            _listing8(f"smoke8-expired-{suffix}", _uid8a,
+                      expires_at=(_now8 - _td8(days=1)).isoformat(),
+                      created_at=(_now8 - _td8(days=40)).isoformat()),
+            _listing8(f"smoke8-auction-{suffix}", _uid8a,
+                      listing_format="auction",
+                      auction_end_at=(_now8 + _td8(days=2)).isoformat()),
+        ]))
+        async def _bid8():
+            await server.db.bids.insert_one({
+                "id": f"smoke8-bid-{suffix}",
+                "listing_id": f"smoke8-auction-{suffix}",
+                "user_id": _uid8b, "amount": 60000,
+                "created_at": _now8.isoformat()})
+        asyncio.run(_bid8())
+        _redit = c.put(f"/api/listings/smoke8-rejected-{suffix}",
+                       json={"title": "SMOKE8 عنوان معدّل نظيف"},
+                       headers=_h8a)
+        _redit_body = _redit.json() if _redit.status_code == 200 else {}
+        _rdet = c.get(f"/api/listings/smoke8-rejected-{suffix}",
+                      params={"country_code": "SA"})
+        check("r8 edit of rejected listing stays pending + non-public",
+              _redit.status_code == 200
+              and _redit_body.get("moderation") == "pending"
+              and _rdet.status_code == 404,
+              f"edit={_redit.status_code} "
+              f"mod={_redit_body.get('moderation')} detail={_rdet.status_code}")
+        _redit2 = c.put(f"/api/listings/smoke8-approved-{suffix}",
+                        json={"images": [f"https://res.cloudinary.com/"
+                                         f"smokecloud/image/upload/v1/"
+                                         f"listings/{_uid8a}/b.jpg"]},
+                        headers=_h8a)
+        check("r8 media swap on approved listing re-enters review",
+              _redit2.status_code == 200
+              and _redit2.json().get("moderation") == "pending",
+              f"{_redit2.status_code} "
+              f"{_redit2.json().get('moderation') if _redit2.status_code == 200 else _redit2.text[:80]}")
+        _rrep = c.post(f"/api/listings/smoke8-sold-{suffix}/republish",
+                       headers=_h8a)
+        check("r8 republish sold listing 409", _rrep.status_code == 409,
+              f"{_rrep.status_code}")
+        _rrep2 = c.post(f"/api/listings/smoke8-expired-{suffix}/republish",
+                        headers=_h8a)
+        check("r8 republish expired listing 409 (renew is the path)",
+              _rrep2.status_code == 409, f"{_rrep2.status_code}")
+        _rms = c.post(f"/api/listings/smoke8-auction-{suffix}/mark-sold",
+                      headers=_h8a)
+        check("r8 mark-sold live auction with bids 409",
+              _rms.status_code == 409, f"{_rms.status_code}")
+        _rpau = c.post(f"/api/listings/smoke8-sold-{suffix}/pause",
+                       headers=_h8a)
+        check("r8 pause sold listing 409", _rpau.status_code == 409,
+              f"{_rpau.status_code}")
+
+        # --- 8/9. deals + fields=full + similar + map leaks/blocks ---
+        _deal_docs8 = [
+            _listing8(f"smoke8-deal-{suffix}", _uid8a, price=10000,
+                      contact_phone="+966500000000", show_phone=False,
+                      search_blob="reserve 9000",
+                      lat=24.713612, lng=46.675312,
+                      custom_fields={"make": "تويوتا", "model": "كامري",
+                                     "reserve_price": 9000,
+                                     "contact_whatsapp": "+966500000000"}),
+            _listing8(f"smoke8-deal2-{suffix}", _uid8a, price=50000),
+            _listing8(f"smoke8-deal3-{suffix}", _uid8a, price=52000),
+            _listing8(f"smoke8-deal4-{suffix}", _uid8a, price=54000),
+            _listing8(f"smoke8-blocked-{suffix}", _uid8b, price=11000,
+                      lat=24.713612, lng=46.675312),
+        ]
+        asyncio.run(_seed8(_deal_docs8))
+        _rdeals = c.get("/api/deals/today",
+                        params={"country_code": "SA", "limit": -1},
+                        headers=_h8a)
+        _deals8 = _rdeals.json() if _rdeals.status_code == 200 else []
+        _deal_ids8 = [d.get("id") for d in _deals8 if isinstance(d, dict)]
+        _deal_blob8 = _rdeals.text
+        check("r8 deals: clamped, card-only, no phone/reserve/blob",
+              _rdeals.status_code == 200 and len(_deals8) <= 50
+              and f"smoke8-deal-{suffix}" in _deal_ids8
+              and "contact_phone" not in _deal_blob8
+              and "reserve_price" not in _deal_blob8
+              and "search_blob" not in _deal_blob8
+              and "24.713612" not in _deal_blob8,
+              f"{_rdeals.status_code} n={len(_deals8)} ids={_deal_ids8[:5]}")
+        check("r8 deals: blocked seller absent",
+              f"smoke8-blocked-{suffix}" not in _deal_ids8,
+              f"ids={_deal_ids8[:5]}")
+        _rfull = c.get("/api/listings", params={
+            "country_code": "SA", "fields": "full", "q": "SMOKE8"},
+            headers=_h8a)
+        check("r8 fields=full: no phone/reserve/blob/exact coords",
+              _rfull.status_code == 200
+              and "contact_phone" not in _rfull.text
+              and "reserve_price" not in _rfull.text
+              and "search_blob" not in _rfull.text
+              and "24.713612" not in _rfull.text,
+              f"{_rfull.status_code}")
+        _rsim = c.get(f"/api/listings/smoke8-deal-{suffix}/similar",
+                      params={"country_code": "SA", "limit": -1},
+                      headers=_h8a)
+        _sim8 = _rsim.json() if _rsim.status_code == 200 else []
+        _sim_ids8 = [d.get("id") for d in _sim8 if isinstance(d, dict)]
+        check("r8 similar: clamped, no secrets, blocked absent",
+              _rsim.status_code == 200 and len(_sim8) <= 20
+              and f"smoke8-blocked-{suffix}" not in _sim_ids8
+              and "contact_phone" not in _rsim.text
+              and "reserve_price" not in _rsim.text,
+              f"{_rsim.status_code} n={len(_sim8)}")
+        _rmap = c.get("/api/listings/map/nearby",
+                      params={"country_code": "SA"}, headers=_h8a)
+        _map8 = _rmap.json() if _rmap.status_code == 200 else []
+        _map_ids8 = [d.get("id") for d in _map8 if isinstance(d, dict)]
+        _map_deal8 = next((d for d in _map8
+                           if d.get("id") == f"smoke8-deal-{suffix}"), {})
+        check("r8 map: rounded coords, blocked absent",
+              _rmap.status_code == 200
+              and f"smoke8-blocked-{suffix}" not in _map_ids8
+              and _map_deal8.get("lat") == 24.71,
+              f"{_rmap.status_code} lat={_map_deal8.get('lat')}")
+        _rrec = c.get("/api/listings/recommended",
+                      params={"country_code": "SA", "limit": 20},
+                      headers=_h8a)
+        _rtrend = c.get("/api/listings/trending",
+                        params={"country_code": "SA", "limit": 20},
+                        headers=_h8a)
+        check("r8 recommended+trending: blocked seller absent",
+              f"smoke8-blocked-{suffix}" not in _rrec.text
+              and f"smoke8-blocked-{suffix}" not in _rtrend.text,
+              f"rec={_rrec.status_code} trend={_rtrend.status_code}")
+        _rprof = c.get(f"/api/sellers/{_uid8b}", headers=_h8a)
+        check("r8 seller profile blocked viewer 404",
+              _rprof.status_code == 404, f"{_rprof.status_code}")
+        _rbadge = c.get(f"/api/ai/price-badge/smoke8-rejected-{suffix}")
+        check("r8 price-badge non-public listing is null",
+              _rbadge.status_code == 200
+              and _rbadge.json().get("badge") is None,
+              f"{_rbadge.status_code} {_rbadge.text[:80]}")
+
+        # comments: blocked author hidden, client id stripped
+        async def _comment8():
+            await server.db.listing_comments.insert_many([
+                {"id": f"smoke8-cm1-{suffix}",
+                 "listing_id": f"smoke8-deal-{suffix}",
+                 "user_id": _uid8b, "text": "تعليق محظور",
+                 "client_comment_id": "secret-client-id",
+                 "deleted": False, "created_at": _now8.isoformat()},
+                {"id": f"smoke8-cm2-{suffix}",
+                 "listing_id": f"smoke8-deal-{suffix}",
+                 "user_id": _uid8a, "text": "تعليق ظاهر",
+                 "client_comment_id": "secret-client-id-2",
+                 "deleted": False, "created_at": _now8.isoformat()},
+            ])
+        asyncio.run(_comment8())
+        _rcm = c.get(f"/api/listings/smoke8-deal-{suffix}/comments",
+                     params={"country_code": "SA"}, headers=_h8a)
+        check("r8 comments: blocked author hidden, client id stripped",
+              _rcm.status_code == 200
+              and "تعليق محظور" not in _rcm.text
+              and "client_comment_id" not in _rcm.text,
+              f"{_rcm.status_code}")
+
+        # --- 10. body country_code isolation ---
+        _rjob = c.post(f"/api/listings/smoke8-deal-{suffix}/applications",
+                       json={"country_code": "SA", "cover_note": "x"},
+                       headers=_hdr8(_r8eg))
+        check("r8 job apply foreign body country 409",
+              _rjob.status_code == 409, f"{_rjob.status_code}")
+        _rbuy = c.post("/api/buy-requests", json={
+            "title": "أبحث عن سيارة", "category": "cars",
+            "country_code": "SA"}, headers=_hdr8(_r8eg))
+        check("r8 buy-request foreign body country 409",
+              _rbuy.status_code == 409, f"{_rbuy.status_code}")
+        async def _buy_req8():
+            await server.db.buy_requests.insert_one({
+                "id": f"smoke8-buy-{suffix}", "user_id": _uid8b,
+                "title": "طلب شراء", "category": "cars",
+                "country_code": "SA", "status": "open",
+                "expires_at": (_now8 + _td8(days=7)).isoformat(),
+                "created_at": _now8.isoformat()})
+        asyncio.run(_buy_req8())
+        _rresp = c.post(f"/api/buy-requests/smoke8-buy-{suffix}/respond",
+                        json={"message": "عندي عرض"}, headers=_h8a)
+        check("r8 buy-request respond while blocked 403",
+              _rresp.status_code == 403, f"{_rresp.status_code}")
+
+        # --- 11. OAuth email linking verified checks ---
+        async def _link8():
+            results = {}
+            try:
+                await server._upsert_google_user(
+                    _email8a, "A", None, email_verified=True)
+                results["google_unverified_existing"] = "linked"
+            except Exception as exc:
+                results["google_unverified_existing"] = getattr(
+                    exc, "status_code", str(exc))
+            try:
+                await server._upsert_apple_user(
+                    f"apple8-{suffix}", _email8a, "A",
+                    email_verified=True)
+                results["apple_unverified_existing"] = "linked"
+            except Exception as exc:
+                results["apple_unverified_existing"] = getattr(
+                    exc, "status_code", str(exc))
+            return results
+        _link_res8 = asyncio.run(_link8())
+        check("r8 Google/Apple link to unverified existing account refused",
+              _link_res8.get("google_unverified_existing") == 409
+              and _link_res8.get("apple_unverified_existing") == 409,
+              str(_link_res8))
+
+        # --- 12. mfa_secret never in profile responses ---
+        async def _plant_mfa8():
+            await server.db.users.update_one(
+                {"id": _uid8a},
+                {"$set": {"mfa_secret": "enc-secret",
+                          "mfa_recovery_hashes": ["hash1"]}})
+        asyncio.run(_plant_mfa8())
+        _rme3 = c.put("/api/auth/me", json={"name": "Smoke8 A2"},
+                      headers=_h8a)
+        check("r8 update_me contains no mfa_secret/recovery hashes",
+              _rme3.status_code == 200
+              and "mfa_secret" not in _rme3.text
+              and "mfa_recovery_hashes" not in _rme3.text,
+              f"{_rme3.status_code}")
+
+        # B's sessions were all revoked by the logout-all check.
+        _rlb = c.post("/api/auth/login", json={
+            "email": f"smoke8_b_{suffix}@example.com",
+            "password": "StrongPass@123"})
+        c.cookies.clear()
+        _h8b = _hdr8(_rlb)
+
+        # --- 13. web-push SSRF + token hijack ---
+        _rpush = c.post("/api/push/web/subscribe", json={
+            "endpoint": "https://169.254.169.254/latest/meta-data",
+            "keys": {"p256dh": "x" * 40, "auth": "y" * 20}},
+            headers=_h8a)
+        check("r8 web-push SSRF endpoint 422",
+              _rpush.status_code == 422, f"{_rpush.status_code}")
+        _endpoint8 = f"https://fcm.googleapis.com/fcm/send/smoke8-{suffix}"
+        _rpush2 = c.post("/api/push/web/subscribe", json={
+            "endpoint": _endpoint8,
+            "keys": {"p256dh": "x" * 40, "auth": "y" * 20}},
+            headers=_h8a)
+        _rpush3 = c.post("/api/push/web/subscribe", json={
+            "endpoint": _endpoint8,
+            "keys": {"p256dh": "x" * 40, "auth": "y" * 20}},
+            headers=_h8b)
+        check("r8 web-push valid endpoint ok, steal by other user 409",
+              _rpush2.status_code == 200 and _rpush3.status_code == 409,
+              f"own={_rpush2.status_code} steal={_rpush3.status_code}")
+        _expo8 = f"ExponentPushToken[smoke8{suffix}]"
+        _rexpo = c.post("/api/push/register",
+                        json={"expo_token": _expo8}, headers=_h8a)
+        _rexpo2 = c.post("/api/push/register",
+                         json={"expo_token": _expo8}, headers=_h8b)
+        _rexpo3 = c.post("/api/push/register",
+                         json={"expo_token": "not-a-token"}, headers=_h8a)
+        check("r8 expo token: register ok, steal 409, garbage 422",
+              _rexpo.status_code == 200 and _rexpo2.status_code == 409
+              and _rexpo3.status_code == 422,
+              f"{_rexpo.status_code}/{_rexpo2.status_code}/"
+              f"{_rexpo3.status_code}")
+
+        # --- 15. chat WS token type + typing authorization ---
+        _ws_refresh_rejected8 = False
+        try:
+            with c.websocket_connect(
+                    f"/api/ws/chat?token={_refresh8a}") as _ws:
+                _ws.send_text('{"type":"ping"}')
+                _ws.receive_text()
+        except Exception:
+            _ws_refresh_rejected8 = True
+        check("r8 chat WS rejects refresh token",
+              _ws_refresh_rejected8, "")
+        _access8a = _h8a["Authorization"][7:]
+        _access8b = _h8b["Authorization"][7:]
+        _typing_blocked8 = None
+        _typing_ok8 = None
+        try:
+            with c.websocket_connect(
+                    f"/api/ws/chat?token={_access8a}") as _wsa, \
+                 c.websocket_connect(
+                    f"/api/ws/chat?token={_access8b}") as _wsb:
+                # No conversation + blocked pair: typing must drop,
+                # so A's next frame is the pong, B gets nothing first.
+                _wsa.send_text(
+                    '{"type":"typing","to":"%s","convo_id":"nope",'
+                    '"is_typing":true}' % _uid8b)
+                _wsa.send_text('{"type":"ping"}')
+                _frames8 = []
+                for _ in range(6):
+                    _frame8 = _wsa.receive_text()
+                    _frames8.append(_frame8)
+                    if "pong" in _frame8:
+                        break
+                _typing_blocked8 = " | ".join(_frames8)
+                # Real conversation, unblocked pair A<->C.
+                _uid8c = _r8c.json()["user"]["id"]
+                _convo8 = "_".join(sorted([_uid8a, _uid8c]))
+                async def _convo_seed8():
+                    await server.db.conversations.update_one(
+                        {"id": _convo8},
+                        {"$set": {"id": _convo8,
+                                  "participants": sorted([_uid8a, _uid8c]),
+                                  "country_code": "SA"}},
+                        upsert=True)
+                asyncio.run(_convo_seed8())
+                _access8c = _h8c["Authorization"][7:]
+                with c.websocket_connect(
+                        f"/api/ws/chat?token={_access8c}") as _wsc:
+                    _wsa.send_text(
+                        '{"type":"typing","to":"%s","convo_id":"%s",'
+                        '"is_typing":true}' % (_uid8c, _convo8))
+                    for _ in range(6):
+                        _typing_ok8 = _wsc.receive_text()
+                        if "typing" in _typing_ok8:
+                            break
+        except Exception as _exc8:
+            _typing_ok8 = f"error: {_exc8}"
+        check("r8 chat WS typing to blocked/non-convo dropped",
+              bool(_typing_blocked8) and "pong" in str(_typing_blocked8)
+              and '"typing"' not in str(_typing_blocked8),
+              str(_typing_blocked8)[:80])
+        check("r8 chat WS typing inside conversation delivered",
+              bool(_typing_ok8) and "typing" in str(_typing_ok8),
+              str(_typing_ok8)[:80])
+
+        # --- misc clamps ---
+        _rnotif = c.get("/api/notifications", params={"limit": -1},
+                        headers=_h8a)
+        check("r8 notifications negative limit clamped, never 500",
+              _rnotif.status_code == 200, f"{_rnotif.status_code}")
+
+        # ============================================================
+        # Round 9: admin defects (P0/P1/P2) + deferred mediums.
+        # ============================================================
+        def _reg9(tag, country="SA"):
+            _d9 = "".join(str(int(ch, 16) % 10)
+                          for ch in uuid.uuid4().hex[:8])
+            r = c.post("/api/auth/register", json={
+                "name": f"Smoke9 {tag}",
+                "email": f"smoke9_{tag}_{suffix}@example.com",
+                "password": "StrongPass@123",
+                "phone": (f"10{_d9}" if country == "EG" else f"5{_d9}"),
+                "country_code": country})
+            c.cookies.clear()
+            return r
+
+        def _hdr9(r):
+            return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+        _r9sa, _r9eg = _reg9("sa"), _reg9("eg", "EG")
+        _h9sa, _h9eg = _hdr9(_r9sa), _hdr9(_r9eg)
+        _uid9sa = _r9sa.json()["user"]["id"]
+        _uid9eg = _r9eg.json()["user"]["id"]
+        _phone9sa = _r9sa.json()["user"].get("phone_full") or ""
+        # Fresh admin login (also captures the auth cookie for CSRF).
+        _r9admin = c.post("/api/auth/login", json={
+            "email": "smoke-admin@example.com",
+            "password": "SmokeAdmin@123"})
+        _h9admin = _hdr9(_r9admin)
+        _admin9_id = _r9admin.json()["user"]["id"]
+        _cookie9 = c.cookies.get("access_token")
+        c.cookies.clear()
+
+        async def _db9(fn):
+            return await fn()
+        def _run9(coro):
+            return asyncio.run(coro)
+
+        # --- admin auth matrix sample + user allowlist (P0-1) ---
+        async def _seed_mfa9():
+            await server.db.users.update_one(
+                {"id": _uid9sa},
+                {"$set": {"mfa_secret": "SMOKE9SECRET",
+                          "mfa_recovery_hashes": ["deadbeef"],
+                          "password_hash": "SMOKE9HASH"}})
+        _run9(_seed_mfa9())
+        _r = c.get("/api/admin/users")
+        check("r9 admin matrix: anon users 401", _r.status_code == 401,
+              f"{_r.status_code}")
+        _r = c.get("/api/admin/users", headers=_h9sa)
+        check("r9 admin matrix: non-admin users 403",
+              _r.status_code == 403, f"{_r.status_code}")
+        _r = c.get("/api/admin/users", headers=_h9admin)
+        check("r9 admin users: no mfa/password fields",
+              _r.status_code == 200 and "mfa_secret" not in _r.text
+              and "mfa_recovery_hashes" not in _r.text
+              and "SMOKE9SECRET" not in _r.text
+              and "password_hash" not in _r.text, f"{_r.status_code}")
+        _r = c.get(f"/api/admin/users/{_uid9sa}", headers=_h9admin)
+        check("r9 admin user detail: allowlist, no secrets",
+              _r.status_code == 200 and "SMOKE9SECRET" not in _r.text
+              and "mfa_recovery_hashes" not in _r.text
+              and _r.json()["user"]["id"] == _uid9sa, f"{_r.status_code}")
+
+        # --- CSRF origin guard (P0-2) ---
+        _ck9 = {"Cookie": f"access_token={_cookie9}"}
+        _r = c.post("/api/admin/notifications/test",
+                    headers={**_ck9, "Origin": "https://evil.example.com"})
+        check("r9 CSRF: cookie POST evil origin 403",
+              _r.status_code == 403, f"{_r.status_code}")
+        _r = c.post("/api/admin/notifications/test", headers=_ck9)
+        check("r9 CSRF: cookie POST no origin 403",
+              _r.status_code == 403, f"{_r.status_code}")
+        _r = c.post("/api/admin/notifications/test",
+                    headers={**_ck9, "Origin": "https://alhraj.online"})
+        check("r9 CSRF: cookie POST allowed origin 200",
+              _r.status_code == 200, f"{_r.status_code} {_r.text[:80]}")
+        _r = c.post("/api/admin/notifications/test",
+                    headers={**_h9admin,
+                             "Origin": "https://evil.example.com"})
+        check("r9 CSRF: bearer POST exempt from origin check",
+              _r.status_code == 200, f"{_r.status_code}")
+
+        # --- broadcast fail-closed (P0-3) ---
+        async def _notif_count9(uid=None):
+            q = {"user_id": uid} if uid else {}
+            return await server.db.notifications.count_documents(q)
+        _before9 = _run9(_notif_count9())
+        _r = c.post("/api/admin/notifications/broadcast", headers=_h9admin,
+                    json={"title": "تنبيه", "body": "نص التنبيه",
+                          "target": "country"})
+        check("r9 broadcast country w/o value 422, sends 0",
+              _r.status_code == 422
+              and _run9(_notif_count9()) == _before9,
+              f"{_r.status_code}")
+        _r = c.post("/api/admin/notifications/broadcast", headers=_h9admin,
+                    json={"title": "تنبيه", "body": "نص التنبيه",
+                          "target": "category", "country_code": "SA"})
+        check("r9 broadcast category w/o category 422, sends 0",
+              _r.status_code == 422
+              and _run9(_notif_count9()) == _before9, f"{_r.status_code}")
+        _r = c.post("/api/admin/notifications/broadcast", headers=_h9admin,
+                    json={"title": "تنبيه", "body": "نص التنبيه",
+                          "target": "category", "category": "cars"})
+        check("r9 broadcast category w/o country 422 (isolation)",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.post("/api/admin/notifications/broadcast", headers=_h9admin,
+                    json={"title": "تنبيه", "body": "نص التنبيه",
+                          "target": "all", "url": "javascript:alert(1)"})
+        _r2 = c.post("/api/admin/notifications/broadcast", headers=_h9admin,
+                     json={"title": "تنبيه", "body": "نص التنبيه",
+                           "target": "all",
+                           "image": "http://evil.example.com/x.png"})
+        check("r9 broadcast javascript url + http image 422",
+              _r.status_code == 422 and _r2.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}")
+        _sa_before9 = _run9(_notif_count9(_uid9sa))
+        _eg_before9 = _run9(_notif_count9(_uid9eg))
+        _bcast9 = {"title": "تنبيه سعودي", "body": "نص التنبيه",
+                   "target": "country", "country_code": "sa",
+                   "idempotency_key": f"smoke9-bcast-{suffix}"}
+        _r = c.post("/api/admin/notifications/broadcast",
+                    headers=_h9admin, json=_bcast9)
+        check("r9 broadcast country normalized, SA only",
+              _r.status_code == 200 and _r.json().get("sent", 0) > 0
+              and _run9(_notif_count9(_uid9sa)) == _sa_before9 + 1
+              and _run9(_notif_count9(_uid9eg)) == _eg_before9,
+              f"{_r.status_code} {_r.text[:100]}")
+        _r = c.post("/api/admin/notifications/broadcast",
+                    headers=_h9admin, json=_bcast9)
+        check("r9 broadcast idempotency replay sends 0",
+              _r.status_code == 200 and _r.json().get("duplicate") is True
+              and _run9(_notif_count9(_uid9sa)) == _sa_before9 + 1,
+              f"{_r.status_code} {_r.text[:100]}")
+        async def _last_log9():
+            return await server.db.admin_logs.find_one(
+                {"action": "broadcast_send"}, {"_id": 0},
+                sort=[("ts", -1)])
+        _log9 = _run9(_last_log9()) or {}
+        check("r9 broadcast audit log with IP",
+              bool(_log9.get("ip")) and _log9.get("admin_id") == _admin9_id,
+              str(_log9)[:120])
+
+        # --- scheduled broadcast validation + worker fail-closed ---
+        _future9 = (_dt8.now(_tz8.utc) + _td8(hours=2)).isoformat()
+        _r = c.post("/api/admin/notifications/schedule", headers=_h9admin,
+                    json={"title": "مجدول", "body": "نص مجدول",
+                          "send_at": _future9, "target": "category",
+                          "category": "cars"})
+        check("r9 schedule category w/o country 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        async def _seed_sched9():
+            await server.db.scheduled_broadcasts.insert_one({
+                "id": f"smoke9-sched-{suffix}", "title": "قديم",
+                "body": "نص قديم", "target": "country",
+                "country_code": None, "category": None,
+                "url": "/", "status": "pending",
+                "send_at": _dt8.now(_tz8.utc).isoformat()})
+            return await server._process_due_schedules(
+                _dt8.now(_tz8.utc).isoformat())
+        _before9 = _run9(_notif_count9())
+        _sent9 = _run9(_seed_sched9())
+        async def _sched_row9():
+            return await server.db.scheduled_broadcasts.find_one(
+                {"id": f"smoke9-sched-{suffix}"}, {"_id": 0})
+        _srow9 = _run9(_sched_row9()) or {}
+        check("r9 scheduled worker invalid spec fails closed, 0 sent",
+              _srow9.get("status") == "failed"
+              and _run9(_notif_count9()) == _before9,
+              f"status={_srow9.get('status')} sent={_sent9}")
+
+        # --- media cleanup (P1-4) ---
+        _story_pid9 = f"stories/{_uid9sa}/smoke9story{suffix}"
+        _orphan_pid9 = f"listings/{_uid9sa}/smoke9orphan{suffix}"
+        async def _seed_media9():
+            await server.db.listings.insert_one({
+                "id": f"smoke9-story-{suffix}", "user_id": _uid9sa,
+                "title": "SMOKE9 قصة", "category": "cars",
+                "listing_format": "story", "country_code": "SA",
+                "status": "active", "moderation": "approved",
+                "images": [f"https://res.cloudinary.com/demo/image/upload/v1/{_story_pid9}.jpg"],
+                "videos": [], "created_at": _dt8.now(_tz8.utc).isoformat()})
+        _run9(_seed_media9())
+        _orig_res9 = server.cloudinary.api.resources
+        _orig_destroy9 = server.cloudinary.uploader.destroy
+        _story_orphan9 = f"stories/{_uid9sa}/smoke9orphan{suffix}"
+        server.cloudinary.api.resources = lambda **kw: {"resources": [
+            {"public_id": _story_pid9, "resource_type": "image"},
+            {"public_id": _story_orphan9, "resource_type": "image"},
+            {"public_id": _orphan_pid9, "resource_type": "image"}]}
+        server.cloudinary.uploader.destroy = (
+            lambda pid, **kw: {"result": "ok"})
+        try:
+            _r = c.post("/api/admin/media-cleanup/scan?folder=stories",
+                        headers=_h9admin)
+            _orphans9 = [o["public_id"] for o in _r.json().get("orphans", [])] \
+                if _r.status_code == 200 else []
+            check("r9 media scan: referenced story not orphan",
+                  _r.status_code == 200 and _story_pid9 not in _orphans9
+                  and _story_orphan9 in _orphans9
+                  and _orphan_pid9 not in _orphans9,
+                  f"{_r.status_code} {_orphans9}")
+            _r = c.post("/api/admin/media-cleanup/delete", headers=_h9admin,
+                        json={"items": [
+                            {"public_id": f"avatars/{_uid9sa}/x",
+                             "resource_type": "image"},
+                            {"public_id": _story_pid9,
+                             "resource_type": "image"},
+                            {"public_id": _orphan_pid9,
+                             "resource_type": "image"}]})
+            _det9 = {d["public_id"]: d.get("status")
+                     for d in _r.json().get("details", [])}
+            check("r9 media delete: avatar folder refused, in-use kept, orphan deleted",
+                  _r.status_code == 200 and _r.json().get("deleted") == 1
+                  and _det9.get(f"avatars/{_uid9sa}/x") == "folder_not_allowed"
+                  and _det9.get(_story_pid9) == "in_use",
+                  f"{_r.status_code} {_det9}")
+        finally:
+            server.cloudinary.api.resources = _orig_res9
+            server.cloudinary.uploader.destroy = _orig_destroy9
+
+        # --- bulk / demo delete (P1-5) ---
+        async def _seed_bulk9():
+            docs = [{"id": f"smoke9-bulk-{i}-{suffix}", "user_id": _uid9sa,
+                     "title": f"SMOKE9 bulk {i}", "category": "cars",
+                     "country_code": "SA", "status": "active",
+                     "moderation": "approved", "images": [], "videos": [],
+                     "created_at": _dt8.now(_tz8.utc).isoformat()}
+                    for i in range(2)]
+            docs.append({"id": f"smoke9-demo-{suffix}", "user_id": _uid9sa,
+                         "title": "SMOKE9 demo", "category": "cars",
+                         "country_code": "SA", "status": "active",
+                         "moderation": "approved", "is_demo": True,
+                         "images": [], "videos": [],
+                         "created_at": _dt8.now(_tz8.utc).isoformat()})
+            await server.db.listings.insert_many(docs)
+            await server.db.favorites.insert_one({
+                "id": f"smoke9-fav-{suffix}", "user_id": _uid9eg,
+                "listing_id": f"smoke9-demo-{suffix}"})
+        _run9(_seed_bulk9())
+        _bulk_ids9 = [f"smoke9-bulk-{i}-{suffix}" for i in range(2)]
+        _r = c.post("/api/admin/listings/bulk-delete", headers=_h9admin,
+                    json={"ids": _bulk_ids9})
+        async def _bulk_left9():
+            return await server.db.listings.count_documents(
+                {"id": {"$in": _bulk_ids9}})
+        check("r9 bulk-delete dry_run default true, nothing deleted",
+              _r.status_code == 200 and _r.json().get("dry_run") is True
+              and _r.json().get("matched") == 2
+              and _run9(_bulk_left9()) == 2, f"{_r.text[:120]}")
+        _r = c.post("/api/admin/listings/bulk-delete", headers=_h9admin,
+                    json={"ids": _bulk_ids9, "dry_run": False})
+        _r2 = c.post("/api/admin/listings/bulk-delete", headers=_h9admin,
+                     json={"ids": "not-a-list", "dry_run": True})
+        check("r9 bulk-delete real needs confirm; string ids 422",
+              _r.status_code == 400 and _r2.status_code == 422
+              and _run9(_bulk_left9()) == 2,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.post("/api/admin/listings/bulk-delete", headers=_h9admin,
+                    json={"ids": _bulk_ids9, "dry_run": False,
+                          "confirm": "DELETE_LISTINGS"})
+        check("r9 bulk-delete confirmed deletes, matched true",
+              _r.status_code == 200 and _r.json().get("deleted") == 2
+              and _r.json().get("matched") == 2
+              and _run9(_bulk_left9()) == 0, f"{_r.text[:120]}")
+        _r = c.delete("/api/admin/demo-listings", headers=_h9admin)
+        check("r9 demo-delete without confirm 400",
+              _r.status_code == 400, f"{_r.status_code}")
+        _r = c.delete("/api/admin/demo-listings?confirm=DELETE_DEMO",
+                      headers=_h9admin)
+        async def _demo_left9():
+            a = await server.db.listings.count_documents(
+                {"id": f"smoke9-demo-{suffix}"})
+            b = await server.db.favorites.count_documents(
+                {"id": f"smoke9-fav-{suffix}"})
+            return a, b
+        _dl9 = _run9(_demo_left9())
+        check("r9 demo-delete confirmed + related cleanup",
+              _r.status_code == 200 and _dl9 == (0, 0),
+              f"{_r.status_code} left={_dl9}")
+
+        # --- locations import / nodes (P1-6, P2) ---
+        _r = c.post("/api/locations/admin/import?country=US",
+                    headers=_h9admin,
+                    files={"file": ("US.txt", b"1\tX\tX\n", "text/plain")})
+        check("r9 locations import US rejected 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.post("/api/locations/admin/import-seed?country=..%2F..%2Fetc",
+                    headers=_h9admin)
+        _r2 = c.post("/api/locations/admin/import-seed?country=US",
+                     headers=_h9admin)
+        check("r9 import-seed traversal + US rejected 422",
+              _r.status_code == 422 and _r2.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.get("/api/locations/admin/nodes",
+                   params={"country": "EG", "parent_id": "sa-ruh"},
+                   headers=_h9admin)
+        _items9 = _r.json().get("items", []) if _r.status_code == 200 else []
+        check("r9 locations nodes parent country-filtered",
+              _r.status_code == 200
+              and all(i.get("country") == "EG" for i in _items9),
+              f"{_r.status_code} n={len(_items9)}")
+        _r = c.post("/api/locations/admin/nodes", headers=_h9admin, json={
+            "country": "SA", "level": "adm2", "name_ar": "مدينة فحص",
+            "lat": 999})
+        check("r9 location node lat bound 422",
+              _r.status_code == 422, f"{_r.status_code}")
+
+        # --- reports pagination + admin listing strip (P1-7) ---
+        _r = c.get("/api/admin/reports?limit=2&skip=0", headers=_h9admin)
+        _r2 = c.get("/api/admin/reports?status=bogus", headers=_h9admin)
+        check("r9 admin reports paginate + bad status 422",
+              _r.status_code == 200 and len(_r.json()) <= 2
+              and _r2.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}")
+        async def _seed_strip9():
+            await server.db.listings.insert_one({
+                "id": f"smoke9-strip-{suffix}", "user_id": _uid9sa,
+                "title": "SMOKE9 strip", "category": "cars",
+                "country_code": "SA", "status": "active",
+                "moderation": "pending", "show_phone": False,
+                "contact_phone": "+966500000001",
+                "custom_fields": {"reserve_price": 424242},
+                "images": [], "videos": [],
+                "created_at": _dt8.now(_tz8.utc).isoformat()})
+        _run9(_seed_strip9())
+        _r = c.get("/api/admin/listings/pending", headers=_h9admin)
+        check("r9 admin pending strips reserve + hidden contact",
+              _r.status_code == 200 and "424242" not in _r.text
+              and "+966500000001" not in _r.text, f"{_r.status_code}")
+
+        # --- ban / approve guards (P2) ---
+        _r = c.post(f"/api/admin/users/{_admin9_id}/ban", headers=_h9admin)
+        _r2 = c.post("/api/admin/users/no-such-user-9/ban", headers=_h9admin)
+        check("r9 ban self/admin 400, unknown 404",
+              _r.status_code == 400 and _r2.status_code == 404,
+              f"{_r.status_code}/{_r2.status_code}")
+        async def _seed_rejected9():
+            await server.db.listings.insert_one({
+                "id": f"smoke9-rej-{suffix}", "user_id": _uid9sa,
+                "title": "SMOKE9 rejected", "category": "cars",
+                "country_code": "SA", "status": "rejected",
+                "moderation": "rejected", "images": [], "videos": [],
+                "created_at": _dt8.now(_tz8.utc).isoformat()})
+        _run9(_seed_rejected9())
+        _r = c.post(f"/api/admin/listings/smoke9-rej-{suffix}/approve",
+                    headers=_h9admin)
+        _r2 = c.post("/api/admin/listings/no-such-9/approve",
+                     headers=_h9admin)
+        check("r9 approve rejected 409, unknown 404",
+              _r.status_code == 409 and _r2.status_code == 404,
+              f"{_r.status_code}/{_r2.status_code}")
+
+        # --- ads / banner / controls (P2) ---
+        _r = c.post("/api/admin/ads", headers=_h9admin, json={
+            "title": "ad9", "placement": "home_top", "ad_type": "iframe",
+            "iframe_url": "http://evil.example.com/ad"})
+        _r2 = c.post("/api/admin/ads", headers=_h9admin, json={
+            "title": "ad9", "placement": "home_top", "ad_type": "iframe",
+            "iframe_url": "https://ads.example.com/ad",
+            "iframe_width": 99999})
+        check("r9 ads iframe http 422, width bound 422",
+              _r.status_code == 422 and _r2.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.delete("/api/admin/ads/no-such-ad-9", headers=_h9admin)
+        check("r9 ad delete unknown 404", _r.status_code == 404,
+              f"{_r.status_code}")
+        _r = c.put("/api/admin/controls/banner", headers=_h9admin, json={
+            "value": {"enabled": True, "text_ar": "تنبيه",
+                      "url": "javascript:alert(1)"}})
+        check("r9 banner control javascript url 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        async def _seed_banner9():
+            await server.db.settings.update_one(
+                {"_key": "site_controls_banner"},
+                {"$set": {"value": {"enabled": True, "text_ar": "تنبيه",
+                                    "url": "javascript:alert(1)"}}},
+                upsert=True)
+        _run9(_seed_banner9())
+        _r = c.get("/api/site/banner")
+        check("r9 public banner drops unsafe stored url",
+              _r.status_code == 200
+              and "javascript:" not in _r.text, f"{_r.text[:100]}")
+        async def _clear_banner9():
+            await server.db.settings.update_one(
+                {"_key": "site_controls_banner"},
+                {"$set": {"value": {"enabled": False}}}, upsert=True)
+        _run9(_clear_banner9())
+
+        # --- partial-merge configs (P2) ---
+        c.post("/api/admin/seo", headers=_h9admin,
+               json={"site_title": "عنوان تسعة"})
+        c.post("/api/admin/seo", headers=_h9admin,
+               json={"site_description": "وصف تسعة"})
+        _r = c.get("/api/admin/seo", headers=_h9admin)
+        check("r9 SEO partial save keeps other fields",
+              _r.json().get("site_title") == "عنوان تسعة"
+              and _r.json().get("site_description") == "وصف تسعة",
+              f"{_r.text[:120]}")
+        c.put("/api/admin/ai/config", headers=_h9admin,
+              json={"mode": "manual", "rotation_enabled": False})
+        c.put("/api/admin/ai/config", headers=_h9admin,
+              json={"quota_threshold_pct": 55})
+        _r = c.get("/api/admin/ai/config", headers=_h9admin)
+        check("r9 AI config partial save keeps mode/rotation",
+              _r.json().get("mode") == "manual"
+              and _r.json().get("rotation_enabled") is False
+              and _r.json().get("quota_threshold_pct") == 55,
+              f"{_r.text[:160]}")
+        c.put("/api/admin/economy/config", headers=_h9admin,
+              json={"welcome_coins": 77})
+        c.put("/api/admin/economy/config", headers=_h9admin,
+              json={"referral_coins": 33})
+        _r = c.get("/api/economy/config")
+        check("r9 economy partial save keeps welcome_coins",
+              _r.json().get("welcome_coins") == 77
+              and _r.json().get("referral_coins") == 33,
+              f"{_r.text[:160]}")
+        c.put("/api/admin/economy/config", headers=_h9admin, json={
+            "welcome_coins": 10, "referral_coins": 25})
+        _r = c.post("/api/admin/coins/grant", headers=_h9admin, json={
+            "user_id": _uid9sa, "amount": 5, "purpose": "smoke9"})
+        check("r9 coins grant without idempotency_key 422",
+              _r.status_code == 422, f"{_r.status_code}")
+
+        # --- repair preimage + rollback once (P2) ---
+        async def _seed_repair9():
+            await server.db.listings.insert_one({
+                "id": f"smoke9-repair-{suffix}", "user_id": _uid9sa,
+                "title": "SMOKE9 repair", "category": "cars",
+                "country_code": "SA", "city": "الرياض",
+                "currency": "ج.م", "currency_code": "EGP",
+                "status": "active", "moderation": "approved",
+                "images": [], "videos": [],
+                "created_at": _dt8.now(_tz8.utc).isoformat()})
+        _run9(_seed_repair9())
+        _r = c.post("/api/admin/data-integrity/repair", headers=_h9admin,
+                    json={"apply": True,
+                          "confirm": "REPAIR_COUNTRY_INTEGRITY"})
+        _batch9 = _r.json().get("batch_id") if _r.status_code == 200 else None
+        _r2 = c.post("/api/admin/data-integrity/rollback",
+                     headers=_h9admin, json={"batch_id": _batch9})
+        _r3 = c.post("/api/admin/data-integrity/rollback",
+                     headers=_h9admin, json={"batch_id": _batch9})
+        check("r9 repair applies, rollback once then 409",
+              bool(_batch9) and _r2.status_code == 200
+              and _r3.status_code == 409,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+
+        # --- anon AI gates + assistant sid/banned (deferred #16/#24) ---
+        _r = c.post("/api/ai/translate",
+                    json={"text": "hello", "target_lang": "ar"})
+        check("r9 anon translate 401", _r.status_code == 401,
+              f"{_r.status_code}")
+        _r = c.post("/api/ai/transcribe",
+                    files={"audio": ("a.m4a", b"1234", "audio/mp4")})
+        check("r9 anon transcribe 401", _r.status_code == 401,
+              f"{_r.status_code}")
+        _orig_text9 = server.ai_orchestrator.text
+        async def _fake_text9(*a, **kw):
+            return {"text": "رد المساعد"}
+        server.ai_orchestrator.text = _fake_text9
+        try:
+            _r = c.post("/api/ai/assistant", json={
+                "message": "مرحبا", "session_id": "client-chosen-9"})
+            _sid9 = _r.json().get("session_id", "") \
+                if _r.status_code == 200 else ""
+            check("r9 assistant server-issued sid replaces client-chosen",
+                  _r.status_code == 200 and _sid9.startswith("srv-"),
+                  f"{_r.status_code} sid={_sid9}")
+            _r2 = c.post("/api/ai/assistant", json={
+                "message": "أكمل", "session_id": _sid9})
+            check("r9 assistant issued sid continues session",
+                  _r2.status_code == 200
+                  and _r2.json().get("session_id") == _sid9,
+                  f"{_r2.status_code}")
+        finally:
+            server.ai_orchestrator.text = _orig_text9
+        async def _ban9():
+            await server.db.users.update_one(
+                {"id": _uid9eg}, {"$set": {"banned": True}})
+        _run9(_ban9())
+        _r = c.post("/api/ai/assistant", headers=_h9eg,
+                    json={"message": "مرحبا"})
+        check("r9 assistant banned bearer 403, not downgraded to anon",
+              _r.status_code == 403, f"{_r.status_code}")
+        async def _unban9():
+            await server.db.users.update_one(
+                {"id": _uid9eg}, {"$set": {"banned": False}})
+        _run9(_unban9())
+        async def _ai_indexes9():
+            return await server.db.ai_chats.index_information()
+        _ix9 = _run9(_ai_indexes9())
+        check("r9 ai_chats session + TTL indexes exist",
+              any("expires_at" in str(v.get("key")) for v in _ix9.values())
+              and any("session_id" in str(v.get("key"))
+                      for v in _ix9.values()), str(list(_ix9))[:120])
+
+        # --- XFF trusted hop + rate kinds (deferred) ---
+        class _Req9:
+            def __init__(self, xff):
+                self.headers = {"x-forwarded-for": xff}
+                self.client = type("C", (), {"host": "10.0.0.9"})()
+        check("r9 XFF rightmost trusted hop wins over spoofed left",
+              server._client_ip(_Req9("1.2.3.4, 5.6.7.8")) == "5.6.7.8"
+              and server._client_ip(_Req9("")) == "10.0.0.9", "")
+        check("r9 rate kinds cover contact/analytics/support/watches/geo/admin/verify",
+              server._rl_kind("/api/contact", "POST") == "contact"
+              and server._rl_kind("/api/analytics/events", "POST") == "analytics"
+              and server._rl_kind("/api/support/tickets", "POST") == "support"
+              and server._rl_kind("/api/watches", "POST") == "watches"
+              and server._rl_kind("/api/geo/search", "GET") == "geo"
+              and server._rl_kind("/api/admin/users", "GET") == "admin"
+              and server._rl_kind("/api/verify/phone", "GET") == "verify", "")
+        _orig_verify_limit9 = server._RL_LIMITS["verify"]
+        server._RL_LIMITS["verify"] = 2
+        try:
+            _codes9 = [c.get("/api/verify/phone",
+                             params={"phone": _phone9sa,
+                                     "country_code": "SA"},
+                             headers={"X-Forwarded-For": "9.9.9.9"}
+                             ).status_code for _ in range(3)]
+        finally:
+            server._RL_LIMITS["verify"] = _orig_verify_limit9
+        check("r9 verify/phone rate limited 429",
+              _codes9[-1] == 429 and _codes9[0] == 200, str(_codes9))
+
+        # --- verify scope (deferred #25) ---
+        _r = c.get("/api/verify/phone",
+                   params={"phone": _phone9sa, "country_code": "EG"})
+        _r2 = c.get("/api/verify/phone", params={"phone": _phone9sa})
+        check("r9 verify cross-country not found, no country 422",
+              (_r.status_code == 200
+               and _r.json().get("found") is False)
+              or _r.status_code == 422,
+              f"{_r.status_code} {_r.text[:80]}")
+        check("r9 verify missing country_code 422",
+              _r2.status_code == 422, f"{_r2.status_code}")
+        _r = c.get("/api/verify/phone",
+                   params={"phone": _phone9sa, "country_code": "SA"})
+        check("r9 verify minimal fields only",
+              _r.status_code == 200 and _r.json().get("found") is True
+              and "seller_trust" not in _r.json()
+              and "active_listings" not in _r.json(), f"{_r.text[:120]}")
+
+        # --- analytics forgery drop + caps (deferred #23) ---
+        async def _analytics_count9(event):
+            return await server.db.analytics_events.count_documents(
+                {"event": event, "visitor_id": f"smoke9-{suffix}"})
+        _r = c.post("/api/analytics/events", json={
+            "event": "coins_earned", "visitor_id": f"smoke9-{suffix}"})
+        check("r9 analytics server-event forgery dropped",
+              _r.status_code == 200 and _r.json().get("dropped") is True
+              and _run9(_analytics_count9("coins_earned")) == 0,
+              f"{_r.text[:80]}")
+        async def _seed_watches9():
+            await server.db.watches.insert_many([{
+                "id": f"smoke9-watch-{i}-{suffix}", "user_id": _uid9sa,
+                "listing_id": f"smoke9-other-{i}", "country_code": "SA",
+                "created_at": _dt8.now(_tz8.utc).isoformat()}
+                for i in range(200)])
+            await server.db.listings.insert_one({
+                "id": f"smoke9-watchable-{suffix}", "user_id": _uid9eg,
+                "title": "SMOKE9 watchable", "category": "cars",
+                "country_code": "SA", "city": "الرياض", "price": 1000,
+                "status": "active", "moderation": "approved",
+                "images": [], "videos": [],
+                "created_at": _dt8.now(_tz8.utc).isoformat(),
+                "expires_at": (_dt8.now(_tz8.utc) + _td8(days=30)).isoformat()})
+        _run9(_seed_watches9())
+        _r = c.post("/api/watches", headers=_h9sa,
+                    json={"listing_id": f"smoke9-watchable-{suffix}"})
+        check("r9 watches cap 200 enforced",
+              _r.status_code == 422, f"{_r.status_code} {_r.text[:80]}")
+        async def _seed_support9():
+            await server.db.support_tickets.insert_many([{
+                "id": f"smoke9-ticket-{i}-{suffix}", "user_id": _uid9sa,
+                "status": "open", "subject": "s", "messages": [],
+                "created_at": _dt8.now(_tz8.utc).isoformat(),
+                "updated_at": _dt8.now(_tz8.utc).isoformat()}
+                for i in range(10)])
+        _run9(_seed_support9())
+        _r = c.post("/api/support/tickets", headers=_h9sa, json={
+            "subject": "موضوع دعم", "message": "رسالة دعم طويلة"})
+        check("r9 support open-ticket cap enforced",
+              _r.status_code == 422, f"{_r.status_code}")
+
+        # --- boost sold 409 (deferred #26) ---
+        async def _seed_sold9():
+            await server.db.users.update_one(
+                {"id": _uid9sa}, {"$set": {"coins_balance": 500}})
+            await server.db.listings.insert_one({
+                "id": f"smoke9-sold-{suffix}", "user_id": _uid9sa,
+                "title": "SMOKE9 sold", "category": "cars",
+                "country_code": "SA", "status": "sold",
+                "moderation": "approved", "images": [], "videos": [],
+                "created_at": _dt8.now(_tz8.utc).isoformat()})
+        _run9(_seed_sold9())
+        _r = c.post(f"/api/listings/smoke9-sold-{suffix}/boost",
+                    headers=_h9sa, json={"product_id": "boost_24h"})
+        async def _balance9():
+            u = await server.db.users.find_one(
+                {"id": _uid9sa}, {"_id": 0, "coins_balance": 1})
+            return (u or {}).get("coins_balance")
+        check("r9 boost sold listing 409, no charge",
+              _r.status_code == 409 and _run9(_balance9()) == 500,
+              f"{_r.status_code} bal={_run9(_balance9())}")
+
+        # --- location share block scrub / receiver stop (#27) ---
+        _r = c.post("/api/chat/location-share", headers=_h9sa, json={
+            "receiver_id": _uid9eg, "lat": 24.7, "lng": 46.7,
+            "duration_minutes": 15})
+        # SA->EG share is country-blocked; use a second SA user.
+        _r9sa2 = _reg9("sa2")
+        _h9sa2 = _hdr9(_r9sa2)
+        _uid9sa2 = _r9sa2.json()["user"]["id"]
+        _r = c.post("/api/chat/location-share", headers=_h9sa, json={
+            "receiver_id": _uid9sa2, "lat": 24.7, "lng": 46.7,
+            "duration_minutes": 15})
+        _share9 = _r.json().get("id") if _r.status_code == 200 else None
+        _rb = c.post(f"/api/blocks/{_uid9sa}", headers=_h9sa2)
+        async def _share_row9():
+            return await server.db.location_shares.find_one(
+                {"id": _share9}, {"_id": 0})
+        _srow9 = _run9(_share_row9()) or {}
+        check("r9 block scrubs active location share",
+              bool(_share9) and _rb.status_code == 200
+              and _srow9.get("active") is False
+              and _srow9.get("lat") is None,
+              f"share={_r.status_code} block={_rb.status_code} {_srow9}")
+        _r = c.patch(f"/api/chat/location-share/{_share9}",
+                     headers=_h9sa, json={"lat": 1.0, "lng": 1.0})
+        check("r9 PATCH stopped share 409 (conditional)",
+              _r.status_code == 409, f"{_r.status_code}")
+        c.delete(f"/api/blocks/{_uid9sa}", headers=_h9sa2)
+        _r = c.post("/api/chat/location-share", headers=_h9sa, json={
+            "receiver_id": _uid9sa2, "lat": 24.7, "lng": 46.7,
+            "duration_minutes": 15})
+        _share9b = _r.json().get("id") if _r.status_code == 200 else None
+        _r2 = c.post(f"/api/chat/location-share/{_share9b}/stop",
+                     headers=_h9sa2)
+        check("r9 receiver can stop location share",
+              bool(_share9b) and _r2.status_code == 200,
+              f"{_r.status_code}/{_r2.status_code}")
+
+        # --- category notification isolation + dedupe (#21) ---
+        async def _seed_cat9():
+            await server.db.category_follows.insert_many([
+                {"user_id": _uid9sa, "category": "cars",
+                 "country_code": "SA",
+                 "ts": _dt8.now(_tz8.utc).isoformat()},
+                {"user_id": _uid9eg, "category": "cars",
+                 "country_code": "EG",
+                 "ts": _dt8.now(_tz8.utc).isoformat()}])
+            listing = {"id": f"smoke9-cat-{suffix}", "user_id": _uid9sa2,
+                       "title": "SMOKE9 سيارة تصنيف", "category": "cars",
+                       "country_code": "SA", "price": 1000}
+            await server._notify_category_watchers(listing)
+            await asyncio.sleep(0.6)
+            await server._notify_category_watchers(listing)
+            await asyncio.sleep(0.6)
+        _sa_before9 = _run9(_notif_count9(_uid9sa))
+        _eg_before9 = _run9(_notif_count9(_uid9eg))
+        _run9(_seed_cat9())
+        check("r9 category notif SA follower only, deduped on re-dispatch",
+              _run9(_notif_count9(_uid9sa)) == _sa_before9 + 1
+              and _run9(_notif_count9(_uid9eg)) == _eg_before9,
+              f"sa={_run9(_notif_count9(_uid9sa)) - _sa_before9} "
+              f"eg={_run9(_notif_count9(_uid9eg)) - _eg_before9}")
+
+        # ============================================================
+        # Round 9 independent re-review (r9r): bypasses in the fixes.
+        # ============================================================
+        # CSRF: cookie + any Bearer / cron-secret header, evil origin.
+        _r = c.post("/api/admin/notifications/test",
+                    headers={**_ck9, "Authorization": "Bearer garbage",
+                             "Origin": "https://evil.example.com"})
+        _r2 = c.post("/api/admin/notifications/test",
+                     headers={**_ck9, "X-Cron-Secret": "anything",
+                              "Origin": "https://evil.example.com"})
+        check("r9r CSRF cookie+bearer/cron header still origin-checked",
+              _r.status_code == 403 and _r2.status_code == 403,
+              f"{_r.status_code}/{_r2.status_code}")
+
+        # Broadcast verified+country must stay in that country;
+        # category with target=all is underspecified.
+        async def _seed_verified9():
+            await server.db.users.update_many(
+                {"id": {"$in": [_uid9sa, _uid9eg]}},
+                {"$set": {"verified": True}})
+        _run9(_seed_verified9())
+        _sa_before9 = _run9(_notif_count9(_uid9sa))
+        _eg_before9 = _run9(_notif_count9(_uid9eg))
+        _r = c.post("/api/admin/notifications/broadcast",
+                    headers=_h9admin,
+                    json={"title": "موثقون", "body": "نص",
+                          "target": "verified", "country_code": "SA",
+                          "idempotency_key": f"smoke9r-ver-{suffix}"})
+        check("r9r broadcast verified+SA country-scoped",
+              _r.status_code == 200
+              and _run9(_notif_count9(_uid9sa)) == _sa_before9 + 1
+              and _run9(_notif_count9(_uid9eg)) == _eg_before9,
+              f"{_r.status_code} {_r.text[:80]}")
+        _r = c.post("/api/admin/notifications/broadcast",
+                    headers=_h9admin,
+                    json={"title": "تصنيف", "body": "نص", "target": "all",
+                          "category": "cars"})
+        check("r9r broadcast category+target all 422",
+              _r.status_code == 422, f"{_r.status_code}")
+
+        # Media: no-version Cloudinary URL is referenced; traversal
+        # public_id refused before Cloudinary.
+        _nov_pid9 = f"listings/{_uid9sa}/smoke9noversion{suffix}"
+        async def _seed_nov9():
+            await server.db.listings.insert_one({
+                "id": f"smoke9-nov-{suffix}", "user_id": _uid9sa,
+                "title": "SMOKE9 no-version", "category": "cars",
+                "country_code": "SA", "status": "active",
+                "moderation": "approved",
+                "images": [f"https://res.cloudinary.com/demo/image/upload/{_nov_pid9}.jpg"],
+                "videos": [],
+                "created_at": _dt8.now(_tz8.utc).isoformat()})
+        _run9(_seed_nov9())
+        server.cloudinary.uploader.destroy = (
+            lambda pid, **kw: {"result": "ok"})
+        try:
+            _r = c.post("/api/admin/media-cleanup/delete",
+                        headers=_h9admin,
+                        json={"items": [
+                            {"public_id": _nov_pid9,
+                             "resource_type": "image"},
+                            {"public_id": "listings/../avatars/x",
+                             "resource_type": "image"}]})
+            _det9 = {d["public_id"]: d.get("status")
+                     for d in _r.json().get("details", [])}
+            check("r9r media no-version in-use, traversal refused",
+                  _r.status_code == 200
+                  and _r.json().get("deleted") == 0
+                  and _det9.get(_nov_pid9) == "in_use"
+                  and _det9.get("listings/../avatars/x")
+                  == "invalid_public_id",
+                  f"{_r.status_code} {_det9}")
+        finally:
+            server.cloudinary.uploader.destroy = _orig_destroy9
+
+        # Geo: CGNAT XFF is not a global client IP.
+        _r = c.get("/api/geo/detect-country",
+                   headers={"X-Forwarded-For": "100.64.1.1"})
+        check("r9r geo CGNAT XFF not treated as global",
+              _r.status_code == 200
+              and _r.json().get("detected") is False,
+              f"{_r.status_code} {_r.text[:80]}")
+
+        # AI config explicit zero survives a partial save.
+        _r = c.put("/api/admin/ai/config", headers=_h9admin,
+                   json={"cooldown_seconds": 0})
+        _cool9 = _r.json().get("cooldown_seconds") \
+            if _r.status_code == 200 else None
+        c.put("/api/admin/ai/config", headers=_h9admin,
+              json={"cooldown_seconds": 60})
+        check("r9r ai config cooldown 0 preserved",
+              _cool9 == 0, f"{_r.status_code} cooldown={_cool9}")
+
+        # Assistant legacy mixed session: bound owner hidden behind
+        # >50 anon rows must still 403 an anonymous caller.
+        async def _seed_legacy9():
+            docs = [{"id": f"smoke9r-ai-{i}-{suffix}",
+                     "session_id": f"legacy9-{suffix}",
+                     "user_id": None, "role": "user", "text": "x",
+                     "created_at": _dt8.now(_tz8.utc).isoformat()}
+                    for i in range(55)]
+            docs.append({"id": f"smoke9r-ai-bound-{suffix}",
+                         "session_id": f"legacy9-{suffix}",
+                         "user_id": _uid9sa, "role": "user", "text": "y",
+                         "created_at": _dt8.now(_tz8.utc).isoformat()})
+            await server.db.ai_chats.insert_many(docs)
+        _run9(_seed_legacy9())
+        _r = c.post("/api/ai/assistant",
+                    json={"message": "hi",
+                          "session_id": f"legacy9-{suffix}"})
+        check("r9r assistant legacy bound owner behind anon rows 403",
+              _r.status_code == 403, f"{_r.status_code}")
+
+        # Boost: is_boosted with no boost_until is reclaimable.
+        async def _seed_stuck9():
+            await server.db.users.update_one(
+                {"id": _uid9sa}, {"$set": {"coins_balance": 500}})
+            await server.db.listings.insert_one({
+                "id": f"smoke9-stuck-{suffix}", "user_id": _uid9sa,
+                "title": "SMOKE9 stuck boost", "category": "cars",
+                "country_code": "SA", "status": "active",
+                "moderation": "approved", "is_boosted": True,
+                "images": [], "videos": [],
+                "created_at": _dt8.now(_tz8.utc).isoformat()})
+        _run9(_seed_stuck9())
+        _r = c.post(f"/api/listings/smoke9-stuck-{suffix}/boost",
+                    headers=_h9sa, json={"product_id": "boost_24h"})
+        check("r9r boost stuck is_boosted/no-until reclaimable",
+              _r.status_code == 200
+              and _r.json().get("charged_coins", 0) > 0
+              and bool(_r.json().get("boost_until")),
+              f"{_r.status_code} {_r.text[:100]}")
+
+        # Block scrubs inactive share + chat copy; PATCH same coords.
+        _r = c.post("/api/chat/location-share", headers=_h9sa, json={
+            "receiver_id": _uid9sa2, "lat": 24.7, "lng": 46.7,
+            "duration_minutes": 15})
+        _share9c = _r.json().get("id") if _r.status_code == 200 else None
+        _rp = c.patch(f"/api/chat/location-share/{_share9c}",
+                      headers=_h9sa, json={"lat": 24.7, "lng": 46.7})
+        check("r9r PATCH share same coords 200 (matched)",
+              bool(_share9c) and _rp.status_code == 200,
+              f"{_rp.status_code}")
+        async def _deactivate9():
+            await server.db.location_shares.update_one(
+                {"id": _share9c}, {"$set": {"active": False}})
+        _run9(_deactivate9())
+        _rb = c.post(f"/api/blocks/{_uid9sa}", headers=_h9sa2)
+        async def _scrubbed9():
+            share = await server.db.location_shares.find_one(
+                {"id": _share9c}, {"_id": 0}) or {}
+            msg = await server.db.messages.find_one(
+                {"location.live_share_id": _share9c}, {"_id": 0}) or {}
+            return share, msg
+        _share_row9, _msg_row9 = _run9(_scrubbed9())
+        check("r9r block scrubs inactive share + chat copy",
+              _rb.status_code == 200
+              and _share_row9.get("lat") is None
+              and (_msg_row9.get("location") or {}).get("lat") is None,
+              f"block={_rb.status_code} share={_share_row9} "
+              f"msg={_msg_row9.get('location')}")
+        c.delete(f"/api/blocks/{_uid9sa}", headers=_h9sa2)
+
     return finish()
 
 

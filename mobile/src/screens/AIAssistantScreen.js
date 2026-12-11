@@ -11,12 +11,9 @@ import { useThemeMode } from "../ThemeContext";
 const SESSION_KEY = "hp_ai_session_id";
 const HIST_KEY = "hp_ai_history";
 async function getSessionId() {
-  let sid = await AsyncStorage.getItem(SESSION_KEY);
-  if (!sid) {
-    sid = `s-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
-    await AsyncStorage.setItem(SESSION_KEY, sid);
-  }
-  return sid;
+  // Server-issued ids only (round 9): stored id or null; send()
+  // persists the id the server returns.
+  return (await AsyncStorage.getItem(SESSION_KEY)) || null;
 }
 const SUGGESTION_KEYS = ["كيف أنشر إعلاناً جديداً؟", "ما متوسط سعر سيارة كامري 2020؟", "هل البيع آمن؟ نصائح للحماية من الاحتيال"];
 export default function AIAssistantScreen() {
@@ -85,9 +82,10 @@ export default function AIAssistantScreen() {
         data
       } = await api.post("/ai/assistant", {
         message: text,
-        session_id: sid,
+        session_id: sid || undefined,
         lang
       });
+      if (data.session_id) await AsyncStorage.setItem(SESSION_KEY, data.session_id);
       setMessages([...next, {
         role: "assistant",
         text: data.reply || ""

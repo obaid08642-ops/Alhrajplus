@@ -61,7 +61,6 @@ export default function VerifySellerPage() {
                     </div>
                     <div className="mt-3 text-sm text-[var(--text-muted)] font-arabic-body flex flex-wrap gap-x-4 gap-y-1">
                         {result.member_since && <span>{t("عضو منذ")} {result.member_since}</span>}
-                        <span>{result.active_listings} {t("إعلانات نشطة حاليًا")}</span>
                         {result.country_code && <span>{result.country_code}</span>}
                     </div>
                 </div>

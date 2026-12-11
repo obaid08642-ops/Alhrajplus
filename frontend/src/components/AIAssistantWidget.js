@@ -10,12 +10,9 @@ const POS_KEY = "hp_ai_fab_pos";          // {x, y}
 const HIDDEN_KEY = "hp_ai_fab_hidden";    // "1" => user dismissed FAB
 
 function getSessionId() {
-    let sid = localStorage.getItem(SESSION_KEY);
-    if (!sid) {
-        sid = `s-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
-        localStorage.setItem(SESSION_KEY, sid);
-    }
-    return sid;
+    // Server-issued ids only (round 9): return the stored id or
+    // null; the server issues one and send() persists it.
+    return localStorage.getItem(SESSION_KEY) || null;
 }
 
 // Read initial FAB position. Defaults to bottom-end corner.
@@ -157,7 +154,8 @@ export default function AIAssistantWidget() {
         setBusy(true);
         try {
             const lang = (typeof localStorage !== "undefined" && localStorage.getItem("hp_lang")) || "ar";
-            const { data } = await api.post("/ai/assistant", { message: text, session_id: getSessionId(), lang });
+            const { data } = await api.post("/ai/assistant", { message: text, session_id: getSessionId() || undefined, lang });
+            if (data.session_id) localStorage.setItem(SESSION_KEY, data.session_id);
             setMessages([...nextMsgs, { role: "assistant", text: data.reply || "" }]);
         } catch (e) {
             const errText = formatApiError(e.response?.data?.detail) || tr("تعذر الوصول للمساعد");

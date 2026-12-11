@@ -187,7 +187,7 @@ export function AdminToolsPanel() {
         if (!window.confirm(tr("سيتم حذف جميع الإعلانات التجريبية نهائياً. متابعة؟"))) return;
         setBusy("demo");
         try {
-            const { data } = await api.delete("/admin/demo-listings");
+            const { data } = await api.delete("/admin/demo-listings", { params: { confirm: "DELETE_DEMO" } });
             toast.success(`${tr("تم حذف الإعلانات التجريبية")}: ${data?.deleted ?? 0}`);
         } catch (err) { toast.error(errText(err, tr("تعذر حذف الإعلانات التجريبية"))); }
         finally { setBusy(""); }

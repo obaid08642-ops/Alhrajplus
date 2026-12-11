@@ -86,9 +86,37 @@ async def _send_expo(tokens: list[str], title: str, body: str, data: dict, image
 
 
 # ---------- Web Push (VAPID) ----------
+_WEB_PUSH_HOSTS = ("fcm.googleapis.com", "web.push.apple.com",
+                   "updates.push.services.mozilla.com")
+
+
+def _valid_web_push_endpoint(endpoint) -> bool:
+    """SSRF guard (smoke round 8): only real push-service hosts.
+
+    Mirrors server._valid_web_push_endpoint so legacy/hostile rows
+    already in the DB can never make the server POST internally.
+    """
+    try:
+        from urllib.parse import urlparse
+        parsed = urlparse(str(endpoint or ""))
+    except Exception:
+        return False
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or parsed.username or parsed.password:
+        return False
+    if parsed.port not in (None, 443):
+        return False
+    return (host in _WEB_PUSH_HOSTS
+            or host.endswith(".push.services.mozilla.com")
+            or host.endswith(".notify.windows.com"))
+
+
 def _send_web_sync(subscription: dict, payload: dict) -> bool:
     """Synchronous webpush call — runs in a worker thread."""
     if not (VAPID_PRIVATE_KEY and VAPID_CLAIM_EMAIL):
+        return False
+    if not _valid_web_push_endpoint((subscription or {}).get("endpoint")):
+        logger.warning("[push.web] refused non-push-service endpoint")
         return False
     try:
         webpush(

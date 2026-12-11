@@ -47,6 +47,10 @@ export function AuthProvider({ children }) {
             const frag = new URLSearchParams(url.slice(hashIdx + 1));
             const token = frag.get("access_token");
             const refresh = frag.get("refresh_token");
+            if (frag.get("mfa_required") && frag.get("challenge_id")) {
+                setMfaChallenge({ id: frag.get("challenge_id"), expiresIn: 300 });
+                return;
+            }
             if (token) {
                 await saveToken(token, refresh);
                 fetchMe();
@@ -70,6 +74,9 @@ export function AuthProvider({ children }) {
         syncLanguageIfNeeded(data.user);
         return data.user;
     };
+    const startMfaChallenge = useCallback((challengeId) => {
+        if (challengeId) setMfaChallenge({ id: challengeId, expiresIn: 300 });
+    }, []);
     const verifyMfa = async (code) => {
         if (!mfaChallenge?.id) throw new Error("لا يوجد طلب تحقق ثنائي نشط");
         const { data } = await api.post("/auth/mfa/login/verify", { challenge_id: mfaChallenge.id, code });
@@ -97,7 +104,7 @@ export function AuthProvider({ children }) {
     };
 
     return (
-        <AuthCtx.Provider value={{ user, loading, login, register, logout, refresh: fetchMe, mfaChallenge, verifyMfa, clearMfaChallenge: () => setMfaChallenge(null) }}>
+        <AuthCtx.Provider value={{ user, loading, login, register, logout, refresh: fetchMe, mfaChallenge, verifyMfa, startMfaChallenge, clearMfaChallenge: () => setMfaChallenge(null) }}>
             {children}
         </AuthCtx.Provider>
     );

@@ -29,6 +29,7 @@ class _DB:
         self.buy_requests = _Coll([req] if req else [])
         self.buy_request_matches = _Coll()
         self.listings = _Coll(listings or [])
+        self.blocks = _Coll()  # round 8: respond checks blocks
 
 
 def _future():
@@ -39,7 +40,7 @@ def _past():
     return (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
 
 
-REQ = {"id": "r1", "user_id": "buyer1", "title": "أبحث عن آيفون", "status": "open", "expires_at": _future()}
+REQ = {"id": "r1", "user_id": "buyer1", "title": "أبحث عن آيفون", "status": "open", "country_code": "SA", "expires_at": _future()}
 
 
 def _call(db, rid, body, user, monkeypatch):
@@ -85,7 +86,7 @@ def test_expired_request_conflicts(monkeypatch):
 
 
 def test_offering_someone_elses_listing_forbidden(monkeypatch):
-    db = _DB(REQ, listings=[{"id": "l9", "user_id": "other", "title": "x"}])
+    db = _DB(REQ, listings=[{"id": "l9", "user_id": "other", "title": "x", "status": "active", "moderation": "approved", "country_code": "SA"}])
     body = server.BuyRequestRespondIn(message="hi", listing_id="l9")
     with pytest.raises(HTTPException) as exc:
         _call(db, "r1", body, {"id": "seller1", "role": "user"}, monkeypatch)

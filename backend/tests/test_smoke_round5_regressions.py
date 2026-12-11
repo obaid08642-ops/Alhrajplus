@@ -242,8 +242,14 @@ def test_story_feed_hides_blocked_seller_authed(mock_db):
             "created_at": "2026-12-11T00:00:00+00:00", "images": []})
         await mock_db.blocks.insert_one(
             {"blocker_id": "viewer", "blocked_id": "seller"})
+        # Round 8: viewer resolution requires a live session (sid).
+        from datetime import datetime, timedelta, timezone
+        await mock_db.auth_sessions.insert_one({
+            "id": "sess-viewer", "user_id": "viewer",
+            "revoked_at": None,
+            "expires_at": datetime.now(timezone.utc) + timedelta(days=1)})
         token = server.create_access_token("viewer", "v@example.com",
-                                           "user")
+                                           "user", "sess-viewer")
         authed = SimpleNamespace(
             headers={"Authorization": f"Bearer {token}"}, cookies={})
         resp = await server.story_feed(authed, country_code="SA")

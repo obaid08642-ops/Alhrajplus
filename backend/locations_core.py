@@ -985,8 +985,18 @@ _seed_cache: Dict[str, List[Dict]] = {}
 
 
 def load_seed_nodes(country: Optional[str] = None) -> List[Dict]:
-    """Canonical seed nodes from repo JSON (all countries or one)."""
-    countries = [country.upper()] if country else list(SUPPORTED_COUNTRIES)
+    """Canonical seed nodes from repo JSON (all countries or one).
+
+    Round 9: the country is allowlisted against the 7 supported
+    markets before it ever touches a filesystem path — a value like
+    "../../etc/passwd" previously flowed into f"{cc}.json"."""
+    if country:
+        cc = str(country).strip().upper()
+        if cc not in SUPPORTED_COUNTRIES:
+            raise ValueError("unsupported_country")
+        countries = [cc]
+    else:
+        countries = list(SUPPORTED_COUNTRIES)
     out: List[Dict] = []
     for cc in countries:
         if cc not in _seed_cache:
