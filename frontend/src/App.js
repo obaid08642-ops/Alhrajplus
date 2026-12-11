@@ -76,6 +76,8 @@ const VerifySellerPage = lazy(() => import("@/pages/VerifySellerPage"));
 const SellerDashboardPage = lazy(() => import("@/pages/SellerDashboardPage"));
 const MyReportsPage = lazy(() => import("@/pages/MyReportsPage"));
 const ViewingsPage = lazy(() => import("@/pages/ViewingsPage"));
+const AdjacentPage = lazy(() => import("@/pages/AdjacentPage"));
+const TrustPage = lazy(() => import("@/pages/TrustPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
 
 function PageFallback() {
@@ -223,6 +225,9 @@ function AppRouter() {
             <Route path="/seller-dashboard" element={<><NoIndexSEO /><Layout><SellerDashboardPage /></Layout></>} />
             <Route path="/my-reports" element={<><NoIndexSEO /><Layout><MyReportsPage /></Layout></>} />
             <Route path="/viewings" element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />
+            <Route path="/adjacent" element={<><NoIndexSEO /><Layout><AdjacentPage /></Layout></>} />
+            <Route path="/trust" element={<><NoIndexSEO /><Layout><TrustPage /></Layout></>} />
+            <Route path="/trust-transparency" element={<><NoIndexSEO /><Layout><TrustPage /></Layout></>} />
             <Route path="/viewings/:id" element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />
             <Route path="/offers" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/following" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />

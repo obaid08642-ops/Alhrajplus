@@ -5,6 +5,8 @@ const LISTING_TYPES = new Set([
   "moderation_flagged", "ai_moderation_flagged",
 ]);
 
+import { SITE_URL, OWN_HOSTS } from "./siteConfig";
+
 function parseData(notification) {
   const raw = notification?.data;
   if (raw && typeof raw === "object") return raw;
@@ -22,9 +24,9 @@ function internalize(url) {
   const value = url.trim();
   if (value.startsWith("/")) return value;
   try {
-    const parsed = new URL(value, globalThis.location?.origin || "https://alhraj.online");
+    const parsed = new URL(value, globalThis.location?.origin || SITE_URL);
     const origin = globalThis.location?.origin;
-    if (!origin || parsed.origin === origin || parsed.hostname === "alhraj.online") {
+    if (!origin || parsed.origin === origin || OWN_HOSTS.includes(parsed.hostname)) {
       return `${parsed.pathname}${parsed.search}${parsed.hash}`;
     }
   } catch (_) {}
@@ -69,6 +71,14 @@ export function notificationUrl(notification) {
     const isComment = type === "comment" || type === "comment_reply";
     const commentQuery = isComment && commentId ? `?focus=comments&comment=${encodeURIComponent(commentId)}` : "";
     return `/listing/${encodeURIComponent(listingId)}${commentQuery}${isComment ? "#comments" : ""}`;
+  }
+  if (["deal_confirmation", "deal_rating", "seller_offer",
+       "seriousness_appeal", "licence"].includes(type)) {
+    return "/trust";
+  }
+  if (["bundle_offer", "reservation", "rental_request",
+       "vacation"].includes(type)) {
+    return "/adjacent";
   }
   if (type === "admin_broadcast" && explicit) return explicit;
   return "/notifications";

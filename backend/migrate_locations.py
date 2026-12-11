@@ -76,16 +76,35 @@ async def migrate(db, apply: bool = False) -> Dict:
             "applied": apply}
 
 
-async def _main() -> int:
+async def _main(argv=None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply", action="store_true",
+                        help="write changes (default: dry-run report "
+                             "only, no writes at all); requires "
+                             "MONGO_URL + DB_NAME set explicitly")
+    args = parser.parse_args(argv)
     from dotenv import load_dotenv
-    from motor.motor_asyncio import AsyncIOMotorClient
     load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
-    mongo = AsyncIOMotorClient(os.environ["MONGO_URL"])
-    db = mongo[os.environ.get("DB_NAME", "haraj_plus")]
-    # Seed canonical nodes first so resolution uses DB data.
-    from locations_core import import_seed
-    print("seed import:", await import_seed(db))
-    report = await migrate(db, apply="--apply" in sys.argv)
+    mongo_url = (os.environ.get("MONGO_URL") or "").strip()
+    db_name = (os.environ.get("DB_NAME") or "").strip()
+    if args.apply and not (mongo_url and db_name):
+        parser.error("--apply requires MONGO_URL and DB_NAME set "
+                     "explicitly; refusing to write to a default "
+                     "database")
+    if not mongo_url:
+        parser.error("MONGO_URL is not set; set it (and DB_NAME) "
+                     "explicitly — see docs/DEPLOY-RUNBOOK-AR.md")
+    from motor.motor_asyncio import AsyncIOMotorClient
+    mongo = AsyncIOMotorClient(mongo_url)
+    db = mongo[db_name or "haraj_plus"]
+    if args.apply:
+        # Seed canonical nodes first so resolution uses DB data.
+        # Dry-run must not write, so it resolves against the DB as-is
+        # (load_index falls back to seed JSON when unseeded).
+        from locations_core import import_seed
+        print("seed import:", await import_seed(db))
+    report = await migrate(db, apply=args.apply)
     print(report)
     mongo.close()
     return 0

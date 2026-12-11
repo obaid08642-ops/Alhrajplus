@@ -11,6 +11,7 @@
     "GET /api/_metrics": "ops/health surface, not a client feature",
     "GET /api/admin/reports/keyword-evidence": "SEO S2 keyword-registry evidence report; consumed by the keyword mapping workflow (tools/check_keyword_map.py), admin panel UI not built yet",
     "GET /api/admin/seo/deal-post/{}": "SEO S5-B admin-only manual deal-post generator; no admin panel UI built yet, invoked by admin tooling",
+    "GET /api/admin/seriousness-appeals": "admin seriousness-appeal queue API (final sweep B); admin panel UI not built yet, queue read via API only (same precedent as identity-verification)",
     "GET /api/agent/search": "SEO S4 public read-only search API for AI agents (docs/AGENT-API-AR.md), not an app screen",
     "GET /api/auth/google/callback": "OAuth provider callback/redirect (browser), not an app API call",
     "GET /api/auth/snapchat/callback": "OAuth provider callback/redirect (browser), not an app API call",
@@ -79,7 +80,9 @@
     "POST /api/wallet/spend": "retired cash wallet (410 points-only); kept for old clients",
     "POST /api/wallet/topup": "retired cash wallet (410 points-only); kept for old clients",
     "PUT /api/admin/ads/{}": "admin ad edit API; AdsPanel creates/deletes only, no edit form yet",
+    "PUT /api/admin/seriousness-appeals/{}": "admin seriousness-appeal decision API (final sweep B); admin panel UI not built yet, decision recorded via API only (same precedent as identity-verification)",
     "PUT /api/admin/users/{}/identity-verification": "admin identity-verification recording API (Phase 7); admin panel UI not built yet, verification outcome recorded via API only",
+    "PUT /api/admin/users/{}/licence-verification": "admin licence-verification recording API (final sweep B); admin panel UI not built yet, verification outcome recorded via API only (same precedent as identity-verification)",
     "PUT /api/listings/{}": "listing edit API with no edit-listing client flow yet (posting creates new listings)",
     "WEBSOCKET /api/ws/auctions/{}": "websocket endpoint; client connects via ws URL builder, not api.* literal",
     "WEBSOCKET /api/ws/chat": "websocket endpoint; client connects via ws URL builder, not api.* literal"

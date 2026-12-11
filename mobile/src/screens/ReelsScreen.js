@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useLayoutEffect } from "react";
+import { SITE_URL } from "../siteConfig";
 import { View, Text, FlatList, StyleSheet, Dimensions, Image, TouchableOpacity, ActivityIndicator, Share, Alert, StatusBar, PanResponder } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -48,6 +49,14 @@ export default function ReelsScreen() {
           sort: "newest"
         };
         if (cc) baseParams.country_code = cc;
+        // Final sweep A: declared short-videos lead the feed.
+        let shortItems = [];
+        try {
+          const { data } = await api.get("/listings/short-videos", {
+            params: { limit: 20, ...(cc ? { country_code: cc } : {}) }
+          });
+          shortItems = (data.items || []).filter(i => (i.videos?.length || 0) > 0);
+        } catch (_) {}
         // Prefer real stories (subcategory=story).
         let storyItems = [];
         try {
@@ -84,7 +93,7 @@ export default function ReelsScreen() {
         } catch (_) {}
         const seen = new Set();
         const merged = [];
-        for (const arr of [storyItems, withVideos, imageOnly]) {
+        for (const arr of [shortItems, storyItems, withVideos, imageOnly]) {
           for (const it of arr) {
             if (!seen.has(it.id)) {
               seen.add(it.id);
@@ -262,7 +271,7 @@ function ReelItem({
   };
   const onShare = async () => {
     try {
-      const url = `https://alhraj.online/listing/${item.id}`;
+      const url = `${SITE_URL}/listing/${item.id}`;
       await Share.share({ message: `${item.title}\n${url}`, url });
     } catch (_) {}
   };

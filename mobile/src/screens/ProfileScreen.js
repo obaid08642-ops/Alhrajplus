@@ -1,6 +1,7 @@
 // ProfileScreen — rebuilt to match web ProfilePage visual polish.
 // Shows: header card (avatar + name + verified + stats), quick actions grid, full menu list.
 import { useEffect, useState, useCallback } from "react";
+import { SITE_URL } from "../siteConfig";
 import { useI18n } from "../I18nContext";
 import { fill } from "../coinsEconomy";
 import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, ActivityIndicator, StatusBar, Alert, Share } from "react-native";
@@ -86,7 +87,7 @@ export default function ProfileScreen() {
   }
   const copyReferral = async () => {
     const code = referral?.code || "";
-    const url = `https://alhraj.online/register?ref=${code}`;
+    const url = `${SITE_URL}/register?ref=${code}`;
     try {
       await Share.share({
         message: `كود الإحالة: ${code}\nانضم لي على الحراج بلس واحصل على مكافأة!\n${url}`
@@ -257,6 +258,8 @@ export default function ProfileScreen() {
                 <MenuRow icon={LayoutDashboard} label={t("لوحة البائع")} onPress={() => nav.navigate("SellerDashboard")} testID="menu-seller-dashboard" />
                 <MenuRow icon={Flag} label={t("بلاغاتي")} onPress={() => nav.navigate("MyReports")} testID="menu-my-reports" />
                 <MenuRow icon={CalendarClock} label={t("مواعيد المعاينة")} onPress={() => nav.navigate("Viewings")} testID="menu-viewings" />
+                <MenuRow icon={CalendarClock} label={t("الحزم والحجز والإيجار والمقايضة")} onPress={() => nav.navigate("Adjacent")} testID="menu-adjacent" />
+                <MenuRow icon={CalendarClock} label={t("مركز الثقة — التقييم الأعمى والجدية والتوثيق")} onPress={() => nav.navigate("Trust")} testID="menu-trust" />
                 <MenuRow icon={BookOpen} label={t("أدلة الشراء الآمن")} onPress={() => nav.navigate("Guides")} testID="menu-guides" />
                 <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => nav.navigate("Notifications")} />
                 <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => nav.navigate("Settings")} />

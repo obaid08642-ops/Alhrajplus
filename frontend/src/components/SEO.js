@@ -1,6 +1,6 @@
 import { Helmet } from "react-helmet-async";
 
-const SITE = "https://www.alhraj.online"; // S0: domain/name undecided — placeholder kept as-is
+import { SITE_URL as SITE } from "@/lib/siteConfig"; // single domain plug-in (REACT_APP_SITE_URL)
 const BRAND = "الحراج بلس"; // i18n-data: brand name in SEO metadata
 const LANG_LOCALE = { ar: "ar_SA", en: "en_US", hi: "hi_IN", ur: "ur_PK", bn: "bn_BD", fr: "fr_FR" };
 const SUPPORTED_COUNTRIES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];

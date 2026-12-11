@@ -1,4 +1,4 @@
-# دليل نشر الإنتاج — مراحل 1–9 (Phase 9 slice B)
+# دليل نشر الإنتاج — محدّث في المسح النهائي C (2026-12-11)
 
 ترتيب ملزم. كل خطوة لها بوابة تحقق؛ لا تنتقل للتالية قبل نجاحها.
 المصادر: تقارير إغلاق المراحل `docs/PHASE*-CLOSURE-AR.md` وإعادة فحص
@@ -7,9 +7,11 @@ Phase 9. لم يُنفَّذ أيٌّ من هذا على إنتاج حقيقي �
 
 ## 0. قبل أي شيء
 
-- [ ] دمج PRs بالترتيب (لا تتجاوز مرحلة): …#47 (Phase 6) ثم Phase 7
-      ثم Phase 9 (Phase 8 قرار اسم/دومين مؤجل للمالك، لا كود يُدمج).
-      كل PR أساسه `main` ودمجه نظيف متحقق محليًا.
+- [ ] دمج كل PRs الجاهزة بالترتيب الذي يحدده المالك/المراجع
+      (إعادة البناء وSEO ودفعات الفجوات والمسح النهائي A–C كلها
+      شرائح على `main`؛ لا نشر من فرع غير مدمج). قرار الاسم/
+      الدومين مؤجل بقرار المالك — النشر على دومين حقيقي ينتظره،
+      والمقبس جاهز (`docs/DOMAIN-MIGRATION-AR.md`).
 - [ ] نسخة احتياطية كاملة قبل الترحيلات:
       `MONGO_URL=… DB_NAME=… BACKUP_DIR=/var/backups/alhraj scripts/mongo_backup.sh`
       (انظر `docs/BACKUP-RESTORE-AR.md`). تحقق من وجود الأرشيف وبصمته:
@@ -36,7 +38,7 @@ Phase 9. لم يُنفَّذ أيٌّ من هذا على إنتاج حقيقي �
 | `MFA_ENCRYPTION_KEY` | موصى به بشدة؛ بدونه مفتاح مشتق من JWT مع تحذير في السجل. `MFA_ISSUER` له افتراضي، و`ADMIN_MFA_REQUIRED` افتراضيه مفعّل في الإنتاج |
 | `CRON_SECRET` | يُرسل بالهيدر فقط، مقارنة `hmac.compare_digest` |
 | `CORS_ORIGINS` / `CORS_ORIGIN_REGEX` | دومينات الواجهة الفعلية فقط |
-| `FRONTEND_URL`, `BACKEND_PUBLIC_URL`, `SEO_FRONTEND_SHELL_URL` | روابط قانونية/SEO؛ حدّثها مع قرار الاسم/الدومين (Phase 8) |
+| `SITE_URL` | **المقبس الواحد**: canonical/sitemap/robots/llms/IndexNow/OG/روابط عميقة وبريد كلها مشتقة منه (`backend/site_config.py`). `FRONTEND_URL` مرادف قديم مقبول؛ بلا ضبط يُستخدم العنوان التاريخي احتياطيًا وفحص الإنتاج يفشل مغلقًا عليه. `BACKEND_PUBLIC_URL` فقط إن اختلف أصل API فعلًا، و`SEO_FRONTEND_SHELL_URL` لقشرة الواجهة |
 
 حسب الميزات المفعّلة: `CLOUDINARY_*` (وسائط)، `RESEND_API_KEY` +
 `SENDER_EMAIL` (بريد)، `TWILIO_*` (تحقق هاتف)، `GOOGLE_*`/`APPLE_*`/
@@ -46,6 +48,11 @@ Phase 9. لم يُنفَّذ أيٌّ من هذا على إنتاج حقيقي �
 `VAPID_*` (web push)، `TURN_ICE_SERVERS_JSON` (مكالمات)، `SENTRY_DSN` + تثبيت `sentry-sdk[fastapi]` (اختياري؛ بدونه
 تتبع الأخطاء معطّل بصدق)، `RATE_LIMIT_*`, `SLOW_REQUEST_MS`,
 `WELCOME_COINS_BONUS`, `MONITORING_ALERT_EMAIL`.
+
+قبل أي نشر شغّل فحص البيئة المغلق (لا يطبع قيم أسرار، يخرج 1
+عند أي خطأ): `APP_ENV=production python3 tools/check_deploy_env.py`
+ومزامنة الأسطح الثابتة للدومين:
+`SITE_URL=… python3 tools/sync_site_domain.py --check`.
 
 عمال الخلفية: نسخة واحدة فقط تشغّلهم. أكثر من worker واحد
 (`WEB_CONCURRENCY`/`UVICORN_WORKERS`) يعطّلهم تلقائيًا بصوت عالٍ؛ عيّن
@@ -68,11 +75,11 @@ Phase 9. لم يُنفَّذ أيٌّ من هذا على إنتاج حقيقي �
 ## 3. الترحيلات بالترتيب (dry-run أولًا دائمًا)
 
 من `backend/` وبنفس `MONGO_URL`/`DB_NAME` **مضبوطين صراحة في البيئة**:
-الافتراضيات تختلف بين السكربتات (`migrate_taxonomy.py` يفترض
-`haraj_plus_db` و`migrate_locations.py` يفترض `haraj_plus` ويطلب
-`MONGO_URL` بلا افتراضي) — الاعتماد عليها يرحّل قاعدة خاطئة بصمت.
-و`recompute_location_path.py`/`reindex_search_blob.py` يرفضان
-`--apply` أصلًا بلا المتغيرين صريحين:
+السكربتات الأربعة كلها ترفض `--apply` بلا المتغيرين صريحين
+(مُتحقق محليًا في المسح C؛ `migrate_locations.py` كان يستورد
+البذرة حتى في dry-run ويعطي traceback بلا `MONGO_URL` — أُصلح:
+dry-run بلا أي كتابة). افتراضيات dry-run تختلف بين السكربتات
+فلا تعتمد عليها حتى للقراءة:
 
 ```bash
 python migrate_taxonomy.py            # dry-run: تقرير أعداد فقط
@@ -137,8 +144,8 @@ python reindex_search_blob.py --apply # إعادة بناء search_blob (بعد 
   chunk ترجمة، وغيره يحمّل لغته فقط. قبل البناء عند تعديل الجدول، من
   جذر الريبو: `python3 tools/split_translations.py` ثم
   `python3 tools/split_translations.py --check`.
-- `yarn.lock` يُعاد توليده عند أول `yarn install` (43 تبعية ميتة حُذفت
-  من `package.json` في Phase 6 ولم يُلمس القفل عمدًا).
+- `yarn.lock` موجود ومثبت بـ`packageManager` في `package.json`؛
+  لا إعادة توليد عند النشر.
 - تحقق من rewrites: `/category/**` و`/city/**` موجودة
   (vercel.json + firebase.json منذ Phase 4).
 
@@ -158,6 +165,11 @@ python reindex_search_blob.py --apply # إعادة بناء search_blob (بعد 
       مواقع CRUD، مقاييس مصادقة.
 - [ ] إشعارات بلغة المستلم؛ ملخص يومي مرة واحدة (claim ذرّي).
 - [ ] فهارس: readiness خضراء وسجل إقلاع نظيف.
+- [ ] دومين: canonical/OG/robots/sitemap/llms كلها على `SITE_URL`
+      المضبوط، و`/{IndexNowKey}.txt` يرجع المفتاح، ورابط عميق
+      يفتح التطبيق.
+- [ ] ثقة/مجاور/عملات: مركز `/trust` و`/adjacent` والمحفظة
+      (نقاط كسب فقط، لا شراء ولا سحب) تعمل بلا أي مسار دفع.
 
 ## 6. نقاط التراجع (rollback)
 
@@ -175,7 +187,10 @@ python reindex_search_blob.py --apply # إعادة بناء search_blob (بعد 
 
 ## 7. بنود مالك/قرار لا يحلها النشر
 
-قرار الاسم والدومين (ياما موصى به؛ `alhraj.online` في فترة الاسترداد)،
-هوية المشغّل القانونية، مزوّد الأرقام المقنّعة وميزانيته، تكامل REGA
-الحقيقي لترخيص فال، بنود المتاجر (EAS/Apple/Play — انظر
-`docs/STORE-READINESS-AR.md`)، ومراجعة قانونية للنصوص.
+قرار الاسم والدومين مؤجل بقرار المالك (لا يُعاد طرحه؛ المقبس
+والقائمة في `docs/DOMAIN-MIGRATION-AR.md`، ومصير `alhraj.online`
+من حسابه فقط)، هوية المشغّل القانونية، مزوّد الأرقام المقنّعة
+وميزانية، تكامل REGA الحقيقي لترخيص فال، حسابات GSC/Bing/Yandex
+بعد دومين حي، بنود المتاجر (EAS/Apple/Play — انظر
+`docs/STORE-READINESS-AR.md`)، ومراجعة قانونية للنصوص. لا مدفوعات
+عند الإطلاق: النشر مجاني غير محدود والعملات كسب فقط.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert, TextInput, Share } from "react-native";
 import api from "../api";
+import { SITE_URL } from "../siteConfig";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
 
@@ -104,7 +105,7 @@ export function MyCarsScreen({ navigation }) {
             car = data;
             setDetails((d) => ({ ...d, [car.id]: data }));
         }
-        const url = `https://alhraj.online/car-report/${car.id}?token=${encodeURIComponent(car.share.token)}`;
+        const url = `${SITE_URL}/car-report/${car.id}?token=${encodeURIComponent(car.share.token)}`;
         await Share.share({ message: `${car.brand} ${car.model} ${car.year}\n${t("تقرير تاريخ السيارة")}: ${url}`, url });
     });
     const unshare = (car) => call(() =>

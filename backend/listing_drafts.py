@@ -88,6 +88,12 @@ DRAFT_FIELDS = (
     # autosave (full identifiers are publish-time only, never
     # persisted in a draft) — see ListingDraftPublishIn.
     "defects_declaration",
+    # Final sweep A: barter/rental mode blocks + short-video flag
+    # autosave with the draft (publish revalidates them fully).
+    "listing_mode", "barter", "rental_terms", "short_video",
+    # Final sweep B: minimum-offer floor autosaves (publish
+    # revalidates against the final price/mode).
+    "min_offer_amount", "min_offer_visibility",
 )
 
 _STR_CAPS = {
@@ -98,6 +104,7 @@ _STR_CAPS = {
     "district_id": 120, "location_id": 120, "city": 200, "district": 200,
     "region": 200, "contact_phone": 40, "contact_phone_source": 16,
     "post_type": 32, "listing_format": 16, "step": 64,
+    "listing_mode": 16, "min_offer_visibility": 16,
 }
 
 
@@ -173,6 +180,12 @@ def sanitize_payload(payload: dict) -> dict:
     if payload.get("post_type") not in (None, "") and \
             payload.get("post_type") not in POST_TYPE_VALUES:
         raise DraftError(422, "post_type: قيمة غير صالحة")
+    if payload.get("listing_mode") not in (
+            None, "standard", "barter", "rental"):
+        raise DraftError(422, "وضع إعلان غير صالح")
+    if payload.get("min_offer_visibility") not in (
+            None, "public", "hidden"):
+        raise DraftError(422, "ظهور الحد الأدنى غير صالح")
     for field in DRAFT_FIELDS:
         if field not in payload:
             continue
@@ -184,7 +197,7 @@ def sanitize_payload(payload: dict) -> dict:
                 out[field] = value[: _STR_CAPS[field]]
             else:
                 raise DraftError(422, f"حقل {field} غير صالح")
-        elif field == "price":
+        elif field in ("price", "min_offer_amount"):
             if value is None:
                 out[field] = None
             elif isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -204,6 +217,18 @@ def sanitize_payload(payload: dict) -> dict:
                     raise DraftError(422, "رابط وسائط غير صالح")
                 urls.append(url)
             out[field] = urls
+        elif field in ("barter", "rental_terms", "short_video"):
+            if value is None:
+                out[field] = None
+                continue
+            if not isinstance(value, dict) \
+                    or _contains_nonfinite(value):
+                raise DraftError(422, f"حقل {field} غير صالح")
+            cleaned = _clean_keys(value)
+            if len(json.dumps(cleaned, ensure_ascii=False)
+                   .encode()) > 8192:
+                raise DraftError(422, f"حقل {field} كبير جدًا")
+            out[field] = cleaned
         elif field == "defects_declaration":
             if value is None:
                 out[field] = None

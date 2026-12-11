@@ -243,8 +243,16 @@ def verification_block(user: dict, now: Optional[datetime] = None) -> dict:
     identity = identity_verified_active(user, now)
     contact = bool(user.get("phone_verified"))
     tier = "identity" if identity else ("contact" if contact else "none")
+    # Final sweep B: tiered levels (phone/email/identity/licence,
+    # declared vs verified honestly) ride the same block so every
+    # surface renders identical statuses. The licence rung extends
+    # the tier only on top of identity (contiguous ladder).
+    import trust_sweep as _tsweep
+    levels_block = _tsweep.verification_levels(user, now)
     return {
-        "tier": tier,
+        "tier": levels_block["tier"],
+        "tier_level": levels_block["tier_level"],
+        "levels": levels_block["levels"],
         "phone_verified": contact,
         "email_verified": bool(user.get("email_verified")),
         "identity_verified": identity,

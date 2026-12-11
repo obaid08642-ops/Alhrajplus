@@ -10,6 +10,10 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
+import {
+  SERIOUSNESS_LEVEL_LABELS, VERIFICATION_LEVEL_LABELS,
+  VERIFICATION_STATUS_LABELS, labelOf,
+} from "../trustSweep";
 import { BadgeCheck, Star, MessageCircle } from "lucide-react-native";
 export default function SellerProfileScreen({
   route,
@@ -196,6 +200,26 @@ export default function SellerProfileScreen({
                     </View>}
             </View>
 
+            {(seller?.verification?.levels || []).length > 0 && (
+              <View>
+                <Text style={s.sectionTitle}>{t("مستويات توثيق البائع")}</Text>
+                {seller.verification.levels.map(level => (
+                  <Text key={level.key} style={s.muted}>
+                    {t(labelOf(VERIFICATION_LEVEL_LABELS, level.key) || level.key)}
+                    {": "}
+                    {t(labelOf(VERIFICATION_STATUS_LABELS, level.status) || level.status)}
+                    {level.key === "licence" && level.number_masked ? ` ${level.number_masked}` : ""}
+                  </Text>
+                ))}
+                {seller.seriousness?.available && (
+                  <Text style={s.muted}>
+                    {t("سجل الجدية")}: {seller.seriousness.score}/100
+                    {" · "}
+                    {t(labelOf(SERIOUSNESS_LEVEL_LABELS, seller.seriousness.level) || "")}
+                  </Text>
+                )}
+              </View>
+            )}
             <Text style={s.sectionTitle}>{t("إعلانات البائع")}</Text>
             <FlatList data={listings} keyExtractor={item => item.id} numColumns={2} scrollEnabled={false} contentContainerStyle={{
       paddingHorizontal: 8

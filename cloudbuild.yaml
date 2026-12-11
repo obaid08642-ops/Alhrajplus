@@ -72,7 +72,7 @@ steps:
       # Secrets (kept in Secret Manager, never in env)
       - '--set-secrets=MONGO_URL=MONGO_URL:latest,JWT_SECRET=JWT_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,CLOUDINARY_API_SECRET=CLOUDINARY_API_SECRET:latest,RESEND_API_KEY=RESEND_API_KEY:latest,X_CLIENT_SECRET=X_CLIENT_SECRET:latest,SNAPCHAT_CLIENT_SECRET=SNAPCHAT_CLIENT_SECRET:latest,CRON_SECRET=CRON_SECRET:latest,ADMIN_PASSWORD=ADMIN_PASSWORD:latest'
       # Plain env vars (non-sensitive)
-      - '--set-env-vars=DB_NAME=haraj_plus_db,FRONTEND_URL=https://alhraj.online,CLOUDINARY_CLOUD_NAME=${_CLOUDINARY_CLOUD_NAME},CLOUDINARY_API_KEY=YOUR_KEY,X_CLIENT_ID=${_X_CLIENT_ID},SNAPCHAT_CLIENT_ID=${_SNAPCHAT_CLIENT_ID},ADMIN_EMAIL=admin@harajplus.com,RESEND_FROM=Haraj Plus <noreply@alhraj.online>,APP_ENV=production'
+      - '--set-env-vars=DB_NAME=haraj_plus_db,SITE_URL=https://www.alhraj.online,CLOUDINARY_CLOUD_NAME=${_CLOUDINARY_CLOUD_NAME},CLOUDINARY_API_KEY=YOUR_KEY,X_CLIENT_ID=${_X_CLIENT_ID},SNAPCHAT_CLIENT_ID=${_SNAPCHAT_CLIENT_ID},ADMIN_EMAIL=admin@harajplus.com,RESEND_FROM=Haraj Plus <noreply@alhraj.online>,APP_ENV=production'
 
 images:
   - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_SERVICE_NAME}:${BUILD_ID}'

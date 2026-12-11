@@ -14,6 +14,8 @@ import { DecisionNumbersLine } from "@/components/listings/DecisionNumbers";
 import { PriceAlertCardButton } from "@/components/listings/PriceAlertButton";
 import { HideListingButton } from "@/components/listings/HideMuteButtons";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
+import { ModeBadge } from "@/components/listings/AdjacentBits";
+import { PossessionBadge } from "@/components/listings/TrustSweepBits";
 
 /**
  * Listing card (Phase 4 slice 4D-3): static cover + photo count (no
@@ -146,6 +148,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 <div>
                     <div className="mb-0.5"><PriceDisplay listing={listing} /></div>
                     <ConditionBadgeRow block={listing.condition_block} countryCode={listing.country_code} />
+                    <span className="flex flex-wrap gap-1 mb-0.5"><ModeBadge listing={listing} /><PossessionBadge listing={listing} /></span>
                     <DecisionNumbersLine numbers={listing.decision_numbers} currency={resolvePriceDisplay(listing).currency} countryCode={listing.country_code} />
                     {facts.length > 0 && (
                         <div data-testid={`card-facts-${listing.id}`} className="text-[10px] text-[var(--text-muted)] font-arabic-body truncate mb-1">

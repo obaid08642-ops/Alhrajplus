@@ -27,6 +27,12 @@ export default function ReelsPage() {
         setLoading(true);
         setLoadError("");
         try {
+            // Final sweep A: declared short-videos lead the feed.
+            let shortItems = [];
+            try {
+                const { data: shortData } = await api.get("/listings/short-videos", { params: { limit: 20, country_code: country || "SA" }, signal });
+                shortItems = (shortData?.items || []).filter((i) => (i.videos || []).length);
+            } catch (_) { /* feed still loads below */ }
             const { data } = await api.get("/listings", { params: { limit: 30, country_code: country || "SA" }, signal });
             const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
             const withVideos = items.map((listing) => {
@@ -35,7 +41,9 @@ export default function ReelsPage() {
                     : [listing?.video_url || listing?.video].filter(Boolean);
                 return videos.length ? { ...listing, videos } : null;
             }).filter(Boolean);
-            setReels(withVideos);
+            const seenIds = new Set(shortItems.map((i) => i.id));
+            setReels([...shortItems,
+                ...withVideos.filter((i) => !seenIds.has(i.id))]);
             setActive(0);
         } catch (err) {
             if (err?.code === "ERR_CANCELED" || err?.name === "CanceledError" || err?.name === "AbortError") return;
