@@ -156,3 +156,167 @@ def public_banner(settings: dict | None) -> dict:
         "url": url,
         "level": "warning" if settings.get("level") == "warning" else "info",
     }
+
+
+# ---- Smoke15-C: per-key write schemas ---------------------------------
+# The admin PUT stored ANY dict per key: a typo'd field silently did
+# nothing, a string "disabled" iterated characters in enforcement, a
+# huge nested blob became a public-adjacent payload. Validate +
+# normalize at the write gate; unknown fields are a 422 so panel/code
+# drift surfaces instead of storing dead config.
+import re as _re
+
+_KEY_RE = _re.compile(r"^[a-z0-9][a-z0-9_\-]{0,79}$")
+_CC_RE = _re.compile(r"^[A-Z]{2}$")
+
+
+def _str_list(value, field, *, upper=False, pattern=None, cap=200):
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > cap:
+        raise ValueError(f"{field} must be a list of at most {cap}")
+    out = []
+    for item in value:
+        if not isinstance(item, str) or not item.strip():
+            raise ValueError(f"{field} entries must be non-empty strings")
+        item = item.strip().upper() if upper else item.strip()
+        if pattern and not pattern.match(item):
+            raise ValueError(f"{field} entry {item!r} is invalid")
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def _bool_field(value, field, default=False):
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise ValueError(f"{field} must be boolean")
+    return value
+
+
+def _int_field(value, field, default, lo, hi):
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{field} must be an integer")
+    if not lo <= value <= hi:
+        raise ValueError(f"{field} must be between {lo} and {hi}")
+    return value
+
+
+def _text_field(value, field, cap):
+    if value is None:
+        return ""
+    if not isinstance(value, str) or len(value) > cap:
+        raise ValueError(f"{field} must be a string of at most {cap} chars")
+    if any(ord(c) < 32 and c not in "\n\t" for c in value):
+        raise ValueError(f"{field} contains control characters")
+    return value.strip()
+
+
+def validate_site_control(key: str, value) -> dict:
+    """Normalized control document for `key`, or ValueError."""
+    if not isinstance(value, dict):
+        raise ValueError("value must be an object")
+    if key == "catalog":
+        unknown = set(value) - {"disabled", "order", "custom"}
+        if unknown:
+            raise ValueError(f"unknown catalog fields: {sorted(unknown)}")
+        custom_raw = value.get("custom") or []
+        if not isinstance(custom_raw, list) or len(custom_raw) > 50:
+            raise ValueError("custom must be a list of at most 50")
+        custom = []
+        for row in custom_raw:
+            if not isinstance(row, dict) or set(row) - {
+                    "key", "name_ar", "name_en", "icon"}:
+                raise ValueError("custom entries must be "
+                                 "{key,name_ar,name_en,icon} objects")
+            ckey = str(row.get("key") or "").strip().lower()
+            if not _KEY_RE.match(ckey):
+                raise ValueError(f"custom key {ckey!r} is invalid")
+            custom.append({
+                "key": ckey,
+                "name_ar": _text_field(row.get("name_ar"), "name_ar", 80) or ckey,
+                "name_en": _text_field(row.get("name_en"), "name_en", 80) or ckey,
+                "icon": _text_field(row.get("icon"), "icon", 40) or "Tag",
+            })
+        return {"disabled": _str_list(value.get("disabled"), "disabled",
+                                      pattern=_KEY_RE),
+                "order": _str_list(value.get("order"), "order",
+                                   pattern=_KEY_RE),
+                "custom": custom}
+    if key == "countries":
+        unknown = set(value) - {"disabled"}
+        if unknown:
+            raise ValueError(f"unknown countries fields: {sorted(unknown)}")
+        return {"disabled": _str_list(value.get("disabled"), "disabled",
+                                      upper=True, pattern=_CC_RE, cap=50)}
+    if key == "banner":
+        unknown = set(value) - {"enabled", "text_ar", "text_en", "url",
+                                "level"}
+        if unknown:
+            raise ValueError(f"unknown banner fields: {sorted(unknown)}")
+        level = value.get("level") or "info"
+        if level not in ("info", "warning"):
+            raise ValueError("level must be info or warning")
+        return {"enabled": _bool_field(value.get("enabled"), "enabled"),
+                "text_ar": _text_field(value.get("text_ar"), "text_ar", 300),
+                "text_en": _text_field(value.get("text_en"), "text_en", 300),
+                "url": _text_field(value.get("url"), "url", 500),
+                "level": level}
+    if key == "moderation":
+        unknown = set(value) - {"require_review_new_sellers",
+                                "require_phone_verified", "min_trust_score"}
+        if unknown:
+            raise ValueError(f"unknown moderation fields: {sorted(unknown)}")
+        return {
+            "require_review_new_sellers": _bool_field(
+                value.get("require_review_new_sellers"),
+                "require_review_new_sellers"),
+            "require_phone_verified": _bool_field(
+                value.get("require_phone_verified"),
+                "require_phone_verified", default=True),
+            "min_trust_score": _int_field(
+                value.get("min_trust_score"), "min_trust_score", 60, 0, 100),
+        }
+    if key == "lifecycle":
+        unknown = set(value) - {"lifetimes", "default_lifetime_days",
+                                "reminder_days", "renew_coins",
+                                "masked_numbers"}
+        if unknown:
+            raise ValueError(f"unknown lifecycle fields: {sorted(unknown)}")
+        lifetimes_raw = value.get("lifetimes") or {}
+        if not isinstance(lifetimes_raw, dict) or len(lifetimes_raw) > 100:
+            raise ValueError("lifetimes must be an object of at most 100")
+        lifetimes = {}
+        for cat, days in lifetimes_raw.items():
+            if not _KEY_RE.match(str(cat).strip().lower()):
+                raise ValueError(f"lifetimes key {cat!r} is invalid")
+            lifetimes[str(cat).strip().lower()] = _int_field(
+                days, f"lifetimes.{cat}", 45, 1, 365)
+        masked = value.get("masked_numbers") or {}
+        if not isinstance(masked, dict) or set(masked) - {
+                "enabled", "provider", "countries"}:
+            raise ValueError("masked_numbers must be "
+                             "{enabled,provider,countries}")
+        return {
+            "lifetimes": lifetimes,
+            "default_lifetime_days": _int_field(
+                value.get("default_lifetime_days"),
+                "default_lifetime_days", 45, 1, 365),
+            "reminder_days": _int_field(
+                value.get("reminder_days"), "reminder_days", 3, 0, 30),
+            "renew_coins": _int_field(
+                value.get("renew_coins"), "renew_coins", 0, 0, 100000),
+            "masked_numbers": {
+                "enabled": _bool_field(masked.get("enabled"),
+                                       "masked_numbers.enabled"),
+                "provider": _text_field(masked.get("provider"),
+                                        "masked_numbers.provider", 80),
+                "countries": _str_list(masked.get("countries"),
+                                       "masked_numbers.countries",
+                                       upper=True, pattern=_CC_RE, cap=50),
+            },
+        }
+    raise ValueError("unknown site control")

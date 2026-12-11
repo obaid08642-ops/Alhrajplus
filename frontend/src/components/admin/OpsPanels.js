@@ -99,6 +99,7 @@ export function MediaCleanupPanel() {
         try {
             const { data } = await api.post("/admin/media-cleanup/delete", {
                 items: chosen.map((o) => ({ public_id: o.public_id, resource_type: o.resource_type || "image" })),
+                confirm: "DELETE_MEDIA",
             });
             toast.success(`${tr("تم حذف الوسائط اليتيمة")}: ${data?.deleted ?? 0}`);
             setScan((s) => s ? { ...s, orphans: orphans.filter((o) => !selected[o.public_id]), orphans_count: Math.max(0, (s.orphans_count || 0) - (data?.deleted || 0)) } : s);

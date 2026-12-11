@@ -172,7 +172,23 @@ async def _send_web(subscriptions: list[dict], payload: dict, on_gone=None) -> i
 # "comments", so a user who turned comments off must not suddenly start
 # receiving Q&A push just because the keys were separated. Once
 # "listing_questions" is stored (True or False) it is fully independent.
-PREF_FALLBACKS = {"listing_questions": "comments"}
+# Smoke15-A canonical notification prefs: ONE key set for both
+# endpoints (/push/preferences and /users/me/notifications/settings)
+# and every pref_key sender. ``deals`` is retained as the
+# auction/deal-notification key (web label: deals + auctions);
+# category_new_listing rides ``category_alerts``, price drops
+# ``price_alerts``, job-application updates ``jobs``.
+CANONICAL_NOTIFICATION_PREFS = (
+    "messages", "listing_status", "deals", "watchlist", "broadcasts",
+    "comments", "listing_questions", "price_alerts",
+    "category_alerts", "jobs",
+)
+# Keys split out of an older shared key inherit it until set
+# explicitly: listing Q&A rode "comments"; category alerts and
+# auction/deal alerts rode "broadcasts".
+PREF_FALLBACKS = {"listing_questions": "comments",
+                  "category_alerts": "broadcasts",
+                  "deals": "broadcasts"}
 
 
 def resolve_notification_pref(prefs: Optional[dict], pref_key: str) -> bool:

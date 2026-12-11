@@ -88,6 +88,22 @@ HUB_INDEX_MIN_LISTINGS = LANDING_MIN_LISTINGS["country-category"]
 CAPSULE_MIN_PRICED = 5
 
 
+
+
+def _fields_of(listing) -> dict:
+    """custom_fields as a dict, whatever shape was stored."""
+    fields = listing.get("custom_fields") if isinstance(listing, dict) else None
+    return fields if isinstance(fields, dict) else {}
+
+def _md_escape(value) -> str:
+    """Smoke15-C: escape seller/admin free text for agent markdown —
+    a title/label containing ](url), | or a newline injected links
+    and broke tables in the markdown twins (HTML was escaped)."""
+    text = " ".join(str(value or "").split())
+    for ch in "\\`*_{}[]()#+-.!|<>":
+        text = text.replace(ch, "\\" + ch)
+    return text
+
 def _env_threshold(prefix: str, page_type: str, defaults: dict,
                    environ=None) -> int:
     default = defaults[page_type]
@@ -225,7 +241,7 @@ def hub_country(query_country=None, headers=None, cookie_country=None) -> str:
 
 
 def price_mode_of(listing: dict) -> str:
-    fields = listing.get("custom_fields") or {}
+    fields = _fields_of(listing)
     mode = str(fields.get("price_mode") or "").strip().lower()
     if mode in ("fixed", "negotiable", "on_request", "free"):
         return mode
@@ -258,7 +274,7 @@ def _num(value):
 
 
 def price_text_ar(listing: dict) -> str:
-    fields = listing.get("custom_fields") or {}
+    fields = _fields_of(listing)
     category = listing.get("category")
     # Jobs/services: salary/rate text, never a sale price (Phase 4).
     if category == "jobs":
@@ -373,7 +389,7 @@ def _num(value):
 
 def job_posting_schema(listing: dict, canonical: str, title: str,
                        description: str, language: str = "ar") -> dict:
-    fields = listing.get("custom_fields") or {}
+    fields = _fields_of(listing)
     schema: dict = {
         "@context": "https://schema.org",
         "@type": "JobPosting",
@@ -433,7 +449,7 @@ def job_posting_schema(listing: dict, canonical: str, title: str,
 
 def vehicle_schema(listing: dict, canonical: str, title: str,
                    description: str, language: str = "ar") -> dict:
-    fields = listing.get("custom_fields") or {}
+    fields = _fields_of(listing)
     schema: dict = {
         "@context": "https://schema.org",
         "@type": "Vehicle",
@@ -474,7 +490,7 @@ def vehicle_schema(listing: dict, canonical: str, title: str,
 
 def real_estate_schema(listing: dict, canonical: str, title: str,
                        description: str, language: str = "ar") -> dict:
-    fields = listing.get("custom_fields") or {}
+    fields = _fields_of(listing)
     schema: dict = {
         "@context": "https://schema.org",
         "@type": "RealEstateListing",
@@ -711,7 +727,7 @@ def _parse_dt(value) -> Optional[datetime]:
 
 
 def is_auction_listing(listing: dict) -> bool:
-    fields = listing.get("custom_fields") or {}
+    fields = _fields_of(listing)
     return (str(listing.get("listing_format") or "").strip().lower()
             == "auction"
             or str(listing.get("category") or "").strip().lower()
@@ -723,8 +739,8 @@ def auction_ended_at(listing: dict) -> Optional[datetime]:
     """Auction closing moment from current + legacy fields, if any."""
     if not is_auction_listing(listing):
         return None
-    fields = listing.get("custom_fields") or {}
-    meta = listing.get("auction_meta") or {}
+    fields = _fields_of(listing)
+    meta = listing.get("auction_meta") if isinstance(listing.get("auction_meta"), dict) else {}
     for raw in (listing.get("auction_end_at"), listing.get("end_time"),
                 listing.get("closes_at"), fields.get("end_time"),
                 meta.get("end_time"), fields.get("auction_end_at"),
@@ -828,7 +844,7 @@ def apply_ended_schema(schema: dict, listing: dict, canonical: str,
             schema["validThrough"] = ended.isoformat()
         else:
             schema.pop("validThrough", None)
-        deadline = str((listing.get("custom_fields") or {}).get(
+        deadline = str(_fields_of(listing).get(
             "application_deadline") or "").strip()
         if deadline and isinstance(schema.get("additionalProperty"), list):
             schema["additionalProperty"] = [
@@ -2051,7 +2067,7 @@ def priced_value_in_market(listing: dict, country: str):
     price = _num(raw_price)
     if not price:
         return None
-    fields = listing.get("custom_fields") or {}
+    fields = _fields_of(listing)
     if not _currency_matches(listing, fields, currency, currency_code):
         return None
     return price
@@ -2166,7 +2182,7 @@ def fact_capsule(page_type: str, count: int, sample: list,
     free_count = on_request_count = 0
     rate_count = foreign_count = salary_disclosed = 0
     for listing in sample:
-        fields = listing.get("custom_fields") or {}
+        fields = _fields_of(listing)
         if is_jobs:
             low = _num(fields.get("salary_min")) or _num(
                 fields.get("expected_salary_min"))
@@ -2433,28 +2449,28 @@ def landing_agent_markdown(site: str, *, heading: str,
         f"url: {json.dumps(canonical, ensure_ascii=False)}",
         "language: ar",
         "content_signal: ai-train=no, search=yes, ai-input=yes",
-        "---", "", f"# {heading}", "",
+        "---", "", f"# {_md_escape(heading)}", "",
     ]
     if intro:
-        lines += [intro, ""]
+        lines += [_md_escape(intro), ""]
     if capsule and capsule.get("text_ar"):
-        lines += [capsule["text_ar"], ""]
+        lines += [_md_escape(capsule["text_ar"]), ""]
     lines += [f"عدد الإعلانات العامة المتاحة: {count}", "",
-              f"## {listings_heading}", ""]
+              f"## {_md_escape(listings_heading)}", ""]
     for listing in listings:
         url = listing_url_of(listing)
         if url:
             lines.append(
-                f"- [{str(listing.get('title') or 'إعلان').strip()}]"
-                f"({url}) — {price_text_ar(listing)}")
+                f"- [{_md_escape(listing.get('title') or 'إعلان')}]"
+                f"({url}) — {_md_escape(price_text_ar(listing))}")
     # Internal links ride along in markdown too (bot/agent parity:
     # the HTML link blocks were invisible to markdown agents).
     for block_heading, links in link_blocks or []:
         if not links:
             continue
-        lines += ["", f"## {block_heading}", ""]
+        lines += ["", f"## {_md_escape(block_heading)}", ""]
         for label, url in links:
-            lines.append(f"- [{label}]({url})")
+            lines.append(f"- [{_md_escape(label)}]({url})")
     return "\n".join(lines).strip() + "\n"
 
 
@@ -2923,7 +2939,7 @@ def market_report_stats(sample: list, country: str) -> dict:
             else:
                 on_request_n += 1
             continue
-        fields = listing.get("custom_fields") or {}
+        fields = _fields_of(listing)
         if not _currency_matches(listing, fields, currency,
                                  currency_code):
             foreign_n += 1
@@ -3172,9 +3188,9 @@ def _link_blocks_markdown(link_blocks: Optional[list]) -> list:
     for block_heading, links in link_blocks or []:
         if not links:
             continue
-        lines += ["", f"## {block_heading}", ""]
+        lines += ["", f"## {_md_escape(block_heading)}", ""]
         for label, url in links:
-            lines.append(f"- [{label}]({url})")
+            lines.append(f"- [{_md_escape(label)}]({url})")
     return lines
 
 
@@ -3362,16 +3378,17 @@ def market_report_markdown(site: str, *, heading: str,
         "language: ar",
         f"date_modified: {as_of}",
         "content_signal: ai-train=no, search=yes, ai-input=yes",
-        "---", "", f"# {heading}", "", summary, "",
+        "---", "", f"# {_md_escape(heading)}", "",
+        _md_escape(summary), "",
     ]
     if gate["indexable"]:
         lines += [f"## أرقام التقرير حتى {as_of}", "",
                   "| المؤشر | القيمة |", "|---|---|"]
-        lines += [f"| {label} | {value} |"
+        lines += [f"| {_md_escape(label)} | {_md_escape(value)} |"
                   for label, value in _report_stat_rows(stats)]
         lines.append("")
         for breakdown in breakdowns or []:
-            lines += [f"## {breakdown['heading']}", "",
+            lines += [f"## {_md_escape(breakdown['heading'])}", "",
                       "| الفئة | إعلانات مسعّرة | الوسيط |",
                       "|---|---:|---|"]
             for row in breakdown["rows"]:
@@ -3379,11 +3396,11 @@ def market_report_markdown(site: str, *, heading: str,
                     f"{_fmt_amount(row['median'])} {stats['currency']}"
                     if row["median"] is not None else "—")
                 lines.append(
-                    f"| {row['label']} | {row['n_priced']} | {median} |")
+                    f"| {_md_escape(row['label'])} | {row['n_priced']} | {median} |")
             lines.append("")
     lines += ["## المنهجية والمصدر", ""]
     for paragraph in methodology:
-        lines += [paragraph, ""]
+        lines += [_md_escape(paragraph), ""]
     lines += _link_blocks_markdown(link_blocks)
     return "\n".join(lines).strip() + "\n"
 

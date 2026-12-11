@@ -400,7 +400,7 @@ EMAIL_STRINGS: dict = {
                "copy_link": "Ou copiez le lien :"},
     },
     "daily_digest": {
-        "ar": {"subject": "📊 ملخصك اليومي - {views} مشاهدة، {messages} رسالة جديدة",
+        "ar": {"subject": "📊 ملخصك اليومي - {views} مشاهدة إجمالية، {messages} رسالة لم تُقرأ",
                "heading": "📊 ملخص يومك على الحراج بلس", "greeting": "مرحباً {name}",
                "views": "مشاهدة إجمالية", "favorites": "مفضل اليوم",
                "messages": "رسالة لم تُقرأ", "followers": "متابع جديد",
@@ -408,7 +408,7 @@ EMAIL_STRINGS: dict = {
                "button": "عرض لوحة التحكم",
                "tip": "💡 نصيحة اليوم: حدّث صور إعلانك بصور عالية الجودة لزيادة المشاهدات بنسبة 3 أضعاف!",
                "unsubscribe": "إيقاف التنبيهات اليومية"},
-        "en": {"subject": "📊 Your daily summary - {views} views, {messages} new messages",
+        "en": {"subject": "📊 Your daily summary - {views} total views, {messages} unread messages",
                "heading": "📊 Your day on Haraj Plus", "greeting": "Hello {name}",
                "views": "total views", "favorites": "favorites today",
                "messages": "unread messages", "followers": "new followers",

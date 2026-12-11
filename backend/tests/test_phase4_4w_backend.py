@@ -63,7 +63,11 @@ def _match(doc, query):
                 if op == "$regex" and not (isinstance(val, str) and re.search(arg, val, re.I if cond.get("$options") == "i" else 0)):
                     return False
             continue
-        if val != cond:
+        # Mongo equality against an array field matches containment.
+        if isinstance(val, list):
+            if cond not in val:
+                return False
+        elif val != cond:
             return False
     return True
 

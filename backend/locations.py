@@ -818,24 +818,40 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
             _cache_set(cache_key, result)
         return result
 
+    async def _resolve_public_node(loc_id, country):
+        """Smoke15-C: explicit country is a scope, not a hint — a node
+        from another market is a 404 under ?country=XX (was: silently
+        returned, breaking total country isolation), an unsupported
+        explicit country is a 422, and inactive nodes are 404 on the
+        public surface (children already hid them; get/path leaked
+        deactivated/merged nodes by direct id). Without a country,
+        the first ACTIVE match across markets wins."""
+        explicit = str(country or "").strip().upper()
+        if explicit and explicit not in _CORE_COUNTRIES:
+            raise HTTPException(422, "unsupported country")
+        cc, index = await _index_for(country)
+        candidates = [(cc, index)]
+        if not explicit:
+            for other in _CORE_COUNTRIES:
+                if other != cc:
+                    candidates.append((other, await _load_index(db, other)))
+        for cand_cc, cand_index in candidates:
+            node = cand_index.get(loc_id)
+            if node is None:
+                continue
+            if str(node.get("country") or "").upper() != cand_cc:
+                continue
+            if not node.get("active", True):
+                continue
+            return cand_cc, cand_index, node
+        raise HTTPException(404, "location not found")
+
     @router.get("/get/{loc_id}")
     async def get_location(loc_id: str, response: Response, lang: str = "en",
                            country: Optional[str] = Query(None)):
         lang = lang if lang in SUPPORTED_LANGS else "en"
         _cacheable(response)
-        cc, index = await _index_for(country)
-        node = index.get(loc_id)
-        if node is None:
-            for other in _CORE_COUNTRIES:
-                if other == cc:
-                    continue
-                other_index = await _load_index(db, other)
-                node = other_index.get(loc_id)
-                if node is not None:
-                    index = other_index
-                    break
-        if node is None:
-            raise HTTPException(404, "location not found")
+        _cc, index, node = await _resolve_public_node(loc_id, country)
         _cacheable(response, index)
         return _public_node(node, lang)
 
@@ -844,21 +860,17 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
                        country: Optional[str] = Query(None)):
         lang = lang if lang in SUPPORTED_LANGS else "en"
         _cacheable(response)
-        cc, index = await _index_for(country)
-        node = index.get(loc_id)
-        if node is None:
-            for other in _CORE_COUNTRIES:
-                if other == cc:
-                    continue
-                other_index = await _load_index(db, other)
-                node = other_index.get(loc_id)
-                if node is not None:
-                    index = other_index
-                    break
-        if node is None:
+        cc, index, node = await _resolve_public_node(loc_id, country)
+        ancestors = index.ancestors(node)
+        # An inactive or foreign ancestor breaks the public path:
+        # serving it would expose a deactivated node and a breadcrumb
+        # into another market.
+        if any(not n.get("active", True)
+               or str(n.get("country") or "").upper() != cc
+               for n in ancestors):
             raise HTTPException(404, "location not found")
         _cacheable(response, index)
-        return [_public_node(n, lang) for n in index.ancestors(node)]
+        return [_public_node(n, lang) for n in ancestors]
 
     @router.get("/locate")
     async def locate(response: Response,

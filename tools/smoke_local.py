@@ -90,7 +90,8 @@ os.environ.setdefault("CRON_SECRET", "smoke-cron-secret")
 os.environ.setdefault("RATE_LIMIT_AUTH", "10000")
 os.environ.setdefault("RATE_LIMIT_LISTINGS", "10000")
 for _k in ("CONTACT", "ANALYTICS", "SUPPORT", "WATCHES", "GEO", "VERIFY",
-           "ADMIN", "AI", "AGENT"):
+           "ADMIN", "AI", "AGENT", "PRICE_STATS", "LISTING_EVENT",
+           "LOCATION_SHARE", "MASKED_CALL", "BUY_REQUEST"):
     os.environ.setdefault(f"RATE_LIMIT_{_k}", "10000")
 
 BACKEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
@@ -3652,7 +3653,7 @@ def main():
                   and _orphan_pid9 not in _orphans9,
                   f"{_r.status_code} {_orphans9}")
             _r = c.post("/api/admin/media-cleanup/delete", headers=_h9admin,
-                        json={"items": [
+                        json={"confirm": "DELETE_MEDIA", "items": [
                             {"public_id": f"avatars/{_uid9sa}/x",
                              "resource_type": "image"},
                             {"public_id": _story_pid9,
@@ -4177,7 +4178,7 @@ def main():
         try:
             _r = c.post("/api/admin/media-cleanup/delete",
                         headers=_h9admin,
-                        json={"items": [
+                        json={"confirm": "DELETE_MEDIA", "items": [
                             {"public_id": _nov_pid9,
                              "resource_type": "image"},
                             {"public_id": "listings/../avatars/x",
@@ -5401,6 +5402,750 @@ def main():
               and not (_r.json() or {}).get("city")
               and not (_r.json() or {}).get("district"),
               f"{_r.status_code} {_r.text[:80]}")
+
+        # ============================================================
+        # Round 15-A: MFA lockout/replay, X/push/prefs/cache/OAuth.
+        # ============================================================
+        _r15 = _reg9("r15user")
+        _h15 = _hdr9(_r15)
+        _uid15 = _r15.json()["user"]["id"]
+        _r = c.get("/api/auth/mfa/status", headers=_h15)
+        check("r15 mfa status ok private no-store",
+              _r.status_code == 200 and _r.json().get("enabled") is False
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code} {_r.headers.get('cache-control')}")
+        _r = c.get("/api/auth/sessions", headers=_h15)
+        _sess15 = (_r.json() or {}).get("sessions") or []
+        check("r15 sessions current marked + no-store",
+              _r.status_code == 200 and len(_sess15) == 1
+              and _sess15[0].get("current") is True
+              and "refresh_jti" not in _r.text
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code} {_sess15}")
+        _r = c.get("/api/auth/me", headers=_h15)
+        _r2 = c.get("/api/auth/me/stats", headers=_h15)
+        check("r15 auth me/stats private no-store",
+              _r.status_code == 200 and _r2.status_code == 200
+              and "no-store" in _r.headers.get("cache-control", "")
+              and "no-store" in _r2.headers.get("cache-control", ""),
+              f"{_r.status_code}/{_r2.status_code}")
+        # Canonical prefs: both endpoints, same keys, cross-visible.
+        _r = c.get("/api/push/preferences", headers=_h15)
+        _r2 = c.get("/api/users/me/notifications/settings", headers=_h15)
+        _canon15 = {"messages", "listing_status", "deals", "watchlist",
+                    "broadcasts", "comments", "listing_questions",
+                    "price_alerts", "category_alerts", "jobs"}
+        check("r15 prefs canonical keys both endpoints + no-store",
+              _r.status_code == 200 and _r2.status_code == 200
+              and set(_r.json()) == _canon15 == set(_r2.json())
+              and "no-store" in _r2.headers.get("cache-control", ""),
+              f"{sorted(_r.json())} vs {sorted(_r2.json())}")
+        _r = c.put("/api/users/me/notifications/settings", headers=_h15,
+                   json={"jobs": False, "price_alerts": False})
+        _r2 = c.get("/api/push/preferences", headers=_h15)
+        check("r15 settings PUT visible in push prefs + rl bucket",
+              _r.status_code == 200 and _r2.json().get("jobs") is False
+              and _r2.json().get("price_alerts") is False
+              and "x-ratelimit-limit" in _r.headers,
+              f"{_r.status_code} {_r2.text[:100]}")
+        _r = c.put("/api/push/preferences", headers=_h15,
+                   json={"category_alerts": False, "deals": False,
+                         "jobs": True, "price_alerts": True})
+        _r2 = c.get("/api/users/me/notifications/settings", headers=_h15)
+        check("r15 push prefs PUT visible in settings",
+              _r.status_code == 200
+              and _r2.json().get("category_alerts") is False
+              and _r2.json().get("deals") is False
+              and _r2.json().get("jobs") is True,
+              f"{_r.status_code} {_r2.text[:100]}")
+        # Push register claim: owner ok, other account 409, rl header.
+        _tok15 = f"ExponentPushToken[r15{suffix}token]"
+        _r = c.post("/api/push/register", headers=_h15,
+                    json={"expo_token": _tok15, "platform": "ios"})
+        _r2 = c.post("/api/push/register", headers=_h13u,
+                     json={"expo_token": _tok15, "platform": "android"})
+        check("r15 push register claim + foreign 409 + rl bucket",
+              _r.status_code == 200 and _r2.status_code == 409
+              and "x-ratelimit-limit" in _r.headers
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.post("/api/push/web/subscribe", headers=_h15, json={
+            "endpoint": f"https://fcm.googleapis.com/fcm/send/r15{suffix}",
+            "keys": {"p256dh": "p" * 20, "auth": "a" * 20}})
+        _r2 = c.post("/api/push/web/unsubscribe", headers=_h15, json={
+            "endpoint": f"https://fcm.googleapis.com/fcm/send/r15{suffix}",
+            "keys": {"p256dh": "p" * 20, "auth": "a" * 20}})
+        check("r15 web push subscribe/unsubscribe + rl bucket",
+              _r.status_code == 200 and _r2.status_code == 200
+              and _r2.json().get("deleted") is True
+              and "x-ratelimit-limit" in _r.headers,
+              f"{_r.status_code}/{_r2.status_code} {_r2.text[:80]}")
+        _r = c.post("/api/push/unregister", headers=_h15,
+                    json={"expo_token": _tok15})
+        check("r15 push unregister deleted",
+              _r.status_code == 200 and _r.json().get("deleted") is True,
+              f"{_r.status_code} {_r.text[:80]}")
+        # OAuth starts: configured ids -> auth_url+state, no-store.
+        _saved15 = (server.X_CLIENT_ID, server.SNAPCHAT_CLIENT_ID,
+                    server.GOOGLE_CLIENT_ID, server.APPLE_CLIENT_ID)
+        try:
+            server.X_CLIENT_ID = server.SNAPCHAT_CLIENT_ID = "smoke15-cid"
+            server.GOOGLE_CLIENT_ID = server.APPLE_CLIENT_ID = "smoke15-cid"
+            _r = c.get("/api/auth/x/start")
+            check("r15 x oauth start auth_url+state no-store",
+                  _r.status_code == 200
+                  and bool((_r.json() or {}).get("auth_url"))
+                  and bool((_r.json() or {}).get("state"))
+                  and "no-store" in _r.headers.get("cache-control", ""),
+                  f"{_r.status_code} {_r.text[:80]}")
+            c.cookies.clear()
+            _r = c.get("/api/auth/snapchat/start")
+            check("r15 snapchat oauth start auth_url+state no-store",
+                  _r.status_code == 200
+                  and bool((_r.json() or {}).get("auth_url"))
+                  and bool((_r.json() or {}).get("state"))
+                  and "no-store" in _r.headers.get("cache-control", ""),
+                  f"{_r.status_code} {_r.text[:80]}")
+            c.cookies.clear()
+            _r = c.get("/api/auth/google/start")
+            check("r15 google oauth start auth_url+state no-store",
+                  _r.status_code == 200
+                  and bool((_r.json() or {}).get("auth_url"))
+                  and bool((_r.json() or {}).get("state"))
+                  and "no-store" in _r.headers.get("cache-control", ""),
+                  f"{_r.status_code} {_r.text[:80]}")
+            c.cookies.clear()
+            _r = c.get("/api/auth/apple/start")
+            check("r15 apple oauth start auth_url+state no-store",
+                  _r.status_code == 200
+                  and bool((_r.json() or {}).get("auth_url"))
+                  and bool((_r.json() or {}).get("state"))
+                  and "no-store" in _r.headers.get("cache-control", ""),
+                  f"{_r.status_code} {_r.text[:80]}")
+            c.cookies.clear()
+        finally:
+            (server.X_CLIENT_ID, server.SNAPCHAT_CLIENT_ID,
+             server.GOOGLE_CLIENT_ID, server.APPLE_CLIENT_ID) = _saved15
+        _r = c.get("/api/auth/providers")
+        check("r15 auth providers no-store",
+              _r.status_code == 200
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code}")
+        # MFA enroll -> enrollment code cannot replay as login code;
+        # recovery code logs in once.
+        import time as _time15
+        _r = c.post("/api/auth/mfa/enroll", headers=_h15)
+        _secret15 = (_r.json() or {}).get("secret") or ""
+        _code15 = server._totp_code(_secret15, int(_time15.time() // 30)) \
+            if _secret15 else ""
+        _r2 = c.post("/api/auth/mfa/enroll/verify", headers=_h15,
+                     json={"code": _code15})
+        _rec15 = ((_r2.json() or {}).get("recovery_codes") or [None])[0]
+        _r3 = c.get("/api/auth/mfa/status", headers=_h15)
+        check("r15 mfa enroll verify + status enabled",
+              _r.status_code == 200 and _r2.status_code == 200
+              and bool(_rec15) and _r3.json().get("enabled") is True
+              and _r3.json().get("recovery_codes_remaining") == 8,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+        _r = c.post("/api/auth/login", json={
+            "email": f"smoke9_r15user_{suffix}@example.com",
+            "password": "StrongPass@123"})
+        _chal15 = (_r.json() or {}).get("challenge_id")
+        c.cookies.clear()
+        _r2 = c.post("/api/auth/mfa/login/verify", json={
+            "challenge_id": _chal15, "code": _code15}) if _chal15 else _r
+        check("r15 mfa enrollment code replay rejected",
+              bool(_chal15) and _r2.status_code == 401,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.post("/api/auth/login", json={
+            "email": f"smoke9_r15user_{suffix}@example.com",
+            "password": "StrongPass@123"})
+        _chal15 = (_r.json() or {}).get("challenge_id")
+        c.cookies.clear()
+        _r2 = c.post("/api/auth/mfa/login/verify", json={
+            "challenge_id": _chal15, "code": _rec15}) if _chal15 else _r
+        check("r15 mfa recovery login ok, remaining 7",
+              _r2.status_code == 200
+              and _r2.json().get("recovery_codes_remaining") == 7,
+              f"{_r.status_code}/{_r2.status_code} {_r2.text[:80]}")
+        c.cookies.clear()
+
+        # ============================================================
+        # Round 15-B: price stats, click/view, location-share,
+        # detail scrub, notifications, masked, discovery, mine/
+        # support, resume/confirm, buy-requests, jobs, watches/
+        # follow, cars, AI image.
+        # ============================================================
+        _r15b = _reg9("r15b")
+        _h15b = _hdr9(_r15b)
+        _uid15b = _r15b.json()["user"]["id"]
+        _r15c = _reg9("r15c")
+        _h15c = _hdr9(_r15c)
+        _uid15c = _r15c.json()["user"]["id"]
+        c.cookies.clear()
+        _lid15 = f"smoke15b-{suffix}"
+        async def _seed15b():
+            from datetime import datetime as _dt15, timezone as _tz15, timedelta as _td15
+            await server.db.listings.insert_one({
+                "id": _lid15, "slug": _lid15, "title": "كامري للفحص",
+                "description": "وصف كافٍ", "category": "cars",
+                "subcategory": "cars_used", "price": 50000,
+                "currency": "ر.س", "currency_code": "SAR",
+                "city": "الرياض", "country_code": "SA",
+                "status": "active", "moderation": "approved",
+                "images": ["https://img.example/1.jpg"],
+                "custom_fields": {"brand": "Toyota",
+                                  "mobile": "0511111111"},
+                "ai_moderation_score": 0.9,
+                "ai_moderation_reason": "secret15",
+                "created_at": "2026-12-01T00:00:00+00:00",
+                "expires_at": (_dt15.now(_tz15.utc)
+                               + _td15(days=30)).isoformat(),
+                "views": 5, "clicks": 0, "user_id": _uid15b,
+                "show_phone": True, "contact_phone": "0500000000"})
+            await server.db.notifications.insert_many([
+                {"id": f"n15-{suffix}-a", "user_id": _uid15b,
+                 "country_code": "SA", "read": False,
+                 "ts": "2026-12-01", "title": "أ", "body": "ب"},
+                {"id": f"n15-{suffix}-legacy", "user_id": _uid15b,
+                 "ts": "2026-12-01", "title": "قديم", "body": "ب"},
+                {"id": f"n15-{suffix}-eg", "user_id": _uid15b,
+                 "country_code": "EG", "read": False,
+                 "ts": "2026-12-01", "title": "مصر", "body": "ب"}])
+        asyncio.run(_seed15b())
+        # Price stats: unknown category 422 + RL bucket header.
+        _r = c.post("/api/listings/suggest-price",
+                    json={"category": "nope15", "country_code": "SA"})
+        _r2 = c.post("/api/ai/price-suggest",
+                     json={"category": "cars", "country_code": "SA"})
+        check("r15b price stats category 422 + rl + currency",
+              _r.status_code == 422 and _r2.status_code == 200
+              and _r2.json().get("currency_code") == "SAR"
+              and "x-ratelimit-limit" in _r2.headers,
+              f"{_r.status_code}/{_r2.status_code} {_r2.text[:100]}")
+        # Click dedupe + bot.
+        _r = c.post(f"/api/listings/{_lid15}/click",
+                    params={"country_code": "SA"})
+        _r2 = c.post(f"/api/listings/{_lid15}/click",
+                     params={"country_code": "SA"})
+        _r3 = c.post(f"/api/listings/{_lid15}/click",
+                     params={"country_code": "SA"},
+                     headers={"User-Agent": "Googlebot/2.1"})
+        check("r15b click dedupe + bot + rl",
+              _r.json().get("tracked") is True
+              and _r2.json().get("tracked") is False
+              and _r3.json().get("tracked") is False
+              and "x-ratelimit-limit" in _r.headers,
+              f"{_r.text[:60]} {_r2.text[:60]}")
+        # Detail scrub + view dedupe.
+        _r = c.get(f"/api/listings/{_lid15}",
+                   params={"country_code": "SA"})
+        _r2 = c.get(f"/api/listings/by-slug/{_lid15}",
+                    params={"country_code": "SA"})
+        check("r15b detail/by-slug scrub ai_moderation + custom contact",
+              _r.status_code == 200 and _r2.status_code == 200
+              and "ai_moderation" not in _r.text
+              and "secret15" not in _r.text
+              and "0511111111" not in _r.text
+              and "0511111111" not in _r2.text,
+              f"{_r.status_code}/{_r2.status_code}")
+        # Discovery empty q + composite cursor.
+        _r = c.get("/api/discovery/listings",
+                   params={"country_code": "SA", "q": "!!!"})
+        _r2 = c.get("/api/discovery/listings",
+                    params={"country_code": "SA", "limit": 1})
+        _cur15 = (_r2.json() or {}).get("next_cursor")
+        _r3 = c.get("/api/discovery/listings",
+                    params={"country_code": "SA", "limit": 1,
+                            "cursor": _cur15}) if _cur15 else _r2
+        check("r15b discovery empty q 400 + composite cursor pages",
+              _r.status_code == 400 and _r2.status_code == 200
+              and _r3.status_code == 200
+              and (not _cur15 or _r2.json()["items"][0]["id"]
+                   != _r3.json()["items"][0]["id"]),
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+        # Notifications read-all legacy + country + matched.
+        _r = c.get("/api/notifications/unread-count", headers=_h15b)
+        _before15 = (_r.json() or {}).get("count")
+        _r = c.post("/api/notifications/read-all", headers=_h15b)
+        _r2 = c.get("/api/notifications/unread-count", headers=_h15b)
+        check("r15b notifications read-all legacy/country/matched",
+              _before15 == 2 and _r.json().get("matched") == 2
+              and _r2.json().get("count") == 0,
+              f"before={_before15} {_r.text[:80]} {_r2.text[:40]}")
+        c.cookies.clear()
+        # Masked-call gates: own 400, other reaches honest 503.
+        _r = c.post(f"/api/listings/{_lid15}/masked-call", headers=_h15b)
+        _r2 = c.post(f"/api/listings/{_lid15}/masked-call", headers=_h15c)
+        check("r15b masked-call own 400, other 503 + rl",
+              _r.status_code == 400 and _r2.status_code == 503
+              and "x-ratelimit-limit" in _r2.headers,
+              f"{_r.status_code}/{_r2.status_code}")
+        c.cookies.clear()
+        # Mine country + pagination; support country.
+        _r = c.get("/api/listings/me/mine", headers=_h15b,
+                   params={"limit": 1, "offset": 0})
+        _r2 = c.get("/api/listings/me/mine", headers=_h15b,
+                    params={"country_code": "EG"})
+        check("r15b mine paginated SA, EG 409",
+              _r.status_code == 200 and len(_r.json()) == 1
+              and _r2.status_code == 409,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.post("/api/support/tickets", headers=_h15b, json={
+            "subject": "مشكلة فحص", "message": "رسالة دعم للفحص"})
+        _r2 = c.get("/api/support/tickets", headers=_h15b,
+                    params={"limit": 1, "offset": 0})
+        check("r15b support create + paginated list",
+              _r.status_code == 200 and _r2.status_code == 200
+              and len(_r2.json()) == 1
+              and _r2.json()[0].get("country_code") == "SA",
+              f"{_r.status_code}/{_r2.status_code}")
+        c.cookies.clear()
+        # Resume/confirm conditional gates.
+        _r = c.post(f"/api/listings/{_lid15}/pause", headers=_h15b)
+        _r2 = c.post(f"/api/listings/{_lid15}/resume", headers=_h15b)
+        _r3 = c.post(f"/api/listings/{_lid15}/confirm-availability",
+                     headers=_h15b)
+        check("r15b pause/resume/confirm ok",
+              _r.status_code == 200 and _r2.json().get("status") == "active"
+              and _r3.json().get("ok") is True,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+        c.cookies.clear()
+        # Buy request category/expiry/respond duplicate.
+        _r = c.post("/api/buy-requests", headers=_h15b, json={
+            "title": "أبحث عن كامري", "category": "nope15",
+            "country_code": "SA"})
+        _r2 = c.post("/api/buy-requests", headers=_h15b, json={
+            "title": "أبحث عن كامري", "category": "cars",
+            "country_code": "SA"})
+        _brid15 = (_r2.json() or {}).get("id")
+        _r3 = c.post(f"/api/buy-requests/{_brid15}/respond",
+                     headers=_h15c, json={"message": "عندي واحدة"})
+        _r4 = c.post(f"/api/buy-requests/{_brid15}/respond",
+                     headers=_h15c, json={"message": "مرة أخرى"})
+        _r5 = c.get("/api/buy-requests/mine", headers=_h15b,
+                    params={"limit": 1, "offset": 0})
+        check("r15b buy-request category/respond dup/mine page",
+              _r.status_code == 422 and _r2.status_code == 200
+              and _r3.status_code == 200 and _r4.status_code == 409
+              and len(_r5.json()) == 1,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}/"
+              f"{_r4.status_code}")
+        c.cookies.clear()
+        # Location share Date TTL + convo + PATCH sync.
+        _r = c.post("/api/chat/location-share", headers=_h15b, json={
+            "receiver_id": _uid15c, "lat": 24.7, "lng": 46.7,
+            "duration_minutes": 15})
+        _share15 = (_r.json() or {}).get("id")
+        _r2 = c.patch(f"/api/chat/location-share/{_share15}",
+                      headers=_h15b, json={"lat": 25.0, "lng": 47.0})
+        async def _loc15():
+            from datetime import datetime as _dt15
+            doc = await server.db.location_shares.find_one(
+                {"id": _share15})
+            convo = await server.db.conversations.find_one(
+                {"id": "_".join(sorted([_uid15b, _uid15c]))})
+            msg = await server.db.messages.find_one(
+                {"location.live_share_id": _share15})
+            return doc, convo, msg, _dt15
+        _doc15, _convo15, _msg15, _dt15 = asyncio.run(_loc15())
+        check("r15b location-share Date TTL + convo + PATCH sync + rl",
+              _r.status_code == 200 and _r2.status_code == 200
+              and isinstance(_doc15.get("expires_at"), _dt15)
+              and bool(_convo15)
+              and (_msg15 or {}).get("location", {}).get("lat") == 25.0
+              and "x-ratelimit-limit" in _r.headers,
+              f"{_r.status_code}/{_r2.status_code} "
+              f"{type(_doc15.get('expires_at'))}")
+        c.cookies.clear()
+        # Watches bounds + follow idempotent.
+        _r = c.post("/api/watches", headers=_h15c, json={
+            "listing_id": _lid15, "target_price": -5})
+        _r2 = c.post(f"/api/sellers/{_uid15b}/follow", headers=_h15c,
+                     params={"following": "true"})
+        _r3 = c.post(f"/api/sellers/{_uid15b}/follow", headers=_h15c,
+                     params={"following": "true"})
+        _r4 = c.delete(f"/api/sellers/{_uid15b}/follow", headers=_h15c)
+        check("r15b watch bound 422 + follow idempotent",
+              _r.status_code == 422
+              and _r2.json().get("following") is True
+              and _r3.json().get("following") is True
+              and _r4.json().get("following") is False,
+              f"{_r.status_code}/{_r2.text[:40]}/{_r3.text[:40]}")
+        c.cookies.clear()
+        # Cars URL scheme.
+        _r = c.post("/api/users/me/cars", headers=_h15b, json={
+            "country_code": "SA",
+            "payload": {"brand": "Toyota", "model": "Camry",
+                        "year": 2020,
+                        "photo_url": "javascript:alert(1)"}})
+        check("r15b car javascript photo_url 422",
+              _r.status_code == 422, f"{_r.status_code} {_r.text[:80]}")
+        c.cookies.clear()
+        # AI image validation (junk never reaches provider).
+        _r = c.post("/api/ai/image-search", headers=_h15b, json={
+            "image_base64": "data:text/html;base64," + "A" * 200})
+        check("r15b ai image non-image 400",
+              _r.status_code == 400, f"{_r.status_code} {_r.text[:80]}")
+        c.cookies.clear()
+        # Jobs PATCH country gate.
+        async def _job15():
+            await server.db.job_applications.insert_one({
+                "id": f"app15-{suffix}", "listing_id": "job15",
+                "applicant_id": _uid15c, "owner_id": _uid15b,
+                "country_code": "EG", "status": "submitted",
+                "status_history": [],
+                "resume_url": "javascript:alert(1)"})
+        asyncio.run(_job15())
+        _r = c.patch(f"/api/job-applications/app15-{suffix}",
+                     headers=_h15b, params={"status": "viewed"})
+        check("r15b jobs PATCH cross-country 404",
+              _r.status_code == 404, f"{_r.status_code} {_r.text[:80]}")
+        c.cookies.clear()
+
+        # ============================================================
+        # Round 15-C: media/data-integrity/controls/ads/locations/
+        # schedule/sitemap/robots/digest/admin-delete/banned/
+        # reports/reject/geo/answer/market/health/OG/well-known/
+        # assistant/meta-countries/monitoring.
+        # ============================================================
+        _ha15 = _h9admin
+        # Media log pagination + scan type + delete confirm/recheck.
+        _r = c.get("/api/admin/media-cleanup/log", headers=_ha15,
+                   params={"limit": 2, "offset": 0})
+        _r2 = c.post("/api/admin/media-cleanup/scan", headers=_ha15,
+                     params={"resource_type": "bogus"})
+        check("r15c media log paginated + scan type 422",
+              _r.status_code == 200 and "total" in _r.json()
+              and "has_more" in _r.json() and _r2.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}")
+        async def _seed15c_media():
+            await server.db.user_cars.insert_one({
+                "id": f"car15c-{suffix}", "user_id": _uid15b,
+                "photo_url": "https://res.cloudinary.com/demo/image/"
+                             f"upload/v1/listings/keep15c{suffix}.jpg"})
+        asyncio.run(_seed15c_media())
+        _orig_destroy15 = server.cloudinary.uploader.destroy
+        server.cloudinary.uploader.destroy = (
+            lambda pid, **kw: {"result": "ok"})
+        try:
+            _pid15 = f"listings/keep15c{suffix}"
+            _r = c.post("/api/admin/media-cleanup/delete",
+                        headers=_ha15, json={"items": [
+                            {"public_id": _pid15,
+                             "resource_type": "image"}]})
+            _r2 = c.post("/api/admin/media-cleanup/delete",
+                         headers=_ha15, json={
+                             "confirm": "DELETE_MEDIA", "items": [
+                                 {"public_id": _pid15,
+                                  "resource_type": "image"}]})
+            check("r15c media delete confirm + user_cars recheck",
+                  _r.status_code == 400 and _r2.status_code == 200
+                  and _r2.json().get("deleted") == 0
+                  and _r2.json()["details"][0]["status"] == "in_use",
+                  f"{_r.status_code}/{_r2.status_code} {_r2.text[:80]}")
+        finally:
+            server.cloudinary.uploader.destroy = _orig_destroy15
+        c.cookies.clear()
+        # Data-integrity body validation + dry-run.
+        _r = c.get("/api/admin/data-integrity", headers=_ha15,
+                   params={"limit": 10})
+        _r2 = c.post("/api/admin/data-integrity/repair", headers=_ha15,
+                     json={"apply": "false"})
+        _r3 = c.post("/api/admin/data-integrity/repair", headers=_ha15,
+                     json={})
+        _r4 = c.post("/api/admin/data-integrity/rollback",
+                     headers=_ha15, json={"batch_id": 42})
+        check("r15c data-integrity get/dry-run/body 422",
+              _r.status_code == 200 and _r2.status_code == 422
+              and _r3.status_code == 200
+              and _r3.json().get("dry_run") is True
+              and _r4.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}/"
+              f"{_r4.status_code}")
+        c.cookies.clear()
+        # Site-controls schema + meta/countries disabled.
+        _r = c.put("/api/admin/controls/countries", headers=_ha15,
+                   json={"value": {"disabled": ["QA"]}})
+        _r2 = c.get("/api/meta/countries")
+        _codes15 = [x.get("code") for x in _r2.json()] \
+            if _r2.status_code == 200 else []
+        _r3 = c.put("/api/admin/controls/banner", headers=_ha15,
+                    json={"value": {"enabled": True, "level": "critical"}})
+        _r4 = c.get("/api/admin/controls/countries", headers=_ha15)
+        c.put("/api/admin/controls/countries", headers=_ha15,
+              json={"value": {"disabled": []}})
+        check("r15c controls schema + meta countries disabled",
+              _r.status_code == 200 and "QA" not in _codes15
+              and "SA" in _codes15 and _r3.status_code == 422
+              and _r4.json().get("value", {}).get("disabled") == ["QA"],
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code} "
+              f"{_codes15}")
+        c.cookies.clear()
+        # Ad PUT partial merge.
+        _r = c.post("/api/admin/ads", headers=_ha15, json={
+            "title": "Ad15c", "image_url": "https://x.example/a.png",
+            "link_url": "/listing/1", "placement": "home",
+            "active": False, "country_code": "SA"})
+        _aid15 = (_r.json() or {}).get("id")
+        _r2 = c.put(f"/api/admin/ads/{_aid15}", headers=_ha15,
+                    json={"active": True})
+        _r3 = c.get("/api/admin/ads", headers=_ha15)
+        _ad15 = next((a for a in _r3.json() if a.get("id") == _aid15), {})
+        _r4 = c.delete(f"/api/admin/ads/{_aid15}", headers=_ha15)
+        check("r15c ad PUT partial merge preserves creative",
+              _r.status_code == 200 and _r2.status_code == 200
+              and _ad15.get("active") is True
+              and _ad15.get("image_url") == "https://x.example/a.png"
+              and _r4.status_code == 200,
+              f"{_r.status_code}/{_r2.status_code} {_ad15}")
+        c.cookies.clear()
+        # Locations get/path country scope + inactive/unsupported.
+        _r = c.get("/api/locations/children", params={"country": "SA"})
+        _kids15 = _r.json() if _r.status_code == 200 else []
+        _loc15 = (_kids15[0].get("id") or _kids15[0].get("_id")) \
+            if _kids15 else None
+        _r2 = c.get(f"/api/locations/get/{_loc15}",
+                    params={"country": "SA"}) if _loc15 else _r
+        _r3 = c.get(f"/api/locations/get/{_loc15}",
+                    params={"country": "EG"}) if _loc15 else _r
+        _r4 = c.get(f"/api/locations/path/{_loc15}",
+                    params={"country": "SA"}) if _loc15 else _r
+        _r5 = c.get(f"/api/locations/get/{_loc15}",
+                    params={"country": "US"}) if _loc15 else _r
+        check("r15c locations get/path scope + unsupported 422",
+              bool(_loc15) and _r2.status_code == 200
+              and _r3.status_code == 404 and _r4.status_code == 200
+              and _r5.status_code == 422,
+              f"{_loc15} {_r2.status_code}/{_r3.status_code}/"
+              f"{_r4.status_code}/{_r5.status_code}")
+        # Scheduled broadcast idempotency + cancel semantics.
+        from datetime import datetime as _dt15c, timezone as _tz15c, \
+            timedelta as _td15c
+        _sched15 = {
+            "title": "تنبيه فحص", "body": "نص فحص مجدول",
+            "send_at": (_dt15c.now(_tz15c.utc)
+                        + _td15c(hours=3)).isoformat(),
+            "target": "all", "idempotency_key": f"r15c-{suffix}"}
+        _r = c.post("/api/admin/notifications/schedule",
+                    headers=_ha15, json=_sched15)
+        _sid15 = (_r.json() or {}).get("id")
+        _r2 = c.post("/api/admin/notifications/schedule",
+                     headers=_ha15, json=_sched15)
+        _r3 = c.get("/api/admin/notifications/schedule",
+                    headers=_ha15, params={"status": "pending"})
+        _r4 = c.delete(f"/api/admin/notifications/schedule/{_sid15}",
+                       headers=_ha15)
+        _r5 = c.delete(f"/api/admin/notifications/schedule/{_sid15}",
+                       headers=_ha15)
+        check("r15c schedule idempotent + cancel 409 repeat",
+              _r.status_code == 200 and _r2.json().get("id") == _sid15
+              and _r2.json().get("duplicate") is True
+              and _r3.status_code == 200 and _r4.status_code == 200
+              and _r5.status_code == 409,
+              f"{_r.status_code}/{_r2.status_code}/{_r4.status_code}/"
+              f"{_r5.status_code}")
+        c.cookies.clear()
+        # Sitemap + robots fallback on malformed stored value.
+        _r = c.get("/sitemap.xml")
+        _r2 = c.get("/sitemaps/static.xml")
+        _r3 = c.get("/sitemaps/listings/1.xml")
+        async def _seo15c(malformed):
+            if malformed:
+                await server.db.settings.update_one(
+                    {"_key": "seo"}, {"$set": {"value": "junk"}},
+                    upsert=True)
+            else:
+                await server.db.settings.delete_one({"_key": "seo"})
+        asyncio.run(_seo15c(True))
+        _r4 = c.get("/robots.txt")
+        asyncio.run(_seo15c(False))
+        check("r15c sitemap docs + robots malformed fallback",
+              _r.status_code == 200 and "<sitemapindex" in _r.text
+              and _r2.status_code == 200 and _r3.status_code == 200
+              and _r4.status_code == 200
+              and "Disallow: /admin" in _r4.text,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}/"
+              f"{_r4.status_code}")
+        # Digest test endpoint (no provider configured -> sent False).
+        _r = c.post("/api/admin/digest/test", headers=_ha15)
+        check("r15c digest test honest sent flag",
+              _r.status_code in (200, 429)
+              and (_r.status_code == 429
+                   or isinstance(_r.json().get("sent"), bool)),
+              f"{_r.status_code} {_r.text[:80]}")
+        c.cookies.clear()
+        # Admin delete malformed + reject conditional + bulk dry-run.
+        async def _seed15c_admin():
+            await server.db.listings.insert_many([
+                {"id": f"del15c-{suffix}", "slug": f"del15c-{suffix}",
+                 "title": "حذف", "category": "cars",
+                 "country_code": "SA", "status": "active",
+                 "moderation": "approved",
+                 "images": "https://img.example/x.jpg",
+                 "custom_fields": "junk", "user_id": _uid15b,
+                 "created_at": "2026-12-01T00:00:00+00:00"},
+                {"id": f"rej15c-{suffix}", "slug": f"rej15c-{suffix}",
+                 "title": "رفض", "category": "cars",
+                 "country_code": "SA", "status": "sold",
+                 "moderation": "pending", "images": [],
+                 "user_id": _uid15b,
+                 "created_at": "2026-12-01T00:00:00+00:00"}])
+        asyncio.run(_seed15c_admin())
+        _r = c.delete(f"/api/admin/listings/del15c-{suffix}",
+                      headers=_ha15)
+        _r2 = c.post(f"/api/admin/listings/rej15c-{suffix}/reject",
+                     headers=_ha15)
+        _r3 = c.post("/api/admin/listings/bulk-delete", headers=_ha15,
+                     json={"ids": [f"rej15c-{suffix}"]})
+        check("r15c admin delete malformed + reject sold 409 + bulk dry",
+              _r.status_code == 200 and _r.json().get("deleted") == 1
+              and _r2.status_code == 409
+              and _r3.json().get("dry_run") is True,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+        c.cookies.clear()
+        # Banned-words slash delete + normalized duplicate.
+        _bw15 = f"bad/word{suffix}"
+        _r = c.post("/api/admin/banned-words", headers=_ha15,
+                    json={"word": _bw15})
+        _r2 = c.request("DELETE", "/api/admin/banned-words",
+                        headers=_ha15, json={"word": _bw15})
+        _r3 = c.get("/api/admin/banned-words", headers=_ha15)
+        check("r15c banned slash add/delete-by-body + list",
+              _r.status_code == 200 and _r2.status_code == 200
+              and _r2.json().get("removed") == 1
+              and _r3.status_code == 200,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+        c.cookies.clear()
+        # Reports sample labels.
+        _r = c.get("/api/admin/reports/search", headers=_ha15,
+                   params={"country_code": "SA"})
+        _r2 = c.get("/api/admin/reports/listing-quality",
+                    headers=_ha15, params={"country_code": "SA"})
+        _r3 = c.get("/api/admin/reports/keyword-evidence",
+                    headers=_ha15, params={"country_code": "SA"})
+        _r4 = c.get("/api/admin/reports", headers=_ha15,
+                    params={"status": "open", "limit": 5})
+        check("r15c reports sample labels",
+              _r.status_code == 200
+              and _r.json().get("zero_terms_scope")
+              == "top_500_by_count_sample"
+              and _r2.json().get("avg_images_scope")
+              == "newest_1000_sample"
+              and _r3.json().get("distinct_terms_scope")
+              == "returned_page" and _r4.status_code == 200,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}/"
+              f"{_r4.status_code}")
+        c.cookies.clear()
+        # Geo invalid country fails closed without upstream.
+        _r = c.get("/api/geo/cities", params={"country": "US"})
+        _r2 = c.get("/api/geo/districts",
+                    params={"city": "Riyadh", "country": "US"})
+        check("r15c geo cities/districts unsupported country []",
+              _r.status_code == 200 and _r.json() == []
+              and _r2.status_code == 200 and _r2.json() == [],
+              f"{_r.status_code}/{_r2.status_code}")
+        # Answer/market cc mismatch (real SA city from meta).
+        _r = c.get("/api/meta/countries")
+        _sa15 = next((x for x in _r.json() if x.get("code") == "SA"),
+                     {}) if _r.status_code == 200 else {}
+        _city15 = ((_sa15.get("cities") or [{}])[0].get("id"))
+        _r2 = c.get("/api/seo/answer", params={
+            "kind": "cheapest", "city_id": _city15, "category": "cars",
+            "country_code": "EG"}) if _city15 else _r
+        _r3 = c.get("/api/seo/market-report", params={
+            "type": "city-category", "city_id": _city15,
+            "category": "cars", "country_code": "EG"}) \
+            if _city15 else _r
+        _r4 = c.get(f"/answer/cheapest/{_city15}/cars",
+                    params={"country_code": "EG"}) if _city15 else _r
+        _r5 = c.get(f"/market/city/{_city15}/cars",
+                    params={"country_code": "EG"}) if _city15 else _r
+        check("r15c answer/market cc mismatch 404",
+              bool(_city15) and _r2.status_code == 404
+              and _r3.status_code == 404 and _r4.status_code == 404
+              and _r5.status_code == 404,
+              f"{_city15} {_r2.status_code}/{_r3.status_code}/"
+              f"{_r4.status_code}/{_r5.status_code}")
+        # Health/readiness + OG malformed.
+        _r = c.get("/api/health")
+        _r2 = c.get("/api/health/ready")
+        async def _seed15c_og():
+            await server.db.listings.insert_one({
+                "id": f"og15c-{suffix}", "slug": f"og15c-{suffix}",
+                "title": {"x": 1}, "description": ["a"],
+                "category": "cars", "country_code": "SA",
+                "city": {"y": 2}, "status": "active",
+                "moderation": "approved",
+                "images": "https://img.example/one.jpg",
+                "custom_fields": "junk", "price": 1000,
+                "currency_code": "SAR", "user_id": _uid15b,
+                "created_at": "2026-12-01T00:00:00+00:00",
+                "expires_at": (_dt15c.now(_tz15c.utc)
+                               + _td15c(days=30)).isoformat()})
+        asyncio.run(_seed15c_og())
+        _r3 = c.get(f"/api/og/listing/og15c-{suffix}")
+        check("r15c health/ready + OG malformed shapes",
+              _r.status_code == 200 and _r2.status_code in (200, 503)
+              and "no-store" in _r2.headers.get("cache-control", "")
+              and _r3.status_code == 200
+              and "{'x'" not in _r3.text and "one.jpg" in _r3.text,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+        # Well-known honest metadata.
+        _r = c.get("/.well-known/did.json")
+        _r2 = c.get("/.well-known/openid-configuration")
+        _r3 = c.get("/.well-known/mcp/server-card.json")
+        _r4 = c.get("/.well-known/oauth-authorization-server")
+        check("r15c well-known did/openid-404/mcp-card/oauth",
+              _r.status_code == 200
+              and str(_r.json().get("id", "")).startswith("did:web:")
+              and _r2.status_code == 404
+              and _r3.json().get("protocolVersion") == "2025-06-18"
+              and bool(_r3.json().get("tools"))
+              and _r4.json().get("grant_types_supported") == [],
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}/"
+              f"{_r4.status_code}")
+        # Assistant history order + ownership scope.
+        async def _seed15c_ai():
+            _ts = _dt15c.now(_tz15c.utc).isoformat()
+            await server.db.ai_chats.insert_many([
+                {"id": f"ai2-{suffix}", "session_id": f"s15c-{suffix}",
+                 "user_id": _uid15b, "role": "assistant",
+                 "text": "reply15c", "created_at": _ts, "seq": 2},
+                {"id": f"ai1-{suffix}", "session_id": f"s15c-{suffix}",
+                 "user_id": _uid15b, "role": "user",
+                 "text": "hi15c", "created_at": _ts, "seq": 1},
+                {"id": f"ai3-{suffix}", "session_id": f"s15c-{suffix}",
+                 "user_id": "someone-else", "role": "user",
+                 "text": "secret15c", "created_at": _ts, "seq": 3}])
+        asyncio.run(_seed15c_ai())
+        _r = c.get("/api/ai/assistant/history", headers=_h15b,
+                   params={"session_id": f"s15c-{suffix}"})
+        _texts15 = [m.get("text") for m in _r.json()] \
+            if _r.status_code == 200 else []
+        _r2 = c.delete("/api/ai/assistant/history", headers=_h15b,
+                       params={"session_id": f"s15c-{suffix}"})
+        check("r15c assistant history order + owner scope delete",
+              _texts15 == ["hi15c", "reply15c"]
+              and _r2.json().get("deleted") == 2,
+              f"{_r.status_code} {_texts15} {_r2.text[:60]}")
+        c.cookies.clear()
+        # Monitoring cron lock: held lock -> 409, no stacked run.
+        async def _lock15c():
+            await server._MONITORING_RUN_LOCK.acquire()
+        asyncio.run(_lock15c())
+        try:
+            _r = c.post("/api/cron/monitoring", headers={
+                "X-Cron-Secret": os.environ["CRON_SECRET"]})
+        finally:
+            server._MONITORING_RUN_LOCK.release()
+        check("r15c monitoring cron lock 409 while running",
+              _r.status_code == 409
+              and _r.json().get("status") == "already_running",
+              f"{_r.status_code} {_r.text[:80]}")
+        c.cookies.clear()
+
+
 
     return finish()
 

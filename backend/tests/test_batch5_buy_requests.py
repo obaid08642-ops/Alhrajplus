@@ -13,11 +13,50 @@ class _Coll:
         self.docs = {d["id"]: dict(d) for d in (docs or [])}
         self.inserted = []
 
+    @classmethod
+    def _match(cls, doc, flt):
+        for key, cond in (flt or {}).items():
+            if key == "$and":
+                if not all(cls._match(doc, q) for q in cond):
+                    return False
+                continue
+            if key == "$or":
+                if not any(cls._match(doc, q) for q in cond):
+                    return False
+                continue
+            val = doc.get(key)
+            if isinstance(cond, dict) and any(
+                    k.startswith("$") for k in cond):
+                for op, arg in cond.items():
+                    if op == "$ne" and val == arg:
+                        return False
+                    if op == "$in" and val not in arg:
+                        return False
+                    if op == "$nin" and val in arg:
+                        return False
+                    if op == "$exists" and (key in doc) != bool(arg):
+                        return False
+                    if op == "$gt" and not (val is not None and val > arg):
+                        return False
+                    if op == "$not":
+                        import re as _re
+                        if _re.search(arg.pattern, str(val or ""),
+                                      _re.I):
+                            return False
+                continue
+            if val != cond:
+                return False
+        return True
+
     async def find_one(self, flt, proj=None):
         for doc in self.docs.values():
-            if all(doc.get(k) == v for k, v in flt.items()):
+            if self._match(doc, flt):
                 return dict(doc)
         return None
+
+    async def count_documents(self, flt):
+        return sum(1 for d in self.docs.values()
+                   if self._match(d, flt))
 
     async def insert_one(self, doc):
         self.inserted.append(dict(doc))
