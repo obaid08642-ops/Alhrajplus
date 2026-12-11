@@ -800,6 +800,8 @@ _RL_LIMITS = {
     "search_log": int(os.environ.get("RATE_LIMIT_SEARCH_LOG", "120")),
     "jobs":      int(os.environ.get("RATE_LIMIT_JOBS", "60")),
     "employers": int(os.environ.get("RATE_LIMIT_EMPLOYERS", "120")),
+    # Smoke14-A: user delete families were unthrottled.
+    "user_delete": int(os.environ.get("RATE_LIMIT_USER_DELETE", "120")),
     # Smoke13-C: expensive public SEO data (landing/answer/market/
     # listing documents run aggregation/sample queries per call).
     "seo_data":  int(os.environ.get("RATE_LIMIT_SEO_DATA", "120")),
@@ -928,6 +930,24 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
         return "jobs"
     if method == "GET" and path.startswith("/api/employers/"):
         return "employers"
+    # Smoke14-A: destructive user routes (listing/buy-request/chat/
+    # favorite/alert/draft/comment/question/boost deletes) shared no
+    # bucket at all — a script could churn cascades + media cleanup
+    # unbounded. Watches keep their own tighter bucket above.
+    if method == "DELETE" and (
+            path.startswith("/api/listings/")
+            or path.startswith("/api/listing-comments/")
+            or path.startswith("/api/listing-questions/")
+            or path.startswith("/api/favorites/")
+            or path.startswith("/api/price-alerts/")
+            or path.startswith("/api/buy-requests/")
+            or path.startswith("/api/chat/")
+            or path == "/api/users/me/draft-listing"
+            or path.startswith("/api/users/me/listing-drafts/")):
+        return "user_delete"
+    if method == "POST" and path.startswith("/api/chat/messages/") \
+            and path.endswith("/delete-for-me"):
+        return "user_delete"
     if (path.startswith("/api/meta/") or path.startswith("/.well-known/")
             or path in ("/openapi.json", "/docs/api", "/auth.md",
                         "/agent/home.md")):
@@ -1019,6 +1039,8 @@ async def _rate_limit(request, call_next):
                 "X-RateLimit-Limit": str(limit),
                 "X-RateLimit-Remaining": "0",
                 "X-RateLimit-Reset": str(retry),
+                # A cached 429 would pin one client's limit on others.
+                "Cache-Control": "private, no-store",
             },
         )
     response = await call_next(request)
@@ -2119,6 +2141,18 @@ async def require_admin(user: dict = Depends(get_current_user)) -> dict:
     if _admin_mfa_required_for(user) and (not user.get("mfa_enabled") or not user.get("mfa_session_verified")):
         raise HTTPException(403, "Admin MFA enrollment and verification required")
     return user
+
+
+async def _require_admin_for_foreign_delete(user: dict, owner_id) -> bool:
+    """Smoke14-A: several user delete routes also accept role=admin
+    for someone else's row. That path bypassed require_admin's MFA
+    gate (and mostly the audit log) — an admin password alone could
+    delete any listing/comment/question. Returns True when the
+    caller is acting as admin on a foreign row (caller must audit)."""
+    if user.get("role") == "admin" and owner_id != user["id"]:
+        await require_admin(user)
+        return True
+    return False
 
 
 # ============================================================
@@ -6027,14 +6061,38 @@ async def _attach_seller_trust(items):
     return items
 
 
+def _round_public_coords(item):
+    """Smoke14-B: pins are ~1km cells, never a seller's exact spot.
+
+    The old isinstance(int/float) guard let a stored STRING coordinate
+    ("24.713612") ride out exact, and bool/NaN/inf/out-of-range values
+    produced nonsense pins (True -> 1.0, NaN -> invalid JSON). Parse
+    strings, round valid numbers, null anything else."""
+    if not isinstance(item, dict):
+        return item
+    for _coord, _bound in (("lat", 90.0), ("lng", 180.0)):
+        if _coord not in item:
+            continue
+        _val = item.get(_coord)
+        if isinstance(_val, bool) or _val is None:
+            item[_coord] = None
+            continue
+        try:
+            _num = float(_val)
+        except (TypeError, ValueError):
+            item[_coord] = None
+            continue
+        item[_coord] = (round(_num, 2)
+                        if math.isfinite(_num) and abs(_num) <= _bound
+                        else None)
+    return item
+
+
 async def _attach_card_extras(items, lang="ar", prune=True):
     _attach_card_facts(items, lang, prune=prune)
     await _attach_seller_trust(items)
     for _it in items:
-        # Round 8: pins are ~1km cells, never a seller's exact spot.
-        for _coord in ("lat", "lng"):
-            if isinstance(_it.get(_coord), (int, float)):
-                _it[_coord] = round(float(_it[_coord]), 2)
+        _round_public_coords(_it)
     return items
 
 
@@ -6115,10 +6173,7 @@ def _strip_auction_secrets(item):
                    "stale_price_nudged_at", "previous_status",
                    "paused_at"):
             item.pop(_k, None)
-        for _coord in ("lat", "lng"):
-            _val = item.get(_coord)
-            if isinstance(_val, (int, float)):
-                item[_coord] = round(float(_val), 2)
+        _round_public_coords(item)
     return item
 
 
@@ -6370,11 +6425,26 @@ async def list_listings(
             _strip_auction_secrets(_it)
         return {"total": total, "items": items, "fuzzy": fuzzy_used, "page": page or (skip // limit + 1), "limit": limit}
 
-    if sort in ("nearest", "farthest") and lat is not None and lng is not None:
+    if sort in ("nearest", "farthest"):
+        # Smoke14-B: a half-supplied or non-finite/out-of-range center
+        # silently fell back to newest order (or sorted by NaN), and a
+        # stored string coordinate crashed _dist with TypeError.
+        if (isinstance(lat, bool) or isinstance(lng, bool)
+                or lat is None or lng is None
+                or not math.isfinite(lat) or not math.isfinite(lng)
+                or abs(lat) > 90 or abs(lng) > 180):
+            raise HTTPException(422, "lat/lng must be valid coordinates")
         pool = await db.listings.find(query, projection).limit(500).to_list(length=500)
         def _dist(it):
             la, ln = it.get("lat"), it.get("lng")
-            if la is None or ln is None:
+            if isinstance(la, bool) or isinstance(ln, bool):
+                return float("inf")
+            try:
+                la, ln = float(la), float(ln)
+            except (TypeError, ValueError):
+                return float("inf")
+            if (not math.isfinite(la) or not math.isfinite(ln)
+                    or abs(la) > 90 or abs(ln) > 180):
                 return float("inf")
             return (la - lat) ** 2 + (ln - lng) ** 2
         pool.sort(key=_dist, reverse=(sort == "farthest"))
@@ -7048,7 +7118,13 @@ async def unboost_listing(listing_id: str, user: dict = Depends(get_current_user
         raise HTTPException(404, "Listing not found")
     if item["user_id"] != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح")
-    await db.listings.update_one({"id": listing_id}, {"$set": {"is_boosted": False}})
+    _as_admin = await _require_admin_for_foreign_delete(
+        user, item["user_id"])
+    await db.listings.update_one(
+        {"id": listing_id},
+        {"$set": {"is_boosted": False}, "$unset": {"boost_until": ""}})
+    if _as_admin:
+        await _admin_log(user["id"], "listing_unboost", listing_id)
     _cache_invalidate()
     return {"ok": True, "is_boosted": False}
 
@@ -7847,6 +7923,7 @@ async def delete_listing_comment(comment_id: str, user: dict = Depends(get_curre
         raise HTTPException(404, "التعليق غير موجود")
     if comment.get("user_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح")
+    await _require_admin_for_foreign_delete(user, comment.get("user_id"))
     # Round 11: active-country isolation unless admin (mirrors Q&A
     # delete); legacy rows derive country from their listing.
     if user.get("role") != "admin":
@@ -8218,11 +8295,15 @@ async def delete_listing_question(question_id: str,
     _qa_require_country_unless_admin(user, question, "حذف السؤال")
     if question.get("asker_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح")
+    _as_admin = await _require_admin_for_foreign_delete(
+        user, question.get("asker_id"))
     now = datetime.now(timezone.utc).isoformat()
     await db.listing_questions.update_one(
         {"id": question_id},
         {"$set": {"status": "deleted", "deleted_at": now,
                   "deleted_by": user["id"], "updated_at": now}})
+    if _as_admin:
+        await _admin_log(user["id"], "listing_question_delete", question_id)
     return {"ok": True}
 
 
@@ -8233,6 +8314,8 @@ async def delete_listing_answer(question_id: str,
     _qa_require_country_unless_admin(user, question, "حذف الإجابة")
     if question.get("seller_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح")
+    _as_admin = await _require_admin_for_foreign_delete(
+        user, question.get("seller_id"))
     if not (question.get("answer") or {}).get("text"):
         raise HTTPException(404, "لا توجد إجابة")
     now = datetime.now(timezone.utc).isoformat()
@@ -8243,6 +8326,8 @@ async def delete_listing_answer(question_id: str,
                              "created_at": (question.get("answer") or {}).get("created_at"),
                              "updated_at": now},
                   "updated_at": now}})
+    if _as_admin:
+        await _admin_log(user["id"], "listing_answer_delete", question_id)
     return {"ok": True}
 
 
@@ -8402,13 +8487,35 @@ async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)
         raise HTTPException(404)
     if item["user_id"] != user["id"] and user.get("role") != "admin":
         raise HTTPException(403)
+    _as_admin = await _require_admin_for_foreign_delete(
+        user, item["user_id"])
+    # Smoke14-A: mark-sold already refuses to end a bid-on auction;
+    # delete had no guard at all and cascade-erased the bids — a
+    # seller could walk away from a live (or ended, winner-owed)
+    # auction by deleting it. Admin moderation delete stays open.
+    if not _as_admin and _lfmt.is_auction_listing(item) \
+            and await db.bids.count_documents({"listing_id": listing_id}):
+        raise HTTPException(
+            409, "لا يمكن حذف مزاد عليه مزايدات — تواصل مع الدعم")
     # Capture media URLs BEFORE delete so we can clean Cloudinary asynchronously.
+    _models = list(item.get("models") or [])
+    _cf_model = (item.get("custom_fields") or {}).get("model_3d_url")
+    if _cf_model and _cf_model not in _models:
+        _models.append(_cf_model)
     media_to_clean = {
         "images": list(item.get("images") or []),
         "videos": list(item.get("videos") or []),
-        "models": [((item.get("custom_fields") or {}).get("model_3d_url"))] if (item.get("custom_fields") or {}).get("model_3d_url") else [],
+        "models": _models,
     }
-    await db.listings.delete_one({"id": listing_id})
+    _del = await db.listings.delete_one({"id": listing_id})
+    if not getattr(_del, "deleted_count", 0):
+        # Concurrent delete won: do not re-run cascades/media cleanup
+        # or report a second success (repeat delete is a 404).
+        raise HTTPException(404)
+    if _as_admin:
+        await _admin_log(user["id"], "listing_delete", listing_id)
+    if _lfmt.is_auction_listing(item):
+        await _broadcast_auction_terminal(listing_id, "deleted", "deleted")
     related_deleted = await _delete_listing_related_records(listing_id)
     _cache_invalidate()
     # Fire-and-forget Cloudinary cleanup so the API response stays fast.
@@ -8619,10 +8726,25 @@ async def _delete_listing_related_records(listing_id: str) -> dict:
         "favorites": {"listing_id": listing_id},
         "watches": {"listing_id": listing_id},
         "recently_viewed": {"listing_id": listing_id},
-        "reports": {"target_type": "listing", "target_id": listing_id},
+        # Comment/question reports carry listing_id too; leaving them
+        # kept dead rows in the admin centre pointing at nothing.
+        "reports": {"$or": [
+            {"target_type": "listing", "target_id": listing_id},
+            {"listing_id": listing_id}]},
         "bids": {"listing_id": listing_id},
         "price_alerts": {"listing_id": listing_id},
-        "messages": {"listing_id": listing_id},
+        # Smoke14-A cascade gaps: job applications, buy-request
+        # matches offering this listing, share-reward rows and edit
+        # drafts targeting it all orphaned on delete (an edit draft
+        # could then only fail publish against a missing listing).
+        "job_applications": {"listing_id": listing_id},
+        "buy_request_matches": {"listing_id": listing_id},
+        "listing_shares": {"listing_id": listing_id},
+        "listing_drafts": {"kind": "edit", "listing_id": listing_id,
+                           "status": {"$in": ["active", "publishing"]}},
+        # NOTE: chat messages are deliberately NOT cascade-deleted:
+        # they are the other party's conversation/evidence, governed
+        # by the chat delete-for-me / delete-for-everyone semantics.
     }
     for collection_name, query in targets.items():
         try:
@@ -9650,15 +9772,52 @@ async def listings_map(
     min_lng: Optional[float] = None,
     max_lng: Optional[float] = None,
     limit: int = 200,
+    response: Response = None,
 ):
     """Map search (5B): country-scoped pins with coordinates only.
 
-    Same discovery policy as list search (active, approved, unexpired);
-    optional text/category/subcategory/bounds narrow the viewport.
+    Same discovery policy as list search (active, approved, unexpired,
+    banned sellers out); optional text/category/subcategory/bounds
+    narrow the viewport. Smoke14-B: the bbox is validated as a whole —
+    a half-supplied pair used to be silently IGNORED (viewport query
+    widened to the whole country), swapped bounds silently emptied,
+    NaN/inf/out-of-range bounds reached Mongo, an explicit unsupported
+    country silently fell back to SA pins, limit=0 meant 200, and a
+    stored string coordinate leaked exact. A bbox spanning a border
+    still returns only the selected country's pins (country_code is an
+    exact clause, never derived from the bbox/center).
     """
-    limit = max(1, min(int(limit or 200), 200))
+    # Viewer-dependent (blocked sellers hidden): a shared cache must
+    # never serve one viewer's pin set to another.
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-cache"
+    if isinstance(limit, bool):
+        raise HTTPException(422, "limit must be an integer")
+    try:
+        limit = max(1, min(int(limit), 200))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "limit must be an integer")
+    _cc = str(country_code or "").strip().upper()
+    if _cc and _cc not in supported_country_codes():
+        raise HTTPException(422, "unsupported country_code")
+    for _lo, _hi, _bound, _name in (
+            (min_lat, max_lat, 90.0, "lat"), (min_lng, max_lng, 180.0, "lng")):
+        if (_lo is None) != (_hi is None):
+            raise HTTPException(
+                422, f"min_{_name} and max_{_name} must be given together")
+        if _lo is None:
+            continue
+        if (isinstance(_lo, bool) or isinstance(_hi, bool)
+                or not math.isfinite(_lo) or not math.isfinite(_hi)
+                or abs(_lo) > _bound or abs(_hi) > _bound):
+            raise HTTPException(422, f"{_name} bounds out of range")
+        if _lo > _hi:
+            raise HTTPException(422, f"min_{_name} must not exceed max_{_name}")
+    if q and len(q.strip()) > 200:
+        raise HTTPException(422, "q is too long")
+    _numeric = {"$type": "number"}  # alias: int/long/double/decimal
     query: dict = public_listing_filter_for_country(
-        country_code, {"lat": {"$ne": None}, "lng": {"$ne": None}})
+        _cc or None, {"lat": dict(_numeric), "lng": dict(_numeric)})
     _blocked = await _viewer_blocked_ids(request)
     if _blocked:
         query["user_id"] = {"$nin": _blocked}
@@ -9669,10 +9828,10 @@ async def listings_map(
         extra["subcategory"] = subcategory
     if q and q.strip():
         extra["search_blob"] = {"$regex": _re_slug.escape(normalize_arabic(q.strip()))}
-    if min_lat is not None and max_lat is not None:
-        extra["lat"] = {"$gte": min_lat, "$lte": max_lat}
-    if min_lng is not None and max_lng is not None:
-        extra["lng"] = {"$gte": min_lng, "$lte": max_lng}
+    if min_lat is not None:
+        extra["lat"] = {**_numeric, "$gte": min_lat, "$lte": max_lat}
+    if min_lng is not None:
+        extra["lng"] = {**_numeric, "$gte": min_lng, "$lte": max_lng}
     items = await db.listings.find(query, {
         "_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
         "category": 1, "subcategory": 1, "city": 1, "district": 1,
@@ -9681,11 +9840,12 @@ async def listings_map(
         "custom_fields.price_mode": 1, "custom_fields.negotiable": 1,
         "custom_fields.post_type": 1,
     }).sort("created_at", -1).limit(limit).to_list(length=limit)
+    # Defense in depth over the $type clause (legacy/corrupt rows):
+    # only finite in-range numeric pins leave, rounded to ~1km.
+    items = [it for it in items
+             if _round_public_coords(it).get("lat") is not None
+             and it.get("lng") is not None]
     await _attach_seller_trust(items)
-    for _it in items:
-        for _coord in ("lat", "lng"):
-            if isinstance(_it.get(_coord), (int, float)):
-                _it[_coord] = round(float(_it[_coord]), 2)
     return items
 
 
@@ -9829,8 +9989,12 @@ async def list_price_alerts(country_code: Optional[str] = None, user: dict = Dep
 
 @api.delete("/price-alerts/{listing_id}")
 async def delete_price_alert(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
-    active_cc = _require_active_country(user, country_code, action="إزالة تنبيه السعر")
-    result = await db.price_alerts.delete_one({"user_id": user["id"], "listing_id": listing_id, "country_code": active_cc})
+    _require_active_country(user, country_code, action="إزالة تنبيه السعر")
+    # Smoke14-A: own-row cleanup across a country switch, mirroring
+    # favorite delete — the country-scoped filter left the old-market
+    # alert undeletable while _check_price_alerts still fired it.
+    result = await db.price_alerts.delete_many(
+        {"user_id": user["id"], "listing_id": listing_id})
     return {"ok": True, "deleted": bool(getattr(result, "deleted_count", 0))}
 
 
@@ -10541,7 +10705,11 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
             "country_code": active_cc,
             "last_message": body.text or "[وسائط]",
             "last_ts": msg["ts"],
-        }, "$inc": {f"unread_{body.receiver_id}": 1}, "$pull": {"hidden_for": user["id"]}},
+        }, "$inc": {f"unread_{body.receiver_id}": 1},
+         # Smoke14-A: a new message resurrects a deleted conversation
+         # for BOTH sides; pulling only the sender left the receiver's
+         # unread counter growing on a conversation their list hides.
+         "$pull": {"hidden_for": {"$in": [user["id"], body.receiver_id]}}},
         upsert=True
     )
     logger.info("[chat] message persisted id=%s convo=%s sender=%s receiver=%s", msg["id"], convo_id, user["id"], body.receiver_id)
@@ -10666,10 +10834,17 @@ async def get_messages(convo_id: str, before: Optional[str] = None, limit: int =
 
 @api.post("/chat/messages/{message_id}/delete-for-me")
 async def delete_chat_message_for_me(message_id: str, user: dict = Depends(get_current_user)):
-    msg = await db.messages.find_one({"id": message_id}, {"_id": 0, "convo_id": 1})
+    msg = await db.messages.find_one(
+        {"id": message_id},
+        {"_id": 0, "convo_id": 1, "sender_id": 1, "receiver_id": 1})
     if not msg:
         raise HTTPException(404, "الرسالة غير موجودة")
-    if user["id"] not in (msg.get("convo_id") or "").split("_"):
+    # Participant = sender/receiver fields; convo_id split is only a
+    # legacy fallback (ids containing "_" would mis-split).
+    _parts = {msg.get("sender_id"), msg.get("receiver_id")} - {None}
+    if not _parts:
+        _parts = set((msg.get("convo_id") or "").split("_"))
+    if user["id"] not in _parts:
         raise HTTPException(403, "غير مصرح")
     await db.messages.update_one({"id": message_id}, {"$addToSet": {"hidden_for": user["id"]}})
     return {"success": True, "message_id": message_id, "scope": "self"}
@@ -10679,7 +10854,10 @@ async def delete_chat_conversation_for_me(convo_id: str, user: dict = Depends(ge
     conversation = await db.conversations.find_one({"id": convo_id, "participants": user["id"]}, {"_id": 0, "id": 1})
     if not conversation:
         raise HTTPException(404, "المحادثة غير موجودة")
-    await db.conversations.update_one({"id": convo_id}, {"$addToSet": {"hidden_for": user["id"]}})
+    await db.conversations.update_one(
+        {"id": convo_id},
+        {"$addToSet": {"hidden_for": user["id"]},
+         "$set": {f"unread_{user['id']}": 0}})
     await db.messages.update_many({"convo_id": convo_id}, {"$addToSet": {"hidden_for": user["id"]}})
     return {"success": True, "convo_id": convo_id, "scope": "self"}
 
@@ -10714,11 +10892,28 @@ async def delete_chat_message(message_id: str, user: dict = Depends(get_current_
         raise HTTPException(404, "الرسالة غير موجودة")
     if msg.get("sender_id") != user["id"]:
         raise HTTPException(403, "يمكن حذف رسائلك فقط")
+    if msg.get("deleted"):
+        # Idempotent repeat: keep the original deleted_at, do not
+        # re-broadcast a second deletion event.
+        return {"success": True, "message_id": message_id,
+                "deleted_at": msg.get("deleted_at"), "already_deleted": True}
     now = datetime.now(timezone.utc).isoformat()
     await db.messages.update_one(
         {"id": message_id, "sender_id": user["id"]},
         {"$set": {"deleted": True, "deleted_at": now, "text": None, "image": None, "voice": None, "location": None, "reply_to": None, "reactions": {}}},
     )
+    # Smoke14-A: reply snapshots embedded copies of the deleted
+    # text/image/voice/location in OTHER messages, and the convo
+    # preview kept the text — delete-for-everyone must scrub both.
+    await db.messages.update_many(
+        {"reply_to.id": message_id},
+        {"$set": {"reply_to.text": None, "reply_to.image": None,
+                  "reply_to.voice": None, "reply_to.location": None,
+                  "reply_to.deleted": True}})
+    if msg.get("convo_id") and msg.get("ts"):
+        await db.conversations.update_one(
+            {"id": msg["convo_id"], "last_ts": msg["ts"]},
+            {"$set": {"last_message": "[رسالة محذوفة]"}})
     parts = (msg.get("convo_id") or "").split("_")
     for pid in parts:
         if pid:
@@ -13397,10 +13592,7 @@ def _admin_listing_view(item: dict) -> dict:
                         or "email" in lowered
                         or lowered.startswith("contact_")):
                     cf.pop(key, None)
-    for coord in ("lat", "lng"):
-        val = item.get(coord)
-        if isinstance(val, (int, float)):
-            item[coord] = round(float(val), 2)
+    _round_public_coords(item)
     return item
 
 
@@ -15253,7 +15445,7 @@ async def discard_listing_draft(draft_id: str,
     except _drafts.DraftError as exc:
         raise _draft_http_error(exc)
     orphan = await _drafts.unreferenced_media(db, doc)
-    if orphan["images"] or orphan["videos"]:
+    if orphan["images"] or orphan["videos"] or orphan.get("models"):
         asyncio.create_task(_cleanup_listing_media(draft_id, orphan))
     return {"ok": True}
 
@@ -16300,7 +16492,9 @@ async def remove_watch(listing_id: str, country_code: Optional[str] = None, user
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
-    await db.watches.delete_one({"user_id": user["id"], "listing_id": listing_id, "country_code": active_cc})
+    # Smoke14-A: same zombie-row cleanup as price alerts/favorites.
+    await db.watches.delete_many(
+        {"user_id": user["id"], "listing_id": listing_id})
     return {"success": True}
 
 @api.get("/watches")
@@ -22763,14 +22957,73 @@ def _geo_cache_put(key, value) -> None:
 
 
 def _geo_float(value):
+    # Smoke14-B: bool is not a coordinate, and float("nan")/float("inf")
+    # from a malformed upstream row used to pass through into JSON.
+    if isinstance(value, bool):
+        return None
     try:
-        return float(value)
+        num = float(value)
     except (TypeError, ValueError):
         return None
+    return num if math.isfinite(num) else None
+
+
+def _geo_coord(value, bound):
+    """Finite in-range coordinate or None (lat bound 90, lng 180)."""
+    num = _geo_float(value)
+    return num if num is not None and abs(num) <= bound else None
+
+
+_GEO_COUNTRY_NAMES = {
+    "sa": "Saudi Arabia", "ae": "United Arab Emirates", "kw": "Kuwait",
+    "qa": "Qatar", "bh": "Bahrain", "om": "Oman", "eg": "Egypt",
+}
+
+
+def _geo_private(response, value="private, no-store"):
+    if response is not None:
+        response.headers["Cache-Control"] = value
+
+
+def _geo_overpass_rows(elements, lang, limit, default_place):
+    """Normalize Overpass elements (districts/cities).
+
+    Smoke14-B: a missing/corrupt center used to become a 0,0 pin in
+    the Gulf of Guinea, non-dict tags/elements 500ed, non-string names
+    crashed the alphabetical sort, and dedupe by name alone dropped a
+    same-named district elsewhere in the city/country."""
+    out, seen = [], set()
+    for el in elements or []:
+        if not isinstance(el, dict):
+            continue
+        tags = el.get("tags") if isinstance(el.get("tags"), dict) else {}
+        center = el.get("center") if isinstance(el.get("center"), dict) else {}
+        lat = _geo_coord(center.get("lat", el.get("lat")), 90)
+        lng = _geo_coord(center.get("lon", el.get("lon")), 180)
+        if lat is None or lng is None or (lat == 0 and lng == 0):
+            continue
+        name = tags.get(f"name:{lang}") or tags.get("name:ar") or tags.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        name = name.strip()
+        key = (name, round(lat, 4), round(lng, 4))
+        if key in seen:
+            continue
+        seen.add(key)
+        name_en = tags.get("name:en") or tags.get("name") or name
+        place = tags.get("place") or default_place
+        out.append({"name": name,
+                    "name_en": name_en if isinstance(name_en, str) else name,
+                    "lat": lat, "lng": lng,
+                    "place": place if isinstance(place, str) else ""})
+        if len(out) >= limit:
+            break
+    out.sort(key=lambda x: x["name"])
+    return out
 
 
 @api.get("/geo/detect-country")
-async def geo_detect_country(request: Request):
+async def geo_detect_country(request: Request, response: Response = None):
     """Auto-detect the user's country from their IP address.
 
     Used by the frontend on first visit to pre-select a country instead of
@@ -22785,6 +23038,9 @@ async def geo_detect_country(request: Request):
     Result is cached per-IP for 1 hour to be polite with the free service.
     """
     ALLOWED = {"SA", "AE", "KW", "QA", "BH", "OM", "EG"}
+    # Smoke14-B: the answer is derived from the caller's IP — a shared
+    # cache pinning it would hand the next visitor this user's country.
+    _geo_private(response)
     # Trusted-hop client IP (round 9; leftmost XFF is spoofable).
     ip = _client_ip(request)
     if ip == "unknown":
@@ -22836,12 +23092,21 @@ async def geo_reverse(
     lat: float = Query(..., ge=-90, le=90),
     lng: float = Query(..., ge=-180, le=180),
     lang: str = Query("ar", pattern="^(ar|en)$"),
+    response: Response = None,
 ):
     """Reverse-geocode a lat/lng pair into {country, city, district} using Nominatim.
     Used by the Post Listing screen to auto-suggest city/district from the user's
     current GPS location. Restricted to our serviced countries (GCC + Egypt).
     """
-    key = f"REV|{round(lat,4)}|{round(lng,4)}|{lang}"
+    # Smoke14-B: exact GPS in the query — never shared-cache the
+    # answer, and only the ~11m-rounded point goes upstream (the
+    # cache key already rounded; the Nominatim call did not).
+    _geo_private(response, "private, no-cache")
+    if (isinstance(lat, bool) or isinstance(lng, bool)
+            or _geo_coord(lat, 90) is None or _geo_coord(lng, 180) is None):
+        raise HTTPException(422, "lat/lng must be valid coordinates")
+    lat, lng = round(lat, 4), round(lng, 4)
+    key = f"REV|{lat}|{lng}|{lang}"
     now = time.time()
     if key in _GEO_CACHE:
         ts, cached = _GEO_CACHE[key]
@@ -22861,41 +23126,41 @@ async def geo_reverse(
             )
             r.raise_for_status()
             data = r.json() or {}
+            if not isinstance(data, dict):
+                data = {}
     except Exception as e:
         logger.warning(f"[geo/reverse] nominatim failed: {e}")
         return {"country": None, "city": None, "district": None}
 
-    addr = data.get("address") or {}
-    cc = (addr.get("country_code") or "").lower()
-    if cc and cc not in _ALLOWED_GEO_COUNTRIES:
-        return {"country": cc.upper(), "city": None, "district": None, "out_of_area": True}
+    addr = data.get("address") if isinstance(data.get("address"), dict) else {}
+    cc = str(addr.get("country_code") or "").lower()
+    if cc not in _ALLOWED_GEO_COUNTRIES:
+        # Smoke14-B: a MISSING country_code (sea/disputed/malformed
+        # upstream) used to fall through and return city/district/
+        # display_name with country=None. Fail closed like foreign.
+        result = {"country": cc.upper() or None, "city": None,
+                  "district": None, "out_of_area": True}
+        _geo_cache_put(key, result)
+        return result
 
-    # City candidates in order of specificity
-    city = (
-        addr.get("city")
-        or addr.get("town")
-        or addr.get("village")
-        or addr.get("municipality")
-        or addr.get("county")
-        or addr.get("state_district")
-        or addr.get("state")
-    )
-    # District/neighbourhood candidates
-    district = (
-        addr.get("neighbourhood")
-        or addr.get("suburb")
-        or addr.get("quarter")
-        or addr.get("city_district")
-        or addr.get("residential")
-        or addr.get("hamlet")
-    )
+    def _addr_str(*keys):
+        for k in keys:
+            v = addr.get(k)
+            if isinstance(v, str) and v.strip():
+                return v
+        return None
 
+    city = _addr_str("city", "town", "village", "municipality",
+                     "county", "state_district", "state")
+    district = _addr_str("neighbourhood", "suburb", "quarter",
+                         "city_district", "residential", "hamlet")
+    display = data.get("display_name")
     result = {
-        "country": cc.upper() if cc else None,
-        "country_name": addr.get("country"),
+        "country": cc.upper(),
+        "country_name": _addr_str("country"),
         "city": city,
         "district": district,
-        "display_name": data.get("display_name"),
+        "display_name": display if isinstance(display, str) else None,
     }
     _geo_cache_put(key, result)
     return result
@@ -22908,6 +23173,7 @@ async def geo_search(
     type: str = Query("city", regex="^(city|district|any)$"),
     lang: str = Query("ar", pattern="^(ar|en)$"),
     limit: int = Query(10, ge=1, le=20),
+    response: Response = None,
 ):
     """Search cities/districts using OpenStreetMap Nominatim.
     type=city → returns cities/towns/villages (administrative places)
@@ -22930,6 +23196,8 @@ async def geo_search(
     if key in _GEO_CACHE:
         ts, cached = _GEO_CACHE[key]
         if now - ts < _GEO_TTL:
+            if response is not None and cached:
+                response.headers["Cache-Control"] = "public, max-age=3600"
             return cached
 
     # Build Nominatim params
@@ -22965,11 +23233,8 @@ async def geo_search(
             "limit": str(limit),
             "accept-language": lang,
         }
-    if country:
-        params["countrycodes"] = country.lower()
-    else:
-        # Restrict to GCC + Egypt always
-        params["countrycodes"] = countries_filter
+    # Normalized cc (raw `country` could carry case/space variants).
+    params["countrycodes"] = countries_filter
 
     try:
         async with httpx.AsyncClient(timeout=8.0) as cli:
@@ -22980,8 +23245,11 @@ async def geo_search(
             )
             r.raise_for_status()
             data = r.json() or []
+            if not isinstance(data, list):
+                data = []
     except Exception as e:
         logger.warning(f"[geo/search] Nominatim error: {e}")
+        _geo_private(response)
         return []
 
     # Normalize results
@@ -22990,7 +23258,7 @@ async def geo_search(
     for item in data:
         if not isinstance(item, dict):
             continue
-        addr = item.get("address", {}) or {}
+        addr = item.get("address") if isinstance(item.get("address"), dict) else {}
         # Smoke13-C: post-filter to the serviced/requested country —
         # never trust the upstream countrycodes filter alone, and
         # dedupe by (name, country, parent) so a same-named city in
@@ -23015,26 +23283,84 @@ async def geo_search(
             )
             parent = addr.get("state") or addr.get("region") or addr.get("country")
 
-        dedupe_key = (name, item_cc, parent or "")
-        if not name or dedupe_key in seen:
+        # Smoke14-B: non-string name/parent from a malformed upstream
+        # row crashed the dedupe set (unhashable) / leaked raw objects;
+        # NaN/inf/out-of-range coordinates passed _geo_float before.
+        if not isinstance(name, str) or not name.strip():
             continue
-        # Malformed upstream coordinates skip the row, not 500.
-        lat = _geo_float(item.get("lat"))
-        lng = _geo_float(item.get("lon"))
+        name = name.strip()
+        parent = parent if isinstance(parent, str) else ""
+        dedupe_key = (name, item_cc, parent)
+        if dedupe_key in seen:
+            continue
+        lat = _geo_coord(item.get("lat"), 90)
+        lng = _geo_coord(item.get("lon"), 180)
         if lat is None or lng is None:
             continue
         seen.add(dedupe_key)
+        display = item.get("display_name")
         out.append({
             "name": name,
-            "parent": parent or "",
+            "parent": parent,
             "country": item_cc.upper(),
             "lat": lat,
             "lng": lng,
-            "display_name": item.get("display_name") or name,
+            "display_name": display if isinstance(display, str) and display else name,
         })
 
     _geo_cache_put(key, out)
+    if response is not None:
+        response.headers["Cache-Control"] = (
+            "public, max-age=3600" if out else "no-store")
     return out
+
+
+async def _geo_country_area_id(cc):
+    """Overpass area id for a serviced country, or None.
+
+    Smoke14-B (round-13 remainder): the districts bbox fallback had NO
+    country boundary, so a border city (Rafah, Aqaba-facing, Khafji…)
+    returned the NEIGHBOURING country's neighbourhoods. The bbox query
+    now intersects the country area; when the area cannot be resolved
+    the caller fails closed instead of leaking across the border.
+    The Nominatim match is post-filtered by address country_code —
+    the upstream `country=` search alone is never trusted."""
+    key = f"COUNTRY_AREA|{cc}"
+    now = time.time()
+    if key in _GEO_CACHE:
+        ts, cached = _GEO_CACHE[key]
+        if now - ts < _GEO_TTL:
+            return cached
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as cli:
+            r = await cli.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"country": _GEO_COUNTRY_NAMES.get(cc, cc),
+                        "format": "json", "limit": "3",
+                        "addressdetails": "1"},
+                headers={"User-Agent": "HarajPlus/1.0 (https://alhraj.online)"},
+            )
+            r.raise_for_status()
+            found = r.json() or []
+    except Exception as e:
+        logger.warning(f"[geo] country area lookup failed: {e}")
+        return None
+    if not isinstance(found, list):
+        return None
+    for item in found:
+        if not isinstance(item, dict):
+            continue
+        addr = item.get("address") if isinstance(item.get("address"), dict) else {}
+        if str(addr.get("country_code") or "").lower() != cc:
+            continue
+        if (item.get("osm_type") or "").lower() != "relation":
+            continue
+        if not str(item.get("osm_id") or "").isdigit():
+            continue
+        area_id = int(item["osm_id"]) + 3600000000
+        _geo_cache_put(key, area_id)
+        return area_id
+    return None
 
 
 @api.get("/geo/districts")
@@ -23043,6 +23369,7 @@ async def geo_districts(
     country: str = Query("", max_length=2),
     lang: str = Query("ar", pattern="^(ar|en)$"),
     limit: int = Query(50, ge=1, le=100),
+    response: Response = None,
 ):
     """List all neighbourhoods/suburbs inside a given city using Overpass API (OSM).
     Returns up to `limit` districts for the matched city.
@@ -23062,6 +23389,8 @@ async def geo_districts(
     if key in _GEO_CACHE:
         ts, cached = _GEO_CACHE[key]
         if now - ts < _GEO_TTL:
+            if response is not None and cached:
+                response.headers["Cache-Control"] = "public, max-age=3600"
             return cached
 
     # Step 1: Find the city's OSM relation/area (prefer relation for Overpass `area()`)
@@ -23074,12 +23403,11 @@ async def geo_districts(
                 "accept-language": lang,
                 "featuretype": "city",
                 "extratags": "1",
+                # Smoke14-B: needed to post-filter the match by country
+                # (a same-named city across the border must not win).
+                "addressdetails": "1",
+                "countrycodes": cc or ",".join(sorted(_ALLOWED_GEO_COUNTRIES)),
             }
-            if country:
-                params["countrycodes"] = country.lower()
-            else:
-                # Always restrict to GCC + Egypt
-                params["countrycodes"] = ",".join(sorted(_ALLOWED_GEO_COUNTRIES))
             r = await cli.get(
                 "https://nominatim.openstreetmap.org/search",
                 params=params,
@@ -23087,40 +23415,68 @@ async def geo_districts(
             )
             r.raise_for_status()
             found = r.json() or []
+            if not isinstance(found, list):
+                found = []
     except Exception as e:
         logger.warning(f"[geo/districts] Nominatim lookup failed: {e}")
+        _geo_private(response)
         return []
 
-    if not found:
+    # Smoke14-B: post-filter to the serviced/requested country — never
+    # trust the upstream countrycodes filter alone. A match without a
+    # country_code is dropped (fail closed), and the matched country
+    # is what bounds the bbox fallback below.
+    matched = []
+    for item in found:
+        if not isinstance(item, dict):
+            continue
+        addr = item.get("address") if isinstance(item.get("address"), dict) else {}
+        item_cc = str(addr.get("country_code") or "").lower()
+        if item_cc not in _ALLOWED_GEO_COUNTRIES:
+            continue
+        if cc and item_cc != cc:
+            continue
+        matched.append((item_cc, item))
+    if not matched:
         _geo_cache_put(key, [])
+        _geo_private(response)
         return []
 
-    # Prefer relations (Overpass `area()` requires it). Fallback to first result.
-    relation = next((r for r in found if (r.get("osm_type") or "").lower() == "relation"), None)
-    osm = relation or found[0]
+    # Prefer relations (Overpass `area()` requires it). Fallback to first.
+    matched_cc, osm = next(
+        ((c, r) for c, r in matched
+         if (r.get("osm_type") or "").lower() == "relation"),
+        matched[0])
     osm_id = osm.get("osm_id")
     osm_type = (osm.get("osm_type") or "").lower()
     # Smoke13-C: a non-numeric upstream osm_id 500ed int() below.
     if not str(osm_id or "").isdigit():
         return []
 
-    # If we don't have a relation, query by bounding box instead.
+    # If we don't have a relation, query by bounding box instead —
+    # intersected with the matched country's area so the box can
+    # never pull districts across a border (round-13 remainder).
     if osm_type != "relation":
-        try:
-            lat = float(osm.get("lat"))
-            lon = float(osm.get("lon"))
-            # ~0.25 degree box around the city center (~25km radius)
-            bbox = f"{lat-0.25},{lon-0.25},{lat+0.25},{lon+0.25}"
-            overpass_q = f"""
-            [out:json][timeout:25];
-            (
-              node["place"~"^(neighbourhood|suburb|quarter|district)$"]({bbox});
-              way["place"~"^(neighbourhood|suburb|quarter|district)$"]({bbox});
-            );
-            out tags center {limit};
-            """
-        except Exception:
+        lat = _geo_coord(osm.get("lat"), 90)
+        lon = _geo_coord(osm.get("lon"), 180)
+        if lat is None or lon is None:
             return []
+        country_area = await _geo_country_area_id(matched_cc)
+        if country_area is None:
+            _geo_private(response)
+            return []
+        # ~0.25 degree box around the city center (~25km), clamped.
+        bbox = (f"{max(-90.0, lat-0.25)},{max(-180.0, lon-0.25)},"
+                f"{min(90.0, lat+0.25)},{min(180.0, lon+0.25)}")
+        overpass_q = f"""
+        [out:json][timeout:25];
+        area({country_area})->.countryArea;
+        (
+          node["place"~"^(neighbourhood|suburb|quarter|district)$"]({bbox})(area.countryArea);
+          way["place"~"^(neighbourhood|suburb|quarter|district)$"]({bbox})(area.countryArea);
+        );
+        out tags center {limit};
+        """
     else:
         area_id = int(osm_id) + 3600000000
         overpass_q = f"""
@@ -23142,37 +23498,20 @@ async def geo_districts(
             )
             r.raise_for_status()
             data = r.json() or {}
+            if not isinstance(data, dict):
+                data = {}
     except Exception as e:
         logger.warning(f"[geo/districts] Overpass failed: {e}")
+        _geo_private(response)
         return []
 
-    out = []
-    seen = set()
-    for el in (data.get("elements") or []):
-        tags = el.get("tags", {})
-        # Prefer Arabic name when lang=ar
-        name = (
-            tags.get(f"name:{lang}")
-            or tags.get("name:ar")
-            or tags.get("name")
-        )
-        if not name or name in seen:
-            continue
-        seen.add(name)
-        center = el.get("center") or {}
-        out.append({
-            "name": name,
-            "name_en": tags.get("name:en") or tags.get("name") or name,
-            "lat": center.get("lat") or el.get("lat") or 0,
-            "lng": center.get("lon") or el.get("lon") or 0,
-            "place": tags.get("place") or "",
-        })
-        if len(out) >= limit:
-            break
-
-    # Sort alphabetically for stable UX
-    out.sort(key=lambda x: x.get("name") or "")
-    _geo_cache_put(key, out)
+    out = _geo_overpass_rows(data.get("elements"), lang, limit, "")
+    # An empty Overpass answer may be transient; don't pin it for 24h.
+    if out:
+        _geo_cache_put(key, out)
+    if response is not None:
+        response.headers["Cache-Control"] = (
+            "public, max-age=3600" if out else "no-store")
     return out
 
 
@@ -23180,7 +23519,10 @@ async def geo_districts(
 async def geo_cities(
     country: str = Query(..., min_length=2, max_length=2),
     lang: str = Query("ar", pattern="^(ar|en)$"),
-    limit: int = Query(80, ge=10, le=200),
+    # Smoke14-B: ge=10 made limit=5 a 422 for no reason; clamp range
+    # now matches the other geo endpoints (1..200).
+    limit: int = Query(80, ge=1, le=200),
+    response: Response = None,
 ):
     """List ALL major cities + governorates within a country (no search needed).
     Returns up to `limit` populated places (P-class) inside the country boundary.
@@ -23193,32 +23535,17 @@ async def geo_cities(
     if key in _GEO_CACHE:
         ts, cached = _GEO_CACHE[key]
         if now - ts < _GEO_TTL:
+            if response is not None and cached:
+                response.headers["Cache-Control"] = "public, max-age=3600"
             return cached
 
-    # 1. Resolve country relation id via Nominatim (use country=NAME for proper relation match)
-    _country_names = {
-        "sa": "Saudi Arabia", "ae": "United Arab Emirates", "kw": "Kuwait",
-        "qa": "Qatar", "bh": "Bahrain", "om": "Oman", "eg": "Egypt",
-    }
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as cli:
-            r = await cli.get(
-                "https://nominatim.openstreetmap.org/search",
-                params={"country": _country_names.get(cc, cc), "format": "json", "limit": "3"},
-                headers={"User-Agent": "HarajPlus/1.0 (https://alhraj.online)"},
-            )
-            r.raise_for_status()
-            found = r.json() or []
-    except Exception as e:
-        logger.warning(f"[geo/cities] nominatim failed: {e}")
+    # 1. Country area, post-filtered by address country_code
+    # (Smoke14-B: the first relation for country=NAME was trusted
+    # blindly — a wrong-country relation would list its cities here).
+    area_id = await _geo_country_area_id(cc)
+    if area_id is None:
+        _geo_private(response)
         return []
-    if not found:
-        return []
-    rel = next((x for x in found if (x.get("osm_type") or "").lower() == "relation"), found[0])
-    osm_id = rel.get("osm_id")
-    if not str(osm_id or "").isdigit() or (rel.get("osm_type") or "").lower() != "relation":
-        return []
-    area_id = int(osm_id) + 3600000000
 
     # 2. Query Overpass for cities + towns + administrative centres
     overpass_q = f"""
@@ -23240,30 +23567,19 @@ async def geo_cities(
             )
             r.raise_for_status()
             data = r.json() or {}
+            if not isinstance(data, dict):
+                data = {}
     except Exception as e:
         logger.warning(f"[geo/cities] overpass failed: {e}")
+        _geo_private(response)
         return []
 
-    out, seen = [], set()
-    for el in (data.get("elements") or []):
-        tags = el.get("tags", {})
-        name = tags.get(f"name:{lang}") or tags.get("name:ar") or tags.get("name")
-        if not name or name in seen:
-            continue
-        seen.add(name)
-        center = el.get("center") or {}
-        out.append({
-            "name": name,
-            "name_en": tags.get("name:en") or tags.get("name") or name,
-            "place": tags.get("place") or "city",
-            "lat": center.get("lat") or el.get("lat") or 0,
-            "lng": center.get("lon") or el.get("lon") or 0,
-        })
-        if len(out) >= limit:
-            break
-
-    out.sort(key=lambda x: x.get("name") or "")
-    _geo_cache_put(key, out)
+    out = _geo_overpass_rows(data.get("elements"), lang, limit, "city")
+    if out:
+        _geo_cache_put(key, out)
+    if response is not None:
+        response.headers["Cache-Control"] = (
+            "public, max-age=3600" if out else "no-store")
     return out
 
 
@@ -23393,6 +23709,11 @@ async def startup():
     await _safe_index(db.listings, [("country_code", 1), ("status", 1), ("category", 1), ("is_boosted", -1), ("created_at", -1)], name="discover_country_status_category_boosted_created")
     await _safe_index(db.listings, [("country_code", 1), ("status", 1), ("city", 1), ("is_boosted", -1), ("created_at", -1)], name="discover_country_status_city_boosted_created")
     await _safe_index(db.listings, [("country_code", 1), ("status", 1)])
+    # Smoke14-B: map bbox pins — country+status then lat/lng range,
+    # instead of scanning the country's active feed per viewport.
+    await _safe_index(db.listings, [("country_code", 1), ("status", 1),
+                                    ("lat", 1), ("lng", 1)],
+                      name="map_country_status_lat_lng")
     await _safe_index(db.listings, [("title", "text"), ("description", "text")])
     await _safe_index(db.listings, "search_blob")
     await _safe_index(db.google_oauth_states, "state", unique=True)
