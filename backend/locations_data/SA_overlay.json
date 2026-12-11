@@ -58968,6 +58968,11 @@
     "ليلى"
    ]
   },
+  "sa-al-bad": {
+   "confidence": "arwiki-title-wikidata-p625",
+   "lat": 28.4947,
+   "lng": 35.0122
+  },
   "sa-al-bukayriyah-alazeezeyah": {
    "aliases": [
     "العزيزية",
@@ -59822,6 +59827,11 @@
    "lat": 26.2966528,
    "lng": 50.1202146
   },
+  "sa-dhr-011": {
+   "confidence": "arwiki-title-wikidata-p625",
+   "lat": 26.26527777777778,
+   "lng": 50.15194444444444
+  },
   "sa-dhr-30d5421f": {
    "name_en": "Hajar",
    "name_short_en": "Hajar",
@@ -59845,6 +59855,11 @@
     "ar": "الدوحة",
     "en": "Al Doha"
    }
+  },
+  "sa-diriyah": {
+   "confidence": "arwiki-title-wikidata-p625",
+   "lat": 24.73333333333333,
+   "lng": 46.57555555555556
   },
   "sa-dmm": {
    "lat": 26.4367824,
@@ -60932,6 +60947,9 @@
    "parent_id": "sa-thuwal"
   },
   "sa-jed-ca08ed40": {
+   "confidence": "wikidata-exact-ar-label",
+   "lat": 21.6492349,
+   "lng": 39.1009523,
    "name_en": "Al Corniche",
    "name_short_en": "Al Corniche",
    "names": {
@@ -61424,6 +61442,11 @@
    "confidence": "geonames-exact-name-near-parent",
    "lat": 21.43341,
    "lng": 39.8415
+  },
+  "sa-mak-021": {
+   "confidence": "wikidata-exact-ar-label",
+   "lat": 21.3044608,
+   "lng": 39.6827487
   },
   "sa-mak-022": {
    "confidence": "geonames-exact-name-near-parent",
@@ -62163,6 +62186,11 @@
    "lat": 29.6324189,
    "lng": 43.5178685
   },
+  "sa-raf-004": {
+   "confidence": "wikidata-exact-ar-label",
+   "lat": 29.6193999,
+   "lng": 43.5456232
+  },
   "sa-raf-008": {
    "confidence": "osm-exact-name-near-parent",
    "lat": 29.6339477,
@@ -62541,6 +62569,11 @@
    "confidence": "geonames-exact-name-near-parent",
    "lat": 24.57166,
    "lng": 46.62987
+  },
+  "sa-ruh-068": {
+   "confidence": "wikidata-exact-ar-label",
+   "lat": 24.61777777777778,
+   "lng": 46.680277777777775
   },
   "sa-ruh-069": {
    "confidence": "geonames-exact-name-near-parent",
@@ -63171,6 +63204,11 @@
     "ar": "حي وادي محرم الأعلى",
     "en": "Wadi Muharam Al Aala District"
    }
+  },
+  "sa-turbah": {
+   "confidence": "arwiki-title-wikidata-p625",
+   "lat": 21.214166666666667,
+   "lng": 41.63305555555556
   },
   "sa-umluj": {
    "aliases": [
