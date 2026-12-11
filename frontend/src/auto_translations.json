@@ -10154,7 +10154,7 @@
     "ur": "فیچر فلیگز",
     "hi": "फ़ीचर फ़्लैग",
     "bn": "ফিচার ফ্ল্যাগ",
-    "fr": "Feature flags"
+    "fr": "Indicateurs de fonctionnalités"
   },
   "عينة من المخالفات": {
     "en": "Sample of violations",
@@ -14107,7 +14107,7 @@
   "عقارات": {
     "en": "Properties",
     "ur": "دکان/پراپرٹیز",
-    "hi": "Properties",
+    "hi": "संपत्ति",
     "bn": "সম্পত্তি",
     "fr": "Biens immobiliers"
   },
@@ -15716,59 +15716,59 @@
   },
   "استكشف الإعلانات": {
     "en": "Explore listings",
-    "ur": "Explore listings",
-    "hi": "Explore listings",
-    "bn": "Explore listings",
-    "fr": "Explore listings"
+    "ur": "اشتہارات دیکھیں",
+    "hi": "विज्ञापन देखें",
+    "bn": "বিজ্ঞাপন দেখুন",
+    "fr": "Explorer les annonces"
   },
   "اكتب رسالتك": {
     "en": "Write your message",
-    "ur": "Write your message",
-    "hi": "Write your message",
-    "bn": "Write your message",
-    "fr": "Write your message"
+    "ur": "اپنا پیغام لکھیں",
+    "hi": "अपना संदेश लिखें",
+    "bn": "আপনার বার্তা লিখুন",
+    "fr": "Écrivez votre message"
   },
   "البيانات مرتبطة بالدولة المختارة": {
     "en": "Data is linked to the selected country",
-    "ur": "Data is linked to the selected country",
-    "hi": "Data is linked to the selected country",
-    "bn": "Data is linked to the selected country",
-    "fr": "Data is linked to the selected country"
+    "ur": "ڈیٹا منتخب ملک سے منسلک ہے",
+    "hi": "डेटा चुने गए देश से जुड़ा है",
+    "bn": "ডেটা নির্বাচিত দেশের সঙ্গে যুক্ত",
+    "fr": "Les données sont liées au pays sélectionné"
   },
   "الحساب": {
     "en": "Account",
-    "ur": "Account",
-    "hi": "Account",
-    "bn": "Account",
-    "fr": "Account"
+    "ur": "اکاؤنٹ",
+    "hi": "खाता",
+    "bn": "অ্যাকাউন্ট",
+    "fr": "Compte"
   },
   "الدفع": {
     "en": "Payment",
-    "ur": "Payment",
-    "hi": "Payment",
-    "bn": "Payment",
-    "fr": "Payment"
+    "ur": "ادائیگی",
+    "hi": "भुगतान",
+    "bn": "পেমেন্ট",
+    "fr": "Paiement"
   },
   "الميزانية إلى": {
     "en": "Budget to",
-    "ur": "Budget to",
-    "hi": "Budget to",
-    "bn": "Budget to",
-    "fr": "Budget to"
+    "ur": "بجٹ تک",
+    "hi": "बजट तक",
+    "bn": "বাজেট পর্যন্ত",
+    "fr": "Budget jusqu'à"
   },
   "الميزانية من": {
     "en": "Budget from",
-    "ur": "Budget from",
-    "hi": "Budget from",
-    "bn": "Budget from",
-    "fr": "Budget from"
+    "ur": "بجٹ سے",
+    "hi": "बजट से",
+    "bn": "বাজেট থেকে",
+    "fr": "Budget à partir de"
   },
   "بلاغ": {
     "en": "Report",
-    "ur": "Report",
-    "hi": "Report",
-    "bn": "Report",
-    "fr": "Report"
+    "ur": "رپورٹ",
+    "hi": "रिपोर्ट",
+    "bn": "রিপোর্ট",
+    "fr": "Signalement"
   },
   "مدة التقسيط بالأشهر والسنوات مختلفة — تحقق من البائع": {
     "en": "Installment term in months and years do not match — check with the seller",
@@ -15779,24 +15779,24 @@
   },
   "تذاكر الدعم": {
     "en": "Support tickets",
-    "ur": "Support tickets",
-    "hi": "Support tickets",
-    "bn": "Support tickets",
-    "fr": "Support tickets"
+    "ur": "سپورٹ ٹکٹس",
+    "hi": "सहायता टिकट",
+    "bn": "সাপোর্ট টিকিট",
+    "fr": "Tickets d'assistance"
   },
   "تعذر حفظ البيانات": {
     "en": "Could not save the data",
-    "ur": "Could not save the data",
-    "hi": "Could not save the data",
-    "bn": "Could not save the data",
-    "fr": "Could not save the data"
+    "ur": "ڈیٹا محفوظ نہیں ہو سکا",
+    "hi": "डेटा सहेजा नहीं जा सका",
+    "bn": "ডেটা সংরক্ষণ করা যায়নি",
+    "fr": "Impossible d'enregistrer les données"
   },
   "تم الحفظ بنجاح": {
     "en": "Saved successfully",
-    "ur": "Saved successfully",
-    "hi": "Saved successfully",
-    "bn": "Saved successfully",
-    "fr": "Saved successfully"
+    "ur": "کامیابی سے محفوظ ہو گیا",
+    "hi": "सफलतापूर्वक सहेजा गया",
+    "bn": "সফলভাবে সংরক্ষিত হয়েছে",
+    "fr": "Enregistré avec succès"
   },
   "الرقم المقنّع (يتطلب مزوّد اتصالات — غير مفعّل افتراضيًا)": {
     "en": "Masked numbers (requires a telephony provider — off by default)",
@@ -15814,10 +15814,10 @@
   },
   "طلبات الشراء": {
     "en": "Buy requests",
-    "ur": "Buy requests",
-    "hi": "Buy requests",
-    "bn": "Buy requests",
-    "fr": "Buy requests"
+    "ur": "خریداری کی درخواستیں",
+    "hi": "खरीद अनुरोध",
+    "bn": "ক্রয়ের অনুরোধ",
+    "fr": "Demandes d'achat"
   },
   "مواعيد المعاينة": {
     "en": "Viewing appointments",
@@ -15835,10 +15835,10 @@
   },
   "طلبات حقيقية مرتبطة بالدولة والفئة والميزانية": {
     "en": "Real requests linked to country, category, and budget",
-    "ur": "Real requests linked to country, category, and budget",
-    "hi": "Real requests linked to country, category, and budget",
-    "bn": "Real requests linked to country, category, and budget",
-    "fr": "Real requests linked to country, category, and budget"
+    "ur": "ملک، زمرے اور بجٹ سے منسلک حقیقی درخواستیں",
+    "hi": "देश, श्रेणी और बजट से जुड़े वास्तविक अनुरोध",
+    "bn": "দেশ, বিভাগ ও বাজেটের সঙ্গে যুক্ত প্রকৃত অনুরোধ",
+    "fr": "Demandes réelles liées au pays, à la catégorie et au budget"
   },
   "ما زال متاحًا": {
     "en": "Still available",
@@ -15856,17 +15856,17 @@
   },
   "عاجل": {
     "en": "Urgent",
-    "ur": "Urgent",
-    "hi": "Urgent",
-    "bn": "Urgent",
+    "ur": "فوری",
+    "hi": "तत्काल",
+    "bn": "জরুরি",
     "fr": "Urgent"
   },
   "عام": {
     "en": "General",
-    "ur": "General",
-    "hi": "General",
-    "bn": "General",
-    "fr": "General"
+    "ur": "عمومی",
+    "hi": "सामान्य",
+    "bn": "সাধারণ",
+    "fr": "Général"
   },
   "معاينة الإعلان قبل النشر": {
     "en": "Preview the listing before publishing",
@@ -15877,52 +15877,52 @@
   },
   "عنصر محفوظ": {
     "en": "Saved item",
-    "ur": "Saved item",
-    "hi": "Saved item",
-    "bn": "Saved item",
-    "fr": "Saved item"
+    "ur": "محفوظ آئٹم",
+    "hi": "सहेजा गया आइटम",
+    "bn": "সংরক্ষিত আইটেম",
+    "fr": "Article enregistré"
   },
   "عنوان الطلب": {
     "en": "Request title",
-    "ur": "Request title",
-    "hi": "Request title",
-    "bn": "Request title",
-    "fr": "Request title"
+    "ur": "درخواست کا عنوان",
+    "hi": "अनुरोध का शीर्षक",
+    "bn": "অনুরোধের শিরোনাম",
+    "fr": "Titre de la demande"
   },
   "فتح الإعلان": {
     "en": "Open listing",
-    "ur": "Open listing",
-    "hi": "Open listing",
-    "bn": "Open listing",
-    "fr": "Open listing"
+    "ur": "اشتہار کھولیں",
+    "hi": "विज्ञापन खोलें",
+    "bn": "বিজ্ঞাপন খুলুন",
+    "fr": "Ouvrir l'annonce"
   },
   "متابعة البلاغات والأسئلة مع سجل الرسائل": {
     "en": "Track reports and questions with message history",
-    "ur": "Track reports and questions with message history",
-    "hi": "Track reports and questions with message history",
-    "bn": "Track reports and questions with message history",
-    "fr": "Track reports and questions with message history"
+    "ur": "پیغامات کی تاریخ کے ساتھ رپورٹس اور سوالات کی پیروی کریں",
+    "hi": "संदेश इतिहास के साथ रिपोर्ट और प्रश्नों को ट्रैक करें",
+    "bn": "বার্তার ইতিহাসসহ রিপোর্ট ও প্রশ্ন ট্র্যাক করুন",
+    "fr": "Suivez les signalements et questions avec l'historique des messages"
   },
   "مرتفع": {
     "en": "High",
-    "ur": "High",
-    "hi": "High",
-    "bn": "High",
-    "fr": "High"
+    "ur": "زیادہ",
+    "hi": "उच्च",
+    "bn": "বেশি",
+    "fr": "Élevé"
   },
   "موضوع التذكرة": {
     "en": "Ticket subject",
-    "ur": "Ticket subject",
-    "hi": "Ticket subject",
-    "bn": "Ticket subject",
-    "fr": "Ticket subject"
+    "ur": "ٹکٹ کا موضوع",
+    "hi": "टिकट का विषय",
+    "bn": "টিকিটের বিষয়",
+    "fr": "Sujet du ticket"
   },
   "وصف الطلب": {
     "en": "Request description",
-    "ur": "Request description",
-    "hi": "Request description",
-    "bn": "Request description",
-    "fr": "Request description"
+    "ur": "درخواست کی تفصیل",
+    "hi": "अनुरोध का विवरण",
+    "bn": "অনুরোধের বিবরণ",
+    "fr": "Description de la demande"
   },
   "وظيفة": {
     "en": "Job",
@@ -16521,10 +16521,10 @@
   },
   "Coins": {
     "en": "Coins",
-    "ur": "Coins",
-    "hi": "Coins",
-    "bn": "Coins",
-    "fr": "Coins"
+    "ur": "سکے",
+    "hi": "सिक्के",
+    "bn": "কয়েন",
+    "fr": "Pièces"
   },
   "تلقائي حسب الجهاز": {
     "en": "Automatic (device language)",
@@ -21362,5 +21362,117 @@
     "hi": "लाइसेंस घोषणा हटाई गई",
     "bn": "লাইসেন্স ঘোষণা মুছে ফেলা হয়েছে",
     "fr": "Déclaration de licence supprimée"
+  },
+  "معتمد": {
+    "en": "Approved",
+    "ur": "منظور شدہ",
+    "hi": "स्वीकृत",
+    "bn": "অনুমোদিত",
+    "fr": "Approuvé"
+  },
+  "رقم الترخيص (مقنّع)": {
+    "en": "Licence number (masked)",
+    "ur": "لائسنس نمبر (چھپا ہوا)",
+    "hi": "लाइसेंस नंबर (छिपा हुआ)",
+    "bn": "লাইসেন্স নম্বর (গোপন)",
+    "fr": "Numéro de licence (masqué)"
+  },
+  "تاريخ الإعلان": {
+    "en": "Declaration date",
+    "ur": "اعلان کی تاریخ",
+    "hi": "घोषणा तिथि",
+    "bn": "ঘোষণার তারিখ",
+    "fr": "Date de déclaration"
+  },
+  "انتهاء الترخيص المُعلن": {
+    "en": "Declared licence expiry",
+    "ur": "اعلان کردہ لائسنس کی میعاد ختم",
+    "hi": "घोषित लाइसेंस की समाप्ति",
+    "bn": "ঘোষিত লাইসেন্সের মেয়াদ শেষ",
+    "fr": "Expiration de la licence déclarée"
+  },
+  "ملاحظة المراجعة": {
+    "en": "Review note",
+    "ur": "جائزے کا نوٹ",
+    "hi": "समीक्षा नोट",
+    "bn": "পর্যালোচনার নোট",
+    "fr": "Note de révision"
+  },
+  "تحقق من الترخيص لدى جهة الإصدار خارج المنصة قبل الاعتماد — الرقم الكامل غير محفوظ لدينا.": {
+    "en": "Verify the licence with the issuing authority off-platform before approving — the full number is not stored with us.",
+    "ur": "منظوری سے پہلے لائسنس کی تصدیق جاری کرنے والے ادارے سے پلیٹ فارم سے باہر کریں — مکمل نمبر ہمارے پاس محفوظ نہیں۔",
+    "hi": "स्वीकृति से पहले लाइसेंस की पुष्टि जारीकर्ता प्राधिकरण से प्लेटफ़ॉर्म के बाहर करें — पूरा नंबर हमारे पास संग्रहीत नहीं है।",
+    "bn": "অনুমোদনের আগে প্ল্যাটফর্মের বাইরে ইস্যুকারী কর্তৃপক্ষের কাছে লাইসেন্স যাচাই করুন — সম্পূর্ণ নম্বর আমাদের কাছে সংরক্ষিত নেই।",
+    "fr": "Vérifiez la licence auprès de l'autorité émettrice hors plateforme avant d'approuver — le numéro complet n'est pas conservé chez nous."
+  },
+  "ملاحظة المراجعة (اختيارية)": {
+    "en": "Review note (optional)",
+    "ur": "جائزے کا نوٹ (اختیاری)",
+    "hi": "समीक्षा नोट (वैकल्पिक)",
+    "bn": "পর্যালোচনার নোট (ঐচ্ছিক)",
+    "fr": "Note de révision (facultatif)"
+  },
+  "صلاحية التوثيق (يوم)": {
+    "en": "Verification validity (days)",
+    "ur": "تصدیق کی مدت (دن)",
+    "hi": "सत्यापन वैधता (दिन)",
+    "bn": "যাচাইয়ের মেয়াদ (দিন)",
+    "fr": "Validité de la vérification (jours)"
+  },
+  "اعتماد التوثيق": {
+    "en": "Approve verification",
+    "ur": "تصدیق منظور کریں",
+    "hi": "सत्यापन स्वीकृत करें",
+    "bn": "যাচাই অনুমোদন করুন",
+    "fr": "Approuver la vérification"
+  },
+  "تعذر تحميل طابور مراجعة التراخيص": {
+    "en": "Could not load the licence review queue",
+    "ur": "لائسنس جائزہ قطار لوڈ نہیں ہو سکی",
+    "hi": "लाइसेंस समीक्षा कतार लोड नहीं हो सकी",
+    "bn": "লাইসেন্স পর্যালোচনার সারি লোড করা যায়নি",
+    "fr": "Impossible de charger la file de révision des licences"
+  },
+  "مراجعة توثيق التراخيص": {
+    "en": "Licence verification review",
+    "ur": "لائسنس تصدیق کا جائزہ",
+    "hi": "लाइसेंस सत्यापन समीक्षा",
+    "bn": "লাইসেন্স যাচাই পর্যালোচনা",
+    "fr": "Révision de la vérification des licences"
+  },
+  "لا توجد تراخيص في هذا الطابور.": {
+    "en": "No licences in this queue.",
+    "ur": "اس قطار میں کوئی لائسنس نہیں۔",
+    "hi": "इस कतार में कोई लाइसेंस नहीं है।",
+    "bn": "এই সারিতে কোনো লাইসেন্স নেই।",
+    "fr": "Aucune licence dans cette file."
+  },
+  "قرأت المنصة الرمز داخل الصورة آليًا وطابقته مع رمز التحدي.": {
+    "en": "The platform read the code in the photo automatically and matched it to the challenge code.",
+    "ur": "پلیٹ فارم نے تصویر میں موجود کوڈ خودکار طور پر پڑھا اور چیلنج کوڈ سے ملایا۔",
+    "hi": "प्लेटफ़ॉर्म ने फ़ोटो में कोड स्वचालित रूप से पढ़ा और चुनौती कोड से मिलाया।",
+    "bn": "প্ল্যাটফর্ম ছবির কোড স্বয়ংক্রিয়ভাবে পড়েছে এবং চ্যালেঞ্জ কোডের সঙ্গে মিলিয়েছে।",
+    "fr": "La plateforme a lu automatiquement le code dans la photo et l'a comparé au code du défi."
+  },
+  "بث الكاميرا المباشر": {
+    "en": "Live camera streaming",
+    "ur": "لائیو کیمرہ اسٹریمنگ",
+    "hi": "लाइव कैमरा स्ट्रीमिंग",
+    "bn": "লাইভ ক্যামেরা স্ট্রিমিং",
+    "fr": "Diffusion caméra en direct"
+  },
+  "غير مهيّأ — الغرفة نصية فقط": {
+    "en": "Not configured — text room only",
+    "ur": "ترتیب نہیں — صرف متنی روم",
+    "hi": "कॉन्फ़िगर नहीं — केवल टेक्स्ट रूम",
+    "bn": "কনফিগার করা নেই — শুধু টেক্সট রুম",
+    "fr": "Non configuré — salle texte uniquement"
+  },
+  "مهيّأ": {
+    "en": "Configured",
+    "ur": "ترتیب شدہ",
+    "hi": "कॉन्फ़िगर किया गया",
+    "bn": "কনফিগার করা",
+    "fr": "Configuré"
   }
 }
