@@ -360,7 +360,12 @@ async def create_car(coll, user_id: str, country: str, payload: dict) -> dict:
 async def list_cars(coll, user_id: str, country: str) -> list:
     rows = await coll.find(
         {"user_id": user_id, "country_code": country}).to_list(50)
-    rows.sort(key=lambda r: r.get("updated_at") or _now(), reverse=True)
+    def _sort_key(r):
+        # Motor returns naive UTC; _now() is aware — normalize so a
+        # missing updated_at never mixes naive/aware in the sort.
+        ts = r.get("updated_at") or _now()
+        return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+    rows.sort(key=_sort_key, reverse=True)
     return [owner_view(r) for r in rows]
 
 

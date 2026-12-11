@@ -5,6 +5,31 @@ Boots the real FastAPI app in-process against mongomock-motor
 (in-memory Mongo), runs the DEPLOY-RUNBOOK smoke checklist as far as
 it can run locally, and prints PASS/FAIL per check. Exit 1 on failure.
 
+Coverage (97 checks): locations seed/import, health/readiness,
+categories, locations cascade, register (SA/EG), car + job listings,
+search + country isolation, detail/bot HTML, robots/llms, job apply;
+auction (create, reserve_price secrecy on every public surface,
+self/low/stale/cross-country bid rejection, outbid, state, masked
+bid list, buy-now end + post-end rejection); draft resume (create,
+client_draft_id retry, autosave version bump, stale-version 409,
+resume/list, owner-only read, publish + same-key idempotent retry +
+different-key 409); admin site controls via the admin API (non-admin
+403, unknown key 404, catalog disable/custom/restore, moderation
+hold for new sellers + release, country pause/unpause, banner
+on/off); city landing quality gates (empty bot 404+noindex / human
+SPA shell, thin 200 noindex, distinct-seller gate, indexable city
+and city-category, empty city-category 404, unknown city/category
+404) with a local stub for the frontend shell so human-vs-bot parity
+is deterministic and offline. Round 3 adds: notification language
+(ar/en/ur via moderation-hold + admin approve, language switch),
+saved-search alerts (match, country isolation, alerts-off, own
+listing, duplicate dispatch/approval, non-match), car file
+(create/records/reminders, expiry sweep once-only, share report
+plate/VIN/cost/receipt stripping + revoke, sell-draft prefill,
+country isolation), daily digest (cron secret header-only, one
+claimed run sending per seller with the mail transport stubbed to
+capture payloads, second run already-sent, scheduler claim/due).
+
 Requires: pip install mongomock-motor (dev only, not in requirements).
 Run:  ~/workspace/.tools/alhraj-venv/bin/python tools/smoke_local.py
 """
@@ -15,6 +40,16 @@ import uuid
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
 os.environ.setdefault("DB_NAME", "haraj_smoke_local")
+# Local-only admin seed credentials so the admin-controls section can
+# log in through the real auth path (startup seeds this account).
+os.environ.setdefault("ADMIN_EMAIL", "smoke-admin@example.com")
+os.environ.setdefault("ADMIN_PASSWORD", "SmokeAdmin@123")
+# Deterministic round-3 digest checks: the in-process scheduler/smart
+# worker must not race the cron-claim assertions (the scheduler itself
+# is exercised directly with an injected clock/runner below), and the
+# cron endpoint needs a known secret. Local-only values.
+os.environ.setdefault("BACKGROUND_WORKER_MODE", "off")
+os.environ.setdefault("CRON_SECRET", "smoke-cron-secret")
 
 BACKEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
 sys.path.insert(0, os.path.abspath(BACKEND))
@@ -237,6 +272,884 @@ def main():
             # seeker phone privacy on job detail
             r = c.get(f"/api/listings/{jid}")
             check("job detail no applicant phone leak", suffix[:7] not in r.text)
+
+        # ============================================================
+        # Auction: create, reserve secrecy, bids, buy-now
+        # ============================================================
+        def car_payload(title, price, city="الرياض", **extra):
+            body = {
+                "title": title,
+                "description": "وصف تفصيلي كافٍ لفحص الدخان المحلي بحالة ممتازة",
+                "price": price,
+                "category": "cars",
+                "subcategory": "cars_used",
+                "custom_fields": {"make": "تويوتا", "model": "كامري", "year": 2021,
+                                  "transmission": "automatic", "fuel_type": "petrol",
+                                  "condition": "excellent", "seller_type": "individual"},
+                "city": city, "show_phone": False,
+            }
+            body.update(extra)
+            return body
+
+        r_bidder = c.post("/api/auth/register", json={
+            "name": "Smoke Bidder",
+            "email": f"smoke_bidder_{suffix}@example.com",
+            "password": "StrongPass@123",
+            "phone": f"59{suffix[:7]}",
+            "country_code": "SA",
+        })
+        check("register SA bidder", r_bidder.status_code == 200,
+              f"{r_bidder.status_code} {r_bidder.text[:120]}")
+        h_bidder = ({"Authorization": f"Bearer {r_bidder.json()['access_token']}"}
+                    if r_bidder.status_code == 200 else {})
+
+        # Distinctive reserve (54321) so a leak is greppable in any payload.
+        auc_body = car_payload("SMOKE مزاد كامري", 1000, listing_format="auction")
+        auc_body["custom_fields"].update({
+            "starting_bid": 1000, "min_increment": 100,
+            "reserve_price": 54321, "buy_now_price": 98765,
+            "auction_duration": "3_days",
+        })
+        r = c.post("/api/listings", json=auc_body, headers=h_sa)
+        check("create auction listing SA",
+              r.status_code == 200 and r.json().get("listing_format") == "auction"
+              and r.json().get("status") == "active",
+              f"{r.status_code} {r.text[:200]}")
+        if r.status_code == 200 and h_bidder:
+            aid = r.json()["id"]
+            # Reserve secrecy on every public surface (owner create
+            # response above may carry it; public reads must not).
+            r_detail = c.get(f"/api/listings/{aid}")
+            r_state = c.get(f"/api/auctions/{aid}/state",
+                            params={"country_code": "SA"})
+            r_active = c.get("/api/auctions/active",
+                             params={"country_code": "SA"})
+            check("auction reserve secret (detail/state/active)",
+                  all("reserve_price" not in x.text and "54321" not in x.text
+                      for x in (r_detail, r_state, r_active))
+                  and r_state.json().get("has_reserve") is True
+                  and r_state.json().get("reserve_met") is False,
+                  "leak=" + ",".join(
+                      n for n, x in (("detail", r_detail),
+                                      ("state", r_state),
+                                      ("active", r_active))
+                      if "reserve_price" in x.text or "54321" in x.text)
+                  + f" state={r_state.text[:120]}")
+            r_bot = c.get(f"/listing/{aid}",
+                          headers={"User-Agent": "Googlebot/2.1"})
+            check("auction reserve secret (bot HTML)",
+                  r_bot.status_code == 200
+                  and "reserve_price" not in r_bot.text
+                  and "54321" not in r_bot.text,
+                  f"{r_bot.status_code} len={len(r_bot.text)}")
+            # Search oracle: the reserve must not be indexed either
+            # (search_blob was built from every custom_fields value).
+            r = c.get("/api/listings", params={
+                "category": "cars", "country_code": "SA", "q": "54321"})
+            oracle = [i for i in r.json().get("items", [])
+                      if i.get("id") == aid] if r.status_code == 200 else [1]
+            check("auction reserve not searchable (no search oracle)",
+                  r.status_code == 200 and not oracle,
+                  f"{r.status_code} total={r.json().get('total') if r.status_code == 200 else '?'}")
+            r = c.post(f"/api/auctions/{aid}/bid", json={"amount": 1100},
+                       headers=h_sa)
+            check("auction self-bid rejected", r.status_code == 400,
+                  f"{r.status_code} {r.text[:120]}")
+            r = c.post(f"/api/auctions/{aid}/bid", json={"amount": 1050},
+                       headers=h_app)
+            check("auction below-increment bid rejected",
+                  r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+            r = c.post(f"/api/auctions/{aid}/bid", json={"amount": 1100},
+                       headers=h_app)
+            check("auction bid accepted",
+                  r.status_code == 200 and r.json().get("bid_count") == 1,
+                  f"{r.status_code} {r.text[:160]}")
+            r = c.post(f"/api/auctions/{aid}/bid", json={"amount": 1200},
+                       headers=h_bidder)
+            check("auction outbid accepted",
+                  r.status_code == 200 and r.json().get("bid_count") == 2,
+                  f"{r.status_code} {r.text[:160]}")
+            # Race basics: a bid priced off the stale top (1200 == top)
+            # must lose, never land in history as a valid bid.
+            r = c.post(f"/api/auctions/{aid}/bid", json={"amount": 1200},
+                       headers=h_app)
+            check("auction stale-top bid rejected (race loser)",
+                  r.status_code in (400, 409), f"{r.status_code} {r.text[:120]}")
+            if h_eg:
+                r = c.post(f"/api/auctions/{aid}/bid", json={"amount": 1300},
+                           headers=h_eg)
+                check("isolation: EG user cannot bid on SA auction",
+                      r.status_code in (400, 403, 404, 409),
+                      f"{r.status_code} {r.text[:120]}")
+            r = c.get(f"/api/auctions/{aid}/state",
+                      params={"country_code": "SA"})
+            st = r.json() if r.status_code == 200 else {}
+            check("auction state current bid/count/reserve unmet",
+                  st.get("current_bid") == 1200 and st.get("bid_count") == 2
+                  and st.get("reserve_met") is False
+                  and st.get("buy_now_price") == 98765
+                  and st.get("ended") is False,
+                  f"{r.status_code} {st}")
+            r = c.get(f"/api/auctions/{aid}/bids",
+                      params={"country_code": "SA"})
+            check("auction bid list masked (no bidder ids)",
+                  r.status_code == 200 and "user_id" not in r.text
+                  and len(r.json()) == 2,
+                  f"{r.status_code} {r.text[:200]}")
+            r = c.post(f"/api/auctions/{aid}/buy-now", headers=h_bidder)
+            check("auction buy-now ends auction",
+                  r.status_code == 200 and r.json().get("status") == "ended",
+                  f"{r.status_code} {r.text[:160]}")
+            r2 = c.post(f"/api/auctions/{aid}/buy-now", headers=h_app)
+            r3 = c.post(f"/api/auctions/{aid}/bid", json={"amount": 9900},
+                        headers=h_app)
+            # Ended auctions leave the public filter, so 404 is the
+            # rejection shape here (400/409 also acceptable).
+            check("auction post-end buy-now/bid rejected",
+                  r2.status_code in (400, 404, 409)
+                  and r3.status_code in (400, 404, 409),
+                  f"buy-now={r2.status_code} bid={r3.status_code}")
+
+        # ============================================================
+        # Draft resume: create, autosave versions, publish idempotent
+        # ============================================================
+        draft_token = f"DR{suffix[:6]}"
+        r = c.post("/api/users/me/listing-drafts", json={
+            "kind": "create",
+            "client_draft_id": f"smoke-draft-{suffix}",
+            "payload": {"title": f"SMOKE مسودة {draft_token}",
+                        "category": "cars", "step": "details"},
+        }, headers=h_sa)
+        check("draft create v1",
+              r.status_code == 200 and r.json().get("version") == 1,
+              f"{r.status_code} {r.text[:200]}")
+        if r.status_code == 200:
+            draft_id = r.json()["id"]
+            r_retry = c.post("/api/users/me/listing-drafts", json={
+                "kind": "create",
+                "client_draft_id": f"smoke-draft-{suffix}",
+                "payload": {"title": "عنوان آخر يجب ألا يستبدل المسودة"},
+            }, headers=h_sa)
+            check("draft client_draft_id retry idempotent",
+                  r_retry.status_code == 200
+                  and r_retry.json().get("id") == draft_id,
+                  f"{r_retry.status_code} {r_retry.text[:160]}")
+            full = car_payload(f"SMOKE مسودة {draft_token} هيونداي", 66000)
+            full["step"] = "review"
+            r = c.put(f"/api/users/me/listing-drafts/{draft_id}", json={
+                "payload": full, "base_version": 1,
+            }, headers=h_sa)
+            check("draft autosave bumps version",
+                  r.status_code == 200 and r.json().get("version") == 2
+                  and draft_token in (r.json().get("title") or ""),
+                  f"{r.status_code} {r.text[:200]}")
+            r = c.put(f"/api/users/me/listing-drafts/{draft_id}", json={
+                "payload": {**full, "title": "SMOKE كتابة قديمة"},
+                "base_version": 1,
+            }, headers=h_sa)
+            check("draft stale autosave 409 with server copy",
+                  r.status_code == 409 and draft_token in r.text,
+                  f"{r.status_code} {r.text[:200]}")
+            r_get = c.get(f"/api/users/me/listing-drafts/{draft_id}",
+                          headers=h_sa)
+            r_list = c.get("/api/users/me/listing-drafts", headers=h_sa)
+            check("draft resume get + list",
+                  r_get.status_code == 200
+                  and r_get.json().get("version") == 2
+                  and draft_token in (r_get.json().get("title") or "")
+                  and any(d.get("id") == draft_id
+                          for d in r_list.json().get("drafts", [])),
+                  f"get={r_get.status_code} list={r_list.status_code}")
+            r = c.get(f"/api/users/me/listing-drafts/{draft_id}",
+                      headers=h_app)
+            check("draft owner-only read", r.status_code == 404,
+                  f"{r.status_code} {r.text[:120]}")
+            pub_key = f"smoke-publish-{suffix}"
+            r = c.post(f"/api/users/me/listing-drafts/{draft_id}/publish",
+                       json={"idempotency_key": pub_key}, headers=h_sa)
+            check("draft publish",
+                  r.status_code == 200 and bool(r.json().get("listing_id"))
+                  and r.json().get("already_published") is False,
+                  f"{r.status_code} {r.text[:200]}")
+            if r.status_code == 200:
+                pub_lid = r.json()["listing_id"]
+                r2 = c.post(f"/api/users/me/listing-drafts/{draft_id}/publish",
+                            json={"idempotency_key": pub_key}, headers=h_sa)
+                r3 = c.post(f"/api/users/me/listing-drafts/{draft_id}/publish",
+                            json={"idempotency_key": f"other-{suffix}"},
+                            headers=h_sa)
+                check("draft publish idempotent (same key / other key 409)",
+                      r2.status_code == 200
+                      and r2.json().get("already_published") is True
+                      and r2.json().get("listing_id") == pub_lid
+                      and r3.status_code == 409,
+                      f"retry={r2.status_code} {r2.text[:120]} other={r3.status_code}")
+                r = c.get("/api/listings", params={
+                    "category": "cars", "country_code": "SA", "q": draft_token})
+                hits = [i for i in r.json().get("items", [])
+                        if i.get("id") == pub_lid] if r.status_code == 200 else []
+                check("draft publish created exactly one listing",
+                      r.status_code == 200 and len(hits) == 1
+                      and r.json().get("total") == 1,
+                      f"{r.status_code} total={r.json().get('total') if r.status_code == 200 else '?'}")
+
+        # ============================================================
+        # Admin site controls (toggle enforcement via admin API)
+        # ============================================================
+        h_admin = {}
+        r = c.post("/api/auth/login", json={
+            "email": os.environ["ADMIN_EMAIL"],
+            "password": os.environ["ADMIN_PASSWORD"],
+        })
+        check("admin login", r.status_code == 200
+              and bool(r.json().get("access_token")),
+              f"{r.status_code} {r.text[:160]}")
+        if r.status_code == 200:
+            h_admin = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+            def put_control(key, value, headers=h_admin):
+                return c.put(f"/api/admin/controls/{key}",
+                             json={"value": value}, headers=headers)
+
+            r_non = put_control("banner", {"enabled": False}, headers=h_sa)
+            r_unk = put_control("no-such-control", {})
+            check("admin controls: non-admin 403, unknown key 404",
+                  r_non.status_code == 403 and r_unk.status_code == 404,
+                  f"non-admin={r_non.status_code} unknown={r_unk.status_code}")
+
+            # Catalog override: disable jobs + add a custom category.
+            r = put_control("catalog", {
+                "disabled": ["jobs"],
+                "custom": [{"key": "smoke_custom", "name_ar": "فئة دخان",
+                            "name_en": "Smoke Custom", "icon": "Tag"}],
+            })
+            r_cats = c.get("/api/meta/categories",
+                           params={"country_code": "SA"})
+            keys = [x.get("key") for x in r_cats.json()] \
+                if r_cats.status_code == 200 else []
+            check("catalog override: jobs hidden, custom shown",
+                  r.status_code == 200 and "jobs" not in keys
+                  and "smoke_custom" in keys and "cars" in keys,
+                  f"put={r.status_code} keys={keys[:8]}...")
+            job_body = {
+                "title": "SMOKE وظيفة أثناء تعطيل الفئة",
+                "description": "وظيفة للفحص أثناء تعطيل فئة الوظائف إداريًا",
+                "price": 5000, "category": "jobs",
+                "subcategory": "sales_retail",
+                "custom_fields": {
+                    "post_type": "offer", "job_title": "مندوب",
+                    "experience": "1_2", "employment_type": "full_time",
+                    "workplace_type": "on_site", "vacancies": 1,
+                    "salary_mode": "disclosed", "cv_required": False,
+                },
+                "city": "الرياض", "show_phone": False,
+            }
+            r = c.post("/api/listings", json=job_body, headers=h_sa)
+            check("catalog override: posting in disabled category 422",
+                  r.status_code == 422, f"{r.status_code} {r.text[:160]}")
+            put_control("catalog", {})
+            r_cats = c.get("/api/meta/categories",
+                           params={"country_code": "SA"})
+            keys = [x.get("key") for x in r_cats.json()] \
+                if r_cats.status_code == 200 else []
+            check("catalog override restored (jobs back)",
+                  "jobs" in keys and "smoke_custom" not in keys,
+                  f"keys={keys[:8]}...")
+
+            # Moderation hold: new-seller review toggle.
+            put_control("moderation", {"require_review_new_sellers": True})
+            hold_token = f"HD{suffix[:6]}"
+            r = c.post("/api/listings",
+                       json=car_payload(f"SMOKE محتجزة {hold_token}", 55000),
+                       headers=h_sa)
+            held_id = r.json().get("id") if r.status_code == 200 else None
+            r_search = c.get("/api/listings", params={
+                "category": "cars", "country_code": "SA", "q": hold_token})
+            leaked = [i for i in r_search.json().get("items", [])
+                      if i.get("id") == held_id] \
+                if r_search.status_code == 200 else [1]
+            check("moderation hold: new seller pending + hidden from search",
+                  r.status_code == 200
+                  and r.json().get("moderation") == "pending" and not leaked,
+                  f"{r.status_code} moderation={r.json().get('moderation') if r.status_code == 200 else '?'}")
+            put_control("moderation", {})
+            r = c.post("/api/listings",
+                       json=car_payload(f"SMOKE بعد رفع الاحتجاز {hold_token}",
+                                        56000),
+                       headers=h_sa)
+            check("moderation hold off: listing approved again",
+                  r.status_code == 200
+                  and r.json().get("moderation") == "approved",
+                  f"{r.status_code} {r.text[:160]}")
+
+            # Country pause: EG posting blocked, SA unaffected, then lift.
+            put_control("countries", {"disabled": ["EG"]})
+            eg_body = car_payload("SMOKE سيارة مصرية أثناء الإيقاف", 900000,
+                                  city="القاهرة")
+            r_eg_post = c.post("/api/listings", json=eg_body, headers=h_eg) \
+                if h_eg else None
+            check("country pause: EG posting 403",
+                  r_eg_post is not None and r_eg_post.status_code == 403,
+                  f"{r_eg_post.status_code if r_eg_post else 'no-eg-user'} "
+                  f"{r_eg_post.text[:120] if r_eg_post else ''}")
+            put_control("countries", {})
+            r_eg_post = c.post("/api/listings", json=eg_body, headers=h_eg) \
+                if h_eg else None
+            check("country pause lifted: EG posting succeeds",
+                  r_eg_post is not None and r_eg_post.status_code == 200
+                  and r_eg_post.json().get("country_code") == "EG",
+                  f"{r_eg_post.status_code if r_eg_post else 'no-eg-user'} "
+                  f"{r_eg_post.text[:160] if r_eg_post else ''}")
+
+            # Banner toggle on the public endpoint.
+            put_control("banner", {"enabled": True,
+                                   "text_ar": "تنبيه دخان", "text_en": "Smoke",
+                                   "url": "", "level": "info"})
+            r_on = c.get("/api/site/banner")
+            put_control("banner", {"enabled": False})
+            r_off = c.get("/api/site/banner")
+            check("banner toggle: public on/off",
+                  r_on.json().get("text_ar") == "تنبيه دخان"
+                  and r_off.json() == {},
+                  f"on={r_on.text[:80]} off={r_off.text[:40]}")
+
+        # ============================================================
+        # Round 3.1: notification language (ar -> en -> ur switch)
+        # Real flow: moderation hold -> admin approve (awaited
+        # templated notification) -> GET /api/notifications. The
+        # in-app record carries the same title/body handed to push.
+        # ============================================================
+        import time as _time
+        from datetime import datetime as _dt2, timedelta as _td2
+        from datetime import timezone as _tz2
+
+        def register2(name, local, phone, country):
+            r = c.post("/api/auth/register", json={
+                "name": name,
+                "email": f"{local}_{suffix}@example.com",
+                "password": "StrongPass@123",
+                "phone": phone, "country_code": country,
+            })
+            headers = ({"Authorization": f"Bearer {r.json()['access_token']}"}
+                       if r.status_code == 200 else {})
+            return r, headers
+
+        def notifs(headers):
+            r = c.get("/api/notifications", params={"limit": 100},
+                      headers=headers)
+            return r.json() if r.status_code == 200 and \
+                isinstance(r.json(), list) else []
+
+        def wait_notifs(headers, pred, tries=60):
+            items = []
+            for _ in range(tries):
+                items = notifs(headers)
+                if pred(items):
+                    break
+                _time.sleep(0.1)
+            return items
+
+        def put_control2(key, value):
+            return c.put(f"/api/admin/controls/{key}",
+                         json={"value": value}, headers=h_admin)
+
+        def held_then_approved(headers, title):
+            put_control2("moderation",
+                         {"require_review_new_sellers": True})
+            r = c.post("/api/listings", json=car_payload(title, 61000),
+                       headers=headers)
+            put_control2("moderation", {})
+            lid = r.json().get("id") if r.status_code == 200 else None
+            held = bool(lid) and r.json().get("moderation") == "pending"
+            ra = c.post(f"/api/admin/listings/{lid}/approve",
+                        headers=h_admin) if lid else None
+            return lid, held, ra
+
+        def approved_notif(headers, lid):
+            return [n for n in notifs(headers)
+                    if n.get("type") == "listing_approved"
+                    and n.get("entity_id") == lid]
+
+        _, h_lang = register2("Smoke Lang", "smoke_lang",
+                              f"55{suffix[:7]}", "SA")
+        if h_lang and h_admin:
+            lid_ar, held_ar, ra_ar = held_then_approved(
+                h_lang, "SMOKE لغة عربية افتراضية")
+            got = approved_notif(h_lang, lid_ar)
+            check("notif language: default ar approval notification",
+                  held_ar and ra_ar is not None
+                  and ra_ar.status_code == 200 and len(got) == 1
+                  and got[0].get("language") == "ar"
+                  and "تمت الموافقة" in (got[0].get("title") or ""),
+                  f"held={held_ar} got={[(n.get('language'), n.get('title')) for n in got]}")
+            r_en = c.put("/api/users/me", json={"language": "en"},
+                         headers=h_lang)
+            r_bad = c.put("/api/users/me", json={"language": "xx"},
+                          headers=h_lang)
+            check("notif language: switch to en accepted, xx rejected",
+                  r_en.status_code == 200
+                  and r_en.json().get("language") == "en"
+                  and r_bad.status_code == 422,
+                  f"en={r_en.status_code} bad={r_bad.status_code}")
+            lid_en, _, _ = held_then_approved(
+                h_lang, "SMOKE language switch english")
+            got = approved_notif(h_lang, lid_en)
+            check("notif language: en after switch",
+                  len(got) == 1 and got[0].get("language") == "en"
+                  and "Your listing was approved"
+                  in (got[0].get("title") or ""),
+                  f"got={[(n.get('language'), n.get('title')) for n in got]}")
+            c.put("/api/users/me", json={"language": "ur"}, headers=h_lang)
+            lid_ur, _, _ = held_then_approved(
+                h_lang, "SMOKE language switch urdu")
+            got = approved_notif(h_lang, lid_ur)
+            check("notif language: ur after second switch",
+                  len(got) == 1 and got[0].get("language") == "ur"
+                  and "منظور" in (got[0].get("title") or ""),
+                  f"got={[(n.get('language'), n.get('title')) for n in got]}")
+
+        # ============================================================
+        # Round 3.2: saved-search alerts (publish hook + dispatch)
+        # ============================================================
+        _, h_saver = register2("Smoke Saver", "smoke_saver",
+                               f"54{suffix[:7]}", "SA")
+        _, h_noalert = register2("Smoke NoAlert", "smoke_noalert",
+                                 f"53{suffix[:7]}", "SA")
+        ss_token = "ZQ" + suffix[:6].upper()
+
+        def save_search(headers, alerts=True):
+            return c.post("/api/search/save", json={
+                "q": ss_token, "category": "cars",
+                "alerts_enabled": alerts}, headers=headers)
+
+        def ss_alerts(headers, lid):
+            return [n for n in notifs(headers)
+                    if n.get("type") == "saved_search_match"
+                    and n.get("entity_id") == lid]
+
+        if h_saver and h_noalert and h_eg:
+            saves = [save_search(h_saver), save_search(h_eg),
+                     save_search(h_noalert, alerts=False),
+                     save_search(h_sa)]
+            check("saved-search: save SA/EG/alerts-off/own",
+                  all(r.status_code == 200 for r in saves),
+                  f"{[r.status_code for r in saves]}")
+            r = c.post("/api/listings",
+                       json=car_payload(f"SMOKE {ss_token} كورولا", 48000),
+                       headers=h_sa)
+            ss_lid = r.json().get("id") if r.status_code == 200 else None
+            wait_notifs(h_saver, lambda items: bool(ss_alerts(h_saver, ss_lid))
+                        if ss_lid else False)
+            got = ss_alerts(h_saver, ss_lid)
+            check("saved-search: matching publish alerts saver once",
+                  r.status_code == 200 and len(got) == 1
+                  and ss_token in (got[0].get("title") or ""),
+                  f"publish={r.status_code} alerts={len(got)} "
+                  f"title={got[0].get('title') if got else ''}")
+            _time.sleep(0.3)  # fan-out is sequential; saver was first
+            check("saved-search isolation: EG saver gets no SA alert",
+                  ss_alerts(h_eg, ss_lid) == [],
+                  f"eg_alerts={len(ss_alerts(h_eg, ss_lid))}")
+            check("saved-search: alerts-off + own listing get no alert",
+                  ss_alerts(h_noalert, ss_lid) == []
+                  and ss_alerts(h_sa, ss_lid) == [],
+                  f"off={len(ss_alerts(h_noalert, ss_lid))} "
+                  f"own={len(ss_alerts(h_sa, ss_lid))}")
+
+            async def _redispatch(lid):
+                doc = await server.db.listings.find_one({"id": lid})
+                return await server._alerts.dispatch_saved_search_alerts(
+                    server.db, doc, server._send_user_notification)
+
+            r_re = c.post(f"/api/admin/listings/{ss_lid}/approve",
+                          headers=h_admin)
+            counts = asyncio.run(_redispatch(ss_lid))
+            check("saved-search: re-approve + re-dispatch no double alert",
+                  r_re.status_code == 200
+                  and r_re.json().get("updated") == 0
+                  and counts.get("sent") == 0
+                  and counts.get("duplicates", 0) >= 1
+                  and len(ss_alerts(h_saver, ss_lid)) == 1,
+                  f"reapprove={r_re.text[:60]} counts={counts} "
+                  f"alerts={len(ss_alerts(h_saver, ss_lid))}")
+            r = c.post("/api/listings",
+                       json=car_payload("SMOKE سيارة لا تطابق البحث", 47000),
+                       headers=h_sa)
+            nm_lid = r.json().get("id") if r.status_code == 200 else None
+            counts = asyncio.run(_redispatch(nm_lid)) if nm_lid else {}
+            check("saved-search: non-matching publish alerts nobody",
+                  r.status_code == 200 and counts.get("matched") == 0
+                  and counts.get("sent") == 0
+                  and ss_alerts(h_saver, nm_lid) == [],
+                  f"publish={r.status_code} counts={counts}")
+
+        # ============================================================
+        # Round 3.3: car file (ملف سيارتي)
+        # ============================================================
+        _today = _dt2.now(_tz2.utc).date()
+        plate = "SMKPLATE" + suffix[:4].upper()
+        vin = "SMKVIN" + suffix[:8].upper() + "123"
+        r = c.post("/api/users/me/cars", json={"payload": {
+            "brand": "تويوتا", "model": "لاندكروزر", "year": 2022,
+            "plate": plate, "vin": vin, "mileage_km": 80000,
+            "transmission": "automatic", "fuel_type": "petrol",
+            "documents": {
+                "registration": {
+                    "expiry": (_today + _td2(days=10)).isoformat()},
+                "insurance": {
+                    "expiry": (_today - _td2(days=5)).isoformat()},
+                "inspection": {
+                    "expiry": (_today + _td2(days=200)).isoformat()},
+            },
+            "next_service_date": (_today + _td2(days=5)).isoformat(),
+        }}, headers=h_sa)
+        car = r.json() if r.status_code == 200 else {}
+        car_id = car.get("id")
+        _rems = {(x.get("type"), x.get("document"), x.get("status"))
+                 for x in car.get("reminders", [])}
+        check("car file: create + owner plate/VIN + expiry reminders",
+              r.status_code == 200 and bool(car_id)
+              and car.get("plate") == plate and car.get("vin") == vin
+              and ("document", "registration", "expiring") in _rems
+              and ("document", "insurance", "expired") in _rems
+              and car.get("documents_status", {}).get(
+                  "inspection", {}).get("status") == "valid",
+              f"{r.status_code} reminders={sorted(str(x) for x in _rems)}")
+        if car_id:
+            r = c.post(f"/api/users/me/cars/{car_id}/records",
+                       json={"payload": {
+                           "kind": "service", "title": "تغيير زيت وفلاتر",
+                           "mileage_km": 81000, "cost": 654321,
+                           "currency": "SAR",
+                           "receipt_url":
+                               "https://example.com/receipt-secret-xyz.pdf",
+                       }}, headers=h_sa)
+            r2 = c.post(f"/api/users/me/cars/{car_id}/records",
+                        json={"payload": {
+                            "kind": "accident", "title": "حادث بسيط",
+                            "severity": "minor", "mileage_km": 80500,
+                        }}, headers=h_sa)
+            car2 = r2.json() if r2.status_code == 200 else {}
+            check("car file: records + summary + odometer advances",
+                  r.status_code == 200 and r2.status_code == 200
+                  and car2.get("summary", {}).get("records_count") == 2
+                  and car2.get("summary", {}).get(
+                      "service_records_count") == 1
+                  and car2.get("summary", {}).get("accidents_count") == 1
+                  and car2.get("mileage_km") == 81000,
+                  f"{r.status_code}/{r2.status_code} "
+                  f"summary={car2.get('summary')} km={car2.get('mileage_km')}")
+
+            async def _car_sweep():
+                return await server._alerts.sweep_car_document_reminders(
+                    server.db, server._send_user_notification)
+
+            counts = asyncio.run(_car_sweep())
+            doc_notifs = [n for n in notifs(h_sa)
+                          if n.get("type") == "car_document_expiry"]
+            _doc_text = " ".join((n.get("title") or "") + (n.get("body") or "")
+                                 for n in doc_notifs)
+            check("car file: expiry sweep notifies (استمارة+تأمين, ar)",
+                  counts.get("sent") == 2 and len(doc_notifs) == 2
+                  and "استمارة" in _doc_text and "تأمين" in _doc_text,
+                  f"counts={counts} notifs={len(doc_notifs)}")
+            counts2 = asyncio.run(_car_sweep())
+            doc_notifs2 = [n for n in notifs(h_sa)
+                           if n.get("type") == "car_document_expiry"]
+            check("car file: second expiry sweep sends nothing twice",
+                  counts2.get("sent") == 0 and len(doc_notifs2) == 2,
+                  f"counts={counts2} notifs={len(doc_notifs2)}")
+
+            r = c.put(f"/api/users/me/cars/{car_id}/share",
+                      json={"enabled": True}, headers=h_sa)
+            share_token = (r.json().get("share") or {}).get("token") \
+                if r.status_code == 200 else None
+            r_rep = c.get(f"/api/cars/{car_id}/report",
+                          params={"token": share_token or ""})
+            check("car file: share report strips plate/VIN/cost/receipt",
+                  r.status_code == 200 and bool(share_token)
+                  and r_rep.status_code == 200
+                  and plate not in r_rep.text and vin not in r_rep.text
+                  and "654321" not in r_rep.text
+                  and "receipt-secret" not in r_rep.text
+                  and "تغيير زيت" in r_rep.text
+                  and r_rep.json().get("owner_reported") is True,
+                  f"share={r.status_code} report={r_rep.status_code}")
+            r_wrong = c.get(f"/api/cars/{car_id}/report",
+                            params={"token": "wrong-token"})
+            c.put(f"/api/users/me/cars/{car_id}/share",
+                  json={"enabled": False}, headers=h_sa)
+            r_revoked = c.get(f"/api/cars/{car_id}/report",
+                              params={"token": share_token or ""})
+            check("car file: wrong token 404, revoke kills report",
+                  r_wrong.status_code == 404
+                  and r_revoked.status_code == 404,
+                  f"wrong={r_wrong.status_code} revoked={r_revoked.status_code}")
+
+            r = c.post(f"/api/users/me/cars/{car_id}/sell-draft",
+                       json={"payload": {}}, headers=h_sa)
+            payload = r.json().get("payload") or {} \
+                if r.status_code == 200 else {}
+            draft_id2 = (r.json().get("draft") or {}).get("id") \
+                if r.status_code == 200 else None
+            r_draft = c.get(f"/api/users/me/listing-drafts/{draft_id2}",
+                            headers=h_sa) if draft_id2 else None
+            check("car file: sell-in-one-tap prefilled draft, no plate/VIN",
+                  r.status_code == 200 and bool(draft_id2)
+                  and "لاندكروزر" in (payload.get("title") or "")
+                  and payload.get("custom_fields", {}).get(
+                      "car_file_id") == car_id
+                  and plate not in r.text and vin not in r.text
+                  and r_draft is not None and r_draft.status_code == 200
+                  and "لاندكروزر" in r_draft.text,
+                  f"{r.status_code} payload_title={payload.get('title')} "
+                  f"draft={r_draft.status_code if r_draft else '-'}")
+
+            r_eg_get = c.get(f"/api/users/me/cars/{car_id}", headers=h_eg) \
+                if h_eg else None
+            c.put("/api/users/me", json={"country_code": "EG"},
+                  headers=h_sa)
+            r_owner_eg = c.get(f"/api/users/me/cars/{car_id}", headers=h_sa)
+            c.put("/api/users/me", json={"country_code": "SA"},
+                  headers=h_sa)
+            r_owner_sa = c.get(f"/api/users/me/cars/{car_id}", headers=h_sa)
+            check("car file isolation: EG user + owner-in-EG 404, back in SA 200",
+                  r_eg_get is not None and r_eg_get.status_code == 404
+                  and r_owner_eg.status_code == 404
+                  and r_owner_sa.status_code == 200,
+                  f"eg={r_eg_get.status_code if r_eg_get else '-'} "
+                  f"owner_eg={r_owner_eg.status_code} "
+                  f"owner_sa={r_owner_sa.status_code}")
+
+        # ============================================================
+        # Round 3.4: daily digest claim (cron + scheduler)
+        # Mail transport is stubbed to capture payloads only; claim,
+        # seller selection, localization and send loop are real.
+        # ============================================================
+        r_none = c.post("/api/cron/daily-digest")
+        r_wrong = c.post("/api/cron/daily-digest",
+                         headers={"X-Cron-Secret": "wrong-secret"})
+        r_query = c.post("/api/cron/daily-digest",
+                         params={"secret": os.environ["CRON_SECRET"]})
+        check("digest: missing/wrong/query-param secret all 403",
+              r_none.status_code == 403 and r_wrong.status_code == 403
+              and r_query.status_code == 403,
+              f"none={r_none.status_code} wrong={r_wrong.status_code} "
+              f"query={r_query.status_code}")
+        _captured = []
+        _orig_send = server.resend.Emails.__dict__.get("send")
+        _orig_key = server.RESEND_API_KEY
+        server.RESEND_API_KEY = "smoke-fake-key"
+        server.resend.Emails.send = staticmethod(
+            lambda params: _captured.append(params) or {"id": "smoke"})
+        try:
+            r_run = c.post("/api/cron/daily-digest", headers={
+                "X-Cron-Secret": os.environ["CRON_SECRET"]})
+            _sent_first = len(_captured)
+            r_again = c.post("/api/cron/daily-digest", headers={
+                "X-Cron-Secret": os.environ["CRON_SECRET"]})
+        finally:
+            server.RESEND_API_KEY = _orig_key
+            if _orig_send is None:
+                del server.resend.Emails.send
+            else:
+                server.resend.Emails.send = _orig_send
+        _run = r_run.json() if r_run.status_code == 200 else {}
+        _subjects = " | ".join(str(p.get("subject") or "")
+                               for p in _captured)
+        check("digest: claimed run sends once per seller, localized",
+              r_run.status_code == 200 and _run.get("total_sellers", 0) > 0
+              and _run.get("sent") == _run.get("total_sellers")
+              and _run.get("failed") == 0
+              and _sent_first == _run.get("sent")
+              and "ملخصك اليومي" in _subjects
+              and "روزانہ" in _subjects,
+              f"{r_run.status_code} {_run} captured={_sent_first} "
+              f"subjects={_subjects[:160]}")
+        check("digest: second cron run already-sent, no double-send",
+              r_again.status_code == 200
+              and r_again.json().get("already_sent_today") is True
+              and r_again.json().get("sent") == 0
+              and len(_captured) == _sent_first,
+              f"{r_again.status_code} {r_again.text[:120]} "
+              f"captured={len(_captured)}")
+
+        async def _scheduler_probe():
+            runs = []
+
+            async def runner(day):
+                runs.append(day)
+                return {}
+
+            due = _dt2(2099, 1, 2, 18, 0, tzinfo=_tz2.utc)
+            await server._daily_digest_scheduler(
+                server.db, runner, hour_utc=17, interval_s=0,
+                now_fn=lambda: due, max_iterations=3)
+            second_claim = await server._claim_daily_digest(
+                server.db, "2099-01-02")
+            released = await server._release_daily_digest(
+                server.db, "2099-01-02")
+            reclaim = await server._claim_daily_digest(
+                server.db, "2099-01-02")
+            await server._release_daily_digest(server.db, "2099-01-02")
+            runs2 = []
+
+            async def runner2(day):
+                runs2.append(day)
+                return {}
+
+            early = _dt2(2099, 1, 3, 10, 0, tzinfo=_tz2.utc)
+            await server._daily_digest_scheduler(
+                server.db, runner2, hour_utc=17, interval_s=0,
+                now_fn=lambda: early, max_iterations=2)
+            # True proves the not-due scheduler never claimed that day.
+            unclaimed = await server._claim_daily_digest(
+                server.db, "2099-01-03")
+            await server._release_daily_digest(server.db, "2099-01-03")
+            return runs, second_claim, released, reclaim, runs2, unclaimed
+
+        (_runs, _second, _released, _reclaim,
+         _runs2, _unclaimed) = asyncio.run(_scheduler_probe())
+        check("digest scheduler: due day claimed+run once in 3 ticks",
+              _runs == ["2099-01-02"] and _second is False
+              and _released is True and _reclaim is True,
+              f"runs={_runs} second_claim={_second} "
+              f"released={_released} reclaim={_reclaim}")
+        check("digest scheduler: before hour no run, no claim",
+              _runs2 == [] and _unclaimed is True,
+              f"runs={_runs2} unclaimed={_unclaimed}")
+
+        # ============================================================
+        # City landing quality gates (SEO S3 thresholds)
+        # city >=10 listings + >=3 sellers; city-category >=8 + >=3.
+        # Gate fixtures are seeded directly (read-path gate); the
+        # listings above already proved the create path. A local stub
+        # serves the SPA shell so human-vs-bot parity is offline.
+        # ============================================================
+        import threading
+        from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        class _Shell(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = (b'<html><head><title>shell</title></head><body>'
+                        b'<div id="root">SMOKE-SHELL</div></body></html>')
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        _shell_srv = HTTPServer(("127.0.0.1", 0), _Shell)
+        threading.Thread(target=_shell_srv.serve_forever, daemon=True).start()
+        os.environ["SEO_FRONTEND_SHELL_URL"] = (
+            f"http://127.0.0.1:{_shell_srv.server_address[1]}/index.html")
+        _saved_no_proxy = {k: os.environ.get(k)
+                           for k in ("NO_PROXY", "no_proxy")}
+        os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1,localhost"
+        try:
+            _now = _dt.now(_tz.utc)
+
+            def _gate_docs(city_id, city_name, parent, n, sellers):
+                return [{
+                    "id": f"smoke-gate-{city_id}-{i}",
+                    "user_id": f"smoke-gate-seller-{i % sellers}",
+                    "title": f"SMOKE بوابة {city_name} {i}",
+                    "description": "إعلان بوابة جودة لصفحة مدينة",
+                    "price": 40000 + i * 1000, "currency": "ر.س",
+                    "currency_code": "SAR", "category": "cars",
+                    "subcategory": "cars_used",
+                    "custom_fields": {"make": "تويوتا", "model": "كامري"},
+                    "country_code": "SA", "city": city_name,
+                    "city_id": city_id, "region_id": parent,
+                    "location_path_ids": [parent, city_id],
+                    "status": "active", "moderation": "approved",
+                    "slug": f"smoke-gate-{city_id}-{i}",
+                    "images": [], "views": 0, "favorites": 0,
+                    "created_at": _now.isoformat(),
+                    "updated_at": _now.isoformat(),
+                    "expires_at": (_now + _td(days=30)).isoformat(),
+                } for i in range(n)]
+
+            async def _seed_gate():
+                docs = (
+                    _gate_docs("sa-bur", "بريدة", "sa-central", 3, 3)
+                    + _gate_docs("sa-onz", "عنيزة", "sa-central", 10, 1)
+                    + _gate_docs("sa-jed", "جدة", "sa-western", 10, 3))
+                await server.db.listings.insert_many(docs)
+                return len(docs)
+
+            _seeded_gate = asyncio.run(_seed_gate())
+            bot = {"User-Agent": "Googlebot/2.1"}
+            human = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)"}
+
+            # Empty city (الخرج: real adm2 node, zero listings).
+            r = c.get("/city/sa-khj", headers=bot)
+            check("city gate empty: bot 404 + noindex",
+                  r.status_code == 404
+                  and "noindex" in r.headers.get("x-robots-tag", ""),
+                  f"{r.status_code} x-robots={r.headers.get('x-robots-tag')}")
+            r = c.get("/city/sa-khj", headers=human)
+            check("city gate empty: human SPA shell 200",
+                  r.status_code == 200 and "SMOKE-SHELL" in r.text,
+                  f"{r.status_code} len={len(r.text)}")
+            # Thin city (3 listings < 10).
+            r = c.get("/city/sa-bur", headers=bot)
+            check("city gate thin: bot 200 noindex (meta + header)",
+                  r.status_code == 200
+                  and 'content="noindex, follow"' in r.text
+                  and "noindex" in r.headers.get("x-robots-tag", ""),
+                  f"{r.status_code} x-robots={r.headers.get('x-robots-tag')} "
+                  f"seeded={_seeded_gate}")
+            r = c.get("/city/sa-bur", headers=human)
+            check("city gate thin: human SPA shell 200",
+                  r.status_code == 200 and "SMOKE-SHELL" in r.text,
+                  f"{r.status_code} len={len(r.text)}")
+            # Seller gate: 10 listings but a single seller is a
+            # storefront doorway, not a market page.
+            r = c.get("/city/sa-onz", headers=bot)
+            check("city gate seller threshold: 10 listings/1 seller noindex",
+                  r.status_code == 200
+                  and 'content="noindex, follow"' in r.text,
+                  f"{r.status_code} x-robots={r.headers.get('x-robots-tag')}")
+            # Indexable city (10 listings, 3 sellers, priced capsule).
+            r = c.get("/city/sa-jed", headers=bot)
+            check("city gate indexable: bot 200 index, no noindex header",
+                  r.status_code == 200
+                  and 'content="index, follow' in r.text
+                  and "noindex" not in r.headers.get("x-robots-tag", ""),
+                  f"{r.status_code} x-robots={r.headers.get('x-robots-tag')}")
+            r = c.get("/city/sa-jed", headers=human)
+            check("city gate indexable: human SPA shell 200",
+                  r.status_code == 200 and "SMOKE-SHELL" in r.text,
+                  f"{r.status_code} len={len(r.text)}")
+            # City-category: cars clears >=8; jobs is empty there.
+            r = c.get("/city/sa-jed/cars", headers=bot)
+            check("city-category gate indexable (10 cars >= 8)",
+                  r.status_code == 200
+                  and 'content="index, follow' in r.text,
+                  f"{r.status_code} x-robots={r.headers.get('x-robots-tag')}")
+            r = c.get("/city/sa-jed/jobs", headers=bot)
+            check("city-category gate empty: bot 404 + noindex",
+                  r.status_code == 404
+                  and "noindex" in r.headers.get("x-robots-tag", ""),
+                  f"{r.status_code} x-robots={r.headers.get('x-robots-tag')}")
+            r_city = c.get("/city/sa-nope99", headers=bot)
+            r_cat = c.get("/city/sa-jed/no-such-category", headers=bot)
+            check("city gate unknown city/category 404",
+                  r_city.status_code == 404 and r_cat.status_code == 404,
+                  f"city={r_city.status_code} category={r_cat.status_code}")
+        finally:
+            _shell_srv.shutdown()
+            os.environ.pop("SEO_FRONTEND_SHELL_URL", None)
+            for _k, _v in _saved_no_proxy.items():
+                if _v is None:
+                    os.environ.pop(_k, None)
+                else:
+                    os.environ[_k] = _v
     return finish()
 
 

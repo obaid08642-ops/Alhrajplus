@@ -145,7 +145,12 @@ def build_search_blob(listing: dict) -> str:
             fields.extend([node.get("name_ar", ""), node.get("name_en", "")])
     cf = listing.get("custom_fields") or {}
     if isinstance(cf, dict):
-        fields.extend(str(v) for v in cf.values() if v is not None)
+        # reserve_price is secret: indexing it made the reserve both
+        # searchable (q=<reserve> oracle) and visible wherever the
+        # stored blob rides along in a public payload (detail/active
+        # auctions) — caught by tools/smoke_local.py 2026-12-11.
+        fields.extend(str(v) for k, v in cf.items()
+                      if v is not None and k != "reserve_price")
     try:
         import taxonomy as _tx
         fields.extend(_tx.search_synonym_terms(
