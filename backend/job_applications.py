@@ -31,6 +31,7 @@ from urllib.parse import urlparse
 from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
 
+from public_replies import mask_contact_info
 from search_engine import public_listing_filter_for_country
 from trust_lifecycle import identity_verified_active
 
@@ -102,8 +103,8 @@ def _active_cc(user: dict) -> str:
     return str((user or {}).get("country_code") or "SA").upper().strip() or "SA"
 
 
-def normalize_status(status: Optional[str]) -> str:
-    status = (status or "submitted").strip().lower()
+def normalize_status(status) -> str:
+    status = str(status or "submitted").strip().lower()
     return _LEGACY_STATUS.get(status, status if status in STATUSES
                               else "submitted")
 
@@ -112,10 +113,15 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _cf(listing) -> dict:
+    cf = listing.get("custom_fields") if isinstance(listing, dict) else None
+    return cf if isinstance(cf, dict) else {}
+
+
 def is_job_offer(listing: dict) -> bool:
     if (listing or {}).get("category") != "jobs":
         return False
-    cf = listing.get("custom_fields") or {}
+    cf = _cf(listing)
     # legacy rows: subcategory carried intent before 4J-1
     if listing.get("subcategory") == "job_seeker":
         return False
@@ -125,7 +131,7 @@ def is_job_offer(listing: dict) -> bool:
 def is_job_seeker(listing: dict) -> bool:
     if (listing or {}).get("category") != "jobs":
         return False
-    cf = listing.get("custom_fields") or {}
+    cf = _cf(listing)
     return (cf.get("post_type") == "seeker"
             or listing.get("subcategory") == "job_seeker")
 
@@ -135,15 +141,21 @@ def seeker_contact_hidden(listing: dict) -> bool:
     opted to show them (``show_phone`` true AND ``contact_public``)."""
     if not is_job_seeker(listing):
         return False
-    cf = listing.get("custom_fields") or {}
+    cf = _cf(listing)
     return not (listing.get("show_phone") and cf.get("contact_public"))
 
 
 def screening_questions(listing: dict) -> list:
-    raw = (listing or {}).get("screening_questions") or []
+    raw = (listing or {}).get("screening_questions")
+    if not isinstance(raw, list):
+        return []  # legacy string/dict must not iterate chars/keys
     out = []
     for q in raw[:MAX_SCREENING_QUESTIONS]:
-        text = str(q).strip()[:300]
+        if not isinstance(q, str):
+            continue
+        # Smoke16-B: screening questions are shown to every
+        # applicant; contact patterns are masked on read too.
+        text = mask_contact_info(q.strip())[0][:300]
         if text:
             out.append(text)
     return out
@@ -157,7 +169,10 @@ def clean_screening_questions(raw) -> list:
             422, "screening_questions: at most 2 questions")
     out = []
     for q in raw:
-        text = str(q or "").strip()
+        if not isinstance(q, str):
+            raise HTTPException(
+                422, "screening_questions: each question 1-300 chars")
+        text = mask_contact_info(q.strip())[0]
         if not text or len(text) > 300:
             raise HTTPException(
                 422, "screening_questions: each question 1-300 chars")
@@ -166,7 +181,7 @@ def clean_screening_questions(raw) -> list:
 
 
 def _deadline_passed(listing: dict) -> bool:
-    cf = listing.get("custom_fields") or {}
+    cf = _cf(listing)
     raw = cf.get("application_deadline")
     if not raw:
         return False
@@ -205,20 +220,23 @@ async def apply_to_job(db, listing_id: str, body: dict, user: dict,
             or any(not str(a or "").strip() for a in answers):
         raise HTTPException(
             422, "أجب عن أسئلة صاحب العمل قبل التقديم")
-    answers = [str(a).strip()[:1000] for a in answers]
-    cf = listing.get("custom_fields") or {}
-    resume_url = (body.get("resume_url") or "").strip() or None
-    resume_name = (body.get("resume_file_name") or "").strip()[:180]
+    answers = [mask_contact_info(str(a).strip())[0][:1000]
+               for a in answers]
+    cf = _cf(listing)
+    resume_url = (str(body.get("resume_url") or "").strip() or None)
+    resume_name = str(body.get("resume_file_name") or "").strip()[:180]
     if resume_url:
         resume_url = validate_resume_url(resume_url)
     if not resume_url:
         me = await db.users.find_one({"id": user["id"]},
                                      {"_id": 0, "resume": 1})
-        saved = (me or {}).get("resume") or {}
+        saved = (me or {}).get("resume")
+        if not isinstance(saved, dict):
+            saved = {}  # Smoke16-B non-dict resume scrub
         # Revalidate the saved link; an invalid legacy URL counts as
         # no resume (CV-required gate below), never reaches employer.
         resume_url = safe_resume_url(saved.get("url"))
-        resume_name = resume_name or saved.get("file_name") or ""
+        resume_name = resume_name or str(saved.get("file_name") or "")
     if not resume_url and cf.get("cv_required") is not False:
         raise HTTPException(400, "Upload a resume before applying")
     now = _now()
@@ -227,7 +245,8 @@ async def apply_to_job(db, listing_id: str, body: dict, user: dict,
         "applicant_id": user["id"], "owner_id": listing["user_id"],
         "country_code": country_code, "resume_url": resume_url,
         "resume_file_name": resume_name,
-        "cover_note": (body.get("cover_note") or "").strip()[:5000],
+        "cover_note": mask_contact_info(
+            str(body.get("cover_note") or "").strip())[0][:5000],
         "screening_questions": questions,
         "screening_answers": answers,
         "status": "submitted",
@@ -246,6 +265,15 @@ async def apply_to_job(db, listing_id: str, body: dict, user: dict,
             winner["status"] = normalize_status(winner.get("status"))
             return {**_scrub_resume(winner), "already_applied": True}
         raise
+    # Smoke16-B screening race: questions changed between our read
+    # and insert (employer rewrite raced the apply) — answers no
+    # longer match questions; roll our row back and ask to retry.
+    _fresh = await db.listings.find_one(
+        {"id": listing_id}, {"_id": 0, "screening_questions": 1})
+    if _fresh is not None and screening_questions(_fresh) != questions:
+        await db.job_applications.delete_one({"id": application["id"]})
+        raise HTTPException(
+            409, "تغيّرت أسئلة صاحب العمل — راجعها وقدّم من جديد")
     # A freshly uploaded CV becomes the saved resume for next time.
     if resume_url and body.get("resume_url"):
         await db.users.update_one(
@@ -258,7 +286,30 @@ async def apply_to_job(db, listing_id: str, body: dict, user: dict,
     return {k: v for k, v in application.items() if k != "_id"}
 
 
+def _page(limit, offset, cap=500):
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError):
+        limit = 100
+    try:
+        offset = int(offset)
+    except (TypeError, ValueError):
+        offset = 0
+    return max(1, min(limit, cap)), max(0, min(offset, 10000))
+
+
+async def _find_page(coll, query, limit, offset):
+    cursor = coll.find(query, {"_id": 0}).sort("created_at", -1)
+    if hasattr(cursor, "skip"):
+        return await cursor.skip(offset).limit(limit).to_list(
+            length=limit)
+    rows = await cursor.limit(offset + limit).to_list(
+        length=offset + limit)
+    return rows[offset:offset + limit]
+
+
 async def _listing_summaries(db, listing_ids: list) -> dict:
+    listing_ids = [i for i in listing_ids if isinstance(i, str) and i]
     if not listing_ids:
         return {}
     rows = await db.listings.find(
@@ -266,23 +317,31 @@ async def _listing_summaries(db, listing_ids: list) -> dict:
         {"_id": 0, "id": 1, "title": 1, "city": 1, "country_code": 1,
          "category": 1, "subcategory": 1, "custom_fields": 1,
          "status": 1}).to_list(length=len(listing_ids))
-    return {r["id"]: r for r in rows}
+    return {r["id"]: r for r in rows
+            if isinstance(r, dict) and r.get("id")}
 
 
-async def my_applications(db, user: dict) -> list:
-    rows = await db.job_applications.find(
+async def my_applications(db, user: dict, limit=100, offset=0) -> list:
+    limit, offset = _page(limit, offset, cap=200)
+    rows = await _find_page(
+        db.job_applications,
         {"applicant_id": user["id"], "country_code": _active_cc(user)},
-        {"_id": 0}
-    ).sort("created_at", -1).limit(200).to_list(length=200)
+        limit, offset)
     listings = await _listing_summaries(
-        db, list({r["listing_id"] for r in rows}))
+        db, list({r.get("listing_id") for r in rows
+                  if isinstance(r, dict)}))
     for row in rows:
         _scrub_resume(row)
         row["status"] = normalize_status(row.get("status"))
-        listing = listings.get(row["listing_id"]) or {}
-        cf = listing.get("custom_fields") or {}
+        if isinstance(row.get("screening_questions"), list):
+            row["screening_questions"] = [
+                mask_contact_info(str(q))[0]
+                for q in row["screening_questions"]
+                if isinstance(q, str)]
+        listing = listings.get(row.get("listing_id")) or {}
+        cf = _cf(listing)
         row["listing"] = {
-            "id": row["listing_id"], "title": listing.get("title"),
+            "id": row.get("listing_id"), "title": listing.get("title"),
             "city": listing.get("city"),
             "company_name": cf.get("company_name"),
             "status": listing.get("status"),
@@ -290,8 +349,10 @@ async def my_applications(db, user: dict) -> list:
     return rows
 
 
-async def _applicant_cards(db, rows: list) -> list:
-    ids = list({r["applicant_id"] for r in rows})
+async def _applicant_cards(db, rows: list, owner_id=None) -> list:
+    rows = [r for r in rows if isinstance(r, dict)]
+    ids = list({r.get("applicant_id") for r in rows
+                if isinstance(r.get("applicant_id"), str)})
     users = {}
     if ids:
         found = await db.users.find(
@@ -301,6 +362,8 @@ async def _applicant_cards(db, rows: list) -> list:
              "banned": 1}).to_list(length=len(ids))
         users = {}
         for u in found:
+            if not isinstance(u, dict) or not u.get("id"):
+                continue
             if u.get("banned"):
                 # Banned applicant: no name/avatar/verified disclosure.
                 users[u["id"]] = {"id": u["id"], "name": "مستخدم",
@@ -310,15 +373,41 @@ async def _applicant_cards(db, rows: list) -> list:
             u.pop("identity_expires_at", None)
             u.pop("banned", None)
             users[u["id"]] = u
+    # Smoke16-B block-resume: a block in either direction between
+    # employer and applicant hides the resume link (and identity
+    # card) — blocking must not leave the CV reachable.
+    blocked_ids = set()
+    _blocks = getattr(db, "blocks", None)
+    if owner_id and ids and _blocks is not None:
+        async for brow in _blocks.find(
+                {"$or": [{"blocker_id": owner_id,
+                          "blocked_id": {"$in": ids}},
+                         {"blocked_id": owner_id,
+                          "blocker_id": {"$in": ids}}]},
+                {"_id": 0, "blocker_id": 1, "blocked_id": 1}):
+            blocked_ids.add(brow.get("blocker_id"))
+            blocked_ids.add(brow.get("blocked_id"))
+        blocked_ids.discard(owner_id)
     for row in rows:
         _scrub_resume(row)
         row["status"] = normalize_status(row.get("status"))
-        row["applicant"] = users.get(row["applicant_id"]) or {
-            "id": row["applicant_id"], "name": "مستخدم"}
+        if isinstance(row.get("screening_questions"), list):
+            row["screening_questions"] = [
+                mask_contact_info(str(q))[0]
+                for q in row["screening_questions"]
+                if isinstance(q, str)]
+        if row.get("applicant_id") in blocked_ids:
+            row["resume_url"] = None
+            row["applicant"] = {"id": row.get("applicant_id"),
+                                "name": "مستخدم"}
+            continue
+        row["applicant"] = users.get(row.get("applicant_id")) or {
+            "id": row.get("applicant_id"), "name": "مستخدم"}
     return rows
 
 
-async def listing_applicants(db, listing_id: str, user: dict) -> list:
+async def listing_applicants(db, listing_id: str, user: dict,
+                             limit=100, offset=0) -> list:
     listing = await db.listings.find_one(
         {"id": listing_id},
         {"_id": 0, "user_id": 1, "country_code": 1})
@@ -326,25 +415,28 @@ async def listing_applicants(db, listing_id: str, user: dict) -> list:
             or str(listing.get("country_code") or "SA").upper() != _active_cc(user):
         raise HTTPException(
             403, "Only the listing owner can view applications")
-    rows = await db.job_applications.find(
+    limit, offset = _page(limit, offset)
+    rows = await _find_page(
+        db.job_applications,
         {"listing_id": listing_id, "country_code": _active_cc(user)},
-        {"_id": 0}
-    ).sort("created_at", -1).limit(500).to_list(length=500)
-    return await _applicant_cards(db, rows)
+        limit, offset)
+    return await _applicant_cards(db, rows, owner_id=user["id"])
 
 
-async def employer_inbox(db, user: dict) -> list:
-    rows = await db.job_applications.find(
+async def employer_inbox(db, user: dict, limit=100, offset=0) -> list:
+    limit, offset = _page(limit, offset)
+    rows = await _find_page(
+        db.job_applications,
         {"owner_id": user["id"], "country_code": _active_cc(user)},
-        {"_id": 0}
-    ).sort("created_at", -1).limit(500).to_list(length=500)
+        limit, offset)
     listings = await _listing_summaries(
-        db, list({r["listing_id"] for r in rows}))
+        db, list({r.get("listing_id") for r in rows
+                  if isinstance(r, dict)}))
     for row in rows:
-        listing = listings.get(row["listing_id"]) or {}
-        row["listing"] = {"id": row["listing_id"],
+        listing = listings.get(row.get("listing_id")) or {}
+        row["listing"] = {"id": row.get("listing_id"),
                           "title": listing.get("title")}
-    return await _applicant_cards(db, rows)
+    return await _applicant_cards(db, rows, owner_id=user["id"])
 
 
 async def update_application_status(db, application_id: str, status: str,
@@ -420,16 +512,40 @@ async def set_screening_questions(db, listing_id: str, raw, user: dict):
         raise HTTPException(403, "Only the listing owner can set questions")
     if not is_job_offer(listing):
         raise HTTPException(400, "أسئلة الفرز لعروض الوظائف فقط")
-    if questions != screening_questions(listing) and await \
+    _old_questions = screening_questions(listing)
+    if questions != _old_questions and await \
             db.job_applications.find_one(
                 {"listing_id": listing_id}, {"_id": 0, "id": 1}):
-        # Rewriting questions after applicants answered orphans their
-        # answers (answer i no longer matches question i).
         raise HTTPException(
             409, "لا يمكن تغيير أسئلة الفرز بعد وصول طلبات تقديم")
-    await db.listings.update_one(
-        {"id": listing_id},
-        {"$set": {"screening_questions": questions, "updated_at": _now()}})
+    # Smoke16-B conditional claim on the exact stored value: a
+    # concurrent rewrite wins once; then re-check applications and
+    # roll back if an apply landed during the rewrite (apply also
+    # re-reads after insert — the pair closes the race).
+    _stored = listing.get("screening_questions")
+    _claim_q = {"id": listing_id, "user_id": user["id"]}
+    if isinstance(_stored, list):
+        _claim_q["screening_questions"] = _stored
+    else:
+        _claim_q["$or"] = [
+            {"screening_questions": {"$exists": False}},
+            {"screening_questions": None},
+            {"screening_questions": _stored}]
+    claimed = await db.listings.update_one(
+        _claim_q,
+        {"$set": {"screening_questions": questions,
+                  "updated_at": _now()}})
+    if not getattr(claimed, "matched_count", 0):
+        raise HTTPException(409, "تغيّرت أسئلة الفرز — حدّث الصفحة")
+    if questions != _old_questions and await \
+            db.job_applications.find_one(
+                {"listing_id": listing_id}, {"_id": 0, "id": 1}):
+        await db.listings.update_one(
+            {"id": listing_id, "screening_questions": questions},
+            {"$set": {"screening_questions": _old_questions,
+                      "updated_at": _now()}})
+        raise HTTPException(
+            409, "لا يمكن تغيير أسئلة الفرز بعد وصول طلبات تقديم")
     return {"success": True, "screening_questions": questions}
 
 
@@ -466,11 +582,11 @@ async def employer_profile(db, employer_id: str,
     for j in jobs:
         if not is_job_offer(j):
             continue
-        cf = j.get("custom_fields") or {}
+        cf = _cf(j)
         j["custom_fields"] = {k: cf[k] for k in _PUBLIC_JOB_CF
                               if k in cf}
         offers.append(j)
-    latest_cf = (offers[0].get("custom_fields") or {}) if offers else {}
+    latest_cf = _cf(offers[0]) if offers else {}
     return {
         "id": user["id"],
         "name": latest_cf.get("company_name") or user.get("store_name")

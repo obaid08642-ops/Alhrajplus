@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import api from "@/lib/api";
+import api, { tokenStore } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { consumeOAuthBinder } from "@/lib/oauthPending";
@@ -22,9 +22,14 @@ export default function SnapAuthCallback() {
             return;
         }
         // Legacy POST finish (the live flow uses the backend GET
-        // callback): present the stored binder if this tab started
-        // the flow; the backend cookie check applies either way.
+        // callback). Round16-D sessionStorage gate (same as X):
+        // refuse a state this tab did not initiate — without the
+        // stored binder the body tokens must never be saved.
         const browser_binder = consumeOAuthBinder("snapchat", state);
+        if (!browser_binder) {
+            nav("/login?error=snap", { replace: true });
+            return;
+        }
         (async () => {
             try {
                 const { data } = await api.post("/auth/snapchat/callback", { code, state, browser_binder });
@@ -32,6 +37,12 @@ export default function SnapAuthCallback() {
                     startMfaChallenge(data.challenge_id);
                     nav("/login", { replace: true });
                     return;
+                }
+                // Presented-binder completion returns body tokens
+                // with no auth cookies; gate passed above, so save
+                // them via tokenStore before refresh (see X).
+                if (data?.access_token || data?.refresh_token) {
+                    tokenStore.save({ access_token: data.access_token, refresh_token: data.refresh_token });
                 }
                 await refresh();
                 nav("/", { replace: true });

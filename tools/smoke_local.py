@@ -91,7 +91,10 @@ os.environ.setdefault("RATE_LIMIT_AUTH", "10000")
 os.environ.setdefault("RATE_LIMIT_LISTINGS", "10000")
 for _k in ("CONTACT", "ANALYTICS", "SUPPORT", "WATCHES", "GEO", "VERIFY",
            "ADMIN", "AI", "AGENT", "PRICE_STATS", "LISTING_EVENT",
-           "LOCATION_SHARE", "MASKED_CALL", "BUY_REQUEST"):
+           "LOCATION_SHARE", "MASKED_CALL", "BUY_REQUEST",
+           "CHAT_READ", "CHAT_WRITE", "PRIVATE_READ",
+           "USER_DELETE", "SEO_PAGE", "PUBLIC_READ",
+           "PRIVATE_WRITE"):
     os.environ.setdefault(f"RATE_LIMIT_{_k}", "10000")
 
 BACKEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
@@ -160,6 +163,18 @@ def main():
           _c2["skipped_admin_edited"] == 1 and _name == "معدّل", f"{_c2} {_name}")
 
     with TestClient(server.app, raise_server_exceptions=False) as c:
+        # Smoke16-C: httpx 0.28 TestClient.delete() rejects json=/
+        # content=, which forced body-DELETEs through c.request(
+        # "DELETE", ...) where route coverage could not see them.
+        # Wrap delete so every call site is an honest c.delete(...).
+        _orig_delete = c.delete
+        def _delete_with_body(url, *args, json=None, content=None,
+                              **kwargs):
+            if json is None and content is None:
+                return _orig_delete(url, *args, **kwargs)
+            return c.request("DELETE", url, json=json,
+                             content=content, **kwargs)
+        c.delete = _delete_with_body
         # --- health / readiness ---
         r = c.get("/health")
         check("health", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
@@ -979,6 +994,14 @@ def main():
               and r_query.status_code == 403,
               f"none={r_none.status_code} wrong={r_wrong.status_code} "
               f"query={r_query.status_code}")
+        async def _verify_sellers3():
+            _ids = [d["_id"] async for d in server.db.listings.aggregate(
+                [{"$match": {"status": "active"}},
+                 {"$group": {"_id": "$user_id"}}])]
+            await server.db.users.update_many(
+                {"id": {"$in": _ids}},
+                {"$set": {"email_verified": True}})
+        asyncio.run(_verify_sellers3())
         _captured = []
         _orig_send = server.resend.Emails.__dict__.get("send")
         _orig_key = server.RESEND_API_KEY
@@ -1002,7 +1025,8 @@ def main():
                                for p in _captured)
         check("digest: claimed run sends once per seller, localized",
               r_run.status_code == 200 and _run.get("total_sellers", 0) > 0
-              and _run.get("sent") == _run.get("total_sellers")
+              and _run.get("sent") == _run.get("total_sellers", 0)
+              - _run.get("skipped", 0)
               and _run.get("failed") == 0
               and _sent_first == _run.get("sent")
               and "ملخصك اليومي" in _subjects
@@ -1030,11 +1054,12 @@ def main():
                 now_fn=lambda: due, max_iterations=3)
             second_claim = await server._claim_daily_digest(
                 server.db, "2099-01-02")
+            # Round16-D fencing: completed claim cannot be released
+            # (no token / not running), so no reclaim same day.
             released = await server._release_daily_digest(
                 server.db, "2099-01-02")
             reclaim = await server._claim_daily_digest(
                 server.db, "2099-01-02")
-            await server._release_daily_digest(server.db, "2099-01-02")
             runs2 = []
 
             async def runner2(day):
@@ -1048,18 +1073,19 @@ def main():
             # True proves the not-due scheduler never claimed that day.
             unclaimed = await server._claim_daily_digest(
                 server.db, "2099-01-03")
-            await server._release_daily_digest(server.db, "2099-01-03")
+            await server._release_daily_digest(
+                server.db, "2099-01-03", unclaimed)
             return runs, second_claim, released, reclaim, runs2, unclaimed
 
         (_runs, _second, _released, _reclaim,
          _runs2, _unclaimed) = asyncio.run(_scheduler_probe())
         check("digest scheduler: due day claimed+run once in 3 ticks",
               _runs == ["2099-01-02"] and _second is False
-              and _released is True and _reclaim is True,
+              and _released is False and _reclaim is False,
               f"runs={_runs} second_claim={_second} "
               f"released={_released} reclaim={_reclaim}")
         check("digest scheduler: before hour no run, no claim",
-              _runs2 == [] and _unclaimed is True,
+              _runs2 == [] and isinstance(_unclaimed, str),
               f"runs={_runs2} unclaimed={_unclaimed}")
 
         # ============================================================
@@ -3012,8 +3038,12 @@ def main():
               f"acao={_rc2.headers.get('access-control-allow-origin')}")
 
         # --- 3. OAuth mobile_redirect allowlist ---
-        _saved_gid = server.GOOGLE_CLIENT_ID
+        _saved_gid = (server.GOOGLE_CLIENT_ID, server.GOOGLE_CLIENT_SECRET,
+                      server.GOOGLE_REDIRECT_URI)
         server.GOOGLE_CLIENT_ID = "smoke8-client"
+        server.GOOGLE_CLIENT_SECRET = "smoke8-secret"
+        server.GOOGLE_REDIRECT_URI = (
+            "https://backend.example/api/auth/google/callback")
         try:
             _ro = c.get("/api/auth/google/start", params={
                 "mobile_redirect": "https://evil.example/c"})
@@ -3025,7 +3055,8 @@ def main():
                   _ro2.status_code == 200
                   and "auth_url" in _ro2.json(), f"{_ro2.status_code}")
         finally:
-            server.GOOGLE_CLIENT_ID = _saved_gid
+            (server.GOOGLE_CLIENT_ID, server.GOOGLE_CLIENT_SECRET,
+             server.GOOGLE_REDIRECT_URI) = _saved_gid
 
         # --- 4. OAuth minting: MFA gate + revocable session ---
         class _Req8:
@@ -4426,8 +4457,7 @@ def main():
         _adm2_10 = _r.json().get("id") if _r.status_code == 200 else None
         check("r10 locations create adm2 child", bool(_adm2_10),
               f"{_r.status_code} {_r.text[:100]}")
-        _r = c.request("DELETE",
-                       f"/api/locations/admin/nodes/{_adm1_10}",
+        _r = c.delete(f"/api/locations/admin/nodes/{_adm1_10}",
                        headers=_h9admin)
         check("r10 locations delete parent with children 422",
               _r.status_code == 422, f"{_r.status_code}")
@@ -4589,21 +4619,21 @@ def main():
                     headers=_h11asker, json={"reason": "  "})
         check("r11 question report empty reason 422",
               _r.status_code == 422, f"{_r.status_code}")
-        _r = c.request("DELETE", f"/api/listing-questions/{_q1}/answer",
+        _r = c.delete(f"/api/listing-questions/{_q1}/answer",
                        headers=_h11asker)
         check("r11 asker delete answer 403", _r.status_code == 403,
               f"{_r.status_code}")
-        _r = c.request("DELETE", f"/api/listing-questions/{_q1}/answer",
+        _r = c.delete(f"/api/listing-questions/{_q1}/answer",
                        headers=_h11seller)
         _r2 = c.get(f"/api/listings/{_lid11}/questions?country_code=SA")
         check("r11 seller delete answer -> anon none",
               _r.status_code == 200 and "نعم متاحة للفحص" not in _r2.text,
               f"{_r.status_code}")
-        _r = c.request("DELETE", f"/api/listing-questions/{_q2}",
+        _r = c.delete(f"/api/listing-questions/{_q2}",
                        headers=_h11third)
         check("r11 third delete question 403", _r.status_code == 403,
               f"{_r.status_code}")
-        _r = c.request("DELETE", f"/api/listing-questions/{_q2}",
+        _r = c.delete(f"/api/listing-questions/{_q2}",
                        headers=_h11asker)
         _r2 = c.post(f"/api/admin/listing-questions/{_q2}/approve",
                      headers=_h9admin, json={"target": "question"})
@@ -4719,7 +4749,7 @@ def main():
         check("r11 legacy EG comment report not 409",
               _r.status_code == 200, f"{_r.status_code} {_r.text[:80]}")
         # Deletes: non-owner, cross-country owner, owner, admin+audit.
-        _r = c.request("DELETE", f"/api/listing-comments/{_cm1}",
+        _r = c.delete(f"/api/listing-comments/{_cm1}",
                        headers=_h11asker)
         check("r11 non-owner comment delete 403",
               _r.status_code == 403, f"{_r.status_code}")
@@ -4731,12 +4761,11 @@ def main():
                  "text": "x", "parent_id": None, "created_at": now,
                  "updated_at": now, "deleted": False})
         _run9(_seed_xcc11())
-        _r = c.request("DELETE",
-                       f"/api/listing-comments/smoke11-xcc-{suffix}",
+        _r = c.delete(f"/api/listing-comments/smoke11-xcc-{suffix}",
                        headers=_h11asker)
         check("r11 cross-country owner comment delete 409",
               _r.status_code == 409, f"{_r.status_code}")
-        _r = c.request("DELETE", f"/api/listing-comments/{_cm2}",
+        _r = c.delete(f"/api/listing-comments/{_cm2}",
                        headers=_h9admin)
         async def _alog11():
             return await server.db.admin_logs.find_one(
@@ -4745,7 +4774,7 @@ def main():
         check("r11 admin comment delete + audit log",
               _r.status_code == 200 and bool(_run9(_alog11())),
               f"{_r.status_code}")
-        _r = c.request("DELETE", f"/api/listing-comments/{_cm1}",
+        _r = c.delete(f"/api/listing-comments/{_cm1}",
                        headers=_h11third)
         _r2 = c.get(f"/api/listings/{_lid11}/comments?country_code=SA")
         check("r11 owner comment delete -> list absent",
@@ -4815,8 +4844,10 @@ def main():
                    "&error=x%23access_token%3Dstolen",
                    follow_redirects=False)
         _loc12 = _r.headers.get("location", "")
+        # Smoke16-A: unbound state is not even reflected as the
+        # provider error — invalid_state, nothing attacker-chosen.
         check("r12 oauth error injection sanitized",
-              "error=oauth_error" in _loc12 and "stolen" not in _loc12,
+              "error=invalid_state" in _loc12 and "stolen" not in _loc12,
               _loc12[:100])
         # Providers truthfulness + start endpoints reachable.
         _r = c.get("/api/auth/providers")
@@ -4940,12 +4971,11 @@ def main():
               _r.status_code == 200
               and _r2.json().get("changed") is False,
               f"{_r.status_code}/{_r2.status_code}")
-        _r = c.request("DELETE",
-                       f"/api/admin/banned-words/nope{suffix}",
+        _r = c.delete(f"/api/admin/banned-words/nope{suffix}",
                        headers=_h9admin)
         check("r12 banned-word delete unknown 404",
               _r.status_code == 404, f"{_r.status_code}")
-        _r = c.request("DELETE", f"/api/admin/banned-words/{_bw12}",
+        _r = c.delete(f"/api/admin/banned-words/{_bw12}",
                        headers=_h9admin)
         _r2 = c.get("/api/admin/banned-words", headers=_h9admin)
         check("r12 banned-word delete + list",
@@ -5174,9 +5204,9 @@ def main():
         check("r13 following lists category",
               _r.status_code == 200 and "cars" in _r.text,
               f"{_r.status_code}")
-        _r = c.request("DELETE", "/api/follow/category/cars"
+        _r = c.delete("/api/follow/category/cars"
                        "?country_code=SA", headers=_h13u)
-        _r2 = c.request("DELETE", "/api/follow/category/cars"
+        _r2 = c.delete("/api/follow/category/cars"
                         "?country_code=SA", headers=_h13u)
         check("r13 category unfollow idempotent",
               _r.status_code == 200 and _r2.status_code == 200,
@@ -5196,9 +5226,9 @@ def main():
         check("r13 own-market history contains query",
               _r.status_code == 200 and _q13 in _r.text,
               f"{_r.status_code}")
-        _r = c.request("DELETE", "/api/search/history", headers=_h13u,
+        _r = c.delete("/api/search/history", headers=_h13u,
                        json={"query": f"  {_q13} "})
-        _r2 = c.request("DELETE", "/api/search/history", headers=_h13u,
+        _r2 = c.delete("/api/search/history", headers=_h13u,
                         json={"query": "   "})
         check("r13 history delete padded ok, blank 422",
               _r.status_code == 200 and _r.json().get("deleted") == 1
@@ -5224,7 +5254,7 @@ def main():
             _r = c.get(_u13, headers=_h9admin)
             check(f"r13 admin {_u13.split('?')[0]} bogus param 422",
                   _r.status_code == 422, f"{_r.status_code}")
-        _r = c.request("DELETE", "/api/admin/listings/no-such-id13",
+        _r = c.delete("/api/admin/listings/no-such-id13",
                        headers=_h9admin)
         check("r13 admin delete unknown 404", _r.status_code == 404,
               f"{_r.status_code}")
@@ -5284,7 +5314,7 @@ def main():
                 "id": f"bid14{suffix}", "listing_id": _auc14,
                 "user_id": _uid9sa, "amount": 10})
         _run9(_seed14())
-        _r = c.request("DELETE", f"/api/listings/{_auc14}",
+        _r = c.delete(f"/api/listings/{_auc14}",
                        headers=_h13u)
         check("r14 auction-with-bids delete 409",
               _r.status_code == 409, f"{_r.status_code} {_r.text[:80]}")
@@ -5297,11 +5327,11 @@ def main():
             "title": "أبحث عن سيارة", "category": "cars",
             "description": "وصف كافٍ لطلب الشراء", "country_code": "SA"})
         _br14 = (_r.json() or {}).get("id") if _r.status_code == 200 else None
-        _r2 = c.request("DELETE", f"/api/buy-requests/{_br14}",
+        _r2 = c.delete(f"/api/buy-requests/{_br14}",
                         headers=_h9sa) if _br14 else _r
-        _r3 = c.request("DELETE", f"/api/buy-requests/{_br14}",
+        _r3 = c.delete(f"/api/buy-requests/{_br14}",
                         headers=_h13u) if _br14 else _r
-        _r4 = c.request("DELETE", f"/api/buy-requests/{_br14}",
+        _r4 = c.delete(f"/api/buy-requests/{_br14}",
                         headers=_h13u) if _br14 else _r
         check("r14 buy-request delete foreign/repeat 404",
               bool(_br14) and _r2.status_code == 404
@@ -5309,9 +5339,9 @@ def main():
               f"{_r.status_code}/{_r2.status_code}/"
               f"{_r3.status_code}/{_r4.status_code}")
         # Favorite/alert/watch deletes idempotent + rate bucket header.
-        _r = c.request("DELETE", "/api/favorites/no-such14",
+        _r = c.delete("/api/favorites/no-such14",
                        headers=_h13u)
-        _r2 = c.request("DELETE", "/api/price-alerts/no-such14",
+        _r2 = c.delete("/api/price-alerts/no-such14",
                         headers=_h13u)
         check("r14 favorite/alert delete idempotent + rl header",
               _r.status_code == 200 and _r2.status_code == 200
@@ -5324,9 +5354,9 @@ def main():
         _r2 = c.post("/api/chat/send", headers=_h9sa, json={
             "receiver_id": _uid13, "text": "رد",
             "reply_to": {"id": _msg14}}) if _msg14 else _r
-        _r3 = c.request("DELETE", f"/api/chat/messages/{_msg14}",
+        _r3 = c.delete(f"/api/chat/messages/{_msg14}",
                         headers=_h13u) if _msg14 else _r
-        _r4 = c.request("DELETE", f"/api/chat/messages/{_msg14}",
+        _r4 = c.delete(f"/api/chat/messages/{_msg14}",
                         headers=_h13u) if _msg14 else _r
         async def _reply14():
             _m = await server.db.messages.find_one(
@@ -5345,14 +5375,11 @@ def main():
                     json={"kind": "create",
                           "payload": {"title": "مسودة حذف"}})
         _dr14 = (_r.json() or {}).get("id") if _r.status_code == 200 else None
-        _r2 = c.request(
-            "DELETE", f"/api/users/me/listing-drafts/{_dr14}",
+        _r2 = c.delete(f"/api/users/me/listing-drafts/{_dr14}",
             headers=_h9sa) if _dr14 else _r
-        _r3 = c.request(
-            "DELETE", f"/api/users/me/listing-drafts/{_dr14}",
+        _r3 = c.delete(f"/api/users/me/listing-drafts/{_dr14}",
             headers=_h13u) if _dr14 else _r
-        _r4 = c.request(
-            "DELETE", f"/api/users/me/listing-drafts/{_dr14}",
+        _r4 = c.delete(f"/api/users/me/listing-drafts/{_dr14}",
             headers=_h13u) if _dr14 else _r
         check("r14 draft discard foreign/repeat 404",
               bool(_dr14) and _r2.status_code == 404
@@ -5487,10 +5514,22 @@ def main():
               f"{_r.status_code} {_r.text[:80]}")
         # OAuth starts: configured ids -> auth_url+state, no-store.
         _saved15 = (server.X_CLIENT_ID, server.SNAPCHAT_CLIENT_ID,
-                    server.GOOGLE_CLIENT_ID, server.APPLE_CLIENT_ID)
+                    server.GOOGLE_CLIENT_ID, server.APPLE_CLIENT_ID,
+                    server.X_CLIENT_SECRET, server.SNAPCHAT_CLIENT_SECRET,
+                    server.GOOGLE_CLIENT_SECRET, server.GOOGLE_REDIRECT_URI,
+                    server.APPLE_TEAM_ID, server.APPLE_KEY_ID,
+                    server.APPLE_PRIVATE_KEY, server.APPLE_REDIRECT_URI)
         try:
             server.X_CLIENT_ID = server.SNAPCHAT_CLIENT_ID = "smoke15-cid"
             server.GOOGLE_CLIENT_ID = server.APPLE_CLIENT_ID = "smoke15-cid"
+            server.X_CLIENT_SECRET = server.SNAPCHAT_CLIENT_SECRET = "s"
+            server.GOOGLE_CLIENT_SECRET = "s"
+            server.GOOGLE_REDIRECT_URI = (
+                "https://backend.example/api/auth/google/callback")
+            server.APPLE_TEAM_ID = server.APPLE_KEY_ID = "s"
+            server.APPLE_PRIVATE_KEY = "pem"
+            server.APPLE_REDIRECT_URI = (
+                "https://backend.example/api/auth/apple/callback")
             _r = c.get("/api/auth/x/start")
             check("r15 x oauth start auth_url+state no-store",
                   _r.status_code == 200
@@ -5525,7 +5564,11 @@ def main():
             c.cookies.clear()
         finally:
             (server.X_CLIENT_ID, server.SNAPCHAT_CLIENT_ID,
-             server.GOOGLE_CLIENT_ID, server.APPLE_CLIENT_ID) = _saved15
+             server.GOOGLE_CLIENT_ID, server.APPLE_CLIENT_ID,
+             server.X_CLIENT_SECRET, server.SNAPCHAT_CLIENT_SECRET,
+             server.GOOGLE_CLIENT_SECRET, server.GOOGLE_REDIRECT_URI,
+             server.APPLE_TEAM_ID, server.APPLE_KEY_ID,
+             server.APPLE_PRIVATE_KEY, server.APPLE_REDIRECT_URI) = _saved15
         _r = c.get("/api/auth/providers")
         check("r15 auth providers no-store",
               _r.status_code == 200
@@ -6008,7 +6051,7 @@ def main():
         _bw15 = f"bad/word{suffix}"
         _r = c.post("/api/admin/banned-words", headers=_ha15,
                     json={"word": _bw15})
-        _r2 = c.request("DELETE", "/api/admin/banned-words",
+        _r2 = c.delete("/api/admin/banned-words",
                         headers=_ha15, json={"word": _bw15})
         _r3 = c.get("/api/admin/banned-words", headers=_ha15)
         check("r15c banned slash add/delete-by-body + list",
@@ -6143,6 +6186,1587 @@ def main():
               _r.status_code == 409
               and _r.json().get("status") == "already_running",
               f"{_r.status_code} {_r.text[:80]}")
+        c.cookies.clear()
+
+        # ============================================================
+        # Round 16-A: Apple native/JWKS, OAuth channel+binder+error
+        # routing, placeholder emails, token-response cache, MFA/
+        # session push hygiene, digest lease/markers/eligibility,
+        # start full-config, VAPID/push/session/root edges.
+        # ============================================================
+        _r16 = _reg9("r16user")
+        _h16 = _hdr9(_r16)
+        _uid16 = _r16.json()["user"]["id"]
+        c.cookies.clear()
+        _r = c.get("/api/")
+        check("r16 root /api/ no-store + rl bucket",
+              _r.status_code == 200
+              and "no-store" in _r.headers.get("cache-control", "")
+              and "x-ratelimit-limit" in _r.headers,
+              f"{_r.status_code} {_r.headers.get('cache-control')}")
+        _saved_vapid16 = server.VAPID_PUBLIC_KEY
+        try:
+            server.VAPID_PUBLIC_KEY = ""
+            _r = c.get("/api/push/web/vapid-public-key")
+        finally:
+            server.VAPID_PUBLIC_KEY = _saved_vapid16
+        check("r16 vapid empty 503 no-store + rl bucket",
+              _r.status_code == 503
+              and "no-store" in _r.headers.get("cache-control", "")
+              and "x-ratelimit-limit" in _r.headers,
+              f"{_r.status_code} {_r.text[:60]}")
+        _r = c.post("/api/auth/register", json={
+            "name": "Smoke16 Local", "email": f"x_{suffix}@x.local",
+            "password": "StrongPass@123", "phone": "512345678",
+            "country_code": "SA"})
+        c.cookies.clear()
+        check("r16 register placeholder .local 422 no-store",
+              _r.status_code == 422
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code} {_r.text[:80]}")
+        _r = c.put("/api/auth/me", headers=_h16,
+                   json={"email": f"snap_{suffix}@snapchat.local"})
+        _r2 = c.put("/api/auth/me", headers=_h16,
+                    json={"email": f"r16new_{suffix}@example.com",
+                          "current_password": "StrongPass@123"})
+        check("r16 email-change placeholder 422, real change unverified",
+              _r.status_code == 422 and _r2.status_code == 200
+              and _r2.json().get("email") == f"r16new_{suffix}@example.com"
+              and _r2.json().get("email_verified") is False,
+              f"{_r.status_code}/{_r2.status_code} {_r2.text[:80]}")
+        _r = c.post("/api/auth/google", json={})
+        check("r16 legacy google 410 no-store",
+              _r.status_code == 410
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code}")
+        # Start endpoints validate FULL config (id alone is not enough).
+        _cfg16 = (server.X_CLIENT_ID, server.X_CLIENT_SECRET,
+                  server.SNAPCHAT_CLIENT_ID, server.SNAPCHAT_CLIENT_SECRET,
+                  server.GOOGLE_CLIENT_ID, server.GOOGLE_CLIENT_SECRET,
+                  server.GOOGLE_REDIRECT_URI, server.APPLE_CLIENT_ID,
+                  server.APPLE_TEAM_ID, server.APPLE_KEY_ID,
+                  server.APPLE_PRIVATE_KEY, server.APPLE_REDIRECT_URI)
+        try:
+            server.X_CLIENT_ID = "cid"; server.X_CLIENT_SECRET = ""
+            server.SNAPCHAT_CLIENT_ID = "cid"
+            server.SNAPCHAT_CLIENT_SECRET = ""
+            server.GOOGLE_CLIENT_ID = "cid"
+            server.GOOGLE_CLIENT_SECRET = "sec"
+            server.GOOGLE_REDIRECT_URI = ""
+            server.APPLE_CLIENT_ID = "cid"; server.APPLE_TEAM_ID = ""
+            server.APPLE_KEY_ID = ""; server.APPLE_PRIVATE_KEY = ""
+            server.APPLE_REDIRECT_URI = ""
+            _starts16 = [c.get(f"/api/auth/{_p}/start") for _p in
+                         ("x", "snapchat", "google", "apple")]
+            c.cookies.clear()
+            _rprov16 = c.get("/api/auth/providers")
+        finally:
+            (server.X_CLIENT_ID, server.X_CLIENT_SECRET,
+             server.SNAPCHAT_CLIENT_ID, server.SNAPCHAT_CLIENT_SECRET,
+             server.GOOGLE_CLIENT_ID, server.GOOGLE_CLIENT_SECRET,
+             server.GOOGLE_REDIRECT_URI, server.APPLE_CLIENT_ID,
+             server.APPLE_TEAM_ID, server.APPLE_KEY_ID,
+             server.APPLE_PRIVATE_KEY, server.APPLE_REDIRECT_URI) = _cfg16
+        check("r16 starts partial config 503 + providers false",
+              all(_x.status_code == 503 for _x in _starts16)
+              and _rprov16.json() == {"google": False, "apple": False,
+                                      "x": False, "snapchat": False},
+              f"{[_x.status_code for _x in _starts16]} {_rprov16.text[:80]}")
+        # OAuth channel discipline + error routing.
+        async def _seed16_states():
+            _exp16 = _dt8.now(_tz8.utc) + _td8(minutes=10)
+            await server.db.x_oauth_states.insert_many([
+                {"state": f"r16-x-mob-{suffix}", "code_verifier": "v",
+                 "mobile_redirect": "harajplus://auth/callback",
+                 "expires_at": _exp16},
+                {"state": f"r16-x-web-{suffix}", "code_verifier": "v",
+                 "browser_binding_hash":
+                     server._oauth_binding_hash("binder16"),
+                 "expires_at": _exp16},
+                {"state": f"r16-x-moberr-{suffix}", "code_verifier": "v",
+                 "mobile_redirect": "harajplus://auth/callback",
+                 "expires_at": _exp16}])
+            await server.db.google_oauth_states.insert_many([
+                {"state": f"r16-g-web-{suffix}",
+                 "browser_binding_hash":
+                     server._oauth_binding_hash("binder16"),
+                 "expires_at": _exp16},
+                {"state": f"r16-g-mob-{suffix}",
+                 "mobile_redirect": "harajplus://auth/callback",
+                 "expires_at": _exp16}])
+            await server.db.snap_oauth_states.insert_many([
+                {"state": f"r16-s-web-{suffix}", "code_verifier": "v",
+                 "browser_binding_hash":
+                     server._oauth_binding_hash("binder16"),
+                 "expires_at": _exp16},
+                {"state": f"r16-s-mob-{suffix}", "code_verifier": "v",
+                 "mobile_redirect": "harajplus://auth/callback",
+                 "expires_at": _exp16}])
+        _run9(_seed16_states())
+
+        async def _state16(coll, state):
+            return await getattr(server.db, coll).find_one(
+                {"state": state}, {"_id": 0, "state": 1})
+        _saved_x16 = (server.X_CLIENT_ID, server.X_CLIENT_SECRET)
+        try:
+            server.X_CLIENT_ID = "cid"; server.X_CLIENT_SECRET = "sec"
+            _r = c.post("/api/auth/x/callback", json={
+                "code": "c", "state": f"r16-x-mob-{suffix}",
+                "browser_binder": "binder16"})
+        finally:
+            server.X_CLIENT_ID, server.X_CLIENT_SECRET = _saved_x16
+        check("r16 mobile state on POST callback rejected, row kept",
+              _r.status_code == 400
+              and "no-store" in _r.headers.get("cache-control", "")
+              and _run9(_state16("x_oauth_states",
+                                 f"r16-x-mob-{suffix}")) is not None,
+              f"{_r.status_code}")
+        _r = c.get("/api/auth/x/callback-redirect",
+                   params={"code": "c", "state": f"r16-x-web-{suffix}"},
+                   follow_redirects=False)
+        check("r16 web state on mobile redirect rejected, row kept",
+              "error=invalid_state" in _r.headers.get("location", "")
+              and "harajplus://" not in _r.headers.get("location", "")
+              and _run9(_state16("x_oauth_states",
+                                 f"r16-x-web-{suffix}")) is not None,
+              f"{_r.status_code} {_r.headers.get('location')}")
+        _r = c.get("/api/auth/x/callback-redirect",
+                   params={"error": "access_denied",
+                           "state": f"r16-x-moberr-{suffix}"},
+                   follow_redirects=False)
+        check("r16 x mobile error deep-link + state echo, consumed",
+              _r.headers.get("location", "").startswith(
+                  "harajplus://auth/callback?error=access_denied")
+              and f"state=r16-x-moberr-{suffix}" in _r.headers["location"]
+              and "no-store" in _r.headers.get("cache-control", "")
+              and _run9(_state16("x_oauth_states",
+                                 f"r16-x-moberr-{suffix}")) is None,
+              f"{_r.headers.get('location')}")
+        c.cookies.clear()
+        _r = c.get("/api/auth/google/callback",
+                   params={"error": "access_denied",
+                           "state": f"r16-g-web-{suffix}"},
+                   follow_redirects=False)
+        check("r16 google web error without cookie binder, row kept",
+              "error=invalid_state" in _r.headers.get("location", "")
+              and _run9(_state16("google_oauth_states",
+                                 f"r16-g-web-{suffix}")) is not None,
+              f"{_r.headers.get('location')}")
+        _r = c.get("/api/auth/google/callback",
+                   params={"error": "access_denied",
+                           "state": f"r16-g-mob-{suffix}"},
+                   follow_redirects=False)
+        check("r16 google mobile error deep-link + state echo",
+              _r.headers.get("location", "").startswith(
+                  "harajplus://auth/callback?error=access_denied")
+              and f"state=r16-g-mob-{suffix}" in _r.headers["location"]
+              and _run9(_state16("google_oauth_states",
+                                 f"r16-g-mob-{suffix}")) is None,
+              f"{_r.headers.get('location')}")
+        _r = c.get("/api/auth/snapchat/callback-redirect",
+                   params={"code": "c", "state": f"r16-s-web-{suffix}"},
+                   follow_redirects=False)
+        _r2 = c.get("/api/auth/snapchat/callback",
+                    params={"error": "access_denied",
+                            "state": f"r16-s-mob-{suffix}"},
+                    follow_redirects=False)
+        check("r16 snap web-on-alias rejected, mobile error echoed",
+              "error=invalid_state" in _r.headers.get("location", "")
+              and _run9(_state16("snap_oauth_states",
+                                 f"r16-s-web-{suffix}")) is not None
+              and _r2.headers.get("location", "").startswith(
+                  "harajplus://auth/callback?error=access_denied")
+              and f"state=r16-s-mob-{suffix}" in _r2.headers["location"],
+              f"{_r.headers.get('location')} | {_r2.headers.get('location')}")
+        # Presented binder: body tokens yes, auth cookies NO.
+        class _FakeResp16:
+            def __init__(self, payload):
+                self.status_code = 200
+                self._payload = payload
+                self.text = ""
+            def json(self):
+                return self._payload
+
+        class _FakeHttpx16:
+            def __init__(self, *a, **kw):
+                pass
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *a):
+                return False
+            async def post(self, url, **kw):
+                return _FakeResp16({"access_token": "xtok16"})
+            async def get(self, url, **kw):
+                return _FakeResp16({"data": {
+                    "id": f"r16x{suffix}", "username": "r16x",
+                    "name": "R16 X"}})
+        _saved_httpx16 = server.httpx.AsyncClient
+        _saved_x16 = (server.X_CLIENT_ID, server.X_CLIENT_SECRET)
+        try:
+            server.httpx.AsyncClient = _FakeHttpx16
+            server.X_CLIENT_ID = "cid"; server.X_CLIENT_SECRET = "sec"
+            c.cookies.clear()
+            _r = c.post("/api/auth/x/callback", json={
+                "code": "c", "state": f"r16-x-web-{suffix}",
+                "browser_binder": "binder16"})
+            _presented_cookies16 = _r.headers.get("set-cookie", "")
+            async def _seed16_xweb2():
+                await server.db.x_oauth_states.insert_one({
+                    "state": f"r16-x-web2-{suffix}", "code_verifier": "v",
+                    "browser_binding_hash":
+                        server._oauth_binding_hash("binder16"),
+                    "expires_at": _dt8.now(_tz8.utc) + _td8(minutes=10)})
+            _run9(_seed16_xweb2())
+            c.cookies.clear()
+            _r2 = c.post("/api/auth/x/callback",
+                         headers={"Cookie": "oauth_state_x=binder16",
+                                  "Origin": "https://alhraj.online"},
+                         json={"code": "c",
+                               "state": f"r16-x-web2-{suffix}",
+                               "browser_binder": "binder16"})
+            _cookie_cookies16 = _r2.headers.get("set-cookie", "")
+            c.cookies.clear()
+        finally:
+            server.httpx.AsyncClient = _saved_httpx16
+            server.X_CLIENT_ID, server.X_CLIENT_SECRET = _saved_x16
+        check("r16 presented binder no auth cookie, cookie binder sets",
+              _r.status_code == 200 and _r.json().get("access_token")
+              and "access_token=" not in _presented_cookies16
+              and _r2.status_code == 200
+              and "access_token=" in _cookie_cookies16
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code}/{_r2.status_code} "
+              f"presented={_presented_cookies16[:60]} "
+              f"cookie={_cookie_cookies16[:60]}")
+        # Apple native: real RSA verify (jose mismatch), nonce, replay.
+        import json as _json16
+        import time as _time16
+        import jwt as _jwt16
+        from cryptography.hazmat.primitives.asymmetric import rsa as _rsa16
+        _akey16 = _rsa16.generate_private_key(
+            public_exponent=65537, key_size=2048)
+        _ajwk16 = _json16.loads(_jwt16.algorithms.RSAAlgorithm.to_jwk(
+            _akey16.public_key()))
+        _ajwk16["kid"] = "r16kid"
+        _saved_apple16 = (server.APPLE_CLIENT_ID,
+                          dict(server._apple_jwks_cache))
+        server.APPLE_CLIENT_ID = "r16.apple.app"
+        server._apple_jwks_cache.update({
+            "keys": {"keys": [_ajwk16]}, "fetched_at": _time16.time(),
+            "force_attempted_at": 0.0})
+
+        def _apple_tok16(sub, email=None, verified=True, nonce=None):
+            _claims16 = {"sub": sub, "aud": "r16.apple.app",
+                         "iss": "https://appleid.apple.com",
+                         "iat": int(_time16.time()),
+                         "exp": int(_time16.time()) + 600}
+            if email:
+                _claims16["email"] = email
+                _claims16["email_verified"] = verified
+            if nonce:
+                _claims16["nonce"] = nonce
+            return _jwt16.encode(_claims16, _akey16, algorithm="RS256",
+                                 headers={"kid": "r16kid"})
+        try:
+            _atok16 = _apple_tok16(
+                f"r16sub.{suffix}", f"r16apple_{suffix}@example.com",
+                nonce="nonce16")
+            _r = c.post("/api/auth/apple/native", json={
+                "identity_token": _atok16, "nonce": "nonce16"})
+            c.cookies.clear()
+            _r_replay16 = c.post("/api/auth/apple/native", json={
+                "identity_token": _atok16, "nonce": "nonce16"})
+            _r_nonce16 = c.post("/api/auth/apple/native", json={
+                "identity_token": _apple_tok16(
+                    f"r16sub2.{suffix}",
+                    f"r16apple2_{suffix}@example.com", nonce="real16"),
+                "nonce": "wrong16"})
+            _r_unver16 = c.post("/api/auth/apple/native", json={
+                "identity_token": _apple_tok16(
+                    f"r16sub3.{suffix}",
+                    f"r16victim_{suffix}@example.com", verified=False)})
+            _r_noemail16 = c.post("/api/auth/apple/native", json={
+                "identity_token": _apple_tok16(f"r16sub4.{suffix}")})
+            c.cookies.clear()
+            # JWKS force-refresh rate limit: cached keys, no fetch.
+            _fetch16 = []
+            class _BoomHttpx16:
+                def __init__(self, *a, **kw):
+                    _fetch16.append(1)
+                    raise RuntimeError("must not fetch")
+            server.httpx.AsyncClient = _BoomHttpx16
+            try:
+                _jwks16 = asyncio.run(server._apple_get_jwks(force=True))
+            finally:
+                server.httpx.AsyncClient = _saved_httpx16
+        finally:
+            server.APPLE_CLIENT_ID = _saved_apple16[0]
+            server._apple_jwks_cache.update(_saved_apple16[1])
+        check("r16 apple native RSA verify + nonce match ok no-store",
+              _r.status_code == 200 and _r.json().get("access_token")
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code} {_r.text[:80]}")
+        check("r16 apple native replay + nonce mismatch rejected",
+              _r_replay16.status_code == 401
+              and _r_nonce16.status_code == 401,
+              f"{_r_replay16.status_code}/{_r_nonce16.status_code}")
+        check("r16 apple unverified email squat 403, placeholder ok",
+              _r_unver16.status_code == 403
+              and _r_noemail16.status_code == 200
+              and (_r_noemail16.json().get("user", {}).get("email", "")
+                   .endswith("@apple.local"))
+              and _r_noemail16.json()["user"].get("email_verified")
+              is False,
+              f"{_r_unver16.status_code}/{_r_noemail16.status_code}")
+        check("r16 JWKS force-refresh rate-limited to cache",
+              _jwks16["keys"][0]["kid"] == "r16kid" and not _fetch16,
+              f"fetch={_fetch16}")
+        # MFA recovery rotation cache + disable deletes push tokens.
+        _tok16 = f"ExponentPushToken[r16{suffix}token]"
+        c.post("/api/push/register", headers=_h16,
+               json={"expo_token": _tok16, "platform": "ios"})
+        _r = c.post("/api/auth/mfa/enroll", headers=_h16)
+        _secret16 = (_r.json() or {}).get("secret") or ""
+        _code16 = server._totp_code(
+            _secret16, int(_time16.time()) // 30) if _secret16 else ""
+        _r2 = c.post("/api/auth/mfa/enroll/verify", headers=_h16,
+                     json={"code": _code16})
+        _rec16 = ((_r2.json() or {}).get("recovery_codes") or [None])[0]
+        _r3 = c.post("/api/auth/mfa/recovery-codes", headers=_h16,
+                     json={"code": _rec16})
+        _rec16b = ((_r3.json() or {}).get("recovery_codes") or [None])[0]
+        _r4 = c.post("/api/auth/mfa/disable", headers=_h16,
+                     json={"code": _rec16b})
+        c.cookies.clear()
+        async def _push16(uid):
+            return await server.db.push_tokens.count_documents(
+                {"user_id": uid})
+        check("r16 recovery rotate + MFA disable no-store, push deleted",
+              _r2.status_code == 200 and _r3.status_code == 200
+              and bool(_rec16b)
+              and "no-store" in _r3.headers.get("cache-control", "")
+              and _r4.status_code == 200
+              and "no-store" in _r4.headers.get("cache-control", "")
+              and _run9(_push16(_uid16)) == 0,
+              f"{_r2.status_code}/{_r3.status_code}/{_r4.status_code} "
+              f"push={_run9(_push16(_uid16))}")
+        # Session revoke: idempotent + current deletes push.
+        _r16b = _reg9("r16sess")
+        _h16b = _hdr9(_r16b)
+        _uid16b = _r16b.json()["user"]["id"]
+        _rlogin16 = c.post("/api/auth/login", json={
+            "email": f"smoke9_r16sess_{suffix}@example.com",
+            "password": "StrongPass@123"})
+        c.cookies.clear()
+        _h16b2 = _hdr9(_rlogin16)
+        _sess16 = (c.get("/api/auth/sessions", headers=_h16b2)
+                   .json().get("sessions") or [])
+        _other16 = [x["id"] for x in _sess16 if not x.get("current")]
+        _cur16 = [x["id"] for x in _sess16 if x.get("current")]
+        _rd1 = c.delete(f"/api/auth/sessions/{_other16[0]}",
+                        headers=_h16b2) if _other16 else _rlogin16
+        _rd2 = c.delete(f"/api/auth/sessions/{_other16[0]}",
+                        headers=_h16b2) if _other16 else _rlogin16
+        c.post("/api/push/register", headers=_h16b2,
+               json={"expo_token": f"ExponentPushToken[r16b{suffix}]",
+                     "platform": "android"})
+        _rd3 = c.delete(f"/api/auth/sessions/{_cur16[0]}",
+                        headers=_h16b2) if _cur16 else _rlogin16
+        c.cookies.clear()
+        check("r16 session delete idempotent + current push deleted",
+              _rd1.status_code == 200 and _rd2.status_code == 200
+              and _rd2.json().get("already_revoked") is True
+              and "no-store" in _rd2.headers.get("cache-control", "")
+              and _rd3.status_code == 200
+              and _rd3.json().get("current") is True
+              and _run9(_push16(_uid16b)) == 0,
+              f"{_rd1.status_code}/{_rd2.status_code}/{_rd3.status_code}")
+        # Push unregister strips padded tokens (POST + DELETE).
+        _r16c = _reg9("r16push")
+        _h16c = _hdr9(_r16c)
+        _ptok16 = f"ExponentPushToken[r16c{suffix}token]"
+        c.post("/api/push/register", headers=_h16c,
+               json={"expo_token": _ptok16, "platform": "ios"})
+        _r = c.post("/api/push/unregister", headers=_h16c,
+                    json={"expo_token": f"  {_ptok16}  "})
+        c.post("/api/push/register", headers=_h16c,
+               json={"expo_token": _ptok16, "platform": "ios"})
+        _r2 = c.delete("/api/push/unregister", headers=_h16c,
+                       params={"expo_token": f" {_ptok16} "})
+        check("r16 push unregister strips token POST+DELETE",
+              _r.json().get("deleted") is True
+              and _r2.json().get("deleted") is True
+              and "no-store" in _r2.headers.get("cache-control", ""),
+              f"{_r.text[:60]} {_r2.text[:60]}")
+        # Cron digest route cache (today already completed in round 3).
+        # The round-3 scheduler probe overwrote/released today's
+        # claim doc, so this run reclaims today: markers must stop
+        # re-mailing round-3 recipients, then the day completes.
+        _r = c.post("/api/cron/daily-digest",
+                    headers={"X-Cron-Secret": os.environ["CRON_SECRET"]})
+        _r2 = c.post("/api/cron/daily-digest",
+                     headers={"X-Cron-Secret": os.environ["CRON_SECRET"]})
+        check("r16 cron digest markers + completed no-store",
+              _r.status_code == 200 and _r.json().get("sent") == 0
+              and _r.json().get("already_sent", 0) >= 3
+              and _r2.json().get("already_sent_today") is True
+              and "no-store" in _r.headers.get("cache-control", "")
+              and "no-store" in _r2.headers.get("cache-control", ""),
+              f"{_r.status_code} {_r.text[:80]} | {_r2.text[:60]}")
+        # Digest eligibility + markers + all-fail retry (direct run).
+        async def _seed16_digest():
+            _rows16 = [
+                ("ok", f"r16digest_ok_{suffix}@example.com", True, False),
+                ("unver", f"r16digest_unver_{suffix}@example.com",
+                 False, False),
+                ("local", f"x_r16digest{suffix}@x.local", True, False),
+                ("banned", f"r16digest_ban_{suffix}@example.com",
+                 True, True)]
+            for _tag, _email, _ver, _ban in _rows16:
+                _uid = f"r16digest-{_tag}-{suffix}"
+                await server.db.users.insert_one({
+                    "id": _uid, "name": "R16 Digest", "email": _email,
+                    "email_verified": _ver, "banned": _ban,
+                    "language": "ar", "country_code": "SA"})
+                await server.db.listings.insert_one({
+                    "id": f"r16digest-listing-{_tag}-{suffix}",
+                    "user_id": _uid, "status": "active",
+                    "title": "R16 digest listing", "views": 1,
+                    "country_code": "SA"})
+        _run9(_seed16_digest())
+        _cap16 = []
+        _orig_send16 = server.resend.Emails.__dict__.get("send")
+        _orig_key16 = server.RESEND_API_KEY
+        server.RESEND_API_KEY = "smoke16-key"
+        server.resend.Emails.send = staticmethod(
+            lambda params: _cap16.append(params) or {"id": "smoke16"})
+        try:
+            _run16a = asyncio.run(server._run_daily_digest("2099-02-01"))
+            _cap_first16 = len(_cap16)
+            _run16b = asyncio.run(server._run_daily_digest("2099-02-01"))
+            def _boom16(params):
+                raise RuntimeError("mail down")
+            server.resend.Emails.send = staticmethod(_boom16)
+            _run16c = asyncio.run(server._run_daily_digest("2099-02-02"))
+            server.resend.Emails.send = staticmethod(
+                lambda params: _cap16.append(params) or {"id": "smoke16"})
+            _run16d = asyncio.run(server._run_daily_digest("2099-02-02"))
+        finally:
+            server.RESEND_API_KEY = _orig_key16
+            if _orig_send16 is None:
+                del server.resend.Emails.send
+            else:
+                server.resend.Emails.send = _orig_send16
+        _to16 = [str(p.get("to")) for p in _cap16]
+        check("r16 digest skips placeholder/banned/unverified",
+              _run16a.get("skipped", 0) >= 3
+              and sum(f"r16digest_ok_{suffix}" in t for t in _to16) == 2
+              and not any("r16digest_unver" in t or "x_r16digest" in t
+                          or "r16digest_ban" in t for t in _to16),
+              f"{_run16a}")
+        check("r16 digest per-user markers: rerun sends nobody twice",
+              _run16b.get("sent") == 0
+              and _run16b.get("already_sent", 0) >= 1,
+              f"{_run16b} cap={_cap_first16}->{len(_cap16)}")
+        check("r16 digest all-fail then retry sends",
+              _run16c.get("sent") == 0 and _run16c.get("failed", 0) > 0
+              and _run16d.get("sent", 0) > 0
+              and _run16d.get("failed") == 0,
+              f"{_run16c} -> {_run16d}")
+        async def _lease16():
+            _day = "2099-02-03"
+            _first = await server._claim_daily_digest(server.db, _day)
+            _second = await server._claim_daily_digest(server.db, _day)
+            await server.db.settings.update_one(
+                {"_key": "daily_digest_claim"},
+                {"$set": {"value.lease_expires_at":
+                          "2000-01-01T00:00:00+00:00"}})
+            _reclaim = await server._claim_daily_digest(server.db, _day)
+            _stale_complete = await server._complete_daily_digest(
+                server.db, _day, _first)
+            await server._complete_daily_digest(server.db, _day, _reclaim)
+            await server.db.settings.update_one(
+                {"_key": "daily_digest_claim"},
+                {"$set": {"value.lease_expires_at":
+                          "2000-01-01T00:00:00+00:00"}})
+            _after_complete = await server._claim_daily_digest(
+                server.db, _day)
+            return _first, _second, _reclaim, _after_complete, _stale_complete
+        _lease16_out = asyncio.run(_lease16())
+        check("r16 digest lease reclaim after expiry, completed never",
+              isinstance(_lease16_out[0], str)
+              and _lease16_out[1] is False
+              and isinstance(_lease16_out[2], str)
+              and _lease16_out[2] != _lease16_out[0]
+              and _lease16_out[3] is False
+              and _lease16_out[4] is False,
+              f"{_lease16_out}")
+        c.cookies.clear()
+        # ============================================================
+        # Round 16-B: chat WS/presence/call, support/discovery admin,
+        # buy masking, auction bounds, delete claim, jobs, location,
+        # watermark, autofill, view/recent, private buckets/no-store.
+        # ============================================================
+        _rb = _reg9("r16b")
+        _hb = _hdr9(_rb)
+        _uidb = _rb.json()["user"]["id"]
+        _rb2 = _reg9("r16b2")
+        _hb2 = _hdr9(_rb2)
+        _uidb2 = _rb2.json()["user"]["id"]
+        _radminb = c.post("/api/auth/login", json={
+            "email": "smoke-admin@example.com",
+            "password": "SmokeAdmin@123"})
+        _hadminb = _hdr9(_radminb)
+        c.cookies.clear()
+        # 13 private routes: rate bucket + private no-store.
+        _priv16 = [
+            f"/api/chat/presence/{_uidb}", "/api/chat/conversations",
+            f"/api/chat/messages/{'_'.join(sorted([_uidb, _uidb2]))}",
+            "/api/buy-requests", "/api/buy-requests/mine",
+            "/api/support/tickets", "/api/support/tickets/nope16b",
+            "/api/listings/nope16b/discovery-profile",
+            "/api/chat/location-share",
+            "/api/chat/location-share/nope16b",
+            "/api/listings/recent", "/api/users/me/resume",
+            "/api/users/me/job-applications"]
+        _priv_res = [c.get(_p, headers=_hb) for _p in _priv16]
+        check("r16b 13 private routes bucket + no-store",
+              all("x-ratelimit-limit" in _x.headers
+                  and "no-store" in _x.headers.get("cache-control", "")
+                  for _x in _priv_res),
+              f"{[(_x.status_code, _x.headers.get('cache-control')) for _x in _priv_res]}")
+        # Chat WS cookie Origin (CSWSH) before accept.
+        _tokb = _hb["Authorization"][7:]
+        _ws_origin_code = None
+        try:
+            with c.websocket_connect(
+                    "/api/ws/chat", headers={
+                        "Origin": "https://evil.example",
+                        "Cookie": f"access_token={_tokb}"}) as _ws:
+                _ws.send_text('{"type":"ping"}')
+                _ws.receive_text()
+        except Exception as _e:
+            _ws_origin_code = getattr(_e, "code", None)
+        _ws_ok_frames = []
+        try:
+            with c.websocket_connect(
+                    "/api/ws/chat", headers={
+                        "Origin": "https://alhraj.online",
+                        "Cookie": f"access_token={_tokb}"}) as _ws:
+                _ws.send_text('[1,2,3]')
+                _ws.send_text('{"type":"ping"}')
+                for _ in range(6):
+                    _f = _ws.receive_text()
+                    _ws_ok_frames.append(_f)
+                    if "pong" in _f:
+                        break
+        except Exception as _e:
+            _ws_ok_frames.append(f"error {_e}")
+        check("r16b chat WS cookie evil Origin 4403, good Origin pong",
+              _ws_origin_code == 4403
+              and any("pong" in _f for _f in _ws_ok_frames),
+              f"code={_ws_origin_code} frames={_ws_ok_frames}")
+        # Presence coarsen/banned.
+        async def _seed16b_presence():
+            await server.db.users.update_one(
+                {"id": _uidb2},
+                {"$set": {"last_seen": "2026-12-01T10:11:12+00:00"}})
+            await server.db.users.insert_one({
+                "id": f"banned16b-{suffix}", "country_code": "SA",
+                "banned": True, "name": "Banned"})
+        _run9(_seed16b_presence())
+        _r = c.get(f"/api/chat/presence/{_uidb2}", headers=_hb)
+        _r2 = c.get(f"/api/chat/presence/banned16b-{suffix}",
+                    headers=_hb)
+        check("r16b presence stranger coarsened, banned 404",
+              _r.json().get("last_seen") in ("2026-12-01", None)
+              and _r2.status_code == 404,
+              f"{_r.text[:80]} {_r2.status_code}")
+        # Support admin branch + audit + notification; discovery admin.
+        _r = c.post("/api/support/tickets", headers=_hb, json={
+            "subject": "help16b", "message": "please help",
+            "category": "general"})
+        _ticket16b = _r.json().get("id")
+        _rlist = c.get("/api/support/tickets", headers=_hadminb)
+        _rget = c.get(f"/api/support/tickets/{_ticket16b}",
+                      headers=_hadminb)
+        _rreply = c.post(f"/api/support/tickets/{_ticket16b}/replies",
+                         headers=_hadminb, json={"message": "fixed"})
+        _rnotif = c.get("/api/notifications", headers=_hb)
+        check("r16b support admin list/get/reply + owner notified",
+              _rlist.status_code == 200 and _rget.status_code == 200
+              and _rreply.status_code == 200
+              and "support_reply" in _rnotif.text,
+              f"{_rlist.status_code}/{_rget.status_code}/"
+              f"{_rreply.status_code}")
+        async def _seed16b_listing():
+            await server.db.listings.insert_one({
+                "id": f"disc16b-{suffix}", "user_id": _uidb2,
+                "title": "Discovery car", "category": "cars",
+                "country_code": "SA", "status": "active",
+                "moderation": "approved", "price": 1000,
+                "images": [], "created_at": "2026-12-01T00:00:00+00:00"})
+        _run9(_seed16b_listing())
+        _r = c.get(f"/api/listings/disc16b-{suffix}/discovery-profile",
+                   headers=_hb)
+        _r2 = c.get(f"/api/listings/disc16b-{suffix}/discovery-profile",
+                    headers=_hadminb)
+        check("r16b discovery-profile foreign 403, admin 200",
+              _r.status_code == 403 and _r2.status_code == 200,
+              f"{_r.status_code}/{_r2.status_code}")
+        # Buy-request masking + allowlist.
+        _r = c.post("/api/buy-requests", headers=_hb, json={
+            "title": "Wanted car 0551234567", "category": "cars",
+            "description": "whatsapp 0551234567", "country_code": "SA"})
+        _r2 = c.get("/api/buy-requests", headers=_hb2)
+        check("r16b buy-request contact masked create+list",
+              _r.status_code == 200
+              and "0551234567" not in _r.text
+              and "0551234567" not in _r2.text
+              and "internal" not in _r.text,
+              f"{_r.status_code} {_r.text[:100]}")
+        # Expired live location scrubbed in chat read + watermark delete.
+        _convo16b = "_".join(sorted([_uidb, _uidb2]))
+        async def _seed16b_chat():
+            _past = (_dt8.now(_tz8.utc) - _td8(hours=1)).isoformat()
+            await server.db.conversations.update_one(
+                {"id": _convo16b},
+                {"$set": {"id": _convo16b,
+                          "participants": sorted([_uidb, _uidb2]),
+                          "country_code": "SA",
+                          "last_ts": "2026-12-01T00:00:02+00:00",
+                          "hidden_for": []},
+                 "$unset": {f"deleted_before_{_uidb}": ""}},
+                upsert=True)
+            await server.db.location_shares.insert_one({
+                "id": f"share16b-{suffix}", "sender_id": _uidb2,
+                "receiver_id": _uidb, "lat": 24.7, "lng": 46.7,
+                "active": True, "expires_at": _past,
+                "created_at": _past})
+            await server.db.messages.insert_many([
+                {"id": f"m16b1-{suffix}", "convo_id": _convo16b,
+                 "sender_id": _uidb2, "receiver_id": _uidb,
+                 "ts": "2026-12-01T00:00:01+00:00", "read": True,
+                 "location": {"lat": 24.7, "lng": 46.7,
+                              "live_share_id": f"share16b-{suffix}",
+                              "expires_at": _past}},
+                {"id": f"m16b2-{suffix}", "convo_id": _convo16b,
+                 "sender_id": _uidb2, "receiver_id": _uidb,
+                 "ts": "2026-12-01T00:00:02+00:00", "read": True,
+                 "text": "hi16b"}])
+        _run9(_seed16b_chat())
+        _r = c.get(f"/api/chat/messages/{_convo16b}", headers=_hb)
+        _loc_ok = ("24.7" not in _r.text and "46.7" not in _r.text)
+        _rd1 = c.delete(f"/api/chat/conversations/{_convo16b}",
+                        headers=_hb)
+        _rd2 = c.delete(f"/api/chat/conversations/{_convo16b}",
+                        headers=_hb)
+        _r2 = c.get(f"/api/chat/messages/{_convo16b}", headers=_hb)
+        check("r16b expired location scrubbed + watermark delete repeat",
+              _loc_ok and _rd1.status_code == 200
+              and _rd2.json().get("already_deleted") is True
+              and _r2.json() == [],
+              f"loc={_loc_ok} {_rd1.text[:60]} {_rd2.text[:60]} "
+              f"msgs={_r2.text[:60]}")
+        # Call-signal transitions (direct authorize).
+        async def _call16b():
+            _inv = await server._authorize_call_signal(
+                _uidb, _uidb2, _convo16b, f"call16b{suffix}",
+                "call_invite")
+            _ans = await server._authorize_call_signal(
+                _uidb2, _uidb, _convo16b, f"call16b{suffix}",
+                "call_answer")
+            _late = await server._authorize_call_signal(
+                _uidb, _uidb2, _convo16b, f"call16b{suffix}",
+                "call_offer")
+            return _inv, _ans, _late
+        _inv, _ans, _late = _run9(_call16b())
+        check("r16b call invite/answer, late offer rejected",
+              bool(_inv) and bool(_ans) and _late is None,
+              f"{_inv and _inv.get('status')} {_ans and _ans.get('status')}")
+        # Auction WS banned/test terminal = 1008; seq bound.
+        async def _seed16b_auc():
+            _base = {"user_id": _uidb, "category": "cars",
+                     "country_code": "SA", "moderation": "approved",
+                     "price": 1000, "images": [],
+                     "listing_format": "auction",
+                     "custom_fields": {"min_increment": 10},
+                     "status": "ended",
+                     "created_at": "2026-12-01T00:00:00+00:00"}
+            await server.db.listings.insert_many([
+                {**_base, "id": f"aucban16b-{suffix}",
+                 "title": "Banned auc", "seller_banned": True},
+                {**_base, "id": f"auctest16b-{suffix}",
+                 "title": "TEST auc"}])
+        _run9(_seed16b_auc())
+        _auc_codes = []
+        for _lid in (f"aucban16b-{suffix}", f"auctest16b-{suffix}"):
+            try:
+                with c.websocket_connect(
+                        f"/api/ws/auctions/{_lid}?country_code=SA") as _ws:
+                    _ws.receive_json()
+                _auc_codes.append(0)
+            except Exception as _e:
+                _auc_codes.append(getattr(_e, "code", None))
+        check("r16b auction WS banned/test terminal 1008",
+              _auc_codes == [1008, 1008], f"{_auc_codes}")
+        # Listing DELETE malformed + bid-on auction rollback.
+        async def _seed16b_del():
+            await server.db.listings.insert_many([
+                {"id": f"delbad16b-{suffix}", "user_id": _uidb,
+                 "status": "active", "images": "https://i.example/x.jpg",
+                 "custom_fields": "junk", "models": "m"},
+                {"id": f"delauc16b-{suffix}", "user_id": _uidb,
+                 "status": "active", "category": "cars",
+                 "listing_format": "auction", "custom_fields": {},
+                 "images": []}])
+            await server.db.bids.insert_one({
+                "id": f"bid16b-{suffix}",
+                "listing_id": f"delauc16b-{suffix}", "amount": 10})
+        _run9(_seed16b_del())
+        _rdel = c.delete(f"/api/listings/delbad16b-{suffix}", headers=_hb)
+        _rdel2 = c.delete(f"/api/listings/delauc16b-{suffix}",
+                          headers=_hb)
+        check("r16b listing delete malformed ok, bid auction 409",
+              _rdel.status_code == 200 and _rdel2.status_code == 409,
+              f"{_rdel.status_code}/{_rdel2.status_code}")
+        # Location-share GET type guards.
+        async def _seed16b_share():
+            await server.db.location_shares.insert_one({
+                "id": f"sharebad16b-{suffix}", "sender_id": _uidb,
+                "receiver_id": _uidb2, "lat": None, "lng": None,
+                "active": False, "expires_at": 12345,
+                "created_at": "2026-12-01T00:00:00+00:00"})
+        _run9(_seed16b_share())
+        _r = c.get(f"/api/chat/location-share/sharebad16b-{suffix}",
+                   headers=_hb)
+        check("r16b location-share malformed expiry guarded",
+              _r.status_code == 200
+              and _r.json().get("expires_at") is None
+              and _r.json().get("lat") is None,
+              f"{_r.status_code} {_r.text[:80]}")
+        # Jobs pagination + block resume + screening mask.
+        async def _seed16b_jobs():
+            await server.db.listings.insert_one({
+                "id": f"job16b-{suffix}", "user_id": _uidb,
+                "category": "jobs", "country_code": "SA",
+                "status": "active", "moderation": "approved",
+                "title": "Job16b", "custom_fields": {},
+                "images": [], "price": 0,
+                "created_at": "2026-12-01T00:00:00+00:00"})
+            await server.db.job_applications.insert_many([
+                {"id": f"ja16b{i}-{suffix}",
+                 "listing_id": f"job16b-{suffix}",
+                 "applicant_id": _uidb2 if i == 0 else f"app16b-{suffix}",
+                 "owner_id": _uidb,
+                 "country_code": "SA", "status": "submitted",
+                 "resume_url": "https://example.com/cv.pdf",
+                 "created_at": f"2026-12-0{i + 1}T00:00:00+00:00"}
+                for i in range(2)])
+            await server.db.blocks.insert_one({
+                "blocker_id": _uidb, "blocked_id": _uidb2})
+        _run9(_seed16b_jobs())
+        _r = c.get("/api/users/me/job-applicants", headers=_hb,
+                   params={"limit": 1, "offset": 1})
+        _rows16b = _r.json() if _r.status_code == 200 else []
+        async def _seed16b_scr():
+            await server.db.listings.insert_one({
+                "id": f"jobscr16b-{suffix}", "user_id": _uidb,
+                "category": "jobs", "country_code": "SA",
+                "status": "active", "title": "Scr16b",
+                "custom_fields": {}, "images": [], "price": 0})
+        _run9(_seed16b_scr())
+        _rscr = c.put(f"/api/listings/jobscr16b-{suffix}/screening-questions",
+                      headers=_hb,
+                      json={"questions": ["call 0551234567?"]})
+        check("r16b jobs pagination + blocked resume + screening mask",
+              len(_rows16b) == 1
+              and _rows16b[0].get("resume_url") is None
+              and "0551234567" not in _rscr.text,
+              f"{_r.status_code} n={len(_rows16b)} {_rscr.text[:80]}")
+        async def _unblock16b():
+            await server.db.blocks.delete_many(
+                {"blocker_id": _uidb, "blocked_id": _uidb2})
+        _run9(_unblock16b())
+        # Autofill category fallback + mask + per-user cap.
+        import base64 as _b64_16b
+        _img16b = _b64_16b.b64encode(
+            b"\x89PNG\r\n\x1a\n" + b"0" * 120).decode()
+        _saved_orch = server.ai_orchestrator.text
+        async def _fake_orch(feature, prompt, image_base64=None):
+            return {"text": '{"title":"Car 0551234567",'
+                            '"description":"call 0551234567",'
+                            '"category_key":"cars",'
+                            '"subcategory_key":"","confidence":0.9}'}
+        server.ai_orchestrator.text = _fake_orch
+        try:
+            _r = c.post("/api/ai/listing-autofill", headers=_hb, json={
+                "image_base64": _img16b, "category_key": "bogus16b"})
+        finally:
+            server.ai_orchestrator.text = _saved_orch
+        check("r16b autofill invalid hint falls back, contact masked",
+              _r.status_code == 200
+              and _r.json().get("category_key") == "cars"
+              and "0551234567" not in _r.text,
+              f"{_r.status_code} {_r.text[:120]}")
+        # View active-country + recent filter-then-limit.
+        _reg16b = _reg9("r16beg", "EG")
+        _heg16b = _hdr9(_reg16b)
+        _uideg16b = _reg16b.json()["user"]["id"]
+        async def _seed16b_view():
+            _exp = (_dt8.now(_tz8.utc) + _td8(days=30)).isoformat()
+            await server.db.listings.insert_many([
+                {"id": f"viewsa16b-{suffix}", "user_id": _uidb,
+                 "status": "active", "moderation": "approved",
+                 "country_code": "SA", "category": "cars",
+                 "title": "SA view", "price": 1, "images": [],
+                 "expires_at": _exp,
+                 "created_at": "2026-12-01T00:00:00+00:00"},
+                {"id": f"vieweg16b-{suffix}", "user_id": _uidb,
+                 "status": "active", "moderation": "approved",
+                 "country_code": "EG", "category": "cars",
+                 "title": "EG view", "price": 1, "images": [],
+                 "expires_at": _exp,
+                 "created_at": "2026-12-01T00:00:00+00:00"}])
+            await server.db.recently_viewed.insert_one({
+                "user_id": _uideg16b, "listing_id": "gone16b",
+                "country_code": "EG",
+                "ts": (_dt8.now(_tz8.utc) + _td8(hours=2)).isoformat()})
+        _run9(_seed16b_view())
+        _rcross = c.post(f"/api/listings/viewsa16b-{suffix}/view",
+                         headers=_heg16b,
+                         params={"country_code": "SA"})
+        _rown = c.post(f"/api/listings/vieweg16b-{suffix}/view",
+                       headers=_heg16b)
+        _rrecent = c.get("/api/listings/recent", headers=_heg16b,
+                         params={"limit": 1})
+        check("r16b view active-country + recent filter-then-limit",
+              _rcross.json().get("tracked") is False
+              and _rown.json().get("tracked") is True
+              and [i["id"] for i in _rrecent.json().get("items", [])]
+              == [f"vieweg16b-{suffix}"],
+              f"{_rcross.text[:60]} {_rown.text[:60]} "
+              f"{_rrecent.text[:100]}")
+        # Meta catalog scope + follow legacy delete.
+        _r = c.get("/api/meta/catalog/electronics_brands")
+        async def _seed16b_follow():
+            await server.db.follows.insert_one({
+                "follower_id": _uidb, "seller_id": _uidb2})
+            await server.db.category_follows.insert_one({
+                "user_id": _uidb, "category": "cars"})
+        _run9(_seed16b_follow())
+        _rf1 = c.delete(f"/api/sellers/{_uidb2}/follow", headers=_hb)
+        _rf2 = c.delete("/api/follow/category/cars", headers=_hb)
+        async def _follow_counts16b():
+            return (await server.db.follows.count_documents(
+                        {"follower_id": _uidb, "seller_id": _uidb2}),
+                    await server.db.category_follows.count_documents(
+                        {"user_id": _uidb, "category": "cars"}))
+        _fc = _run9(_follow_counts16b())
+        check("r16b meta catalog SA scope + follow legacy delete",
+              _r.json().get("country_code") == "SA" and _fc == (0, 0),
+              f"{_r.text[:60]} follows={_fc}")
+        # ============================================================
+        # Round 16-C: search-event/draft/cars/locations/IndexNow/
+        # cache+rate buckets/verify-unban/ai-suggest/funnel-lifecycle/
+        # banned>5000/notif-watches-follow-trust/seller-suggest/
+        # search-history/draft-media/monitoring/SEO landings +
+        # remaining-route coverage.
+        # ============================================================
+        _rc = _reg9("r16cuser")
+        _hc = _hdr9(_rc)
+        _uidc = _rc.json()["user"]["id"]
+        _rc2 = _reg9("r16cseller")
+        _hc2 = _hdr9(_rc2)
+        _uidc2 = _rc2.json()["user"]["id"]
+
+        # 1 search-event: active country, caps, bucket, material.
+        _r = c.post("/api/users/me/search-event", headers=_hc, json={
+            "query": "a&b#x", "category": "cars", "country_code": "EG"})
+        _r2 = c.post("/api/users/me/search-event", headers=_hc, json={
+            "query": "camry", "category": "cars", "country_code": "SA",
+            "results_count": -1})
+        _r3 = c.post("/api/users/me/search-event", headers=_hc, json={
+            "query": "camry", "category": "cars", "results_count": 5})
+        async def _se16c():
+            return await server.db.search_events.find_one(
+                {"user_id": _uidc}, {"_id": 0})
+        _se = _run9(_se16c())
+        check("r16c search-event foreign cc 409, caps 422, SA stamped",
+              _r.status_code == 409 and _r2.status_code == 422
+              and _r3.status_code == 200
+              and _se.get("country_code") == "SA"
+              and "x-ratelimit-limit" in _r3.headers
+              and "no-store" in _r3.headers.get("cache-control", ""),
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code} {_se}")
+        # 2 draft-listing bounds/country/material reminded.
+        _r = c.post("/api/users/me/draft-listing", headers=_hc, json={
+            "title": "t" * 121})
+        _r2 = c.post("/api/users/me/draft-listing", headers=_hc, json={
+            "title": "Draft16c", "category": "cars", "city": "Riyadh",
+            "price": 100, "images_count": 2})
+        async def _dl16c(mark=False):
+            if mark:
+                await server.db.draft_listings.update_one(
+                    {"user_id": _uidc}, {"$set": {"reminded": True}})
+            return await server.db.draft_listings.find_one(
+                {"user_id": _uidc}, {"_id": 0})
+        _run9(_dl16c(mark=True))
+        _r3 = c.post("/api/users/me/draft-listing", headers=_hc, json={
+            "title": "Draft16c", "category": "cars", "city": "Riyadh",
+            "price": 100, "images_count": 2})
+        _dl_same = _run9(_dl16c())
+        _r4 = c.post("/api/users/me/draft-listing", headers=_hc, json={
+            "title": "Draft16c changed", "category": "cars",
+            "city": "Riyadh", "price": 100, "images_count": 2})
+        _dl_changed = _run9(_dl16c())
+        _r5 = c.delete("/api/users/me/draft-listing", headers=_hc)
+        check("r16c draft-listing bounds/country/material reminded/delete",
+              _r.status_code == 422 and _r2.status_code == 200
+              and _dl_same.get("reminded") is True
+              and _dl_same.get("country_code") == "SA"
+              and _dl_changed.get("reminded") is False
+              and _r5.json().get("deleted") == 1,
+              f"{_r.status_code} {_dl_same} {_dl_changed} {_r5.text[:60]}")
+        # 3 cars summary list/null required/documents merge/media.
+        _r = c.post("/api/users/me/cars", headers=_hc, json={
+            "payload": {"brand": "Toyota", "model": "Camry",
+                        "year": 2022, "plate": "ABC123",
+                        "vin": "VIN16CSECRET",
+                        "photo_url": "https://example.com/car16c.jpg",
+                        "documents": {"insurance": {
+                            "expiry": "2099-01-01"}}}})
+        _car16c = _r.json().get("id") if _r.status_code == 200 else None
+        _rlist = c.get("/api/users/me/cars", headers=_hc)
+        _rnull = c.put(f"/api/users/me/cars/{_car16c}", headers=_hc,
+                       json={"payload": {"brand": None}})
+        _rdoc = c.put(f"/api/users/me/cars/{_car16c}", headers=_hc,
+                      json={"payload": {"documents": {
+                          "registration": {"expiry": "2099-02-02"}}}})
+        _rrec = c.post(f"/api/users/me/cars/{_car16c}/records",
+                       headers=_hc, json={"payload": {
+                           "kind": "service", "title": "Oil",
+                           "receipt_url":
+                               "https://example.com/receipt16c.jpg"}})
+        _rec16c = ((_rrec.json().get("records") or [{}])[0].get("id")
+                   if _rrec.status_code == 200 else None)
+        _rdelrec = c.delete(
+            f"/api/users/me/cars/{_car16c}/records/{_rec16c}",
+            headers=_hc)
+        _rdelcar = c.delete(f"/api/users/me/cars/{_car16c}",
+                            headers=_hc)
+        check("r16c cars summary/no-store/null-required/doc-merge/media",
+              bool(_car16c) and _rlist.status_code == 200
+              and "VIN16CSECRET" not in _rlist.text
+              and "ABC123" not in _rlist.text
+              and "records" not in (_rlist.json()["cars"][0])
+              and "no-store" in _rlist.headers.get(
+                  "cache-control", "")
+              and _rnull.status_code == 422
+              and _rdoc.json().get("documents", {}).get(
+                  "insurance", {}).get("expiry") == "2099-01-01"
+              and _rdelrec.status_code == 200
+              and _rdelcar.json().get("media_queued", 0) >= 1,
+              f"{_r.status_code} {_rlist.text[:100]} "
+              f"{_rnull.status_code} {_rdoc.text[:100]} "
+              f"{_rdelcar.text[:80]}")
+        # 4 locations PATCH conditional/shape/audit/sitemap callback.
+        _r = c.post("/api/locations/admin/nodes", headers=_h9admin,
+                    json={"country": "EG", "level": "adm1",
+                          "name_ar": f"محافظة دخان {suffix}",
+                          "name_en": f"Smoke16c Gov {suffix}"})
+        _loc16c = _r.json().get("id") if _r.status_code == 200 else None
+        _gen16c = server._SITEMAP_GENERATION["n"]
+        _rpatch = c.patch(f"/api/locations/admin/nodes/{_loc16c}",
+                          headers=_h9admin,
+                          json={"name_en": f"Smoke16c Gov2 {suffix}"})
+        async def _locaudit16c():
+            return await server.db.admin_logs.find_one(
+                {"action": "location_update", "target_id": _loc16c},
+                {"_id": 0}, sort=[("ts", -1)])
+        _laudit = _run9(_locaudit16c()) or {}
+        _rdelloc = c.delete(f"/api/locations/admin/nodes/{_loc16c}",
+                            headers=_h9admin)
+        _rdelloc2 = c.delete(f"/api/locations/admin/nodes/{_loc16c}",
+                             headers=_h9admin)
+        check("r16c locations PATCH audit old/new + sitemap invalidate",
+              bool(_loc16c) and _rpatch.status_code == 200
+              and (_laudit.get("meta") or {}).get("old", {}).get(
+                  "name_en", "").startswith("Smoke16c Gov ")
+              and (_laudit.get("meta") or {}).get("new", {}).get(
+                  "name_en", "").startswith("Smoke16c Gov2")
+              and server._SITEMAP_GENERATION["n"] > _gen16c
+              and _rdelloc.status_code == 200
+              and _rdelloc2.status_code == 409,
+              f"{_r.status_code}/{_rpatch.status_code} {_laudit} "
+              f"{_rdelloc.status_code}/{_rdelloc2.status_code}")
+        # 5 IndexNow no write-on-guess + resubmit hourly cap.
+        async def _idx16c():
+            await server.db.system.delete_one({"_id": "indexnow_key"})
+        _run9(_idx16c())
+        _r = c.get("/abcdef0123456789abcdef01.txt")
+        async def _idxdoc16c():
+            return await server.db.system.find_one(
+                {"_id": "indexnow_key"})
+        _idxdoc = _run9(_idxdoc16c())
+        async def _idxseed16c():
+            await server.db.indexnow_outbox.insert_one({
+                "id": f"idx16c-{suffix}", "trigger": "admin_resubmit",
+                "created_at": _dt8.now(_tz8.utc).isoformat(),
+                "status": "pending", "urls": [], "host": "x"})
+        _run9(_idxseed16c())
+        _r2 = c.post("/api/seo/indexnow/resubmit-all",
+                     headers=_h9admin)
+        check("r16c indexnow guess no-write 404 no-store, resubmit 429",
+              _r.status_code == 404 and _idxdoc is None
+              and "no-store" in _r.headers.get("cache-control", "")
+              and _r2.status_code == 429,
+              f"{_r.status_code} doc={bool(_idxdoc)} {_r2.status_code}")
+        # 8 verify/unban conditional + audit.
+        async def _ban16c():
+            await server.db.users.update_one(
+                {"id": _uidc2}, {"$set": {"banned": True}})
+            await server.db.listings.insert_one({
+                "id": f"ban16c-{suffix}", "user_id": _uidc2,
+                "status": "active", "country_code": "SA",
+                "title": "Ban16c", "seller_banned": True,
+                "created_at": "2026-12-01T00:00:00+00:00"})
+        _run9(_ban16c())
+        _runban = c.post(f"/api/admin/users/{_uidc2}/unban",
+                         headers=_h9admin)
+        _runban2 = c.post(f"/api/admin/users/{_uidc2}/unban",
+                          headers=_h9admin)
+        _rverify = c.post(f"/api/admin/users/{_uidc2}/verify",
+                          headers=_h9admin)
+        _rverify2 = c.post(f"/api/admin/users/{_uidc2}/verify",
+                           headers=_h9admin)
+        check("r16c unban/verify conditional repeat already + no-store",
+              _runban.json().get("updated") == 1
+              and _runban2.json().get("already_unbanned") is True
+              and _rverify.json().get("updated") == 1
+              and _rverify2.json().get("already_verified") is True
+              and "no-store" in _runban.headers.get(
+                  "cache-control", ""),
+              f"{_runban.text[:80]} {_runban2.text[:80]} "
+              f"{_rverify.text[:60]} {_rverify2.text[:60]}")
+        # 9/10/11 admin reports + ai-suggest honest flags.
+        _rfunnel = c.get("/api/admin/reports/funnel",
+                         headers=_h9admin,
+                         params={"country_code": "SA", "days": 7})
+        _rlife = c.get("/api/admin/listings/lifecycle",
+                       headers=_h9admin,
+                       params={"country_code": "SA", "limit": 5})
+        _rlife_bad = c.get("/api/admin/listings/lifecycle",
+                           headers=_h9admin,
+                           params={"country_code": "XX"})
+        _rai = c.get("/api/admin/notifications/ai-suggest",
+                     headers=_h9admin)
+        _rusage = c.get("/api/admin/ai/usage-report",
+                        headers=_h9admin)
+        _rfix = c.post("/api/admin/data-integrity/fix",
+                       headers=_h9admin)
+        check("r16c funnel/lifecycle cc + ai-suggest flags + usage/fix",
+              _rfunnel.status_code == 200
+              and _rfunnel.json().get("country_code") == "SA"
+              and _rlife.status_code == 200
+              and _rlife.json().get("country_code") == "SA"
+              and _rlife_bad.status_code == 422
+              and _rai.status_code == 200
+              and "status" in _rai.json()
+              and "configured" in _rai.json()
+              and _rusage.status_code == 200
+              and _rfix.status_code == 410,
+              f"{_rfunnel.status_code}/{_rlife.status_code}/"
+              f"{_rlife_bad.status_code}/{_rai.text[:80]}/"
+              f"{_rusage.status_code}/{_rfix.status_code}")
+        # 12 notif read/watches/follow-status/trust.
+        async def _notif16c():
+            await server.db.notifications.insert_one({
+                "id": f"notif16c-{suffix}", "user_id": _uidc,
+                "country_code": "SA", "title": "T16c", "body": "B",
+                "data": "malformed", "read": False,
+                "created_at": _dt8.now(_tz8.utc).isoformat()})
+            await server.db.listings.insert_one({
+                "id": f"watch16c-{suffix}", "user_id": _uidc2,
+                "status": "active", "moderation": "approved",
+                "country_code": "SA",
+                "title": "Car 0551234567 sale", "price": 10,
+                "currency": "SAR", "category": "cars",
+                "city": "Riyadh",
+                "images": ["https://example.com/a.jpg",
+                           "https://example.com/b.jpg"],
+                "expires_at": (_dt8.now(_tz8.utc)
+                               + _td8(days=30)).isoformat(),
+                "created_at": "2026-12-01T00:00:00+00:00"})
+            await server.db.watches.insert_one({
+                "id": f"w16c-{suffix}", "user_id": _uidc,
+                "listing_id": f"watch16c-{suffix}",
+                "country_code": "SA",
+                "created_at": "2026-12-01T00:00:00+00:00"})
+            await server.db.watches.insert_one({
+                "id": f"wbad16c-{suffix}", "user_id": _uidc,
+                "country_code": "SA"})
+        _run9(_notif16c())
+        _rread = c.post(f"/api/notifications/notif16c-{suffix}/read",
+                        headers=_hc)
+        _rread2 = c.post(f"/api/notifications/notif16c-{suffix}/read",
+                         headers=_hc)
+        _rwatches = c.get("/api/watches", headers=_hc)
+        _rfollow = c.get(f"/api/sellers/{_uidc2}/follow-status",
+                         headers=_hc)
+        _rfollow_self = c.get(f"/api/sellers/{_uidc}/follow-status",
+                              headers=_hc)
+        _rtrust = c.get("/api/users/me/trust", headers=_hc)
+        _rdelwatch = c.delete(f"/api/watches/watch16c-{suffix}",
+                              headers=_hc)
+        check("r16c notif read conditional/watches slice-mask/follow/trust",
+              _rread.json().get("matched") == 1
+              and _rread2.json().get("already_read") is True
+              and _rwatches.status_code == 200
+              and "0551234567" not in _rwatches.text
+              and len((_rwatches.json()[0]["listing"]["images"]
+                       if _rwatches.json() else [])) == 1
+              and _rfollow.json().get("exists") is True
+              and _rfollow_self.json().get("following") is False
+              and _rtrust.json().get("signals_available") is True
+              and _rdelwatch.json().get("deleted") == 1,
+              f"{_rread.text[:60]} {_rread2.text[:60]} "
+              f"{_rwatches.text[:120]} {_rfollow.text[:60]} "
+              f"{_rtrust.text[:80]}")
+        # 13/14 seller listings/suggest/search-history explicit all.
+        _rseller = c.get(f"/api/sellers/{_uidc2}/listings",
+                         params={"country_code": "SA"})
+        _rseller_bad = c.get(f"/api/sellers/{_uidc2}/listings",
+                             params={"country_code": "XX"})
+        _rsuggest = c.get("/api/search/suggest",
+                          params={"q": "Car", "country_code": "SA"})
+        _rsuggest_bad = c.get("/api/search/suggest",
+                              params={"q": "Car",
+                                      "country_code": "XX"})
+        _rsuggest_long = c.get("/api/search/suggest",
+                               params={"q": "x" * 101})
+        c.post("/api/search/log", headers=_hc,
+               json={"query": f"hist16c{suffix}",
+                     "country_code": "SA"})
+        _rhist_noall = c.delete("/api/search/history", headers=_hc,
+                                json={})
+        _rhist_all = c.delete("/api/search/history", headers=_hc,
+                              json={"all": True})
+        check("r16c seller/suggest cc+q-cap+PII, history explicit all",
+              _rseller.status_code == 200
+              and "0551234567" not in _rseller.text
+              and _rseller_bad.status_code == 422
+              and _rsuggest.status_code == 200
+              and "0551234567" not in _rsuggest.text
+              and _rsuggest_bad.status_code == 422
+              and _rsuggest_long.status_code == 422
+              and _rhist_noall.status_code == 422
+              and _rhist_all.json().get("cleared") == "all",
+              f"{_rseller.status_code}/{_rseller_bad.status_code}/"
+              f"{_rsuggest.status_code}/{_rsuggest_bad.status_code}/"
+              f"{_rsuggest_long.status_code}/"
+              f"{_rhist_noall.status_code}/{_rhist_all.text[:60]}")
+        # 15 listing-drafts DELETE malformed media shape-safe.
+        async def _draft16c():
+            await server.db.listing_drafts.insert_one({
+                "id": f"draft16c-{suffix}", "user_id": _uidc,
+                "country_code": "SA", "kind": "create",
+                "status": "active", "version": 1,
+                "images": "https://example.com/one16c.jpg",
+                "videos": [123, None],
+                "custom_fields": "malformed",
+                "created_at": _dt8.now(_tz8.utc),
+                "updated_at": _dt8.now(_tz8.utc),
+                "expires_at": _dt8.now(_tz8.utc) + _td8(days=30)})
+        _run9(_draft16c())
+        _rdraft = c.delete(f"/api/users/me/listing-drafts/draft16c-{suffix}",
+                           headers=_hc)
+        check("r16c listing-draft delete malformed media shape-safe",
+              _rdraft.status_code == 200,
+              f"{_rdraft.status_code} {_rdraft.text[:80]}")
+        # 16 monitoring cooldown + cron dedupe.
+        async def _mon16c():
+            # Round16-D separate keys: seed BOTH a manual row (admin
+            # cooldown) and a cron row (cron dedupe).
+            for _src in ("manual", "cron"):
+                await server.db.monitoring_runs.insert_one({
+                    "id": f"mon16c-{_src}-{suffix}", "source": _src,
+                    "checked_at": _dt8.now(_tz8.utc).isoformat(),
+                    "status": "ok", "failed_count": 0,
+                    "warning_count": 0, "checks": []})
+        _run9(_mon16c())
+        _rmon = c.post("/api/admin/monitoring/run", headers=_h9admin)
+        _rcronmon = c.get("/api/cron/monitoring", headers={
+            "X-Cron-Secret": os.environ["CRON_SECRET"]})
+        check("r16c monitoring cooldown 429 + cron dedupe",
+              _rmon.status_code == 429
+              and _rcronmon.status_code == 200
+              and _rcronmon.json().get("deduped") is True,
+              f"{_rmon.status_code} {_rcronmon.text[:80]}")
+        # Remaining user routes.
+        _rresume = c.get("/api/users/me/resume", headers=_hc)
+        _rjobapps = c.get("/api/users/me/job-applications",
+                          headers=_hc)
+        _rapps = c.get(f"/api/listings/watch16c-{suffix}/applications",
+                       headers=_hc2)
+        _rlocshare = c.get("/api/chat/location-share", headers=_hc)
+        _rpricepos = c.get(
+            f"/api/listings/watch16c-{suffix}/price-position")
+        _rneighbors = c.get(
+            f"/api/listings/watch16c-{suffix}/neighbors")
+        _rdisc = c.post("/api/listings/discovery-preview",
+                        headers=_hc, json={
+                            "title": "Preview16c", "category": "cars",
+                            "country_code": "SA"})
+        _rstories = c.get("/api/stories",
+                          params={"country_code": "SA"})
+        _rdeal = c.get(f"/api/admin/seo/deal-post/watch16c-{suffix}",
+                       headers=_h9admin)
+        check("r16c resume/jobs/apps/locshare/pricepos/neighbors/disc",
+              _rresume.status_code in (200, 404)
+              and _rjobapps.status_code == 200
+              and _rapps.status_code in (200, 403, 404)
+              and _rlocshare.status_code == 200
+              and _rpricepos.status_code in (200, 404)
+              and _rneighbors.status_code in (200, 404)
+              and _rdisc.status_code in (200, 422)
+              and _rstories.status_code == 200
+              and _rdeal.status_code in (200, 404, 422),
+              f"{_rresume.status_code}/{_rjobapps.status_code}/"
+              f"{_rapps.status_code}/{_rlocshare.status_code}/"
+              f"{_rpricepos.status_code}/{_rneighbors.status_code}/"
+              f"{_rdisc.status_code}/{_rstories.status_code}/"
+              f"{_rdeal.status_code}")
+        # Cron digest GET (already claimed today -> no-op shape) +
+        # snap callback POST error shape.
+        _rdigest = c.get("/api/cron/daily-digest", headers={
+            "X-Cron-Secret": os.environ["CRON_SECRET"]})
+        _rsnap = c.post("/api/auth/snapchat/callback", json={
+            "code": "bad16c", "state": f"nope16c-{suffix}"})
+        check("r16c cron digest GET + snap callback POST shape",
+              _rdigest.status_code in (200, 409)
+              and _rsnap.status_code in (400, 401, 403, 404, 422, 503),
+              f"{_rdigest.status_code} {_rsnap.status_code}")
+        # Public/meta/SEO remaining routes + buckets/cache.
+        _rroot = c.get("/")
+        _rtrims = c.get("/api/meta/car-trims", params={
+            "brand": "Toyota", "model": "Camry"})
+        _rphones = c.get("/api/meta/phone-models",
+                         params={"brand": "Apple"})
+        _rvariants = c.get("/api/meta/phone-variants", params={
+            "brand": "Apple", "model": "iPhone 15"})
+        _rlifecycle_meta = c.get("/api/meta/lifecycle",
+                                 params={"country_code": "SA"})
+        _rrobots = c.get("/api/robots.txt")
+        _rllms = c.get("/llms-full.txt")
+        check("r16c root/meta/lifecycle/robots/llms-full buckets",
+              _rroot.status_code == 200
+              and _rtrims.status_code == 200
+              and _rphones.status_code == 200
+              and _rvariants.status_code == 200
+              and _rlifecycle_meta.status_code == 200
+              and _rrobots.status_code == 200
+              and "Sitemap" in _rrobots.text
+              and _rllms.status_code == 200
+              and "x-ratelimit-limit" in _rllms.headers,
+              f"{_rroot.status_code}/{_rtrims.status_code}/"
+              f"{_rphones.status_code}/{_rvariants.status_code}/"
+              f"{_rlifecycle_meta.status_code}/{_rrobots.status_code}/"
+              f"{_rllms.status_code}")
+        _wk_status = []
+        for _wk_url in ("/openapi.json",
+                   "/.well-known/public-openapi.json",
+                   "/.well-known/ai-catalog.json",
+                   "/.well-known/agent-skills/index.json",
+                   "/.well-known/agent-skills/public-listing-search/SKILL.md",
+                   "/.well-known/oauth-protected-resource",
+                   "/docs/api", "/.well-known/assetlinks.json",
+                   "/.well-known/apple-app-site-association"):
+            _wk_status.append(c.get(_wk_url).status_code)
+        _rdeep = c.get("/api/seo/deep-links")
+        _rcompare = c.get("/api/seo/compare")
+        check("r16c well-known/openapi/docs/deep-links/compare",
+              all(_st in (200, 404) for _st in _wk_status)
+              and _rdeep.status_code == 200
+              and _rcompare.status_code == 200,
+              f"{_wk_status} {_rdeep.status_code}/"
+              f"{_rcompare.status_code}")
+        _sm_status = []
+        for _sm_url in ("/api/sitemap.xml", "/api/sitemaps/static.xml",
+                   "/api/sitemaps/landings/1.xml",
+                   "/sitemaps/landings/1.xml",
+                   "/api/sitemaps/listings/1.xml",
+                   "/sitemaps/listings/1.xml",
+                   "/api/sitemaps/listings-index/1.xml",
+                   "/sitemaps/listings-index/1.xml"):
+            _sm_status.append(c.get(_sm_url).status_code)
+        check("r16c sitemap family routes",
+              all(_st in (200, 404) for _st in _sm_status),
+              f"{_sm_status}")
+        # 17 SEO landings cc mismatch/404 no-store/guide caps.
+        _rguide = c.get("/guides/car-inspection",
+                        headers={"User-Agent": "Googlebot"})
+        _rguides = c.get("/api/seo/guides")
+        _rguide_data = c.get("/api/seo/guide",
+                             params={"slug": "car-inspection"})
+        _rguide_long = c.get("/guides/" + "x" * 201,
+                             headers={"User-Agent": "Googlebot"})
+        _rcity_model = c.get(
+            "/city/nope16c/model/cars/toyota/camry",
+            headers={"User-Agent": "Googlebot"})
+        _rcity_jobs = c.get("/city/nope16c/jobs/healthcare",
+                            headers={"User-Agent": "Googlebot"})
+        _rcity_market = c.get(
+            "/city/nope16c/market/cars/toyota/camry",
+            headers={"User-Agent": "Googlebot"})
+        _rcat_badcc = c.get("/category/cars",
+                            params={"country_code": "XX"},
+                            headers={"User-Agent": "Googlebot"})
+        check("r16c guides + landing 404 no-store + cc mismatch",
+              _rguide.status_code == 200
+              and _rguides.status_code == 200
+              and _rguide_data.status_code == 200
+              and _rguide_long.status_code == 404
+              and _rcity_model.status_code == 404
+              and _rcity_jobs.status_code == 404
+              and _rcity_market.status_code == 404
+              and "no-store" in _rcity_model.headers.get(
+                  "cache-control", "")
+              and _rcat_badcc.status_code == 404,
+              f"{_rguide.status_code}/{_rguides.status_code}/"
+              f"{_rguide_data.status_code}/{_rguide_long.status_code}/"
+              f"{_rcity_model.status_code}/{_rcity_jobs.status_code}/"
+              f"{_rcity_market.status_code}/{_rcat_badcc.status_code}")
+        # ============================================================
+        # Round 16-D re-review: email step-up, verify binding,
+        # OPTIONS/health-HEAD exemption, monitoring source keys,
+        # digest fencing, seller-banned guard, live scrub, bid/
+        # delete race, cars detail-on-expand contract.
+        # ============================================================
+        _ropt = c.options("/api/auth/me", headers={
+            "Origin": "https://alhraj.online",
+            "Access-Control-Request-Method": "GET"})
+        _rhead = c.head("/health")
+        _rhead2 = c.head("/api/health")
+        check("r16d OPTIONS + health HEAD rate-limit exempt",
+              _ropt.status_code in (200, 204, 405)
+              and "x-ratelimit-limit" not in _ropt.headers
+              and _rhead.status_code == 200
+              and "x-ratelimit-limit" not in _rhead.headers
+              and _rhead2.status_code == 200
+              and "x-ratelimit-limit" not in _rhead2.headers,
+              f"{_ropt.status_code}/{_rhead.status_code}/{_rhead2.status_code}")
+        _rd = _reg9("r16d")
+        _hd = _hdr9(_rd)
+        _uid_d = _rd.json()["user"]["id"]
+        _email_d = _rd.json()["user"]["email"]
+        _rlogin2 = c.post("/api/auth/login", json={
+            "email": _email_d, "password": "StrongPass@123"})
+        c.cookies.clear()
+        _h_other = _hdr9(_rlogin2)
+        _new_email = f"smoke16d_new_{suffix}@example.com"
+        _r_no_step = c.put("/api/users/me", headers=_hd,
+                           json={"email": _new_email})
+        _r_bad_step = c.put("/api/users/me", headers=_hd, json={
+            "email": _new_email, "current_password": "WrongPass@123"})
+        check("r16d email change requires step-up",
+              _r_no_step.status_code == 403
+              and _r_bad_step.status_code == 403,
+              f"{_r_no_step.status_code}/{_r_bad_step.status_code}")
+        async def _seed_old_token():
+            await server.db.email_verify_tokens.insert_one({
+                "token": f"old16d-{suffix}", "user_id": _uid_d,
+                "email": _email_d,
+                "expires_at": _dt2.now(_tz2.utc) + _td2(hours=1),
+                "created_at": _dt2.now(_tz2.utc)})
+        asyncio.run(_seed_old_token())
+        _r_step = c.put("/api/users/me", headers=_hd, json={
+            "email": _new_email, "current_password": "StrongPass@123"})
+        c.cookies.clear()
+        _r_me_cur = c.get("/api/auth/me", headers=_hd)
+        _r_me_other = c.get("/api/auth/me", headers=_h_other)
+        check("r16d email change ok, other sessions revoked, current kept",
+              _r_step.status_code == 200
+              and _r_step.json().get("email") == _new_email
+              and _r_step.json().get("email_verified") is False
+              and _r_me_cur.status_code == 200
+              and _r_me_other.status_code == 401,
+              f"{_r_step.status_code} {_r_me_cur.status_code}/"
+              f"{_r_me_other.status_code}")
+        _r_old_tok = c.get("/api/auth/verify-email",
+                           params={"token": f"old16d-{suffix}"})
+        async def _seed_bound_token():
+            await server.db.email_verify_tokens.insert_one({
+                "token": f"new16d-{suffix}", "user_id": _uid_d,
+                "email": _new_email,
+                "expires_at": _dt2.now(_tz2.utc) + _td2(hours=1),
+                "created_at": _dt2.now(_tz2.utc)})
+        asyncio.run(_seed_bound_token())
+        _r_new_tok = c.get("/api/auth/verify-email",
+                           params={"token": f"new16d-{suffix}"})
+        check("r16d verify token binds email (old link dead, bound ok)",
+              _r_old_tok.status_code == 400
+              and _r_new_tok.status_code == 200,
+              f"{_r_old_tok.status_code}/{_r_new_tok.status_code}")
+        async def _r16d_db():
+            out = {}
+            now = _dt2.now(_tz2.utc)
+            # Monitoring source keys + future clamp.
+            await server.db.monitoring_runs.delete_many(
+                {"id": {"$in": [f"mon16d-manual-{suffix}",
+                                f"mon16d-cron-{suffix}"]}})
+            await server.db.monitoring_runs.insert_one({
+                "id": f"mon16d-manual-{suffix}", "source": "manual",
+                "checked_at": now.isoformat(), "status": "healthy"})
+            _cron_before_age, _cron_before = \
+                await server._monitoring_last_run_age_seconds("cron")
+            out["manual_age"], _ = \
+                await server._monitoring_last_run_age_seconds("manual")
+            out["cron_age_after_manual"], _cron_after = \
+                await server._monitoring_last_run_age_seconds("cron")
+            out["cron_unchanged_by_manual"] = (
+                (_cron_before or {}).get("id")
+                == (_cron_after or {}).get("id"))
+            await server.db.monitoring_runs.insert_one({
+                "id": f"mon16d-cron-{suffix}", "source": "cron",
+                "checked_at": (now + _td2(seconds=30)).isoformat(),
+                "status": "healthy"})
+            out["cron_age_future"], _ = \
+                await server._monitoring_last_run_age_seconds("cron")
+            await server.db.monitoring_runs.delete_many(
+                {"id": {"$in": [f"mon16d-manual-{suffix}",
+                                f"mon16d-cron-{suffix}"]}})
+            # Digest fencing.
+            tok = await server._claim_daily_digest(
+                server.db, "2099-03-04")
+            out["fence_wrong_complete"] = \
+                await server._complete_daily_digest(
+                    server.db, "2099-03-04", "wrong-token")
+            out["fence_wrong_release"] = \
+                await server._release_daily_digest(
+                    server.db, "2099-03-04", "wrong-token")
+            out["fence_release"] = await server._release_daily_digest(
+                server.db, "2099-03-04", tok)
+            # Seller-banned missing-id guard terminates + progresses.
+            await server.db.listings.insert_one({
+                "user_id": f"banned16d-{suffix}", "seller_banned": False,
+                "title": "no id row", "created_at": now.isoformat()})
+            out["banned_modified"] = await server._sync_seller_banned(
+                f"banned16d-{suffix}", True)
+            row = await server.db.listings.find_one(
+                {"user_id": f"banned16d-{suffix}"})
+            out["banned_row"] = bool(row and row.get("seller_banned"))
+            await server.db.listings.delete_many(
+                {"user_id": f"banned16d-{suffix}"})
+            # Live-location scrub only when share not live.
+            live_id, dead_id = f"live16d-{suffix}", f"dead16d-{suffix}"
+            await server.db.location_shares.insert_many([
+                {"id": live_id, "active": True,
+                 "expires_at": now + _td2(minutes=10),
+                 "lat": 1.0, "lng": 2.0},
+                {"id": dead_id, "active": False,
+                 "expires_at": now + _td2(minutes=10),
+                 "lat": 3.0, "lng": 4.0}])
+            msgs = [
+                {"location": {"lat": 1.0, "lng": 2.0,
+                              "live_share_id": live_id,
+                              "expires_at": (now - _td2(minutes=1)).isoformat()}},
+                {"location": {"lat": 3.0, "lng": 4.0,
+                              "live_share_id": dead_id,
+                              "expires_at": (now + _td2(minutes=10)).isoformat()}}]
+            await server._scrub_expired_live_locations(msgs)
+            out["live_kept"] = msgs[0]["location"]["lat"] == 1.0
+            out["dead_scrubbed"] = msgs[1]["location"]["lat"] is None
+            await server.db.location_shares.delete_many(
+                {"id": {"$in": [live_id, dead_id]}})
+            # Bid insert vs deleting listing.
+            await server.db.listings.insert_many([
+                {"id": f"bid16d-del-{suffix}", "status": "deleting",
+                 "user_id": _uid_d},
+                {"id": f"bid16d-live-{suffix}", "status": "active",
+                 "user_id": _uid_d}])
+            out["bid_deleting"] = \
+                await server._insert_bid_if_listing_live(
+                    {"id": f"b16d-1-{suffix}",
+                     "listing_id": f"bid16d-del-{suffix}",
+                     "user_id": _uid_d, "amount": 10},
+                    expect_status="active")
+            out["bid_live"] = await server._insert_bid_if_listing_live(
+                {"id": f"b16d-2-{suffix}",
+                 "listing_id": f"bid16d-live-{suffix}",
+                 "user_id": _uid_d, "amount": 10},
+                expect_status="active")
+            out["bid_orphan"] = await server.db.bids.count_documents(
+                {"id": f"b16d-1-{suffix}"})
+            await server.db.bids.delete_many(
+                {"listing_id": {"$in": [f"bid16d-del-{suffix}",
+                                        f"bid16d-live-{suffix}"]}})
+            await server.db.listings.delete_many(
+                {"id": {"$in": [f"bid16d-del-{suffix}",
+                                f"bid16d-live-{suffix}"]}})
+            # Stale deleting claim reclaimable; fresh claim 409s.
+            await server.db.listings.insert_many([
+                {"id": f"del16d-stale-{suffix}", "status": "deleting",
+                 "user_id": _uid_d, "title": "stale", "images": [],
+                 "delete_claim": "old", "delete_prev_status": "active",
+                 "delete_claim_at": now - _td2(minutes=30)},
+                {"id": f"del16d-fresh-{suffix}", "status": "deleting",
+                 "user_id": _uid_d, "title": "fresh", "images": [],
+                 "delete_claim": "new", "delete_prev_status": "active",
+                 "delete_claim_at": now}])
+            return out
+        _d = asyncio.run(_r16d_db())
+        check("r16d monitoring manual/cron keys + future clamp",
+              _d["manual_age"] is not None and _d["manual_age"] < 60
+              and _d["cron_unchanged_by_manual"]
+              and _d["cron_age_future"] == 0,
+              f"{_d['manual_age']}/{_d['cron_age_after_manual']}/"
+              f"{_d['cron_age_future']}")
+        check("r16d digest fencing wrong-token complete/release refused",
+              _d["fence_wrong_complete"] is False
+              and _d["fence_wrong_release"] is False
+              and _d["fence_release"] is True, f"{_d}")
+        check("r16d seller-banned missing-id loop guard",
+              _d["banned_modified"] >= 1 and _d["banned_row"], f"{_d}")
+        check("r16d live-location scrub only when share not live",
+              _d["live_kept"] and _d["dead_scrubbed"], f"{_d}")
+        check("r16d bid insert conditional on listing live",
+              _d["bid_deleting"] is False and _d["bid_live"] is True
+              and _d["bid_orphan"] == 0, f"{_d}")
+        _r_del_stale = c.delete(f"/api/listings/del16d-stale-{suffix}",
+                                headers=_hd)
+        _r_del_fresh = c.delete(f"/api/listings/del16d-fresh-{suffix}",
+                                headers=_hd)
+        check("r16d deleting claim expiry reclaim, fresh claim 409",
+              _r_del_stale.status_code == 200
+              and _r_del_fresh.status_code == 409,
+              f"{_r_del_stale.status_code}/{_r_del_fresh.status_code}")
+        async def _cleanup16d():
+            await server.db.listings.delete_many(
+                {"id": f"del16d-fresh-{suffix}"})
+        asyncio.run(_cleanup16d())
+        # Cars: summary list vs detail records/share token.
+        _r_car = c.post("/api/users/me/cars", headers=_hd, json={
+            "payload": {"brand": "Toyota", "model": "Camry",
+                        "year": 2022}})
+        _car_id = (_r_car.json() or {}).get("id", "")
+        c.post(f"/api/users/me/cars/{_car_id}/records", headers=_hd,
+               json={"payload": {"kind": "service",
+                                 "title": "oil16d", "date": "2026-01-01"}})
+        c.put(f"/api/users/me/cars/{_car_id}/share", headers=_hd,
+              json={"enabled": True})
+        _r_cars = c.get("/api/users/me/cars", headers=_hd)
+        _summary = ((_r_cars.json() or {}).get("cars") or [{}])[0]
+        _r_detail = c.get(f"/api/users/me/cars/{_car_id}", headers=_hd)
+        _detail = _r_detail.json() or {}
+        check("r16d cars summary stripped, detail has records+token",
+              _r_car.status_code == 200 and bool(_car_id)
+              and "records" not in _summary
+              and not (_summary.get("share") or {}).get("token")
+              and len(_detail.get("records") or []) == 1
+              and bool((_detail.get("share") or {}).get("token")),
+              f"{_r_car.status_code} summary={sorted(_summary)} "
+              f"detail_records={len(_detail.get('records') or [])}")
         c.cookies.clear()
 
 

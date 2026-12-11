@@ -149,9 +149,9 @@ def test_admin_economy_config_updates_runtime_products(monkeypatch):
 def test_email_verification_qualifies_referral_once(monkeypatch):
     db = Db(); monkeypatch.setattr(server, "db", db)
     db.users.rows[0]["referral_code"] = "REF123"
-    db.users.rows.append({"id": "invitee", "coins_balance": 0, "country_code": "SA", "email_verified": False})
+    db.users.rows.append({"id": "invitee", "coins_balance": 0, "country_code": "SA", "email_verified": False, "email": "invitee@example.com"})
     db.referral_events.rows.append({"id": "ref-1", "invitee_id": "invitee", "inviter_code": "REF123", "status": "pending"})
-    db.email_verify_tokens.rows.append({"token": "verify-token", "user_id": "invitee", "expires_at": server.datetime.now(server.timezone.utc) + server.timedelta(hours=1)})
+    db.email_verify_tokens.rows.append({"token": "verify-token", "user_id": "invitee", "email": "invitee@example.com", "expires_at": server.datetime.now(server.timezone.utc) + server.timedelta(hours=1)})
 
     result = asyncio.run(server.verify_email("verify-token", object()))
     assert result["success"] is True

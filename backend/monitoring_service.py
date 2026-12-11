@@ -113,8 +113,23 @@ async def run_platform_monitoring(db, *, site_url: str, redis_status: str, flush
     }
 
 
-async def record_monitoring_result(db, result: dict, notify: bool = True, *, resend_api_key: str = "", sender_email: str = "") -> dict:
-    """Persist a compact check history and email only on a status transition."""
+async def record_monitoring_result(db, result: dict, notify: bool = True, *, resend_api_key: str = "", sender_email: str = "", source: str = "cron") -> dict:
+    """Persist a compact check history and email only on a status transition.
+
+    Round16-D: ``source`` (manual|cron) is stored so the two
+    cooldown/dedupe keys stay separate, and a future checked_at is
+    clamped to now at write time so one skewed row cannot pin the
+    sort/cooldown logic."""
+    result["source"] = source if source in ("manual", "cron") else "cron"
+    try:
+        _checked = datetime.fromisoformat(
+            str(result.get("checked_at") or "").replace("Z", "+00:00"))
+        if _checked.tzinfo is None:
+            _checked = _checked.replace(tzinfo=timezone.utc)
+        if _checked > datetime.now(timezone.utc):
+            result["checked_at"] = datetime.now(timezone.utc).isoformat()
+    except Exception:
+        result["checked_at"] = datetime.now(timezone.utc).isoformat()
     previous = await db.monitoring_runs.find_one({}, {"_id": 0, "status": 1}, sort=[("checked_at", -1)])
     should_alert = bool(notify and result["status"] != "healthy" and previous and previous.get("status") == "healthy")
     should_recover = bool(notify and result["status"] == "healthy" and previous and previous.get("status") in {"down", "degraded"})

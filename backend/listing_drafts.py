@@ -547,14 +547,27 @@ async def fail_publish(coll, draft_id: str, error: str) -> None:
                   "updated_at": _now()}})
 
 
+def _media_urls(value) -> list:
+    # Smoke16-C shape-safe: a string `images` iterated characters
+    # as URLs; non-string entries poisoned the reference query.
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, (list, tuple)):
+        return [v for v in value if isinstance(v, str) and v.strip()]
+    return []
+
+
 def draft_media(doc: dict) -> dict:
     # Smoke14-A: the 3D model URL was never part of draft media, so
     # discard/expiry orphaned it in storage forever (listing delete
     # already cleans models).
-    model = (doc.get("custom_fields") or {}).get("model_3d_url")
-    return {"images": list(doc.get("images") or []),
-            "videos": list(doc.get("videos") or []),
-            "models": [model] if model else []}
+    doc = doc if isinstance(doc, dict) else {}
+    cf = doc.get("custom_fields")
+    model = cf.get("model_3d_url") if isinstance(cf, dict) else None
+    return {"images": _media_urls(doc.get("images")),
+            "videos": _media_urls(doc.get("videos")),
+            "models": [model] if isinstance(model, str)
+                      and model.strip() else []}
 
 
 async def unreferenced_media(db, doc: dict) -> dict:
@@ -578,11 +591,14 @@ async def unreferenced_media(db, doc: dict) -> dict:
         {"_id": 0, "images": 1, "videos": 1, "models": 1,
          "custom_fields": 1})
     for row in await cursor.to_list(length=None):
-        referenced.update(row.get("images") or [])
-        referenced.update(row.get("videos") or [])
-        referenced.update(row.get("models") or [])
-        _m = (row.get("custom_fields") or {}).get("model_3d_url")
-        if _m:
+        if not isinstance(row, dict):
+            continue
+        referenced.update(_media_urls(row.get("images")))
+        referenced.update(_media_urls(row.get("videos")))
+        referenced.update(_media_urls(row.get("models")))
+        _cf = row.get("custom_fields")
+        _m = _cf.get("model_3d_url") if isinstance(_cf, dict) else None
+        if isinstance(_m, str) and _m:
             referenced.add(_m)
     cursor = db.listing_drafts.find(
         {"id": {"$ne": doc.get("id")},
@@ -591,10 +607,13 @@ async def unreferenced_media(db, doc: dict) -> dict:
                  {"custom_fields.model_3d_url": {"$in": urls}}]},
         {"_id": 0, "images": 1, "videos": 1, "custom_fields": 1})
     for row in await cursor.to_list(length=None):
-        referenced.update(row.get("images") or [])
-        referenced.update(row.get("videos") or [])
-        _m = (row.get("custom_fields") or {}).get("model_3d_url")
-        if _m:
+        if not isinstance(row, dict):
+            continue
+        referenced.update(_media_urls(row.get("images")))
+        referenced.update(_media_urls(row.get("videos")))
+        _cf = row.get("custom_fields")
+        _m = _cf.get("model_3d_url") if isinstance(_cf, dict) else None
+        if isinstance(_m, str) and _m:
             referenced.add(_m)
     return {
         "images": [u for u in media["images"] if u not in referenced],

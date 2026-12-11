@@ -214,7 +214,9 @@ class FakeSettings:
         self.calls = []
 
     async def delete_one(self, filt):
-        if self.doc and self.doc["value"]["day"] == filt.get("value.day"):
+        if self.doc and self.doc["value"]["day"] == filt.get("value.day") \
+                and self.doc["value"].get("fencing_token") == filt.get("value.fencing_token") \
+                and self.doc["value"].get("status", "running") == filt.get("value.status", "running"):
             self.doc = None
             return SimpleNamespace(deleted_count=1)
         return SimpleNamespace(deleted_count=0)
@@ -245,20 +247,26 @@ def _db_with_settings(settings):
 def test_claim_first_day_wins_second_loses():
     settings = FakeSettings()
     db = _db_with_settings(settings)
-    assert asyncio.run(ops.claim_daily_digest(db, "2026-12-10")) is True
+    _tok = asyncio.run(ops.claim_daily_digest(db, "2026-12-10"))
+    assert isinstance(_tok, str) and _tok  # fencing token
     assert asyncio.run(ops.claim_daily_digest(db, "2026-12-10")) is False
-    assert asyncio.run(ops.claim_daily_digest(db, "2026-12-11")) is True
+    assert isinstance(asyncio.run(
+        ops.claim_daily_digest(db, "2026-12-11")), str)
     filt, _, upsert = settings.calls[0]
-    assert filt == {"_key": "daily_digest_claim",
-                    "value.day": {"$ne": "2026-12-10"}}
+    # Smoke16-A lease claim: other-day OR expired running lease.
+    assert filt["_key"] == "daily_digest_claim"
+    assert filt["$or"][0] == {"value.day": {"$ne": "2026-12-10"}}
+    assert filt["$or"][1]["value.status"] == "running"
     assert upsert is True
+    assert settings.doc["value"]["status"] == "running"
+    assert settings.doc["value"]["lease_expires_at"]
 
 
 def test_claim_existing_other_day_matches_and_modifies():
     settings = FakeSettings(
         {"_key": "daily_digest_claim", "value": {"day": "2026-12-09"}})
-    assert asyncio.run(ops.claim_daily_digest(
-        _db_with_settings(settings), "2026-12-10")) is True
+    assert isinstance(asyncio.run(ops.claim_daily_digest(
+        _db_with_settings(settings), "2026-12-10")), str)
     assert settings.doc["value"]["day"] == "2026-12-10"
 
 
@@ -312,7 +320,8 @@ def test_scheduler_claims_once_and_survives_run_failure():
     assert runs == ["2026-12-10"]   # no self-retry spam after failure
     # Claim released so the cron fallback can retry the same day.
     assert settings.doc is None
-    assert asyncio.run(ops.claim_daily_digest(db, "2026-12-10")) is True
+    assert isinstance(asyncio.run(
+        ops.claim_daily_digest(db, "2026-12-10")), str)
 
 
 def test_scheduler_not_due_never_claims():

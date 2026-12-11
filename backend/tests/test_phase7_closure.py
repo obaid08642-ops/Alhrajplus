@@ -478,16 +478,22 @@ def test_digest_release_only_matching_day():
                         "value": {"day": "2026-12-10"}}
 
         async def delete_one(self, filt):
-            if self.doc and self.doc["value"]["day"] == filt["value.day"]:
+            if self.doc and self.doc["value"]["day"] == filt["value.day"] \
+                    and filt.get("value.fencing_token") == "tok" \
+                    and filt.get("value.status") == "running":
                 self.doc = None
                 return SimpleNamespace(deleted_count=1)
             return SimpleNamespace(deleted_count=0)
 
     settings = Settings()
     db = SimpleNamespace(settings=settings)
-    assert asyncio.run(ops.release_daily_digest(db, "2026-12-09")) is False
+    # Round16-D fencing: no/wrong token cannot release.
+    assert asyncio.run(ops.release_daily_digest(db, "2026-12-10")) is False
+    assert asyncio.run(ops.release_daily_digest(
+        db, "2026-12-09", "tok")) is False
     assert settings.doc is not None
-    assert asyncio.run(ops.release_daily_digest(db, "2026-12-10")) is True
+    assert asyncio.run(ops.release_daily_digest(
+        db, "2026-12-10", "tok")) is True
     assert settings.doc is None
 
 

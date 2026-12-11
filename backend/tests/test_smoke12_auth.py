@@ -174,8 +174,10 @@ def test_google_error_injection_sanitized_and_state_consumed(fake_db):
     resp = run(server.google_oauth_callback(
         req(), code="", state="st-1", error="x#access_token=stolen"))
     loc = resp.headers["location"]
-    assert "access_token" not in loc and "error=oauth_error" in loc
-    assert fake_db.google_oauth_states.docs == []
+    # Smoke16-A: unbound state -> invalid_state, row not consumed,
+    # nothing attacker-chosen reflected.
+    assert "access_token" not in loc and "error=invalid_state" in loc
+    assert len(fake_db.google_oauth_states.docs) == 1
 
 
 def test_x_mobile_error_injection_sanitized(fake_db):
@@ -183,8 +185,9 @@ def test_x_mobile_error_injection_sanitized(fake_db):
     resp = run(server.x_oauth_callback_mobile(
         req(), code="", state="st-1", error="x&access_token=stolen"))
     loc = resp.headers["location"]
-    assert "access_token" not in loc and "error=oauth_error" in loc
-    assert fake_db.x_oauth_states.docs == []
+    assert "access_token" not in loc and "error=invalid_state" in loc
+    assert "harajplus://" not in loc
+    assert len(fake_db.x_oauth_states.docs) == 1
 
 
 # --- logout revocation ------------------------------------------------------

@@ -486,7 +486,7 @@ def test_finance_this_month_is_not_all_time(fake_db):
 def test_digest_test_cooldown(fake_db, monkeypatch):
     calls = []
 
-    async def _send(uid):
+    async def _send(uid, **kw):
         calls.append(uid)
         return True
 

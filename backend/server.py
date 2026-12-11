@@ -86,6 +86,7 @@ from seo_submitter import (
     enqueue_in_background as _seo_submit_bg,
     flush_pending as _flush_indexnow_pending,
     get_or_create_indexnow_key as _get_indexnow_key,
+    peek_indexnow_key as _peek_indexnow_key,
     queue_summary as _indexnow_queue_summary,
     queue_urls as _queue_indexnow_urls,
 )
@@ -110,6 +111,7 @@ from security_ops import (
     background_workers_enabled as _background_workers_enabled,
     capture_exception as _capture_exception,
     claim_daily_digest as _claim_daily_digest,
+    complete_daily_digest as _complete_daily_digest,
     daily_digest_scheduler as _daily_digest_scheduler,
     ensure_security_indexes as _ensure_security_indexes,
     init_error_tracking as _init_error_tracking,
@@ -596,6 +598,36 @@ async def _baseline_security_headers(request, call_next):
     return response
 
 
+@app.middleware("http")
+async def _sensitive_no_store(request, call_next):
+    """Smoke16-A: token/state-bearing responses are never cacheable,
+    on SUCCESS and ERROR alike. Route-level _private_no_store only
+    covers the happy path — an HTTPException/redirect error built
+    elsewhere (OAuth callback errors, legacy-google 410, recovery
+    codes, MFA disable, cron digest) previously went out with no
+    Cache-Control at all, so a shared cache could pin a token
+    redirect or an error for other clients. The whole /api/auth/
+    surface, cron, push-unregister and the /api/ root are forced
+    private, no-store here, whatever the handler set."""
+    response = await call_next(request)
+    path = request.url.path
+    if (path in ("/api", "/api/", "/api/push/unregister",
+                 "/api/push/web/unsubscribe", "/api/buy-requests",
+                 "/api/buy-requests/mine", "/api/listings/recent",
+                 "/api/following")
+            or path.startswith(("/api/auth/", "/api/cron/",
+                                "/api/chat/", "/api/support/",
+                                "/api/users/me/",
+                                "/api/buy-requests/",
+                                "/api/job-applications/"))
+            or (path.startswith("/api/listings/")
+                and path.endswith(("/discovery-profile",
+                                   "/applications",
+                                   "/screening-questions")))):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 def _public_site_url() -> str:
     """Return the final crawlable origin, never the apex URL that redirects to www."""
     configured = (os.environ.get("FRONTEND_URL", "https://www.alhraj.online") or "https://www.alhraj.online").rstrip("/")
@@ -826,6 +858,18 @@ _RL_LIMITS = {
     "location_share": int(os.environ.get("RATE_LIMIT_LOCATION_SHARE", "60")),
     "masked_call": int(os.environ.get("RATE_LIMIT_MASKED_CALL", "10")),
     "buy_request": int(os.environ.get("RATE_LIMIT_BUY_REQUEST", "30")),
+    # Smoke16-B: authenticated private reads/writes (chat, support,
+    # buy-request lists, jobs, resume, recent, discovery profile,
+    # location-share reads) were in NO bucket — a script could poll
+    # private payloads unbounded behind one account/IP.
+    "chat_read": int(os.environ.get("RATE_LIMIT_CHAT_READ", "300")),
+    "chat_write": int(os.environ.get("RATE_LIMIT_CHAT_WRITE", "180")),
+    "private_read": int(os.environ.get("RATE_LIMIT_PRIVATE_READ", "300")),
+    # Smoke16-C: SEO/public/private fallbacks — no HTTP route is
+    # left in NO bucket (see _rl_kind tail).
+    "seo_page": int(os.environ.get("RATE_LIMIT_SEO_PAGE", "300")),
+    "public_read": int(os.environ.get("RATE_LIMIT_PUBLIC_READ", "600")),
+    "private_write": int(os.environ.get("RATE_LIMIT_PRIVATE_WRITE", "180")),
 }
 _RL_BUCKETS: dict = {}  # { "<kind>:<ip>": (window_start_ts, count) }
 
@@ -870,6 +914,40 @@ _AI_PAID_POSTS = {"/api/ai/assistant", "/api/ai/listing-autofill",
                   "/api/ai/transcribe", "/api/ai/image-search"}
 
 def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
+    # Round16-D: CORS preflight (OPTIONS) carries no credentials and
+    # no body work — bucketing it let a preflight storm 429 the real
+    # request behind it (and preflights from one NAT starved users).
+    # Health HEAD probes (load balancer / uptime) likewise exempt:
+    # a 429 there reads as instance-down and flaps the fleet.
+    if method == "OPTIONS":
+        return None
+    if method == "HEAD" and path in ("/health", "/api/health",
+                                     "/api/health/ready"):
+        return None
+    # Smoke16-B private families first (before broader listings/meta).
+    if path.startswith("/api/chat/"):
+        if method == "DELETE" or path.endswith("/delete-for-me"):
+            return "user_delete"  # pre-existing tighter bucket
+        if method != "GET" and path.startswith(
+                "/api/chat/location-share"):
+            return "location_share"
+        return "chat_read" if method == "GET" else "chat_write"
+    if method == "GET" and (
+            path in ("/api/buy-requests", "/api/buy-requests/mine",
+                     "/api/support/tickets", "/api/listings/recent",
+                     "/api/users/me/resume", "/api/following",
+                     "/api/users/me/job-applications",
+                     "/api/users/me/job-applicants")
+            or path.startswith("/api/support/tickets/")
+            or (path.startswith("/api/listings/")
+                and path.endswith(("/discovery-profile",
+                                   "/applications")))
+            or (path.startswith("/api/sellers/")
+                and path.endswith("/follow-status"))):
+        return "private_read"
+    # Smoke16-A: API root + VAPID key were in no bucket at all.
+    if path in ("/api", "/api/", "/api/push/web/vapid-public-key"):
+        return "meta"
     if path in ("/api/agent/search", "/api/mcp",
                 "/api/discovery/listings"):
         return "agent"
@@ -1004,7 +1082,33 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
             or path in ("/openapi.json", "/docs/api", "/auth.md",
                         "/agent/home.md")):
         return "meta"
-    return None
+    # Smoke16-C fallbacks: every remaining HTTP family gets a bucket.
+    # SEO/crawler documents (incl. llms-full, robots, IndexNow key
+    # file, sitemaps, landings) — aggregation-heavy, cache-friendly.
+    if path in ("/", "/health", "/robots.txt", "/llms.txt",
+                "/llms-full.txt", "/compare", "/guides",
+                "/sitemap.xml") or path.startswith((
+                    "/listing/", "/category/", "/city/", "/model/",
+                    "/jobs/", "/answer/", "/market/", "/guides/",
+                    "/sitemaps/")) or (
+                    path.endswith(".txt") and "/" not in path[1:]):
+        return "seo_page"
+    if path.startswith("/api/locations/"):
+        return "geo" if method == "GET" else "admin"
+    # Authenticated private families.
+    _private = ("/api/users/me", "/api/notifications", "/api/watches",
+                "/api/favorites", "/api/price-alerts", "/api/blocks",
+                "/api/coins/", "/api/wallet/", "/api/offers/",
+                "/api/search/history", "/api/search/saved",
+                "/api/search/save", "/api/ai/assistant/history",
+                "/api/cloudinary/", "/api/referral/me",
+                "/api/listings/me/", "/api/support/")
+    if path.startswith(_private) or path in (
+            "/api/users/me", "/api/search/save"):
+        return "private_read" if method == "GET" else "private_write"
+    if method == "GET":
+        return "public_read"
+    return "private_write"
 
 
 def _origin_allowed(origin: str, request) -> bool:
@@ -1099,6 +1203,42 @@ async def _rate_limit(request, call_next):
     # Surface remaining quota on every successful rate-limited response.
     response.headers["X-RateLimit-Limit"] = str(limit)
     response.headers["X-RateLimit-Remaining"] = str(remaining)
+    return response
+
+
+# Smoke16-C: private/admin responses must never be shared-cached.
+# Handlers set Cache-Control inconsistently (some private payloads —
+# car files with plate/VIN/share token, notifications, watches —
+# carried none, so a CDN/browser could store them); this middleware
+# is the single enforcement point. SEO 404s are no-store too: a
+# cached doorway 404 would pin a hub that later gains inventory.
+_PRIVATE_CACHE_PREFIXES = (
+    "/api/admin/", "/api/locations/admin/", "/api/users/me",
+    "/api/notifications", "/api/chat/", "/api/watches",
+    "/api/favorites", "/api/price-alerts", "/api/blocks",
+    "/api/coins/", "/api/wallet/", "/api/offers/",
+    "/api/search/history", "/api/search/saved", "/api/support/",
+    "/api/buy-requests", "/api/auth/", "/api/push/",
+    "/api/ai/assistant/history", "/api/cloudinary/",
+    "/api/listings/me/", "/api/following", "/api/_metrics",
+    "/api/debug/", "/api/cron/", "/api/seo/indexnow/",
+)
+_SEO_404_PREFIXES = (
+    "/listing/", "/category/", "/city/", "/model/", "/jobs/",
+    "/answer/", "/market/", "/guides", "/compare", "/api/seo/",
+)
+
+
+@app.middleware("http")
+async def _private_cache_control(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith(_PRIVATE_CACHE_PREFIXES):
+        response.headers["Cache-Control"] = "private, no-store"
+    elif response.status_code == 404 and path.startswith(
+            _SEO_404_PREFIXES):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers.setdefault("X-Robots-Tag", "noindex")
     return response
 
 
@@ -1522,9 +1662,10 @@ async def _run_platform_monitoring() -> dict:
     )
 
 
-async def _record_monitoring_result(result: dict, notify: bool = True) -> dict:
+async def _record_monitoring_result(result: dict, notify: bool = True,
+                                    source: str = "cron") -> dict:
     return await _record_monitoring_service(
-        db, result, notify=notify,
+        db, result, notify=notify, source=source,
         resend_api_key=RESEND_API_KEY, sender_email=SENDER_EMAIL,
     )
 
@@ -1568,11 +1709,21 @@ async def send_password_reset_email(to_email: str, reset_url: str, user_name: st
 # ============================================================
 # Daily Digest Email — sent to sellers each evening
 # ============================================================
-async def send_daily_digest_to(user_id: str) -> bool:
+async def send_daily_digest_to(user_id: str, *,
+                               require_verified: bool = True) -> bool:
     """Build and send a daily digest email to a single seller. Returns True if sent."""
     if not RESEND_API_KEY:
         return False
-    user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "id": 1, "language": 1})
+    user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "id": 1, "language": 1, "banned": 1, "email_verified": 1})
+    # Smoke16-A eligibility: never mail placeholder (*.local OAuth)
+    # addresses, banned accounts, or unverified emails (the cron
+    # runner pre-filters and counts these as skipped, not failed;
+    # this is the defense-in-depth guard for direct callers).
+    if user and (user.get("banned")
+                 or _is_placeholder_email(user.get("email"))
+                 or (require_verified
+                     and not user.get("email_verified"))):
+        return False
     # Smoke15-C: the greeting name lands in HTML — escape it like any
     # user text (a name of "<img onerror>" was email HTML injection).
     t = _notif_i18n.email_strings("daily_digest", user.get("language") if user else "ar", html_escape(str((user or {}).get("name") or ""), quote=True))
@@ -1689,40 +1840,132 @@ async def cron_daily_digest(request: Request):
     # external fallback. Both take the same daily claim, so whichever
     # fires first sends and the other is a no-op (no double digest).
     _day = datetime.now(timezone.utc).date().isoformat()
-    if not await _claim_daily_digest(db, _day):
+    _fencing = await _claim_daily_digest(db, _day)
+    if not _fencing:
         return {"sent": 0, "failed": 0, "total_sellers": 0,
                 "already_sent_today": True}
     try:
-        return await _run_daily_digest()
+        result = await _run_daily_digest(_day)
+        # Smoke16-A: all-fail (e.g. mail provider down) and
+        # partial-fail runs RELEASE the lease so a later cron call
+        # retries the failed recipients today — per-user sent
+        # markers stop re-mailing those who already got it. Only a
+        # run with zero failures completes the day.
+        if result.get("failed"):
+            await _release_daily_digest(db, _day, _fencing)
+            result["retryable"] = True
+        else:
+            await _complete_daily_digest(db, _day, _fencing)
+        return result
     except Exception:
         # Release the claim: already_sent must only follow success, and
         # a later fallback call today must be able to retry.
         try:
-            await _release_daily_digest(db, _day)
+            await _release_daily_digest(db, _day, _fencing)
         except Exception as _rel:
             logger.warning(f"[digest] claim release failed: {_rel}")
         raise
 
 
+async def _digest_marker_claim(day: str, user_id: str):
+    """Smoke16-A per-user sent marker: claim (day, user) before
+    sending so a retry after a partial/all-fail run — or a lease
+    reclaim after a crash — never re-mails a seller who already
+    received today's digest. A stale "sending" marker (crashed
+    sender, >30 min) may be reclaimed; a "sent" marker never.
+    Round16-D fencing: returns the claim token (str) on a win,
+    False on a loss; the sent-mark and the failure-delete are
+    guarded by it, so a slow sender whose marker was reclaimed
+    cannot mark sent over, or delete, the new sender's marker."""
+    now = datetime.now(timezone.utc)
+    existing = await db.daily_digest_sends.find_one(
+        {"day": day, "user_id": user_id},
+        {"_id": 0, "status": 1, "claimed_at": 1})
+    if existing:
+        if existing.get("status") == "sent":
+            return False
+        claimed_at = existing.get("claimed_at")
+        if isinstance(claimed_at, str):
+            try:
+                claimed_at = datetime.fromisoformat(claimed_at)
+            except ValueError:
+                claimed_at = None
+        if isinstance(claimed_at, datetime):
+            if claimed_at.tzinfo is None:
+                claimed_at = claimed_at.replace(tzinfo=timezone.utc)
+            if (now - claimed_at) < timedelta(minutes=30):
+                return False
+            _token = secrets.token_urlsafe(18)
+            changed = await db.daily_digest_sends.update_one(
+                {"day": day, "user_id": user_id, "status": "sending",
+                 "claimed_at": existing.get("claimed_at")},
+                {"$set": {"claimed_at": now, "claim_token": _token}})
+            return _token if getattr(
+                changed, "matched_count", 0) else False
+        return False
+    _token = secrets.token_urlsafe(18)
+    try:
+        await db.daily_digest_sends.insert_one({
+            "day": day, "user_id": user_id, "status": "sending",
+            "claimed_at": now, "claim_token": _token,
+            "expires_at": now + timedelta(days=2)})
+        return _token
+    except DuplicateKeyError:
+        return False
+
+
 async def _run_daily_digest(day: str = "") -> dict:
-    """Send the digest to every seller with an active listing."""
-    # Find all users who have at least one active listing
+    """Send the digest to every eligible seller with an active
+    listing. Smoke16-A: placeholder/banned/unverified sellers are
+    SKIPPED (not failed — they must not trigger all-fail retry),
+    and per-user markers make retries send only to the failed."""
+    day = day or datetime.now(timezone.utc).date().isoformat()
     pipeline = [
         {"$match": {"status": "active"}},
         {"$group": {"_id": "$user_id"}},
     ]
     user_ids = [doc["_id"] async for doc in db.listings.aggregate(pipeline)]
-    sent = 0
-    failed = 0
+    users = {}
+    if user_ids:
+        async for _u in db.users.find(
+                {"id": {"$in": user_ids}},
+                {"_id": 0, "id": 1, "email": 1, "banned": 1,
+                 "email_verified": 1}):
+            users[_u["id"]] = _u
+    sent = failed = skipped = already_sent = 0
     for uid in user_ids:
+        _u = users.get(uid)
+        if (not _u or _u.get("banned")
+                or _is_placeholder_email(_u.get("email"))
+                or not _u.get("email_verified")):
+            skipped += 1
+            continue
+        _marker_token = await _digest_marker_claim(day, uid)
+        if not _marker_token:
+            already_sent += 1
+            continue
         try:
             ok = await send_daily_digest_to(uid)
-            if ok: sent += 1
-            else: failed += 1
         except Exception as e:
             logger.error(f"[digest] error {uid}: {e}")
+            ok = False
+        if ok:
+            sent += 1
+            await db.daily_digest_sends.update_one(
+                {"day": day, "user_id": uid, "status": "sending",
+                 "claim_token": _marker_token},
+                {"$set": {"status": "sent",
+                          "sent_at": datetime.now(timezone.utc)}})
+        else:
             failed += 1
-    return {"sent": sent, "failed": failed, "total_sellers": len(user_ids)}
+            # Release the marker so the retry can reach this seller
+            # — only OUR marker (fencing token), never a reclaimer's.
+            await db.daily_digest_sends.delete_one(
+                {"day": day, "user_id": uid, "status": "sending",
+                 "claim_token": _marker_token})
+    return {"sent": sent, "failed": failed, "skipped": skipped,
+            "already_sent": already_sent,
+            "total_sellers": len(user_ids)}
 
 
 # Admin: trigger digest for self (for testing) — defined later after get_current_user is available
@@ -2005,6 +2248,22 @@ def _private_no_store(response) -> None:
         pass
 
 
+def _is_placeholder_email(email) -> bool:
+    """Smoke16-A: *.local addresses are internal OAuth placeholders
+    (x_<id>@x.local, snap_@snapchat.local, apple_@apple.local).
+    A human registering / changing to one squats the placeholder
+    namespace: it can collide with a future OAuth placeholder row
+    and mail to it can never be delivered or verified."""
+    addr = str(email or "").strip().lower()
+    domain = addr.rsplit("@", 1)[-1] if "@" in addr else ""
+    return domain == "local" or domain.endswith(".local")
+
+
+def _assert_not_placeholder_email(email) -> None:
+    if _is_placeholder_email(email):
+        raise HTTPException(422, "هذا البريد محجوز داخليًا؛ استخدم بريدًا حقيقيًا")
+
+
 def _validated_mobile_redirect(value) -> Optional[str]:
     """Allowlist for OAuth mobile_redirect (round 8 open-redirect fix).
 
@@ -2177,7 +2436,8 @@ def _prepare_oauth_browser_binding(mob):
 
 
 async def _verify_and_claim_oauth_state(collection, provider, state,
-                                        request, presented_binder=None):
+                                        request, presented_binder=None,
+                                        expect_channel=None):
     """Claim a state only for the browser that started the flow.
 
     Returns (record, expired, binding_failed). The row is peeked
@@ -2193,7 +2453,8 @@ async def _verify_and_claim_oauth_state(collection, provider, state,
     from a GET query string (URLs leak into logs/history).
     """
     peek, expired, binding_failed = await _peek_oauth_state(
-        collection, provider, state, request, presented_binder)
+        collection, provider, state, request, presented_binder,
+        expect_channel=expect_channel)
     if expired:
         await collection.find_one_and_delete({"state": state})
         return None, True, False
@@ -2204,7 +2465,8 @@ async def _verify_and_claim_oauth_state(collection, provider, state,
 
 
 async def _peek_oauth_state(collection, provider, state,
-                            request, presented_binder=None):
+                            request, presented_binder=None,
+                            expect_channel=None):
     """Non-consuming state check (record, expired, binding_failed).
 
     Smoke15-A mobile/config prechecks peek first: a valid flow on
@@ -2218,7 +2480,17 @@ async def _peek_oauth_state(collection, provider, state,
         return None, False, False
     if _oauth_state_expired(peek):
         return None, True, False
-    if not _validated_mobile_redirect(peek.get("mobile_redirect")):
+    # Smoke16-A channel discipline: a mobile state presented to a
+    # web POST callback (or a web state to a mobile-redirect
+    # callback) is rejected WITHOUT consuming the row — the flow
+    # may still complete on its own channel, and the wrong channel
+    # must not mint cookies/deep-link tokens for it.
+    _mob = _validated_mobile_redirect(peek.get("mobile_redirect"))
+    if expect_channel == "web" and _mob:
+        return None, False, True
+    if expect_channel == "mobile" and not _mob:
+        return None, False, True
+    if not _mob:
         expected = str(peek.get("browser_binding_hash") or "")
         cookies = getattr(request, "cookies", None) or {}
         candidates = (cookies.get(_oauth_state_cookie_name(provider)),
@@ -2229,6 +2501,66 @@ async def _peek_oauth_state(collection, provider, state,
         if not ok:
             return None, False, True
     return peek, False, False
+
+
+# --- Smoke16-A: full-config gates + channel discipline ---
+# A start endpoint that only checks the client id mints a state and
+# sends the user to the provider for a callback that is guaranteed
+# to fail token exchange (missing secret / redirect URI). Start,
+# providers and callback prechecks share these predicates.
+def _x_oauth_configured() -> bool:
+    return bool(X_CLIENT_ID and X_CLIENT_SECRET)
+
+
+def _snap_oauth_configured() -> bool:
+    return bool(SNAPCHAT_CLIENT_ID and SNAPCHAT_CLIENT_SECRET)
+
+
+def _google_oauth_configured() -> bool:
+    return bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET
+                and GOOGLE_REDIRECT_URI)
+
+
+def _apple_oauth_configured() -> bool:
+    return bool(APPLE_CLIENT_ID and APPLE_TEAM_ID and APPLE_KEY_ID
+                and APPLE_PRIVATE_KEY and APPLE_REDIRECT_URI)
+
+
+def _oauth_cookie_binder_ok(provider: str, rec, request) -> bool:
+    """True only when the httpOnly state cookie itself matches.
+    Smoke16-A login-CSRF: a PRESENTED binder (sessionStorage) is
+    known to whoever started the flow, so an attacker can form-POST
+    their own code/state/binder from a victim browser. That may
+    return tokens in the body (unreadable cross-site, and the real
+    frontend page gates on its own sessionStorage), but it must
+    never SET auth cookies in that browser — cookie-setting
+    responses require the cookie binder."""
+    expected = str((rec or {}).get("browser_binding_hash") or "")
+    cookies = getattr(request, "cookies", None) or {}
+    presented = cookies.get(_oauth_state_cookie_name(provider))
+    return bool(expected and presented and hmac.compare_digest(
+        _oauth_binding_hash(presented), expected))
+
+
+def _oauth_error_response(mob, state, error, frontend_path="/login",
+                          status_code=302):
+    """Smoke16-A: OAuth errors route by the state's own channel.
+    Mobile flows get the error on the deep link WITH the state echo
+    the app needs to match its pending flow; web flows go to the
+    frontend. Callers must only pass a mob from a verified/claimed
+    state row — never from request input."""
+    err = _safe_oauth_error(error)
+    if mob:
+        sep = "&" if "?" in mob else "?"
+        resp = RedirectResponse(
+            f"{mob}{sep}error={err}&state={quote(str(state or ''), safe='')}",
+            status_code=status_code)
+    else:
+        resp = RedirectResponse(
+            f"{_public_site_url()}{frontend_path}?error={err}",
+            status_code=status_code)
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 def _oauth_canonical_backend_base(provider: str) -> str:
@@ -2651,7 +2983,10 @@ def _client_contract():
 
 
 @api.get("/")
-async def root():
+async def root(response: Response = None):
+    # Smoke16-A: version/status must not be shared-cached (a pinned
+    # old contract version misleads clients after a deploy).
+    _private_no_store(response)
     return {"app": "haraj_plus", "status": "ok", "version": "1.0", "client_contract_version": CLIENT_CONTRACT_VERSION}
 
 
@@ -2997,8 +3332,13 @@ async def meta_catalog(name: str, response: Response, lang: str = Query(default=
     cc = str(country_code or "").upper().strip()
     if cc and cc not in supported_country_codes():
         raise HTTPException(400, "Unsupported country_code")
-    cc = cc or None
+    # Smoke16-B: country=None rendered EVERY market's entries and
+    # per-country labels; default to the product market like every
+    # other public surface, never the union.
+    cc = cc or "SA"
     payload = catalog_payload(name, lang, brand=brand, model=model, country=cc)
+    if isinstance(payload, dict):
+        payload = {**payload, "country_code": cc}
     if payload is None:
         raise HTTPException(404, "catalog not found")
     _meta_cache(response, 300)
@@ -3025,12 +3365,10 @@ async def get_auth_providers(response: Response = None):
     # the registered redirect URI, or the button leads to a
     # guaranteed token_exchange failure.
     return {
-        "google": bool(os.environ.get("GOOGLE_CLIENT_ID", "").strip()
-                       and os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
-                       and os.environ.get("GOOGLE_REDIRECT_URI", "").strip()),
-        "apple": bool(APPLE_CLIENT_ID and APPLE_TEAM_ID and APPLE_KEY_ID and APPLE_PRIVATE_KEY and APPLE_REDIRECT_URI),
-        "x": bool(X_CLIENT_ID and X_CLIENT_SECRET),
-        "snapchat": bool(SNAPCHAT_CLIENT_ID and SNAPCHAT_CLIENT_SECRET),
+        "google": _google_oauth_configured(),
+        "apple": _apple_oauth_configured(),
+        "x": _x_oauth_configured(),
+        "snapchat": _snap_oauth_configured(),
     }
 
 @api.get("/meta/countries")
@@ -3126,6 +3464,7 @@ async def register(body: RegisterIn, request: Request, response: Response):
     dial = _DIAL_CODES.get(body.country_code, f"+{body.country_code}")
     phone_full_value = f"{dial}{body.phone.lstrip('0')}"
     email = body.email.lower().strip()
+    _assert_not_placeholder_email(email)
     existing = await db.users.find_one({"$or": [{"email": email}, {"phone_full": phone_full_value}]})
     if existing:
         raise HTTPException(400, "البريد أو رقم الجوال مسجل مسبقاً")
@@ -3182,7 +3521,7 @@ async def register(body: RegisterIn, request: Request, response: Response):
     try:
         verify_token = secrets.token_urlsafe(32)
         await db.email_verify_tokens.insert_one({
-            "token": verify_token, "user_id": uid,
+            "token": verify_token, "user_id": uid, "email": email,
             "expires_at": datetime.now(timezone.utc) + timedelta(hours=24),
             "created_at": datetime.now(timezone.utc),
         })
@@ -3295,6 +3634,7 @@ async def get_me(user: dict = Depends(get_current_user),
 
 class MeUpdateIn(BaseModel):
     name: Optional[str] = Field(default=None, max_length=80)
+    email: Optional[EmailStr] = None
     phone: Optional[str] = Field(default=None, max_length=20)
     city: Optional[str] = Field(default=None, max_length=100)
     city_id: Optional[str] = Field(default=None, max_length=120)
@@ -3303,12 +3643,18 @@ class MeUpdateIn(BaseModel):
     avatar_url: Optional[str] = Field(default=None, max_length=500)
     show_phone: Optional[bool] = None  # control whether buyers see the phone
     language: Optional[str] = None  # ar/en/ur/hi/bn/fr — notification language
+    # Round16-D email-change step-up proof (only read when email
+    # actually changes; never persisted).
+    current_password: Optional[str] = Field(default=None, max_length=256)
+    mfa_code: Optional[str] = Field(default=None, max_length=32)
 
 
 @api.put("/users/me")
 @api.put("/auth/me")
-async def update_me(body: MeUpdateIn, user: dict = Depends(get_current_user)):
+async def update_me(body: MeUpdateIn, request: Request,
+                    user: dict = Depends(get_current_user)):
     update = {}
+    _email_changed_to = None
     requested_cc = str(body.country_code or "").strip().upper() if body.country_code is not None else ""
     if body.country_code is not None and requested_cc not in supported_country_codes():
         raise HTTPException(422, "يرجى اختيار دولة مدعومة")
@@ -3319,6 +3665,79 @@ async def update_me(body: MeUpdateIn, user: dict = Depends(get_current_user)):
         n = body.name.strip()
         if len(n) >= 2:
             update["name"] = n
+    if body.email is not None:
+        # Smoke16-A email-change: previously an email in this payload
+        # was silently ignored (no field), so a placeholder address
+        # could never be rejected — and a real change never happened.
+        # Now: placeholder namespace refused, uniqueness enforced,
+        # and the new address starts unverified (the existing
+        # resend-verification flow proves control of it).
+        new_email = str(body.email).strip().lower()
+        _assert_not_placeholder_email(new_email)
+        if new_email != str(user.get("email") or "").strip().lower():
+            clash = await db.users.find_one(
+                {"email": new_email, "id": {"$ne": user["id"]}},
+                {"_id": 0, "id": 1})
+            if clash:
+                raise HTTPException(409, "البريد الإلكتروني مسجل لحساب آخر")
+            # Round16-D P1 step-up: a stolen session alone must not
+            # move the account email (password-reset takeover).
+            # Require the current password, or — when MFA is
+            # enrolled — a fresh MFA/recovery code instead.
+            secure = await db.users.find_one(
+                {"id": user["id"]},
+                {"_id": 0, "password_hash": 1, "mfa_enabled": 1,
+                 "mfa_secret": 1, "mfa_recovery_hashes": 1}) or {}
+            _step_ok = False
+            if body.mfa_code and secure.get("mfa_enabled"):
+                await _mfa_assert_not_locked(user["id"])
+                _rec_hash = _recovery_code_hash(body.mfa_code)
+                if _rec_hash in (secure.get("mfa_recovery_hashes")
+                                 or []):
+                    _consumed = await db.users.update_one(
+                        {"id": user["id"], "mfa_enabled": True,
+                         "mfa_recovery_hashes": _rec_hash},
+                        {"$pull": {"mfa_recovery_hashes": _rec_hash}})
+                    _step_ok = bool(getattr(
+                        _consumed, "matched_count", 0))
+                else:
+                    _counter = _verify_totp_counter(
+                        _mfa_decrypt(secure.get("mfa_secret", "")),
+                        body.mfa_code)
+                    if _counter is not None:
+                        _step_ok = await _mfa_claim_totp_counter(
+                            user["id"], _counter)
+                if _step_ok:
+                    await _mfa_clear_failures(user["id"])
+                else:
+                    await _mfa_record_failure(user["id"], request)
+            elif body.current_password and secure.get("password_hash"):
+                _ident = f"email-change:{user['id']}"
+                _cutoff = (datetime.now(timezone.utc)
+                           - timedelta(minutes=15))
+                if await db.login_attempts.count_documents(
+                        {"identifier": _ident,
+                         "ts": {"$gt": _cutoff}}) >= 5:
+                    raise HTTPException(
+                        429, "تم قفل تغيير البريد مؤقتاً. حاول بعد 15 دقيقة")
+                _step_ok = verify_password(
+                    body.current_password, secure["password_hash"])
+                if _step_ok:
+                    await db.login_attempts.delete_many(
+                        {"identifier": _ident})
+                else:
+                    await db.login_attempts.insert_one(
+                        {"identifier": _ident,
+                         "ts": datetime.now(timezone.utc)})
+            if not _step_ok:
+                await _security_event(
+                    user["id"], "email_change_step_up_failed", request)
+                raise HTTPException(
+                    403, "يلزم تأكيد كلمة المرور الحالية أو رمز التحقق "
+                         "الثنائي لتغيير البريد الإلكتروني")
+            update["email"] = new_email
+            update["email_verified"] = False
+            _email_changed_to = new_email
     if body.phone is not None:
         raw_phone = (body.phone or "").strip()
         if raw_phone:
@@ -3375,7 +3794,36 @@ async def update_me(body: MeUpdateIn, user: dict = Depends(get_current_user)):
     if not update:
         return _public_user(user)
     update["updated_at"] = datetime.now(timezone.utc).isoformat()
-    await db.users.update_one({"id": user["id"]}, {"$set": update})
+    try:
+        await db.users.update_one({"id": user["id"]}, {"$set": update})
+    except DuplicateKeyError:
+        # Round16-D: unique email/phone index raced the clash
+        # precheck — that is a 409 conflict, never a 500.
+        raise HTTPException(409, "البريد أو رقم الجوال مسجل لحساب آخر")
+    if _email_changed_to:
+        # Round16-D: outstanding verify links were minted for the
+        # OLD address — kill them (verify also binds the email, see
+        # verify_email) and revoke every OTHER session: they were
+        # authenticated under the old identity anchor and a stolen
+        # one must not survive the move it just made.
+        await db.email_verify_tokens.delete_many({"user_id": user["id"]})
+        _auth = request.headers.get("Authorization", "")
+        _tok = (_auth[7:].strip() if _auth.startswith("Bearer ")
+                else "") or (request.cookies.get("access_token") or "")
+        _sid = ""
+        try:
+            _sid = jwt.decode(
+                _tok, JWT_SECRET, algorithms=[JWT_ALGORITHM],
+                options={"verify_exp": False}).get("sid", "") if _tok else ""
+        except jwt.InvalidTokenError:
+            _sid = ""
+        await db.auth_sessions.update_many(
+            {"user_id": user["id"], "revoked_at": None,
+             **({"id": {"$ne": _sid}} if _sid else {})},
+            {"$set": {"revoked_at": datetime.now(timezone.utc),
+                      "revoked_reason": "email_changed"}})
+        await _security_event(user["id"], "email_changed", request,
+                              {"email": _email_changed_to})
     new_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0, "mfa_secret": 0, "mfa_recovery_hashes": 0, "mfa_last_totp_counter": 0})
     return _public_user(new_user or {})
 
@@ -3548,7 +3996,7 @@ async def mfa_login_verify(body: MfaVerifyIn, request: Request, response: Respon
 
 
 @api.post("/auth/mfa/disable")
-async def mfa_disable(body: MfaDisableIn, request: Request, user: dict = Depends(get_current_user)):
+async def mfa_disable(body: MfaDisableIn, request: Request, user: dict = Depends(get_current_user), response: Response = None):
     await _mfa_assert_not_locked(user["id"])
     secure = await db.users.find_one({"id": user["id"], "mfa_enabled": True}, {"_id": 0, "mfa_secret": 1, "mfa_recovery_hashes": 1})
     if not secure:
@@ -3583,6 +4031,13 @@ async def mfa_disable(body: MfaDisableIn, request: Request, user: dict = Depends
         raise HTTPException(409, "التحقق الثنائي غير مفعّل")
     await _mfa_clear_failures(user["id"])
     await db.auth_sessions.update_many({"user_id": user["id"], "revoked_at": None}, {"$set": {"revoked_at": datetime.now(timezone.utc), "revoked_reason": "mfa_disabled"}})
+    # Smoke16-A: every session just died, so the devices' push
+    # tokens must die too (same rule as logout/logout-all) — a
+    # shared device must not keep receiving this account's alerts
+    # after a security-posture change forces re-authentication.
+    await db.push_tokens.delete_many({"user_id": user["id"]})
+    if response is not None:
+        clear_auth_cookies(response)
     await _security_event(user["id"], "mfa_disabled", request)
     return {"enabled": False, "reauth_required": True}
 
@@ -3648,12 +4103,40 @@ async def auth_sessions(request: Request, user: dict = Depends(get_current_user)
 
 
 @api.delete("/auth/sessions/{session_id}")
-async def auth_session_revoke(session_id: str, request: Request, user: dict = Depends(get_current_user)):
-    changed = await db.auth_sessions.update_one({"id": session_id, "user_id": user["id"], "revoked_at": None}, {"$set": {"revoked_at": datetime.now(timezone.utc), "revoked_reason": "user_revoked"}})
-    if not changed.modified_count:
+async def auth_session_revoke(session_id: str, request: Request, user: dict = Depends(get_current_user), response: Response = None):
+    # Smoke16-A idempotent delete: a retry after a successful
+    # revoke (lost response, double-tap) is success, not 404 —
+    # the desired end state already holds. Only a session that
+    # never existed for this user is 404.
+    existing = await db.auth_sessions.find_one(
+        {"id": session_id, "user_id": user["id"]},
+        {"_id": 0, "id": 1, "revoked_at": 1})
+    if not existing:
         raise HTTPException(404, "الجلسة غير موجودة أو منتهية")
-    await _security_event(user["id"], "session_revoked", request, {"session_id": session_id})
-    return {"success": True}
+    already_revoked = existing.get("revoked_at") is not None
+    if not already_revoked:
+        await db.auth_sessions.update_one({"id": session_id, "user_id": user["id"], "revoked_at": None}, {"$set": {"revoked_at": datetime.now(timezone.utc), "revoked_reason": "user_revoked"}})
+        await _security_event(user["id"], "session_revoked", request, {"session_id": session_id})
+    # Revoking the CURRENT session is a logout on this device:
+    # drop its push tokens + auth cookies too (Smoke16-A; Bearer
+    # precedence matches get_current_user / sessions list).
+    _auth = request.headers.get("Authorization", "")
+    _tok = (_auth[7:].strip() if _auth.startswith("Bearer ")
+            else "") or (request.cookies.get("access_token") or "")
+    current_sid = ""
+    try:
+        current_sid = jwt.decode(
+            _tok, JWT_SECRET, algorithms=[JWT_ALGORITHM],
+            options={"verify_exp": False}).get("sid", "") if _tok else ""
+    except jwt.InvalidTokenError:
+        pass
+    is_current = bool(current_sid) and current_sid == session_id
+    if is_current:
+        await db.push_tokens.delete_many({"user_id": user["id"]})
+        if response is not None:
+            clear_auth_cookies(response)
+    return {"success": True, "current": is_current,
+            "already_revoked": already_revoked}
 
 
 @api.post("/auth/sessions/logout-all")
@@ -3996,7 +4479,7 @@ async def x_oauth_start(request: Request, response: Response,
                         mobile_redirect: Optional[str] = None,
                         browser_redirect: int = 0):
     _private_no_store(response)
-    if not X_CLIENT_ID:
+    if not _x_oauth_configured():
         return _oauth_start_not_configured(browser_redirect,
                                            "X login غير مفعّل")
     mob = _require_valid_mobile_redirect(mobile_redirect)
@@ -4053,11 +4536,11 @@ class XCallbackIn(BaseModel):
 
 @api.post("/auth/x/callback")
 async def x_oauth_callback(body: XCallbackIn, request: Request, response: Response):
-    if not X_CLIENT_ID or not X_CLIENT_SECRET:
+    if not _x_oauth_configured():
         raise HTTPException(503, "X login غير مفعّل")
     rec, _expired, _binding_failed = await _verify_and_claim_oauth_state(
         db.x_oauth_states, "x", body.state, request,
-        presented_binder=body.browser_binder)
+        presented_binder=body.browser_binder, expect_channel="web")
     if not rec:
         raise HTTPException(400, "انتهت صلاحية الجلسة" if _expired else "state غير صالح")
 
@@ -4121,10 +4604,19 @@ async def x_oauth_callback(body: XCallbackIn, request: Request, response: Respon
          "_avatar_if_missing": x_avatar})
 
     issued = await _oauth_issue_tokens(user, request)
+    # Smoke16-A: presented-binder-only completion returns tokens in
+    # the body but sets NO auth cookies (login-CSRF); only the
+    # cookie binder earns a cookie-setting response.
+    # Round16-D: clear the state cookie on EVERY successful
+    # completion (path-scoped delete in _clear_oauth_state_cookie),
+    # including presented-binder-only — the one-time binder cookie
+    # must not linger for its full TTL after the state is consumed.
     _clear_oauth_state_cookie(response, "x")
+    if _oauth_cookie_binder_ok("x", rec, request):
+        if not issued.get("mfa_required"):
+            set_auth_cookies(response, issued["access_token"], issued["refresh_token"])
     if issued.get("mfa_required"):
         return issued
-    set_auth_cookies(response, issued["access_token"], issued["refresh_token"])
     return {"user": _public_user(user), **issued}
 
 
@@ -4133,26 +4625,36 @@ async def x_oauth_callback(body: XCallbackIn, request: Request, response: Respon
 # scheme so the Expo app receives the token via Linking.
 @app.get("/api/auth/x/callback-redirect", include_in_schema=False)
 async def x_oauth_callback_mobile(request: Request, code: Annotated[str, Query(max_length=512)] = "", state: Annotated[str, Query(max_length=128)] = "", error: Annotated[str, Query(max_length=128)] = ""):
-    if error:
-        # Consume the state too: an errored flow must not leave a
-        # live CSRF token behind for a second attempt.
-        if state:
-            await db.x_oauth_states.find_one_and_delete({"state": state})
-        return RedirectResponse(f"harajplus://auth/callback?error={_safe_oauth_error(error)}&state={quote(state, safe='')}")
-    if not code or not state:
-        return RedirectResponse("harajplus://auth/callback?error=missing_code")
+    if error or not code or not state:
+        # Smoke16-A: only a verified MOBILE state is consumed and
+        # routed to the deep link (with state echo). A web state
+        # here is rejected untouched — previously any state was
+        # deleted and echoed to the app, burning web flows and
+        # letting a crafted error link drive the app's callback.
+        _peek, _exp, _bind = await _peek_oauth_state(
+            db.x_oauth_states, "x", state, request,
+            expect_channel="mobile")
+        if _peek:
+            await _claim_oauth_state(db.x_oauth_states, state)
+            return _oauth_error_response(
+                _validated_mobile_redirect(_peek.get("mobile_redirect")),
+                state, error or "missing_code")
+        return _oauth_error_response(None, state, "invalid_state")
     # Smoke15-A mobile precheck: config before claiming the state,
     # so a misconfigured server does not burn the one-time state
     # (invalid states still report invalid_state below).
-    if not X_CLIENT_ID or not X_CLIENT_SECRET:
+    if not _x_oauth_configured():
         _peek, _exp, _bind = await _peek_oauth_state(
-            db.x_oauth_states, "x", state, request)
+            db.x_oauth_states, "x", state, request,
+            expect_channel="mobile")
         if _peek:
-            return RedirectResponse("harajplus://auth/callback?error=not_configured")
+            return _oauth_error_response(
+                _validated_mobile_redirect(_peek.get("mobile_redirect")),
+                state, "not_configured")
     rec, _expired, _binding_failed = await _verify_and_claim_oauth_state(
-        db.x_oauth_states, "x", state, request)
+        db.x_oauth_states, "x", state, request, expect_channel="mobile")
     if not rec:
-        return RedirectResponse("harajplus://auth/callback?error=invalid_state")
+        return _oauth_error_response(None, state, "invalid_state")
     mob = _validated_mobile_redirect(rec.get("mobile_redirect")) or "harajplus://auth/callback"
     backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/").replace("/api", "")
     redirect_uri = f"{backend}/api/auth/x/callback-redirect"
@@ -4166,22 +4668,22 @@ async def x_oauth_callback_mobile(request: Request, code: Annotated[str, Query(m
             )
             if tok.status_code != 200:
                 logger.error(f"[X mobile token] {tok.status_code} {tok.text[:200]}")
-                return RedirectResponse(f"{mob}?error=token_exchange")
+                return _oauth_error_response(mob, state, "token_exchange")
             access_x = _provider_str(
                 _provider_json(tok).get("access_token"), 2048)
             if not access_x:
-                return RedirectResponse(f"{mob}?error=token_exchange")
+                return _oauth_error_response(mob, state, "token_exchange")
             me = await cx.get("https://api.twitter.com/2/users/me?user.fields=name,username,profile_image_url",
                               headers={"Authorization": f"Bearer {access_x}"})
             if me.status_code != 200:
-                return RedirectResponse(f"{mob}?error=userinfo")
+                return _oauth_error_response(mob, state, "userinfo")
             x_user = _provider_dict(_provider_json(me).get("data"))
     except httpx.HTTPError as e:
         logger.error(f"[X mobile HTTP] {e}")
-        return RedirectResponse(f"{mob}?error=network")
+        return _oauth_error_response(mob, state, "network")
     x_id = _provider_str(x_user.get("id"), 64)
     if not x_id:
-        return RedirectResponse(f"{mob}?error=no_id")
+        return _oauth_error_response(mob, state, "no_id")
     placeholder_email = f"x_{x_id}@x.local"
     x_username = _provider_str(x_user.get("username"), 50) or "x_user"
     x_name = _oauth_clean_name(x_user.get("name"), x_username)
@@ -4206,12 +4708,12 @@ async def x_oauth_callback_mobile(request: Request, code: Annotated[str, Query(m
              "_avatar_if_missing": x_avatar})
     except HTTPException as exc:
         err = "banned" if exc.status_code == 403 else "account_link_required"
-        return RedirectResponse(f"{mob}?error={err}")
+        return _oauth_error_response(mob, state, err)
     import urllib.parse as _up
     try:
         issued = await _oauth_issue_tokens(user, request)
     except HTTPException:
-        return RedirectResponse(f"{mob}?error=banned")
+        return _oauth_error_response(mob, state, "banned")
     if issued.get("mfa_required"):
         frag = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "x", "state": state})
     else:
@@ -4226,7 +4728,7 @@ async def snap_oauth_start(request: Request, response: Response,
                            mobile_redirect: Optional[str] = None,
                            browser_redirect: int = 0):
     _private_no_store(response)
-    if not SNAPCHAT_CLIENT_ID:
+    if not _snap_oauth_configured():
         return _oauth_start_not_configured(browser_redirect,
                                            "Snapchat login غير مفعّل")
     mob = _require_valid_mobile_redirect(mobile_redirect)
@@ -4279,11 +4781,11 @@ class SnapCallbackIn(BaseModel):
 
 @api.post("/auth/snapchat/callback")
 async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: Response):
-    if not SNAPCHAT_CLIENT_ID or not SNAPCHAT_CLIENT_SECRET:
+    if not _snap_oauth_configured():
         raise HTTPException(503, "Snapchat login غير مفعّل")
     rec, _expired, _binding_failed = await _verify_and_claim_oauth_state(
         db.snap_oauth_states, "snapchat", body.state, request,
-        presented_binder=body.browser_binder)
+        presented_binder=body.browser_binder, expect_channel="web")
     if not rec:
         raise HTTPException(400, "انتهت صلاحية الجلسة" if _expired else "state غير صالح")
 
@@ -4343,10 +4845,14 @@ async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: 
         {"snap_id": snap_id, "_avatar_if_missing": snap_avatar})
 
     issued = await _oauth_issue_tokens(user, request)
+    # Smoke16-A: cookie-setting requires the cookie binder (above).
+    # Round16-D: state cookie cleared on every success (see X).
     _clear_oauth_state_cookie(response, "snapchat")
+    if _oauth_cookie_binder_ok("snapchat", rec, request):
+        if not issued.get("mfa_required"):
+            set_auth_cookies(response, issued["access_token"], issued["refresh_token"])
     if issued.get("mfa_required"):
         return issued
-    set_auth_cookies(response, issued["access_token"], issued["refresh_token"])
     return {"user": _public_user(user), **issued}
 
 
@@ -4354,23 +4860,43 @@ async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: 
 # This is the single source of truth callback per Snap Developer Portal:
 #   https://alhrajplus.onrender.com/api/auth/snapchat/callback
 @app.get("/api/auth/snapchat/callback", include_in_schema=False)
-async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(max_length=512)] = "", state: Annotated[str, Query(max_length=128)] = "", error: Annotated[str, Query(max_length=128)] = ""):
-    # Smoke15-A: config precheck before claiming the one-time state
-    # (error flows still claim below to burn the state; invalid
-    # states still report invalid_state).
-    if code and state and not error and (
-            not SNAPCHAT_CLIENT_ID or not SNAPCHAT_CLIENT_SECRET):
+async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(max_length=512)] = "", state: Annotated[str, Query(max_length=128)] = "", error: Annotated[str, Query(max_length=128)] = "", _expect_channel=None):
+    # Smoke16-A error paths: an error/missing-code callback only
+    # consumes + routes by a VERIFIED state (web = cookie binder,
+    # mobile = deep-link state echo). Unbound/web-on-mobile-alias
+    # states are rejected untouched instead of being burned and
+    # reflected to whichever target the request implied.
+    if error or not code or not state:
         _peek, _exp, _bind = await _peek_oauth_state(
-            db.snap_oauth_states, "snapchat", state, request)
+            db.snap_oauth_states, "snapchat", state, request,
+            expect_channel=_expect_channel)
         if _peek:
+            await _claim_oauth_state(db.snap_oauth_states, state)
             _mob = _validated_mobile_redirect(
                 _peek.get("mobile_redirect")) or None
-            _target = _mob or f"{_public_site_url()}/auth/callback"
-            _sep = "?" if "?" not in _target else "&"
-            return RedirectResponse(f"{_target}{_sep}error=not_configured")
+            _resp = _oauth_error_response(
+                _mob, state, error or "missing_code",
+                frontend_path="/auth/callback")
+            if not _mob:
+                _clear_oauth_state_cookie(_resp, "snapchat")
+            return _resp
+        return _oauth_error_response(
+            None, state, "invalid_state", frontend_path="/auth/callback")
+    # Smoke15-A: config precheck before claiming the one-time state
+    # (invalid states still report invalid_state below).
+    if not _snap_oauth_configured():
+        _peek, _exp, _bind = await _peek_oauth_state(
+            db.snap_oauth_states, "snapchat", state, request,
+            expect_channel=_expect_channel)
+        if _peek:
+            return _oauth_error_response(
+                _validated_mobile_redirect(
+                    _peek.get("mobile_redirect")) or None,
+                state, "not_configured", frontend_path="/auth/callback")
     # Decide where to send the final tokens — mobile deep-link or web frontend
     rec, _expired, _binding_failed = await _verify_and_claim_oauth_state(
-        db.snap_oauth_states, "snapchat", state, request)
+        db.snap_oauth_states, "snapchat", state, request,
+        expect_channel=_expect_channel)
     mob = _validated_mobile_redirect((rec or {}).get("mobile_redirect")) or None
     is_mobile = bool(mob)
     # IMPORTANT: For web, always send users back to the FRONTEND domain (alhraj.online),
@@ -4381,10 +4907,9 @@ async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(m
     frontend_url = _public_site_url()
     final_target = mob or f"{frontend_url}/auth/callback"
     sep = "?" if "?" not in final_target else "&"
-    if error:
-        return RedirectResponse(f"{final_target}{sep}error={_safe_oauth_error(error)}")
-    if not code or not state or not rec:
-        return RedirectResponse(f"{final_target}{sep}error=invalid_state")
+    if not rec:
+        return _oauth_error_response(
+            None, state, "invalid_state", frontend_path="/auth/callback")
     backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
     redirect_uri = f"{backend}/api/auth/snapchat/callback"
     basic = _b64.b64encode(f"{SNAPCHAT_CLIENT_ID}:{SNAPCHAT_CLIENT_SECRET}".encode()).decode()
@@ -4397,26 +4922,26 @@ async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(m
             )
             if tok.status_code != 200:
                 logger.error(f"[Snap callback token] {tok.status_code} {tok.text[:200]}")
-                return RedirectResponse(f"{final_target}{sep}error=token_exchange")
+                return _oauth_error_response(mob, state, "token_exchange", frontend_path="/auth/callback")
             access_snap = _provider_str(
                 _provider_json(tok).get("access_token"), 2048)
             if not access_snap:
-                return RedirectResponse(f"{final_target}{sep}error=token_exchange")
+                return _oauth_error_response(mob, state, "token_exchange", frontend_path="/auth/callback")
             me = await cx.post(
                 "https://kit.snapchat.com/v1/me",
                 headers={"Authorization": f"Bearer {access_snap}", "Content-Type": "application/json"},
                 json={"query": "{me{externalId displayName bitmoji{avatar}}}"},
             )
             if me.status_code != 200:
-                return RedirectResponse(f"{final_target}{sep}error=userinfo")
+                return _oauth_error_response(mob, state, "userinfo", frontend_path="/auth/callback")
             data = _provider_dict(_provider_dict(
                 _provider_json(me).get("data")).get("me"))
     except httpx.HTTPError as e:
         logger.error(f"[Snap callback HTTP] {e}")
-        return RedirectResponse(f"{final_target}{sep}error=network")
+        return _oauth_error_response(mob, state, "network", frontend_path="/auth/callback")
     snap_id = _provider_str(data.get("externalId"), 128)
     if not snap_id:
-        return RedirectResponse(f"{final_target}{sep}error=no_id")
+        return _oauth_error_response(mob, state, "no_id", frontend_path="/auth/callback")
     snap_name = _oauth_clean_name(data.get("displayName"), "مستخدم Snapchat")
     snap_avatar = _oauth_clean_avatar(
         _provider_dict(data.get("bitmoji")).get("avatar"))
@@ -4437,12 +4962,12 @@ async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(m
             {"snap_id": snap_id, "_avatar_if_missing": snap_avatar})
     except HTTPException as exc:
         err = "banned" if exc.status_code == 403 else "account_link_required"
-        return RedirectResponse(f"{final_target}{sep}error={err}")
+        return _oauth_error_response(mob, state, err, frontend_path="/auth/callback")
     import urllib.parse as _up
     try:
         issued = await _oauth_issue_tokens(user, request)
     except HTTPException:
-        return RedirectResponse(f"{final_target}{sep}error=banned")
+        return _oauth_error_response(mob, state, "banned", frontend_path="/auth/callback")
     if issued.get("mfa_required"):
         payload = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "snapchat", **({"state": state} if is_mobile else {})})
     else:
@@ -4458,7 +4983,11 @@ async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(m
 # Backwards-compat alias (older builds may still hit /callback-redirect)
 @app.get("/api/auth/snapchat/callback-redirect", include_in_schema=False)
 async def snap_oauth_callback_mobile(request: Request, code: Annotated[str, Query(max_length=512)] = "", state: Annotated[str, Query(max_length=128)] = "", error: Annotated[str, Query(max_length=128)] = ""):
-    return await snap_oauth_callback_get(request, code=code, state=state, error=error)
+    # Smoke16-A: the callback-redirect alias is the MOBILE channel;
+    # a web state here is rejected, not completed as a web login.
+    return await snap_oauth_callback_get(
+        request, code=code, state=state, error=error,
+        _expect_channel="mobile")
 
 
 # ============================================================
@@ -4590,7 +5119,9 @@ async def register_push_token(body: PushTokenIn, user: dict = Depends(get_curren
 @api.delete("/push/unregister")
 async def unregister_push_token(expo_token: Annotated[str, Query(max_length=300)], user: dict = Depends(get_current_user), response: Response = None):
     _private_no_store(response)
-    result = await db.push_tokens.delete_one({"expo_token": expo_token, "user_id": user["id"]})
+    # Smoke16-A: register strips the token; unregister must too or
+    # a whitespace-padded retry silently deletes nothing.
+    result = await db.push_tokens.delete_one({"expo_token": str(expo_token or "").strip(), "user_id": user["id"]})
     return {"success": True, "deleted": bool(getattr(result, "deleted_count", 0))}
 
 
@@ -4602,13 +5133,20 @@ class PushUnregisterIn(BaseModel):
 async def unregister_push_token_body(body: PushUnregisterIn, user: dict = Depends(get_current_user), response: Response = None):
     """Body variant: keeps the device token out of URLs/access logs."""
     _private_no_store(response)
-    result = await db.push_tokens.delete_one({"expo_token": body.expo_token, "user_id": user["id"]})
+    result = await db.push_tokens.delete_one({"expo_token": str(body.expo_token or "").strip(), "user_id": user["id"]})
     return {"success": True, "deleted": bool(getattr(result, "deleted_count", 0))}
 
 
 @api.get("/push/web/vapid-public-key")
 async def get_vapid_public_key(response: Response = None):
     """Public VAPID key — required by the browser's PushManager.subscribe()."""
+    if not str(VAPID_PUBLIC_KEY or "").strip():
+        # Smoke16-A: an empty key served 200 + public cache pinned
+        # "push configured with no key" at the edge for an hour and
+        # clients subscribed against nothing. Honest 503, no-store.
+        return JSONResponse(
+            {"detail": "Web Push غير مُعد على الخادم"}, status_code=503,
+            headers={"Cache-Control": "private, no-store"})
     if response is not None:
         response.headers["Cache-Control"] = "public, max-age=3600"
     return {"public_key": VAPID_PUBLIC_KEY}
@@ -4641,7 +5179,7 @@ async def web_push_subscribe(body: WebPushSubscriptionIn, user: dict = Depends(g
 @api.post("/push/web/unsubscribe")
 async def web_push_unsubscribe(body: WebPushSubscriptionIn, user: dict = Depends(get_current_user), response: Response = None):
     _private_no_store(response)
-    result = await db.push_tokens.delete_one({"kind": "web", "web_subscription.endpoint": body.endpoint, "user_id": user["id"]})
+    result = await db.push_tokens.delete_one({"kind": "web", "web_subscription.endpoint": str(body.endpoint or "").strip(), "user_id": user["id"]})
     return {"success": True,
             "deleted": bool(getattr(result, "deleted_count", 0))}
 
@@ -4822,7 +5360,7 @@ async def google_oauth_start(request: Request, response: Response,
     stored first-party on the callback host.
     """
     _private_no_store(response)
-    if not GOOGLE_CLIENT_ID:
+    if not _google_oauth_configured():
         return _oauth_start_not_configured(
             browser_redirect, "Google OAuth غير مُعد على الخادم")
     mob = _require_valid_mobile_redirect(mobile_redirect)
@@ -4869,23 +5407,40 @@ async def google_oauth_callback(request: Request, code: Annotated[str, Query(max
     fetch the user profile, upsert in DB, set JWT cookies, then 302 → FRONTEND_URL.
     """
     frontend = _public_site_url()
-    if error:
-        if state:
-            await db.google_oauth_states.find_one_and_delete({"state": state})
-        return RedirectResponse(f"{frontend}/login?error={_safe_oauth_error(error)}")
-    if not code or not state:
-        return RedirectResponse(f"{frontend}/login?error=missing_code")
-    # Smoke15-A: config precheck before claiming the one-time state.
-    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+    if error or not code or not state:
+        # Smoke16-A: consume + route only a verified state (web
+        # cookie binder / mobile deep-link + state echo); an
+        # unbound state is neither burned nor reflected.
         _peek, _exp, _bind = await _peek_oauth_state(
             db.google_oauth_states, "google", state, request)
         if _peek:
-            return RedirectResponse(f"{frontend}/login?error=server_misconfigured")
+            await _claim_oauth_state(db.google_oauth_states, state)
+            _mob = _validated_mobile_redirect(
+                _peek.get("mobile_redirect")) or None
+            _resp = _oauth_error_response(
+                _mob, state, error or "missing_code")
+            if not _mob:
+                _clear_oauth_state_cookie(_resp, "google")
+            return _resp
+        return _oauth_error_response(None, state, "invalid_state")
+    # Smoke15-A: config precheck before claiming the one-time state.
+    if not _google_oauth_configured():
+        _peek, _exp, _bind = await _peek_oauth_state(
+            db.google_oauth_states, "google", state, request)
+        if _peek:
+            return _oauth_error_response(
+                _validated_mobile_redirect(
+                    _peek.get("mobile_redirect")) or None,
+                state, "server_misconfigured")
     # CSRF check: browser binding + atomic claim + expiry (rounds 12-13)
     found, _expired, _binding_failed = await _verify_and_claim_oauth_state(
         db.google_oauth_states, "google", state, request)
     if not found:
-        return RedirectResponse(f"{frontend}/login?error=invalid_state")
+        return _oauth_error_response(None, state, "invalid_state")
+    # Smoke16-A: every post-claim error routes by the claimed
+    # state's channel (mobile errors previously stranded the app
+    # on the web login page with no state echo).
+    _mob = _validated_mobile_redirect(found.get("mobile_redirect")) or None
 
     # Exchange code → tokens
     try:
@@ -4902,11 +5457,11 @@ async def google_oauth_callback(request: Request, code: Annotated[str, Query(max
             )
         if tok_res.status_code != 200:
             logger.error(f"[GoogleOAuth] token exchange {tok_res.status_code}: {tok_res.text[:300]}")
-            return RedirectResponse(f"{frontend}/login?error=token_exchange")
+            return _oauth_error_response(_mob, state, "token_exchange")
         tokens = _provider_json(tok_res)
         access_token = _provider_str(tokens.get("access_token"), 2048)
         if not access_token:
-            return RedirectResponse(f"{frontend}/login?error=no_access_token")
+            return _oauth_error_response(_mob, state, "no_access_token")
         # Fetch userinfo
         async with httpx.AsyncClient(timeout=15.0) as client_http:
             info_res = await client_http.get(
@@ -4914,19 +5469,19 @@ async def google_oauth_callback(request: Request, code: Annotated[str, Query(max
                 headers={"Authorization": f"Bearer {access_token}"},
             )
         if info_res.status_code != 200:
-            return RedirectResponse(f"{frontend}/login?error=userinfo_failed")
+            return _oauth_error_response(_mob, state, "userinfo_failed")
         info = _provider_json(info_res)
     except httpx.HTTPError as e:
         logger.error(f"[GoogleOAuth] HTTP error: {e}")
-        return RedirectResponse(f"{frontend}/login?error=network")
+        return _oauth_error_response(_mob, state, "network")
 
     g_email = _provider_str(info.get("email"), 254)
     if not g_email:
-        return RedirectResponse(f"{frontend}/login?error=no_email")
+        return _oauth_error_response(_mob, state, "no_email")
 
     try:
         if not _provider_str(info.get("sub"), 128):
-            return RedirectResponse(f"{frontend}/login?error=userinfo_failed")
+            return _oauth_error_response(_mob, state, "userinfo_failed")
         user = await _upsert_google_user(
             g_email, _provider_str(info.get("name"), 80),
             _provider_str(info.get("picture"), 500) or None,
@@ -4934,7 +5489,7 @@ async def google_oauth_callback(request: Request, code: Annotated[str, Query(max
             google_sub=_provider_str(info.get("sub"), 128))
     except HTTPException as exc:
         err = "banned" if exc.status_code == 403 and "حظر" in str(exc.detail) else "account_link_required"
-        return RedirectResponse(f"{frontend}/login?error={err}")
+        return _oauth_error_response(_mob, state, err)
 
     # Issue our JWTs. Set cookies for browsers that allow third-party cookies,
     # AND pass tokens via URL fragment (#) so the frontend can store them in
@@ -4944,7 +5499,7 @@ async def google_oauth_callback(request: Request, code: Annotated[str, Query(max
     try:
         issued = await _oauth_issue_tokens(user, request)
     except HTTPException:
-        return RedirectResponse(f"{frontend}/login?error=banned")
+        return _oauth_error_response(_mob, state, "banned")
     if issued.get("mfa_required"):
         frag = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "google"})
     else:
@@ -4984,7 +5539,8 @@ APPLE_AUTH_URL = "https://appleid.apple.com/auth/authorize"
 APPLE_TOKEN_URL = "https://appleid.apple.com/auth/token"
 APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys"
 
-_apple_jwks_cache = {"keys": None, "fetched_at": 0.0}
+_apple_jwks_cache = {"keys": None, "fetched_at": 0.0,
+                    "force_attempted_at": 0.0}
 _apple_jwks_lock = asyncio.Lock()
 
 
@@ -4994,14 +5550,34 @@ async def _apple_get_jwks(force: bool = False) -> dict:
     shape-validated before caching, stale-served on fetch failure
     so an Apple keys outage does not break sign-in for an hour."""
     now = time.time()
-    if not force and _apple_jwks_cache["keys"] and \
-            (now - _apple_jwks_cache["fetched_at"]) < 3600:
+    _snapshot_fetched_at = _apple_jwks_cache["fetched_at"]
+    if _apple_jwks_cache["keys"] and (
+            ((now - _snapshot_fetched_at) < 3600 and not force)
+            or (force and (now - max(
+                _snapshot_fetched_at,
+                _apple_jwks_cache["force_attempted_at"])) < 60)):
+        # Smoke16-A: force-refresh is rate-limited — an unknown-kid
+        # flood previously forced a fresh Apple fetch per request.
+        # Within 60s of the last fetch/attempt the cached keys are
+        # served and the bogus kid simply misses.
         return _apple_jwks_cache["keys"]
     async with _apple_jwks_lock:
         now = time.time()
-        if not force and _apple_jwks_cache["keys"] and \
+        # Recheck in lock: another coroutine may have refreshed
+        # while we waited — its result answers us too, forced or not.
+        if _apple_jwks_cache["keys"] and \
+                _apple_jwks_cache["fetched_at"] > _snapshot_fetched_at and \
                 (now - _apple_jwks_cache["fetched_at"]) < 3600:
             return _apple_jwks_cache["keys"]
+        if _apple_jwks_cache["keys"] and (
+                ((now - _apple_jwks_cache["fetched_at"]) < 3600
+                 and not force)
+                or (force and (now - max(
+                    _apple_jwks_cache["fetched_at"],
+                    _apple_jwks_cache["force_attempted_at"])) < 60)):
+            return _apple_jwks_cache["keys"]
+        if force:
+            _apple_jwks_cache["force_attempted_at"] = now
         try:
             async with httpx.AsyncClient(timeout=10.0) as cx:
                 r = await cx.get(APPLE_JWKS_URL)
@@ -5088,7 +5664,15 @@ async def _upsert_apple_user(apple_sub: str, email: str, name: str, picture: Opt
                 upd["avatar_url"] = picture
             await db.users.update_one({"id": user["id"]}, {"$set": upd})
             return user
+        # Smoke16-A unverified-email squatting (mirror Google): a
+        # real email Apple has NOT verified must not create an
+        # account holding that address — it blocks the true owner's
+        # registration/linking. apple_id-matched logins above are
+        # unaffected; no-email flows still get a placeholder.
+        if email_norm and not email_verified:
+            raise HTTPException(403, "بريد Apple غير موثّق")
         # Apple may not return an email if the user chose private relay; fall back to placeholder.
+        _real_email = bool(email_norm)
         if not email_norm:
             email_norm = f"apple_{apple_sub.split('.')[-1]}@apple.local"
         user = {
@@ -5102,7 +5686,7 @@ async def _upsert_apple_user(apple_sub: str, email: str, name: str, picture: Opt
             "password_hash": hash_password(secrets.token_urlsafe(24)),
             "role": "user",
             "verified": False,
-            "email_verified": bool(email_verified and email_norm),
+            "email_verified": bool(email_verified and _real_email),
             "trust_score": 60,
             "avatar_url": picture,
             "bio": "",
@@ -5128,6 +5712,9 @@ class AppleNativeIn(BaseModel):
     user_id: Optional[str] = Field(default=None, max_length=128)
     email: Optional[str] = Field(default=None, max_length=254)
     full_name: Optional[str] = Field(default=None, max_length=80)
+    # Smoke16-A: clients that send a nonce in the Apple request
+    # present it here; the signed claim must then match exactly.
+    nonce: Optional[str] = Field(default=None, max_length=128)
 
 
 @api.post("/auth/apple/native")
@@ -5139,7 +5726,7 @@ async def apple_native_signin(body: AppleNativeIn, request: Request):
     """
     if not body.identity_token:
         raise HTTPException(400, "Missing identity_token")
-    if not APPLE_CLIENT_ID:
+    if not APPLE_CLIENT_ID and not os.environ.get("APPLE_BUNDLE_ID", "").strip():
         raise HTTPException(503, "Apple Sign-In is not configured on the server")
     try:
         # Smoke15-A: shared cached JWKS (was a fresh fetch per
@@ -5151,9 +5738,11 @@ async def apple_native_signin(body: AppleNativeIn, request: Request):
                 await _apple_get_jwks(force=True), kid)
         if not key_dict:
             raise HTTPException(401, "Apple key id not found in JWKS")
-        # Build the public key from JWK
-        from jose import jwk as jose_jwk
-        pub_key = jose_jwk.construct(key_dict, algorithm="RS256")
+        # Smoke16-A: PyJWT verifies, so PyJWT builds the key. The
+        # old python-jose key object fed to jwt.decode raised a
+        # type mismatch on every native sign-in (web callback
+        # already used RSAAlgorithm.from_jwk).
+        pub_key = jwt.algorithms.RSAAlgorithm.from_jwk(key_dict)
         # Apple supports multiple audiences: Services ID (web) AND App Bundle IDs (native).
         allowed_aud = [a.strip() for a in (APPLE_CLIENT_ID + "," + os.environ.get("APPLE_BUNDLE_ID", "")).split(",") if a.strip()]
         claims = jwt.decode(
@@ -5162,7 +5751,8 @@ async def apple_native_signin(body: AppleNativeIn, request: Request):
             algorithms=["RS256"],
             audience=allowed_aud if len(allowed_aud) > 1 else allowed_aud[0],
             issuer="https://appleid.apple.com",
-            options={"verify_at_hash": False},
+            options={"verify_at_hash": False,
+                     "require": ["exp", "iat", "sub", "aud", "iss"]},
         )
     except HTTPException:
         raise
@@ -5175,6 +5765,15 @@ async def apple_native_signin(body: AppleNativeIn, request: Request):
         raise HTTPException(401, "Apple sub missing")
     if body.user_id and body.user_id != apple_sub:
         raise HTTPException(401, "Apple user mismatch")
+    # Smoke16-A nonce: when the client presents one, the signed
+    # claim must match it (binds the token to this sign-in attempt).
+    # Clients that send no nonce are not broken — the one-time
+    # replay cache below still applies to every token.
+    if body.nonce:
+        _claim_nonce = claims.get("nonce")
+        if not isinstance(_claim_nonce, str) or not hmac.compare_digest(
+                _claim_nonce, body.nonce):
+            raise HTTPException(401, "Apple nonce mismatch")
     # Only the signed claim email counts; body.email is client-asserted.
     email = _provider_str(claims.get("email"), 254)
     name = _provider_str(body.full_name, 80)
@@ -5182,6 +5781,35 @@ async def apple_native_signin(body: AppleNativeIn, request: Request):
     user = await _upsert_apple_user(
         apple_sub, email, name,
         email_verified=claims.get("email_verified") in (True, "true"))
+    # Smoke16-A one-time replay cache: an identity token is a
+    # bearer credential until exp (~10 min); a captured token must
+    # not mint a second session. Only its SHA-256 hash is stored,
+    # expiring with the token (TTL index). Claimed after upsert so
+    # a banned/link-refused attempt does not burn a legitimate
+    # retry, before issue so a race mints exactly one session.
+    _normalized_token = ".".join(
+        _seg.rstrip("=") for _seg in
+        body.identity_token.strip().split("."))
+    _token_hash = hashlib.sha256(
+        _normalized_token.encode()).hexdigest()
+    _exp = claims.get("exp")
+    _expires = datetime.fromtimestamp(
+        float(_exp), tz=timezone.utc) if isinstance(
+            _exp, (int, float)) else datetime.now(timezone.utc) + timedelta(minutes=10)
+    _cap = datetime.now(timezone.utc) + timedelta(days=1)
+    if _expires > _cap:
+        _expires = _cap
+    _seen = await db.apple_native_token_replays.find_one(
+        {"token_hash": _token_hash}, {"_id": 0, "token_hash": 1})
+    if _seen:
+        raise HTTPException(401, "Apple token already used")
+    try:
+        await db.apple_native_token_replays.insert_one({
+            "token_hash": _token_hash, "apple_sub": apple_sub,
+            "expires_at": _expires,
+            "created_at": datetime.now(timezone.utc)})
+    except DuplicateKeyError:
+        raise HTTPException(401, "Apple token already used")
     issued = await _oauth_issue_tokens(user, request)
     if issued.get("mfa_required"):
         return issued
@@ -5202,7 +5830,7 @@ async def apple_oauth_start(request: Request, response: Response,
     which is exactly why that cookie is SameSite=None; Secure.
     """
     _private_no_store(response)
-    if not APPLE_CLIENT_ID:
+    if not _apple_oauth_configured():
         return _oauth_start_not_configured(
             browser_redirect, "Apple Sign In غير مُعد على الخادم")
     mob = _require_valid_mobile_redirect(mobile_redirect)
@@ -5254,26 +5882,46 @@ async def apple_oauth_callback(request: Request):
     if not isinstance(user_blob, str) or len(user_blob) > 4096:
         user_blob = ""
     error = form.get("error")
-    if error:
-        if state:
-            await db.apple_oauth_states.find_one_and_delete({"state": state})
-        return RedirectResponse(f"{frontend}/login?error={_safe_oauth_error(error)}", status_code=303)
-    if not code or not state:
-        return RedirectResponse(f"{frontend}/login?error=missing_code", status_code=303)
-
+    if error or not code or not state:
+        # Smoke16-A: consume + route only a verified state.
+        _peek, _exp, _bind = await _peek_oauth_state(
+            db.apple_oauth_states, "apple", state, request)
+        if _peek:
+            await _claim_oauth_state(db.apple_oauth_states, state)
+            _mob = _validated_mobile_redirect(
+                _peek.get("mobile_redirect")) or None
+            _resp = _oauth_error_response(
+                _mob, state, error or "missing_code", status_code=303)
+            if not _mob:
+                _clear_oauth_state_cookie(_resp, "apple")
+            return _resp
+        return _oauth_error_response(
+            None, state, "invalid_state", status_code=303)
+    # Smoke16-A config precheck before claiming (mirror Google):
+    # a misconfigured server must not burn the one-time state.
+    if not _apple_oauth_configured():
+        _peek, _exp, _bind = await _peek_oauth_state(
+            db.apple_oauth_states, "apple", state, request)
+        if _peek:
+            return _oauth_error_response(
+                _validated_mobile_redirect(
+                    _peek.get("mobile_redirect")) or None,
+                state, "server_misconfigured", status_code=303)
     found, _expired, _binding_failed = await _verify_and_claim_oauth_state(
         db.apple_oauth_states, "apple", state, request)
     if not found:
-        return RedirectResponse(f"{frontend}/login?error=invalid_state", status_code=303)
+        return _oauth_error_response(
+            None, state, "invalid_state", status_code=303)
+    _mob = _validated_mobile_redirect(found.get("mobile_redirect")) or None
 
     # Build client_secret then exchange code for tokens (we still want a fresh id_token).
     try:
         client_secret = _apple_make_client_secret()
     except HTTPException:
-        return RedirectResponse(f"{frontend}/login?error=server_misconfigured", status_code=303)
+        return _oauth_error_response(_mob, state, "server_misconfigured", status_code=303)
     except Exception as e:
         logger.error(f"[AppleOAuth] client_secret error: {e}")
-        return RedirectResponse(f"{frontend}/login?error=server_error", status_code=303)
+        return _oauth_error_response(_mob, state, "server_error", status_code=303)
 
     try:
         async with httpx.AsyncClient(timeout=15.0) as cx:
@@ -5290,18 +5938,18 @@ async def apple_oauth_callback(request: Request):
             )
         if tok_res.status_code != 200:
             logger.error(f"[AppleOAuth] token exchange {tok_res.status_code}: {tok_res.text[:300]}")
-            return RedirectResponse(f"{frontend}/login?error=token_exchange", status_code=303)
+            return _oauth_error_response(_mob, state, "token_exchange", status_code=303)
         tokens = _provider_json(tok_res)
     except httpx.HTTPError as e:
         logger.error(f"[AppleOAuth] HTTP error: {e}")
-        return RedirectResponse(f"{frontend}/login?error=network", status_code=303)
+        return _oauth_error_response(_mob, state, "network", status_code=303)
 
     # Only the id_token minted by this code exchange counts; a
     # form-supplied one is not bound to this code/state and could
     # be a replayed token from another flow.
     id_token = _provider_str(tokens.get("id_token"), 8192)
     if not id_token:
-        return RedirectResponse(f"{frontend}/login?error=no_id_token", status_code=303)
+        return _oauth_error_response(_mob, state, "no_id_token", status_code=303)
 
     # Verify id_token signature with Apple JWKS
     try:
@@ -5312,7 +5960,7 @@ async def apple_oauth_callback(request: Request):
             key_dict = _apple_jwks_key(
                 await _apple_get_jwks(force=True), kid)
         if not key_dict:
-            return RedirectResponse(f"{frontend}/login?error=invalid_kid", status_code=303)
+            return _oauth_error_response(_mob, state, "invalid_kid", status_code=303)
         public_key = jwt.algorithms.RSAAlgorithm.from_jwk(key_dict)
         decoded = jwt.decode(
             id_token,
@@ -5323,15 +5971,15 @@ async def apple_oauth_callback(request: Request):
         )
     except jwt.InvalidTokenError as e:
         logger.error(f"[AppleOAuth] invalid id_token: {e}")
-        return RedirectResponse(f"{frontend}/login?error=invalid_token", status_code=303)
+        return _oauth_error_response(_mob, state, "invalid_token", status_code=303)
     except Exception as e:
         logger.error(f"[AppleOAuth] verify error: {e}")
-        return RedirectResponse(f"{frontend}/login?error=verify_failed", status_code=303)
+        return _oauth_error_response(_mob, state, "verify_failed", status_code=303)
 
     apple_sub = _provider_str(decoded.get("sub"), 128)
     apple_email = _provider_str(decoded.get("email"), 254)
     if not apple_sub:
-        return RedirectResponse(f"{frontend}/login?error=no_sub", status_code=303)
+        return _oauth_error_response(_mob, state, "no_sub", status_code=303)
 
     # First-time consent ships user name as JSON in the form ('user' field).
     apple_name = ""
@@ -5351,13 +5999,13 @@ async def apple_oauth_callback(request: Request):
             email_verified=decoded.get("email_verified") in (True, "true"))
     except HTTPException as exc:
         err = "banned" if exc.status_code == 403 else "account_link_required"
-        return RedirectResponse(f"{frontend}/login?error={err}", status_code=303)
+        return _oauth_error_response(_mob, state, err, status_code=303)
 
     import urllib.parse as _up
     try:
         issued = await _oauth_issue_tokens(user, request)
     except HTTPException:
-        return RedirectResponse(f"{frontend}/login?error=banned", status_code=303)
+        return _oauth_error_response(_mob, state, "banned", status_code=303)
     if issued.get("mfa_required"):
         frag = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "apple"})
     else:
@@ -6208,10 +6856,21 @@ async def _reload_banned_words():
     app restart. If the collection is empty, the seed list stays in place."""
     global BANNED_WORDS
     try:
-        rows = await db.banned_words.find({}, {"_id": 0, "word": 1}).to_list(length=5000)
-        words = [r["word"].strip() for r in rows
-                 if isinstance(r, dict) and isinstance(r.get("word"), str)
-                 and r["word"].strip()]
+        # Smoke16-C: paginate — the 5000 cap silently dropped every
+        # word past it from enforcement.
+        words = []
+        skip = 0
+        while True:
+            rows = await db.banned_words.find(
+                {}, {"_id": 0, "word": 1}).sort("word", 1).skip(
+                    skip).limit(1000).to_list(length=1000)
+            words.extend(r["word"].strip() for r in rows
+                         if isinstance(r, dict)
+                         and isinstance(r.get("word"), str)
+                         and r["word"].strip())
+            if len(rows) < 1000:
+                break
+            skip += len(rows)
         if words:
             BANNED_WORDS = words
         else:
@@ -7376,13 +8035,21 @@ async def track_view(listing_id: str, request: Request, country_code: Optional[s
     """Record a viewed listing only when it belongs to the active public country."""
     if _is_bot_request(request) or not listing_id or len(listing_id) > 120:
         return {"ok": True, "tracked": False}
+    user = await _get_user_from_cookie(request)
+    if not user:
+        return {"ok": True, "tracked": False}
+    # Smoke16-B: the viewer's ACTIVE country decides, not a
+    # client-supplied ?country_code= — an EG account could pollute
+    # (and read back) an SA recently-viewed rail by naming SA.
+    _active_cc = country_code_or_default(user.get("country_code"), "SA")
+    if country_code and str(country_code).upper().strip() != _active_cc:
+        return {"ok": True, "tracked": False}
     _listing = await db.listings.find_one(
-        public_listing_filter_for_country(country_code, {"id": listing_id}),
+        public_listing_filter_for_country(_active_cc, {"id": listing_id}),
         {"_id": 0, "user_id": 1, "country_code": 1})
     if not _listing:
         return {"ok": True, "tracked": False}
-    user = await _get_user_from_cookie(request)
-    if not user or user.get("id") == _listing.get("user_id"):
+    if user.get("id") == _listing.get("user_id"):
         # Anonymous views are counted by the detail endpoint itself;
         # the owner never pollutes their own recently-viewed rail.
         return {"ok": True, "tracked": False}
@@ -7398,10 +8065,13 @@ async def track_view(listing_id: str, request: Request, country_code: Optional[s
         upsert=True,
     )
     # Cap to last 20 per user — delete oldest if needed.
-    count = await db.recently_viewed.count_documents({"user_id": user["id"]})
+    _cap_q = {"user_id": user["id"],
+              "country_code": _listing.get("country_code")}
+    count = await db.recently_viewed.count_documents(_cap_q)
     if count > 20:
-        # Drop the (count-20) oldest entries.
-        olds = await db.recently_viewed.find({"user_id": user["id"]}, {"_id": 1, "ts": 1}).sort("ts", 1).limit(count - 20).to_list(length=50)
+        # Drop the (count-20) oldest entries IN THIS MARKET only —
+        # the global cap evicted the other market's rail on switch.
+        olds = await db.recently_viewed.find(_cap_q, {"_id": 1, "ts": 1}).sort("ts", 1).limit(count - 20).to_list(length=50)
         if olds:
             await db.recently_viewed.delete_many({"_id": {"$in": [o["_id"] for o in olds]}})
     return {"ok": True, "tracked": True}
@@ -7412,17 +8082,24 @@ async def recent_listings(request: Request, country_code: Optional[str] = None, 
     """Recently viewed listings for the authenticated user, newest first."""
     limit = max(1, min(limit, 20))
     active_cc = _require_active_country(user, country_code, action="عرض المشاهدات الأخيرة")
-    rv = await db.recently_viewed.find({"user_id": user["id"]}, {"_id": 0, "listing_id": 1, "ts": 1}).sort("ts", -1).limit(limit).to_list(length=limit)
-    ids = [r["listing_id"] for r in rv]
+    # Smoke16-B filter-THEN-limit: limiting the raw history first
+    # returned a short rail whenever the newest rows were deleted/
+    # blocked/foreign. Scan a bounded window, filter, then slice.
+    rv = await db.recently_viewed.find(
+        {"user_id": user["id"]},
+        {"_id": 0, "listing_id": 1, "ts": 1}).sort(
+        "ts", -1).limit(100).to_list(length=100)
+    ids = [r["listing_id"] for r in rv
+           if isinstance(r, dict) and r.get("listing_id")]
     if not ids:
         return {"items": [], "total": 0, "country_code": active_cc}
     SLIM = CARD_PROJECTION
-    docs = await db.listings.find(public_listing_filter_for_country(active_cc, {"id": {"$in": ids}}), SLIM).to_list(length=limit)
+    docs = await db.listings.find(public_listing_filter_for_country(active_cc, {"id": {"$in": ids}}), SLIM).to_list(length=len(ids))
     # Preserve recently-viewed order.
-    by_id = {d["id"]: d for d in docs}
+    by_id = {d["id"]: d for d in docs if isinstance(d, dict) and d.get("id")}
     _blocked = await _blocked_user_ids(user["id"])
     items = [by_id[i] for i in ids
-             if i in by_id and by_id[i].get("user_id") not in _blocked]
+             if i in by_id and by_id[i].get("user_id") not in _blocked][:limit]
     await _attach_card_extras(items, _card_lang(request))
     for _it in items:
         _strip_auction_secrets(_it)
@@ -7615,7 +8292,14 @@ async def unfollow_category(name: str, country_code: Optional[str] = None, user:
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
-    await db.category_follows.delete_many({"user_id": user["id"], "category": {"$in": category_match_values(name)}, "country_code": active_cc})
+    # Smoke16-B: legacy country-less rows were undeletable (the
+    # scoped delete never matched them, unfollow lied).
+    await db.category_follows.delete_many({
+        "user_id": user["id"],
+        "category": {"$in": category_match_values(name)},
+        "$or": [{"country_code": active_cc},
+                {"country_code": {"$exists": False}},
+                {"country_code": None}, {"country_code": ""}]})
     return {"ok": True, "following": False}
 
 @api.get("/following")
@@ -7872,6 +8556,15 @@ def _public_feed_scrub(item: dict) -> dict:
                     "internal", "moderation")) or lowered in (
                     "user_id", "seller_id", "contact", "show_phone"):
                 fields.pop(key, None)
+    # Smoke16-B: screening questions ride the public listing doc;
+    # mask contact patterns (legacy rows) on every public surface.
+    _sq = item.get("screening_questions")
+    if isinstance(_sq, list):
+        item["screening_questions"] = [
+            _qa.mask_contact_info(q)[0] for q in _sq
+            if isinstance(q, str)][:2]
+    elif _sq is not None:
+        item["screening_questions"] = []
     return item
 
 
@@ -8458,8 +9151,14 @@ async def listing_discovery_profile(listing_id: str, user: dict = Depends(get_cu
     item = await db.listings.find_one({"id": listing_id}, {"_id": 0})
     if not item:
         raise HTTPException(404, "الإعلان غير موجود")
-    if item.get("user_id") != user.get("id") and user.get("role") != "admin":
-        raise HTTPException(403, "غير مصرح")
+    if item.get("user_id") != user.get("id"):
+        if user.get("role") != "admin":
+            raise HTTPException(403, "غير مصرح")
+        # Smoke16-B: foreign admin read goes through require_admin
+        # (MFA gate) + audit, like every other admin surface.
+        await require_admin(user)
+        await _admin_log(user["id"], "discovery_profile_view",
+                         listing_id)
     profile = _listing_discovery_profile(item)
     return {
         "listing_id": listing_id,
@@ -9223,34 +9922,74 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
 @api.delete("/listings/{listing_id}")
 async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)):
     item = await db.listings.find_one({"id": listing_id})
-    if not item:
+    if not item or not isinstance(item, dict):
         raise HTTPException(404)
-    if item["user_id"] != user["id"] and user.get("role") != "admin":
+    # Smoke16-B malformed-row guards: missing user_id / string
+    # images / non-dict custom_fields must not 500 the delete.
+    if item.get("user_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(403)
     _as_admin = await _require_admin_for_foreign_delete(
-        user, item["user_id"])
-    # Smoke14-A: mark-sold already refuses to end a bid-on auction;
-    # delete had no guard at all and cascade-erased the bids — a
-    # seller could walk away from a live (or ended, winner-owed)
-    # auction by deleting it. Admin moderation delete stays open.
+        user, item.get("user_id"))
+    # Smoke14-A: seller cannot delete a bid-on auction; admin
+    # moderation delete stays open.
     if not _as_admin and _lfmt.is_auction_listing(item) \
             and await db.bids.count_documents({"listing_id": listing_id}):
         raise HTTPException(
             409, "لا يمكن حذف مزاد عليه مزايدات — تواصل مع الدعم")
-    # Capture media URLs BEFORE delete so we can clean Cloudinary asynchronously.
-    _models = list(item.get("models") or [])
-    _cf_model = (item.get("custom_fields") or {}).get("model_3d_url")
-    if _cf_model and _cf_model not in _models:
-        _models.append(_cf_model)
-    media_to_clean = {
-        "images": list(item.get("images") or []),
-        "videos": list(item.get("videos") or []),
-        "models": _models,
-    }
-    _del = await db.listings.delete_one({"id": listing_id})
+    media_to_clean = _listing_media_for_cleanup(item)
+    # Smoke16-B claim-conditional delete vs bid race: flip to
+    # "deleting" under a claim token FIRST (bid claims require a
+    # live status, so no new bid can land after this), re-check
+    # bids, then delete only our claimed row. The old check-then-
+    # delete let a bid insert between count and delete and then
+    # cascade-erased a winner-owed auction.
+    _claim_token = str(uuid.uuid4())
+    # Round16-D claim expiry/reaper: a delete that crashed after
+    # claiming left the listing in "deleting" forever (every retry
+    # 409, listing neither live nor deleted). The claim now carries
+    # delete_claim_at + the pre-claim status; a claim older than
+    # 10 minutes (or a legacy claim with no timestamp) is stale and
+    # reclaimable by a retry, restoring prev-status from the stale
+    # claim rather than the literal "deleting".
+    _now = datetime.now(timezone.utc)
+    _stale_before = _now - timedelta(minutes=10)
+    _prev_status = item.get("status")
+    if _prev_status == "deleting":
+        _prev_status = item.get("delete_prev_status") or "active"
+    _claim = await db.listings.update_one(
+        {"id": listing_id, "user_id": item.get("user_id"),
+         "$or": [{"status": {"$ne": "deleting"}},
+                 {"status": "deleting",
+                  "delete_claim_at": {"$lte": _stale_before}},
+                 {"status": "deleting",
+                  "delete_claim_at": {"$exists": False}},
+                 {"status": "deleting", "delete_claim_at": None}]},
+        {"$set": {"status": "deleting",
+                  "delete_claim": _claim_token,
+                  "delete_claim_at": _now,
+                  "delete_prev_status": _prev_status}})
+    if not getattr(_claim, "matched_count", 0):
+        _still = await db.listings.find_one(
+            {"id": listing_id}, {"_id": 0, "id": 1})
+        raise HTTPException(409 if _still else 404)
+    if not _as_admin and _lfmt.is_auction_listing(item) \
+            and await db.bids.count_documents({"listing_id": listing_id}):
+        # A bid landed before the claim: roll the claim back —
+        # conditional on OUR claim token AND still-deleting, so a
+        # reaped/reclaimed claim is never rolled back by a stale
+        # deleter (Round16-D).
+        await db.listings.update_one(
+            {"id": listing_id, "delete_claim": _claim_token,
+             "status": "deleting"},
+            {"$set": {"status": _prev_status},
+             "$unset": {"delete_claim": "", "delete_claim_at": "",
+                        "delete_prev_status": ""}})
+        raise HTTPException(
+            409, "لا يمكن حذف مزاد عليه مزايدات — تواصل مع الدعم")
+    _del = await db.listings.delete_one(
+        {"id": listing_id, "delete_claim": _claim_token,
+         "status": "deleting"})
     if not getattr(_del, "deleted_count", 0):
-        # Concurrent delete won: do not re-run cascades/media cleanup
-        # or report a second success (repeat delete is a 404).
         raise HTTPException(404)
     if _as_admin:
         await _admin_log(user["id"], "listing_delete", listing_id)
@@ -9340,6 +10079,12 @@ async def _media_still_referenced(public_id: str,
             return True
         if await db.notifications.find_one(
                 {"image": pattern}, {"_id": 1}):
+            return True
+        # Smoke16-C: car-file photo/receipts reference assets too.
+        if await db.user_cars.find_one(
+                {"$or": [{"photo_url": pattern},
+                         {"records.receipt_url": pattern}]},
+                {"_id": 1}):
             return True
         if await db.users.find_one(
                 {"$or": [{"avatar_url": pattern},
@@ -9499,13 +10244,20 @@ async def _delete_listing_related_records(listing_id: str) -> dict:
         # they are the other party's conversation/evidence, governed
         # by the chat delete-for-me / delete-for-everyone semantics.
     }
+    errors = []
     for collection_name, query in targets.items():
         try:
             result = await getattr(db, collection_name).delete_many(query)
             deleted[collection_name] = int(result.deleted_count or 0)
         except Exception as exc:
+            # Smoke16-B: a failed cascade was indistinguishable
+            # from "0 rows" — surface the collection names so the
+            # caller/response (and audit) can see orphans remain.
             logger.warning(f"[listing-delete] dependent cleanup failed collection={collection_name}: {exc}")
             deleted[collection_name] = 0
+            errors.append(collection_name)
+    if errors:
+        deleted["cascade_errors"] = errors
     return deleted
 
 
@@ -9790,6 +10542,23 @@ _AUCTION_WS_SEND_TIMEOUT = 5.0
 _AUCTION_WS_MAX_MSG = 256  # chars; clients only ever send "ping"
 _AUCTION_WS_MAX_MSGS_PER_WINDOW = 10
 _AUCTION_WS_MSG_WINDOW = 10.0  # seconds
+# Smoke16-B bounds: seq map + per-socket pending buffer were
+# unbounded (one entry per listing ever broadcast / per slow
+# snapshot, forever).
+_AUCTION_SEQ_MAX = 10000
+_AUCTION_WS_PENDING_MAX = 100
+
+
+def _auction_seq_bump(listing_id: str) -> int:
+    seq = _AUCTION_SEQ.get(listing_id, 0) + 1
+    _AUCTION_SEQ[listing_id] = seq
+    if len(_AUCTION_SEQ) > _AUCTION_SEQ_MAX:
+        for _old in list(_AUCTION_SEQ):
+            if len(_AUCTION_SEQ) <= _AUCTION_SEQ_MAX:
+                break
+            if _old != listing_id and not _AUCTION_WATCHERS.get(_old):
+                _AUCTION_SEQ.pop(_old, None)
+    return seq
 
 
 def _auction_ws_total() -> int:
@@ -9814,6 +10583,27 @@ def _auction_ws_unregister(listing_id: str, ws) -> None:
     _AUCTION_WS_IP.pop(ws, None)
     _AUCTION_WS_PENDING.pop(ws, None)
     _AUCTION_WS_LOCKS.pop(ws, None)
+
+
+_AUCTION_TEST_TITLE_RE = re.compile(
+    r"^(?:TEST(?:[_\s-]|$)|TEST_SEARCH(?:[_\s-]|$)"
+    r"|TEST_INDEX(?:[_\s-]|$))", re.I)
+
+
+def _auction_row_public_history(listing) -> bool:
+    """Smoke16-B: a terminal/ghost row earns a snapshot only if it
+    was ever public history — approved, not demo, seller not
+    banned, not a TEST row (public-filter parity)."""
+    if not isinstance(listing, dict):
+        return False
+    if listing.get("moderation") not in (None, "approved"):
+        return False
+    if listing.get("is_demo") or listing.get("seller_banned"):
+        return False
+    title = listing.get("title")
+    if isinstance(title, str) and _AUCTION_TEST_TITLE_RE.match(title):
+        return False
+    return True
 
 
 def _auction_snapshot(listing: dict, top, count: int, seq: int) -> dict:
@@ -9853,8 +10643,7 @@ async def _broadcast_auction_event(listing_id: str, event: dict) -> None:
     seq order after the snapshot, so state never regresses). An
     ``ended`` event evicts every watcher and closes its socket 1000.
     """
-    seq = _AUCTION_SEQ.get(listing_id, 0) + 1
-    _AUCTION_SEQ[listing_id] = seq
+    seq = _auction_seq_bump(listing_id)
     event = {**event, "seq": seq}
     conns = list(_AUCTION_WATCHERS.get(listing_id) or ())
     if not conns:
@@ -9864,6 +10653,8 @@ async def _broadcast_auction_event(listing_id: str, event: dict) -> None:
     async def _deliver(ws):
         pending = _AUCTION_WS_PENDING.get(ws)
         if pending is not None:
+            if len(pending) >= _AUCTION_WS_PENDING_MAX:
+                return ws, False  # evict: snapshot never drained
             pending.append(event)
             return ws, True
         lock = _AUCTION_WS_LOCKS.setdefault(ws, asyncio.Lock())
@@ -9873,6 +10664,8 @@ async def _broadcast_auction_event(listing_id: str, event: dict) -> None:
                 # finished (or started) while we waited.
                 pending = _AUCTION_WS_PENDING.get(ws)
                 if pending is not None:
+                    if len(pending) >= _AUCTION_WS_PENDING_MAX:
+                        return ws, False
                     pending.append(event)
                     return ws, True
                 await asyncio.wait_for(ws.send_json(event),
@@ -9905,7 +10698,7 @@ async def _broadcast_auction_terminal(listing_id: str, status: str,
     """Broadcast the final state and evict all watchers of a listing."""
     if not _AUCTION_WATCHERS.get(listing_id):
         # Still advance seq so a later snapshot cannot look older.
-        _AUCTION_SEQ[listing_id] = _AUCTION_SEQ.get(listing_id, 0) + 1
+        _auction_seq_bump(listing_id)
         return
     top = await db.bids.find_one({"listing_id": listing_id}, {"_id": 0},
                                  sort=[("amount", -1)])
@@ -9967,6 +10760,9 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
              "status": {"$in": list(_AUCTION_TERMINAL_STATUSES)},
              "moderation": {"$in": ["approved", None]},
              "is_demo": {"$ne": True},
+             # Smoke16-B: banned-seller / TEST-title terminal rows
+             # are not public history either (public filter parity).
+             "seller_banned": {"$ne": True},
              **_lfmt.auction_match_clause()}, {"_id": 0})
         # Legacy rows may lack moderation entirely ($in [None] does not
         # match a missing field in every engine); retry without it and
@@ -9976,9 +10772,10 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
                 {"id": listing_id, "country_code": country_code,
                  "status": {"$in": list(_AUCTION_TERMINAL_STATUSES)},
                  **_lfmt.auction_match_clause()}, {"_id": 0})
-            if candidate is not None and candidate.get("moderation") in (
-                    None, "approved") and not candidate.get("is_demo"):
+            if _auction_row_public_history(candidate):
                 listing = candidate
+        if listing is not None and not _auction_row_public_history(listing):
+            listing = None
         terminal = listing is not None
         if listing is None:
             # Active-but-past-its-end/expiry rows are excluded by the
@@ -9989,8 +10786,7 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
                 {"id": listing_id, "country_code": country_code,
                  "status": "active", **_lfmt.auction_match_clause()},
                 {"_id": 0})
-            if candidate is not None and candidate.get("moderation") in (
-                    None, "approved") and not candidate.get("is_demo"):
+            if _auction_row_public_history(candidate):
                 if await _maybe_lazy_end_auction(candidate):
                     listing, terminal = candidate, True
                 else:
@@ -10051,11 +10847,21 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
                                      sort=[("amount", -1)])
         count = await db.bids.count_documents({"listing_id": listing_id})
         fresh = await db.listings.find_one({"id": listing_id}, {"_id": 0})
-        if fresh is not None:
-            listing = fresh
-            end_dt = _auction_end_datetime(listing)
-            if listing.get("status") in (None, "active"):
-                await _maybe_lazy_end_auction(listing)
+        # Smoke16-B ghost revalidate: deleted / de-publicised /
+        # banned / TEST between accept and snapshot = 1008, never
+        # a stale snapshot + eternal watcher registration.
+        if (fresh is None
+                or fresh.get("country_code") != country_code
+                or not _auction_row_public_history(fresh)
+                or fresh.get("status") not in (
+                    None, "active", *_AUCTION_TERMINAL_STATUSES)):
+            _auction_ws_unregister(listing_id, websocket)
+            await websocket.close(code=1008)
+            return
+        listing = fresh
+        end_dt = _auction_end_datetime(listing)
+        if listing.get("status") in (None, "active"):
+            await _maybe_lazy_end_auction(listing)
         snap = _auction_snapshot(listing, top, count, snapshot_seq)
         async with lock:
             await asyncio.wait_for(websocket.send_json(snap),
@@ -10106,6 +10912,20 @@ async def auctions_ws(websocket: WebSocket, listing_id: str):
                         if fresh.get("status") in _AUCTION_TERMINAL_STATUSES:
                             break
                         continue  # anti-snipe extended the end
+                    break
+                # Smoke16-B: heartbeat doubles as ghost revalidation
+                # (deleted/banned/de-publicised mid-watch evicts).
+                _ghost = await db.listings.find_one(
+                    {"id": listing_id},
+                    {"_id": 0, "status": 1, "moderation": 1,
+                     "is_demo": 1, "seller_banned": 1, "title": 1,
+                     "country_code": 1})
+                if (_ghost is None
+                        or _ghost.get("country_code") != country_code
+                        or not _auction_row_public_history(_ghost)
+                        or _ghost.get("status") in (
+                            *_AUCTION_TERMINAL_STATUSES, "deleted",
+                            "rejected", "pending", "draft")):
                     break
                 try:
                     async with lock:
@@ -10201,6 +11021,36 @@ def _auction_prev_top(listing, top) -> dict:
                 "auction_top_bid_id": top.get("id"),
                 "auction_top_bid_at": top.get("ts")}
     return {}
+
+
+async def _insert_bid_if_listing_live(bid, *, expect_status=None):
+    """Round16-D bid/delete race: the top-claim requires status
+    active, but a delete can flip active->deleting AFTER our claim
+    and BEFORE the bid row lands; its bid-count then reads 0 and it
+    cascade-deletes, orphaning our inserted bid (winner-owed
+    auction erased). Insert, then re-check the listing is still in
+    the expected live state; if a delete claimed/removed it in the
+    window, withdraw the bid row and 409. Ordering closes the race:
+    a delete counting after our insert sees the bid and rolls back;
+    a delete that already counted/deleted is caught by the recheck.
+    Returns True when the bid stands."""
+    await db.bids.insert_one(bid)
+    if expect_status:
+        _live = await db.listings.find_one(
+            {"id": bid["listing_id"], "status": expect_status},
+            {"_id": 0, "id": 1})
+    else:
+        # Place-bid: an auction that ENDED in the window (buy-now /
+        # closing second after our top claim) still owns this bid
+        # as valid history — only a deleting/gone listing (the
+        # delete race) withdraws it.
+        _live = await db.listings.find_one(
+            {"id": bid["listing_id"], "status": {"$ne": "deleting"}},
+            {"_id": 0, "id": 1})
+    if _live:
+        return True
+    await db.bids.delete_one({"id": bid["id"]})
+    return False
 
 
 async def _auction_rollback_claim(listing_id, bid_id, prev_top,
@@ -10320,13 +11170,16 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
             f"سبقك مزايد آخر — الحد الأدنى الآن: "
             f"{_now_current + min_increment:,.0f}")
     try:
-        await db.bids.insert_one(bid)
+        _stood = await _insert_bid_if_listing_live(bid)
     except Exception:
         # Claim without a bid row would freeze the auction at a phantom
         # top; restore the previous top (not just unset — that would
         # reopen bidding below the real top), then surface the failure.
         await _auction_rollback_claim(listing_id, bid_id, _prev_top)
         raise
+    if not _stood:
+        await _auction_rollback_claim(listing_id, bid_id, _prev_top)
+        raise HTTPException(409, "المزاد منتهي")
     bid.pop("_id", None)
     await _analytics_event("auction_bid", user_id=user["id"],
                            country_code=active_cc, listing_id=listing_id)
@@ -10482,8 +11335,10 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
     if not getattr(claimed, "matched_count", 0):
         raise HTTPException(409, "انتهى وقت المزاد")
     try:
-        await db.bids.insert_one(bid)
+        _stood = await _insert_bid_if_listing_live(
+            bid, expect_status="ended")
     except Exception:
+        _stood = None
         # Roll the whole claim back: auction active again, previous
         # top restored, no phantom winner.
         await db.listings.update_one(
@@ -10498,6 +11353,11 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
                             "auction_top_bid_id": "",
                             "auction_top_bid_at": ""})}})
         raise
+    if not _stood:
+        # Delete claimed/removed the listing mid-insert; bid row
+        # already withdrawn by the helper. Do NOT resurrect the
+        # listing to active — the deleter owns it now.
+        raise HTTPException(409, "انتهى وقت المزاد")
     bid.pop("_id", None)
     await _analytics_event("auction_bid", user_id=user["id"],
                            country_code=active_cc, listing_id=listing_id)
@@ -10864,6 +11724,38 @@ async def _check_price_alerts(listing_id: str, new_price: Optional[float], old_p
 from chat_hub import hub as _chat_hub
 
 
+async def _presence_partner_ids(user_id: str) -> list:
+    """Smoke16-B presence audience: conversation partners only, in
+    the same market, neither banned nor in a block relationship."""
+    me = await db.users.find_one(
+        {"id": user_id}, {"_id": 0, "country_code": 1, "banned": 1})
+    if not me or me.get("banned"):
+        return []
+    my_cc = country_code_or_default(me.get("country_code"), "SA")
+    partners = set()
+    async for convo in db.conversations.find(
+            {"participants": user_id},
+            {"_id": 0, "participants": 1}).limit(200):
+        for pid in convo.get("participants") or []:
+            if isinstance(pid, str) and pid and pid != user_id:
+                partners.add(pid)
+    if not partners:
+        return []
+    blocked = set(await _blocked_user_ids(user_id))
+    out = []
+    async for other in db.users.find(
+            {"id": {"$in": sorted(partners - blocked)},
+             "banned": {"$ne": True}},
+            {"_id": 0, "id": 1, "country_code": 1}):
+        if country_code_or_default(
+                other.get("country_code"), "SA") == my_cc:
+            out.append(other["id"])
+    return out[:200]
+
+
+_chat_hub.presence_targets = _presence_partner_ids
+
+
 @api.get("/voice/ice-servers")
 async def voice_ice_servers(response: Response, user: dict = Depends(get_current_user)):
     # TURN credentials ride here: private, never shared-cacheable.
@@ -11001,7 +11893,9 @@ async def _expire_stale_call_sessions() -> None:
             continue
         updates = {"status": "missed", "ended_at": now_iso, "updated_at": now_iso, "end_reason": "invite_expired"}
         try:
-            await db.call_sessions.update_one({"id": session["id"], "status": {"$in": ["ringing", "offered"]}}, {"$set": updates})
+            _claimed = await db.call_sessions.update_one({"id": session["id"], "status": {"$in": ["ringing", "offered"]}}, {"$set": updates})
+            if not getattr(_claimed, "matched_count", 0):
+                continue  # answered/hung up concurrently: not missed
             session.update(updates)
             await _broadcast_call_timeline(session)
         except Exception as exc:
@@ -11064,19 +11958,32 @@ async def _authorize_call_signal(sender_id: str, target_id: str, convo_id: str, 
         # the peer and no call timeline message could be persisted.
         if event_type != "call_invite":
             return None
-        await db.conversations.update_one(
-            {"id": convo_id},
-            {"$setOnInsert": {
-                "id": convo_id,
-                "participants": expected_participants,
-                "country_code": conversation_country,
-                "last_message": "مكالمة صوتية",
-                "last_ts": now_iso,
-                f"unread_{target_id}": 0,
-            }},
-            upsert=True,
-        )
-        conversation = {"id": convo_id, "participants": expected_participants, "country_code": conversation_country}
+        try:
+            await db.conversations.update_one(
+                {"id": convo_id},
+                {"$setOnInsert": {
+                    "id": convo_id,
+                    "participants": expected_participants,
+                    "country_code": conversation_country,
+                    "last_message": "مكالمة صوتية",
+                    "last_ts": now_iso,
+                    f"unread_{target_id}": 0,
+                }},
+                upsert=True,
+            )
+        except DuplicateKeyError:
+            # Smoke16-B: concurrent first-invite upsert race — the
+            # winner's row is the conversation; re-read + validate
+            # below instead of 500ing the signal.
+            existing_convo = await db.conversations.find_one(
+                {"id": convo_id},
+                {"_id": 0, "id": 1, "participants": 1,
+                 "country_code": 1})
+            if not existing_convo:
+                return None
+            conversation = existing_convo
+        if not conversation:
+            conversation = {"id": convo_id, "participants": expected_participants, "country_code": conversation_country}
     if sorted(conversation.get("participants") or []) != expected_participants:
         return None
     conversation_country = country_code_or_default(conversation.get("country_code"), conversation_country)
@@ -11101,7 +12008,21 @@ async def _authorize_call_signal(sender_id: str, target_id: str, convo_id: str, 
             "pending_signals": [],
             "updated_at": now_iso, "expires_at": (now + timedelta(seconds=45)).isoformat(),
         }
-        await db.call_sessions.insert_one(session)
+        try:
+            await db.call_sessions.insert_one(session)
+        except DuplicateKeyError:
+            # Smoke16-B: concurrent invite with the same call_id —
+            # return the winner if it is the same pair, never 500
+            # and never revive/replace a terminal/foreign session.
+            winner = await db.call_sessions.find_one(
+                {"id": call_id}, {"_id": 0})
+            if (not winner
+                    or winner.get("caller_id") != sender_id
+                    or winner.get("callee_id") != target_id
+                    or winner.get("convo_id") != convo_id
+                    or winner.get("status") in _CALL_TERMINAL_STATES):
+                return None
+            return winner
         return session
 
     if not session or session.get("convo_id") != convo_id:
@@ -11111,7 +12032,22 @@ async def _authorize_call_signal(sender_id: str, target_id: str, convo_id: str, 
     if session.get("status") in _CALL_TERMINAL_STATES:
         return None
     if session.get("expires_at") and session["expires_at"] < now_iso and session.get("status") == "ringing":
-        await db.call_sessions.update_one({"id": call_id}, {"$set": {"status": "missed", "ended_at": now_iso, "updated_at": now_iso, "end_reason": "invite_expired"}})
+        await db.call_sessions.update_one(
+            {"id": call_id, "status": "ringing"},
+            {"$set": {"status": "missed", "ended_at": now_iso, "updated_at": now_iso, "end_reason": "invite_expired"}})
+        return None
+    # Smoke16-B state machine: offer only from ringing, answer/
+    # reject only while ringing/offered, ICE only pre-terminal
+    # live states. A late offer after connect (or answer after
+    # hangup raced past the terminal check) must not rewind state.
+    _allowed_from = {
+        "call_offer": {"ringing"},
+        "call_answer": {"ringing", "offered"},
+        "call_reject": {"ringing", "offered"},
+        "call_ice": {"ringing", "offered", "connected"},
+        "call_hangup": {"ringing", "offered", "connected"},
+    }
+    if session.get("status") not in _allowed_from.get(event_type, set()):
         return None
     if event_type == "call_offer" and sender_id != session.get("caller_id"):
         return None
@@ -11131,7 +12067,14 @@ async def _authorize_call_signal(sender_id: str, target_id: str, convo_id: str, 
         else:
             updates.update({"status": "ended", "ended_at": now_iso, "end_reason": "hangup"})
     if event_type != "call_ice":
-        await db.call_sessions.update_one({"id": call_id}, {"$set": updates})
+        # Conditional claim on the exact status validated above:
+        # a concurrent reject/hangup/answer wins once; the loser
+        # does not overwrite the winner's terminal/connected state.
+        claimed = await db.call_sessions.update_one(
+            {"id": call_id, "status": session.get("status")},
+            {"$set": updates})
+        if not getattr(claimed, "matched_count", 0):
+            return None
         session.update(updates)
     return session
 
@@ -11209,6 +12152,20 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
     # live session + not banned — same gate as get_current_user.
     user_id: Optional[str] = None
     _payload = {}
+    # Smoke16-B CSWSH: cookie-authenticated handshakes must carry an
+    # allowed Origin BEFORE accept (SameSite=None cookies ride a
+    # cross-site WS open exactly like a form POST; the HTTP CSRF
+    # guard never sees WS). Query-token (mobile) auth is not ambient
+    # and needs no Origin.
+    if not token and websocket.cookies.get("access_token"):
+        _origin = websocket.headers.get("origin", "")
+        if not _origin:
+            _referer = websocket.headers.get("referer", "")
+            _m = re.match(r"^(https?://[^/]+)", _referer or "")
+            _origin = _m.group(1) if _m else ""
+        if not _origin_allowed(_origin, websocket):
+            await websocket.close(code=4403)
+            return
     try:
         _raw = token or websocket.cookies.get("access_token") or ""
         if _raw:
@@ -11231,26 +12188,67 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
     if not user_id:
         await websocket.close(code=4401)
         return
+    # Smoke16-B connection caps (per-user + global) before accept.
+    if _chat_hub.at_capacity(user_id):
+        await websocket.close(code=4429)
+        return
 
     await websocket.accept()
-    await _chat_hub.connect(user_id, websocket)
+    if not await _chat_hub.connect(user_id, websocket):
+        await websocket.close(code=4429)
+        return
     # Clear last_seen "offline" flag — best-effort
     try:
         await db.users.update_one({"id": user_id}, {"$set": {"last_seen": None}})
     except Exception:
         pass
 
+    _ws_msg_times: list = []
+    _ws_validated_at = time.monotonic()
     try:
         while True:
-            raw = await websocket.receive_text()
+            try:
+                raw = await asyncio.wait_for(
+                    websocket.receive_text(), timeout=120.0)
+            except asyncio.TimeoutError:
+                break  # idle socket: presence TTL already lapsed
+            # Smoke16-B frame size + per-connection rate caps.
+            if len(raw.encode("utf-8", "ignore")) > 128 * 1024:
+                await websocket.close(code=1009)
+                break
+            _now_mono = time.monotonic()
+            _ws_msg_times = [t for t in _ws_msg_times
+                             if _now_mono - t < 60.0]
+            _ws_msg_times.append(_now_mono)
+            if len(_ws_msg_times) > 300:
+                await websocket.close(code=4429)
+                break
+            # Smoke16-B session revalidation: a revoked session /
+            # banned account must not keep a live socket forever.
+            if _now_mono - _ws_validated_at > 60.0:
+                _ws_validated_at = _now_mono
+                _u2 = await db.users.find_one(
+                    {"id": user_id}, {"_id": 0, "banned": 1})
+                _sess2 = await db.auth_sessions.find_one(
+                    {"id": _payload.get("sid"), "user_id": user_id,
+                     "revoked_at": None,
+                     "expires_at": {"$gt": datetime.now(timezone.utc)}},
+                    {"_id": 0, "id": 1})
+                if not _u2 or _u2.get("banned") or not _sess2:
+                    await websocket.close(code=4401)
+                    break
             await _chat_hub.touch(user_id, websocket)
             try:
                 event = json.loads(raw)
             except Exception:
                 continue
+            if not isinstance(event, dict):
+                continue  # Smoke16-B non-dict frame guard
             etype = event.get("type")
             if etype == "ping":
-                await websocket.send_text(json.dumps({"type": "pong"}))
+                await asyncio.wait_for(
+                    websocket.send_text(json.dumps({"type": "pong"})),
+                    timeout=_chat_hub.send_timeout)
                 continue
             if etype == "typing":
                 to = event.get("to")
@@ -11301,7 +12299,8 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
                 # a short list. Invite/reject/hangup are session-state events.
                 if etype in {"call_offer", "call_answer", "call_ice"}:
                     await db.call_sessions.update_one(
-                        {"id": call_id},
+                        {"id": call_id,
+                         "status": {"$nin": list(_CALL_TERMINAL_STATES)}},
                         {"$push": {"pending_signals": {"$each": [signal_event], "$slice": -64}}},
                     )
                 delivered = await _chat_hub.send_to_user(to, {
@@ -11357,19 +12356,32 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
 
 @api.get("/chat/presence/{user_id}")
 async def get_presence(user_id: str, viewer: dict = Depends(get_current_user)):
-    """Online/last-seen status for a single user (same market, no block)."""
-    if user_id != viewer["id"]:
+    """Smoke16-B: exact presence only for self/conversation
+    partners. Same-market strangers get a coarsened last_seen
+    (day bucket) — the old endpoint let anyone poll any user's
+    precise online/last-seen timeline. Banned = 404."""
+    _partner = user_id == viewer["id"]
+    if not _partner:
         _target = await db.users.find_one(
-            {"id": user_id}, {"_id": 0, "country_code": 1})
-        if (not _target
+            {"id": user_id},
+            {"_id": 0, "country_code": 1, "banned": 1})
+        if (not _target or _target.get("banned")
                 or country_code_or_default(_target.get("country_code"), "SA")
                 != country_code_or_default(viewer.get("country_code"), "SA")
                 or await _block_between(viewer["id"], user_id)):
             raise HTTPException(404, "المستخدم غير موجود")
+        _partner = bool(await db.conversations.find_one(
+            {"participants": {"$all": [viewer["id"], user_id]}},
+            {"_id": 0, "id": 1}))
     if _chat_hub.is_online(user_id):
         return {"user_id": user_id, "online": True}
     u = await db.users.find_one({"id": user_id}, {"_id": 0, "last_seen": 1})
-    return {"user_id": user_id, "online": False, "last_seen": (u or {}).get("last_seen")}
+    _last = (u or {}).get("last_seen")
+    if not _partner and isinstance(_last, str) and len(_last) >= 10:
+        _last = _last[:10]  # day bucket for non-partners
+    elif not _partner:
+        _last = None
+    return {"user_id": user_id, "online": False, "last_seen": _last}
 
 
 async def _chat_receiver_for_active_country(sender: dict, receiver_id: str) -> tuple[dict, str]:
@@ -11541,7 +12553,11 @@ async def list_conversations(user: dict = Depends(get_current_user)):
     # object AND flat `other_*` keys (mobile UI uses the flat form).
     # Batch the other-participant lookup (7B N+1): one $in query for the
     # whole page instead of one find_one per conversation (up to 200).
-    _other_ids = sorted({next((p for p in c["participants"] if p != user["id"]), None)
+    convos = [c for c in convos if isinstance(c, dict)
+              and isinstance(c.get("participants"), list)]
+    _other_ids = sorted({next((p for p in c["participants"]
+                               if isinstance(p, str)
+                               and p != user["id"]), None)
                          for c in convos} - {None})
     _others = {}
     if _other_ids:
@@ -11554,7 +12570,13 @@ async def list_conversations(user: dict = Depends(get_current_user)):
             _public_verified(_u)
             _others[_u["id"]] = _u
     for c in convos:
-        other_id = next((p for p in c["participants"] if p != user["id"]), None)
+        for _k in list(c):
+            if _k.startswith("deleted_before_") or (
+                    _k.startswith("unread_")
+                    and _k != f"unread_{user['id']}"):
+                c.pop(_k, None)
+        other_id = next((p for p in c["participants"]
+                         if isinstance(p, str) and p != user["id"]), None)
         if other_id:
             other = _others.get(other_id)
             c["other"] = other
@@ -11566,6 +12588,55 @@ async def list_conversations(user: dict = Depends(get_current_user)):
         c["unread"] = c.get(f"unread_{user['id']}", 0)
     return convos
 
+async def _scrub_expired_live_locations(msgs: list) -> None:
+    """Smoke16-B: chat history must not resurrect expired live
+    coordinates. A location copy whose share expired/stopped (or
+    whose embedded expires_at passed) is nulled in the response
+    AND scrubbed persisted (share + message + reply copies)."""
+    now = datetime.now(timezone.utc)
+    # Round16-D: scrub ONLY when the share itself is not live.
+    # The embedded message expires_at is a snapshot — nulling from
+    # it alone blanked coordinates of a still-live share (and, the
+    # other way, a stopped share whose snapshot expiry was still
+    # future kept leaking coords in history). Collect every
+    # candidate holder first, ask the share rows, then null only
+    # the non-live ones.
+    holders = {}
+    for msg in msgs:
+        if not isinstance(msg, dict):
+            continue
+        for holder in (msg, msg.get("reply_to") or {}):
+            if not isinstance(holder, dict):
+                continue
+            loc = holder.get("location")
+            if not isinstance(loc, dict) or not loc.get("live_share_id"):
+                continue
+            if loc.get("lat") is None and loc.get("lng") is None:
+                continue
+            holders.setdefault(str(loc["live_share_id"]), []).append(loc)
+    share_ids = set(holders)
+    if share_ids:
+        live = set()
+        async for share in db.location_shares.find(
+                {"id": {"$in": sorted(share_ids)}, "active": True},
+                {"_id": 0, "id": 1, "expires_at": 1}):
+            exp = share.get("expires_at")
+            if isinstance(exp, str):
+                exp = _trust._parse_dt(exp)
+            if exp is not None and getattr(exp, "tzinfo", None) is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp is not None and exp > now:
+                live.add(share["id"])
+        for sid in share_ids - live:
+            for loc in holders.get(sid, []):
+                loc["lat"] = None
+                loc["lng"] = None
+            try:
+                await _scrub_location_share_coords(sid)
+            except Exception:
+                logger.warning("[chat] location scrub failed %s", sid)
+
+
 @api.get("/chat/messages/{convo_id}")
 async def get_messages(convo_id: str, before: Optional[str] = None, limit: int = 50, user: dict = Depends(get_current_user)):
     """Cursor-paginated messages. When `before` (ISO ts) is provided, returns
@@ -11574,18 +12645,30 @@ async def get_messages(convo_id: str, before: Optional[str] = None, limit: int =
     parts = convo_id.split("_")
     if user["id"] not in parts:
         raise HTTPException(403)
+    _convo_doc = await db.conversations.find_one(
+        {"id": convo_id},
+        {"_id": 0, f"deleted_before_{user['id']}": 1}) or {}
+    _watermark = _convo_doc.get(f"deleted_before_{user['id']}")
+    _ts_q: dict = {}
+    if isinstance(_watermark, str) and _watermark:
+        _ts_q["$gt"] = _watermark
     if before:
         limit = max(1, min(limit, 100))
-        q = {"convo_id": convo_id, "ts": {"$lt": before}, "hidden_for": {"$ne": user["id"]}}
+        q = {"convo_id": convo_id, "ts": {**_ts_q, "$lt": before}, "hidden_for": {"$ne": user["id"]}}
         msgs = await db.messages.find(q, {"_id": 0}).sort("ts", -1).limit(limit).to_list(length=limit)
         msgs.reverse()
+        await _scrub_expired_live_locations(msgs)
         return {
             "messages": msgs,
             "has_more": len(msgs) == limit,
             "next_before": msgs[0]["ts"] if (msgs and len(msgs) == limit) else None,
         }
     # Legacy: latest 500 oldest-first + mark the recipient's messages read.
-    msgs = await db.messages.find({"convo_id": convo_id, "hidden_for": {"$ne": user["id"]}}, {"_id": 0}).sort("ts", 1).to_list(length=500)
+    _legacy_q = {"convo_id": convo_id, "hidden_for": {"$ne": user["id"]}}
+    if _ts_q:
+        _legacy_q["ts"] = _ts_q
+    msgs = await db.messages.find(_legacy_q, {"_id": 0}).sort("ts", 1).to_list(length=500)
+    await _scrub_expired_live_locations(msgs)
     now = datetime.now(timezone.utc).isoformat()
     await db.messages.update_many({"convo_id": convo_id, "receiver_id": user["id"], "read": False}, {"$set": {"read": True, "read_at": now}})
     await db.conversations.update_one({"id": convo_id}, {"$set": {f"unread_{user['id']}": 0}})
@@ -11619,14 +12702,31 @@ async def delete_chat_message_for_me(message_id: str, user: dict = Depends(get_c
 
 @api.delete("/chat/conversations/{convo_id}")
 async def delete_chat_conversation_for_me(convo_id: str, user: dict = Depends(get_current_user)):
-    conversation = await db.conversations.find_one({"id": convo_id, "participants": user["id"]}, {"_id": 0, "id": 1})
+    conversation = await db.conversations.find_one(
+        {"id": convo_id, "participants": user["id"]},
+        {"_id": 0, "id": 1, "last_ts": 1, "hidden_for": 1,
+         f"deleted_before_{user['id']}": 1})
     if not conversation:
         raise HTTPException(404, "المحادثة غير موجودة")
+    _wm_key = f"deleted_before_{user['id']}"
+    _existing_wm = conversation.get(_wm_key)
+    _last_ts = conversation.get("last_ts")
+    # Smoke16-B cheap repeat + watermark: already hidden past the
+    # last message = zero writes (old code update_many'd the whole
+    # history per tap). Watermark replaces per-message hidden_for.
+    if (user["id"] in (conversation.get("hidden_for") or [])
+            and isinstance(_existing_wm, str) and _existing_wm
+            and (not isinstance(_last_ts, str)
+                 or _existing_wm >= _last_ts)):
+        return {"success": True, "convo_id": convo_id, "scope": "self",
+                "already_deleted": True}
+    _watermark = _last_ts if isinstance(_last_ts, str) and _last_ts else datetime.now(timezone.utc).isoformat()
+    if isinstance(_existing_wm, str) and _existing_wm > _watermark:
+        _watermark = _existing_wm
     await db.conversations.update_one(
         {"id": convo_id},
         {"$addToSet": {"hidden_for": user["id"]},
-         "$set": {f"unread_{user['id']}": 0}})
-    await db.messages.update_many({"convo_id": convo_id}, {"$addToSet": {"hidden_for": user["id"]}})
+         "$set": {f"unread_{user['id']}": 0, _wm_key: _watermark}})
     return {"success": True, "convo_id": convo_id, "scope": "self"}
 
 @api.post("/chat/messages/{message_id}/report")
@@ -11862,6 +12962,26 @@ def _supported_country_or_default(value: Optional[str], fallback: str = "SA") ->
     code = str(value or fallback).upper().strip()
     return code if code in supported else fallback
 
+_BUY_REQUEST_PUBLIC_FIELDS = (
+    "id", "user_id", "title", "category", "description",
+    "budget_min", "budget_max", "city", "region_id", "city_id",
+    "district_id", "location_id", "country_code", "status",
+    "expires_at", "created_at", "updated_at")
+
+
+def _buy_request_view(row) -> dict:
+    """Smoke16-B allowlist + contact masking: buy-request text is
+    public to every same-market seller; phone/WhatsApp/email/link
+    patterns in title/description (incl. legacy rows) are masked
+    on read, and internal fields never ride along."""
+    row = row if isinstance(row, dict) else {}
+    out = {k: row.get(k) for k in _BUY_REQUEST_PUBLIC_FIELDS}
+    for field in ("title", "description", "city"):
+        if isinstance(out.get(field), str):
+            out[field] = _qa.mask_contact_info(out[field])[0]
+    return out
+
+
 @api.post("/buy-requests")
 async def create_buy_request(body: BuyRequestIn, user: dict = Depends(get_current_user)):
     # Round 8: body country_code must equal the account's active
@@ -11911,8 +13031,13 @@ async def create_buy_request(body: BuyRequestIn, user: dict = Depends(get_curren
         raise HTTPException(422, "وصلت لحد طلبات الشراء المفتوحة (20)")
     rid = str(uuid.uuid4())
     doc = {
-        "id": rid, "user_id": user["id"], "title": body.title.strip(),
-        "category": _category, "description": body.description.strip(),
+        "id": rid, "user_id": user["id"],
+        # Mask at write too (destructive, like Q&A): stored text
+        # must not carry the contact route for other surfaces.
+        "title": _qa.mask_contact_info(body.title.strip())[0],
+        "category": _category,
+        "description": _qa.mask_contact_info(
+            body.description.strip())[0],
         "budget_min": body.budget_min, "budget_max": body.budget_max,
         "city": _loc["city"], "region_id": _loc["region_id"],
         "city_id": _loc["city_id"], "district_id": _loc["district_id"],
@@ -11921,7 +13046,7 @@ async def create_buy_request(body: BuyRequestIn, user: dict = Depends(get_curren
         "created_at": now.isoformat(), "updated_at": now.isoformat(),
     }
     await db.buy_requests.insert_one(doc)
-    return {k: v for k, v in doc.items() if k != "_id"}
+    return _buy_request_view(doc)
 
 @api.get("/buy-requests")
 async def list_buy_requests(country_code: Optional[str] = None, category: Optional[str] = Query(default=None, max_length=80), city: Optional[str] = Query(default=None, max_length=120), limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=10000), user: dict = Depends(get_current_user)):
@@ -11940,7 +13065,7 @@ async def list_buy_requests(country_code: Optional[str] = None, category: Option
     rows = await db.buy_requests.find(query, {"_id": 0}).sort(
         [("created_at", -1), ("id", -1)]).skip(offset).limit(
         limit).to_list(length=limit)
-    return rows
+    return [_buy_request_view(r) for r in rows]
 
 @api.get("/buy-requests/mine")
 async def my_buy_requests(country_code: Optional[str] = None,
@@ -11953,9 +13078,10 @@ async def my_buy_requests(country_code: Optional[str] = None,
         {"country_code": active_cc},
         {"country_code": {"$exists": False}},
         {"country_code": None}, {"country_code": ""}]}
-    return await db.buy_requests.find(query, {"_id": 0}).sort(
+    rows = await db.buy_requests.find(query, {"_id": 0}).sort(
         [("created_at", -1), ("id", -1)]).skip(offset).limit(
         limit).to_list(length=limit)
+    return [_buy_request_view(r) for r in rows]
 
 @api.delete("/buy-requests/{request_id}")
 async def delete_buy_request(request_id: str, user: dict = Depends(get_current_user)):
@@ -12010,9 +13136,10 @@ async def respond_buy_request(request_id: str, body: BuyRequestRespondIn, user: 
     if await db.buy_request_matches.count_documents(
             {"request_id": request_id}) >= 200:
         raise HTTPException(422, "وصل هذا الطلب لحد الردود الأقصى")
+    _masked_msg = _qa.mask_contact_info(body.message.strip())[0]
     match = {
         "id": str(uuid.uuid4()), "request_id": request_id, "responder_id": user["id"],
-        "listing_id": body.listing_id or None, "message": body.message.strip(),
+        "listing_id": body.listing_id or None, "message": _masked_msg,
         "country_code": req.get("country_code"),
         "status": "sent", "created_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -12027,12 +13154,14 @@ async def respond_buy_request(request_id: str, body: BuyRequestRespondIn, user: 
             req["user_id"],
             ntype="buy_request_response", url="/buy-requests",
             template="buy_request_response",
-            params={"title": (req.get('title') or '')[:60], "message": body.message.strip()[:120]},
+            params={"title": _qa.mask_contact_info(str(req.get('title') or ''))[0][:60], "message": _masked_msg[:120]},
             extra_data={"request_id": request_id, "match_id": match["id"], "listing_id": body.listing_id or "", "country_code": req.get("country_code")},
         )
     except Exception:
         pass
-    return {k: v for k, v in match.items() if k != "_id"}
+    return {k: match.get(k) for k in (
+        "id", "request_id", "responder_id", "listing_id", "message",
+        "country_code", "status", "created_at")}
 
 
 @api.put("/users/me/resume")
@@ -12047,10 +13176,14 @@ async def save_resume(body: ResumeIn, user: dict = Depends(get_current_user)):
 async def get_resume(user: dict = Depends(get_current_user)):
     doc = await db.users.find_one({"id": user["id"]}, {"_id": 0, "resume": 1})
     resume = (doc or {}).get("resume") or None
+    if resume is not None and not isinstance(resume, dict):
+        return None  # Smoke16-B legacy non-dict resume scrub
     if isinstance(resume, dict):
         # Smoke15-B: never echo a legacy stored URL that fails
         # today's validation (javascript:/userinfo shapes).
-        resume = {**resume, "url": _jobs.safe_resume_url(resume.get("url"))}
+        resume = {k: resume.get(k) for k in
+                  ("url", "file_name", "mime_type", "updated_at")}
+        resume["url"] = _jobs.safe_resume_url(resume.get("url"))
         if not resume["url"]:
             return None
     return resume
@@ -12078,16 +13211,16 @@ async def apply_to_job(listing_id: str, body: JobApplicationIn, user: dict = Dep
     return result
 
 @api.get("/listings/{listing_id}/applications")
-async def list_job_applications(listing_id: str, user: dict = Depends(get_current_user)):
-    return await _jobs.listing_applicants(db, listing_id, user)
+async def list_job_applications(listing_id: str, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0, le=10000), user: dict = Depends(get_current_user)):
+    return await _jobs.listing_applicants(db, listing_id, user, limit, offset)
 
 @api.get("/users/me/job-applications")
-async def my_job_applications(user: dict = Depends(get_current_user)):
-    return await _jobs.my_applications(db, user)
+async def my_job_applications(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0, le=10000), user: dict = Depends(get_current_user)):
+    return await _jobs.my_applications(db, user, limit, offset)
 
 @api.get("/users/me/job-applicants")
-async def my_job_applicants(user: dict = Depends(get_current_user)):
-    return await _jobs.employer_inbox(db, user)
+async def my_job_applicants(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0, le=10000), user: dict = Depends(get_current_user)):
+    return await _jobs.employer_inbox(db, user, limit, offset)
 
 @api.put("/listings/{listing_id}/screening-questions")
 async def set_screening_questions(listing_id: str, body: ScreeningQuestionsIn, user: dict = Depends(get_current_user)):
@@ -12125,6 +13258,12 @@ async def list_support_tickets(country_code: Optional[str] = None,
     # Smoke15-B: country-scoped + paginated. Users see their active
     # country's tickets (legacy country-less own rows included);
     # admins may filter one market or see the whole queue.
+    if user.get("role") == "admin":
+        # Smoke16-B: the all-users queue is an admin surface —
+        # require_admin (MFA) + audit, not bare role check.
+        await require_admin(user)
+        await _admin_log(user["id"], "support_tickets_list",
+                         country_code or "all")
     if user.get("role") != "admin":
         active_cc = _require_active_country(user, country_code,
                                             action="عرض تذاكر الدعم")
@@ -12148,18 +13287,34 @@ async def list_support_tickets(country_code: Optional[str] = None,
 @api.get("/support/tickets/{ticket_id}")
 async def get_support_ticket(ticket_id: str, user: dict = Depends(get_current_user)):
     query = {"id": ticket_id}
-    if user.get("role") != "admin": query["user_id"] = user["id"]
+    if user.get("role") != "admin":
+        query["user_id"] = user["id"]
     ticket = await db.support_tickets.find_one(query, {"_id": 0})
     if not ticket: raise HTTPException(404, "Ticket not found")
+    if user.get("role") == "admin" and ticket.get("user_id") != user["id"]:
+        await require_admin(user)
+        await _admin_log(user["id"], "support_ticket_view", ticket_id)
     return ticket
 
 @api.post("/support/tickets/{ticket_id}/replies")
 async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict = Depends(get_current_user)):
     query = {"id": ticket_id}
     if user.get("role") != "admin": query["user_id"] = user["id"]
-    ticket = await db.support_tickets.find_one(query, {"_id": 0, "status": 1, "messages": 1})
+    ticket = await db.support_tickets.find_one(
+        query, {"_id": 0, "status": 1, "messages": 1,
+                "user_id": 1, "country_code": 1})
     if not ticket: raise HTTPException(404, "Ticket not found")
-    if len(ticket.get("messages") or []) >= 200:
+    _as_admin = (user.get("role") == "admin"
+                 and ticket.get("user_id") != user["id"])
+    if _as_admin:
+        await require_admin(user)
+    _msgs = ticket.get("messages")
+    if _msgs is not None and not isinstance(_msgs, list):
+        # Legacy malformed row: $push would 500; reset the thread.
+        await db.support_tickets.update_one(
+            {"id": ticket_id}, {"$set": {"messages": []}})
+        _msgs = []
+    if isinstance(_msgs, list) and len(_msgs) >= 200:
         raise HTTPException(422, "وصلت التذكرة لحد الرسائل الأقصى — افتح تذكرة جديدة")
     text = body.message.strip()
     if not text:
@@ -12170,7 +13325,30 @@ async def reply_support_ticket(ticket_id: str, body: SupportReplyIn, user: dict 
     # Replying reopens a closed/resolved ticket (user) or moves it to
     # awaiting-user (admin); the resulting status is reported, not hidden.
     status = "pending_user" if is_admin else "open"
-    await db.support_tickets.update_one({"id": ticket_id}, {"$push": {"messages": item}, "$set": {"status": status, "updated_at": now}})
+    # Smoke16-B atomic cap: the 200th slot is claimed in the same
+    # update (messages.199 must not exist), so concurrent replies
+    # cannot both pass a stale len() check and exceed the cap.
+    _claim = await db.support_tickets.update_one(
+        {"id": ticket_id, "messages.199": {"$exists": False}},
+        {"$push": {"messages": item},
+         "$set": {"status": status, "updated_at": now}})
+    if not getattr(_claim, "matched_count", 0):
+        raise HTTPException(422, "وصلت التذكرة لحد الرسائل الأقصى — افتح تذكرة جديدة")
+    if _as_admin:
+        await _admin_log(user["id"], "support_ticket_reply", ticket_id)
+        # The ticket owner must learn support answered (was silent).
+        try:
+            await _send_user_notification(
+                ticket["user_id"], ntype="support_reply",
+                url="/support", template="support_reply",
+                params={"text": text[:120]},
+                extra_data={"entity": "support_ticket",
+                            "entity_id": ticket_id,
+                            "ticket_id": ticket_id,
+                            "country_code": ticket.get("country_code")})
+        except Exception:
+            logger.warning("[support] reply notify failed",
+                           exc_info=True)
     return {"success": True, "message": item, "status": status, "ticket_id": ticket_id}
 
 @api.post("/auth/request-account-deletion")
@@ -12603,6 +13781,32 @@ def _parse_ai_json(text: str) -> Optional[dict]:
     return data if isinstance(data, dict) else None
 
 
+# Smoke16-B per-user autofill cap: the IP "ai" bucket is rotatable
+# and shared; one account could burn paid vision quota unbounded.
+_AUTOFILL_USER_WINDOW_S = 3600.0
+_AUTOFILL_USER_MAX = int(os.environ.get("AUTOFILL_USER_MAX_PER_HOUR", "30"))
+_AUTOFILL_USER_HITS: dict = {}
+
+
+def _autofill_user_cap_hit(user_id: str) -> bool:
+    now = time.monotonic()
+    hits = [t for t in _AUTOFILL_USER_HITS.get(user_id, [])
+            if now - t < _AUTOFILL_USER_WINDOW_S]
+    if len(hits) >= _AUTOFILL_USER_MAX:
+        _AUTOFILL_USER_HITS[user_id] = hits
+        return True
+    hits.append(now)
+    _AUTOFILL_USER_HITS[user_id] = hits
+    if len(_AUTOFILL_USER_HITS) > 10000:
+        for _uid in list(_AUTOFILL_USER_HITS):
+            if len(_AUTOFILL_USER_HITS) <= 10000:
+                break
+            if not [t for t in _AUTOFILL_USER_HITS[_uid]
+                    if now - t < _AUTOFILL_USER_WINDOW_S]:
+                _AUTOFILL_USER_HITS.pop(_uid, None)
+    return False
+
+
 @api.post("/ai/listing-autofill")
 async def ai_listing_autofill(body: AIListingFillIn, user: dict = Depends(get_current_user)):
     """
@@ -12614,6 +13818,8 @@ async def ai_listing_autofill(body: AIListingFillIn, user: dict = Depends(get_cu
     show chips/diff review and apply only on tap. Provider failure is
     a graceful 503 the clients treat as "continue manually".
     """
+    if _autofill_user_cap_hit(user["id"]):
+        raise HTTPException(429, "وصلت لحد التحليل بالذكاء الاصطناعي — حاول لاحقًا")
     image = _validate_ai_image(body.image_base64)
     country = country_code_or_default(user.get("country_code"), "SA")
     hint_cat = resolve_category_key(body.category_key) if body.category_key else ""
@@ -12641,7 +13847,12 @@ async def ai_listing_autofill(body: AIListingFillIn, user: dict = Depends(get_cu
     if data is None:
         raise HTTPException(503, "تعذر فهم استجابة الذكاء الاصطناعي؛ أكمل يدويًا")
 
-    cat = hint_cat or data.get("category_key") or ""
+    # Smoke16-B category fallback: an invalid client hint must not
+    # discard the model's valid category (and vice versa aliases
+    # resolve before validation).
+    _model_cat = resolve_category_key(
+        str(data.get("category_key") or "").strip().lower())
+    cat = hint_cat if hint_cat in cat_keys else _model_cat
     if cat not in cat_keys:
         cat = ""
     # D16: an invalid client subcategory falls back to the model's
@@ -12650,8 +13861,13 @@ async def ai_listing_autofill(body: AIListingFillIn, user: dict = Depends(get_cu
         cat, body.subcategory_key, country=country) or \
         _ai_sugg.sanitize_subcategory(
             cat, data.get("subcategory_key"), country=country)
-    title = str(data.get("title") or "")[:120]
-    desc = str(data.get("description") or "")[:1000]
+    # Smoke16-B: model text can echo contact details visible in
+    # the image (phone/WhatsApp on a sign) — mask before it can
+    # become listing title/description.
+    title = _qa.mask_contact_info(
+        str(data.get("title") or ""))[0][:120]
+    desc = _qa.mask_contact_info(
+        str(data.get("description") or ""))[0][:1000]
     # D16: condition is never invented (absent/invalid -> omitted) and
     # the price range must be valid in the country currency.
     _currency_symbol, _currency_code = normalize_currency(country, None)
@@ -13634,24 +14850,39 @@ async def _location_share_view(doc: dict) -> dict:
     """Expire lazily; coordinates are only served while the share is live
     (stopped/expired shares return lat/lng as null, and the persisted
     copies are scrubbed the moment expiry/stop is observed)."""
+    if not isinstance(doc, dict):
+        return {}
     expires_at = doc.get("expires_at")
     if isinstance(expires_at, str):
         try:
-            expires_at = datetime.fromisoformat(expires_at)
+            expires_at = datetime.fromisoformat(
+                expires_at.replace("Z", "+00:00"))
         except ValueError:
             expires_at = None
+    elif not isinstance(expires_at, datetime):
+        expires_at = None  # Smoke16-B type guard (int/list legacy)
     if expires_at is not None and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if expires_at is not None:
         doc["expires_at"] = expires_at.isoformat()
+    else:
+        doc["expires_at"] = None
     if doc.get("active") and (expires_at is None or expires_at < datetime.now(timezone.utc)):
         doc["active"] = False
     if not doc.get("active"):
-        # Lazy expiry / already stopped: scrub every persisted copy, not
-        # just this response, so chat history cannot resurrect the coords.
-        await _scrub_location_share_coords(doc["id"])
+        # Smoke16-B: scrub persisted copies ONLY when coords are
+        # actually present — every list GET previously ran 3
+        # update writes per already-scrubbed row.
+        if (doc.get("lat") is not None or doc.get("lng") is not None) \
+                and doc.get("id"):
+            await _scrub_location_share_coords(doc["id"])
         doc["lat"] = None
         doc["lng"] = None
+    else:
+        for _coord in ("lat", "lng"):
+            _v = doc.get(_coord)
+            if isinstance(_v, bool) or not isinstance(_v, (int, float)):
+                doc[_coord] = None
     return doc
 
 
@@ -13670,7 +14901,7 @@ async def get_location_share(share_id: str, user: dict = Depends(get_current_use
     doc = await db.location_shares.find_one({"id": share_id}, {"_id": 0})
     if not doc:
         raise HTTPException(404, "غير موجود")
-    if user["id"] not in (doc["sender_id"], doc["receiver_id"]):
+    if user["id"] not in (doc.get("sender_id"), doc.get("receiver_id")):
         raise HTTPException(403, "غير مصرح")
     return await _location_share_view(doc)
 
@@ -13681,7 +14912,7 @@ async def update_location_share(share_id: str, body: LocationShareUpdateIn, user
     doc = await db.location_shares.find_one({"id": share_id}, {"_id": 0})
     if not doc:
         raise HTTPException(404, "غير موجود")
-    if doc["sender_id"] != user["id"]:
+    if doc.get("sender_id") != user["id"]:
         raise HTTPException(403, "غير مصرح")
     doc = await _location_share_view(doc)
     if not doc.get("active"):
@@ -13719,7 +14950,7 @@ async def stop_location_share(share_id: str, user: dict = Depends(get_current_us
         raise HTTPException(404)
     # Either party may stop a share (round 9 #27): the receiver
     # must be able to end being tracked/shown.
-    if user["id"] not in (doc["sender_id"], doc["receiver_id"]):
+    if user["id"] not in (doc.get("sender_id"), doc.get("receiver_id")):
         raise HTTPException(403)
     await _scrub_location_share_coords(share_id)
     return {"success": True}
@@ -14360,16 +15591,21 @@ async def admin_funnel_report(days: int = Query(30, ge=1, le=90),
     instead of a platform-wide mix labelled as one market."""
     cc = _admin_country_param(country_code)
     ccq = {"country_code": cc} if cc else {}
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    cutoff_dt = datetime.now(timezone.utc) - timedelta(days=days)
+    # Smoke16-C datetime normalize: rows written as BSON datetime
+    # never matched the ISO-string cutoff (Mongo type bracketing).
+    since = {"$or": [{"created_at": {"$gte": cutoff_dt.isoformat()}},
+                     {"created_at": {"$gte": cutoff_dt}}]}
     steps = []
     for key, event in [
         ("searches", "search"), ("listing_views", "listing_view"),
         ("contact_seller", "contact_seller"), ("chats_started", "chat_started"),
         ("favorites", "favorite_added"),
     ]:
-        n = await db.analytics_events.count_documents({"event": event, "created_at": {"$gte": cutoff}, **ccq})
+        n = await db.analytics_events.count_documents(
+            {"event": event, **since, **ccq})
         steps.append({"key": key, "count": n})
-    offers = await db.listing_offers.count_documents({"created_at": {"$gte": cutoff}, **ccq})
+    offers = await db.listing_offers.count_documents({**since, **ccq})
     steps.append({"key": "offers", "count": offers})
     base = steps[0]["count"] or 0
     for i, step in enumerate(steps):
@@ -14838,18 +16074,51 @@ async def _sync_seller_banned(uid: str, banned: bool) -> int:
     at once. Discovery is refreshed so sitemaps rebuild and IndexNow
     hears about the removed/restored canonical URLs.
     """
-    listings = await db.listings.find(
-        {"user_id": uid}, {"_id": 0, "id": 1, "slug": 1}).to_list(
-            length=10000)
-    result = await db.listings.update_many(
-        {"user_id": uid}, {"$set": {"seller_banned": bool(banned)}})
-    if listings:
+    # Smoke16-C paginated: a seller with >10k listings used to
+    # silently truncate the discovery refresh (and load 10k rows).
+    modified = 0
+    refreshed = False
+    skip = 0
+    while True:
+        listings = await db.listings.find(
+            {"user_id": uid, "seller_banned": {"$ne": bool(banned)}},
+            {"id": 1, "slug": 1}).sort(
+                [("created_at", 1), ("id", 1)]).skip(0).limit(
+                    1000).to_list(length=1000)
+        if not listings:
+            break
+        # Round16-D loop guard: rows missing "id" were excluded
+        # from the update yet still matched the $ne query, so a
+        # batch of id-less rows looped forever (and blocked every
+        # valid row behind them). Update by _id when present so
+        # every fetched row progresses; if a batch carries neither
+        # id nor _id, break instead of spinning.
+        _oids = [r["_id"] for r in listings if r.get("_id") is not None]
+        _ids = [r["id"] for r in listings if r.get("id")]
+        if _oids:
+            _filter = {"_id": {"$in": _oids}}
+        elif _ids:
+            _filter = {"id": {"$in": _ids}}
+        else:
+            logger.warning(
+                "[seller-banned] %d rows without id/_id for %s; stopping",
+                len(listings), uid)
+            break
+        result = await db.listings.update_many(
+            _filter, {"$set": {"seller_banned": bool(banned)}})
+        if not getattr(result, "matched_count", 0):
+            break
+        modified += int(getattr(result, "modified_count", 0) or 0)
         _refresh_listings_discovery(
             [{**row, "seller_banned": bool(banned)} for row in listings],
             removed=bool(banned))
-    else:
+        refreshed = True
+        skip += len(listings)
+        if len(listings) < 1000:
+            break
+    if not refreshed:
         _sitemap_cache_invalidate()
-    return int(getattr(result, "modified_count", 0) or 0)
+    return modified
 
 
 async def _backfill_seller_banned() -> dict:
@@ -14898,12 +16167,21 @@ async def admin_ban(uid: str, user: dict = Depends(require_admin)):
 
 @admin_router.post("/users/{uid}/unban")
 async def admin_unban(uid: str, user: dict = Depends(require_admin)):
-    r = await db.users.update_one({"id": uid}, {"$set": {"banned": False}})
+    # Smoke16-C conditional: only a banned row transitions (repeat
+    # unban is updated=0/already, no false audit); sync still runs
+    # so stale seller_banned stamps clear.
+    r = await db.users.update_one(
+        {"id": uid, "banned": True}, {"$set": {"banned": False}})
     if not r.matched_count:
-        raise HTTPException(404, "المستخدم غير موجود")
+        if not await db.users.find_one({"id": uid}, {"_id": 0, "id": 1}):
+            raise HTTPException(404, "المستخدم غير موجود")
+        listings_updated = await _sync_seller_banned(uid, False)
+        return {"updated": 0, "already_unbanned": True,
+                "listings_updated": listings_updated}
     listings_updated = await _sync_seller_banned(uid, False)
-    if r.modified_count:
-        await _admin_log(user["id"], "user_unban", uid)
+    await _admin_log(user["id"], "user_unban", uid,
+                     {"old": {"banned": True}, "new": {"banned": False},
+                      "listings_updated": listings_updated})
     return {"updated": r.modified_count,
             "listings_updated": listings_updated}
 
@@ -14913,17 +16191,27 @@ async def admin_verify(uid: str, user: dict = Depends(require_admin)):
     record as the tier endpoint (365-day default, Phase 7 closure):
     no new verification is ever written without an expiry."""
     now = datetime.now(timezone.utc)
-    r = await db.users.update_one({"id": uid}, {"$set": {
-        "verified": True,
-        "identity_verified_at": now.isoformat(),
-        "identity_expires_at": (now + timedelta(days=365)).isoformat(),
-        "identity_method": "admin_review",
-        "identity_verified_by": user["id"],
-    }})
+    # Smoke16-C conditional: an already identity-verified (unexpired)
+    # account is not re-stamped/re-audited on every click — expiry
+    # only extends on a real transition (unverified or expired).
+    r = await db.users.update_one(
+        {"id": uid, **_trust.identity_unverified_query(now)},
+        {"$set": {
+            "verified": True,
+            "identity_verified_at": now.isoformat(),
+            "identity_expires_at": (now + timedelta(days=365)).isoformat(),
+            "identity_method": "admin_review",
+            "identity_verified_by": user["id"],
+        }})
     if not r.matched_count:
-        raise HTTPException(404, "المستخدم غير موجود")
-    if r.modified_count:
-        await _admin_log(user["id"], "user_verify", uid)
+        if not await db.users.find_one({"id": uid}, {"_id": 0, "id": 1}):
+            raise HTTPException(404, "المستخدم غير موجود")
+        return {"updated": 0, "already_verified": True}
+    await _admin_log(user["id"], "user_verify", uid,
+                     {"old": {"identity_verified": False},
+                      "new": {"identity_verified": True,
+                              "identity_expires_at":
+                                  (now + timedelta(days=365)).isoformat()}})
     return {"updated": r.modified_count}
 
 @admin_router.get("/listing-questions/pending")
@@ -15088,7 +16376,8 @@ async def admin_close_report(rid: str, user: dict = Depends(require_admin)):
     return {"updated": 0, "already_closed": True}
 
 @admin_router.get("/listings/lifecycle")
-async def admin_listing_lifecycle(age_days: int = 0, status: str = "", limit: int = 200, skip: int = 0):
+async def admin_listing_lifecycle(age_days: int = 0, status: str = "", limit: int = 200, skip: int = 0,
+                                  country_code: Optional[str] = None):
     """List listings by age for retention review. No automatic expiry is applied."""
     limit = max(1, min(limit, 500)); skip = max(0, min(skip, 100000))
     # Smoke13-C: unknown status / out-of-range age are explicit
@@ -15097,15 +16386,36 @@ async def admin_listing_lifecycle(age_days: int = 0, status: str = "", limit: in
         raise HTTPException(422, "invalid_status")
     if age_days < 0 or age_days > 3650:
         raise HTTPException(422, "invalid_age_days")
+    # Smoke16-C country param (unsupported = 422 via the shared
+    # admin param validator, never a mixed-market review).
+    cc = _admin_country_param(country_code)
     query = {}
+    if cc:
+        query["country_code"] = cc
     if status:
         query["status"] = status
     if age_days > 0:
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=age_days)).isoformat()
-        query["created_at"] = {"$lte": cutoff}
+        cutoff_dt = datetime.now(timezone.utc) - timedelta(days=age_days)
+        query["$or"] = [{"created_at": {"$lte": cutoff_dt.isoformat()}},
+                        {"created_at": {"$lte": cutoff_dt}}]
     total = await db.listings.count_documents(query)
-    items = await db.listings.find(query, {"_id": 0, "id": 1, "title": 1, "user_id": 1, "status": 1, "moderation": 1, "created_at": 1, "updated_at": 1, "images": {"$slice": 1}, "videos": {"$slice": 1}, "country_code": 1}).sort("created_at", 1).skip(skip).limit(limit).to_list(length=limit)
-    return {"items": items, "total": total, "age_days": age_days, "status": status, "limit": limit, "skip": skip}
+    # Tiebreak on id: bulk rows share created_at; without it pages
+    # repeat/skip. Datetimes normalize to ISO for the panel.
+    # No $slice projection: a malformed string `images` 500s the
+    # whole review (Mongo $slice requires an array). Slice in
+    # Python, shape-safe.
+    items = await db.listings.find(query, {"_id": 0, "id": 1, "title": 1, "user_id": 1, "status": 1, "moderation": 1, "created_at": 1, "updated_at": 1, "images": 1, "videos": 1, "country_code": 1}).sort([("created_at", 1), ("id", 1)]).skip(skip).limit(limit).to_list(length=limit)
+    for item in items:
+        for _f in ("images", "videos"):
+            _v = item.get(_f)
+            item[_f] = _v[:1] if isinstance(_v, list) else \
+                ([_v] if isinstance(_v, str) and _v else [])
+        for _f in ("created_at", "updated_at"):
+            if isinstance(item.get(_f), datetime):
+                item[_f] = item[_f].isoformat()
+        item["title"] = _qa.mask_contact_info(
+            str(item.get("title") or ""))[0][:120]
+    return {"items": items, "total": total, "age_days": age_days, "status": status, "country_code": cc, "limit": limit, "skip": skip}
 
 
 def _listing_media_for_cleanup(item: dict) -> dict:
@@ -15205,7 +16515,7 @@ async def admin_bulk_delete_listings(body: dict, user: dict = Depends(require_ad
         if _lfmt.is_auction_listing(item):
             await _broadcast_auction_terminal(item["id"], "deleted", "deleted")
         related = await _delete_listing_related_records(item["id"])
-        related_deleted += sum(related.values())
+        related_deleted += sum(v for v in related.values() if isinstance(v, int))
         media = _listing_media_for_cleanup(item)
         media_queued += len(media["images"]) + len(media["videos"]) + len(media["models"])
         asyncio.create_task(_cleanup_listing_media(item["id"], media))
@@ -15852,7 +17162,7 @@ def _sanitize_admin_meta(value, _depth: int = 0):
     return str(value)[:500]
 
 
-async def _admin_log(admin_id: str, action: str, target_id: Optional[str] = None, meta: Optional[dict] = None):
+async def _admin_log(admin_id: str, action: str, target_id: Optional[str] = None, meta: Optional[dict] = None) -> bool:
     try:
         await db.admin_logs.insert_one({
             "id": str(uuid.uuid4()),
@@ -15863,8 +17173,10 @@ async def _admin_log(admin_id: str, action: str, target_id: Optional[str] = None
             "ip": _REQUEST_IP.get() or None,
             "ts": datetime.now(timezone.utc).isoformat(),
         })
+        return True
     except Exception as _e:
         logger.warning(f"[admin_log] insert failed: {_e}")
+        return False
 
 @admin_router.get("/logs")
 async def admin_list_logs(limit: int = 100, action: str = "",
@@ -15908,22 +17220,52 @@ def _normalized_banned_word(raw) -> str:
 
 async def _seed_banned_words_if_empty() -> bool:
     if await db.banned_words.count_documents({}) == 0:
-        await db.banned_words.insert_many([{"word": w, "source": "seed", "ts": datetime.now(timezone.utc).isoformat()} for w in BANNED_WORDS_SEED])
+        await db.banned_words.insert_many([{"word": w, "match_key": _banned_match_key(w), "source": "seed", "ts": datetime.now(timezone.utc).isoformat()} for w in BANNED_WORDS_SEED])
         return True
     return False
 
 
+async def _find_banned_word(word: str):
+    """Smoke16-C targeted lookup: match_key/word query first (the
+    old 5000-row scan missed duplicates/removals past the cap);
+    legacy rows without match_key fall back to a paginated scan."""
+    key = _banned_match_key(word)
+    row = await db.banned_words.find_one(
+        {"$or": [{"match_key": key}, {"word": word}]},
+        {"_id": 0, "word": 1})
+    if row:
+        return row
+    skip = 0
+    while True:
+        rows = await db.banned_words.find(
+            {}, {"_id": 0, "word": 1}).sort("word", 1).skip(
+                skip).limit(1000).to_list(length=1000)
+        for r in rows:
+            if _banned_match_key(r.get("word")) == key:
+                return r
+        if len(rows) < 1000:
+            return None
+        skip += len(rows)
+
+
 @admin_router.get("/banned-words")
-async def admin_banned_words_list():
+async def admin_banned_words_list(limit: int = 5000, offset: int = 0):
     """List the active banned-words set. When db.banned_words is empty we still
-    return the seed list so the admin always sees what's enforcing the filter."""
+    return the seed list so the admin always sees what's enforcing the filter.
+    Smoke16-C: explicit page + truncated flag past 5000."""
+    limit = max(1, min(limit, 5000))
+    offset = max(0, min(offset, 1_000_000))
     rows = await db.banned_words.find(
-        {}, {"_id": 0, "word": 1, "source": 1, "ts": 1}).sort("word", 1).to_list(length=5000)
+        {}, {"_id": 0, "word": 1, "source": 1, "ts": 1}).sort(
+            "word", 1).skip(offset).limit(limit).to_list(length=limit)
     total = await db.banned_words.count_documents({})
-    if not rows:
-        rows = [{"word": w, "source": "seed"} for w in BANNED_WORDS_SEED]
-        total = len(rows)
-    return {"items": rows, "count": total, "active": BANNED_WORDS}
+    if not total:
+        rows = [{"word": w, "source": "seed"}
+                for w in BANNED_WORDS_SEED[offset:offset + limit]]
+        total = len(BANNED_WORDS_SEED)
+    return {"items": rows, "count": total, "active": BANNED_WORDS,
+            "limit": limit, "offset": offset,
+            "truncated": total > offset + len(rows)}
 
 
 @admin_router.post("/banned-words")
@@ -15934,19 +17276,15 @@ async def admin_banned_words_add(body: dict, user: dict = Depends(require_admin)
         # the hardcoded list (serialized: concurrent first writes
         # double-seeded duplicate rows).
         await _seed_banned_words_if_empty()
-        _rows = await db.banned_words.find(
-            {}, {"_id": 0, "word": 1}).to_list(length=5000)
-        existing = next((r for r in _rows
-                         if _banned_match_key(r.get("word"))
-                         == _banned_match_key(word)), None)
+        existing = await _find_banned_word(word)
         if existing:
             # Normalized duplicate: idempotent, no source
             # overwrite, no false audit row.
             return {"added": existing["word"], "count": len(BANNED_WORDS),
                     "changed": False}
         await db.banned_words.update_one(
-            {"word": word},
-            {"$set": {"word": word, "source": "admin", "ts": datetime.now(timezone.utc).isoformat()}},
+            {"match_key": _banned_match_key(word)},
+            {"$set": {"word": word, "match_key": _banned_match_key(word), "source": "admin", "ts": datetime.now(timezone.utc).isoformat()}},
             upsert=True,
         )
         await _admin_log(user["id"], "banned_word_add", word)
@@ -15982,11 +17320,7 @@ async def _remove_banned_word(raw_word, user: dict):
                 raise HTTPException(404, "الكلمة غير موجودة")
             await _seed_banned_words_if_empty()
         total = await db.banned_words.count_documents({})
-        _rows = await db.banned_words.find(
-            {}, {"_id": 0, "word": 1}).to_list(length=5000)
-        existing = next((r for r in _rows
-                         if _banned_match_key(r.get("word"))
-                         == _banned_match_key(word)), None)
+        existing = await _find_banned_word(word)
         if not existing:
             raise HTTPException(404, "الكلمة غير موجودة")
         if total <= 1:
@@ -16197,6 +17531,7 @@ async def admin_seo_save(body: SEOIn, user: dict = Depends(require_admin)):
         "og_image", "robots_txt"} if isinstance(stored.get(k), str)},
         **payload}
     await db.settings.update_one({"_key": "seo"}, {"$set": {"value": merged}}, upsert=True)
+    _ROBOTS_CACHE.update({"text": None, "ts": 0.0})
     await _admin_log(user["id"], "seo_update", "seo",
                      {"fields": sorted(payload.keys())})
     return {"ok": True}
@@ -16424,10 +17759,15 @@ async def admin_notification_test(user: dict = Depends(require_admin)):
     return {"sent": True, "notification_id": doc["id"], "push": push_result}
 
 @admin_router.get("/notifications/ai-suggest")
-async def ai_suggest_notifications():
-    """Use Gemini to suggest 3 engaging push notifications based on app activity."""
+async def ai_suggest_notifications(user: dict = Depends(require_admin)):
+    """Use Gemini to suggest 3 engaging push notifications based on app activity.
+
+    Smoke16-C honest flags: not_configured / timed_out / failed are
+    distinct from a genuine empty result, the paid call is
+    time-bounded, and every spend is audited."""
     if not EMERGENT_LLM_KEY:
-        return {"suggestions": []}
+        return {"suggestions": [], "configured": False,
+                "status": "not_configured"}
     # Compute simple stats
     total_users = await db.users.count_documents({})
     new_listings_24h = await db.listings.count_documents({
@@ -16447,7 +17787,8 @@ async def ai_suggest_notifications():
             ),
         ).with_model("gemini", "gemini-2.5-flash")
         prompt = f"إحصائيات اليوم: {total_users} مستخدم، {new_listings_24h} إعلان جديد آخر 24 ساعة، {active_auctions} مزاد نشط. اقترح 3 إشعارات."
-        text = await chat.send_message(UserMessage(text=prompt))
+        text = await asyncio.wait_for(
+            chat.send_message(UserMessage(text=prompt)), timeout=20)
         import re
         import json as _json
         m = re.search(r"\[.*\]", text or "", re.DOTALL)
@@ -16467,10 +17808,22 @@ async def ai_suggest_notifications():
                         {"title": title, "body": text_body})
                 if len(suggestions) >= 3:
                     break
-            return {"suggestions": suggestions}
+            await _admin_log(user["id"], "ai_notif_suggest",
+                             "notifications",
+                             {"count": len(suggestions)})
+            return {"suggestions": suggestions, "configured": True,
+                    "status": "ok"}
+    except asyncio.TimeoutError:
+        logger.warning("[AI notif suggest] timeout")
+        await _admin_log(user["id"], "ai_notif_suggest",
+                         "notifications", {"status": "timeout"})
+        return {"suggestions": [], "configured": True,
+                "status": "timeout"}
     except Exception as e:
-        logger.error(f"[AI notif suggest] {e}")
-    return {"suggestions": []}
+        logger.error(f"[AI notif suggest] {type(e).__name__}")
+        await _admin_log(user["id"], "ai_notif_suggest",
+                         "notifications", {"status": "failed"})
+    return {"suggestions": [], "configured": True, "status": "failed"}
 
 
 # ============================================================
@@ -16508,16 +17861,44 @@ async def my_notifications(user: dict = Depends(get_current_user), limit: int = 
         {"$project": {"_id": 0, "_when": 0}},
     ]
     items = await db.notifications.aggregate(pipeline).to_list(length=limit)
-    return items
+    # Smoke16-C shape guard: malformed legacy rows (data as a
+    # string, oversize title/body, datetime ts) normalize instead
+    # of breaking the client / echoing unbounded text.
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item = dict(item)
+        if not isinstance(item.get("data"), dict):
+            item["data"] = {}
+        for _f, _cap in (("title", 200), ("body", 1000)):
+            if item.get(_f) is not None:
+                item[_f] = str(item[_f])[:_cap]
+        item["read"] = bool(item.get("read"))
+        for _f in ("created_at", "ts"):
+            if isinstance(item.get(_f), datetime):
+                item[_f] = item[_f].isoformat()
+        out.append(item)
+    return out
 
 @api.post("/notifications/{nid}/read")
 async def mark_notif_read(nid: str, user: dict = Depends(get_current_user)):
+    if not nid or len(nid) > 128:
+        raise HTTPException(422, "معرّف إشعار غير صالح")
+    # Conditional on unread: repeat reads report already_read
+    # instead of a fresh matched=1.
     result = await db.notifications.update_one(
-        {"id": nid, "user_id": user["id"],
+        {"id": nid, "user_id": user["id"], "read": {"$ne": True},
          **_notification_country_clause(user)},
         {"$set": {"read": True}})
-    return {"success": True,
-            "matched": int(getattr(result, "matched_count", 0) or 0)}
+    matched = int(getattr(result, "matched_count", 0) or 0)
+    already = False
+    if not matched:
+        already = bool(await db.notifications.find_one(
+            {"id": nid, "user_id": user["id"], "read": True,
+             **_notification_country_clause(user)}, {"_id": 0, "id": 1}))
+    return {"success": True, "matched": matched,
+            "already_read": already, "found": bool(matched or already)}
 
 @api.post("/notifications/read-all")
 async def mark_all_read(user: dict = Depends(get_current_user)):
@@ -16550,41 +17931,62 @@ class DraftListingIn(BaseModel):
     """Snapshot of an in-progress new listing.
     Frontend POSTs this whenever the user enters Step 2 (or makes meaningful
     edits) so we can nudge them later if they don't actually publish.
+    Smoke16-C bounds: every field is capped (an unbounded title/city/
+    price/images_count was stored verbatim and echoed in nudges).
     """
-    title: Optional[str] = ""
-    category: Optional[str] = ""
-    city: Optional[str] = ""
-    price: Optional[float] = None
-    images_count: Optional[int] = 0
+    title: Optional[str] = Field(default="", max_length=120)
+    category: Optional[str] = Field(default="", max_length=80)
+    city: Optional[str] = Field(default="", max_length=200)
+    price: Optional[float] = Field(default=None, ge=0, le=1_000_000_000)
+    images_count: Optional[int] = Field(default=0, ge=0, le=30)
+    country_code: Optional[str] = Field(default=None, max_length=8)
 
 
 @api.post("/users/me/draft-listing")
 async def save_draft_listing(body: DraftListingIn, user: dict = Depends(get_current_user)):
-    """Upsert the user's current in-progress listing draft."""
+    """Upsert the user's current in-progress listing draft.
+
+    Smoke16-C: country is server-stamped from the active account
+    (foreign echo rejected); `reminded` resets only on a material
+    change — an autosave heartbeat re-posting the same snapshot
+    used to re-arm the nudge forever."""
+    country = _require_active_country(user, body.country_code,
+                                      action="حفظ المسودة")
+    if body.price is not None and body.price != body.price:
+        raise HTTPException(422, "السعر غير صالح")
+    snapshot = {
+        "title": (body.title or "").strip()[:120],
+        "category": (body.category or "").strip()[:80],
+        "city": (body.city or "").strip()[:200],
+        "price": body.price,
+        "images_count": int(body.images_count or 0),
+    }
+    existing = await db.draft_listings.find_one(
+        {"user_id": user["id"]}, {"_id": 0}) or {}
+    material = any(existing.get(k) != v for k, v in snapshot.items()) \
+        or existing.get("country_code") != country
     now = datetime.now(timezone.utc).isoformat()
+    update = {"user_id": user["id"], "country_code": country,
+              **snapshot, "updated_at": now}
+    if material:
+        update["reminded"] = False
     await db.draft_listings.update_one(
         {"user_id": user["id"]},
-        {"$set": {
-            "user_id": user["id"],
-            "title": (body.title or "")[:120],
-            "category": body.category or "",
-            "city": body.city or "",
-            "price": body.price,
-            "images_count": int(body.images_count or 0),
-            "updated_at": now,
-            "reminded": False,
-        },
-         "$setOnInsert": {"created_at": now}},
+        {"$set": update,
+         "$setOnInsert": {"created_at": now, "reminded": False}},
         upsert=True,
     )
-    return {"ok": True}
+    return {"ok": True, "country_code": country, "material": material}
 
 
 @api.delete("/users/me/draft-listing")
-async def clear_draft_listing(user: dict = Depends(get_current_user)):
+async def clear_draft_listing(user: dict = Depends(get_current_user),
+                              country_code: Optional[str] = None):
     """Called after a successful publish — removes the draft so we don't nudge."""
-    await db.draft_listings.delete_one({"user_id": user["id"]})
-    return {"ok": True}
+    _require_active_country(user, country_code, action="حذف المسودة")
+    r = await db.draft_listings.delete_one({"user_id": user["id"]})
+    return {"ok": True,
+            "deleted": int(getattr(r, "deleted_count", 0) or 0)}
 
 
 # ============================================================
@@ -16874,10 +18276,14 @@ async def delete_car_file(car_id: str, user: dict = Depends(get_current_user),
                           country_code: Optional[str] = None):
     country = _draft_account_country(user, country_code)
     try:
-        return await _car_files.delete_car(
+        result = await _car_files.delete_car(
             db.user_cars, user["id"], car_id, country)
     except _car_files.CarFileError as exc:
         raise _car_http_error(exc)
+    media = result.pop("media", {}) or {}
+    if media.get("images"):
+        asyncio.create_task(_cleanup_listing_media(car_id, media))
+    return {**result, "media_queued": len(media.get("images") or [])}
 
 
 @api.post("/users/me/cars/{car_id}/records")
@@ -16942,12 +18348,13 @@ async def public_car_report(car_id: str, token: str = ""):
 
 
 class SearchEventIn(BaseModel):
-    """Snapshot of a meaningful search the user just performed."""
+    """Snapshot of a meaningful search the user just performed.
+    Smoke16-C caps on category/city/results_count (were unbounded)."""
     query: str = Field(default="", max_length=200)
-    category: Optional[str] = ""
-    city: Optional[str] = ""
-    country_code: Optional[str] = None
-    results_count: Optional[int] = 0
+    category: Optional[str] = Field(default="", max_length=80)
+    city: Optional[str] = Field(default="", max_length=200)
+    country_code: Optional[str] = Field(default=None, max_length=8)
+    results_count: Optional[int] = Field(default=0, ge=0, le=1_000_000)
 
 
 @api.post("/users/me/search-event")
@@ -16956,24 +18363,39 @@ async def save_search_event(body: SearchEventIn, user: dict = Depends(get_curren
     Only stores ONE row per user (we always upsert) — we only care about the
     *last* search, not the full history.
     """
-    if not body.query.strip() and not body.category:
+    # Smoke16-C: country derives from the active account — a forged
+    # body country_code used to stamp the reminder into another
+    # market (and its notification country clause).
+    country = _require_active_country(user, body.country_code,
+                                      action="تسجيل البحث")
+    query = body.query.strip()[:200]
+    category = (body.category or "").strip()[:80]
+    if not query and not category:
         return {"ok": True, "skipped": True}
+    existing = await db.search_events.find_one(
+        {"user_id": user["id"]}, {"_id": 0}) or {}
+    material = (existing.get("query") != query
+                or existing.get("category") != category
+                or existing.get("country_code") != country)
     now = datetime.now(timezone.utc).isoformat()
+    update = {
+        "user_id": user["id"],
+        "query": query,
+        "category": category,
+        "city": (body.city or "").strip()[:200],
+        "country_code": country,
+        "results_count": int(body.results_count or 0),
+        "updated_at": now,
+    }
+    if material:
+        update["reminded"] = False
     await db.search_events.update_one(
         {"user_id": user["id"]},
-        {"$set": {
-            "user_id": user["id"],
-            "query": body.query.strip()[:200],
-            "category": body.category or "",
-            "city": body.city or "",
-            "country_code": (body.country_code or user.get("country_code") or "SA").upper().strip(),
-            "results_count": int(body.results_count or 0),
-            "updated_at": now,
-            "reminded": False,
-        }, "$setOnInsert": {"created_at": now}},
+        {"$set": update,
+         "$setOnInsert": {"created_at": now, "reminded": False}},
         upsert=True,
     )
-    return {"ok": True}
+    return {"ok": True, "country_code": country}
 
 
 # ----- Admin: scheduled broadcasts -----
@@ -17315,14 +18737,16 @@ async def _process_abandoned_searches(now_iso: str, cutoff_iso: str) -> int:
         if u and u.get("last_seen") and u["last_seen"] > s.get("updated_at", ""):
             await db.search_events.update_one({"_id": s["_id"]}, {"$set": {"reminded": True}})
             continue
-        q = (s.get("query") or "").strip()
-        cat = s.get("category") or ""
+        q = str(s.get("query") or "").strip()[:200]
+        cat = str(s.get("category") or "").strip()[:80]
         if q:
             template, params = "abandoned_search_query", {"query": q}
-            deep_url = f"/search?q={q}"
+            # Smoke16-C: quote — a query with &/# used to smuggle
+            # extra params / truncate the deep link.
+            deep_url = f"/search?q={quote(q, safe='')}"
         elif cat:
             template, params = "abandoned_search_category", {"category": cat}
-            deep_url = f"/c/{cat}"
+            deep_url = f"/c/{quote(cat, safe='')}"
         else:
             await db.search_events.update_one({"_id": s["_id"]}, {"$set": {"reminded": True}})
             continue
@@ -17746,6 +19170,17 @@ async def verify_email(token: Annotated[str, Query(max_length=512)], request: Re
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if not expires_at or expires_at < datetime.now(timezone.utc):
         raise HTTPException(400, "انتهت صلاحية الرابط")
+    # Round16-D: the token binds the ADDRESS it was mailed to, not
+    # just the user — a link minted for the old email must not
+    # verify a new address the account moved to afterwards (and
+    # unbound legacy tokens fail closed; resend mints a bound one).
+    _bound = str(rec.get("email") or "").strip().lower()
+    _owner = await db.users.find_one(
+        {"id": rec["user_id"]}, {"_id": 0, "email": 1})
+    if not _owner or not _bound or _bound != str(
+            _owner.get("email") or "").strip().lower():
+        await db.email_verify_tokens.delete_one({"token": token})
+        raise HTTPException(400, "رابط غير صالح")
     await db.users.update_one({"id": rec["user_id"]}, {"$set": {"email_verified": True}})
     referral = await db.referral_events.find_one({"invitee_id": rec["user_id"], "status": "pending"}, {"_id": 0})
     if referral:
@@ -17794,6 +19229,7 @@ async def resend_verification(request: Request, user: dict = Depends(get_current
     token = secrets.token_urlsafe(32)
     await db.email_verify_tokens.insert_one({
         "token": token, "user_id": user["id"],
+        "email": str(user.get("email") or "").strip().lower(),
         "expires_at": datetime.now(timezone.utc) + timedelta(hours=24),
         "created_at": datetime.now(timezone.utc),
     })
@@ -17866,17 +19302,26 @@ async def remove_watch(listing_id: str, country_code: Optional[str] = None, user
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
+    if not listing_id or len(listing_id) > 128:
+        raise HTTPException(422, "معرّف إعلان غير صالح")
     # Smoke14-A: same zombie-row cleanup as price alerts/favorites.
-    await db.watches.delete_many(
+    r = await db.watches.delete_many(
         {"user_id": user["id"], "listing_id": listing_id})
-    return {"success": True}
+    return {"success": True,
+            "deleted": int(getattr(r, "deleted_count", 0) or 0)}
 
 @api.get("/watches")
-async def my_watches(country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+async def my_watches(country_code: Optional[str] = None, limit: int = 200,
+                     user: dict = Depends(get_current_user)):
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
-    watches = await db.watches.find({"user_id": user["id"], "country_code": active_cc}, {"_id": 0}).sort("created_at", -1).to_list(length=200)
+    limit = max(1, min(limit, 200))
+    watches = await db.watches.find({"user_id": user["id"], "country_code": active_cc}, {"_id": 0}).sort([("created_at", -1), ("id", 1)]).limit(limit).to_list(length=limit)
+    # Smoke16-C shape guard: rows without a listing_id crashed the
+    # batch lookup below.
+    watches = [w for w in watches
+               if isinstance(w, dict) and w.get("listing_id")]
     # Batch listing lookup (7B N+1); country isolation filter unchanged.
     _by_id = {}
     if watches:
@@ -17884,7 +19329,13 @@ async def my_watches(country_code: Optional[str] = None, user: dict = Depends(ge
             active_cc, {"id": {"$in": [w["listing_id"] for w in watches]}})
         async for _l in db.listings.find(
                 _q, {"_id": 0, "id": 1, "title": 1, "price": 1, "currency": 1,
-                     "images": 1, "city": 1, "status": 1, "user_id": 1}):
+                     "images": 1, "city": 1, "status": 1,
+                     "user_id": 1, "country_code": 1}):
+            _l["title"] = _qa.mask_contact_info(
+                str(_l.get("title") or ""))[0][:120]
+            _imgs = _l.get("images")
+            _l["images"] = _imgs[:1] if isinstance(_imgs, list) else \
+                ([_imgs] if isinstance(_imgs, str) and _imgs else [])
             _by_id[_l["id"]] = _l
     _blocked = await _blocked_user_ids(user["id"])
     visible = []
@@ -17914,7 +19365,11 @@ async def follow_seller(seller_id: str, country_code: Optional[str] = None,
         raise HTTPException(400, "لا يمكنك متابعة نفسك")
     existing = await db.follows.find_one({"follower_id": user["id"], "seller_id": seller_id, "country_code": active_cc})
     if following is False or (following is None and existing):
-        await db.follows.delete_many({"follower_id": user["id"], "seller_id": seller_id, "country_code": active_cc})
+        await db.follows.delete_many({
+            "follower_id": user["id"], "seller_id": seller_id,
+            "$or": [{"country_code": active_cc},
+                    {"country_code": {"$exists": False}},
+                    {"country_code": None}, {"country_code": ""}]})
         return {"following": False, "country_code": active_cc}
     if following is True and existing:
         return {"following": True, "country_code": active_cc}
@@ -17948,8 +19403,20 @@ async def follow_status(seller_id: str, country_code: Optional[str] = None, user
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
+    # Smoke16-C: following=true for a deleted/banned/blocked/foreign
+    # seller (or self) was a lie the UI rendered as a live follow.
+    if seller_id == user["id"]:
+        return {"following": False, "country_code": active_cc,
+                "exists": True, "self": True}
+    seller = await db.users.find_one(
+        {"id": seller_id, "country_code": active_cc,
+         "banned": {"$ne": True}}, {"_id": 0, "id": 1})
+    if not seller or await _block_between(user["id"], seller_id):
+        return {"following": False, "country_code": active_cc,
+                "exists": False}
     f = await db.follows.find_one({"follower_id": user["id"], "seller_id": seller_id, "country_code": active_cc})
-    return {"following": bool(f), "country_code": active_cc}
+    return {"following": bool(f), "country_code": active_cc,
+            "exists": True}
 
 
 # ============================================================
@@ -18059,10 +19526,12 @@ async def seller_trust_graph(seller_id: str, request: Request = None, country_co
     if not seller or seller_id in await _viewer_blocked_ids(request):
         raise HTTPException(404, "Seller not found")
     trust_map = await _seller_trust_map([seller_id])
+    _signals_ok = seller_id in trust_map
     trust = trust_map.get(seller_id) or _trust.compute_trust({})
     active = await db.listings.count_documents(
         public_listing_filter_for_country(country_code, {"user_id": seller_id}))
-    return {"seller_id": seller_id, **_trust.public_trust(trust),
+    return {"seller_id": seller_id, "signals_available": _signals_ok,
+            **_trust.public_trust(trust),
             "active_count": active,
             "factors": [{"key": c["key"], "impact": c["points"]}
                         for c in trust["criteria"] if c["points"]]}
@@ -18070,10 +19539,18 @@ async def seller_trust_graph(seller_id: str, request: Request = None, country_co
 
 @api.get("/users/me/trust")
 async def my_trust(user: dict = Depends(get_current_user)):
-    """Seller's own full criteria + «كيف ترفع مستواك» next steps (5B)."""
+    """Seller's own full criteria + «كيف ترفع مستواك» next steps (5B).
+
+    Smoke16-C signals_available: a signals outage used to render
+    as a genuine zero-score "new seller" — now it is labelled."""
     trust_map = await _seller_trust_map([user["id"]])
-    trust = trust_map.get(user["id"]) or _trust.compute_trust({})
-    return {"seller_id": user["id"], **trust}
+    trust = trust_map.get(user["id"])
+    if trust is None:
+        trust = _trust.compute_trust({})
+        return {"seller_id": user["id"], **trust,
+                "signals_available": False}
+    return {"seller_id": user["id"], **trust,
+            "signals_available": True}
 
 
 @api.get("/users/me/verification")
@@ -18250,19 +19727,43 @@ async def renew_listing(listing_id: str, body: Optional[dict] = None,
 
 @api.get("/sellers/{seller_id}/listings")
 async def get_seller_listings(seller_id: str, request: Request = None, limit: int = 20, skip: int = 0, country_code: Optional[str] = None):
+    # Smoke16-C cc validate: an unsupported country silently fell
+    # back to the default market's listings.
+    cc = str(country_code or "").upper().strip()
+    if cc and cc not in supported_country_codes():
+        raise HTTPException(422, "يرجى اختيار دولة مدعومة")
     if seller_id in await _viewer_blocked_ids(request):
         return {"items": [], "total": 0}
+    seller = await db.users.find_one(
+        {"id": seller_id, "banned": {"$ne": True}},
+        {"_id": 0, "id": 1, "country_code": 1})
+    if not seller:
+        raise HTTPException(404, "Seller not found")
+    if cc and seller.get("country_code") and \
+            seller["country_code"] != cc:
+        return {"items": [], "total": 0, "country_code": cc}
     limit = max(1, min(limit, 20))
     skip = max(0, min(skip, 1000))
-    country_filter = public_listing_filter_for_country(country_code, {"user_id": seller_id})
+    country_filter = public_listing_filter_for_country(cc or None, {"user_id": seller_id})
     cursor = db.listings.find(
         country_filter,
         {"_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
-         "category": 1, "city": 1, "images": {"$slice": 1}, "created_at": 1, "views": 1}
-    ).sort("created_at", -1).skip(skip).limit(limit)
+         "category": 1, "city": 1, "images": 1, "created_at": 1, "views": 1, "country_code": 1}
+    ).sort([("created_at", -1), ("id", 1)]).skip(skip).limit(limit)
     items = await cursor.to_list(length=limit)
+    for item in items:
+        # PII titles: a phone in the title is masked like every
+        # other public card surface.
+        item["title"] = _qa.mask_contact_info(
+            str(item.get("title") or ""))[0][:120]
+        _imgs = item.get("images")
+        item["images"] = _imgs[:1] if isinstance(_imgs, list) else \
+            ([_imgs] if isinstance(_imgs, str) and _imgs else [])
+        if isinstance(item.get("created_at"), datetime):
+            item["created_at"] = item["created_at"].isoformat()
     total = await db.listings.count_documents(country_filter)
-    return {"items": items, "total": total}
+    return {"items": items, "total": total,
+            "country_code": cc or seller.get("country_code")}
 
 
 @api.get("/sellers/{seller_id}/ratings")
@@ -18452,12 +19953,37 @@ async def trending_searches(country_code: Optional[str] = None, limit: int = 10)
 
 
 @api.get("/search/suggest")
-async def search_suggest(q: str, country_code: Optional[str] = None, limit: int = 8):
-    """Autocomplete suggestions from active listing titles (Arabic-normalized)."""
+async def search_suggest(q: str = Query("", max_length=100),
+                         country_code: Optional[str] = Query(None, max_length=8),
+                         limit: int = 8):
+    """Autocomplete suggestions from active listing titles (Arabic-normalized).
+
+    Smoke16-C: q capped, unsupported cc is a 422 (not a silent
+    default-market suggest), PII-shaped titles never surface."""
+    cc = str(country_code or "").upper().strip()
+    if cc and cc not in supported_country_codes():
+        raise HTTPException(422, "يرجى اختيار دولة مدعومة")
     if not q or not q.strip():
         return {"items": []}
-    items = await _search_suggest_engine(db, q.strip(), country_code, limit=max(1, min(limit, 20)))
-    return {"items": items}
+    items = await _search_suggest_engine(
+        db, q.strip()[:100], cc or None,
+        limit=max(1, min(limit, 20)))
+    clean = []
+    for item in items or []:
+        if isinstance(item, dict):
+            title = str(item.get("title") or item.get("q")
+                        or item.get("query") or "")
+            if _keywords.looks_like_pii(title):
+                continue
+            item = dict(item)
+            for _f in ("title", "q", "query"):
+                if item.get(_f):
+                    item[_f] = _qa.mask_contact_info(
+                        str(item[_f]))[0][:120]
+            clean.append(item)
+        elif isinstance(item, str) and not _keywords.looks_like_pii(item):
+            clean.append(_qa.mask_contact_info(item)[0][:120])
+    return {"items": clean}
 
 
 @api.get("/search/history")
@@ -18485,10 +20011,14 @@ class SearchHistoryDeleteIn(BaseModel):
 async def delete_search_history(body: SearchHistoryDeleteIn, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     cc = _require_active_country(user, country_code,
                                   action="حذف سجل البحث")
-    if body.all or body.query is None:
+    # Smoke16-C explicit all: a body-less/empty DELETE used to wipe
+    # the whole history — clearing everything now requires all=true.
+    if body.all:
         _r = await db.search_history.delete_many({"user_id": user["id"], "country_code": cc})
         return {"ok": True, "cleared": "all",
                 "deleted": int(getattr(_r, "deleted_count", 0) or 0)}
+    if body.query is None:
+        raise HTTPException(422, "حدد query أو all=true لمسح الكل")
     _q = body.query.strip()
     if not _q:
         raise HTTPException(422, "query فارغ — استخدم all لمسح الكل")
@@ -18538,7 +20068,7 @@ def _public_monitoring_run(row, *, with_checks: bool) -> Optional[dict]:
         return None
     out = {k: row.get(k) for k in
            ("id", "checked_at", "status", "failed_count", "warning_count",
-            "alert_sent", "recovery_sent")}
+            "alert_sent", "recovery_sent", "source")}
     if with_checks:
         out["checks"] = [
             {k: check.get(k) for k in
@@ -18562,6 +20092,46 @@ async def admin_monitoring_status():
     }
 
 
+async def _monitoring_last_run_age_seconds(source: str = "cron"):
+    # Round16-D: manual and cron cooldowns are SEPARATE keys — a
+    # cron run must not 429 the admin button for 60s, and a manual
+    # run must not dedupe away the scheduled cron alert run (the
+    # manual run sends no alert email, so cron skipping after it
+    # could swallow a down-transition alert). Legacy rows without
+    # a source count as cron (they predate the split and were
+    # overwhelmingly scheduler runs).
+    if source == "manual":
+        _q = {"source": "manual"}
+    else:
+        _q = {"$or": [{"source": "cron"},
+                      {"source": {"$exists": False}},
+                      {"source": None}]}
+    latest = await db.monitoring_runs.find_one(
+        _q, {"_id": 0, "checked_at": 1, "id": 1},
+        sort=[("checked_at", -1)])
+    if not latest:
+        return None, None
+    raw = latest.get("checked_at")
+    try:
+        when = raw if isinstance(raw, datetime) else datetime.fromisoformat(
+            str(raw).replace("Z", "+00:00"))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None, latest
+    age = (datetime.now(timezone.utc) - when).total_seconds()
+    if age < 0:
+        # Round16-D clamp: a future checked_at (clock skew) gave a
+        # negative age that bypassed both cooldowns (0 <= age
+        # check). Clamp skew to "just ran"; a row future-dated by
+        # more than a day is corrupt and must not pin the cooldown
+        # shut forever, so it is ignored.
+        if age < -86400:
+            return None, latest
+        age = 0.0
+    return age, latest
+
+
 @admin_router.post("/monitoring/run")
 async def admin_run_monitoring(user: dict = Depends(require_admin)):
     """Run an on-demand check without sending a duplicate operational email.
@@ -18573,11 +20143,34 @@ async def admin_run_monitoring(user: dict = Depends(require_admin)):
     if _MONITORING_RUN_LOCK.locked():
         raise HTTPException(409, "فحص المراقبة قيد التنفيذ بالفعل")
     async with _MONITORING_RUN_LOCK:
-        result = await _record_monitoring_result(await _run_platform_monitoring(), notify=False)
-        await _admin_log(user["id"], "monitoring_run", "monitoring",
-                         {"status": result.get("status"),
-                          "failed_count": result.get("failed_count")})
-    return _public_monitoring_run(result, with_checks=True)
+        # Smoke16-C cooldown: back-to-back manual runs stack
+        # external probes + IndexNow drains; 60s between runs.
+        age, _latest = await _monitoring_last_run_age_seconds("manual")
+        if age is not None and 0 <= age < 60:
+            return JSONResponse(
+                {"detail": "monitoring cooldown",
+                 "retry_after_seconds": int(60 - age) + 1},
+                status_code=429,
+                headers={"Cache-Control": "private, no-store",
+                         "Retry-After": str(int(60 - age) + 1)})
+        try:
+            result = await _record_monitoring_result(
+                await _run_platform_monitoring(), notify=False,
+                source="manual")
+        except Exception as exc:
+            # Audit the failure too — a crashed run used to leave
+            # no trace in either log.
+            await _admin_log(user["id"], "monitoring_run_failed",
+                             "monitoring",
+                             {"error": type(exc).__name__})
+            raise HTTPException(502, "monitoring run failed")
+        audited = await _admin_log(
+            user["id"], "monitoring_run", "monitoring",
+            {"status": result.get("status"),
+             "failed_count": result.get("failed_count")})
+    out = _public_monitoring_run(result, with_checks=True) or {}
+    out["audit_recorded"] = bool(audited)
+    return out
 
 
 @api.post("/cron/monitoring")
@@ -18600,8 +20193,18 @@ async def cron_platform_monitoring(request: Request):
             content={"status": "already_running"},
             status_code=409, headers={"Cache-Control": "no-store"})
     async with _MONITORING_RUN_LOCK:
+        # Smoke16-C cron dedupe: scheduler retries inside 10
+        # minutes return the last run instead of re-probing and
+        # re-alerting.
+        age, latest = await _monitoring_last_run_age_seconds("cron")
+        if age is not None and 0 <= age < 600 and latest:
+            return JSONResponse(
+                content={"status": "already_ran", "deduped": True,
+                         "run_id": latest.get("id"),
+                         "age_seconds": int(age)},
+                headers={"Cache-Control": "no-store"})
         result = await _record_monitoring_result(
-            await _run_platform_monitoring(), notify=True)
+            await _run_platform_monitoring(), notify=True, source="cron")
     return JSONResponse(
         content=jsonable_encoder(
             _public_monitoring_run(result, with_checks=True)),
@@ -18644,7 +20247,7 @@ async def admin_test_digest(user: dict = Depends(require_admin)):
         cutoff = now - timedelta(seconds=_DIGEST_TEST_COOLDOWN_S)
         for uid in [k for k, v in _DIGEST_TEST_LAST.items() if v < cutoff]:
             _DIGEST_TEST_LAST.pop(uid, None)
-    ok = await send_daily_digest_to(user["id"])
+    ok = await send_daily_digest_to(user["id"], require_verified=False)
     await _admin_log(user["id"], "digest_test", user["id"], {"sent": bool(ok)})
     return {"sent": ok}
 
@@ -18670,7 +20273,7 @@ async def admin_delete_demo_listings(confirm: str = "",
             continue
         deleted += 1
         related = await _delete_listing_related_records(item["id"])
-        related_deleted += sum(related.values())
+        related_deleted += sum(v for v in related.values() if isinstance(v, int))
         media = _listing_media_for_cleanup(item)
         if media["images"] or media["videos"] or media["models"]:
             asyncio.create_task(_cleanup_listing_media(item["id"], media))
@@ -19711,8 +21314,25 @@ async def _build_sitemap_index_xml() -> str:
     return "\n".join(parts)
 
 
+_ROBOTS_CACHE = {"text": None, "ts": 0.0, "site": None}
+_ROBOTS_TTL_SECONDS = 300
+
+
 async def _build_robots_txt() -> str:
+    # Smoke16-C: cached — every crawler hit used to re-read the
+    # settings row (robots is among the hottest crawler paths).
+    import time as _t
     site = _public_site_url()
+    if (_ROBOTS_CACHE["text"] is not None
+            and _ROBOTS_CACHE["site"] == site
+            and _t.time() - _ROBOTS_CACHE["ts"] < _ROBOTS_TTL_SECONDS):
+        return _ROBOTS_CACHE["text"]
+    text = await _build_robots_txt_uncached(site)
+    _ROBOTS_CACHE.update({"text": text, "ts": _t.time(), "site": site})
+    return text
+
+
+async def _build_robots_txt_uncached(site: str) -> str:
     try:
         rec = await db.settings.find_one({"_key": "seo"}, {"_id": 0, "value": 1})
     except Exception:
@@ -20648,12 +22268,17 @@ async def indexnow_key_file(key: str):
         text = await _build_robots_txt()
         return PlainTextResponse(
             text, headers={"Cache-Control": "public, max-age=3600"})
-    if not key or len(key) < 8 or not all(c in "0123456789abcdef" for c in key.lower()):
-        raise HTTPException(404, "Not Found")
-    our_key = await _get_indexnow_key(db)
-    if key.lower() != our_key.lower():
-        raise HTTPException(404, "Not Found")
-    return PlainTextResponse(our_key)
+    if not key or len(key) < 8 or len(key) > 128 or not all(
+            c in "0123456789abcdef" for c in key.lower()):
+        return PlainTextResponse("Not Found", status_code=404,
+                                 headers={"Cache-Control": "no-store"})
+    # Smoke16-C: peek only — a guess never mints the key.
+    our_key = await _peek_indexnow_key(db)
+    if not our_key or key.lower() != our_key.lower():
+        return PlainTextResponse("Not Found", status_code=404,
+                                 headers={"Cache-Control": "no-store"})
+    return PlainTextResponse(
+        our_key, headers={"Cache-Control": "public, max-age=3600"})
 
 
 @api.get("/seo/indexnow/key", include_in_schema=False)
@@ -20686,20 +22311,43 @@ async def _seo_resubmit_all_listings_locked(user: dict):
     fe = _public_site_url()
     from urllib.parse import urlparse as _up
     host = _up(fe).hostname or "alhraj.online"
+    # Smoke16-C: deterministic order (newest first, id tiebreak),
+    # cap INCLUDES home+sitemap (was 10,002 queued, engine cap is
+    # 10,000), and totals say what was queued vs what exists.
+    total_listings = await db.listings.count_documents(
+        public_listing_filter({}))
     urls: List[str] = []
-    cursor = db.listings.find(public_listing_filter({}), {"_id": 0, "id": 1, "slug": 1}).limit(10000)
+    cursor = db.listings.find(
+        public_listing_filter({}),
+        {"_id": 0, "id": 1, "slug": 1}).sort(
+            [("created_at", -1), ("id", 1)]).limit(9998)
     async for item in cursor:
         canonical = _listing_canonical_url(item)
-        if canonical:
+        if canonical and canonical not in urls:
             urls.append(canonical)
-    # Re-crawl the public sitemap index and home page as part of a deliberate
-    # maintenance submission. Google sitemap ping is deprecated and omitted.
     urls.extend([f"{fe}/", f"{fe}/sitemap.xml"])
-    event_id = await _queue_indexnow_urls(db, urls, host, trigger="admin_resubmit")
+    urls = urls[:10000]
+    try:
+        event_id = await _queue_indexnow_urls(
+            db, urls, host, trigger="admin_resubmit")
+    except Exception as exc:
+        logger.warning(f"[indexnow resubmit] queue failed: {exc}")
+        event_id = None
+    if not event_id:
+        # Queue failure is a 502 with no success audit row — the
+        # panel must not read "submitted" for a lost batch.
+        return JSONResponse(
+            {"detail": "IndexNow queue failed", "queued": 0,
+             "total_listings": total_listings},
+            status_code=502, headers={"Cache-Control": "no-store"})
     await _admin_log(user.get("id"), "indexnow_resubmit_all", event_id,
-                     {"total": len(urls)})
+                     {"total": len(urls),
+                      "total_listings": total_listings})
     return JSONResponse(
-        {"total": len(urls), "indexnow_event_id": event_id,
+        {"total": len(urls), "queued": len(urls),
+         "total_listings": total_listings,
+         "truncated": total_listings > max(0, len(urls) - 2),
+         "indexnow_event_id": event_id,
          "google": "sitemap_only"},
         headers={"Cache-Control": "no-store"})
 
@@ -21788,7 +23436,7 @@ async def _empty_hub_response(request: Request, title: str):
     if accepts_markdown or BOT_UAS.search(
             request.headers.get("user-agent", "")):
         return HTMLResponse(
-            f"<h1>{title}</h1>", status_code=404,
+            f"<h1>{html_escape(str(title))}</h1>", status_code=404,
             headers={"Vary": "User-Agent, Accept",
                      "X-Robots-Tag": "noindex"})
     shell = await _frontend_shell_for_listing()
@@ -21797,7 +23445,7 @@ async def _empty_hub_response(request: Request, title: str):
         headers["Cache-Control"] = "no-store"
         return HTMLResponse(shell, headers=headers)
     return HTMLResponse(
-        f"<h1>{title}</h1>", status_code=404,
+        f"<h1>{html_escape(str(title))}</h1>", status_code=404,
         headers={"Vary": "User-Agent, Accept",
                  "X-Robots-Tag": "noindex"})
 
@@ -21830,6 +23478,9 @@ async def primary_category_page(category_key: str, request: Request):
     category = _category_definition(category_key)
     if not category:
         return HTMLResponse("<h1>Category not found</h1>", status_code=404, headers={"Vary": "User-Agent, Accept"})
+    if _supplied_cc is not None and str(_supplied_cc).upper().strip() \
+            not in _seo.SUPPORTED_COUNTRIES:
+        return await _empty_hub_response(request, "Country not found")
     # Hub isolation: explicit selector > CDN geo header > saved-country
     # cookie > platform default. Never a mixed-country hub.
     hub_country = _seo.hub_country(
@@ -22082,6 +23733,9 @@ async def _serve_city_page(slug: str, request: Request,
     if not node:
         return HTMLResponse("<h1>City not found</h1>", status_code=404,
                             headers={"Vary": "User-Agent, Accept"})
+    if _landing_cc_mismatch(request, node["country_code"]):
+        return await _empty_hub_response(
+            request, "City is not in country_code")
     if slug != node["id"]:
         return RedirectResponse(f"/city/{node['id']}", status_code=301)
     resolved_category = str(category.get("key")) if category else None
@@ -22229,6 +23883,16 @@ def _landing_country(request: Request) -> Optional[str]:
         request.cookies.get("hp_country"))
 
 
+def _landing_cc_mismatch(request: Request, node_country: str) -> bool:
+    """Smoke16-C: explicit country_code disagreeing with the city
+    node is a 404 on every node landing (answer/market precedent) —
+    city/model/jobs pages used to serve the node's market under
+    the requested one."""
+    supplied = request.query_params.get("country_code")
+    return supplied is not None and \
+        str(supplied).upper().strip() != str(node_country).upper()
+
+
 def _city_slug_casing_differs(request: Request, node: dict) -> bool:
     segments = [seg for seg in request.url.path.split("/") if seg]
     return bool(segments and segments[0] == "city"
@@ -22245,6 +23909,9 @@ async def _serve_model_landing(request: Request, category: str,
         return HTMLResponse("<h1>Model not found</h1>", status_code=404,
                             headers={"Vary": "User-Agent, Accept"})
     make, model = resolved
+    if node and _landing_cc_mismatch(request, node["country_code"]):
+        return await _empty_hub_response(
+            request, "City is not in country_code")
     if node:
         country = node["country_code"]
         canonical_path = _seo.model_path(category, make, model,
@@ -22372,6 +24039,9 @@ async def _serve_sector_landing(request: Request, sector_key: str,
         return HTMLResponse("<h1>Job sector not found</h1>",
                             status_code=404,
                             headers={"Vary": "User-Agent, Accept"})
+    if node and _landing_cc_mismatch(request, node["country_code"]):
+        return await _empty_hub_response(
+            request, "City is not in country_code")
     if node:
         country = node["country_code"]
         canonical_path = _seo.sector_path(sector, city_id=node["id"])
@@ -23244,7 +24914,7 @@ async def _report_link(scope: dict, site: str):
 def _guide_links(category: str, site: str) -> list:
     return [(guide["title_ar"], site + _guides.guide_path(
         guide["slug"]))
-        for guide in _guides.guides_for_category(category)]
+        for guide in _guides.guides_for_category(category)][:12]
 
 
 async def _report_link_blocks(scope: dict, site: str) -> list:
@@ -23403,6 +25073,9 @@ async def _serve_model_report(request: Request, category: str,
         return HTMLResponse("<h1>Model not found</h1>", status_code=404,
                             headers={"Vary": "User-Agent, Accept"})
     make, model = resolved
+    if node and _landing_cc_mismatch(request, node["country_code"]):
+        return await _empty_hub_response(
+            request, "City is not in country_code")
     if node:
         scope = _report_scope_dict("model-city", category, make,
                                    model, node=node)
@@ -23631,7 +25304,7 @@ async def _guide_link_blocks(guide: dict, site: str) -> list:
     other = [(other_guide["title_ar"],
               site + _guides.guide_path(other_guide["slug"]))
              for other_guide in _guides.GUIDES
-             if other_guide["slug"] != guide["slug"]]
+             if other_guide["slug"] != guide["slug"]][:12]
     if other:
         blocks.append(("أدلة أخرى", other))
     return blocks
@@ -23666,6 +25339,8 @@ async def primary_guides_page(request: Request):
 @app.get("/guides/{slug}", include_in_schema=False)
 async def primary_guide_page(slug: str, request: Request):
     """One buying guide at the same URL for bot, agent and human."""
+    if len(str(slug or "")) > 200:
+        return await _empty_hub_response(request, "Guide not found")
     guide = _guides.guide_by_slug(slug)
     if not guide:
         return await _empty_hub_response(request, "Guide not found")
@@ -23715,7 +25390,7 @@ async def seo_guides_data():
 
 
 @api.get("/seo/guide")
-async def seo_guide_data(slug: str):
+async def seo_guide_data(slug: str = Query("", max_length=200)):
     """Exact guide content for the human page (S5 parity)."""
     if len(str(slug or "")) > 200:
         return JSONResponse({"detail": "Guide not found"},
@@ -25159,7 +26834,8 @@ try:
     from locations import build_router as _build_locations_router
     _locations_router = _build_locations_router(
         db, get_current_user_optional=None,
-        require_admin=require_admin, admin_log=_admin_log)
+        require_admin=require_admin, admin_log=_admin_log,
+        on_change=_sitemap_cache_invalidate)
     app.include_router(_locations_router)
     logger.info("[locations] router mounted at /api/locations")
 except Exception as _e:
@@ -25350,6 +27026,17 @@ async def startup():
     await _safe_index(db.notifications, [ ("user_id", 1), ("dedupe_key", 1) ], unique=True, partialFilterExpression={"dedupe_key": {"$type": "string"}})
     await db.x_oauth_states.create_index("expires_at", expireAfterSeconds=0)
     await db.snap_oauth_states.create_index("expires_at", expireAfterSeconds=0)
+    # Smoke16-A: apple states had no TTL/unique index at all; the
+    # native replay cache and digest sent-markers need unique +
+    # TTL so one-time claims arbitrate in Mongo, not in process.
+    await _safe_index(db.apple_oauth_states, "state", unique=True)
+    await _safe_index(db.apple_oauth_states, "expires_at", expireAfterSeconds=0)
+    await _safe_index(db.x_oauth_states, "state", unique=True)
+    await _safe_index(db.snap_oauth_states, "state", unique=True)
+    await _safe_index(db.apple_native_token_replays, "token_hash", unique=True)
+    await _safe_index(db.apple_native_token_replays, "expires_at", expireAfterSeconds=0)
+    await _safe_index(db.daily_digest_sends, [("day", 1), ("user_id", 1)], unique=True)
+    await _safe_index(db.daily_digest_sends, "expires_at", expireAfterSeconds=0)
     # Push tokens — older deployments used a plain unique index on expo_token
     # which conflicts with web push entries that have no expo_token at all.
     # Drop and re-create as a partial index so both kinds coexist.

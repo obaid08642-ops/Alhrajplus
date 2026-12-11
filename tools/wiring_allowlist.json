@@ -41,7 +41,6 @@
     "GET /api/seo/indexnow/key": "SEO/crawler HTML surface, read by search/AI engines not the app",
     "GET /api/seo/listing/{}": "SEO/crawler HTML surface, read by search/AI engines not the app",
     "GET /api/stories": "story feed API; clients use /listings/stories",
-    "GET /api/users/me/cars/{}": "single-car read API; My Cars UI lists via GET /users/me/cars and edits via PUT",
     "GET /api/users/me/listing-drafts/{}": "single-draft read API; posting UI lists drafts and updates via PUT, no single-draft fetch yet",
     "GET /api/wallet/me": "retired cash wallet (410 points-only); kept for old clients",
     "GET /api/wallet/transactions": "retired cash wallet (410 points-only); kept for old clients",
