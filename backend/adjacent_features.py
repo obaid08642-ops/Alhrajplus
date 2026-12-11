@@ -455,12 +455,17 @@ def validate_slow_mode(value) -> int:
 
 
 def room_public_block(listing, presence_count=0):
+    # Streaming label comes from the live-infra seam: flag off or
+    # any required provider leg missing -> "not_configured",
+    # fail-closed (backend/live_infra.py, docs/LIVE-CAMERA-INFRA-AR.md).
+    import live_infra as _live
+    streaming = _live.public_streaming_label()
     room = (listing or {}).get("live_room")
     if not isinstance(room, dict):
         return {"status": "idle", "presence_count": presence_count,
                 "slow_mode_seconds": 0, "pinned_message": None,
                 "title": None, "started_at": None,
-                "streaming": "not_configured"}
+                "streaming": streaming}
     return {
         "status": room.get("status") or "idle",
         "title": room.get("title"),
@@ -470,8 +475,8 @@ def room_public_block(listing, presence_count=0):
         "slow_mode_seconds": room.get("slow_mode_seconds") or 0,
         "presence_count": presence_count,
         # Honest label: room state/chat/presence are live; camera
-        # streaming ingest+playback is infrastructure still owed.
-        "streaming": "not_configured",
+        # streaming follows the live-infra seam, never faked.
+        "streaming": streaming,
     }
 
 

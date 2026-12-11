@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useState } from "react";
+import { BadgeCheck, RefreshCw, X } from "lucide-react";
+import api, { formatApiError } from "@/lib/api";
+import { tr } from "@/contexts/I18nContext";
+import { LICENCE_TYPE_LABELS, labelOf } from "@/lib/trustSweep";
+
+// Licence verification review queue (GET /admin/licence-verifications
+// + PUT /admin/users/{id}/licence-verification). Numbers arrive
+// MASKED only — the full number is never stored server-side, so
+// there is nothing here to unmask. Approving records that the team
+// checked the declared licence with the issuing authority
+// off-platform; rejecting keeps the level "declared", never a badge.
+
+const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-arabic font-bold";
+const STATUSES = ["pending", "approved", "rejected", "all"];
+const STATUS_LABELS = {
+    pending: "بانتظار المراجعة", // i18n-data: tr() key
+    approved: "معتمد", // i18n-data: tr() key
+    rejected: "مرفوض", // i18n-data: tr() key
+    all: "الكل", // i18n-data: tr() key
+};
+
+function LicenceRow({ item, onDone }) {
+    const [note, setNote] = useState("");
+    const [expiresDays, setExpiresDays] = useState(365);
+    const [busy, setBusy] = useState("");
+    const [error, setError] = useState("");
+    const decide = async (verified) => {
+        setBusy(verified ? "approve" : "reject"); setError("");
+        try {
+            await api.put(
+                `/admin/users/${item.user_id}/licence-verification`,
+                { verified, expires_days: Number(expiresDays) || 365,
+                  note: note.trim() || undefined });
+            onDone?.();
+        } catch (e) {
+            setError(formatApiError(e.response?.data?.detail)
+                || tr("تعذر تنفيذ الإجراء"));
+        } finally { setBusy(""); }
+    };
+    const typeKey = labelOf(LICENCE_TYPE_LABELS, item.licence_type);
+    const statusKey = labelOf(STATUS_LABELS, item.status);
+    return (
+        <div data-testid={`licence-row-${item.user_id}`}
+            className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="font-arabic font-black text-sm text-[var(--text)]">
+                    {item.name || item.user_id}
+                </span>
+                {statusKey && (
+                    <span className={`${chip} ${item.status === "pending" ? "bg-[var(--warning)]/15 text-[var(--warning)]" : item.status === "approved" ? "bg-emerald-500/15 text-emerald-600" : "bg-red-500/15 text-red-500"}`}>
+                        {tr(statusKey)}
+                    </span>
+                )}
+                <span className={`${chip} bg-[var(--surface-elevated)] text-[var(--text-muted)]`}>
+                    {item.country_code || ""}
+                </span>
+            </div>
+            <div className="text-sm text-[var(--text-muted)] font-arabic space-y-1">
+                <div>
+                    {tr("نوع الترخيص")}{": "}
+                    <b className="text-[var(--text)]">
+                        {typeKey ? tr(typeKey) : item.licence_type}
+                    </b>
+                </div>
+                <div>
+                    {tr("رقم الترخيص (مقنّع)")}{": "}
+                    <b className="text-[var(--text)]" dir="ltr">
+                        {item.number_masked || "—"}
+                    </b>
+                </div>
+                {item.declared_at && (
+                    <div>{tr("تاريخ الإعلان")}{": "}{item.declared_at.slice(0, 10)}</div>
+                )}
+                {item.declared_expires_at && (
+                    <div>{tr("انتهاء الترخيص المُعلن")}{": "}{String(item.declared_expires_at).slice(0, 10)}</div>
+                )}
+                {item.review?.note && (
+                    <div>{tr("ملاحظة المراجعة")}{": "}{item.review.note}</div>
+                )}
+            </div>
+            <p className="text-xs text-[var(--text-muted)] font-arabic">
+                {tr("تحقق من الترخيص لدى جهة الإصدار خارج المنصة قبل الاعتماد — الرقم الكامل غير محفوظ لدينا.")}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+                <input value={note} onChange={(e) => setNote(e.target.value)}
+                    maxLength={300} placeholder={tr("ملاحظة المراجعة (اختيارية)")}
+                    className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
+                <label className="flex items-center gap-2 text-xs font-arabic text-[var(--text-muted)]">
+                    {tr("صلاحية التوثيق (يوم)")}
+                    <input type="number" min={1} max={3650} value={expiresDays}
+                        onChange={(e) => setExpiresDays(e.target.value)}
+                        className="w-24 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none text-sm" />
+                </label>
+            </div>
+            {error && <p className="text-sm text-red-500 font-arabic">{error}</p>}
+            <div className="flex gap-2">
+                <button disabled={!!busy} onClick={() => decide(true)}
+                    data-testid={`licence-approve-${item.user_id}`}
+                    className="flex items-center gap-1.5 bg-emerald-600 text-white rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-11">
+                    <BadgeCheck className="w-4 h-4" /> {tr("اعتماد التوثيق")}
+                </button>
+                <button disabled={!!busy} onClick={() => decide(false)}
+                    data-testid={`licence-reject-${item.user_id}`}
+                    className="flex items-center gap-1.5 bg-[var(--surface-elevated)] text-red-500 border border-[var(--border)] rounded-xl px-4 py-2.5 font-arabic font-black text-sm disabled:opacity-60 min-h-11">
+                    <X className="w-4 h-4" /> {tr("رفض")}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+export default function LicenceReviewPanel({ country }) {
+    const [status, setStatus] = useState("pending");
+    const [items, setItems] = useState(null);
+    const [total, setTotal] = useState(0);
+    const [error, setError] = useState("");
+    const load = useCallback(async () => {
+        setError("");
+        try {
+            const params = { status, limit: 50 };
+            if (country && country !== "ALL") params.country_code = country;
+            const r = await api.get("/admin/licence-verifications", { params });
+            setItems(r.data.items || []);
+            setTotal(r.data.total || 0);
+        } catch (e) {
+            setItems([]);
+            setError(formatApiError(e.response?.data?.detail)
+                || tr("تعذر تحميل طابور مراجعة التراخيص"));
+        }
+    }, [status, country]);
+    useEffect(() => { load(); }, [load]);
+    return (
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-arabic font-black text-lg text-[var(--text)]">
+                    {tr("مراجعة توثيق التراخيص")}
+                </h2>
+                <span className={`${chip} bg-[var(--surface-elevated)] text-[var(--text-muted)]`}>
+                    {total}
+                </span>
+                <button onClick={load} aria-label={tr("تحديث")}
+                    className="ms-auto flex items-center gap-1.5 text-sm font-arabic font-bold text-[var(--text-muted)] min-h-11 px-2">
+                    <RefreshCw className="w-4 h-4" /> {tr("تحديث")}
+                </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                {STATUSES.map((s) => (
+                    <button key={s} onClick={() => setStatus(s)}
+                        data-testid={`licence-status-${s}`}
+                        className={`rounded-full px-3 py-1.5 text-xs font-arabic font-black min-h-9 ${status === s ? "bg-[#D4AF37] text-[#0A1128]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                        {tr(STATUS_LABELS[s])}
+                    </button>
+                ))}
+            </div>
+            {error && <p className="text-sm text-red-500 font-arabic">{error}</p>}
+            {items === null && (
+                <p className="font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</p>
+            )}
+            {items?.length === 0 && !error && (
+                <p className="font-arabic text-[var(--text-muted)]">
+                    {tr("لا توجد تراخيص في هذا الطابور.")}
+                </p>
+            )}
+            {(items || []).map((item) => (
+                <LicenceRow key={item.user_id} item={item} onDone={load} />
+            ))}
+        </div>
+    );
+}

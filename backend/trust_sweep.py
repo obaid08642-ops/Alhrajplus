@@ -371,13 +371,22 @@ def possession_public_block(listing: dict, now=None):
         return None
     if not block.get("photo_url"):
         return None
+    # OCR hook outcome (backend/possession_ocr.py): verified ONLY
+    # when a configured provider read the code and it matched
+    # locally. Legacy/no-provider records stay honestly False.
+    ocr = block.get("ocr") if isinstance(block.get("ocr"), dict) \
+        else {}
+    ocr_verified = ocr.get("status") == "matched" \
+        and ocr.get("platform_ocr_verified") is True
     return {
         "status": "fresh",
         "photo_url": block["photo_url"],
         "completed_at": completed.isoformat(),
         "badge_expires_at": expires.isoformat(),
-        "basis": "seller_photo_with_one_time_code",
-        "platform_ocr_verified": False,
+        "basis": ("seller_photo_ocr_code_matched" if ocr_verified
+                  else "seller_photo_with_one_time_code"),
+        "platform_ocr_verified": bool(ocr_verified),
+        "ocr_status": ocr.get("status") or "unavailable",
     }
 
 

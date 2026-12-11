@@ -34,6 +34,7 @@ import ListingLifecyclePanel from "@/components/admin/ListingLifecyclePanel";
 import DataIntegrityPanel from "@/components/admin/DataIntegrityPanel";
 import ReportsPanel from "@/components/admin/ReportsPanel";
 import AppealsPanel from "@/components/admin/AppealsPanel";
+import LicenceReviewPanel from "@/components/admin/LicenceReviewPanel";
 import BannedWordsPanel from "@/components/admin/BannedWordsPanel";
 import { AdminToolsPanel, FeatureFlagsPanel, MediaCleanupPanel } from "@/components/admin/OpsPanels";
 
@@ -69,6 +70,7 @@ export default function AdminPage() {
         { key: "economy", label: tr("الاقتصاد والترويج"), icon: DollarSign },
         { key: "moderation", label: tr("مراجعة الإعلانات"), icon: Shield },
         { key: "appeals", label: tr("استئنافات الرفض"), icon: Shield },
+        { key: "licences", label: tr("مراجعة توثيق التراخيص"), icon: Shield },
         { key: "questions", label: tr("مراجعة الأسئلة والأجوبة"), icon: HelpCircle },
         { key: "banned_words", label: tr("الكلمات المحظورة"), icon: Flag },
         { key: "listings", label: tr("جميع الإعلانات"), icon: FileText },
@@ -96,7 +98,7 @@ export default function AdminPage() {
 
     const groups = [
         { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
-        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
+        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "licences", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
         { title: tr("النمو والتقارير"), keys: ["referrals", "economy", "finance", "insights", "reports_center"] },
         { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
     ];
@@ -180,6 +182,7 @@ export default function AdminPage() {
                 {tab === "economy" && <EconomyPanel />}
                 {tab === "moderation" && <ModerationPanel />}
                 {tab === "appeals" && <AppealsPanel country={adminCountry} />}
+                {tab === "licences" && <LicenceReviewPanel country={adminCountry} />}
                 {tab === "questions" && <AdminQuestionsPanel country={adminCountry} />}
                 {tab === "banned_words" && <BannedWordsPanel />}
                 {tab === "listings" && <ListingsPanel />}

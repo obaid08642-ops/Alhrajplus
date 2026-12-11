@@ -17,6 +17,14 @@ const ghost = "rounded-full px-3 py-1.5 text-xs font-arabic font-bold border bor
 const errText = (e, fallback) => (typeof e?.response?.data?.detail === "string" ? e.response.data.detail : fallback);
 
 export function FeatureFlagsPanel() {
+    const [liveInfra, setLiveInfra] = useState(null);
+    useEffect(() => {
+        // Camera-live seam status (honest label; flag off and
+        // missing provider legs both read not_configured).
+        api.get("/admin/live-infra")
+            .then(({ data }) => setLiveInfra(data))
+            .catch(() => setLiveInfra(null));
+    }, []);
     const [flags, setFlags] = useState(null);
     const [updatedAt, setUpdatedAt] = useState(null);
     const [error, setError] = useState("");
@@ -49,6 +57,15 @@ export function FeatureFlagsPanel() {
                 <button onClick={load} className={`${ghost} ms-auto`}><RefreshCw className="w-3.5 h-3.5" /> {tr("تحديث")}</button>
             </div>
             {updatedAt && <p className={`${muted} mb-3`}>{tr("آخر تحديث")}: {new Date(updatedAt).toLocaleString()}</p>}
+            {liveInfra && (
+                <p className={`${muted} mb-3`} data-testid="live-infra-status">
+                    {tr("بث الكاميرا المباشر")}{": "}
+                    {liveInfra.streaming === "configured"
+                        ? tr("مهيّأ")
+                        : tr("غير مهيّأ — الغرفة نصية فقط")}
+                    {" ("}{liveInfra.state}{")"}
+                </p>
+            )}
             {error ? (
                 <div role="alert" className="flex items-center gap-3"><p className="flex-1 text-xs font-arabic-body text-red-600">{error}</p>
                     <button onClick={load} className={ghost}>{tr("إعادة المحاولة")}</button></div>
