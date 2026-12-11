@@ -8283,7 +8283,7 @@ def main():
         from datetime import timezone as _tzb2
         _nowb2 = _dtb2.now(_tzb2.utc)
         btok = f"decb2{suffix}"
-        bcity = f"مدينة{btok}"
+        bcity = "عرعر"  # real SA city, unused elsewhere in smoke
         _, h_dec = register2("Smoke Decision", "smoke_decision",
                              f"57{suffix[1:8]}", "SA")
         dec_id = me_id(h_dec) if h_dec else None
@@ -8307,7 +8307,8 @@ def main():
                 rows = []
                 for i in range(8):
                     rows.append({
-                        "id": f"{btok}-comp{i}", "user_id": dec_id,
+                        "id": f"{btok}-comp{i}",
+                        "user_id": f"{btok}-comp-seller{i}",
                         "country_code": "SA",
                         "title": f"SMOKE {btok} comp{i}",
                         "description": "وصف", "price": 40000 + i * 2000,
@@ -8320,7 +8321,8 @@ def main():
                         "custom_fields": {},
                         "search_blob": f"{btok} comp{i}"})
                     rows.append({
-                        "id": f"{btok}-sold{i}", "user_id": dec_id,
+                        "id": f"{btok}-sold{i}",
+                        "user_id": f"{btok}-sold-seller{i}",
                         "country_code": "SA",
                         "title": f"SMOKE {btok} sold{i}",
                         "description": "وصف", "price": 45000,
@@ -8330,9 +8332,48 @@ def main():
                         "status": "sold", "moderation": "approved",
                         "created_at": (_nowb2 - _tdb2(days=20)).isoformat(),
                         "sold_at": (_nowb2 - _tdb2(days=10)).isoformat(),
-                        "expires_at": (_nowb2 + _tdb2(days=30)).isoformat(),
+                        # Expiry already past: sold rows must not age
+                        # out of the days sample (re-review batch2).
+                        "expires_at": (_nowb2 - _tdb2(days=1)).isoformat(),
                         "custom_fields": {},
                         "search_blob": f"{btok} sold{i}"})
+                # Republished-then-sold "1 day" rows: renewal reset
+                # created_at, so they must not move the median.
+                for i in range(8):
+                    rows.append({
+                        "id": f"{btok}-repub{i}",
+                        "user_id": f"{btok}-repub-seller{i}",
+                        "country_code": "SA",
+                        "title": f"SMOKE {btok} repub{i}",
+                        "description": "وصف", "price": 45000,
+                        "currency": "ر.س", "currency_code": "SAR",
+                        "category": "cars", "subcategory": "cars_used",
+                        "city": bcity, "images": [], "image_count": 0,
+                        "status": "sold", "moderation": "approved",
+                        "created_at": (_nowb2 - _tdb2(days=2)).isoformat(),
+                        "sold_at": (_nowb2 - _tdb2(days=1)).isoformat(),
+                        "republish_count": 5,
+                        "last_republished_at": (
+                            _nowb2 - _tdb2(days=2)).isoformat(),
+                        "custom_fields": {},
+                        "search_blob": f"{btok} repub{i}"})
+                # Legacy Arabic declared values resolve to fabrika.
+                rows.append({
+                    "id": f"{btok}-legacy", "user_id": dec_id,
+                    "country_code": "SA",
+                    "title": f"SMOKE {btok} legacy",
+                    "description": "وصف", "price": 50000,
+                    "currency": "ر.س", "currency_code": "SAR",
+                    "category": "cars", "subcategory": "cars_used",
+                    "city": bcity, "images": [], "image_count": 0,
+                    "status": "active", "moderation": "approved",
+                    "created_at": _nowb2.isoformat(),
+                    "expires_at": (_nowb2 + _tdb2(days=30)).isoformat(),
+                    "custom_fields": {
+                        "paint_status": "بدي وكالة",
+                        "accident_history": "بدون حوادث",
+                        "condition": "ممتازة"},
+                    "search_blob": f"{btok} legacy"})
                 await server.db.listings.insert_many(rows)
                 convos, messages = [], []
                 for i, reply_min in enumerate((30, 60, 90)):
@@ -8421,6 +8462,24 @@ def main():
                   and rt.get("median_minutes") == 60
                   and rt.get("bucket") == "within_hour",
                   f"{r_rt.status_code} {rt}")
+            r_legacy = c.get(f"/api/listings/{btok}-legacy",
+                             params={"country_code": "SA"})
+            legacy = r_legacy.json() if r_legacy.status_code == 200 else {}
+            check("batch2 legacy Arabic condition resolves to fabrika",
+                  "fabrika" in (legacy.get("condition_block") or {}).get(
+                      "badges", []),
+                  f"{r_legacy.status_code} "
+                  f"{str(legacy.get('condition_block'))[:160]}")
+            r_bad_cc = c.post("/api/valuation", json={
+                "category": "cars", "country_code": "XX"})
+            r_bool_price = c.post("/api/valuation", json={
+                "category": "cars", "country_code": "SA",
+                "price": True})
+            check("batch2 POST valuation 422 invalid country/bool price",
+                  r_bad_cc.status_code == 422
+                  and r_bool_price.status_code == 422,
+                  f"cc={r_bad_cc.status_code} "
+                  f"bool={r_bool_price.status_code}")
             r_cats_eg = c.get("/api/meta/categories",
                               params={"country_code": "EG"})
             _cats = {x.get("key"): x for x in r_cats_eg.json()} \
