@@ -72,6 +72,9 @@ const ComparePage = lazy(() => import("@/pages/ComparePage"));
 const MarketReportPage = lazy(() => import("@/pages/MarketReportPage"));
 const GuidePage = lazy(() => import("@/pages/GuidePage"));
 const VerifySellerPage = lazy(() => import("@/pages/VerifySellerPage"));
+// Batch 3 seller ops: lazy so dashboard/reports stay out of entry.
+const SellerDashboardPage = lazy(() => import("@/pages/SellerDashboardPage"));
+const MyReportsPage = lazy(() => import("@/pages/MyReportsPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
 
 function PageFallback() {
@@ -216,6 +219,8 @@ function AppRouter() {
             <Route path="/watchlist" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/price-alerts" element={<><NoIndexSEO /><Layout><PriceAlertsPage /></Layout></>} />
             <Route path="/my-listings" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
+            <Route path="/seller-dashboard" element={<><NoIndexSEO /><Layout><SellerDashboardPage /></Layout></>} />
+            <Route path="/my-reports" element={<><NoIndexSEO /><Layout><MyReportsPage /></Layout></>} />
             <Route path="/offers" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/following" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/saved-searches" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
@@ -227,6 +232,7 @@ function AppRouter() {
             <Route path="/search" element={<><NoIndexSEO /><Layout><SearchPage /></Layout></>} />
             <Route path="/map" element={<><NoIndexSEO /><Layout><MapPage /></Layout></>} />
             <Route path="/admin" element={<><NoIndexSEO /><AdminRoute><AdminPage /></AdminRoute></>} />
+            <Route path="/admin/appeals" element={<><NoIndexSEO /><AdminRoute><AdminPage /></AdminRoute></>} />
             <Route path="/reels" element={<Layout hideNav><ReelsPage /></Layout>} />
             <Route path="/auctions" element={<Layout><AuctionsPage /></Layout>} />
             <Route path="/flights" element={<Layout><FlightsPage /></Layout>} />

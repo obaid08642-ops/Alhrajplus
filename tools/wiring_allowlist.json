@@ -61,6 +61,7 @@
     "GET /model/{}/{}/{}": "SEO/crawler HTML surface, read by search/AI engines not the app",
     "GET /{}.txt": "platform verification file (app links / IndexNow)",
     "POST /api/admin/data-integrity/fix": "deprecated legacy endpoint returning 410; use data-integrity repair dry-run instead",
+    "POST /api/admin/reports/{}/close": "legacy bare close superseded by closed-loop POST /admin/reports/{}/status transitions in web admin (batch3 slice B); endpoint kept for old clients, records no invented outcome",
     "POST /api/ai/price-suggest": "duplicate of /listings/suggest-price which posting UI uses; delete or consolidate",
     "POST /api/auth/apple/callback": "OAuth provider callback/redirect",
     "POST /api/auth/google": "OAuth provider callback/redirect",

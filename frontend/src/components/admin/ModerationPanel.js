@@ -3,10 +3,13 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Flag, Trash2, Check, X } from "lucide-react";
+import RejectListingForm from "@/components/admin/RejectListingForm";
 
 export default function ModerationPanel() {
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [rejecting, setRejecting] = useState(null);
+    const [error, setError] = useState("");
 
     // Map moderation flag codes to human-readable Arabic labels.
     // Codes match the backend `detect_moderation_flags()` output.
@@ -30,20 +33,24 @@ export default function ModerationPanel() {
     };
     useEffect(() => { reload(); }, []);
 
-    const approve = async (id) => { await api.post(`/admin/listings/${id}/approve`); reload(); };
-    const reject = async (id) => { await api.post(`/admin/listings/${id}/reject`); reload(); };
+    const approve = async (id) => {
+        try { await api.post(`/admin/listings/${id}/approve`); reload(); }
+        catch (e) { setError(e.response?.data?.detail || tr("تعذر تنفيذ الإجراء")); }
+    };
     const del = async (id) => {
         if (!confirm(tr("هل تريد حذف هذا الإعلان نهائياً؟"))) return;
-        await api.delete(`/admin/listings/${id}`); reload();
+        try { await api.delete(`/admin/listings/${id}`); reload(); }
+        catch (e) { setError(e.response?.data?.detail || tr("تعذر تنفيذ الإجراء")); }
     };
 
     if (loading) return <div className="p-8 text-center font-arabic text-[var(--text-muted)]">{tr("جاري التحميل...")}</div>;
-    if (items.length === 0) return <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body" data-testid="moderation-empty">{tr("لا توجد إعلانات بانتظار المراجعة ✅")}</div>;
+    if (items.length === 0) return <div className="bg-[var(--surface)] rounded-2xl p-8 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body" data-testid="moderation-empty">{tr("لا توجد إعلانات بانتظار المراجعة")}</div>;
 
     return (
         <div className="space-y-3" data-testid="moderation-list">
+            {error && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{error}</p>}
             {items.map((l) => (
-                <div key={l.id} className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+                <div key={l.id} className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] flex flex-col sm:flex-row sm:flex-wrap gap-3 items-start sm:items-center">
                     {l.images?.[0] && <img src={l.images[0]} alt={l.title || ""} loading="lazy" decoding="async" width={80} height={80} className="w-20 h-20 rounded-xl object-cover shrink-0" />}
                     <div className="flex-1 min-w-0">
                         <Link to={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="font-arabic font-bold text-sm text-[var(--text)] hover:text-[var(--primary)] block">{l.title}</Link>
@@ -60,9 +67,14 @@ export default function ModerationPanel() {
                     </div>
                     <div className="flex gap-2 shrink-0">
                         <button data-testid={`approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1"><Check className="w-3 h-3" />{tr("موافقة")}</button>
-                        <button data-testid={`reject-${l.id}`} onClick={() => reject(l.id)} className="bg-amber-500 text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1"><X className="w-3 h-3" />{tr("رفض")}</button>
+                        <button data-testid={`reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="bg-[var(--warning)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1"><X className="w-3 h-3" />{tr("رفض")}</button>
                         <button data-testid={`delete-${l.id}`} onClick={() => del(l.id)} className="bg-[var(--danger)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1"><Trash2 className="w-3 h-3" />{tr("حذف")}</button>
                     </div>
+                    {rejecting === l.id && (
+                        <RejectListingForm listingId={l.id}
+                            onCancel={() => setRejecting(null)}
+                            onDone={() => { setRejecting(null); reload(); }} />
+                    )}
                 </div>
             ))}
         </div>

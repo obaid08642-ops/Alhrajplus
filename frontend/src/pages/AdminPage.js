@@ -1,7 +1,7 @@
 import InsightsPanel from "@/components/admin/InsightsPanel";
 import { useCallback, useEffect, useState } from "react";
 import ControlsPanel from "@/components/admin/ControlsPanel";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { Shield, Users, FileText, Flag, Palette, Image as ImageIcon, BarChart3, Trash2, Check, X, Plus, Edit2, Bell, Sparkles, DollarSign, Search as SearchIcon, Monitor, Gift, RefreshCw, Download, ShoppingBag, LifeBuoy, Menu, LayoutDashboard, ArrowUpRight, HelpCircle } from "lucide-react";
@@ -33,6 +33,7 @@ import StatsPanel from "@/components/admin/StatsPanel";
 import ListingLifecyclePanel from "@/components/admin/ListingLifecyclePanel";
 import DataIntegrityPanel from "@/components/admin/DataIntegrityPanel";
 import ReportsPanel from "@/components/admin/ReportsPanel";
+import AppealsPanel from "@/components/admin/AppealsPanel";
 import BannedWordsPanel from "@/components/admin/BannedWordsPanel";
 import { AdminToolsPanel, FeatureFlagsPanel, MediaCleanupPanel } from "@/components/admin/OpsPanels";
 
@@ -41,7 +42,13 @@ const ECONOMY_DEFAULTS = { welcome_coins: 30, referral_coins: 20, share_open_coi
 export default function AdminPage() {
     const { user, loading } = useAuth();
     const nav = useNavigate();
-    const [tab, setTab] = useState("overview");
+    const location = useLocation();
+    const [tab, setTab] = useState(() => {
+        // Batch 3: appeal notifications deep-link to /admin/appeals.
+        const q = new URLSearchParams(location.search).get("tab");
+        if (location.pathname.endsWith("/admin/appeals") || q === "appeals") return "appeals";
+        return q || "overview";
+    });
     const [navOpen, setNavOpen] = useState(false);
     const [adminCountry, setAdminCountry] = useState(() => { try { return localStorage.getItem("hp_admin_country") || "ALL"; } catch { return "ALL"; } });
     const pickCountry = (v) => { setAdminCountry(v); try { localStorage.setItem("hp_admin_country", v); } catch {} };
@@ -61,6 +68,7 @@ export default function AdminPage() {
         { key: "referrals", label: tr("الإحالات والنمو"), icon: Gift },
         { key: "economy", label: tr("الاقتصاد والترويج"), icon: DollarSign },
         { key: "moderation", label: tr("مراجعة الإعلانات"), icon: Shield },
+        { key: "appeals", label: tr("استئنافات الرفض"), icon: Shield },
         { key: "questions", label: tr("مراجعة الأسئلة والأجوبة"), icon: HelpCircle },
         { key: "banned_words", label: tr("الكلمات المحظورة"), icon: Flag },
         { key: "listings", label: tr("جميع الإعلانات"), icon: FileText },
@@ -88,7 +96,7 @@ export default function AdminPage() {
 
     const groups = [
         { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
-        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
+        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
         { title: tr("النمو والتقارير"), keys: ["referrals", "economy", "finance", "insights", "reports_center"] },
         { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
     ];
@@ -164,13 +172,14 @@ export default function AdminPage() {
                     <span className="ms-auto">{countrySelect}</span>
                 </div>
                 <div className="px-3 sm:px-6 lg:px-8 pb-24 max-w-[1400px]">
-                {tab === "overview" && <OverviewPanel country={adminCountry} />}
+                {tab === "overview" && <OverviewPanel country={adminCountry} onOpenReports={() => setTab("reports")} />}
                 {tab === "stats" && <StatsPanel />}
                 {tab === "analytics" && <AnalyticsPanel />}
                 {tab === "visitors" && <VisitorsPanel />}
                 {tab === "referrals" && <ReferralsPanel />}
                 {tab === "economy" && <EconomyPanel />}
                 {tab === "moderation" && <ModerationPanel />}
+                {tab === "appeals" && <AppealsPanel country={adminCountry} />}
                 {tab === "questions" && <AdminQuestionsPanel country={adminCountry} />}
                 {tab === "banned_words" && <BannedWordsPanel />}
                 {tab === "listings" && <ListingsPanel />}
@@ -179,7 +188,7 @@ export default function AdminPage() {
                 {tab === "users" && <UsersPanel />}
                 {tab === "team" && <TeamPanel />}
                 {tab === "controls" && <ControlsPanel />}
-                {tab === "reports" && <ReportsPanel />}
+                {tab === "reports" && <ReportsPanel country={adminCountry} />}
                 {tab === "insights" && <InsightsPanel />}
                 {tab === "reports_center" && <ReportsCenterPanel country={adminCountry} />}
                 {tab === "finance" && <FinancePanel />}

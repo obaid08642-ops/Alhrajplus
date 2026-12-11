@@ -19,6 +19,7 @@ import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import LocationPicker from "@/components/LocationPicker";
 import { ExpectedDaysLine } from "@/components/listings/ValuationPanel";
+import QualityScorePanel from "@/components/listings/QualityScore";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import {
     selectionToIds, selectionNames, selectionCoords,
@@ -2389,6 +2390,21 @@ export default function PostListing() {
                                 <div className="text-[var(--text-muted)]">{tr("تقييم من حقائق الإعلان الحالية فقط؛ لا يضمن ترتيبًا أو فهرسة.")}</div>
                             </div>
                         )}
+                        {/* Batch 3: live quality score + tips while
+                            posting/editing; never blocks publish. */}
+                        <QualityScorePanel countryCode={activeCountryCode} draft={{
+                            title: form.title || "",
+                            description: form.description || "",
+                            price: form.price ? Number(form.price) : null,
+                            category: form.category || "",
+                            subcategory: form.subcategory || undefined,
+                            custom_fields: form.custom_fields || {},
+                            images: form.images || [],
+                            city: form.city || undefined,
+                            district: form.district || undefined,
+                            ...selectionToIds(form.location),
+                            post_type: form.custom_fields?.post_type || undefined,
+                        }} />
                         <button type="button" data-testid="preview-toggle" onClick={() => setShowPreview((v) => !v)} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
                             <Eye className="w-3.5 h-3.5" /> {showPreview ? tr("إخفاء المعاينة") : tr("معاينة الإعلان قبل النشر")}
                         </button>

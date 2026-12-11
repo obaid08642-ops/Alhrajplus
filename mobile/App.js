@@ -63,6 +63,7 @@ import AdminDashboardScreen from "./src/screens/AdminDashboardScreen";
 import { BuyRequestsScreen, SupportTicketsScreen } from "./src/screens/WorkflowScreens";
 import { MyApplicationsScreen, CompanyScreen } from "./src/screens/JobsScreens";
 import { MyCarsScreen } from "./src/screens/MyCarsScreen";
+import { SellerDashboardScreen, MyReportsScreen } from "./src/screens/SellerOpsScreens";
 import { PriceAlertsScreen, SessionsScreen, SupportTicketDetailScreen, ReferralLeaderboardScreen, CallHistoryScreen, StorefrontSettingsScreen } from "./src/screens/JourneyScreens";
 import { theme, colors } from "./src/theme";
 import { registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
@@ -191,6 +192,8 @@ function Navigation() {
                 Flights: "flights",
                 Deals: "deals",
                 MyListings: "my-listings",
+                SellerDashboard: "seller-dashboard",
+                MyReports: "my-reports",
                 Favorites: "favorites",
                 Post: "post",
                 AIAssistant: "ai",
@@ -244,6 +247,8 @@ function Navigation() {
                 <Stack.Screen name="Favorites" component={FavoritesScreen} options={{ title: t("المفضلة") }} />
                 <Stack.Screen name="Watchlist" component={WatchlistScreen} options={{ title: t("قائمة المتابعة") }} />
                 <Stack.Screen name="MyListings" component={MyListingsScreen} options={{ title: t("إعلاناتي") }} />
+                <Stack.Screen name="SellerDashboard" component={SellerDashboardScreen} options={{ title: t("لوحة البائع") }} />
+                <Stack.Screen name="MyReports" component={MyReportsScreen} options={{ title: t("بلاغاتي") }} />
                 <Stack.Screen name="Chat" component={ChatScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Search" component={SearchScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: t("التصنيفات") }} />

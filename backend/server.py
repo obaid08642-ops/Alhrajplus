@@ -49,7 +49,7 @@ from taxonomy import (resolve_category_key, resolve_subcategory, catalog_payload
                       category_label, subcategory_label,
                       card_facts, CARD_FACT_FIELD_KEYS)
 from taxonomy_validation import (
-    validate_custom_fields, category_match_values,
+    validate_custom_fields, applicable_fields, category_match_values,
     subcategory_match_values, custom_field_query,
     build_custom_field_filters, custom_field_pairs,
     normalize_price_mode_relation, sync_post_type, remap_custom_fields,
@@ -75,6 +75,8 @@ import ai_suggestions as _ai_sugg
 import listing_format as _lfmt
 from price_position import compute_price_position
 import decision_numbers as _decision
+import seller_ops as _seller_ops
+import trust_core as _trust_core
 from search_engine import (
     normalize_arabic,
     build_search_blob,
@@ -618,7 +620,8 @@ async def _sensitive_no_store(request, call_next):
     if (path in ("/api", "/api/", "/api/push/unregister",
                  "/api/push/web/unsubscribe", "/api/buy-requests",
                  "/api/buy-requests/mine", "/api/listings/recent",
-                 "/api/following")
+                 "/api/following", "/api/seller/dashboard",
+                 "/api/reports/mine", "/api/listings/reconfirm-due")
             or path.startswith(("/api/auth/", "/api/cron/",
                                 "/api/chat/", "/api/support/",
                                 "/api/users/me/",
@@ -874,6 +877,12 @@ _RL_LIMITS = {
     "seo_page": int(os.environ.get("RATE_LIMIT_SEO_PAGE", "300")),
     "public_read": int(os.environ.get("RATE_LIMIT_PUBLIC_READ", "600")),
     "private_write": int(os.environ.get("RATE_LIMIT_PRIVATE_WRITE", "180")),
+    # Batch4: viewing proposals are a spam surface aimed at sellers;
+    # tighter than the generic private-write bucket. The risk
+    # preview fetches/compares per call, so it shares price_stats
+    # discipline via its own bucket.
+    "viewings": int(os.environ.get("RATE_LIMIT_VIEWINGS", "30")),
+    "risk_preview": int(os.environ.get("RATE_LIMIT_RISK_PREVIEW", "60")),
 }
 _RL_BUCKETS: dict = {}  # { "<kind>:<ip>": (window_start_ts, count) }
 
@@ -928,6 +937,11 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     if method == "HEAD" and path in ("/health", "/api/health",
                                      "/api/health/ready"):
         return None
+    # Batch4: viewings + risk preview before the broader fallbacks.
+    if path.startswith("/api/viewings"):
+        return "private_read" if method == "GET" else "viewings"
+    if method == "POST" and path == "/api/listings/risk-preview":
+        return "risk_preview"
     # Smoke16-B private families first (before broader listings/meta).
     if path.startswith("/api/chat/"):
         if method == "DELETE" or path.endswith("/delete-for-me"):
@@ -939,6 +953,8 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     if method == "GET" and (
             path in ("/api/buy-requests", "/api/buy-requests/mine",
                      "/api/support/tickets", "/api/listings/recent",
+                     "/api/seller/dashboard", "/api/reports/mine",
+                     "/api/listings/reconfirm-due",
                      "/api/users/me/resume", "/api/following",
                      "/api/users/me/job-applications",
                      "/api/users/me/job-applicants")
@@ -2791,6 +2807,13 @@ class ListingIn(BaseModel):
     post_type: Optional[str] = None  # offer | request
     # Phase 3 (3G): posting format over a real category.
     listing_format: Optional[str] = Field(default=None, pattern="^(standard|auction|story)$")
+    # Batch4 trust core: mandatory defect declaration for vehicles/
+    # phones/electronics (enforced in create_listing), plus optional
+    # seller-declared identifiers. IMEI/VIN are validated, then only
+    # a masked form + one-way hash are stored — never the full value.
+    defects_declaration: Optional[dict] = None
+    imei: Optional[str] = Field(default=None, max_length=32)
+    vin: Optional[str] = Field(default=None, max_length=32)
 
 class ListingDiscoveryPreviewIn(BaseModel):
     """Unpersisted, fact-bound discovery readiness input for listing authors."""
@@ -2824,6 +2847,9 @@ class ReportIn(BaseModel):
     target_type: str = ""  # listing | user | message
     target_id: str = ""
     reason: str
+    # Batch3 closed loop: optional stable category driving SLA
+    # severity (seller_ops.REPORT_CATEGORIES); absent = keyword scan.
+    category: Optional[str] = Field(default=None, max_length=32)
 
 class OfferIn(BaseModel):
     amount: float = Field(gt=0, le=1_000_000_000)
@@ -6468,6 +6494,7 @@ class ValuationIn(BaseModel):
         return value
 
 
+
 @api.post("/valuation")
 async def valuation(body: ValuationIn):
     """Pre-listing valuation for a would-be seller (batch 2).
@@ -6811,6 +6838,1739 @@ def _validate_listing_media_for_user(user: dict, images: Optional[list], videos:
             raise HTTPException(403, "الوسائط يجب أن تكون مرفوعة ضمن مساحة حسابك")
 
 
+# ============================================================
+# Batch3 slice A: seller dashboard + quality score + appeal +
+# closed report loop + still-available reconfirmation.
+# Pure logic lives in seller_ops.py; this layer owns auth, total
+# country isolation, block/ban handling and rate-limit buckets
+# (private_read/private_write via _rl_kind, admin via /api/admin/).
+# No payments anywhere: coins are points, featuring is existing.
+# ============================================================
+def _report_stamp(reason: str, category=None) -> dict:
+    """Batch3 closed-loop fields stamped on every new report row,
+    whichever surface filed it (listing/user/comment/question/
+    message): public status starts at received, SLA from severity."""
+    now = datetime.now(timezone.utc)
+    cat = str(category or "").strip().lower() or None
+    severity = _seller_ops.report_severity(cat, reason)
+    due = _seller_ops.report_sla_due(now, severity)
+    return {
+        "created_at": now.isoformat(), "updated_at": now.isoformat(),
+        "category": cat, "severity": severity,
+        "review_status": "received",
+        "sla_due_at": due.isoformat() if due else None,
+        "outcome_code": None,
+        "timeline": [{"status": "received", "at": now.isoformat()}],
+    }
+
+
+def _report_duplicate(existing: dict) -> dict:
+    view = _seller_ops.report_view(existing)
+    return {"id": existing["id"], "success": True, "duplicate": True,
+            "status": view["status"], "severity": view["severity"],
+            "sla_due_at": view["sla_due_at"]}
+
+
+async def _insert_report(doc: dict):
+    """Insert one open report; a concurrent duplicate (unique partial
+    index on reporter/target while open) resolves to the existing
+    row instead of a second open report inflating trust penalties.
+    Returns the duplicate response dict, or None on a fresh insert."""
+    try:
+        await db.reports.insert_one(doc)
+        return None
+    except DuplicateKeyError:
+        existing = await db.reports.find_one(
+            {"reporter_id": doc.get("reporter_id"),
+             "target_type": doc.get("target_type"),
+             "target_id": doc.get("target_id"),
+             "status": "open"}, {"_id": 0})
+        if existing:
+            return _report_duplicate(existing)
+        raise
+
+
+class QualityScoreIn(BaseModel):
+    """Pre-publish draft shape; every field optional so the score can
+    coach from the first keystroke. Country must be the account's
+    active country (field applicability is country-scoped)."""
+    title: str = Field(default="", max_length=120)
+    description: str = Field(default="", max_length=4000)
+    price: Optional[float] = Field(default=None, ge=0,
+                                   le=1_000_000_000_000,
+                                   allow_inf_nan=False)
+    category: str = Field(default="", max_length=80)
+    subcategory: Optional[str] = Field(default=None, max_length=80)
+    custom_fields: dict = Field(default_factory=dict)
+    images: List[str] = Field(default_factory=list, max_length=30)
+    city: Optional[str] = Field(default=None, max_length=120)
+    district: Optional[str] = Field(default=None, max_length=120)
+    region_id: Optional[str] = None
+    city_id: Optional[str] = None
+    district_id: Optional[str] = None
+    location_id: Optional[str] = None
+    post_type: Optional[str] = Field(default=None, max_length=32)
+    country_code: Optional[str] = None
+
+    @field_validator("price", mode="before")
+    @classmethod
+    def _price_not_bool(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("price must be a number")
+        return value
+    @field_validator("custom_fields", mode="before")
+    @classmethod
+    def _custom_fields_bounded(cls, value):
+        if isinstance(value, dict) and len(value) > 200:
+            raise ValueError("too many custom fields")
+        return value
+
+    @field_validator("images", mode="before")
+    @classmethod
+    def _images_bounded(cls, value):
+        if isinstance(value, list) and any(
+                isinstance(u, str) and len(u) > 2048 for u in value):
+            raise ValueError("image url too long")
+        return value
+
+
+class AppealIn(BaseModel):
+    message: str = Field(min_length=10, max_length=1000)
+
+
+class ReconfirmIn(BaseModel):
+    action: str = Field(pattern="^(still_available|sold)$")
+
+
+def _quality_for(listing: dict, country_code: str) -> dict:
+    """Quality score with the taxonomy fields applicable in-market."""
+    category = resolve_category_key(
+        str(listing.get("category") or "").strip().lower())
+    defs = []
+    if category:
+        defs = applicable_fields(
+            category, listing.get("subcategory"), country_code,
+            listing.get("post_type"))
+    return _seller_ops.quality_score(
+        {**listing, "category": category}, defs)
+
+
+def _quality_fields(listing: dict, country_code: str) -> dict:
+    """Stored quality snapshot written on create/edit."""
+    result = _quality_for(listing, country_code)
+    return {
+        "quality_score": result["score"],
+        "quality_grade": result["grade"],
+        "quality_breakdown": result["breakdown"],
+        "quality_tips": result["tips"],
+        "quality_computed_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@api.post("/listings/quality-score")
+async def listing_quality_score(body: QualityScoreIn, response: Response,
+                                user: dict = Depends(get_current_user)):
+    """Pre-publish quality score + breakdown + actionable tip keys.
+
+    Auth-only, country-isolated (applicable fields are dialect/
+    country scoped), nothing persisted. Unknown category is a 422;
+    no category yet scores with a choose_category tip.
+    """
+    _private_no_store(response)
+    country_code = _require_active_country(
+        user, body.country_code, action="حساب جودة الإعلان")
+    category = str(body.category or "").strip().lower()
+    subcategory = str(body.subcategory or "").strip().lower() or None
+    if category:
+        resolved = resolve_subcategory(category, subcategory)
+        if resolved and (resolved[0] == resolve_category_key(category)
+                         or (category, subcategory)
+                         in SUBCATEGORY_MIGRATION):
+            category, subcategory = resolved[0], resolved[1]
+        else:
+            category = resolve_category_key(category)
+        if not any(c["key"] == category for c in CATEGORIES):
+            raise HTTPException(422, "فئة غير صالحة")
+        cat = next(c for c in CATEGORIES if c["key"] == category)
+        if subcategory and subcategory not in {
+                str(sub.get("key") or "")
+                for sub in cat.get("subcategories") or []}:
+            raise HTTPException(422, "فئة فرعية غير صالحة لهذه الفئة")
+    draft = {
+        "title": body.title, "description": body.description,
+        "price": body.price, "category": category,
+        "subcategory": subcategory,
+        "custom_fields": body.custom_fields or {},
+        "images": body.images or [], "city": body.city,
+        "district": body.district, "region_id": body.region_id,
+        "city_id": body.city_id, "district_id": body.district_id,
+        "location_id": body.location_id, "post_type": body.post_type,
+    }
+    result = _quality_for(draft, country_code)
+    return {**result, "country_code": country_code,
+            "category": category or None, "subcategory": subcategory}
+
+
+
+# ============================================================
+# Batch4 slice A: backend trust core — pre-publish risk score,
+# duplicate-photo detection, mandatory defect disclosure +
+# identifier fields, safe-meeting viewings. Pure logic lives in
+# trust_core.py; this layer owns auth, total country isolation,
+# block/mute handling, SSRF-safe media fetching and rate buckets
+# (viewings / risk_preview via _rl_kind). No payments anywhere.
+# Contract for slice B/C: docs/GAP-BATCH4-CONTRACT.md.
+# ============================================================
+
+# Stored listing fields that must never ride a public surface:
+# risk internals (admin/owner only), photo fingerprints, identifier
+# hashes, and the raw price-percentile snapshot (the detail handler
+# re-attaches a public block after scrubbing).
+_TRUST_PRIVATE_FIELDS = (
+    "risk_score", "risk_level", "risk_reasons", "risk_computed_at",
+    "media_hashes", "media_hash_bands", "identifiers",
+    "price_percentile_snapshot", "duplicate_photo_of",
+)
+
+
+def _mask_defect_notes(declaration: dict) -> dict:
+    """Defect notes are shown on the public detail page, so contact
+    details inside them are masked at storage time (same law as
+    public replies)."""
+    items = []
+    for item in declaration.get("items") or []:
+        note, _flags = _qa.mask_contact_info(item.get("note") or "")
+        items.append({"code": item["code"], "note": note})
+    return {"status": declaration["status"], "items": items}
+
+
+def _validated_declaration(raw, category, subcategory, post_type,
+                           *, required_missing_ok=False):
+    """Validate a supplied declaration; enforce presence when the
+    category requires it. Returns the normalized declaration or
+    None (not required and not supplied / grandfathered edit)."""
+    required = _trust_core.disclosure_required(
+        category, subcategory, post_type)
+    if raw is None:
+        if required and not required_missing_ok:
+            raise HTTPException(
+                422, "defects_declaration: يجب الإجابة عن سؤال "
+                     "العيوب قبل النشر (لا عيوب مُعلنة أو قائمة "
+                     "العيوب)")
+        return None
+    try:
+        declaration = _trust_core.validate_defects_declaration(raw)
+    except ValueError as exc:
+        raise HTTPException(422, f"defects_declaration: {exc}")
+    return _mask_defect_notes(declaration)
+
+
+def _identifier_updates(raw_imei, raw_vin, custom_fields):
+    """Validate seller-declared IMEI/VIN and build stored records.
+
+    Sources: top-level imei/vin, or the legacy taxonomy field
+    custom_fields.vin (cars). The full value is never stored:
+    custom_fields.vin is rewritten to the masked form so spec rows
+    and search blobs can never carry the full chassis number, and
+    the identifiers record holds masked + one-way hash only.
+    Returns (identifiers_dict_or_None, custom_fields). A supplied
+    but invalid identifier is a 422, never silently dropped.
+    """
+    identifiers = {}
+    if raw_imei is not None and str(raw_imei).strip():
+        imei = _trust_core.normalize_imei(raw_imei)
+        if not imei:
+            raise HTTPException(
+                422, "imei: رقم IMEI غير صحيح (15 رقمًا مع رقم "
+                     "تحقق صالح)")
+        identifiers["imei"] = _trust_core.identifier_record(
+            "imei", imei)
+    vin_source = raw_vin
+    if (vin_source is None or not str(vin_source).strip()) \
+            and isinstance(custom_fields, dict):
+        vin_source = custom_fields.get("vin")
+    if vin_source is not None and str(vin_source).strip():
+        vin = _trust_core.normalize_vin(vin_source)
+        if not vin:
+            # A legacy masked value riding an edit payload (the
+            # stored cf.vin is already masked) is not a new
+            # declaration — keep it as-is instead of 422ing the
+            # seller for our own masking.
+            if "•" in str(vin_source):
+                vin = None
+            else:
+                raise HTTPException(
+                    422, "vin: رقم الهيكل/الشاسيه غير صحيح "
+                         "(17 حرفًا/رقمًا)")
+        if vin:
+            identifiers["vin"] = _trust_core.identifier_record(
+                "vin", vin)
+            if isinstance(custom_fields, dict):
+                custom_fields["vin"] = _trust_core.mask_vin(vin)
+    return (identifiers or None), custom_fields
+
+
+def _validate_permit_fields(category, custom_fields) -> None:
+    """Declared permit/licence numbers beyond SA FAL (which
+    _validate_re_license owns): AE trakheesi + agent_license in
+    other markets. Format-checked when supplied, always labelled
+    advertiser-declared / unverified on display — no registry
+    lookup exists for any of them."""
+    if str(category or "").strip().lower() != "realestate":
+        return
+    cf = custom_fields or {}
+    for key in ("agent_license", "trakheesi_permit"):
+        raw = str(cf.get(key) or "").strip()
+        if not raw:
+            continue
+        normalized = raw.translate(
+            str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+        normalized = re.sub(r"[\s\-/]", "", normalized)
+        if not re.fullmatch(r"[A-Za-z0-9]{4,30}", normalized):
+            raise HTTPException(
+                422, f"{key}: رقم التصريح/الترخيص غير صحيح")
+        cf[key] = normalized
+
+
+# --- duplicate-photo fingerprints -------------------------------------
+# Image bytes are fetched ONLY from the platform media host. Any
+# other URL (legacy/external) still gets a URL fingerprint, so the
+# exact same media URL reused by another seller is detected without
+# ever fetching an attacker-chosen address (SSRF law).
+_MEDIA_FETCH_HOSTS = {"res.cloudinary.com"}
+_MEDIA_FETCH_MAX_BYTES = 3 * 1024 * 1024
+_MEDIA_HASH_MAX_IMAGES = 10
+
+
+async def _fetch_image_bytes(url: str):
+    from urllib.parse import urlparse
+    parsed = urlparse(url or "")
+    if parsed.scheme != "https" or \
+            parsed.netloc.lower() not in _MEDIA_FETCH_HOSTS:
+        return None
+    try:
+        async with httpx.AsyncClient(
+                timeout=5.0, follow_redirects=False) as client:
+            async with client.stream("GET", url) as resp:
+                if resp.status_code != 200:
+                    return None
+                ctype = (resp.headers.get("content-type") or "")
+                if not ctype.startswith("image/"):
+                    return None
+                chunks, total = [], 0
+                async for chunk in resp.aiter_bytes(65536):
+                    total += len(chunk)
+                    if total > _MEDIA_FETCH_MAX_BYTES:
+                        return None
+                    chunks.append(chunk)
+                return b"".join(chunks)
+    except Exception:
+        return None
+
+
+async def _media_fingerprints(images, *, max_images=None):
+    """[{url_hash, dhash, ahash, status}] for the listing's photos.
+    status: hashed | url_only (bytes not fetchable/decodable)."""
+    urls = [u for u in (images or [])
+            if isinstance(u, str) and u.strip()]
+    urls = urls[:max_images or _MEDIA_HASH_MAX_IMAGES]
+    semaphore = asyncio.Semaphore(4)
+
+    async def one(url):
+        record = {
+            "url_hash": _trust_core.url_fingerprint(url),
+            "dhash": None, "ahash": None, "status": "url_only",
+        }
+        async with semaphore:
+            data = await _fetch_image_bytes(url)
+        if data:
+            dhash = _trust_core.dhash_bytes(data)
+            if dhash:
+                record["dhash"] = dhash
+                record["ahash"] = _trust_core.ahash_bytes(data)
+                record["status"] = "hashed"
+        return record
+
+    if not urls:
+        return []
+    return list(await asyncio.gather(*(one(u) for u in urls)))
+
+
+async def _duplicate_photo_signal(fingerprints, *, country_code,
+                                  seller_id, exclude_listing_id=None):
+    """Cross-seller duplicate detection inside ONE market.
+
+    Candidates: same URL fingerprint, same dHash, or sharing an LSH
+    band (near-duplicate candidates, Hamming-verified in Python).
+    Same-seller reuse is reported separately and never penalized —
+    relisting your own item with your own photos is legitimate.
+    Returns (other_seller_listing_ids, same_seller_reuse_bool).
+    """
+    if not fingerprints:
+        return [], False
+    url_hashes = [f["url_hash"] for f in fingerprints]
+    dhashes = [f["dhash"] for f in fingerprints if f.get("dhash")]
+    bands = sorted({band for d in dhashes
+                    for band in _trust_core.hash_bands(d)})
+    clauses = [{"media_hashes.url_hash": {"$in": url_hashes}}]
+    if dhashes:
+        clauses.append({"media_hashes.dhash": {"$in": dhashes}})
+    if bands:
+        clauses.append({"media_hash_bands": {"$in": bands}})
+    query = {"country_code": country_code, "$or": clauses}
+    if exclude_listing_id:
+        query["id"] = {"$ne": exclude_listing_id}
+    rows = await db.listings.find(
+        query, {"_id": 0, "id": 1, "user_id": 1,
+                "media_hashes": 1}).sort(
+        [("created_at", -1), ("id", -1)]).limit(300).to_list(
+        length=300)
+    other_ids, same_seller = [], False
+    for row in rows:
+        matched = False
+        for stored in row.get("media_hashes") or []:
+            if not isinstance(stored, dict):
+                continue
+            if stored.get("url_hash") in url_hashes:
+                matched = True
+                break
+            for dhash in dhashes:
+                distance = _trust_core.hamming_hex(
+                    dhash, stored.get("dhash"))
+                if distance is not None and distance <= \
+                        _trust_core.NEAR_DUPLICATE_MAX_DISTANCE:
+                    matched = True
+                    break
+            if matched:
+                break
+        if not matched:
+            continue
+        if row.get("user_id") == seller_id:
+            same_seller = True
+        elif row.get("id"):
+            other_ids.append(row["id"])
+    return other_ids[:10], same_seller
+
+
+async def _duplicate_identifier_signal(identifiers, *, country_code,
+                                       seller_id,
+                                       exclude_listing_id=None):
+    """Same IMEI/VIN hash declared on another seller's listing in
+    the same market (a stolen/cloned-item shape)."""
+    if not identifiers:
+        return False
+    clauses = []
+    for kind, rec in identifiers.items():
+        if isinstance(rec, dict) and rec.get("hash"):
+            clauses.append({f"identifiers.{kind}.hash": rec["hash"]})
+    if not clauses:
+        return False
+    query = {"country_code": country_code, "user_id": {"$ne": seller_id},
+             "$or": clauses}
+    if exclude_listing_id:
+        query["id"] = {"$ne": exclude_listing_id}
+    return bool(await db.listings.find_one(query, {"_id": 1}))
+
+
+async def _comparable_prices(country_code, category, subcategory,
+                             city, exclude_id=None):
+    """Comparable sample on the valuation ladder (city+subcategory
+    -> country+subcategory -> country+category), per-seller capped,
+    first scope clearing the 8-sample honesty gate wins. Returns
+    (prices, scope) or ([], None) below the gate everywhere."""
+    scopes = []
+    if subcategory and city:
+        scopes.append(("city_subcategory", subcategory, city))
+    if subcategory:
+        scopes.append(("country_subcategory", subcategory, None))
+    elif city:
+        scopes.append(("city_category", None, city))
+    scopes.append(("country_category", None, None))
+    for scope, sub, scope_city in scopes:
+        q, _cc, _code = _price_stats_query(
+            country_code, category, sub, exclude_id=exclude_id,
+            city=scope_city)
+        items = await db.listings.find(
+            q, {"_id": 0, "price": 1, "user_id": 1}).sort(
+            [("created_at", -1), ("id", -1)]).limit(500).to_list(
+            length=500)
+        prices = _finite_prices(_cap_per_seller(items))
+        if len(prices) >= 8:
+            return prices, scope
+    return [], None
+
+
+def _contact_in_description(text: str) -> bool:
+    flags = detect_moderation_flags(text or "")
+    return any(f in flags for f in ("phone_spam", "offsite_contact"))
+
+
+async def _compute_listing_risk(*, user, country_code, category,
+                                subcategory, post_type, title,
+                                description, price, city, images,
+                                declaration, identifiers,
+                                exclude_listing_id=None,
+                                max_images=None):
+    """Full risk computation shared by create/edit/preview.
+
+    Returns {risk, price_percentile, fingerprints, duplicate_of,
+    same_seller_photo_reuse}. Every signal is observed, never
+    assumed: no comparable sample -> no price signal and no
+    percentile block; unfetchable photos -> URL fingerprint only.
+    """
+    fingerprints = await _media_fingerprints(
+        images, max_images=max_images)
+    duplicate_of, same_seller_reuse = await _duplicate_photo_signal(
+        fingerprints, country_code=country_code,
+        seller_id=user["id"], exclude_listing_id=exclude_listing_id)
+    dup_identifier = await _duplicate_identifier_signal(
+        identifiers, country_code=country_code, seller_id=user["id"],
+        exclude_listing_id=exclude_listing_id)
+
+    percentile = None
+    price_ratio = None
+    subject = {"price": price, "currency_code": None,
+               "currency": None, "custom_fields": {},
+               "listing_format": "standard"}
+    if _subject_price_comparable(subject, country_code):
+        prices, scope = await _comparable_prices(
+            country_code, category, subcategory, city,
+            exclude_id=exclude_listing_id)
+        if prices:
+            percentile = _trust_core.price_percentile_block(
+                price, prices, scope,
+                computed_at=datetime.now(timezone.utc).isoformat())
+            if percentile and percentile.get("median"):
+                price_ratio = float(price) / percentile["median"]
+
+    # Brand-new account in a high-value category.
+    new_high_value = False
+    if category in _trust_core.HIGH_VALUE_CATEGORIES:
+        created = _trust_core.parse_dt(user.get("created_at"))
+        now = datetime.now(timezone.utc)
+        if created and now - created < timedelta(
+                days=_trust_core.NEW_ACCOUNT_DAYS):
+            new_high_value = True
+        else:
+            prior = await db.listings.count_documents({
+                "user_id": user["id"], "country_code": country_code,
+                "$or": [{"moderation": "approved"},
+                        {"moderation": {"$exists": False}},
+                        {"moderation": None}]})
+            new_high_value = prior == 0
+
+    # Repeated near-identical own listings (same normalized title,
+    # same market, still live-ish). The listing being edited is
+    # excluded so an edit never counts itself.
+    repeated = 0
+    norm_title = " ".join(str(title or "").strip().lower().split())
+    if norm_title:
+        own_query = {
+            "user_id": user["id"], "country_code": country_code,
+            "status": {"$in": ["active", "paused"]},
+        }
+        if exclude_listing_id:
+            own_query["id"] = {"$ne": exclude_listing_id}
+        own_rows = await db.listings.find(
+            own_query, {"_id": 0, "title": 1, "price": 1}).sort(
+            [("created_at", -1)]).limit(100).to_list(length=100)
+        for row in own_rows:
+            other_title = " ".join(
+                str(row.get("title") or "").strip().lower().split())
+            if other_title == norm_title:
+                repeated += 1
+
+    url_hashes = [f["url_hash"] for f in fingerprints]
+    dhashes = [f["dhash"] for f in fingerprints if f.get("dhash")]
+    reused_within = len(url_hashes) != len(set(url_hashes)) or \
+        len(dhashes) != len(set(dhashes))
+
+    required = _trust_core.disclosure_required(
+        category, subcategory, post_type)
+    risk = _trust_core.compute_risk({
+        "price_ratio": price_ratio,
+        "duplicate_photo_other_seller": bool(duplicate_of),
+        "duplicate_identifier_other_seller": dup_identifier,
+        "new_account_high_value": new_high_value,
+        "contact_in_description": _contact_in_description(
+            description),
+        "repeated_identical_count": repeated,
+        "missing_defect_disclosure": required and not declaration,
+        "reused_photo_within_listing": reused_within,
+    })
+    return {
+        "risk": risk,
+        "price_percentile": percentile,
+        "fingerprints": fingerprints,
+        "duplicate_of": duplicate_of,
+        "same_seller_photo_reuse": same_seller_reuse,
+    }
+
+
+def _risk_storage_fields(result: dict) -> dict:
+    """Listing-doc fields stamped on create/edit from a risk
+    computation (scrubbed from every public surface)."""
+    risk = result["risk"]
+    fingerprints = result["fingerprints"]
+    return {
+        "risk_score": risk["score"],
+        "risk_level": risk["level"],
+        "risk_reasons": [r["code"] for r in risk["reasons"]],
+        "risk_computed_at": datetime.now(timezone.utc).isoformat(),
+        "media_hashes": fingerprints,
+        "media_hash_bands": sorted({
+            band for f in fingerprints if f.get("dhash")
+            for band in _trust_core.hash_bands(f["dhash"])}),
+        "duplicate_photo_of": result["duplicate_of"],
+        "price_percentile_snapshot": result["price_percentile"],
+    }
+
+
+def _risk_public_summary(result_or_listing: dict) -> dict:
+    """Owner/preview summary: score + level + reason codes. Never
+    weights, never the other seller's listing ids."""
+    if "risk" in result_or_listing:
+        risk = result_or_listing["risk"]
+        return {
+            "score": risk["score"], "level": risk["level"],
+            "reasons": risk["reasons"],
+            "routes_to_review": risk["routes_to_review"],
+            "same_seller_photo_reuse":
+                result_or_listing.get("same_seller_photo_reuse",
+                                      False),
+        }
+    return {
+        "score": result_or_listing.get("risk_score"),
+        "level": result_or_listing.get("risk_level"),
+        "reasons": [{"code": c} for c in
+                    result_or_listing.get("risk_reasons") or []],
+        "routes_to_review":
+            result_or_listing.get("risk_level") == "high",
+    }
+
+
+class RiskPreviewIn(BaseModel):
+    """Pre-publish draft shape for the risk preview; mirrors the
+    quality-score input plus disclosure/identifier fields."""
+    title: str = Field(default="", max_length=120)
+    description: str = Field(default="", max_length=4000)
+    price: Optional[float] = Field(
+        default=None, ge=0, le=1_000_000_000_000,
+        allow_inf_nan=False)
+    category: str = Field(default="", max_length=80)
+    subcategory: Optional[str] = Field(default=None, max_length=80)
+    custom_fields: dict = Field(default_factory=dict)
+    images: List[str] = Field(default_factory=list, max_length=30)
+    city: Optional[str] = Field(default=None, max_length=120)
+    post_type: Optional[str] = Field(default=None, max_length=32)
+    country_code: Optional[str] = None
+    defects_declaration: Optional[dict] = None
+    imei: Optional[str] = Field(default=None, max_length=32)
+    vin: Optional[str] = Field(default=None, max_length=32)
+    listing_id: Optional[str] = Field(default=None, max_length=80)
+
+    @field_validator("price", mode="before")
+    @classmethod
+    def _price_not_bool(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("price must be a number")
+        return value
+
+    @field_validator("custom_fields", mode="before")
+    @classmethod
+    def _custom_fields_bounded(cls, value):
+        if isinstance(value, dict) and len(value) > 200:
+            raise ValueError("too many custom fields")
+        return value
+
+    @field_validator("images", mode="before")
+    @classmethod
+    def _images_bounded(cls, value):
+        if isinstance(value, list) and any(
+                isinstance(u, str) and len(u) > 2048 for u in value):
+            raise ValueError("image url too long")
+        return value
+
+
+@api.post("/listings/risk-preview")
+async def listing_risk_preview(body: RiskPreviewIn,
+                               response: Response,
+                               user: dict = Depends(get_current_user)):
+    """Pre-publish risk score + reason codes + price percentile.
+
+    Auth-only, country-isolated, nothing persisted. The post form
+    calls this before publish so the seller can fix signals (add
+    the defect declaration, remove contact details, reprice)
+    instead of discovering a moderation hold afterwards. A high
+    score here means the listing WILL route to moderation review
+    on publish — never a silent rejection or an auto-ban.
+    """
+    _private_no_store(response)
+    country_code = _require_active_country(
+        user, body.country_code, action="فحص مخاطر الإعلان")
+    category = str(body.category or "").strip().lower()
+    subcategory = str(body.subcategory or "").strip().lower() or None
+    if category:
+        resolved = resolve_subcategory(category, subcategory)
+        if resolved and (resolved[0] == resolve_category_key(category)
+                         or (category, subcategory)
+                         in SUBCATEGORY_MIGRATION):
+            category, subcategory = resolved[0], resolved[1]
+        else:
+            category = resolve_category_key(category)
+        if not any(c["key"] == category for c in CATEGORIES):
+            raise HTTPException(422, "فئة غير صالحة")
+        cat = next(c for c in CATEGORIES if c["key"] == category)
+        if subcategory and subcategory not in {
+                str(sub.get("key") or "")
+                for sub in cat.get("subcategories") or []}:
+            raise HTTPException(422, "فئة فرعية غير صالحة لهذه الفئة")
+    custom_fields = dict(body.custom_fields or {})
+    declaration = _validated_declaration(
+        body.defects_declaration, category, subcategory,
+        body.post_type, required_missing_ok=True)
+    identifiers, custom_fields = _identifier_updates(
+        body.imei, body.vin, custom_fields)
+    exclude_id = None
+    if body.listing_id:
+        own = await db.listings.find_one(
+            {"id": body.listing_id, "user_id": user["id"]},
+            {"_id": 0, "id": 1, "country_code": 1})
+        if not own or country_code_or_default(
+                own.get("country_code")) != country_code:
+            raise HTTPException(404, "الإعلان غير موجود")
+        exclude_id = body.listing_id
+    result = await _compute_listing_risk(
+        user=user, country_code=country_code, category=category,
+        subcategory=subcategory, post_type=body.post_type,
+        title=body.title, description=body.description,
+        price=body.price, city=body.city, images=body.images,
+        declaration=declaration, identifiers=identifiers,
+        exclude_listing_id=exclude_id, max_images=6)
+    required = _trust_core.disclosure_required(
+        category, subcategory, body.post_type)
+    return {
+        **_risk_public_summary(result),
+        "price_percentile": result["price_percentile"],
+        "disclosure": {
+            "required": required,
+            "answered": declaration is not None,
+            "status": (declaration or {}).get("status"),
+        },
+        "country_code": country_code,
+        "category": category or None,
+        "subcategory": subcategory,
+    }
+
+
+def _attach_trust_blocks(item: dict) -> dict:
+    """Detail payload trust blocks, attached AFTER the public scrub
+    (which pops the stored private fields): defect disclosure,
+    masked identifiers, and the price-percentile snapshot. The
+    percentile only exists when the 8-sample honesty gate was met
+    at create/edit time; computed_at + samples label its age."""
+    item["disclosure"] = _trust_core.disclosure_block(item)
+    item["identifiers"] = _trust_core.public_identifiers(item)
+    snapshot = item.pop("price_percentile_snapshot", None)
+    item["price_percentile"] = snapshot \
+        if isinstance(snapshot, dict) else None
+    # Legacy rows may still carry a full VIN in custom_fields (pre-
+    # batch4 writes). Mask it on the way out; the stored value is
+    # rewritten masked on the next edit.
+    cf = item.get("custom_fields")
+    if isinstance(cf, dict) and cf.get("vin"):
+        vin = _trust_core.normalize_vin(cf["vin"])
+        if vin:
+            cf["vin"] = _trust_core.mask_vin(vin)
+    return item
+
+
+# --- safe-meeting viewings --------------------------------------------
+
+class ViewingProposeIn(BaseModel):
+    listing_id: str = Field(min_length=1, max_length=80)
+    proposed_at: str = Field(min_length=10, max_length=64)
+    place_name: str = Field(min_length=3, max_length=120)
+    note: Optional[str] = Field(default=None, max_length=500)
+    conversation_id: Optional[str] = Field(default=None,
+                                           max_length=160)
+    country_code: Optional[str] = None
+
+
+class ViewingRespondIn(BaseModel):
+    action: str = Field(pattern="^(accept|decline)$")
+
+
+class ViewingNoShowIn(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+def _viewing_view(row: dict, viewer_id: str) -> dict:
+    return {
+        "id": row["id"],
+        "listing_id": row.get("listing_id"),
+        "listing_title": row.get("listing_title"),
+        "conversation_id": row.get("conversation_id"),
+        "country_code": row.get("country_code"),
+        "buyer_id": row.get("buyer_id"),
+        "seller_id": row.get("seller_id"),
+        "proposer_id": row.get("proposer_id"),
+        "is_proposer": row.get("proposer_id") == viewer_id,
+        "role": "seller" if row.get("seller_id") == viewer_id
+                else "buyer",
+        "proposed_at": row.get("proposed_at"),
+        "place_name": row.get("place_name"),
+        "note": row.get("note"),
+        "status": row.get("status"),
+        "history": row.get("history") or [],
+        "no_show_reported_by": row.get("no_show_reported_by") or [],
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+        "safety": {
+            "safety_url": "/safety",
+            "tip_codes": [t["code"] for t in
+                          _trust_core.safety_tips_payload(
+                              row.get("country_code") or "SA"
+                          )["tips"]],
+        },
+    }
+
+
+async def _notify_viewing(row: dict, recipient_id: str, template: str,
+                          params: dict, dedupe_suffix: str = ""):
+    try:
+        await _send_user_notification(
+            recipient_id, ntype="viewing",
+            url=f"/viewings/{row['id']}",
+            extra_data={
+                "entity": "viewing", "entity_id": row["id"],
+                "viewing_id": row["id"],
+                "listing_id": row.get("listing_id"),
+                "country_code": row.get("country_code"),
+                "dedupe_key": f"viewing:{row['id']}:{template}:"
+                              f"{recipient_id}{dedupe_suffix}",
+            },
+            pref_key="messages", template=template, params=params)
+    except Exception:
+        logger.debug("viewing notification failed", exc_info=True)
+
+
+@api.get("/viewings/safety-tips")
+async def viewing_safety_tips(response: Response,
+                              country_code: Optional[str] = None,
+                              user: dict = Depends(get_current_user)):
+    """Safe-meeting tips payload (references the /safety page)."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض نصائح المقابلة الآمنة")
+    return _trust_core.safety_tips_payload(active_cc)
+
+
+@api.post("/viewings")
+async def propose_viewing(body: ViewingProposeIn, response: Response,
+                          user: dict = Depends(get_current_user)):
+    """Propose a safe-meeting viewing for a public listing.
+
+    Buyer proposes to the seller (or the seller proposes a time to
+    a buyer who already has a conversation — proposer must be one
+    of the two parties; the listing owner is always the seller).
+    Public-place name only: no home address is required or stored,
+    and contact details in place/note are masked. Blocks refuse
+    outright; notification mutes are honoured by the notification
+    layer. No payments are involved at any step.
+    """
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="اقتراح موعد معاينة")
+    listing = await db.listings.find_one(
+        public_listing_filter_for_country(
+            active_cc, {"id": body.listing_id}),
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1,
+         "country_code": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    seller_id = listing["user_id"]
+    if seller_id == user["id"]:
+        raise HTTPException(
+            422, "لا يمكنك اقتراح معاينة لإعلانك — يقترحها المشتري")
+    buyer_id = user["id"]
+    if seller_id in await _blocked_user_ids(user["id"]):
+        raise HTTPException(403, "لا يمكن التواصل مع هذا المستخدم")
+    proposed_at = _trust_core.parse_dt(body.proposed_at)
+    now = datetime.now(timezone.utc)
+    if not proposed_at:
+        raise HTTPException(422, "proposed_at: موعد غير صحيح")
+    if proposed_at < now + _trust_core.VIEWING_MIN_LEAD:
+        raise HTTPException(
+            422, "اختر موعدًا بعد نصف ساعة على الأقل من الآن")
+    if proposed_at > now + _trust_core.VIEWING_MAX_LEAD:
+        raise HTTPException(422, "الموعد بعيد جدًا (٣٠ يومًا كحد أقصى)")
+    place_name, place_flags = _qa.mask_contact_info(
+        body.place_name.strip())
+    if place_flags:
+        raise HTTPException(
+            422, "place_name: اكتب اسم مكان عام فقط دون بيانات "
+                 "تواصل")
+    note = None
+    if body.note and body.note.strip():
+        note, _note_flags = _qa.mask_contact_info(body.note.strip())
+    conversation_id = "_".join(sorted([buyer_id, seller_id]))
+    if body.conversation_id and \
+            body.conversation_id != conversation_id:
+        raise HTTPException(422, "conversation_id غير مطابق للطرفين")
+    # Anti-spam: daily proposal cap + one pending proposal per
+    # buyer/listing pair.
+    day_start = (now - timedelta(days=1)).isoformat()
+    recent = await db.viewing_appointments.count_documents({
+        "proposer_id": user["id"], "country_code": active_cc,
+        "created_at": {"$gte": day_start}})
+    if recent >= _trust_core.VIEWING_DAILY_PROPOSAL_CAP:
+        raise HTTPException(
+            429, "وصلت إلى حد اقتراحات المعاينة اليومي")
+    pending = await db.viewing_appointments.count_documents({
+        "buyer_id": buyer_id, "listing_id": body.listing_id,
+        "country_code": active_cc, "status": "proposed"})
+    if pending >= _trust_core.VIEWING_PENDING_PER_LISTING_CAP:
+        raise HTTPException(
+            409, "لديك اقتراح معاينة معلّق لهذا الإعلان بالفعل")
+    row = {
+        "id": str(uuid.uuid4()),
+        "listing_id": body.listing_id,
+        "listing_title": (listing.get("title") or "")[:120],
+        "conversation_id": conversation_id,
+        "country_code": active_cc,
+        "buyer_id": buyer_id,
+        "seller_id": seller_id,
+        "proposer_id": user["id"],
+        "proposed_at": proposed_at.isoformat(),
+        "place_name": place_name,
+        "note": note,
+        "status": "proposed",
+        "history": [{"action": "propose", "by": user["id"],
+                     "at": now.isoformat()}],
+        "no_show_reported_by": [],
+        "reminders_sent": [],
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat(),
+    }
+    await db.viewing_appointments.insert_one(row)
+    row.pop("_id", None)
+    await _notify_viewing(
+        row, seller_id, "viewing_proposed",
+        {"title": row["listing_title"],
+         "place": place_name,
+         "when": proposed_at.strftime("%Y-%m-%d %H:%M UTC")})
+    return _viewing_view(row, user["id"])
+
+
+@api.get("/viewings/mine")
+async def my_viewings(response: Response,
+                      status: Optional[str] = None,
+                      country_code: Optional[str] = None,
+                      limit: int = Query(50, ge=1, le=100),
+                      user: dict = Depends(get_current_user)):
+    """My viewings in the active market (as buyer or seller)."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض مواعيد المعاينة")
+    if status and status not in _trust_core.VIEWING_STATUSES:
+        raise HTTPException(422, "status غير صحيح")
+    query = {
+        "country_code": active_cc,
+        "$or": [{"buyer_id": user["id"]}, {"seller_id": user["id"]}],
+    }
+    if status:
+        query["status"] = status
+    rows = await db.viewing_appointments.find(query, {"_id": 0}).sort(
+        [("proposed_at", 1), ("id", 1)]).limit(limit).to_list(
+        length=limit)
+    blocked = set(await _blocked_user_ids(user["id"]))
+    items = [_viewing_view(r, user["id"]) for r in rows
+             if (r.get("buyer_id") if r.get("seller_id") == user["id"]
+                 else r.get("seller_id")) not in blocked]
+    return {"items": items, "country_code": active_cc}
+
+
+async def _own_viewing_or_404(viewing_id: str, user: dict) -> dict:
+    active_cc = country_code_or_default(user.get("country_code"),
+                                        "SA")
+    row = await db.viewing_appointments.find_one(
+        {"id": viewing_id, "country_code": active_cc}, {"_id": 0})
+    if not row or user["id"] not in (row.get("buyer_id"),
+                                     row.get("seller_id")):
+        raise HTTPException(404, "موعد المعاينة غير موجود")
+    other = row["seller_id"] if row["buyer_id"] == user["id"] \
+        else row["buyer_id"]
+    if other in await _blocked_user_ids(user["id"]):
+        raise HTTPException(404, "موعد المعاينة غير موجود")
+    return row
+
+
+@api.get("/viewings/{viewing_id}")
+async def get_viewing(viewing_id: str, response: Response,
+                      user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    row = await _own_viewing_or_404(viewing_id, user)
+    return _viewing_view(row, user["id"])
+
+
+async def _transition_viewing(viewing_id: str, action: str,
+                              user: dict) -> dict:
+    row = await _own_viewing_or_404(viewing_id, user)
+    now = datetime.now(timezone.utc)
+    proposed_at = _trust_core.parse_dt(row.get("proposed_at"))
+    new_status, error = _trust_core.viewing_transition(
+        row.get("status"), action,
+        is_proposer=row.get("proposer_id") == user["id"],
+        now=now, proposed_at=proposed_at or now)
+    if error:
+        raise HTTPException(409, f"viewing_{error}")
+    history = list(row.get("history") or []) + [
+        {"action": action, "by": user["id"], "at": now.isoformat()}]
+    claim = await db.viewing_appointments.update_one(
+        {"id": viewing_id, "status": row.get("status")},
+        {"$set": {"status": new_status, "history": history,
+                  "updated_at": now.isoformat()}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "viewing_state_changed")
+    row = {**row, "status": new_status, "history": history,
+           "updated_at": now.isoformat()}
+    other = row["seller_id"] if row["buyer_id"] == user["id"] \
+        else row["buyer_id"]
+    template = {
+        "accept": "viewing_accepted",
+        "decline": "viewing_declined",
+        "cancel": "viewing_cancelled",
+        "complete": "viewing_completed",
+    }.get(action)
+    if template:
+        await _notify_viewing(
+            row, other, template,
+            {"title": row.get("listing_title") or "",
+             "place": row.get("place_name") or "",
+             "when": (proposed_at or now).strftime(
+                 "%Y-%m-%d %H:%M UTC")})
+    return row
+
+
+@api.post("/viewings/{viewing_id}/respond")
+async def respond_viewing(viewing_id: str, body: ViewingRespondIn,
+                          response: Response,
+                          user: dict = Depends(get_current_user)):
+    """Seller accepts/declines a proposed viewing."""
+    _private_no_store(response)
+    row = await _transition_viewing(viewing_id, body.action, user)
+    return _viewing_view(row, user["id"])
+
+
+@api.post("/viewings/{viewing_id}/cancel")
+async def cancel_viewing(viewing_id: str, response: Response,
+                         user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    row = await _transition_viewing(viewing_id, "cancel", user)
+    return _viewing_view(row, user["id"])
+
+
+@api.post("/viewings/{viewing_id}/complete")
+async def complete_viewing(viewing_id: str, response: Response,
+                           user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    row = await _transition_viewing(viewing_id, "complete", user)
+    return _viewing_view(row, user["id"])
+
+
+@api.post("/viewings/{viewing_id}/report-no-show")
+async def report_viewing_no_show(viewing_id: str,
+                                 body: ViewingNoShowIn,
+                                 response: Response,
+                                 user: dict = Depends(get_current_user)):
+    """Report that the other party did not show up. Feeds the
+    existing closed report loop (reporter sees timeline/SLA; no
+    public score is created). Once per party per viewing."""
+    _private_no_store(response)
+    row = await _own_viewing_or_404(viewing_id, user)
+    if user["id"] in (row.get("no_show_reported_by") or []):
+        raise HTTPException(409, "بلّغت عن عدم الحضور من قبل")
+    now = datetime.now(timezone.utc)
+    proposed_at = _trust_core.parse_dt(row.get("proposed_at")) or now
+    # The first report flips status to no_show_reported; the other
+    # party may still file their own (once each) inside the window.
+    effective_status = "accepted" if row.get("status") in (
+        "accepted", "no_show_reported") else row.get("status")
+    _new_status, error = _trust_core.viewing_transition(
+        effective_status, "report_no_show",
+        is_proposer=row.get("proposer_id") == user["id"],
+        now=now, proposed_at=proposed_at)
+    if error:
+        raise HTTPException(409, f"viewing_{error}")
+    other = row["seller_id"] if row["buyer_id"] == user["id"] \
+        else row["buyer_id"]
+    note = ""
+    if body.note and body.note.strip():
+        note, _flags = _qa.mask_contact_info(body.note.strip())
+    reason = "عدم حضور موعد معاينة متفق عليه" + (
+        f": {note}" if note else "")
+    report_doc = {
+        **_report_stamp(reason, "safety"),
+        "id": str(uuid.uuid4()),
+        "reporter_id": user["id"],
+        "target_type": "user",
+        "target_id": other,
+        "reason": reason,
+        "status": "open",
+        "country_code": row.get("country_code"),
+        "reported_user_id": other,
+        "viewing_id": viewing_id,
+        "listing_id": row.get("listing_id"),
+    }
+    duplicate = await _insert_report(report_doc)
+    reported_by = list(row.get("no_show_reported_by") or []) + [
+        user["id"]]
+    history = list(row.get("history") or []) + [
+        {"action": "report_no_show", "by": user["id"],
+         "at": now.isoformat()}]
+    await db.viewing_appointments.update_one(
+        {"id": viewing_id},
+        {"$set": {"status": "no_show_reported",
+                  "no_show_reported_by": reported_by,
+                  "history": history,
+                  "updated_at": now.isoformat()}})
+    row = {**row, "status": "no_show_reported",
+           "no_show_reported_by": reported_by, "history": history}
+    view = _viewing_view(row, user["id"])
+    view["report"] = duplicate or {
+        "id": report_doc["id"], "status": "received",
+        "severity": report_doc["severity"],
+        "sla_due_at": report_doc["sla_due_at"]}
+    return view
+
+
+async def _process_viewing_reminders(now: datetime) -> dict:
+    """Reminder + expiry sweep for viewings (smart-notifications
+    worker). Accepted viewings remind both parties at T-24h and
+    T-2h, once each (sent flags + notification dedupe keys);
+    proposals whose time passed unanswered expire quietly."""
+    counts = {"reminded": 0, "expired": 0}
+    now_iso = now.isoformat()
+    horizon = (now + timedelta(
+        hours=max(_trust_core.VIEWING_REMINDER_HOURS))).isoformat()
+    rows = await db.viewing_appointments.find(
+        {"status": {"$in": ["proposed", "accepted"]},
+         "proposed_at": {"$lte": horizon}},
+        {"_id": 0}).sort([("proposed_at", 1)]).limit(500).to_list(
+        length=500)
+    for row in rows:
+        proposed_at = _trust_core.parse_dt(row.get("proposed_at"))
+        if not proposed_at:
+            continue
+        if proposed_at <= now:
+            if row.get("status") == "proposed":
+                claim = await db.viewing_appointments.update_one(
+                    {"id": row["id"], "status": "proposed"},
+                    {"$set": {"status": "expired",
+                              "updated_at": now_iso}})
+                if getattr(claim, "matched_count", 0):
+                    counts["expired"] += 1
+            continue
+        if row.get("status") != "accepted":
+            continue
+        sent = list(row.get("reminders_sent") or [])
+        due = [h for h in _trust_core.VIEWING_REMINDER_HOURS
+               if proposed_at - timedelta(hours=h) <= now
+               and h not in sent]
+        if not due:
+            continue
+        claim = await db.viewing_appointments.update_one(
+            {"id": row["id"], "status": "accepted",
+             "reminders_sent": row.get("reminders_sent") or []},
+            {"$set": {"reminders_sent": sent + due,
+                      "updated_at": now_iso}})
+        if not getattr(claim, "matched_count", 0):
+            continue
+        for party in (row.get("buyer_id"), row.get("seller_id")):
+            if party:
+                await _notify_viewing(
+                    row, party, "viewing_reminder",
+                    {"title": row.get("listing_title") or "",
+                     "place": row.get("place_name") or "",
+                     "when": proposed_at.strftime(
+                         "%Y-%m-%d %H:%M UTC")},
+                    dedupe_suffix=f":{min(due)}h")
+        counts["reminded"] += 1
+    return counts
+
+
+def _own_country_clause(country_code: str) -> dict:
+    """Own rows in the active market; legacy own rows without a
+    country stay visible to their owner only (my_listings law)."""
+    return {"$or": [{"country_code": country_code},
+                    {"country_code": {"$exists": False}},
+                    {"country_code": None}, {"country_code": ""}]}
+
+
+def _bucket_conditions(now_iso: str) -> dict:
+    """Aggregate $cond expressions mirroring seller_ops.dashboard_bucket
+    (rejected > sold > expired > pending > paused > active > other).
+
+    Positive logic only, $ifNull-wrapped: mongomock's aggregate $not
+    always evaluates false and $ne on a missing field is false there
+    (true in real Mongo), which would zero/misbucket the dashboard
+    in smoke and for legacy rows missing moderation/status."""
+    def ne(field, value):
+        return {"$ne": [{"$ifNull": [field, ""]}, value]}
+
+    def eq(field, value):
+        return {"$eq": [field, value]}
+
+    no_expiry = {"$eq": [{"$ifNull": ["$expires_at", None]}, None]}
+    not_expired_by_date = {"$or": [
+        ne("$status", "active"),
+        {"$gt": ["$expires_at", now_iso]},
+        no_expiry,
+    ]}
+    rejected = {"$or": [eq("$moderation", "rejected"),
+                        eq("$status", "rejected")]}
+    sold = {"$and": [eq("$status", "sold"),
+                     ne("$moderation", "rejected")]}
+    expired = {"$and": [
+        ne("$moderation", "rejected"),
+        {"$or": [eq("$status", "expired"),
+                 {"$and": [eq("$status", "active"),
+                           {"$lte": ["$expires_at", now_iso]}]}]}]}
+    pending = {"$and": [
+        eq("$moderation", "pending"),
+        ne("$status", "rejected"), ne("$status", "sold"),
+        ne("$status", "expired"),
+        not_expired_by_date]}
+    paused = {"$and": [
+        eq("$status", "paused"),
+        ne("$moderation", "rejected"), ne("$moderation", "pending")]}
+    active = {"$and": [
+        eq("$status", "active"),
+        ne("$moderation", "rejected"), ne("$moderation", "pending"),
+        {"$or": [{"$gt": ["$expires_at", now_iso]}, no_expiry]}]}
+    other = {"$and": [
+        *[ne("$status", v) for v in
+          ("active", "paused", "sold", "expired", "rejected")],
+        ne("$moderation", "rejected"), ne("$moderation", "pending")]}
+    return {"rejected": rejected, "sold": sold, "expired": expired,
+            "pending": pending, "paused": paused, "active": active,
+            "other": other}
+
+
+def _reconfirm_candidate_query(user_id: str, country_code: str,
+                               now: datetime) -> dict:
+    """Index-friendly prefilter for reconfirm-due own listings; the
+    exact due decision is seller_ops.reconfirm_due in Python."""
+    stale_iso = (now - timedelta(
+        days=_seller_ops.RECONFIRM_AFTER_DAYS)).isoformat()
+    stale_dt = now - timedelta(days=_seller_ops.RECONFIRM_AFTER_DAYS)
+    soon_iso = (now + timedelta(
+        days=_seller_ops.EXPIRING_SOON_DAYS)).isoformat()
+    return {
+        "user_id": user_id, "status": "active",
+        "moderation": {"$in": ["approved", None]},
+        "seller_banned": {"$ne": True}, "is_demo": {"$ne": True},
+        **_own_country_clause(country_code),
+        "$and": [{"$or": [
+            {"availability_confirmed_at": {"$lte": stale_iso}},
+            {"availability_confirmed_at": {"$exists": False},
+             "created_at": {"$lte": stale_iso}},
+            {"availability_confirmed_at": None,
+             "created_at": {"$lte": stale_dt}},
+            {"expires_at": {"$gt": now.isoformat(), "$lte": soon_iso}},
+        ]}],
+    }
+
+
+def _reconfirm_due_count_query(user_id: str, country_code: str,
+                               now: datetime) -> dict:
+    """Exact mirror of seller_ops.reconfirm_due for counting: the
+    candidate prefilter alone overcounts (already-expired stale rows,
+    just-confirmed expiring rows), and a fetched page undercounts."""
+    stale_iso = (now - timedelta(
+        days=_seller_ops.RECONFIRM_AFTER_DAYS)).isoformat()
+    stale_dt = now - timedelta(days=_seller_ops.RECONFIRM_AFTER_DAYS)
+    soon_iso = (now + timedelta(
+        days=_seller_ops.EXPIRING_SOON_DAYS)).isoformat()
+    recent_iso = (now - timedelta(
+        days=_seller_ops.EXPIRING_SOON_DAYS)).isoformat()
+    recent_dt = now - timedelta(days=_seller_ops.EXPIRING_SOON_DAYS)
+
+    def confirmed_lte(iso, dt):
+        return {"$or": [
+            {"availability_confirmed_at": {"$lte": iso}},
+            {"availability_confirmed_at": {"$exists": False},
+             "created_at": {"$lte": iso}},
+            {"availability_confirmed_at": None,
+             "created_at": {"$lte": dt}},
+        ]}
+
+    return {
+        "user_id": user_id, "status": "active",
+        "moderation": {"$in": ["approved", None]},
+        "seller_banned": {"$ne": True}, "is_demo": {"$ne": True},
+        **_own_country_clause(country_code),
+        "$and": [
+            {"$or": [{"expires_at": {"$exists": False}},
+                     {"expires_at": None},
+                     {"expires_at": {"$gt": now.isoformat()}}]},
+            {"$or": [
+                confirmed_lte(stale_iso, stale_dt),
+                {"$and": [
+                    {"expires_at": {"$gt": now.isoformat(),
+                                    "$lte": soon_iso}},
+                    confirmed_lte(recent_iso, recent_dt)]},
+            ]},
+        ],
+    }
+
+
+_RECONFIRM_PROJECTION = {
+    "_id": 0, "id": 1, "title": 1, "status": 1, "moderation": 1,
+    "country_code": 1, "created_at": 1, "expires_at": 1,
+    "availability_confirmed_at": 1, "reconfirm_prompted_at": 1,
+    "is_boosted": 1, "boost_until": 1, "images": {"$slice": 1},
+    "price": 1, "currency_code": 1, "category": 1,
+}
+
+
+def _reconfirm_row(item: dict, now: datetime):
+    due, reason, due_at = _seller_ops.reconfirm_due(item, now)
+    if not due:
+        return None
+    confirmed = _seller_ops.last_confirmed_at(item)
+    return {
+        "id": item.get("id"), "title": item.get("title"),
+        "reason": reason,
+        "due_at": due_at.isoformat() if due_at else None,
+        "last_confirmed_at": confirmed.isoformat() if confirmed else None,
+        "expires_at": item.get("expires_at"),
+        "days_left": _trust.days_left(item, now),
+        "prompted_at": item.get("reconfirm_prompted_at"),
+        "grace_ends_at": (
+            (_seller_ops.parse_dt(item.get("reconfirm_prompted_at"))
+             + timedelta(days=_seller_ops.RECONFIRM_GRACE_DAYS)
+             ).isoformat()
+            if _seller_ops.parse_dt(item.get("reconfirm_prompted_at"))
+            else None),
+        "image": (item.get("images") or [None])[0]
+        if isinstance(item.get("images"), list) else None,
+        "price": item.get("price"),
+        "currency_code": item.get("currency_code"),
+        "category": item.get("category"),
+    }
+
+
+@api.get("/listings/reconfirm-due")
+async def reconfirm_due_listings(
+        response: Response, country_code: Optional[str] = None,
+        limit: int = Query(50, ge=1, le=100),
+        user: dict = Depends(get_current_user)):
+    """Own live listings due a still-available confirmation."""
+    _private_no_store(response)
+    limit = limit if isinstance(limit, int) else 50
+    limit = max(1, min(limit, 100))
+    active_cc = _require_active_country(
+        user, country_code, action="عرض تأكيدات التوفر")
+    now = datetime.now(timezone.utc)
+    rows = await db.listings.find(
+        _reconfirm_candidate_query(user["id"], active_cc, now),
+        _RECONFIRM_PROJECTION).sort(
+        [("availability_confirmed_at", 1), ("created_at", 1),
+         ("id", 1)]).limit(200).to_list(length=200)
+    items = [r for r in (_reconfirm_row(row, now) for row in rows) if r]
+    total = await db.listings.count_documents(
+        _reconfirm_due_count_query(user["id"], active_cc, now))
+    return {"items": items[:limit], "total": total,
+            "country_code": active_cc,
+            "reconfirm_after_days": _seller_ops.RECONFIRM_AFTER_DAYS,
+            "grace_days": _seller_ops.RECONFIRM_GRACE_DAYS}
+
+
+@api.post("/listings/{listing_id}/reconfirm")
+async def reconfirm_listing(listing_id: str, body: ReconfirmIn,
+                            user: dict = Depends(get_current_user)):
+    """Seller answers the still-available prompt.
+
+    still_available stamps availability_confirmed_at only — created_at
+    and search rank are untouched (freshness badge, not a bump).
+    sold marks the listing sold under the same guards as mark-sold.
+    Owner-only, active-country only; banned accounts never reach
+    here (get_current_user refuses them).
+    """
+    item = await db.listings.find_one({"id": listing_id}, {"_id": 0})
+    if not item:
+        raise HTTPException(404, "الإعلان غير موجود")
+    if item.get("user_id") != user["id"]:
+        raise HTTPException(403, "غير مصرح بتأكيد هذا الإعلان")
+    _require_active_country(user, item.get("country_code"),
+                            action="تأكيد الإعلان")
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    if body.action == "sold":
+        if item.get("status") == "sold":
+            return {"ok": True, "action": "sold", "already_sold": True}
+        if item.get("status") not in (None, "active", "paused"):
+            raise HTTPException(409, "لا يمكن تعليم إعلان بهذه الحالة كمباع")
+        if str(item.get("listing_format") or "").lower() == "auction":
+            _aend = _trust._parse_dt(item.get("auction_end_at"))
+            _live = not _aend or _aend > now
+            if _live and await db.bids.count_documents(
+                    {"listing_id": listing_id}):
+                raise HTTPException(
+                    409, "لا يمكن إنهاء مزاد عليه مزايدات بتعليمه كمباع")
+        claim = await db.listings.update_one(
+            {"id": listing_id, "user_id": user["id"],
+             "status": item.get("status")},
+            {"$set": {"status": "sold", "sold_at": now_iso,
+                      "updated_at": now_iso},
+             "$unset": {"reconfirm_prompted_at": "",
+                        "reconfirm_prompted_for": ""}})
+        if not getattr(claim, "matched_count", 0):
+            raise HTTPException(409, "تغيّرت حالة الإعلان — حدّث الصفحة")
+        _cache_invalidate()
+        _refresh_listing_discovery({**item, "status": "sold"},
+                                   removed=True)
+        if _lfmt.is_auction_listing(item):
+            await _broadcast_auction_terminal(listing_id, "sold", "sold")
+        return {"ok": True, "action": "sold", "sold_at": now_iso}
+    # still_available: same conditional claim as confirm-availability.
+    if item.get("status") != "active":
+        raise HTTPException(409, "يمكن تأكيد الإعلانات النشطة فقط")
+    claim = await db.listings.update_one(
+        {"id": listing_id, "user_id": user["id"], "status": "active",
+         "moderation": {"$in": ["approved", None]},
+         "seller_banned": {"$ne": True},
+         "$or": [{"expires_at": {"$exists": False}},
+                 {"expires_at": None},
+                 {"expires_at": {"$gt": now_iso}}]},
+        {"$set": {"availability_confirmed_at": now_iso},
+         "$unset": {"reconfirm_prompted_at": "",
+                    "reconfirm_prompted_for": ""}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "يمكن تأكيد الإعلانات النشطة فقط")
+    _cache_invalidate()
+    return {"ok": True, "action": "still_available",
+            "availability_confirmed_at": now_iso,
+            "confirmed_available_at": now_iso,
+            "next_due_at": (now + timedelta(
+                days=_seller_ops.RECONFIRM_AFTER_DAYS)).isoformat()}
+
+
+@api.post("/listings/{listing_id}/appeal")
+async def appeal_listing_rejection(listing_id: str, body: AppealIn,
+                                   user: dict = Depends(get_current_user)):
+    """Appeal one rejection, once. Rate-limited across listings.
+
+    The appeal goes to the admin queue; the listing stays rejected
+    (hidden) until an admin approves the appeal into re-review.
+    """
+    item = await db.listings.find_one({"id": listing_id}, {"_id": 0})
+    if not item:
+        raise HTTPException(404, "الإعلان غير موجود")
+    if item.get("user_id") != user["id"]:
+        raise HTTPException(403, "غير مصرح بالاستئناف على هذا الإعلان")
+    active_cc = _require_active_country(
+        user, item.get("country_code"), action="الاستئناف")
+    if item.get("moderation") != "rejected" \
+            and item.get("status") != "rejected":
+        raise HTTPException(409, "الإعلان ليس مرفوضًا")
+    key = _seller_ops.rejection_key(item)
+    existing = await db.listing_appeals.find_one(
+        {"listing_id": listing_id, "rejection_key": key},
+        {"_id": 0, "id": 1, "status": 1})
+    if existing:
+        raise HTTPException(409, "تم الاستئناف على هذا الرفض مسبقًا")
+    cutoff = (datetime.now(timezone.utc) - timedelta(
+        days=_seller_ops.APPEAL_RATE_WINDOW_DAYS)).isoformat()
+    if await db.listing_appeals.count_documents(
+            {"user_id": user["id"], "created_at": {"$gte": cutoff}}
+    ) >= _seller_ops.APPEAL_RATE_LIMIT:
+        raise HTTPException(429, "استئنافات كثيرة، حاول لاحقًا")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    appeal = {
+        "id": str(uuid.uuid4()), "listing_id": listing_id,
+        "user_id": user["id"], "country_code": active_cc,
+        "rejection_key": key,
+        "rejection_reason_code": item.get("rejection_reason_code"),
+        "message": _qa.mask_contact_info(body.message.strip())[0],
+        "status": "pending", "created_at": now_iso,
+        "decided_at": None, "decided_by": None,
+        "decision_reason_code": None, "decision_note": None,
+    }
+    # Atomic claim: exactly one appeal per rejection even under
+    # concurrency and even if the unique index could not be built.
+    claim = await db.listings.update_one(
+        {"id": listing_id, "user_id": user["id"],
+         "$or": [{"moderation": "rejected"}, {"status": "rejected"}],
+         "appeal_status": {"$in": [None]}},
+        {"$set": {"appeal_status": "pending",
+                  "appeal_submitted_at": now_iso,
+                  "appeal_decision_reason_code": None,
+                  "appeal_decision_note": None}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "تم الاستئناف على هذا الرفض مسبقًا")
+    try:
+        await db.listing_appeals.insert_one(appeal)
+    except DuplicateKeyError:
+        raise HTTPException(409, "تم الاستئناف على هذا الرفض مسبقًا")
+    except Exception:
+        await db.listings.update_one(
+            {"id": listing_id, "appeal_status": "pending",
+             "appeal_submitted_at": now_iso},
+            {"$set": {"appeal_status": None}})
+        raise
+    try:
+        admins = await db.users.find(
+            {"role": "admin"}, {"_id": 0, "id": 1}).limit(10).to_list(
+            length=10)
+        for adm in admins:
+            await _send_user_notification(
+                adm["id"], ntype="listing_appeal_new",
+                url="/admin/appeals",
+                extra_data={"entity": "listing_appeal",
+                            "entity_id": appeal["id"],
+                            "listing_id": listing_id,
+                            "appeal_id": appeal["id"],
+                            "country_code": active_cc,
+                            "dedupe_key": f"appeal:{appeal['id']}:{adm['id']}"},
+                pref_key="broadcasts", template="listing_appeal_new",
+                params={"title": (item.get("title") or "")[:80]})
+    except Exception as exc:
+        logger.warning(f"[appeal] admin notify failed: {exc}")
+    return {"ok": True, "appeal_id": appeal["id"], "status": "pending"}
+
+
+@api.get("/reports/mine")
+async def my_reports(response: Response,
+                     country_code: Optional[str] = None,
+                     limit: int = Query(50, ge=1, le=100),
+                     offset: int = Query(0, ge=0, le=10000),
+                     user: dict = Depends(get_current_user)):
+    """Closed report loop: the reporter's own reports with public
+    status timeline, SLA target and overdue flag. No reported-user
+    identity, admin identity or admin note ever rides this payload."""
+    _private_no_store(response)
+    limit = max(1, min(limit if isinstance(limit, int) else 50, 100))
+    offset = max(0, min(offset if isinstance(offset, int) else 0, 10000))
+    active_cc = _require_active_country(
+        user, country_code, action="عرض بلاغاتي")
+    query = {"reporter_id": user["id"],
+             **_own_country_clause(active_cc)}
+    total = await db.reports.count_documents(query)
+    rows = await db.reports.find(query, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).skip(offset).limit(
+        limit).to_list(length=limit)
+    now = datetime.now(timezone.utc)
+    return {"items": [_seller_ops.report_view(r, now) for r in rows],
+            "total": total, "limit": limit, "offset": offset,
+            "country_code": active_cc}
+
+
+def _safe_int(value) -> int:
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return 0
+
+
+@api.get("/seller/dashboard")
+async def seller_dashboard(response: Response,
+                           country_code: Optional[str] = None,
+                           user: dict = Depends(get_current_user)):
+    """Unified seller dashboard for the active country.
+
+    Batched aggregates only (listings/offers/chats/reports grouped
+    server-side, three limit-5 action lists, one economy-config
+    read) — no per-listing queries. Blocked counterparts' offers and
+    chats are excluded; banned accounts are refused by auth.
+    Coins balance/level ride the authenticated user row (maintained
+    by the coins paths); pending coins stay on /coins/me.
+    """
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض لوحة البائع")
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    soon_iso = (now + timedelta(
+        days=_seller_ops.EXPIRING_SOON_DAYS)).isoformat()
+    own = {"user_id": user["id"], **_own_country_clause(active_cc)}
+    cond = _bucket_conditions(now_iso)
+    scored = {"$and": [{"$isNumber": "$quality_score"},
+                       {"$or": [cond["active"], cond["pending"],
+                                cond["paused"]]}]}
+    listing_rows = await db.listings.aggregate([
+        {"$match": own},
+        {"$group": {
+            "_id": None, "total": {"$sum": 1},
+            **{name: {"$sum": {"$cond": [expr, 1, 0]}}
+               for name, expr in cond.items()},
+            "views_total": {"$sum": {"$ifNull": ["$views", 0]}},
+            "views_active": {"$sum": {"$cond": [
+                cond["active"], {"$ifNull": ["$views", 0]}, 0]}},
+            "favorites_active": {"$sum": {"$cond": [
+                cond["active"], {"$ifNull": ["$favorites", 0]}, 0]}},
+            "quality_sum": {"$sum": {"$cond": [
+                scored, "$quality_score", 0]}},
+            "quality_count": {"$sum": {"$cond": [scored, 1, 0]}},
+            "quality_eligible": {"$sum": {"$cond": [
+                {"$or": [cond["active"], cond["pending"],
+                         cond["paused"]]}, 1, 0]}},
+            "featured_active": {"$sum": {"$cond": [{"$and": [
+                {"$eq": ["$is_boosted", True]},
+                {"$gt": ["$boost_until", now_iso]},
+                cond["active"],
+                {"$or": [{"$eq": ["$moderation", "approved"]},
+                         {"$eq": [{"$ifNull": ["$moderation", None]},
+                                  None]}]},
+                {"$ne": [{"$ifNull": ["$is_demo", False]}, True]},
+                {"$or": [{"$eq": [{"$ifNull": ["$expires_at", None]},
+                                  None]},
+                         {"$gt": ["$expires_at", now_iso]}]},
+            ]}, 1, 0]}},
+            "expiring_soon": {"$sum": {"$cond": [{"$and": [
+                cond["active"],
+                {"$gt": ["$expires_at", now_iso]},
+                {"$lte": ["$expires_at", soon_iso]},
+            ]}, 1, 0]}},
+        }},
+    ]).to_list(length=1)
+    agg = listing_rows[0] if listing_rows else {}
+    blocked = await _blocked_user_ids(user["id"])
+    offer_match = {"seller_id": user["id"],
+                   **_own_country_clause(active_cc)}
+    if blocked:
+        offer_match["buyer_id"] = {"$nin": blocked}
+    offer_rows = await db.listing_offers.aggregate([
+        {"$match": offer_match},
+        {"$group": {"_id": "$status", "count": {"$sum": 1},
+                    "actionable": {"$sum": {"$cond": [{"$and": [
+                        {"$in": ["$status", ["pending", "countered"]]},
+                        {"$or": [{"$eq": [
+                            {"$ifNull": ["$expires_at", None]}, None]},
+                                 {"$gt": ["$expires_at", now_iso]}]},
+                    ]}, 1, 0]}}}},
+    ]).to_list(length=20)
+    offers = {"total": 0, "pending": 0, "countered": 0, "accepted": 0,
+              "rejected": 0, "expired": 0, "actionable": 0}
+    for row in offer_rows:
+        offers["total"] += int(row.get("count") or 0)
+        offers["actionable"] += int(row.get("actionable") or 0)
+        if row.get("_id") in offers:
+            offers[row["_id"]] += int(row.get("count") or 0)
+    chat_match = {"participants": user["id"],
+                  "hidden_for": {"$ne": user["id"]},
+                  **_own_country_clause(active_cc)}
+    if blocked:
+        chat_match["$and"] = [{"participants": {"$nin": blocked}}]
+    chat_rows = await db.conversations.aggregate([
+        {"$match": chat_match},
+        {"$group": {"_id": None, "conversations": {"$sum": 1},
+                    "unread": {"$sum": {"$ifNull": [
+                        f"$unread_{user['id']}", 0]}}}},
+    ]).to_list(length=1)
+    chats = chat_rows[0] if chat_rows else {}
+    report_rows = await db.reports.aggregate([
+        {"$match": {"reported_user_id": user["id"],
+                    **_own_country_clause(active_cc)}},
+        {"$group": {"_id": {"review": "$review_status",
+                            "status": "$status"},
+                    "count": {"$sum": 1}}},
+    ]).to_list(length=20)
+    reports_own = {"total": 0, "open": 0, "action_taken": 0,
+                   "no_violation": 0, "closed": 0}
+    for row in report_rows:
+        count = int(row.get("count") or 0)
+        reports_own["total"] += count
+        public = _seller_ops.report_public_status(
+            {"review_status": (row.get("_id") or {}).get("review"),
+             "status": (row.get("_id") or {}).get("status")})
+        if public in ("received", "under_review"):
+            reports_own["open"] += count
+        elif public in reports_own:
+            reports_own[public] += count
+    cfg = await _economy_config()
+    try:
+        level = max(1, int(user.get("coins_level") or 1))
+    except (TypeError, ValueError):
+        level = 1
+    expiring_rows = await db.listings.find(
+        {**own, "status": "active",
+         "moderation": {"$in": ["approved", None]},
+         "seller_banned": {"$ne": True}, "is_demo": {"$ne": True},
+         "expires_at": {"$gt": now_iso, "$lte": soon_iso}},
+        _RECONFIRM_PROJECTION).sort(
+        [("expires_at", 1), ("id", 1)]).limit(5).to_list(length=5)
+    due_rows = await db.listings.find(
+        _reconfirm_candidate_query(user["id"], active_cc, now),
+        _RECONFIRM_PROJECTION).sort(
+        [("availability_confirmed_at", 1), ("created_at", 1),
+         ("id", 1)]).limit(50).to_list(length=50)
+    due_items = [r for r in (_reconfirm_row(row, now)
+                             for row in due_rows) if r]
+    rejected_rows = await db.listings.find(
+        {**own, "$and": [{"$or": [{"moderation": "rejected"},
+                                  {"status": "rejected"}]}]},
+        {"_id": 0, "id": 1, "title": 1, "rejection_reason_code": 1,
+         "rejection_reason_note": 1, "rejected_at": 1,
+         "appeal_status": 1, "images": {"$slice": 1}}).sort(
+        [("rejected_at", -1), ("created_at", -1)]).limit(5).to_list(
+        length=5)
+    quality_count = int(agg.get("quality_count") or 0)
+    return {
+        "country_code": active_cc,
+        "generated_at": now_iso,
+        "listings": {
+            "total": int(agg.get("total") or 0),
+            **{name: int(agg.get(name) or 0) for name in cond},
+            "views_total": int(agg.get("views_total") or 0),
+            "views_active": int(agg.get("views_active") or 0),
+            "favorites_active": int(agg.get("favorites_active") or 0),
+            "quality": {
+                "average": (round(int(agg.get("quality_sum") or 0)
+                                  / quality_count, 1)
+                            if quality_count else None),
+                "scored": quality_count,
+                "unscored": max(0, int(agg.get("quality_eligible") or 0)
+                                - quality_count),
+            },
+            "featured_active": int(agg.get("featured_active") or 0),
+            "expiring_soon_count": int(agg.get("expiring_soon") or 0),
+            "reconfirm_due_count": await db.listings.count_documents(
+                _reconfirm_due_count_query(user["id"], active_cc, now)),
+        },
+        "offers": offers,
+        "chats": {"conversations": int(chats.get("conversations") or 0),
+                  "unread": int(chats.get("unread") or 0)},
+        "coins": {
+            "balance": _safe_int(user.get("coins_balance")),
+            "level": level,
+            "featured_active": int(agg.get("featured_active") or 0),
+            "featured_limit": _coins_eco.concurrent_limit(cfg, level),
+        },
+        "reports_on_my_listings": reports_own,
+        "appeals": {"pending": await db.listing_appeals.count_documents(
+            {"user_id": user["id"], "country_code": active_cc,
+             "status": "pending"})},
+        "action_lists": {
+            "expiring_soon": [{
+                "id": r.get("id"), "title": r.get("title"),
+                "expires_at": r.get("expires_at"),
+                "days_left": _trust.days_left(r, now),
+            } for r in expiring_rows],
+            "reconfirm_due": due_items[:5],
+            "rejected": [{
+                "id": r.get("id"), "title": r.get("title"),
+                "rejection_reason_code": r.get("rejection_reason_code"),
+                "rejection_reason_note": r.get("rejection_reason_note"),
+                "rejected_at": r.get("rejected_at"),
+                "appeal_status": r.get("appeal_status"),
+            } for r in rejected_rows],
+        },
+    }
+
+
 @api.post("/listings")
 async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)):
     if not body.category:
@@ -7028,6 +8788,9 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "renewed_at": None,
         "renew_count": 0,
     }
+    # Batch3: stored pre-publish quality snapshot (seller coaching;
+    # scrubbed from every public surface, shown on owner cards).
+    doc.update(_quality_fields(doc, effective_cc))
     doc["search_blob"] = build_search_blob(doc)
     # Generate SEO-friendly slug. Always include short suffix for uniqueness so
     # parallel creates with similar titles never collide.
@@ -7830,6 +9593,10 @@ def _attach_decision_blocks(item, card=False):
             }
     elif block["items"]:
         item["condition_block"] = block
+    # Batch3 buyer freshness: confirmed_available_at only while the
+    # seller confirmation is fresh; a stale stamp renders as nothing.
+    item["confirmed_available_at"] = \
+        _seller_ops.confirmed_available_at(item)
     if _decision.has_decision_numbers(numbers):
         numbers.pop("price", None)
         # Declared money rides the listing's currency (country default
@@ -7947,7 +9714,17 @@ def _strip_auction_secrets(item):
                    "boost_country_code", "last_republished_at",
                    "republish_count", "client_draft_id",
                    "stale_price_nudged_at", "previous_status",
-                   "paused_at"):
+                   "paused_at",
+                   # Batch3 seller-private coaching/moderation state.
+                   "quality_score", "quality_grade",
+                   "quality_breakdown", "quality_tips",
+                   "quality_computed_at", "rejection_reason_code",
+                   "rejection_reason_note", "rejected_at",
+                   "rejected_by", "rejection_id", "appeal_status",
+                   "appeal_submitted_at",
+                   "appeal_decision_reason_code",
+                   "appeal_decision_note", "reconfirm_prompted_at",
+                   "reconfirm_prompted_for", "expired_reason"):
             item.pop(_k, None)
         _round_public_coords(item)
     return item
@@ -9502,6 +11279,15 @@ def _public_feed_scrub(item: dict) -> dict:
                 fields.pop(key, None)
     # Smoke16-B: screening questions ride the public listing doc;
     # mask contact patterns (legacy rows) on every public surface.
+    for _k in ("quality_score", "quality_grade", "quality_breakdown",
+               "quality_tips", "quality_computed_at",
+               "rejection_reason_code", "rejection_reason_note",
+               "rejected_at", "rejected_by", "rejection_id",
+               "appeal_status", "appeal_submitted_at",
+               "appeal_decision_reason_code", "appeal_decision_note",
+               "reconfirm_prompted_at", "reconfirm_prompted_for",
+               "expired_reason"):
+        item.pop(_k, None)
     _sq = item.get("screening_questions")
     if isinstance(_sq, list):
         item["screening_questions"] = [
@@ -10331,17 +12117,17 @@ async def report_listing_comment(comment_id: str, body: CommentReportIn, user: d
     # mirroring the Q&A report path.
     existing = await db.reports.find_one(
         {"reporter_id": user["id"], "target_type": "comment",
-         "target_id": comment_id, "status": "open"}, {"_id": 0, "id": 1})
+         "target_id": comment_id, "status": "open"}, {"_id": 0})
     if existing:
-        return {"id": existing["id"], "success": True, "duplicate": True}
+        return _report_duplicate(existing)
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
     if await db.reports.count_documents(
             {"reporter_id": user["id"], "target_type": "comment",
              "created_at": {"$gte": cutoff}}) >= 10:
         raise HTTPException(429, "بلاغات كثيرة، حاول لاحقًا")
     rid = str(uuid.uuid4())
-    await db.reports.insert_one({"id": rid, "reporter_id": user["id"], "target_type": "comment", "target_id": comment_id, "reason": body.reason.strip(), "status": "open", "created_at": datetime.now(timezone.utc).isoformat(), "listing_id": comment.get("listing_id"), "reported_user_id": comment.get("user_id"), "country_code": country_code_or_default(comment_cc, "SA")})
-    return {"id": rid, "success": True}
+    dup = await _insert_report({**_report_stamp(body.reason.strip()), "id": rid, "reporter_id": user["id"], "target_type": "comment", "target_id": comment_id, "reason": body.reason.strip(), "status": "open", "listing_id": comment.get("listing_id"), "reported_user_id": comment.get("user_id"), "country_code": country_code_or_default(comment_cc, "SA")})
+    return dup or {"id": rid, "success": True}
 
 @api.delete("/listing-comments/{comment_id}")
 async def delete_listing_comment(comment_id: str, user: dict = Depends(get_current_user)):
@@ -10780,9 +12566,9 @@ async def report_listing_question(question_id: str, body: QuestionReportIn,
         raise HTTPException(400, "لا يمكنك الإبلاغ عن محتواك")
     existing = await db.reports.find_one(
         {"reporter_id": user["id"], "target_type": target_type,
-         "target_id": question_id, "status": "open"}, {"_id": 0, "id": 1})
+         "target_id": question_id, "status": "open"}, {"_id": 0})
     if existing:
-        return {"id": existing["id"], "success": True, "duplicate": True}
+        return _report_duplicate(existing)
     cutoff = (datetime.now(timezone.utc)
               - timedelta(minutes=_qa.RATE_WINDOW_MINUTES)).isoformat()
     if await db.reports.count_documents(
@@ -10793,15 +12579,15 @@ async def report_listing_question(question_id: str, body: QuestionReportIn,
     ) >= _qa.REPORT_RATE_LIMIT:
         raise HTTPException(429, "بلاغات كثيرة، حاول لاحقًا")
     rid = str(uuid.uuid4())
-    await db.reports.insert_one({
+    dup = await _insert_report({
+        **_report_stamp(body.reason.strip()),
         "id": rid, "reporter_id": user["id"], "target_type": target_type,
         "target_id": question_id, "reason": body.reason.strip(),
         "status": "open",
-        "created_at": datetime.now(timezone.utc).isoformat(),
         "listing_id": question.get("listing_id"),
         "reported_user_id": reported_id,
         "country_code": question.get("country_code")})
-    return {"id": rid, "success": True}
+    return dup or {"id": rid, "success": True}
 
 
 @api.get("/listings/{listing_id}/similar")
@@ -11333,6 +13119,18 @@ _OWNER_LISTING_CARD_PROJECTION = {
     "auction_end_at": 1,
     "expires_at": 1,
     "renew_count": 1,
+    # Batch3 owner-only: quality snapshot, rejection reason/appeal
+    # state, availability confirmation.
+    "quality_score": 1,
+    "quality_grade": 1,
+    "quality_tips": 1,
+    "rejection_reason_code": 1,
+    "rejection_reason_note": 1,
+    "rejected_at": 1,
+    "appeal_status": 1,
+    "appeal_decision_reason_code": 1,
+    "appeal_decision_note": 1,
+    "availability_confirmed_at": 1,
 }
 
 
@@ -11393,6 +13191,20 @@ def _owner_listing_card(item: dict) -> dict:
         "boost_product_id": str(item.get("boost_product_id") or ""),
         "boost_strength": int(item.get("boost_strength") or 0),
         "auction_end_at": item.get("auction_end_at"),
+        "quality_score": item.get("quality_score"),
+        "quality_grade": item.get("quality_grade"),
+        "quality_tips": item.get("quality_tips") or [],
+        "rejection_reason_code": item.get("rejection_reason_code"),
+        "rejection_reason_note": item.get("rejection_reason_note"),
+        "rejected_at": item.get("rejected_at"),
+        "appeal_status": item.get("appeal_status"),
+        "appeal_decision_reason_code":
+            item.get("appeal_decision_reason_code"),
+        "appeal_decision_note": item.get("appeal_decision_note"),
+        "availability_confirmed_at":
+            item.get("availability_confirmed_at"),
+        "confirmed_available_at":
+            _seller_ops.confirmed_available_at(item),
     }
 
 
@@ -14025,16 +15837,24 @@ async def report_chat_message(message_id: str, body: ReportIn, user: dict = Depe
     reason = str(body.reason or "").strip()
     if not 2 <= len(reason) <= 500:
         raise HTTPException(422, "سبب البلاغ غير صالح")
+    if body.category and str(body.category).strip().lower() not in \
+            _seller_ops.REPORT_CATEGORIES:
+        raise HTTPException(422, "invalid_category")
     if msg.get("sender_id") == user["id"]:
         raise HTTPException(400, "لا يمكنك الإبلاغ عن رسالتك")
     existing = await db.reports.find_one(
         {"reporter_id": user["id"], "target_type": "message",
-         "target_id": message_id, "status": "open"}, {"_id": 0, "id": 1})
+         "target_id": message_id, "status": "open"}, {"_id": 0})
     if existing:
-        return {"id": existing["id"], "success": True, "duplicate": True}
+        return _report_duplicate(existing)
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+    if await db.reports.count_documents(
+            {"reporter_id": user["id"], "target_type": "message",
+             "created_at": {"$gte": cutoff}}) >= 10:
+        raise HTTPException(429, "بلاغات كثيرة، حاول لاحقًا")
     report_id = str(uuid.uuid4())
-    await db.reports.insert_one({"id": report_id, "reporter_id": user["id"], "target_type": "message", "target_id": message_id, "reason": reason, "status": "open", "created_at": datetime.now(timezone.utc).isoformat(), "conversation_id": msg.get("convo_id"), "country_code": msg.get("country_code") or country_code_or_default(user.get("country_code"), "SA"), "reported_user_id": msg.get("sender_id")})
-    return {"id": report_id, "success": True}
+    dup = await _insert_report({**_report_stamp(reason, body.category), "id": report_id, "reporter_id": user["id"], "target_type": "message", "target_id": message_id, "reason": reason, "status": "open", "conversation_id": msg.get("convo_id"), "country_code": msg.get("country_code") or country_code_or_default(user.get("country_code"), "SA"), "reported_user_id": msg.get("sender_id")})
+    return dup or {"id": report_id, "success": True}
 
 @api.delete("/chat/messages/{message_id}")
 async def delete_chat_message(message_id: str, user: dict = Depends(get_current_user)):
@@ -14153,6 +15973,9 @@ async def submit_report(body: ReportIn, user: dict = Depends(get_current_user)):
         raise HTTPException(422, "نوع البلاغ غير صالح")
     if not 2 <= len(reason) <= 500:
         raise HTTPException(422, "سبب البلاغ غير صالح")
+    if body.category and str(body.category).strip().lower() not in \
+            _seller_ops.REPORT_CATEGORIES:
+        raise HTTPException(422, "invalid_category")
     reporter_cc = country_code_or_default(user.get("country_code"), "SA")
     if target_type == "listing":
         listing = await db.listings.find_one(
@@ -14175,9 +15998,9 @@ async def submit_report(body: ReportIn, user: dict = Depends(get_current_user)):
         raise HTTPException(400, "لا يمكنك الإبلاغ عن نفسك أو إعلانك")
     existing = await db.reports.find_one(
         {"reporter_id": user["id"], "target_type": target_type,
-         "target_id": target_id, "status": "open"}, {"_id": 0, "id": 1})
+         "target_id": target_id, "status": "open"}, {"_id": 0})
     if existing:
-        return {"id": existing["id"], "success": True, "duplicate": True}
+        return _report_duplicate(existing)
     cutoff = (datetime.now(timezone.utc)
               - timedelta(minutes=_qa.RATE_WINDOW_MINUTES)).isoformat()
     if await db.reports.count_documents(
@@ -14185,23 +16008,28 @@ async def submit_report(body: ReportIn, user: dict = Depends(get_current_user)):
     ) >= _qa.REPORT_RATE_LIMIT:
         raise HTTPException(429, "بلاغات كثيرة، حاول لاحقًا")
     rid = str(uuid.uuid4())
-    await db.reports.insert_one({
+    _stamp = _report_stamp(reason, body.category)
+    dup = await _insert_report({
+        **_stamp,
         "id": rid,
         "reporter_id": user["id"],
         "target_type": target_type,
         "target_id": target_id,
         "reason": reason,
         "status": "open",
-        "created_at": datetime.now(timezone.utc).isoformat(),
         "listing_id": target_id if target_type == "listing" else None,
         "reported_user_id": reported_user_id,
         "country_code": country_code,
     })
+    if dup:
+        return dup
     await _analytics_event(
         "report_submitted", user_id=user["id"],
         country_code=country_code,
         listing_id=target_id if target_type == "listing" else None)
-    return {"id": rid, "success": True}
+    return {"id": rid, "success": True, "status": "received",
+            "severity": _stamp["severity"],
+            "sla_due_at": _stamp["sla_due_at"]}
 
 
 # ============================================================
@@ -15356,6 +17184,12 @@ class ListingUpdateIn(BaseModel):
     subcategory: Optional[str] = None
     listing_format: Optional[str] = Field(default=None, pattern="^(standard|auction|story)$")
     post_type: Optional[str] = None
+    # Batch4 trust core (see ListingIn). Explicit null clears
+    # imei/vin; a defects declaration, once required/answered,
+    # cannot be cleared back to unanswered.
+    defects_declaration: Optional[dict] = None
+    imei: Optional[str] = Field(default=None, max_length=32)
+    vin: Optional[str] = Field(default=None, max_length=32)
 
 @api.post("/listings/{listing_id}/confirm-availability")
 async def confirm_listing_availability(listing_id: str, user: dict = Depends(get_current_user)):
@@ -15390,7 +17224,9 @@ async def confirm_listing_availability(listing_id: str, user: dict = Depends(get
          "$or": [{"expires_at": {"$exists": False}},
                  {"expires_at": None},
                  {"expires_at": {"$gt": now}}]},
-        {"$set": {"availability_confirmed_at": now}})
+        {"$set": {"availability_confirmed_at": now},
+         "$unset": {"reconfirm_prompted_at": "",
+                    "reconfirm_prompted_for": ""}})
     if not getattr(_claim, "matched_count", 0):
         raise HTTPException(409, "يمكن تأكيد الإعلانات النشطة فقط")
     _cache_invalidate()
@@ -15774,7 +17610,21 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
                     )
             except Exception as _ne:
                 logger.warning(f"[mod-update] admin notify failed: {_ne}")
+    # Batch3: an edited rejected listing goes back to pending
+    # re-review as a live-status row (moderation pending hides it);
+    # before this its status stayed "rejected" and admin approve
+    # 409'd forever, so fixing a rejected listing was a dead end.
+    if item.get("status") == "rejected" \
+            and update_data.get("moderation") == "pending":
+        update_data["status"] = "active"
+        update_data["appeal_status"] = None
+        update_data["appeal_decision_reason_code"] = None
+        update_data["appeal_decision_note"] = None
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    # Batch3: quality snapshot follows every edit (merged view).
+    update_data.update(_quality_fields(
+        {**item, **update_data},
+        country_code_or_default(item.get("country_code"), "SA")))
     # Card cover count (4D-3) stays truthful across edits.
     update_data["image_count"] = len(
         [u for u in (merged_images or []) if u])
@@ -15999,6 +17849,7 @@ async def republish_listing(listing_id: str, user: dict = Depends(get_current_us
         {"$set": {
             "status": "active",
             "last_republished_at": now,
+            "availability_confirmed_at": now,
             "created_at": now,  # bumps to top of newest sort
             "updated_at": now,
         },
@@ -17210,7 +19061,12 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
     r = await db.listings.update_one(
         {"id": lid, "moderation": "pending",
          "status": existing.get("status")},
-        {"$set": {"moderation": "approved"}})
+        {"$set": {"moderation": "approved"},
+         "$unset": {"rejection_reason_code": "",
+                    "rejection_reason_note": "", "rejected_at": "",
+                    "rejected_by": "", "rejection_id": "",
+                    "appeal_decision_reason_code": "",
+                    "appeal_decision_note": ""}})
     if not r.modified_count:
         raise HTTPException(409, "الإعلان ليس بانتظار المراجعة")
     if r.modified_count:
@@ -17236,8 +19092,14 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
     return {"updated": r.modified_count}
 
 
+class ListingRejectIn(BaseModel):
+    reason_code: str = Field(max_length=64)
+    reason_note: str = Field(min_length=3, max_length=500)
+
+
 @admin_router.post("/listings/{lid}/reject")
-async def admin_reject(lid: str, user: dict = Depends(require_admin)):
+async def admin_reject(lid: str, user: dict = Depends(require_admin),
+                       body: Optional[ListingRejectIn] = None):
     existing = await db.listings.find_one(
         {"id": lid}, {"_id": 0, "moderation": 1, "status": 1,
                       "slug": 1})
@@ -17250,6 +19112,16 @@ async def admin_reject(lid: str, user: dict = Depends(require_admin)):
     # Only a live (active/paused) or not-yet-live row can be rejected.
     if existing.get("status") not in (None, "active", "paused"):
         raise HTTPException(409, "الإعلان منتهٍ ولا يمكن رفضه")
+    # Batch3: rejection must carry a stable reason code + a note the
+    # seller can act on (and appeal against, once per rejection).
+    if body is None or body.reason_code not in \
+            _seller_ops.REJECTION_REASON_CODES:
+        raise HTTPException(422, "invalid_reason_code")
+    reason_note = _qa.mask_contact_info(body.reason_note.strip())[0]
+    if len(reason_note) < 3:
+        raise HTTPException(422, "invalid_reason_note")
+    rejection_id = str(uuid.uuid4())
+    rejected_at = datetime.now(timezone.utc).isoformat()
     # Conditional on the moderation we read: a concurrent approve/
     # reject must not both audit a transition only one of them made.
     # Smoke15-C: conditional on status too — a listing sold/ended
@@ -17258,11 +19130,20 @@ async def admin_reject(lid: str, user: dict = Depends(require_admin)):
     r = await db.listings.update_one(
         {"id": lid, "moderation": existing.get("moderation"),
          "status": _status_cond},
-        {"$set": {"moderation": "rejected", "status": "rejected"}})
+        {"$set": {"moderation": "rejected", "status": "rejected",
+                  "rejection_reason_code": body.reason_code,
+                  "rejection_reason_note": reason_note,
+                  "rejected_at": rejected_at,
+                  "rejected_by": user["id"],
+                  "rejection_id": rejection_id,
+                  "appeal_status": None,
+                  "appeal_decision_reason_code": None,
+                  "appeal_decision_note": None}})
     if not r.modified_count:
         raise HTTPException(409, "الإعلان ليس بانتظار المراجعة")
     if r.modified_count:
-        await _admin_log(user["id"], "listing_reject", lid)
+        await _admin_log(user["id"], "listing_reject", lid,
+                         {"reason_code": body.reason_code})
         # Smoke13-C: a rejected live listing must leave sitemap/
         # report caches + IndexNow now (was: stale until TTL).
         _cache_invalidate()
@@ -17271,12 +19152,176 @@ async def admin_reject(lid: str, user: dict = Depends(require_admin)):
         item = await db.listings.find_one({"id": lid}, {"_id": 0, "user_id": 1, "title": 1})
         if item and item.get("user_id"):
             title = item.get("title", "إعلانك")
-            await _send_user_notification(item["user_id"], ntype="listing_rejected", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid}, pref_key="listing_status", template="listing_rejected", params={"title": title})
+            await _send_user_notification(item["user_id"], ntype="listing_rejected", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid, "reason_code": body.reason_code}, pref_key="listing_status", template="listing_rejected", params={"title": title, "reason": body.reason_code})
         try:
             await _coins_clawback_listing(lid, "rejected")
         except Exception as _ce:
             logger.warning(f"[coins] clawback {lid}: {_ce}")
-    return {"updated": r.modified_count}
+    return {"updated": r.modified_count,
+            "rejection_reason_code": body.reason_code,
+            "rejection_id": rejection_id}
+
+# Batch3: listing appeal queue + decision. Approving an appeal does
+# NOT auto-publish: the listing returns to pending re-review (status
+# active, moderation pending — public filters hide pending rows), so
+# a second admin look decides publication. Denying is final for that
+# rejection; the seller's remedy is editing + re-review or a new post.
+class AppealDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(approve|deny)$")
+    reason_code: Optional[str] = Field(default=None, max_length=64)
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+@admin_router.get("/listings/appeals")
+async def admin_listing_appeals(status: Optional[str] = "pending",
+                                country_code: Optional[str] = None,
+                                limit: int = 100, skip: int = 0):
+    if status and status not in ("pending", "approved", "denied",
+                                  "superseded"):
+        raise HTTPException(422, "invalid_status")
+    limit = max(1, min(int(limit or 100), 200))
+    skip = max(0, min(int(skip or 0), 100000))
+    query: dict = {}
+    if status:
+        query["status"] = status
+    cc = _admin_country_param(country_code)
+    if cc:
+        query["country_code"] = cc
+    total = await db.listing_appeals.count_documents(query)
+    rows = await db.listing_appeals.find(query, {"_id": 0}).sort(
+        [("created_at", 1), ("id", 1)]).skip(skip).limit(limit).to_list(
+        length=limit)
+    # One batched listing lookup for titles/rejection context; seller
+    # contact details never ride the queue.
+    listings = {}
+    ids = sorted({r.get("listing_id") for r in rows if r.get("listing_id")})
+    if ids:
+        async for row in db.listings.find(
+                {"id": {"$in": ids}},
+                {"_id": 0, "id": 1, "title": 1, "status": 1,
+                 "moderation": 1, "country_code": 1, "category": 1,
+                 "rejection_reason_code": 1,
+                 "rejection_reason_note": 1, "images": {"$slice": 1}}):
+            listings[row["id"]] = row
+    for row in rows:
+        row["listing"] = listings.get(row.get("listing_id"))
+    return {"items": rows, "total": total, "limit": limit, "skip": skip}
+
+
+@admin_router.post("/listings/appeals/{appeal_id}/decide")
+async def admin_decide_appeal(appeal_id: str, body: AppealDecisionIn,
+                              user: dict = Depends(require_admin)):
+    appeal = await db.listing_appeals.find_one(
+        {"id": appeal_id}, {"_id": 0})
+    if not appeal:
+        raise HTTPException(404, "الاستئناف غير موجود")
+    if appeal.get("status") != "pending":
+        raise HTTPException(409, "تم البت في هذا الاستئناف مسبقًا")
+    if body.decision == "deny" and body.reason_code not in \
+            _seller_ops.APPEAL_DENY_REASON_CODES:
+        raise HTTPException(422, "invalid_reason_code")
+    if body.reason_code and body.decision == "approve":
+        raise HTTPException(422, "invalid_reason_code")
+    listing = await db.listings.find_one(
+        {"id": appeal.get("listing_id")}, {"_id": 0})
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    note = _qa.mask_contact_info((body.note or "").strip())[0] or None
+    # The listing moved on (edited into re-review, sold, deleted):
+    # the appeal is moot, recorded as superseded rather than decided.
+    if not listing or (listing.get("moderation") != "rejected"
+                       and listing.get("status") != "rejected"):
+        await db.listing_appeals.update_one(
+            {"id": appeal_id, "status": "pending"},
+            {"$set": {"status": "superseded", "decided_at": now_iso,
+                      "decided_by": user["id"]}})
+        raise HTTPException(409, "الإعلان لم يعد مرفوضًا")
+    if _seller_ops.rejection_key(listing) != appeal.get("rejection_key"):
+        await db.listing_appeals.update_one(
+            {"id": appeal_id, "status": "pending"},
+            {"$set": {"status": "superseded", "decided_at": now_iso,
+                      "decided_by": user["id"]}})
+        raise HTTPException(409, "تغيّر قرار الرفض — الاستئناف قديم")
+    claim = await db.listing_appeals.update_one(
+        {"id": appeal_id, "status": "pending"},
+        {"$set": {"status": "approved" if body.decision == "approve"
+                  else "denied",
+                  "decided_at": now_iso, "decided_by": user["id"],
+                  "decision_reason_code": body.reason_code,
+                  "decision_note": note}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "تم البت في هذا الاستئناف مسبقًا")
+    await _admin_log(user["id"], f"listing_appeal_{body.decision}",
+                     appeal_id,
+                     {"listing_id": appeal.get("listing_id"),
+                      "reason_code": body.reason_code})
+    if body.decision == "approve":
+        # Back to pending re-review with a live expiry: appeal time
+        # must not leave the seller with an already-expired listing.
+        expires = _trust._parse_dt(listing.get("expires_at"))
+        update = {
+            "status": "active", "moderation": "pending",
+            "appeal_status": "approved",
+            "availability_confirmed_at": now_iso,
+            "updated_at": now_iso,
+        }
+        if not expires or expires <= now:
+            cfg = _trust.lifecycle_config(
+                await _site_control_value("lifecycle"))
+            update["expires_at"] = _trust.expiry_for(
+                listing.get("category"), now, cfg).isoformat()
+            update["expiry_reminded_for"] = None
+        moved = await db.listings.update_one(
+            {"id": listing["id"],
+             "$or": [{"moderation": "rejected"},
+                     {"status": "rejected"}],
+             "appeal_status": {"$in": ["pending", None]}},
+            {"$set": {**update,
+                      "appeal_decision_reason_code": None,
+                      "appeal_decision_note": None},
+             "$unset": {"rejection_reason_code": "",
+                        "rejection_reason_note": "",
+                        "rejected_at": "", "rejected_by": "",
+                        "rejection_id": ""}})
+        if not getattr(moved, "matched_count", 0):
+            await db.listing_appeals.update_one(
+                {"id": appeal_id},
+                {"$set": {"status": "superseded",
+                          "decided_at": now_iso,
+                          "decided_by": user["id"]}})
+            raise HTTPException(409, "الإعلان لم يعد مرفوضًا")
+        _cache_invalidate()
+    else:
+        await db.listings.update_one(
+            {"id": listing["id"],
+             "$or": [{"moderation": "rejected"},
+                     {"status": "rejected"}]},
+            {"$set": {"appeal_status": "denied",
+                      "appeal_decision_reason_code": body.reason_code,
+                      "appeal_decision_note": note,
+                      "updated_at": now_iso}})
+    if listing.get("user_id"):
+        await _send_user_notification(
+            listing["user_id"], ntype="listing_appeal_decided",
+            url=f"/listing/{listing['id']}",
+            extra_data={"entity": "listing_appeal",
+                        "entity_id": appeal_id,
+                        "listing_id": listing["id"],
+                        "decision": "approved"
+                        if body.decision == "approve" else "denied",
+                        "reason_code": body.reason_code,
+                        "country_code": listing.get("country_code"),
+                        "dedupe_key": f"appeal-decided:{appeal_id}"},
+            pref_key="listing_status",
+            template="listing_appeal_decided",
+            params={"title": (listing.get("title") or "")[:80],
+                    "decision": "approved"
+                    if body.decision == "approve" else "denied"})
+    return {"ok": True, "appeal_id": appeal_id,
+            "decision": body.decision,
+            "listing_status": "pending_review"
+            if body.decision == "approve" else "rejected"}
+
 
 # Round 9 P0: admin user reads are an ALLOWLIST projection. The raw
 # doc leaked mfa_secret/mfa_recovery_hashes (and every future secret
@@ -17631,6 +19676,10 @@ _ADMIN_REPORT_PROJECTION = {
     "target_id": 1, "reason": 1, "status": 1, "created_at": 1,
     "listing_id": 1, "reported_user_id": 1, "country_code": 1,
     "conversation_id": 1, "closed_at": 1, "closed_by": 1,
+    # Batch3 closed loop (admin sees the same timeline + SLA).
+    "category": 1, "severity": 1, "review_status": 1,
+    "sla_due_at": 1, "outcome_code": 1, "timeline": 1,
+    "updated_at": 1,
 }
 
 
@@ -17655,25 +19704,165 @@ async def admin_reports(limit: int = 200, skip: int = 0,
     return await db.reports.find(q, _ADMIN_REPORT_PROJECTION).sort(
         [("created_at", -1), ("id", -1)]).skip(skip).limit(limit).to_list(length=limit)
 
-@admin_router.post("/reports/{rid}/close")
-async def admin_close_report(rid: str, user: dict = Depends(require_admin)):
-    # Smoke13-C: stamp who/when and transition conditionally on
-    # open, so a repeat/concurrent close neither re-audits nor
-    # overwrites the first closer. Unknown id stays 404; an
-    # already-closed report is an idempotent updated=0.
-    r = await db.reports.update_one(
-        {"id": rid, "status": "open"},
-        {"$set": {"status": "closed",
-                  "closed_at": datetime.now(timezone.utc).isoformat(),
-                  "closed_by": user["id"]}})
-    if r.modified_count:
-        await _admin_log(user["id"], "report_close", rid)
-        return {"updated": r.modified_count}
-    existing = await db.reports.find_one(
-        {"id": rid}, {"_id": 0, "id": 1})
+class ReportStatusIn(BaseModel):
+    status: str = Field(
+        pattern="^(under_review|action_taken|no_violation)$")
+    outcome_code: Optional[str] = Field(default=None, max_length=64)
+    # Admin severity correction: reporter-declared category drives the
+    # initial SLA, so an inflated severity must be correctable.
+    severity: Optional[str] = Field(
+        default=None, pattern="^(critical|high|medium|low)$")
+    # Admin-internal note; never shown to the reporter.
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+async def _report_transition(rid: str, new_status: str, admin: dict,
+                             outcome_code=None, note=None,
+                             severity=None) -> dict:
+    """Batch3 closed-loop transition: conditional on the report still
+    being open, appends to the public timeline, notifies the reporter
+    with the status code only (no target/admin PII)."""
+    if outcome_code and outcome_code not in \
+            _seller_ops.REPORT_OUTCOME_CODES:
+        raise HTTPException(422, "invalid_outcome_code")
+    if new_status == "no_violation" and outcome_code not in (
+            None, "no_violation_found", "insufficient_evidence",
+            "duplicate"):
+        raise HTTPException(422, "invalid_outcome_code")
+    if new_status == "action_taken" and outcome_code in (
+            "no_violation_found", "insufficient_evidence"):
+        raise HTTPException(422, "invalid_outcome_code")
+    if new_status == "under_review" and outcome_code:
+        # An outcome before the decision would leak a premature
+        # verdict into the reporter's timeline.
+        raise HTTPException(422, "invalid_outcome_code")
+    if severity and severity not in _seller_ops.SLA_TARGET_HOURS:
+        raise HTTPException(422, "invalid_severity")
+    existing = await db.reports.find_one({"id": rid}, {"_id": 0})
     if not existing:
         raise HTTPException(404, "البلاغ غير موجود")
-    return {"updated": 0, "already_closed": True}
+    current = _seller_ops.report_public_status(existing)
+    if current in _seller_ops.REPORT_TERMINAL_STATUSES \
+            or current == "closed":
+        return {"updated": 0, "already_closed": True, "status": current}
+    if current == new_status and not (
+            severity and severity != existing.get("severity")):
+        return {"updated": 0, "status": current}
+    now_iso = datetime.now(timezone.utc).isoformat()
+    same_status = current == new_status
+    timeline = _seller_ops.report_timeline(existing) + (
+        [] if same_status else [{"status": new_status, "at": now_iso}])
+    update = {"review_status": new_status, "timeline": timeline,
+              "updated_at": now_iso,
+              "outcome_code": outcome_code or existing.get(
+                  "outcome_code")}
+    if severity:
+        due = _seller_ops.report_sla_due(existing.get("created_at"),
+                                         severity)
+        update["severity"] = severity
+        update["sla_due_at"] = due.isoformat() if due else None
+    if note:
+        update["admin_note"] = note.strip()[:500]
+    if new_status in _seller_ops.REPORT_TERMINAL_STATUSES:
+        update.update({"status": "closed", "closed_at": now_iso,
+                       "closed_by": admin["id"]})
+    claim = await db.reports.update_one(
+        {"id": rid, "status": "open",
+         "review_status": existing.get("review_status")},
+        {"$set": update})
+    if not getattr(claim, "matched_count", 0):
+        # A concurrent transition won the conditional claim
+        # (review_status None in the filter also matches legacy rows
+        # missing the field, so no retry is needed or safe).
+        fresh = await db.reports.find_one({"id": rid}, {"_id": 0}) or {}
+        return {"updated": 0, "already_closed": True,
+                "status": _seller_ops.report_public_status(fresh)}
+    await _admin_log(admin["id"], "report_status", rid,
+                     {"status": new_status,
+                      "outcome_code": outcome_code,
+                      "severity": severity})
+    if existing.get("reporter_id") and not same_status:
+        await _send_user_notification(
+            existing["reporter_id"], ntype="report_status_update",
+            url="/my-reports",
+            extra_data={"entity": "report", "entity_id": rid,
+                        "report_id": rid, "status": new_status,
+                        "outcome_code": update["outcome_code"],
+                        "country_code": existing.get("country_code"),
+                        "dedupe_key":
+                            f"report:{rid}:{new_status}:{len(timeline)}"},
+            pref_key="listing_status",
+            template="report_status_update",
+            params={"status": new_status})
+    return {"updated": 1, "status": new_status,
+            "outcome_code": update["outcome_code"]}
+
+
+@admin_router.post("/reports/{rid}/status")
+async def admin_report_status(rid: str, body: ReportStatusIn,
+                              user: dict = Depends(require_admin)):
+    return await _report_transition(
+        rid, body.status, user, body.outcome_code, body.note,
+        body.severity)
+
+
+class ReportCloseIn(BaseModel):
+    outcome: Optional[str] = Field(
+        default=None, pattern="^(action_taken|no_violation)$")
+    outcome_code: Optional[str] = Field(default=None, max_length=64)
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+@admin_router.post("/reports/{rid}/close")
+async def admin_close_report(rid: str, user: dict = Depends(require_admin),
+                             body: Optional[ReportCloseIn] = None):
+    # Batch3: closing with an outcome is a closed-loop transition
+    # (timeline + reporter notification). A bare legacy close keeps
+    # the old semantics and records no invented outcome.
+    if body is not None and body.outcome:
+        return await _report_transition(
+            rid, body.outcome, user, body.outcome_code, body.note)
+    # Bare close records no invented outcome, but it is still a
+    # closed-loop terminal state: review_status/timeline/updated_at
+    # move with it and the reporter is notified, otherwise their
+    # timeline showed "received" + overdue forever. Conditional on
+    # the read review_status so a concurrent transition wins once.
+    existing = await db.reports.find_one({"id": rid}, {"_id": 0})
+    if not existing:
+        raise HTTPException(404, "البلاغ غير موجود")
+    current = _seller_ops.report_public_status(existing)
+    if current in _seller_ops.REPORT_TERMINAL_STATUSES \
+            or current == "closed":
+        return {"updated": 0, "already_closed": True, "status": current}
+    now_iso = datetime.now(timezone.utc).isoformat()
+    timeline = _seller_ops.report_timeline(existing) + [
+        {"status": "closed", "at": now_iso}]
+    update = {"status": "closed", "review_status": "closed",
+              "timeline": timeline, "updated_at": now_iso,
+              "closed_at": now_iso, "closed_by": user["id"]}
+    if body is not None and body.note:
+        update["admin_note"] = body.note.strip()[:500]
+    r = await db.reports.update_one(
+        {"id": rid, "status": "open",
+         "review_status": existing.get("review_status")},
+        {"$set": update})
+    if not getattr(r, "matched_count", 0):
+        return {"updated": 0, "already_closed": True}
+    await _admin_log(user["id"], "report_close", rid)
+    if existing.get("reporter_id"):
+        await _send_user_notification(
+            existing["reporter_id"], ntype="report_status_update",
+            url="/my-reports",
+            extra_data={"entity": "report", "entity_id": rid,
+                        "report_id": rid, "status": "closed",
+                        "outcome_code": existing.get("outcome_code"),
+                        "country_code": existing.get("country_code"),
+                        "dedupe_key":
+                            f"report:{rid}:closed:{len(timeline)}"},
+            pref_key="listing_status",
+            template="report_status_update",
+            params={"status": "closed"})
+    return {"updated": 1, "status": "closed"}
 
 @admin_router.get("/listings/lifecycle")
 async def admin_listing_lifecycle(age_days: int = 0, status: str = "", limit: int = 200, skip: int = 0,
@@ -19945,6 +22134,24 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
             status_key = str(render_params.get("status") or "")
             labels = _notif_i18n.JOB_STATUS_LABELS.get(status_key) or {}
             render_params["status"] = labels.get(language) or labels.get("ar") or status_key
+        if template == "listing_rejected":
+            reason_key = str(render_params.get("reason") or "")
+            labels = _notif_i18n.REJECTION_REASON_LABELS.get(
+                reason_key) or {}
+            render_params["reason"] = labels.get(language) \
+                or labels.get("ar") or reason_key
+        if template == "report_status_update":
+            status_key = str(render_params.get("status") or "")
+            labels = _notif_i18n.REPORT_STATUS_LABELS.get(
+                status_key) or {}
+            render_params["status"] = labels.get(language) \
+                or labels.get("ar") or status_key
+        if template == "listing_appeal_decided":
+            decision_key = str(render_params.get("decision") or "")
+            labels = _notif_i18n.APPEAL_DECISION_LABELS.get(
+                decision_key) or {}
+            render_params["decision"] = labels.get(language) \
+                or labels.get("ar") or decision_key
         if template in ("car_document_expiring", "car_document_expired"):
             doc_key = str(render_params.get("document") or "")
             labels = _notif_i18n.CAR_DOCUMENT_LABELS.get(doc_key) or {}
@@ -20271,7 +22478,9 @@ async def _process_listing_lifecycle(now: datetime) -> dict:
     stamps; notifications dedupe on listing+expiry."""
     cfg = _trust.lifecycle_config(await _site_control_value("lifecycle"))
     now_iso = now.isoformat()
-    counts = {"backfilled": 0, "reminded": 0, "expired": 0, "stale_nudged": 0}
+    counts = {"backfilled": 0, "reminded": 0, "expired": 0,
+              "stale_nudged": 0, "reconfirm_prompted": 0,
+              "reconfirm_expired": 0}
     # Legacy backfill: active listings created before 5B.
     legacy = await db.listings.find(
         {"status": "active",
@@ -20374,6 +22583,139 @@ async def _process_listing_lifecycle(now: datetime) -> dict:
                         "dedupe_key": f"stale:{item['id']}:{now_iso[:7]}"},
             pref_key="listing_status", template="listing_stale_price",
             params={"title": (item.get("title") or "")[:80]})
+    # Batch3 still-available reconfirmation. Expire first: prompted
+    # sellers who never answered within the grace window lose the
+    # listing (ghost policy) — but only after an actual prompt, never
+    # on confirmation age alone, and never while a paid feature or a
+    # live auction is running. Then prompt newly-stale listings once
+    # per confirmation stamp.
+    grace_cutoff = (now - timedelta(
+        days=_seller_ops.RECONFIRM_GRACE_DAYS)).isoformat()
+    prompted_rows = await db.listings.find(
+        {"status": "active",
+         "moderation": {"$in": ["approved", None]},
+         "seller_banned": {"$ne": True}, "is_demo": {"$ne": True},
+         "reconfirm_prompted_at": {"$lte": grace_cutoff}},
+        {"_id": 0, "id": 1, "slug": 1, "user_id": 1, "title": 1,
+         "country_code": 1, "status": 1, "moderation": 1,
+         "created_at": 1, "expires_at": 1,
+         "availability_confirmed_at": 1,
+         "reconfirm_prompted_at": 1, "is_boosted": 1,
+         "boost_until": 1, "listing_format": 1,
+         "auction_end_at": 1, "category": 1,
+         "custom_fields": 1}).sort(
+        [("reconfirm_prompted_at", 1), ("id", 1)]).limit(500).to_list(
+        length=500)
+    reconfirm_expired_items = []
+    for item in prompted_rows:
+        prompted_at = _seller_ops.parse_dt(
+            item.get("reconfirm_prompted_at"))
+        if prompted_at and now > prompted_at + timedelta(
+                days=_seller_ops.RECONFIRM_GRACE_DAYS
+                + _seller_ops.RECONFIRM_AFTER_DAYS):
+            # The grace window was eaten by a ban/pause/boost (the
+            # listing was not publicly live to answer for): the
+            # prompt is stale, so clear it and let the prompt phase
+            # below re-prompt with a fresh grace instead of expiring
+            # on a prompt the seller effectively never had.
+            confirmed = _seller_ops.last_confirmed_at(item)
+            if not confirmed or confirmed <= prompted_at:
+                await db.listings.update_one(
+                    {"id": item["id"],
+                     "reconfirm_prompted_at":
+                         item.get("reconfirm_prompted_at")},
+                    {"$unset": {"reconfirm_prompted_at": "",
+                                "reconfirm_prompted_for": ""}})
+            continue
+        if not _seller_ops.reconfirm_expire_due(item, now):
+            continue
+        boost_until = _seller_ops.parse_dt(item.get("boost_until"))
+        if item.get("is_boosted") and boost_until and boost_until > now:
+            continue  # paid feature still running; next sweep decides
+        if _lfmt.is_auction_listing(item):
+            auction_end = _trust._parse_dt(item.get("auction_end_at"))
+            if not auction_end or auction_end > now:
+                continue
+        result = await db.listings.update_one(
+            {"id": item["id"], "status": "active",
+             "reconfirm_prompted_at": item.get("reconfirm_prompted_at"),
+             "availability_confirmed_at":
+                 item.get("availability_confirmed_at")},
+            {"$set": {"status": "expired", "ended_at": now_iso,
+                      "updated_at": now_iso,
+                      "expired_reason": "reconfirmation_timeout"},
+             "$unset": {"reconfirm_prompted_at": "",
+                        "reconfirm_prompted_for": ""}})
+        if not result.modified_count:
+            continue
+        counts["reconfirm_expired"] += 1
+        reconfirm_expired_items.append(
+            {**item, "status": "expired", "ended_at": now_iso})
+        await _send_user_notification(
+            item["user_id"], ntype="listing_reconfirm_expired",
+            url="/my-listings",
+            extra_data={"entity": "listing", "entity_id": item["id"],
+                        "listing_id": item["id"],
+                        "country_code": item.get("country_code"),
+                        "dedupe_key": "reconfirm-expired:"
+                        f"{item['id']}:{item.get('reconfirm_prompted_at')}"},
+            pref_key="listing_status",
+            template="listing_reconfirm_expired",
+            params={"title": (item.get("title") or "")[:80]})
+    if reconfirm_expired_items:
+        _cache_invalidate()
+        _refresh_listings_discovery(reconfirm_expired_items,
+                                    removed=True)
+    stale_cutoff = (now - timedelta(
+        days=_seller_ops.RECONFIRM_AFTER_DAYS)).isoformat()
+    stale_rows = await db.listings.find(
+        {"status": "active",
+         "moderation": {"$in": ["approved", None]},
+         "seller_banned": {"$ne": True}, "is_demo": {"$ne": True},
+         "$or": [
+             {"availability_confirmed_at": {"$lte": stale_cutoff}},
+             {"availability_confirmed_at": {"$exists": False},
+              "created_at": {"$lte": stale_cutoff}},
+             {"availability_confirmed_at": None,
+              "created_at": {"$lte": stale_cutoff}},
+         ]},
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1,
+         "country_code": 1, "status": 1, "moderation": 1,
+         "created_at": 1, "expires_at": 1,
+         "availability_confirmed_at": 1,
+         "reconfirm_prompted_for": 1}).sort(
+        [("reconfirm_prompted_at", 1),
+         ("availability_confirmed_at", 1), ("created_at", 1)]).limit(
+        500).to_list(length=500)
+    for item in stale_rows:
+        confirmed = _seller_ops.last_confirmed_at(item)
+        confirmed_key = confirmed.isoformat() if confirmed else None
+        if item.get("reconfirm_prompted_for") == confirmed_key:
+            continue  # already prompted for this confirmation
+        due, reason, _due_at = _seller_ops.reconfirm_due(item, now)
+        if not due or reason != "stale_confirmation":
+            continue
+        claim = await db.listings.update_one(
+            {"id": item["id"], "status": "active",
+             "availability_confirmed_at":
+                 item.get("availability_confirmed_at")},
+            {"$set": {"reconfirm_prompted_at": now_iso,
+                      "reconfirm_prompted_for": confirmed_key}})
+        if not getattr(claim, "matched_count", 0):
+            continue
+        counts["reconfirm_prompted"] += 1
+        await _send_user_notification(
+            item["user_id"], ntype="listing_reconfirm_due",
+            url="/my-listings",
+            extra_data={"entity": "listing", "entity_id": item["id"],
+                        "listing_id": item["id"],
+                        "country_code": item.get("country_code"),
+                        "dedupe_key":
+                            f"reconfirm:{item['id']}:{confirmed_key}"},
+            pref_key="listing_status",
+            template="listing_reconfirm_due",
+            params={"title": (item.get("title") or "")[:80],
+                    "days": _seller_ops.RECONFIRM_GRACE_DAYS})
     return counts
 
 
@@ -21106,7 +23448,9 @@ async def renew_listing(listing_id: str, body: Optional[dict] = None,
         "expiry_reminded_for": None,
         "availability_confirmed_at": now.isoformat(),
         "updated_at": now.isoformat(),
-    }, "$inc": {"renew_count": 1}})
+    }, "$inc": {"renew_count": 1},
+        "$unset": {"reconfirm_prompted_at": "",
+                   "reconfirm_prompted_for": ""}})
     _cache_invalidate()
     _refresh_listing_discovery({**item, "status": "active",
                                 "expires_at": new_expiry.isoformat()})
@@ -29630,6 +31974,33 @@ async def startup():
     await _safe_index(db.phone_verification_attempts, [("user_id", 1), ("created_at", -1)])
     await _safe_index(db.security_events, [("user_id", 1), ("at", -1)])
     await db.reports.create_index("status")
+    # Batch3 closed report loop + appeals + reconfirmation sweep.
+    await _safe_index(db.reports, [("reporter_id", 1),
+                                   ("country_code", 1),
+                                   ("created_at", -1)])
+    await _safe_index(db.reports, [("reported_user_id", 1),
+                                   ("country_code", 1),
+                                   ("status", 1)])
+    # One OPEN report per reporter/target, enforced under concurrency
+    # (the read-then-insert duplicate check alone races).
+    await _safe_index(db.reports,
+                      [("reporter_id", 1), ("target_type", 1),
+                       ("target_id", 1)],
+                      unique=True,
+                      partialFilterExpression={"status": "open"},
+                      name="reports_one_open_per_target")
+    await _safe_index(db.listing_appeals,
+                      [("listing_id", 1), ("rejection_key", 1)],
+                      unique=True)
+    await _safe_index(db.listing_appeals,
+                      [("status", 1), ("country_code", 1),
+                       ("created_at", 1)])
+    await _safe_index(db.listing_appeals,
+                      [("user_id", 1), ("created_at", -1)])
+    await _safe_index(db.listings,
+                      [("status", 1),
+                       ("availability_confirmed_at", 1)],
+                      name="reconfirm_sweep")
     # search_terms is country-scoped (trending/evidence never aggregate
     # across markets): uniqueness is (country_code, q_lower). The old
     # unique q_lower-only index made the same query in a second country

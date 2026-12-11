@@ -386,7 +386,9 @@ def test_reject_conditional_on_status(db):
     async def go():
         await db.listings.insert_one(listing(
             id="r1", moderation="pending", status="active"))
-        out = await server.admin_reject("r1", user=ADMIN)
+        out = await server.admin_reject(
+            "r1", user=ADMIN, body=server.ListingRejectIn(
+                reason_code="spam", reason_note="محتوى مزعج مكرر"))
         assert out["updated"] == 1
         await db.listings.insert_one(listing(
             id="r2", moderation="pending", status="sold"))

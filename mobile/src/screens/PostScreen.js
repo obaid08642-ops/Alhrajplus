@@ -19,6 +19,7 @@ import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import TaxonomyFieldsMobile, { missingRequiredField, missingRequiredFields } from "../components/TaxonomyFieldsMobile";
+import { QualityScorePanelMobile } from "../components/SellerOpsBitsMobile";
 import { trackEvent } from "../analytics";
 import LocationPicker, { selectionIds, selectionPathLabel, selectionFromPath, fetchSelectionById, resolveLegacySelection } from "../components/LocationPicker";
 import { allowedPriceModes, buildDraftPayload, contactFormFields, droppedFieldLabels, formFromDraft, fullCustomPhone, generatedDescription, isMeaningfulDraft, makeClientId, normalizeSearchText, preserveCompatibleFields, priceModeOf, readinessItems, sellerTypeDefault, suggestedTitle, validateAiFieldSuggestion } from "../postingJourney";
@@ -1884,6 +1885,24 @@ function Step2({
                 {uploadingModel && <ActivityIndicator color="#7C3AED" style={{ marginTop: 8 }} />}
                 <Text style={{ color: colors.textMuted, fontSize: 10, marginTop: 6 }}>{t("يمكن إنشاء الملف خارجيًا من الصور أو الفيديو ثم رفعه هنا")}</Text>
             </Field>
+            {/* Batch 3: live quality score + tips while posting/editing;
+                never blocks publish. */}
+            <QualityScorePanelMobile countryCode={country?.code} draft={{
+                title: form.title || "",
+                description: form.description || "",
+                price: form.price && Number.isFinite(Number(form.price)) ? Number(form.price) : null,
+                category: form.category || "",
+                subcategory: form.subcategory || undefined,
+                custom_fields: form.custom_fields || {},
+                images: (form.images || []).filter(u => typeof u === "string"),
+                city: form.city || undefined,
+                district: form.district || undefined,
+                region_id: form.region_id || undefined,
+                city_id: form.city_id || undefined,
+                district_id: form.district_id || undefined,
+                location_id: form.location_id || undefined,
+                post_type: form.custom_fields?.post_type || undefined,
+            }} />
         </>;
 }
 

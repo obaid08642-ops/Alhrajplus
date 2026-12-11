@@ -59,8 +59,17 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
     };
 
     const ts = listing.created_at ? new Date(listing.created_at) : null;
-    const confirmedAt = listing.availability_confirmed_at ? new Date(listing.availability_confirmed_at) : null;
-    const availabilityFresh = Boolean(confirmedAt && (Date.now() - confirmedAt.getTime()) < 7 * 24 * 3600 * 1000);
+    // Batch 3: server stamps confirmed_available_at only while the
+    // seller confirmation is fresh (<=14d); owner payloads without it
+    // fall back to the same rule. A stale stamp shows nothing.
+    const confirmedRaw = listing.confirmed_available_at
+        || (!("confirmed_available_at" in listing)
+            ? listing.availability_confirmed_at : null);
+    const confirmedAt = confirmedRaw ? new Date(confirmedRaw) : null;
+    const availabilityFresh = Boolean(confirmedAt
+        && Number.isFinite(confirmedAt.getTime())
+        && confirmedAt.getTime() <= Date.now()
+        && (Date.now() - confirmedAt.getTime()) <= 14 * 24 * 3600 * 1000);
     const timeAgo = ts ? formatTimeAgo(ts, lang) : "";
     const place = [listing.city, listing.district].filter(Boolean).join(" - ");
     const facts = Array.isArray(listing.card_facts) ? listing.card_facts : [];
@@ -84,7 +93,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 : listing.ai_badge === "good"
                     ? { text: tr("صفقة"), cls: "bg-[var(--success)]/95 text-white", icon: <TrendingUp className="w-2.5 h-2.5" /> }
                     : availabilityFresh
-                        ? { text: tr("متاح الآن"), cls: "bg-emerald-600/95 text-white", dot: true }
+                        ? { text: tr("أكّد البائع التوفر"), cls: "bg-[var(--success)]/95 text-white", dot: true }
                                 : null;
 
     return (

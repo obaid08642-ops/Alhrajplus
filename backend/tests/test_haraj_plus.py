@@ -520,7 +520,7 @@ class TestAdmin:
         assert cr.json()["moderation"] == "pending"
         r = requests.post(f"{API}/admin/listings/{lid}/approve", headers={"Authorization": admin_session.headers["Authorization"]})
         assert r.status_code == 200
-        r2 = requests.post(f"{API}/admin/listings/{lid}/reject", headers={"Authorization": admin_session.headers["Authorization"]})
+        r2 = requests.post(f"{API}/admin/listings/{lid}/reject", json={"reason_code": "other", "reason_note": "رفض إداري للاختبار"}, headers={"Authorization": admin_session.headers["Authorization"]})
         assert r2.status_code == 200
 
     def test_admin_users_ban_unban_verify(self, admin_session, user2_session):

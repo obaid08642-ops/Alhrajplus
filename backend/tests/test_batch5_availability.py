@@ -24,7 +24,14 @@ class _Listings:
 
     async def update_one(self, flt, upd):
         self.updates.append((flt, upd))
-        self.doc.update(upd["$set"])
+        self.doc.update(upd.get("$set") or {})
+        for key in upd.get("$unset") or {}:
+            self.doc.pop(key, None)
+
+        class _Result:
+            matched_count = 1
+            modified_count = 1
+        return _Result()
 
 
 class _DB:
