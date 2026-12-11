@@ -1638,7 +1638,9 @@ Patterns (replace the braced parts; concrete links are below):
 - [Sitemap index]({site}/sitemap.xml): all indexable public URLs
   (children: `{site}/sitemaps/static.xml`,
   `{site}/sitemaps/landings/{{page}}.xml`,
-  `{site}/sitemaps/listings/{{page}}.xml`)
+  `{site}/sitemaps/listings/{{page}}.xml`; beyond 1,000 listing
+  children the root index lists nested
+  `{site}/sitemaps/listings-index/{{shard}}.xml` indexes instead)
 
 ## Categories and country hubs ({len(_category_rows(categories))} categories)
 
@@ -1742,9 +1744,10 @@ def hub_sitemap_rows(rows: list, known_categories, resolve=None,
     """Sitemap dicts for hubs/cities clearing the S3 landing gate.
 
     Aggregation rows are {_id: {category, country, city_id |
-    city_candidate | city_only+city_name}, n, last, sellers} where
-    last is the max updated_at in the group and sellers is a capped
-    distinct-seller slice (see landing_sitemap_rows).
+    city_candidate | city_only+city_name}, n, last, sellers,
+    capsule_facts} where last is the max updated_at in the group,
+    sellers is a capped distinct-seller slice and capsule_facts is
+    the projected fact-capsule evidence (see _row_capsule).
     Category x country hubs gate as country-category (>=10), city
     pages as city (>=10), city+category as city-category (>=8), each
     also needing distinct sellers. City ids are NOT required to carry
@@ -1772,17 +1775,14 @@ def hub_sitemap_rows(rows: list, known_categories, resolve=None,
                 "city_candidate" in key and key.get("city_candidate")):
             _merge_group(hubs, (category, country), count, sellers, last,
                          image, image_title,
-                         capsule=row.get("capsule",
-                                         row.get("distinct_local_text")))
+                         capsule=_row_capsule(row))
         for city_id in _row_city_scopes(key, country, city_name_ids):
             _merge_group(cities, (city_id, country), count, sellers,
                          last, image, image_title,
-                         capsule=row.get("capsule",
-                                         row.get("distinct_local_text")))
+                         capsule=_row_capsule(row))
             _merge_group(city_cats, (city_id, category, country),
                          count, sellers, last, image, image_title,
-                         capsule=row.get("capsule",
-                                         row.get("distinct_local_text")))
+                         capsule=_row_capsule(row))
     out = []
 
     def images_of(entry):
@@ -1790,7 +1790,8 @@ def hub_sitemap_rows(rows: list, known_categories, resolve=None,
                 if entry["image"] else [])
 
     for (cat, cc), entry in sorted(hubs.items()):
-        if _entry_gate("country-category", entry)["indexable"]:
+        if _entry_gate("country-category", entry,
+                       jobs=(cat == "jobs"), country=cc)["indexable"]:
             out.append({"path": f"/category/{quote(cat, safe='-._~')}"
                                 f"?country_code={cc}",
                         "priority": 0.8, "lastmod": entry["last"],
@@ -1803,7 +1804,8 @@ def hub_sitemap_rows(rows: list, known_categories, resolve=None,
                         "country": cc, "city_id": city_id,
                         "images": images_of(entry), "n": entry["n"]})
     for (city_id, cat, cc), entry in sorted(city_cats.items()):
-        if _entry_gate("city-category", entry)["indexable"]:
+        if _entry_gate("city-category", entry,
+                       jobs=(cat == "jobs"), country=cc)["indexable"]:
             out.append({"path": f"/city/{quote(city_id, safe='-._~')}"
                                 f"/{quote(cat, safe='-._~')}",
                         "priority": 0.6, "lastmod": entry["last"],
@@ -2478,6 +2480,38 @@ def indexable_child_links(children: list, page_type: str,
     return links
 
 
+# Sentinel the server aggregation projects as a facet min when a
+# group has no non-empty value (see server._SITEMAP_GROUP_TAIL).
+_CAPSULE_FACET_NONE = "\uffff\uffff"
+
+
+def _row_capsule(row: dict):
+    """Capsule evidence carried by one aggregation row, or None.
+
+    Preferred shape is the server projection ``capsule_facts``:
+    {salary_n, district_min, district_max, city_min, city_max,
+    sectors} — salary-disclosed count, trimmed district/city
+    min/max (min < max iff >=2 distinct values, the facet test in
+    fact_capsule) and the raw chosen sector values (subcategory or
+    legacy industry, resolved here). Legacy rows may instead carry
+    a ``capsule`` dict or a bare ``distinct_local_text`` flag.
+    """
+    facts = row.get("capsule_facts")
+    if isinstance(facts, dict):
+        return {"facts": facts}
+    if row.get("capsule") is not None:
+        return row.get("capsule")
+    return row.get("distinct_local_text")
+
+
+def _capsule_facet_bound(value, *, is_min: bool):
+    """Normalised facet min/max from a projection, or None."""
+    text = str(value or "").strip()
+    if not text or text == _CAPSULE_FACET_NONE:
+        return None
+    return text
+
+
 def _merge_group(table: dict, key, count: int, sellers, last,
                  image=None, image_title=None, capsule=None):
     entry = table.setdefault(key, {"n": 0, "sellers": set(),
@@ -2486,11 +2520,21 @@ def _merge_group(table: dict, key, count: int, sellers, last,
                                    "image_title": None,
                                    "capsule_known": False,
                                    "distinct_local_text": False,
-                                   "capsule_stats": None})
+                                   "capsule_stats": None,
+                                   "capsule_facts_known": False,
+                                   "capsule_salary_n": 0,
+                                   "capsule_district_min": None,
+                                   "capsule_district_max": None,
+                                   "capsule_city_min": None,
+                                   "capsule_city_max": None,
+                                   "capsule_sectors": set()})
     if capsule is not None:
         # Capsule parity: a merged group's sample is the union of its
-        # constituents', so a distinct local fact in any constituent
-        # survives the merge (OR, never AND).
+        # constituents', so capsule evidence unions too (salary
+        # counts add, facet bounds widen, sector values accumulate;
+        # a legacy distinct flag ORs, never ANDs). Two constituents
+        # with one district each therefore merge into a two-district
+        # facet exactly as the page sample would.
         entry["capsule_known"] = True
         if isinstance(capsule, dict):
             entry["distinct_local_text"] = bool(
@@ -2498,6 +2542,31 @@ def _merge_group(table: dict, key, count: int, sellers, last,
                 or capsule.get("distinct_local_text"))
             entry["capsule_stats"] = (entry["capsule_stats"]
                                       or capsule.get("stats"))
+            facts = capsule.get("facts")
+            if isinstance(facts, dict):
+                entry["capsule_facts_known"] = True
+                try:
+                    entry["capsule_salary_n"] += int(
+                        facts.get("salary_n") or 0)
+                except (TypeError, ValueError):
+                    pass
+                for facet in ("district", "city"):
+                    low = _capsule_facet_bound(
+                        facts.get(f"{facet}_min"), is_min=True)
+                    high = _capsule_facet_bound(
+                        facts.get(f"{facet}_max"), is_min=False)
+                    if low is not None and (
+                            entry[f"capsule_{facet}_min"] is None
+                            or low < entry[f"capsule_{facet}_min"]):
+                        entry[f"capsule_{facet}_min"] = low
+                    if high is not None and (
+                            entry[f"capsule_{facet}_max"] is None
+                            or high > entry[f"capsule_{facet}_max"]):
+                        entry[f"capsule_{facet}_max"] = high
+                for raw in facts.get("sectors") or []:
+                    sector = resolve_sector(str(raw or ""))
+                    if sector and len(entry["capsule_sectors"]) < 32:
+                        entry["capsule_sectors"].add(sector)
         else:
             entry["distinct_local_text"] = bool(
                 entry["distinct_local_text"] or capsule)
@@ -2521,22 +2590,57 @@ def _merge_group(table: dict, key, count: int, sellers, last,
     return entry
 
 
-def _entry_gate(page_type: str, entry: dict) -> dict:
+def _entry_capsule_distinct(entry: dict, jobs: bool,
+                            country=None) -> bool:
+    """Distinct-local-fact verdict from merged capsule evidence.
+
+    Mirrors fact_capsule: a non-jobs capsule always carries a
+    disclosure count (priced/free/on-request/rate/foreign — every
+    commercial listing increments one), so any projected group is
+    distinct. A jobs capsule is distinct only with a disclosed
+    salary or a >=2-value facet (district/city/sector label). The
+    mixed city page is non-jobs (category=None on the page) even
+    when its listings are all jobs, so callers pass jobs=False
+    there. A legacy distinct flag ORs over the projection.
+    """
+    if entry.get("distinct_local_text"):
+        return True
+    if not entry.get("capsule_facts_known"):
+        return False
+    if not jobs:
+        return entry.get("n", 0) > 0
+    if entry.get("capsule_salary_n"):
+        return True
+    for facet in ("district", "city"):
+        low = entry.get(f"capsule_{facet}_min")
+        high = entry.get(f"capsule_{facet}_max")
+        if low is not None and high is not None and low < high:
+            return True
+    labels = {sector_label_ar(sector, country)
+              for sector in entry.get("capsule_sectors") or []}
+    return len(labels) >= 2
+
+
+def _entry_gate(page_type: str, entry: dict, jobs: bool = False,
+                country=None) -> dict:
     """Gate for an aggregated sitemap entry, page-gate parity.
 
-    Unknown sellers fail closed (landing_gate). Capsule parity: when
-    the aggregation row carried capsule facts (``capsule`` dict or a
-    ``distinct_local_text`` flag, merged by _merge_group), they are
-    passed through so a sitemap row cannot clear a gate its page
-    would fail for lack of distinct local facts. The current server
-    aggregations do not project capsule facts, so today this is
-    count+sellers; projecting them is the documented remainder.
+    Unknown sellers fail closed (landing_gate). Capsule parity: the
+    server aggregations project capsule facts (``capsule_facts``,
+    merged by _merge_group), so a sitemap row cannot clear a gate
+    its page would fail for lack of distinct local facts. Residual:
+    the projection covers the whole group while the page capsule
+    samples the newest 500, so a jobs group whose salary/facet
+    diversity sits only beyond that sample can still enter — the
+    reverse (an indexable page missing) cannot happen from the
+    projection. Rows without any capsule evidence keep the legacy
+    count+sellers verdict.
     """
     sellers = len(entry["sellers"]) if entry.get("sellers_known") else None
     capsule = None
     if entry.get("capsule_known"):
         capsule = {"distinct_local_text":
-                   bool(entry.get("distinct_local_text")),
+                   _entry_capsule_distinct(entry, jobs, country),
                    "stats": entry.get("capsule_stats")}
     return landing_gate(page_type, entry["n"], sellers, capsule)
 
@@ -2599,9 +2703,7 @@ def landing_sitemap_rows(model_rows: list, sector_rows: list,
                              row.get("n"), row.get("sellers"),
                              row.get("last"), row.get("image"),
                              row.get("image_title"),
-                             capsule=row.get(
-                                 "capsule",
-                                 row.get("distinct_local_text")))
+                             capsule=_row_capsule(row))
     for row in sector_rows or []:
         key = row.get("_id") or {}
         country = str(key.get("country") or "").upper()
@@ -2626,15 +2728,15 @@ def landing_sitemap_rows(model_rows: list, sector_rows: list,
                              row.get("n"), row.get("sellers"),
                              row.get("last"), row.get("image"),
                              row.get("image_title"),
-                             capsule=row.get(
-                                 "capsule",
-                                 row.get("distinct_local_text")))
+                             capsule=_row_capsule(row))
 
-    def emit(table, page_type_of, path_of, priority_of, group_of):
+    def emit(table, page_type_of, path_of, priority_of, group_of,
+             jobs=False):
         indexable = {}
         for key, entry in table.items():
             page_type = page_type_of(key)
-            if _entry_gate(page_type, entry)["indexable"]:
+            if _entry_gate(page_type, entry, jobs=jobs,
+                           country=key[-2])["indexable"]:
                 indexable[key] = entry
         out = []
         for key in sorted(indexable, key=lambda k: path_of(k)):
@@ -2671,7 +2773,7 @@ def landing_sitemap_rows(model_rows: list, sector_rows: list,
         lambda k: "jobs-segment" if k[0] == "country" else "jobs-city",
         lambda k: sector_path(k[1], country=k[2], city_id=k[3]),
         lambda k: 0.7 if k[0] == "country" else 0.6,
-        lambda k: (k[1],))
+        lambda k: (k[1],), jobs=True)
     return model_out + sector_out
 
 

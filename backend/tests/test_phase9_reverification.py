@@ -51,7 +51,7 @@ def test_stored_trust_score_not_in_public_projections():
 
 def test_bid_broadcasts_use_public_projection():
     assert '"bid": _public_bid(bid)' in SRC
-    assert '"top_bid": _public_bid(top)' in SRC
+    assert 'public_top = _public_bid(top)' in SRC and '"top_bid": public_top' in SRC
     assert 'it["top_bid"] = _public_bid(top)' in SRC
 
 

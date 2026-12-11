@@ -20,7 +20,10 @@ Contracts enforced:
   served to UAs this regex recognises).
 * Sitemap builders: image namespace + image entries, hreflang
   alternates incl. ``x-default``, hub pages gated by the index
-  threshold constant, no priority above 1.0.
+  threshold constant, no priority above 1.0, capsule facts
+  projected by the aggregations (sitemap gate == page capsule
+  gate), and a nested listings index beyond the direct-child cap
+  (inventory past the cap stays discoverable).
 * Structured-data builders exist for Product / JobPosting / Vehicle /
   RealEstateListing / BreadcrumbList / ItemList / Organization /
   WebSite (backend or frontend index). SearchAction is deliberately
@@ -540,6 +543,26 @@ def check_sitemap(tree: Tree) -> list[Result]:
         f"{len(priorities)} priority literals, max "
         f"{max(priorities) if priorities else 0}"
         + (f"; above 1.0: {over}" if over else "")))
+    server = tree.read("backend/server.py")
+    surfaces = tree.read("backend/seo_surfaces.py")
+    capsule_ok = ("capsule_facts" in server
+                  and "capsule_salary_n" in server
+                  and "def _row_capsule" in surfaces
+                  and "capsule_facts" in surfaces)
+    results.append(Result(
+        "sitemap.capsule_projection", capsule_ok,
+        "aggregations project capsule_facts; sitemap gate mirrors "
+        "the page fact capsule" if capsule_ok
+        else "capsule_facts projection missing from sitemap "
+             "aggregations or gate"))
+    nested_ok = ("/sitemaps/listings-index/{shard}.xml" in server
+                 and "_build_listing_index_shard_xml" in server
+                 and "_SITEMAP_NESTED_INDEX_SIZE" in server)
+    results.append(Result(
+        "sitemap.nested_index", nested_ok,
+        "nested listings index beyond the direct-child cap"
+        if nested_ok
+        else "nested sitemap index route/builder missing"))
     return results
 
 

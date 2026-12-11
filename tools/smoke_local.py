@@ -4436,6 +4436,332 @@ def main():
         check("r10 locations SA city level 422",
               _r.status_code == 422, f"{_r.status_code}")
 
+
+        # ---- Round 11 (slice B): listing Q&A + comments moderation ----
+        # Append-only section. Family was 0/11 routes in the coverage
+        # map (listing-questions x6, admin listing-questions x3,
+        # listing-comments x2) plus the listings/{id}/questions and
+        # /comments read/write pair.
+        _r11seller = _reg9("r11seller"); _h11seller = _hdr9(_r11seller)
+        _uid11seller = _r11seller.json()["user"]["id"]
+        _r11asker = _reg9("r11asker"); _h11asker = _hdr9(_r11asker)
+        _uid11asker = _r11asker.json()["user"]["id"]
+        _r11third = _reg9("r11third"); _h11third = _hdr9(_r11third)
+        _uid11third = _r11third.json()["user"]["id"]
+        _r11eg = _reg9("r11eg", "EG"); _h11eg = _hdr9(_r11eg)
+        _uid11eg = _r11eg.json()["user"]["id"]
+        _r11eg2 = _reg9("r11eg2", "EG"); _h11eg2 = _hdr9(_r11eg2)
+        _lid11 = f"smoke11-listing-{suffix}"
+        _lid11eg = f"smoke11-listing-eg-{suffix}"
+        async def _seed11():
+            base = {"category": "cars", "status": "active",
+                    "moderation": "approved", "price": 1000,
+                    "images": [], "videos": [],
+                    "created_at": _dt8.now(_tz8.utc).isoformat()}
+            await server.db.listings.insert_many([
+                {**base, "id": _lid11, "user_id": _uid11seller,
+                 "country_code": "SA", "title": f"SMOKE11 {suffix}"},
+                {**base, "id": _lid11eg, "user_id": _uid11eg,
+                 "country_code": "EG", "title": f"SMOKE11 EG {suffix}"}])
+        _run9(_seed11())
+        # Q&A happy path + idempotent ask.
+        _qbody11 = {"text": "هل السيارة متاحة للفحص؟",
+                    "client_question_id": f"smoke11-q1-{suffix}"}
+        _r = c.post(f"/api/listings/{_lid11}/questions",
+                    headers=_h11asker, json=_qbody11)
+        _q1 = _r.json().get("id") if _r.status_code == 200 else None
+        check("r11 question clean approved",
+              bool(_q1) and _r.json().get("status") == "approved",
+              f"{_r.status_code} {_r.text[:100]}")
+        _r = c.post(f"/api/listings/{_lid11}/questions",
+                    headers=_h11asker, json=_qbody11)
+        check("r11 question idempotent retry same id",
+              _r.status_code == 200 and _r.json().get("id") == _q1,
+              f"{_r.status_code}")
+        _r = c.get(f"/api/listings/{_lid11}/questions?country_code=SA")
+        check("r11 questions anon list, no flags leak",
+              _r.status_code == 200 and _q1 in _r.text
+              and "moderation_flags" not in _r.text,
+              f"{_r.status_code}")
+        _r = c.post(f"/api/listings/{_lid11}/questions",
+                    headers=_h11seller, json={"text": "سؤال على إعلاني؟"})
+        check("r11 seller cannot ask own listing 400",
+              _r.status_code == 400, f"{_r.status_code}")
+        _r = c.post(f"/api/listings/{_lid11}/questions",
+                    headers=_h11eg, json={"text": "سؤال من دولة أخرى؟"})
+        check("r11 EG user ask on SA listing 404",
+              _r.status_code == 404, f"{_r.status_code}")
+        # Answer: non-seller refused, seller pending (phone) -> admin
+        # reject -> clean approved.
+        _r = c.post(f"/api/listing-questions/{_q1}/answer",
+                    headers=_h11third, json={"text": "أنا لست البائع"})
+        check("r11 non-seller answer 403", _r.status_code == 403,
+              f"{_r.status_code}")
+        _r = c.post(f"/api/listing-questions/{_q1}/answer",
+                    headers=_h11seller,
+                    json={"text": "اتصل 0551234567 للتفاصيل"})
+        check("r11 answer phone masked + pending",
+              _r.status_code == 200 and "0551234567" not in _r.text,
+              f"{_r.status_code} {_r.text[:120]}")
+        _r = c.get(f"/api/listings/{_lid11}/questions?country_code=SA")
+        check("r11 pending answer hidden from anon",
+              "0551234567" not in _r.text
+              and "للتفاصيل" not in _r.text, f"{_r.status_code}")
+        _r = c.get("/api/admin/listing-questions/pending?country_code=SA",
+                   headers=_h11third)
+        check("r11 admin pending non-admin 403",
+              _r.status_code == 403, f"{_r.status_code}")
+        _r = c.get("/api/admin/listing-questions/pending?country_code=US",
+                   headers=_h9admin)
+        check("r11 admin pending unsupported country 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.get("/api/admin/listing-questions/pending?country_code=SA",
+                   headers=_h9admin)
+        _pend11 = [i for i in _r.json().get("items", [])
+                   if i.get("id") == _q1] if _r.status_code == 200 else []
+        check("r11 admin pending has pending answer",
+              bool(_pend11)
+              and _pend11[0].get("pending_target") == "answer",
+              f"{_r.status_code}")
+        _r = c.post(f"/api/admin/listing-questions/{_q1}/reject",
+                    headers=_h9admin, json={"target": "answer"})
+        check("r11 admin reject pending answer",
+              _r.status_code == 200, f"{_r.status_code}")
+        _r = c.post(f"/api/listing-questions/{_q1}/answer",
+                    headers=_h11seller, json={"text": "نعم متاحة للفحص"})
+        check("r11 clean answer approved",
+              _r.status_code == 200
+              and (_r.json().get("answer") or {}).get("status")
+              == "approved", f"{_r.status_code} {_r.text[:100]}")
+        # Flagged question: pending, masked, visibility matrix.
+        _r = c.post(f"/api/listings/{_lid11}/questions",
+                    headers=_h11asker,
+                    json={"text": "راسلني واتساب 0559876543"})
+        _q2 = _r.json().get("id") if _r.status_code == 200 else None
+        check("r11 flagged question pending + masked",
+              bool(_q2) and _r.json().get("status") == "pending"
+              and "0559876543" not in _r.text,
+              f"{_r.status_code} {_r.text[:120]}")
+        _r = c.get(f"/api/listings/{_lid11}/questions?country_code=SA")
+        _anon11 = _r.text
+        _r = c.get(f"/api/listings/{_lid11}/questions?country_code=SA",
+                   headers=_h11asker)
+        _asker11 = _r.text
+        _r = c.get(f"/api/listings/{_lid11}/questions?country_code=SA",
+                   headers=_h11seller)
+        check("r11 pending q: anon/seller hidden, asker sees",
+              _q2 not in _anon11 and _q2 in _asker11
+              and _q2 not in _r.text, f"{_r.status_code}")
+        _r = c.post(f"/api/admin/listing-questions/{_q2}/approve",
+                    headers=_h9admin, json={"target": "question"})
+        _r2 = c.get(f"/api/listings/{_lid11}/questions?country_code=SA")
+        check("r11 admin approve question -> public",
+              _r.status_code == 200 and _q2 in _r2.text,
+              f"{_r.status_code}/{_r2.status_code}")
+        # Hide/unhide + report + deletes.
+        _r = c.post(f"/api/listing-questions/{_q1}/hide",
+                    headers=_h11third)
+        check("r11 third hide 403", _r.status_code == 403,
+              f"{_r.status_code}")
+        _r = c.post(f"/api/listing-questions/{_q1}/hide",
+                    headers=_h11seller)
+        _r2 = c.get(f"/api/listings/{_lid11}/questions?country_code=SA")
+        check("r11 seller hide -> anon absent",
+              _r.status_code == 200 and _q1 not in _r2.text,
+              f"{_r.status_code}")
+        _r = c.post(f"/api/listing-questions/{_q1}/unhide",
+                    headers=_h11seller)
+        check("r11 seller unhide approved",
+              _r.status_code == 200
+              and _r.json().get("status") == "approved",
+              f"{_r.status_code}")
+        _r = c.post(f"/api/listing-questions/{_q1}/report",
+                    headers=_h11third, json={"reason": "محتوى مخالف"})
+        _rep11 = _r.json().get("id") if _r.status_code == 200 else None
+        _r2 = c.post(f"/api/listing-questions/{_q1}/report",
+                     headers=_h11third, json={"reason": "محتوى مخالف"})
+        check("r11 question report + duplicate dedupe",
+              bool(_rep11) and _r2.json().get("duplicate") is True
+              and _r2.json().get("id") == _rep11,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.post(f"/api/listing-questions/{_q1}/report",
+                    headers=_h11asker, json={"reason": "  "})
+        check("r11 question report empty reason 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.request("DELETE", f"/api/listing-questions/{_q1}/answer",
+                       headers=_h11asker)
+        check("r11 asker delete answer 403", _r.status_code == 403,
+              f"{_r.status_code}")
+        _r = c.request("DELETE", f"/api/listing-questions/{_q1}/answer",
+                       headers=_h11seller)
+        _r2 = c.get(f"/api/listings/{_lid11}/questions?country_code=SA")
+        check("r11 seller delete answer -> anon none",
+              _r.status_code == 200 and "نعم متاحة للفحص" not in _r2.text,
+              f"{_r.status_code}")
+        _r = c.request("DELETE", f"/api/listing-questions/{_q2}",
+                       headers=_h11third)
+        check("r11 third delete question 403", _r.status_code == 403,
+              f"{_r.status_code}")
+        _r = c.request("DELETE", f"/api/listing-questions/{_q2}",
+                       headers=_h11asker)
+        _r2 = c.post(f"/api/admin/listing-questions/{_q2}/approve",
+                     headers=_h9admin, json={"target": "question"})
+        check("r11 asker delete q; admin approve deleted 404",
+              _r.status_code == 200 and _r2.status_code == 404,
+              f"{_r.status_code}/{_r2.status_code}")
+        # Comments: clean, contact masking, empty/bank rejection.
+        _cbody11 = {"text": "تعليق نظيف على الإعلان",
+                    "client_comment_id": f"smoke11-c1-{suffix}"}
+        _r = c.post(f"/api/listings/{_lid11}/comments",
+                    headers=_h11third, json=_cbody11)
+        _cm1 = _r.json().get("id") if _r.status_code == 200 else None
+        check("r11 comment clean created", bool(_cm1),
+              f"{_r.status_code} {_r.text[:100]}")
+        _r = c.post(f"/api/listings/{_lid11}/comments",
+                    headers=_h11third,
+                    json={"text": "للتواصل 0551112223 أو example.com"})
+        _cm2 = _r.json().get("id") if _r.status_code == 200 else None
+        check("r11 comment phone/link masked, no flags leak",
+              bool(_cm2) and "0551112223" not in _r.text
+              and "example.com" not in _r.text
+              and "moderation_flags" not in _r.text,
+              f"{_r.status_code} {_r.text[:140]}")
+        _r = c.get(f"/api/listings/{_lid11}/comments?country_code=SA")
+        check("r11 comments anon list masked",
+              _r.status_code == 200 and bool(_cm1) and _cm1 in _r.text
+              and "0551112223" not in _r.text
+              and "moderation_flags" not in _r.text,
+              f"{_r.status_code}")
+        _r = c.post(f"/api/listings/{_lid11}/comments",
+                    headers=_h11third, json={"text": "   "})
+        check("r11 whitespace comment 422", _r.status_code == 422,
+              f"{_r.status_code}")
+        _r = c.post(f"/api/listings/{_lid11}/comments",
+                    headers=_h11third,
+                    json={"text": "حوّل على iban الخاص بي"})
+        check("r11 bank-request comment 422", _r.status_code == 422,
+              f"{_r.status_code}")
+        # Idempotent retry at the rate cap returns its row, not 429.
+        async def _seed_cap11():
+            now = _dt8.now(_tz8.utc).isoformat()
+            await server.db.listing_comments.insert_many([
+                {"id": f"smoke11-cap-{suffix}-{i}", "listing_id": _lid11,
+                 "country_code": "SA", "user_id": _uid11asker,
+                 "text": "seed", "parent_id": None,
+                 "client_comment_id": f"smoke11-cap-{suffix}-{i}",
+                 "created_at": now, "updated_at": now, "deleted": False}
+                for i in range(10)])
+        _run9(_seed_cap11())
+        _r = c.post(f"/api/listings/{_lid11}/comments",
+                    headers=_h11asker,
+                    json={"text": "seed",
+                          "client_comment_id": f"smoke11-cap-{suffix}-0"})
+        _r2 = c.post(f"/api/listings/{_lid11}/comments",
+                     headers=_h11asker, json={"text": "تعليق جديد"})
+        check("r11 comment retry at cap 200, new 429",
+              _r.status_code == 200
+              and _r.json().get("id") == f"smoke11-cap-{suffix}-0"
+              and _r2.status_code == 429,
+              f"{_r.status_code}/{_r2.status_code}")
+        # Block bypass: replying to a third party on a blocked
+        # seller's listing is still refused.
+        async def _block11(a, b, on=True):
+            if on:
+                await server.db.blocks.insert_one(
+                    {"blocker_id": a, "blocked_id": b})
+            else:
+                await server.db.blocks.delete_many(
+                    {"$or": [{"blocker_id": a, "blocked_id": b},
+                             {"blocker_id": b, "blocked_id": a}]})
+        _run9(_block11(_uid11seller, _uid11third))
+        _r = c.post(f"/api/listings/{_lid11}/comments",
+                    headers=_h11third,
+                    json={"text": "رد على تعليق",
+                          "parent_id": f"smoke11-cap-{suffix}-1"})
+        check("r11 reply bypass of seller block 403",
+              _r.status_code == 403, f"{_r.status_code}")
+        _run9(_block11(_uid11seller, _uid11third, on=False))
+        # Comment report: dedupe, self, empty, country stored.
+        _r = c.post(f"/api/listing-comments/{_cm1}/report",
+                    headers=_h11asker, json={"reason": "إساءة"})
+        _crep11 = _r.json().get("id") if _r.status_code == 200 else None
+        _r2 = c.post(f"/api/listing-comments/{_cm1}/report",
+                     headers=_h11asker, json={"reason": "إساءة"})
+        async def _crep_row11():
+            return await server.db.reports.find_one(
+                {"id": _crep11}, {"_id": 0})
+        _crow11 = _run9(_crep_row11()) or {}
+        check("r11 comment report dedupe + country stored",
+              bool(_crep11) and _r2.json().get("duplicate") is True
+              and _crow11.get("country_code") == "SA",
+              f"{_r.status_code}/{_r2.status_code} {_crow11}")
+        _r = c.post(f"/api/listing-comments/{_cm1}/report",
+                    headers=_h11third, json={"reason": "بلاغ ذاتي"})
+        check("r11 comment self-report 400", _r.status_code == 400,
+              f"{_r.status_code}")
+        _r = c.post(f"/api/listing-comments/{_cm2}/report",
+                    headers=_h11asker, json={"reason": "  "})
+        check("r11 comment report empty reason 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        # Legacy EG comment (no country_code): EG reporter allowed.
+        async def _seed_legacy11():
+            now = _dt8.now(_tz8.utc).isoformat()
+            await server.db.listing_comments.insert_one(
+                {"id": f"smoke11-legacy-{suffix}",
+                 "listing_id": _lid11eg, "user_id": _uid11eg,
+                 "text": "تعليق قديم", "parent_id": None,
+                 "created_at": now, "updated_at": now,
+                 "deleted": False})
+        _run9(_seed_legacy11())
+        _r = c.post(f"/api/listing-comments/smoke11-legacy-{suffix}/report",
+                    headers=_h11eg2, json={"reason": "مراجعة"})
+        check("r11 legacy EG comment report not 409",
+              _r.status_code == 200, f"{_r.status_code} {_r.text[:80]}")
+        # Deletes: non-owner, cross-country owner, owner, admin+audit.
+        _r = c.request("DELETE", f"/api/listing-comments/{_cm1}",
+                       headers=_h11asker)
+        check("r11 non-owner comment delete 403",
+              _r.status_code == 403, f"{_r.status_code}")
+        async def _seed_xcc11():
+            now = _dt8.now(_tz8.utc).isoformat()
+            await server.db.listing_comments.insert_one(
+                {"id": f"smoke11-xcc-{suffix}", "listing_id": _lid11eg,
+                 "country_code": "EG", "user_id": _uid11asker,
+                 "text": "x", "parent_id": None, "created_at": now,
+                 "updated_at": now, "deleted": False})
+        _run9(_seed_xcc11())
+        _r = c.request("DELETE",
+                       f"/api/listing-comments/smoke11-xcc-{suffix}",
+                       headers=_h11asker)
+        check("r11 cross-country owner comment delete 409",
+              _r.status_code == 409, f"{_r.status_code}")
+        _r = c.request("DELETE", f"/api/listing-comments/{_cm2}",
+                       headers=_h9admin)
+        async def _alog11():
+            return await server.db.admin_logs.find_one(
+                {"action": "listing_comment_delete", "target_id": _cm2},
+                {"_id": 0})
+        check("r11 admin comment delete + audit log",
+              _r.status_code == 200 and bool(_run9(_alog11())),
+              f"{_r.status_code}")
+        _r = c.request("DELETE", f"/api/listing-comments/{_cm1}",
+                       headers=_h11third)
+        _r2 = c.get(f"/api/listings/{_lid11}/comments?country_code=SA")
+        check("r11 owner comment delete -> list absent",
+              _r.status_code == 200 and bool(_cm1) and _cm1 not in _r2.text,
+              f"{_r.status_code}")
+        # Blocked author excluded from items AND total.
+        _run9(_block11(_uid11asker, _uid11third))
+        _r = c.get(f"/api/listings/{_lid11}/comments?country_code=SA",
+                   headers=_h11third)
+        _items11 = _r.json().get("items", []) if _r.status_code == 200 else []
+        check("r11 blocked author comments+total excluded",
+              _r.status_code == 200
+              and all(i.get("user_id") != _uid11asker for i in _items11)
+              and _r.json().get("total") == len(_items11),
+              f"{_r.status_code} total={_r.json().get('total') if _r.status_code == 200 else '?'} items={len(_items11)}")
+        _run9(_block11(_uid11asker, _uid11third, on=False))
+
     return finish()
 
 

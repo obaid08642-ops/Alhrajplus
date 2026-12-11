@@ -70,6 +70,7 @@ def _listing(identifier="l1", slug="public-listing"):
 
 
 def test_sitemap_index_paginates_all_public_listing_inventory():
+    server._sitemap_cache_invalidate()
     previous = server.db
     server.db = DB([_listing()], server._SITEMAP_LISTING_PAGE_SIZE + 1)
     try:
@@ -81,6 +82,7 @@ def test_sitemap_index_paginates_all_public_listing_inventory():
         assert "created_at" not in xml
     finally:
         server.db = previous
+        server._sitemap_cache_invalidate()
 
 
 def test_listing_sitemap_uses_canonical_slug_and_does_not_filter_by_listing_age():
