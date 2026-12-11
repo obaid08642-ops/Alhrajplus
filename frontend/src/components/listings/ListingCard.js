@@ -8,7 +8,9 @@ import { optimizeImage, buildSrcSet, lqipUrl } from "@/lib/imageOptimizer";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
 import TrustBadge from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
-import PriceDisplay from "@/components/listings/PriceDisplay";
+import PriceDisplay, { resolvePriceDisplay } from "@/components/listings/PriceDisplay";
+import { ConditionBadgeRow } from "@/components/listings/ConditionBlock";
+import { DecisionNumbersLine } from "@/components/listings/DecisionNumbers";
 import { PriceAlertCardButton } from "@/components/listings/PriceAlertButton";
 import { HideListingButton } from "@/components/listings/HideMuteButtons";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
@@ -134,6 +136,8 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 mb-1.5 group-hover:text-[var(--primary)] transition-colors min-h-[2.5em]">{listing.title}</h3>
                 <div>
                     <div className="mb-0.5"><PriceDisplay listing={listing} /></div>
+                    <ConditionBadgeRow block={listing.condition_block} countryCode={listing.country_code} />
+                    <DecisionNumbersLine numbers={listing.decision_numbers} currency={resolvePriceDisplay(listing).currency} countryCode={listing.country_code} />
                     {facts.length > 0 && (
                         <div data-testid={`card-facts-${listing.id}`} className="text-[10px] text-[var(--text-muted)] font-arabic-body truncate mb-1">
                             {facts.join(" · ")}

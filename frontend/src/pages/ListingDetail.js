@@ -16,6 +16,10 @@ import AuctionPanel from "@/components/listings/AuctionPanel";
 import PriceAlertButton from "@/components/listings/PriceAlertButton";
 import { HideListingButton, MuteButton } from "@/components/listings/HideMuteButtons";
 import PublicReplies from "@/components/listings/PublicReplies";
+import ConditionBlock from "@/components/listings/ConditionBlock";
+import DecisionNumbers from "@/components/listings/DecisionNumbers";
+import ValuationPanel from "@/components/listings/ValuationPanel";
+import { SellerResponseTimeLine } from "@/components/listings/SellerResponseTime";
 import AdSlot from "@/components/listings/AdSlot";
 import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
@@ -69,6 +73,7 @@ export default function ListingDetail() {
     const [offerMessage, setOfferMessage] = useState("");
     const [offerSaving, setOfferSaving] = useState(false);
     const [sellerTrust, setSellerTrust] = useState(null);
+    const [sellerResponseTime, setSellerResponseTime] = useState(null);
     const [fav, setFav] = useState(false);
     const [descExpanded, setDescExpanded] = useState(false);
     const [comments, setComments] = useState([]);
@@ -131,6 +136,9 @@ export default function ListingDetail() {
                 }).catch(() => { if (!cancelled) setComments([]); });
                 api.get(`/sellers/${normalizedListing.user_id}/trust`).then(({ data }) => {
                     if (!cancelled) setSellerTrust(data);
+                }).catch(() => {});
+                api.get(`/sellers/${normalizedListing.user_id}/response-time`).then(({ data }) => {
+                    if (!cancelled) setSellerResponseTime(data);
                 }).catch(() => {});
                 if (user) api.get(`/favorites/${normalizedListing.id}/check`).then(({ data }) => {
                     if (!cancelled) setFav(!!data?.favorited);
@@ -415,8 +423,9 @@ export default function ListingDetail() {
     // cap 8) from the shared detail-template builder; labels/options
     // resolve through the same spec rows as the grouped sections below.
     // Missing values are hidden, never placeholder-filled.
+    const specRows = buildSpecRows(cat, listing.subcategory, listing.custom_fields, lang);
     const quickFacts = (() => {
-        const rows = buildSpecRows(cat, listing.subcategory, listing.custom_fields, lang);
+        const rows = specRows;
         // City is one of the capped facts, not a ninth: reserve its
         // slot (and never duplicate a stored city row/key).
         const hasCityRow = rows.some((r) => r.key === "city");
@@ -454,6 +463,7 @@ export default function ListingDetail() {
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body">
                         {t("joined")} {listing.seller?.created_at ? new Date(listing.seller.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en") : ""}
                     </div>
+                    <SellerResponseTimeLine data={sellerResponseTime} />
                 </div>
                 {!isOwner && user && (
                     <button data-testid={`follow-seller-btn-${variant}`} onClick={toggleFollow} className={`shrink-0 text-[10px] font-arabic font-bold px-3 py-1.5 rounded-full transition-all ${following ? "bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border)]" : "bg-[var(--primary)] text-[var(--primary-fg)] hover:bg-[var(--primary-hover)]"}`}>
@@ -623,7 +633,7 @@ export default function ListingDetail() {
                             </div>
                         </div>
                         <div className="mb-4"><PriceDisplay listing={listing} size="detail" /></div>
-                        {canPriceActions && <MarketPriceNote listingId={listing.id} currency={priceInfo.currency} sameCountry={!!listing.country_code} />}
+                        {canPriceActions && <ValuationPanel listingId={listing.id} currency={priceInfo.currency} />}
                         {quickFacts.length > 0 && (
                             <div data-testid="quick-facts" className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
                                 {quickFacts.map((fact) => (
@@ -641,6 +651,10 @@ export default function ListingDetail() {
                             <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> {listing.views || 0} {tr("مشاهدة")}</span>
                         </div>
                     </div>
+
+                    {/* Decision numbers (batch 2): down/installment/term + total,
+                        over/paid on takeover; flags never hidden. */}
+                    <DecisionNumbers numbers={listing.decision_numbers} currency={priceInfo.currency} countryCode={listing.country_code} />
 
                     {/* Auction inside the page (4D-4): bid without leaving */}
                     {isAuction && (
@@ -669,6 +683,10 @@ export default function ListingDetail() {
                     {listing.car_file && (
                         <CarFileTrustBlock carFile={listing.car_file} />
                     )}
+
+                    {/* Declared condition/inspection block (batch 2):
+                        grade + badges + tone rows, labelled declared. */}
+                    <ConditionBlock block={listing.condition_block} countryCode={listing.country_code} specRows={specRows} />
 
                     {/* Custom fields — grouped per-type spec sections
                         from taxonomy (1H), lazy below the description */}
@@ -853,35 +871,3 @@ function CommentCard({ comment, user, lang, tr, onReply, onDelete, onReport }) {
     return <div className="group"><div className="flex items-center gap-2 mb-1"><span className="font-arabic font-bold text-xs text-[var(--text)]">{comment.author?.name || tr("مستخدم")}</span>{comment.author?.verified && <CheckCircle2 className="w-3 h-3 text-[var(--primary)]" />}<span className="text-[10px] text-[var(--text-muted)] font-latin ms-auto">{new Date(comment.created_at).toLocaleDateString(lang === "ar" ? "ar" : "en")}</span></div><p className="text-sm text-[var(--text)] font-arabic-body whitespace-pre-wrap">{comment.text}</p>{user && <div className="mt-2 flex gap-3 text-[11px] font-arabic"><button type="button" onClick={() => onReply(comment)} className="inline-flex items-center gap-1 text-[var(--primary)]"><Reply className="w-3 h-3" />{tr("رد")}</button>{mine ? <button type="button" onClick={() => onDelete(comment.id)} className="inline-flex items-center gap-1 text-red-600"><Trash2 className="w-3 h-3" />{tr("حذف")}</button> : <button type="button" onClick={() => onReport(comment.id)} className="inline-flex items-center gap-1 text-[var(--text-muted)]"><Flag className="w-3 h-3" />{tr("إبلاغ")}</button>}</div>}</div>;
 }
 
-/**
- * One explained market indicator (4D-2): a plain sentence from the
- * price-position distribution (same-country comparables only when the
- * listing carries a country), instead of the old badge + bar pair.
- * Renders nothing when the sample is too small to be honest.
- */
-function MarketPriceNote({ listingId, currency, sameCountry }) {
-    const { tr, lang } = useI18n();
-    const [position, setPosition] = useState(null);
-    useEffect(() => {
-        if (!listingId) return undefined;
-        let cancelled = false;
-        api.get(`/listings/${listingId}/price-position`)
-            .then(({ data }) => { if (!cancelled) setPosition(data?.position || null); })
-            .catch(() => {});
-        return () => { cancelled = true; };
-    }, [listingId]);
-    if (!position) return null;
-    const sentence = position.band === "deal"
-        ? tr("أقل من أسعار إعلانات مشابهة في دولتك")
-        : position.band === "high"
-            ? tr("أعلى من أسعار إعلانات مشابهة في دولتك")
-            : tr("قريب من أسعار إعلانات مشابهة في دولتك");
-    const locale = lang === "ar" ? "ar-SA" : "en-US";
-    return (
-        <div data-testid="market-price-note" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5 text-xs sm:text-sm font-arabic-body text-[var(--text-muted)]">
-            <span className="font-arabic font-bold text-[var(--text)]">{sentence}</span>
-            {" — "}{tr("وسيط السوق")}: {Number(position.median).toLocaleString(locale)} {currency}
-            {" ("}{position.samples} {tr("إعلانات مماثلة")}{sameCountry ? `، ${tr("المقارنة داخل نفس الدولة فقط")}` : ""}{")"}
-        </div>
-    );
-}

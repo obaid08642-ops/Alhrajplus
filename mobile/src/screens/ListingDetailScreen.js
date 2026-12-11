@@ -16,6 +16,10 @@ import PublicRepliesMobile from "../components/PublicRepliesMobile";
 import PriceDisplay, { priceInfo, priceLabel, canOfferOrAlert } from "../components/PriceDisplay";
 import Model3DViewerMobile from "../components/Model3DViewerMobile";
 import ListingSpecsMobile, { buildSpecRows } from "../components/ListingSpecsMobile";
+import ConditionBlockMobile from "../components/ConditionBlockMobile";
+import DecisionNumbersMobile from "../components/DecisionNumbersMobile";
+import ValuationPanelMobile from "../components/ValuationPanelMobile";
+import { SellerResponseTimeLineMobile } from "../components/SellerResponseTimeMobile";
 import { buildQuickFacts, formatQuickFactValue, resolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT } from "../listingDetailFacts";
 import { CarFileTrustBlockMobile } from "./MyCarsScreen";
 import { JobDetailSectionsMobile, ApplyModalMobile, isJobListing, isSeekerListing } from "../components/JobSectionsMobile";
@@ -74,6 +78,7 @@ export default function ListingDetailScreen({
   const [commentError, setCommentError] = useState("");
   const [boostProducts, setBoostProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [sellerResponseTime, setSellerResponseTime] = useState(null);
   const carouselRef = useRef(null);
   const scrollRef = useRef(null);
   const auctionPanelY = useRef(0);
@@ -176,6 +181,18 @@ export default function ListingDetailScreen({
     if (!user || !listing?.id) return;
     api.get(`/favorites/${listing.id}/check`).then(({ data }) => setFav(!!data?.favorited)).catch(() => {});
   }, [user, listing?.id]);
+
+  // Seller response time (batch 2): median first-reply bucket from
+  // real chat history; null bucket below the sample gate hides.
+  useEffect(() => {
+    const sellerId = listing?.seller?.id || listing?.user_id;
+    if (!sellerId) return undefined;
+    let active = true;
+    api.get(`/sellers/${sellerId}/response-time`)
+      .then(({ data }) => { if (active) setSellerResponseTime(data); })
+      .catch(() => { if (active) setSellerResponseTime(null); });
+    return () => { active = false; };
+  }, [listing?.seller?.id, listing?.user_id]);
   if (!listing) return <View style={styles.center}><Text>{t("جاري التحميل...")}</Text></View>;
   const isOwner = user && user.id === listing.user_id;
 
@@ -572,6 +589,7 @@ export default function ListingDetailScreen({
                 <View style={styles.priceRow}>
                     <PriceDisplay listing={listing} size="detail" />
                 </View>
+                {canOfferOrAlert(listing) && <ValuationPanelMobile listingId={listing.id} currency={info.currency} />}
                 {badge?.badge && canOfferOrAlert(listing) && <View style={[styles.badge, {
         borderColor: theme.colors.primary
       }]}>
@@ -589,6 +607,7 @@ export default function ListingDetailScreen({
                                 <Text style={styles.factValue}>{formatQuickFactValue(f, lang)}</Text>
                             </View>)}
                     </View>}
+                <DecisionNumbersMobile numbers={listing.decision_numbers} currency={info.currency} countryCode={listing.country_code} />
                 {isAuction && <AuctionPanelMobile
                     listing={listing}
                     user={user}
@@ -607,6 +626,7 @@ export default function ListingDetailScreen({
                     onApply={() => { if (!user) { navigation.navigate("Login"); return; } setShowApply(true); }}
                 />}
                 {!!listing.car_file && <CarFileTrustBlockMobile carFile={listing.car_file} />}
+                <ConditionBlockMobile block={listing.condition_block} countryCode={listing.country_code} specRows={specRows} />
                 <ListingSpecsMobile
                     category={catDef}
                     subcategory={listing.subcategory}
@@ -633,6 +653,7 @@ export default function ListingDetailScreen({
                         {listing.seller?.seller_trust?.badge && <Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: "#059669", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text>}
                         {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: "#B45309", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
                         <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
+                        <SellerResponseTimeLineMobile data={sellerResponseTime} />
                     </View>
                     {!isOwner && listing.seller?.id && user && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn">
                             <Text style={[styles.followBtnText, following && {
