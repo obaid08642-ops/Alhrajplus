@@ -5074,6 +5074,11 @@ def _strip_auction_secrets(item):
         meta.pop("reserve_price", None)
     if isinstance(item, dict):
         item.pop("reserve_price", None)
+        # Internal index, never public: legacy blobs were built from
+        # every custom_fields value, reserve included (smoke_local
+        # 2026-12-11). build_search_blob no longer indexes it, but
+        # stored rows keep the old blob until reindexed/edited.
+        item.pop("search_blob", None)
         # Top-bidder identity is not public (Phase 7 closure): the
         # amount is public via auction_state, who bid is not.
         for _k in ("auction_top_bidder_id", "auction_top_bid_id",
@@ -15733,7 +15738,11 @@ async def _frontend_shell_for_listing() -> Optional[str]:
             response = await client_http.get(shell_url, headers={"User-Agent": "HarajPlus-SEO-Shell/1.0"})
         body = response.text if response.status_code == 200 else ""
         return body if '<div id="root">' in body else None
-    except httpx.HTTPError:
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+        # InvalidURL is not an HTTPError: a malformed shell URL or
+        # proxy env (smoke_local stub, 2026-12-11) 500ed human
+        # listing/city pages instead of taking the documented
+        # fail-safe fallback (bot document / 404 stands).
         return None
 
 
