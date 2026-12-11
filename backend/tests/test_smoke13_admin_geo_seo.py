@@ -313,7 +313,10 @@ def test_reject_sold_preserves_lifecycle_and_live_reject_refreshes(
     raises(409, server.admin_reject("sold1", ADMIN))
     assert fake_db.listings.rows[0]["status"] == "sold"
     fake_db.listings.rows = [listing("live1", moderation="approved")]
-    out = run(server.admin_reject("live1", ADMIN))
+    out = run(server.admin_reject(
+        "live1", ADMIN, server.ListingRejectIn(
+            reason_code="misleading_info",
+            reason_note="معلومات مضللة في الإعلان")))
     assert out["updated"] == 1
     assert fake_db.listings.rows[0]["status"] == "rejected"
     assert calls["refresh"][0][1] is True  # removed=True

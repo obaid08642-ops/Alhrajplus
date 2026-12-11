@@ -370,7 +370,7 @@ class TestAdminListingNotifications:
     def test_reject_creates_notification(self, api, admin_headers, user_b, seller_listings):
         lid = seller_listings[1]
         t0 = time.time()
-        r = api.post(f"{BASE_URL}/api/admin/listings/{lid}/reject", headers=admin_headers)
+        r = api.post(f"{BASE_URL}/api/admin/listings/{lid}/reject", json={"reason_code": "other", "reason_note": "رفض إداري للاختبار"}, headers=admin_headers)
         elapsed = time.time() - t0
         assert r.status_code == 200, r.text
         assert elapsed < 2.0, f"reject took {elapsed:.2f}s"

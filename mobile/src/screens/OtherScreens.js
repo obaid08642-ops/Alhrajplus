@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { View, Text, FlatList, StyleSheet, SafeAreaView, TouchableOpacity, ActivityIndicator, RefreshControl, Alert } from "react-native";
-import { Flame, Plane, Bell, Trash2 } from "lucide-react-native";
+import { Flame, Plane, Bell, Trash2, Star, Rocket } from "lucide-react-native";
 import api from "../api";
 import { theme } from "../theme";
 import { useCountry } from "../CountryContext";
@@ -8,6 +8,7 @@ import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { useI18n } from "../I18nContext";
 import { promptFeatureBoost } from "../featureBoost";
+import { AppealBlockMobile, QualitySummaryMobile, ReconfirmPromptMobile } from "../components/SellerOpsBitsMobile";
 
 // FlatList perf defaults reused across screens — defined ONCE so we don't
 // re-allocate inline objects on every render.
@@ -46,6 +47,11 @@ export function FavoritesScreen() {
         data
       } = await api.get("/favorites");
       setItems(Array.isArray(data) ? data : data?.items || []);
+      // Batch 3: still-available prompts keyed by listing id.
+      try {
+        const { data: due } = await api.get("/listings/reconfirm-due");
+        setReconfirmDue(Object.fromEntries((due?.items || []).map(d => [d.id, d])));
+      } catch (_) { setReconfirmDue({}); }
     } catch (_) {
       setItems([]);
     } finally {
@@ -107,6 +113,7 @@ export function MyListingsScreen({
   const { palette } = useThemeMode();
   
   const [items, setItems] = useState([]);
+  const [reconfirmDue, setReconfirmDue] = useState({});
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -163,7 +170,12 @@ export function MyListingsScreen({
                     {item.is_boosted ? t("مُروَّج") : t("رَوِّج")}
                 </Text>
             </TouchableOpacity>
-        </View>, [toggleBoost]);
+            {(item.quality_score != null || item.moderation === "rejected" || item.status === "rejected" || reconfirmDue[item.id]) && <View style={{ gap: 6, marginTop: 6, paddingHorizontal: 2 }}>
+              <QualitySummaryMobile score={item.quality_score} grade={item.quality_grade} tips={item.quality_tips} />
+              <AppealBlockMobile listing={item} onDone={() => load(false)} />
+              {!!reconfirmDue[item.id] && <ReconfirmPromptMobile item={reconfirmDue[item.id]} onDone={() => load(false)} />}
+            </View>}
+        </View>, [toggleBoost, reconfirmDue, load]);
   return <SafeAreaView style={[styles.wrap, { backgroundColor: palette.bg }]}>
             <View style={styles.titleRow}>
                 <Text style={[styles.title, { color: palette.text }]}>{t("إعلاناتي")}</Text>

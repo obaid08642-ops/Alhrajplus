@@ -2,11 +2,14 @@ import { useState, useEffect, useCallback } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { Check, X, RefreshCw } from "lucide-react";
+import RejectListingForm from "@/components/admin/RejectListingForm";
 
-export default function OverviewPanel({ country = "ALL" }) {
+export default function OverviewPanel({ country = "ALL", onOpenReports }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(false);
     const [countryData, setCountryData] = useState(null);
+    const [rejecting, setRejecting] = useState(null);
+    const [actionError, setActionError] = useState("");
     const load = useCallback(() => {
         api.get("/admin/overview").then(({ data }) => { setData(data); setError(false); }).catch(() => setError(true));
         if (country && country !== "ALL") {
@@ -37,9 +40,10 @@ export default function OverviewPanel({ country = "ALL" }) {
     const reports = data.queues?.open_reports || [];
     const actions = data.recent_actions || [];
 
-    const approve = async (id) => { await api.post(`/admin/listings/${id}/approve`); load(); };
-    const reject = async (id) => { await api.post(`/admin/listings/${id}/reject`); load(); };
-    const closeReport = async (id) => { await api.post(`/admin/reports/${id}/close`); load(); };
+    const approve = async (id) => {
+        try { await api.post(`/admin/listings/${id}/approve`); load(); }
+        catch (e) { setActionError(e.response?.data?.detail || tr("تعذر تنفيذ الإجراء")); }
+    };
 
     return (
         <div className="space-y-4" data-testid="overview-panel">
@@ -51,7 +55,8 @@ export default function OverviewPanel({ country = "ALL" }) {
             {countryData && (
                 <div className="bg-[var(--surface)] border border-[var(--accent)]/50 rounded-2xl p-4" data-testid="overview-country">
                     <div className="font-arabic font-black text-sm text-[var(--text)] mb-3">{tr("نظرة الدولة")} — {countryData.country_code} · {countryData.currency}</div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {actionError && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{actionError}</p>}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {[
                             { label: tr("إجمالي المستخدمين"), value: countryData.users?.total },
                             { label: tr("مستخدمون جدد (7 أيام)"), value: countryData.users?.new_7d },
@@ -71,6 +76,7 @@ export default function OverviewPanel({ country = "ALL" }) {
                 </div>
             )}
 
+            {actionError && <p className="text-sm font-arabic-body text-[var(--danger)]" role="alert">{actionError}</p>}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {cards.map((c) => (
                     <div key={c.label} className={`bg-[var(--surface)] rounded-2xl p-4 border ${c.danger && c.value > 0 ? "border-[var(--danger)]" : "border-[var(--border)]"}`}>
@@ -103,10 +109,15 @@ export default function OverviewPanel({ country = "ALL" }) {
                 <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
                     <div className="px-4 py-3 border-b border-[var(--border)] font-arabic font-bold text-sm text-[var(--text)]">{tr("بانتظار المراجعة")}</div>
                     {pending.length === 0 ? <div className="p-5 text-center text-xs font-arabic-body text-[var(--text-muted)]">{tr("لا شيء بانتظار المراجعة")}</div> : pending.map((l) => (
-                        <div key={l.id} className="px-4 py-3 flex items-center gap-2 border-b border-[var(--border)] last:border-0">
+                        <div key={l.id} className="px-4 py-3 flex flex-wrap items-center gap-2 border-b border-[var(--border)] last:border-0">
                             <div className="flex-1 min-w-0"><div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{l.title || "—"}</div><div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{l.category || ""} · {l.country_code || ""}</div></div>
                             <button data-testid={`overview-approve-${l.id}`} onClick={() => approve(l.id)} className="bg-[var(--success)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shrink-0"><Check className="w-3 h-3" />{tr("موافقة")}</button>
-                            <button data-testid={`overview-reject-${l.id}`} onClick={() => reject(l.id)} className="bg-amber-500 text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shrink-0"><X className="w-3 h-3" />{tr("رفض")}</button>
+                            <button data-testid={`overview-reject-${l.id}`} onClick={() => setRejecting(rejecting === l.id ? null : l.id)} className="bg-[var(--warning)] text-white px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shrink-0"><X className="w-3 h-3" />{tr("رفض")}</button>
+                            {rejecting === l.id && (
+                                <RejectListingForm listingId={l.id}
+                                    onCancel={() => setRejecting(null)}
+                                    onDone={() => { setRejecting(null); load(); }} />
+                            )}
                         </div>
                     ))}
                 </div>
@@ -116,7 +127,7 @@ export default function OverviewPanel({ country = "ALL" }) {
                     {reports.length === 0 ? <div className="p-5 text-center text-xs font-arabic-body text-[var(--text-muted)]">{tr("لا توجد بلاغات مفتوحة")}</div> : reports.map((r) => (
                         <div key={r.id} className="px-4 py-3 flex items-center gap-2 border-b border-[var(--border)] last:border-0">
                             <div className="flex-1 min-w-0"><div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{r.reason || r.type || "—"}</div><div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{r.listing_id || ""}</div></div>
-                            <button data-testid={`overview-close-report-${r.id}`} onClick={() => closeReport(r.id)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-full text-xs font-bold shrink-0">{tr("إغلاق")}</button>
+                            <button data-testid={`overview-open-report-${r.id}`} onClick={() => onOpenReports?.()} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1.5 rounded-full text-xs font-bold shrink-0">{tr("مراجعة البلاغ")}</button>
                         </div>
                     ))}
                 </div>

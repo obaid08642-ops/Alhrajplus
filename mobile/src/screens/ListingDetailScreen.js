@@ -20,6 +20,7 @@ import ConditionBlockMobile from "../components/ConditionBlockMobile";
 import DecisionNumbersMobile from "../components/DecisionNumbersMobile";
 import ValuationPanelMobile from "../components/ValuationPanelMobile";
 import { SellerResponseTimeLineMobile } from "../components/SellerResponseTimeMobile";
+import { ConfirmedAvailableBadgeMobile } from "../components/SellerOpsBitsMobile";
 import { buildQuickFacts, formatQuickFactValue, resolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT } from "../listingDetailFacts";
 import { CarFileTrustBlockMobile } from "./MyCarsScreen";
 import { JobDetailSectionsMobile, ApplyModalMobile, isJobListing, isSeekerListing } from "../components/JobSectionsMobile";
@@ -607,6 +608,7 @@ export default function ListingDetailScreen({
                                 <Text style={styles.factValue}>{formatQuickFactValue(f, lang)}</Text>
                             </View>)}
                     </View>}
+                <ConfirmedAvailableBadgeMobile listing={listing} />
                 <DecisionNumbersMobile numbers={listing.decision_numbers} currency={info.currency} countryCode={listing.country_code} />
                 {isAuction && <AuctionPanelMobile
                     listing={listing}

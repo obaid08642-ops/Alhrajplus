@@ -20,6 +20,7 @@ import ConditionBlock from "@/components/listings/ConditionBlock";
 import DecisionNumbers from "@/components/listings/DecisionNumbers";
 import ValuationPanel from "@/components/listings/ValuationPanel";
 import { SellerResponseTimeLine } from "@/components/listings/SellerResponseTime";
+import { ConfirmedAvailableBadge } from "@/components/seller/SellerOpsBits";
 import AdSlot from "@/components/listings/AdSlot";
 import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
@@ -649,6 +650,7 @@ export default function ListingDetail() {
                             {publishedAgo && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {tr("نُشر")} {publishedAgo}</span>}
                             {expiresDate && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {tr("ينتهي في")} {expiresDate.toLocaleDateString(lang === "ar" ? "ar" : "en")}</span>}
                             <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> {listing.views || 0} {tr("مشاهدة")}</span>
+                            {listing.confirmed_available_at && <ConfirmedAvailableBadge at={listing.confirmed_available_at} />}
                         </div>
                     </div>
 

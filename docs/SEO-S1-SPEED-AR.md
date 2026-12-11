@@ -137,7 +137,7 @@ offline ولا runtime caching. يُسجَّل عند `load` من `src/index.js`
 |---|---|---|
 | `entry_js_gzip_over_budget` | 205 KB | المقاس + 10% هامش |
 | `entry_css_gzip_over_budget` | 20 KB | المقاس + 15% هامش |
-| `total_js_gzip_over_budget` | 1210 KB | أُعيد تأسيسها 2026-12-11 (انظر أدناه) |
+| `total_js_gzip_over_budget` | 1245 KB | أُعيد تأسيسها 2026-12-11 (انظر أدناه) |
 | `img_lazy_below_floor` | ≥ 70% | المقاس 75.0% − 5 نقاط |
 | `img_dimensions_below_floor` | ≥ 78% | المقاس 83.3% − ~5 نقاط |
 | `font_families_over_budget` | ≤ 4 | المقاس، بلا هامش |
@@ -159,6 +159,14 @@ offline ولا runtime caching. يُسجَّل عند `load` من `src/index.js`
 ترجمات؛ الدخول (entry) لم يتجاوز سقفه (180.6/205). اختبارات:
 `python3 tools/test_check_speed_budget.py` (fixtures مؤقتة،
 كل فشل مسمّى مُختبَر بحالة مكسورة عمدًا).
+
+إعادة تأسيس 2026-12-11 (competitor-gap batch3 slice B): الشريحة
+تضيف صفحتين lazy (لوحة البائع/بلاغاتي) ولوحة استئنافات أدمن
+ومكونات جودة/رفض/تأكيد توفر مشتركة و115 مفتاح ترجمة ×5 لغات
+إلزامية؛ المقاس 1232.7 KB (كان 1198.4 قبلها، +34.3) وكل
+الإضافة في chunks كسولة/لغة لا تُحمَّل في الدخول (entry
+180.9/205). رُفع السقف إلى 1245 (المقاس + ~1%) بدل حذف
+ميزات أو ترجمات.
 
 ## إعادة القياس بعد أي تغيير (After)
 

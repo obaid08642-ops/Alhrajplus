@@ -11,6 +11,7 @@ import PriceDisplay, { priceInfo } from "./PriceDisplay";
 import { ConditionBadgeRowMobile } from "./ConditionBlockMobile";
 import { DecisionNumbersLineMobile } from "./DecisionNumbersMobile";
 import { HideListingButtonMobile } from "./HideMuteButtonsMobile";
+import { ConfirmedAvailableBadgeMobile } from "./SellerOpsBitsMobile";
 
 // Quiet relative publish time (slim payload carries created_at).
 export function relativeTime(iso, lang) {
@@ -115,6 +116,7 @@ export default function ListingCard({
                     {facts.length > 0 ? <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text> : null}
                     <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
                     <DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
+                    <ConfirmedAvailableBadgeMobile listing={listing} compact />
                     {listing.description ? <Text style={styles.desc} numberOfLines={2}>{listing.description}</Text> : null}
                     <View style={styles.wideFoot}>
                         <PriceDisplay listing={listing} />
@@ -171,6 +173,7 @@ export default function ListingCard({
                 </View>
                 <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
                 <DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />
+                <ConfirmedAvailableBadgeMobile listing={listing} compact />
                 {facts.length > 0 && <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text>}
                 <View style={styles.cityRow}>
                     <MapPin size={10} color={colors.textMuted} />

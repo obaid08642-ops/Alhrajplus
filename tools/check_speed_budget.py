@@ -49,7 +49,7 @@ BUDGETS = {
     # Filled from the measured build; headroom stated per line.
     "entry_js_gzip_kb_max": 205.0,   # measured 184.8 + 10% = 203.3, rounded up
     "entry_css_gzip_kb_max": 20.0,    # measured 16.6 + 15% = 19.1, rounded up
-    "total_js_gzip_kb_max": 1210.0,  # re-baselined 2026-12-11 batch2 slice B: measured 1198.4 + ~1% (see SEO-S1-SPEED-AR.md)
+    "total_js_gzip_kb_max": 1245.0,  # re-baselined 2026-12-11 batch3 slice B: measured 1232.7 + ~1% (see SEO-S1-SPEED-AR.md)
     "img_lazy_pct_min": 70.0,        # measured 75.0% - 5pp
     "img_dimensions_pct_min": 78.0,  # measured 83.3% - ~5pp
     "font_families_max": 4,          # measured 4, no headroom

@@ -34,13 +34,15 @@ TEMPLATES: dict = {
         "bn": ("✅ আপনার বিজ্ঞাপন অনুমোদিত হয়েছে", "“{title}” এখন সবার কাছে দৃশ্যমান"),
         "fr": ("✅ Votre annonce a été approuvée", "« {title} » est maintenant visible par tous"),
     },
+    # Batch3: {reason} is a stable rejection code localized via
+    # REJECTION_REASON_LABELS in _send_user_notification.
     "listing_rejected": {
-        "ar": ("❌ تم رفض إعلانك", "«{title}» — يرجى مراجعة الشروط وإعادة النشر"),
-        "en": ("❌ Your listing was rejected", "“{title}” — please review the rules and post again"),
-        "ur": ("❌ آپ کا اشتہار مسترد ہو گیا", "«{title}» — براہ کرم شرائط دیکھ کر دوبارہ شائع کریں"),
-        "hi": ("❌ आपका विज्ञापन अस्वीकृत हो गया", "“{title}” — कृपया नियम देखें और फिर से पोस्ट करें"),
-        "bn": ("❌ আপনার বিজ্ঞাপন প্রত্যাখ্যাত হয়েছে", "“{title}” — অনুগ্রহ করে নিয়ম দেখে আবার পোস্ট করুন"),
-        "fr": ("❌ Votre annonce a été refusée", "« {title} » — veuillez relire les règles et republier"),
+        "ar": ("❌ تم رفض إعلانك", "«{title}» — السبب: {reason}. يمكنك التعديل أو الاستئناف من إعلاناتي"),
+        "en": ("❌ Your listing was rejected", "“{title}” — reason: {reason}. You can edit it or appeal from My Listings"),
+        "ur": ("❌ آپ کا اشتہار مسترد ہو گیا", "«{title}» — وجہ: {reason}۔ آپ اسے بدل سکتے ہیں یا اپیل کر سکتے ہیں"),
+        "hi": ("❌ आपका विज्ञापन अस्वीकृत हो गया", "“{title}” — कारण: {reason}। आप इसे बदल सकते हैं या अपील कर सकते हैं"),
+        "bn": ("❌ আপনার বিজ্ঞাপন প্রত্যাখ্যাত হয়েছে", "“{title}” — কারণ: {reason}। আপনি এটি বদলাতে বা আপিল করতে পারেন"),
+        "fr": ("❌ Votre annonce a été refusée", "« {title} » — raison : {reason}. Vous pouvez la modifier ou faire appel"),
     },
     "listing_offer": {
         "ar": ("عرض سعر جديد", "تم تقديم عرض بقيمة {amount} {currency} على إعلانك"),
@@ -57,6 +59,56 @@ TEMPLATES: dict = {
         "hi": ("मूल्य प्रस्ताव अपडेट", "{message}"),
         "bn": ("দামের প্রস্তাবের আপডেট", "{message}"),
         "fr": ("Mise à jour de l'offre", "{message}"),
+    },
+    # Batch4 safe-meeting viewings: {title} listing, {place} public
+    # place name, {when} UTC timestamp text.
+    "viewing_proposed": {
+        "ar": ("اقتراح موعد معاينة", "اقترح مشترٍ معاينة «{title}» في {place} بتاريخ {when}"),
+        "en": ("Viewing proposed", "A buyer proposed viewing “{title}” at {place} on {when}"),
+        "ur": ("معائنہ کی تجویز", "ایک خریدار نے «{title}» کا معائنہ {place} پر {when} کو تجویز کیا"),
+        "hi": ("देखने का प्रस्ताव", "एक खरीदार ने «{title}» को {place} पर {when} को देखने का प्रस्ताव दिया"),
+        "bn": ("দেখার প্রস্তাব", "একজন ক্রেতা «{title}» {place}-এ {when} তারিখে দেখার প্রস্তাব দিয়েছেন"),
+        "fr": ("Visite proposée", "Un acheteur propose de voir « {title} » à {place} le {when}"),
+    },
+    "viewing_accepted": {
+        "ar": ("تم قبول موعد المعاينة", "قُبل موعد معاينة «{title}» في {place} بتاريخ {when} — قابل في مكان عام"),
+        "en": ("Viewing accepted", "The viewing of “{title}” at {place} on {when} was accepted — meet in a public place"),
+        "ur": ("معائنہ قبول ہو گیا", "«{title}» کا معائنہ {place} پر {when} کو قبول ہو گیا — عوامی جگہ پر ملیں"),
+        "hi": ("देखना स्वीकृत", "«{title}» को {place} पर {when} को देखना स्वीकृत हुआ — सार्वजनिक जगह पर मिलें"),
+        "bn": ("দেখা গৃহীত", "«{title}» {place}-এ {when} তারিখে দেখা গৃহীত হয়েছে — প্রকাশ্য জায়গায় দেখা করুন"),
+        "fr": ("Visite acceptée", "La visite de « {title} » à {place} le {when} est acceptée — rencontrez-vous dans un lieu public"),
+    },
+    "viewing_declined": {
+        "ar": ("تم رفض موعد المعاينة", "رُفض اقتراح معاينة «{title}» في {place} بتاريخ {when}"),
+        "en": ("Viewing declined", "The viewing proposal for “{title}” at {place} on {when} was declined"),
+        "ur": ("معائنہ مسترد ہو گیا", "«{title}» کے معائنہ کی تجویز {place} پر {when} کو مسترد ہو گئی"),
+        "hi": ("देखना अस्वीकृत", "«{title}» को {place} पर {when} को देखने का प्रस्ताव अस्वीकृत हुआ"),
+        "bn": ("দেখা প্রত্যাখ্যাত", "«{title}» {place}-এ {when} তারিখে দেখার প্রস্তাব প্রত্যাখ্যাত হয়েছে"),
+        "fr": ("Visite refusée", "La proposition de visite de « {title} » à {place} le {when} a été refusée"),
+    },
+    "viewing_cancelled": {
+        "ar": ("أُلغي موعد المعاينة", "أُلغي موعد معاينة «{title}» في {place} بتاريخ {when}"),
+        "en": ("Viewing cancelled", "The viewing of “{title}” at {place} on {when} was cancelled"),
+        "ur": ("معائنہ منسوخ ہو گیا", "«{title}» کا معائنہ {place} پر {when} کو منسوخ ہو گیا"),
+        "hi": ("देखना रद्द", "«{title}» को {place} पर {when} को देखना रद्द हुआ"),
+        "bn": ("দেখা বাতিল", "«{title}» {place}-এ {when} তারিখে দেখা বাতিল হয়েছে"),
+        "fr": ("Visite annulée", "La visite de « {title} » à {place} le {when} a été annulée"),
+    },
+    "viewing_completed": {
+        "ar": ("اكتملت المعاينة", "سُجّلت معاينة «{title}» كمكتملة"),
+        "en": ("Viewing completed", "The viewing of “{title}” was marked completed"),
+        "ur": ("معائنہ مکمل ہو گیا", "«{title}» کا معائنہ مکمل درج ہو گیا"),
+        "hi": ("देखना पूरा हुआ", "«{title}» का देखना पूरा दर्ज हुआ"),
+        "bn": ("দেখা সম্পন্ন", "«{title}» দেখা সম্পন্ন হিসেবে নথিভুক্ত হয়েছে"),
+        "fr": ("Visite terminée", "La visite de « {title} » est marquée comme terminée"),
+    },
+    "viewing_reminder": {
+        "ar": ("تذكير بموعد المعاينة", "معاينة «{title}» في {place} بتاريخ {when} — قابل في مكان عام ولا تحوّل مبلغًا مقدمًا"),
+        "en": ("Viewing reminder", "Viewing “{title}” at {place} on {when} — meet in a public place and never pay in advance"),
+        "ur": ("معائنہ کی یاد دہانی", "«{title}» کا معائنہ {place} پر {when} کو ہے — عوامی جگہ پر ملیں اور پیشگی رقم نہ بھیجیں"),
+        "hi": ("देखने की याद", "«{title}» को {place} पर {when} को देखना है — सार्वजनिक जगह पर मिलें और अग्रिम भुगतान न करें"),
+        "bn": ("দেখার রিমাইন্ডার", "«{title}» {place}-এ {when} তারিখে দেখা — প্রকাশ্য জায়গায় দেখা করুন, অগ্রিম টাকা পাঠাবেন না"),
+        "fr": ("Rappel de visite", "Visite de « {title} » à {place} le {when} — lieu public, aucun paiement à l'avance"),
     },
     "comment_new": {
         "ar": ("تعليق جديد على إعلانك", "{name}: {text}"),
@@ -328,6 +380,50 @@ TEMPLATES: dict = {
         "bn": ("🚗 আপনার গাড়ির {document} শেষ হয়ে গেছে", "{car}: {document} {expiry} তারিখে শেষ হয়েছে — দ্রুত নবায়ন করুন"),
         "fr": ("🚗 Le {document} de votre voiture a expiré", "{car} : {document} a expiré le {expiry} — renouvelez-le dès que possible"),
     },
+    # Batch3 seller-ops: appeal queue (admin), appeal decision
+    # (seller), closed report loop (reporter), reconfirmation prompt.
+    # {decision}/{status} arrive as stable codes localized via the
+    # label dicts below in _send_user_notification.
+    "listing_appeal_new": {
+        "ar": ("⚖️ استئناف جديد على رفض إعلان", "«{title}» — بانتظار مراجعة الاستئناف"),
+        "en": ("⚖️ New listing appeal", "“{title}” — an appeal is waiting for review"),
+        "ur": ("⚖️ نئی اپیل", "«{title}» — اپیل جائزے کی منتظر ہے"),
+        "hi": ("⚖️ नई अपील", "“{title}” — अपील समीक्षा की प्रतीक्षा में है"),
+        "bn": ("⚖️ নতুন আপিল", "«{title}» — আপিল পর্যালোচনার অপেক্ষায়"),
+        "fr": ("⚖️ Nouvel appel", "« {title} » — un appel attend examen"),
+    },
+    "listing_appeal_decided": {
+        "ar": ("⚖️ نتيجة استئناف إعلانك", "«{title}» — {decision}"),
+        "en": ("⚖️ Your listing appeal result", "“{title}” — {decision}"),
+        "ur": ("⚖️ آپ کی اپیل کا نتیجہ", "«{title}» — {decision}"),
+        "hi": ("⚖️ आपकी अपील का परिणाम", "“{title}” — {decision}"),
+        "bn": ("⚖️ আপনার আপিলের ফলাফল", "«{title}» — {decision}"),
+        "fr": ("⚖️ Résultat de votre appel", "« {title} » — {decision}"),
+    },
+    "report_status_update": {
+        "ar": ("🛡️ تحديث على بلاغك", "حالة بلاغك الآن: {status}"),
+        "en": ("🛡️ Update on your report", "Your report is now: {status}"),
+        "ur": ("🛡️ آپ کی رپورٹ پر تازہ کاری", "آپ کی رپورٹ اب: {status}"),
+        "hi": ("🛡️ आपकी रिपोर्ट पर अपडेट", "आपकी रिपोर्ट अब: {status}"),
+        "bn": ("🛡️ আপনার রিপোর্টের আপডেট", "আপনার রিপোর্ট এখন: {status}"),
+        "fr": ("🛡️ Mise à jour de votre signalement", "Votre signalement est maintenant : {status}"),
+    },
+    "listing_reconfirm_due": {
+        "ar": ("✅ هل ما يزال إعلانك متاحًا؟", "«{title}» — أكّد توفره خلال {days} يوم ليبقى ظاهرًا للمشترين"),
+        "en": ("✅ Is your listing still available?", "“{title}” — confirm within {days} day(s) to stay visible to buyers"),
+        "ur": ("✅ کیا آپ کا اشتہار اب بھی دستیاب ہے؟", "«{title}» — {days} دن میں تصدیق کریں تاکہ خریداروں کو نظر آئے"),
+        "hi": ("✅ क्या आपका विज्ञापन अभी भी उपलब्ध है?", "“{title}” — खरीदारों को दिखने के लिए {days} दिन में पुष्टि करें"),
+        "bn": ("✅ আপনার বিজ্ঞাপন কি এখনও আছে?", "«{title}» — ক্রেতাদের কাছে থাকতে {days} দিনে নিশ্চিত করুন"),
+        "fr": ("✅ Votre annonce est-elle toujours disponible ?", "« {title} » — confirmez sous {days} jour(s) pour rester visible"),
+    },
+    "listing_reconfirm_expired": {
+        "ar": ("⌛ أُخفي إعلانك لعدم تأكيد التوفر", "«{title}» لم يعد ظاهرًا — جدّده بضغطة واحدة إذا كان ما يزال متاحًا"),
+        "en": ("⌛ Listing hidden: availability not confirmed", "“{title}” is no longer visible — renew in one tap if it is still available"),
+        "ur": ("⌛ دستیابی کی تصدیق نہ ہونے پر اشتہار چھپا", "«{title}» اب نظر نہیں آتا — اگر دستیاب ہے تو تجدید کریں"),
+        "hi": ("⌛ उपलब्धता की पुष्टि न होने से विज्ञापन छिपा", "“{title}” अब नहीं दिखता — उपलब्ध हो तो नवीनीकृत करें"),
+        "bn": ("⌛ প্রাপ্যতা নিশ্চিত না হওয়ায় বিজ্ঞাপন লুকানো", "«{title}» আর দেখা যাচ্ছে না — থাকলে নবায়ন করুন"),
+        "fr": ("⌛ Annonce masquée : disponibilité non confirmée", "« {title} » n'est plus visible — renouvelez si toujours disponible"),
+    },
 }
 
 EMAIL_STRINGS: dict = {
@@ -517,4 +613,36 @@ JOB_STATUS_LABELS = {
     "hired": {"ar": "تم قبولك في الوظيفة", "en": "hired",
               "ur": "ملازمت مل گئی", "hi": "नौकरी मिल गई",
               "bn": "চাকরি পেয়েছেন", "fr": "embauché"},
+}
+
+
+# Batch3 stable-code labels (seller_ops enums). Rendered into
+# notifications by _send_user_notification; clients get the code in
+# extra_data and localize their own UI from the same keys.
+REJECTION_REASON_LABELS = {
+    "prohibited_content": {"ar": "محتوى محظور", "en": "prohibited content", "ur": "ممنوعہ مواد", "hi": "प्रतिबंधित सामग्री", "bn": "নিষিদ্ধ বিষয়বস্তু", "fr": "contenu interdit"},
+    "stolen_or_counterfeit": {"ar": "مسروق أو مقلد", "en": "stolen or counterfeit", "ur": "چوری شدہ یا جعلی", "hi": "चोरी का या नकली", "bn": "চুরি বা নকল", "fr": "volé ou contrefait"},
+    "fraud_suspected": {"ar": "اشتباه احتيال", "en": "suspected fraud", "ur": "فراڈ کا شبہ", "hi": "धोखाधड़ी का संदेह", "bn": "প্রতারণার সন্দেহ", "fr": "fraude suspectée"},
+    "misleading_info": {"ar": "معلومات مضللة", "en": "misleading information", "ur": "گمراہ کن معلومات", "hi": "भ्रामक जानकारी", "bn": "বিভ্রান্তিকর তথ্য", "fr": "informations trompeuses"},
+    "duplicate_listing": {"ar": "إعلان مكرر", "en": "duplicate listing", "ur": "نقلی اشتہار", "hi": "डुप्लिकेट विज्ञापन", "bn": "ডুপ্লিকেট বিজ্ঞাপন", "fr": "annonce en double"},
+    "wrong_category": {"ar": "فئة غير صحيحة", "en": "wrong category", "ur": "غلط زمرہ", "hi": "गलत श्रेणी", "bn": "ভুল বিভাগ", "fr": "mauvaise catégorie"},
+    "missing_required_info": {"ar": "معلومات مطلوبة ناقصة", "en": "missing required information", "ur": "ضروری معلومات نامکمل", "hi": "आवश्यक जानकारी अधूरी", "bn": "প্রয়োজনীয় তথ্য অসম্পূর্ণ", "fr": "informations requises manquantes"},
+    "contact_info_in_listing": {"ar": "بيانات تواصل داخل الإعلان", "en": "contact details inside the listing", "ur": "اشتہار میں رابطے کی تفصیلات", "hi": "विज्ञापन में संपर्क विवरण", "bn": "বিজ্ঞাপনে যোগাযোগের তথ্য", "fr": "coordonnées dans l'annonce"},
+    "price_manipulation": {"ar": "تلاعب بالسعر", "en": "price manipulation", "ur": "قیمت میں ہیرا پھیری", "hi": "कीमत में हेरफेर", "bn": "দাম কারসাজি", "fr": "manipulation du prix"},
+    "license_missing": {"ar": "ترخيص مفقود", "en": "missing license", "ur": "لائسنس موجود نہیں", "hi": "लाइसेंस नहीं है", "bn": "লাইসেন্স নেই", "fr": "licence manquante"},
+    "spam": {"ar": "محتوى مزعج", "en": "spam", "ur": "اسپام", "hi": "स्पैम", "bn": "স্প্যাম", "fr": "spam"},
+    "other": {"ar": "سبب آخر — راجع ملاحظة الإدارة", "en": "another reason — see the admin note", "ur": "کوئی اور وجہ — انتظامی نوٹ دیکھیں", "hi": "कोई अन्य कारण — एडमिन नोट देखें", "bn": "অন্য কারণ — অ্যাডমিন নোট দেখুন", "fr": "autre raison — voir la note admin"},
+}
+
+REPORT_STATUS_LABELS = {
+    "received": {"ar": "تم الاستلام", "en": "received", "ur": "موصول ہو گئی", "hi": "प्राप्त हुई", "bn": "গৃহীত হয়েছে", "fr": "reçu"},
+    "under_review": {"ar": "قيد المراجعة", "en": "under review", "ur": "جائزے میں", "hi": "समीक्षा में", "bn": "পর্যালোচনায়", "fr": "en cours d'examen"},
+    "action_taken": {"ar": "تم اتخاذ إجراء", "en": "action taken", "ur": "کارروائی ہو گئی", "hi": "कार्रवाई हुई", "bn": "ব্যবস্থা নেওয়া হয়েছে", "fr": "mesure prise"},
+    "no_violation": {"ar": "لا مخالفة", "en": "no violation found", "ur": "کوئی خلاف ورزی نہیں", "hi": "कोई उल्लंघن نہیں", "bn": "কোনো লঙ্ঘন নেই", "fr": "aucune violation"},
+    "closed": {"ar": "مغلق", "en": "closed", "ur": "بند", "hi": "बंद", "bn": "বন্ধ", "fr": "fermé"},
+}
+
+APPEAL_DECISION_LABELS = {
+    "approved": {"ar": "قُبل الاستئناف وأُعيد الإعلان للمراجعة", "en": "appeal approved — listing returned to review", "ur": "اپیل منظور — اشتہار جائزے میں واپس", "hi": "अपील स्वीकृत — विज्ञापन समीक्षा में वापस", "bn": "আপিল গৃহীত — বিজ্ঞাপন পর্যালোচনায় ফিরেছে", "fr": "appel accepté — annonce remise en examen"},
+    "denied": {"ar": "رُفض الاستئناف وبقي قرار الرفض", "en": "appeal denied — the rejection stands", "ur": "اپیل مسترد — انکار برقرار", "hi": "अपील अस्वीकृत — अस्वीकृति बरकरار", "bn": "আপিল প্রত্যাখ্যাত — প্রত্যাখ্যান বহাল", "fr": "appel refusé — le refus est maintenu"},
 }
