@@ -251,7 +251,13 @@ def test_listing_sitemap_beyond_end_and_cap_404(monkeypatch):
     rows = [{"id": f"l{i}", "slug": f"s{i}", "title": f"T{i}",
              "updated_at": "2026-12-09T00:00:00+00:00", "images": []}
             for i in range(3)]
-    fake = SimpleNamespace(find=lambda q, p=None: _SitemapCursor(rows))
+
+    async def count_documents(query):
+        return len(rows)
+
+    fake = SimpleNamespace(find=lambda q, p=None: _SitemapCursor(rows),
+                           count_documents=count_documents)
+    server._sitemap_cache_invalidate()
     monkeypatch.setattr(server, "db", SimpleNamespace(listings=fake))
     monkeypatch.setattr(server, "_SITEMAP_LISTING_PAGE_SIZE", 2)
 
@@ -269,13 +275,20 @@ def test_listing_sitemap_beyond_end_and_cap_404(monkeypatch):
     with pytest.raises(HTTPException):
         asyncio.run(server._cached_sitemap_document(
             "listings", server._SITEMAP_MAX_LISTING_PAGES + 1))
+    server._sitemap_cache_invalidate()
 
 
 def test_listing_sitemap_page1_empty_is_valid(monkeypatch):
-    fake = SimpleNamespace(find=lambda q, p=None: _SitemapCursor([]))
+    async def count_documents(query):
+        return 0
+
+    fake = SimpleNamespace(find=lambda q, p=None: _SitemapCursor([]),
+                           count_documents=count_documents)
+    server._sitemap_cache_invalidate()
     monkeypatch.setattr(server, "db", SimpleNamespace(listings=fake))
     xml = asyncio.run(server._build_listing_sitemap_xml(1))
     assert "<urlset" in xml and "<url>" not in xml
+    server._sitemap_cache_invalidate()
 
 
 def test_llms_hub_links_only_indexable_when_gated():

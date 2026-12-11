@@ -181,6 +181,28 @@ def _match(row, flt):
     return True
 
 
+def _agg_expr(row, expr):
+    """Evaluate the aggregation expressions _seller_trust_map uses:
+    "$field" refs, compound _id documents ({"seller_id": "$seller_id",
+    "country_code": "$country_code"} — smoke round 7 reputation
+    snapshot), and {"$ifNull": [...]} (round 4 report counting).
+    Anything else is a literal. Real Mongo accepts all of these; the
+    fake previously assumed _id was always a plain "$field" string and
+    crashed with 'dict' object has no attribute 'lstrip', which the
+    best-effort trust code swallowed as "no badge"."""
+    if isinstance(expr, str) and expr.startswith("$"):
+        return row.get(expr[1:])
+    if isinstance(expr, dict):
+        if "$ifNull" in expr:
+            for sub in expr["$ifNull"]:
+                val = _agg_expr(row, sub)
+                if val is not None:
+                    return val
+            return None
+        return {k: _agg_expr(row, v) for k, v in expr.items()}
+    return expr
+
+
 class _Cursor:
     def __init__(self, rows):
         self.rows = list(rows)
@@ -253,20 +275,27 @@ class _Collection:
                 spec = stage["$group"]
                 groups = {}
                 for r in rows:
-                    groups.setdefault(r.get(spec["_id"].lstrip("$")),
-                                      []).append(r)
+                    gid = _agg_expr(r, spec["_id"])
+                    # Compound _id documents are unhashable; key on items.
+                    key = (tuple(sorted(gid.items()))
+                           if isinstance(gid, dict) else gid)
+                    groups.setdefault(key, (gid, []))[1].append(r)
                 out = []
-                for gid, members in groups.items():
+                for gid, members in groups.values():
                     row = {"_id": gid}
                     for field, agg in spec.items():
                         if field == "_id":
                             continue
                         if "$sum" in agg:
-                            row[field] = len(members)
+                            row[field] = sum(
+                                v for v in (_agg_expr(m, agg["$sum"])
+                                            for m in members)
+                                if isinstance(v, (int, float)))
                         elif "$avg" in agg:
-                            vals = [m.get(agg["$avg"].lstrip("$")) or 0
-                                    for m in members]
-                            row[field] = sum(vals) / len(vals) if vals else 0
+                            vals = [v for v in (_agg_expr(m, agg["$avg"])
+                                                for m in members)
+                                    if isinstance(v, (int, float))]
+                            row[field] = sum(vals) / len(vals) if vals else None
                     out.append(row)
                 rows = out
         return _Cursor(rows)
@@ -332,11 +361,18 @@ def fake(monkeypatch):
 
 def test_trust_map_badges_only_earned(fake):
     db, _ = fake
+    # An open listing report exercises the $ifNull group key; the badge
+    # survives one report (penalty applies, tier stays earned).
+    db.reports.rows.append(
+        {"id": "r1", "target_type": "listing", "target_id": "soon",
+         "reported_user_id": "seller1", "status": "open"})
     items = [{"id": "a", "user_id": "seller1"},
              {"id": "b", "user_id": "newbie"}]
     run(server._attach_seller_trust(items))
     assert items[0]["seller_trust"]["tier"] in (
         "contact_verified", "established")
+    # Compound (seller_id, country_code) ratings group really counted.
+    assert items[0]["seller_trust"]["rating_count"] == 2
     assert "seller_trust" not in items[1]  # stored 60 + phone = no badge
 
 

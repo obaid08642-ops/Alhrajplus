@@ -94,6 +94,19 @@ def _build_listing_sitemap_xml(page):
             "</urlset>")
 
 
+_SITEMAP_NESTED_INDEX_SIZE = 1000
+_CAPSULE_TAIL = {"capsule_salary_n": 0, "capsule_facts": {}}
+
+
+def _build_listing_index_shard_xml(shard):
+    return "<sitemapindex></sitemapindex>"
+
+
+@app.api_route("/sitemaps/listings-index/{shard}.xml", methods=["GET"])
+async def listings_index_sitemap(shard):
+    return _build_listing_index_shard_xml(shard)
+
+
 def _listing_seo_schema(listing, canonical):
     return {"@type": "Product",
             "seller": {"@type": "Organization", "name": "x"}}
@@ -249,6 +262,10 @@ def landing_seo_html(site=None):
     return ('<link rel="canonical" href="x" />'
             '<link rel="alternate" hreflang="x-default" href="x" />'
             f'<meta name="robots" content="{robots}" />')
+
+
+def _row_capsule(row):
+    return {"facts": row.get("capsule_facts")}
 
 
 def landing_sitemap_rows(model_rows, sector_rows):
@@ -616,6 +633,19 @@ def default_robots_txt(site):
                 "threshold = CITY_INDEX_MIN_LISTINGS",
                 "threshold = 1")},
             "sitemap.hub_threshold")
+
+    def test_capsule_projection_missing_fails(self):
+        self.assertFails(
+            {"backend/server.py": SERVER.replace(
+                "capsule_facts", "capsule_x")},
+            "sitemap.capsule_projection")
+
+    def test_nested_index_missing_fails(self):
+        self.assertFails(
+            {"backend/server.py": SERVER.replace(
+                "/sitemaps/listings-index/{shard}.xml",
+                "/sitemaps/listings-index.xml")},
+            "sitemap.nested_index")
 
     def test_schema_type_missing_fails(self):
         self.assertFails(

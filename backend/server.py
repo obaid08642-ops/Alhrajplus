@@ -7065,7 +7065,11 @@ async def list_listing_comments(listing_id: str, request: Request = None, countr
     if not _listing or _listing.get("user_id") in _blocked:
         raise HTTPException(404, "الإعلان غير موجود")
     limit = max(1, min(limit, 100))
+    # Round 11: blocked authors are excluded in the QUERY (was: after
+    # limit, so pages came back short and total counted hidden rows).
     query = {"listing_id": listing_id, "deleted": {"$ne": True}}
+    if _blocked:
+        query["user_id"] = {"$nin": _blocked}
     if before:
         query["created_at"] = {"$lt": before}
     comments = await db.listing_comments.find(query, {"_id": 0}).sort("created_at", -1).limit(limit).to_list(length=limit)
@@ -7075,11 +7079,14 @@ async def list_listing_comments(listing_id: str, request: Request = None, countr
         async for author in db.users.find({"id": {"$in": author_ids}}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "identity_expires_at": 1}):
             _public_verified(author)
             authors[author["id"]] = author
-    comments = [c for c in comments if c.get("user_id") not in _blocked]
     for comment in comments:
         comment.pop("client_comment_id", None)
+        comment.pop("moderation_flags", None)
         comment["author"] = authors.get(comment.get("user_id"), {"name": "مستخدم"})
-    return {"items": comments, "total": await db.listing_comments.count_documents({"listing_id": listing_id, "deleted": {"$ne": True}})}
+    _total_q = {"listing_id": listing_id, "deleted": {"$ne": True}}
+    if _blocked:
+        _total_q["user_id"] = {"$nin": _blocked}
+    return {"items": comments, "total": await db.listing_comments.count_documents(_total_q)}
 
 @api.post("/listings/{listing_id}/comments")
 async def create_listing_comment(listing_id: str, body: ListingCommentIn, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
@@ -7087,6 +7094,17 @@ async def create_listing_comment(listing_id: str, body: ListingCommentIn, countr
     listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 0, "id": 1, "user_id": 1, "title": 1, "country_code": 1})
     if not listing:
         raise HTTPException(404, "الإعلان غير موجود في الدولة المختارة")
+    # Round 11: idempotent retry resolves BEFORE the rate limit (a
+    # retry at the cap must return its row, not 429), mirroring Q&A.
+    client_comment_id = body.client_comment_id
+    if client_comment_id:
+        existing = await db.listing_comments.find_one({"listing_id": listing_id, "user_id": user["id"], "client_comment_id": client_comment_id}, {"_id": 0})
+        if existing and not existing.get("deleted"):
+            existing.pop("moderation_flags", None)
+            existing["author"] = {"id": user["id"], "name": user.get("name") or "مستخدم", "avatar_url": user.get("avatar_url"), "verified": identity_verified_active(user)}
+            return existing
+        if existing:
+            client_comment_id = None  # deleted row holds the unique key
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
     if await db.listing_comments.count_documents({"user_id": user["id"], "created_at": {"$gte": cutoff}}) >= 10:
         raise HTTPException(429, "محاولات التعليق كثيرة، حاول لاحقًا")
@@ -7096,18 +7114,43 @@ async def create_listing_comment(listing_id: str, body: ListingCommentIn, countr
         if not parent:
             raise HTTPException(404, "التعليق الأصلي غير موجود أو محذوف")
     recipient_id = (parent or {}).get("user_id") or listing.get("user_id")
-    if recipient_id and recipient_id != user["id"]:
-        blocked = await db.blocks.find_one({"$or": [{"blocker_id": user["id"], "blocked_id": recipient_id}, {"blocker_id": recipient_id, "blocked_id": user["id"]}]}, {"_id": 1})
+    # Round 11: the block gate covers the SELLER as well as the reply
+    # recipient — replying to a third party must not bypass a block
+    # with the listing owner (Q&A already gated on the seller).
+    _gate_ids = {x for x in (recipient_id, listing.get("user_id"))
+                 if x and x != user["id"]}
+    if _gate_ids:
+        blocked = await db.blocks.find_one({"$or": [{"blocker_id": user["id"], "blocked_id": {"$in": list(_gate_ids)}}, {"blocker_id": {"$in": list(_gate_ids)}, "blocked_id": user["id"]}]}, {"_id": 1})
         if blocked:
             raise HTTPException(403, "التعليق غير متاح لهذه العلاقة")
+    # Round 11: comments get the Q&A honesty treatment — contact
+    # details masked BEFORE storage (raw phone/link was stored and
+    # served publicly), banned-word/bank flags rejected outright
+    # (comments have no moderation queue to hold them in).
+    masked, flags = _qa_flags(body.text.strip())
+    if not masked:
+        raise HTTPException(422, "التعليق فارغ")
+    if any(f.startswith("banned_word:") or f == "bank_request"
+           for f in flags):
+        raise HTTPException(422, "التعليق يحتوي محتوى غير مسموح")
     now = datetime.now(timezone.utc).isoformat()
-    if body.client_comment_id:
-        existing = await db.listing_comments.find_one({"listing_id": listing_id, "user_id": user["id"], "client_comment_id": body.client_comment_id, "deleted": {"$ne": True}}, {"_id": 0})
-        if existing:
+    comment = {"id": uuid.uuid4().hex, "listing_id": listing_id, "country_code": active_cc, "user_id": user["id"], "text": masked, "parent_id": body.parent_id, "client_comment_id": client_comment_id, "moderation_flags": flags, "created_at": now, "updated_at": now, "deleted": False}
+    try:
+        await db.listing_comments.insert_one(comment)
+    except DuplicateKeyError:
+        existing = await db.listing_comments.find_one({"listing_id": listing_id, "user_id": user["id"], "client_comment_id": client_comment_id}, {"_id": 0})
+        if existing and not existing.get("deleted"):
+            existing.pop("moderation_flags", None)
             existing["author"] = {"id": user["id"], "name": user.get("name") or "مستخدم", "avatar_url": user.get("avatar_url"), "verified": identity_verified_active(user)}
             return existing
-    comment = {"id": uuid.uuid4().hex, "listing_id": listing_id, "country_code": active_cc, "user_id": user["id"], "text": body.text.strip(), "parent_id": body.parent_id, "client_comment_id": body.client_comment_id, "created_at": now, "updated_at": now, "deleted": False}
-    await db.listing_comments.insert_one(comment)
+        comment["client_comment_id"] = None
+        await db.listing_comments.insert_one(comment)
+    comment.pop("moderation_flags", None)
+    # Round 11 P0: insert_one mutates the dict with Mongo's _id
+    # ObjectId; returning it raw made EVERY comment create 500 in
+    # the response encoder (row inserted, notification sent, client
+    # told it failed — retries without a client id duplicated).
+    comment.pop("_id", None)
     comment["author"] = {"id": user["id"], "name": user.get("name") or "مستخدم", "avatar_url": user.get("avatar_url"), "verified": identity_verified_active(user)}
     if recipient_id and recipient_id != user["id"]:
         ntype = "comment_reply" if parent else "comment"
@@ -7122,20 +7165,57 @@ async def report_listing_comment(comment_id: str, body: CommentReportIn, user: d
         raise HTTPException(404, "التعليق غير موجود")
     if comment.get("user_id") == user["id"]:
         raise HTTPException(400, "لا يمكنك الإبلاغ عن تعليقك")
-    if country_code_or_default(comment.get("country_code"), "SA") != country_code_or_default(user.get("country_code"), "SA"):
+    if not body.reason.strip():
+        raise HTTPException(422, "سبب البلاغ فارغ")
+    # Round 11: legacy comments may lack country_code — derive it
+    # from the listing instead of silently assuming SA (an EG
+    # reporter was refused on EG legacy comments).
+    comment_cc = comment.get("country_code")
+    if not comment_cc:
+        _lst = await db.listings.find_one(
+            {"id": comment.get("listing_id")},
+            {"_id": 0, "country_code": 1}) or {}
+        comment_cc = _lst.get("country_code")
+    if country_code_or_default(comment_cc, "SA") != country_code_or_default(user.get("country_code"), "SA"):
         raise HTTPException(409, "التعليق خارج الدولة النشطة")
+    # Round 11: dedupe + rate limit + country_code on the report row
+    # (was: unlimited duplicate reports, no country for the centre),
+    # mirroring the Q&A report path.
+    existing = await db.reports.find_one(
+        {"reporter_id": user["id"], "target_type": "comment",
+         "target_id": comment_id, "status": "open"}, {"_id": 0, "id": 1})
+    if existing:
+        return {"id": existing["id"], "success": True, "duplicate": True}
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+    if await db.reports.count_documents(
+            {"reporter_id": user["id"], "target_type": "comment",
+             "created_at": {"$gte": cutoff}}) >= 10:
+        raise HTTPException(429, "بلاغات كثيرة، حاول لاحقًا")
     rid = str(uuid.uuid4())
-    await db.reports.insert_one({"id": rid, "reporter_id": user["id"], "target_type": "comment", "target_id": comment_id, "reason": body.reason.strip(), "status": "open", "created_at": datetime.now(timezone.utc).isoformat(), "listing_id": comment.get("listing_id"), "reported_user_id": comment.get("user_id")})
+    await db.reports.insert_one({"id": rid, "reporter_id": user["id"], "target_type": "comment", "target_id": comment_id, "reason": body.reason.strip(), "status": "open", "created_at": datetime.now(timezone.utc).isoformat(), "listing_id": comment.get("listing_id"), "reported_user_id": comment.get("user_id"), "country_code": country_code_or_default(comment_cc, "SA")})
     return {"id": rid, "success": True}
 
 @api.delete("/listing-comments/{comment_id}")
 async def delete_listing_comment(comment_id: str, user: dict = Depends(get_current_user)):
-    comment = await db.listing_comments.find_one({"id": comment_id}, {"_id": 0, "user_id": 1})
+    comment = await db.listing_comments.find_one({"id": comment_id}, {"_id": 0, "user_id": 1, "country_code": 1, "listing_id": 1, "deleted": 1})
     if not comment:
         raise HTTPException(404, "التعليق غير موجود")
     if comment.get("user_id") != user["id"] and user.get("role") != "admin":
         raise HTTPException(403, "غير مصرح")
-    await db.listing_comments.update_one({"id": comment_id}, {"$set": {"deleted": True, "deleted_at": datetime.now(timezone.utc).isoformat()}})
+    # Round 11: active-country isolation unless admin (mirrors Q&A
+    # delete); legacy rows derive country from their listing.
+    if user.get("role") != "admin":
+        _cc = comment.get("country_code")
+        if not _cc:
+            _lst = await db.listings.find_one(
+                {"id": comment.get("listing_id")},
+                {"_id": 0, "country_code": 1}) or {}
+            _cc = _lst.get("country_code")
+        _require_active_country(user, _cc, action="حذف التعليق")
+    _r = await db.listing_comments.update_one({"id": comment_id, "deleted": {"$ne": True}}, {"$set": {"deleted": True, "deleted_at": datetime.now(timezone.utc).isoformat(), "deleted_by": user["id"]}})
+    if _r.modified_count and user.get("role") == "admin" \
+            and comment.get("user_id") != user["id"]:
+        await _admin_log(user["id"], "listing_comment_delete", comment_id)
     return {"ok": True}
 
 
@@ -7264,7 +7344,11 @@ async def list_listing_questions(listing_id: str, request: Request,
             viewer.get("country_code"), "SA") != listing.get("country_code"):
         viewer = None
     viewer_id = viewer.get("id") if viewer else None
-    _blocked = await _blocked_user_ids(viewer_id) if viewer_id else []
+    # Round 11: admins see the full queue view — their personal block
+    # list must not hide rows; for others blocked askers are excluded
+    # in the query so totals/pagination match the visible rows.
+    _blocked = [] if is_admin else (
+        await _blocked_user_ids(viewer_id) if viewer_id else [])
     if (viewer_id and not is_admin
             and viewer_id != listing.get("user_id")
             and listing.get("user_id") in _blocked):
@@ -7288,6 +7372,8 @@ async def list_listing_questions(listing_id: str, request: Request,
             if viewer_id == listing.get("user_id"):
                 clauses.append({"status": "hidden"})
         visible_q = {**base_q, "$or": clauses}
+        if _blocked:
+            visible_q["asker_id"] = {"$nin": _blocked}
     total_public = await db.listing_questions.count_documents(
         {**base_q, "status": "approved"})
     total_visible = await db.listing_questions.count_documents(visible_q)
@@ -7519,6 +7605,8 @@ async def delete_listing_answer(question_id: str,
 async def report_listing_question(question_id: str, body: QuestionReportIn,
                                   user: dict = Depends(get_current_user)):
     question = await _qa_question_or_404(question_id)
+    if not body.reason.strip():
+        raise HTTPException(422, "سبب البلاغ فارغ")
     _require_active_country(user, question.get("country_code"),
                             action="الإبلاغ")
     if body.target == "answer":
@@ -12682,7 +12770,12 @@ async def admin_pending_questions(country_code: Optional[str] = None,
     tiebreak pages could repeat/skip rows). ``total`` is the true
     queue depth for the filter, so clients can render a pager."""
     limit = max(1, min(limit, 200))
-    offset = max(0, offset)
+    offset = max(0, min(offset, 100000))
+    # Round 11: an explicitly unsupported country is a 422, never a
+    # silent fall-back to the SA queue (locations-admin precedent).
+    if (country_code or "").strip() and \
+            country_code.strip().upper() not in supported_country_codes():
+        raise HTTPException(422, "يرجى اختيار دولة مدعومة")
     # Actionable rows only: pending answers count only on approved
     # questions (approve would 409 on hidden/deleted/rejected ones,
     # stranding them in the queue forever).
@@ -15730,10 +15823,17 @@ async def _generate_listing_seo_localizations(listing: dict) -> None:
 # growing public inventory remains fully discoverable without silently dropping
 # older, active listings.
 _SITEMAP_LISTING_PAGE_SIZE = 45_000
-# Hard page cap: bounds skip() cost and sitemap-cache entries against
-# crawler/abuse walks of /sitemaps/listings/{huge}.xml (45M URLs at
-# the page size above; beyond that a nested sitemap index is owed).
-_SITEMAP_MAX_LISTING_PAGES = 1_000
+# Direct-child cap, not an inventory cap: the root index lists
+# listing children directly up to this many pages (45M URLs); beyond
+# it the root lists nested /sitemaps/listings-index/{shard}.xml
+# indexes of this many children each, so inventory past the cap
+# stays discoverable and no sitemapindex approaches the protocol
+# 50,000-entry limit. A child page beyond the real inventory is a
+# 404 via the cached count (no unbounded skip() walk), and cached
+# child documents are bounded separately below.
+_SITEMAP_NESTED_INDEX_SIZE = 1_000
+_SITEMAP_MAX_LISTING_PAGES = _SITEMAP_NESTED_INDEX_SIZE
+_SITEMAP_CACHE_MAX_PAGES = 1_000
 
 
 def _sitemap_site_url() -> str:
@@ -15813,6 +15913,9 @@ async def _fallback_hub_rows() -> list:
     counted directly (distinct sellers via aggregation; unknown
     sellers fail closed in landing_gate, so a hub whose seller count
     cannot be proven stays out rather than entering count-only).
+    Capsule parity too: a non-jobs capsule always carries a
+    disclosure count, while a jobs hub must prove its capsule from
+    the same newest-500 sample the page uses (unprovable = out).
     lastmod is omitted (unknown), never fabricated.
     """
     out = []
@@ -15825,8 +15928,24 @@ async def _fallback_hub_rows() -> list:
             except Exception:
                 continue
             sellers = await _distinct_seller_count(query)
+            capsule = {"distinct_local_text": True}
+            if category_key == "jobs":
+                try:
+                    sample = await db.listings.find(
+                        query, _LANDING_PROJECTION).sort(
+                        "updated_at", -1).limit(
+                        _LANDING_SAMPLE_LIMIT).to_list(
+                        length=_LANDING_SAMPLE_LIMIT)
+                except Exception:
+                    continue
+                capsule = _seo.fact_capsule(
+                    "country-category", count, sample, country,
+                    _seo.COUNTRY_NAMES_AR.get(country, country),
+                    category="jobs",
+                    facet_groups=_landing_facet_groups(
+                        sample, country, "jobs"))
             if _seo.landing_gate("country-category", count,
-                                 sellers)["indexable"]:
+                                 sellers, capsule)["indexable"]:
                 out.append({
                     "path": f"/category/{quote(category_key, safe='-._~')}"
                             f"?country_code={country}",
@@ -15971,15 +16090,86 @@ _NAME_ONLY_MATCH = {"$and": [
     {"city": {"$nin": [None, ""]}},
 ]}
 
+def _capsule_salary_disclosed_expr() -> dict:
+    """1 when a listing discloses a salary, mirroring fact_capsule.
+
+    fact_capsule counts a jobs listing as salary-disclosed when any
+    of salary_min/expected_salary_min/salary_max/
+    expected_salary_max passes _num (positive finite number, bool
+    excluded, numeric strings parsed). The aggregation expression
+    mirrors that per field so the sitemap gate sees the same fact.
+    """
+    def positive(field):
+        return {"$cond": [
+            {"$eq": [{"$type": field}, "bool"]}, 0,
+            {"$let": {
+                "vars": {"v": {"$convert": {
+                    "input": field, "to": "double",
+                    "onError": 0, "onNull": 0}}},
+                "in": {"$cond": [
+                    {"$and": [{"$gt": ["$$v", 0]},
+                              {"$ne": ["$$v", float("inf")]}]},
+                    1, 0]}}}]}
+    fields = ("$custom_fields.salary_min",
+              "$custom_fields.expected_salary_min",
+              "$custom_fields.salary_max",
+              "$custom_fields.expected_salary_max")
+    return {"$cond": [{"$gt": [{"$sum": [positive(f) for f in fields]},
+                               0]}, 1, 0]}
+
+
+def _capsule_facet_bound_expr(field: str, *, is_min: bool) -> dict:
+    """Trimmed facet value for a $min/$max accumulator.
+
+    Empty/non-string values map to a sentinel outside the real
+    range (high for min, "" for max) so min < max over a group iff
+    it holds >=2 distinct non-empty trimmed values — the facet
+    test fact_capsule applies to district/city, projected without
+    an unbounded $addToSet. seo_surfaces strips the sentinel.
+    """
+    trimmed = {"$trim": {"input": {"$cond": [
+        {"$eq": [{"$type": field}, "string"]}, field, ""]}}}
+    sentinel = "\uffff\uffff" if is_min else ""
+    return {"$cond": [{"$eq": [trimmed, ""]}, sentinel, trimmed]}
+
+
+# Capsule facts ride every sitemap aggregation (hub/landing/report)
+# so the sitemap gate mirrors the page fact-capsule verdict
+# (seo_surfaces._row_capsule/_entry_gate): salary-disclosed count,
+# district/city facet bounds, and the chosen sector values
+# (subcategory, else legacy industry — the page facet's choice).
 _SITEMAP_GROUP_TAIL = {
     "n": {"$sum": 1},
     "last": {"$max": "$updated_at"},
     "sellers": {"$addToSet": "$user_id"},
     "image": {"$first": {"$arrayElemAt": ["$images", 0]}},
     "image_title": {"$first": "$title"},
+    "capsule_salary_n": {"$sum": _capsule_salary_disclosed_expr()},
+    "capsule_district_min": {"$min": _capsule_facet_bound_expr(
+        "$district", is_min=True)},
+    "capsule_district_max": {"$max": _capsule_facet_bound_expr(
+        "$district", is_min=False)},
+    "capsule_city_min": {"$min": _capsule_facet_bound_expr(
+        "$city", is_min=True)},
+    "capsule_city_max": {"$max": _capsule_facet_bound_expr(
+        "$city", is_min=False)},
+    "capsule_sectors": {"$addToSet": {"$cond": [
+        {"$and": [{"$ne": ["$subcategory", None]},
+                  {"$ne": ["$subcategory", ""]}]},
+        "$subcategory", "$custom_fields.industry"]}},
 }
-_SITEMAP_PROJECT = {"n": 1, "last": 1, "image": 1, "image_title": 1,
-                    "sellers": {"$slice": ["$sellers", 10]}}
+_SITEMAP_PROJECT = {
+    "n": 1, "last": 1, "image": 1, "image_title": 1,
+    "sellers": {"$slice": ["$sellers", 10]},
+    "capsule_facts": {
+        "salary_n": "$capsule_salary_n",
+        "district_min": "$capsule_district_min",
+        "district_max": "$capsule_district_max",
+        "city_min": "$capsule_city_min",
+        "city_max": "$capsule_city_max",
+        "sectors": {"$slice": ["$capsule_sectors", 16]},
+    },
+}
 
 
 async def _sitemap_hub_rows() -> Optional[list]:
@@ -16361,8 +16551,33 @@ async def _build_landing_sitemap_xml(page: int) -> str:
     return "\n".join(parts)
 
 
+_SITEMAP_COUNT_CACHE = {"count": None, "ts": 0.0}
+
+
+async def _sitemap_listing_pages() -> int:
+    """Real listing-child page count (>=1), count cached with the
+    sitemaps and invalidated on every listing transition.
+
+    This is the bound that replaces the old hard page cap: a page
+    or nested shard beyond the inventory 404s from the cached
+    count instead of walking skip() to nowhere, while inventory
+    beyond _SITEMAP_NESTED_INDEX_SIZE pages stays discoverable
+    through nested indexes.
+    """
+    import time as _t
+    now = _t.time()
+    if (_SITEMAP_COUNT_CACHE["count"] is None
+            or now - _SITEMAP_COUNT_CACHE["ts"] >= _SITEMAP_TTL_SECONDS):
+        _SITEMAP_COUNT_CACHE.update({
+            "count": await db.listings.count_documents(
+                public_listing_filter({})),
+            "ts": now})
+    return max(1, math.ceil(
+        _SITEMAP_COUNT_CACHE["count"] / _SITEMAP_LISTING_PAGE_SIZE))
+
+
 async def _build_listing_sitemap_xml(page: int) -> str:
-    if page < 1 or page > _SITEMAP_MAX_LISTING_PAGES:
+    if page < 1 or page > await _sitemap_listing_pages():
         raise HTTPException(404, "Sitemap page not found")
     site = _sitemap_site_url()
     projection = {"_id": 0, "id": 1, "slug": 1, "title": 1, "updated_at": 1, "created_at": 1, "images": 1, "seo_localizations": 1}
@@ -16410,11 +16625,40 @@ async def _sitemap_max_updated(skip: int = 0) -> Optional[str]:
             or _sitemap_lastmod(rows[0].get("created_at")) or None)
 
 
+async def _build_listing_index_shard_xml(shard: int) -> str:
+    """Nested sitemap index: one shard of listing children.
+
+    Advertised by the root index only when listing children exceed
+    _SITEMAP_NESTED_INDEX_SIZE; a shard request at/below that cap
+    or beyond the inventory is a 404, mirroring beyond-end child
+    pages. Each child is dated by its freshest listing.
+    """
+    listing_pages = await _sitemap_listing_pages()
+    if shard < 1 or listing_pages <= _SITEMAP_NESTED_INDEX_SIZE:
+        raise HTTPException(404, "Sitemap page not found")
+    start = (shard - 1) * _SITEMAP_NESTED_INDEX_SIZE + 1
+    if start > listing_pages:
+        raise HTTPException(404, "Sitemap page not found")
+    site = _sitemap_site_url()
+    end = min(start + _SITEMAP_NESTED_INDEX_SIZE - 1, listing_pages)
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for page in range(start, end + 1):
+        lastmod = await _sitemap_max_updated(
+            skip=(page - 1) * _SITEMAP_LISTING_PAGE_SIZE)
+        parts.append(
+            f"<sitemap><loc>{site}/sitemaps/listings/{page}.xml</loc>"
+            + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "")
+            + "</sitemap>")
+    parts.append("</sitemapindex>")
+    return "\n".join(parts)
+
+
 async def _build_sitemap_index_xml() -> str:
     site = _sitemap_site_url()
-    count = await db.listings.count_documents(public_listing_filter({}))
-    listing_pages = max(1, min(_SITEMAP_MAX_LISTING_PAGES,
-                               math.ceil(count / _SITEMAP_LISTING_PAGE_SIZE)))
+    listing_pages = await _sitemap_listing_pages()
     # Static child carries the hub section, whose freshness is the
     # newest public listing; each listings child is dated by the
     # freshest listing on that page. Omit lastmod when unknown.
@@ -16443,13 +16687,27 @@ async def _build_sitemap_index_xml() -> str:
             f"<sitemap><loc>{site}/sitemaps/landings/{page}.xml</loc>"
             + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "")
             + "</sitemap>")
-    for page in range(1, listing_pages + 1):
-        lastmod = await _sitemap_max_updated(
-            skip=(page - 1) * _SITEMAP_LISTING_PAGE_SIZE)
-        parts.append(
-            f"<sitemap><loc>{site}/sitemaps/listings/{page}.xml</loc>"
-            + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "")
-            + "</sitemap>")
+    if listing_pages <= _SITEMAP_NESTED_INDEX_SIZE:
+        for page in range(1, listing_pages + 1):
+            lastmod = await _sitemap_max_updated(
+                skip=(page - 1) * _SITEMAP_LISTING_PAGE_SIZE)
+            parts.append(
+                f"<sitemap><loc>{site}/sitemaps/listings/{page}.xml</loc>"
+                + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "")
+                + "</sitemap>")
+    else:
+        # Beyond the direct-child cap: nested indexes, each dated
+        # by the freshest listing in its shard.
+        shards = math.ceil(listing_pages / _SITEMAP_NESTED_INDEX_SIZE)
+        for shard in range(1, shards + 1):
+            first_page = (shard - 1) * _SITEMAP_NESTED_INDEX_SIZE + 1
+            lastmod = await _sitemap_max_updated(
+                skip=(first_page - 1) * _SITEMAP_LISTING_PAGE_SIZE)
+            parts.append(
+                f"<sitemap><loc>{site}/sitemaps/listings-index/"
+                f"{shard}.xml</loc>"
+                + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "")
+                + "</sitemap>")
     parts.append("</sitemapindex>")
     return "\n".join(parts)
 
@@ -16473,8 +16731,22 @@ async def _build_robots_txt() -> str:
 # Sitemap index and child documents are cached briefly, then invalidated on
 # every public listing transition. This keeps new listing URLs discoverable within
 # seconds without rebuilding all inventory for every crawler request.
-_SITEMAP_CACHE = {"index": None, "static": None, "listing_pages": {}, "landing_pages": {}, "ts": 0.0}
+_SITEMAP_CACHE = {"index": None, "static": None, "listing_pages": {},
+                  "landing_pages": {}, "listing_index_shards": {},
+                  "ts": 0.0}
 _SITEMAP_TTL_SECONDS = 3600
+
+
+def _sitemap_cache_put(bucket: dict, page: int, document: str) -> None:
+    """Bound cached child documents (oldest evicted first).
+
+    Inventory past the nested-index cap must not let a crawler walk
+    grow the cache without limit; evicted pages simply rebuild.
+    """
+    bucket.pop(page, None)
+    while len(bucket) >= _SITEMAP_CACHE_MAX_PAGES:
+        bucket.pop(next(iter(bucket)))
+    bucket[page] = document
 
 
 async def _cached_sitemap_document(kind: str, page: Optional[int] = None) -> str:
@@ -16498,15 +16770,28 @@ async def _cached_sitemap_document(kind: str, page: Optional[int] = None) -> str
         if fresh and cached:
             return cached
         document = await _build_landing_sitemap_xml(page)
-        _SITEMAP_CACHE["landing_pages"][page] = document
+        _sitemap_cache_put(_SITEMAP_CACHE["landing_pages"],
+                           page, document)
     elif kind == "listings":
-        if not page or page > _SITEMAP_MAX_LISTING_PAGES:
+        if not page or page < 1:
             raise HTTPException(404, "Sitemap page not found")
         cached = _SITEMAP_CACHE["listing_pages"].get(page)
         if fresh and cached:
             return cached
+        # Beyond-inventory pages 404 in the builder via the cached
+        # count; there is no fixed page cap any more.
         document = await _build_listing_sitemap_xml(page)
-        _SITEMAP_CACHE["listing_pages"][page] = document
+        _sitemap_cache_put(_SITEMAP_CACHE["listing_pages"],
+                           page, document)
+    elif kind == "listings-index":
+        if not page or page < 1:
+            raise HTTPException(404, "Sitemap page not found")
+        cached = _SITEMAP_CACHE["listing_index_shards"].get(page)
+        if fresh and cached:
+            return cached
+        document = await _build_listing_index_shard_xml(page)
+        _sitemap_cache_put(_SITEMAP_CACHE["listing_index_shards"],
+                           page, document)
     else:
         raise HTTPException(404, "Sitemap not found")
     _SITEMAP_CACHE["ts"] = now
@@ -16515,7 +16800,10 @@ async def _cached_sitemap_document(kind: str, page: Optional[int] = None) -> str
 
 def _sitemap_cache_invalidate():
     """Force all sitemap documents to rebuild on the next crawler request."""
-    _SITEMAP_CACHE.update({"index": None, "static": None, "listing_pages": {}, "landing_pages": {}, "ts": 0.0})
+    _SITEMAP_CACHE.update({"index": None, "static": None,
+                           "listing_pages": {}, "landing_pages": {},
+                           "listing_index_shards": {}, "ts": 0.0})
+    _SITEMAP_COUNT_CACHE.update({"count": None, "ts": 0.0})
     _LANDING_SITEMAP_CACHE.update({"rows": None, "ts": 0.0})
     _HUB_SITEMAP_CACHE.update({"rows": None, "ts": 0.0})
     _REPORT_SITEMAP_CACHE.update({"rows": None, "ts": 0.0})
@@ -17230,6 +17518,13 @@ async def sitemap_landings_xml(page: int):
 @app.api_route("/sitemaps/listings/{page}.xml", methods=["GET", "HEAD"], include_in_schema=False)
 async def sitemap_listings_xml(page: int):
     xml = await _cached_sitemap_document("listings", page)
+    return Response(content=xml, media_type="application/xml", headers=_SITEMAP_HEADERS)
+
+
+@api.api_route("/sitemaps/listings-index/{shard}.xml", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/sitemaps/listings-index/{shard}.xml", methods=["GET", "HEAD"], include_in_schema=False)
+async def sitemap_listings_index_xml(shard: int):
+    xml = await _cached_sitemap_document("listings-index", shard)
     return Response(content=xml, media_type="application/xml", headers=_SITEMAP_HEADERS)
 
 
