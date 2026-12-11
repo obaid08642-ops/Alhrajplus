@@ -1,0 +1,198 @@
+// Seller operations (competitor-gap batch 3, slice C mobile mirror of web lib/sellerOps.js): shared label
+// maps + pure helpers for the seller dashboard, quality score,
+// rejection/appeal, closed report loop and still-available
+// reconfirmation. Codes mirror backend/seller_ops.py exactly; the
+// Arabic values are t() keys (canonical table carries x5).
+// Unknown codes resolve to null so callers render nothing invented.
+
+export const QUALITY_GRADE_LABELS = {
+    excellent: "جودة ممتازة", // i18n-data: t() key
+    good: "جودة جيدة", // i18n-data: t() key
+    fair: "جودة متوسطة", // i18n-data: t() key
+    weak: "جودة ضعيفة", // i18n-data: t() key
+};
+
+export const QUALITY_COMPONENT_LABELS = {
+    photos: "الصور", // i18n-data: t() key
+    title: "العنوان", // i18n-data: t() key
+    description: "الوصف", // i18n-data: t() key
+    price: "السعر", // i18n-data: t() key
+    category_fields: "حقول الفئة", // i18n-data: t() key
+    location: "الموقع", // i18n-data: t() key
+    condition: "حالة السلعة المعلنة", // i18n-data: t() key
+};
+
+export const QUALITY_TIP_LABELS = {
+    add_first_photo: "أضف صورة أولى واضحة", // i18n-data: t() key
+    add_more_photos: "أضف صورًا أكثر — 5 صور أو أكثر أفضل", // i18n-data: t() key
+    lengthen_title: "اجعل العنوان أطول وأوضح", // i18n-data: t() key
+    lengthen_description: "اكتب وصفًا أطول يشرح الحالة والتفاصيل", // i18n-data: t() key
+    set_real_price: "ضع سعرًا حقيقيًا بدل السعر الرمزي أو عند التواصل", // i18n-data: t() key
+    add_salary_range: "أضف نطاق الراتب", // i18n-data: t() key
+    choose_category: "اختر الفئة أولًا", // i18n-data: t() key
+    complete_category_fields: "أكمل حقول الفئة الأساسية", // i18n-data: t() key
+    add_district: "أضف الحي", // i18n-data: t() key
+    add_city: "أضف المدينة", // i18n-data: t() key
+    declare_condition: "صرّح بحالة السلعة", // i18n-data: t() key
+};
+
+// Closed enum, backend REJECTION_REASON_CODES order.
+export const REJECTION_REASON_LABELS = {
+    prohibited_content: "محتوى محظور", // i18n-data: t() key
+    stolen_or_counterfeit: "مسروق أو مقلّد", // i18n-data: t() key
+    fraud_suspected: "اشتباه احتيال", // i18n-data: t() key
+    misleading_info: "معلومات مضللة", // i18n-data: t() key
+    duplicate_listing: "إعلان مكرر", // i18n-data: t() key
+    wrong_category: "فئة غير صحيحة", // i18n-data: t() key
+    missing_required_info: "معلومات مطلوبة ناقصة", // i18n-data: t() key
+    contact_info_in_listing: "بيانات تواصل داخل الإعلان", // i18n-data: t() key
+    price_manipulation: "تلاعب بالسعر", // i18n-data: t() key
+    license_missing: "ترخيص مفقود", // i18n-data: t() key
+    spam: "إزعاج / سبام", // i18n-data: t() key
+    other: "سبب آخر", // i18n-data: t() key
+};
+export const REJECTION_REASON_CODES = Object.keys(REJECTION_REASON_LABELS);
+
+export const APPEAL_DENY_LABELS = {
+    rejection_upheld: "الرفض قائم", // i18n-data: t() key
+    insufficient_evidence: "أدلة غير كافية", // i18n-data: t() key
+    policy_violation_confirmed: "مخالفة مؤكدة للسياسة", // i18n-data: t() key
+    other: "سبب آخر", // i18n-data: t() key
+};
+export const APPEAL_DENY_CODES = Object.keys(APPEAL_DENY_LABELS);
+
+export const APPEAL_STATUS_LABELS = {
+    pending: "الاستئناف قيد المراجعة", // i18n-data: t() key
+    approved: "قُبل الاستئناف — الإعلان قيد إعادة المراجعة", // i18n-data: t() key
+    denied: "رُفض الاستئناف", // i18n-data: t() key
+    superseded: "استئناف تجاوزه قرار أحدث", // i18n-data: t() key
+};
+
+export const REPORT_STATUS_LABELS = {
+    received: "تم الاستلام", // i18n-data: t() key
+    under_review: "قيد المراجعة", // i18n-data: t() key
+    action_taken: "تم اتخاذ إجراء", // i18n-data: t() key
+    no_violation: "لا مخالفة", // i18n-data: t() key
+    closed: "مغلق", // i18n-data: t() key
+};
+
+export const REPORT_OUTCOME_LABELS = {
+    listing_removed: "أُزيل الإعلان", // i18n-data: t() key
+    seller_warned: "تم تحذير البائع", // i18n-data: t() key
+    account_action: "إجراء على الحساب", // i18n-data: t() key
+    content_removed: "أُزيل المحتوى", // i18n-data: t() key
+    no_violation_found: "لم تُوجد مخالفة", // i18n-data: t() key
+    insufficient_evidence: "أدلة غير كافية", // i18n-data: t() key
+    duplicate: "بلاغ مكرر", // i18n-data: t() key
+};
+export const REPORT_OUTCOME_CODES = Object.keys(REPORT_OUTCOME_LABELS);
+// Backend _report_transition outcome compatibility per terminal status.
+export const REPORT_OUTCOMES_FOR = {
+    action_taken: ["listing_removed", "seller_warned", "account_action",
+        "content_removed", "duplicate"],
+    no_violation: ["no_violation_found", "insufficient_evidence", "duplicate"],
+    under_review: [],
+};
+
+export const REPORT_SEVERITY_LABELS = {
+    critical: "حرجة", // i18n-data: t() key
+    high: "عالية", // i18n-data: t() key
+    medium: "متوسطة", // i18n-data: t() key
+    low: "منخفضة", // i18n-data: t() key
+};
+
+export const REPORT_CATEGORY_LABELS = {
+    safety: "سلامة", // i18n-data: t() key
+    fraud: "احتيال", // i18n-data: t() key
+    prohibited: "محظور", // i18n-data: t() key
+    misleading: "مضلل", // i18n-data: t() key
+    spam: "إزعاج / سبام", // i18n-data: t() key
+    other: "أخرى", // i18n-data: t() key
+};
+
+export const RECONFIRM_REASON_LABELS = {
+    stale_confirmation: "لم تؤكد التوفر منذ فترة", // i18n-data: t() key
+    expiring_soon: "ينتهي قريبًا", // i18n-data: t() key
+};
+
+export const DASHBOARD_BUCKET_LABELS = {
+    active: "نشط", // i18n-data: t() key
+    pending: "قيد المراجعة", // i18n-data: t() key
+    paused: "موقوف مؤقتاً", // i18n-data: t() key
+    sold: "تم البيع", // i18n-data: t() key
+    expired: "منتهي", // i18n-data: t() key
+    rejected: "مرفوض", // i18n-data: t() key
+    other: "أخرى", // i18n-data: t() key
+};
+
+export function labelKey(map, code) {
+    if (!code || typeof code !== "string") return null;
+    return Object.prototype.hasOwnProperty.call(map, code) ? map[code] : null;
+}
+
+export function allSellerOpsLabelKeys() {
+    const maps = [QUALITY_GRADE_LABELS, QUALITY_COMPONENT_LABELS,
+        QUALITY_TIP_LABELS, REJECTION_REASON_LABELS, APPEAL_DENY_LABELS,
+        APPEAL_STATUS_LABELS, REPORT_STATUS_LABELS, REPORT_OUTCOME_LABELS,
+        REPORT_SEVERITY_LABELS, REPORT_CATEGORY_LABELS,
+        RECONFIRM_REASON_LABELS, DASHBOARD_BUCKET_LABELS];
+    return [...new Set(maps.flatMap((m) => Object.values(m)))];
+}
+
+/** Grade from a 0-100 score when the payload carries score only
+ *  (mirrors backend QUALITY_GRADES floors). */
+export function gradeForScore(score) {
+    if (typeof score !== "number" || !Number.isFinite(score)) return null;
+    if (score >= 85) return "excellent";
+    if (score >= 70) return "good";
+    if (score >= 50) return "fair";
+    return "weak";
+}
+
+export function isRejectedListing(listing) {
+    return !!listing && (listing.moderation === "rejected"
+        || listing.status === "rejected");
+}
+
+/** Appeal is once per rejection: offered only on a rejected listing
+ *  with no appeal recorded yet. */
+export function isAppealable(listing) {
+    return isRejectedListing(listing) && !listing.appeal_status;
+}
+
+export function isReportTerminal(status) {
+    return ["action_taken", "no_violation", "closed"].includes(status);
+}
+
+/** SLA display state from the server payload (overdue is computed
+ *  server-side; the client only formats). */
+export function reportSlaState(report) {
+    if (!report) return null;
+    return {
+        targetHours: typeof report.sla_target_hours === "number"
+            ? report.sla_target_hours : null,
+        dueAt: report.sla_due_at || null,
+        overdue: !!report.overdue && !isReportTerminal(report.status),
+        terminal: isReportTerminal(report.status),
+    };
+}
+
+/** Buyer freshness: the server stamps confirmed_available_at only
+ *  while fresh (<=14d). Payloads without that field (owner cards)
+ *  fall back to the same 14-day rule on availability_confirmed_at. */
+export function confirmedAvailableAt(listing, now = Date.now()) {
+    if (!listing) return null;
+    // Never badge a sold/paused/rejected/expired listing as available,
+    // even on raw-stamp fallback payloads (mirrors backend rule).
+    if (listing.status && listing.status !== "active") return null;
+    if (listing.moderation && listing.moderation !== "approved") return null;
+    if (listing.seller_banned || listing.is_demo) return null;
+    if (listing.confirmed_available_at) return listing.confirmed_available_at;
+    if (listing.confirmed_available_at === null
+        && "confirmed_available_at" in listing) return null;
+    const raw = listing.availability_confirmed_at;
+    if (!raw) return null;
+    const t = new Date(raw).getTime();
+    if (!Number.isFinite(t) || t > now) return null;
+    return now - t <= 14 * 24 * 3600 * 1000 ? raw : null;
+}
