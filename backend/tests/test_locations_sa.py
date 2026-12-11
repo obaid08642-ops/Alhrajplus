@@ -294,14 +294,24 @@ def test_sa_coords_osm_geonames_2026_12_11():
     Remainder is honest: 5 macro regions (intentional, no centroid),
     3 adm2 cities whose exact name is ambiguous country-wide
     (الدرعية/تربة/البدع each have same-name villages elsewhere), and
-    districts with no exact-name hit or only far/rival hits."""
+    districts with no exact-name hit or only far/rival hits.
+    Coords-B round (2026-12-11, docs/COORDS-B-2026-12-11.md):
+    Wikidata/arwiki exact-name evidence (never tried for SA before)
+    filled 8 more -- the 3 ambiguous adm2 cities via arwiki article
+    identity + located-in chain (الدرعية Q277505 in Riyadh Region,
+    البدع (تبوك) Q22935639, تربة (السعودية) Q7856500 in Makkah
+    Province, seat P625 corroborated by the OSM town node) and 5
+    districts (البديعة/ولي العهد/قاعدة الملك عبد العزيز الجوية/
+    اليرموك رفحاء/الكورنيش جدة). 339 -> 331: 5 macro regions +
+    326 districts, no adm2 left coordinate-less. GeoNames non-P
+    rows and non-place OSM features were scanned and yielded zero
+    settlement-grade fills (streets/hospitals/POIs only)."""
     nodes = _active()
     missing = [n for n in nodes if n["lat"] is None]
-    assert len(missing) <= 339
+    assert len(missing) <= 331
     by_level = collections.Counter(n["level"] for n in missing)
     assert by_level["adm1"] == 5  # macro regions stay coord-less
-    assert {n["_id"] for n in missing if n["level"] == "adm2"} == {
-        "sa-diriyah", "sa-turbah", "sa-al-bad"}
+    assert not [n for n in missing if n["level"] == "adm2"]
     by_id = {n["_id"]: n for n in nodes}
     # Spot locks: NW Riyadh district polygon centroid, English-only
     # exact match (Janadriyah), GeoNames village south of Al-Kharj.
@@ -311,3 +321,14 @@ def test_sa_coords_osm_geonames_2026_12_11():
     assert by_id["sa-ruh-050"]["lng"] > 46.7  # الجنادرية NE of Riyadh
     assert by_id["sa-khj-16"]["confidence"] == \
         "geonames-exact-name-near-parent"
+    # Coords-B spot locks + refusals: adm2 cities filled by arwiki
+    # identity; حي الدرعية (Riyadh district claiming the Diriyah
+    # city point) and حي الشميسي (bare-title point is the historic
+    # Hudaybiyah site, the district has its own coord-less article)
+    # stay coordinate-less.
+    for nid in ("sa-diriyah", "sa-turbah", "sa-al-bad", "sa-ruh-068",
+                "sa-mak-021", "sa-dhr-011", "sa-raf-004",
+                "sa-jed-ca08ed40"):
+        assert by_id[nid]["lat"] and by_id[nid]["lng"], nid
+    assert by_id["sa-ruh-074"]["lat"] is None  # حي الدرعية
+    assert by_id["sa-mak-020"]["lat"] is None  # حي الشميسي
