@@ -321,12 +321,12 @@ export function SearchPage() {
             <div className="bg-[var(--surface)] rounded-3xl p-4 border border-[var(--border)] mb-5 sticky top-20 z-30 backdrop-blur-xl">
                 <div className="flex items-center bg-[var(--surface-elevated)] rounded-full px-4 py-2.5 border border-[var(--border)] focus-within:border-[var(--primary)]">
                     <SearchIcon className="w-4 h-4 text-[var(--text-muted)]" />
-                    <input data-testid="search-page-input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && setSearchParams({ q })} placeholder={t("search_placeholder")} className="bg-transparent flex-1 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
+                    <input data-testid="search-page-input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && setSearchParams({ q })} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
                     {imageSearchEnabled && <>
                         <input ref={imageInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => searchByImage(event.target.files?.[0])} />
                         <button type="button" data-testid="image-search-btn-page" onClick={() => imageInputRef.current?.click()} disabled={imageBusy} title={tr("البحث بالصورة")} aria-label={tr("البحث بالصورة")} className="text-[var(--text-muted)] hover:text-[var(--primary)] disabled:opacity-50">{imageBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}</button>
                     </>}
-                    {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`mr-2 text-[var(--text-muted)] hover:text-[var(--primary)] ${voiceActive ? "animate-pulse text-[var(--danger)]" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
+                    {voiceSearchEnabled && <button type="button" data-testid="voice-search-btn-page" onClick={startVoice} className={`me-2 p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary)] ${voiceActive ? "animate-pulse text-[var(--danger)]" : ""}`} title={tr("البحث الصوتي")} aria-label={tr("البحث الصوتي")}><Mic className="w-4 h-4" /></button>}
                 </div>
                 {voiceMessage && <p className="mt-2 text-xs text-[var(--text-muted)] font-arabic-body">{voiceMessage}</p>}
                 {/* Filter pills */}

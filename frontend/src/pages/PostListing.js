@@ -20,6 +20,12 @@ import "leaflet/dist/leaflet.css";
 import LocationPicker from "@/components/LocationPicker";
 import { ExpectedDaysLine } from "@/components/listings/ValuationPanel";
 import QualityScorePanel from "@/components/listings/QualityScore";
+import {
+    DisclosureField, IdentifierField, RiskPreviewPanel,
+} from "@/components/listings/TrustBits";
+import {
+    declarationError, disclosureRequired, identifierKindFor,
+} from "@/lib/trust";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import {
     selectionToIds, selectionNames, selectionCoords,
@@ -111,7 +117,15 @@ export default function PostListing() {
         show_phone: true,
         contact_phone: "",
         contact_phone_source: "account",
+        // Batch 4: mandatory defect declaration (autosaves with the
+        // draft). IMEI/VIN are publish-time only — separate state
+        // below, never in form/draft/local snapshot.
+        defects_declaration: null,
     });
+    const [identifierValue, setIdentifierValue] = useState("");
+    const [identifierClear, setIdentifierClear] = useState(false);
+    const [existingIdentifiers, setExistingIdentifiers] = useState(null);
+    const originalDisclosureRef = useRef(null);
 
     useEffect(() => {
         if (!loading && !user) nav("/login");
@@ -251,6 +265,17 @@ export default function PostListing() {
                     contact_phone: data.contact_phone || "",
                     contact_phone_source: data.contact_phone_source
                         || (data.contact_phone ? "custom" : "account"),
+                    defects_declaration: ["none_declared", "has_defects"]
+                        .includes(data.disclosure?.status)
+                        ? { status: data.disclosure.status,
+                            items: data.disclosure.items || [] }
+                        : null,
+                };
+                setExistingIdentifiers(data.identifiers || null);
+                originalDisclosureRef.current = {
+                    category: data.category || "",
+                    subcategory: data.subcategory || "",
+                    answered: Boolean(listingForm.defects_declaration),
                 };
                 listingFormRef.current = listingForm;
                 originalCfRef.current = { ...(data.custom_fields || {}) };
@@ -692,6 +717,22 @@ export default function PostListing() {
                 errors.contact_phone = tr("أدخل رقم تواصل صحيحًا أو اختر رقم حسابي");
             }
         }
+        // Batch 4: mandatory defect declaration. Legacy edits are
+        // grandfathered by the backend for unrelated changes, so the
+        // client only blocks when the backend would 422: create,
+        // moving into a required category/subcategory, or a started
+        // but incomplete answer.
+        const declRequired = disclosureRequired(form.category,
+            form.subcategory, cf.post_type || form.post_type);
+        const orig = originalDisclosureRef.current;
+        const legacyGrandfathered = Boolean(editId && orig
+            && !orig.answered
+            && orig.category === form.category
+            && orig.subcategory === form.subcategory
+            && !form.defects_declaration?.status);
+        const declErr = declarationError(form.defects_declaration,
+            declRequired && !legacyGrandfathered);
+        if (declErr) errors.disclosure = tr(declErr);
         return errors;
     };
     const focusFirstError = (errors) => {
@@ -706,6 +747,7 @@ export default function PostListing() {
         const testid = { category: "category-search", intent: "intent-panel",
             subcategory: "subcategory-panel", price: "post-price",
             title: "post-title", description: "post-description",
+            disclosure: "disclosure-field",
             city: "location-summary", media: "media-section",
             contact_phone: "contact-phone-input" }[key]
             || (key.startsWith("cf_") ? `field-${key.slice(3)}` : null);
@@ -753,6 +795,12 @@ export default function PostListing() {
             items.push({ key: "fields", label: tr("المواصفات المطلوبة"),
                 done: filled >= req.length, detail: `${filled}/${req.length}` });
         }
+        if (disclosureRequired(form.category, form.subcategory,
+            cf.post_type || form.post_type)) {
+            items.push({ key: "disclosure",
+                label: tr("الإفصاح عن العيوب"),
+                done: !declarationError(form.defects_declaration, true) });
+        }
         // Visibility-score facts folded in as quality items (item 8).
         items.push({ key: "media", label: tr("الصور والفيديو"),
             done: (form.images || []).length + (form.videos || []).length > 0, optional: true });
@@ -784,6 +832,10 @@ export default function PostListing() {
             delete submitFields.negotiable;
             delete submitFields.price_mode;
         }
+        // Identifiers are publish-time only: never autosave a full
+        // VIN/IMEI typed into a spec field into the draft.
+        delete submitFields.vin;
+        delete submitFields.imei;
         delete submitFields.salary_range;
         delete submitFields.expected_salary;
         delete submitFields.requirements;
@@ -809,6 +861,7 @@ export default function PostListing() {
             contact_phone: f.contact_phone_source === "custom" ? (f.contact_phone || "") : "",
             contact_phone_source: f.contact_phone_source || "account",
             post_type: f.custom_fields?.post_type || null,
+            defects_declaration: f.defects_declaration || null,
             listing_format: format,
             step: String(snapshotStep ?? stepRef.current),
             ai_state: {
@@ -896,8 +949,17 @@ export default function PostListing() {
             if (!publishKeyRef.current) publishKeyRef.current = makeClientId("web");
             const meta = await persistDraft({ createEvenIfEmpty: true, throwOnError: true });
             if (!meta?.id) throw new Error(tr("تعذر حفظ المسودة"));
+            const idKind = identifierKindFor(form.category);
+            const idValue = identifierValue.trim();
             const { data } = await api.post(`/users/me/listing-drafts/${meta.id}/publish`, {
                 idempotency_key: publishKeyRef.current,
+                ...(form.defects_declaration
+                    ? { defects_declaration: form.defects_declaration } : {}),
+                // Publish-time only; explicit null clears a declared
+                // identifier on edit (never autosaved in the draft).
+                ...(idKind && idValue ? { [idKind]: idValue } : {}),
+                ...(idKind && !idValue && identifierClear
+                    ? { [idKind]: null } : {}),
             });
             draftDirtyRef.current = false;
             try { if (localDraftKey) localStorage.removeItem(localDraftKey); } catch (_) {}
@@ -917,8 +979,11 @@ export default function PostListing() {
         if (!isMeaningfulDraft(form) && !draftMetaRef.current?.id) return;
         const tid = setTimeout(() => {
             try {
+                const { vin: _vin, imei: _imei, ...snapshotCf } =
+                    form.custom_fields || {};
                 localStorage.setItem(localDraftKey, JSON.stringify({
-                    form, step, meta: draftMetaRef.current,
+                    form: { ...form, custom_fields: snapshotCf },
+                    step, meta: draftMetaRef.current,
                     publishKey: publishKeyRef.current, aiReview: aiReviewRef.current,
                 }));
             } catch (_) { /* storage unavailable */ }
@@ -955,6 +1020,8 @@ export default function PostListing() {
             images: draft.images || [], videos: draft.videos || [],
             city: draft.city || "", district: draft.district || "",
             location: web.location || {}, lat: draft.lat ?? null, lng: draft.lng ?? null,
+            defects_declaration: draft.defects_declaration
+                ?? f.defects_declaration ?? null,
             show_phone: draft.show_phone !== false,
             contact_phone: web.contact_phone ?? draft.contact_phone ?? "",
             contact_phone_source: web.contact_phone_source
@@ -2362,6 +2429,32 @@ export default function PostListing() {
                     })()}
 
                     </>)}
+                    {(disclosureRequired(form.category, form.subcategory,
+                        form.custom_fields?.post_type || form.post_type)
+                        || form.defects_declaration?.status) && (
+                        <div className="mt-4">
+                            <DisclosureField category={form.category}
+                                declaration={form.defects_declaration}
+                                error={fieldErrors.disclosure}
+                                onChange={(d) => setForm((f) => ({
+                                    ...f, defects_declaration: d }))} />
+                        </div>
+                    )}
+                    {identifierKindFor(form.category) && (
+                        <div className="mt-3">
+                            <IdentifierField
+                                kind={identifierKindFor(form.category)}
+                                value={identifierValue}
+                                existingMasked={identifierClear ? null
+                                    : existingIdentifiers?.[
+                                        identifierKindFor(form.category)]?.masked}
+                                onClearExisting={() => setIdentifierClear(true)}
+                                onChange={(v) => {
+                                    setIdentifierValue(v);
+                                    if (v) setIdentifierClear(false);
+                                }} />
+                        </div>
+                    )}
                     <div data-testid="readiness-card" className="bg-[var(--surface-elevated)] rounded-xl p-4 mt-4">
                         <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">
                             {tr("جاهزية النشر")} — {readiness.filter((r) => r.done && !r.optional).length}/{readiness.filter((r) => !r.optional).length} {tr("عناصر مطلوبة")}
@@ -2404,6 +2497,26 @@ export default function PostListing() {
                             district: form.district || undefined,
                             ...selectionToIds(form.location),
                             post_type: form.custom_fields?.post_type || undefined,
+                        }} />
+                        {/* Batch 4: pre-publish trust check; advisory,
+                            high risk = manual review, never a ban. */}
+                        <RiskPreviewPanel countryCode={activeCountryCode} draft={{
+                            title: form.title || "",
+                            description: form.description || "",
+                            price: form.price ? Number(form.price) : null,
+                            category: form.category || "",
+                            subcategory: form.subcategory || undefined,
+                            city: form.city || undefined,
+                            images: form.images || [],
+                            post_type: form.custom_fields?.post_type || undefined,
+                            defects_declaration: form.defects_declaration || undefined,
+                            ...(identifierKindFor(form.category) === "imei"
+                                && identifierValue.replace(/\D/g, "").length === 15
+                                ? { imei: identifierValue.trim() } : {}),
+                            ...(identifierKindFor(form.category) === "vin"
+                                && identifierValue.trim().length === 17
+                                ? { vin: identifierValue.trim() } : {}),
+                            ...(editId ? { listing_id: editId } : {}),
                         }} />
                         <button type="button" data-testid="preview-toggle" onClick={() => setShowPreview((v) => !v)} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
                             <Eye className="w-3.5 h-3.5" /> {showPreview ? tr("إخفاء المعاينة") : tr("معاينة الإعلان قبل النشر")}
