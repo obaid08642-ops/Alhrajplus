@@ -9,6 +9,7 @@ import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard, { relativeTime } from "../components/ListingCard";
+import { HideListingButtonMobile, MuteButtonMobile } from "../components/HideMuteButtonsMobile";
 import AuctionPanelMobile from "../components/AuctionPanelMobile";
 import PublicRepliesMobile from "../components/PublicRepliesMobile";
 import PriceDisplay, { priceInfo, priceLabel, canOfferOrAlert } from "../components/PriceDisplay";
@@ -646,6 +647,7 @@ export default function ListingDetailScreen({
         }}>
                         <Text style={styles.sellerName}>{listing.seller?.name}</Text>
                         {listing.seller?.seller_trust?.badge && <Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: "#059669", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text>}
+                        {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: "#B45309", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
                         <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
                     </View>
                     {!isOwner && listing.seller?.id && user && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn">
@@ -697,6 +699,12 @@ export default function ListingDetailScreen({
                                 {watching ? <BellOff size={14} color={theme.colors.primary} /> : <Bell size={14} color={theme.colors.primary} />}
                                 <Text style={styles.moreBtnText}>{watching ? t("إلغاء التنبيه") : t("نبّهني عند انخفاض السعر")}</Text>
                             </TouchableOpacity>}
+                        {!isOwner && <HideListingButtonMobile listing={listing} variant="detail" />}
+                        {!isOwner && <MuteButtonMobile scope="listing" targetId={listing.id} label={t("كتم إشعارات هذا الإعلان")} unlabel={t("إلغاء كتم إشعارات هذا الإعلان")} />}
+                        {!isOwner && listing.seller?.id && <MuteButtonMobile scope="seller" targetId={listing.seller.id} label={t("كتم إشعارات هذا البائع")} unlabel={t("إلغاء كتم إشعارات هذا البائع")} />}
+                        <TouchableOpacity onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} style={styles.moreBtn} testID="mobile-detail-safety-link">
+                                <Flag size={14} color={theme.colors.primary} /><Text style={styles.moreBtnText}>{t("مركز السلامة")}</Text>
+                            </TouchableOpacity>
                         {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-report-btn">
                                 <Flag size={14} color="#DC2626" /><Text style={[styles.moreBtnText, { color: "#DC2626" }]}>{t("الإبلاغ")}</Text>
                             </TouchableOpacity>}

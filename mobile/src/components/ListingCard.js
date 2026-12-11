@@ -1,13 +1,14 @@
 // Reusable ListingCard for mobile — mirrors web /app/frontend/src/components/listings/ListingCard.js
 import { View, Text, Image, TouchableOpacity, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { Heart, MapPin, BadgeCheck, Flame, Camera } from "lucide-react-native";
+import { Heart, MapPin, BadgeCheck, Flame, Camera, Store, User } from "lucide-react-native";
 import { colors, radius, shadow } from "../theme";
 import { useEffect, useState } from "react";
 import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import PriceDisplay from "./PriceDisplay";
+import { HideListingButtonMobile } from "./HideMuteButtonsMobile";
 
 // Quiet relative publish time (slim payload carries created_at).
 export function relativeTime(iso, lang) {
@@ -21,6 +22,18 @@ export function relativeTime(iso, lang) {
     return rtf.format(0, "minute");
   } catch (_) { return new Date(iso).toLocaleDateString(); }
 }
+// Slice C individual/trader split badge (classification from
+// declared/observable signals, never a verification claim).
+export function SellerTypeBadgeMobile({ sellerType }) {
+  const { t } = useI18n();
+  if (sellerType !== "trader" && sellerType !== "individual") return null;
+  const trader = sellerType === "trader";
+  const Icon = trader ? Store : User;
+  return <View testID={`seller-type-${sellerType}`} style={{ flexDirection: "row", alignItems: "center", gap: 2, marginStart: 4, backgroundColor: trader ? "rgba(245,158,11,0.16)" : colors.surfaceElevated, borderWidth: 1, borderColor: trader ? "rgba(245,158,11,0.5)" : colors.border, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 }}>
+            <Icon size={10} color={trader ? "#B45309" : colors.textMuted} />
+            <Text style={{ color: trader ? "#B45309" : colors.textMuted, fontSize: 8, fontWeight: "900" }}>{t(trader ? "تاجر" : "فرد")}</Text>
+        </View>;
+}
 export default function ListingCard({
   listing,
   wide = false
@@ -32,6 +45,7 @@ export default function ListingCard({
     user
   } = useAuth();
   const [fav, setFav] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const images = (listing.images || []).filter(Boolean);
   // Static cover + count (4D-3): no auto-rotating card photos.
   const imageCount = Math.max(Number(listing.image_count) || 0, images.length);
@@ -68,6 +82,8 @@ export default function ListingCard({
       }
     } catch (_) {}
   };
+  // Slice A: hiding removes the card immediately (undo via alert).
+  if (hidden) return null;
   const img = images[0];
   const place = [listing.city, listing.district].filter(Boolean).join(" - ");
   const published = relativeTime(listing.created_at, lang);
@@ -90,6 +106,7 @@ export default function ListingCard({
                     <TouchableOpacity onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
                         <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                     </TouchableOpacity>
+                    <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 </View>
                 <View style={styles.wideBody}>
                     <Text style={styles.title} numberOfLines={2}>{listing.title}</Text>
@@ -100,6 +117,7 @@ export default function ListingCard({
                         <View style={styles.cityRow}>
                             <MapPin size={11} color={colors.textMuted} />
                             <Text style={styles.muted} numberOfLines={1}>{[place, published].filter(Boolean).join(" · ")}</Text>
+                            <SellerTypeBadgeMobile sellerType={listing.seller_type} />
                         </View>
                     </View>
                 </View>
@@ -116,6 +134,7 @@ export default function ListingCard({
                 <TouchableOpacity onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
                     <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                 </TouchableOpacity>
+                <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 {boosted && status !== "sold" && status !== "paused" && status !== "ended" && <View style={styles.boostBadge}>
                         <Flame size={10} color="#fff" />
                         <Text style={styles.boostText}>{t("مميز")}</Text>
@@ -154,6 +173,7 @@ export default function ListingCard({
                         <BadgeCheck size={10} color="#fff" />
                         <Text style={{ color: "#fff", fontSize: 8, fontWeight: "900" }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller_trust.tier] || "")}</Text>
                     </View>}
+                    <SellerTypeBadgeMobile sellerType={listing.seller_type} />
                 </View>
             </View>
         </TouchableOpacity>;

@@ -49,6 +49,7 @@ const PrivacyPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.Pri
 const RefundsPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.RefundsPage })));
 const AboutPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.AboutPage })));
 const ContactPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.ContactPage })));
+const SafetyPage = lazy(() => StaticPagesModule().then((m) => ({ default: m.SafetyPage })));
 const DownloadPage = lazy(() => import("@/pages/DownloadPage"));
 const AccountCollectionPage = lazy(() => import("@/pages/AccountCollectionPage"));
 const WorkflowPage = lazy(() => import("@/pages/WorkflowPage"));
@@ -218,6 +219,7 @@ function AppRouter() {
             <Route path="/offers" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/following" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/saved-searches" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
+            <Route path="/hidden-listings" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/buy-requests" element={<><NoIndexSEO /><Layout><WorkflowPage kind="buy" /></Layout></>} />
             <Route path="/verify-seller" element={<><NoIndexSEO /><Layout><VerifySellerPage /></Layout></>} />
             <Route path="/support" element={<><NoIndexSEO /><Layout><WorkflowPage kind="support" /></Layout></>} />
@@ -237,6 +239,7 @@ function AppRouter() {
             <Route path="/refunds" element={<Layout><RefundsPage /></Layout>} />
             <Route path="/about" element={<Layout><AboutPage /></Layout>} />
             <Route path="/contact" element={<Layout><ContactPage /></Layout>} />
+            <Route path="/safety" element={<Layout><SafetyPage /></Layout>} />
         </Routes>
         </Suspense>
     );

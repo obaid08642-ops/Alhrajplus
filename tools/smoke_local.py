@@ -1114,11 +1114,17 @@ def main():
         if pts_id and pts_lid and h_admin:
             r_cfg = c.get("/api/economy/config")
             cfg = r_cfg.json() if r_cfg.status_code == 200 else {}
-            check("points: economy config is points-only (boost products)",
+            check("points: economy config feature ladder 15/25/100, no purchase",
                   r_cfg.status_code == 200
-                  and any(p.get("id") == "boost_24h"
-                          and p.get("cost") == 100
-                          for p in cfg.get("boost_products", []))
+                  and [(p.get("id"), p.get("cost"))
+                       for p in cfg.get("boost_products", [])] == [
+                      ("feature_1h", 15), ("feature_2h", 25),
+                      ("feature_24h", 100)]
+                  and cfg.get("concurrent_featured_limit") == 1
+                  and cfg.get("inventory_cap_pct") == 20
+                  and cfg.get("scarcity_markup_pct") == 50
+                  and cfg.get("coins_expiry_days") == 180
+                  and cfg.get("monthly_earn_cap") == 600
                   and not any(k in cfg for k in
                               ("currency", "packages", "prices",
                                "payment_provider")),
@@ -1129,7 +1135,7 @@ def main():
                   balance(h_pts) == 0 and r_welcome.status_code == 403,
                   f"balance={balance(h_pts)} welcome={r_welcome.status_code}")
             r_boost0 = c.post(f"/api/listings/{pts_lid}/boost",
-                              json={"product_id": "boost_24h",
+                              json={"product_id": "feature_24h",
                                     "idempotency_key":
                                         f"smoke-boost0-{suffix}"},
                               headers=h_pts)
@@ -1162,31 +1168,43 @@ def main():
                   f"g3={r_g3.status_code} balance={balance(h_pts)} "
                   f"grants={len(grants)}")
             boost_key = f"smoke-boost-{suffix}"
+            r_quote = c.get(f"/api/listings/{pts_lid}/boost/quote",
+                            params={"product_id": "feature_24h"},
+                            headers=h_pts)
+            quote = r_quote.json().get("quote", {}) \
+                if r_quote.status_code == 200 else {}
+            check("points: feature quote discloses final price pre-charge",
+                  r_quote.status_code == 200
+                  and quote.get("base_cost") == 100
+                  and quote.get("final_cost", 0) >= 100
+                  and quote.get("concurrent_limit") == 1,
+                  f"{r_quote.status_code} quote={quote}")
             r_b1 = c.post(f"/api/listings/{pts_lid}/boost",
-                          json={"product_id": "boost_24h",
-                                "idempotency_key": boost_key},
+                          json={"product_id": "feature_24h",
+                                "idempotency_key": boost_key,
+                                "expected_cost": quote.get("final_cost")},
                           headers=h_pts)
             r_det = c.get(f"/api/listings/{pts_lid}")
-            check("points: boost charges 100, listing boosted, balance 200",
+            check("points: feature charges quoted price, listing featured",
                   r_b1.status_code == 200
-                  and r_b1.json().get("charged_coins") == 100
+                  and r_b1.json().get("charged_coins")
+                  == quote.get("final_cost")
                   and r_det.json().get("is_boosted") is True
-                  and balance(h_pts) == 200,
+                  and balance(h_pts) == 300 - quote.get("final_cost", 0),
                   f"{r_b1.status_code} {r_b1.text[:140]} "
                   f"balance={balance(h_pts)}")
             r_b2 = c.post(f"/api/listings/{pts_lid}/boost",
-                          json={"product_id": "boost_24h",
+                          json={"product_id": "feature_24h",
                                 "idempotency_key":
                                     f"smoke-boost-again-{suffix}"},
                           headers=h_pts)
-            check("points: double-tap boost while boosted charges 0",
-                  r_b2.status_code == 200
-                  and r_b2.json().get("charged_coins") == 0
-                  and balance(h_pts) == 200,
+            check("points: no re-feature before expiry (409, no charge)",
+                  r_b2.status_code == 409
+                  and balance(h_pts) == 300 - quote.get("final_cost", 0),
                   f"{r_b2.status_code} {r_b2.text[:120]}")
             c.delete(f"/api/listings/{pts_lid}/boost", headers=h_pts)
             r_b3 = c.post(f"/api/listings/{pts_lid}/boost",
-                          json={"product_id": "boost_24h",
+                          json={"product_id": "feature_24h",
                                 "idempotency_key": boost_key},
                           headers=h_pts)
             r_led = c.get("/api/coins/ledger", headers=h_pts)
@@ -1194,7 +1212,8 @@ def main():
                           if x.get("purpose") == "listing_boost"] \
                 if r_led.status_code == 200 else []
             check("points: replayed boost idempotency key never re-charges",
-                  balance(h_pts) == 200 and len(boost_rows) == 1
+                  balance(h_pts) == 300 - quote.get("final_cost", 0)
+                  and len(boost_rows) == 1
                   and r_b3.json().get("charged_coins", 0) == 0,
                   f"replay={r_b3.status_code} {r_b3.text[:120]} "
                   f"balance={balance(h_pts)} rows={len(boost_rows)}")
@@ -1217,11 +1236,12 @@ def main():
                   and r_s2.json().get("duplicate") is True
                   and r_s3.status_code == 402
                   and r_s4.status_code == 422
-                  and balance(h_pts) == 170,
+                  and balance(h_pts) == 270 - quote.get("final_cost", 0),
                   f"s1={r_s1.status_code} s2={r_s2.text[:80]} "
                   f"s3={r_s3.status_code} s4={r_s4.status_code} "
                   f"balance={balance(h_pts)}")
-            # Renew: paid via lifecycle config, expired listing revives.
+            # Renew: ALWAYS free (owner model), even if a legacy
+            # lifecycle config still carries a renew_coins charge.
             put_control2("lifecycle", {"renew_coins": 20})
 
             async def _expire(lid):
@@ -1235,13 +1255,13 @@ def main():
                           headers=h_pts)
             r_rn2 = c.post(f"/api/listings/{pts_lid}/renew", json={},
                            headers=h_pts)
-            check("points: renew expired charges 20 once, replay free",
+            check("points: renew expired is free despite legacy config",
                   r_rn.status_code == 200
-                  and r_rn.json().get("charged_coins") == 20
+                  and r_rn.json().get("charged_coins") == 0
                   and r_rn.json().get("status") == "active"
                   and r_rn2.json().get("charged_coins") == 0
                   and r_rn2.json().get("already_renewed") is True
-                  and balance(h_pts) == 150,
+                  and balance(h_pts) == 270 - quote.get("final_cost", 0),
                   f"rn={r_rn.status_code} {r_rn.text[:120]} "
                   f"rn2={r_rn2.text[:100]} balance={balance(h_pts)}")
             put_control2("lifecycle", {"renew_coins": 99999})
@@ -1253,8 +1273,11 @@ def main():
             r_det = c.get(f"/api/listings/{pts_lid}",
                           params={"country_code": "SA"})
             put_control2("lifecycle", {})
-            check("points: renew insufficient 402, listing stays expired",
-                  r_rn3.status_code == 402 and balance(h_pts) == 150
+            check("points: renew free even at legacy renew_coins=99999",
+                  r_rn3.status_code == 200
+                  and r_rn3.json().get("charged_coins") == 0
+                  and r_rn3.json().get("status") == "active"
+                  and balance(h_pts) == 270 - quote.get("final_cost", 0)
                   and r_det.status_code in (200, 404),
                   f"rn={r_rn3.status_code} balance={balance(h_pts)}")
             cash = [
@@ -1272,7 +1295,7 @@ def main():
             ]
             check("points: every cash-wallet endpoint retired 410",
                   all(x.status_code == 410 for x in cash)
-                  and balance(h_pts) == 150,
+                  and balance(h_pts) == 270 - quote.get("final_cost", 0),
                   f"codes={[x.status_code for x in cash]}")
             buy = [c.post("/api/coins/purchase", json={"amount": 100},
                           headers=h_pts),
@@ -7769,6 +7792,412 @@ def main():
               f"detail_records={len(_detail.get('records') or [])}")
         c.cookies.clear()
 
+
+        # ============================================================
+        # Slice A (competitor gap batch 1): not-interested/hide
+        # listing + notification mutes (listing/seller/search).
+        # ============================================================
+        _, h_hider = register2("Smoke Hider", "smoke_hider",
+                               f"50{suffix[1:8]}", "SA")
+        _, h_hseller = register2("Smoke HideSeller", "smoke_hseller",
+                                 f"51{suffix[1:8]}", "SA")
+        _, h_hother = register2("Smoke HideOther", "smoke_hother",
+                                f"55{suffix[1:8]}", "SA")
+        hider_id = me_id(h_hider) if h_hider else None
+        hseller_id = me_id(h_hseller) if h_hseller else None
+        hm_token = f"HM{suffix[:6]}"
+        r = c.post("/api/listings",
+                   json=car_payload(f"SMOKE إخفاء {hm_token}", 44000),
+                   headers=h_hseller) if h_hseller else None
+        hm_lid = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        r = c.post("/api/listings",
+                   json=car_payload(f"SMOKE إخفاء ذاتي {hm_token}", 45000),
+                   headers=h_hider) if h_hider else None
+        hm_own = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        check("sliceA hide/mute: setup users+listings",
+              bool(hider_id and hseller_id and hm_lid and hm_own),
+              f"hider={hider_id} seller={hseller_id} lid={hm_lid}")
+        if hider_id and hseller_id and hm_lid and hm_own:
+            def hm_search(headers):
+                kw = {"headers": headers} if headers else {}
+                r = c.get("/api/listings", params={
+                    "category": "cars", "country_code": "SA",
+                    "q": hm_token}, **kw)
+                return [i.get("id") for i in r.json().get("items", [])] \
+                    if r.status_code == 200 else ["<err>"]
+
+            r_anon = c.post(f"/api/hidden-listings/{hm_lid}")
+            c.cookies.clear()
+            r_hide = c.post(f"/api/hidden-listings/{hm_lid}",
+                            headers=h_hider)
+            r_hide2 = c.post(f"/api/hidden-listings/{hm_lid}",
+                             headers=h_hider)
+            r_check = c.get(f"/api/hidden-listings/{hm_lid}/check",
+                            headers=h_hider)
+            r_list = c.get("/api/hidden-listings", headers=h_hider)
+            check("sliceA hide: anon 401, hide+idempotent, check, list",
+                  r_anon.status_code == 401
+                  and r_hide.status_code == 200
+                  and r_hide.json().get("hidden") is True
+                  and r_hide2.status_code == 200
+                  and r_check.json().get("hidden") is True
+                  and hm_lid in [i.get("id") for i in
+                                 r_list.json().get("items", [])]
+                  and "contact_phone" not in r_list.text,
+                  f"anon={r_anon.status_code} hide={r_hide.status_code}")
+            r_rec = c.get("/api/listings/recommended", params={
+                "country_code": "SA", "limit": 20}, headers=h_hider)
+            r_disc = c.get("/api/discovery/listings", params={
+                "country_code": "SA", "q": hm_token, "limit": 50},
+                headers=h_hider)
+            c.cookies.clear()
+            r_disc_anon = c.get("/api/discovery/listings", params={
+                "country_code": "SA", "q": hm_token, "limit": 50})
+            r_detail = c.get(f"/api/listings/{hm_lid}",
+                             headers=h_hider)
+            check("sliceA hide: excluded search/recommended/discovery "
+                  "for hider only, anon+other+detail unaffected",
+                  hm_lid not in hm_search(h_hider)
+                  and hm_own in hm_search(h_hider)
+                  and hm_lid in hm_search(None)
+                  and hm_lid in hm_search(h_hother)
+                  and hm_lid not in [i.get("id") for i in
+                                     r_rec.json().get("items", [])]
+                  and hm_lid not in [i.get("id") for i in
+                                     r_disc.json().get("items", [])]
+                  and hm_lid in [i.get("id") for i in
+                                 r_disc_anon.json().get("items", [])]
+                  and r_detail.status_code == 200,
+                  f"disc={r_disc.status_code} "
+                  f"disc_anon={r_disc_anon.status_code} "
+                  f"detail={r_detail.status_code}")
+            r_own = c.post(f"/api/hidden-listings/{hm_own}",
+                           headers=h_hider)
+            r_unk = c.post("/api/hidden-listings/no-such-listing",
+                           headers=h_hider)
+            r_xc = c.post(f"/api/hidden-listings/{hm_lid}",
+                          params={"country_code": "EG"},
+                          headers=h_hider)
+            check("sliceA hide: own 400, unknown 404, cross-country 409",
+                  r_own.status_code == 400
+                  and r_unk.status_code == 404
+                  and r_xc.status_code == 409,
+                  f"own={r_own.status_code} unk={r_unk.status_code} "
+                  f"xc={r_xc.status_code}")
+
+            # Mutes: listing + seller + saved search CRUD/validation.
+            r_ss = c.post("/api/search/save", json={
+                "q": hm_token, "category": "cars",
+                "country_code": "SA"}, headers=h_hider)
+            hm_sid = r_ss.json().get("id") \
+                if r_ss.status_code == 200 else None
+            mute_results = {}
+            for scope, target in (("listing", hm_lid),
+                                  ("seller", hseller_id),
+                                  ("search", hm_sid)):
+                if target:
+                    mute_results[scope] = c.post(
+                        "/api/notification-mutes", json={
+                            "scope": scope, "target_id": target},
+                        headers=h_hider)
+            r_mutes = c.get("/api/notification-mutes",
+                            headers=h_hider)
+            r_mstatus = c.get(
+                f"/api/notification-mutes/seller/{hseller_id}",
+                headers=h_hider)
+            check("sliceA mute: listing+seller+search create, "
+                  "status, list",
+                  bool(hm_sid)
+                  and all(r.status_code == 200
+                          and r.json().get("muted") is True
+                          for r in mute_results.values())
+                  and len(mute_results) == 3
+                  and r_mutes.json().get("total") == 3
+                  and r_mstatus.json().get("muted") is True,
+                  f"sid={hm_sid} total="
+                  f"{r_mutes.json().get('total')}")
+            r_bad_scope = c.post("/api/notification-mutes", json={
+                "scope": "bogus", "target_id": hm_lid},
+                headers=h_hider)
+            r_self_mute = c.post("/api/notification-mutes", json={
+                "scope": "seller", "target_id": hider_id},
+                headers=h_hider)
+            r_foreign = c.post("/api/notification-mutes", json={
+                "scope": "search", "target_id": hm_sid},
+                headers=h_hother) if hm_sid else None
+            r_anon_mute = c.post("/api/notification-mutes", json={
+                "scope": "listing", "target_id": hm_lid})
+            c.cookies.clear()
+            check("sliceA mute: bad scope 422, self 400, foreign "
+                  "search 404, anon 401",
+                  r_bad_scope.status_code == 422
+                  and r_self_mute.status_code == 400
+                  and r_foreign is not None
+                  and r_foreign.status_code == 404
+                  and r_anon_mute.status_code == 401,
+                  f"scope={r_bad_scope.status_code} "
+                  f"self={r_self_mute.status_code} "
+                  f"foreign={r_foreign.status_code if r_foreign else '-'}")
+
+            # Mute honoured by senders: baseline comment from the
+            # other user notifies the hider; a comment from the
+            # muted seller on the hider's listing must not.
+            base_text = f"تعليق أساسي {hm_token}"
+            c.post(f"/api/listings/{hm_own}/comments",
+                   json={"text": base_text}, headers=h_hother)
+            items = wait_notifs(
+                h_hider,
+                lambda ns: any(base_text in (n.get("body") or "")
+                               for n in ns))
+            baseline_ok = any(base_text in (n.get("body") or "")
+                              for n in items)
+            muted_text = f"تعليق مكتوم {hm_token}"
+            c.post(f"/api/listings/{hm_own}/comments",
+                   json={"text": muted_text}, headers=h_hseller)
+            items = wait_notifs(
+                h_hider,
+                lambda ns: any(muted_text in (n.get("body") or "")
+                               for n in ns), tries=15)
+            check("sliceA mute: sender honoured (baseline notifies, "
+                  "muted seller silent)",
+                  baseline_ok
+                  and not any(muted_text in (n.get("body") or "")
+                              for n in items),
+                  f"baseline={baseline_ok} notifs={len(items)}")
+
+            # Unmute + unhide restore, both idempotent.
+            r_unmute = c.delete(
+                f"/api/notification-mutes/seller/{hseller_id}",
+                headers=h_hider)
+            r_unmute2 = c.delete(
+                f"/api/notification-mutes/seller/{hseller_id}",
+                headers=h_hider)
+            r_unhide = c.delete(f"/api/hidden-listings/{hm_lid}",
+                                headers=h_hider)
+            r_unhide2 = c.delete(f"/api/hidden-listings/{hm_lid}",
+                                 headers=h_hider)
+            check("sliceA unmute+unhide restore feed, idempotent",
+                  r_unmute.status_code == 200
+                  and r_unmute2.status_code == 200
+                  and r_unhide.status_code == 200
+                  and r_unhide.json().get("deleted") is True
+                  and r_unhide2.json().get("deleted") is False
+                  and hm_lid in hm_search(h_hider),
+                  f"unmute={r_unmute.status_code} "
+                  f"unhide={r_unhide.status_code}")
+            c.cookies.clear()
+
+
+
+        # ============================================================
+        # Slice B (competitor gap batch 1): chat scam warnings +
+        # safety centre.
+        # ============================================================
+        _, h_scammer = register2("Smoke Scammer", "smoke_scammer",
+                                 f"52{suffix[1:8]}", "SA")
+        _, h_victim = register2("Smoke Victim", "smoke_victim",
+                                f"53{suffix[1:8]}", "SA")
+        scammer_id = me_id(h_scammer) if h_scammer else None
+        victim_id = me_id(h_victim) if h_victim else None
+        check("sliceB safety: setup users",
+              bool(scammer_id and victim_id),
+              f"scammer={scammer_id} victim={victim_id}")
+        if scammer_id and victim_id:
+            r_scam = c.post("/api/chat/send", json={
+                "receiver_id": victim_id,
+                "text": "ادفع عربون من رابط الدفع "
+                        "https://pay-x.com/checkout وارسل رمز التحقق "
+                        "وامسح رمز QR"}, headers=h_scammer)
+            scam = r_scam.json() if r_scam.status_code == 200 else {}
+            check("sliceB chat: scam send flagged, never blocked",
+                  r_scam.status_code == 200
+                  and scam.get("safety_warning_codes") == [
+                      "payment_link", "qr_code", "otp_code",
+                      "advance_payment"]
+                  and len(scam.get("safety_warnings") or []) == 4,
+                  f"status={r_scam.status_code} "
+                  f"codes={scam.get('safety_warning_codes')}")
+            r_benign = c.post("/api/chat/send", json={
+                "receiver_id": scammer_id,
+                "text": "مرحبا، هل السلعة متاحة؟ كم السعر النهائي؟"},
+                headers=h_victim)
+            check("sliceB chat: benign message unflagged",
+                  r_benign.status_code == 200
+                  and r_benign.json().get("safety_warnings") == []
+                  and r_benign.json().get(
+                      "safety_warning_codes") == [],
+                  f"status={r_benign.status_code}")
+            convo_id = scam.get("convo_id")
+            r_convos = c.get("/api/chat/conversations",
+                             headers=h_victim)
+            convo = next((x for x in r_convos.json()
+                          if x.get("id") == convo_id), {}) \
+                if r_convos.status_code == 200 else {}
+            r_hist = c.get(f"/api/chat/messages/{convo_id}",
+                           headers=h_victim)
+            hist = r_hist.json() if r_hist.status_code == 200 else []
+            if isinstance(hist, dict):
+                hist = hist.get("messages") or []
+            check("sliceB chat: flags on conversation + history",
+                  convo.get("safety_warning_codes") == [
+                      "payment_link", "qr_code", "otp_code",
+                      "advance_payment"]
+                  and convo.get("safety_warning_count") == 4
+                  and any(m.get("id") == scam.get("id")
+                          and m.get("safety_warning_codes")
+                          for m in hist),
+                  f"convo={convo.get('safety_warning_codes')}")
+            # Banner report button path: receiver reports the
+            # flagged message; duplicate report is idempotent.
+            r_rep = c.post(
+                f"/api/chat/messages/{scam.get('id')}/report",
+                json={"reason": "scam_safety_warning:payment_link"},
+                headers=h_victim)
+            r_rep2 = c.post(
+                f"/api/chat/messages/{scam.get('id')}/report",
+                json={"reason": "scam_safety_warning:payment_link"},
+                headers=h_victim)
+            check("sliceB chat: flagged message report + dedupe",
+                  r_rep.status_code == 200
+                  and r_rep.json().get("success") is True
+                  and r_rep2.status_code == 200
+                  and r_rep2.json().get("duplicate") is True,
+                  f"rep={r_rep.status_code}/{r_rep2.status_code}")
+            c.cookies.clear()
+
+        r_safety_ar = c.get("/api/static-pages/safety")
+        r_safety_en = c.get("/api/static-pages/safety?lang=en")
+        r_safety_404 = c.get("/api/static-pages/nope-safety")
+        r_static_map = c.get("/sitemaps/static.xml")
+        check("sliceB safety centre: static page ar+en, sitemap",
+              r_safety_ar.status_code == 200
+              and r_safety_ar.json().get("title") == "مركز السلامة"
+              and "ملاحظات حسب الدولة" in (
+                  r_safety_ar.json().get("body") or "")
+              and r_safety_en.status_code == 200
+              and r_safety_en.json().get("title") == "Safety Centre"
+              and r_safety_404.status_code == 404
+              and r_static_map.status_code == 200
+              and "/safety" in r_static_map.text,
+              f"ar={r_safety_ar.status_code} "
+              f"en={r_safety_en.status_code} "
+              f"map={r_static_map.status_code}")
+        c.cookies.clear()
+
+        # ============================================================
+        # Slice C (competitor gap batch 1): trust filters +
+        # individual/trader visible split.
+        # ============================================================
+        _, h_cind = register2("Smoke CInd", "smoke_cind",
+                              f"54{suffix[1:8]}", "SA")
+        _, h_cshop = register2("Smoke CShop", "smoke_cshop",
+                               f"56{suffix[1:8]}", "SA")
+        cind_id = me_id(h_cind) if h_cind else None
+        cshop_id = me_id(h_cshop) if h_cshop else None
+        ctok = f"slicec{suffix}"
+        def c_img(uid):
+            return (f"https://res.cloudinary.com/smokecloud/image/"
+                    f"upload/v1/listings/{uid}/c.jpg")
+        if cshop_id:
+            c.put("/api/users/me/storefront", json={
+                "store_name": f"معرض الثقة {ctok}",
+                "store_description": "سيارات"},
+                headers=h_cshop)
+            # Identity-verify the shop (admin) + phone/email signals
+            # so min_trust=contact_verified is reachable.
+            c.put(f"/api/admin/users/{cshop_id}/identity-verification",
+                  json={"verified": True, "expires_days": 365,
+                        "method": "admin_review"}, headers=h_admin)
+            async def _c_signals():
+                await server.db.users.update_one(
+                    {"id": cshop_id},
+                    {"$set": {"phone_verified": True,
+                              "email_verified": True}})
+            asyncio.run(_c_signals())
+
+        def c_post(headers, title, price, cf_extra=None, **extra):
+            body = car_payload(title, price, **extra)
+            if cf_extra:
+                body["custom_fields"].update(cf_extra)
+            r = c.post("/api/listings", json=body, headers=headers)
+            return r.json().get("id") if r.status_code == 200 else None
+
+        c_ind = c_post(h_cind, f"SMOKE {ctok} فرد", 44000,
+                       images=[c_img(cind_id)]) if cind_id else None
+        c_decl = c_post(h_cind, f"SMOKE {ctok} معرض", 45000,
+                        cf_extra={"seller_type": "dealer"},
+                        images=[c_img(cind_id)]) if cind_id else None
+        c_shop = c_post(h_cshop, f"SMOKE {ctok} متجر", 46000,
+                        images=[c_img(cshop_id)]) if cshop_id else None
+        c_sym = c_post(h_cind, f"SMOKE {ctok} رمزي", 1) if cind_id \
+            else None
+        check("sliceC trust filters: setup users+listings",
+              bool(cind_id and cshop_id and c_ind and c_decl
+                   and c_shop and c_sym),
+              f"ind={c_ind} decl={c_decl} shop={c_shop} sym={c_sym}")
+        if c_ind and c_decl and c_shop and c_sym:
+            def c_search(**params):
+                r = c.get("/api/listings", params={
+                    "country_code": "SA", "q": ctok, **params})
+                items = r.json().get("items", []) \
+                    if r.status_code == 200 else []
+                return r, {i.get("id"): i for i in items}
+
+            _, c_all = c_search()
+            check("sliceC card seller_type: individual/declared/"
+                  "storefront trader + basis",
+                  c_all.get(c_ind, {}).get("seller_type")
+                  == "individual"
+                  and c_all.get(c_decl, {}).get("seller_type")
+                  == "trader"
+                  and c_all.get(c_decl, {}).get("seller_type_basis")
+                  == ["declared"]
+                  and c_all.get(c_shop, {}).get("seller_type")
+                  == "trader"
+                  and "storefront" in (
+                      c_all.get(c_shop, {}).get(
+                          "seller_type_basis") or []),
+                  f"types={[(k, v.get('seller_type')) for k, v in c_all.items()]}")
+            r_tr, c_tr = c_search(seller_type="trader")
+            r_in, c_in = c_search(seller_type="individual")
+            check("sliceC seller_type filter both ways + total",
+                  set(c_tr) == {c_decl, c_shop}
+                  and r_tr.json().get("total") == 2
+                  and set(c_in) == {c_ind, c_sym}
+                  and r_in.json().get("total") == 2,
+                  f"trader={sorted(c_tr)} ind={sorted(c_in)}")
+            _, c_ver = c_search(verified_only="true")
+            _, c_mt = c_search(min_trust="contact_verified")
+            check("sliceC verified_only + min_trust tier",
+                  set(c_ver) == {c_shop}
+                  and set(c_mt) == {c_shop},
+                  f"verified={sorted(c_ver)} min_trust={sorted(c_mt)}")
+            _, c_rp = c_search(has_real_price="true")
+            _, c_ph = c_search(photo_only="true")
+            check("sliceC has_real_price excludes symbolic, "
+                  "photo_only excludes photoless",
+                  c_sym not in c_rp and c_ind in c_rp
+                  and c_sym not in c_ph and c_ind in c_ph,
+                  f"real={sorted(c_rp)} photo={sorted(c_ph)}")
+            r_bad1 = c.get("/api/listings", params={
+                "country_code": "SA", "seller_type": "dealer"})
+            r_bad2 = c.get("/api/search", params={
+                "q": ctok, "country_code": "SA",
+                "min_trust": "gold"})
+            r_s = c.get("/api/search", params={
+                "q": ctok, "country_code": "SA",
+                "verified_only": "true"})
+            c_s_ids = {i.get("id") for i in r_s.json().get(
+                "items", [])} if r_s.status_code == 200 else set()
+            check("sliceC bad enums 422, /search honours filters",
+                  r_bad1.status_code == 422
+                  and r_bad2.status_code == 422
+                  and c_s_ids == {c_shop},
+                  f"bad={r_bad1.status_code}/{r_bad2.status_code} "
+                  f"search={sorted(c_s_ids)}")
+            c.cookies.clear()
 
 
     return finish()

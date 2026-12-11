@@ -123,6 +123,13 @@ export function SearchPage() {
     const [categoryKey, setCategoryKey] = useState(searchParams.get("category") || "");
     const [subcategoryKey, setSubcategoryKey] = useState(searchParams.get("sub") || "");
     const [cfFilters, setCfFilters] = useState(() => cfFromSearchParams(searchParams));
+    // Slice C trust filters (seller_type / verified_only / min_trust /
+    // has_real_price / photo_only), deep-linkable like the rest.
+    const [sellerType, setSellerType] = useState(searchParams.get("seller_type") || "");
+    const [verifiedOnly, setVerifiedOnly] = useState(searchParams.get("verified_only") === "true");
+    const [minTrust, setMinTrust] = useState(searchParams.get("min_trust") || "");
+    const [hasRealPrice, setHasRealPrice] = useState(searchParams.get("has_real_price") === "true");
+    const [photoOnly, setPhotoOnly] = useState(searchParams.get("photo_only") === "true");
     const [userLoc, setUserLoc] = useState(null);
 
     // Preselect from ?location_id= (canonical) or legacy ?city= name.
@@ -179,6 +186,11 @@ export function SearchPage() {
                 if (categoryKey) Object.assign(params, cfParams(cfFilters));
                 if (minPrice) params.min_price = minPrice;
                 if (maxPrice) params.max_price = maxPrice;
+                if (sellerType) params.seller_type = sellerType;
+                if (verifiedOnly) params.verified_only = true;
+                if (minTrust) params.min_trust = minTrust;
+                if (hasRealPrice) params.has_real_price = true;
+                if (photoOnly) params.photo_only = true;
                 // Canonical location filter by ID; the server expands to
                 // descendants and dual-reads legacy name-only listings.
                 const leaf = selectionLeaf(locationFilter);
@@ -204,7 +216,7 @@ export function SearchPage() {
             } catch (_) { /* ignore — search aborted or transient network */ } finally { setLoading(false); }
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
-    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters]);
+    }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly]);
 
     const updateQueryFromAssist = (text) => {
         const query = String(text || "").trim();
@@ -344,6 +356,40 @@ export function SearchPage() {
                         <div className="grid grid-cols-2 gap-2">
                             <input data-testid="filter-min" type="number" placeholder={tr("السعر من")} value={minPrice} onChange={(e) => setMinPrice(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                             <input data-testid="filter-max" type="number" placeholder={tr("السعر إلى")} value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                        </div>
+                        {/* Slice C trust filters */}
+                        <div data-testid="trust-filters" className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/60 p-3 space-y-2">
+                            <div className="text-xs font-black font-arabic text-[var(--text)]">{tr("فلاتر الثقة")}</div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <label className="text-[11px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
+                                    <span className="block">{tr("نوع البائع")}</span>
+                                    <select data-testid="filter-seller-type" value={sellerType} onChange={(e) => setSellerType(e.target.value)} className="w-full bg-[var(--surface)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic">
+                                        <option value="">{tr("كل البائعين")}</option>
+                                        <option value="individual">{tr("فرد")}</option>
+                                        <option value="trader">{tr("تاجر")}</option>
+                                    </select>
+                                </label>
+                                <label className="text-[11px] font-arabic font-bold text-[var(--text-muted)] space-y-1">
+                                    <span className="block">{tr("الحد الأدنى لمستوى الثقة")}</span>
+                                    <select data-testid="filter-min-trust" value={minTrust} onChange={(e) => setMinTrust(e.target.value)} className="w-full bg-[var(--surface)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic">
+                                        <option value="">{tr("أي مستوى ثقة")}</option>
+                                        <option value="contact_verified">{tr("تواصل موثّق")}</option>
+                                        <option value="established">{tr("بائع راسخ")}</option>
+                                        <option value="trusted">{tr("بائع موثوق")}</option>
+                                    </select>
+                                </label>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                {[
+                                    ["verified-only", verifiedOnly, setVerifiedOnly, tr("حساب موثّق فقط")],
+                                    ["photo-only", photoOnly, setPhotoOnly, tr("إعلانات بصور فقط")],
+                                    ["real-price", hasRealPrice, setHasRealPrice, tr("بأسعار حقيقية فقط")],
+                                ].map(([key, value, setter, label]) => (
+                                    <button key={key} type="button" data-testid={`filter-${key}`} aria-pressed={value} onClick={() => setter(!value)} className={`px-3 py-1.5 rounded-full border text-xs font-bold font-arabic ${value ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface)] text-[var(--text)] border-[var(--border)]"}`}>
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                             <select data-testid="search-category" value={categoryKey} onChange={(e) => { setCategoryKey(e.target.value); setSubcategoryKey(""); setCfFilters({}); }} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic">

@@ -27,6 +27,7 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import NativeVoiceCall from "../components/NativeVoiceCall";
 import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
+import ChatSafetyBannerMobile from "../components/ChatSafetyBannerMobile";
 import {
   endNativeCall,
   ensureNativeCallSystem,
@@ -1136,6 +1137,8 @@ function ChatThread({
                         <PriceDisplay listing={listing} />
                     </View>
                 </TouchableOpacity>}
+
+            <ChatSafetyBannerMobile messages={messages} currentUserId={user?.id} />
 
             {/* Messages */}
             {loading ? <View style={{

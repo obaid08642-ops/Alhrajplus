@@ -11,6 +11,7 @@ import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
+import { MuteButtonMobile } from "../components/HideMuteButtonsMobile";
 import { SkeletonListingGrid, SkeletonCategoryGrid } from "../components/Skeleton";
 import { MessageCircle, MessageSquare, HelpCircle, Bell, FileText, Megaphone, Sparkles, Settings, Globe, Flag, Search, Users, Moon, Sun, Trash2, FolderOpen, User, CheckCheck, ShieldCheck, Car, Eye, ClipboardList } from "lucide-react-native";
 import { routeFromUrl, onNotificationReceived } from "../notifications";
@@ -289,6 +290,11 @@ export function SettingsScreen({
                     <Text style={s.menuLabel}>{t("الإشعارات")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("StaticPage", {
+        key: "safety"
+      })} testID="mobile-safety-settings">
+                    <Text style={s.menuLabel}>{t("مركز السلامة")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={s.menuItem} onPress={() => navigation.navigate("StaticPage", {
         key: "terms"
       })}>
                     <Text style={s.menuLabel}>{t("الشروط والأحكام")}</Text>
@@ -452,6 +458,10 @@ const STATIC_FALLBACK_KEYS = {
   contact: {
     title: "تواصل معنا",
     body: "support@alhraj.online\ncontact@alhraj.online"
+  },
+  safety: {
+    title: "مركز السلامة", // i18n-data
+    body: "لا ترسل مالاً أو رمز تحقق، ولا تفتح روابط دفع أو توصيل خارج المنصة." // i18n-data
   }
 };
 export function StaticPageScreen({
@@ -720,12 +730,18 @@ export function SavedSearchesScreen({
   const { palette } = useThemeMode();
   
   const [items, setItems] = useState([]);
+  const [mutedSearches, setMutedSearches] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const load = () => {
     setLoading(true);
     api.get("/search/saved").then(({
       data
     }) => setItems(data || [])).finally(() => setLoading(false));
+    // Slice A: one mutes fetch drives every row's mute toggle.
+    api.get("/notification-mutes").then(({ data }) => {
+      const rows = Array.isArray(data?.items) ? data.items : [];
+      setMutedSearches(new Set(rows.filter(m => m.scope === "search").map(m => m.target_id)));
+    }).catch(() => setMutedSearches(new Set()));
   };
   useEffect(() => {
     load();
@@ -764,6 +780,7 @@ export function SavedSearchesScreen({
           textAlign: "right"
         }}>{item.category}</Text> : null}
                         </TouchableOpacity>
+                        <MuteButtonMobile scope="search" targetId={item.id} initialMuted={mutedSearches.has(item.id)} label={t("كتم إشعارات هذا البحث")} unlabel={t("إلغاء كتم إشعارات هذا البحث")} />
                         <TouchableOpacity onPress={() => del(item.id)} testID={`saved-del-${item.id}`}>
                             <Trash2 size={18} color={theme.colors.danger} style={{ margin: 6 }} />
                         </TouchableOpacity>

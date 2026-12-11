@@ -15902,5 +15902,390 @@
     "hi": "टिप्पणियाँ और उत्तर",
     "bn": "মন্তব্য ও উত্তর",
     "fr": "Commentaires et réponses"
+  },
+  "غير مهتم": {
+    "en": "Not interested",
+    "ur": "دلچسپی نہیں",
+    "hi": "रुचि नहीं है",
+    "bn": "আগ্রহী নই",
+    "fr": "Pas intéressé"
+  },
+  "تم إخفاء الإعلان": {
+    "en": "Listing hidden",
+    "ur": "اشتہار چھپا دیا گیا",
+    "hi": "विज्ञापन छिपा दिया गया",
+    "bn": "বিজ্ঞাপন লুকানো হয়েছে",
+    "fr": "Annonce masquée"
+  },
+  "لن يظهر هذا الإعلان في نتائجك بعد الآن": {
+    "en": "This listing will no longer appear in your results",
+    "ur": "یہ اشتہار اب آپ کے نتائج میں نظر نہیں آئے گا",
+    "hi": "यह विज्ञापन अब आपके परिणामों में नहीं दिखेगा",
+    "bn": "এই বিজ্ঞাপনটি আর আপনার ফলাফলে দেখা যাবে না",
+    "fr": "Cette annonce n'apparaîtra plus dans vos résultats"
+  },
+  "إظهار الإعلان": {
+    "en": "Unhide listing",
+    "ur": "اشتہار دوبارہ دکھائیں",
+    "hi": "विज्ञापन फिर दिखाएँ",
+    "bn": "বিজ্ঞাপন আবার দেখান",
+    "fr": "Réafficher l'annonce"
+  },
+  "الإعلانات المخفية": {
+    "en": "Hidden listings",
+    "ur": "چھپے ہوئے اشتہارات",
+    "hi": "छिपे हुए विज्ञापन",
+    "bn": "লুকানো বিজ্ঞাপন",
+    "fr": "Annonces masquées"
+  },
+  "كتم إشعارات هذا الإعلان": {
+    "en": "Mute notifications for this listing",
+    "ur": "اس اشتہار کی اطلاعات خاموش کریں",
+    "hi": "इस विज्ञापन की सूचनाएँ म्यूट करें",
+    "bn": "এই বিজ্ঞাপনের বিজ্ঞপ্তি মিউট করুন",
+    "fr": "Couper les notifications de cette annonce"
+  },
+  "إلغاء كتم إشعارات هذا الإعلان": {
+    "en": "Unmute notifications for this listing",
+    "ur": "اس اشتہار کی اطلاعات کی خاموشی ختم کریں",
+    "hi": "इस विज्ञापन की सूचनाएँ अनम्यूट करें",
+    "bn": "এই বিজ্ঞাপনের বিজ্ঞপ্তি আনমিউট করুন",
+    "fr": "Réactiver les notifications de cette annonce"
+  },
+  "كتم إشعارات هذا البائع": {
+    "en": "Mute notifications from this seller",
+    "ur": "اس بیچنے والے کی اطلاعات خاموش کریں",
+    "hi": "इस विक्रेता की सूचनाएँ म्यूट करें",
+    "bn": "এই বিক্রেতার বিজ্ঞপ্তি মিউট করুন",
+    "fr": "Couper les notifications de ce vendeur"
+  },
+  "إلغاء كتم إشعارات هذا البائع": {
+    "en": "Unmute notifications from this seller",
+    "ur": "اس بیچنے والے کی اطلاعات کی خاموشی ختم کریں",
+    "hi": "इस विक्रेता की सूचनाएँ अनम्यूट करें",
+    "bn": "এই বিক্রেতার বিজ্ঞপ্তি আনমিউট করুন",
+    "fr": "Réactiver les notifications de ce vendeur"
+  },
+  "كتم إشعارات هذا البحث": {
+    "en": "Mute notifications for this search",
+    "ur": "اس تلاش کی اطلاعات خاموش کریں",
+    "hi": "इस खोज की सूचनाएँ म्यूट करें",
+    "bn": "এই অনুসন্ধানের বিজ্ঞপ্তি মিউট করুন",
+    "fr": "Couper les notifications de cette recherche"
+  },
+  "إلغاء كتم إشعارات هذا البحث": {
+    "en": "Unmute notifications for this search",
+    "ur": "اس تلاش کی اطلاعات کی خاموشی ختم کریں",
+    "hi": "इस खोज की सूचनाएँ अनम्यूट करें",
+    "bn": "এই অনুসন্ধানের বিজ্ঞপ্তি আনমিউট করুন",
+    "fr": "Réactiver les notifications de cette recherche"
+  },
+  "تم كتم الإشعارات": {
+    "en": "Notifications muted",
+    "ur": "اطلاعات خاموش کر دی گئیں",
+    "hi": "सूचनाएँ म्यूट कर दी गईं",
+    "bn": "বিজ্ঞপ্তি মিউট করা হয়েছে",
+    "fr": "Notifications coupées"
+  },
+  "تم إلغاء كتم الإشعارات": {
+    "en": "Notifications unmuted",
+    "ur": "اطلاعات کی خاموشی ختم کر دی گئی",
+    "hi": "सूचनाएँ अनम्यूट कर दी गईं",
+    "bn": "বিজ্ঞপ্তি আনমিউট করা হয়েছে",
+    "fr": "Notifications réactivées"
+  },
+  "تراجع": {
+    "en": "Undo",
+    "ur": "واپس لیں",
+    "hi": "पूर्ववत करें",
+    "bn": "ফিরিয়ে নিন",
+    "fr": "Annuler"
+  },
+  "إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين": {
+    "en": "If the email is registered, a reset link will be sent",
+    "ur": "اگر ای میل رجسٹرڈ ہے تو ری سیٹ لنک بھیجا جائے گا",
+    "hi": "यदि ईमेल पंजीकृत है, तो रीसेट लिंक भेजा जाएगा",
+    "bn": "ইমেলটি নিবন্ধিত থাকলে রিসেট লিঙ্ক পাঠানো হবে",
+    "fr": "Si l'e-mail est enregistré, un lien de réinitialisation sera envoyé"
+  },
+  "مركز السلامة": {
+    "en": "Safety Centre",
+    "ur": "حفاظتی مرکز",
+    "hi": "सुरक्षा केंद्र",
+    "bn": "নিরাপত্তা কেন্দ্র",
+    "fr": "Centre de sécurité"
+  },
+  "تحذير سلامة: قد تكون هذه المحادثة محاولة احتيال": {
+    "en": "Safety warning: this conversation may be a scam attempt",
+    "ur": "حفاظتی انتباہ: یہ گفتگو دھوکے کی کوشش ہو سکتی ہے",
+    "hi": "सुरक्षा चेतावनी: यह बातचीत धोखाधड़ी का प्रयास हो सकती है",
+    "bn": "নিরাপত্তা সতর্কতা: এই কথোপকথনটি প্রতারণার চেষ্টা হতে পারে",
+    "fr": "Alerte de sécurité : cette conversation peut être une tentative d'escroquerie"
+  },
+  "لا ترسل مالاً أو رمز تحقق، ولا تفتح روابط دفع أو توصيل خارج المنصة.": {
+    "en": "Never send money or a verification code, and do not open payment or delivery links outside the platform.",
+    "ur": "کبھی پیسے یا تصدیقی کوڈ نہ بھیجیں، اور پلیٹ فارم سے باہر ادائیگی یا ترسیل کے لنک نہ کھولیں۔",
+    "hi": "कभी पैसे या सत्यापन कोड न भेजें, और प्लेटफ़ॉर्म के बाहर भुगतान या डिलीवरी लिंक न खोलें।",
+    "bn": "কখনো টাকা বা যাচাইকরণ কোড পাঠাবেন না, এবং প্ল্যাটফর্মের বাইরে পেমেন্ট বা ডেলিভারি লিঙ্ক খুলবেন না।",
+    "fr": "N'envoyez jamais d'argent ni de code de vérification, et n'ouvrez pas de liens de paiement ou de livraison hors de la plateforme."
+  },
+  "رابط دفع أو توصيل مشبوه": {
+    "en": "Suspicious payment or delivery link",
+    "ur": "مشکوک ادائیگی یا ترسیل کا لنک",
+    "hi": "संदिग्ध भुगतान या डिलीवरी लिंक",
+    "bn": "সন্দেহজনক পেমেন্ট বা ডেলিভারি লিঙ্ক",
+    "fr": "Lien de paiement ou de livraison suspect"
+  },
+  "طلب مسح رمز QR": {
+    "en": "Request to scan a QR code",
+    "ur": "QR کوڈ اسکین کرنے کی درخواست",
+    "hi": "QR कोड स्कैन करने का अनुरोध",
+    "bn": "QR কোড স্ক্যান করার অনুরোধ",
+    "fr": "Demande de scanner un code QR"
+  },
+  "طلب رمز تحقق أو كود": {
+    "en": "Request for a verification code",
+    "ur": "تصدیقی کوڈ کی درخواست",
+    "hi": "सत्यापन कोड का अनुरोध",
+    "bn": "যাচাইকরণ কোডের অনুরোধ",
+    "fr": "Demande de code de vérification"
+  },
+  "طلب عربون أو تحويل مقدم": {
+    "en": "Request for a deposit or advance transfer",
+    "ur": "بیعانہ یا پیشگی رقم کی درخواست",
+    "hi": "बयाना या अग्रिम भुगतान का अनुरोध",
+    "bn": "বায়না বা অগ্রিম অর্থের অনুরোধ",
+    "fr": "Demande d'acompte ou de virement à l'avance"
+  },
+  "طلب الانتقال خارج المنصة مبكراً": {
+    "en": "Request to move off-platform early",
+    "ur": "جلد پلیٹ فارم سے باہر جانے کی درخواست",
+    "hi": "जल्दी प्लेटफ़ॉर्म से बाहर जाने का अनुरोध",
+    "bn": "দ্রুত প্ল্যাটফর্মের বাইরে যাওয়ার অনুরোধ",
+    "fr": "Demande de quitter la plateforme tôt"
+  },
+  "إبلاغ عن الرسالة": {
+    "en": "Report message",
+    "ur": "پیغام کی رپورٹ کریں",
+    "hi": "संदेश की रिपोर्ट करें",
+    "bn": "বার্তা রিপোর্ট করুন",
+    "fr": "Signaler le message"
+  },
+  "اقرأ إرشادات السلامة": {
+    "en": "Read the safety guidelines",
+    "ur": "حفاظتی رہنما اصول پڑھیں",
+    "hi": "सुरक्षा दिशानिर्देश पढ़ें",
+    "bn": "নিরাপত্তা নির্দেশিকা পড়ুন",
+    "fr": "Lire les conseils de sécurité"
+  },
+  "إخفاء التحذير": {
+    "en": "Hide warning",
+    "ur": "انتباہ چھپائیں",
+    "hi": "चेतावनी छिपाएँ",
+    "bn": "সতর্কতা লুকান",
+    "fr": "Masquer l'alerte"
+  },
+  "تجنّب الاحتيال وقواعد الدفع والمقابلة الآمنة": {
+    "en": "Avoid scams, safe payment and meeting rules",
+    "ur": "دھوکے سے بچیں، محفوظ ادائیگی اور ملاقات کے اصول",
+    "hi": "धोखाधड़ी से बचें, सुरक्षित भुगतान और मिलने के नियम",
+    "bn": "প্রতারণা এড়ান, নিরাপদ পেমেন্ট ও সাক্ষাতের নিয়ম",
+    "fr": "Éviter les escroqueries, paiement et rencontre en sécurité"
+  },
+  "دليلك لتجنّب الاحتيال عند البيع والشراء: تعرّف على أنماط الاحتيال الشائعة، وقواعد الدفع والمقابلة الآمنة، وكيف تبلّغ عن أي محاولة مشبوهة.": {
+    "en": "Your guide to avoiding scams when buying and selling: learn the common scam patterns, the rules for safe payment and meeting, and how to report any suspicious attempt.",
+    "ur": "خرید و فروخت میں دھوکے سے بچنے کی رہنمائی: عام دھوکے کے طریقے، محفوظ ادائیگی اور ملاقات کے اصول، اور مشکوک کوشش کی اطلاع دینے کا طریقہ جانیں۔",
+    "hi": "खरीद-बिक्री में धोखाधड़ी से बचने की आपकी मार्गदर्शिका: आम धोखाधड़ी के तरीके, सुरक्षित भुगतान और मिलने के नियम, और किसी संदिग्ध प्रयास की रिपोर्ट कैसे करें, जानें।",
+    "bn": "কেনাবেচায় প্রতারণা এড়ানোর নির্দেশিকা: সাধারণ প্রতারণার ধরন, নিরাপদ পেমেন্ট ও সাক্ষাতের নিয়ম এবং সন্দেহজনক চেষ্টা কীভাবে রিপোর্ট করবেন তা জানুন।",
+    "fr": "Votre guide pour éviter les escroqueries lors des achats et ventes : découvrez les schémas d'escroquerie courants, les règles de paiement et de rencontre en sécurité, et comment signaler toute tentative suspecte."
+  },
+  "أنماط الاحتيال الشائعة": {
+    "en": "Common scam patterns",
+    "ur": "عام دھوکے کے طریقے",
+    "hi": "आम धोखाधड़ी के तरीके",
+    "bn": "সাধারণ প্রতারণার ধরন",
+    "fr": "Schémas d'escroquerie courants"
+  },
+  "احذر: رابط دفع أو توصيل خارج المنصة، طلب مسح رمز QR، طلب رمز التحقق الذي وصلك، طلب عربون أو تحويل قبل رؤية السلعة، الإصرار على الانتقال إلى واتساب من أول رسالة، وسعر أقل بكثير من السوق مع استعجال للدفع.": {
+    "en": "Beware of: a payment or delivery link outside the platform, a request to scan a QR code, a request for the verification code sent to you, a deposit or transfer before seeing the item, insistence on moving to WhatsApp from the first message, and a price far below market with pressure to pay quickly.",
+    "ur": "خبردار رہیں: پلیٹ فارم سے باہر ادائیگی یا ترسیل کا لنک، QR کوڈ اسکین کرنے کی درخواست، آپ کو بھیجا گیا تصدیقی کوڈ مانگنا، چیز دیکھنے سے پہلے بیعانہ یا رقم بھیجنے کی درخواست، پہلے پیغام سے واٹس ایپ پر جانے کا اصرار، اور جلد ادائیگی کے دباؤ کے ساتھ بازار سے بہت کم قیمت۔",
+    "hi": "सावधान रहें: प्लेटफ़ॉर्म के बाहर भुगतान या डिलीवरी लिंक, QR कोड स्कैन करने का अनुरोध, आपको भेजा गया सत्यापन कोड माँगना, सामान देखने से पहले बयाना या पैसे भेजने का अनुरोध, पहले संदेश से WhatsApp पर जाने की ज़िद, और जल्दी भुगतान के दबाव के साथ बाज़ार से बहुत कम कीमत।",
+    "bn": "সতর্ক থাকুন: প্ল্যাটফর্মের বাইরে পেমেন্ট বা ডেলিভারি লিঙ্ক, QR কোড স্ক্যান করার অনুরোধ, আপনার কাছে পাঠানো যাচাইকরণ কোড চাওয়া, পণ্য দেখার আগে বায়না বা টাকা পাঠানোর অনুরোধ, প্রথম বার্তা থেকেই WhatsApp-এ যাওয়ার জোর, এবং দ্রুত পেমেন্টের চাপসহ বাজারের চেয়ে অনেক কম দাম।",
+    "fr": "Méfiez-vous : d'un lien de paiement ou de livraison hors de la plateforme, d'une demande de scanner un code QR, d'une demande du code de vérification qui vous a été envoyé, d'un acompte ou virement avant de voir l'article, de l'insistance à passer sur WhatsApp dès le premier message, et d'un prix très inférieur au marché avec pression pour payer vite."
+  },
+  "لا ترسل مالاً مقدماً أبداً": {
+    "en": "Never send money in advance",
+    "ur": "کبھی پیشگی پیسے نہ بھیجیں",
+    "hi": "कभी अग्रिम पैसे न भेजें",
+    "bn": "কখনো অগ্রিম টাকা পাঠাবেন না",
+    "fr": "N'envoyez jamais d'argent à l'avance"
+  },
+  "المنصة لا تستلم ثمن السلع ولا تحتفظ به ولا تحجزه، ولا توجد خدمة دفع أو توصيل عبر روابط في المحادثة. لا تحوّل عربوناً أو رسوم شحن أو أي مبلغ قبل معاينة السلعة واستلامها، مهما بدا العرض مغرياً.": {
+    "en": "The platform does not receive, hold, or reserve the price of items, and there is no payment or delivery service through links in chat. Never transfer a deposit, shipping fees, or any amount before inspecting and receiving the item, however tempting the offer looks.",
+    "ur": "پلیٹ فارم چیزوں کی قیمت وصول، محفوظ یا روک کر نہیں رکھتا، اور چیٹ میں لنک کے ذریعے کوئی ادائیگی یا ترسیل کی خدمت نہیں ہے۔ چیز دیکھنے اور وصول کرنے سے پہلے کبھی بیعانہ، ترسیل کی فیس یا کوئی رقم نہ بھیجیں، پیشکش کتنی ہی پرکشش کیوں نہ لگے۔",
+    "hi": "प्लेटफ़ॉर्म सामान की कीमत प्राप्त, रख या आरक्षित नहीं करता, और चैट में लिंक के माध्यम से कोई भुगतान या डिलीवरी सेवा नहीं है। सामान की जाँच और प्राप्ति से पहले कभी बयाना, शिपिंग शुल्क या कोई राशि न भेजें, प्रस्ताव कितना भी आकर्षक क्यों न लगे।",
+    "bn": "প্ল্যাটফর্ম পণ্যের মূল্য গ্রহণ, সংরক্ষণ বা আটকে রাখে না, এবং চ্যাটে লিঙ্কের মাধ্যমে কোনো পেমেন্ট বা ডেলিভারি সেবা নেই। পণ্য পরীক্ষা ও গ্রহণের আগে কখনো বায়না, শিপিং ফি বা কোনো অর্থ পাঠাবেন না, প্রস্তাব যতই আকর্ষণীয় মনে হোক না কেন।",
+    "fr": "La plateforme ne reçoit, ne conserve ni ne réserve le prix des articles, et il n'existe aucun service de paiement ou de livraison via des liens dans la discussion. Ne transférez jamais d'acompte, de frais de livraison ou tout autre montant avant d'inspecter et de recevoir l'article, aussi tentante que soit l'offre."
+  },
+  "لا تشارك رمز التحقق أبداً": {
+    "en": "Never share your verification code",
+    "ur": "اپنا تصدیقی کوڈ کبھی شیئر نہ کریں",
+    "hi": "अपना सत्यापन कोड कभी साझा न करें",
+    "bn": "আপনার যাচাইকরণ কোড কখনো শেয়ার করবেন না",
+    "fr": "Ne partagez jamais votre code de vérification"
+  },
+  "لن تطلب منك المنصة أو أي بائع أو مشترٍ حقيقي رمز التحقق (OTP) أو كلمة المرور أو الرقم السري أو رمز CVV. من يطلب الرمز الذي وصلك يحاول سرقة حسابك أو مالك؛ أوقف المحادثة وبلّغ فوراً.": {
+    "en": "The platform, and any genuine buyer or seller, will never ask for your verification code (OTP), password, PIN, or CVV. Anyone asking for the code sent to you is trying to steal your account or money; stop the conversation and report immediately.",
+    "ur": "پلیٹ فارم، اور کوئی بھی اصل خریدار یا فروخت کنندہ، آپ سے کبھی تصدیقی کوڈ (OTP)، پاس ورڈ، PIN یا CVV نہیں مانگے گا۔ جو آپ کو بھیجا گیا کوڈ مانگے وہ آپ کا اکاؤنٹ یا پیسے چرانے کی کوشش کر رہا ہے؛ گفتگو روکیں اور فوراً اطلاع دیں۔",
+    "hi": "प्लेटफ़ॉर्म, और कोई भी असली खरीदार या विक्रेता, आपसे कभी सत्यापन कोड (OTP), पासवर्ड, PIN या CVV नहीं माँगेगा। जो आपको भेजा गया कोड माँगता है वह आपका खाता या पैसे चुराने की कोशिश कर रहा है; बातचीत रोकें और तुरंत रिपोर्ट करें।",
+    "bn": "প্ল্যাটফর্ম এবং কোনো প্রকৃত ক্রেতা বা বিক্রেতা কখনো আপনার যাচাইকরণ কোড (OTP), পাসওয়ার্ড, PIN বা CVV চাইবে না। যিনি আপনার কাছে পাঠানো কোড চান তিনি আপনার অ্যাকাউন্ট বা টাকা চুরির চেষ্টা করছেন; কথোপকথন বন্ধ করুন এবং অবিলম্বে রিপোর্ট করুন।",
+    "fr": "La plateforme, comme tout acheteur ou vendeur honnête, ne vous demandera jamais votre code de vérification (OTP), mot de passe, code PIN ou CVV. Quiconque demande le code qui vous a été envoyé tente de voler votre compte ou votre argent ; arrêtez la conversation et signalez-le immédiatement."
+  },
+  "الروابط ورموز QR": {
+    "en": "Links and QR codes",
+    "ur": "لنک اور QR کوڈ",
+    "hi": "लिंक और QR कोड",
+    "bn": "লিঙ্ক ও QR কোড",
+    "fr": "Liens et codes QR"
+  },
+  "لا تفتح روابط دفع أو شحن أو تأكيد حساب تصل في المحادثة، ولا تمسح رمز QR يرسله الطرف الآخر، ولا تُدخل بياناتك البنكية في صفحة وصلتك من محادثة. الدفع الآمن يكون بعد المعاينة والاستلام مباشرة بين الطرفين.": {
+    "en": "Do not open payment, shipping, or account-confirmation links sent in chat, do not scan a QR code sent by the other party, and do not enter your bank details on a page that reached you through a conversation. Safe payment happens after inspection and handover, directly between the two parties.",
+    "ur": "چیٹ میں بھیجے گئے ادائیگی، ترسیل یا اکاؤنٹ کی تصدیق کے لنک نہ کھولیں، دوسرے فریق کا بھیجا گیا QR کوڈ اسکین نہ کریں، اور گفتگو سے ملی صفحے پر اپنی بینک تفصیلات درج نہ کریں۔ محفوظ ادائیگی معائنہ اور حوالگی کے بعد براہ راست دونوں فریقوں کے درمیان ہوتی ہے۔",
+    "hi": "चैट में भेजे गए भुगतान, शिपिंग या खाता-पुष्टि लिंक न खोलें, दूसरे पक्ष द्वारा भेजा गया QR कोड स्कैन न करें, और बातचीत से मिले पेज पर अपने बैंक विवरण दर्ज न करें। सुरक्षित भुगतान जाँच और सौंपने के बाद सीधे दोनों पक्षों के बीच होता है।",
+    "bn": "চ্যাটে পাঠানো পেমেন্ট, শিপিং বা অ্যাকাউন্ট-নিশ্চিতকরণ লিঙ্ক খুলবেন না, অপর পক্ষের পাঠানো QR কোড স্ক্যান করবেন না, এবং কথোপকথন থেকে পাওয়া পৃষ্ঠায় আপনার ব্যাংকের তথ্য দেবেন না। নিরাপদ পেমেন্ট পরীক্ষা ও হস্তান্তরের পর সরাসরি দুই পক্ষের মধ্যে হয়।",
+    "fr": "N'ouvrez pas les liens de paiement, de livraison ou de confirmation de compte envoyés dans la discussion, ne scannez pas un code QR envoyé par l'autre partie et ne saisissez pas vos coordonnées bancaires sur une page reçue via une conversation. Le paiement sûr se fait après inspection et remise, directement entre les deux parties."
+  },
+  "المقابلة الآمنة": {
+    "en": "Meeting safely",
+    "ur": "محفوظ ملاقات",
+    "hi": "सुरक्षित मुलाकात",
+    "bn": "নিরাপদ সাক্ষাৎ",
+    "fr": "Rencontre en sécurité"
+  },
+  "قابل الطرف الآخر في مكان عام مضاء وفي وقت مناسب، واصطحب شخصاً معك عند الصفقات الكبيرة، وافحص السلعة ومستندات ملكيتها قبل الدفع، ولا تشارك عنوان منزلك أو موقعك الدقيق قبل الاتفاق.": {
+    "en": "Meet the other party in a public, well-lit place at a suitable time, bring someone with you for large deals, inspect the item and its ownership documents before paying, and do not share your home address or precise location before agreeing the deal.",
+    "ur": "دوسرے فریق سے مناسب وقت پر عوامی، روشن جگہ پر ملیں، بڑی سودوں میں کسی کو ساتھ لے جائیں، ادائیگی سے پہلے چیز اور اس کی ملکیت کے دستاویزات جانچیں، اور سودا طے ہونے سے پہلے اپنا گھر کا پتہ یا درست مقام شیئر نہ کریں۔",
+    "hi": "दूसरे पक्ष से उपयुक्त समय पर सार्वजनिक, अच्छी रोशनी वाली जगह पर मिलें, बड़े सौदों में किसी को साथ ले जाएँ, भुगतान से पहले सामान और उसके स्वामित्व दस्तावेज़ जाँचें, और सौदा तय होने से पहले अपना घर का पता या सटीक स्थान साझा न करें।",
+    "bn": "উপযুক্ত সময়ে প্রকাশ্য, আলোকিত জায়গায় অপর পক্ষের সঙ্গে দেখা করুন, বড় লেনদেনে কাউকে সঙ্গে নিন, পেমেন্টের আগে পণ্য ও তার মালিকানার নথি পরীক্ষা করুন, এবং লেনদেন ঠিক হওয়ার আগে আপনার বাড়ির ঠিকানা বা সুনির্দিষ্ট অবস্থান শেয়ার করবেন না।",
+    "fr": "Rencontrez l'autre partie dans un lieu public et éclairé à un moment convenable, soyez accompagné pour les grosses transactions, inspectez l'article et ses documents de propriété avant de payer, et ne partagez pas votre adresse ni votre position précise avant l'accord."
+  },
+  "كيف تبلّغ عن محاولة احتيال": {
+    "en": "How to report a scam attempt",
+    "ur": "دھوکے کی کوشش کی اطلاع کیسے دیں",
+    "hi": "धोखाधड़ी के प्रयास की रिपोर्ट कैसे करें",
+    "bn": "প্রতারণার চেষ্টা কীভাবে রিপোর্ট করবেন",
+    "fr": "Comment signaler une tentative d'escroquerie"
+  },
+  "استخدم زر الإبلاغ في المحادثة أو الإعلان أو ملف المستخدم، واحظر الطرف الآخر، ولا تحذف المحادثة قبل الإبلاغ حتى تصلنا الرسائل كما هي. يمكنك أيضاً مراسلتنا من صفحة التواصل معنا مع ذكر الإعلان وتاريخ المحادثة.": {
+    "en": "Use the report button in the conversation, listing, or user profile, block the other party, and do not delete the conversation before reporting so the messages reach us as they are. You can also write to us from the Contact page, mentioning the listing and the conversation date.",
+    "ur": "گفتگو، اشتہار یا صارف پروفائل میں اطلاع کا بٹن استعمال کریں، دوسرے فریق کو بلاک کریں، اور اطلاع دینے سے پہلے گفتگو حذف نہ کریں تاکہ پیغامات ویسے ہی ہم تک پہنچیں۔ آپ رابطہ صفحے سے بھی ہمیں لکھ سکتے ہیں، اشتہار اور گفتگو کی تاریخ کا ذکر کرتے ہوئے۔",
+    "hi": "बातचीत, विज्ञापन या उपयोगकर्ता प्रोफ़ाइल में रिपोर्ट बटन का उपयोग करें, दूसरे पक्ष को ब्लॉक करें, और रिपोर्ट करने से पहले बातचीत न हटाएँ ताकि संदेश वैसे ही हम तक पहुँचें। आप संपर्क पृष्ठ से भी हमें लिख सकते हैं, विज्ञापन और बातचीत की तारीख का उल्लेख करते हुए।",
+    "bn": "কথোপকথন, বিজ্ঞাপন বা ব্যবহারকারীর প্রোফাইলে রিপোর্ট বোতাম ব্যবহার করুন, অপর পক্ষকে ব্লক করুন, এবং রিপোর্ট করার আগে কথোপকথন মুছবেন না যাতে বার্তাগুলো যেমন আছে তেমনই আমাদের কাছে পৌঁছায়। বিজ্ঞাপন ও কথোপকথনের তারিখ উল্লেখ করে যোগাযোগ পৃষ্ঠা থেকেও আমাদের লিখতে পারেন।",
+    "fr": "Utilisez le bouton de signalement dans la conversation, l'annonce ou le profil de l'utilisateur, bloquez l'autre partie et ne supprimez pas la conversation avant de signaler afin que les messages nous parviennent tels quels. Vous pouvez aussi nous écrire depuis la page Contact en mentionnant l'annonce et la date de la conversation."
+  },
+  "إذا أرسلت مالاً أو شاركت رمزاً": {
+    "en": "If you sent money or shared a code",
+    "ur": "اگر آپ نے پیسے بھیجے یا کوڈ شیئر کیا",
+    "hi": "यदि आपने पैसे भेजे या कोड साझा किया",
+    "bn": "যদি আপনি টাকা পাঠিয়ে থাকেন বা কোড শেয়ার করে থাকেন",
+    "fr": "Si vous avez envoyé de l'argent ou partagé un code"
+  },
+  "تواصل مع بنكك فوراً لطلب إيقاف التحويل أو البطاقة، وغيّر كلمات مرور حساباتك، وبلّغ الجهات المختصة في بلدك، ثم أبلغنا عبر زر الإبلاغ وصفحة التواصل حتى نراجع الحساب الآخر ونقيّده عند ثبوت الاحتيال.": {
+    "en": "Contact your bank immediately to stop the transfer or card, change your account passwords, report to the competent authorities in your country, then notify us via the report button and Contact page so we can review the other account and restrict it if fraud is proven.",
+    "ur": "منتقلی یا کارڈ روکنے کے لیے فوراً اپنے بینک سے رابطہ کریں، اپنے اکاؤنٹ کے پاس ورڈ بدلیں، اپنے ملک کے متعلقہ حکام کو اطلاع دیں، پھر اطلاع کے بٹن اور رابطہ صفحے کے ذریعے ہمیں بتائیں تاکہ ہم دوسرے اکاؤنٹ کا جائزہ لے سکیں اور دھوکا ثابت ہونے پر اسے محدود کر سکیں۔",
+    "hi": "स्थानांतरण या कार्ड रोकने के लिए तुरंत अपने बैंक से संपर्क करें, अपने खाते के पासवर्ड बदलें, अपने देश के सक्षम अधिकारियों को रिपोर्ट करें, फिर रिपोर्ट बटन और संपर्क पृष्ठ से हमें सूचित करें ताकि हम दूसरे खाते की समीक्षा कर सकें और धोखाधड़ी सिद्ध होने पर उसे प्रतिबंधित कर सकें।",
+    "bn": "স্থানান্তর বা কার্ড বন্ধ করতে অবিলম্বে আপনার ব্যাংকের সঙ্গে যোগাযোগ করুন, আপনার অ্যাকাউন্টের পাসওয়ার্ড পরিবর্তন করুন, আপনার দেশের উপযুক্ত কর্তৃপক্ষকে রিপোর্ট করুন, তারপর রিপোর্ট বোতাম ও যোগাযোগ পৃষ্ঠার মাধ্যমে আমাদের জানান যাতে আমরা অন্য অ্যাকাউন্টটি পর্যালোচনা করতে পারি এবং প্রতারণা প্রমাণিত হলে তা সীমিত করতে পারি।",
+    "fr": "Contactez immédiatement votre banque pour bloquer le virement ou la carte, changez les mots de passe de vos comptes, signalez aux autorités compétentes de votre pays, puis prévenez-nous via le bouton de signalement et la page Contact afin que nous examinions l'autre compte et le restreignions si la fraude est prouvée."
+  },
+  "ملاحظات حسب الدولة": {
+    "en": "Notes by country",
+    "ur": "ملک کے لحاظ سے نوٹس",
+    "hi": "देश के अनुसार नोट्स",
+    "bn": "দেশ অনুযায়ী নোট",
+    "fr": "Notes par pays"
+  },
+  "السعودية: تحقق من ترخيص الإعلان العقاري حيث ينطبق ووثّق نقل ملكية المركبات والعقارات عبر القنوات الرسمية. الإمارات والكويت وقطر والبحرين وعُمان: تحقق من ترخيص النشاط التجاري أو العقاري حيث ينطبق ووثّق نقل الملكية رسمياً. مصر: قابل في مكان عام وافحص مستندات الملكية والتوكيلات بعناية قبل أي دفع. في كل الدول: بلّغ بنكك والجهات المختصة فوراً عند أي احتيال.": {
+    "en": "Saudi Arabia: verify the real-estate advertising licence where it applies and document vehicle and property ownership transfers through official channels. UAE, Kuwait, Qatar, Bahrain and Oman: verify the commercial or real-estate activity licence where it applies and document ownership transfers officially. Egypt: meet in a public place and carefully check ownership documents and powers of attorney before any payment. In every country: notify your bank and the competent authorities immediately in case of any fraud.",
+    "ur": "سعودی عرب: جہاں لاگو ہو رئیل اسٹیٹ اشتہاری لائسنس کی تصدیق کریں اور گاڑیوں و جائیداد کی ملکیت کی منتقلی سرکاری ذرائع سے دستاویزی کریں۔ متحدہ عرب امارات، کویت، قطر، بحرین اور عمان: جہاں لاگو ہو تجارتی یا رئیل اسٹیٹ سرگرمی کے لائسنس کی تصدیق کریں اور ملکیت کی منتقلی سرکاری طور پر دستاویزی کریں۔ مصر: عوامی جگہ پر ملیں اور کسی بھی ادائیگی سے پہلے ملکیت کے دستاویزات اور مختار نامے غور سے جانچیں۔ ہر ملک میں: کسی بھی دھوکے کی صورت میں فوراً اپنے بینک اور متعلقہ حکام کو اطلاع دیں۔",
+    "hi": "सऊदी अरब: जहाँ लागू हो रियल-एस्टेट विज्ञापन लाइसेंस सत्यापित करें और वाहन व संपत्ति स्वामित्व हस्तांतरण आधिकारिक माध्यमों से दस्तावेज़ करें। यूएई, कुवैत, कतर, बहरीन और ओमान: जहाँ लागू हो वाणिज्यिक या रियल-एस्टेट गतिविधि लाइसेंस सत्यापित करें और स्वामित्व हस्तांतरण आधिकारिक रूप से दस्तावेज़ करें। मिस्र: सार्वजनिक जगह पर मिलें और किसी भी भुगतान से पहले स्वामित्व दस्तावेज़ और मुख्तारनामे ध्यान से जाँचें। हर देश में: किसी भी धोखाधड़ी पर तुरंत अपने बैंक और सक्षम अधिकारियों को सूचित करें।",
+    "bn": "সৌদি আরব: যেখানে প্রযোজ্য রিয়েল-এস্টেট বিজ্ঞাপনের লাইসেন্স যাচাই করুন এবং যানবাহন ও সম্পত্তির মালিকানা হস্তান্তর সরকারি মাধ্যমে নথিভুক্ত করুন। সংযুক্ত আরব আমিরাত, কুয়েত, কাতার, বাহরাইন ও ওমান: যেখানে প্রযোজ্য বাণিজ্যিক বা রিয়েল-এস্টেট কার্যক্রমের লাইসেন্স যাচাই করুন এবং মালিকানা হস্তান্তর সরকারিভাবে নথিভুক্ত করুন। মিশর: প্রকাশ্য জায়গায় দেখা করুন এবং যেকোনো পেমেন্টের আগে মালিকানার নথি ও পাওয়ার অব অ্যাটর্নি মনোযোগ দিয়ে যাচাই করুন। প্রতিটি দেশে: যেকোনো প্রতারণায় অবিলম্বে আপনার ব্যাংক ও উপযুক্ত কর্তৃপক্ষকে জানান।",
+    "fr": "Arabie saoudite : vérifiez la licence de publicité immobilière lorsqu'elle s'applique et documentez les transferts de propriété de véhicules et de biens par les canaux officiels. Émirats arabes unis, Koweït, Qatar, Bahreïn et Oman : vérifiez la licence d'activité commerciale ou immobilière lorsqu'elle s'applique et documentez officiellement les transferts de propriété. Égypte : rencontrez-vous dans un lieu public et vérifiez soigneusement les documents de propriété et procurations avant tout paiement. Dans chaque pays : prévenez immédiatement votre banque et les autorités compétentes en cas de fraude."
+  },
+  "نوع البائع": {
+    "en": "Seller type",
+    "ur": "بیچنے والے کی قسم",
+    "hi": "विक्रेता प्रकार",
+    "bn": "বিক্রেতার ধরন",
+    "fr": "Type de vendeur"
+  },
+  "كل البائعين": {
+    "en": "All sellers",
+    "ur": "تمام بیچنے والے",
+    "hi": "सभी विक्रेता",
+    "bn": "সব বিক্রেতা",
+    "fr": "Tous les vendeurs"
+  },
+  "فرد": {
+    "en": "Individual",
+    "ur": "فرد",
+    "hi": "व्यक्ति",
+    "bn": "ব্যক্তি",
+    "fr": "Particulier"
+  },
+  "تاجر": {
+    "en": "Trader",
+    "ur": "تاجر",
+    "hi": "व्यापारी",
+    "bn": "ব্যবসায়ী",
+    "fr": "Commerçant"
+  },
+  "فلاتر الثقة": {
+    "en": "Trust filters",
+    "ur": "اعتماد کے فلٹر",
+    "hi": "विश्वास फ़िल्टर",
+    "bn": "আস্থা ফিল্টার",
+    "fr": "Filtres de confiance"
+  },
+  "حساب موثّق فقط": {
+    "en": "Verified account only",
+    "ur": "صرف تصدیق شدہ اکاؤنٹ",
+    "hi": "केवल सत्यापित खाता",
+    "bn": "শুধুমাত্র যাচাইকৃত অ্যাকাউন্ট",
+    "fr": "Compte vérifié uniquement"
+  },
+  "إعلانات بصور فقط": {
+    "en": "Listings with photos only",
+    "ur": "صرف تصاویر والے اشتہارات",
+    "hi": "केवल फ़ोटो वाले विज्ञापन",
+    "bn": "শুধুমাত্র ছবিসহ বিজ্ঞাপন",
+    "fr": "Annonces avec photos uniquement"
+  },
+  "بأسعار حقيقية فقط": {
+    "en": "Real prices only",
+    "ur": "صرف اصل قیمتیں",
+    "hi": "केवल वास्तविक कीमतें",
+    "bn": "শুধুমাত্র প্রকৃত দাম",
+    "fr": "Prix réels uniquement"
+  },
+  "الحد الأدنى لمستوى الثقة": {
+    "en": "Minimum trust level",
+    "ur": "کم از کم اعتماد کی سطح",
+    "hi": "न्यूनतम विश्वास स्तर",
+    "bn": "সর্বনিম্ন আস্থার স্তর",
+    "fr": "Niveau de confiance minimum"
+  },
+  "أي مستوى ثقة": {
+    "en": "Any trust level",
+    "ur": "اعتماد کی کوئی بھی سطح",
+    "hi": "कोई भी विश्वास स्तर",
+    "bn": "যেকোনো আস্থার স্তর",
+    "fr": "Tout niveau de confiance"
+  },
+  "تصنيف مبني على إشارات معلنة كالمتجر وحجم الإعلانات — ليس توثيقًا": {
+    "en": "Classification based on declared signals such as a storefront and listing volume — not a verification",
+    "ur": "درجہ بندی اعلان کردہ اشاروں جیسے اسٹور اور اشتہارات کی تعداد پر مبنی ہے — یہ تصدیق نہیں ہے",
+    "hi": "वर्गीकरण घोषित संकेतों जैसे स्टोर और विज्ञापनों की संख्या पर आधारित है — यह सत्यापन नहीं है",
+    "bn": "শ্রেণিবিন্যাস ঘোষিত সংকেত যেমন স্টোর ও বিজ্ঞাপনের সংখ্যার উপর ভিত্তি করে — এটি যাচাই নয়",
+    "fr": "Classification basée sur des signaux déclarés tels qu'une boutique et le volume d'annonces — ce n'est pas une vérification"
   }
 }

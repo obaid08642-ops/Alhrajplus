@@ -83,7 +83,13 @@ export default function SearchScreen({
     priceMax: "",
     subcategory: "",
     cf: {},
-    sort: "newest"
+    sort: "newest",
+    // Slice C trust filters
+    sellerType: "",
+    verifiedOnly: false,
+    minTrust: "",
+    hasRealPrice: false,
+    photoOnly: false
   });
   const debounceRef = useRef(null);
   const [voiceRec, setVoiceRec] = useState(null);
@@ -218,6 +224,11 @@ export default function SearchScreen({
     if (filters.category && filters.subcategory) p.subcategory = filters.subcategory;
     if (filters.category) Object.assign(p, cfParams(filters.cf));
     if (filters.sort && filters.sort !== "newest") p.sort = filters.sort;
+    if (filters.sellerType) p.seller_type = filters.sellerType;
+    if (filters.verifiedOnly) p.verified_only = true;
+    if (filters.minTrust) p.min_trust = filters.minTrust;
+    if (filters.hasRealPrice) p.has_real_price = true;
+    if (filters.photoOnly) p.photo_only = true;
     return p;
   }, [q, filters]);
   const runSearch = useCallback(async term => {
@@ -278,11 +289,11 @@ export default function SearchScreen({
 
   // Re-search when filters change (skip query field updates — keypress is handled below)
   useEffect(() => {
-    if (filters.category || filters.locationId || filters.city || filters.priceMin || filters.priceMax || cfActiveCount(filters.cf) || filters.sort !== "newest") {
+    if (filters.category || filters.locationId || filters.city || filters.priceMin || filters.priceMax || cfActiveCount(filters.cf) || filters.sort !== "newest" || filters.sellerType || filters.verifiedOnly || filters.minTrust || filters.hasRealPrice || filters.photoOnly) {
       runSearch();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.category, filters.subcategory, filters.locationId, filters.city, filters.priceMin, filters.priceMax, JSON.stringify(filters.cf), filters.sort]);
+  }, [filters.category, filters.subcategory, filters.locationId, filters.city, filters.priceMin, filters.priceMax, JSON.stringify(filters.cf), filters.sort, filters.sellerType, filters.verifiedOnly, filters.minTrust, filters.hasRealPrice, filters.photoOnly]);
   const activeFiltersCount = useMemo(() => {
     let n = 0;
     if (filters.category) n++;
@@ -290,6 +301,11 @@ export default function SearchScreen({
     if (filters.priceMin || filters.priceMax) n++;
     n += cfActiveCount(filters.cf);
     if (filters.sort !== "newest") n++;
+    if (filters.sellerType) n++;
+    if (filters.verifiedOnly) n++;
+    if (filters.minTrust) n++;
+    if (filters.hasRealPrice) n++;
+    if (filters.photoOnly) n++;
     return n;
   }, [filters]);
   const clearFilters = () => setFilters({
@@ -302,7 +318,12 @@ export default function SearchScreen({
     priceMax: "",
     subcategory: "",
     cf: {},
-    sort: "newest"
+    sort: "newest",
+    sellerType: "",
+    verifiedOnly: false,
+    minTrust: "",
+    hasRealPrice: false,
+    photoOnly: false
   });
   const saveSearch = async () => {
     if (!q.trim()) {
@@ -394,6 +415,11 @@ export default function SearchScreen({
         ...filters,
         sort: "newest"
       })} />}
+                    {filters.sellerType ? <Chip label={t(filters.sellerType === "trader" ? "تاجر" : "فرد")} onClose={() => setFilters({ ...filters, sellerType: "" })} /> : null}
+                    {filters.verifiedOnly && <Chip label={t("حساب موثّق فقط")} onClose={() => setFilters({ ...filters, verifiedOnly: false })} />}
+                    {filters.minTrust ? <Chip label={t({ contact_verified: "تواصل موثّق", established: "بائع راسخ", trusted: "بائع موثوق" }[filters.minTrust] || "")} onClose={() => setFilters({ ...filters, minTrust: "" })} /> : null}
+                    {filters.hasRealPrice && <Chip label={t("بأسعار حقيقية فقط")} onClose={() => setFilters({ ...filters, hasRealPrice: false })} />}
+                    {filters.photoOnly && <Chip label={t("إعلانات بصور فقط")} onClose={() => setFilters({ ...filters, photoOnly: false })} />}
                     <TouchableOpacity onPress={clearFilters} style={s.clearAllBtn}><Text style={s.clearAllText}>{t("مسح الكل")}</Text></TouchableOpacity>
                 </ScrollView>}
 
@@ -532,6 +558,26 @@ function FiltersModal({
             })} placeholder={t("إلى")} placeholderTextColor={colors.textMuted} keyboardType="numeric" style={s.priceInput} />
                         </View>
 
+                        {/* Slice C trust filters */}
+                        <Text style={s.sectionLabel}>{t("فلاتر الثقة")}</Text>
+                        <Text style={s.sectionLabel}>{t("نوع البائع")}</Text>
+                        <View style={s.tagsRow}>
+                            {[{ key: "", label: t("كل البائعين") }, { key: "individual", label: t("فرد") }, { key: "trader", label: t("تاجر") }].map(opt => <TouchableOpacity key={opt.key || "all"} testID={`filter-seller-type-${opt.key || "all"}`} onPress={() => setLocal({ ...local, sellerType: opt.key })} style={[s.tag, (local.sellerType || "") === opt.key && s.tagActive]}>
+                                    <Text style={[s.tagText, (local.sellerType || "") === opt.key && s.tagTextActive]}>{opt.label}</Text>
+                                </TouchableOpacity>)}
+                        </View>
+                        <Text style={s.sectionLabel}>{t("الحد الأدنى لمستوى الثقة")}</Text>
+                        <View style={s.tagsRow}>
+                            {[{ key: "", label: t("أي مستوى ثقة") }, { key: "contact_verified", label: t("تواصل موثّق") }, { key: "established", label: t("بائع راسخ") }, { key: "trusted", label: t("بائع موثوق") }].map(opt => <TouchableOpacity key={opt.key || "any"} testID={`filter-min-trust-${opt.key || "any"}`} onPress={() => setLocal({ ...local, minTrust: opt.key })} style={[s.tag, (local.minTrust || "") === opt.key && s.tagActive]}>
+                                    <Text style={[s.tagText, (local.minTrust || "") === opt.key && s.tagTextActive]}>{opt.label}</Text>
+                                </TouchableOpacity>)}
+                        </View>
+                        <View style={[s.tagsRow, { marginTop: 8 }]}>
+                            {[{ key: "verifiedOnly", label: t("حساب موثّق فقط") }, { key: "photoOnly", label: t("إعلانات بصور فقط") }, { key: "hasRealPrice", label: t("بأسعار حقيقية فقط") }].map(opt => <TouchableOpacity key={opt.key} testID={`filter-${opt.key}`} onPress={() => setLocal({ ...local, [opt.key]: !local[opt.key] })} style={[s.tag, local[opt.key] && s.tagActive]}>
+                                    <Text style={[s.tagText, local[opt.key] && s.tagTextActive]}>{opt.label}</Text>
+                                </TouchableOpacity>)}
+                        </View>
+
                         {/* City — Geonames cascading picker (محافظة → مركز → حي → قرية) */}
                         <Text style={s.sectionLabel}>{t("الموقع")}</Text>
                         <LocationPicker
@@ -602,7 +648,12 @@ function FiltersModal({
               priceMax: "",
               subcategory: "",
               cf: {},
-              sort: "newest"
+              sort: "newest",
+              sellerType: "",
+              verifiedOnly: false,
+              minTrust: "",
+              hasRealPrice: false,
+              photoOnly: false
             });
           }} style={s.clearBtn}>
                             <Text style={s.clearText}>{t("مسح")}</Text>
