@@ -40,7 +40,7 @@ import { tokenStore } from "@/lib/api";
 
 export default function AuthCallback() {
     const nav = useNavigate();
-    const { refresh } = useAuth();
+    const { refresh, startMfaChallenge } = useAuth();
     const [searchParams] = useSearchParams();
     const processed = useRef(false);
     const [status, setStatus] = useState("loading"); // loading | error
@@ -59,6 +59,15 @@ export default function AuthCallback() {
         if (queryError || hashError) {
             setErrorMsg(queryError || hashError || "unknown");
             setStatus("error");
+            return;
+        }
+
+        // 1b. MFA-enrolled account: backend issued a challenge, not
+        // tokens. Hand it to AuthContext and show the login MFA form.
+        if (hashParams.get("mfa_required") && hashParams.get("challenge_id")) {
+            startMfaChallenge(hashParams.get("challenge_id"));
+            try { window.history.replaceState({}, "", "/login"); } catch (_) {}
+            nav("/login", { replace: true });
             return;
         }
 
@@ -92,7 +101,7 @@ export default function AuthCallback() {
                 nav("/", { replace: true });
             }
         })();
-    }, [nav, refresh, searchParams]);
+    }, [nav, refresh, searchParams, startMfaChallenge]);
 
     if (status === "error") {
         return (

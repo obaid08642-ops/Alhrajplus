@@ -7,7 +7,7 @@ import { tr } from "@/contexts/I18nContext";
 export default function XAuthCallback() {
     const nav = useNavigate();
     const [params] = useSearchParams();
-    const { refresh } = useAuth();
+    const { refresh, startMfaChallenge } = useAuth();
     const processed = useRef(false);
 
     useEffect(() => {
@@ -22,14 +22,19 @@ export default function XAuthCallback() {
         }
         (async () => {
             try {
-                await api.post("/auth/x/callback", { code, state });
+                const { data } = await api.post("/auth/x/callback", { code, state });
+                if (data?.mfa_required && data?.challenge_id) {
+                    startMfaChallenge(data.challenge_id);
+                    nav("/login", { replace: true });
+                    return;
+                }
                 await refresh();
                 nav("/", { replace: true });
             } catch {
                 nav("/login?error=x", { replace: true });
             }
         })();
-    }, [params, nav, refresh]);
+    }, [params, nav, refresh, startMfaChallenge]);
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]" dir="rtl">

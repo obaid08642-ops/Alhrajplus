@@ -49,6 +49,9 @@ async function runOAuth(provider) {
     const errCode = query.get("error") || frag.get("error");
     if (errCode) throw new Error(`${tr("خطأ")}: ${errCode}`);
 
+    if (frag.get("mfa_required") && frag.get("challenge_id")) {
+        return { mfa_required: true, challenge_id: frag.get("challenge_id") };
+    }
     const accessToken = frag.get("access_token");
     const refreshToken = frag.get("refresh_token");
     if (!accessToken) throw new Error(tr("لم نتلق رمز الوصول"));
@@ -85,6 +88,9 @@ export async function signInWithApple() {
                 ? [credential.fullName.givenName, credential.fullName.familyName].filter(Boolean).join(" ")
                 : null,
         });
+        if (data?.mfa_required && data?.challenge_id) {
+            return { mfa_required: true, challenge_id: data.challenge_id };
+        }
         const access = data?.access_token || data?.token;
         const refresh = data?.refresh_token || null;
         if (!access) throw new Error(tr("لم نتلق رمز الوصول"));

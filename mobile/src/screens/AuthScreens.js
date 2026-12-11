@@ -74,12 +74,16 @@ function SocialButtons({
   onSuccess
 }) {
   const { t } = useI18n();
-  
+  const { startMfaChallenge } = useAuth();
   const [busy, setBusy] = useState(null); // provider key or null
   const run = (provider, fn) => async () => {
     setBusy(provider);
     try {
-      await fn();
+      const result = await fn();
+      if (result?.mfa_required && result?.challenge_id) {
+        startMfaChallenge(result.challenge_id);
+        return;
+      }
       await onSuccess?.();
       goHome(navigation);
     } catch (e) {

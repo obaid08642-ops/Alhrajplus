@@ -22,10 +22,6 @@ export function ForgotPasswordScreen({
         email
       });
       setDone(true);
-      // When email service isn't configured, backend returns dev_reset_link
-      if (data?.dev_reset_link) {
-        Alert.alert(t("رمز التحقق"), data.dev_reset_link);
-      }
     } catch (e) {
       setErr(formatApiError(e) || t("حدث خطأ. حاول مرة أخرى."));
     } finally {

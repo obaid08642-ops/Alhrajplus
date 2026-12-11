@@ -354,17 +354,13 @@ export function ForgotPasswordPage() {
     const { t, tr } = useI18n();
     const [email, setEmail] = useState("");
     const [sent, setSent] = useState(false);
-    const [emailSent, setEmailSent] = useState(false);
-    const [resetLink, setResetLink] = useState("");
     const [busy, setBusy] = useState(false);
     const submit = async (e) => {
         e.preventDefault();
         setBusy(true);
         try {
-            const { data } = await api.post("/auth/forgot-password", { email });
+            await api.post("/auth/forgot-password", { email });
             setSent(true);
-            setEmailSent(!!data.email_sent);
-            if (data.dev_reset_link) setResetLink(data.dev_reset_link);
         } catch (_) {} finally { setBusy(false); }
     };
     return (
@@ -375,22 +371,10 @@ export function ForgotPasswordPage() {
                 <p className="text-sm text-center text-[var(--text-muted)] mb-6 font-arabic-body">{tr("سنرسل لك رابط إعادة التعيين على بريدك الإلكتروني")}</p>
                 {sent ? (
                     <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-4 text-sm font-arabic-body">
-                        {emailSent ? (
-                            <>
-                                <div className="text-base font-bold mb-1">{tr("✅ تم إرسال الرابط بنجاح!")}</div>
-                                <p className="text-xs text-[var(--text-muted)] mt-2">{tr("تحقق من صندوق البريد الوارد ومجلد الـ Spam. الرابط صالح لمدة ساعة.")}</p>
-                            </>
-                        ) : (
-                            <>
-                                <div className="text-base font-bold mb-1">{tr("✅ تم إنشاء الرابط")}</div>
-                                {resetLink && (
-                                    <div className="mt-3 pt-3 border-t border-[var(--success)]/30">
-                                        <p className="text-xs text-[var(--text-muted)] mb-2"><TriangleAlert className="w-3.5 h-3.5 inline-block align-[-2px]" /> <b>{tr("وضع تطوير:")}</b>{tr(" خدمة الإيميل غير مفعّلة بعد. استخدم الرابط مباشرة:")}</p>
-                                        <Link to={resetLink} data-testid="dev-reset-link" className="bg-[var(--primary)] text-[var(--primary-fg)] inline-block px-4 py-2 rounded-full text-xs font-bold">{tr("إعادة تعيين الآن")}</Link>
-                                    </div>
-                                )}
-                            </>
-                        )}
+                        <>
+                            <div className="text-base font-bold mb-1">{tr("إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين")}</div>
+                            <p className="text-xs text-[var(--text-muted)] mt-2">{tr("تحقق من صندوق البريد الوارد ومجلد الـ Spam. الرابط صالح لمدة ساعة.")}</p>
+                        </>
                     </div>
                 ) : (
                     <form onSubmit={submit} className="space-y-3">
