@@ -121,6 +121,13 @@ export default function PostListing() {
         // draft). IMEI/VIN are publish-time only — separate state
         // below, never in form/draft/local snapshot.
         defects_declaration: null,
+        // Final sweep A: listing mode blocks (draft-safe, no PII).
+        listing_mode: "standard",
+        barter: null,
+        rental_terms: null,
+        short_video: null,
+        min_offer_amount: "",
+        min_offer_visibility: "public",
     });
     const [identifierValue, setIdentifierValue] = useState("");
     const [identifierClear, setIdentifierClear] = useState(false);
@@ -270,6 +277,13 @@ export default function PostListing() {
                         ? { status: data.disclosure.status,
                             items: data.disclosure.items || [] }
                         : null,
+                    listing_mode: data.listing_mode || "standard",
+                    barter: data.barter || null,
+                    rental_terms: data.rental_terms || null,
+                    short_video: data.short_video || null,
+                    min_offer_amount: data.min_offer_amount ?? "",
+                    min_offer_visibility:
+                        data.min_offer_visibility || "public",
                 };
                 setExistingIdentifiers(data.identifiers || null);
                 originalDisclosureRef.current = {
@@ -862,6 +876,16 @@ export default function PostListing() {
             contact_phone_source: f.contact_phone_source || "account",
             post_type: f.custom_fields?.post_type || null,
             defects_declaration: f.defects_declaration || null,
+            listing_mode: f.listing_mode || "standard",
+            barter: f.listing_mode === "barter" ? (f.barter || null) : null,
+            rental_terms: f.listing_mode === "rental"
+                ? (f.rental_terms || null) : null,
+            short_video: f.short_video?.enabled ? f.short_video : null,
+            min_offer_amount: f.listing_mode === "standard"
+                && f.min_offer_amount !== ""
+                && f.min_offer_amount != null
+                ? Number(f.min_offer_amount) : null,
+            min_offer_visibility: f.min_offer_visibility || "public",
             listing_format: format,
             step: String(snapshotStep ?? stepRef.current),
             ai_state: {
@@ -1022,6 +1046,13 @@ export default function PostListing() {
             location: web.location || {}, lat: draft.lat ?? null, lng: draft.lng ?? null,
             defects_declaration: draft.defects_declaration
                 ?? f.defects_declaration ?? null,
+            listing_mode: draft.listing_mode || f.listing_mode || "standard",
+            barter: draft.barter ?? f.barter ?? null,
+            rental_terms: draft.rental_terms ?? f.rental_terms ?? null,
+            short_video: draft.short_video ?? f.short_video ?? null,
+            min_offer_amount: draft.min_offer_amount ?? f.min_offer_amount ?? "",
+            min_offer_visibility: draft.min_offer_visibility
+                || f.min_offer_visibility || "public",
             show_phone: draft.show_phone !== false,
             contact_phone: web.contact_phone ?? draft.contact_phone ?? "",
             contact_phone_source: web.contact_phone_source
@@ -2438,6 +2469,133 @@ export default function PostListing() {
                                 error={fieldErrors.disclosure}
                                 onChange={(d) => setForm((f) => ({
                                     ...f, defects_declaration: d }))} />
+                        </div>
+                    )}
+                    {/* Final sweep A: listing mode — standard /
+                        barter / rental + short-video flag. Server
+                        revalidates combinations; jobs/services/
+                        auctions stay standard. */}
+                    {!["jobs", "services", "auctions"].includes(form.category) && (
+                        <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
+                            <label className="block text-sm font-black text-[var(--text)] mb-2">
+                                {tr("نوع الإعلان")}
+                                <select value={form.listing_mode || "standard"}
+                                    onChange={(e) => setForm((f) => ({
+                                        ...f, listing_mode: e.target.value,
+                                        barter: e.target.value === "barter"
+                                            ? (f.barter || { want_category: "", want_text: "", cash_difference: "none" }) : f.barter,
+                                        rental_terms: e.target.value === "rental"
+                                            ? (f.rental_terms || { min_days: 1, max_days: 30, min_condition_photos: 3 }) : f.rental_terms,
+                                    }))}
+                                    className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]">
+                                    <option value="standard">{tr("بيع عادي")}</option>
+                                    <option value="barter">{tr("مقايضة — عندي / أريد بدلًا")}</option>
+                                    <option value="rental">{tr("إيجار باليوم")}</option>
+                                </select>
+                            </label>
+                            {form.listing_mode === "barter" && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <label className="block text-sm font-bold text-[var(--text)]">
+                                        {tr("أريد بدلًا — الفئة")}
+                                        <select required value={form.barter?.want_category || ""}
+                                            onChange={(e) => setForm((f) => ({ ...f, barter: { ...f.barter, want_category: e.target.value } }))}
+                                            className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]">
+                                            <option value="">{tr("اختر الفئة")}</option>
+                                            {safeCategories.filter((c) => c.key !== "all").map((c) => (
+                                                <option key={c.key} value={c.key}>{c.name_ar || c.name_en || c.key}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    <label className="block text-sm font-bold text-[var(--text)]">
+                                        {tr("فرق نقدي")}
+                                        <select value={form.barter?.cash_difference || "none"}
+                                            onChange={(e) => setForm((f) => ({ ...f, barter: { ...f.barter, cash_difference: e.target.value } }))}
+                                            className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]">
+                                            <option value="none">{tr("بدون فرق نقدي")}</option>
+                                            <option value="pay">{tr("أدفع فرقًا")}</option>
+                                            <option value="receive">{tr("أستلم فرقًا")}</option>
+                                            <option value="either">{tr("حسب الاتفاق")}</option>
+                                        </select>
+                                    </label>
+                                    <label className="block text-sm font-bold text-[var(--text)] sm:col-span-2">
+                                        {tr("أريد بدلًا — الوصف")}
+                                        <input required maxLength={200} value={form.barter?.want_text || ""}
+                                            onChange={(e) => setForm((f) => ({ ...f, barter: { ...f.barter, want_text: e.target.value } }))}
+                                            placeholder={tr("مثال: دراجة هوائية بحالة ممتازة")}
+                                            className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
+                                    </label>
+                                    <p className="text-xs text-[var(--text-muted)] sm:col-span-2">
+                                        {tr("عندي: عنوان إعلانك وفئته. السعر تقديري اختياري للمقارنة فقط.")}
+                                    </p>
+                                </div>
+                            )}
+                            {form.listing_mode === "rental" && (
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <label className="block text-sm font-bold text-[var(--text)]">
+                                        {tr("أقل مدة (أيام)")}
+                                        <input type="number" min="1" max="30" value={form.rental_terms?.min_days ?? 1}
+                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, min_days: Number(e.target.value) } }))}
+                                            className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
+                                    </label>
+                                    <label className="block text-sm font-bold text-[var(--text)]">
+                                        {tr("أقصى مدة (أيام)")}
+                                        <input type="number" min="1" max="90" value={form.rental_terms?.max_days ?? 30}
+                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, max_days: Number(e.target.value) } }))}
+                                            className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
+                                    </label>
+                                    <label className="block text-sm font-bold text-[var(--text)]">
+                                        {tr("تأمين معلن (اختياري)")}
+                                        <input type="number" min="0" value={form.rental_terms?.deposit_amount ?? ""}
+                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, deposit_amount: e.target.value === "" ? null : Number(e.target.value) } }))}
+                                            className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
+                                    </label>
+                                    <label className="block text-sm font-bold text-[var(--text)]">
+                                        {tr("صور حالة مطلوبة")}
+                                        <input type="number" min="1" max="10" value={form.rental_terms?.min_condition_photos ?? 3}
+                                            onChange={(e) => setForm((f) => ({ ...f, rental_terms: { ...f.rental_terms, min_condition_photos: Number(e.target.value) } }))}
+                                            className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
+                                    </label>
+                                    <p className="text-xs text-[var(--text-muted)] col-span-2 sm:col-span-4">
+                                        {tr("السعر الذي تدخله هو سعر اليوم. التأمين معلن فقط ويُتفق عليه خارج المنصة — لا نحجز أي مبلغ. أضف صور حالة بعدد كافٍ قبل النشر.")}
+                                    </p>
+                                </div>
+                            )}
+                            <label className="flex items-center gap-2 text-sm text-[var(--text)] mt-3">
+                                <input type="checkbox" className="w-5 h-5"
+                                    checked={Boolean(form.short_video?.enabled)}
+                                    onChange={(e) => setForm((f) => ({ ...f, short_video: e.target.checked ? { enabled: true, duration_seconds: f.short_video?.duration_seconds || 30 } : null }))} />
+                                {tr("فيديو قصير (حتى ٩٠ ثانية) — يظهر في خلاصة الفيديوهات القصيرة")}
+                            </label>
+                            {(!form.listing_mode
+                                || form.listing_mode === "standard") && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                                    <label className="block text-sm font-bold text-[var(--text)]">
+                                        {tr("الحد الأدنى للعروض (اختياري)")}
+                                        <input type="number" min="0"
+                                            value={form.min_offer_amount ?? ""}
+                                            onChange={(e) => setForm((f) => ({ ...f, min_offer_amount: e.target.value }))}
+                                            placeholder={tr("العروض الأقل تُرفض تلقائيًا")}
+                                            className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
+                                    </label>
+                                    <label className="block text-sm font-bold text-[var(--text)]">
+                                        {tr("ظهور الحد الأدنى")}
+                                        <select value={form.min_offer_visibility || "public"}
+                                            onChange={(e) => setForm((f) => ({ ...f, min_offer_visibility: e.target.value }))}
+                                            className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]">
+                                            <option value="public">{tr("ظاهر للمشترين")}</option>
+                                            <option value="hidden">{tr("مخفي — يُرفض العرض دون كشف المبلغ")}</option>
+                                        </select>
+                                    </label>
+                                </div>
+                            )}
+                            {form.short_video?.enabled && (
+                                <label className="block text-sm font-bold text-[var(--text)] mt-2">
+                                    {tr("مدة الفيديو بالثواني")}
+                                    <input type="number" min="1" max="90" value={form.short_video.duration_seconds ?? 30}
+                                        onChange={(e) => setForm((f) => ({ ...f, short_video: { ...f.short_video, duration_seconds: Number(e.target.value) } }))}
+                                        className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
+                                </label>
+                            )}
                         </div>
                     )}
                     {identifierKindFor(form.category) && (

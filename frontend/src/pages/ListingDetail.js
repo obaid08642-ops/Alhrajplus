@@ -19,12 +19,21 @@ import PublicReplies from "@/components/listings/PublicReplies";
 import ConditionBlock from "@/components/listings/ConditionBlock";
 import DecisionNumbers from "@/components/listings/DecisionNumbers";
 import ValuationPanel from "@/components/listings/ValuationPanel";
+import PricePositionBar from "@/components/PricePositionBar";
 import { SellerResponseTimeLine } from "@/components/listings/SellerResponseTime";
 import { ConfirmedAvailableBadge } from "@/components/seller/SellerOpsBits";
 import {
     DisclosureBlock, IdentifiersBlock, PricePercentileBadge,
     ViewingProposeDialog,
 } from "@/components/listings/TrustBits";
+import {
+    AdjacentDetailBlocks, BundleAction, DealConfirmAction,
+    RentalAction, ReserveAction,
+} from "@/components/listings/AdjacentBits";
+import { modeOf, isReserved } from "@/lib/adjacent";
+import {
+    OfferToInterestedAction, PossessionAction, TrustDetailBlocks,
+} from "@/components/listings/TrustSweepBits";
 import AdSlot from "@/components/listings/AdSlot";
 import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
@@ -506,7 +515,7 @@ export default function ListingDetail() {
                         </a>
                     </>
                 )}
-                {!isOwner && canPriceActions && (
+                {!isOwner && canPriceActions && modeOf(listing) === "standard" && !isReserved(listing) && (
                     <button data-testid={`make-offer-btn-${variant}`} onClick={() => { if (!user) return nav("/login"); setOfferAmount(listing.price ? String(listing.price) : ""); setShowOffer(true); }} className="w-full bg-[var(--accent)] hover:opacity-90 text-[var(--secondary)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
                         <Tag className="w-4 h-4" /> {tr("قدم عرض سعر")}
                     </button>
@@ -518,6 +527,18 @@ export default function ListingDetail() {
                     <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return nav("/login"); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
                         <CalendarClock className="w-4 h-4 text-[var(--primary)]" /> {tr("اقترح موعد معاينة")}
                     </button>
+                )}
+                {!isOwner && modeOf(listing) === "standard" && !isAuction && listing.status === "active" && !isReserved(listing) && !isJobListing(listing) && (
+                    <ReserveAction listing={listing} user={user} onLogin={() => nav("/login")} />
+                )}
+                {!isOwner && modeOf(listing) === "standard" && listing.status === "active" && (
+                    <BundleAction listing={listing} user={user} onLogin={() => nav("/login")} />
+                )}
+                {!isOwner && modeOf(listing) === "rental" && listing.status === "active" && (
+                    <RentalAction listing={listing} user={user} onLogin={() => nav("/login")} />
+                )}
+                {modeOf(listing) === "standard" && ["active", "paused", "sold"].includes(listing.status) && (
+                    <DealConfirmAction listing={listing} user={user} isOwner={isOwner} onLogin={() => nav("/login")} />
                 )}
                 {!isOwner && (
                     <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { nav("/login"); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-red-50 dark:hover:bg-red-900/20 text-[var(--text-muted)] hover:text-red-600 rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
@@ -566,6 +587,8 @@ export default function ListingDetail() {
                         <CheckCircle2 className="w-3 h-3" /> تم البيع
                     </button>
                     )}
+                    <PossessionAction listing={listing} />
+                    <OfferToInterestedAction listing={listing} />
                     <button data-testid="delete-listing-btn" onClick={handleDelete} className="bg-red-500/10 hover:bg-red-500/20 text-red-600 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <Trash2 className="w-3 h-3" /> حذف
                     </button>
@@ -659,6 +682,7 @@ export default function ListingDetail() {
                             </div>
                         )}
                         {canPriceActions && <ValuationPanel listingId={listing.id} currency={priceInfo.currency} />}
+                        {canPriceActions && <PricePositionBar listingId={listing.id} />}
                         {quickFacts.length > 0 && (
                             <div data-testid="quick-facts" className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
                                 {quickFacts.map((fact) => (
@@ -686,6 +710,11 @@ export default function ListingDetail() {
                     {isAuction && (
                         <AuctionPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav("/login")} />
                     )}
+                    {isAuction && (
+                        <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav("/login")} />
+                    )}
+                    <AdjacentDetailBlocks listing={listing} />
+                    <TrustDetailBlocks listing={listing} />
 
                     {/* Description — hidden when empty, long text collapses */}
                     {listing.description?.trim() && (

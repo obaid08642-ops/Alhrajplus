@@ -23,6 +23,8 @@ import { QualityScorePanelMobile } from "../components/SellerOpsBitsMobile";
 import {
   DisclosureFieldMobile, IdentifierFieldMobile, RiskPreviewMobile,
 } from "../components/TrustBitsMobile";
+import { AdjacentModeFieldMobile } from "../components/AdjacentBitsMobile";
+import { MinOfferFieldMobile } from "../components/TrustSweepBitsMobile";
 import {
   declarationError, disclosureRequired, identifierKindFor,
 } from "../trust";
@@ -119,7 +121,10 @@ export default function PostScreen({
     custom_phone_country: country?.code || "SA",
     // Batch 4: mandatory defect declaration (draft-autosaved).
     // IMEI/VIN are publish-time only — separate state below.
-    defects_declaration: null
+    defects_declaration: null,
+    listing_mode: "standard", barter: null,
+    min_offer_amount: "", min_offer_visibility: "public",
+    rental_terms: null, short_video: null
   });
   const [identifierValue, setIdentifierValue] = useState("");
   const [identifierClear, setIdentifierClear] = useState(false);
@@ -135,6 +140,9 @@ export default function PostScreen({
     phone_source: "account", custom_phone: "",
     custom_phone_country: country?.code || "SA",
     defects_declaration: null,
+    listing_mode: "standard", barter: null,
+    min_offer_amount: "", min_offer_visibility: "public",
+    rental_terms: null, short_video: null,
   });
   const localKey = user?.id
     ? `hp_post_draft:${user.id}:${country?.code || "SA"}:${editId ? `edit:${editId}` : "create"}`
@@ -238,6 +246,12 @@ export default function PostScreen({
               ? { status: data.disclosure.status,
                   items: data.disclosure.items || [] }
               : null,
+            listing_mode: data.listing_mode || "standard",
+            min_offer_amount: data.min_offer_amount ?? "",
+            min_offer_visibility: data.min_offer_visibility || "public",
+            barter: data.barter || null,
+            rental_terms: data.rental_terms || null,
+            short_video: data.short_video || null,
           };
           setExistingIdentifiers(data.identifiers || null);
           originalDisclosureRef.current = {
@@ -1977,6 +1991,8 @@ function Step2({
                         ...f, defects_declaration: d }))} />
                 </View>
             )}
+            <AdjacentModeFieldMobile form={form} setForm={setForm} categories={categories} />
+            <MinOfferFieldMobile form={form} setForm={setForm} />
             {!!identifierKindFor(form.category) && (
                 <IdentifierFieldMobile
                     kind={identifierKindFor(form.category)}

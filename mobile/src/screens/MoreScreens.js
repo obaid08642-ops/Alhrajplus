@@ -3,6 +3,7 @@
  * lightweight screens to bring the mobile app to feature parity with the web.
  */
 import { useEffect, useState, useCallback } from "react";
+import { SUPPORT_EMAIL, CONTACT_EMAIL } from "../siteConfig";
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Modal, TextInput, Alert } from "react-native";
 import api from "../api";
 import { theme, shadow } from "../theme";
@@ -457,7 +458,7 @@ const STATIC_FALLBACK_KEYS = {
   },
   contact: {
     title: "تواصل معنا",
-    body: "support@alhraj.online\ncontact@alhraj.online"
+    body: `${SUPPORT_EMAIL}\n${CONTACT_EMAIL}`
   },
   safety: {
     title: "مركز السلامة", // i18n-data

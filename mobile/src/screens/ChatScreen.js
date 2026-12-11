@@ -21,6 +21,7 @@ import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets }
 const AudioRecorder = AudioModuleDefault?.AudioRecorder;
 import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag } from "lucide-react-native";
 import api from "../api";
+import { SITE_URL } from "../siteConfig";
 import { useAuth } from "../AuthContext";
 import { useChatSocket } from "../useChatSocket";
 import { useThemeMode } from "../ThemeContext";
@@ -763,7 +764,7 @@ function ChatThread({
     );
     if (alreadyMentioned) { autoSentRef.current = true; return; }
     autoSentRef.current = true;
-    const url = `https://www.alhraj.online/listing/${listing.slug || listing.id}`;
+    const url = `${SITE_URL}/listing/${listing.slug || listing.id}`;
     const priceLine = ` (${priceLabel(listing, t)})`;
     const text = `${t("مرحباً، أنا مهتم بإعلانك")}: ${listing.title}${priceLine}\n${url}`;
     (async () => {
