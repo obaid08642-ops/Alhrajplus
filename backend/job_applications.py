@@ -26,9 +26,13 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+from urllib.parse import urlparse
+
 from fastapi import HTTPException
+from pymongo.errors import DuplicateKeyError
 
 from search_engine import public_listing_filter_for_country
+from trust_lifecycle import identity_verified_active
 
 STATUSES = ("submitted", "viewed", "shortlisted", "rejected", "hired")
 _LEGACY_STATUS = {"reviewing": "viewed", "accepted": "hired",
@@ -48,6 +52,36 @@ STATUS_LABELS_AR = {
     "hired": "تم قبولك في الوظيفة",
 }
 MAX_SCREENING_QUESTIONS = 2
+
+# Public employer card: only these job custom_fields may leave the
+# server. Legacy/imported rows can carry contact keys (whatsapp,
+# email, phone) in custom_fields; the raw dict must never be echoed
+# on an anonymous surface.
+_PUBLIC_JOB_CF = ("post_type", "company_name", "employer_type",
+                  "company_size", "job_title", "industry",
+                  "experience_level", "application_deadline",
+                  "cv_required", "salary", "salary_min", "salary_max",
+                  "work_type", "gender_preference",
+                  "nationality_preference")
+
+
+def validate_resume_url(url: str) -> str:
+    """Resume links are rendered to employers; reject anything that is
+    not a plain absolute http(s) URL (userinfo phishing shapes like
+    https://trusted@evil, whitespace/control smuggling)."""
+    url = (url or "").strip()
+    if not url or len(url) > 2000 or any(
+            ord(c) <= 32 or ord(c) == 127 for c in url):
+        raise HTTPException(400, "resume_url must be an absolute URL")
+    parsed = urlparse(url)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname \
+            or parsed.username or parsed.password:
+        raise HTTPException(400, "resume_url must be an absolute URL")
+    return url
+
+
+def _active_cc(user: dict) -> str:
+    return str((user or {}).get("country_code") or "SA").upper().strip() or "SA"
 
 
 def normalize_status(status: Optional[str]) -> str:
@@ -157,8 +191,8 @@ async def apply_to_job(db, listing_id: str, body: dict, user: dict,
     cf = listing.get("custom_fields") or {}
     resume_url = (body.get("resume_url") or "").strip() or None
     resume_name = (body.get("resume_file_name") or "").strip()[:180]
-    if resume_url and not resume_url.startswith(("https://", "http://")):
-        raise HTTPException(400, "resume_url must be an absolute URL")
+    if resume_url:
+        resume_url = validate_resume_url(resume_url)
     if not resume_url:
         me = await db.users.find_one({"id": user["id"]},
                                      {"_id": 0, "resume": 1})
@@ -180,7 +214,18 @@ async def apply_to_job(db, listing_id: str, body: dict, user: dict,
         "status_history": [{"status": "submitted", "at": now}],
         "created_at": now, "updated_at": now,
     }
-    await db.job_applications.insert_one(application)
+    try:
+        await db.job_applications.insert_one(application)
+    except DuplicateKeyError:
+        # Concurrent duplicate apply lost the unique-index race:
+        # idempotent replay of the winner, never a 500/second row.
+        winner = await db.job_applications.find_one(
+            {"listing_id": listing_id, "applicant_id": user["id"]},
+            {"_id": 0})
+        if winner:
+            winner["status"] = normalize_status(winner.get("status"))
+            return {**winner, "already_applied": True}
+        raise
     # A freshly uploaded CV becomes the saved resume for next time.
     if resume_url and body.get("resume_url"):
         await db.users.update_one(
@@ -206,7 +251,8 @@ async def _listing_summaries(db, listing_ids: list) -> dict:
 
 async def my_applications(db, user: dict) -> list:
     rows = await db.job_applications.find(
-        {"applicant_id": user["id"]}, {"_id": 0}
+        {"applicant_id": user["id"], "country_code": _active_cc(user)},
+        {"_id": 0}
     ).sort("created_at", -1).limit(200).to_list(length=200)
     listings = await _listing_summaries(
         db, list({r["listing_id"] for r in rows}))
@@ -230,8 +276,19 @@ async def _applicant_cards(db, rows: list) -> list:
         found = await db.users.find(
             {"id": {"$in": ids}},
             {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "city": 1,
-             "verified": 1}).to_list(length=len(ids))
-        users = {u["id"]: u for u in found}
+             "verified": 1, "identity_expires_at": 1,
+             "banned": 1}).to_list(length=len(ids))
+        users = {}
+        for u in found:
+            if u.get("banned"):
+                # Banned applicant: no name/avatar/verified disclosure.
+                users[u["id"]] = {"id": u["id"], "name": "مستخدم",
+                                  "verified": False}
+                continue
+            u["verified"] = identity_verified_active(u)
+            u.pop("identity_expires_at", None)
+            u.pop("banned", None)
+            users[u["id"]] = u
     for row in rows:
         row["status"] = normalize_status(row.get("status"))
         row["applicant"] = users.get(row["applicant_id"]) or {
@@ -241,19 +298,23 @@ async def _applicant_cards(db, rows: list) -> list:
 
 async def listing_applicants(db, listing_id: str, user: dict) -> list:
     listing = await db.listings.find_one(
-        {"id": listing_id}, {"_id": 0, "user_id": 1})
-    if not listing or listing.get("user_id") != user["id"]:
+        {"id": listing_id},
+        {"_id": 0, "user_id": 1, "country_code": 1})
+    if not listing or listing.get("user_id") != user["id"] \
+            or str(listing.get("country_code") or "SA").upper() != _active_cc(user):
         raise HTTPException(
             403, "Only the listing owner can view applications")
     rows = await db.job_applications.find(
-        {"listing_id": listing_id}, {"_id": 0}
+        {"listing_id": listing_id, "country_code": _active_cc(user)},
+        {"_id": 0}
     ).sort("created_at", -1).limit(500).to_list(length=500)
     return await _applicant_cards(db, rows)
 
 
 async def employer_inbox(db, user: dict) -> list:
     rows = await db.job_applications.find(
-        {"owner_id": user["id"]}, {"_id": 0}
+        {"owner_id": user["id"], "country_code": _active_cc(user)},
+        {"_id": 0}
     ).sort("created_at", -1).limit(500).to_list(length=500)
     listings = await _listing_summaries(
         db, list({r["listing_id"] for r in rows}))
@@ -266,9 +327,12 @@ async def employer_inbox(db, user: dict) -> list:
 
 async def update_application_status(db, application_id: str, status: str,
                                     user: dict, notify=None) -> dict:
-    status = normalize_status(status)
-    if status not in STATUSES:
+    raw_status = (status or "").strip().lower()
+    if raw_status not in STATUSES and raw_status not in _LEGACY_STATUS:
+        # normalize_status maps unknown -> "submitted", which silently
+        # turned garbage into a real transition/no-op success.
         raise HTTPException(400, "Unsupported application status")
+    status = normalize_status(status)
     app = await db.job_applications.find_one(
         {"id": application_id, "owner_id": user["id"]}, {"_id": 0})
     if not app:
@@ -281,12 +345,16 @@ async def update_application_status(db, application_id: str, status: str,
         raise HTTPException(
             409, f"لا يمكن نقل الطلب من {current} إلى {status}")
     now = _now()
-    history = list(app.get("status_history") or [])
-    history.append({"status": status, "at": now})
-    await db.job_applications.update_one(
-        {"id": application_id, "owner_id": user["id"]},
-        {"$set": {"status": status, "status_history": history,
-                  "updated_at": now}})
+    # Atomic claim on the exact status we validated: a concurrent
+    # transition wins once; the loser gets 409, no double notify and
+    # no lost status_history entry ($push, not stale-list rewrite).
+    claimed = await db.job_applications.update_one(
+        {"id": application_id, "owner_id": user["id"],
+         "status": app.get("status")},
+        {"$set": {"status": status, "updated_at": now},
+         "$push": {"status_history": {"status": status, "at": now}}})
+    if not getattr(claimed, "matched_count", 0):
+        raise HTTPException(409, "تغيّرت حالة الطلب — حدّث الصفحة")
     if notify is not None:
         listing = await db.listings.find_one(
             {"id": app["listing_id"]}, {"_id": 0, "title": 1})
@@ -310,11 +378,20 @@ async def set_screening_questions(db, listing_id: str, raw, user: dict):
     questions = clean_screening_questions(raw)
     listing = await db.listings.find_one(
         {"id": listing_id}, {"_id": 0, "user_id": 1, "category": 1,
-                             "subcategory": 1, "custom_fields": 1})
-    if not listing or listing.get("user_id") != user["id"]:
+                             "subcategory": 1, "custom_fields": 1,
+                             "country_code": 1, "screening_questions": 1})
+    if not listing or listing.get("user_id") != user["id"] \
+            or str(listing.get("country_code") or "SA").upper() != _active_cc(user):
         raise HTTPException(403, "Only the listing owner can set questions")
     if not is_job_offer(listing):
         raise HTTPException(400, "أسئلة الفرز لعروض الوظائف فقط")
+    if questions != screening_questions(listing) and await \
+            db.job_applications.find_one(
+                {"listing_id": listing_id}, {"_id": 0, "id": 1}):
+        # Rewriting questions after applicants answered orphans their
+        # answers (answer i no longer matches question i).
+        raise HTTPException(
+            409, "لا يمكن تغيير أسئلة الفرز بعد وصول طلبات تقديم")
     await db.listings.update_one(
         {"id": listing_id},
         {"$set": {"screening_questions": questions, "updated_at": _now()}})
@@ -327,9 +404,10 @@ async def employer_profile(db, employer_id: str,
     offers in ONE country. No verification claim beyond the account's
     own ``verified`` flag, labelled as account verification only."""
     user = await db.users.find_one(
-        {"id": employer_id},
+        {"id": employer_id, "banned": {"$ne": True}},
         {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "bio": 1,
-         "verified": 1, "city": 1, "country_code": 1, "created_at": 1,
+         "verified": 1, "identity_expires_at": 1, "city": 1,
+         "country_code": 1, "created_at": 1,
          "store_name": 1, "store_description": 1, "store_logo": 1})
     if not user:
         raise HTTPException(404, "Employer not found")
@@ -349,7 +427,14 @@ async def employer_profile(db, employer_id: str,
          "custom_fields": 1, "created_at": 1, "views": 1,
          "images": 1, "currency": 1, "price": 1},
     ).sort("created_at", -1).limit(50).to_list(length=50)
-    offers = [j for j in jobs if is_job_offer(j)]
+    offers = []
+    for j in jobs:
+        if not is_job_offer(j):
+            continue
+        cf = j.get("custom_fields") or {}
+        j["custom_fields"] = {k: cf[k] for k in _PUBLIC_JOB_CF
+                              if k in cf}
+        offers.append(j)
     latest_cf = (offers[0].get("custom_fields") or {}) if offers else {}
     return {
         "id": user["id"],
@@ -363,7 +448,7 @@ async def employer_profile(db, employer_id: str,
         "sector": offers[0].get("subcategory") if offers else None,
         "city": user.get("city"),
         "country_code": cc,
-        "account_verified": bool(user.get("verified")),
+        "account_verified": identity_verified_active(user),
         "member_since": user.get("created_at"),
         "active_jobs": offers,
         "active_jobs_count": len(offers),

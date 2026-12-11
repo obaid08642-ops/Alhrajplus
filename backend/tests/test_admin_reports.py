@@ -59,6 +59,25 @@ class _Coll:
     async def count_documents(self, flt):
         return sum(1 for d in self.docs if _match(d, flt))
 
+    def aggregate(self, pipeline):
+        # $match + $group $sum support (smoke13-C search totals).
+        match = {}
+        group = {}
+        for stage in pipeline:
+            if "$match" in stage:
+                match = stage["$match"]
+            if "$group" in stage:
+                group = stage["$group"]
+        rows = [d for d in self.docs if _match(d, match)]
+        out = {"_id": None}
+        for key, expr in group.items():
+            if key == "_id":
+                continue
+            field = str(expr.get("$sum", "")).lstrip("$")
+            out[key] = (len(rows) if expr.get("$sum") == 1 else
+                        sum(int(d.get(field) or 0) for d in rows))
+        return _Cursor([out] if rows else [])
+
 
 class _DB:
     def __init__(self):

@@ -4,7 +4,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, Mail, Lock, User, Phone, Globe, MapPin, ArrowLeft, Gift, TriangleAlert } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
-import api, { formatApiError } from "@/lib/api";
+import api, { API_BASE, formatApiError } from "@/lib/api";
+import { markOAuthPending, storeOAuthBinder } from "@/lib/oauthPending";
 import { toast } from "sonner";
 
 // Floating language switcher for the unauthenticated screens. Placed at the top-
@@ -53,14 +54,28 @@ function SocialLoginButtons() {
         api.get("/auth/providers").then(({ data }) => setProviders(data)).catch(() => {});
     }, []);
 
-    // Direct OAuth — no third-party auth proxy. Backend /auth/<p>/start
-    // returns the provider consent URL; busy state holds until redirect.
+    // Direct OAuth — no third-party auth proxy.
+    // Google/Apple/Snapchat callbacks hit the backend host directly,
+    // so start as a top-level navigation (browser_redirect=1): the
+    // backend sets the httpOnly oauth_state_<provider> cookie
+    // first-party on the callback host and 302s to the provider.
+    // That cookie binds the state to this browser (login CSRF).
+    // X finishes on a frontend page that POSTs back, so it keeps the
+    // fetch start and stores the browser binder in sessionStorage.
+    // Either way, leave a pending marker so /auth/callback only
+    // accepts tokens for a flow this tab actually started.
     const startOAuth = async (provider, path, failMsg, noUrlMsg) => {
         if (oauthBusy) return;
         setOauthBusy(provider);
+        markOAuthPending(provider);
+        if (provider !== "x") {
+            window.location.href = `${API_BASE}${path}?browser_redirect=1`;
+            return; // redirecting — keep buttons disabled
+        }
         try {
             const { data } = await api.get(path);
             if (data?.auth_url) {
+                storeOAuthBinder(provider, data.state, data.browser_binder);
                 window.location.href = data.auth_url;
                 return; // redirecting — keep buttons disabled
             }

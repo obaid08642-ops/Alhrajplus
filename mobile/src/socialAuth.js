@@ -4,6 +4,7 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import { Platform } from "react-native";
 import api, { saveToken, BACKEND_URL } from "./api";
 import { tr } from "./I18nContext";
+import { markOAuthPending, consumeOAuthPending } from "./oauthPending";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -29,6 +30,14 @@ async function runOAuth(provider) {
     const authUrl = data?.auth_url;
     if (!authUrl) throw new Error(tr("لم يستطع الخادم بدء جلسة OAuth"));
 
+    // Login-CSRF binding: remember the exact state we initiated;
+    // the deep-link result must echo it back (see oauthPending.js).
+    let expectedState = data?.state || "";
+    if (!expectedState) {
+        try { expectedState = new URL(authUrl).searchParams.get("state") || ""; } catch (_) {}
+    }
+    await markOAuthPending(provider, expectedState);
+
     const result = await WebBrowser.openAuthSessionAsync(authUrl, returnUrl, {
         showInRecents: false,
         preferEphemeralSession: true,
@@ -48,6 +57,15 @@ async function runOAuth(provider) {
 
     const errCode = query.get("error") || frag.get("error");
     if (errCode) throw new Error(`${tr("خطأ")}: ${errCode}`);
+
+    // Reject tokens for a flow this app did not initiate. On
+    // mismatch the pending marker is kept, so the legitimate
+    // callback (e.g. via the AuthContext deep-link handler) can
+    // still complete.
+    const echoedState = frag.get("state") || query.get("state") || "";
+    if (!(await consumeOAuthPending(echoedState))) {
+        throw new Error(tr("تم إلغاء تسجيل الدخول"));
+    }
 
     if (frag.get("mfa_required") && frag.get("challenge_id")) {
         return { mfa_required: true, challenge_id: frag.get("challenge_id") };
