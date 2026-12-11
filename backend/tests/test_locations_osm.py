@@ -15,10 +15,12 @@ import fill_coords_osm as osm
 _HERE = os.path.dirname(__file__)
 _DATA = os.path.join(_HERE, "..", "data")
 _LOC = os.path.join(_HERE, "..", "locations_data")
-COUNTRIES = ("EG", "AE", "KW", "QA", "BH", "OM")
-# Measured 2026-12-10 (see docs/OSM-ATTRIBUTION-AR.md); floors, not exact,
-# so a future extract round can only add.
-FILL_FLOORS = {"EG": 252, "AE": 53, "KW": 20, "QA": 22,
+COUNTRIES = ("EG", "SA", "AE", "KW", "QA", "BH", "OM")
+# Measured 2026-12-10 (see docs/OSM-ATTRIBUTION-AR.md); SA added
+# 2026-12-11 from the same gcc-states-261209 extract (255 near-parent
+# fills, docs/SA-COORDS-OSM-2026-12-11.md). Floors, not exact, so a
+# future extract round can only add.
+FILL_FLOORS = {"EG": 252, "SA": 255, "AE": 53, "KW": 20, "QA": 22,
                "BH": 10, "OM": 6}
 
 
@@ -264,6 +266,43 @@ def test_tier_c_english_only_outside_ring_refused_arabic_accepted():
         "osm-exact-name-unique-country"
 
 
+def test_sa_macro_region_rings_disabled_near_parent_only():
+    # SA adm1 are macro regions: the exact-name OSM boundary for
+    # المنطقة الشرقية is the whole Eastern Province (same-name spread
+    # inside it must not poison Tier A) and المنطقة الوسطى matches a
+    # 55 km2 Wista district (containment there is not evidence).
+    # SA fills by Tier B near-parent only.
+    nodes = [
+        _node("sa-eastern", "adm1", "المنطقة الشرقية", "Eastern Region"),
+        _node("sa-dmm", "adm2", "الدمام", "Dammam", parent="sa-eastern",
+              lat=26.437, lng=50.103),
+        _node("sa-dmm-x", "adm3", "النور", "Al Noor", parent="sa-dmm"),
+        _node("sa-central", "adm1", "المنطقة الوسطى", "Central Region"),
+        _node("sa-ruh", "adm2", "الرياض", "Riyadh", parent="sa-central",
+              lat=24.639, lng=46.716),
+        _node("sa-ruh-x", "adm3", "السلام", "As Salam", parent="sa-ruh"),
+    ]
+    east_ring = [[[48.0, 22.0], [56.0, 22.0], [56.0, 28.5],
+                  [48.0, 28.5], [48.0, 22.0]]]
+    wista_ring = [[[44.0, 26.0], [44.1, 26.0], [44.1, 26.1],
+                   [44.0, 26.1], [44.0, 26.0]]]
+    feats = [
+        _boundary(1, "المنطقة الشرقية", east_ring),
+        _boundary(2, "المنطقة الوسطى", wista_ring, admin_level="6"),
+        _feat(10, 26.46, 50.12, "النور", place="neighbourhood"),
+        # Same name ~110 km south, still inside the province ring:
+        # Tier A spread would refuse; Tier B rival radius does not.
+        _feat(11, 25.45, 49.60, "النور", place="neighbourhood"),
+        # Inside the Wista ring but ~280 km from Riyadh: no fill.
+        _feat(12, 26.05, 44.05, "السلام", place="neighbourhood"),
+    ]
+    claims, _ = osm.match_country(nodes, feats, "SA")
+    assert claims["sa-dmm-x"]["feature"]["id"] == 10
+    assert claims["sa-dmm-x"]["confidence"] == \
+        "osm-exact-name-near-parent"
+    assert "sa-ruh-x" not in claims
+
+
 def test_point_in_rings():
     rings = _gov_ring()
     assert osm.point_in_rings(30.0, 31.0, rings)
@@ -284,7 +323,6 @@ def test_osm_provenance_matches_committed_nodes():
         return
     with open(path, encoding="utf-8") as fh:
         provenance = json.load(fh)
-    assert "SA" not in provenance  # Saudi slice is owned elsewhere
     for cc in COUNTRIES:
         fills = provenance.get(cc, {})
         assert len(fills) >= FILL_FLOORS[cc], cc

@@ -261,9 +261,15 @@ def test_eg_dedup_merged_losers_resolve():
     # coordinate completion lock (2603 -> 2503 in this slice; the
     # 2026-12-11 5-governorate village refill later raised the
     # honest total to 2652 by adding 895 real villages, 517 of
-    # them without an exact-name coordinate source)
+    # them without an exact-name coordinate source; the coords2
+    # round then filled 82 of those villages + the العسيرات seat
+    # from Wikidata/arwiki/GeoNames/OSM exact-name evidence and
+    # added the coordinate-less أبو سمبل village, netting 2570.
+    # The العسيرات reparenting then added the coordinate-less
+    # قرى مركز العسيرات unit (like every قرى مركز unit), so 2571.
+    # See docs/EG-COORDS2-2026-12-11.md)
     missing = [n for n in ACTIVE if not (n.get("lat") and n.get("lng"))]
-    assert len(missing) <= 2652
+    assert len(missing) <= 2571
     for nid in ("eg-gz-05", "eg-fym-04", "eg-fym-07", "eg-gh-10",
                 "eg-is-02", "eg-is-03", "eg-is-04", "eg-asw-kom",
                 "eg-dam-ras", "lux-esn", "lux-qrn", "lux-tod",
@@ -300,7 +306,7 @@ def test_eg_templated_village_copies_removed():
                   for n in survivors) == sorted([
         ("سوهاج", "أخميم", "الحواويش"),
         ("سوهاج", "أخميم", "الأحايوة شرق"),
-        ("سوهاج", "المنشأة", "الأحايوة غرب"),
+        ("سوهاج", "العسيرات", "الأحايوة غرب"),  # moved 2026-12-11, see below
         ("سوهاج", "المنشأة", "العيساوية"),
         ("سوهاج", "المنشأة", "الكوامل"),
         ("سوهاج", "المراغة", "بنى هلال"),
@@ -330,7 +336,185 @@ def test_eg_templated_village_copies_removed():
     # Coordinate completion lock: 2503 -> 2132 in the templated
     # slice, then the 5-governorate village refill added 895 real
     # villages (378 with exact-name GeoNames/OSM coordinates, 517
-    # without) + 3 rural units, so the honest lock is 2652. See
-    # docs/EG-5GOV-VILLAGES-2026-12-11.md.
+    # without) + 3 rural units, so the honest lock was 2652. The
+    # coords2 round filled 82 more villages + the العسيرات seat
+    # and added أبو سمبل village (no coordinate source), netting
+    # 2570; +1 for the coordinate-less قرى مركز العسيرات unit
+    # added by the العسيرات reparenting = 2571.
+    # See docs/EG-COORDS2-2026-12-11.md.
     missing = [n for n in ACTIVE if not (n.get("lat") and n.get("lng"))]
-    assert len(missing) <= 2652
+    assert len(missing) <= 2571
+
+
+def test_eg_coords2_wikidata_round_and_disambiguation():
+    """2026-12-11 coords2 round: 82 of the 519 coordinate-less
+    5-governorate villages filled from NEW exact-name sources
+    (Wikidata Arabic label/alias + P625, ar/arz Wikipedia article
+    identity -> Wikidata P625, GeoNames non-P feature classes,
+    OSM near-markaz points the coarse governorate polygon had
+    refused). Ambiguity and owned points refused. See
+    docs/EG-COORDS2-2026-12-11.md."""
+    # Spot fills across sources/governorates.
+    for nid in ("eg-asw-nsr-002-a7095171",   # دهميت نصر النوبة
+                "eg-dam-zar-002-70ab587d",   # ميت الخولي عبد الله الزرقا
+                "eg-dam-zar-002-2960c689"):  # السلام الزرقا (arwiki title)
+        assert BY_ID[nid]["lat"] and BY_ID[nid]["lng"], nid
+    # Refused candidates stay coordinate-less: وادي كركر (GeoNames
+    # point is the wadi), شاترمة (uncorroborated, wrong admin1),
+    # الرياض ديروط + الهجارسة (point already owned by another node),
+    # أولاد علي المنشأة + نجع حمد طهطا + كلابشة (ambiguous clusters).
+    for nid in ("eg-asw-asw-m-001-45f4a44d", "eg-asw-asw-m-001-3f832b79",
+                "eg-asy-drw-002-e47b7f5d", "eg-shg-soh-villages-d877fa87",
+                "eg-shg-mns-002-fee9e4c4", "eg-shg-tht-002-b0ef5b87",
+                "eg-asw-nsr-002-ecfb2fc3"):
+        assert BY_ID[nid]["lat"] is None, nid
+    # أبو سمبل village (نصر النوبة) is a real village distinct from
+    # the Abu Simbel city/markaz far south on Lake Nasser; it now
+    # exists under قرى مركز نصر with a distinct id and English name,
+    # coordinate-less (no exact-name source for the village point).
+    village = BY_ID["eg-asw-nsr-002-abusimbel"]
+    assert _path(village) == ["أسوان", "نصر", "قرى مركز نصر", "أبو سمبل"]
+    assert village["name_en"] == "Abu Simbel Village"
+    assert village["lat"] is None
+    snap = resolve_location(INDEX, "EG", location_id=village["_id"])
+    assert snap["city"] == "نصر" and snap["district"] == "أبو سمبل"
+    # العسيرات markaz seat point filled from its seat village
+    # أولاد حمزة. Its 10 evidenced villages were reparented into
+    # قرى مركز العسيرات in the follow-up slice once locations_core
+    # gained the former-grandparent excuse (see
+    # test_eg_osayrat_reparenting below).
+    assert BY_ID["eg-shg-el-osayrat"]["lat"] == 26.39209
+    assert _path(BY_ID["eg-shg-mns-002-2f4b36b0"]) == \
+        ["سوهاج", "العسيرات", "قرى مركز العسيرات", "أولاد حمزة"]
+
+
+def test_eg_osayrat_reparenting():
+    """2026-12-11 follow-up: the 10 evidenced العسيرات villages
+    (Al-Ahram list: 8 formerly المنشأة + المساعيد/أولاد بهيج from
+    جرجا; النويرات per the first report and its arwiki article —
+    الدويرات is a distinct المنشأة village and stays) moved into a
+    new قرى مركز العسيرات unit under the العسيرات markaz, ids and
+    aliases unchanged, former_parent_id/former_grandparent_id
+    recording the two changed chain slots. Stale المنشأة/جرجا
+    chains normalize via the former-grandparent excuse in
+    locations_core. Independence is still incomplete in reality
+    (final prime-ministerial approval pending, services split
+    between المنشأة and جرجا — see docs/EG-COORDS2-2026-12-11.md),
+    which is exactly why the stale chains and old-markaz filters
+    must keep working."""
+    unit = BY_ID["eg-shg-el-osayrat-villages"]
+    assert _path(unit) == ["سوهاج", "العسيرات", "قرى مركز العسيرات"]
+    moved = {  # id: (name, former unit, former markaz)
+        "eg-shg-mns-002-003": ("الأحايوة غرب", "eg-shg-mns-002",
+                               "eg-shg-mns"),
+        "eg-shg-mns-002-a54fd7b2": ("أولاد جبارة", "eg-shg-mns-002",
+                                    "eg-shg-mns"),
+        "eg-shg-mns-002-2f4b36b0": ("أولاد حمزة", "eg-shg-mns-002",
+                                    "eg-shg-mns"),
+        "eg-shg-mns-002-1f4c1b17": ("الرشايدة", "eg-shg-mns-002",
+                                    "eg-shg-mns"),
+        "eg-shg-mns-002-e1eb6161": ("الشهداء", "eg-shg-mns-002",
+                                    "eg-shg-mns"),
+        "eg-shg-mns-002-dc764095": ("النويرات", "eg-shg-mns-002",
+                                    "eg-shg-mns"),
+        "eg-shg-mns-002-d616db99": ("جزيرة أولاد حمزة",
+                                    "eg-shg-mns-002", "eg-shg-mns"),
+        "eg-shg-mns-002-af9354f0": ("عوامر العسيرات",
+                                    "eg-shg-mns-002", "eg-shg-mns"),
+        "eg-shg-ghw-002-3f3ea504": ("أولاد بهيج", "eg-shg-ghw-002",
+                                    "eg-shg-ghw"),
+        "eg-shg-ghw-002-5eb29308": ("المساعيد", "eg-shg-ghw-002",
+                                    "eg-shg-ghw"),
+    }
+    children = [n for n in ACTIVE
+                if n["parent_id"] == "eg-shg-el-osayrat-villages"]
+    assert sorted(n["_id"] for n in children) == sorted(moved)
+    for nid, (name, former_unit, former_markaz) in moved.items():
+        node = BY_ID[nid]
+        assert node["name_ar"] == name and node["active"], nid
+        assert _path(node) == ["سوهاج", "العسيرات",
+                               "قرى مركز العسيرات", name], nid
+        assert node["former_parent_id"] == former_unit, nid
+        assert node["former_grandparent_id"] == former_markaz, nid
+    # Aliases preserved through the move (الأحايوة غرب's short form).
+    assert BY_ID["eg-shg-mns-002-003"]["aliases"] == ["أحايوة غرب"]
+    # الدويرات was NOT moved: distinct المنشأة village.
+    assert _path(BY_ID["eg-shg-mns-002-27dbb87d"])[:2] == \
+        ["سوهاج", "المنشأة"]
+    assert "former_parent_id" not in BY_ID["eg-shg-mns-002-27dbb87d"]
+
+    hamza = "eg-shg-mns-002-2f4b36b0"
+    new_path = ["eg-shg", "eg-shg-el-osayrat",
+                "eg-shg-el-osayrat-villages", hamza]
+    # New canonical chain, full stale chain, and both mixed chains
+    # all normalize to the العسيرات ancestry.
+    for kwargs in (
+            {"region_id": "eg-shg", "city_id": "eg-shg-el-osayrat",
+             "district_id": "eg-shg-el-osayrat-villages",
+             "location_id": hamza},
+            {"region_id": "eg-shg", "city_id": "eg-shg-mns",
+             "district_id": "eg-shg-mns-002", "location_id": hamza},
+            {"city_id": "eg-shg-mns", "district_id": hamza},
+            {"city_id": "eg-shg-mns",
+             "district_id": "eg-shg-el-osayrat-villages",
+             "location_id": hamza},
+            {"city_id": "eg-shg-el-osayrat",
+             "district_id": "eg-shg-mns-002", "location_id": hamza}):
+        snap = resolve_location(INDEX, "EG", **kwargs)
+        assert snap["location_path_ids"] == new_path, kwargs
+        assert snap["city"] == "العسيرات"
+    # جرجا stale chain for its two villages.
+    for nid in ("eg-shg-ghw-002-3f3ea504", "eg-shg-ghw-002-5eb29308"):
+        snap = resolve_location(INDEX, "EG", city_id="eg-shg-ghw",
+                                district_id="eg-shg-ghw-002",
+                                location_id=nid)
+        assert snap["city_id"] == "eg-shg-el-osayrat", nid
+        snap = resolve_location(INDEX, "EG", city_id="eg-shg-ghw",
+                                district_id=nid)
+        assert snap["city_id"] == "eg-shg-el-osayrat", nid
+    # Wrong markaz chains still mismatch: a المنشأة village under
+    # جرجا, a جرجا village under المنشأة, and a wrong rural unit
+    # even with the stale markaz excused.
+    for kwargs in (
+            {"city_id": "eg-shg-ghw", "district_id": hamza},
+            {"city_id": "eg-shg-mns",
+             "district_id": "eg-shg-ghw-002-5eb29308"},
+            {"city_id": "eg-shg-mns", "district_id": "eg-shg-ghw-002",
+             "location_id": hamza}):
+        try:
+            resolve_location(INDEX, "EG", **kwargs)
+            raise AssertionError(f"wrong chain must mismatch: {kwargs}")
+        except Exception as exc:
+            assert getattr(exc, "code", str(exc)) == \
+                "location_parent_mismatch", kwargs
+    # Legacy name chains: old markaz + village name resolves to the
+    # new ancestry; the other old markaz does not leak.
+    snap = resolve_location(INDEX, "EG", city="المنشأة",
+                            district="أولاد حمزة")
+    assert snap["city"] == "العسيرات"
+    assert snap["district_id"] == hamza
+    snap = resolve_location(INDEX, "EG", city="جرجا",
+                            district="المساعيد")
+    assert snap["city"] == "العسيرات"
+    snap = resolve_location(INDEX, "EG", city="العسيرات",
+                            district="أولاد بهيج")
+    assert snap["district_id"] == "eg-shg-ghw-002-3f3ea504"
+    # Filters: new markaz/unit include all 10; stale المنشأة filter
+    # keeps its 8 and جرجا its 2 (services still split there), and
+    # neither old markaz leaks the other's villages.
+    def _filter_ids(**kwargs):
+        clause = location_filter_clause(INDEX, "EG", **kwargs)
+        return set(clause["$or"][0]["location_path_ids"]["$in"])
+    assert set(moved) <= _filter_ids(city_id="eg-shg-el-osayrat")
+    assert set(moved) <= _filter_ids(
+        district_id="eg-shg-el-osayrat-villages")
+    mns_moved = {i for i, v in moved.items() if v[2] == "eg-shg-mns"}
+    ghw_moved = set(moved) - mns_moved
+    assert mns_moved <= _filter_ids(city_id="eg-shg-mns")
+    assert not ghw_moved & _filter_ids(city_id="eg-shg-mns")
+    assert ghw_moved <= _filter_ids(city_id="eg-shg-ghw")
+    assert not mns_moved & _filter_ids(city_id="eg-shg-ghw")
+    assert mns_moved <= _filter_ids(district_id="eg-shg-mns-002")
+    # Counts: +1 unit over the coords2 totals, nothing else moved.
+    assert len(NODES) == 7186
+    assert len(ACTIVE) == 6453

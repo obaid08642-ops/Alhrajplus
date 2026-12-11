@@ -1,0 +1,1228 @@
+{
+ "eg-asw-asw-m-001-2705405d": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الكوبانية",
+  "lat": 24.218333,
+  "lng": 32.837222,
+  "located": [
+   "Q22928654"
+  ],
+  "qid": "Q100259122",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الكوبانية"
+ },
+ "eg-asw-asw-m-001-ed3fc47a": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "غرب أسوان",
+  "lat": 24.107778,
+  "lng": 32.891667,
+  "located": [
+   "Q29937",
+   "Q22928654"
+  ],
+  "qid": "Q12229488",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "غرب أسوان (قرية)"
+ },
+ "eg-asw-kom-002-93d2d9cc": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "سلوا بحري",
+  "lat": 24.7389,
+  "lng": 32.9417,
+  "located": [
+   "Q29937",
+   "Q22930915"
+  ],
+  "qid": "Q22936441",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "سلوا بحري"
+ },
+ "eg-asw-nsr-002-93f5eb55": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "أمبركاب",
+  "lat": 23.628611111,
+  "lng": 32.908055555,
+  "located": [
+   "Q22930082"
+  ],
+  "qid": "Q100259196",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "أمبركاب"
+ },
+ "eg-asw-nsr-002-a7095171": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "دهميت",
+  "lat": 23.776388888,
+  "lng": 32.945555555,
+  "located": [
+   "Q22930082"
+  ],
+  "qid": "Q100259193",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "geonames",
+   "wikidata-label"
+  ],
+  "title": "دهميت"
+ },
+ "eg-asw-nsr-002-b0df446f": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "أبو هور",
+  "lat": 23.483333333,
+  "lng": 32.883333333,
+  "located": [
+   "Q22930082"
+  ],
+  "qid": "Q100259234",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "أبو هور"
+ },
+ "eg-asy-abn-002-1d7499c1": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "دير الجبراوي",
+  "lat": 27.3125,
+  "lng": 31.09222222,
+  "located": [
+   "Q4118830"
+  ],
+  "qid": "Q262079",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "geonames",
+   "wikidata-label"
+  ],
+  "title": "دير الجبراوي"
+ },
+ "eg-asy-abn-002-babe7082": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "دير شو",
+  "lat": 27.295,
+  "lng": 31.1457,
+  "located": [
+   "Q4118830"
+  ],
+  "qid": "Q12212369",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "دير شو"
+ },
+ "eg-asy-asy-villages-252d0598": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "ريفا",
+  "lat": 27.1,
+  "lng": 31.175,
+  "located": [
+   "Q22928655"
+  ],
+  "qid": "Q1686128",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "ريفا"
+ },
+ "eg-asy-asy-villages-dfa89ce0": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "دير درنكة",
+  "lat": 27.111388888,
+  "lng": 31.166666666,
+  "located": [
+   "Q22928655"
+  ],
+  "qid": "Q592644",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "دير درنكة"
+ },
+ "eg-asy-fth-002-b3f36989": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "بني طالب",
+  "lat": 27.1897314,
+  "lng": 31.2515362,
+  "located": null,
+  "qid": "Q138181701",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "wikidata-label"
+  ],
+  "title": null
+ },
+ "eg-asy-mnf-002-b2b3b058": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "عرب العمايم",
+  "lat": 27.303032,
+  "lng": 30.872076,
+  "located": [
+   "Q22929711"
+  ],
+  "qid": "Q12224619",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "عرب العمايم"
+ },
+ "eg-asy-sdf-002-4a9cb0b6": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "كردوس",
+  "lat": 26.94016,
+  "lng": 31.402952,
+  "located": [
+   "Q25461914"
+  ],
+  "qid": "Q12234689",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "كردوس"
+ },
+ "eg-asy-sdf-002-d689efa4": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الكوردي",
+  "lat": 26.926738,
+  "lng": 31.422445,
+  "located": [
+   "Q25461914"
+  ],
+  "qid": "Q12191893",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الكوردي"
+ },
+ "eg-asy-sdf-002-ea94848c": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "البارود شرق",
+  "lat": 26.933333333,
+  "lng": 31.416666666,
+  "located": [
+   "Q25461914"
+  ],
+  "qid": "Q12184206",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "البارود شرق"
+ },
+ "eg-asy-sdf-002-fee0004d": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "كوم أبو حجر",
+  "lat": 26.919722,
+  "lng": 31.367222,
+  "located": [
+   "Q25461914"
+  ],
+  "qid": "Q12236534",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "كوم أبو حجر"
+ },
+ "eg-bns-bba-002-a461e9e3": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "جبل النور، بني سويف",
+  "lat": 28.9462,
+  "lng": 31.0297,
+  "located": [
+   "Q4902946",
+   "Q22932943"
+  ],
+  "qid": "Q12204786",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "geonames"
+  ],
+  "title": "جبل النور (بني سويف)"
+ },
+ "eg-bns-bns-villages-e19162af": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "بلفيا",
+  "lat": 29.12074,
+  "lng": 31.050539,
+  "located": [
+   "Q23952801"
+  ],
+  "qid": "Q12199104",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "بلفيا"
+ },
+ "eg-bns-ihn-002-19eecb12": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "براوة الوقف",
+  "lat": 29.024387,
+  "lng": 30.904391,
+  "located": [
+   "Q22928895"
+  ],
+  "qid": "Q12197833",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "براوة الوقف"
+ },
+ "eg-bns-nsr-002-4e3b68be": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "الحمام، بني سويف",
+  "lat": 29.232036,
+  "lng": 31.01449,
+  "located": [
+   "Q22929952"
+  ],
+  "qid": "Q12186704",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "الحمام (بني سويف)"
+ },
+ "eg-dam-dam-villages-0029872a": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "شط محب والسيالة",
+  "lat": 31.40139,
+  "lng": 31.81194,
+  "located": [
+   "Q22928791"
+  ],
+  "qid": "Q60572997",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "شط محب والسيالة"
+ },
+ "eg-dam-dam-villages-07dba8f9": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "شطا",
+  "lat": 31.408055555,
+  "lng": 31.871111111,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q11955279",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "شطا"
+ },
+ "eg-dam-dam-villages-0b2c671d": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "العدلية",
+  "lat": 31.393782,
+  "lng": 31.763541,
+  "located": [
+   "Q22928791"
+  ],
+  "qid": "Q12190061",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "العدلية (دمياط)"
+ },
+ "eg-dam-dam-villages-2e02a40a": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الشيخ ضرغام",
+  "lat": 31.48701,
+  "lng": 31.83493,
+  "located": [
+   "Q22928791"
+  ],
+  "qid": "Q16124453",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الشيخ ضرغام"
+ },
+ "eg-dam-dam-villages-3f6275cb": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "عزب النهضة",
+  "lat": 31.39575,
+  "lng": 31.784555555,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q95693458",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "عزب النهضة"
+ },
+ "eg-dam-dam-villages-4ecf41da": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "العنانية",
+  "lat": 31.39039,
+  "lng": 31.81385,
+  "located": [
+   "Q22928791"
+  ],
+  "qid": "Q60573118",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "العنانية"
+ },
+ "eg-dam-dam-villages-808ce961": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "البصارطة",
+  "lat": 31.380333,
+  "lng": 31.793611,
+  "located": [
+   "Q22928791"
+  ],
+  "qid": "Q20395806",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "البصارطة"
+ },
+ "eg-dam-dam-villages-8539f001": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "السنانية",
+  "lat": 31.41597,
+  "lng": 31.78593,
+  "located": null,
+  "qid": "Q138193788",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": null
+ },
+ "eg-dam-dam-villages-a03d8dd2": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "شط الخياطة",
+  "lat": 31.46111,
+  "lng": 31.81833,
+  "located": [
+   "Q22928791"
+  ],
+  "qid": "Q60573053",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "شط الخياطة"
+ },
+ "eg-dam-dam-villages-adb3d44d": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "الخُليفِيّة",
+  "lat": 31.370972,
+  "lng": 31.763444,
+  "located": [
+   "Q22928791"
+  ],
+  "qid": "Q60914717",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "الخليفية"
+ },
+ "eg-dam-dam-villages-c33c8b7c": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "شط جريبة",
+  "lat": 31.43323,
+  "lng": 31.83352,
+  "located": [
+   "Q22928791"
+  ],
+  "qid": "Q60573117",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "شط جريبة"
+ },
+ "eg-dam-dam-villages-c61b5afc": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "غيط النصارى",
+  "lat": 31.41681,
+  "lng": 31.83804,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q56406796",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "غيط النصارى"
+ },
+ "eg-dam-dam-villages-f58d30fe": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "أولاد حمام",
+  "lat": 31.37732,
+  "lng": 31.77078,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q6830443",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "أولاد حمام"
+ },
+ "eg-dam-far-002-12670ee5": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الرحامنة",
+  "lat": 31.2961,
+  "lng": 31.7484,
+  "located": "محافظة دمياط",
+  "qid": "Q97104544",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-alias",
+   "wikidata-label"
+  ],
+  "title": null
+ },
+ "eg-dam-far-002-20ccb55a": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "النجارين",
+  "lat": 31.35478,
+  "lng": 31.76104,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q6737945",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "النجارين"
+ },
+ "eg-dam-far-002-2c7fa52c": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الغوابين",
+  "lat": 31.33112,
+  "lng": 31.75952,
+  "located": [
+   "Q22930169"
+  ],
+  "qid": "Q21190487",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الغوابين"
+ },
+ "eg-dam-far-002-426bf37d": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "كفر الغوابين",
+  "lat": 31.32986,
+  "lng": 31.76497,
+  "located": [
+   "Q22930169"
+  ],
+  "qid": "Q97133359",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "كفر الغوابين"
+ },
+ "eg-dam-far-002-60becea3": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "الأربعين (دمياط)",
+  "lat": 31.25471,
+  "lng": 31.70425,
+  "located": [
+   "Q22930169"
+  ],
+  "qid": "Q97134459",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "الأربعين (دمياط)"
+ },
+ "eg-dam-far-002-76437d66": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "حجاجة",
+  "lat": 31.25775,
+  "lng": 31.74695,
+  "located": [
+   "Q22930169"
+  ],
+  "qid": "Q97135480",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "حجاجة"
+ },
+ "eg-dam-far-002-96bfe34b": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الضهرة",
+  "lat": 31.35455,
+  "lng": 31.76721,
+  "located": [
+   "Q22930169"
+  ],
+  "qid": "Q61059761",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الضهرة (دمياط)"
+ },
+ "eg-dam-far-002-9933f949": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "السالمية (دمياط)",
+  "lat": 31.35661,
+  "lng": 31.76028,
+  "located": [
+   "Q22930169"
+  ],
+  "qid": "Q97133664",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "السالمية (دمياط)"
+ },
+ "eg-dam-far-002-b382438e": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "أبو جريدة",
+  "lat": 31.30694,
+  "lng": 31.75417,
+  "located": [
+   "Q22930169"
+  ],
+  "qid": "Q97104552",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "أبو جريدة"
+ },
+ "eg-dam-far-002-cda5e405": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "العطوي",
+  "lat": 31.33531,
+  "lng": 31.77117,
+  "located": [
+   "Q22930169"
+  ],
+  "qid": "Q97104480",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "العطوي"
+ },
+ "eg-dam-far-002-e3205718": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "العزازمة (دمياط)",
+  "lat": 31.30684,
+  "lng": 31.74106,
+  "located": [
+   "Q22930169"
+  ],
+  "qid": "Q97104818",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "العزازمة (دمياط)"
+ },
+ "eg-dam-far-002-e4b479a7": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "منشأة كرم ورزوق",
+  "lat": 31.25063,
+  "lng": 31.73957,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q12245510",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "منشأة كرم ورزوق"
+ },
+ "eg-dam-kbt-002-03337c53": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "أم الرضا الجديدة (كفر البطيخ)",
+  "lat": 31.41856,
+  "lng": 31.6148,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q97980930",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-alias"
+  ],
+  "title": "أم الرضا الجديدة (كفر البطيخ)"
+ },
+ "eg-dam-kbt-002-4dd5146a": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "الهواشم (كفر البطيخ)",
+  "lat": 31.4,
+  "lng": 31.708055555555557,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q97980659",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-alias"
+  ],
+  "title": "الهواشم"
+ },
+ "eg-dam-kbt-002-cde7f552": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "أم الرضا",
+  "lat": 31.40666,
+  "lng": 31.61312,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q12180378",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "أم الرضا (كفر البطيخ)"
+ },
+ "eg-dam-ksd-002-0132bb10": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "منشأة ناصر (دمياط)",
+  "lat": 31.39433,
+  "lng": 31.53243,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97574672",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title"
+  ],
+  "title": "منشأة ناصر (دمياط)"
+ },
+ "eg-dam-ksd-002-14d03a49": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الدهايمة",
+  "lat": 31.376,
+  "lng": 31.52045,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97574562",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الدهايمة"
+ },
+ "eg-dam-ksd-002-4c10584c": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "الإسماعيلية (كفر سعد)",
+  "lat": 31.37873,
+  "lng": 31.68589,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97999481",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "الإسماعيلية (كفر سعد)"
+ },
+ "eg-dam-ksd-002-58332973": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الزهراء",
+  "lat": 31.29078,
+  "lng": 31.65645,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q12188141",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الزهراء"
+ },
+ "eg-dam-ksd-002-5e7a84c5": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "أبو راشد (كفر سعد)",
+  "lat": 31.36846,
+  "lng": 31.59984,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97579507",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "أبو راشد (كفر سعد)"
+ },
+ "eg-dam-ksd-002-646eb524": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "النواصرية",
+  "lat": 31.338605305,
+  "lng": 31.646016161,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97573823",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "النواصرية"
+ },
+ "eg-dam-ksd-002-667de63c": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "اللوزي (كفر سعد)",
+  "lat": 31.36785,
+  "lng": 31.71117,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97579767",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "اللوزي (كفر سعد)"
+ },
+ "eg-dam-ksd-002-691990a7": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "دار السلام (كفر سعد)",
+  "lat": 31.32452,
+  "lng": 31.62058,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q95688951",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title"
+  ],
+  "title": "دار السلام"
+ },
+ "eg-dam-ksd-002-6ea42002": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "كفر المرابعين الشرقية",
+  "lat": 31.37848,
+  "lng": 31.51513,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97981347",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "كفر المرابعين الشرقية"
+ },
+ "eg-dam-ksd-002-99b7318e": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "تفتيش ثان (كفر سعد)",
+  "lat": 31.35,
+  "lng": 31.68333,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97579598",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-alias"
+  ],
+  "title": "تفتيش ثان"
+ },
+ "eg-dam-ksd-002-b51f6d89": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "البدراوي (كفر سعد)",
+  "lat": 31.33363,
+  "lng": 31.61565,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97574824",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "البدراوي (كفر سعد)"
+ },
+ "eg-dam-ksd-002-c6e4b086": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الإبراهيمية القبلية",
+  "lat": 31.37805,
+  "lng": 31.61928,
+  "located": [
+   "Q30644"
+  ],
+  "qid": "Q12183893",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الإبراهيمية القبلية"
+ },
+ "eg-dam-ksd-002-e937f8b8": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "التوفيقية (كفر سعد)",
+  "lat": 31.39591,
+  "lng": 31.68645,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97999474",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-alias"
+  ],
+  "title": "التوفيقية (كفر سعد)"
+ },
+ "eg-dam-ksd-002-ea43cb4d": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الإبراهيمية البحرية",
+  "lat": 31.39263,
+  "lng": 31.6206,
+  "located": [
+   "Q22930830"
+  ],
+  "qid": "Q97579572",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الإبراهيمية البحرية"
+ },
+ "eg-dam-zar-002-2960c689": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "السلام (دمياط)",
+  "lat": 31.21762,
+  "lng": 31.67974,
+  "located": [
+   "Q22930671"
+  ],
+  "qid": "Q97376065",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title"
+  ],
+  "title": "السلام (دمياط)"
+ },
+ "eg-dam-zar-002-49d98086": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "الباز (دمياط)",
+  "lat": 31.18911,
+  "lng": 31.63899,
+  "located": [
+   "Q22930671"
+  ],
+  "qid": "Q97376073",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title"
+  ],
+  "title": "الباز"
+ },
+ "eg-dam-zar-002-70ab587d": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "ميت الخولي عبد الله",
+  "lat": 31.20103,
+  "lng": 31.62539,
+  "located": [
+   "Q22930671"
+  ],
+  "qid": "Q12246446",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "osm",
+   "osm-expanded",
+   "wikidata-label"
+  ],
+  "title": "ميت الخولي عبد الله"
+ },
+ "eg-dam-zar-002-f402079f": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الكاشف الجديد",
+  "lat": 31.24616,
+  "lng": 31.67874,
+  "located": [
+   "Q22930671"
+  ],
+  "qid": "Q97376152",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الكاشف الجديد"
+ },
+ "eg-shg-akh-002-720439ef": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "السلاموني",
+  "lat": 26.37,
+  "lng": 31.64,
+  "located": [
+   "Q22928619"
+  ],
+  "qid": "Q5350671",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "السلاموني"
+ },
+ "eg-shg-bal-002-50e78fbf": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "قرية يعقوب، جمهورية مصر العربية",
+  "lat": 26.247679,
+  "lng": 31.8898476,
+  "located": [
+   "Q22929186"
+  ],
+  "qid": "Q12251911",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title"
+  ],
+  "title": "يعقوب (سوهاج)"
+ },
+ "eg-shg-ghn-002-104b2789": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "عمر بن الخطاب، سوهاج",
+  "lat": 26.68138888888889,
+  "lng": 31.44388888888889,
+  "located": [
+   "Q6022910"
+  ],
+  "qid": "Q12228410",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-alias"
+  ],
+  "title": "عمر بن الخطاب (سوهاج)"
+ },
+ "eg-shg-soh-villages-eaf4b4d0": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "القرامطة غرب",
+  "lat": 26.62,
+  "lng": 31.672777777,
+  "located": [
+   "Q22932864"
+  ],
+  "qid": "Q12191232",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "القرامطة غرب"
+ },
+ "eg-shg-soh-villages-f1797ea0": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الشيخ مكرم",
+  "lat": 26.594723,
+  "lng": 31.698455,
+  "located": [
+   "Q22932864"
+  ],
+  "qid": "Q12189263",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "arzwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الشيخ مكرم"
+ },
+ "eg-shg-tma-002-a3718fab": {
+  "attribution": "Wikidata P625 (CC0); ar/arz Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "نزلة الدويك",
+  "lat": 26.806409,
+  "lng": 31.3661341,
+  "located": null,
+  "qid": "Q138205445",
+  "round": "eg-coords2-2026-12-11",
+  "sources": [
+   "wikidata-label"
+  ],
+  "title": null
+ }
+}

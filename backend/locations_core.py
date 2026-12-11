@@ -401,6 +401,45 @@ class LocationIndex:
             cur = nxt
         return cur
 
+    def _validated_former(self, node: Optional[Dict], field: str,
+                          offset: int) -> Optional[Dict]:
+        """One validated former-ancestor link (see former_ancestors).
+
+        Soundness guards — anything else returns None and the strict
+        chain check stands: the former ancestor must exist, be in the
+        SAME country (total country isolation, checked before any
+        level arithmetic is trusted), sit exactly ``offset`` levels
+        above the node, and differ from the node's CURRENT ancestor
+        at that offset (a link naming the current ancestor excuses
+        nothing). Ids are never deleted or reused in this system
+        (import never deletes; merged losers keep their ids), so the
+        reference cannot be ambiguous.
+        """
+        if not node:
+            return None
+        fid = node.get(field)
+        if not fid or fid == node["_id"]:
+            return None
+        former = self.by_id.get(str(fid))
+        if former is None or former["country"] != node["country"]:
+            return None
+        if LEVEL_ORDER.get(former["level"], 9) != \
+                LEVEL_ORDER.get(node["level"], 9) - offset:
+            return None
+        current, seen = node, set()
+        for _ in range(offset):
+            pid = current.get("parent_id")
+            if not pid or pid in seen:
+                current = None
+                break
+            seen.add(pid)
+            current = self.by_id.get(str(pid))
+            if current is None:
+                break
+        if current is not None and current["_id"] == former["_id"]:
+            return None
+        return former
+
     def former_parent(self, node: Optional[Dict]) -> Optional[Dict]:
         """Validated ``former_parent_id`` (reparenting redirect).
 
@@ -409,29 +448,41 @@ class LocationIndex:
         ``former_parent_id``: the parent it had before the move. A
         stale client chain naming that old parent is then accepted
         and normalized to the current ancestry instead of raising
-        ``location_parent_mismatch`` (see resolve_location).
-
-        Soundness guards — anything else returns None and the strict
-        chain check stands: the former parent must exist, be in the
-        SAME country (total country isolation), sit exactly one level
-        above the node, and differ from the current parent. Ids are
-        never deleted or reused in this system (import never deletes;
-        merged losers keep their ids), so the reference cannot be
-        ambiguous. Only ONE hop is remembered: a node reparented
-        twice excuses only the most recent former parent.
+        ``location_parent_mismatch`` (see resolve_location). Only ONE
+        hop is remembered: a node reparented twice excuses only the
+        most recent former parent.
         """
-        if not node:
-            return None
-        fid = node.get("former_parent_id")
-        if not fid or fid == node.get("parent_id") or fid == node["_id"]:
-            return None
-        parent = self.by_id.get(str(fid))
-        if parent is None or parent["country"] != node["country"]:
-            return None
-        if LEVEL_ORDER.get(parent["level"], 9) != \
-                LEVEL_ORDER.get(node["level"], 9) - 1:
-            return None
-        return parent
+        return self._validated_former(node, "former_parent_id", 1)
+
+    def former_grandparent(self, node: Optional[Dict]) -> Optional[Dict]:
+        """Validated ``former_grandparent_id`` (two-slot reparenting).
+
+        Some moves change TWO chain slots at once: an EG village
+        moving from قرى مركز المنشأة (adm3 under المنشأة adm2) to a
+        new قرى مركز العسيرات unit (adm3 under العسيرات adm2) has a
+        new parent AND a new grandparent, so a stale chain naming
+        المنشأة + قرى مركز المنشأة needs both slots excused.
+        ``former_grandparent_id`` records the pre-move grandparent;
+        it may also stand alone when only the grandparent slot
+        changed (the parent unit itself moved between markazes).
+        """
+        return self._validated_former(node, "former_grandparent_id", 2)
+
+    def former_ancestors(self, node: Optional[Dict]) -> List[Dict]:
+        """All validated former ancestors of a node, nearest first.
+
+        Bounded by construction: at most two links (former parent,
+        former grandparent), each independently validated for country
+        isolation and exact level offset — never a recursive walk
+        over other nodes' former links, so a chain of stale data
+        cannot widen the excuse beyond the two recorded slots.
+        """
+        out = []
+        for former in (self.former_parent(node),
+                       self.former_grandparent(node)):
+            if former is not None:
+                out.append(former)
+        return out
 
     def ancestors(self, node: Dict) -> List[Dict]:
         path, seen, cur = [], set(), node
@@ -512,22 +563,25 @@ def _snapshot(index: LocationIndex, deepest: Optional[Dict],
 def _former_excuses(index: LocationIndex, supplied: Optional[Dict],
                     raw_id: Optional[str], witnesses: List[Dict]) -> bool:
     """True when a supplied ancestor that conflicts with the canonical
-    chain is explained by a ``former_parent_id`` link.
+    chain is explained by a former-ancestor link (``former_parent_id``
+    or ``former_grandparent_id`` — a two-slot move such as an EG
+    village changing both its rural unit and its markaz).
 
     The excuse must be witnessed by a node the client actually named
     or that sits on the canonical path — never by an unrelated node
     elsewhere in the tree that happens to share the same former
-    parent. ``raw_id`` is the id as supplied, before merged_into
-    redirection, so a chain naming a since-merged former parent is
-    still recognized.
+    ancestor. ``raw_id`` is the id as supplied, before merged_into
+    redirection, so a chain naming a since-merged former ancestor is
+    still recognized. Each slot is excused independently: a stale
+    grandparent does not excuse a wrong parent, or vice versa.
     """
     if supplied is None:
         return False
     ids = {supplied["_id"], str(raw_id)} if raw_id else {supplied["_id"]}
     for witness in witnesses:
-        former = index.former_parent(witness)
-        if former is not None and former["_id"] in ids:
-            return True
+        for former in index.former_ancestors(witness):
+            if former["_id"] in ids:
+                return True
     return False
 
 
@@ -566,18 +620,19 @@ def resolve_location(index: LocationIndex, country: str, *,
 
     IDs win when supplied (names are then ignored). Parent chain and
     country must match. One exception: a supplied ancestor that is a
-    node's validated ``former_parent_id`` (the chain was correct
-    before a reparenting) is accepted and the snapshot is normalized
-    to the CURRENT ancestry — stale clients/bookmarks keep working
-    instead of failing with location_parent_mismatch. The same
-    normalization applies when the named deepest node is a merged
-    duplicate loser and the supplied ancestor is from the loser's
-    original chain (cross-parent dedup). The deepest node itself
-    must still be active and in-country; a wrong chain with no
-    former-parent or merged-loser link still mismatches. Name-only
-    payloads resolve via aliases (حي الملقا = الملقا, مدينة القاهرة =
-    القاهرة, Cairo = القاهرة), with the same former-parent and
-    merged-loser fallbacks for a district named under its old city.
+    node's validated former parent or former grandparent (the chain
+    was correct before a reparenting) is accepted and the snapshot
+    is normalized to the CURRENT ancestry — stale clients/bookmarks
+    keep working instead of failing with location_parent_mismatch.
+    The same normalization applies when the named deepest node is a
+    merged duplicate loser and the supplied ancestor is from the
+    loser's original chain (cross-parent dedup). The deepest node
+    itself must still be active and in-country; a wrong chain with
+    no former-ancestor or merged-loser link still mismatches.
+    Name-only payloads resolve via aliases (حي الملقا = الملقا,
+    مدينة القاهرة = القاهرة, Cairo = القاهرة), with the same
+    former-ancestor and merged-loser fallbacks for a district named
+    under its old city.
     Raises LocationError with a stable code; never silently accepts.
     """
     cc = str(country or "").upper()
@@ -784,14 +839,16 @@ def resolve_location(index: LocationIndex, country: str, *,
             return _snapshot(index, district_matches[0], region, candidate,
                              district_matches[0])
         # Stale name chain: the district used to sit under this city
-        # before a reparenting. The former-parent link pins the exact
-        # node, so same-named districts elsewhere cannot leak in; the
-        # snapshot carries the CURRENT city/region.
+        # before a reparenting (directly, or two slots down via a
+        # rural unit under the old markaz — former grandparent). The
+        # former-ancestor link pins the exact node, so same-named
+        # districts elsewhere cannot leak in; the snapshot carries
+        # the CURRENT city/region.
         former_matches = [
             n for n in index.find_by_name(cc, district_name,
                                           levels=("adm3", "city"))
-            if (fp := index.former_parent(n)) is not None
-            and fp["_id"] == candidate["_id"]]
+            if candidate["_id"] in
+            [fa["_id"] for fa in index.former_ancestors(n)]]
         if former_matches:
             node = former_matches[0]
             chain = index.ancestors(node)
@@ -881,19 +938,20 @@ def location_filter_clause(index: LocationIndex, country: str, *,
               and index.merged_target(n)["_id"] in descendant_set]
     descendant_ids += [n["_id"] for n in losers
                        if n["_id"] not in descendant_set]
-    # Reparented nodes: a stale filter on the OLD parent must still
-    # find listings whose stored path was already migrated to the new
-    # ancestry (the district id itself is in their path). Include the
-    # current subtree of every node whose validated former parent is
-    # inside this filter's subtree. The reverse needs no help: the
-    # new parent's descendant ids already contain the district id,
-    # which unmigrated listings carry in location_path_ids. Stored
+    # Reparented nodes: a stale filter on the OLD parent (or old
+    # grandparent, for a two-slot move) must still find listings
+    # whose stored path was already migrated to the new ancestry
+    # (the district id itself is in their path). Include the current
+    # subtree of every node with a validated former ancestor inside
+    # this filter's subtree. The reverse needs no help: the new
+    # parent's descendant ids already contain the district id, which
+    # unmigrated listings carry in location_path_ids. Stored
     # snapshots themselves are the migration script's job, not this
     # clause's.
     former_roots = [n for n in index.nodes
                     if n["_id"] not in descendant_set
-                    and (fp := index.former_parent(n)) is not None
-                    and fp["_id"] in descendant_set]
+                    and any(fa["_id"] in descendant_set
+                            for fa in index.former_ancestors(n))]
     for root in former_roots:
         for desc in index.descendants(root["_id"]):
             if desc["_id"] not in descendant_set:

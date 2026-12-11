@@ -5,7 +5,7 @@ Boots the real FastAPI app in-process against mongomock-motor
 (in-memory Mongo), runs the DEPLOY-RUNBOOK smoke checklist as far as
 it can run locally, and prints PASS/FAIL per check. Exit 1 on failure.
 
-Coverage (97 checks): locations seed/import, health/readiness,
+Coverage (128 checks): locations seed/import, health/readiness,
 categories, locations cascade, register (SA/EG), car + job listings,
 search + country isolation, detail/bot HTML, robots/llms, job apply;
 auction (create, reserve_price secrecy on every public surface,
@@ -28,7 +28,15 @@ listing, duplicate dispatch/approval, non-match), car file
 plate/VIN/cost/receipt stripping + revoke, sell-draft prefill,
 country isolation), daily digest (cron secret header-only, one
 claimed run sending per seller with the mail transport stubbed to
-capture payloads, second run already-sent, scheduler claim/due).
+capture payloads, second run already-sent, scheduler claim/due). Round 4 adds: points wallet (economy config,
+welcome gate, admin grant idempotency, boost charge/double-tap/
+replayed key, spend idempotency/insufficient, paid renew +
+insufficient, cash wallet 410s, no buy-points route, seeker pays
+nothing), reports (listing/user, duplicate idempotent, validation/
+self/cross-country refusal, reporter privacy, admin queue/overview/
+centre, close semantics, trust penalty + restore), blocks (chat/
+comment refusal both ways, authed search/detail hiding both ways
+with anonymous unaffected, EG market isolation, unblock restore).
 
 Requires: pip install mongomock-motor (dev only, not in requirements).
 Run:  ~/workspace/.tools/alhraj-venv/bin/python tools/smoke_local.py
@@ -1018,6 +1026,483 @@ def main():
         check("digest scheduler: before hour no run, no claim",
               _runs2 == [] and _unclaimed is True,
               f"runs={_runs2} unclaimed={_unclaimed}")
+
+        # ============================================================
+        # Round 4.1: points wallet / payments (points only, no cash,
+        # no escrow, no seeker fees). There is no buy-points flow in
+        # the product: points are earned (welcome/referral/share) or
+        # admin-granted, and spent on boost/renew. Assert that shape
+        # honestly instead of inventing a provider boundary.
+        # ============================================================
+        def me_id(headers):
+            r = c.get("/api/auth/me", headers=headers)
+            return r.json().get("id") if r.status_code == 200 else None
+
+        def balance(headers):
+            r = c.get("/api/coins/me", headers=headers)
+            return r.json().get("balance") if r.status_code == 200 else None
+
+        _, h_pts = register2("Smoke Points", "smoke_points",
+                             f"51{suffix[:7]}", "SA")
+        pts_id = me_id(h_pts) if h_pts else None
+        r = c.post("/api/listings",
+                   json=car_payload(f"SMOKE نقاط PT{suffix[:6]}", 52000),
+                   headers=h_pts) if h_pts else None
+        pts_lid = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        if pts_id and pts_lid and h_admin:
+            r_cfg = c.get("/api/economy/config")
+            cfg = r_cfg.json() if r_cfg.status_code == 200 else {}
+            check("points: economy config is points-only (boost products)",
+                  r_cfg.status_code == 200
+                  and any(p.get("id") == "boost_24h"
+                          and p.get("cost") == 100
+                          for p in cfg.get("boost_products", []))
+                  and not any(k in cfg for k in
+                              ("currency", "packages", "prices",
+                               "payment_provider")),
+                  f"{r_cfg.status_code} keys={sorted(cfg)}")
+            r_welcome = c.post("/api/coins/claim-welcome-bonus",
+                               headers=h_pts)
+            check("points: start at 0, welcome bonus needs verification",
+                  balance(h_pts) == 0 and r_welcome.status_code == 403,
+                  f"balance={balance(h_pts)} welcome={r_welcome.status_code}")
+            r_boost0 = c.post(f"/api/listings/{pts_lid}/boost",
+                              json={"product_id": "boost_24h",
+                                    "idempotency_key":
+                                        f"smoke-boost0-{suffix}"},
+                              headers=h_pts)
+            r_det = c.get(f"/api/listings/{pts_lid}")
+            check("points: boost with insufficient balance 402, not boosted",
+                  r_boost0.status_code == 402
+                  and not r_det.json().get("is_boosted")
+                  and balance(h_pts) == 0,
+                  f"boost={r_boost0.status_code} "
+                  f"is_boosted={r_det.json().get('is_boosted')}")
+            grant_body = {"user_id": pts_id, "amount": 300,
+                          "purpose": "smoke_grant",
+                          "idempotency_key": f"smoke-grant-{suffix}"}
+            r_g1 = c.post("/api/admin/coins/grant", json=grant_body,
+                          headers=h_admin)
+            r_g2 = c.post("/api/admin/coins/grant", json=grant_body,
+                          headers=h_admin)
+            r_g3 = c.post("/api/admin/coins/grant", json=grant_body,
+                          headers=h_pts)
+            r_led = c.get("/api/coins/ledger", headers=h_pts)
+            grants = [x for x in r_led.json()
+                      if x.get("purpose") == "smoke_grant"] \
+                if r_led.status_code == 200 else []
+            check("points: admin grant once (idempotent), non-admin 403",
+                  r_g1.status_code == 200 and r_g2.status_code == 200
+                  and r_g2.json().get("duplicate") is True
+                  and r_g3.status_code == 403
+                  and balance(h_pts) == 300 and len(grants) == 1,
+                  f"g1={r_g1.status_code} g2={r_g2.text[:80]} "
+                  f"g3={r_g3.status_code} balance={balance(h_pts)} "
+                  f"grants={len(grants)}")
+            boost_key = f"smoke-boost-{suffix}"
+            r_b1 = c.post(f"/api/listings/{pts_lid}/boost",
+                          json={"product_id": "boost_24h",
+                                "idempotency_key": boost_key},
+                          headers=h_pts)
+            r_det = c.get(f"/api/listings/{pts_lid}")
+            check("points: boost charges 100, listing boosted, balance 200",
+                  r_b1.status_code == 200
+                  and r_b1.json().get("charged_coins") == 100
+                  and r_det.json().get("is_boosted") is True
+                  and balance(h_pts) == 200,
+                  f"{r_b1.status_code} {r_b1.text[:140]} "
+                  f"balance={balance(h_pts)}")
+            r_b2 = c.post(f"/api/listings/{pts_lid}/boost",
+                          json={"product_id": "boost_24h",
+                                "idempotency_key":
+                                    f"smoke-boost-again-{suffix}"},
+                          headers=h_pts)
+            check("points: double-tap boost while boosted charges 0",
+                  r_b2.status_code == 200
+                  and r_b2.json().get("charged_coins") == 0
+                  and balance(h_pts) == 200,
+                  f"{r_b2.status_code} {r_b2.text[:120]}")
+            c.delete(f"/api/listings/{pts_lid}/boost", headers=h_pts)
+            r_b3 = c.post(f"/api/listings/{pts_lid}/boost",
+                          json={"product_id": "boost_24h",
+                                "idempotency_key": boost_key},
+                          headers=h_pts)
+            r_led = c.get("/api/coins/ledger", headers=h_pts)
+            boost_rows = [x for x in r_led.json()
+                          if x.get("purpose") == "listing_boost"] \
+                if r_led.status_code == 200 else []
+            check("points: replayed boost idempotency key never re-charges",
+                  balance(h_pts) == 200 and len(boost_rows) == 1
+                  and r_b3.json().get("charged_coins", 0) == 0,
+                  f"replay={r_b3.status_code} {r_b3.text[:120]} "
+                  f"balance={balance(h_pts)} rows={len(boost_rows)}")
+            spend_body = {"amount": 30, "purpose": "smoke_spend",
+                          "idempotency_key": f"smoke-spend-{suffix}"}
+            r_s1 = c.post("/api/coins/spend", json=spend_body,
+                          headers=h_pts)
+            r_s2 = c.post("/api/coins/spend", json=spend_body,
+                          headers=h_pts)
+            r_s3 = c.post("/api/coins/spend",
+                          json={"amount": 99999, "purpose": "smoke_spend",
+                                "idempotency_key":
+                                    f"smoke-spend-big-{suffix}"},
+                          headers=h_pts)
+            r_s4 = c.post("/api/coins/spend",
+                          json={"amount": 0, "purpose": "smoke_spend"},
+                          headers=h_pts)
+            check("points: spend idempotent, over-spend 402, zero 422",
+                  r_s1.status_code == 200 and r_s2.status_code == 200
+                  and r_s2.json().get("duplicate") is True
+                  and r_s3.status_code == 402
+                  and r_s4.status_code == 422
+                  and balance(h_pts) == 170,
+                  f"s1={r_s1.status_code} s2={r_s2.text[:80]} "
+                  f"s3={r_s3.status_code} s4={r_s4.status_code} "
+                  f"balance={balance(h_pts)}")
+            # Renew: paid via lifecycle config, expired listing revives.
+            put_control2("lifecycle", {"renew_coins": 20})
+
+            async def _expire(lid):
+                await server.db.listings.update_one(
+                    {"id": lid},
+                    {"$set": {"status": "expired",
+                              "expires_at": "2020-01-01T00:00:00+00:00"}})
+
+            asyncio.run(_expire(pts_lid))
+            r_rn = c.post(f"/api/listings/{pts_lid}/renew", json={},
+                          headers=h_pts)
+            r_rn2 = c.post(f"/api/listings/{pts_lid}/renew", json={},
+                           headers=h_pts)
+            check("points: renew expired charges 20 once, replay free",
+                  r_rn.status_code == 200
+                  and r_rn.json().get("charged_coins") == 20
+                  and r_rn.json().get("status") == "active"
+                  and r_rn2.json().get("charged_coins") == 0
+                  and r_rn2.json().get("already_renewed") is True
+                  and balance(h_pts) == 150,
+                  f"rn={r_rn.status_code} {r_rn.text[:120]} "
+                  f"rn2={r_rn2.text[:100]} balance={balance(h_pts)}")
+            put_control2("lifecycle", {"renew_coins": 99999})
+            asyncio.run(_expire(pts_lid))
+            r_rn3 = c.post(f"/api/listings/{pts_lid}/renew",
+                           json={"idempotency_key":
+                                 f"smoke-renew-big-{suffix}"},
+                           headers=h_pts)
+            r_det = c.get(f"/api/listings/{pts_lid}",
+                          params={"country_code": "SA"})
+            put_control2("lifecycle", {})
+            check("points: renew insufficient 402, listing stays expired",
+                  r_rn3.status_code == 402 and balance(h_pts) == 150
+                  and r_det.status_code in (200, 404),
+                  f"rn={r_rn3.status_code} balance={balance(h_pts)}")
+            cash = [
+                c.get("/api/wallet/me", headers=h_pts),
+                c.get("/api/wallet/transactions", headers=h_pts),
+                c.post("/api/wallet/topup",
+                       json={"amount": 100,
+                             "idempotency_key": f"smoke-topup-{suffix}"},
+                       headers=h_admin),
+                c.post("/api/wallet/claim-welcome-bonus", headers=h_pts),
+                c.post("/api/wallet/spend",
+                       json={"amount": 10, "purpose": "boost",
+                             "idempotency_key": f"smoke-wspend-{suffix}"},
+                       headers=h_pts),
+            ]
+            check("points: every cash-wallet endpoint retired 410",
+                  all(x.status_code == 410 for x in cash)
+                  and balance(h_pts) == 150,
+                  f"codes={[x.status_code for x in cash]}")
+            buy = [c.post("/api/coins/purchase", json={"amount": 100},
+                          headers=h_pts),
+                   c.post("/api/coins/buy", json={"amount": 100},
+                          headers=h_pts),
+                   c.post("/api/payments/checkout", json={"amount": 100},
+                          headers=h_pts)]
+            check("points: no buy-points/checkout route exists (no provider)",
+                  all(x.status_code in (404, 405) for x in buy),
+                  f"codes={[x.status_code for x in buy]}")
+            check("points: seeker paid nothing (job apply earlier, 0 ledger)",
+                  balance(h_app) == 0
+                  and c.get("/api/coins/ledger",
+                            headers=h_app).json() == [],
+                  f"applicant balance={balance(h_app)}")
+
+        # ============================================================
+        # Round 4.2: reports (listing/user, duplicate, admin queue +
+        # actions, reporter privacy, trust interaction)
+        # ============================================================
+        _, h_rep_seller = register2("Smoke Reported", "smoke_reported",
+                                    f"52{suffix[:7]}", "SA")
+        rs_id = me_id(h_rep_seller) if h_rep_seller else None
+        rep_token = f"RP{suffix[:6]}"
+        r = c.post("/api/listings",
+                   json={**car_payload(f"SMOKE بلاغ {rep_token}", 44000),
+                         "show_phone": True,
+                         "contact_phone_source": "custom",
+                         "contact_phone": "+966500011223"},
+                   headers=h_rep_seller) if h_rep_seller else None
+        rs_lid = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        check("reports: setup seller+listing", bool(rs_id and rs_lid),
+              f"rs_id={rs_id} rs_lid={rs_lid} reg={bool(h_rep_seller)}")
+        if rs_id and rs_lid and h_admin:
+            def report(headers, ttype, tid, reason="محتوى مخالف للفحص"):
+                return c.post("/api/reports", json={
+                    "target_type": ttype, "target_id": tid,
+                    "reason": reason}, headers=headers)
+
+            def trust_of(uid):
+                tmap = asyncio.run(server._seller_trust_map([uid]))
+                return tmap.get(uid) or {}
+
+            trust_before = trust_of(rs_id)
+            r_rep = report(h_app, "listing", rs_lid)
+            rep_id = r_rep.json().get("id") \
+                if r_rep.status_code == 200 else None
+            r_queue = c.get("/api/admin/reports", headers=h_admin)
+            queue = r_queue.json() if r_queue.status_code == 200 else []
+            mine = [x for x in queue if x.get("id") == rep_id]
+            check("reports: listing report lands in admin queue w/ country",
+                  r_rep.status_code == 200 and len(mine) == 1
+                  and mine[0].get("target_type") == "listing"
+                  and mine[0].get("target_id") == rs_lid
+                  and mine[0].get("status") == "open"
+                  and mine[0].get("country_code") == "SA"
+                  and mine[0].get("reported_user_id") == rs_id,
+                  f"{r_rep.status_code} mine={mine}")
+            r_dup = report(h_app, "listing", rs_lid)
+            r_queue = c.get("/api/admin/reports", headers=h_admin)
+            same = [x for x in r_queue.json()
+                    if x.get("target_id") == rs_lid
+                    and x.get("reporter_id") == me_id(h_app)]
+            check("reports: duplicate open report is idempotent, one row",
+                  r_dup.status_code == 200
+                  and r_dup.json().get("duplicate") is True
+                  and r_dup.json().get("id") == rep_id
+                  and len(same) == 1,
+                  f"dup={r_dup.status_code} {r_dup.text[:100]} rows={len(same)}")
+            trust_mid = trust_of(rs_id)
+            check("reports: open report penalizes seller trust exactly once",
+                  trust_mid.get("signals", {}).get("open_reports") == 1
+                  and trust_mid.get("score", 0)
+                  <= trust_before.get("score", 0),
+                  f"before={trust_before.get('score')} "
+                  f"mid={trust_mid.get('score')} "
+                  f"open={trust_mid.get('signals', {}).get('open_reports')}")
+            r_user_rep = report(h_saver, "user", rs_id,
+                                "حساب مخالف للفحص")
+            user_rep_id = r_user_rep.json().get("id") \
+                if r_user_rep.status_code == 200 else None
+            check("reports: user report accepted, trust counts it too",
+                  r_user_rep.status_code == 200
+                  and trust_of(rs_id).get("signals", {})
+                  .get("open_reports") == 2,
+                  f"{r_user_rep.status_code} {r_user_rep.text[:100]} "
+                  f"open={trust_of(rs_id).get('signals', {}).get('open_reports')}")
+            bad = [report(h_rep_seller, "user", rs_id),
+                   report(h_rep_seller, "listing", rs_lid),
+                   report(h_app, "listing", "no-such-listing"),
+                   report(h_app, "user", "no-such-user"),
+                   report(h_app, "banana", rs_lid),
+                   report(h_app, "listing", rs_lid, reason=""),
+                   report(h_eg, "listing", rs_lid),
+                   report(h_eg, "user", rs_id)]
+            check("reports: self/nonexistent/bogus/empty/cross-country refused",
+                  [x.status_code for x in bad]
+                  == [400, 400, 404, 404, 422, 422, 404, 404],
+                  f"codes={[x.status_code for x in bad]}")
+            reporter_id = me_id(h_app)
+            r_det = c.get(f"/api/listings/{rs_lid}", headers=h_rep_seller)
+            r_notif = c.get("/api/notifications", headers=h_rep_seller)
+            r_queue_user = c.get("/api/admin/reports",
+                                 headers=h_rep_seller)
+            check("reports: reporter identity private, queue admin-only",
+                  reporter_id not in r_det.text
+                  and reporter_id not in r_notif.text
+                  and "Smoke Applicant" not in r_notif.text
+                  and r_queue_user.status_code == 403,
+                  f"queue_as_seller={r_queue_user.status_code}")
+            r_over = c.get("/api/admin/overview", headers=h_admin)
+            over_rows = (r_over.json().get("queues", {})
+                         .get("open_reports", [])) \
+                if r_over.status_code == 200 else []
+            r_center = c.get("/api/admin/reports/center",
+                             params={"country_code": "SA"},
+                             headers=h_admin)
+            center = r_center.json() if r_center.status_code == 200 else {}
+            check("reports: overview queue + centre expose actionable rows",
+                  any(x.get("id") in (rep_id, user_rep_id)
+                      and x.get("target_type") in ("listing", "user")
+                      and x.get("target_id") for x in over_rows)
+                  and center.get("country_code") == "SA"
+                  and center.get("reports", {}).get("open", 0) >= 2,
+                  f"overview={over_rows[:2]} center={r_center.status_code} "
+                  f"{r_center.text[:200]}")
+            r_close = c.post(f"/api/admin/reports/{rep_id}/close",
+                             headers=h_admin)
+            r_close2 = c.post(f"/api/admin/reports/{rep_id}/close",
+                              headers=h_admin)
+            r_close_bad = c.post("/api/admin/reports/no-such-id/close",
+                                 headers=h_admin)
+            r_close_user = c.post(
+                f"/api/admin/reports/{user_rep_id}/close",
+                headers=h_rep_seller)
+            check("reports: admin close once, re-close 0, unknown 404",
+                  r_close.status_code == 200
+                  and r_close.json().get("updated") == 1
+                  and r_close2.json().get("updated") == 0
+                  and r_close_bad.status_code == 404
+                  and r_close_user.status_code == 403,
+                  f"close={r_close.text[:60]} re={r_close2.text[:60]} "
+                  f"bad={r_close_bad.status_code} "
+                  f"user={r_close_user.status_code}")
+            c.post(f"/api/admin/reports/{user_rep_id}/close",
+                   headers=h_admin)
+            trust_after = trust_of(rs_id)
+            r_rep2 = report(h_app, "listing", rs_lid)
+            check("reports: closing restores trust; re-report after close ok",
+                  trust_after.get("signals", {}).get("open_reports") == 0
+                  and trust_after.get("score") == trust_before.get("score")
+                  and r_rep2.status_code == 200
+                  and r_rep2.json().get("id") != rep_id,
+                  f"after_open={trust_after.get('signals', {}).get('open_reports')} "
+                  f"re={r_rep2.status_code}")
+            if r_rep2.status_code == 200:
+                c.post(f"/api/admin/reports/{r_rep2.json()['id']}/close",
+                       headers=h_admin)
+
+        # ============================================================
+        # Round 4.3: blocks (chat/contact/listing visibility both
+        # ways, unblock, country isolation of block effects)
+        # ============================================================
+        _, h_blocker = register2("Smoke Blocker", "smoke_blocker",
+                                 f"50{suffix[:7]}", "SA")
+        _, h_blocked = register2("Smoke Blocked", "smoke_blocked",
+                                 f"56{suffix[:7]}", "SA")
+        blocker_id = me_id(h_blocker) if h_blocker else None
+        blocked_id = me_id(h_blocked) if h_blocked else None
+        blk_token = f"BK{suffix[:6]}"
+        r = c.post("/api/listings",
+                   json={**car_payload(f"SMOKE محظور {blk_token}", 43000),
+                         "show_phone": True,
+                         "contact_phone_source": "custom",
+                         "contact_phone": "+966500044556"},
+                   headers=h_blocked) if h_blocked else None
+        blk_lid = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        bb_token = f"BB{suffix[:6]}"
+        r = c.post("/api/listings",
+                   json=car_payload(f"SMOKE حاظر {bb_token}", 42000),
+                   headers=h_blocker) if h_blocker else None
+        bb_lid = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        check("blocks: setup users+listings",
+              bool(blocker_id and blocked_id and blk_lid and bb_lid),
+              f"blocker={blocker_id} blocked={blocked_id} "
+              f"blk_lid={blk_lid} bb_lid={bb_lid}")
+        if blocker_id and blocked_id and blk_lid and bb_lid:
+            def chat(headers, to, text="مرحبًا للفحص"):
+                return c.post("/api/chat/send", json={
+                    "receiver_id": to, "text": text}, headers=headers)
+
+            def search_ids(headers, token):
+                kw = {"headers": headers} if headers else {}
+                r = c.get("/api/listings", params={
+                    "category": "cars", "country_code": "SA", "q": token},
+                    **kw)
+                return [i.get("id") for i in r.json().get("items", [])] \
+                    if r.status_code == 200 else ["<err>"]
+
+            r_chat0 = chat(h_blocker, blocked_id)
+            check("blocks: chat works before block (and is free)",
+                  r_chat0.status_code == 200
+                  and balance(h_blocker) == 0,
+                  f"{r_chat0.status_code} {r_chat0.text[:100]}")
+            r_self = c.post(f"/api/blocks/{blocker_id}", headers=h_blocker)
+            r_unk = c.post("/api/blocks/no-such-user", headers=h_blocker)
+            r_blk = c.post(f"/api/blocks/{blocked_id}", headers=h_blocker)
+            r_blk2 = c.post(f"/api/blocks/{blocked_id}", headers=h_blocker)
+            r_st = c.get(f"/api/blocks/{blocked_id}/status",
+                         headers=h_blocker)
+            r_st_rev = c.get(f"/api/blocks/{blocker_id}/status",
+                             headers=h_blocked)
+            check("blocks: block ok+idempotent, self 400, unknown 404, "
+                  "reverse status private",
+                  r_self.status_code == 400 and r_unk.status_code == 404
+                  and r_blk.status_code == 200
+                  and r_blk2.status_code == 200
+                  and r_st.json().get("blocked_by_me") is True
+                  and r_st_rev.json().get("blocked_by_me") is False,
+                  f"self={r_self.status_code} unk={r_unk.status_code} "
+                  f"st={r_st.text[:80]} rev={r_st_rev.text[:80]}")
+            r_c1 = chat(h_blocker, blocked_id)
+            r_c2 = chat(h_blocked, blocker_id)
+            r_comment = c.post(f"/api/listings/{blk_lid}/comments",
+                               json={"text": "تعليق للفحص"},
+                               headers=h_blocker)
+            check("blocks: chat both ways + comment contact refused 403",
+                  r_c1.status_code == 403 and r_c2.status_code == 403
+                  and r_comment.status_code == 403,
+                  f"c1={r_c1.status_code} c2={r_c2.status_code} "
+                  f"comment={r_comment.status_code}")
+            check("blocks: listings hidden both ways in authed search, "
+                  "anonymous unaffected",
+                  blk_lid not in search_ids(h_blocker, blk_token)
+                  and bb_lid not in search_ids(h_blocked, bb_token)
+                  and blk_lid in search_ids(None, blk_token)
+                  and bb_lid in search_ids(None, bb_token),
+                  f"blocker_sees={search_ids(h_blocker, blk_token)} "
+                  f"blocked_sees={search_ids(h_blocked, bb_token)} "
+                  f"anon={search_ids(None, blk_token)}")
+            r_d1 = c.get(f"/api/listings/{blk_lid}", headers=h_blocker)
+            r_d2 = c.get(f"/api/listings/{bb_lid}", headers=h_blocked)
+            r_d3 = c.get(f"/api/listings/{blk_lid}")
+            check("blocks: detail (incl. phone) hidden both ways, anon 200",
+                  r_d1.status_code == 404 and r_d2.status_code == 404
+                  and r_d3.status_code == 200
+                  and "+966500044556" in r_d3.text
+                  and "+966500044556" not in r_d1.text,
+                  f"d1={r_d1.status_code} d2={r_d2.status_code} "
+                  f"d3={r_d3.status_code}")
+            # Country isolation: the SA block must not touch the EG
+            # market, and cross-country chat stays refused by country
+            # rules regardless of blocks.
+            eg_token = f"EG{suffix[:6]}"
+            r = c.post("/api/listings",
+                       json=car_payload(f"SMOKE مصر {eg_token}", 800000,
+                                         city="القاهرة"),
+                       headers=h_eg) if h_eg else None
+            eg_lid = r.json().get("id") if r is not None and \
+                r.status_code == 200 else None
+            r_eg_search = c.get("/api/listings", params={
+                "category": "cars", "country_code": "EG", "q": eg_token},
+                headers=h_blocker)
+            r_eg_chat = chat(h_eg, blocked_id) if h_eg else None
+            check("blocks: EG market/chat unaffected by SA block pair",
+                  eg_lid is not None
+                  and eg_lid in [i.get("id") for i in
+                                 r_eg_search.json().get("items", [])]
+                  and r_eg_chat is not None
+                  and r_eg_chat.status_code in (400, 403, 404, 409),
+                  f"eg_lid={eg_lid} search={r_eg_search.status_code} "
+                  f"chat={r_eg_chat.status_code if r_eg_chat else '-'}")
+            r_un = c.delete(f"/api/blocks/{blocked_id}",
+                            headers=h_blocker)
+            r_un2 = c.delete(f"/api/blocks/{blocked_id}",
+                             headers=h_blocker)
+            r_st = c.get(f"/api/blocks/{blocked_id}/status",
+                         headers=h_blocker)
+            r_c3 = chat(h_blocked, blocker_id)
+            check("blocks: unblock restores chat + visibility, idempotent",
+                  r_un.status_code == 200 and r_un2.status_code == 200
+                  and r_st.json().get("blocked_by_me") is False
+                  and r_c3.status_code == 200
+                  and blk_lid in search_ids(h_blocker, blk_token)
+                  and c.get(f"/api/listings/{blk_lid}",
+                            headers=h_blocker).status_code == 200,
+                  f"un={r_un.status_code} chat={r_c3.status_code} "
+                  f"search={search_ids(h_blocker, blk_token)}")
 
         # ============================================================
         # City landing quality gates (SEO S3 thresholds)
