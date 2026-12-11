@@ -36,6 +36,7 @@ PAGES = {  # slug -> (web component, Arabic title)
     "terms": ("TermsPage", "الشروط والأحكام"),
     "privacy": ("PrivacyPage", "سياسة الخصوصية"),
     "refunds": ("RefundsPage", "سياسة الاسترداد ونقاط Coins"),
+    "safety": ("SafetyPage", "مركز السلامة"),
 }
 CONTACT_AR = "للاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online"
 REFUNDS_EXTRA_AR = ("اذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى "
@@ -138,7 +139,7 @@ def build_pages() -> dict:
 
 def render_block(pages: dict) -> str:
     lines = [BEGIN, "STATIC_PAGES = {"]
-    for slug in ("terms", "privacy", "refunds", "about", "contact"):
+    for slug in ("terms", "privacy", "refunds", "safety", "about", "contact"):
         page = pages[slug]
         lines.append(f"    {slug!r}: {{")
         for key in ("title", "body", "title_en", "body_en"):

@@ -282,6 +282,9 @@ export default function ProfileScreen() {
                 <MenuRow icon={Info} label={t("عن التطبيق")} onPress={() => nav.navigate("StaticPage", {
         slug: "about"
       })} />
+                <MenuRow icon={Shield} label={t("مركز السلامة")} onPress={() => nav.navigate("StaticPage", {
+        slug: "safety"
+      })} testID="profile-safety" />
                 <MenuRow icon={FileText} label={t("الشروط والأحكام")} onPress={() => nav.navigate("StaticPage", {
         slug: "terms"
       })} />

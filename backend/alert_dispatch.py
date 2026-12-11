@@ -321,8 +321,12 @@ async def dispatch_saved_search_alerts(db, listing: dict, notify, *,
             logger.warning("[saved-search-alert] notify %s failed: %s", uid, exc)
             counts["skipped"] += 1
             continue
-        # _send_user_notification returns False on dedupe-key collision.
-        if result is False:
+        # _send_user_notification returns False on dedupe-key
+        # collision and "muted" when the owner muted this
+        # listing/seller/saved search (Slice A).
+        if result == "muted":
+            counts["skipped"] += 1
+        elif result is False:
             counts["duplicates"] += 1
         else:
             counts["sent"] += 1

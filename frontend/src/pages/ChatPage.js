@@ -10,6 +10,7 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import ImageViewer from "@/components/ImageViewer";
 import VoiceCallModal from "@/components/VoiceCallModal";
 import { BlockStatusBanner } from "@/components/account/AccountPanels";
+import ChatSafetyBanner from "@/components/ChatSafetyBanner";
 import { useChatSocket } from "@/lib/useChatSocket";
 import { playNotificationSound } from "@/lib/notificationSound";
 import "@/styles/chat.css";
@@ -913,6 +914,7 @@ export default function ChatPage() {
                             )}
 
                             <div className="px-3 pt-3"><BlockStatusBanner userId={activeOther.id} onStatus={setPeerBlocked} /></div>
+                            <ChatSafetyBanner messages={messages} currentUserId={user.id} />
                             {/* Messages */}
                             <div ref={scrollRef} onScroll={handleScroll} className="hp-chat-messages flex flex-col p-2 sm:p-3 relative" data-testid="chat-messages">
                                 {rendered.map((row) => row.kind === "date" ? (

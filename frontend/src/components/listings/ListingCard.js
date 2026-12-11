@@ -7,8 +7,10 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import { optimizeImage, buildSrcSet, lqipUrl } from "@/lib/imageOptimizer";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
 import TrustBadge from "@/components/listings/TrustBadge";
+import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
 import PriceDisplay from "@/components/listings/PriceDisplay";
 import { PriceAlertCardButton } from "@/components/listings/PriceAlertButton";
+import { HideListingButton } from "@/components/listings/HideMuteButtons";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 
 /**
@@ -20,10 +22,11 @@ import { PremiumCategoryIcon } from "@/lib/categoryIcons";
  * services and photo-less listings get a text cover instead of an
  * empty box.
  */
-export default function ListingCard({ listing, compact = true, showPriceAlert = false, eager = false }) {
+export default function ListingCard({ listing, compact = true, showPriceAlert = false, eager = false, showHide = true }) {
     const { user } = useAuth();
     const { lang } = useI18n();
     const [fav, setFav] = useState(false);
+    const [hidden, setHidden] = useState(false);
     const images = (listing.images || []).filter(Boolean);
     const cover = images[0];
     const imageCount = Math.max(
@@ -40,6 +43,9 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
         }).catch(() => { if (!cancelled) setFav(false); });
         return () => { cancelled = true; };
     }, [user, listing?.id]);
+
+    // Slice A: hiding removes the card immediately (undo via toast).
+    if (hidden) return null;
 
     const toggleFav = async (e) => {
         e.preventDefault(); e.stopPropagation();
@@ -102,6 +108,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     </span>
                 )}
                 {showPriceAlert && <PriceAlertCardButton listing={listing} />}
+                {showHide && <HideListingButton listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />}
                 <button onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-8 h-8 rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur">
                     <Heart className={`w-3.5 h-3.5 ${fav ? "fill-red-500 text-red-500" : "text-[var(--secondary)]"}`} />
                 </button>
@@ -134,6 +141,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     )}
                     <div className="flex items-center justify-between gap-1 text-[10px] text-[var(--text-muted)] font-arabic-body">
                         <span className="flex items-center gap-0.5 truncate"><MapPin className="w-2.5 h-2.5 shrink-0" /> {place}</span>
+                        <SellerTypeBadge sellerType={listing.seller_type} />
                         <span className="shrink-0">{timeAgo}</span>
                     </div>
                 </div>

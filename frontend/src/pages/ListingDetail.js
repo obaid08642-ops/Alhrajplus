@@ -11,8 +11,10 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import ListingTypeBadge from "@/components/ListingTypeBadge";
 import ListingCard from "@/components/listings/ListingCard";
 import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
+import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
 import AuctionPanel from "@/components/listings/AuctionPanel";
 import PriceAlertButton from "@/components/listings/PriceAlertButton";
+import { HideListingButton, MuteButton } from "@/components/listings/HideMuteButtons";
 import PublicReplies from "@/components/listings/PublicReplies";
 import AdSlot from "@/components/listings/AdSlot";
 import ImageViewer from "@/components/ImageViewer";
@@ -458,6 +460,7 @@ export default function ListingDetail() {
                         <Link to={`/seller/${listing.user_id}`} className="hover:text-[var(--primary)] hover:underline">{listing.custom_fields?.company_name || listing.seller?.name}</Link>
                         {listing.seller?.verified && <Star className="w-3.5 h-3.5 fill-[var(--primary)] text-[var(--primary)]" />}
                         <TrustBadge trust={sellerTrust} />
+                        <SellerTypeBadge sellerType={listing.seller_type || listing.seller?.seller_type} />
                     </div>
                     {sellerTrust?.badge && <div className="mt-1.5"><TrustEarnedChips trust={sellerTrust} /></div>}
                     <div className="text-xs text-[var(--text-muted)] font-arabic-body">
@@ -475,6 +478,13 @@ export default function ListingDetail() {
                 <button data-testid={`watch-price-btn-${variant}`} onClick={toggleWatch} className={`w-full mb-2.5 rounded-xl py-2.5 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-all ${watching ? "bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-300/50" : "bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)]"}`}>
                     <Bell className="w-3.5 h-3.5" /> {watching ? tr("✓ تنبيه السعر مفعّل") : tr("نبّهني عند تخفيض السعر")}
                 </button>
+            )}
+            {!isOwner && (
+                <>
+                    <HideListingButton listing={listing} variant={variant} />
+                    <MuteButton scope="listing" targetId={listing.id} variant={variant} label={tr("كتم إشعارات هذا الإعلان")} unlabel={tr("إلغاء كتم إشعارات هذا الإعلان")} />
+                    <MuteButton scope="seller" targetId={listing.user_id} variant={variant} label={tr("كتم إشعارات هذا البائع")} unlabel={tr("إلغاء كتم إشعارات هذا البائع")} />
+                </>
             )}
             <div className="space-y-2.5">
                 {phone && (
@@ -513,6 +523,7 @@ export default function ListingDetail() {
                         <div className="font-arabic font-bold text-xs text-[var(--text)] mb-1">{t("disclaimer_short")}</div>
                         <p className="text-[11px] text-[var(--text-muted)] font-arabic-body leading-relaxed">{t("disclaimer_text")}</p>
                         <Link to="/verify-seller" className="inline-block mt-2 text-[11px] font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{t("تحقق من البائع برقم الجوال")}</Link>
+                        <Link to="/safety" data-testid="detail-safety-link" className="inline-block mt-2 ms-3 text-[11px] font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{tr("مركز السلامة")}</Link>
                     </div>
                 </div>
             </div>
