@@ -5,7 +5,7 @@ Boots the real FastAPI app in-process against mongomock-motor
 (in-memory Mongo), runs the DEPLOY-RUNBOOK smoke checklist as far as
 it can run locally, and prints PASS/FAIL per check. Exit 1 on failure.
 
-Coverage (178 checks): locations seed/import, health/readiness,
+Coverage (185 checks): locations seed/import, health/readiness,
 categories, locations cascade, register (SA/EG), car + job listings,
 search + country isolation, detail/bot HTML, robots/llms, job apply;
 auction (create, reserve_price secrecy on every public surface,
@@ -53,7 +53,9 @@ search price-band/full-text isolation, favorites/saved-search card-only
 payloads (hidden phone), price alerts, leaderboard qualified-only,
 storefront moderation/https, ratings chat-gate/country/author privacy,
 AI auth gates, Cloudinary signature folder exact-match, banned seller
-public-surface removal.
+public-surface removal. Round 7 adds: composite cursor pagination,
+per-user row caps, trending vote dedupe, media refcount,
+referral unique index, reputation country snapshot.
 
 Requires: pip install mongomock-motor (dev only, not in requirements).
 Run:  ~/workspace/.tools/alhraj-venv/bin/python tools/smoke_local.py
@@ -2579,6 +2581,157 @@ def main():
                   and r_ban_rates.status_code == 404,
                   f"{r_ban_prof.status_code}/{r_ban_trust.status_code}/"
                   f"{r_ban_rates.status_code}")
+
+        # ============================================================
+        # Round 7: documented leftovers — composite cursor, per-user
+        # row caps, trending poisoning, media refcount, referral
+        # unique index, reputation country snapshot.
+        # ============================================================
+        _, h7 = register2("Smoke R7", "smoke_r7",
+                          "5" + str(uuid.uuid4().int)[:8], "SA")
+        uid7 = me_id(h7) if h7 else None
+        check("r7: setup user", bool(uid7), f"uid={uid7}")
+        if uid7:
+            from datetime import datetime as _dt7, timedelta as _td7, \
+                timezone as _tz7
+            _now7 = _dt7.now(_tz7.utc)
+            async def _seed7():
+                docs = [{
+                    "id": f"smoke-r7-{i:02d}", "user_id": uid7,
+                    "title": f"SMOKE R7 {i}", "description": "cursor",
+                    "price": 777000 + i, "currency_code": "SAR",
+                    "category": "cars", "subcategory": "cars_used",
+                    "country_code": "SA", "status": "active",
+                    "moderation": "approved", "slug": f"smoke-r7-{i}",
+                    "images": [], "views": 0, "favorites": 0,
+                    "is_boosted": i < 3,
+                    "created_at": _now7.isoformat(),
+                    "updated_at": _now7.isoformat(),
+                    "expires_at": (_now7 + _td7(days=30)).isoformat(),
+                } for i in range(25)]
+                await server.db.listings.insert_many(docs)
+                await server.db.saved_searches.insert_many([{
+                    "id": f"r7-ss-{i}", "user_id": uid7,
+                    "country_code": "SA", "q": f"r7q{i}",
+                    "q_lower": f"r7q{i}", "category": None, "city": None,
+                    "min_price": None, "max_price": None,
+                    "created_at": _now7.isoformat(),
+                    "updated_at": _now7.isoformat(),
+                } for i in range(50)])
+                await server.db.users.insert_many([
+                    {"id": "r7-a1", "name": "R7 A1",
+                     "email": "r7a1@example.com", "country_code": "SA"},
+                    {"id": "r7-a2", "name": "R7 A2",
+                     "email": "r7a2@example.com", "country_code": "EG"}])
+                await server.db.ratings.insert_many([
+                    {"id": "r7-rate-sa", "author_id": "r7-a1",
+                     "seller_id": uid7, "stars": 5, "comment": "sa",
+                     "country_code": "SA",
+                     "created_at": _now7.isoformat()},
+                    {"id": "r7-rate-eg", "author_id": "r7-a2",
+                     "seller_id": uid7, "stars": 1, "comment": "eg",
+                     "country_code": "EG",
+                     "created_at": _now7.isoformat()}])
+            asyncio.run(_seed7())
+            _band = {"country_code": "SA", "min_price": 777000,
+                     "max_price": 777999, "limit": 20}
+            r_p1 = c.get("/api/listings", params=_band)
+            _p1 = [i["id"] for i in r_p1.json().get("items", [])]
+            _cur = r_p1.json().get("next_cursor")
+            r_p2 = c.get("/api/listings",
+                         params={**_band, "cursor": _cur}) if _cur else None
+            _p2 = [i["id"] for i in r_p2.json().get("items", [])] \
+                if r_p2 is not None else []
+            check("r7 cursor: composite pages disjoint+complete under "
+                  "identical created_at + boosted head",
+                  len(_p1) == 20 and bool(_cur) and len(_p2) == 5
+                  and not set(_p1) & set(_p2)
+                  and len(set(_p1 + _p2)) == 25,
+                  f"p1={len(_p1)} p2={len(_p2)} cur={bool(_cur)}")
+            r_cap = c.post("/api/search/save", json={
+                "q": "r7-new-term", "country_code": "SA"}, headers=h7)
+            r_cap_upd = c.post("/api/search/save", json={
+                "q": "r7q0", "country_code": "SA"}, headers=h7)
+            check("r7 row cap: 51st saved search 409, existing update ok",
+                  r_cap.status_code == 409
+                  and r_cap_upd.status_code == 200,
+                  f"new={r_cap.status_code} upd={r_cap_upd.status_code}")
+            _term7 = "r7trend" + uuid.uuid4().hex[:6]
+            for _ in range(5):
+                c.post("/api/search/log", json={
+                    "query": _term7, "country_code": "SA"},
+                    headers={"User-Agent": "r7-bot"})
+            c.post("/api/search/log", json={
+                "query": _term7, "country_code": "SA"},
+                headers={"User-Agent": "r7-other"})
+            r_tr = c.get("/api/search/trending",
+                         params={"country_code": "SA", "limit": 30})
+            _counts = {x["query"]: x["count"] for x in r_tr.json()}
+            check("r7 trending: 5 same-identity logs count once, "
+                  "second identity counts",
+                  _counts.get(_term7) == 2,
+                  f"count={_counts.get(_term7)}")
+            async def _media7():
+                url = ("https://res.cloudinary.com/demo/image/upload/"
+                       "v1/listings/r7shared.jpg")
+                await server.db.listings.insert_many([
+                    {"id": "r7-media-a", "user_id": uid7,
+                     "images": [url], "country_code": "SA",
+                     "status": "active"},
+                    {"id": "r7-media-b", "user_id": uid7,
+                     "images": [url], "country_code": "SA",
+                     "status": "active"}])
+                destroyed = []
+                _orig = server.cloudinary.uploader.destroy
+                server.cloudinary.uploader.destroy = \
+                    lambda pid, **kw: destroyed.append(pid) or \
+                    {"result": "ok"}
+                try:
+                    s1 = await server._cleanup_listing_media(
+                        "r7-media-a", {"images": [url]})
+                    await server.db.listings.delete_one(
+                        {"id": "r7-media-b"})
+                    s2 = await server._cleanup_listing_media(
+                        "r7-media-a", {"images": [url]})
+                finally:
+                    server.cloudinary.uploader.destroy = _orig
+                return s1, s2, destroyed
+            _s1, _s2, _destroyed = asyncio.run(_media7())
+            check("r7 media refcount: shared asset kept, destroyed "
+                  "only after last reference gone",
+                  _s1.get("skipped_referenced") == 1
+                  and _s2.get("images_deleted") == 1
+                  and len(_destroyed) == 1,
+                  f"s1={_s1} s2={_s2} destroyed={_destroyed}")
+            async def _ref7():
+                names = [ix.get("name") async for ix in
+                         server.db.users.list_indexes()]
+                dup = False
+                try:
+                    await server.db.users.insert_one({
+                        "id": "r7-dup", "email": "r7dup@example.com",
+                        "referral_code": "R7DUPCODE1"})
+                    await server.db.users.insert_one({
+                        "id": "r7-dup2", "email": "r7dup2@example.com",
+                        "referral_code": "R7DUPCODE1"})
+                except Exception:
+                    dup = True
+                return names, dup
+            _ix_names, _dup = asyncio.run(_ref7())
+            check("r7 referral: partial unique index exists, duplicate "
+                  "code rejected",
+                  "referral_code_unique" in _ix_names and _dup,
+                  f"indexes={_ix_names} dup_rejected={_dup}")
+            r_prof7 = c.get(f"/api/sellers/{uid7}")
+            r_rates7 = c.get(f"/api/sellers/{uid7}/ratings")
+            check("r7 reputation snapshot: EG rating does not count "
+                  "on SA profile/list",
+                  r_prof7.json().get("rating_count") == 1
+                  and r_prof7.json().get("rating_avg") == 5
+                  and len(r_rates7.json()) == 1,
+                  f"prof={r_prof7.json().get('rating_avg')}/"
+                  f"{r_prof7.json().get('rating_count')} "
+                  f"list={len(r_rates7.json())}")
 
         # ============================================================
         # City landing quality gates (SEO S3 thresholds)

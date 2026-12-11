@@ -5014,16 +5014,30 @@ async def _seller_trust_map(seller_ids) -> dict:
         async for u in db.users.find(
                 {"id": {"$in": ids}},
                 {"_id": 0, "id": 1, "verified": 1, "email_verified": 1,
-                 "phone_verified": 1, "created_at": 1,
+                 "phone_verified": 1, "created_at": 1, "country_code": 1,
                  "identity_expires_at": 1}):
             users[u["id"]] = u
         ratings = {}
         async for row in db.ratings.aggregate([
                 {"$match": {"seller_id": {"$in": ids}}},
-                {"$group": {"_id": "$seller_id",
+                {"$group": {"_id": {"seller_id": "$seller_id",
+                                    "country_code": "$country_code"},
                             "avg": {"$avg": "$stars"},
                             "count": {"$sum": 1}}}]):
-            ratings[row["_id"]] = row
+            _sid = row["_id"]["seller_id"]
+            _rcc = row["_id"].get("country_code")
+            _seller_cc = (users.get(_sid) or {}).get("country_code")
+            # Snapshot rule: count the seller's current-country rows;
+            # legacy rows without a country count until backfilled
+            # (backend/backfill_rating_country.py), other-country
+            # rows never carry over.
+            if _rcc and _seller_cc and _rcc != _seller_cc:
+                continue
+            _cur = ratings.setdefault(_sid, {"avg": 0, "count": 0,
+                                             "_sum": 0})
+            _cur["_sum"] += (row["avg"] or 0) * row["count"]
+            _cur["count"] += row["count"]
+            _cur["avg"] = _cur["_sum"] / _cur["count"] if _cur["count"] else 0
         sold = {}
         async for row in db.listings.aggregate([
                 {"$match": {"user_id": {"$in": ids}, "status": "sold"}},
@@ -5182,6 +5196,30 @@ async def _blocked_user_ids(viewer_id: str) -> list:
     return sorted(ids)
 
 
+def _encode_listing_cursor(item: dict) -> str:
+    """Opaque composite cursor (is_boosted, created_at, id): created_at
+    alone is unstable — ties skip/duplicate rows and boosted rows
+    re-enter page 2 (documented leftover, smoke round 7)."""
+    import base64 as _b64
+    raw = json.dumps([bool(item.get("is_boosted")),
+                      item.get("created_at") or "",
+                      item.get("id") or ""]).encode()
+    return _b64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def _decode_listing_cursor(cursor: str):
+    """(boosted, created_at, id) or None for a legacy plain-ISO cursor."""
+    import base64 as _b64
+    try:
+        raw = _b64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+        val = json.loads(raw)
+        if isinstance(val, list) and len(val) == 3:
+            return bool(val[0]), str(val[1]), str(val[2])
+    except Exception:
+        pass
+    return None
+
+
 @api.get("/listings")
 async def list_listings(
     request: Request,
@@ -5299,16 +5337,47 @@ async def list_listings(
     # at page 10,000 — critical for Haraj/OLX scale.
     using_cursor = bool(cursor)
     if using_cursor and sort in ("newest", "oldest"):
-        op = "$lt" if sort != "oldest" else "$gt"
-        existing = query.get("created_at")
-        if isinstance(existing, dict):
-            existing[op] = cursor
+        decoded = _decode_listing_cursor(cursor)
+        if decoded is None:
+            # Legacy plain-ISO cursor from older clients.
+            op = "$lt" if sort != "oldest" else "$gt"
+            existing = query.get("created_at")
+            if isinstance(existing, dict):
+                existing[op] = cursor
+            else:
+                query["created_at"] = {op: cursor}
         else:
-            query["created_at"] = {op: cursor}
+            _b, _ca, _id = decoded
+            if sort == "oldest":
+                # Sort is (boosted desc, created_at asc, id asc):
+                # after a boosted row come later boosted rows, then
+                # every non-boosted row.
+                clause = {"$or": [
+                    {"is_boosted": True, "created_at": {"$gt": _ca}},
+                    {"is_boosted": True, "created_at": _ca,
+                     "id": {"$gt": _id}},
+                    {"is_boosted": {"$ne": True}},
+                ]} if _b else {"$or": [
+                    {"is_boosted": {"$ne": True}, "created_at": {"$gt": _ca}},
+                    {"is_boosted": {"$ne": True}, "created_at": _ca,
+                     "id": {"$gt": _id}},
+                ]}
+            else:
+                clause = {"$or": [
+                    {"is_boosted": {"$ne": True}},
+                    {"is_boosted": True, "created_at": {"$lt": _ca}},
+                    {"is_boosted": True, "created_at": _ca,
+                     "id": {"$lt": _id}},
+                ]} if _b else {"$or": [
+                    {"is_boosted": {"$ne": True}, "created_at": {"$lt": _ca}},
+                    {"is_boosted": {"$ne": True}, "created_at": _ca,
+                     "id": {"$lt": _id}},
+                ]}
+            query.setdefault("$and", []).append(clause)
 
-    sort_field = [("is_boosted", -1), ("created_at", -1)]
+    sort_field = [("is_boosted", -1), ("created_at", -1), ("id", -1)]
     if sort == "oldest":
-        sort_field = [("is_boosted", -1), ("created_at", 1)]
+        sort_field = [("is_boosted", -1), ("created_at", 1), ("id", 1)]
     elif sort == "price_asc":
         sort_field = [("is_boosted", -1), ("price", 1)]
     elif sort == "price_desc":
@@ -5349,7 +5418,9 @@ async def list_listings(
     effective_skip = 0 if using_cursor else skip
     cursor_q = db.listings.find(query, projection).sort(sort_field).skip(effective_skip).limit(limit)
     items = await cursor_q.to_list(length=limit)
-    next_cursor = items[-1].get("created_at") if (using_cursor and items and len(items) == limit) else None
+    # Always emit next_cursor on a full page so clients can switch
+    # from offset to stable cursor paging mid-feed.
+    next_cursor = _encode_listing_cursor(items[-1]) if (items and len(items) == limit and sort in ("newest", "oldest")) else None
     await _attach_card_extras(items, card_lang, prune=(fields != "full"))
     for _it in items:
         _strip_auction_secrets(_it)
@@ -5690,6 +5761,9 @@ async def save_search(body: SavedSearchIn, user: dict = Depends(get_current_user
         doc["created_at"] = None
         await db.saved_searches.update_one({"id": existing["id"]}, {"$set": {k: v for k, v in doc.items() if k != "created_at"}})
     else:
+        await _enforce_row_cap(
+            "saved_searches",
+            {"user_id": user["id"], "country_code": active_cc}, "البحوث")
         try:
             await db.saved_searches.insert_one(doc)
         except Exception as _dup:
@@ -7191,6 +7265,35 @@ def _cloudinary_extract_public_id(url: str) -> Optional[tuple]:
         return None
 
 
+async def _media_still_referenced(public_id: str,
+                                  exclude_listing_id: str = "") -> bool:
+    """Refcount guard: the same Cloudinary asset can be referenced by
+    another listing (repost/copy), a draft, or a profile/storefront.
+    Destroying on one listing's delete broke the others' images."""
+    pattern = {"$regex": _re_slug.escape(public_id)}
+    try:
+        if await db.listings.find_one(
+                {"id": {"$ne": exclude_listing_id},
+                 "$or": [{"images": pattern}, {"videos": pattern},
+                         {"models": pattern}]}, {"_id": 1}):
+            return True
+        if await db.listing_drafts.find_one(
+                {"$or": [{"images": pattern}, {"videos": pattern},
+                         {"media.images": pattern},
+                         {"media.videos": pattern}]}, {"_id": 1}):
+            return True
+        if await db.users.find_one(
+                {"$or": [{"avatar_url": pattern},
+                         {"store_logo": pattern},
+                         {"store_cover": pattern}]}, {"_id": 1}):
+            return True
+    except Exception as exc:
+        # Fail safe: never destroy when reference state is unknown.
+        logger.warning(f"[media-cleanup] refcount check failed: {exc}")
+        return True
+    return False
+
+
 async def _cleanup_listing_media(listing_id: str, media: dict) -> dict:
     """Delete Cloudinary images + videos associated with a deleted listing.
     Records the outcome in db.media_cleanup_log so an admin can audit.
@@ -7207,6 +7310,13 @@ async def _cleanup_listing_media(listing_id: str, media: dict) -> dict:
         if not info:
             continue
         public_id, rtype = info
+        if await _media_still_referenced(public_id, listing_id):
+            summary["details"].append(
+                {"public_id": public_id, "resource_type": rtype,
+                 "status": "referenced", "url": url[:200]})
+            summary["skipped_referenced"] = \
+                summary.get("skipped_referenced", 0) + 1
+            continue
         # Retry up to 3 times with linear backoff (0.5s, 1s, 2s).
         last_status = None
         last_error = None
@@ -7314,6 +7424,11 @@ async def _media_cleanup_retry_worker():
             async for item in cursor:
                 pid = item.get("public_id")
                 rtype = item.get("resource_type", "image")
+                if await _media_still_referenced(
+                        pid, item.get("listing_id") or ""):
+                    await db.media_cleanup_failed.delete_one(
+                        {"public_id": pid, "resource_type": rtype})
+                    continue
                 try:
                     res = await asyncio.to_thread(cloudinary.uploader.destroy, pid, resource_type=rtype, invalidate=True)
                     status = (res or {}).get("result")
@@ -8051,6 +8166,21 @@ async def listings_map(
 # ============================================================
 # Favorites
 # ============================================================
+# Per-user row caps (documented leftover): unbounded favorites/saved/
+# alerts/follows rows are a storage + fan-out abuse vector. Caps match
+# the list endpoints' existing read ceilings; hitting one is a 409
+# with an Arabic message, never a silent drop. Updates to existing
+# rows always pass.
+_PER_USER_CAPS = {"favorites": 500, "saved_searches": 50,
+                  "price_alerts": 200, "follows": 1000}
+
+
+async def _enforce_row_cap(collection: str, query: dict, label: str):
+    cap = _PER_USER_CAPS[collection]
+    if await getattr(db, collection).count_documents(query) >= cap:
+        raise HTTPException(409, f"بلغت الحد الأقصى ({cap}) — احذف عنصرًا قديمًا أولًا")
+
+
 @api.post("/favorites/{listing_id}")
 async def toggle_favorite(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     """Toggle favorite (web frontend uses this as a toggle). Mobile uses the
@@ -8063,6 +8193,7 @@ async def toggle_favorite(listing_id: str, country_code: Optional[str] = None, u
         await db.favorites.delete_one({"user_id": user["id"], "listing_id": listing_id})
         await db.listings.update_one({"id": listing_id, "favorites": {"$gt": 0}}, {"$inc": {"favorites": -1}})
         return {"favorited": False}
+    await _enforce_row_cap("favorites", {"user_id": user["id"]}, "المفضلة")
     await db.favorites.insert_one({
         "user_id": user["id"], "listing_id": listing_id,
         "created_at": datetime.now(timezone.utc).isoformat()
@@ -8143,6 +8274,12 @@ async def create_price_alert(listing_id: str, payload: dict, country_code: Optio
         await db.price_alerts.delete_one(
             {"user_id": user["id"], "listing_id": listing_id})
         return {"ok": True, "alert": doc, "triggered": True, "stored": False}
+    if not await db.price_alerts.find_one(
+            {"user_id": user["id"], "listing_id": listing_id,
+             "country_code": active_cc}, {"_id": 1}):
+        await _enforce_row_cap(
+            "price_alerts",
+            {"user_id": user["id"], "country_code": active_cc}, "التنبيهات")
     # Upsert by (user, listing) — one alert per user per listing.
     _set = {k: v for k, v in doc.items() if k not in ("id", "created_at")}
     await db.price_alerts.update_one(
@@ -13399,6 +13536,9 @@ async def follow_seller(seller_id: str, country_code: Optional[str] = None, user
         raise HTTPException(404, "البائع غير موجود في الدولة المختارة")
     if await _block_between(user["id"], seller_id):
         raise HTTPException(403, "لا يمكن متابعة مستخدم محظور")
+    await _enforce_row_cap(
+        "follows", {"follower_id": user["id"], "country_code": active_cc},
+        "المتابعات")
     now = datetime.now(timezone.utc).isoformat()
     await db.follows.insert_one({
         "id": str(uuid.uuid4()), "follower_id": user["id"], "seller_id": seller_id,
@@ -13432,7 +13572,10 @@ async def get_seller_profile(seller_id: str):
         raise HTTPException(404, "Seller not found")
     # Aggregate rating stats
     pipeline = [
-        {"$match": {"seller_id": seller_id}},
+        {"$match": {"seller_id": seller_id,
+                    "$or": [{"country_code": s.get("country_code")},
+                            {"country_code": {"$exists": False}},
+                            {"country_code": None}]}},
         {"$group": {"_id": "$seller_id", "avg": {"$avg": "$stars"}, "count": {"$sum": 1}}},
     ]
     agg = await db.ratings.aggregate(pipeline).to_list(length=1)
@@ -13702,8 +13845,14 @@ async def get_seller_ratings(seller_id: str, limit: int = 20):
     limit = max(1, min(limit, 20))
     if not await db.users.find_one({"id": seller_id, "banned": {"$ne": True}}, {"_id": 0, "id": 1}):
         raise HTTPException(404, "Seller not found")
+    _seller_row = await db.users.find_one(
+        {"id": seller_id}, {"_id": 0, "country_code": 1}) or {}
     ratings = await db.ratings.find(
-        {"seller_id": seller_id}, {"_id": 0, "id": 1, "stars": 1, "comment": 1, "created_at": 1, "author_id": 1}
+        {"seller_id": seller_id,
+         "$or": [{"country_code": _seller_row.get("country_code")},
+                 {"country_code": {"$exists": False}},
+                 {"country_code": None}]},
+        {"_id": 0, "id": 1, "stars": 1, "comment": 1, "created_at": 1, "author_id": 1}
     ).sort("created_at", -1).limit(limit).to_list(length=limit)
     # Hydrate author names
     author_ids = list({r.get("author_id") for r in ratings if r.get("author_id")})
@@ -13753,7 +13902,10 @@ async def rate_seller(seller_id: str, body: RatingIn, user: dict = Depends(get_c
     # Upsert — one rating per (author, seller) pair, latest wins
     await db.ratings.update_one(
         {"author_id": user["id"], "seller_id": seller_id},
-        {"$set": {"stars": body.stars, "comment": body.comment[:500], "updated_at": now},
+        {"$set": {"stars": body.stars, "comment": body.comment[:500], "updated_at": now,
+                  # Country snapshot: reputation earned in one market
+                  # must not follow the seller into another.
+                  "country_code": country_code_or_default(user.get("country_code"), "SA")},
          "$setOnInsert": {"id": str(uuid.uuid4()), "author_id": user["id"],
                           "seller_id": seller_id, "created_at": now}},
         upsert=True,
@@ -13785,6 +13937,29 @@ async def log_search(body: SearchLogIn, request: Request, country_code: Optional
     # admin keyword-evidence report. The user's own history below is private
     # and unaffected.
     aggregate = not _keywords.looks_like_pii(q)
+    if aggregate and body.results is None:
+        # Poisoning guard: the trending counter was incrementable
+        # without limit by anyone (one script = any term #1). Count
+        # once per identity per term per day; identity is the user id
+        # or a hash of IP+UA (raw IP never stored).
+        _voter_user = await _get_user_from_cookie(request)
+        if _voter_user:
+            _identity = f"u:{_voter_user['id']}"
+        else:
+            import hashlib as _hl2
+            _ip = (request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+                   or (request.client.host if request.client else ""))
+            _identity = "a:" + _hl2.sha256(
+                f"{_ip}|{request.headers.get('user-agent', '')}".encode()
+            ).hexdigest()[:32]
+        _day = now[:10]
+        try:
+            await db.search_term_votes.insert_one({
+                "id": str(uuid.uuid4()), "identity": _identity,
+                "country_code": cc, "q_lower": q.lower(), "day": _day,
+                "created_at": now})
+        except Exception:
+            aggregate = False  # duplicate vote today: history only
     if not aggregate:
         pass
     elif body.results is None:
@@ -19712,6 +19887,9 @@ async def startup():
     await _safe_index(db.users, "email", unique=True)
     await _safe_index(db.users, "phone_full")
     await _safe_index(db.users, "id", unique=True)
+    await _safe_index(db.users, "referral_code", unique=True,
+                      partialFilterExpression={"referral_code": {"$type": "string", "$gt": ""}},
+                      name="referral_code_unique")
     await _safe_index(db.listings, "id", unique=True)
     # Card cover count backfill (4D-3): legacy listings predate image_count;
     # one pipeline update fills only the missing ones, best-effort.
@@ -19722,6 +19900,11 @@ async def startup():
                 "$size": {"$ifNull": ["$images", []]}}}}])
     except Exception as _e:
         logger.warning(f"[startup] image_count backfill failed: {_e}")
+    try:
+        await db.listings.update_many(
+            {"is_boosted": {"$exists": False}}, {"$set": {"is_boosted": False}})
+    except Exception as _e:
+        logger.warning(f"[startup] is_boosted backfill failed: {_e}")
     await _safe_index(db.listings, "slug")  # NEW: fast lookup by SEO slug
     await _safe_index(db.listings, "is_demo")  # NEW: fast demo filter / bulk delete
     await _safe_index(db.listings, [("created_at", -1)])  # NEW: list-newest pagination
@@ -19850,6 +20033,11 @@ async def startup():
     await _safe_index(db.listing_questions, [("asker_id", 1), ("created_at", -1)])
     await _safe_index(db.listing_questions, [("status", 1), ("created_at", 1)])
     await _safe_index(db.listing_questions, [("listing_id", 1), ("asker_id", 1), ("client_question_id", 1)], unique=True, partialFilterExpression={"client_question_id": {"$type": "string"}})
+    await _safe_index(db.search_term_votes,
+                      [("identity", 1), ("country_code", 1),
+                       ("q_lower", 1), ("day", 1)], unique=True)
+    await _safe_index(db.search_term_votes, "created_at",
+                      expireAfterSeconds=7 * 86400)
     await _safe_index(db.saved_searches, [("user_id", 1), ("created_at", -1)])
     # Saved-search alert dispatch: country+category candidate narrowing.
     await _safe_index(db.saved_searches, [("country_code", 1), ("category", 1), ("created_at", 1)])
