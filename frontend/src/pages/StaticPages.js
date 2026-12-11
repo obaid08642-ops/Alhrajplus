@@ -5,6 +5,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
+import { APEX_HOST, CONTACT_EMAIL, SUPPORT_EMAIL } from "@/lib/siteConfig";
 import NotificationsPanel from "@/components/NotificationsPanel";
 import { SessionsPanel, ResendVerificationButton } from "@/components/account/AccountPanels";
 import { toast } from "sonner";
@@ -155,7 +156,7 @@ export function TermsPage() {
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
             <p><Link to="/refunds" className="font-bold text-[var(--primary)]">{tr("سياسة الاسترداد ونقاط Coins")}</Link></p>
-            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href="mailto:contact@alhraj.online" className="font-bold text-[var(--primary)]">contact@alhraj.online</a></p>
+            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary)]">{CONTACT_EMAIL}</a></p>
         </StaticPage>
     );
 }
@@ -184,7 +185,7 @@ export function PrivacyPage() {
             <p>{tr("نحرص على حماية بياناتك. إليك ما نجمعه وكيف نستخدمه:")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
-            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href="mailto:contact@alhraj.online" className="font-bold text-[var(--primary)]">contact@alhraj.online</a></p>
+            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary)]">{CONTACT_EMAIL}</a></p>
         </StaticPage>
     );
 }
@@ -204,7 +205,7 @@ export function RefundsPage() {
             <p>{tr("توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.")}</p>
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
-            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href="mailto:contact@alhraj.online" className="font-bold text-[var(--primary)]">contact@alhraj.online</a></p>
+            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary)]">{CONTACT_EMAIL}</a></p>
             <p>{tr("اذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى نتمكن من التحقق بسرعة.")}</p>
         </StaticPage>
     );
@@ -227,7 +228,7 @@ export function SafetyPage() {
             <p className="text-xs text-[var(--text-muted)]">{tr("آخر تحديث")}: 2026-12-10</p>
             <LegalSections sections={sections} />
             <p><Link to="/contact" className="font-bold text-[var(--primary)]">{tr("تواصل معنا")}</Link></p>
-            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href="mailto:contact@alhraj.online" className="font-bold text-[var(--primary)]">contact@alhraj.online</a></p>
+            <p>{tr("للاستفسار عن هذه السياسة راسلنا على:")} <a href={`mailto:${CONTACT_EMAIL}`} className="font-bold text-[var(--primary)]">{CONTACT_EMAIL}</a></p>
         </StaticPage>
     );
 }
@@ -265,9 +266,9 @@ export function ContactPage() {
     return (
         <StaticPage title={tr("تواصل معنا")}>
             <p className="font-bold">{tr("للأعمال والإعلان وطلبات الشراكة:")}</p>
-            <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> contact@alhraj.online</p>
-            <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> support@alhraj.online</p>
-            <p>{tr("🌐 الموقع: alhraj.online")}</p>
+            <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> {CONTACT_EMAIL}</p>
+            <p className="flex items-center gap-1.5"><Mail className="w-4 h-4" /> {SUPPORT_EMAIL}</p>
+            <p>{tr("🌐 الموقع: alhraj.online").replace("alhraj.online", APEX_HOST)}</p>
             <p>{tr("💬 آلية التواصل: عند إرسال هذا النموذج تصلنا رسالتك على لوحة الإدارة وسيتم الرد على بريدك الإلكتروني خلال 24-48 ساعة. تأكد من إدخال بريد إلكتروني صحيح.")}</p>
             {ok ? (
                 <div className="bg-[var(--success)]/10 text-[var(--success)] rounded-xl p-3 font-bold">{tr("✅ تم استلام رسالتك. سنرد عليك قريباً.")}</div>

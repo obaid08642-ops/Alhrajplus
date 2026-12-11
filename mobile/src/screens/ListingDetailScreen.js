@@ -4,6 +4,7 @@ import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import api from "../api";
+import { SITE_URL } from "../siteConfig";
 import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
@@ -21,6 +22,16 @@ import DecisionNumbersMobile from "../components/DecisionNumbersMobile";
 import ValuationPanelMobile from "../components/ValuationPanelMobile";
 import { SellerResponseTimeLineMobile } from "../components/SellerResponseTimeMobile";
 import { ConfirmedAvailableBadgeMobile } from "../components/SellerOpsBitsMobile";
+import {
+  AdjacentDetailBlocksMobile, AuctionRoomPanelMobile,
+  BundleActionMobile, DealConfirmActionMobile, RentalActionMobile,
+  ReserveActionMobile,
+} from "../components/AdjacentBitsMobile";
+import {
+  OfferToInterestedActionMobile, PossessionActionMobile,
+  TrustDetailBlocksMobile,
+} from "../components/TrustSweepBitsMobile";
+import { isReserved, modeOf } from "../adjacent";
 import {
   DisclosureBlockMobile, IdentifiersBlockMobile,
   PricePercentileBadgeMobile, ViewingProposeModal,
@@ -227,12 +238,12 @@ export default function ListingDetailScreen({
   const wa = () => _normalizedPhone && Linking.openURL(`https://wa.me/${_normalizedPhone.replace("+", "")}?text=${encodeURIComponent(`${t("مرحباً بخصوص:")} ${listing.title}`)}`);
   const shareAd = async () => {
     try {
-      let url = `https://alhraj.online/listing/${listing.slug || listing.id}`;
+      let url = `${SITE_URL}/listing/${listing.slug || listing.id}`;
       if (user) {
         try {
           const clientShareId = `rn_${Date.now()}_${Math.random().toString(36).slice(2)}`;
           const { data } = await api.post(`/listings/${listing.id}/shares`, { client_share_id: clientShareId, channel: "native" });
-          if (data?.url) url = new URL(data.url, "https://alhraj.online").toString();
+          if (data?.url) url = new URL(data.url, SITE_URL).toString();
         } catch (_) { /* Share remains available without reward attribution. */ }
       }
       await Share.share({
@@ -635,6 +646,27 @@ export default function ListingDetailScreen({
                 />}
                 {!!listing.car_file && <CarFileTrustBlockMobile carFile={listing.car_file} />}
                 <ConditionBlockMobile block={listing.condition_block} countryCode={listing.country_code} specRows={specRows} />
+                {isAuction && <AuctionRoomPanelMobile listing={listing} user={user} isOwner={isOwner} navigation={navigation} />}
+                <AdjacentDetailBlocksMobile listing={listing} />
+                <TrustDetailBlocksMobile listing={listing} />
+                {isOwner && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                    <PossessionActionMobile listing={listing} />
+                    <OfferToInterestedActionMobile listing={listing} />
+                  </View>
+                )}
+                {!isOwner && modeOf(listing) === "standard" && !isAuction && listing.status === "active" && !isReserved(listing) && !isJobListing(listing) && (
+                    <ReserveActionMobile listing={listing} user={user} navigation={navigation} />
+                )}
+                {!isOwner && modeOf(listing) === "standard" && listing.status === "active" && (
+                    <BundleActionMobile listing={listing} user={user} navigation={navigation} />
+                )}
+                {!isOwner && modeOf(listing) === "rental" && listing.status === "active" && (
+                    <RentalActionMobile listing={listing} user={user} navigation={navigation} />
+                )}
+                {modeOf(listing) === "standard" && ["active", "paused", "sold"].includes(listing.status) && (
+                    <DealConfirmActionMobile listing={listing} user={user} isOwner={isOwner} navigation={navigation} />
+                )}
                 <DisclosureBlockMobile disclosure={listing.disclosure} />
                 <IdentifiersBlockMobile identifiers={listing.identifiers} />
                 <ListingSpecsMobile
@@ -702,7 +734,7 @@ export default function ListingDetailScreen({
                         <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn">
                             <Share2 size={14} color={theme.colors.primary} /><Text style={styles.moreBtnText}>{t("مشاركة الإعلان")}</Text>
                         </TouchableOpacity>
-                        {!isOwner && canOfferOrAlert(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-make-offer">
+                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-make-offer">
                                 <Tag size={14} color={theme.colors.primary} />
                                 <Text style={styles.moreBtnText}>{t("قدم عرض سعر")}</Text>
                             </TouchableOpacity>}

@@ -12,6 +12,8 @@ import { ConditionBadgeRowMobile } from "./ConditionBlockMobile";
 import { DecisionNumbersLineMobile } from "./DecisionNumbersMobile";
 import { HideListingButtonMobile } from "./HideMuteButtonsMobile";
 import { ConfirmedAvailableBadgeMobile } from "./SellerOpsBitsMobile";
+import { ModeBadgeMobile } from "./AdjacentBitsMobile";
+import { PossessionBadgeMobile } from "./TrustSweepBitsMobile";
 
 // Quiet relative publish time (slim payload carries created_at).
 export function relativeTime(iso, lang) {
@@ -113,6 +115,8 @@ export default function ListingCard({
                 </View>
                 <View style={styles.wideBody}>
                     <Text style={styles.title} numberOfLines={2}>{listing.title}</Text>
+                <ModeBadgeMobile listing={listing} />
+                <PossessionBadgeMobile listing={listing} />
                     {facts.length > 0 ? <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text> : null}
                     <ConditionBadgeRowMobile block={listing.condition_block} countryCode={listing.country_code} />
                     <DecisionNumbersLineMobile numbers={listing.decision_numbers} currency={priceInfo(listing).currency} countryCode={listing.country_code} />

@@ -8,6 +8,10 @@ import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
 import SellerTypeBadge from "@/components/listings/SellerTypeBadge";
 import { BlockStatusBanner, BlockToggleButton } from "@/components/account/AccountPanels";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
+import {
+    SERIOUSNESS_LEVEL_LABELS, VERIFICATION_LEVEL_LABELS,
+    VERIFICATION_STATUS_LABELS, labelOf,
+} from "@/lib/trustSweep";
 
 export default function SellerStorefrontPage() {
     const { sellerId } = useParams();
@@ -19,8 +23,11 @@ export default function SellerStorefrontPage() {
     const load = useCallback(() => {
         let active = true;
         setLoading(true); setLoadError(null);
-        Promise.all([api.get(`/sellers/${sellerId}`), api.get(`/sellers/${sellerId}/listings`, { params: { limit: 24 } })])
-            .then(([s, l]) => { if (active) { setSeller(s.data); setItems(l.data?.items || []); } })
+        Promise.all([api.get(`/sellers/${sellerId}`), api.get(`/sellers/${sellerId}/listings`, { params: { limit: 24 } }),
+                     api.get(`/sellers/${sellerId}/seriousness`).catch(() => null)])
+            .then(([s, l, ser]) => { if (active) {
+                setSeller(ser?.data ? { ...s.data, seriousness: ser.data } : s.data);
+                setItems(l.data?.items || []); } })
             .catch((e) => { if (active) { setSeller(null); setLoadError(e?.response?.status === 404 ? "not_found" : "error"); } })
             .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
@@ -50,6 +57,24 @@ export default function SellerStorefrontPage() {
                         <Link to={`/chat?to=${seller.id}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link><BlockToggleButton userId={seller.id} />
                     </div>
                     {seller.seller_trust?.badge && <div className="mt-4"><TrustEarnedChips trust={seller.seller_trust} /></div>}
+                    {seller.verification?.levels && (
+                        <div className="mt-4 flex flex-wrap gap-2 font-arabic">
+                            {seller.verification.levels.map((level) => (
+                                <span key={level.key} className={`rounded-full px-3 py-1 text-[11px] font-black ${level.status === "verified" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                                    {tr(labelOf(VERIFICATION_LEVEL_LABELS, level.key) || level.key)}
+                                    {": "}
+                                    {tr(labelOf(VERIFICATION_STATUS_LABELS, level.status) || level.status)}
+                                </span>
+                            ))}
+                            {seller.seriousness?.available && (
+                                <span className="rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-3 py-1 text-[11px] font-black">
+                                    {tr("سجل الجدية")}: {seller.seriousness.score}/100
+                                    {" · "}
+                                    {tr(labelOf(SERIOUSNESS_LEVEL_LABELS, seller.seriousness.level) || "")}
+                                </span>
+                            )}
+                        </div>
+                    )}
                     {(seller.store_description || seller.bio) && <p className="max-w-3xl mt-5 text-sm leading-7 text-[var(--text-muted)] font-arabic-body">{seller.store_description || seller.bio}</p>}
                 </div>
             </div>

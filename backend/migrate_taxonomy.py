@@ -279,6 +279,13 @@ async def main_async(apply):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true",
-                        help="write changes (default: dry-run report only)")
+                        help="write changes (default: dry-run report "
+                             "only); requires MONGO_URL + DB_NAME "
+                             "set explicitly")
     args = parser.parse_args()
+    if args.apply and not ((os.environ.get("MONGO_URL") or "").strip()
+                           and (os.environ.get("DB_NAME") or "").strip()):
+        parser.error("--apply requires MONGO_URL and DB_NAME set "
+                     "explicitly; refusing to write to a default "
+                     "database")
     asyncio.run(main_async(args.apply))

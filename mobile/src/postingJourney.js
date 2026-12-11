@@ -225,6 +225,16 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
     // Batch 4: mandatory defect declaration autosaves with the
     // draft. IMEI/VIN never enter the draft (publish-time only).
     defects_declaration: form.defects_declaration || null,
+    listing_mode: form.listing_mode || "standard",
+    barter: form.listing_mode === "barter" ? (form.barter || null) : null,
+    rental_terms: form.listing_mode === "rental"
+      ? (form.rental_terms || null) : null,
+    short_video: form.short_video?.enabled ? form.short_video : null,
+    min_offer_amount: form.listing_mode === "standard"
+      && form.min_offer_amount !== ""
+      && form.min_offer_amount != null
+      ? Number(form.min_offer_amount) : null,
+    min_offer_visibility: form.min_offer_visibility || "public",
     listing_format: listingFormat,
     step: String(step || 1),
     ai_state: {
@@ -270,6 +280,13 @@ export function formFromDraft(draft, base) {
       ? draft.listing_format : null),
     defects_declaration: draft.defects_declaration
       ?? base.defects_declaration ?? null,
+    listing_mode: draft.listing_mode || base.listing_mode || "standard",
+    barter: draft.barter ?? base.barter ?? null,
+    rental_terms: draft.rental_terms ?? base.rental_terms ?? null,
+    short_video: draft.short_video ?? base.short_video ?? null,
+    min_offer_amount: draft.min_offer_amount ?? base.min_offer_amount ?? "",
+    min_offer_visibility: draft.min_offer_visibility
+      ?? base.min_offer_visibility ?? "public",
     ...contactFormFields(draft),
     ...(mobile.phone_source ? { phone_source: mobile.phone_source } : {}),
     ...(mobile.custom_phone !== undefined ? { custom_phone: mobile.custom_phone } : {}),

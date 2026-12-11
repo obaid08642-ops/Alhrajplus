@@ -77,6 +77,8 @@ from price_position import compute_price_position
 import decision_numbers as _decision
 import seller_ops as _seller_ops
 import trust_core as _trust_core
+import adjacent_features as _adj
+import trust_sweep as _tsweep
 from search_engine import (
     normalize_arabic,
     build_search_blob,
@@ -102,6 +104,7 @@ from site_controls import (
     moderation_needs_review as _moderation_needs_review,
 )
 import seo_surfaces as _seo
+import site_config as _site_cfg
 import seo_guides as _guides
 import seo_s5 as _seo_s5
 import keywords as _keywords
@@ -452,24 +455,10 @@ async def health_api():
          "uptime": int(_t.time() - _APP_START_TIME)},
         headers={"Cache-Control": "no-store"})
 
-# Default CORS origins (production domains pre-wired so it works after migration without code edits)
-# Render allows the backend to receive requests from any of these by default.
-# To override, set CORS_ORIGINS env var as a comma-separated list (e.g. "https://my-app.vercel.app,https://alhraj.online")
-DEFAULT_CORS = ",".join([
-    "https://alhraj.online",
-    "https://www.alhraj.online",
-    "https://haraj-plus.web.app",
-    "https://haraj-plus.firebaseapp.com",
-    # Vercel preview + production (wildcards not supported by FastAPI CORS — match exact subdomains via regex below)
-    "https://haraj-plus.vercel.app",
-    "https://alhrajplus.vercel.app",
-    # Hostinger (when user moves there)
-    "https://alhrajplus.com",
-    "https://www.alhrajplus.com",
-    # Local dev
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-])
+# Default CORS origins derive from the single domain plug-in
+# (SITE_URL, backend/site_config.py) plus documented legacy/preview
+# transition origins. Override with CORS_ORIGINS (comma-separated).
+DEFAULT_CORS = ",".join(_site_cfg.cors_default_origins())
 cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", DEFAULT_CORS).split(",") if o.strip()]
 # Smoke round 8: credentialed CORS must never reflect arbitrary
 # *.vercel.app origins (anyone can deploy one and read authed API
@@ -636,13 +625,9 @@ async def _sensitive_no_store(request, call_next):
 
 
 def _public_site_url() -> str:
-    """Return the final crawlable origin, never the apex URL that redirects to www."""
-    configured = (os.environ.get("FRONTEND_URL", "https://www.alhraj.online") or "https://www.alhraj.online").rstrip("/")
-    # The apex currently returns a redirect to www. Canonical metadata, sitemap
-    # URLs, IndexNow ownership, and share links must name the final response URL.
-    if configured == "https://alhraj.online":
-        return "https://www.alhraj.online"
-    return configured
+    """Canonical crawlable origin from the single domain plug-in
+    (SITE_URL > legacy FRONTEND_URL > documented placeholder)."""
+    return _site_cfg.site_url()
 
 
 def _agent_site_url() -> str:
@@ -883,6 +868,12 @@ _RL_LIMITS = {
     # discipline via its own bucket.
     "viewings": int(os.environ.get("RATE_LIMIT_VIEWINGS", "30")),
     "risk_preview": int(os.environ.get("RATE_LIMIT_RISK_PREVIEW", "60")),
+    # Final sweep A: bundle/reserve/rental/deal/room writes are spam
+    # surfaces aimed at sellers; tighter than private_write.
+    "adjacent": int(os.environ.get("RATE_LIMIT_ADJACENT", "60")),
+    # Final sweep B: PIN/rating/possession/appeal/seller-offer writes
+    # are spam + guessing surfaces; tighter than private_write.
+    "trust_sweep": int(os.environ.get("RATE_LIMIT_TRUST_SWEEP", "40")),
 }
 _RL_BUCKETS: dict = {}  # { "<kind>:<ip>": (window_start_ts, count) }
 
@@ -942,6 +933,19 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
         return "private_read" if method == "GET" else "viewings"
     if method == "POST" and path == "/api/listings/risk-preview":
         return "risk_preview"
+    if method == "GET" and path in (
+            "/api/barter/listings", "/api/sold-prices/history",
+            "/api/listings/short-videos"):
+        return "public_read"
+    if path.startswith(("/api/bundle-offers", "/api/reservations",
+                        "/api/rental-requests", "/api/deal-confirmations",
+                        "/api/barter", "/api/sold-prices",
+                        "/api/users/me/vacation")) or (
+            "/room/" in path and path.startswith("/api/auctions/")) or (
+            path.startswith("/api/listings/")
+            and path.endswith(("/reserve-request", "/rental-requests",
+                               "/deal-confirmation"))):
+        return "private_read" if method == "GET" else "adjacent"
     # Smoke16-B private families first (before broader listings/meta).
     if path.startswith("/api/chat/"):
         if method == "DELETE" or path.endswith("/delete-for-me"):
@@ -1247,6 +1251,9 @@ _PRIVATE_CACHE_PREFIXES = (
     "/api/coins/", "/api/wallet/", "/api/offers/",
     "/api/search/history", "/api/search/saved", "/api/support/",
     "/api/buy-requests", "/api/auth/", "/api/push/",
+    "/api/deal-ratings", "/api/seller-offers",
+    "/api/deal-confirmations", "/api/bundle-offers",
+    "/api/reservations", "/api/rental-requests",
     "/api/ai/assistant/history", "/api/cloudinary/",
     "/api/listings/me/", "/api/following", "/api/_metrics",
     "/api/debug/", "/api/cron/", "/api/seo/indexnow/",
@@ -1383,7 +1390,7 @@ async def _debug_listings_raw(limit: int = 5, _: dict = Depends(_debug_admin_dep
 #
 # Why: React-Helmet only injects meta tags at runtime, but WhatsApp / Telegram /
 # Facebook / Twitter / Google crawlers DO NOT execute JS. So a deep-shared
-# listing URL (https://alhraj.online/listing/{id}) renders to them as the
+# listing URL ({SITE_URL}/listing/{id}) renders to them as the
 # generic homepage OG and they show only the boilerplate title.
 #
 # This endpoint returns a minimal HTML page with the correct og:title,
@@ -1819,7 +1826,7 @@ async def send_daily_digest_to(user_id: str, *,
         </table>
 
         <div style="text-align:center;padding:24px 0">
-          <a href="https://alhraj.online/profile" style="background:#4FB6E6;color:#fff;text-decoration:none;padding:14px 32px;border-radius:999px;font-weight:bold;font-size:14px;display:inline-block">{t['button']}</a>
+          <a href="{_public_site_url()}/profile" style="background:#4FB6E6;color:#fff;text-decoration:none;padding:14px 32px;border-radius:999px;font-weight:bold;font-size:14px;display:inline-block">{t['button']}</a>
         </div>
 
         <p style="color:#94A3B8;font-size:11px;text-align:center;margin-top:16px">
@@ -1827,7 +1834,7 @@ async def send_daily_digest_to(user_id: str, *,
         </p>
       </div>
       <div style="background:#0F1A35;color:#94A3B8;padding:16px;text-align:center;font-size:11px">
-        © 2026 الحراج بلس | <a href="https://alhraj.online/settings" style="color:#4FB6E6">{t['unsubscribe']}</a>
+        © 2026 الحراج بلس | <a href="{_public_site_url()}/settings" style="color:#4FB6E6">{t['unsubscribe']}</a>
       </div>
     </div>
     """
@@ -2263,8 +2270,16 @@ _USER_SECRET_FIELDS = ("_id", "password_hash", "mfa_secret",
 
 def _public_user(user: dict) -> dict:
     """The one user serializer: never leak password/MFA material."""
-    return {k: v for k, v in (user or {}).items()
-            if k not in _USER_SECRET_FIELDS}
+    out = {k: v for k, v in (user or {}).items()
+           if k not in _USER_SECRET_FIELDS}
+    # Final sweep B: the licence number hash is a verifier, not a
+    # display field — masked form only, even to the owner.
+    declared = out.get("licence_declared")
+    if isinstance(declared, dict):
+        out["licence_declared"] = {
+            k: v for k, v in declared.items()
+            if k != "number_hash"}
+    return out
 
 
 def _private_no_store(response) -> None:
@@ -2814,6 +2829,18 @@ class ListingIn(BaseModel):
     defects_declaration: Optional[dict] = None
     imei: Optional[str] = Field(default=None, max_length=32)
     vin: Optional[str] = Field(default=None, max_length=32)
+    # Final sweep A: barter/rental listing mode + short-video flag.
+    # Validated/normalized by adjacent_features in create/update.
+    listing_mode: Optional[str] = Field(
+        default=None, pattern="^(standard|barter|rental)$")
+    barter: Optional[dict] = None
+    rental_terms: Optional[dict] = None
+    short_video: Optional[dict] = None
+    # Final sweep B: seller minimum-offer floor (auto-reject below).
+    min_offer_amount: Optional[float] = Field(
+        default=None, gt=0, le=1_000_000_000_000, allow_inf_nan=False)
+    min_offer_visibility: Optional[str] = Field(
+        default=None, pattern="^(public|hidden)$")
 
 class ListingDiscoveryPreviewIn(BaseModel):
     """Unpersisted, fact-bound discovery readiness input for listing authors."""
@@ -3571,7 +3598,7 @@ async def register(body: RegisterIn, request: Request, response: Response):
             "expires_at": datetime.now(timezone.utc) + timedelta(hours=24),
             "created_at": datetime.now(timezone.utc),
         })
-        origin = os.environ.get("FRONTEND_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+        origin = _site_cfg.site_url_or(str(request.base_url))
         await send_verification_email(email, f"{origin}/verify-email?token={verify_token}", user["name"], user.get("language", "ar"))
     except Exception as e:
         logger.error(f"[Register verify-email] {e}")
@@ -4433,9 +4460,7 @@ async def forgot_password(body: ForgotIn, request: Request):
             "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
             "used": False, "created_at": datetime.now(timezone.utc),
         })
-        origin = os.environ.get("FRONTEND_URL", "").rstrip("/")
-        if not origin:
-            origin = str(request.base_url).rstrip("/")
+        origin = _site_cfg.site_url_or(str(request.base_url))
         reset_url = f"{origin}/reset-password?token={token}"
         try:
             await send_password_reset_email(
@@ -4550,10 +4575,10 @@ async def x_oauth_start(request: Request, response: Response,
     # we control the deep-link redirect server-side and the mobile app
     # never has to round-trip through a web frontend).
     if mob:
-        backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/").replace("/api", "")
+        backend = _site_cfg.backend_url(request_base=str(request.base_url).rstrip("/").replace("/api", ""))
         redirect_uri = f"{backend}/api/auth/x/callback-redirect"
     else:
-        origin = os.environ.get("FRONTEND_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+        origin = _site_cfg.site_url_or(str(request.base_url))
         redirect_uri = f"{origin}/auth/x/callback"
     auth_url = (
         "https://twitter.com/i/oauth2/authorize"
@@ -4593,7 +4618,7 @@ async def x_oauth_callback(body: XCallbackIn, request: Request, response: Respon
     if not rec:
         raise HTTPException(400, "انتهت صلاحية الجلسة" if _expired else "state غير صالح")
 
-    origin = os.environ.get("FRONTEND_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+    origin = _site_cfg.site_url_or(str(request.base_url))
     redirect_uri = f"{origin}/auth/x/callback"
 
     basic = _b64.b64encode(f"{X_CLIENT_ID}:{X_CLIENT_SECRET}".encode()).decode()
@@ -4705,7 +4730,7 @@ async def x_oauth_callback_mobile(request: Request, code: Annotated[str, Query(m
     if not rec:
         return _oauth_error_response(None, state, "invalid_state")
     mob = _validated_mobile_redirect(rec.get("mobile_redirect")) or "harajplus://auth/callback"
-    backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/").replace("/api", "")
+    backend = _site_cfg.backend_url(request_base=str(request.base_url).rstrip("/").replace("/api", ""))
     redirect_uri = f"{backend}/api/auth/x/callback-redirect"
     basic = _b64.b64encode(f"{X_CLIENT_ID}:{X_CLIENT_SECRET}".encode()).decode()
     try:
@@ -4796,10 +4821,10 @@ async def snap_oauth_start(request: Request, response: Response,
         "created_at": datetime.now(timezone.utc),
     })
     if mob:
-        backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+        backend = _site_cfg.backend_url(request_base=str(request.base_url))
         redirect_uri = f"{backend}/api/auth/snapchat/callback"
     else:
-        backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+        backend = _site_cfg.backend_url(request_base=str(request.base_url))
         redirect_uri = f"{backend}/api/auth/snapchat/callback"
     scope = "https://auth.snapchat.com/oauth2/api/user.display_name https://auth.snapchat.com/oauth2/api/user.bitmoji.avatar https://auth.snapchat.com/oauth2/api/user.external_id"
     auth_url = (
@@ -4838,8 +4863,8 @@ async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: 
     if not rec:
         raise HTTPException(400, "انتهت صلاحية الجلسة" if _expired else "state غير صالح")
 
-    origin = os.environ.get("FRONTEND_URL", "").rstrip("/") or str(request.base_url).rstrip("/")  # noqa: F841 (kept for parity)
-    backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+    origin = _site_cfg.site_url_or(str(request.base_url))  # noqa: F841 (kept for parity)
+    backend = _site_cfg.backend_url(request_base=str(request.base_url))
     redirect_uri = f"{backend}/api/auth/snapchat/callback"
     basic = _b64.b64encode(f"{SNAPCHAT_CLIENT_ID}:{SNAPCHAT_CLIENT_SECRET}".encode()).decode()
     try:
@@ -4948,7 +4973,7 @@ async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(m
         expect_channel=_expect_channel)
     mob = _validated_mobile_redirect((rec or {}).get("mobile_redirect")) or None
     is_mobile = bool(mob)
-    # IMPORTANT: For web, always send users back to the FRONTEND domain (alhraj.online),
+    # IMPORTANT: For web, always send users back to the SITE_URL domain,
     # NOT to the backend onrender.com. The generic /auth/callback page on the frontend
     # captures tokens from the URL fragment and logs the user in via localStorage.
     # Canonical configured origin only: falling back to the
@@ -4959,7 +4984,7 @@ async def snap_oauth_callback_get(request: Request, code: Annotated[str, Query(m
     if not rec:
         return _oauth_error_response(
             None, state, "invalid_state", frontend_path="/auth/callback")
-    backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+    backend = _site_cfg.backend_url(request_base=str(request.base_url))
     redirect_uri = f"{backend}/api/auth/snapchat/callback"
     basic = _b64.b64encode(f"{SNAPCHAT_CLIENT_ID}:{SNAPCHAT_CLIENT_SECRET}".encode()).decode()
     try:
@@ -7519,7 +7544,7 @@ def _owner_listing_response(item: dict) -> dict:
     out = dict(item or {})
     for key in ("media_hashes", "media_hash_bands",
                 "duplicate_photo_of", "search_blob",
-                "price_percentile_snapshot"):
+                "price_percentile_snapshot", "possession_challenge"):
         out.pop(key, None)
     if "identifiers" in out:
         out["identifiers"] = _trust_core.public_identifiers(out)
@@ -7671,6 +7696,3030 @@ def _attach_trust_blocks(item: dict) -> dict:
         if vin:
             cf["vin"] = _trust_core.mask_vin(vin)
     return item
+
+
+# ============================================================
+# Final sweep Phase A: adjacent features — bundle discount offers,
+# reserve/hold, vacation mode, barter matching, per-day rental with
+# photo verification, short-video feed + live auction room, and
+# both-confirmed sold-price history. Pure logic lives in
+# adjacent_features.py; this layer owns auth, total country
+# isolation, blocks, masking and rate buckets ("adjacent").
+# Owner model throughout: NO payments, escrow or money holding —
+# every flow records an agreement for the offline deal only.
+# ============================================================
+
+async def _adj_notify(recipient_id, template, url, entity,
+                      entity_id, country_code, actor_id, title=""):
+    try:
+        await _send_user_notification(
+            recipient_id, ntype=entity, url=url,
+            extra_data={
+                "entity": entity, "entity_id": entity_id,
+                "sender_id": actor_id, "country_code": country_code,
+                "dedupe_key": f"{entity}:{entity_id}:{template}:"
+                              f"{recipient_id}:{uuid.uuid4().hex[:8]}",
+            },
+            pref_key="messages", template=template,
+            params={"title": (title or "")[:80]})
+    except Exception:
+        logger.debug("adjacent notification failed", exc_info=True)
+
+
+def _adj_masked_message(raw, field="message"):
+    text = " ".join(str(raw or "").split()).strip()
+    if len(text) > 500:
+        raise HTTPException(422, f"{field}: نص طويل جدًا")
+    if not text:
+        return ""
+    masked, _flags = _qa.mask_contact_info(text)
+    return masked
+
+
+async def _adj_public_listing(country_code, listing_id, projection):
+    return await db.listings.find_one(
+        public_listing_filter_for_country(
+            country_code, {"id": listing_id}), projection)
+
+
+async def _adj_own_row(collection, row_id, user, country_code,
+                       party_fields, label):
+    row = await collection.find_one(
+        {"id": row_id, "country_code": country_code}, {"_id": 0})
+    if not row or user["id"] not in tuple(
+            row.get(f) for f in party_fields):
+        raise HTTPException(404, label)
+    return row
+
+
+def _adj_history(row, action, by, now_iso):
+    return list(row.get("history") or []) + [
+        {"action": action, "by": by, "at": now_iso}]
+
+
+async def _adj_claim(collection, row, patch):
+    claim = await collection.update_one(
+        {"id": row["id"], "status": row.get("status")},
+        {"$set": patch})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "تغيّرت الحالة — حدّث الصفحة")
+    return {**row, **patch}
+
+
+# --- (1) bundle discount offers --------------------------------------
+
+class BundleOfferIn(BaseModel):
+    listing_ids: List[str] = Field(min_length=2, max_length=10)
+    discount_percent: float = Field(ge=1, le=90, allow_inf_nan=False)
+    message: Optional[str] = Field(default="", max_length=500)
+    expires_in_hours: int = Field(default=72, ge=1, le=336)
+    client_bundle_id: Optional[str] = Field(
+        default=None, min_length=8, max_length=100)
+    country_code: Optional[str] = None
+
+
+class BundleRespondIn(BaseModel):
+    action: str = Field(pattern="^(accept|reject|counter|cancel)$")
+    counter_discount_percent: Optional[float] = Field(
+        default=None, ge=1, le=90, allow_inf_nan=False)
+
+
+def _bundle_view(row, viewer_id):
+    return {
+        "id": row["id"], "country_code": row.get("country_code"),
+        "buyer_id": row.get("buyer_id"),
+        "seller_id": row.get("seller_id"),
+        "role": "seller" if row.get("seller_id") == viewer_id
+                else "buyer",
+        "items": row.get("items") or [],
+        "currency_code": row.get("currency_code"),
+        "subtotal": row.get("subtotal"),
+        "discount_percent": row.get("discount_percent"),
+        "counter_discount_percent":
+            row.get("counter_discount_percent"),
+        "discount_amount": row.get("discount_amount"),
+        "total": row.get("total"),
+        "message": row.get("message") or "",
+        "status": row.get("status"),
+        "expires_at": row.get("expires_at"),
+        "history": row.get("history") or [],
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+        "payment": "offline_between_parties",
+    }
+
+
+async def _bundle_lazy_expire(row, now):
+    if row.get("status") in ("pending", "countered"):
+        expires = _adj.parse_dt(row.get("expires_at"))
+        if expires and expires <= now:
+            claim = await db.bundle_offers.update_one(
+                {"id": row["id"], "status": row["status"]},
+                {"$set": {"status": "expired",
+                          "updated_at": now.isoformat()}})
+            if getattr(claim, "matched_count", 0):
+                return {**row, "status": "expired"}
+    return row
+
+
+@api.post("/bundle-offers")
+async def create_bundle_offer(body: BundleOfferIn, response: Response,
+                              user: dict = Depends(get_current_user)):
+    """Buyer proposes a bundle of ONE seller's listings at a %
+    discount. Accepting records the agreed total only — payment
+    stays offline between the parties, never through the platform."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="عرض حزمة")
+    listing_ids = list(dict.fromkeys(
+        str(x).strip() for x in body.listing_ids if str(x).strip()))
+    if len(listing_ids) != len(body.listing_ids) \
+            or not (_adj.BUNDLE_MIN_ITEMS <= len(listing_ids)
+                    <= _adj.BUNDLE_MAX_ITEMS):
+        raise HTTPException(422, "listing_ids: اختر من إعلانين إلى "
+                                 "عشرة دون تكرار")
+    if body.client_bundle_id:
+        replay = await db.bundle_offers.find_one(
+            {"buyer_id": user["id"],
+             "client_bundle_id": body.client_bundle_id}, {"_id": 0})
+        if replay:
+            if sorted(replay.get("listing_ids") or []) != \
+                    sorted(listing_ids) or float(
+                    replay.get("discount_percent") or 0) != float(
+                    body.discount_percent):
+                raise HTTPException(
+                    409, "مفتاح إعادة المحاولة مستخدم لعرض مختلف")
+            return {**_bundle_view(replay, user["id"]),
+                    "idempotent_replay": True}
+    rows = await db.listings.find(
+        public_listing_filter_for_country(
+            active_cc, {"id": {"$in": listing_ids}}),
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "price": 1,
+         "currency_code": 1, "listing_mode": 1,
+         "reservation": 1}).to_list(length=len(listing_ids))
+    if len(rows) != len(listing_ids):
+        raise HTTPException(
+            404, "بعض الإعلانات غير متاحة في دولتك")
+    by_id = {r["id"]: r for r in rows}
+    ordered = [by_id[i] for i in listing_ids]
+    seller_ids = {r["user_id"] for r in ordered}
+    if len(seller_ids) != 1:
+        raise HTTPException(
+            422, "الحزمة من إعلانات بائع واحد فقط")
+    seller_id = ordered[0]["user_id"]
+    if seller_id == user["id"]:
+        raise HTTPException(422, "لا يمكنك عرض حزمة على إعلاناتك")
+    if await _block_between(user["id"], seller_id):
+        raise HTTPException(403, "التفاوض غير متاح مع هذا المستخدم")
+    if any((r.get("listing_mode") or "standard") != "standard"
+           for r in ordered):
+        raise HTTPException(
+            409, "الحزمة للإعلانات العادية فقط — المقايضة/الإيجار "
+                 "لهما مساراهما")
+    if any(_adj.reservation_active_for(r, user["id"])
+           for r in ordered):
+        raise HTTPException(
+            409, "أحد الإعلانات محجوز لمشترٍ آخر حتى انتهاء الحجز")
+    currencies = {r.get("currency_code") for r in ordered}
+    if len(currencies) != 1:
+        raise HTTPException(422, "عملات الإعلانات مختلفة")
+    try:
+        subtotal, discount_amount, total = _adj.bundle_totals(
+            [r.get("price") for r in ordered], body.discount_percent)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    now = datetime.now(timezone.utc)
+    recent = await db.bundle_offers.count_documents({
+        "buyer_id": user["id"], "country_code": active_cc,
+        "created_at": {"$gte": (now - timedelta(days=1)).isoformat()}})
+    if recent >= 20:
+        raise HTTPException(429, "وصلت إلى حد عروض الحزم اليومي")
+    pending = await db.bundle_offers.find_one({
+        "buyer_id": user["id"], "seller_id": seller_id,
+        "country_code": active_cc,
+        "status": {"$in": ["pending", "countered"]},
+        "listing_ids": {"$all": listing_ids,
+                        "$size": len(listing_ids)}}, {"_id": 0, "id": 1})
+    if pending:
+        raise HTTPException(
+            409, "لديك عرض حزمة مفتوح على نفس الإعلانات")
+    row = {
+        "id": str(uuid.uuid4()), "country_code": active_cc,
+        "buyer_id": user["id"], "seller_id": seller_id,
+        "listing_ids": listing_ids,
+        "items": [{"id": r["id"], "title": (r.get("title") or "")[:120],
+                   "price": float(r["price"])} for r in ordered],
+        "currency_code": ordered[0].get("currency_code"),
+        "subtotal": subtotal,
+        "discount_percent": float(body.discount_percent),
+        "counter_discount_percent": None,
+        "discount_amount": discount_amount, "total": total,
+        "message": _adj_masked_message(body.message),
+        "status": "pending",
+        "expires_at": (now + timedelta(
+            hours=body.expires_in_hours)).isoformat(),
+        "client_bundle_id": body.client_bundle_id,
+        # Deterministic one-open key: the $all/$size probe races
+        # under concurrent identical proposes; the partial unique
+        # index on open_key is the atomic guard.
+        "open_key": hashlib.sha256("|".join(
+            [user["id"], seller_id, active_cc]
+            + sorted(listing_ids)).encode()).hexdigest(),
+        "history": [{"action": "propose", "by": user["id"],
+                     "at": now.isoformat()}],
+        "created_at": now.isoformat(), "updated_at": now.isoformat(),
+    }
+    try:
+        await db.bundle_offers.insert_one(row)
+    except DuplicateKeyError:
+        raise HTTPException(
+            409, "لديك عرض حزمة مفتوح على نفس الإعلانات")
+    row.pop("_id", None)
+    await _adj_notify(seller_id, "bundle_offer", "/adjacent",
+                      "bundle_offer", row["id"], active_cc,
+                      user["id"], ordered[0].get("title"))
+    return _bundle_view(row, user["id"])
+
+
+@api.get("/bundle-offers/mine")
+async def my_bundle_offers(response: Response, role: str = "all",
+                           country_code: Optional[str] = None,
+                           limit: int = Query(50, ge=1, le=100),
+                           user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    if role not in ("all", "buyer", "seller"):
+        raise HTTPException(422, "role غير صحيح")
+    active_cc = _require_active_country(
+        user, country_code, action="عرض عروض الحزم")
+    match = {"country_code": active_cc}
+    if role == "buyer":
+        match["buyer_id"] = user["id"]
+    elif role == "seller":
+        match["seller_id"] = user["id"]
+    else:
+        match["$or"] = [{"buyer_id": user["id"]},
+                        {"seller_id": user["id"]}]
+    rows = await db.bundle_offers.find(match, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    now = datetime.now(timezone.utc)
+    blocked = set(await _blocked_user_ids(user["id"]))
+    items = []
+    for row in rows:
+        other = row["seller_id"] if row["buyer_id"] == user["id"] \
+            else row["buyer_id"]
+        if other in blocked:
+            continue
+        items.append(_bundle_view(
+            await _bundle_lazy_expire(row, now), user["id"]))
+    return {"items": items, "country_code": active_cc}
+
+
+@api.post("/bundle-offers/{bundle_id}/respond")
+async def respond_bundle_offer(bundle_id: str, body: BundleRespondIn,
+                               response: Response,
+                               user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(user.get("country_code"), "SA")
+    row = await _adj_own_row(db.bundle_offers, bundle_id, user,
+                             active_cc, ("buyer_id", "seller_id"),
+                             "عرض الحزمة غير موجود")
+    if await _block_between(row["buyer_id"], row["seller_id"]):
+        raise HTTPException(403, "التفاوض غير متاح مع هذا المستخدم")
+    now = datetime.now(timezone.utc)
+    row = await _bundle_lazy_expire(row, now)
+    new_status, error = _adj.bundle_transition(
+        row.get("status"), body.action,
+        is_buyer=row["buyer_id"] == user["id"],
+        is_seller=row["seller_id"] == user["id"],
+        expired=row.get("status") == "expired")
+    if error == "forbidden_role":
+        raise HTTPException(403, "هذا القرار ليس من صلاحيتك")
+    if error:
+        raise HTTPException(409, f"bundle_{error}")
+    patch = {"status": new_status, "updated_at": now.isoformat(),
+             "history": _adj_history(row, body.action, user["id"],
+                                     now.isoformat())}
+    if body.action == "counter":
+        if body.counter_discount_percent is None:
+            raise HTTPException(
+                422, "counter_discount_percent: حدّد نسبة الخصم "
+                     "المضادة")
+        try:
+            _sub, disc, total = _adj.bundle_totals(
+                [i["price"] for i in row["items"]],
+                body.counter_discount_percent)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        patch.update({
+            "counter_discount_percent":
+                float(body.counter_discount_percent),
+            "discount_amount": disc, "total": total,
+            "expires_at": (now + timedelta(hours=72)).isoformat()})
+    if body.action == "accept":
+        # Re-verify the bundle still exists as proposed: a sold,
+        # paused, repriced or newly-reserved item voids acceptance
+        # instead of agreeing a total over a changed bundle.
+        live = await db.listings.find(
+            public_listing_filter_for_country(
+                active_cc, {"id": {"$in": row["listing_ids"]}}),
+            {"_id": 0, "id": 1, "user_id": 1, "price": 1,
+             "reservation": 1}).to_list(length=len(row["listing_ids"]))
+        snapshot = {i["id"]: i["price"] for i in row["items"]}
+        if len(live) != len(row["listing_ids"]) or any(
+                r["user_id"] != row["seller_id"]
+                or float(r.get("price") or 0) != snapshot.get(r["id"])
+                or _adj.reservation_active_for(r, row["buyer_id"])
+                for r in live):
+            raise HTTPException(
+                409, "تغيّرت إعلانات الحزمة — اطلب عرضًا جديدًا")
+        patch["accepted_at"] = now.isoformat()
+        patch["agreed_total"] = row["total"]
+    row = await _adj_claim(db.bundle_offers, row, patch)
+    other = row["seller_id"] if row["buyer_id"] == user["id"] \
+        else row["buyer_id"]
+    await _adj_notify(other, "bundle_update", "/adjacent",
+                      "bundle_offer", row["id"], active_cc, user["id"],
+                      (row["items"][0]["title"] if row["items"] else ""))
+    return _bundle_view(row, user["id"])
+
+
+# --- (2) reserve / hold ----------------------------------------------
+
+class ReserveRequestIn(BaseModel):
+    hold_hours: int = Field(default=24, ge=1, le=168)
+    message: Optional[str] = Field(default="", max_length=500)
+    country_code: Optional[str] = None
+
+
+class ReserveRespondIn(BaseModel):
+    action: str = Field(
+        pattern="^(accept|reject|cancel|release|complete)$")
+
+
+def _reservation_view(row, viewer_id):
+    return {
+        "id": row["id"], "country_code": row.get("country_code"),
+        "listing_id": row.get("listing_id"),
+        "listing_title": row.get("listing_title"),
+        "buyer_id": row.get("buyer_id"),
+        "seller_id": row.get("seller_id"),
+        "role": "seller" if row.get("seller_id") == viewer_id
+                else "buyer",
+        "hold_hours": row.get("hold_hours"),
+        "message": row.get("message") or "",
+        "status": row.get("status"),
+        "requested_at": row.get("created_at"),
+        "expires_at": row.get("expires_at"),
+        "history": row.get("history") or [],
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+    }
+
+
+async def _reservation_lazy_expire(row, now):
+    expires = _adj.parse_dt(row.get("expires_at"))
+    if row.get("status") in ("requested", "reserved") and expires \
+            and expires <= now:
+        claim = await db.listing_reservations.update_one(
+            {"id": row["id"], "status": row["status"]},
+            {"$set": {"status": "expired",
+                      "updated_at": now.isoformat()}})
+        if getattr(claim, "matched_count", 0):
+            if row.get("status") == "reserved":
+                await db.listings.update_one(
+                    {"id": row["listing_id"],
+                     "reservation.id": row["id"]},
+                    {"$unset": {"reservation": ""}})
+                _cache_invalidate()
+            return {**row, "status": "expired"}
+    return row
+
+
+@api.post("/listings/{listing_id}/reserve-request")
+async def request_reservation(listing_id: str, body: ReserveRequestIn,
+                              response: Response,
+                              user: dict = Depends(get_current_user)):
+    """Buyer asks the seller to hold the listing; only the seller's
+    accept stamps the visible hold (with expiry) on the listing."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="طلب حجز إعلان")
+    try:
+        hold_hours = _adj.validate_hold_hours(body.hold_hours)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    listing = await _adj_public_listing(
+        active_cc, listing_id,
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1,
+         "listing_mode": 1, "listing_format": 1, "reservation": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    if listing["user_id"] == user["id"]:
+        raise HTTPException(422, "لا يمكنك حجز إعلانك")
+    if str(listing.get("listing_format") or "").lower() == "auction" \
+            or listing.get("listing_mode") == "rental":
+        raise HTTPException(
+            409, "الحجز لا ينطبق على المزادات/الإيجار")
+    if await _block_between(user["id"], listing["user_id"]):
+        raise HTTPException(403, "التواصل غير متاح مع هذا المستخدم")
+    now = datetime.now(timezone.utc)
+    if _adj.reservation_public_block(listing, now):
+        raise HTTPException(409, "الإعلان محجوز بالفعل حتى انتهاء الحجز")
+    pending = await db.listing_reservations.count_documents({
+        "buyer_id": user["id"], "country_code": active_cc,
+        "status": {"$in": ["requested", "reserved"]}})
+    if pending >= 10:
+        raise HTTPException(429, "لديك طلبات حجز مفتوحة كثيرة")
+    row = {
+        "id": str(uuid.uuid4()), "country_code": active_cc,
+        "listing_id": listing_id,
+        "listing_title": (listing.get("title") or "")[:120],
+        "buyer_id": user["id"], "seller_id": listing["user_id"],
+        "hold_hours": hold_hours,
+        "message": _adj_masked_message(body.message),
+        "status": "requested",
+        # Unanswered requests die in 48h; the hold expiry replaces
+        # this on accept.
+        "expires_at": (now + timedelta(hours=48)).isoformat(),
+        "history": [{"action": "request", "by": user["id"],
+                     "at": now.isoformat()}],
+        "created_at": now.isoformat(), "updated_at": now.isoformat(),
+    }
+    try:
+        await db.listing_reservations.insert_one(row)
+    except DuplicateKeyError:
+        raise HTTPException(
+            409, "لديك طلب حجز مفتوح لهذا الإعلان بالفعل")
+    row.pop("_id", None)
+    await _adj_notify(listing["user_id"], "reservation_update",
+                      "/adjacent", "reservation", row["id"],
+                      active_cc, user["id"], listing.get("title"))
+    return _reservation_view(row, user["id"])
+
+
+@api.get("/reservations/mine")
+async def my_reservations(response: Response,
+                          country_code: Optional[str] = None,
+                          limit: int = Query(50, ge=1, le=100),
+                          user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض حجوزاتي")
+    rows = await db.listing_reservations.find(
+        {"country_code": active_cc,
+         "$or": [{"buyer_id": user["id"]},
+                 {"seller_id": user["id"]}]}, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    now = datetime.now(timezone.utc)
+    blocked = set(await _blocked_user_ids(user["id"]))
+    items = []
+    for row in rows:
+        other = row["seller_id"] if row["buyer_id"] == user["id"] \
+            else row["buyer_id"]
+        if other in blocked:
+            continue
+        items.append(_reservation_view(
+            await _reservation_lazy_expire(row, now), user["id"]))
+    return {"items": items, "country_code": active_cc}
+
+
+@api.post("/reservations/{reservation_id}/respond")
+async def respond_reservation(reservation_id: str,
+                              body: ReserveRespondIn,
+                              response: Response,
+                              user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(user.get("country_code"), "SA")
+    row = await _adj_own_row(db.listing_reservations, reservation_id,
+                             user, active_cc,
+                             ("buyer_id", "seller_id"),
+                             "الحجز غير موجود")
+    now = datetime.now(timezone.utc)
+    row = await _reservation_lazy_expire(row, now)
+    new_status, error = _adj.reservation_transition(
+        row.get("status"), body.action,
+        is_buyer=row["buyer_id"] == user["id"],
+        is_seller=row["seller_id"] == user["id"])
+    if error == "forbidden_role":
+        raise HTTPException(403, "هذا القرار ليس من صلاحيتك")
+    if error:
+        raise HTTPException(409, f"reservation_{error}")
+    patch = {"status": new_status, "updated_at": now.isoformat(),
+             "history": _adj_history(row, body.action, user["id"],
+                                     now.isoformat())}
+    if body.action == "accept":
+        expires_at = now + timedelta(hours=row["hold_hours"])
+        patch["expires_at"] = expires_at.isoformat()
+        # Claim the listing stamp first: exactly one live hold per
+        # listing even when two accepts race.
+        claim = await db.listings.update_one(
+            {"id": row["listing_id"], "status": "active",
+             "country_code": active_cc,
+             "$or": [{"reservation": {"$exists": False}},
+                     {"reservation": None},
+                     {"reservation.expires_at":
+                      {"$lte": now.isoformat()}}]},
+            {"$set": {"reservation": {
+                "id": row["id"], "status": "reserved",
+                "buyer_id": row["buyer_id"],
+                "expires_at": expires_at.isoformat(),
+                "hold_hours": row["hold_hours"]}}})
+        if not getattr(claim, "matched_count", 0):
+            raise HTTPException(
+                409, "الإعلان لم يعد متاحًا للحجز")
+        try:
+            row = await _adj_claim(db.listing_reservations, row, patch)
+        except HTTPException:
+            await db.listings.update_one(
+                {"id": row["listing_id"],
+                 "reservation.id": row["id"]},
+                {"$unset": {"reservation": ""}})
+            raise
+        _cache_invalidate()
+    else:
+        row = await _adj_claim(db.listing_reservations, row, patch)
+        if body.action in ("release", "cancel", "complete"):
+            unset = {"reservation": ""}
+            set_fields = {}
+            if body.action == "complete":
+                set_fields = {"status": "sold",
+                              "sold_at": now.isoformat()}
+                unset["vacation_paused"] = ""
+            await db.listings.update_one(
+                {"id": row["listing_id"],
+                 "reservation.id": row["id"]},
+                {"$set": set_fields, "$unset": unset}
+                if set_fields else {"$unset": unset})
+            _cache_invalidate()
+    other = row["seller_id"] if row["buyer_id"] == user["id"] \
+        else row["buyer_id"]
+    await _adj_notify(other, "reservation_update", "/adjacent",
+                      "reservation", row["id"], active_cc, user["id"],
+                      row.get("listing_title"))
+    return _reservation_view(row, user["id"])
+
+
+# --- (3) vacation mode ------------------------------------------------
+
+class VacationIn(BaseModel):
+    ends_at: str = Field(min_length=10, max_length=64)
+    message: Optional[str] = Field(default="", max_length=200)
+    pause_notifications: bool = True
+    country_code: Optional[str] = None
+
+
+def _vacation_view(record, country_code, now=None):
+    now = now or datetime.now(timezone.utc)
+    active = _adj.vacation_active(record, now)
+    return {
+        "country_code": country_code, "active": active,
+        "starts_at": (record or {}).get("starts_at") if active else None,
+        "ends_at": (record or {}).get("ends_at") if active else None,
+        "message": (record or {}).get("message") or "" if active else "",
+        "pause_notifications": bool(
+            (record or {}).get("pause_notifications", True)),
+        "paused_listings": int((record or {}).get("paused_count") or 0)
+        if active else 0,
+    }
+
+
+async def _resume_vacation(user_id, country_code, now=None):
+    """End vacation in one market: resume exactly the listings
+    vacation paused (flag-owned), never hand-paused ones, never
+    expired ones. Returns resumed count."""
+    now = now or datetime.now(timezone.utc)
+    result = await db.listings.update_many(
+        {"user_id": user_id, "country_code": country_code,
+         "status": "paused", "vacation_paused": True,
+         "$or": [{"expires_at": {"$exists": False}},
+                 {"expires_at": None},
+                 {"expires_at": {"$gt": now.isoformat()}}]},
+        {"$set": {"status": "active",
+                  "resumed_at": now.isoformat()},
+         "$unset": {"vacation_paused": "", "paused_at": "",
+                    "previous_status": ""}})
+    # Expired-while-away rows keep their pause but lose the flag so
+    # a later manual renew/resume owns them.
+    await db.listings.update_many(
+        {"user_id": user_id, "country_code": country_code,
+         "vacation_paused": True},
+        {"$set": {"vacation_paused": False}})
+    await db.users.update_one(
+        {"id": user_id},
+        {"$set": {f"vacation_modes.{country_code}.active": False,
+                  f"vacation_modes.{country_code}.ended_at":
+                      now.isoformat()}})
+    _cache_invalidate()
+    return int(getattr(result, "modified_count", 0) or 0)
+
+
+async def _vacation_record(user_id, country_code):
+    row = await db.users.find_one(
+        {"id": user_id}, {"_id": 0, "vacation_modes": 1})
+    return ((row or {}).get("vacation_modes") or {}).get(country_code)
+
+
+@api.get("/users/me/vacation")
+async def get_vacation(response: Response,
+                       country_code: Optional[str] = None,
+                       user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض وضع الإجازة")
+    record = await _vacation_record(user["id"], active_cc)
+    now = datetime.now(timezone.utc)
+    if record and record.get("active") \
+            and not _adj.vacation_active(record, now):
+        await _resume_vacation(user["id"], active_cc, now)
+        record = await _vacation_record(user["id"], active_cc)
+    return _vacation_view(record, active_cc, now)
+
+
+@api.put("/users/me/vacation")
+async def set_vacation(body: VacationIn, response: Response,
+                       user: dict = Depends(get_current_user)):
+    """Pause my active listings (auctions excluded — a live auction
+    with bids must not vanish) + non-essential notifications in the
+    active market until ends_at; auto-resume on return."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="تفعيل وضع الإجازة")
+    now = datetime.now(timezone.utc)
+    try:
+        ends = _adj.validate_vacation(body.ends_at, now)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    message = _adj_masked_message(body.message)
+    existing = await _vacation_record(user["id"], active_cc)
+    already = _adj.vacation_active(existing, now)
+    paused_count = int((existing or {}).get("paused_count") or 0)
+    skipped_auctions = 0
+    if not already:
+        pause_query = {
+            "user_id": user["id"], "country_code": active_cc,
+            "status": "active",
+            "listing_format": {"$ne": "auction"}}
+        paused_count = await db.listings.count_documents(pause_query)
+        skipped_auctions = await db.listings.count_documents({
+            "user_id": user["id"], "country_code": active_cc,
+            "status": "active", "listing_format": "auction"})
+        await db.listings.update_many(
+            pause_query,
+            {"$set": {"status": "paused", "vacation_paused": True,
+                      "previous_status": "active",
+                      "paused_at": now.isoformat()}})
+        _cache_invalidate()
+    record = {
+        "active": True,
+        "starts_at": (existing or {}).get("starts_at")
+        if already else now.isoformat(),
+        "ends_at": ends.isoformat(), "message": message,
+        "pause_notifications": bool(body.pause_notifications),
+        "paused_count": paused_count,
+    }
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {f"vacation_modes.{active_cc}": record}})
+    return {**_vacation_view(record, active_cc, now),
+            "skipped_live_auctions": skipped_auctions}
+
+
+@api.delete("/users/me/vacation")
+async def end_vacation(response: Response,
+                       country_code: Optional[str] = None,
+                       user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="إنهاء وضع الإجازة")
+    resumed = await _resume_vacation(user["id"], active_cc)
+    record = await _vacation_record(user["id"], active_cc)
+    return {**_vacation_view(record, active_cc),
+            "resumed_listings": resumed}
+
+
+# --- (4) barter browse + matching -------------------------------------
+
+def _barter_cards(items, lang="ar"):
+    for item in items:
+        _strip_auction_secrets(item)
+        _public_feed_scrub(item)
+    return items
+
+
+@api.get("/barter/listings")
+async def barter_listings(request: Request,
+                          country_code: Optional[str] = None,
+                          have_category: Optional[str] = None,
+                          want_category: Optional[str] = None,
+                          city: Optional[str] = None,
+                          limit: int = Query(20, ge=1, le=20)):
+    """Public barter browse inside one market: filter by what the
+    seller has (listing category) and/or what they want."""
+    extra = {"listing_mode": "barter"}
+    valid = {c["key"] for c in CATEGORIES}
+    if have_category:
+        have = resolve_category_key(have_category.strip().lower())
+        if have not in valid:
+            raise HTTPException(422, "have_category غير صالحة")
+        extra["category"] = {"$in": category_match_values(have)}
+    if want_category:
+        want = resolve_category_key(want_category.strip().lower())
+        if want not in valid:
+            raise HTTPException(422, "want_category غير صالحة")
+        extra["barter.want_category"] = want
+    if city:
+        extra["city"] = city.strip()[:120]
+    viewer = await _get_user_from_cookie(request)
+    blocked = await _blocked_user_ids(viewer["id"]) if viewer else []
+    if blocked:
+        extra["user_id"] = {"$nin": blocked}
+    query = public_listing_filter_for_country(country_code, extra)
+    items = await db.listings.find(query, CARD_PROJECTION).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    await _attach_card_extras(items, _card_lang(request))
+    return {"items": _barter_cards(items), "total": len(items),
+            "country_code": country_code_or_default(country_code)}
+
+
+@api.get("/barter/matches")
+async def barter_matches(request: Request, response: Response,
+                         listing_id: Optional[str] = None,
+                         have_category: Optional[str] = None,
+                         want_category: Optional[str] = None,
+                         country_code: Optional[str] = None,
+                         limit: int = Query(20, ge=1, le=20),
+                         user: dict = Depends(get_current_user)):
+    """Swap matches: sellers who HAVE what I want and WANT what I
+    have. From my own barter listing, or explicit have/want."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض مطابقات المقايضة")
+    my_city = my_sub = want_sub = None
+    if listing_id:
+        own = await db.listings.find_one(
+            {"id": listing_id, "user_id": user["id"],
+             "country_code": active_cc, "listing_mode": "barter"},
+            {"_id": 0, "category": 1, "subcategory": 1, "city": 1,
+             "barter": 1})
+        if not own:
+            raise HTTPException(404, "إعلان المقايضة غير موجود")
+        have_category = own["category"]
+        my_sub = own.get("subcategory")
+        my_city = own.get("city")
+        want_category = (own.get("barter") or {}).get("want_category")
+        want_sub = (own.get("barter") or {}).get("want_subcategory")
+    valid = {c["key"] for c in CATEGORIES}
+    have = resolve_category_key(str(have_category or "").lower())
+    want = resolve_category_key(str(want_category or "").lower())
+    if have not in valid or want not in valid:
+        raise HTTPException(
+            422, "حدّد فئة ما عندك وفئة ما تريده أو إعلان مقايضة")
+    blocked = await _blocked_user_ids(user["id"])
+    extra = {
+        "listing_mode": "barter",
+        "category": {"$in": category_match_values(want)},
+        "barter.want_category": have,
+        "user_id": {"$nin": [user["id"]] + list(blocked)},
+    }
+    if listing_id:
+        extra["id"] = {"$ne": listing_id}
+    query = public_listing_filter_for_country(active_cc, extra)
+    items = await db.listings.find(query, CARD_PROJECTION).sort(
+        [("created_at", -1), ("id", -1)]).limit(100).to_list(
+        length=100)
+    for item in items:
+        reasons = ["category_swap"]
+        barter = item.get("barter") or {}
+        if want_sub and item.get("subcategory") == want_sub:
+            reasons.append("want_subcategory_match")
+        if my_sub and barter.get("want_subcategory") == my_sub:
+            reasons.append("have_subcategory_match")
+        if my_city and item.get("city") == my_city:
+            reasons.append("same_city")
+        item["match_reasons"] = reasons
+        item["match_score"] = len(reasons)
+    items.sort(key=lambda i: (i["match_score"],
+                              str(i.get("created_at") or "")),
+               reverse=True)
+    items = items[:limit]
+    await _attach_card_extras(items, _card_lang(request))
+    return {"items": _barter_cards(items), "total": len(items),
+            "country_code": active_cc,
+            "have_category": have, "want_category": want}
+
+
+# --- (5) per-day rental requests --------------------------------------
+
+class RentalRequestIn(BaseModel):
+    start_date: str = Field(min_length=10, max_length=64)
+    end_date: str = Field(min_length=10, max_length=64)
+    message: Optional[str] = Field(default="", max_length=500)
+    country_code: Optional[str] = None
+
+
+class RentalRespondIn(BaseModel):
+    action: str = Field(pattern="^(accept|reject|cancel)$")
+
+
+class RentalPhotosIn(BaseModel):
+    photo_urls: List[str] = Field(default_factory=list, max_length=10)
+    note: Optional[str] = Field(default="", max_length=500)
+
+
+def _rental_view(row, viewer_id):
+    def confirmations(field):
+        conf = row.get(field) or {}
+        mine = conf.get(viewer_id) or {}
+        other_id = row["owner_id"] if row["renter_id"] == viewer_id \
+            else row["renter_id"]
+        other = conf.get(other_id) or {}
+        return {
+            "mine_confirmed": bool(mine),
+            "other_confirmed": bool(other),
+            # Condition photos are private to the party who took
+            # them; the other side sees count + confirmation only.
+            "my_photo_urls": mine.get("photo_urls") or [],
+            "other_photo_count": len(other.get("photo_urls") or []),
+        }
+    return {
+        "id": row["id"], "country_code": row.get("country_code"),
+        "listing_id": row.get("listing_id"),
+        "listing_title": row.get("listing_title"),
+        "renter_id": row.get("renter_id"),
+        "owner_id": row.get("owner_id"),
+        "role": "owner" if row.get("owner_id") == viewer_id
+                else "renter",
+        "start_date": row.get("start_date"),
+        "end_date": row.get("end_date"), "days": row.get("days"),
+        "price_per_day": row.get("price_per_day"),
+        "total_estimate": row.get("total_estimate"),
+        "currency_code": row.get("currency_code"),
+        "deposit_amount_declared": row.get("deposit_amount_declared"),
+        "deposit_held_by_platform": False,
+        "terms": row.get("terms") or {},
+        "message": row.get("message") or "",
+        "status": row.get("status"),
+        "handover": confirmations("handover_confirmations"),
+        "return": confirmations("return_confirmations"),
+        "history": row.get("history") or [],
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+        "payment": "offline_between_parties",
+    }
+
+
+async def _rental_overlap(listing_id, start, end, exclude_id=None):
+    rows = await db.rental_requests.find(
+        {"listing_id": listing_id,
+         "status": {"$in": ["accepted", "handover_pending",
+                            "active", "return_pending"]}},
+        {"_id": 0, "id": 1, "start_date": 1, "end_date": 1}).to_list(
+        length=100)
+    for row in rows:
+        if exclude_id and row["id"] == exclude_id:
+            continue
+        other_start = _adj.parse_dt(row.get("start_date"))
+        other_end = _adj.parse_dt(row.get("end_date"))
+        if other_start and other_end and _adj.dates_overlap(
+                start, end, other_start, other_end):
+            return True
+    return False
+
+
+async def _rental_lazy_expire(row, now):
+    if row.get("status") == "requested":
+        start = _adj.parse_dt(row.get("start_date"))
+        if start and start.date() < now.date():
+            claim = await db.rental_requests.update_one(
+                {"id": row["id"], "status": "requested"},
+                {"$set": {"status": "expired",
+                          "updated_at": now.isoformat()}})
+            if getattr(claim, "matched_count", 0):
+                return {**row, "status": "expired"}
+    return row
+
+
+@api.post("/listings/{listing_id}/rental-requests")
+async def create_rental_request(listing_id: str,
+                                body: RentalRequestIn,
+                                response: Response,
+                                user: dict = Depends(get_current_user)):
+    """Renter proposes dates; the total is an estimate for the
+    offline deal (no payment/deposit is taken or held)."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="طلب إيجار")
+    listing = await _adj_public_listing(
+        active_cc, listing_id,
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "price": 1,
+         "currency_code": 1, "listing_mode": 1, "rental_terms": 1})
+    if not listing or listing.get("listing_mode") != "rental":
+        raise HTTPException(404, "إعلان الإيجار غير موجود في دولتك")
+    if listing["user_id"] == user["id"]:
+        raise HTTPException(422, "لا يمكنك استئجار إعلانك")
+    if await _block_between(user["id"], listing["user_id"]):
+        raise HTTPException(403, "التواصل غير متاح مع هذا المستخدم")
+    terms = listing.get("rental_terms") or {}
+    now = datetime.now(timezone.utc)
+    try:
+        days, start, end = _adj.rental_days(body.start_date,
+                                            body.end_date)
+        total = _adj.rental_quote(terms, days)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(422, str(exc))
+    if start.date() < now.date():
+        raise HTTPException(422, "start_date: تاريخ في الماضي")
+    if start > now + timedelta(days=90):
+        raise HTTPException(422, "start_date: بعيد جدًا (٩٠ يومًا)")
+    if await _rental_overlap(listing_id, start, end):
+        raise HTTPException(
+            409, "الفترة محجوزة لإيجار مقبول آخر")
+    pending = await db.rental_requests.count_documents({
+        "renter_id": user["id"], "country_code": active_cc,
+        "status": "requested"})
+    if pending >= 10:
+        raise HTTPException(429, "لديك طلبات إيجار معلّقة كثيرة")
+    row = {
+        "id": str(uuid.uuid4()), "country_code": active_cc,
+        "listing_id": listing_id,
+        "listing_title": (listing.get("title") or "")[:120],
+        "renter_id": user["id"], "owner_id": listing["user_id"],
+        "start_date": start.date().isoformat(),
+        "end_date": end.date().isoformat(), "days": days,
+        "price_per_day": terms.get("price_per_day"),
+        "total_estimate": total,
+        "currency_code": listing.get("currency_code"),
+        "deposit_amount_declared": terms.get("deposit_amount"),
+        "terms": terms,
+        "message": _adj_masked_message(body.message),
+        "status": "requested",
+        "handover_confirmations": {}, "return_confirmations": {},
+        "history": [{"action": "request", "by": user["id"],
+                     "at": now.isoformat()}],
+        "created_at": now.isoformat(), "updated_at": now.isoformat(),
+    }
+    try:
+        await db.rental_requests.insert_one(row)
+    except DuplicateKeyError:
+        raise HTTPException(
+            409, "لديك طلب إيجار مفتوح لنفس الفترة")
+    row.pop("_id", None)
+    await _adj_notify(listing["user_id"], "rental_update",
+                      "/adjacent", "rental_request", row["id"],
+                      active_cc, user["id"], listing.get("title"))
+    return _rental_view(row, user["id"])
+
+
+@api.get("/rental-requests/mine")
+async def my_rental_requests(response: Response,
+                             country_code: Optional[str] = None,
+                             limit: int = Query(50, ge=1, le=100),
+                             user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض طلبات الإيجار")
+    rows = await db.rental_requests.find(
+        {"country_code": active_cc,
+         "$or": [{"renter_id": user["id"]},
+                 {"owner_id": user["id"]}]}, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    now = datetime.now(timezone.utc)
+    blocked = set(await _blocked_user_ids(user["id"]))
+    items = []
+    for row in rows:
+        other = row["owner_id"] if row["renter_id"] == user["id"] \
+            else row["renter_id"]
+        if other in blocked:
+            continue
+        items.append(_rental_view(
+            await _rental_lazy_expire(row, now), user["id"]))
+    return {"items": items, "country_code": active_cc}
+
+
+async def _rental_own(rental_id, user):
+    active_cc = country_code_or_default(user.get("country_code"), "SA")
+    row = await _adj_own_row(db.rental_requests, rental_id, user,
+                             active_cc, ("renter_id", "owner_id"),
+                             "طلب الإيجار غير موجود")
+    return active_cc, await _rental_lazy_expire(
+        row, datetime.now(timezone.utc))
+
+
+@api.post("/rental-requests/{rental_id}/respond")
+async def respond_rental_request(rental_id: str,
+                                 body: RentalRespondIn,
+                                 response: Response,
+                                 user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc, row = await _rental_own(rental_id, user)
+    is_owner = row["owner_id"] == user["id"]
+    now = datetime.now(timezone.utc)
+    allowed = {
+        ("requested", "accept"): is_owner,
+        ("requested", "reject"): is_owner,
+        ("requested", "cancel"): not is_owner,
+        ("accepted", "cancel"): True,
+    }
+    key = (row.get("status"), body.action)
+    if key not in allowed:
+        raise HTTPException(409, "rental_invalid_transition")
+    if not allowed[key]:
+        raise HTTPException(403, "هذا القرار ليس من صلاحيتك")
+    # Accept critical section: overlap re-check + claim must be
+    # atomic per listing, else two owners' accepts for overlapping
+    # periods both pass the re-check. A unique lock doc serializes
+    # accepts; a stale lock (crashed holder) expires by age check.
+    _lock_id = None
+    if body.action == "accept":
+        _lock_id = str(uuid.uuid4())
+        try:
+            await db.rental_accept_locks.insert_one({
+                "id": _lock_id, "listing_id": row["listing_id"],
+                "at": now.isoformat()})
+        except DuplicateKeyError:
+            _stale = await db.rental_accept_locks.find_one(
+                {"listing_id": row["listing_id"]}, {"_id": 0})
+            _at = _adj.parse_dt((_stale or {}).get("at"))
+            if _at and (now - _at).total_seconds() > 30:
+                await db.rental_accept_locks.delete_one(
+                    {"listing_id": row["listing_id"],
+                     "id": (_stale or {}).get("id")})
+                try:
+                    await db.rental_accept_locks.insert_one({
+                        "id": _lock_id,
+                        "listing_id": row["listing_id"],
+                        "at": now.isoformat()})
+                except DuplicateKeyError:
+                    raise HTTPException(
+                        409, "جارٍ تأكيد إيجار آخر — حاول مجددًا")
+            else:
+                raise HTTPException(
+                    409, "جارٍ تأكيد إيجار آخر — حاول مجددًا")
+    try:
+        if body.action == "accept":
+            start = _adj.parse_dt(row["start_date"])
+            end = _adj.parse_dt(row["end_date"])
+            if await _rental_overlap(row["listing_id"], start, end,
+                                     exclude_id=row["id"]):
+                raise HTTPException(
+                    409, "الفترة أصبحت محجوزة لإيجار آخر")
+            listing = await _adj_public_listing(
+                active_cc, row["listing_id"],
+                {"_id": 0, "listing_mode": 1})
+            if not listing or listing.get("listing_mode") != "rental":
+                raise HTTPException(409, "إعلان الإيجار لم يعد متاحًا")
+        new_status = {"accept": "accepted", "reject": "rejected",
+                      "cancel": "cancelled"}[body.action]
+        row = await _adj_claim(db.rental_requests, row, {
+            "status": new_status, "updated_at": now.isoformat(),
+            "history": _adj_history(row, body.action, user["id"],
+                                    now.isoformat())})
+    finally:
+        if _lock_id:
+            await db.rental_accept_locks.delete_one({"id": _lock_id})
+    other = row["owner_id"] if row["renter_id"] == user["id"] \
+        else row["renter_id"]
+    await _adj_notify(other, "rental_update", "/adjacent",
+                      "rental_request", row["id"], active_cc,
+                      user["id"], row.get("listing_title"))
+    return _rental_view(row, user["id"])
+
+
+async def _rental_photo_step(rental_id, body, user, step):
+    """Handover/return photo verification: each party confirms with
+    their own condition photos; the step completes only when BOTH
+    confirmed. Photos stay private to their taker in every view."""
+    active_cc, row = await _rental_own(rental_id, user)
+    terms = row.get("terms") or {}
+    if step == "handover":
+        if row.get("status") not in ("accepted", "handover_pending"):
+            raise HTTPException(409, "rental_invalid_transition")
+        field, pending_status, done_status = (
+            "handover_confirmations", "handover_pending", "active")
+        required = terms.get("require_handover_photos", True)
+    else:
+        if row.get("status") not in ("active", "return_pending"):
+            raise HTTPException(409, "rental_invalid_transition")
+        field, pending_status, done_status = (
+            "return_confirmations", "return_pending", "completed")
+        required = terms.get("require_return_photos", True)
+    min_photos = int(terms.get("min_condition_photos") or 3) \
+        if required else 0
+    try:
+        photos = _adj.validate_photo_urls(body.photo_urls, min_photos)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    # Same signed-upload ownership law as listing media: condition
+    # photos must come from the confirmer's own folder.
+    _validate_listing_media_for_user(user, photos, [], None)
+    now = datetime.now(timezone.utc)
+    confirmations = dict(row.get(field) or {})
+    if user["id"] in confirmations:
+        raise HTTPException(409, "أكّدت هذه الخطوة من قبل")
+    confirmations[user["id"]] = {
+        "photo_urls": photos,
+        "note": _adj_masked_message(body.note, "note"),
+        "at": now.isoformat()}
+    both = row["renter_id"] in confirmations \
+        and row["owner_id"] in confirmations
+    row = await _adj_claim(db.rental_requests, row, {
+        field: confirmations,
+        "status": done_status if both else pending_status,
+        "updated_at": now.isoformat(),
+        "history": _adj_history(row, f"{step}_confirm", user["id"],
+                                now.isoformat())})
+    other = row["owner_id"] if row["renter_id"] == user["id"] \
+        else row["renter_id"]
+    await _adj_notify(other, "rental_update", "/adjacent",
+                      "rental_request", row["id"], active_cc,
+                      user["id"], row.get("listing_title"))
+    return _rental_view(row, user["id"])
+
+
+@api.post("/rental-requests/{rental_id}/handover")
+async def rental_handover(rental_id: str, body: RentalPhotosIn,
+                          response: Response,
+                          user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    return await _rental_photo_step(rental_id, body, user, "handover")
+
+
+@api.post("/rental-requests/{rental_id}/return")
+async def rental_return(rental_id: str, body: RentalPhotosIn,
+                        response: Response,
+                        user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    return await _rental_photo_step(rental_id, body, user, "return")
+
+
+# --- (6) short-video feed + live auction room -------------------------
+
+@api.get("/listings/short-videos")
+async def short_video_feed(request: Request,
+                           country_code: Optional[str] = None,
+                           category: Optional[str] = None,
+                           limit: int = Query(20, ge=1, le=20)):
+    """Short-video listings (declared ≤90s) inside one market, over
+    the existing video pipeline. Block/hidden parity with stories."""
+    extra = {"short_video.enabled": True,
+             "videos.0": {"$exists": True}}
+    if category:
+        extra["category"] = {"$in": category_match_values(category)}
+    viewer = await _get_user_from_cookie(request)
+    blocked = await _blocked_user_ids(viewer["id"]) if viewer else []
+    if blocked:
+        extra["user_id"] = {"$nin": blocked}
+    hidden = await _hidden_listing_ids(
+        viewer["id"], country_code) if viewer else []
+    if hidden:
+        extra.setdefault("$and", []).append({"id": {"$nin": hidden}})
+    query = public_listing_filter_for_country(country_code, extra)
+    items = await db.listings.find(query, CARD_PROJECTION).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    await _attach_card_extras(items, _card_lang(request))
+    for item in items:
+        _strip_auction_secrets(item)
+        _public_feed_scrub(item)
+    return {"items": items, "total": len(items),
+            "country_code": country_code_or_default(country_code)}
+
+
+async def _auction_room_listing(country_code, listing_id):
+    listing = await db.listings.find_one(
+        {"id": listing_id, "country_code": country_code,
+         **_lfmt.auction_match_clause()}, {"_id": 0})
+    if not listing or not _auction_row_public_history(listing) \
+            or listing.get("status") not in (
+                "active", "ended", "sold", "expired", "paused"):
+        raise HTTPException(404, "المزاد غير موجود")
+    return listing
+
+
+async def _room_presence_count(listing_id, now=None):
+    now = now or datetime.now(timezone.utc)
+    return await db.auction_room_presence.count_documents(
+        {"listing_id": listing_id,
+         "expires_at": {"$gt": now.isoformat()}})
+
+
+@api.get("/auctions/{listing_id}/room")
+async def auction_room(listing_id: str,
+                       country_code: Optional[str] = None,
+                       limit: int = Query(50, ge=1, le=100)):
+    """Live auction room state: session, pinned message, slow mode,
+    presence and recent room chat over the existing auction WS.
+    Camera streaming itself is infrastructure still owed — the
+    payload says so (streaming: not_configured), never faked."""
+    cc = country_code_or_default(country_code)
+    if country_code and str(country_code).upper().strip() not in \
+            supported_country_codes():
+        raise HTTPException(400, "Unsupported country_code")
+    listing = await _auction_room_listing(cc, listing_id)
+    messages = await db.auction_room_messages.find(
+        {"listing_id": listing_id, "country_code": cc},
+        {"_id": 0, "id": 1, "author_name": 1, "text": 1,
+         "is_seller": 1, "created_at": 1}).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    messages.reverse()
+    presence = await _room_presence_count(listing_id)
+    return {
+        "listing_id": listing_id, "country_code": cc,
+        "room": _adj.room_public_block(listing, presence),
+        "auction_state": _auction_public_state(listing),
+        "messages": messages,
+    }
+
+
+@api.post("/auctions/{listing_id}/room/presence")
+async def auction_room_presence(listing_id: str, response: Response,
+                                user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(user.get("country_code"), "SA")
+    await _auction_room_listing(active_cc, listing_id)
+    now = datetime.now(timezone.utc)
+    await db.auction_room_presence.update_one(
+        {"listing_id": listing_id, "user_id": user["id"]},
+        {"$set": {"country_code": active_cc,
+                  "last_seen_at": now.isoformat(),
+                  "expires_at": (now + timedelta(
+                      seconds=45)).isoformat()}},
+        upsert=True)
+    return {"presence_count": await _room_presence_count(
+        listing_id, now)}
+
+
+class RoomMessageIn(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+
+@api.post("/auctions/{listing_id}/room/messages")
+async def auction_room_message(listing_id: str, body: RoomMessageIn,
+                               response: Response,
+                               user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(user.get("country_code"), "SA")
+    listing = await _auction_room_listing(active_cc, listing_id)
+    if listing.get("status") != "active":
+        raise HTTPException(409, "المزاد ليس نشطًا")
+    if await _block_between(user["id"], listing["user_id"]) \
+            and user["id"] != listing["user_id"]:
+        raise HTTPException(403, "التواصل غير متاح مع هذا المستخدم")
+    try:
+        text = _adj.validate_room_message(body.text)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    masked, flags = _qa.mask_contact_info(text)
+    if flags:
+        raise HTTPException(
+            422, "text: لا تنشر بيانات تواصل في غرفة المزاد")
+    now = datetime.now(timezone.utc)
+    slow = int((listing.get("live_room") or {}).get(
+        "slow_mode_seconds") or 0)
+    if slow and user["id"] != listing["user_id"]:
+        last = await db.auction_room_messages.find_one(
+            {"listing_id": listing_id, "author_id": user["id"]},
+            {"_id": 0, "created_at": 1},
+            sort=[("created_at", -1)])
+        last_dt = _adj.parse_dt((last or {}).get("created_at"))
+        if last_dt and (now - last_dt).total_seconds() < slow:
+            raise HTTPException(
+                429, f"الوضع البطيء مفعّل — انتظر {slow} ثانية")
+    name = str(user.get("name") or "مستخدم")
+    row = {
+        "id": str(uuid.uuid4()), "listing_id": listing_id,
+        "country_code": active_cc, "author_id": user["id"],
+        "author_name": name[:1] + "***" + (name[-1:]
+                                           if len(name) > 1 else ""),
+        "is_seller": user["id"] == listing["user_id"],
+        "text": masked, "created_at": now.isoformat(),
+    }
+    await db.auction_room_messages.insert_one(row)
+    row.pop("_id", None)
+    public = {k: row[k] for k in
+              ("id", "author_name", "text", "is_seller", "created_at")}
+    try:
+        await _broadcast_auction_event(
+            listing_id, {"type": "room_message", "message": public})
+    except Exception:
+        logger.debug("room broadcast failed", exc_info=True)
+    return public
+
+
+class RoomLiveIn(BaseModel):
+    action: str = Field(pattern="^(start|end|pin|slow_mode)$")
+    title: Optional[str] = Field(default=None, max_length=120)
+    pinned_message: Optional[str] = Field(default=None, max_length=300)
+    slow_mode_seconds: Optional[int] = Field(default=None, ge=0, le=120)
+
+
+@api.post("/auctions/{listing_id}/room/live")
+async def auction_room_live(listing_id: str, body: RoomLiveIn,
+                            response: Response,
+                            user: dict = Depends(get_current_user)):
+    """Seller controls the room session. Start/end/pin/slow-mode are
+    room state over the existing WS; no camera stream is claimed."""
+    _private_no_store(response)
+    active_cc = country_code_or_default(user.get("country_code"), "SA")
+    listing = await _auction_room_listing(active_cc, listing_id)
+    if listing["user_id"] != user["id"]:
+        raise HTTPException(403, "البائع فقط يدير غرفة المزاد")
+    now = datetime.now(timezone.utc)
+    room = dict(listing.get("live_room") or {})
+    if body.action == "start":
+        if listing.get("status") != "active":
+            raise HTTPException(409, "المزاد ليس نشطًا")
+        if room.get("status") == "live":
+            raise HTTPException(409, "الجلسة المباشرة بدأت بالفعل")
+        title = _adj_masked_message(body.title or listing.get(
+            "title") or "", "title")[:120]
+        room = {"status": "live", "title": title,
+                "started_at": now.isoformat(), "ended_at": None,
+                "pinned_message": room.get("pinned_message"),
+                "slow_mode_seconds": room.get("slow_mode_seconds") or 0}
+    elif body.action == "end":
+        if room.get("status") != "live":
+            raise HTTPException(409, "لا توجد جلسة مباشرة")
+        room.update({"status": "ended",
+                     "ended_at": now.isoformat()})
+    elif body.action == "pin":
+        pinned = _adj_masked_message(body.pinned_message,
+                                     "pinned_message")
+        if body.pinned_message and _qa.mask_contact_info(
+                body.pinned_message)[1]:
+            raise HTTPException(
+                422, "pinned_message: دون بيانات تواصل")
+        room["pinned_message"] = pinned or None
+        room.setdefault("status", "idle")
+    else:
+        try:
+            room["slow_mode_seconds"] = _adj.validate_slow_mode(
+                body.slow_mode_seconds)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        room.setdefault("status", "idle")
+    await db.listings.update_one(
+        {"id": listing_id, "user_id": user["id"]},
+        {"$set": {"live_room": room}})
+    _cache_invalidate()
+    presence = await _room_presence_count(listing_id, now)
+    block = _adj.room_public_block({**listing, "live_room": room},
+                                   presence)
+    try:
+        await _broadcast_auction_event(
+            listing_id, {"type": "room_state", "room": block})
+    except Exception:
+        logger.debug("room broadcast failed", exc_info=True)
+    return {"room": block}
+
+
+# --- (7) both-confirmed sold-price history ----------------------------
+
+class DealConfirmationIn(BaseModel):
+    counterparty_id: str = Field(min_length=1, max_length=120)
+    final_price: float = Field(gt=1, le=1_000_000_000_000,
+                               allow_inf_nan=False)
+    consent_public: bool = False
+    country_code: Optional[str] = None
+
+
+class DealRespondIn(BaseModel):
+    action: str = Field(pattern="^(confirm|reject|cancel)$")
+    final_price: Optional[float] = Field(
+        default=None, gt=1, le=1_000_000_000_000,
+        allow_inf_nan=False)
+    consent_public: bool = False
+
+
+def _deal_view(row, viewer_id):
+    return {
+        "id": row["id"], "country_code": row.get("country_code"),
+        "listing_id": row.get("listing_id"),
+        "listing_title": row.get("listing_title"),
+        "category": row.get("category"),
+        "subcategory": row.get("subcategory"),
+        "city": row.get("city"),
+        "seller_id": row.get("seller_id"),
+        "buyer_id": row.get("buyer_id"),
+        "initiator_id": row.get("initiator_id"),
+        "role": "seller" if row.get("seller_id") == viewer_id
+                else "buyer",
+        "asking_price": row.get("asking_price"),
+        "final_price": row.get("final_price"),
+        "currency_code": row.get("currency_code"),
+        "status": row.get("status"),
+        "consent_public": row.get("consent_public") or {},
+        "public_display": bool(
+            row.get("status") == "confirmed"
+            and all((row.get("consent_public") or {}).values())
+            and len(row.get("consent_public") or {}) == 2),
+        "confirmed_at": row.get("confirmed_at"),
+        "expires_at": row.get("expires_at"),
+        "history": row.get("history") or [],
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+        # Final sweep B: delivery PIN state + blind-rating window
+        # (never the PIN/hash itself).
+        "delivery": _deal_delivery_view(row, viewer_id)
+            if row.get("status") == "confirmed" else None,
+    }
+
+
+async def _deal_lazy_expire(row, now):
+    if row.get("status") == "pending":
+        expires = _adj.parse_dt(row.get("expires_at"))
+        if expires and expires <= now:
+            claim = await db.deal_confirmations.update_one(
+                {"id": row["id"], "status": "pending"},
+                {"$set": {"status": "expired",
+                          "updated_at": now.isoformat()}})
+            if getattr(claim, "matched_count", 0):
+                return {**row, "status": "expired"}
+    return row
+
+
+@api.post("/listings/{listing_id}/deal-confirmation")
+async def create_deal_confirmation(
+        listing_id: str, body: DealConfirmationIn,
+        response: Response, user: dict = Depends(get_current_user)):
+    """One party states the final price; it counts ONLY when the
+    other party confirms the same number. Public display needs
+    both parties' consent; aggregates need the honesty gate."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="تأكيد سعر البيع")
+    listing = await db.listings.find_one(
+        {"id": listing_id, "country_code": active_cc},
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "price": 1,
+         "currency_code": 1, "category": 1, "subcategory": 1,
+         "city": 1, "status": 1, "listing_mode": 1,
+         "moderation": 1, "is_demo": 1, "seller_banned": 1})
+    if not listing or listing.get("moderation") not in (None,
+                                                        "approved") \
+            or listing.get("is_demo") or listing.get("seller_banned") \
+            or listing.get("status") not in (
+                "active", "paused", "sold"):
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    if (listing.get("listing_mode") or "standard") != "standard":
+        raise HTTPException(
+            409, "تأكيد سعر البيع للإعلانات العادية فقط")
+    seller_id = listing["user_id"]
+    if user["id"] == seller_id:
+        buyer_id = body.counterparty_id
+    else:
+        if body.counterparty_id != seller_id:
+            raise HTTPException(
+                422, "counterparty_id: الطرف الآخر هو البائع")
+        buyer_id = user["id"]
+    if buyer_id == seller_id:
+        raise HTTPException(422, "لا يمكن تأكيد صفقة مع نفسك")
+    counterparty = await db.users.find_one(
+        {"id": body.counterparty_id},
+        {"_id": 0, "id": 1, "country_code": 1, "banned": 1})
+    if not counterparty or counterparty.get("banned") or \
+            country_code_or_default(
+                counterparty.get("country_code"), "SA") != active_cc:
+        raise HTTPException(404, "الطرف الآخر غير موجود في دولتك")
+    if await _block_between(seller_id, buyer_id):
+        raise HTTPException(403, "التواصل غير متاح مع هذا المستخدم")
+    confirmed = await db.deal_confirmations.find_one(
+        {"listing_id": listing_id, "status": "confirmed"},
+        {"_id": 0, "id": 1})
+    if confirmed:
+        raise HTTPException(
+            409, "سعر بيع هذا الإعلان مؤكد بالفعل")
+    now = datetime.now(timezone.utc)
+    row = {
+        "id": str(uuid.uuid4()), "country_code": active_cc,
+        "listing_id": listing_id,
+        "listing_title": (listing.get("title") or "")[:120],
+        "category": listing.get("category"),
+        "subcategory": listing.get("subcategory"),
+        "city": listing.get("city"),
+        "seller_id": seller_id, "buyer_id": buyer_id,
+        "initiator_id": user["id"],
+        "asking_price": listing.get("price"),
+        "final_price": round(float(body.final_price), 2),
+        "currency_code": listing.get("currency_code"),
+        "status": "pending",
+        "consent_public": {user["id"]: bool(body.consent_public)},
+        "confirmed_at": None,
+        "expires_at": (now + timedelta(days=14)).isoformat(),
+        "history": [{"action": "propose", "by": user["id"],
+                     "at": now.isoformat()}],
+        "created_at": now.isoformat(), "updated_at": now.isoformat(),
+    }
+    try:
+        await db.deal_confirmations.insert_one(row)
+    except DuplicateKeyError:
+        raise HTTPException(
+            409, "لديك تأكيد سعر مفتوح لهذه الصفقة بالفعل")
+    row.pop("_id", None)
+    await _adj_notify(body.counterparty_id, "deal_confirmation",
+                      "/adjacent", "deal_confirmation", row["id"],
+                      active_cc, user["id"], listing.get("title"))
+    return _deal_view(row, user["id"])
+
+
+@api.get("/deal-confirmations/mine")
+async def my_deal_confirmations(response: Response,
+                                country_code: Optional[str] = None,
+                                limit: int = Query(50, ge=1, le=100),
+                                user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض تأكيدات الأسعار")
+    rows = await db.deal_confirmations.find(
+        {"country_code": active_cc,
+         "$or": [{"seller_id": user["id"]},
+                 {"buyer_id": user["id"]}]}, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    now = datetime.now(timezone.utc)
+    blocked = set(await _blocked_user_ids(user["id"]))
+    items = []
+    for row in rows:
+        other = row["buyer_id"] if row["seller_id"] == user["id"] \
+            else row["seller_id"]
+        if other in blocked:
+            continue
+        items.append(_deal_view(
+            await _deal_lazy_expire(row, now), user["id"]))
+    return {"items": items, "country_code": active_cc}
+
+
+@api.post("/deal-confirmations/{deal_id}/respond")
+async def respond_deal_confirmation(deal_id: str,
+                                    body: DealRespondIn,
+                                    response: Response,
+                                    user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(user.get("country_code"), "SA")
+    row = await _adj_own_row(db.deal_confirmations, deal_id, user,
+                             active_cc, ("seller_id", "buyer_id"),
+                             "تأكيد السعر غير موجود")
+    now = datetime.now(timezone.utc)
+    row = await _deal_lazy_expire(row, now)
+    if row.get("status") != "pending":
+        raise HTTPException(409, "deal_invalid_transition")
+    is_initiator = row["initiator_id"] == user["id"]
+    if body.action == "cancel" and not is_initiator:
+        raise HTTPException(403, "المُبادر فقط يلغي التأكيد")
+    if body.action in ("confirm", "reject") and is_initiator:
+        raise HTTPException(
+            403, "الطرف الآخر فقط يؤكد السعر أو يرفضه")
+    patch = {"updated_at": now.isoformat(),
+             "history": _adj_history(row, body.action, user["id"],
+                                     now.isoformat())}
+    if body.action == "confirm":
+        if body.final_price is None or abs(
+                float(body.final_price)
+                - float(row["final_price"])) > 0.01:
+            raise HTTPException(
+                422, "final_price: أكّد نفس السعر النهائي المتفق "
+                     "عليه أو ارفض التأكيد")
+        consent = dict(row.get("consent_public") or {})
+        consent[user["id"]] = bool(body.consent_public)
+        patch.update({"status": "confirmed",
+                      "consent_public": consent,
+                      "confirmed_at": now.isoformat()})
+    elif body.action == "reject":
+        patch["status"] = "rejected"
+    else:
+        patch["status"] = "cancelled"
+    row = await _adj_claim(db.deal_confirmations, row, patch)
+    if body.action == "confirm":
+        await db.listings.update_one(
+            {"id": row["listing_id"],
+             "status": {"$in": ["active", "paused"]}},
+            {"$set": {"status": "sold",
+                      "sold_at": now.isoformat(),
+                      "confirmed_deal_id": row["id"]},
+             "$unset": {"reservation": "", "vacation_paused": ""}})
+        _cache_invalidate()
+    other = row["buyer_id"] if row["seller_id"] == user["id"] \
+        else row["seller_id"]
+    await _adj_notify(other, "deal_confirmation", "/adjacent",
+                      "deal_confirmation", row["id"], active_cc,
+                      user["id"], row.get("listing_title"))
+    return _deal_view(row, user["id"])
+
+
+@api.get("/sold-prices/history")
+async def sold_price_history(category: str,
+                             subcategory: Optional[str] = None,
+                             city: Optional[str] = None,
+                             country_code: Optional[str] = None):
+    """Honesty-gated sold-price aggregate for one market/scope.
+    Below the gate the answer is an honest unavailable — no sample
+    count, no individual prices, ever."""
+    cc = str(country_code or "SA").upper().strip()
+    if cc not in supported_country_codes():
+        raise HTTPException(400, "Unsupported country_code")
+    cat = resolve_category_key(str(category or "").strip().lower())
+    if cat not in {c["key"] for c in CATEGORIES}:
+        raise HTTPException(422, "category غير صالحة")
+    query = {"country_code": cc, "category": cat,
+             "status": "confirmed"}
+    if subcategory:
+        query["subcategory"] = subcategory.strip().lower()[:80]
+    if city:
+        query["city"] = city.strip()[:120]
+    rows = await db.deal_confirmations.find(
+        query, {"_id": 0, "final_price": 1, "asking_price": 1,
+                "seller_id": 1, "buyer_id": 1,
+                "confirmed_at": 1}).sort(
+        [("confirmed_at", -1)]).limit(1000).to_list(length=1000)
+    aggregate = _adj.sold_price_aggregate(rows)
+    return {
+        "country_code": cc, "category": cat,
+        "subcategory": query.get("subcategory"),
+        "city": query.get("city"),
+        "available": aggregate is not None,
+        "aggregate": aggregate,
+        "gate": {"min_deals": _adj.SOLD_GATE_MIN_DEALS,
+                 "min_distinct_sellers": _adj.SOLD_GATE_MIN_SELLERS,
+                 "window_days": _adj.SOLD_WINDOW_DAYS,
+                 "basis": "both_parties_confirmed"},
+    }
+
+
+async def _attach_adjacent_detail(item: dict) -> dict:
+    """Detail blocks: seller vacation banner + both-consented
+    confirmed sold price. Reservation/live-room already ride the
+    public scrub in their public shapes."""
+    seller = item.get("seller") or {}
+    cc = country_code_or_default(item.get("country_code"), "SA")
+    record = None
+    if seller.get("id"):
+        record = await _vacation_record(seller["id"], cc)
+    if _adj.vacation_active(record):
+        item["seller_vacation"] = {
+            "ends_at": record.get("ends_at"),
+            "message": record.get("message") or ""}
+    else:
+        item["seller_vacation"] = None
+    # Final sweep B: seller verification levels on detail (declared
+    # vs verified honestly; licence masked, hash never leaves).
+    item["seller_verification"] = None
+    if seller.get("id"):
+        _vrow = await db.users.find_one(
+            {"id": seller["id"]},
+            {"_id": 0, "verified": 1, "phone_verified": 1,
+             "email_verified": 1, "identity_verified_at": 1,
+             "identity_expires_at": 1, "identity_method": 1,
+             "phone_verified_at": 1, "email_verified_at": 1,
+             "licence_declared": 1, "licence_verified_at": 1,
+             "licence_expires_at": 1}) or {}
+        if isinstance(_vrow.get("licence_declared"), dict):
+            _vrow["licence_declared"] = {
+                k: v for k, v in _vrow["licence_declared"].items()
+                if k != "number_hash"}
+        item["seller_verification"] = _trust.verification_block(
+            _vrow)
+    item["confirmed_sold_price"] = None
+    if item.get("status") == "sold":
+        deal = await db.deal_confirmations.find_one(
+            {"listing_id": item["id"], "country_code": cc,
+             "status": "confirmed"},
+            {"_id": 0, "final_price": 1, "currency_code": 1,
+             "confirmed_at": 1, "consent_public": 1})
+        consent = (deal or {}).get("consent_public") or {}
+        if deal and len(consent) == 2 and all(consent.values()):
+            item["confirmed_sold_price"] = {
+                "price": deal["final_price"],
+                "currency_code": deal.get("currency_code"),
+                "confirmed_at": deal.get("confirmed_at"),
+                "basis": "both_parties_confirmed"}
+    return item
+
+
+async def _process_adjacent_sweeps(now: datetime) -> dict:
+    """Worker sweep: bundle/reservation/rental/deal expiry +
+    vacation auto-resume. Lazy expiry on reads covers the gaps;
+    this keeps listings/notifications truthful without a reader."""
+    counts = {"bundles_expired": 0, "reservations_expired": 0,
+              "rentals_expired": 0, "deals_expired": 0,
+              "vacations_resumed": 0}
+    now_iso = now.isoformat()
+    for collection, key in (
+            (db.bundle_offers, "bundles_expired"),
+            (db.deal_confirmations, "deals_expired")):
+        result = await collection.update_many(
+            {"status": {"$in": ["pending", "countered"]},
+             "expires_at": {"$lte": now_iso}},
+            {"$set": {"status": "expired", "updated_at": now_iso}})
+        counts[key] = int(getattr(result, "modified_count", 0) or 0)
+    rows = await db.listing_reservations.find(
+        {"status": {"$in": ["requested", "reserved"]},
+         "expires_at": {"$lte": now_iso}}, {"_id": 0}).limit(
+        500).to_list(length=500)
+    for row in rows:
+        before = row.get("status")
+        after = await _reservation_lazy_expire(row, now)
+        if after.get("status") == "expired" and before != "expired":
+            counts["reservations_expired"] += 1
+    result = await db.rental_requests.update_many(
+        {"status": "requested",
+         "start_date": {"$lt": now.date().isoformat()}},
+        {"$set": {"status": "expired", "updated_at": now_iso}})
+    counts["rentals_expired"] = int(
+        getattr(result, "modified_count", 0) or 0)
+    # Vacation auto-resume per market record.
+    users = await db.users.find(
+        {"vacation_modes": {"$exists": True}},
+        {"_id": 0, "id": 1, "vacation_modes": 1}).limit(500).to_list(
+        length=500)
+    for user_row in users:
+        for cc, record in (user_row.get("vacation_modes")
+                           or {}).items():
+            if isinstance(record, dict) and record.get("active") \
+                    and not _adj.vacation_active(record, now):
+                await _resume_vacation(user_row["id"], cc, now)
+                counts["vacations_resumed"] += 1
+                await _adj_notify(
+                    user_row["id"], "vacation_resumed", "/adjacent",
+                    "vacation", user_row["id"], cc, None, "")
+    return counts
+
+
+
+# ============================================================
+# Final sweep Phase B: trust-core remainder — blind double rating
+# after delivery PIN, seriousness/no-show record with appeal,
+# tiered verification levels (licence declared vs verified), live
+# possession challenge, per-country trust transparency, minimum-
+# offer auto-reject + offer-to-interested. Pure logic lives in
+# trust_sweep.py; this layer owns auth, total country isolation,
+# blocks, masking and rate buckets ("trust_sweep"). Owner model:
+# NO payments/escrow/holding anywhere; honest labelling throughout
+# (declared != verified, photo-with-code != OCR-verified).
+# ============================================================
+
+async def _tsweep_notify(recipient_id, template, entity, entity_id,
+                         country_code, actor_id, title=""):
+    await _adj_notify(recipient_id, template, "/trust", entity,
+                      entity_id, country_code, actor_id, title)
+
+
+# --- (1) delivery PIN + blind double rating -------------------------
+
+class DeliveryConfirmIn(BaseModel):
+    pin: str = Field(min_length=4, max_length=12)
+
+
+class BlindRatingIn(BaseModel):
+    stars: int = Field(ge=1, le=5)
+    comment: Optional[str] = Field(default="", max_length=500)
+    would_deal_again: Optional[bool] = None
+
+
+def _deal_delivery_view(row, viewer_id, now=None):
+    now = now or datetime.now(timezone.utc)
+    delivery = row.get("delivery") or {}
+    _opens, closes = _tsweep.blind_window(row)
+    return {
+        "state": _tsweep.delivery_pin_state(row, now),
+        "pin_created_by_me": delivery.get("pin_created_by")
+            == viewer_id,
+        "pin_expires_at": delivery.get("pin_expires_at"),
+        "delivered_at": delivery.get("delivered_at"),
+        "blind_rating_open": bool(
+            closes and now < closes),
+        "blind_rating_closes_at": closes.isoformat()
+            if closes else None,
+        "blind_rating_window_days":
+            _tsweep.BLIND_RATING_WINDOW_DAYS,
+    }
+
+
+async def _confirmed_deal_own(deal_id, user):
+    active_cc = country_code_or_default(user.get("country_code"),
+                                        "SA")
+    row = await _adj_own_row(db.deal_confirmations, deal_id, user,
+                             active_cc, ("seller_id", "buyer_id"),
+                             "الصفقة غير موجودة")
+    if row.get("status") != "confirmed":
+        raise HTTPException(
+            409, "الصفقة غير مؤكدة من الطرفين بعد")
+    return row, active_cc
+
+
+@api.post("/deal-confirmations/{deal_id}/delivery-pin")
+async def create_delivery_pin(deal_id: str, response: Response,
+                              user: dict = Depends(get_current_user)):
+    """One party mints the handover PIN (shown once, stored hashed);
+    the OTHER party enters it at delivery. Regenerating kills the
+    old PIN. The PIN is a handover receipt, never a payment code —
+    the platform holds no money to release."""
+    _private_no_store(response)
+    row, active_cc = await _confirmed_deal_own(deal_id, user)
+    now = datetime.now(timezone.utc)
+    if _tsweep.delivery_pin_state(row, now) == "delivered":
+        raise HTTPException(409, "التسليم مؤكد بالفعل")
+    pin = _tsweep.new_delivery_pin()
+    salt = uuid.uuid4().hex
+    delivery = {
+        "pin_hash": _tsweep.hash_secret(pin, salt),
+        "pin_salt": salt,
+        "pin_created_by": user["id"],
+        "pin_created_at": now.isoformat(),
+        "pin_expires_at": (now + timedelta(
+            hours=_tsweep.DELIVERY_PIN_TTL_HOURS)).isoformat(),
+        "attempts": 0,
+        "delivered_at": None,
+        "delivered_confirmed_by": None,
+    }
+    claim = await db.deal_confirmations.update_one(
+        {"id": deal_id, "status": "confirmed",
+         "$or": [{"delivery.delivered_at": {"$exists": False}},
+                 {"delivery.delivered_at": None}]},
+        {"$set": {"delivery": delivery,
+                  "updated_at": now.isoformat()}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "التسليم مؤكد بالفعل")
+    other = row["buyer_id"] if row["seller_id"] == user["id"] \
+        else row["seller_id"]
+    await _tsweep_notify(other, "delivery_pin", "deal_confirmation",
+                         deal_id, active_cc, user["id"],
+                         row.get("listing_title"))
+    return {"deal_id": deal_id, "pin": pin,
+            "pin_expires_at": delivery["pin_expires_at"],
+            "instruction": "share_at_handover_only"}
+
+
+@api.post("/deal-confirmations/{deal_id}/delivery-confirm")
+async def confirm_delivery(deal_id: str, body: DeliveryConfirmIn,
+                           response: Response,
+                           user: dict = Depends(get_current_user)):
+    """The party who did NOT mint the PIN enters it at handover;
+    that opens the blind-rating window for both."""
+    _private_no_store(response)
+    row, active_cc = await _confirmed_deal_own(deal_id, user)
+    now = datetime.now(timezone.utc)
+    state = _tsweep.delivery_pin_state(row, now)
+    if state == "delivered":
+        return {"deal_id": deal_id, "delivered": True,
+                "already": True,
+                **_deal_delivery_view(row, user["id"], now)}
+    if state == "none":
+        raise HTTPException(
+            409, "لا يوجد رمز تسليم — اطلب من الطرف الآخر إنشاءه")
+    if state == "expired":
+        raise HTTPException(
+            409, "انتهى رمز التسليم — أنشئ رمزًا جديدًا")
+    if state == "locked":
+        raise HTTPException(
+            429, "محاولات كثيرة — أنشئ رمز تسليم جديدًا")
+    delivery = row.get("delivery") or {}
+    if delivery.get("pin_created_by") == user["id"]:
+        raise HTTPException(
+            403, "الطرف الآخر هو من يؤكد التسليم بالرمز")
+    if not _tsweep.secret_matches(body.pin, delivery.get("pin_salt"),
+                                  delivery.get("pin_hash")):
+        await db.deal_confirmations.update_one(
+            {"id": deal_id,
+             "delivery.pin_hash": delivery.get("pin_hash")},
+            {"$inc": {"delivery.attempts": 1}})
+        raise HTTPException(422, "رمز التسليم غير صحيح")
+    claim = await db.deal_confirmations.update_one(
+        {"id": deal_id, "status": "confirmed",
+         "delivery.pin_hash": delivery.get("pin_hash"),
+         "$or": [{"delivery.delivered_at": {"$exists": False}},
+                 {"delivery.delivered_at": None}]},
+        {"$set": {"delivery.delivered_at": now.isoformat(),
+                  "delivery.delivered_confirmed_by": user["id"],
+                  "delivery.pin_hash": None,
+                  "updated_at": now.isoformat()}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "تغيّرت الحالة — حدّث الصفحة")
+    fresh = await db.deal_confirmations.find_one(
+        {"id": deal_id}, {"_id": 0}) or row
+    other = row["buyer_id"] if row["seller_id"] == user["id"] \
+        else row["seller_id"]
+    await _tsweep_notify(other, "delivery_confirmed",
+                         "deal_confirmation", deal_id, active_cc,
+                         user["id"], row.get("listing_title"))
+    return {"deal_id": deal_id, "delivered": True,
+            **_deal_delivery_view(fresh, user["id"], now)}
+
+
+async def _reveal_blind_ratings(deal, now=None):
+    """Reveal due blind ratings exactly once each and publish them
+    into db.ratings (source=blind_deal) so every aggregate counts
+    them from reveal — never before. Returns revealed rows."""
+    now = now or datetime.now(timezone.utc)
+    rows = await db.deal_ratings.find(
+        {"deal_id": deal["id"]}, {"_id": 0}).to_list(length=4)
+    hidden = [r for r in rows if r.get("status") == "hidden"]
+    if not hidden:
+        return []
+    if not _tsweep.blind_reveal_due(
+            [r["author_id"] for r in rows],
+            [deal["seller_id"], deal["buyer_id"]], deal, now):
+        return []
+    revealed = []
+    for row in hidden:
+        claim = await db.deal_ratings.update_one(
+            {"id": row["id"], "status": "hidden"},
+            {"$set": {"status": "revealed",
+                      "revealed_at": now.isoformat(),
+                      "updated_at": now.isoformat()}})
+        if not getattr(claim, "matched_count", 0):
+            continue
+        published = {
+            "id": row["id"], "author_id": row["author_id"],
+            "seller_id": row["subject_id"], "stars": row["stars"],
+            "comment": row.get("comment") or "",
+            "would_deal_again": row.get("would_deal_again"),
+            "source": "blind_deal", "deal_id": deal["id"],
+            "listing_id": deal.get("listing_id"),
+            "country_code": deal.get("country_code"),
+            "created_at": now.isoformat(),
+            "submitted_at": row.get("created_at"),
+        }
+        try:
+            await db.ratings.insert_one(published)
+        except DuplicateKeyError:
+            pass
+        published.pop("_id", None)
+        revealed.append({**row, "status": "revealed",
+                         "revealed_at": now.isoformat()})
+        try:
+            await _coins_recompute_level(row["subject_id"])
+        except Exception:
+            pass
+    if revealed:
+        for party in (deal["seller_id"], deal["buyer_id"]):
+            await _tsweep_notify(
+                party, "blind_rating_revealed", "deal_rating",
+                deal["id"], deal.get("country_code"), None,
+                deal.get("listing_title"))
+    return revealed
+
+
+def _blind_rating_view(row, viewer_id):
+    """Own rating always visible to its author; the other side's
+    stars/comment stay hidden until reveal (status only)."""
+    mine = row.get("author_id") == viewer_id
+    revealed = row.get("status") == "revealed"
+    view = {
+        "id": row["id"], "deal_id": row.get("deal_id"),
+        "listing_id": row.get("listing_id"),
+        "listing_title": row.get("listing_title"),
+        "country_code": row.get("country_code"),
+        "role": row.get("role"), "mine": mine,
+        "status": row.get("status"),
+        "created_at": row.get("created_at"),
+        "revealed_at": row.get("revealed_at"),
+        "window_closes_at": row.get("window_closes_at"),
+    }
+    if mine or revealed:
+        view.update({"stars": row.get("stars"),
+                     "comment": row.get("comment") or "",
+                     "would_deal_again":
+                         row.get("would_deal_again")})
+    return view
+
+
+@api.post("/deal-confirmations/{deal_id}/blind-rating")
+async def submit_blind_rating(deal_id: str, body: BlindRatingIn,
+                              response: Response,
+                              user: dict = Depends(get_current_user)):
+    """Submit a hidden rating for a delivered, both-confirmed deal.
+    Immutable once submitted (editing after seeing the other side
+    would break blindness); reveals with the other side's rating
+    or at window end."""
+    _private_no_store(response)
+    row, active_cc = await _confirmed_deal_own(deal_id, user)
+    now = datetime.now(timezone.utc)
+    opens, closes = _tsweep.blind_window(row)
+    if not opens:
+        raise HTTPException(
+            409, "أكّد التسليم برمز التسليم أولًا ثم قيّم")
+    if now >= closes:
+        raise HTTPException(409, "انتهت نافذة التقييم")
+    try:
+        clean = _tsweep.validate_blind_rating(
+            body.stars, body.comment, body.would_deal_again)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if clean["comment"] and {f.split(":")[0] for f in
+            detect_moderation_flags(clean["comment"])} & {
+            "phone_spam", "offsite_contact"}:
+        raise HTTPException(422, "التعليق يحتوي بيانات تواصل")
+    clean["comment"] = _qa.mask_contact_info(clean["comment"])[0]
+    subject = row["buyer_id"] if row["seller_id"] == user["id"] \
+        else row["seller_id"]
+    rating = {
+        "id": str(uuid.uuid4()), "deal_id": deal_id,
+        "listing_id": row.get("listing_id"),
+        "listing_title": row.get("listing_title"),
+        "country_code": active_cc,
+        "author_id": user["id"], "subject_id": subject,
+        "role": "seller" if row["seller_id"] == user["id"]
+                else "buyer",
+        **clean, "status": "hidden",
+        "window_closes_at": closes.isoformat(),
+        "revealed_at": None,
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat(),
+    }
+    try:
+        await db.deal_ratings.insert_one(rating)
+    except DuplicateKeyError:
+        raise HTTPException(
+            409, "قيّمت هذه الصفقة بالفعل — التقييم الأعمى لا يُعدَّل")
+    rating.pop("_id", None)
+    revealed = await _reveal_blind_ratings(row, now)
+    if not revealed:
+        await _tsweep_notify(subject, "blind_rating_submitted",
+                             "deal_rating", deal_id, active_cc,
+                             user["id"], row.get("listing_title"))
+    fresh = await db.deal_ratings.find_one(
+        {"id": rating["id"]}, {"_id": 0}) or rating
+    return {**_blind_rating_view(fresh, user["id"]),
+            "revealed_now": bool(revealed)}
+
+
+@api.get("/deal-ratings/mine")
+async def my_blind_ratings(response: Response,
+                           country_code: Optional[str] = None,
+                           limit: int = Query(50, ge=1, le=100),
+                           user: dict = Depends(get_current_user)):
+    """My blind ratings (given + received), plus delivered deals
+    still awaiting my rating. Lazy reveal runs first so a closed
+    window never leaves a rating hidden past its promise."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض تقييماتي")
+    now = datetime.now(timezone.utc)
+    deals = await db.deal_confirmations.find(
+        {"country_code": active_cc, "status": "confirmed",
+         "$or": [{"seller_id": user["id"]},
+                 {"buyer_id": user["id"]}]}, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).limit(100).to_list(
+        length=100)
+    blocked = set(await _blocked_user_ids(user["id"]))
+    awaiting, deal_by_id = [], {}
+    for deal in deals:
+        other = deal["buyer_id"] if deal["seller_id"] == user["id"] \
+            else deal["seller_id"]
+        if other in blocked:
+            continue
+        deal_by_id[deal["id"]] = deal
+        await _reveal_blind_ratings(deal, now)
+        opens, closes = _tsweep.blind_window(deal)
+        if opens and now < closes:
+            mine = await db.deal_ratings.find_one(
+                {"deal_id": deal["id"], "author_id": user["id"]},
+                {"_id": 0, "id": 1})
+            if not mine:
+                awaiting.append({
+                    "deal_id": deal["id"],
+                    "listing_id": deal.get("listing_id"),
+                    "listing_title": deal.get("listing_title"),
+                    "role": "seller"
+                        if deal["seller_id"] == user["id"]
+                        else "buyer",
+                    "window_closes_at": closes.isoformat()})
+    rows = await db.deal_ratings.find(
+        {"country_code": active_cc,
+         "$or": [{"author_id": user["id"]},
+                 {"subject_id": user["id"]}]}, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    items = [_blind_rating_view(r, user["id"]) for r in rows
+             if (r["subject_id"] if r["author_id"] == user["id"]
+                 else r["author_id"]) not in blocked]
+    return {"items": items, "awaiting_my_rating": awaiting,
+            "country_code": active_cc}
+
+
+# --- (2) seriousness / no-show record + appeal ----------------------
+
+def _history_at(row, actions):
+    for entry in reversed(row.get("history") or []):
+        if entry.get("action") in actions:
+            return entry.get("at"), entry.get("by")
+    return None, None
+
+
+async def _seriousness_events(user_id, country_code, now=None):
+    """Recorded outcomes for one user in ONE country, derived from
+    the source rows (never a stored counter that can drift)."""
+    now = now or datetime.now(timezone.utc)
+    since = (now - timedelta(
+        days=_tsweep.SERIOUSNESS_WINDOW_DAYS)).isoformat()
+    events = []
+
+    def add(key, kind, at, listing_title=None):
+        events.append({"key": key, "kind": kind, "at": at,
+                       "listing_title": listing_title})
+
+    deals = await db.deal_confirmations.find(
+        {"country_code": country_code, "status": "confirmed",
+         "confirmed_at": {"$gte": since},
+         "$or": [{"seller_id": user_id}, {"buyer_id": user_id}]},
+        {"_id": 0, "id": 1, "confirmed_at": 1,
+         "listing_title": 1}).limit(500).to_list(length=500)
+    for row in deals:
+        add(f"deal:{row['id']}:confirmed", "deal_confirmed",
+            row.get("confirmed_at"), row.get("listing_title"))
+
+    viewings = await db.viewing_appointments.find(
+        {"country_code": country_code, "created_at": {"$gte": since},
+         "$or": [{"buyer_id": user_id}, {"seller_id": user_id}]},
+        {"_id": 0}).limit(500).to_list(length=500)
+    for row in viewings:
+        other = row["seller_id"] if row["buyer_id"] == user_id \
+            else row["buyer_id"]
+        if row.get("status") == "completed" or (
+                row.get("status") == "no_show_reported"
+                and user_id not in (row.get("no_show_reported_by")
+                                    or [])):
+            # Completed counts for both — unless the other party
+            # reported THIS user as the no-show (then only the
+            # negative below counts, never both).
+            if other not in (row.get("no_show_reported_by") or []):
+                at, _by = _history_at(row, ("complete",))
+                add(f"viewing:{row['id']}:completed",
+                    "viewing_completed",
+                    at or row.get("updated_at"),
+                    row.get("listing_title"))
+        if other in (row.get("no_show_reported_by") or []):
+            at, _by = _history_at(row, ("report_no_show",))
+            add(f"viewing:{row['id']}:no_show", "viewing_no_show",
+                at or row.get("updated_at"),
+                row.get("listing_title"))
+        if row.get("status") == "cancelled":
+            at, by = _history_at(row, ("cancel",))
+            proposed = _tsweep.parse_dt(row.get("proposed_at"))
+            cancelled = _tsweep.parse_dt(at)
+            if by == user_id and proposed and cancelled and \
+                    proposed - cancelled < timedelta(
+                        hours=_tsweep.VIEWING_LATE_CANCEL_HOURS):
+                add(f"viewing:{row['id']}:late_cancel",
+                    "viewing_cancelled_late", at,
+                    row.get("listing_title"))
+
+    reservations = await db.listing_reservations.find(
+        {"country_code": country_code, "created_at": {"$gte": since},
+         "$or": [{"buyer_id": user_id}, {"seller_id": user_id}]},
+        {"_id": 0}).limit(500).to_list(length=500)
+    for row in reservations:
+        status = row.get("status")
+        if status == "completed":
+            at, _by = _history_at(row, ("complete",))
+            add(f"reservation:{row['id']}:completed",
+                "reservation_completed",
+                at or row.get("updated_at"),
+                row.get("listing_title"))
+        elif status == "expired" and row.get("buyer_id") == user_id:
+            # Only an ACCEPTED hold that died counts against the
+            # buyer; an unanswered request expiring is the seller's
+            # silence, not the buyer's unseriousness.
+            accepted_at, _by = _history_at(row, ("accept",))
+            if accepted_at:
+                add(f"reservation:{row['id']}:expired_hold",
+                    "reservation_expired_hold",
+                    row.get("expires_at") or row.get("updated_at"),
+                    row.get("listing_title"))
+        elif status == "cancelled" and row.get("buyer_id") == user_id:
+            accepted_at, _by = _history_at(row, ("accept",))
+            at, _by2 = _history_at(row, ("cancel",))
+            if accepted_at:
+                add(f"reservation:{row['id']}:cancelled_after_accept",
+                    "reservation_cancelled_after_accept",
+                    at or row.get("updated_at"),
+                    row.get("listing_title"))
+
+    rentals = await db.rental_requests.find(
+        {"country_code": country_code, "created_at": {"$gte": since},
+         "$or": [{"renter_id": user_id}, {"owner_id": user_id}]},
+        {"_id": 0}).limit(500).to_list(length=500)
+    for row in rentals:
+        if row.get("status") == "completed":
+            add(f"rental:{row['id']}:completed", "rental_completed",
+                row.get("updated_at"), row.get("listing_title"))
+        elif row.get("status") in ("accepted", "handover_pending") \
+                and row.get("renter_id") == user_id:
+            start = _tsweep.parse_dt(row.get("start_date"))
+            if start and now > start + timedelta(days=1):
+                add(f"rental:{row['id']}:no_show", "rental_no_show",
+                    row.get("start_date"), row.get("listing_title"))
+
+    offers = await db.listing_offers.find(
+        {"country_code": country_code, "status": "accepted",
+         "updated_at": {"$gte": since},
+         "$or": [{"buyer_id": user_id}, {"seller_id": user_id}]},
+        {"_id": 0, "id": 1, "updated_at": 1,
+         "decision_at": 1}).limit(500).to_list(length=500)
+    for row in offers:
+        add(f"offer:{row['id']}:accepted", "offer_accepted",
+            row.get("decision_at") or row.get("updated_at"))
+    events.sort(key=lambda e: str(e.get("at") or ""), reverse=True)
+    return events
+
+
+async def _seriousness_for(user_id, country_code, now=None):
+    now = now or datetime.now(timezone.utc)
+    events = await _seriousness_events(user_id, country_code, now)
+    appeals = await db.seriousness_appeals.find(
+        {"user_id": user_id, "country_code": country_code},
+        {"_id": 0}).sort([("created_at", -1)]).limit(100).to_list(
+        length=100)
+    excluded = [a["event_key"] for a in appeals
+                if a.get("status") == "accepted"]
+    summary = _tsweep.seriousness_score(events, excluded, now)
+    return summary, events, appeals
+
+
+@api.get("/users/me/seriousness")
+async def my_seriousness(response: Response,
+                         country_code: Optional[str] = None,
+                         user: dict = Depends(get_current_user)):
+    """Own explained record: every counted event, its weight, and
+    the appeal state — nothing about the score is a black box."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض سجل الجدية")
+    summary, events, appeals = await _seriousness_for(
+        user["id"], active_cc)
+    appeal_by_key = {a["event_key"]: a for a in appeals}
+    detailed = []
+    for event in events:
+        appeal = appeal_by_key.get(event["key"])
+        detailed.append({
+            **event,
+            "weight": _tsweep.SERIOUSNESS_WEIGHTS[event["kind"]],
+            "excluded_by_appeal": bool(
+                appeal and appeal.get("status") == "accepted"),
+            "appeal_status": (appeal or {}).get("status"),
+        })
+    return {"country_code": active_cc, **summary,
+            "events": detailed,
+            "appeals": [{
+                "id": a["id"], "event_key": a["event_key"],
+                "status": a["status"], "reason": a.get("reason"),
+                "decision_note": a.get("decision_note"),
+                "created_at": a.get("created_at"),
+                "decided_at": a.get("decided_at"),
+            } for a in appeals]}
+
+
+@api.get("/sellers/{seller_id}/seriousness")
+async def seller_seriousness(seller_id: str,
+                             request: Request = None,
+                             country_code: Optional[str] = None):
+    """Public explained summary (score + breakdown counts only;
+    individual events stay private to the owner)."""
+    seller = await db.users.find_one(
+        {"id": seller_id, "banned": {"$ne": True}},
+        {"_id": 0, "id": 1, "country_code": 1})
+    if not seller or seller_id in await _viewer_blocked_ids(request):
+        raise HTTPException(404, "Seller not found")
+    cc = country_code_or_default(seller.get("country_code"), "SA")
+    if country_code and str(country_code).upper().strip() != cc:
+        # Country isolation: another market's record is not this
+        # seller's record — honest insufficient data, not a leak.
+        summary = _tsweep.seriousness_score([])
+        return {"seller_id": seller_id,
+                "country_code": str(country_code).upper().strip(),
+                **summary}
+    summary, _events, _appeals = await _seriousness_for(seller_id, cc)
+    return {"seller_id": seller_id, "country_code": cc, **summary}
+
+
+class SeriousnessAppealIn(BaseModel):
+    event_key: str = Field(min_length=3, max_length=160)
+    reason: str = Field(min_length=10, max_length=1000)
+    country_code: Optional[str] = None
+
+
+@api.post("/users/me/seriousness/appeals")
+async def appeal_seriousness(body: SeriousnessAppealIn,
+                             response: Response,
+                             user: dict = Depends(get_current_user)):
+    """Appeal one recorded outcome (e.g. a no-show report that was
+    wrong). An accepted appeal excludes the event from the score;
+    the event and appeal both stay on record."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="الاعتراض على سجل الجدية")
+    _summary, events, _appeals = await _seriousness_for(
+        user["id"], active_cc)
+    if body.event_key not in {e["key"] for e in events}:
+        raise HTTPException(404, "الحدث غير موجود في سجلك")
+    reason = _adj_masked_message(body.reason, "reason")
+    now = datetime.now(timezone.utc)
+    row = {
+        "id": str(uuid.uuid4()), "user_id": user["id"],
+        "country_code": active_cc, "event_key": body.event_key,
+        "reason": reason, "status": "pending",
+        "decision_note": None, "decided_by": None,
+        "decided_at": None,
+        "created_at": now.isoformat(),
+        "updated_at": now.isoformat(),
+    }
+    try:
+        await db.seriousness_appeals.insert_one(row)
+    except DuplicateKeyError:
+        raise HTTPException(
+            409, "لديك اعتراض مفتوح على هذا الحدث بالفعل")
+    row.pop("_id", None)
+    return {"id": row["id"], "event_key": row["event_key"],
+            "status": "pending", "created_at": row["created_at"]}
+
+
+class SeriousnessAppealDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(accepted|rejected)$")
+    note: Optional[str] = Field(default="", max_length=500)
+
+
+@api.get("/admin/seriousness-appeals")
+async def admin_list_seriousness_appeals(
+        status: str = "pending",
+        limit: int = Query(50, ge=1, le=100),
+        user: dict = Depends(require_admin)):
+    if status not in ("pending", "accepted", "rejected", "all"):
+        raise HTTPException(422, "status غير صالحة")
+    query = {} if status == "all" else {"status": status}
+    rows = await db.seriousness_appeals.find(
+        query, {"_id": 0}).sort(
+        [("created_at", -1)]).limit(limit).to_list(length=limit)
+    return {"items": rows}
+
+
+@api.put("/admin/seriousness-appeals/{appeal_id}")
+async def admin_decide_seriousness_appeal(
+        appeal_id: str, body: SeriousnessAppealDecisionIn,
+        user: dict = Depends(require_admin)):
+    now = datetime.now(timezone.utc)
+    claim = await db.seriousness_appeals.update_one(
+        {"id": appeal_id, "status": "pending"},
+        {"$set": {"status": body.decision,
+                  "decision_note": (body.note or "").strip()[:500],
+                  "decided_by": user["id"],
+                  "decided_at": now.isoformat(),
+                  "updated_at": now.isoformat()}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "الاعتراض غير موجود أو حُسم")
+    row = await db.seriousness_appeals.find_one(
+        {"id": appeal_id}, {"_id": 0}) or {}
+    await _admin_log(user["id"], "seriousness_appeal_decided",
+                     appeal_id, {"decision": body.decision,
+                                 "event_key": row.get("event_key")})
+    await _tsweep_notify(row.get("user_id"), "seriousness_appeal",
+                         "seriousness_appeal", appeal_id,
+                         row.get("country_code"), None, "")
+    return {"id": appeal_id, "status": body.decision}
+
+
+# --- (3) licence declaration + admin verification -------------------
+
+class LicenceDeclarationIn(BaseModel):
+    licence_type: str = Field(min_length=2, max_length=30)
+    licence_number: str = Field(min_length=4, max_length=60)
+    expires_at: Optional[str] = Field(default=None, max_length=64)
+    country_code: Optional[str] = None
+
+
+@api.post("/users/me/licence-declaration")
+async def declare_licence(body: LicenceDeclarationIn,
+                          response: Response,
+                          user: dict = Depends(get_current_user)):
+    """Declare a trade/professional licence. Stored masked + hashed
+    only, labelled DECLARED until an admin verifies it — a
+    declaration never renders as a verification badge."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="إعلان الترخيص")
+    try:
+        declared = _tsweep.validate_licence_declaration(
+            body.licence_type, body.licence_number, body.expires_at)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    now = datetime.now(timezone.utc)
+    declared.update({"country_code": active_cc,
+                     "declared_at": now.isoformat()})
+    # A new declaration resets any prior verification: the verified
+    # licence and the declared one must be the same document.
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"licence_declared": declared,
+                  "licence_verified_at": None,
+                  "licence_verified_by": None,
+                  "licence_expires_at": None,
+                  "updated_at": now.isoformat()}})
+    fresh = await db.users.find_one(
+        {"id": user["id"]}, {"_id": 0}) or {}
+    return {"user_id": user["id"],
+            **_trust.verification_block(fresh)}
+
+
+@api.delete("/users/me/licence-declaration")
+async def delete_licence_declaration(
+        response: Response,
+        user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    now = datetime.now(timezone.utc)
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"licence_declared": None,
+                  "licence_verified_at": None,
+                  "licence_verified_by": None,
+                  "licence_expires_at": None,
+                  "updated_at": now.isoformat()}})
+    fresh = await db.users.find_one(
+        {"id": user["id"]}, {"_id": 0}) or {}
+    return {"user_id": user["id"],
+            **_trust.verification_block(fresh)}
+
+
+class LicenceVerificationIn(BaseModel):
+    verified: bool
+    expires_days: int = Field(default=365, ge=1, le=3650)
+    note: Optional[str] = Field(default="", max_length=300)
+
+
+@api.put("/admin/users/{target_id}/licence-verification")
+async def admin_set_licence_verification(
+        target_id: str, body: LicenceVerificationIn,
+        user: dict = Depends(require_admin)):
+    """Admin records the outcome of checking the declared licence
+    against the issuing authority (off-platform). Verification
+    expires; revoking returns the level to declared/expired."""
+    target = await db.users.find_one(
+        {"id": target_id},
+        {"_id": 0, "id": 1, "licence_declared": 1})
+    if not target:
+        raise HTTPException(404, "المستخدم غير موجود")
+    now = datetime.now(timezone.utc)
+    if body.verified:
+        if not target.get("licence_declared"):
+            raise HTTPException(
+                409, "لا يوجد ترخيص مُعلن للتحقق منه")
+        update = {
+            "licence_verified_at": now.isoformat(),
+            "licence_verified_by": user["id"],
+            "licence_expires_at": (now + timedelta(
+                days=body.expires_days)).isoformat(),
+        }
+    else:
+        update = {"licence_verified_at": None,
+                  "licence_verified_by": None,
+                  "licence_expires_at": None}
+    await db.users.update_one({"id": target_id}, {"$set": update})
+    await _admin_log(user["id"], "licence_verification_set",
+                     target_id, {"verified": body.verified,
+                                 "note": (body.note or "")[:200]})
+    fresh = await db.users.find_one(
+        {"id": target_id}, {"_id": 0}) or {}
+    await _tsweep_notify(target_id, "licence_update", "licence",
+                         target_id,
+                         country_code_or_default(
+                             fresh.get("country_code"), "SA"),
+                         None, "")
+    return {"user_id": target_id,
+            **_trust.verification_block(fresh)}
+
+
+# --- (4) live possession challenge ----------------------------------
+
+class PossessionCompleteIn(BaseModel):
+    code: str = Field(min_length=4, max_length=16)
+    photo_url: str = Field(min_length=8, max_length=2048)
+
+
+async def _own_listing_for_trust(listing_id, user, action):
+    active_cc = country_code_or_default(user.get("country_code"),
+                                        "SA")
+    listing = await db.listings.find_one(
+        {"id": listing_id, "country_code": active_cc}, {"_id": 0})
+    if not listing or listing.get("user_id") != user["id"]:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    return listing, active_cc
+
+
+@api.post("/listings/{listing_id}/possession-challenge")
+async def start_possession_challenge(
+        listing_id: str, response: Response,
+        user: dict = Depends(get_current_user)):
+    """Mint a one-time code; the seller photographs the item next
+    to the handwritten code and submits the photo before expiry."""
+    _private_no_store(response)
+    listing, _cc = await _own_listing_for_trust(
+        listing_id, user, "تحدي الحيازة")
+    if listing.get("status") not in (None, "active"):
+        raise HTTPException(
+            409, "تحدي الحيازة للإعلانات النشطة فقط")
+    now = datetime.now(timezone.utc)
+    recent = await db.possession_challenges.count_documents({
+        "listing_id": listing_id,
+        "created_at": {"$gte": (now - timedelta(days=1)).isoformat()}})
+    if recent >= 5:
+        raise HTTPException(429, "وصلت إلى حد تحديات الحيازة اليومي")
+    code = _tsweep.new_possession_code()
+    salt = uuid.uuid4().hex
+    challenge = {
+        "code_hash": _tsweep.hash_secret(code, salt),
+        "code_salt": salt,
+        "created_at": now.isoformat(),
+        "expires_at": (now + timedelta(
+            minutes=_tsweep.POSSESSION_CODE_TTL_MINUTES)
+            ).isoformat(),
+        "attempts": 0,
+    }
+    await db.listings.update_one(
+        {"id": listing_id, "user_id": user["id"]},
+        {"$set": {"possession_challenge": challenge}})
+    await db.possession_challenges.insert_one({
+        "id": str(uuid.uuid4()), "listing_id": listing_id,
+        "user_id": user["id"],
+        "country_code": listing.get("country_code"),
+        "created_at": now.isoformat()})
+    return {"listing_id": listing_id, "code": code,
+            "expires_at": challenge["expires_at"],
+            "badge_days": _tsweep.POSSESSION_BADGE_DAYS,
+            "instruction": "photograph_item_with_handwritten_code"}
+
+
+@api.post("/listings/{listing_id}/possession-challenge/complete")
+async def complete_possession_challenge(
+        listing_id: str, body: PossessionCompleteIn,
+        response: Response,
+        user: dict = Depends(get_current_user)):
+    """Submit the photo + code. Honest basis: the platform checks
+    the code, the photo's upload ownership and freshness — it does
+    not OCR the handwriting, and the badge says so."""
+    _private_no_store(response)
+    listing, _cc = await _own_listing_for_trust(
+        listing_id, user, "إكمال تحدي الحيازة")
+    now = datetime.now(timezone.utc)
+    challenge = listing.get("possession_challenge") or {}
+    if not challenge.get("code_hash"):
+        raise HTTPException(409, "لا يوجد تحدٍّ مفتوح — ابدأ تحديًا")
+    expires = _tsweep.parse_dt(challenge.get("expires_at"))
+    if expires and expires <= now:
+        raise HTTPException(409, "انتهى رمز التحدي — ابدأ تحديًا جديدًا")
+    if int(challenge.get("attempts") or 0) >= \
+            _tsweep.POSSESSION_MAX_ATTEMPTS:
+        raise HTTPException(429, "محاولات كثيرة — ابدأ تحديًا جديدًا")
+    if not _tsweep.secret_matches(
+            str(body.code).strip().upper(),
+            challenge.get("code_salt"), challenge.get("code_hash")):
+        await db.listings.update_one(
+            {"id": listing_id,
+             "possession_challenge.code_hash":
+                 challenge.get("code_hash")},
+            {"$inc": {"possession_challenge.attempts": 1}})
+        raise HTTPException(422, "رمز التحدي غير صحيح")
+    _validate_listing_media_for_user(user, [body.photo_url], [], None)
+    possession = {
+        "photo_url": body.photo_url.strip(),
+        "completed_at": now.isoformat(),
+        "badge_expires_at": (now + timedelta(
+            days=_tsweep.POSSESSION_BADGE_DAYS)).isoformat(),
+        "basis": "seller_photo_with_one_time_code",
+    }
+    claim = await db.listings.update_one(
+        {"id": listing_id, "user_id": user["id"],
+         "possession_challenge.code_hash":
+             challenge.get("code_hash")},
+        {"$set": {"possession": possession},
+         "$unset": {"possession_challenge": ""}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "تغيّرت الحالة — حدّث الصفحة")
+    _cache_invalidate()
+    return {"listing_id": listing_id,
+            "possession": _tsweep.possession_public_block(
+                {"possession": possession}, now)}
+
+
+@api.delete("/listings/{listing_id}/possession-challenge")
+async def revoke_possession(listing_id: str, response: Response,
+                            user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    await _own_listing_for_trust(listing_id, user, "إلغاء الحيازة")
+    await db.listings.update_one(
+        {"id": listing_id, "user_id": user["id"]},
+        {"$unset": {"possession": "", "possession_challenge": ""}})
+    _cache_invalidate()
+    return {"listing_id": listing_id, "possession": None}
+
+
+# --- (5) per-country trust transparency -----------------------------
+
+@api.get("/trust/transparency")
+async def trust_transparency(country_code: Optional[str] = None):
+    """Real aggregates for ONE market. Counts are facts; rates and
+    averages below their honesty gate are null with the gate shown.
+    Nothing here is estimated, modelled or carried across borders."""
+    cc = str(country_code or "SA").upper().strip()
+    if cc not in supported_country_codes():
+        raise HTTPException(400, "Unsupported country_code")
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(
+        days=_tsweep.TRANSPARENCY_WINDOW_DAYS)).isoformat()
+    active_listings = await db.listings.count_documents(
+        public_listing_filter_for_country(cc, {}))
+    confirmed_deals = await db.deal_confirmations.count_documents({
+        "country_code": cc, "status": "confirmed",
+        "confirmed_at": {"$gte": since}})
+    delivered_deals = await db.deal_confirmations.count_documents({
+        "country_code": cc, "status": "confirmed",
+        "delivery.delivered_at": {"$gte": since}})
+    blind_rows = await db.deal_ratings.aggregate([
+        {"$match": {"country_code": cc, "status": "revealed",
+                    "revealed_at": {"$gte": since}}},
+        {"$group": {"_id": None, "avg": {"$avg": "$stars"},
+                    "count": {"$sum": 1}}},
+    ]).to_list(length=1)
+    blind_count = int(blind_rows[0]["count"]) if blind_rows else 0
+    blind_avg = round(float(blind_rows[0]["avg"]), 2) \
+        if blind_rows else None
+    viewing_outcomes = await db.viewing_appointments.count_documents({
+        "country_code": cc, "updated_at": {"$gte": since},
+        "status": {"$in": ["completed", "no_show_reported"]}})
+    no_shows = await db.viewing_appointments.count_documents({
+        "country_code": cc, "updated_at": {"$gte": since},
+        "status": "no_show_reported"})
+    decided_offers = await db.listing_offers.count_documents({
+        "country_code": cc, "updated_at": {"$gte": since},
+        "status": {"$in": ["accepted", "rejected"]}})
+    accepted_offers = await db.listing_offers.count_documents({
+        "country_code": cc, "updated_at": {"$gte": since},
+        "status": "accepted"})
+    auto_rejected = await db.listing_offers.count_documents({
+        "country_code": cc, "updated_at": {"$gte": since},
+        "status": "auto_rejected"})
+    seller_rows = await db.listings.aggregate([
+        {"$match": public_listing_filter_for_country(cc, {})},
+        {"$group": {"_id": "$user_id"}},
+        {"$count": "sellers"},
+    ]).to_list(length=1)
+    active_sellers = int(seller_rows[0]["sellers"]) \
+        if seller_rows else 0
+    verified_sellers = 0
+    if active_sellers:
+        seller_ids = await db.listings.distinct(
+            "user_id", public_listing_filter_for_country(cc, {}))
+        # Chunked so a market with >5000 active sellers is never
+        # silently undercounted in the verified share.
+        verified_sellers = 0
+        for _i in range(0, len(seller_ids), 5000):
+            verified_sellers += await db.users.count_documents({
+                "id": {"$in": seller_ids[_i:_i + 5000]},
+                **_trust.identity_verified_query(now)})
+    closed_reports = await db.reports.count_documents({
+        "country_code": cc, "status": "closed",
+        "updated_at": {"$gte": since}})
+    fresh_possession = await db.listings.count_documents({
+        "country_code": cc, "status": "active",
+        "possession.badge_expires_at": {"$gt": now.isoformat()}})
+    return {
+        "country_code": cc,
+        "generated_at": now.isoformat(),
+        "window_days": _tsweep.TRANSPARENCY_WINDOW_DAYS,
+        "basis": "recorded_platform_outcomes_only",
+        "counts": {
+            "active_listings": active_listings,
+            "active_sellers": active_sellers,
+            "confirmed_deals": confirmed_deals,
+            "delivered_deals": delivered_deals,
+            "revealed_blind_ratings": blind_count,
+            "auto_rejected_offers": auto_rejected,
+            "fresh_possession_badges": fresh_possession,
+            "closed_reports": closed_reports,
+        },
+        "metrics": [
+            _tsweep.gated_metric("blind_rating_avg", blind_avg,
+                                 blind_count),
+            _tsweep.gated_metric(
+                "no_show_rate",
+                round(no_shows / viewing_outcomes, 4)
+                if viewing_outcomes else None,
+                viewing_outcomes),
+            _tsweep.gated_metric(
+                "verified_seller_share",
+                round(verified_sellers / active_sellers, 4)
+                if active_sellers else None,
+                active_sellers),
+            _tsweep.gated_metric(
+                "offer_acceptance_rate",
+                round(accepted_offers / decided_offers, 4)
+                if decided_offers else None,
+                decided_offers),
+            _tsweep.gated_metric(
+                "report_resolution",
+                closed_reports if closed_reports else None,
+                closed_reports),
+        ],
+        "payment_model": "offline_between_parties",
+    }
+
+
+# --- (6b) offer to interested users ---------------------------------
+
+class OfferToInterestedIn(BaseModel):
+    amount: Optional[float] = Field(
+        default=None, gt=0, le=1_000_000_000, allow_inf_nan=False)
+    discount_percent: Optional[float] = Field(
+        default=None, gt=0, le=90, allow_inf_nan=False)
+    message: Optional[str] = Field(default="", max_length=500)
+    expires_in_hours: int = Field(default=72, ge=1, le=336)
+    country_code: Optional[str] = None
+
+
+def _seller_offer_view(row, viewer_id):
+    return {
+        "id": row["id"], "country_code": row.get("country_code"),
+        "listing_id": row.get("listing_id"),
+        "listing_title": row.get("listing_title"),
+        "seller_id": row.get("seller_id"),
+        "buyer_id": row.get("buyer_id"),
+        "role": "seller" if row.get("seller_id") == viewer_id
+                else "buyer",
+        "amount": row.get("amount"),
+        "asking_price": row.get("asking_price"),
+        "discount_percent": row.get("discount_percent"),
+        "currency_code": row.get("currency_code"),
+        "message": row.get("message") or "",
+        "status": row.get("status"),
+        "expires_at": row.get("expires_at"),
+        "history": row.get("history") or [],
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+        "payment": "offline_between_parties",
+    }
+
+
+async def _seller_offer_lazy_expire(row, now):
+    if row.get("status") == "pending":
+        expires = _tsweep.parse_dt(row.get("expires_at"))
+        if expires and expires <= now:
+            claim = await db.seller_offers.update_one(
+                {"id": row["id"], "status": "pending"},
+                {"$set": {"status": "expired",
+                          "updated_at": now.isoformat()}})
+            if getattr(claim, "matched_count", 0):
+                return {**row, "status": "expired"}
+    return row
+
+
+@api.post("/listings/{listing_id}/offer-to-interested")
+async def offer_to_interested(listing_id: str,
+                              body: OfferToInterestedIn,
+                              response: Response,
+                              user: dict = Depends(get_current_user)):
+    """Seller sends a discount offer ONLY to users who already
+    showed interest in this listing (favorite / watch / price
+    alert / prior offer) in this country — never a broadcast.
+    Accepting records the agreed price; payment stays offline."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="عرض للمهتمين")
+    listing = await db.listings.find_one(
+        public_listing_filter_for_country(
+            active_cc, {"id": listing_id}),
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1, "price": 1,
+         "currency": 1, "currency_code": 1, "listing_mode": 1,
+         "reservation": 1})
+    if not listing or listing.get("user_id") != user["id"]:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    if (listing.get("listing_mode") or "standard") != "standard":
+        raise HTTPException(
+            409, "عرض المهتمين للإعلانات العادية فقط")
+    try:
+        amount, pct = _tsweep.validate_seller_offer(
+            body.amount, body.discount_percent,
+            price=listing.get("price"))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    message = _adj_masked_message(body.message)
+    now = datetime.now(timezone.utc)
+    last = await db.seller_offers.find_one(
+        {"listing_id": listing_id, "seller_id": user["id"]},
+        {"_id": 0, "created_at": 1},
+        sort=[("created_at", -1)])
+    last_at = _tsweep.parse_dt((last or {}).get("created_at"))
+    if last_at and now - last_at < timedelta(
+            days=_tsweep.SELLER_OFFER_COOLDOWN_DAYS):
+        raise HTTPException(
+            429, "أرسلت عرضًا للمهتمين بهذا الإعلان مؤخرًا — "
+                 "انتظر أسبوعًا بين العروض")
+    interested = set()
+    for collection, field in (
+            (db.favorites, "user_id"), (db.watches, "user_id"),
+            (db.price_alerts, "user_id"),
+            (db.listing_offers, "buyer_id")):
+        ids = await collection.distinct(
+            field, {"listing_id": listing_id})
+        interested.update(str(i) for i in ids if i)
+    interested.discard(user["id"])
+    blocked = set(await _blocked_user_ids(user["id"]))
+    interested -= blocked
+    if not interested:
+        raise HTTPException(
+            409, "لا مهتمين بهذا الإعلان بعد — "
+                 "المفضلة والمتابعة والعروض السابقة هي المهتمون")
+    # Country isolation + banned filter in one pass.
+    recipients = []
+    async for row in db.users.find(
+            {"id": {"$in": sorted(interested)[:1000]},
+             "banned": {"$ne": True}},
+            {"_id": 0, "id": 1, "country_code": 1}):
+        if country_code_or_default(
+                row.get("country_code"), "SA") == active_cc:
+            recipients.append(row["id"])
+    recipients = recipients[:_tsweep.SELLER_OFFER_MAX_RECIPIENTS]
+    if not recipients:
+        raise HTTPException(409, "لا مهتمين في دولتك بهذا الإعلان")
+    expires_at = (now + timedelta(
+        hours=body.expires_in_hours)).isoformat()
+    sent = 0
+    for buyer_id in recipients:
+        offer = {
+            "id": str(uuid.uuid4()), "country_code": active_cc,
+            "listing_id": listing_id,
+            "listing_title": (listing.get("title") or "")[:120],
+            "seller_id": user["id"], "buyer_id": buyer_id,
+            "amount": amount, "asking_price": listing.get("price"),
+            "discount_percent": pct,
+            "currency_code": listing.get("currency_code"),
+            "message": message, "status": "pending",
+            "expires_at": expires_at,
+            "history": [{"action": "send", "by": user["id"],
+                         "at": now.isoformat()}],
+            "created_at": now.isoformat(),
+            "updated_at": now.isoformat(),
+        }
+        try:
+            await db.seller_offers.insert_one(offer)
+        except DuplicateKeyError:
+            continue  # one open seller offer per buyer+listing
+        sent += 1
+        await _tsweep_notify(buyer_id, "seller_offer",
+                             "seller_offer", offer["id"], active_cc,
+                             user["id"], listing.get("title"))
+    return {"listing_id": listing_id, "amount": amount,
+            "discount_percent": pct, "sent": sent,
+            "expires_at": expires_at,
+            "payment": "offline_between_parties"}
+
+
+@api.get("/seller-offers/mine")
+async def my_seller_offers(response: Response, role: str = "all",
+                           country_code: Optional[str] = None,
+                           limit: int = Query(50, ge=1, le=100),
+                           user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    if role not in ("all", "buyer", "seller"):
+        raise HTTPException(400, "role must be all, buyer, or seller")
+    active_cc = _require_active_country(
+        user, country_code, action="عرض عروض البائعين")
+    match = {"country_code": active_cc}
+    if role == "buyer":
+        match["buyer_id"] = user["id"]
+    elif role == "seller":
+        match["seller_id"] = user["id"]
+    else:
+        match["$or"] = [{"buyer_id": user["id"]},
+                        {"seller_id": user["id"]}]
+    rows = await db.seller_offers.find(match, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    now = datetime.now(timezone.utc)
+    blocked = set(await _blocked_user_ids(user["id"]))
+    items = []
+    for row in rows:
+        other = row["buyer_id"] if row["seller_id"] == user["id"] \
+            else row["seller_id"]
+        if other in blocked:
+            continue
+        items.append(_seller_offer_view(
+            await _seller_offer_lazy_expire(row, now), user["id"]))
+    return {"items": items, "country_code": active_cc}
+
+
+class SellerOfferRespondIn(BaseModel):
+    action: str = Field(pattern="^(accept|reject|cancel)$")
+
+
+@api.post("/seller-offers/{offer_id}/respond")
+async def respond_seller_offer(offer_id: str,
+                               body: SellerOfferRespondIn,
+                               response: Response,
+                               user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(user.get("country_code"),
+                                        "SA")
+    row = await _adj_own_row(db.seller_offers, offer_id, user,
+                             active_cc, ("seller_id", "buyer_id"),
+                             "العرض غير موجود")
+    now = datetime.now(timezone.utc)
+    row = await _seller_offer_lazy_expire(row, now)
+    if row.get("status") != "pending":
+        raise HTTPException(409, "seller_offer_invalid_transition")
+    is_seller = row["seller_id"] == user["id"]
+    if body.action == "cancel" and not is_seller:
+        raise HTTPException(403, "البائع فقط يلغي عرضه")
+    if body.action in ("accept", "reject") and is_seller:
+        raise HTTPException(403, "المشتري فقط يقبل العرض أو يرفضه")
+    if await _block_between(row["seller_id"], row["buyer_id"]):
+        raise HTTPException(403, "التفاوض غير متاح مع هذا المستخدم")
+    if body.action == "accept":
+        # A sold/paused listing cannot gain a fresh accepted offer.
+        _listing = await db.listings.find_one(
+            {"id": row["listing_id"], "country_code": active_cc},
+            {"_id": 0, "status": 1})
+        if not _listing or _listing.get("status") != "active":
+            raise HTTPException(
+                409, "الإعلان لم يعد متاحًا لقبول العرض")
+    new_status = {"accept": "accepted", "reject": "rejected",
+                  "cancel": "cancelled"}[body.action]
+    patch = {"status": new_status, "updated_at": now.isoformat(),
+             "history": _adj_history(row, body.action, user["id"],
+                                     now.isoformat())}
+    row = await _adj_claim(db.seller_offers, row, patch)
+    if body.action == "accept":
+        # Fold into the normal offer ledger as an accepted offer so
+        # deal confirmation / seriousness see one agreed price.
+        await db.listing_offers.update_one(
+            {"listing_id": row["listing_id"],
+             "buyer_id": row["buyer_id"],
+             "status": {"$in": ["pending", "countered"]}},
+            {"$set": {"status": "accepted",
+                      "amount": row["amount"],
+                      "accepted_amount": row["amount"],
+                      "decision_at": now.isoformat(),
+                      "decision_by": user["id"],
+                      "updated_at": now.isoformat()}})
+        existing = await db.listing_offers.find_one(
+            {"listing_id": row["listing_id"],
+             "buyer_id": row["buyer_id"], "status": "accepted"},
+            {"_id": 0, "id": 1})
+        if not existing:
+            await db.listing_offers.insert_one({
+                "id": str(uuid.uuid4()),
+                "listing_id": row["listing_id"],
+                "seller_id": row["seller_id"],
+                "country_code": active_cc,
+                "buyer_id": row["buyer_id"],
+                "amount": row["amount"],
+                "original_amount": row["amount"],
+                "accepted_amount": row["amount"],
+                "currency": row.get("currency_code"),
+                "message": row.get("message") or "",
+                "status": "accepted",
+                "created_at": now.isoformat(),
+                "updated_at": now.isoformat(),
+                # Accepted offers do not expire with the seller
+                # offer that created them.
+                "expires_at": None,
+                "decision_at": now.isoformat(),
+                "decision_by": user["id"],
+                "client_offer_id": None,
+                "source": "seller_offer",
+                "action_history": [{
+                    "action": "accept_seller_offer",
+                    "by": user["id"], "at": now.isoformat(),
+                    "amount": row["amount"]}],
+            })
+    other = row["buyer_id"] if is_seller else row["seller_id"]
+    await _tsweep_notify(other, "seller_offer_update",
+                         "seller_offer", offer_id, active_cc,
+                         user["id"], row.get("listing_title"))
+    return _seller_offer_view(row, user["id"])
+
+
+async def _process_trust_sweep(now: datetime) -> dict:
+    """Worker sweep: reveal blind ratings whose window closed,
+    expire seller offers. Lazy paths cover reads; this keeps
+    aggregates/notifications truthful without a reader."""
+    counts = {"blind_revealed": 0, "seller_offers_expired": 0}
+    now_iso = now.isoformat()
+    result = await db.seller_offers.update_many(
+        {"status": "pending", "expires_at": {"$lte": now_iso}},
+        {"$set": {"status": "expired", "updated_at": now_iso}})
+    counts["seller_offers_expired"] = int(
+        getattr(result, "modified_count", 0) or 0)
+    hidden = await db.deal_ratings.find(
+        {"status": "hidden", "window_closes_at": {"$lte": now_iso}},
+        {"_id": 0, "deal_id": 1}).limit(200).to_list(length=200)
+    for deal_id in sorted({r["deal_id"] for r in hidden}):
+        deal = await db.deal_confirmations.find_one(
+            {"id": deal_id}, {"_id": 0})
+        if deal:
+            counts["blind_revealed"] += len(
+                await _reveal_blind_ratings(deal, now))
+    return counts
 
 
 # --- safe-meeting viewings --------------------------------------------
@@ -8828,6 +11877,52 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         body.category, body.subcategory, custom_fields, body.post_type)
     if _pt_errors:
         raise HTTPException(422, "؛ ".join(_pt_errors))
+    # Final sweep A: barter/rental mode + short-video flag, validated
+    # on the FINAL format/post_type/price (adjacent_features law).
+    try:
+        _listing_mode = _adj.normalize_listing_mode(body.listing_mode)
+        _adj.validate_mode_combination(
+            _listing_mode, listing_format=_listing_format,
+            post_type=body.post_type, category=body.category)
+        _barter = _rental_terms = None
+        if _listing_mode == "barter":
+            _barter = _adj.validate_barter(
+                body.barter, category=body.category, title=body.title)
+            if _barter["want_category"] not in {
+                    c["key"] for c in CATEGORIES}:
+                raise ValueError("barter.want_category: فئة غير صالحة")
+            _want_node = next((c for c in CATEGORIES
+                               if c["key"] == _barter["want_category"]),
+                              None)
+            if _barter["want_subcategory"] and \
+                    _barter["want_subcategory"] not in {
+                        str(x.get("key") or "")
+                        for x in (_want_node or {}).get(
+                            "subcategories") or []}:
+                raise ValueError(
+                    "barter.want_subcategory: فئة فرعية غير صالحة")
+            _barter["want_text"] = _qa.mask_contact_info(
+                _barter["want_text"])[0]
+            _barter["have_text"] = _qa.mask_contact_info(
+                _barter["have_text"])[0]
+        elif body.barter:
+            raise ValueError(
+                "barter: فعّل وضع المقايضة أولًا أو احذف بياناتها")
+        if _listing_mode == "rental":
+            _rental_terms = _adj.validate_rental_terms(
+                body.rental_terms, price=body.price,
+                image_count=len([u for u in (body.images or [])
+                                 if u]))
+        elif body.rental_terms:
+            raise ValueError(
+                "rental_terms: فعّل وضع الإيجار أولًا أو احذف شروطه")
+        _short_video = _adj.validate_short_video(
+            body.short_video, videos=body.videos)
+        _min_offer, _min_offer_vis = _tsweep.validate_min_offer(
+            body.min_offer_amount, body.min_offer_visibility,
+            price=body.price, listing_mode=_listing_mode)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
     _loc = await _resolve_location_snapshot(
         effective_cc, region_id=body.region_id, city_id=body.city_id,
         district_id=body.district_id, location_id=body.location_id,
@@ -8891,6 +11986,12 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "subcategory": body.subcategory,
         "post_type": body.post_type,
         "listing_format": _listing_format,
+        "listing_mode": _listing_mode,
+        "barter": _barter,
+        "rental_terms": _rental_terms,
+        "short_video": _short_video,
+        "min_offer_amount": _min_offer,
+        "min_offer_visibility": _min_offer_vis,
         "custom_fields": custom_fields,
         "auction_end_at": auction_end_at,
         "images": body.images,
@@ -8958,6 +12059,17 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         doc["moderation"] = "pending"
         doc["moderation_flags"] = mod_flags
         is_banned = True
+    # Final sweep A: posting during vacation mode in this market
+    # starts paused (auto-resumes with the rest on return).
+    _vac_row = await db.users.find_one(
+        {"id": user["id"]}, {"_id": 0, "vacation_modes": 1})
+    _vac = ((_vac_row or {}).get("vacation_modes") or {}).get(
+        effective_cc)
+    if _adj.vacation_active(_vac, _now_dt):
+        doc["status"] = "paused"
+        doc["vacation_paused"] = True
+        doc["previous_status"] = "active"
+        doc["paused_at"] = _now_dt.isoformat()
     doc["search_blob"] = build_search_blob(doc)
     # Generate SEO-friendly slug. Always include short suffix for uniqueness so
     # parallel creates with similar titles never collide.
@@ -9231,11 +12343,19 @@ async def create_listing_offer(listing_id: str, body: OfferIn, country_code: Opt
     requested_cc = str(country_code or active_cc).upper().strip()
     if requested_cc != active_cc:
         raise HTTPException(409, "غيّر الدولة النشطة قبل تقديم عرض")
-    listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 0, "id": 1, "user_id": 1, "title": 1, "price": 1, "currency": 1, "status": 1})
+    listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 0, "id": 1, "user_id": 1, "title": 1, "price": 1, "currency": 1, "currency_code": 1, "status": 1, "listing_mode": 1, "reservation": 1, "min_offer_amount": 1, "min_offer_visibility": 1})
     if not listing:
         raise HTTPException(404, "الإعلان غير موجود أو غير متاح")
     if listing.get("user_id") == user["id"]:
         raise HTTPException(400, "لا يمكنك تقديم عرض على إعلانك")
+    # Final sweep A: barter/rental have their own flows; a listing
+    # held for another buyer takes no new price offers until expiry.
+    if listing.get("listing_mode") == "barter":
+        raise HTTPException(409, "إعلان مقايضة — تواصل مع البائع لعرض البديل")
+    if listing.get("listing_mode") == "rental":
+        raise HTTPException(409, "إعلان إيجار — أرسل طلب إيجار بالتواريخ")
+    if _adj.reservation_active_for(listing, user["id"]):
+        raise HTTPException(409, "الإعلان محجوز لمشترٍ آخر حتى انتهاء الحجز")
     if listing.get("status") not in (None, "active"):
         raise HTTPException(400, "الإعلان غير متاح للعروض")
     if body.client_offer_id:
@@ -9254,6 +12374,58 @@ async def create_listing_offer(listing_id: str, body: OfferIn, country_code: Opt
     if countered:
         raise HTTPException(409, "لديك عرض مضاد مفتوح؛ اقبله أو ارفضه قبل تقديم عرض جديد")
     existing = await db.listing_offers.find_one({"listing_id": listing_id, "buyer_id": user["id"], "status": "pending"}, {"_id": 0})
+    # Final sweep B: minimum-offer auto-reject. The offer is
+    # recorded as auto_rejected and the BUYER is told instantly;
+    # the seller is not notified (that is the point of the floor).
+    # A hidden floor's amount is never revealed in the response.
+    if _tsweep.offer_below_min(listing, body.amount):
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        auto = {
+            "id": (existing or {}).get("id") or str(uuid.uuid4()),
+            "listing_id": listing_id,
+            "seller_id": listing["user_id"],
+            "country_code": active_cc, "buyer_id": user["id"],
+            "amount": float(body.amount),
+            "original_amount": float(body.amount),
+            "currency": listing.get("currency"),
+            "message": (body.message or "").strip(),
+            "status": "auto_rejected",
+            "auto_reject_reason": "below_seller_minimum",
+            "created_at": (existing or {}).get("created_at") or now,
+            "updated_at": now,
+            "expires_at": now,
+            "decision_at": now, "decision_by": "system",
+            "client_offer_id": body.client_offer_id,
+            "action_history": list(
+                (existing or {}).get("action_history") or []) + [{
+                    "action": "auto_reject", "by": "system",
+                    "at": now, "amount": float(body.amount)}],
+        }
+        if existing:
+            await db.listing_offers.update_one(
+                {"id": existing["id"]},
+                {"$set": {k: v for k, v in auto.items()
+                          if k != "id"}})
+        else:
+            await db.listing_offers.insert_one(auto)
+        payload = {k: v for k, v in auto.items() if k != "_id"}
+        _public_floor = _tsweep.min_offer_public_block(listing)
+        if _public_floor:
+            payload["min_offer"] = _public_floor
+        try:
+            asyncio.create_task(_send_user_notification(
+                user["id"], ntype="listing_offer_update",
+                url=f"/listing/{listing_id}",
+                extra_data={"listing_id": listing_id,
+                            "offer_id": auto["id"],
+                            "status": "auto_rejected"},
+                template="offer_auto_rejected",
+                params={"title": (listing.get("title") or "")[:80]}))
+        except Exception:
+            logger.debug("auto-reject notification failed",
+                         exc_info=True)
+        return payload
     now_dt = datetime.now(timezone.utc)
     now = now_dt.isoformat()
     expires_at = (now_dt + timedelta(hours=body.expires_in_hours)).isoformat()
@@ -9336,7 +12508,8 @@ async def decide_listing_offer(offer_id: str, body: OfferDecisionIn, country_cod
         raise HTTPException(404, "العرض غير متاح في الدولة المختارة")
     if body.client_action_id and offer.get("client_action_id") == body.client_action_id:
         return {"success": True, "idempotent_replay": True, "offer_id": offer_id, "status": offer.get("status")}
-    if offer.get("status") in ("accepted", "rejected", "expired"):
+    if offer.get("status") in ("accepted", "rejected", "expired",
+                               "auto_rejected"):
         raise HTTPException(409, "لا يمكن تعديل عرض مغلق")
     # Blocking mid-negotiation freezes decisions both ways (round 5).
     if await _block_between(offer.get("buyer_id"), offer.get("seller_id")):
@@ -9402,6 +12575,16 @@ CARD_PROJECTION = {
     "views": 1, "clicks": 1, "favorites": 1, "is_demo": 1,
     "demo_label": 1, "user_id": 1, "status": 1,
     "listing_format": 1, "auction_end_at": 1, "is_boosted": 1,
+    # Final sweep A card facts: mode blocks are public; reservation
+    # rides status/expiry ONLY (buyer identity never on a card).
+    "listing_mode": 1, "barter": 1, "rental_terms": 1,
+    "short_video": 1, "reservation.status": 1,
+    # Final sweep B: possession badge inputs (fresh-only block is
+    # derived in the scrub; the challenge hash never projects).
+    "possession.photo_url": 1, "possession.completed_at": 1,
+    "possession.badge_expires_at": 1,
+    "reservation.expires_at": 1, "live_room.status": 1,
+    "live_room.title": 1,
     "verified": 1, "ai_badge": 1, "availability_confirmed_at": 1,
     "expires_at": 1,
     **{f"custom_fields.{k}": 1
@@ -9469,7 +12652,10 @@ async def _seller_signals_map(seller_ids) -> dict:
                 {"id": {"$in": ids}},
                 {"_id": 0, "id": 1, "verified": 1, "email_verified": 1,
                  "phone_verified": 1, "created_at": 1, "country_code": 1,
-                 "identity_expires_at": 1,
+                 "identity_expires_at": 1, "identity_verified_at": 1,
+                 "identity_method": 1, "phone_verified_at": 1,
+                 "email_verified_at": 1, "licence_declared": 1,
+                 "licence_verified_at": 1, "licence_expires_at": 1,
                  # Slice C trader derivation inputs (public storefront
                  # fields + legacy account type; see seller_filters).
                  "store_name": 1, "store_description": 1,
@@ -9585,6 +12771,15 @@ async def _attach_seller_trust(items):
             trust and trust["signals"].get("identity_verified"))
         if trust and trust["badge"]:
             item["seller_trust"] = _trust.public_trust(trust)
+        # Final sweep B: compact verification levels for cards
+        # (statuses only — no licence number, masked or otherwise).
+        _vuser = (row or {}).get("user")
+        if _vuser is not None:
+            _vb = _trust.verification_block(_vuser)
+            item["seller_verification"] = {
+                "tier": _vb["tier"], "tier_level": _vb["tier_level"],
+                "levels": {lv["key"]: lv["status"]
+                           for lv in _vb["levels"]}}
         user = (row or {}).get("user")
         cc = str(item.get("country_code") or "").upper()
         active = ((row or {}).get("active_by_country") or {}).get(cc, 0)
@@ -10157,6 +13352,7 @@ async def list_listings(
     # min_trust tier, has_real_price, photo_only. Booleans act only
     # when true.
     seller_type: Optional[str] = None,
+    listing_mode: Optional[str] = None,
     verified_only: Optional[bool] = None,
     min_trust: Optional[str] = None,
     has_real_price: Optional[bool] = None,
@@ -10259,6 +13455,17 @@ async def list_listings(
     # path (q-engine / nearest / cursor / count) so totals and pages
     # stay exact.
     await _apply_seller_filters(query, country_code, _seller_filter)
+    if listing_mode:
+        _mode = str(listing_mode).strip().lower()
+        if _mode not in _adj.LISTING_MODES:
+            raise HTTPException(422, "listing_mode غير صحيح")
+        if _mode == "standard":
+            query.setdefault("$and", []).append({"$or": [
+                {"listing_mode": "standard"},
+                {"listing_mode": {"$exists": False}},
+                {"listing_mode": None}]})
+        else:
+            query["listing_mode"] = _mode
 
     # Cursor pagination: when client passes ?cursor=<last_created_at>, we filter
     # by created_at < cursor instead of using skip(). This stays O(log n) even
@@ -11461,6 +14668,35 @@ def _public_feed_scrub(item: dict) -> dict:
                "reconfirm_prompted_at", "reconfirm_prompted_for",
                "expired_reason", *_TRUST_PRIVATE_FIELDS):
         item.pop(_k, None)
+    # Final sweep A: vacation pause internals never ride public;
+    # reservation collapses to status+expiry; live room to its
+    # public block (presence is attached by the room endpoint).
+    item.pop("vacation_paused", None)
+    if "reservation" in item:
+        _res_block = _adj.reservation_public_block(item)
+        if _res_block:
+            item["reservation"] = _res_block
+        else:
+            item.pop("reservation", None)
+    if isinstance(item.get("live_room"), dict):
+        item["live_room"] = _adj.room_public_block(item)
+    # Final sweep B: the possession challenge (code hash/attempts)
+    # and a hidden minimum-offer floor never ride public payloads;
+    # possession collapses to the fresh-only public block, the floor
+    # to its public block (detail re-attaches; cards stay clean).
+    item.pop("possession_challenge", None)
+    _poss = _tsweep.possession_public_block(item)
+    if _poss:
+        item["possession"] = _poss
+    else:
+        item.pop("possession", None)
+    _min_block = _tsweep.min_offer_public_block(item)
+    item.pop("min_offer_amount", None)
+    item.pop("min_offer_visibility", None)
+    if _min_block:
+        item["min_offer"] = _min_block
+    else:
+        item.pop("min_offer", None)
     _sq = item.get("screening_questions")
     if isinstance(_sq, list):
         item["screening_questions"] = [
@@ -12039,6 +15275,11 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
     # blocks are re-attached after scrubbing.
     _trust_snapshot = item.get("price_percentile_snapshot")
     _trust_identifiers = item.get("identifiers")
+    # Final sweep B: the owner (only) gets their raw minimum-offer
+    # floor back after the public scrub, so editing never silently
+    # clears a hidden floor they cannot see.
+    _owner_floor = (item.get("min_offer_amount"),
+                    item.get("min_offer_visibility"))
     await _attach_auction_state(item)
     # Batch2: declared condition block + decision numbers (detail-full).
     _attach_decision_blocks(item)
@@ -12046,6 +15287,10 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
     item["price_percentile_snapshot"] = _trust_snapshot
     item["identifiers"] = _trust_identifiers
     _attach_trust_blocks(item)
+    await _attach_adjacent_detail(item)
+    if _viewer and _viewer.get("id") == item.get("user_id"):
+        item["min_offer_amount"], item["min_offer_visibility"] = \
+            _owner_floor
     # Phase 9 cache honesty: detail carries seller phone — never shared-cache it.
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
 
@@ -12172,6 +15417,11 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     # blocks are re-attached after scrubbing.
     _trust_snapshot = item.get("price_percentile_snapshot")
     _trust_identifiers = item.get("identifiers")
+    # Final sweep B: the owner (only) gets their raw minimum-offer
+    # floor back after the public scrub, so editing never silently
+    # clears a hidden floor they cannot see.
+    _owner_floor = (item.get("min_offer_amount"),
+                    item.get("min_offer_visibility"))
     await _attach_auction_state(item)
     # Batch2: declared condition block + decision numbers (detail-full).
     _attach_decision_blocks(item)
@@ -12179,6 +15429,10 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     item["price_percentile_snapshot"] = _trust_snapshot
     item["identifiers"] = _trust_identifiers
     _attach_trust_blocks(item)
+    await _attach_adjacent_detail(item)
+    if _viewer and _viewer.get("id") == item.get("user_id"):
+        item["min_offer_amount"], item["min_offer_visibility"] = \
+            _owner_floor
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
 
 @api.get("/listings/{listing_id}/comments")
@@ -13327,6 +16581,14 @@ _OWNER_LISTING_CARD_PROJECTION = {
     "defects_declaration": 1,
     "disclosure_incomplete": 1,
     "identifiers": 1,
+    # Final sweep A owner card: mode blocks + hold/vacation state.
+    "listing_mode": 1,
+    "barter": 1,
+    "rental_terms": 1,
+    "short_video": 1,
+    "reservation": 1,
+    "vacation_paused": 1,
+    "live_room": 1,
 }
 
 
@@ -13409,6 +16671,13 @@ def _owner_listing_card(item: dict) -> dict:
         "disclosure_incomplete": bool(
             item.get("disclosure_incomplete")),
         "identifiers": _trust_core.public_identifiers(item),
+        "listing_mode": item.get("listing_mode") or "standard",
+        "barter": item.get("barter"),
+        "rental_terms": item.get("rental_terms"),
+        "short_video": item.get("short_video"),
+        "reservation": _adj.reservation_public_block(item),
+        "vacation_paused": bool(item.get("vacation_paused")),
+        "live_room": _adj.room_public_block(item),
     }
 
 
@@ -13648,6 +16917,9 @@ def _auction_snapshot(listing: dict, top, count: int, seq: int) -> dict:
             or (listing or {}).get("currency_code"),
         "has_reserve": state.get("has_reserve", False),
         "reserve_met": state.get("reserve_met", False),
+        "live_room": _adj.room_public_block(
+            listing, len(_AUCTION_WATCHERS.get(
+                (listing or {}).get("id")) or ())),
     }
 
 
@@ -17394,6 +20666,19 @@ class ListingUpdateIn(BaseModel):
     defects_declaration: Optional[dict] = None
     imei: Optional[str] = Field(default=None, max_length=32)
     vin: Optional[str] = Field(default=None, max_length=32)
+    # Final sweep A (see ListingIn). Explicit null clears
+    # barter/rental_terms/short_video only when the merged mode
+    # allows it (validated on the merged result in update_listing).
+    listing_mode: Optional[str] = Field(
+        default=None, pattern="^(standard|barter|rental)$")
+    barter: Optional[dict] = None
+    rental_terms: Optional[dict] = None
+    short_video: Optional[dict] = None
+    # Final sweep B (see ListingIn). Explicit null clears the floor.
+    min_offer_amount: Optional[float] = Field(
+        default=None, gt=0, le=1_000_000_000_000, allow_inf_nan=False)
+    min_offer_visibility: Optional[str] = Field(
+        default=None, pattern="^(public|hidden)$")
 
 @api.post("/listings/{listing_id}/confirm-availability")
 async def confirm_listing_availability(listing_id: str, user: dict = Depends(get_current_user)):
@@ -17453,7 +20738,8 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
                   "district_id", "post_type",
                   # Batch4: explicit nulls reach the trust block
                   # (imei/vin clear; declaration clear is refused).
-                  "defects_declaration", "imei", "vin"}
+                  "defects_declaration", "imei", "vin",
+                  "barter", "rental_terms", "short_video"}
     _explicit_nulls = {k for k, v in _raw_update.items() if v is None}
     update_data = {k: v for k, v in _raw_update.items()
                    if v is not None or k in _CLEARABLE}
@@ -17846,6 +21132,87 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     merged_images = update_data.get("images", old_images)
     merged_videos = update_data.get("videos", old_videos)
     _validate_listing_media_for_user(user, merged_images, merged_videos, merged_custom_fields)
+    # Final sweep A: mode blocks validate on the MERGED result, so
+    # a price/image/video/category edit can never leave a barter or
+    # rental listing in a state create would have refused. Legacy
+    # listings without a mode are standard; an unrelated edit of a
+    # legacy row is never retro-blocked (only mode-relevant edits
+    # revalidate the stored block).
+    _mode_touched = any(k in _raw_update for k in (
+        "listing_mode", "barter", "rental_terms", "short_video",
+        "price", "images", "videos", "category", "subcategory",
+        "listing_format", "post_type", "title"))
+    if _mode_touched:
+        try:
+            _merged_mode = _adj.normalize_listing_mode(
+                update_data.get("listing_mode",
+                                item.get("listing_mode")))
+            _adj.validate_mode_combination(
+                _merged_mode, listing_format=_edit_format,
+                post_type=_merged_post_type, category=_edit_cat)
+            _merged_price_adj = update_data.get(
+                "price", item.get("price"))
+            _merged_title = update_data.get(
+                "title", item.get("title") or "")
+            if _merged_mode == "barter":
+                _raw_barter = update_data.get(
+                    "barter", item.get("barter"))
+                _merged_barter = _adj.validate_barter(
+                    _raw_barter, category=_edit_cat,
+                    title=_merged_title)
+                if _merged_barter["want_category"] not in {
+                        c["key"] for c in CATEGORIES}:
+                    raise ValueError(
+                        "barter.want_category: فئة غير صالحة")
+                _merged_barter["want_text"] = _qa.mask_contact_info(
+                    _merged_barter["want_text"])[0]
+                _merged_barter["have_text"] = _qa.mask_contact_info(
+                    _merged_barter["have_text"])[0]
+                update_data["barter"] = _merged_barter
+                update_data["rental_terms"] = None
+            elif _merged_mode == "rental":
+                _raw_rental = update_data.get(
+                    "rental_terms", item.get("rental_terms"))
+                update_data["rental_terms"] = \
+                    _adj.validate_rental_terms(
+                        _raw_rental, price=_merged_price_adj,
+                        image_count=len([u for u in
+                                         (merged_images or [])
+                                         if u]))
+                update_data["barter"] = None
+            else:
+                if update_data.get("barter") or \
+                        update_data.get("rental_terms"):
+                    raise ValueError(
+                        "listing_mode: فعّل وضع المقايضة/الإيجار "
+                        "أولًا أو احذف بياناته")
+                update_data["barter"] = None
+                update_data["rental_terms"] = None
+            update_data["listing_mode"] = _merged_mode
+            _raw_sv = update_data.get(
+                "short_video", item.get("short_video")) \
+                if "short_video" not in _explicit_nulls else None
+            update_data["short_video"] = _adj.validate_short_video(
+                _raw_sv, videos=merged_videos)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+    # Final sweep B: minimum-offer floor validates on the MERGED
+    # price/mode, so lowering the price below a stored floor (or
+    # flipping to barter/rental) cannot strand an impossible floor.
+    try:
+        _merged_min_offer, _merged_min_vis = _tsweep.validate_min_offer(
+            update_data.get("min_offer_amount",
+                            item.get("min_offer_amount"))
+            if "min_offer_amount" not in _explicit_nulls else None,
+            update_data.get("min_offer_visibility",
+                            item.get("min_offer_visibility")),
+            price=update_data.get("price", item.get("price")),
+            listing_mode=update_data.get(
+                "listing_mode", item.get("listing_mode")))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    update_data["min_offer_amount"] = _merged_min_offer
+    update_data["min_offer_visibility"] = _merged_min_vis
     # Capture only assets removed by this edit. Reused assets must remain intact.
     media_removed_on_update = {"images": [], "videos": [], "models": []}
     if "images" in update_data:
@@ -17959,7 +21326,7 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     old_price = item.get("price") or 0
     new_price = update_data.get("price", old_price)
     # Refresh searchable blob if any text-bearing field changed
-    if any(k in update_data for k in ("title", "description", "category", "subcategory", "city", "district", "custom_fields")):
+    if any(k in update_data for k in ("title", "description", "category", "subcategory", "city", "district", "custom_fields", "listing_mode", "barter", "rental_terms", "short_video")):
         merged = {**item, **update_data}
         update_data["search_blob"] = build_search_blob(merged)
     # Refresh slug when title changes (preserves SEO short suffix for uniqueness)
@@ -17989,6 +21356,16 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     try:
         if "price" in update_data and new_price and old_price and new_price < old_price * 0.99:
             watchers = await db.watches.find({"listing_id": listing_id}, {"_id": 0, "user_id": 1}).to_list(length=10000)
+            # Final sweep B: favorites get price-drop alerts too
+            # (previously only explicit watches did), deduped with
+            # watchers so nobody is notified twice.
+            _fav_rows = await db.favorites.find(
+                {"listing_id": listing_id},
+                {"_id": 0, "user_id": 1}).to_list(length=10000)
+            _seen_watchers = {w["user_id"] for w in watchers}
+            watchers = watchers + [
+                f for f in _fav_rows
+                if f["user_id"] not in _seen_watchers]
             now_iso = datetime.now(timezone.utc).isoformat()
             pct = round((1 - (new_price / old_price)) * 100)
             title = item.get("title", "إعلان")
@@ -18003,11 +21380,21 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
                                if w not in _pd_muted]
             languages = {}
             if watcher_ids:
+                _pd_cc = str(item.get("country_code") or "").upper()
                 async for u in db.users.find(
                         {"id": {"$in": watcher_ids}},
-                        {"_id": 0, "id": 1, "language": 1}):
+                        {"_id": 0, "id": 1, "language": 1,
+                         "vacation_modes": 1}):
+                    # Final sweep A: vacation silence also covers
+                    # this direct-insert path (non-essential type).
+                    _vac = (u.get("vacation_modes") or {}).get(_pd_cc)
+                    if _adj.vacation_active(_vac) and (_vac or {}).get(
+                            "pause_notifications", True):
+                        continue
                     languages[u["id"]] = _notif_i18n.normalize_language(
                         u.get("language"))
+                watcher_ids = [w for w in watcher_ids
+                               if w in languages]
             route = f"/listing/{listing_id}"
             notification_data = _notification_payload("price_drop", route, {"entity": "listing", "entity_id": listing_id, "listing_id": listing_id, "old_price": old_price, "new_price": new_price, "country_code": item.get("country_code")})
             for watcher_id in watcher_ids:
@@ -18066,6 +21453,12 @@ async def pause_listing(listing_id: str, user: dict = Depends(get_current_user))
     if item["user_id"] != user["id"]:
         raise HTTPException(403, "غير مصرح")
     if item.get("status") == "paused":
+        # Manual pause of a vacation-paused listing takes ownership:
+        # auto-resume must not resurrect it on return.
+        if item.get("vacation_paused"):
+            await db.listings.update_one(
+                {"id": listing_id},
+                {"$set": {"vacation_paused": False}})
         return {"ok": True, "already_paused": True}
     if item.get("status") not in (None, "active"):
         raise HTTPException(409, "لا يمكن إيقاف إعلان بهذه الحالة")
@@ -18128,7 +21521,8 @@ async def resume_listing(listing_id: str, user: dict = Depends(get_current_user)
             "status": prev,
             "resumed_at": _now_iso,
         },
-         "$unset": {"paused_at": "", "previous_status": ""}},
+         "$unset": {"paused_at": "", "previous_status": "",
+                    "vacation_paused": ""}},
     )
     if not getattr(_claim, "matched_count", 0):
         raise HTTPException(409, "تغيّرت حالة الإعلان — حدّث الصفحة")
@@ -18207,7 +21601,7 @@ async def mark_sold(listing_id: str, user: dict = Depends(get_current_user)):
         {"$set": {
             "status": "sold",
             "sold_at": datetime.now(timezone.utc).isoformat(),
-        }},
+        }, "$unset": {"reservation": "", "vacation_paused": ""}},
     )
     _refresh_listing_discovery({**item, "status": "sold"}, removed=True)
     if _lfmt.is_auction_listing(item):
@@ -22543,6 +25937,15 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
     # it apart from a dedupe collision (False).
     if await _notification_muted(user_id, data, ntype):
         return "muted"
+    # Final sweep A vacation gate: non-essential notifications pause
+    # in the market the seller is away from; security/moderation
+    # always pass (adjacent_features.VACATION_ESSENTIAL_MARKERS).
+    try:
+        _vac_record = await _vacation_record(user_id, _notif_cc)
+        if _adj.vacation_suppresses(_vac_record, ntype):
+            return "vacation_paused"
+    except Exception:
+        pass  # fail open: never lose a notification to the gate
     doc = {
         "id": str(uuid.uuid4()), "user_id": user_id,
         "country_code": _notif_cc,
@@ -23134,6 +26537,12 @@ async def _smart_notifications_worker():
             viewing_sweep = await _process_viewing_reminders(now)
             if any(viewing_sweep.values()):
                 logger.info(f"[viewings] {viewing_sweep}")
+            adjacent_sweep = await _process_adjacent_sweeps(now)
+            if any(adjacent_sweep.values()):
+                logger.info(f"[adjacent] {adjacent_sweep}")
+            trust_sweep = await _process_trust_sweep(now)
+            if any(trust_sweep.values()):
+                logger.info(f"[trust-sweep] {trust_sweep}")
             if now.minute % 15 == 0:
                 lifecycle = await _process_listing_lifecycle(now)
                 if any(lifecycle.values()):
@@ -23182,7 +26591,7 @@ async def send_verification_email(to_email: str, verify_url: str, name: str = ""
         {t['ignore']}
       </p>
       <hr style="border:none;border-top:1px solid #E2E8F0;margin:24px 0">
-      <p style="color:#94A3B8;font-size:11px;text-align:center">© 2026 الحراج بلس - alhraj.online</p>
+      <p style="color:#94A3B8;font-size:11px;text-align:center">© 2026 الحراج بلس - {_site_cfg.apex_host()}</p>
     </div>
     """
     params = {"from": SENDER_EMAIL, "to": [to_email],
@@ -23498,9 +26907,25 @@ async def get_seller_profile(seller_id: str, request: Request = None):
         {"id": seller_id},
         {"_id": 0, "verified": 1, "phone_verified": 1, "email_verified": 1,
          "identity_verified_at": 1, "identity_expires_at": 1,
-         "identity_method": 1}) or {}
+         "identity_method": 1, "phone_verified_at": 1,
+         "email_verified_at": 1, "licence_declared": 1,
+         "licence_verified_at": 1, "licence_expires_at": 1}) or {}
+    # Licence hash never rides a public profile.
+    if isinstance(_vrow.get("licence_declared"), dict):
+        _vrow["licence_declared"] = {
+            k: v for k, v in _vrow["licence_declared"].items()
+            if k != "number_hash"}
     s["verification"] = _trust.verification_block(_vrow)
     s["verified"] = s["verification"]["identity_verified"]
+    # Final sweep B: public seriousness summary on the profile
+    # (explained score or honest insufficient data).
+    try:
+        _summary, _ev, _ap = await _seriousness_for(
+            seller_id,
+            country_code_or_default(s.get("country_code"), "SA"))
+        s["seriousness"] = _summary
+    except Exception:
+        s["seriousness"] = None
     return s
 
 
@@ -23858,7 +27283,10 @@ async def get_seller_listings(seller_id: str, request: Request = None, limit: in
     cursor = db.listings.find(
         country_filter,
         {"_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
-         "category": 1, "city": 1, "images": 1, "created_at": 1, "views": 1, "country_code": 1}
+         "category": 1, "city": 1, "images": 1, "created_at": 1, "views": 1, "country_code": 1,
+         # Final sweep A: bundle picker filters standard/unheld.
+         "status": 1, "listing_mode": 1, "reservation.status": 1,
+         "reservation.expires_at": 1}
     ).sort([("created_at", -1), ("id", 1)]).skip(skip).limit(limit)
     items = await cursor.to_list(length=limit)
     for item in items:
@@ -23890,7 +27318,7 @@ async def get_seller_ratings(seller_id: str, request: Request = None, limit: int
          "$or": [{"country_code": _seller_row.get("country_code")},
                  {"country_code": {"$exists": False}},
                  {"country_code": None}]},
-        {"_id": 0, "id": 1, "stars": 1, "comment": 1, "created_at": 1, "author_id": 1}
+        {"_id": 0, "id": 1, "stars": 1, "comment": 1, "created_at": 1, "author_id": 1, "source": 1, "would_deal_again": 1}
     ).sort("created_at", -1).limit(limit).to_list(length=limit)
     # Hydrate author names
     author_ids = list({r.get("author_id") for r in ratings if r.get("author_id")})
@@ -23939,7 +27367,11 @@ async def rate_seller(seller_id: str, body: RatingIn, user: dict = Depends(get_c
     now = datetime.now(timezone.utc).isoformat()
     # Upsert — one rating per (author, seller) pair, latest wins
     await db.ratings.update_one(
-        {"author_id": user["id"], "seller_id": seller_id},
+        {"author_id": user["id"], "seller_id": seller_id,
+         # Final sweep B: a revealed blind-deal rating is a
+         # separate, immutable record — the legacy upsert must
+         # never match and overwrite it.
+         "source": {"$ne": "blind_deal"}},
         {"$set": {"stars": body.stars, "comment": body.comment[:500], "updated_at": now,
                   # Country snapshot: reputation earned in one market
                   # must not follow the seller into another.
@@ -25612,7 +29044,7 @@ def _refresh_listings_discovery(listings: list, *, removed: bool = False) -> Non
     try:
         site = _public_site_url()
         from urllib.parse import urlparse as _up
-        host = _up(site).hostname or "alhraj.online"
+        host = _up(site).hostname or _site_cfg.site_host()
         any_removed = removed or any(
             not _listing_is_indexable(listing) for listing in listings)
         _seo_submit_bg(db, urls, host,
@@ -25631,7 +29063,7 @@ def _refresh_listing_discovery(listing: dict, *, previous_slug: Optional[str] = 
     try:
         site = _public_site_url()
         from urllib.parse import urlparse as _up
-        host = _up(site).hostname or "alhraj.online"
+        host = _up(site).hostname or _site_cfg.site_host()
         urls = [canonical]
         old_slug = str(previous_slug or "").strip()
         current_ref = _listing_seo_ref(listing)
@@ -26375,7 +29807,7 @@ async def sitemap_listings_index_xml(shard: int):
 async def indexnow_key_file(key: str):
     """
     IndexNow ownership verification.
-    Search engines fetch https://alhraj.online/{KEY}.txt — we return the key
+    Search engines fetch {SITE_URL}/{KEY}.txt — we return the key
     only if it matches the one we registered. Anything else returns 404.
     """
     # Special case: this catch-all otherwise shadows /robots.txt
@@ -26425,7 +29857,7 @@ async def _seo_resubmit_all_listings_locked(user: dict):
                                       "Retry-After": "3600"})
     fe = _public_site_url()
     from urllib.parse import urlparse as _up
-    host = _up(fe).hostname or "alhraj.online"
+    host = _up(fe).hostname or _site_cfg.site_host()
     # Smoke16-C: deterministic order (newest first, id tiebreak),
     # cap INCLUDES home+sitemap (was 10,002 queued, engine cap is
     # 10,000), and totals say what was queued vs what exists.
@@ -27587,8 +31019,16 @@ async def primary_category_page(category_key: str, request: Request):
         # Legacy category, non-canonical casing, or lowercase
         # country_code: one 301 to the canonical hub URL (no loops:
         # the target is already canonical).
-        _params = [(k, v.upper().strip() if k == "country_code" else v)
-                   for k, v in request.query_params.multi_items()]
+        _qp = request.query_params
+        if hasattr(_qp, "multi_items"):
+            _pairs = list(_qp.multi_items())
+        elif isinstance(_qp, dict) and _qp:
+            _pairs = list(_qp.items())
+        else:
+            from urllib.parse import parse_qsl as _parse_qsl
+            _pairs = _parse_qsl(str(getattr(request.url, "query", "") or ""))
+        _params = [(k, str(v).upper().strip() if k == "country_code" else v)
+                   for k, v in _pairs]
         _qs = ("?" + "&".join(f"{k}={quote(str(v), safe='')}"
                               for k, v in _params)) if _params else ""
         return RedirectResponse(f"/category/{_resolved_key}{_qs}", status_code=301)
@@ -31193,6 +34633,14 @@ STATIC_PAGES = {
     },
 }
 # --- END generated STATIC_PAGES ---
+# Domain plug-in: seeded legal/contact bodies name the placeholder
+# host; rewrite them to the configured apex host (contact/support
+# mailboxes derive from it) so S0 needs no content edit.
+for _page in STATIC_PAGES.values():
+    for _field in ("body", "body_en"):
+        if isinstance(_page.get(_field), str):
+            _page[_field] = _page[_field].replace(
+                "alhraj.online", _site_cfg.apex_host())
 
 
 @api.get("/static-pages/{slug}")
@@ -31700,7 +35148,7 @@ async def geo_reverse(
                     "accept-language": lang,
                     "addressdetails": "1",
                 },
-                headers={"User-Agent": "HarajPlus/1.0 (https://alhraj.online)"},
+                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
             )
             r.raise_for_status()
             data = r.json() or {}
@@ -31819,7 +35267,7 @@ async def geo_search(
             r = await cli.get(
                 "https://nominatim.openstreetmap.org/search",
                 params=params,
-                headers={"User-Agent": "HarajPlus/1.0 (https://alhraj.online)"},
+                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
             )
             r.raise_for_status()
             data = r.json() or []
@@ -31916,7 +35364,7 @@ async def _geo_country_area_id(cc):
                 params={"country": _GEO_COUNTRY_NAMES.get(cc, cc),
                         "format": "json", "limit": "3",
                         "addressdetails": "1"},
-                headers={"User-Agent": "HarajPlus/1.0 (https://alhraj.online)"},
+                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
             )
             r.raise_for_status()
             found = r.json() or []
@@ -31989,7 +35437,7 @@ async def geo_districts(
             r = await cli.get(
                 "https://nominatim.openstreetmap.org/search",
                 params=params,
-                headers={"User-Agent": "HarajPlus/1.0 (https://alhraj.online)"},
+                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
             )
             r.raise_for_status()
             found = r.json() or []
@@ -32081,7 +35529,7 @@ async def geo_districts(
             r = await cli.post(
                 "https://overpass-api.de/api/interpreter",
                 data={"data": overpass_q},
-                headers={"User-Agent": "HarajPlus/1.0 (https://alhraj.online)"},
+                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
             )
             r.raise_for_status()
             data = r.json() or {}
@@ -32153,7 +35601,7 @@ async def geo_cities(
             r = await cli.post(
                 "https://overpass-api.de/api/interpreter",
                 data={"data": overpass_q},
-                headers={"User-Agent": "HarajPlus/1.0 (https://alhraj.online)"},
+                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
             )
             r.raise_for_status()
             data = r.json() or {}
@@ -32214,7 +35662,11 @@ async def startup():
     # with credentials readable in this repository.
     _assert_no_known_secret_defaults()
 
+    for _domain_error in _site_cfg.env_errors(
+            production=str(os.environ.get("APP_ENV") or "").strip() == "production"):
+        logger.error(f"[env] DOMAIN: {_domain_error}")
     _env_advice = {
+        "SITE_URL": "Single domain plug-in — canonical/sitemap/robots/llms/IndexNow/OG/deep links derive from it.",
         "JWT_SECRET": "JWT signing secret — set to a 32+ random string in production.",
         "MONGO_URL": "MongoDB connection string.",
         "EMERGENT_LLM_KEY": "Unlocks Gemini/Claude/OpenAI AI features. Get it from Profile → Universal Key.",
@@ -32512,6 +35964,131 @@ async def startup():
                       name="viewings_one_pending", unique=True,
                       partialFilterExpression={
                           "status": "proposed"})
+    # Final sweep A adjacent features: mine-lists, sweeps and
+    # one-open rules (bundle set-equality via open_key hash).
+    await _safe_index(db.bundle_offers, "id", unique=True)
+    await _safe_index(db.bundle_offers,
+                      [("buyer_id", 1), ("country_code", 1),
+                       ("created_at", -1)], name="bundles_buyer")
+    await _safe_index(db.bundle_offers,
+                      [("seller_id", 1), ("country_code", 1),
+                       ("created_at", -1)], name="bundles_seller")
+    await _safe_index(db.bundle_offers,
+                      [("buyer_id", 1), ("client_bundle_id", 1)],
+                      name="bundles_client_id", unique=True,
+                      partialFilterExpression={
+                          "client_bundle_id": {"$type": "string"}})
+    await _safe_index(db.bundle_offers,
+                      [("status", 1), ("expires_at", 1)],
+                      name="bundles_sweep")
+    await _safe_index(db.bundle_offers, "open_key",
+                      name="bundles_one_open", unique=True,
+                      partialFilterExpression={
+                          "status": {"$in": ["pending",
+                                             "countered"]},
+                          "open_key": {"$type": "string"}})
+    await _safe_index(db.listing_reservations, "id", unique=True)
+    await _safe_index(db.listing_reservations,
+                      [("buyer_id", 1), ("listing_id", 1)],
+                      name="reservations_one_open", unique=True,
+                      partialFilterExpression={
+                          "status": {"$in": ["requested",
+                                             "reserved"]}})
+    await _safe_index(db.listing_reservations,
+                      [("seller_id", 1), ("country_code", 1),
+                       ("created_at", -1)],
+                      name="reservations_seller")
+    await _safe_index(db.listing_reservations,
+                      [("status", 1), ("expires_at", 1)],
+                      name="reservations_sweep")
+    await _safe_index(db.rental_requests, "id", unique=True)
+    await _safe_index(db.rental_requests,
+                      [("renter_id", 1), ("listing_id", 1),
+                       ("start_date", 1), ("end_date", 1)],
+                      name="rentals_one_open", unique=True,
+                      partialFilterExpression={
+                          "status": {"$in": ["requested",
+                                             "accepted",
+                                             "handover_pending",
+                                             "active",
+                                             "return_pending"]}})
+    await _safe_index(db.rental_requests,
+                      [("listing_id", 1), ("status", 1)],
+                      name="rentals_listing_overlap")
+    await _safe_index(db.rental_requests,
+                      [("owner_id", 1), ("country_code", 1),
+                       ("created_at", -1)], name="rentals_owner")
+    await _safe_index(db.rental_accept_locks, "listing_id",
+                      name="rental_accept_lock_one", unique=True)
+    await _safe_index(db.deal_confirmations, "id", unique=True)
+    await _safe_index(db.deal_confirmations,
+                      [("listing_id", 1), ("seller_id", 1),
+                       ("buyer_id", 1)],
+                      name="deals_one_pending", unique=True,
+                      partialFilterExpression={"status": "pending"})
+    await _safe_index(db.deal_confirmations,
+                      [("country_code", 1), ("category", 1),
+                       ("status", 1), ("confirmed_at", -1)],
+                      name="deals_history")
+    # Final sweep B trust-core remainder indexes.
+    await _safe_index(db.deal_ratings, "id", unique=True)
+    await _safe_index(db.deal_ratings,
+                      [("deal_id", 1), ("author_id", 1)],
+                      name="deal_ratings_one_per_author", unique=True)
+    await _safe_index(db.deal_ratings,
+                      [("country_code", 1), ("status", 1),
+                       ("window_closes_at", 1)],
+                      name="deal_ratings_sweep")
+    await _safe_index(db.deal_ratings,
+                      [("subject_id", 1), ("created_at", -1)],
+                      name="deal_ratings_subject")
+    await _safe_index(db.seriousness_appeals, "id", unique=True)
+    await _safe_index(db.seriousness_appeals,
+                      [("user_id", 1), ("event_key", 1)],
+                      name="seriousness_one_open_appeal", unique=True,
+                      partialFilterExpression={"status": "pending"})
+    await _safe_index(db.seriousness_appeals,
+                      [("status", 1), ("created_at", -1)],
+                      name="seriousness_appeals_queue")
+    await _safe_index(db.seller_offers, "id", unique=True)
+    await _safe_index(db.seller_offers,
+                      [("buyer_id", 1), ("listing_id", 1)],
+                      name="seller_offers_one_open", unique=True,
+                      partialFilterExpression={"status": "pending"})
+    await _safe_index(db.seller_offers,
+                      [("seller_id", 1), ("country_code", 1),
+                       ("created_at", -1)],
+                      name="seller_offers_seller")
+    await _safe_index(db.seller_offers,
+                      [("status", 1), ("expires_at", 1)],
+                      name="seller_offers_sweep")
+    await _safe_index(db.possession_challenges,
+                      [("listing_id", 1), ("created_at", -1)],
+                      name="possession_challenge_cap")
+    await _safe_index(db.listings,
+                      [("country_code", 1),
+                       ("possession.badge_expires_at", 1)],
+                      name="listings_possession_fresh")
+    await _safe_index(db.auction_room_messages,
+                      [("listing_id", 1), ("created_at", -1)],
+                      name="room_messages")
+    await _safe_index(db.auction_room_presence,
+                      [("listing_id", 1), ("user_id", 1)],
+                      name="room_presence_one", unique=True)
+    await _safe_index(db.auction_room_presence, "expires_at",
+                      name="room_presence_ttl",
+                      expireAfterSeconds=3600)
+    await _safe_index(db.listings,
+                      [("country_code", 1), ("listing_mode", 1),
+                       ("created_at", -1)], name="listings_mode")
+    await _safe_index(db.listings,
+                      [("country_code", 1),
+                       ("short_video.enabled", 1),
+                       ("created_at", -1)],
+                      name="listings_short_video")
+    await _safe_index(db.listings,
+                      [("user_id", 1), ("vacation_paused", 1)],
+                      name="listings_vacation")
     # search_terms is country-scoped (trending/evidence never aggregate
     # across markets): uniqueness is (country_code, q_lower). The old
     # unique q_lower-only index made the same query in a second country

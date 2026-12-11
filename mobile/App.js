@@ -1,4 +1,5 @@
 import "react-native-gesture-handler";
+import { OWN_HOSTS, DEEP_LINK_PREFIXES } from "./src/siteConfig";
 import { installLatinDigitsPolicy } from "./src/latinDigits";
 
 installLatinDigitsPolicy();
@@ -65,6 +66,8 @@ import { MyApplicationsScreen, CompanyScreen } from "./src/screens/JobsScreens";
 import { MyCarsScreen } from "./src/screens/MyCarsScreen";
 import { SellerDashboardScreen, MyReportsScreen } from "./src/screens/SellerOpsScreens";
 import { ViewingsScreen, GuidesScreen } from "./src/screens/TrustScreens";
+import { AdjacentScreen } from "./src/screens/AdjacentScreens";
+import { TrustSweepScreen } from "./src/screens/TrustSweepScreens";
 import { PriceAlertsScreen, SessionsScreen, SupportTicketDetailScreen, ReferralLeaderboardScreen, CallHistoryScreen, StorefrontSettingsScreen } from "./src/screens/JourneyScreens";
 import { theme, colors } from "./src/theme";
 import { registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
@@ -149,7 +152,7 @@ function Navigation() {
             if (!value) return;
             try {
                 const parsed = new URL(value);
-                const allowed = parsed.protocol === "harajplus:" || ["alhraj.online", "www.alhraj.online", "alhrajplus.com"].includes(parsed.hostname);
+                const allowed = parsed.protocol === "harajplus:" || OWN_HOSTS.includes(parsed.hostname);
                 if (!allowed) return;
                 const listingId = parsed.pathname.match(/^\/listing\/([^/?#]+)/)?.[1];
                 trackEvent("screen_view", { path: parsed.pathname || "/", listing_id: listingId, category: "app_deep_link" });
@@ -162,7 +165,7 @@ function Navigation() {
 
     // Deep-link config so notifications/URLs route to the right screen.
     const linking = {
-        prefixes: [Linking.createURL("/"), "harajplus://", "https://alhraj.online", "https://www.alhraj.online", "https://alhrajplus.com"],
+        prefixes: [Linking.createURL("/"), "harajplus://", ...DEEP_LINK_PREFIXES],
         config: {
             screens: {
                 Main: {
@@ -196,6 +199,8 @@ function Navigation() {
                 SellerDashboard: "seller-dashboard",
                 MyReports: "my-reports",
                 Viewings: "viewings/:id?",
+                Adjacent: "adjacent",
+                Trust: "trust",
                 Guides: "guides",
                 Favorites: "favorites",
                 Post: "post",
@@ -253,6 +258,8 @@ function Navigation() {
                 <Stack.Screen name="SellerDashboard" component={SellerDashboardScreen} options={{ title: t("لوحة البائع") }} />
                 <Stack.Screen name="MyReports" component={MyReportsScreen} options={{ title: t("بلاغاتي") }} />
                 <Stack.Screen name="Viewings" component={ViewingsScreen} options={{ title: t("مواعيد المعاينة") }} />
+                <Stack.Screen name="Adjacent" component={AdjacentScreen} options={{ title: t("الحزم والحجز والإيجار والمقايضة") }} />
+                <Stack.Screen name="Trust" component={TrustSweepScreen} options={{ title: t("مركز الثقة — التقييم الأعمى والجدية والتوثيق") }} />
                 <Stack.Screen name="Guides" component={GuidesScreen} options={{ title: t("أدلة الشراء الآمن") }} />
                 <Stack.Screen name="Chat" component={ChatScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Search" component={SearchScreen} options={{ headerShown: false }} />

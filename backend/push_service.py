@@ -26,7 +26,12 @@ EXPO_API = "https://exp.host/--/api/v2/push/send"
 EXPO_ACCESS_TOKEN = os.environ.get("EXPO_ACCESS_TOKEN", "").strip()
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
 VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").replace("\\n", "\n").strip()
-VAPID_CLAIM_EMAIL = os.environ.get("VAPID_CLAIM_EMAIL", "mailto:admin@alhraj.online").strip()
+try:
+    import site_config as _site_cfg
+    _DEFAULT_VAPID_CLAIM = f"mailto:admin@{_site_cfg.apex_host()}"
+except Exception:  # pragma: no cover - standalone import guard
+    _DEFAULT_VAPID_CLAIM = "mailto:admin@alhraj.online"  # documented fallback
+VAPID_CLAIM_EMAIL = os.environ.get("VAPID_CLAIM_EMAIL", _DEFAULT_VAPID_CLAIM).strip()
 
 
 # ---------- Expo ----------

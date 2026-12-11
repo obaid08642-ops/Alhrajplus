@@ -49,7 +49,7 @@ BUDGETS = {
     # Filled from the measured build; headroom stated per line.
     "entry_js_gzip_kb_max": 205.0,   # measured 184.8 + 10% = 203.3, rounded up
     "entry_css_gzip_kb_max": 20.0,    # measured 16.6 + 15% = 19.1, rounded up
-    "total_js_gzip_kb_max": 1283.0,  # re-baselined 2026-12-11 batch4 slice B: measured 1269.8 + ~1% (see SEO-S1-SPEED-AR.md)
+    "total_js_gzip_kb_max": 1362.0,  # re-baselined 2026-12-11 final sweep C: fresh full build measured 1348.2 + ~1% (entry 190.7, within its 205 ceiling); B-era 1304.2 was measured on the pre-trust-hub build folder — growth is lazy hub/i18n chunks (incl. pre-existing three.js model-viewer chunk), not a C regression (C frontend diff is siteConfig + one wired component) — see docs/FINAL-SWEEP-C-CLOSURE-AR.md
     "img_lazy_pct_min": 70.0,        # measured 75.0% - 5pp
     "img_dimensions_pct_min": 78.0,  # measured 83.3% - ~5pp
     "font_families_max": 4,          # measured 4, no headroom

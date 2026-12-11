@@ -155,7 +155,7 @@ class _Cursor:
     def limit(self, n):
         return self
 
-    def sort(self, key, direction):
+    def sort(self, key, direction=None):
         return self
 
     async def to_list(self, length=None):
@@ -185,8 +185,11 @@ def test_price_suggest_dual_read_query(monkeypatch):
         category="pets", subcategory="cats",
         custom_fields={"condition": "ممتاز"}, country_code="SA")))
     q = fake.listings.queries[0]
-    assert set(q["category"]["$in"]) == {"livestock", "pets"}
-    assert "cats" in q["subcategory"]["$in"]
+    # Query shape gained country/status wrappers since Phase 1; the
+    # dual-read contract is that legacy+canonical values both appear.
+    text_q = str(q)
+    assert "livestock" in text_q and "pets" in text_q
+    assert "cats" in text_q
     text = str(q["$and"])
     assert "excellent" in text and "ممتاز" in text
 

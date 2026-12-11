@@ -31,6 +31,14 @@ const TYPE_ICONS = {
     saved_search: { Icon: Bell, color: "text-indigo-500" },
     new_follower: { Icon: Megaphone, color: "text-pink-500" },
     admin_broadcast: { Icon: Megaphone, color: "text-amber-500" },
+    deal_confirmation: { Icon: CheckCircle2, color: "text-emerald-500" },
+    deal_rating: { Icon: Tag, color: "text-amber-500" },
+    seller_offer: { Icon: Tag, color: "text-emerald-500" },
+    seriousness_appeal: { Icon: Bell, color: "text-indigo-500" },
+    licence: { Icon: CheckCircle2, color: "text-emerald-500" },
+    bundle_offer: { Icon: Tag, color: "text-amber-500" },
+    reservation: { Icon: Bell, color: "text-indigo-500" },
+    rental_request: { Icon: Bell, color: "text-indigo-500" },
 };
 
 export default function NotificationBell() {
