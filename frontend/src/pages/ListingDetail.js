@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { telLink, whatsappLink, normalizePhone } from "@/lib/phone";
-import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, Star, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Bell, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause } from "lucide-react";
+import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, Star, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Bell, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause, CalendarClock } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "@/lib/leafletIcons";
@@ -21,6 +21,10 @@ import DecisionNumbers from "@/components/listings/DecisionNumbers";
 import ValuationPanel from "@/components/listings/ValuationPanel";
 import { SellerResponseTimeLine } from "@/components/listings/SellerResponseTime";
 import { ConfirmedAvailableBadge } from "@/components/seller/SellerOpsBits";
+import {
+    DisclosureBlock, IdentifiersBlock, PricePercentileBadge,
+    ViewingProposeDialog,
+} from "@/components/listings/TrustBits";
 import AdSlot from "@/components/listings/AdSlot";
 import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
@@ -90,6 +94,7 @@ export default function ListingDetail() {
     const [reportMessage, setReportMessage] = useState("");
     const [boostProducts, setBoostProducts] = useState([]);
     const [boostOpen, setBoostOpen] = useState(false);
+    const [showViewing, setShowViewing] = useState(false);
     const listingId = listing?.id;
     const listingOwnerId = listing?.user_id;
     const currentUserId = user?.id;
@@ -509,6 +514,11 @@ export default function ListingDetail() {
                 <button data-testid={variant === "desktop" ? "chat-with-seller-btn" : "chat-with-seller-btn-mobile"} onClick={startChat} className="w-full bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] rounded-xl py-3 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic">
                     <MessageCircle className="w-4 h-4" /> {isSeekerListing(listing) ? tr("تواصل") : isJobListing(listing) ? tr("تواصل مع جهة التوظيف") : t("chat_inapp")}
                 </button>
+                {!isOwner && !isJobListing(listing) && (
+                    <button data-testid={variant === "desktop" ? "propose-viewing-btn" : "propose-viewing-btn-mobile"} onClick={() => { if (!user) return nav("/login"); setShowViewing(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)] rounded-xl py-2.5 px-4 font-bold text-sm flex items-center justify-center gap-2 font-arabic transition-colors">
+                        <CalendarClock className="w-4 h-4 text-[var(--primary)]" /> {tr("اقترح موعد معاينة")}
+                    </button>
+                )}
                 {!isOwner && (
                     <button data-testid={variant === "desktop" ? "report-btn" : "report-btn-mobile"} onClick={() => { if (!user) { nav("/login"); return; } setReportMessage(""); setShowReport(true); }} className="w-full bg-[var(--surface-elevated)] hover:bg-red-50 dark:hover:bg-red-900/20 text-[var(--text-muted)] hover:text-red-600 rounded-xl py-2 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-colors">
                         <Flag className="w-3.5 h-3.5" /> {tr("الإبلاغ عن الإعلان")}
@@ -562,6 +572,15 @@ export default function ListingDetail() {
                 </div>
             )}
 
+            {showViewing && (
+                <ViewingProposeDialog listing={listing}
+                    countryCode={listing.country_code}
+                    onClose={() => setShowViewing(false)}
+                    onDone={() => {
+                        toast.success(tr("تم إرسال اقتراح المعاينة"));
+                        nav("/viewings");
+                    }} />
+            )}
             {statusBanner && !isOwner && (
                 <div data-testid="listing-status-banner" className="mb-4 rounded-2xl border border-amber-300/60 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 px-4 py-3 font-arabic font-bold text-sm text-center">{statusBanner}</div>
             )}
@@ -572,7 +591,7 @@ export default function ListingDetail() {
                 <div className="lg:col-span-2 space-y-4">
                     {/* Image gallery */}
                     <div className="bg-[var(--surface)] rounded-3xl overflow-hidden border border-[var(--border)]">
-                        <div className="relative aspect-[16/10] bg-[var(--surface-elevated)] cursor-zoom-in" onClick={() => images.length && setShowViewer(true)}>
+                        <div className="relative aspect-[16/10] bg-[var(--surface-elevated)] cursor-zoom-in" role={images.length ? "button" : undefined} tabIndex={images.length ? 0 : undefined} aria-label={images.length ? tr("عرض كامل") : undefined} onClick={() => images.length && setShowViewer(true)} onKeyDown={(e) => { if (images.length && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setShowViewer(true); } }}>
                             {images.length ? (
                                 <img src={optimizeImage(images[activeImg], { w: 1024 })} srcSet={buildSrcSet(images[activeImg], [480, 768, 1024, 1280])} sizes="(max-width: 1024px) 100vw, 1024px" alt={listing.title} loading="eager" fetchPriority="high" decoding="async" width={1024} height={640} className="w-full h-full object-cover" />
                             ) : (
@@ -634,6 +653,11 @@ export default function ListingDetail() {
                             </div>
                         </div>
                         <div className="mb-4"><PriceDisplay listing={listing} size="detail" /></div>
+                        {listing.price_percentile && (
+                            <div className="mb-4">
+                                <PricePercentileBadge block={listing.price_percentile} />
+                            </div>
+                        )}
                         {canPriceActions && <ValuationPanel listingId={listing.id} currency={priceInfo.currency} />}
                         {quickFacts.length > 0 && (
                             <div data-testid="quick-facts" className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
@@ -689,6 +713,12 @@ export default function ListingDetail() {
                     {/* Declared condition/inspection block (batch 2):
                         grade + badges + tone rows, labelled declared. */}
                     <ConditionBlock block={listing.condition_block} countryCode={listing.country_code} specRows={specRows} />
+
+                    {/* Batch 4: seller defect disclosure (declared,
+                        unverified; legacy not_declared shown, never
+                        hidden) + masked declared identifiers. */}
+                    <DisclosureBlock disclosure={listing.disclosure} />
+                    <IdentifiersBlock identifiers={listing.identifiers} />
 
                     {/* Custom fields — grouped per-type spec sections
                         from taxonomy (1H), lazy below the description */}
@@ -776,7 +806,7 @@ export default function ListingDetail() {
 
             {showReport && (
                 <div className="fixed inset-0 z-[75] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("الإبلاغ عن الإعلان")}>
-                    <form onSubmit={submitReport} className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
+                    <form onSubmit={submitReport} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                         <div className="flex items-center justify-between mb-4">
                             <h2 className="font-black text-lg text-[var(--text)]">{tr("الإبلاغ عن الإعلان")}</h2>
                             <button type="button" onClick={() => setShowReport(false)} className="text-[var(--text-muted)] text-xl" aria-label={tr("إغلاق")}>×</button>
@@ -796,7 +826,7 @@ export default function ListingDetail() {
             )}
             {showOffer && (
                 <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={tr("قدم عرض سعر")}>
-                    <form onSubmit={submitOffer} className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
+                    <form onSubmit={submitOffer} className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] shadow-2xl p-5 font-arabic">
                         <div className="flex items-center justify-between mb-4">
                             <div><h2 className="font-black text-lg text-[var(--text)]">{tr("قدم عرض سعر")}</h2><p className="text-xs text-[var(--text-muted)] mt-1">{listing.title}</p></div>
                             <button type="button" onClick={() => setShowOffer(false)} className="text-[var(--text-muted)] text-xl" aria-label={tr("إغلاق")}>×</button>
@@ -852,7 +882,7 @@ export default function ListingDetail() {
                             <button
                                 data-testid="listing-sticky-contact-btn"
                                 onClick={() => {
-                                    if (!user) { nav("/auth"); return; }
+                                    if (!user) { nav("/login"); return; }
                                     nav(`/chat?to=${listing.seller.id}&listing_id=${listing.id}`);
                                 }}
                                 className="flex-1 flex items-center justify-center gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] py-4 rounded-2xl font-arabic font-black text-base shadow-lg shadow-[var(--primary)]/40 active:scale-[0.98] transition-all"

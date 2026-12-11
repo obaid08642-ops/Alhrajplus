@@ -87,7 +87,7 @@ export default function SmartAppBanner() {
                         {tr("تثبيت")}
                     </a>
                 )}
-                <button data-testid="app-banner-dismiss" onClick={dismiss} aria-label={tr("إغلاق")} className="shrink-0 w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition">
+                <button data-testid="app-banner-dismiss" onClick={dismiss} aria-label={tr("إغلاق")} className="shrink-0 w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition">
                     <X className="w-4 h-4" />
                 </button>
             </div>

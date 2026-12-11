@@ -3,7 +3,7 @@ import { useSearchParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import {
     Send, ChevronRight, MessageCircle, Image as ImageIcon, Mic, X, Square,
-    MapPin, Languages, Check, CheckCheck, ChevronDown, Radio, Reply, Phone, Trash2,
+    MapPin, Languages, Check, CheckCheck, ChevronDown, Radio, Reply, Phone, Trash2, CalendarClock,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
@@ -11,6 +11,7 @@ import ImageViewer from "@/components/ImageViewer";
 import VoiceCallModal from "@/components/VoiceCallModal";
 import { BlockStatusBanner } from "@/components/account/AccountPanels";
 import ChatSafetyBanner from "@/components/ChatSafetyBanner";
+import { ViewingProposeDialog } from "@/components/listings/TrustBits";
 import { useChatSocket } from "@/lib/useChatSocket";
 import { playNotificationSound } from "@/lib/notificationSound";
 import "@/styles/chat.css";
@@ -135,7 +136,7 @@ const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, trans
         >
             {/* Reactions picker strip — long-press / right-click to open */}
             {showReactStrip && (
-                <div className="absolute -top-10 start-1/2 -translate-x-1/2 z-10 flex gap-1 bg-white rounded-full shadow-lg px-2 py-1 border border-gray-200" data-testid={`react-strip-${m.id}`}>
+                <div className="absolute -top-10 start-1/2 -translate-x-1/2 z-10 flex gap-1 bg-[var(--surface)] rounded-full shadow-lg px-2 py-1 border border-gray-200" data-testid={`react-strip-${m.id}`}>
                             {!m.deleted && (
                                 <button
                                     onClick={(e) => { e.stopPropagation(); onDeleteForMe?.(m); setShowReactStrip(false); }}
@@ -176,7 +177,7 @@ const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, trans
             {m.deleted ? (
                 <span className="italic opacity-70" data-testid="deleted-message">{tr("تم حذف هذه الرسالة")}</span>
             ) : (<>
-            {m.image && <img src={m.image} alt="" loading="lazy" decoding="async" onClick={() => onImageClick(m.image)} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />}
+            {m.image && <img src={m.image} alt="" loading="lazy" decoding="async" role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick(m.image)} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />}
             {m.voice && <audio controls src={m.voice} className="max-w-full mt-1" />}
             {m.location && !liveShare && (
                 <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 underline">
@@ -209,7 +210,7 @@ const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, trans
                 render the media from the embedded URL so the recipient still
                 sees the image/voice/location, not the raw link. */}
             {m.text && /^📷\s+https?:\/\//.test(m.text) && !m.image && (
-                <img src={m.text.slice("📷 ".length).trim()} alt="" loading="lazy" decoding="async" onClick={() => onImageClick(m.text.slice("📷 ".length).trim())} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />
+                <img src={m.text.slice("📷 ".length).trim()} alt="" loading="lazy" decoding="async" role="button" tabIndex={0} aria-label={tr("صورة")} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }} onClick={() => onImageClick(m.text.slice("📷 ".length).trim())} className="rounded-lg max-w-full max-h-64 object-cover cursor-zoom-in" />
             )}
             {m.text && /^🎙️\s+https?:\/\//.test(m.text) && !m.voice && (
                 <audio controls src={m.text.slice("🎙️ ".length).trim()} className="max-w-full mt-1" />
@@ -244,9 +245,9 @@ const Bubble = ({ m, mine, firstOfRun, onReply, onImageClick, onTranslate, trans
             {m.reactions && !m.deleted && Object.keys(m.reactions).length > 0 && (
                 <div className="absolute -bottom-3 end-2 flex gap-0.5" data-testid={`bubble-reactions-${m.id}`}>
                     {Object.entries(m.reactions).map(([em, users]) => (
-                        <span key={em} className="bg-white shadow-sm border border-gray-200 rounded-full px-1.5 py-0.5 text-[11px] flex items-center gap-0.5">
+                        <span key={em} className="bg-[var(--surface)] shadow-sm border border-[var(--border)] rounded-full px-1.5 py-0.5 text-[11px] flex items-center gap-0.5">
                             <span>{em}</span>
-                            {(users || []).length > 1 && <span className="text-[9px] text-gray-600 font-bold">{(users || []).length}</span>}
+                            {(users || []).length > 1 && <span className="text-[9px] text-[var(--text-muted)] font-bold">{(users || []).length}</span>}
                         </span>
                     ))}
                 </div>
@@ -281,6 +282,7 @@ export default function ChatPage() {
     // Acts as a persistent reference at the top of the thread so buyer + seller
     // both know which ad they're discussing (sellers often have many ads).
     const [listingCtx, setListingCtx] = useState(null);
+    const [showViewing, setShowViewing] = useState(false);
     useEffect(() => {
         if (!initialListing) { setListingCtx(null); return; }
         api.get(`/listings/${initialListing}`).then(({ data }) => setListingCtx(data)).catch(() => setListingCtx(null));
@@ -911,6 +913,20 @@ export default function ChatPage() {
                                     </div>
                                     <ChevronRight className="w-4 h-4 hp-chat-listing-card-arrow" />
                                 </Link>
+                            )}
+                            {listingCtx && user && listingCtx.user_id !== user.id && (
+                                <div className="px-3 pt-2">
+                                    <button type="button" data-testid="chat-propose-viewing-btn" onClick={() => setShowViewing(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] text-xs font-arabic font-bold hover:bg-[var(--primary)]/20">
+                                        <CalendarClock className="w-3.5 h-3.5" /> {tr("اقترح موعد معاينة")}
+                                    </button>
+                                </div>
+                            )}
+                            {showViewing && listingCtx && (
+                                <ViewingProposeDialog listing={listingCtx}
+                                    countryCode={listingCtx.country_code}
+                                    conversationId={activeConvoId}
+                                    onClose={() => setShowViewing(false)}
+                                    onDone={() => toast.success(tr("تم إرسال اقتراح المعاينة"))} />
                             )}
 
                             <div className="px-3 pt-3"><BlockStatusBanner userId={activeOther.id} onStatus={setPeerBlocked} /></div>

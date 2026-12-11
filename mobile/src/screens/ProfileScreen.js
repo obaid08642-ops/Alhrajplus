@@ -9,7 +9,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Platform, Linking } from "react-native";
-import { User, Heart, ListIcon, LogOut, Settings, Info, FileText, Mail, Shield, ChevronLeft, Wallet, Coins, Sparkles, Bell, Bookmark, Users as UsersIcon, Award, Copy, MapPin, Gavel, Plane, Flame, Tag, Download, Apple, Smartphone, LayoutDashboard, Flag } from "lucide-react-native";
+import { User, Heart, ListIcon, LogOut, Settings, Info, FileText, Mail, Shield, ChevronLeft, Wallet, Coins, Sparkles, Bell, Bookmark, Users as UsersIcon, Award, Copy, MapPin, Gavel, Plane, Flame, Tag, Download, Apple, Smartphone, LayoutDashboard, Flag, CalendarClock, BookOpen } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
 import api, { formatApiError } from "../api";
 import { useThemeMode } from "../ThemeContext";
@@ -256,6 +256,8 @@ export default function ProfileScreen() {
             <View style={[s.menuCard, shadow.card]}>
                 <MenuRow icon={LayoutDashboard} label={t("لوحة البائع")} onPress={() => nav.navigate("SellerDashboard")} testID="menu-seller-dashboard" />
                 <MenuRow icon={Flag} label={t("بلاغاتي")} onPress={() => nav.navigate("MyReports")} testID="menu-my-reports" />
+                <MenuRow icon={CalendarClock} label={t("مواعيد المعاينة")} onPress={() => nav.navigate("Viewings")} testID="menu-viewings" />
+                <MenuRow icon={BookOpen} label={t("أدلة الشراء الآمن")} onPress={() => nav.navigate("Guides")} testID="menu-guides" />
                 <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => nav.navigate("Notifications")} />
                 <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => nav.navigate("Settings")} />
                 {canAccessAdmin && <MenuRow icon={Shield} label={t("لوحة الإدارة")} onPress={() => nav.navigate("AdminDashboard")} testID="menu-admin-dashboard" />}
@@ -563,7 +565,7 @@ const s = StyleSheet.create({
     backgroundColor: "#FDE68A",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 10
+    marginEnd: 10
   },
   coinsLabel: { fontSize: 15, fontWeight: "900", color: "#7C4A03" },
   coinsSub: { fontSize: 11, color: "#9A6B24", marginTop: 2 },

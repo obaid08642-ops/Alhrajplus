@@ -131,9 +131,9 @@ export default function NotificationsPanel() {
                                 type="button"
                                 onClick={() => togglePref(p.key)}
                                 data-testid={`pref-toggle-${p.key}`}
-                                className={`relative w-10 h-5 rounded-full transition-all shrink-0 ${prefs[p.key] ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}
+                                role="switch" aria-checked={!!prefs[p.key]} aria-label={tr(p.label)} className={`relative w-11 h-6 rounded-full transition-all shrink-0 ${prefs[p.key] ? "bg-[var(--primary)]" : "bg-[var(--border)]"}`}
                             >
-                                <span className={`absolute top-0.5 ${prefs[p.key] ? "left-0.5" : "left-5"} w-4 h-4 bg-white rounded-full transition-all shadow`}></span>
+                                <span className={`absolute top-0.5 ${prefs[p.key] ? "start-0.5" : "start-[22px]"} w-5 h-5 bg-white rounded-full transition-all shadow`}></span>
                             </button>
                         </label>
                     ))}

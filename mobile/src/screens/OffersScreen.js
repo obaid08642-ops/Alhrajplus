@@ -1,13 +1,12 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Modal, Alert } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Modal, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import { Tag, Check, X, RefreshCw, Clock } from "lucide-react-native";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors } from "../theme";
 import { useAuth } from "../AuthContext";
 import api from "../api";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const clientActionId = () => globalThis.crypto?.randomUUID?.() || `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -16,7 +15,6 @@ export default function OffersScreen() {
   const { palette } = useThemeMode();
   const { user } = useAuth();
   const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const [offers, setOffers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -39,7 +37,7 @@ export default function OffersScreen() {
   const openCounter = (offer) => { setCounter(offer); setCounterAmount(String(offer.amount || "")); };
 
   if (!user) return <View style={[s.center, { backgroundColor: palette.bg }]}><Text style={{ color: palette.text }}>{t("سجل الدخول لإدارة عروضك")}</Text></View>;
-  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={[s.content, { paddingTop: insets.top + 18 }]}>
+  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={[s.content, { paddingTop: 18 }]}>
     <Text style={[s.title, { color: palette.text }]}>{t("العروض والمفاوضات")}</Text>
     <Text style={[s.sub, { color: palette.textMuted }]}>{t("العروض الواردة والصادرة مع الصلاحية والعروض المضادة")}</Text>
     {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} /> : offers.length === 0 ? <View style={s.empty}><Tag size={34} color={palette.textMuted} /><Text style={[s.emptyText, { color: palette.textMuted }]}>{t("لا توجد عروض بعد")}</Text></View> : offers.map((offer) => {
@@ -55,7 +53,7 @@ export default function OffersScreen() {
         {!offer.is_seller && offer.status === "countered" && !expired && <View style={s.actions}><TouchableOpacity onPress={() => decide(offer, "accept")} disabled={busy === offer.id} style={[s.action, { backgroundColor: "#059669" }]}><Check size={14} color="#fff" /><Text style={s.actionText}>{t("قبول العرض المضاد")}</Text></TouchableOpacity><TouchableOpacity onPress={() => decide(offer, "reject")} disabled={busy === offer.id} style={[s.action, { backgroundColor: "#DC2626" }]}><X size={14} color="#fff" /><Text style={s.actionText}>{t("رفض")}</Text></TouchableOpacity></View>}
       </View>;
     })}
-    <Modal visible={!!counter} transparent animationType="fade" onRequestClose={() => setCounter(null)}><View style={s.modalBg}><View style={[s.modal, { backgroundColor: palette.surface }]}><Text style={[s.modalTitle, { color: palette.text }]}>{t("العرض المضاد")}</Text><TextInput value={counterAmount} onChangeText={setCounterAmount} keyboardType="decimal-pad" placeholder={t("قيمة العرض")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text, borderColor: palette.border }]} /><View style={s.modalActions}><TouchableOpacity onPress={() => setCounter(null)} style={[s.modalBtn, { backgroundColor: palette.surfaceElevated }]}><Text style={{ color: palette.text, fontWeight: "800" }}>{t("إلغاء")}</Text></TouchableOpacity><TouchableOpacity onPress={() => counterAmount && decide(counter, "counter", counterAmount)} style={[s.modalBtn, { backgroundColor: colors.primary }]}><Text style={{ color: colors.primaryFg, fontWeight: "800" }}>{t("إرسال")}</Text></TouchableOpacity></View></View></View></Modal>
+    <Modal visible={!!counter} transparent animationType="fade" onRequestClose={() => setCounter(null)}><KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalBg}><View style={[s.modal, { backgroundColor: palette.surface }]}><Text style={[s.modalTitle, { color: palette.text }]}>{t("العرض المضاد")}</Text><TextInput value={counterAmount} onChangeText={setCounterAmount} keyboardType="decimal-pad" placeholder={t("قيمة العرض")} placeholderTextColor={palette.textMuted} style={[s.input, { color: palette.text, borderColor: palette.border }]} /><View style={s.modalActions}><TouchableOpacity onPress={() => setCounter(null)} style={[s.modalBtn, { backgroundColor: palette.surfaceElevated }]}><Text style={{ color: palette.text, fontWeight: "800" }}>{t("إلغاء")}</Text></TouchableOpacity><TouchableOpacity onPress={() => counterAmount && decide(counter, "counter", counterAmount)} style={[s.modalBtn, { backgroundColor: colors.primary }]}><Text style={{ color: colors.primaryFg, fontWeight: "800" }}>{t("إرسال")}</Text></TouchableOpacity></View></View></KeyboardAvoidingView></Modal>
   </ScrollView>;
 }
 

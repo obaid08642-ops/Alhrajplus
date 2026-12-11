@@ -64,6 +64,7 @@ import { BuyRequestsScreen, SupportTicketsScreen } from "./src/screens/WorkflowS
 import { MyApplicationsScreen, CompanyScreen } from "./src/screens/JobsScreens";
 import { MyCarsScreen } from "./src/screens/MyCarsScreen";
 import { SellerDashboardScreen, MyReportsScreen } from "./src/screens/SellerOpsScreens";
+import { ViewingsScreen, GuidesScreen } from "./src/screens/TrustScreens";
 import { PriceAlertsScreen, SessionsScreen, SupportTicketDetailScreen, ReferralLeaderboardScreen, CallHistoryScreen, StorefrontSettingsScreen } from "./src/screens/JourneyScreens";
 import { theme, colors } from "./src/theme";
 import { registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
@@ -194,6 +195,8 @@ function Navigation() {
                 MyListings: "my-listings",
                 SellerDashboard: "seller-dashboard",
                 MyReports: "my-reports",
+                Viewings: "viewings/:id?",
+                Guides: "guides",
                 Favorites: "favorites",
                 Post: "post",
                 AIAssistant: "ai",
@@ -249,6 +252,8 @@ function Navigation() {
                 <Stack.Screen name="MyListings" component={MyListingsScreen} options={{ title: t("إعلاناتي") }} />
                 <Stack.Screen name="SellerDashboard" component={SellerDashboardScreen} options={{ title: t("لوحة البائع") }} />
                 <Stack.Screen name="MyReports" component={MyReportsScreen} options={{ title: t("بلاغاتي") }} />
+                <Stack.Screen name="Viewings" component={ViewingsScreen} options={{ title: t("مواعيد المعاينة") }} />
+                <Stack.Screen name="Guides" component={GuidesScreen} options={{ title: t("أدلة الشراء الآمن") }} />
                 <Stack.Screen name="Chat" component={ChatScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Search" component={SearchScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Categories" component={CategoriesScreen} options={{ title: t("التصنيفات") }} />

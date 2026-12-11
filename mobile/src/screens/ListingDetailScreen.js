@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Share, FlatList, Dimensions, Modal, TextInput, PanResponder } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Share, FlatList, Dimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
 import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, Rocket, MoreHorizontal, Tag, Box } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,6 +21,10 @@ import DecisionNumbersMobile from "../components/DecisionNumbersMobile";
 import ValuationPanelMobile from "../components/ValuationPanelMobile";
 import { SellerResponseTimeLineMobile } from "../components/SellerResponseTimeMobile";
 import { ConfirmedAvailableBadgeMobile } from "../components/SellerOpsBitsMobile";
+import {
+  DisclosureBlockMobile, IdentifiersBlockMobile,
+  PricePercentileBadgeMobile, ViewingProposeModal,
+} from "../components/TrustBitsMobile";
 import { buildQuickFacts, formatQuickFactValue, resolveDetailCategoryKey, DETAIL_QUICK_FACT_LIMIT } from "../listingDetailFacts";
 import { CarFileTrustBlockMobile } from "./MyCarsScreen";
 import { JobDetailSectionsMobile, ApplyModalMobile, isJobListing, isSeekerListing } from "../components/JobSectionsMobile";
@@ -69,6 +73,7 @@ export default function ListingDetailScreen({
   const [moreOpen, setMoreOpen] = useState(false);
   const [numberShown, setNumberShown] = useState(false);
   const [offerOpen, setOfferOpen] = useState(false);
+  const [showViewing, setShowViewing] = useState(false);
   const [offerVal, setOfferVal] = useState("");
   const [offerBusy, setOfferBusy] = useState(false);
   const [comments, setComments] = useState([]);
@@ -465,7 +470,7 @@ export default function ListingDetailScreen({
             it works against any image background. */}
         <TouchableOpacity
           onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Main")}
-          style={[styles.backBtn, { top: insets.top + 10 }]}
+          style={[styles.backBtn, { top: 10 }]}
           testID="listing-back-btn"
           hitSlop={8}
           activeOpacity={0.85}
@@ -590,6 +595,7 @@ export default function ListingDetailScreen({
                 <View style={styles.priceRow}>
                     <PriceDisplay listing={listing} size="detail" />
                 </View>
+                {!!listing.price_percentile && <PricePercentileBadgeMobile block={listing.price_percentile} onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} />}
                 {canOfferOrAlert(listing) && <ValuationPanelMobile listingId={listing.id} currency={info.currency} />}
                 {badge?.badge && canOfferOrAlert(listing) && <View style={[styles.badge, {
         borderColor: theme.colors.primary
@@ -629,6 +635,8 @@ export default function ListingDetailScreen({
                 />}
                 {!!listing.car_file && <CarFileTrustBlockMobile carFile={listing.car_file} />}
                 <ConditionBlockMobile block={listing.condition_block} countryCode={listing.country_code} specRows={specRows} />
+                <DisclosureBlockMobile disclosure={listing.disclosure} />
+                <IdentifiersBlockMobile identifiers={listing.identifiers} />
                 <ListingSpecsMobile
                     category={catDef}
                     subcategory={listing.subcategory}
@@ -709,6 +717,9 @@ export default function ListingDetailScreen({
                         {!isOwner && <HideListingButtonMobile listing={listing} variant="detail" />}
                         {!isOwner && <MuteButtonMobile scope="listing" targetId={listing.id} label={t("كتم إشعارات هذا الإعلان")} unlabel={t("إلغاء كتم إشعارات هذا الإعلان")} />}
                         {!isOwner && listing.seller?.id && <MuteButtonMobile scope="seller" targetId={listing.seller.id} label={t("كتم إشعارات هذا البائع")} unlabel={t("إلغاء كتم إشعارات هذا البائع")} />}
+                        {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => user ? setShowViewing(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-propose-viewing-btn">
+                                <Flag size={14} color={theme.colors.primary} /><Text style={styles.moreBtnText}>{t("اقترح موعد معاينة")}</Text>
+                            </TouchableOpacity>}
                         <TouchableOpacity onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} style={styles.moreBtn} testID="mobile-detail-safety-link">
                                 <Flag size={14} color={theme.colors.primary} /><Text style={styles.moreBtnText}>{t("مركز السلامة")}</Text>
                             </TouchableOpacity>
@@ -733,8 +744,12 @@ export default function ListingDetailScreen({
                 {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : comments.filter(comment => !comment.parent_id).map(comment => <View key={comment.id} style={[styles.commentCard, route.params?.commentId === comment.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(comment.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}{comments.filter(reply => reply.parent_id === comment.id).map(reply => <View key={reply.id} style={[styles.commentReply, route.params?.commentId === reply.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{reply.author?.name || t("مستخدم")}</Text>{reply.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(reply.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{reply.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(reply)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === reply.user_id ? <TouchableOpacity onPress={() => deleteComment(reply)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(reply)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>)}</View>)}
             </View>
 
+            <ViewingProposeModal visible={showViewing} listing={listing}
+                countryCode={listing.country_code}
+                onClose={() => setShowViewing(false)}
+                onDone={() => navigation.navigate("Viewings")} />
             <Modal visible={priceAlertOpen} transparent animationType="fade" onRequestClose={() => setPriceAlertOpen(false)}>
-                <View style={styles.priceModalBg}>
+                <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.priceModalBg}>
                     <View style={styles.priceModalSheet}>
                         <Text style={styles.priceModalTitle}>{t("تنبيه انخفاض السعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
@@ -751,11 +766,11 @@ export default function ListingDetailScreen({
                             </TouchableOpacity>
                         </View>
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
 
             <Modal visible={offerOpen} transparent animationType="fade" onRequestClose={() => setOfferOpen(false)}>
-                <View style={styles.priceModalBg}>
+                <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.priceModalBg}>
                     <View style={styles.priceModalSheet}>
                         <Text style={styles.priceModalTitle}>{t("قدم عرض سعر")}</Text>
                         <Text style={styles.priceModalSub}>{priceLabel(listing, t)}</Text>
@@ -772,7 +787,7 @@ export default function ListingDetailScreen({
                             </TouchableOpacity>
                         </View>
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
 
             <Modal visible={!!zoomImg} transparent animationType="fade" onRequestClose={() => setZoomImg(null)}>

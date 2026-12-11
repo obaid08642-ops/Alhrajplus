@@ -6,6 +6,7 @@ import { Volume2, VolumeX, Play, Film, Heart, Share2, MapPin, X } from "lucide-r
 import api from "../api";
 import { theme } from "../theme";
 import { useNavigation, useFocusEffect, useIsFocused } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
@@ -195,6 +196,7 @@ function ReelItem({
 }) {
   const { t } = useI18n();
   const nav = useNavigation();
+  const insets = useSafeAreaInsets();
   // When the Reels screen is unfocused (user switched tab / pressed X /
   // navigated to ListingDetail) we MUST pause every active player. Owner
   // mandate: video should NEVER keep playing after leaving Reels.
@@ -272,7 +274,7 @@ function ReelItem({
       backgroundColor: "#111"
     }]} />}
 
-            <View style={styles.overlay} pointerEvents="box-none">
+            <View style={[styles.overlay, { paddingTop: Math.max(insets.top, 16) + 8, paddingBottom: Math.max(insets.bottom, 12) + 12 }]} pointerEvents="box-none">
                 <View style={styles.topBar}>
                     <Text style={styles.brandText}>الحراج <Text style={styles.brandAccent}>{t("بلس")}</Text></Text>
                 </View>
@@ -404,9 +406,7 @@ const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: "space-between",
-    paddingTop: 50,
-    paddingHorizontal: 16,
-    paddingBottom: 24
+    paddingHorizontal: 16
   },
   topBar: {
     flexDirection: "row",
@@ -426,7 +426,7 @@ const styles = StyleSheet.create({
   muteBtn: {
     position: "absolute",
     top: 110,
-    right: 16,
+    end: 16,
     width: 38,
     height: 38,
     borderRadius: 999,
@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
   },
   sideRail: {
     position: "absolute",
-    right: 12,
+    end: 12,
     bottom: 150,
     alignItems: "center",
     gap: 22

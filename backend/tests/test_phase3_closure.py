@@ -411,7 +411,11 @@ def test_d13_legacy_general_story_editable_and_migratable(db):
     assert out["listing_format"] == "story"
     # Migrating to a sent real category works too.
     out = update(db, {"category": "cars", "subcategory": "cars_used",
-                      "custom_fields": dict(CAR_CF)})
+                      "custom_fields": dict(CAR_CF),
+                      # Batch4: moving into a vehicle category must
+                      # answer the defect question.
+                      "defects_declaration": {
+                          "status": "none_declared", "items": []}})
     assert out["category"] == "cars"
     assert out["listing_format"] == "story"
     # Story discovery dual-read helper excludes explicit conversions.
@@ -447,6 +451,11 @@ def test_d14_remap_renamed_keys_and_subcategory_rules(db):
         custom_fields={"deal_type": "sale", "area_m2": 90, "rooms": 3})
     db.listings.rows.append(doc)
     out = update(db, {"category": "cars",
+                      # Moving into cars owes the batch4 defect
+                      # declaration (subcategory cleared = unknown
+                      # vehicle, fails closed).
+                      "defects_declaration": {
+                          "status": "none_declared", "items": []},
                       "custom_fields": {**CAR_CF, "make": "Toyota",
                                         "rooms": 3}})
     # CAR_CF already has brand; make is the duplicate legacy key.
@@ -905,7 +914,10 @@ def _create_body(**overrides):
             "description": "سيارة نظيفة بحالة ممتازة وصيانة دورية.",
             "category": "cars", "subcategory": "cars_used",
             "city": "الرياض", "country_code": "SA", "show_phone": False,
-            "price": 50000, "custom_fields": dict(CAR_CF)}
+            "price": 50000, "custom_fields": dict(CAR_CF),
+            # Batch4: vehicle offers must answer the defect question.
+            "defects_declaration": {"status": "none_declared",
+                                    "items": []}}
     data.update(overrides)
     return server.ListingIn(**data)
 

@@ -75,6 +75,7 @@ const VerifySellerPage = lazy(() => import("@/pages/VerifySellerPage"));
 // Batch 3 seller ops: lazy so dashboard/reports stay out of entry.
 const SellerDashboardPage = lazy(() => import("@/pages/SellerDashboardPage"));
 const MyReportsPage = lazy(() => import("@/pages/MyReportsPage"));
+const ViewingsPage = lazy(() => import("@/pages/ViewingsPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
 
 function PageFallback() {
@@ -221,6 +222,8 @@ function AppRouter() {
             <Route path="/my-listings" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/seller-dashboard" element={<><NoIndexSEO /><Layout><SellerDashboardPage /></Layout></>} />
             <Route path="/my-reports" element={<><NoIndexSEO /><Layout><MyReportsPage /></Layout></>} />
+            <Route path="/viewings" element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />
+            <Route path="/viewings/:id" element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />
             <Route path="/offers" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/following" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />
             <Route path="/saved-searches" element={<><NoIndexSEO /><Layout><AccountCollectionPage /></Layout></>} />

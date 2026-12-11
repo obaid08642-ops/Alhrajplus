@@ -174,6 +174,13 @@
     "bn": "দ্রুত পরামর্শ:",
     "fr": "Suggestions rapides :"
   },
+  "أبقِ التواصل داخل المنصة حتى تتم المعاينة": {
+    "en": "Keep communication inside the platform until the viewing is done",
+    "ur": "معائنہ مکمل ہونے تک رابطہ پلیٹ فارم کے اندر رکھیں",
+    "hi": "निरीक्षण पूरा होने तक संवाद प्लेटफ़ॉर्म के अंदर रखें",
+    "bn": "পরিদর্শন শেষ না হওয়া পর্যন্ত যোগাযোগ প্ল্যাটফর্মের ভিতরে রাখুন",
+    "fr": "Gardez la communication sur la plateforme jusqu'à la visite"
+  },
   "كيف أنشر إعلاناً جديداً؟": {
     "en": "How do I post a new ad?",
     "ur": "میں نیا اشتہار کیسے شائع کروں؟",
@@ -348,6 +355,13 @@
     "hi": "क्या सौदा तय हो गया है और क्या आप विक्रेता/खरीदार के साथ अपना स्थान साझा करना चाहते हैं?\n\n",
     "bn": "চুক্তি কি চূড়ান্ত হয়েছে এবং আপনি কি বিক্রেতা/ক্রেতার সাথে আপনার অবস্থান শেয়ার করতে চান?\n\n",
     "fr": "La transaction a-t-elle été conclue et souhaitez-vous partager votre emplacement avec le vendeur/acheteur ?\n\n"
+  },
+  "أخبر شخصًا تثق به بمكان وموعد المقابلة": {
+    "en": "Tell someone you trust the meeting place and time",
+    "ur": "کسی قابلِ اعتماد شخص کو ملاقات کی جگہ اور وقت بتائیں",
+    "hi": "किसी भरोसेमंद व्यक्ति को मिलने की जगह और समय बताएं",
+    "bn": "বিশ্বস্ত কাউকে সাক্ষাতের স্থান ও সময় জানান",
+    "fr": "Prévenez une personne de confiance du lieu et de l'heure du rendez-vous"
   },
   "يفضّل مشاركة موقعك فقط بعد الاتفاق على الصفقة لحماية خصوصيتك.": {
     "en": "It is preferred to share your location only after agreeing on the deal to protect your privacy.\n\n",
@@ -524,6 +538,13 @@
     "bn": "আমরা আপনার ইমেল ঠিকানায় রিসেট লিঙ্ক পাঠাবো",
     "fr": "Nous vous enverrons un lien de réinitialisation par e-mail"
   },
+  "أدلة أسعار السيارات": {
+    "en": "Car price guides",
+    "ur": "گاڑیوں کی قیمت کے گائیڈ",
+    "hi": "कार मूल्य गाइड",
+    "bn": "গাড়ির দামের গাইড",
+    "fr": "Guides des prix des voitures"
+  },
   "سيتم إعادة نشر الإعلان في أعلى القائمة. متابعة؟": {
     "en": "The ad will be reposted at the top of the list. Continue?",
     "ur": "اشتہار کو فہرست کے اوپر دوبارہ شائع کیا جائے گا۔ جاری رکھیں؟",
@@ -698,6 +719,13 @@
     "hi": "चरण 1: अपने विज्ञापन के लिए उपयुक्त श्रेणी चुनें",
     "bn": "ধাপ ১: আপনার বিজ্ঞাপনের জন্য সঠিক বিভাগ নির্বাচন করুন",
     "fr": "Étape 1 : Choisissez la catégorie appropriée pour votre annonce"
+  },
+  "أدلة أسعار المناطق والمدن": {
+    "en": "Area and city price guides",
+    "ur": "علاقے اور شہر کی قیمت کے گائیڈ",
+    "hi": "क्षेत्र और शहर मूल्य गाइड",
+    "bn": "এলাকা ও শহরের দামের গাইড",
+    "fr": "Guides des prix par zone et ville"
   },
   "• الصور والوسائط — لرفع إعلاناتك فقط.": {
     "en": "• Photos and media — for uploading your ads only.",
@@ -874,6 +902,13 @@
     "bn": "আপনার অ্যাকাউন্ট নিষ্ক্রিয় করা হবে। আপনি কি নিশ্চিত?",
     "fr": "Votre compte sera désactivé. Êtes-vous sûr ?"
   },
+  "أدلة أسعار حية من إعلانات المنصة": {
+    "en": "Live price guides from platform listings",
+    "ur": "پلیٹ فارم کے اشتہارات سے براہِ راست قیمت گائیڈ",
+    "hi": "प्लेटफ़ॉर्म लिस्टिंग से लाइव मूल्य गाइड",
+    "bn": "প্ল্যাটফর্মের বিজ্ঞাপন থেকে লাইভ দামের গাইড",
+    "fr": "Guides de prix en direct depuis les annonces de la plateforme"
+  },
   "مراجعة الأسئلة والأجوبة": {
     "en": "Q&A review",
     "ur": "سوالات و جوابات کا جائزہ",
@@ -1048,6 +1083,13 @@
     "hi": "सभी निवासियों की सेवा के लिए 5+ भाषाएँ",
     "bn": "সকল বাসিন্দাদের সেবা দেওয়ার জন্য 5+ ভাষা",
     "fr": "5+ langues pour servir tous les résidents"
+  },
+  "أدلة أسعار موديلات أخرى": {
+    "en": "Other model price guides",
+    "ur": "دیگر ماڈلز کی قیمت کے گائیڈ",
+    "hi": "अन्य मॉडल मूल्य गाइड",
+    "bn": "অন্যান্য মডেলের দামের গাইড",
+    "fr": "Guides de prix d'autres modèles"
   },
   "اختر كلمة مرور قوية وآمنة": {
     "en": "Choose a strong and secure password",
@@ -1224,6 +1266,13 @@
     "bn": "ম্যাপে বিজ্ঞাপন",
     "fr": "Annonces sur la carte"
   },
+  "أرقام مُعلنة من البائع": {
+    "en": "Seller-declared numbers",
+    "ur": "بیچنے والے کے اعلان کردہ نمبر",
+    "hi": "विक्रेता द्वारा घोषित नंबर",
+    "bn": "বিক্রেতার ঘোষিত নম্বর",
+    "fr": "Numéros déclarés par le vendeur"
+  },
   "أضف نطاق الراتب": {
     "en": "Add the salary range",
     "ur": "تنخواہ کی حد شامل کریں",
@@ -1398,6 +1447,13 @@
     "hi": "सभी देशों से साझा करें",
     "bn": "সমস্ত দেশ থেকে শেয়ার করুন",
     "fr": "Participation de tous les pays"
+  },
+  "أقل من {pct}٪ من مشابهات {scope}": {
+    "en": "Cheaper than {pct}% of similar listings in {scope}",
+    "ur": "{scope} میں ملتے جلتے اشتہارات کے {pct}% سے سستا",
+    "hi": "{scope} में समान लिस्टिंग के {pct}% से सस्ता",
+    "bn": "{scope}-এ অনুরূপ বিজ্ঞাপনের {pct}% এর চেয়ে সস্তা",
+    "fr": "Moins cher que {pct} % des annonces similaires dans {scope}"
   },
   "إضافة سجل": {
     "en": "Add record",
@@ -1574,6 +1630,13 @@
     "bn": "অবস্থানে প্রবেশ করা যায়নি",
     "fr": "Impossible d'accéder à la localisation"
   },
+  "أنت البائع": {
+    "en": "You are the seller",
+    "ur": "آپ بیچنے والے ہیں",
+    "hi": "आप विक्रेता हैं",
+    "bn": "আপনি বিক্রেতা",
+    "fr": "Vous êtes le vendeur"
+  },
   "تعذر تحميل الإعلان": {
     "en": "Unable to load listing",
     "ur": "اشتہار لوڈ نہیں ہو سکا",
@@ -1748,6 +1811,13 @@
     "hi": "✓ स्थान चुन लिया गया है",
     "bn": "✓ অবস্থান চিহ্নিত করা হয়েছে",
     "fr": "✓ Emplacement sélectionné"
+  },
+  "أنت المشتري": {
+    "en": "You are the buyer",
+    "ur": "آپ خریدار ہیں",
+    "hi": "आप खरीदार हैं",
+    "bn": "আপনি ক্রেতা",
+    "fr": "Vous êtes l'acheteur"
   },
   "الحالة والفحص المعلنة": {
     "en": "Declared condition & inspection",
@@ -1924,6 +1994,13 @@
     "bn": "অনুরোধ পাঠানো যায়নি",
     "fr": "Impossible d'envoyer la demande"
   },
+  "أُبلغ عن عدم الحضور": {
+    "en": "No-show reported",
+    "ur": "عدم حاضری کی رپورٹ درج",
+    "hi": "अनुपस्थिति की रिपोर्ट दर्ज",
+    "bn": "অনুপস্থিতির রিপোর্ট করা হয়েছে",
+    "fr": "Absence signalée"
+  },
   "عنوان واضح وموجز": {
     "en": "Clear and concise title",
     "ur": "واضح اور مختصر عنوان",
@@ -2098,6 +2175,13 @@
     "hi": "AI उपयोग रिपोर्ट",
     "bn": "AI ব্যবহারের রিপোর্ট",
     "fr": "Rapport d'utilisation de l'IA"
+  },
+  "إجابتك تظهر للمشترين كما كتبتها — إفصاح البائع، غير موثّق من المنصة. الصدق هنا يبني ثقة ويقلل النزاعات.": {
+    "en": "Your answer is shown to buyers as you wrote it — seller disclosure, not verified by the platform. Honesty here builds trust and reduces disputes.",
+    "ur": "آپ کا جواب خریداروں کو ویسا ہی دکھایا جاتا ہے جیسا آپ نے لکھا — بیچنے والے کا انکشاف، پلیٹ فارم سے تصدیق شدہ نہیں۔ یہاں سچائی اعتماد بناتی اور تنازعات کم کرتی ہے۔",
+    "hi": "आपका उत्तर खरीदारों को वैसा ही दिखाया जाता है जैसा आपने लिखा — विक्रेता का खुलासा, प्लेटफ़ॉर्म द्वारा सत्यापित नहीं। यहाँ ईमानदारी विश्वास बनाती है और विवाद घटाती है।",
+    "bn": "আপনার উত্তর ক্রেতাদের ঠিক যেমন লিখেছেন তেমনই দেখানো হয় — বিক্রেতার প্রকাশ, প্ল্যাটফর্ম দ্বারা যাচাই করা নয়। এখানে সততা আস্থা তৈরি করে ও বিরোধ কমায়।",
+    "fr": "Votre réponse est montrée aux acheteurs telle que vous l'avez écrite — déclaration du vendeur, non vérifiée par la plateforme. L'honnêteté ici crée la confiance et réduit les litiges."
   },
   "مرحباً بعودتك 👋": {
     "en": "Welcome back 👋",
@@ -2274,6 +2358,13 @@
     "bn": "ঘূর্ণন বন্ধ করুন",
     "fr": "Arrêter la rotation"
   },
+  "إذا شعرت بعدم الارتياح، ألغِ المقابلة وبلّغ من المنصة": {
+    "en": "If you feel uncomfortable, cancel the meeting and report via the platform",
+    "ur": "اگر بے چینی محسوس ہو تو ملاقات منسوخ کریں اور پلیٹ فارم سے رپورٹ کریں",
+    "hi": "अगर असहज महसूस हो तो मुलाकात रद्द करें और प्लेटफ़ॉर्म से रिपोर्ट करें",
+    "bn": "অস্বস্তি বোধ করলে সাক্ষাৎ বাতিল করুন এবং প্ল্যাটফর্ম থেকে রিপোর্ট করুন",
+    "fr": "Si vous ne vous sentez pas à l'aise, annulez le rendez-vous et signalez-le via la plateforme"
+  },
   "تقييم ظهور الإعلان": {
     "en": "Evaluate listing visibility",
     "ur": "اشتہار کی نمائش کا جائزہ",
@@ -2448,6 +2539,13 @@
     "hi": "सत्र लोड नहीं हो सके",
     "bn": "সেশন লোড করা যায়নি",
     "fr": "Impossible de charger les sessions"
+  },
+  "إعلانات متطابقة مكررة — احذف المكرر أو ميّز كل إعلان": {
+    "en": "Repeated identical listings — delete duplicates or make each listing distinct",
+    "ur": "ایک جیسے دہرائے گئے اشتہارات — نقل حذف کریں یا ہر اشتہار الگ بنائیں",
+    "hi": "एक जैसे दोहराए गए विज्ञापन — डुप्लिकेट हटाएं या हर लिस्टिंग अलग बनाएं",
+    "bn": "একই রকম পুনরাবৃত্ত বিজ্ঞাপন — ডুপ্লিকেট মুছুন বা প্রতিটি বিজ্ঞাপন আলাদা করুন",
+    "fr": "Annonces identiques répétées — supprimez les doublons ou différenciez chaque annonce"
   },
   "عنوان الإعلان": {
     "en": "Ad Title",
@@ -2624,6 +2722,13 @@
     "bn": "ফেরার তারিখ",
     "fr": "Date de retour"
   },
+  "إفصاح البائع — غير موثّق من المنصة": {
+    "en": "Seller disclosure — not verified by the platform",
+    "ur": "بیچنے والے کا انکشاف — پلیٹ فارم سے تصدیق شدہ نہیں",
+    "hi": "विक्रेता का खुलासा — प्लेटफ़ॉर्म द्वारा सत्यापित नहीं",
+    "bn": "বিক্রেতার প্রকাশ — প্ল্যাটফর্ম দ্বারা যাচাই করা নয়",
+    "fr": "Déclaration du vendeur — non vérifiée par la plateforme"
+  },
   "تسجيل الخروج": {
     "en": "Log Out",
     "ur": "لاگ آؤٹ",
@@ -2798,6 +2903,13 @@
     "hi": "🟢 सेवा प्रदान करें",
     "bn": "🟢 পরিষেবা প্রদান করুন",
     "fr": "🟢 Offrir un service"
+  },
+  "إلغاء الموعد": {
+    "en": "Cancel appointment",
+    "ur": "ملاقات منسوخ کریں",
+    "hi": "अपॉइंटमेंट रद्द करें",
+    "bn": "অ্যাপয়েন্টমেন্ট বাতিল করুন",
+    "fr": "Annuler le rendez-vous"
   },
   "+ أنشئ مزاد": {
     "en": "+ Create Auction",
@@ -2974,6 +3086,13 @@
     "bn": "এখন যাচাই করুন",
     "fr": "Vérifier"
   },
+  "اتركه فارغًا للإبقاء عليه، أو اكتب رقمًا جديدًا لاستبداله.": {
+    "en": "Leave it empty to keep it, or enter a new number to replace it.",
+    "ur": "برقرار رکھنے کے لیے خالی چھوڑیں، یا بدلنے کے لیے نیا نمبر لکھیں۔",
+    "hi": "इसे रखने के लिए खाली छोड़ें, या बदलने के लिए नया नंबर लिखें।",
+    "bn": "রাখতে খালি রাখুন, অথবা বদলাতে নতুন নম্বর লিখুন।",
+    "fr": "Laissez vide pour le conserver, ou saisissez un nouveau numéro pour le remplacer."
+  },
   "تمت إضافة الموقع": {
     "en": "Location added",
     "ur": "مقام شامل کر دیا گیا",
@@ -3148,6 +3267,13 @@
     "hi": "प्रस्ताव और नीलामी",
     "bn": "অফার ও নিলাম",
     "fr": "Offres et enchères"
+  },
+  "اختر موعدًا بعد 30 دقيقة على الأقل من الآن": {
+    "en": "Choose a time at least 30 minutes from now",
+    "ur": "اب سے کم از کم 30 منٹ بعد کا وقت منتخب کریں",
+    "hi": "अभी से कम से कम 30 मिनट बाद का समय चुनें",
+    "bn": "এখন থেকে অন্তত ৩০ মিনিট পরের সময় বেছে নিন",
+    "fr": "Choisissez un horaire au moins 30 minutes à partir de maintenant"
   },
   "الإحصائيات": {
     "en": "Statistics",
@@ -3324,6 +3450,13 @@
     "bn": "অ্যাপ সম্পর্কে",
     "fr": "À propos de l'application"
   },
+  "اسم مكان عام فقط — لا تكتب عنوان منزلك": {
+    "en": "Public place name only — do not write your home address",
+    "ur": "صرف عوامی جگہ کا نام — اپنے گھر کا پتہ نہ لکھیں",
+    "hi": "केवल सार्वजनिक स्थान का नाम — अपने घर का पता न लिखें",
+    "bn": "শুধু পাবলিক স্থানের নাম — বাড়ির ঠিকানা লিখবেন না",
+    "fr": "Nom d'un lieu public uniquement — n'écrivez pas votre adresse personnelle"
+  },
   "المزاد": {
     "en": "Auction",
     "ur": "نیلامی",
@@ -3498,6 +3631,13 @@
     "hi": "सत्यापित ईमेल",
     "bn": "যাচাইকৃত ইমেল",
     "fr": "E-mail vérifié"
+  },
+  "اصطحب شخصًا معك خاصة عند معاينة سيارة أو سلعة غالية": {
+    "en": "Bring someone with you, especially when viewing a car or an expensive item",
+    "ur": "اپنے ساتھ کسی کو لے جائیں، خاص طور پر گاڑی یا مہنگی چیز دیکھتے وقت",
+    "hi": "अपने साथ किसी को ले जाएं, खासकर कार या महंगी वस्तु देखते समय",
+    "bn": "সঙ্গে কাউকে নিন, বিশেষ করে গাড়ি বা দামি জিনিস দেখার সময়",
+    "fr": "Venez accompagné, surtout pour une voiture ou un article coûteux"
   },
   "الممشى الحالي (كم)": {
     "en": "Current mileage (km)",
@@ -3674,6 +3814,13 @@
     "bn": "আল মাকতুম",
     "fr": "Al Maktoum"
   },
+  "اقترح موعد معاينة": {
+    "en": "Propose a viewing time",
+    "ur": "معائنے کا وقت تجویز کریں",
+    "hi": "निरीक्षण का समय प्रस्तावित करें",
+    "bn": "পরিদর্শনের সময় প্রস্তাব করুন",
+    "fr": "Proposer un horaire de visite"
+  },
   "المكالمات الصوتية داخل المنصة تعمل بتقنية WebRTC بين الطرفين. لبدء الاتصال قد يتصل جهازك بخادم Google STUN (stun.l.google.com) فيظهر له عنوان IP الخاص بك، وقد تمر الوسائط المشفرة عبر خادم TURN إن كان مضبوطاً في بيئة النشر. لا نسجّل المكالمات الصوتية.": {
     "en": "Voice calls inside the platform use WebRTC between the two parties. To establish the connection your device may contact a Google STUN server (stun.l.google.com), which will see your IP address, and the encrypted media may pass through a TURN server if one is configured in the deployment. We do not record voice calls.",
     "ur": "پلیٹ فارم کے اندر صوتی کالز دونوں فریقوں کے درمیان WebRTC سے ہوتی ہیں۔ رابطہ قائم کرنے کے لیے آپ کا آلہ Google STUN سرور (stun.l.google.com) سے رابطہ کر سکتا ہے جسے آپ کا IP پتہ نظر آئے گا، اور اگر تعیناتی میں TURN سرور مقرر ہو تو خفیہ میڈیا اس سے گزر سکتا ہے۔ ہم صوتی کالز ریکارڈ نہیں کرتے۔",
@@ -3848,6 +3995,13 @@
     "hi": "अपील नए निर्णय से प्रतिस्थापित हुई",
     "bn": "আপিল নতুন সিদ্ধান্তে প্রতিস্থাপিত হয়েছে",
     "fr": "Appel remplacé par une décision plus récente"
+  },
+  "اقترح موعدًا ومكانًا عامًا لمعاينة السلعة. لا دفع ولا تحويل عبر المنصة — المعاينة أولًا.": {
+    "en": "Propose a time and a public place to view the item. No payment or transfer through the platform — viewing first.",
+    "ur": "چیز دیکھنے کے لیے وقت اور عوامی جگہ تجویز کریں۔ پلیٹ فارم کے ذریعے کوئی ادائیگی یا منتقلی نہیں — پہلے معائنہ۔",
+    "hi": "वस्तु देखने के लिए समय और सार्वजनिक स्थान प्रस्तावित करें। प्लेटफ़ॉर्म से कोई भुगतान या ट्रांसफ़र नहीं — पहले निरीक्षण।",
+    "bn": "জিনিসটি দেখার জন্য সময় ও পাবলিক স্থান প্রস্তাব করুন। প্ল্যাটফর্মের মাধ্যমে কোনো পেমেন্ট বা ট্রান্সফার নয় — আগে পরিদর্শন।",
+    "fr": "Proposez un horaire et un lieu public pour voir l'article. Aucun paiement ni transfert via la plateforme — la visite d'abord."
   },
   "بنغلاديش": {
     "en": "Bangladesh",
@@ -4024,6 +4178,13 @@
     "bn": "স্পেন",
     "fr": "Espagne"
   },
+  "اكتب اسم مكان عام للمقابلة": {
+    "en": "Write the name of a public meeting place",
+    "ur": "ملاقات کے لیے عوامی جگہ کا نام لکھیں",
+    "hi": "मिलने के लिए सार्वजनिक स्थान का नाम लिखें",
+    "bn": "সাক্ষাতের জন্য পাবলিক স্থানের নাম লিখুন",
+    "fr": "Écrivez le nom d'un lieu public de rendez-vous"
+  },
   "إسطنبول": {
     "en": "Istanbul",
     "ur": "استنبول",
@@ -4198,6 +4359,13 @@
     "hi": "फिलीपींस",
     "bn": "ফিলিপাইন",
     "fr": "Philippines"
+  },
+  "الإفصاح عن العيوب": {
+    "en": "Defect disclosure",
+    "ur": "نقائص کا انکشاف",
+    "hi": "दोषों का खुलासा",
+    "bn": "ত্রুটির প্রকাশ",
+    "fr": "Déclaration des défauts"
   },
   "الفيديو": {
     "en": "Video",
@@ -4374,6 +4542,13 @@
     "bn": "নাইজেরিয়া",
     "fr": "Nigéria"
   },
+  "السعر أقل بكثير من أسعار مشابهات السوق — راجع السعر أو وضّح السبب في الوصف": {
+    "en": "The price is far below similar market listings — review the price or explain why in the description",
+    "ur": "قیمت مارکیٹ کے ملتے جلتے اشتہارات سے بہت کم ہے — قیمت دیکھیں یا تفصیل میں وجہ بتائیں",
+    "hi": "कीमत बाज़ार की समान लिस्टिंग से बहुत कम है — कीमत देखें या विवरण में कारण बताएं",
+    "bn": "দাম বাজারের অনুরূপ বিজ্ঞাপনের চেয়ে অনেক কম — দাম যাচাই করুন বা বিবরণে কারণ লিখুন",
+    "fr": "Le prix est très inférieur aux annonces similaires du marché — vérifiez le prix ou expliquez pourquoi dans la description"
+  },
   "وظائف 💼": {
     "en": "Jobs 💼",
     "ur": "نوکریاں 💼",
@@ -4548,6 +4723,13 @@
     "hi": "कीमत:",
     "bn": "মূল্য:",
     "fr": "Prix :"
+  },
+  "السعر أقل من أسعار مشابهات السوق": {
+    "en": "The price is below similar market listings",
+    "ur": "قیمت مارکیٹ کے ملتے جلتے اشتہارات سے کم ہے",
+    "hi": "कीमत बाज़ार की समान लिस्टिंग से कम है",
+    "bn": "দাম বাজারের অনুরূপ বিজ্ঞাপনের চেয়ে কম",
+    "fr": "Le prix est inférieur aux annonces similaires du marché"
   },
   "استخدم نسخة الجهاز الآخر": {
     "en": "Use the other device's version",
@@ -4724,6 +4906,13 @@
     "bn": "পোল্যান্ড",
     "fr": "Pologne"
   },
+  "المُعلن حاليًا": {
+    "en": "Currently declared",
+    "ur": "فی الحال اعلان کردہ",
+    "hi": "वर्तमान में घोषित",
+    "bn": "বর্তমানে ঘোষিত",
+    "fr": "Actuellement déclaré"
+  },
   "تشيناي": {
     "en": "Chennai",
     "ur": "چنائی",
@@ -4898,6 +5087,13 @@
     "hi": "नीदरलैंड",
     "bn": "নেদারল্যান্ডস",
     "fr": "Pays-Bas"
+  },
+  "انتهى دون رد": {
+    "en": "Expired with no reply",
+    "ur": "جواب کے بغیر ختم",
+    "hi": "बिना जवाब समाप्त",
+    "bn": "উত্তর ছাড়াই শেষ",
+    "fr": "Expiré sans réponse"
   },
   "واشنطن": {
     "en": "Washington",
@@ -5074,6 +5270,13 @@
     "bn": "শুরু হয়েছিল",
     "fr": "Débuté à"
   },
+  "بانتظار الرد": {
+    "en": "Awaiting reply",
+    "ur": "جواب کے منتظر",
+    "hi": "जवाब की प्रतीक्षा",
+    "bn": "উত্তরের অপেক্ষায়",
+    "fr": "En attente de réponse"
+  },
   "اكتب وصفًا أطول يشرح الحالة والتفاصيل": {
     "en": "Write a longer description explaining condition and details",
     "ur": "حالت اور تفصیلات بیان کرتے ہوئے لمبی تفصیل لکھیں",
@@ -5248,6 +5451,13 @@
     "hi": "बिना छवियों के",
     "bn": "ছবি ছাড়া",
     "fr": "Sans images"
+  },
+  "بناءً على {n} إعلانًا مسعّرًا": {
+    "en": "Based on {n} priced listings",
+    "ur": "{n} قیمت والے اشتہارات کی بنیاد پر",
+    "hi": "{n} मूल्य वाली लिस्टिंग के आधार पर",
+    "bn": "{n}টি দামসহ বিজ্ঞাপনের ভিত্তিতে",
+    "fr": "Basé sur {n} annonces avec prix"
   },
   "بدون سعر": {
     "en": "No price",
@@ -5424,6 +5634,13 @@
     "bn": "উচ্চ আস্থা",
     "fr": "Confiance élevée"
   },
+  "بناءً على {samples} إعلانًا مشابهًا": {
+    "en": "Based on {samples} similar listings",
+    "ur": "{samples} ملتے جلتے اشتہارات کی بنیاد پر",
+    "hi": "{samples} समान लिस्टिंग के आधार पर",
+    "bn": "{samples}টি অনুরূপ বিজ্ঞাপনের ভিত্তিতে",
+    "fr": "Basé sur {samples} annonces similaires"
+  },
   "رفض السؤال": {
     "en": "Reject question",
     "ur": "سوال مسترد کریں",
@@ -5598,6 +5815,13 @@
     "hi": "लीबिया",
     "bn": "লিবিয়া",
     "fr": "Libye"
+  },
+  "بيانات تواصل داخل الوصف — احذفها واعتمد وسائل التواصل في الإعلان": {
+    "en": "Contact details inside the description — remove them and use the listing's contact options",
+    "ur": "تفصیل کے اندر رابطے کی تفصیلات — انہیں حذف کریں اور اشتہار کے رابطہ ذرائع استعمال کریں",
+    "hi": "विवरण में संपर्क विवरण — उन्हें हटाएं और लिस्टिंग के संपर्क विकल्प उपयोग करें",
+    "bn": "বিবরণের ভিতরে যোগাযোগের তথ্য — মুছে ফেলুন এবং বিজ্ঞাপনের যোগাযোগের মাধ্যম ব্যবহার করুন",
+    "fr": "Coordonnées dans la description — retirez-les et utilisez les options de contact de l'annonce"
   },
   "ماليه": {
     "en": "Malé",
@@ -5774,6 +5998,13 @@
     "bn": "স্টোরির জন্য ভিডিও দরকার",
     "fr": "Une story nécessite une vidéo"
   },
+  "تحقق من أوراق السلعة (استمارة/فاتورة) ومطابقتها للبائع": {
+    "en": "Check the item's papers (registration/invoice) and that they match the seller",
+    "ur": "چیز کے کاغذات (رجسٹریشن/رسید) چیک کریں اور بیچنے والے سے مطابقت دیکھیں",
+    "hi": "वस्तु के कागज़ात (पंजीकरण/बिल) जांचें और विक्रेता से मिलान करें",
+    "bn": "জিনিসের কাগজপত্র (রেজিস্ট্রেশন/রসিদ) যাচাই করুন এবং বিক্রেতার সঙ্গে মিলিয়ে দেখুন",
+    "fr": "Vérifiez les papiers de l'article (carte grise/facture) et leur correspondance avec le vendeur"
+  },
   "ترجم": {
     "en": "Translate",
     "ur": "ترجمہ کریں",
@@ -5948,6 +6179,13 @@
     "hi": "को",
     "bn": "প্রতি",
     "fr": "À"
+  },
+  "تعذر إرسال اقتراح المعاينة": {
+    "en": "Could not send the viewing proposal",
+    "ur": "معائنے کی تجویز نہیں بھیجی جا سکی",
+    "hi": "निरीक्षण प्रस्ताव नहीं भेजा जा सका",
+    "bn": "পরিদর্শনের প্রস্তাব পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer la proposition de visite"
   },
   "بالساعة": {
     "en": "per hour",
@@ -6124,6 +6362,13 @@
     "bn": "ℹ️ কমিশন এবং ওয়ালেট সিস্টেম পেমেন্ট গেটওয়ে (Stripe) সংযোগ করার পর সক্রিয় হবে। বর্তমানে বিক্রেতা এবং ক্রেতার মধ্যে সমস্ত লেনদেন সরাসরি এবং কোনো ফি ছাড়া।",
     "fr": "ℹ️ Le système de commissions et de portefeuilles sera activé après la connexion de la passerelle de paiement (Stripe). Actuellement, toutes les transactions entre vendeur et acheteur sont directes et sans frais."
   },
+  "تفصيل قصير (اختياري) — سيظهر للمشترين": {
+    "en": "Short detail (optional) — shown to buyers",
+    "ur": "مختصر تفصیل (اختیاری) — خریداروں کو دکھائی جائے گی",
+    "hi": "संक्षिप्त विवरण (वैकल्पिक) — खरीदारों को दिखाया जाएगा",
+    "bn": "সংক্ষিপ্ত বিবরণ (ঐচ্ছিক) — ক্রেতাদের দেখানো হবে",
+    "fr": "Détail court (optionnel) — montré aux acheteurs"
+  },
   "✨ تم تعبئة الإعلان بالذكاء الاصطناعي! راجع التفاصيل وعدّل ما تشاء.": {
     "en": "✨ The ad has been filled using AI! Review the details and modify as you wish.",
     "ur": "✨ اشتہار مصنوعی ذہانت کے ذریعے پُر کر دیا گیا ہے! تفصیلات کا جائزہ لیں اور اپنی مرضی کے مطابق ترمیم کریں۔",
@@ -6298,6 +6543,13 @@
     "hi": "कार्य निष्पादित नहीं किया जा सका",
     "bn": "ক্রিয়াটি সম্পাদন করা যায়নি",
     "fr": "Impossible d'effectuer l'action."
+  },
+  "تقارير أسعار محسوبة من إعلانات مسعّرة حديثة في دولتك، تُنشر فقط عند توفر {min} إعلانًا مسعّرًا على الأقل من {sellers} بائعين مختلفين خلال آخر {days} يومًا.": {
+    "en": "Price reports computed from recent priced listings in your country, published only when at least {min} priced listings from {sellers} different sellers exist in the last {days} days.",
+    "ur": "آپ کے ملک کے حالیہ قیمت والے اشتہارات سے حساب کی گئی قیمت رپورٹس، صرف اس وقت شائع ہوتی ہیں جب پچھلے {days} دنوں میں {sellers} مختلف بیچنے والوں کے کم از کم {min} قیمت والے اشتہارات ہوں۔",
+    "hi": "आपके देश की हाल की मूल्य वाली लिस्टिंग से गणना की गई मूल्य रिपोर्ट, केवल तभी प्रकाशित होती हैं जब पिछले {days} दिनों में {sellers} अलग-अलग विक्रेताओं की कम से कम {min} मूल्य वाली लिस्टिंग हों।",
+    "bn": "আপনার দেশের সাম্প্রতিক দামসহ বিজ্ঞাপন থেকে হিসাব করা দামের রিপোর্ট, শুধু তখনই প্রকাশিত হয় যখন গত {days} দিনে {sellers} জন ভিন্ন বিক্রেতার অন্তত {min}টি দামসহ বিজ্ঞাপন থাকে।",
+    "fr": "Rapports de prix calculés à partir d'annonces récentes avec prix dans votre pays, publiés uniquement lorsqu'au moins {min} annonces avec prix de {sellers} vendeurs différents existent sur les {days} derniers jours."
   },
   "تعذر الحفظ": {
     "en": "Could not save",
@@ -6474,6 +6726,13 @@
     "bn": "ব্যানারের লেখা (ইংরেজি)",
     "fr": "Texte de la bannière (anglais)"
   },
+  "تم إرسال اقتراح المعاينة": {
+    "en": "Viewing proposal sent",
+    "ur": "معائنے کی تجویز بھیج دی گئی",
+    "hi": "निरीक्षण प्रस्ताव भेजा गया",
+    "bn": "পরিদর্শনের প্রস্তাব পাঠানো হয়েছে",
+    "fr": "Proposition de visite envoyée"
+  },
   "رابط البانر (اختياري)": {
     "en": "Banner link (optional)",
     "ur": "بینر لنک (اختیاری)",
@@ -6648,6 +6907,13 @@
     "hi": "इतिहास साफ़ करें",
     "bn": "ইতিহাস মুছুন",
     "fr": "Effacer l'historique"
+  },
+  "تمت المعاينة": {
+    "en": "Viewing completed",
+    "ur": "معائنہ مکمل ہوا",
+    "hi": "निरीक्षण पूरा हुआ",
+    "bn": "পরিদর্শন সম্পন্ন",
+    "fr": "Visite effectuée"
   },
   "⚠️ لم يتم إضافة رقم جوال": {
     "en": "⚠️ Phone number not added",
@@ -6824,6 +7090,13 @@
     "bn": "অবস্থান নির্ণয় হচ্ছে...",
     "fr": "Localisation..."
   },
+  "حادث سابق": {
+    "en": "Previous accident",
+    "ur": "پچھلا حادثہ",
+    "hi": "पिछली दुर्घटना",
+    "bn": "আগের দুর্ঘটনা",
+    "fr": "Accident antérieur"
+  },
   "تعذر رفع السيرة الذاتية": {
     "en": "Could not upload the CV",
     "ur": "CV اپ لوڈ نہیں ہو سکا",
@@ -6998,6 +7271,13 @@
     "hi": "टीम और अनुमतियाँ",
     "bn": "দল ও অনুমতি",
     "fr": "Équipe et autorisations"
+  },
+  "حتى": {
+    "en": "as of",
+    "ur": "تک",
+    "hi": "तक",
+    "bn": "পর্যন্ত",
+    "fr": "au"
   },
   "نقاط مصدرة (7 أيام)": {
     "en": "Points issued (7d)",
@@ -7174,6 +7454,13 @@
     "bn": "অনুমতি প্রত্যাহার করা হয়েছে",
     "fr": "Accès retiré"
   },
+  "حذف الرقم المُعلن": {
+    "en": "Remove the declared number",
+    "ur": "اعلان کردہ نمبر حذف کریں",
+    "hi": "घोषित नंबर हटाएं",
+    "bn": "ঘোষিত নম্বর মুছুন",
+    "fr": "Retirer le numéro déclaré"
+  },
   "تعذر إزالة الصلاحية": {
     "en": "Could not revoke access",
     "ur": "اجازت واپس نہیں لی جا سکی",
@@ -7328,13 +7615,6 @@
     "bn": "শহরের নাম লিখুন...",
     "fr": "Tapez le nom de la ville..."
   },
-  "صفحة الويب تحمّل سكريبتاً خارجياً من assets.emergent.sh (Emergent) قد يتلقى بيانات تقنية مثل عنوان IP ونوع المتصفح وبيانات استخدام الصفحة. كما قد تُفعَّل خدمة Sentry اختيارياً في بيئة النشر لمراقبة أخطاء الخادم، فتتلقى تقارير الأخطاء وبيانات تقنية عن الجهاز والطلب دون إرسال بيانات شخصية افتراضياً. إن لم تُفعَّل الخدمة لا تُرسَل إليها بيانات.": {
-    "en": "The web page loads an external script from assets.emergent.sh (Emergent), which may receive technical data such as your IP address, browser type and page-usage data. The Sentry service may also be optionally enabled in the deployment to monitor server errors; it then receives error reports and technical data about the device and request, without personal data being sent by default. If the service is not enabled, no data is sent to it.",
-    "ur": "ویب صفحہ assets.emergent.sh (Emergent) سے ایک بیرونی اسکرپٹ لوڈ کرتا ہے جو تکنیکی ڈیٹا جیسے آپ کا IP پتہ، براؤزر کی قسم اور صفحے کے استعمال کا ڈیٹا وصول کر سکتا ہے۔ سرور کی خرابیوں کی نگرانی کے لیے تعیناتی میں Sentry سروس اختیاری طور پر فعال بھی کی جا سکتی ہے؛ تب وہ خرابی رپورٹس اور آلے و درخواست کا تکنیکی ڈیٹا وصول کرتی ہے، بطورِ طے شدہ ذاتی ڈیٹا بھیجے بغیر۔ اگر سروس فعال نہ ہو تو اسے کوئی ڈیٹا نہیں بھیجا جاتا۔",
-    "hi": "वेब पेज assets.emergent.sh (Emergent) से एक बाहरी स्क्रिप्ट लोड करता है, जो आपका IP पता, ब्राउज़र प्रकार और पेज-उपयोग डेटा जैसा तकनीकी डेटा प्राप्त कर सकती है। सर्वर त्रुटियों की निगरानी के लिए परिनियोजन में Sentry सेवा वैकल्पिक रूप से सक्षम भी की जा सकती है; तब वह त्रुटि रिपोर्ट और डिवाइस व अनुरोध का तकनीकी डेटा प्राप्त करती है, बिना डिफ़ॉल्ट रूप से व्यक्तिगत डेटा भेजे। यदि सेवा सक्षम नहीं है, तो उसे कोई डेटा नहीं भेजा जाता।",
-    "bn": "ওয়েব পৃষ্ঠা assets.emergent.sh (Emergent) থেকে একটি বাইরের স্ক্রিপ্ট লোড করে, যা আপনার IP ঠিকানা, ব্রাউজারের ধরন ও পৃষ্ঠা ব্যবহারের ডেটার মতো প্রযুক্তিগত ডেটা পেতে পারে। সার্ভার ত্রুটি পর্যবেক্ষণে স্থাপনায় Sentry সেবা ঐচ্ছিকভাবে চালুও করা যেতে পারে; তখন তা ত্রুটির প্রতিবেদন এবং ডিভাইস ও অনুরোধের প্রযুক্তিগত ডেটা পায়, ডিফল্টভাবে ব্যক্তিগত ডেটা না পাঠিয়ে। সেবা চালু না থাকলে তাতে কোনো ডেটা পাঠানো হয় না।",
-    "fr": "La page web charge un script externe depuis assets.emergent.sh (Emergent), qui peut recevoir des données techniques telles que votre adresse IP, le type de navigateur et des données d'utilisation de la page. Le service Sentry peut aussi être activé en option dans le déploiement pour surveiller les erreurs du serveur ; il reçoit alors des rapports d'erreurs et des données techniques sur l'appareil et la requête, sans envoi de données personnelles par défaut. Si le service n'est pas activé, aucune donnée ne lui est envoyée."
-  },
   "اكتب اسم الحي...": {
     "en": "Type district name...",
     "ur": "علاقے کا نام لکھیں...",
@@ -7348,6 +7628,13 @@
     "hi": "पहले शहर चुनें",
     "bn": "প্রথমে শহর নির্বাচন করুন",
     "fr": "Choisissez d'abord une ville"
+  },
+  "حساب جديد في فئة عالية القيمة — أكمل ملفك وصورك لتسريع المراجعة": {
+    "en": "New account in a high-value category — complete your profile and photos to speed up review",
+    "ur": "زیادہ قیمت والے زمرے میں نیا اکاؤنٹ — جائزہ تیز کرنے کے لیے پروفائل اور تصاویر مکمل کریں",
+    "hi": "उच्च-मूल्य श्रेणी में नया खाता — समीक्षा तेज़ करने के लिए प्रोफ़ाइल और फ़ोटो पूरे करें",
+    "bn": "উচ্চমূল্যের বিভাগে নতুন অ্যাকাউন্ট — পর্যালোচনা দ্রুত করতে প্রোফাইল ও ছবি সম্পূর্ণ করুন",
+    "fr": "Nouveau compte dans une catégorie de grande valeur — complétez votre profil et vos photos pour accélérer l'examen"
   },
   "اختر دولتك أولاً من الأعلى": {
     "en": "Select your country from the top first",
@@ -7524,6 +7811,13 @@
     "bn": "বার্তা",
     "fr": "Messagerie"
   },
+  "حُسب في": {
+    "en": "Computed on",
+    "ur": "حساب کیا گیا",
+    "hi": "गणना की गई",
+    "bn": "হিসাব করা হয়েছে",
+    "fr": "Calculé le"
+  },
   "إجمالي الرسائل": {
     "en": "Total messages",
     "ur": "کل پیغامات",
@@ -7698,6 +7992,13 @@
     "hi": "अस्वीकृति की पुष्टि करें",
     "bn": "প্রত্যাখ্যান নিশ্চিত করুন",
     "fr": "Confirmer le rejet"
+  },
+  "رقم IMEI (مُدخل من البائع)": {
+    "en": "IMEI number (entered by seller)",
+    "ur": "IMEI نمبر (بیچنے والے کا درج کردہ)",
+    "hi": "IMEI नंबर (विक्रेता द्वारा दर्ज)",
+    "bn": "IMEI নম্বর (বিক্রেতার দেওয়া)",
+    "fr": "Numéro IMEI (saisi par le vendeur)"
   },
   "هذا مزادك — تابع المزايدات هنا مباشرة": {
     "en": "This is your auction — follow bids here live",
@@ -7874,6 +8175,13 @@
     "bn": "খসড়া সংরক্ষণে ব্যর্থ",
     "fr": "Impossible d'enregistrer le brouillon"
   },
+  "رقم IMEI (مُدخل من البائع) — اختياري": {
+    "en": "IMEI number (entered by seller) — optional",
+    "ur": "IMEI نمبر (بیچنے والے کا درج کردہ) — اختیاری",
+    "hi": "IMEI नंबर (विक्रेता द्वारा दर्ज) — वैकल्पिक",
+    "bn": "IMEI নম্বর (বিক্রেতার দেওয়া) — ঐচ্ছিক",
+    "fr": "Numéro IMEI (saisi par le vendeur) — optionnel"
+  },
   "أقل زيادة للمزايدة": {
     "en": "Minimum bid increment",
     "ur": "بول کی کم از کم اضافی رقم",
@@ -8048,6 +8356,13 @@
     "hi": "30 दिन",
     "bn": "30 দিন",
     "fr": "30 jours"
+  },
+  "رقم IMEI/هيكل مُعلن في إعلان بائع آخر — تحقق من الرقم": {
+    "en": "An IMEI/chassis number declared in another seller's listing — check the number",
+    "ur": "کسی اور بیچنے والے کے اشتہار میں اعلان کردہ IMEI/چیسس نمبر — نمبر چیک کریں",
+    "hi": "किसी अन्य विक्रेता की लिस्टिंग में घोषित IMEI/चेसिस नंबर — नंबर जांचें",
+    "bn": "অন্য বিক্রেতার বিজ্ঞাপনে ঘোষিত IMEI/চ্যাসিস নম্বর — নম্বরটি যাচাই করুন",
+    "fr": "Numéro IMEI/châssis déclaré dans l'annonce d'un autre vendeur — vérifiez le numéro"
   },
   "7 أيام": {
     "en": "7 days",
@@ -8224,6 +8539,13 @@
     "bn": "সর্বশেষ পর্যবেক্ষণ অবস্থা",
     "fr": "Derniers états de surveillance"
   },
+  "رقم الهيكل/الشاسيه (مُدخل من البائع)": {
+    "en": "Chassis/VIN number (entered by seller)",
+    "ur": "چیسس/VIN نمبر (بیچنے والے کا درج کردہ)",
+    "hi": "चेसिस/VIN नंबर (विक्रेता द्वारा दर्ज)",
+    "bn": "চ্যাসিস/VIN নম্বর (বিক্রেতার দেওয়া)",
+    "fr": "Numéro de châssis/VIN (saisi par le vendeur)"
+  },
   "فرعي": {
     "en": "children",
     "ur": "ذیلی",
@@ -8398,6 +8720,13 @@
     "hi": "स्थिति अपडेट हुई और आवेदक को सूचित किया गया",
     "bn": "অবস্থা আপডেট ও আবেদনকারীকে জানানো হয়েছে",
     "fr": "Statut mis à jour et candidat informé"
+  },
+  "رقم الهيكل/الشاسيه (مُدخل من البائع) — اختياري": {
+    "en": "Chassis/VIN number (entered by seller) — optional",
+    "ur": "چیسس/VIN نمبر (بیچنے والے کا درج کردہ) — اختیاری",
+    "hi": "चेसिस/VIN नंबर (विक्रेता द्वारा दर्ज) — वैकल्पिक",
+    "bn": "চ্যাসিস/VIN নম্বর (বিক্রেতার দেওয়া) — ঐচ্ছিক",
+    "fr": "Numéro de châssis/VIN (saisi par le vendeur) — optionnel"
   },
   "أحداث (7 أيام)": {
     "en": "Events (7 days)",
@@ -8574,6 +8903,13 @@
     "bn": "রিপোর্টের কারণ বেছে নিন",
     "fr": "Choisissez un motif de signalement"
   },
+  "سبق إصلاحه": {
+    "en": "Repaired before",
+    "ur": "پہلے مرمت شدہ",
+    "hi": "पहले मरम्मत हुई",
+    "bn": "আগে মেরামত করা হয়েছে",
+    "fr": "Déjà réparé"
+  },
   "استبدال نموذج 3D": {
     "en": "Replace 3D model",
     "ur": "3D ماڈل تبدیل کریں",
@@ -8748,6 +9084,13 @@
     "hi": "Coins केवल प्रमोशन के लिए हैं; कोई नकद पुरस्कार या टॉप-अप गेटवे नहीं है।",
     "bn": "Coins শুধুমাত্র প্রচারের জন্য; কোনো নগদ পুরস্কার বা টপ-আপ গেটওয়ে নেই।",
     "fr": "Les Coins servent uniquement à la promotion ; aucune récompense en espèces ni passerelle de recharge."
+  },
+  "سعر أقل بكثير من السوق — تحقق جيدًا قبل أي تحويل": {
+    "en": "Price far below the market — check carefully before any transfer",
+    "ur": "قیمت مارکیٹ سے بہت کم — کسی منتقلی سے پہلے اچھی طرح چیک کریں",
+    "hi": "कीमत बाज़ार से बहुत कम — किसी ट्रांसफ़र से पहले अच्छी तरह जांचें",
+    "bn": "দাম বাজারের চেয়ে অনেক কম — কোনো ট্রান্সফারের আগে ভালো করে যাচাই করুন",
+    "fr": "Prix très inférieur au marché — vérifiez soigneusement avant tout transfert"
   },
   "تغيّرت هذه المسودة من جهاز آخر": {
     "en": "This draft was changed on another device",
@@ -8924,6 +9267,13 @@
     "bn": "পূর্ববর্তী কপি রেখে প্রয়োগ করুন",
     "fr": "Appliquer en conservant une copie précédente"
   },
+  "صرّح البائع أنه لا توجد عيوب مُعلنة.": {
+    "en": "The seller declared no defects.",
+    "ur": "بیچنے والے نے اعلان کیا کہ کوئی نقص نہیں۔",
+    "hi": "विक्रेता ने घोषित किया कि कोई दोष नहीं है।",
+    "bn": "বিক্রেতা ঘোষণা করেছেন কোনো ত্রুটি নেই।",
+    "fr": "Le vendeur a déclaré aucun défaut."
+  },
   "تلاعب بالسعر": {
     "en": "Price manipulation",
     "ur": "قیمت میں ہیرا پھیری",
@@ -9098,6 +9448,13 @@
     "hi": "अलर्ट चालू हैं",
     "bn": "অ্যালার্ট চালু",
     "fr": "Alertes activées"
+  },
+  "صورة مستخدمة في إعلان بائع آخر — استخدم صورك الخاصة بالسلعة": {
+    "en": "A photo used in another seller's listing — use your own photos of the item",
+    "ur": "کسی اور بیچنے والے کے اشتہار میں استعمال شدہ تصویر — چیز کی اپنی تصاویر استعمال کریں",
+    "hi": "किसी अन्य विक्रेता की लिस्टिंग में उपयोग की गई फ़ोटो — वस्तु की अपनी फ़ोटो उपयोग करें",
+    "bn": "অন্য বিক্রেতার বিজ্ঞাপনে ব্যবহৃত ছবি — জিনিসের নিজের ছবি ব্যবহার করুন",
+    "fr": "Photo utilisée dans l'annonce d'un autre vendeur — utilisez vos propres photos de l'article"
   },
   "مغلقة": {
     "en": "Closed",
@@ -9274,6 +9631,13 @@
     "bn": "শেয়ার-খোলার পুরস্কার সক্রিয় করুন",
     "fr": "Activer les récompenses d'ouverture de partage"
   },
+  "ضرر في الهيكل": {
+    "en": "Body damage",
+    "ur": "باڈی کا نقصان",
+    "hi": "बॉडी क्षति",
+    "bn": "বডির ক্ষতি",
+    "fr": "Dommage à la carrosserie"
+  },
   "تقدم الفيديوهات": {
     "en": "Video progress",
     "ur": "ویڈیو کی پیش رفت",
@@ -9448,6 +9812,13 @@
     "hi": "नया स्थान जोड़ें",
     "bn": "নতুন অবস্থান যোগ করুন",
     "fr": "Ajouter un nouveau lieu"
+  },
+  "ضرر ماء": {
+    "en": "Water damage",
+    "ur": "پانی کا نقصان",
+    "hi": "पानी से क्षति",
+    "bn": "পানির ক্ষতি",
+    "fr": "Dégât des eaux"
   },
   "جاري الفحص...": {
     "en": "Checking...",
@@ -9624,6 +9995,13 @@
     "bn": "শেয়ার লিংক",
     "fr": "Liens de partage"
   },
+  "عالية — سيُراجع إعلانك قبل النشر": {
+    "en": "High — your listing will be reviewed before publishing",
+    "ur": "زیادہ — آپ کا اشتہار شائع ہونے سے پہلے جانچا جائے گا",
+    "hi": "उच्च — आपकी लिस्टिंग प्रकाशन से पहले जांची जाएगी",
+    "bn": "উচ্চ — প্রকাশের আগে আপনার বিজ্ঞাপন পর্যালোচনা করা হবে",
+    "fr": "Élevé — votre annonce sera examinée avant publication"
+  },
   "تعذر تحديث أعلام الميزات": {
     "en": "Could not update feature flags",
     "ur": "فیچر فلیگز اپ ڈیٹ نہیں ہو سکے",
@@ -9798,6 +10176,13 @@
     "hi": "रेफ़रल खुलना",
     "bn": "রেফারেল খোলা",
     "fr": "Ouvertures de parrainage"
+  },
+  "عاين السلعة وجرّبها جيدًا قبل دفع أي مبلغ": {
+    "en": "Inspect and test the item well before paying any amount",
+    "ur": "کوئی رقم ادا کرنے سے پہلے چیز اچھی طرح دیکھیں اور آزمائیں",
+    "hi": "कोई राशि देने से पहले वस्तु अच्छी तरह जांचें और परखें",
+    "bn": "কোনো টাকা দেওয়ার আগে জিনিসটি ভালো করে দেখুন ও পরীক্ষা করুন",
+    "fr": "Inspectez et testez bien l'article avant de payer quoi que ce soit"
   },
   "فتح رابط الإحالة": {
     "en": "Referral link opens",
@@ -9974,6 +10359,13 @@
     "bn": "iPhone বা iPad এ ইনস্টল করতে Safari তে শেয়ার বোতাম খুলুন, তারপর «হোম স্ক্রিনে যোগ করুন» বেছে নিন।",
     "fr": "Pour installer sur iPhone ou iPad, ouvrez le bouton Partager dans Safari, puis choisissez « Ajouter à l'écran d'accueil »."
   },
+  "عطل كهربائي": {
+    "en": "Electrical fault",
+    "ur": "بجلی کی خرابی",
+    "hi": "विद्युत दोष",
+    "bn": "বৈদ্যুতিক ত্রুটি",
+    "fr": "Panne électrique"
+  },
   "لم يتم الرد": {
     "en": "No reply yet",
     "ur": "ابھی جواب نہیں",
@@ -10148,6 +10540,13 @@
     "hi": "पेज दृश्य",
     "bn": "পৃষ্ঠা দর্শন",
     "fr": "Pages vues"
+  },
+  "عطل ميكانيكي": {
+    "en": "Mechanical fault",
+    "ur": "مکینیکل خرابی",
+    "hi": "यांत्रिक दोष",
+    "bn": "যান্ত্রিক ত্রুটি",
+    "fr": "Panne mécanique"
   },
   "معاينة آمنة": {
     "en": "Safe preview",
@@ -10324,6 +10723,13 @@
     "bn": "প্রথমে অ্যাকাউন্ট নম্বর যাচাই করা আবশ্যক",
     "fr": "Le numéro du compte doit d'abord être vérifié"
   },
+  "عيب آخر": {
+    "en": "Other defect",
+    "ur": "دیگر نقص",
+    "hi": "अन्य दोष",
+    "bn": "অন্য ত্রুটি",
+    "fr": "Autre défaut"
+  },
   "شراء فوري بسعر": {
     "en": "Buy now for",
     "ur": "فوری خریداری قیمت",
@@ -10498,6 +10904,13 @@
     "hi": "इलेक्ट्रॉनिक्स",
     "bn": "ইলেকট্রনিক্স",
     "fr": "Électronique"
+  },
+  "غير موثّق من المنصة": {
+    "en": "Not verified by the platform",
+    "ur": "پلیٹ فارم سے تصدیق شدہ نہیں",
+    "hi": "प्लेटफ़ॉर्म द्वारा सत्यापित नहीं",
+    "bn": "প্ল্যাটফর্ম দ্বারা যাচাই করা নয়",
+    "fr": "Non vérifié par la plateforme"
   },
   "إيقاف": {
     "en": "Stop",
@@ -10674,6 +11087,13 @@
     "bn": "বিক্রি",
     "fr": "Vente"
   },
+  "فحص الثقة قبل النشر": {
+    "en": "Pre-publish trust check",
+    "ur": "شائع کرنے سے پہلے اعتماد کی جانچ",
+    "hi": "प्रकाशन से पहले विश्वास जांच",
+    "bn": "প্রকাশের আগে আস্থা যাচাই",
+    "fr": "Contrôle de confiance avant publication"
+  },
   "المقترح:": {
     "en": "Suggested:",
     "ur": "تجویز کردہ:",
@@ -10848,6 +11268,13 @@
     "hi": "घटनाएँ",
     "bn": "ইভেন্টস",
     "fr": "Événements"
+  },
+  "قابل الطرف الآخر في مكان عام ومضاء، ويفضل نهارًا": {
+    "en": "Meet the other party in a public, well-lit place, preferably in daytime",
+    "ur": "دوسرے فریق سے عوامی، روشن جگہ پر ملیں، ترجیحاً دن میں",
+    "hi": "दूसरे पक्ष से सार्वजनिक, अच्छी रोशनी वाली जगह पर मिलें, बेहतर दिन में",
+    "bn": "অন্য পক্ষের সঙ্গে পাবলিক, আলোকিত স্থানে দেখা করুন, সম্ভব হলে দিনে",
+    "fr": "Rencontrez l'autre partie dans un lieu public et éclairé, de préférence le jour"
   },
   "سجل صيانة": {
     "en": "service record(s)",
@@ -11024,6 +11451,13 @@
     "bn": "পরিচয় যাচাইকৃত",
     "fr": "Identité vérifiée"
   },
+  "قارن الرقم الكامل على السلعة وأوراقها عند المعاينة قبل أي دفع.": {
+    "en": "Compare the full number on the item and its papers at the viewing before any payment.",
+    "ur": "کسی ادائیگی سے پہلے معائنے کے وقت چیز اور اس کے کاغذات پر مکمل نمبر ملائیں۔",
+    "hi": "किसी भुगतान से पहले निरीक्षण के समय वस्तु और उसके कागज़ात पर पूरा नंबर मिलाएं।",
+    "bn": "কোনো পেমেন্টের আগে পরিদর্শনের সময় জিনিস ও তার কাগজপত্রের সম্পূর্ণ নম্বর মিলিয়ে দেখুন।",
+    "fr": "Comparez le numéro complet sur l'article et ses papiers lors de la visite, avant tout paiement."
+  },
   "الإعلانات المرفوع عنها علامات فقط": {
     "en": "Flagged ads only",
     "ur": "صرف نشان زدہ اشتہارات",
@@ -11198,6 +11632,13 @@
     "hi": "Coins पॉइंट्स की प्रकृति",
     "bn": "Coins পয়েন্টের প্রকৃতি",
     "fr": "Nature des points Coins"
+  },
+  "قد تُفعَّل خدمة Sentry اختيارياً في بيئة النشر لمراقبة أخطاء الخادم، فتتلقى تقارير الأخطاء وبيانات تقنية عن الجهاز والطلب دون إرسال بيانات شخصية افتراضياً. إن لم تُفعَّل الخدمة لا تُرسَل إليها بيانات.": {
+    "en": "The Sentry service may optionally be enabled in the deployment to monitor server errors; it then receives error reports and technical data about the device and request, without personal data being sent by default. If the service is not enabled, no data is sent to it.",
+    "ur": "سرور کی خرابیوں کی نگرانی کے لیے Sentry سروس اختیاری طور پر فعال کی جا سکتی ہے؛ تب اسے خرابی رپورٹس اور آلے و درخواست کا تکنیکی ڈیٹا ملتا ہے، ذاتی ڈیٹا بطورِ ڈیفالٹ نہیں بھیجا جاتا۔ اگر سروس فعال نہ ہو تو اسے کوئی ڈیٹا نہیں بھیجا جاتا۔",
+    "hi": "सर्वर त्रुटियों की निगरानी के लिए Sentry सेवा वैकल्पिक रूप से सक्षम की जा सकती है; तब उसे त्रुटि रिपोर्ट और डिवाइस व अनुरोध का तकनीकी डेटा मिलता है, व्यक्तिगत डेटा डिफ़ॉल्ट रूप से नहीं भेजा जाता। यदि सेवा सक्षम नहीं है तो उसे कोई डेटा नहीं भेजा जाता।",
+    "bn": "সার্ভার ত্রুটি পর্যবেক্ষণের জন্য Sentry পরিষেবা ঐচ্ছিকভাবে চালু করা যেতে পারে; তখন এটি ত্রুটির রিপোর্ট এবং ডিভাইস ও অনুরোধের প্রযুক্তিগত তথ্য পায়, ব্যক্তিগত তথ্য ডিফল্টভাবে পাঠানো হয় না। পরিষেবা চালু না থাকলে এতে কোনো তথ্য পাঠানো হয় না।",
+    "fr": "Le service Sentry peut être activé en option dans le déploiement pour surveiller les erreurs du serveur ; il reçoit alors des rapports d'erreurs et des données techniques sur l'appareil et la requête, sans données personnelles envoyées par défaut. Si le service n'est pas activé, aucune donnée ne lui est envoyée."
   },
   "التكرار": {
     "en": "Frequency",
@@ -11374,6 +11815,13 @@
     "bn": "দেশ যেমন SA",
     "fr": "Pays comme SA"
   },
+  "قد يحتاج إعلانك مراجعة يدوية قبل النشر — عدّل النقاط أعلاه لتسريع النشر. المراجعة ليست رفضًا.": {
+    "en": "Your listing may need manual review before publishing — fix the points above to speed it up. Review is not a rejection.",
+    "ur": "آپ کے اشتہار کو شائع ہونے سے پہلے دستی جائزے کی ضرورت پڑ سکتی ہے — تیز کرنے کے لیے اوپر کے نکات ٹھیک کریں۔ جائزہ مسترد کرنا نہیں ہے۔",
+    "hi": "आपकी लिस्टिंग को प्रकाशन से पहले मैन्युअल समीक्षा की ज़रूरत पड़ सकती है — तेज़ करने के लिए ऊपर के बिंदु ठीक करें। समीक्षा अस्वीकृति नहीं है।",
+    "bn": "প্রকাশের আগে আপনার বিজ্ঞাপনের ম্যানুয়াল পর্যালোচনা লাগতে পারে — দ্রুত করতে উপরের বিষয়গুলো ঠিক করুন। পর্যালোচনা প্রত্যাখ্যান নয়।",
+    "fr": "Votre annonce peut nécessiter un examen manuel avant publication — corrigez les points ci-dessus pour l'accélérer. L'examen n'est pas un rejet."
+  },
   "الدولة/المصدر": {
     "en": "Country/Source",
     "ur": "ملک/ذریعہ",
@@ -11548,6 +11996,13 @@
     "hi": "अपील संदेश",
     "bn": "আপিল বার্তা",
     "fr": "Message d'appel"
+  },
+  "قطع مفقودة": {
+    "en": "Missing parts",
+    "ur": "غائب پرزے",
+    "hi": "गायब हिस्से",
+    "bn": "অনুপস্থিত অংশ",
+    "fr": "Pièces manquantes"
   },
   "العدد المتوفر": {
     "en": "Available quantity",
@@ -11724,6 +12179,13 @@
     "bn": "সার্ভিস",
     "fr": "Entretien"
   },
+  "كسر أو خدش في الشاشة": {
+    "en": "Cracked or scratched screen",
+    "ur": "ٹوٹی یا خراش زدہ اسکرین",
+    "hi": "टूटी या खरोंच वाली स्क्रीन",
+    "bn": "ভাঙা বা আঁচড়যুক্ত স্ক্রিন",
+    "fr": "Écran fissuré ou rayé"
+  },
   "الماركة": {
     "en": "Brand",
     "ur": "برانڈ",
@@ -11898,6 +12360,13 @@
     "hi": "पैदल रास्ता (كم)",
     "bn": "পথচলা (كم)",
     "fr": "Promenade (كم)"
+  },
+  "لا تحوّل أي مبلغ مقدمًا لشخص لا تعرفه، مهما كان السبب": {
+    "en": "Never transfer money in advance to someone you do not know, whatever the reason",
+    "ur": "کسی انجان شخص کو پیشگی رقم ہرگز نہ بھیجیں، وجہ جو بھی ہو",
+    "hi": "किसी अनजान व्यक्ति को अग्रिम राशि कभी न भेजें, कारण जो भी हो",
+    "bn": "অপরিচিত কাউকে কখনো অগ্রিম টাকা পাঠাবেন না, কারণ যাই হোক",
+    "fr": "Ne transférez jamais d'argent à l'avance à une personne que vous ne connaissez pas, quelle que soit la raison"
   },
   "توثيق الهوية سارٍ حتى": {
     "en": "Identity verification valid until",
@@ -12074,6 +12543,13 @@
     "bn": "পছন্দের সময়",
     "fr": "Heure préférée"
   },
+  "لا تقارير أسعار مستوفية حد النشر في دولتك بعد — تظهر هنا تلقائيًا عندما تتوفر إعلانات مسعّرة كافية.": {
+    "en": "No price reports meeting the publication threshold in your country yet — they appear here automatically when enough priced listings exist.",
+    "ur": "آپ کے ملک میں ابھی اشاعت کی حد پوری کرنے والی قیمت رپورٹس نہیں — کافی قیمت والے اشتہارات ہونے پر یہاں خودکار ظاہر ہوں گی۔",
+    "hi": "आपके देश में अभी प्रकाशन सीमा पूरी करने वाली मूल्य रिपोर्ट नहीं हैं — पर्याप्त मूल्य वाली लिस्टिंग होने पर वे यहाँ अपने आप दिखेंगी।",
+    "bn": "আপনার দেশে এখনো প্রকাশের সীমা পূরণ করা দামের রিপোর্ট নেই — যথেষ্ট দামসহ বিজ্ঞাপন থাকলে এখানে স্বয়ংক্রিয়ভাবে দেখা যাবে।",
+    "fr": "Aucun rapport de prix atteignant le seuil de publication dans votre pays pour le moment — ils apparaissent ici automatiquement lorsque suffisamment d'annonces avec prix existent."
+  },
   "امسح الـ QR من كاميرا جوالك أو اضغط الزر مباشرة": {
     "en": "Scan the QR with your phone camera or press the button directly",
     "ur": "QR کو اپنے موبائل کیمرے سے اسکین کریں یا براہِ راست بٹن دبائیں",
@@ -12248,6 +12724,13 @@
     "hi": "तेज़ अनुभव, त्वरित सूचनाएँ, और मोबाइल पर विशेष सुविधाएं.",
     "bn": "দ্রুততর অভিজ্ঞতা, তাৎক্ষণিক বিজ্ঞপ্তি, এবং মোবাইলের জন্য বিশেষ বৈশিষ্ট্য।",
     "fr": "Expérience plus rapide, notifications instantanées et fonctionnalités exclusives sur mobile."
+  },
+  "لا عيوب مُعلنة": {
+    "en": "No declared defects",
+    "ur": "کوئی اعلان کردہ نقص نہیں",
+    "hi": "कोई घोषित दोष नहीं",
+    "bn": "কোনো ঘোষিত ত্রুটি নেই",
+    "fr": "Aucun défaut déclaré"
   },
   "تحديث": {
     "en": "Update",
@@ -12424,6 +12907,13 @@
     "bn": "Google দিয়ে সাইন ইন শুরু করা যায়নি",
     "fr": "Impossible de démarrer la connexion avec Google"
   },
+  "لا ملاحظات ثقة على إعلانك حتى الآن.": {
+    "en": "No trust notes on your listing so far.",
+    "ur": "اب تک آپ کے اشتہار پر اعتماد کے کوئی نوٹس نہیں۔",
+    "hi": "अभी तक आपकी लिस्टिंग पर विश्वास संबंधी कोई नोट नहीं।",
+    "bn": "এখন পর্যন্ত আপনার বিজ্ঞাপনে আস্থা সংক্রান্ত কোনো নোট নেই।",
+    "fr": "Aucune remarque de confiance sur votre annonce pour le moment."
+  },
   "تعذر تحديث العرض": {
     "en": "Could not update the listing",
     "ur": "اشتہار کو اپ ڈیٹ نہیں کیا جا سکا",
@@ -12598,6 +13088,13 @@
     "hi": "पशु के विवरण",
     "bn": "প্রাণীর বিবরণ",
     "fr": "Détails de l'animal"
+  },
+  "لا مواعيد معاينة بعد": {
+    "en": "No viewing appointments yet",
+    "ur": "ابھی معائنے کی ملاقاتیں نہیں",
+    "hi": "अभी कोई निरीक्षण अपॉइंटमेंट नहीं",
+    "bn": "এখনো পরিদর্শনের অ্যাপয়েন্টমেন্ট নেই",
+    "fr": "Aucun rendez-vous de visite pour le moment"
   },
   "مفعّل (يظهر في المنتقي والبحث)": {
     "en": "Active (shows in picker and search)",
@@ -12774,6 +13271,13 @@
     "bn": "কারিগরি ত্রুটি বা দ্বিগুণ কাটার কারণে আপনার পয়েন্ট কাটা হলে, অথবা প্ল্যাটফর্মের কারণে প্রচার না পেলে, আমাদের লিখুন এবং আমরা বিষয়টি পর্যালোচনা করব; প্রশাসন যাচাই করার পর কাটা পয়েন্ট আপনার Coins ব্যালেন্সে ফেরত দেব। ফেরত পয়েন্টে হয়, নগদে নয়। শুধু পণ্য বিক্রি না হওয়া বা প্রকৃতপক্ষে দেওয়া প্রচার শুরু হওয়ার পর মত বদলানোর কারণে পয়েন্ট ফেরত হয় না।",
     "fr": "Si vos points ont été déduits en raison d'une erreur technique ou d'une double déduction, ou si la promotion n'a pas été exécutée du fait de la plateforme, écrivez-nous et nous examinerons le cas ; après vérification par l'administration, nous recréditerons les points déduits sur votre solde Coins. Le recrédit se fait en points, pas en espèces. Les points ne sont pas recrédités au seul motif que l'article ne s'est pas vendu ou que vous avez changé d'avis après le début d'une promotion effectivement exécutée."
   },
+  "لا يعمل": {
+    "en": "Not working",
+    "ur": "کام نہیں کرتا",
+    "hi": "काम नहीं करता",
+    "bn": "কাজ করে না",
+    "fr": "Ne fonctionne pas"
+  },
   "عالية": {
     "en": "High",
     "ur": "زیادہ",
@@ -12948,6 +13452,13 @@
     "hi": "संपत्ति की स्थिति",
     "bn": "সম্পত্তির অবস্থা",
     "fr": "État du bien"
+  },
+  "لم تُجب عن سؤال العيوب": {
+    "en": "You have not answered the defect question",
+    "ur": "آپ نے نقائص کے سوال کا جواب نہیں دیا",
+    "hi": "आपने दोषों के प्रश्न का उत्तर नहीं दिया",
+    "bn": "আপনি ত্রুটির প্রশ্নের উত্তর দেননি",
+    "fr": "Vous n'avez pas répondu à la question des défauts"
   },
   "حالة المعروض": {
     "en": "Item condition",
@@ -13124,6 +13635,13 @@
     "bn": "স্কোর যা যাচাইকরণ, রেটিং, কার্যকলাপ এবং রিপোর্টের উপর ভিত্তি করে",
     "fr": "Score basé sur la vérification, les évaluations, l'activité et les signalements"
   },
+  "لم يحضر الطرف الآخر": {
+    "en": "The other party did not show up",
+    "ur": "دوسرا فریق حاضر نہیں ہوا",
+    "hi": "दूसरा पक्ष नहीं आया",
+    "bn": "অন্য পক্ষ আসেনি",
+    "fr": "L'autre partie ne s'est pas présentée"
+  },
   "لا إعلانات مشابهة كافية لتقدير موثوق بعد": {
     "en": "Not enough similar listings in your country for a reliable estimate yet",
     "ur": "آپ کے ملک میں قابل اعتماد تخمینے کے لیے کافی مماثل اشتہارات نہیں",
@@ -13298,6 +13816,13 @@
     "hi": "शुरुआती कीमत",
     "bn": "শুরু মূল্য",
     "fr": "Prix de départ"
+  },
+  "لم يُفصح البائع عن العيوب — اسأله عن حالة السلعة قبل الشراء.": {
+    "en": "The seller has not disclosed defects — ask about the item's condition before buying.",
+    "ur": "بیچنے والے نے نقائص ظاہر نہیں کیے — خریدنے سے پہلے چیز کی حالت پوچھیں۔",
+    "hi": "विक्रेता ने दोष नहीं बताए — खरीदने से पहले वस्तु की स्थिति पूछें।",
+    "bn": "বিক্রেতা ত্রুটি প্রকাশ করেননি — কেনার আগে জিনিসের অবস্থা জিজ্ঞাসা করুন।",
+    "fr": "Le vendeur n'a pas déclaré les défauts — demandez l'état de l'article avant d'acheter."
   },
   "قدّمت في": {
     "en": "Applied on",
@@ -13474,6 +13999,13 @@
     "bn": "ব্যাংক ট্রান্সফার / IBAN অনুরোধ",
     "fr": "Demander virement bancaire / IBAN"
   },
+  "مخاطر الثقة": {
+    "en": "Trust risk",
+    "ur": "اعتماد کا خطرہ",
+    "hi": "विश्वास जोखिम",
+    "bn": "আস্থার ঝুঁকি",
+    "fr": "Risque de confiance"
+  },
   "طلب تواصل خارج التطبيق (WhatsApp/Telegram)": {
     "en": "Request contact outside app (WhatsApp/Telegram)",
     "ur": "ایپ کے باہر رابطے کی درخواست (WhatsApp/Telegram)",
@@ -13648,6 +14180,13 @@
     "hi": "अप्रमाणित",
     "bn": "অপ্রমাণিত",
     "fr": "Non vérifiés"
+  },
+  "مخاطر الثقة (عالية/متوسطة)": {
+    "en": "Trust risk (high/medium)",
+    "ur": "اعتماد کا خطرہ (زیادہ/درمیانہ)",
+    "hi": "विश्वास जोखिम (उच्च/मध्यम)",
+    "bn": "আস্থার ঝুঁকি (উচ্চ/মাঝারি)",
+    "fr": "Risque de confiance (élevé/moyen)"
   },
   "غير نشطين منذ (أيام)": {
     "en": "Inactive since (days)",
@@ -13824,6 +14363,13 @@
     "bn": "সমস্ত ধরণের ট্যাগ",
     "fr": "Tous les types d'étiquettes"
   },
+  "مشكلة في البطارية": {
+    "en": "Battery issue",
+    "ur": "بیٹری کا مسئلہ",
+    "hi": "बैटरी समस्या",
+    "bn": "ব্যাটারির সমস্যা",
+    "fr": "Problème de batterie"
+  },
   "كل الإعلانات الأقدم من": {
     "en": "All ads older than",
     "ur": "ان تمام اشتہارات جو اس سے پرانے ہیں",
@@ -13998,6 +14544,13 @@
     "hi": "कोई लॉग नहीं",
     "bn": "কোনও লগ নেই",
     "fr": "Aucun journal"
+  },
+  "مشكلة في القير": {
+    "en": "Gearbox issue",
+    "ur": "گیئر باکس کا مسئلہ",
+    "hi": "गियरबॉक्स समस्या",
+    "bn": "গিয়ারবক্সের সমস্যা",
+    "fr": "Problème de boîte de vitesses"
   },
   "لا توجد عروض أسعار بعد": {
     "en": "No quotes yet",
@@ -14174,6 +14727,13 @@
     "bn": "আপনার শহর",
     "fr": "Votre ville"
   },
+  "مشكلة في المحرك": {
+    "en": "Engine issue",
+    "ur": "انجن کا مسئلہ",
+    "hi": "इंजन समस्या",
+    "bn": "ইঞ্জিনের সমস্যা",
+    "fr": "Problème de moteur"
+  },
   "مثال: CAT 320D": {
     "en": "Example: CAT 320D",
     "ur": "مثال: CAT 320D",
@@ -14348,6 +14908,13 @@
     "hi": "प्रशिक्षण स्तर",
     "bn": "প্রশিক্ষণ স্তর",
     "fr": "Niveau de formation"
+  },
+  "معاينة آمنة في مكان عام قبل أي اتفاق. لا تحوّل مبلغًا مقدمًا أبدًا.": {
+    "en": "Safe viewing in a public place before any agreement. Never transfer money in advance.",
+    "ur": "کسی معاہدے سے پہلے عوامی جگہ پر محفوظ معائنہ۔ پیشگی رقم ہرگز نہ بھیجیں۔",
+    "hi": "किसी समझौते से पहले सार्वजनिक स्थान पर सुरक्षित निरीक्षण। अग्रिम राशि कभी न भेजें।",
+    "bn": "কোনো চুক্তির আগে পাবলিক স্থানে নিরাপদ পরিদর্শন। কখনো অগ্রিম টাকা পাঠাবেন না।",
+    "fr": "Visite en sécurité dans un lieu public avant tout accord. Ne transférez jamais d'argent à l'avance."
   },
   "مستوى الخبرة": {
     "en": "Experience level",
@@ -14524,6 +15091,13 @@
     "bn": "প্রকাশ করুন",
     "fr": "Publier"
   },
+  "مكان عام للمقابلة": {
+    "en": "Public meeting place",
+    "ur": "ملاقات کی عوامی جگہ",
+    "hi": "मिलने का सार्वजनिक स्थान",
+    "bn": "সাক্ষাতের পাবলিক স্থান",
+    "fr": "Lieu public de rendez-vous"
+  },
   "نشط": {
     "en": "Active",
     "ur": "فعال",
@@ -14698,6 +15272,13 @@
     "hi": "बिक्री का अपेक्षित समय",
     "bn": "বিক্রির প্রত্যাশিত সময়",
     "fr": "Délai de vente estimé"
+  },
+  "ملاحظة (اختياري)": {
+    "en": "Note (optional)",
+    "ur": "نوٹ (اختیاری)",
+    "hi": "नोट (वैकल्पिक)",
+    "bn": "নোট (ঐচ্ছিক)",
+    "fr": "Note (optionnel)"
   },
   "نوع الأثاث": {
     "en": "Furniture type",
@@ -14874,6 +15455,13 @@
     "bn": "ব্রোকার",
     "fr": "Intermédiaire"
   },
+  "ملغي": {
+    "en": "Cancelled",
+    "ur": "منسوخ",
+    "hi": "रद्द",
+    "bn": "বাতিল",
+    "fr": "Annulé"
+  },
   "وسيلة التواصل": {
     "en": "Contact method",
     "ur": "رابطے کا ذریعہ",
@@ -15048,6 +15636,13 @@
     "hi": "💡 बैनर लिंक Trip.com पैनल से लें → Banner Creation → iframe से src कॉपी करें.",
     "bn": "💡 ব্যানারের লিঙ্ক পান Trip.com প্যানেল থেকে → Banner Creation → iframe থেকে src কপি করুন.",
     "fr": "💡 Obtenez le lien du banner depuis le panneau Trip.com → Banner Creation → copiez le src depuis l'iframe."
+  },
+  "من صفحة أي إعلان اختر «اقترح موعد معاينة» لمقابلة البائع في مكان عام.": {
+    "en": "From any listing page, choose “Propose a viewing time” to meet the seller in a public place.",
+    "ur": "کسی بھی اشتہار کے صفحے سے «معائنے کا وقت تجویز کریں» منتخب کریں تاکہ بیچنے والے سے عوامی جگہ پر مل سکیں۔",
+    "hi": "किसी भी लिस्टिंग पेज से “निरीक्षण का समय प्रस्तावित करें” चुनें ताकि विक्रेता से सार्वजनिक स्थान पर मिल सकें।",
+    "bn": "যেকোনো বিজ্ঞাপনের পেজ থেকে «পরিদর্শনের সময় প্রস্তাব করুন» বেছে নিন যাতে বিক্রেতার সঙ্গে পাবলিক স্থানে দেখা করতে পারেন।",
+    "fr": "Depuis la page d'une annonce, choisissez « Proposer un horaire de visite » pour rencontrer le vendeur dans un lieu public."
   },
   "💡 يمكنك إدخال أرقام كبيرة بدون قلق — العملة تظهر داخل الحقل": {
     "en": "💡 You can enter large numbers without worry — the currency is shown inside the field",
@@ -15224,6 +15819,13 @@
     "bn": "Buy requests",
     "fr": "Buy requests"
   },
+  "مواعيد المعاينة": {
+    "en": "Viewing appointments",
+    "ur": "معائنے کی ملاقاتیں",
+    "hi": "निरीक्षण अपॉइंटमेंट",
+    "bn": "পরিদর্শনের অ্যাপয়েন্টমেন্ট",
+    "fr": "Rendez-vous de visite"
+  },
   "حسب النموذج": {
     "en": "By model",
     "ur": "ماڈل کے مطابق",
@@ -15398,6 +16000,13 @@
     "hi": "औसत",
     "bn": "গড়",
     "fr": "Moyenne de"
+  },
+  "موعد المعاينة": {
+    "en": "Viewing time",
+    "ur": "معائنے کا وقت",
+    "hi": "निरीक्षण का समय",
+    "bn": "পরিদর্শনের সময়",
+    "fr": "Horaire de visite"
   },
   "الأخطاء": {
     "en": "Errors",
@@ -15574,6 +16183,13 @@
     "bn": "কল অফারের জন্য অপেক্ষা করুন, তারপর আবার চেষ্টা করুন",
     "fr": "Attendez l’offre d’appel puis réessayez"
   },
+  "موعد معاينة آمن": {
+    "en": "Safe viewing appointment",
+    "ur": "محفوظ معائنے کی ملاقات",
+    "hi": "सुरक्षित निरीक्षण अपॉइंटमेंट",
+    "bn": "নিরাপদ পরিদর্শনের অ্যাপয়েন্টমেন্ট",
+    "fr": "Rendez-vous de visite en sécurité"
+  },
   "بيانات الموقع متاحة حالياً لـ": {
     "en": "Location data is currently available for",
     "ur": "مقام کا ڈیٹا فی الحال دستیاب ہے",
@@ -15748,6 +16364,13 @@
     "hi": "AI सेटिंग सहेजें",
     "bn": "AI সেটিংস সংরক্ষণ করুন",
     "fr": "Enregistrer les paramètres IA"
+  },
+  "نصائح معاينة آمنة": {
+    "en": "Safe viewing tips",
+    "ur": "محفوظ معائنے کی تجاویز",
+    "hi": "सुरक्षित निरीक्षण सुझाव",
+    "bn": "নিরাপদ পরিদর্শনের টিপস",
+    "fr": "Conseils pour une visite en sécurité"
   },
   "خطأ في الاتصال": {
     "en": "Connection error",
@@ -15924,6 +16547,13 @@
     "bn": "বাজারের পরিসর",
     "fr": "Fourchette du marché"
   },
+  "نفس الصورة مكررة داخل الإعلان — احذف التكرار": {
+    "en": "The same photo is repeated inside the listing — remove the duplicate",
+    "ur": "وہی تصویر اشتہار کے اندر دہرائی گئی ہے — نقل حذف کریں",
+    "hi": "वही फ़ोटो लिस्टिंग के अंदर दोहराई गई है — डुप्लिकेट हटाएं",
+    "bn": "একই ছবি বিজ্ঞাপনের ভিতরে পুনরাবৃত্ত হয়েছে — ডুপ্লিকেট মুছুন",
+    "fr": "La même photo est répétée dans l'annonce — supprimez le doublon"
+  },
   "أدخل الأجر أو اختر قابل للتفاوض": {
     "en": "Enter the rate or choose negotiable",
     "ur": "اجرت درج کریں یا قابلِ گفت و شنید منتخب کریں",
@@ -16098,6 +16728,13 @@
     "hi": "श्रेणी बदलने से ये असंगत फ़ील्ड हट जाएंगे:",
     "bn": "বিভাগ বদলালে এই অসামঞ্জস্যপূর্ণ ক্ষেত্রগুলি মুছে যাবে:",
     "fr": "Changer de catégorie supprimera ces champs incompatibles :"
+  },
+  "يوجد عيوب مُعلنة": {
+    "en": "There are declared defects",
+    "ur": "اعلان کردہ نقائص موجود ہیں",
+    "hi": "घोषित दोष हैं",
+    "bn": "ঘোষিত ত্রুটি আছে",
+    "fr": "Il y a des défauts déclarés"
   },
   "تنبيه جودة — حقول ناقصة من الإعلان الأصلي:": {
     "en": "Quality note — fields missing from the original listing:",
@@ -16274,6 +16911,13 @@
     "bn": "পয়েন্ট দেওয়া যায়নি",
     "fr": "Impossible d'attribuer les points"
   },
+  "يُحفظ مقنّعًا فقط (لا يُخزَّن الرقم الكامل) ويظهر للمشترين مقنّعًا مع وسم «غير موثّق من المنصة». يساعد على كشف إعادة استخدام الرقم في إعلانات أخرى.": {
+    "en": "Stored masked only (the full number is never stored) and shown masked to buyers with a “not verified by the platform” label. It helps detect reuse of the number in other listings.",
+    "ur": "صرف نقاب پوش محفوظ ہوتا ہے (مکمل نمبر کبھی محفوظ نہیں ہوتا) اور خریداروں کو «پلیٹ فارم سے تصدیق شدہ نہیں» کے نشان کے ساتھ نقاب پوش دکھایا جاتا ہے۔ یہ دیگر اشتہارات میں نمبر کے دوبارہ استعمال کا پتہ لگانے میں مدد دیتا ہے۔",
+    "hi": "केवल मास्क करके संग्रहीत होता है (पूरा नंबर कभी संग्रहीत नहीं होता) और खरीदारों को “प्लेटफ़ॉर्म द्वारा सत्यापित नहीं” लेबल के साथ मास्क करके दिखाया जाता है। यह अन्य लिस्टिंग में नंबर के पुनः उपयोग का पता लगाने में मदद करता है।",
+    "bn": "শুধু মাস্ক করে সংরক্ষিত হয় (সম্পূর্ণ নম্বর কখনো সংরক্ষিত হয় না) এবং ক্রেতাদের «প্ল্যাটফর্ম দ্বারা যাচাই করা নয়» লেবেলসহ মাস্ক করে দেখানো হয়। এটি অন্য বিজ্ঞাপনে নম্বরের পুনঃব্যবহার শনাক্ত করতে সাহায্য করে।",
+    "fr": "Conservé masqué uniquement (le numéro complet n'est jamais stocké) et montré masqué aux acheteurs avec la mention « non vérifié par la plateforme ». Il aide à détecter la réutilisation du numéro dans d'autres annonces."
+  },
   "حذف الإعلانات التجريبية": {
     "en": "Delete demo listings",
     "ur": "ڈیمو اشتہارات حذف کریں",
@@ -16448,6 +17092,13 @@
     "hi": "मध्यिका कीमत",
     "bn": "মধ্যম দাম",
     "fr": "Prix médian"
+  },
+  "تم قبول موعد المعاينة": {
+    "en": "Viewing appointment accepted",
+    "ur": "معائنے کی ملاقات قبول ہو گئی",
+    "hi": "निरीक्षण अपॉइंटमेंट स्वीकार हुआ",
+    "bn": "পরিদর্শনের অ্যাপয়েন্টমেন্ট গৃহীত হয়েছে",
+    "fr": "Rendez-vous de visite accepté"
   },
   "نطاق الأسعار": {
     "en": "Price range",
@@ -16624,6 +17275,13 @@
     "bn": "সংশ্লিষ্ট কেনাকাটার গাইড",
     "fr": "Guides d'achat associés"
   },
+  "تم رفض موعد المعاينة": {
+    "en": "Viewing appointment declined",
+    "ur": "معائنے کی ملاقات مسترد ہو گئی",
+    "hi": "निरीक्षण अपॉइंटमेंट अस्वीकार हुआ",
+    "bn": "পরিদর্শনের অ্যাপয়েন্টমেন্ট প্রত্যাখ্যাত হয়েছে",
+    "fr": "Rendez-vous de visite refusé"
+  },
   "ملاحظة القرار (اختيارية)": {
     "en": "Decision note (optional)",
     "ur": "فیصلے کا نوٹ (اختیاری)",
@@ -16798,6 +17456,13 @@
     "hi": "यह सामान्य जानकारी है, कानूनी सलाह नहीं; प्रक्रियाएं देश और प्राधिकरण के अनुसार भिन्न होती हैं।",
     "bn": "এটি সাধারণ তথ্য, আইনি পরামর্শ নয়; দেশ ও কর্তৃপক্ষ অনুযায়ী পদ্ধতি ভিন্ন হয়।",
     "fr": "Informations générales, pas un avis juridique ; les procédures varient selon le pays et l'autorité."
+  },
+  "تم إلغاء الموعد": {
+    "en": "Appointment cancelled",
+    "ur": "ملاقات منسوخ ہو گئی",
+    "hi": "अपॉइंटमेंट रद्द हुआ",
+    "bn": "অ্যাপয়েন্টমেন্ট বাতিল হয়েছে",
+    "fr": "Rendez-vous annulé"
   },
   "وسيط ومتوسط أسعار {name} المعلنة في {place} من إعلاناتنا المؤرخة.": {
     "en": "Median and mean asking prices for {name} in {place}, from our dated listings.",
@@ -16974,6 +17639,13 @@
     "bn": "ডিভাইসের তথ্য",
     "fr": "Détails de l'appareil"
   },
+  "سُجّلت المعاينة كمكتملة": {
+    "en": "Viewing recorded as completed",
+    "ur": "معائنہ مکمل درج ہو گیا",
+    "hi": "निरीक्षण पूर्ण दर्ज हुआ",
+    "bn": "পরিদর্শন সম্পন্ন হিসেবে লিপিবদ্ধ হয়েছে",
+    "fr": "Visite enregistrée comme effectuée"
+  },
   "بيانات العربية": {
     "en": "Vehicle details",
     "ur": "گاڑی کی تفصیلات",
@@ -17148,6 +17820,13 @@
     "hi": "सुरक्षा चेतावनी: यह बातचीत धोखाधड़ी का प्रयास हो सकती है",
     "bn": "নিরাপত্তা সতর্কতা: এই কথোপকথনটি প্রতারণার চেষ্টা হতে পারে",
     "fr": "Alerte de sécurité : cette conversation peut être une tentative d'escroquerie"
+  },
+  "تم إرسال بلاغ عدم الحضور": {
+    "en": "No-show report sent",
+    "ur": "عدم حاضری کی رپورٹ بھیج دی گئی",
+    "hi": "अनुपस्थिति रिपोर्ट भेजी गई",
+    "bn": "অনুপস্থিতির রিপোর্ট পাঠানো হয়েছে",
+    "fr": "Signalement d'absence envoyé"
   },
   "لا ترسل مالاً أو رمز تحقق، ولا تفتح روابط دفع أو توصيل خارج المنصة.": {
     "en": "Never send money or a verification code, and do not open payment or delivery links outside the platform.",
@@ -17324,6 +18003,13 @@
     "bn": "কথোপকথন, বিজ্ঞাপন বা ব্যবহারকারীর প্রোফাইলে রিপোর্ট বোতাম ব্যবহার করুন, অপর পক্ষকে ব্লক করুন, এবং রিপোর্ট করার আগে কথোপকথন মুছবেন না যাতে বার্তাগুলো যেমন আছে তেমনই আমাদের কাছে পৌঁছায়। বিজ্ঞাপন ও কথোপকথনের তারিখ উল্লেখ করে যোগাযোগ পৃষ্ঠা থেকেও আমাদের লিখতে পারেন।",
     "fr": "Utilisez le bouton de signalement dans la conversation, l'annonce ou le profil de l'utilisateur, bloquez l'autre partie et ne supprimez pas la conversation avant de signaler afin que les messages nous parviennent tels quels. Vous pouvez aussi nous écrire depuis la page Contact en mentionnant l'annonce et la date de la conversation."
   },
+  "دولتك": {
+    "en": "your country",
+    "ur": "آپ کا ملک",
+    "hi": "आपका देश",
+    "bn": "আপনার দেশ",
+    "fr": "votre pays"
+  },
   "إذا أرسلت مالاً أو شاركت رمزاً": {
     "en": "If you sent money or shared a code",
     "ur": "اگر آپ نے پیسے بھیجے یا کوڈ شیئر کیا",
@@ -17498,6 +18184,13 @@
     "hi": "जुड़ने की सबसे निकट तिथि: {date}",
     "bn": "যোগ হওয়ার নিকটতম তারিখ: {date}",
     "fr": "Date d'ajout la plus proche : {date}"
+  },
+  "يجب الإجابة عن سؤال العيوب قبل النشر": {
+    "en": "You must answer the defect question before publishing",
+    "ur": "شائع کرنے سے پہلے نقائص کے سوال کا جواب دینا ضروری ہے",
+    "hi": "प्रकाशन से पहले दोषों के प्रश्न का उत्तर देना आवश्यक है",
+    "bn": "প্রকাশের আগে ত্রুটির প্রশ্নের উত্তর দিতে হবে",
+    "fr": "Vous devez répondre à la question des défauts avant de publier"
   },
   "أكّد التمييز مقابل {n} Coins": {
     "en": "Confirm featuring for {n} Coins",
@@ -17674,6 +18367,13 @@
     "bn": "আপনার ব্যালেন্স",
     "fr": "Votre solde"
   },
+  "اختر عيبًا واحدًا على الأقل أو غيّر إجابتك": {
+    "en": "Choose at least one defect or change your answer",
+    "ur": "کم از کم ایک نقص منتخب کریں یا اپنا جواب بدلیں",
+    "hi": "कम से कम एक दोष चुनें या अपना उत्तर बदलें",
+    "bn": "অন্তত একটি ত্রুটি বেছে নিন বা উত্তর বদলান",
+    "fr": "Choisissez au moins un défaut ou changez votre réponse"
+  },
   "ساعة واحدة": {
     "en": "1 hour",
     "ur": "1 گھنٹہ",
@@ -17848,6 +18548,13 @@
     "hi": "निमंत्रण स्वीकार करने का इनाम",
     "bn": "আমন্ত্রণ গ্রহণের পুরস্কার",
     "fr": "Récompense d'acceptation d'invitation"
+  },
+  "اكتب وصف العيب الآخر": {
+    "en": "Describe the other defect",
+    "ur": "دیگر نقص کی تفصیل لکھیں",
+    "hi": "अन्य दोष का विवरण लिखें",
+    "bn": "অন্য ত্রুটির বিবরণ লিখুন",
+    "fr": "Décrivez l'autre défaut"
   },
   "يُباع عادة بسرعة": {
     "en": "Usually sells fast",

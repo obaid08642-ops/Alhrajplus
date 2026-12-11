@@ -20,9 +20,22 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import TaxonomyFieldsMobile, { missingRequiredField, missingRequiredFields } from "../components/TaxonomyFieldsMobile";
 import { QualityScorePanelMobile } from "../components/SellerOpsBitsMobile";
+import {
+  DisclosureFieldMobile, IdentifierFieldMobile, RiskPreviewMobile,
+} from "../components/TrustBitsMobile";
+import {
+  declarationError, disclosureRequired, identifierKindFor,
+} from "../trust";
 import { trackEvent } from "../analytics";
 import LocationPicker, { selectionIds, selectionPathLabel, selectionFromPath, fetchSelectionById, resolveLegacySelection } from "../components/LocationPicker";
 import { allowedPriceModes, buildDraftPayload, contactFormFields, droppedFieldLabels, formFromDraft, fullCustomPhone, generatedDescription, isMeaningfulDraft, makeClientId, normalizeSearchText, preserveCompatibleFields, priceModeOf, readinessItems, sellerTypeDefault, suggestedTitle, validateAiFieldSuggestion } from "../postingJourney";
+// Identifiers are publish-time only: a full VIN/IMEI typed into a
+// spec field must never persist in the local draft snapshot.
+function snapshotForm(form) {
+  const { vin, imei, ...cf } = form?.custom_fields || {};
+  return { ...form, custom_fields: cf };
+}
+
 export default function PostScreen({
   navigation,
   route
@@ -103,8 +116,15 @@ export default function PostScreen({
     // a different number entered just for this listing.
     phone_source: "account",
     custom_phone: "",
-    custom_phone_country: country?.code || "SA"
+    custom_phone_country: country?.code || "SA",
+    // Batch 4: mandatory defect declaration (draft-autosaved).
+    // IMEI/VIN are publish-time only — separate state below.
+    defects_declaration: null
   });
+  const [identifierValue, setIdentifierValue] = useState("");
+  const [identifierClear, setIdentifierClear] = useState(false);
+  const [existingIdentifiers, setExistingIdentifiers] = useState(null);
+  const originalDisclosureRef = useRef(null);
 
   const blankForm = () => ({
     category: "", subcategory: "", title: "", description: "", price: "",
@@ -114,6 +134,7 @@ export default function PostScreen({
     location: {}, lat: null, lng: null, show_phone: true,
     phone_source: "account", custom_phone: "",
     custom_phone_country: country?.code || "SA",
+    defects_declaration: null,
   });
   const localKey = user?.id
     ? `hp_post_draft:${user.id}:${country?.code || "SA"}:${editId ? `edit:${editId}` : "create"}`
@@ -212,6 +233,17 @@ export default function PostScreen({
             ...contactFormFields(data),
             location: Array.isArray(data.location_path) && data.location_path.length
               ? selectionFromPath(data.location_path, lang) : {},
+            defects_declaration: ["none_declared", "has_defects"]
+              .includes(data.disclosure?.status)
+              ? { status: data.disclosure.status,
+                  items: data.disclosure.items || [] }
+              : null,
+          };
+          setExistingIdentifiers(data.identifiers || null);
+          originalDisclosureRef.current = {
+            category: data.category || "",
+            subcategory: data.subcategory || "",
+            answered: Boolean(listingForm.defects_declaration),
           };
           listingFormRef.current = listingForm;
           originalCfRef.current = { ...(data.custom_fields || {}) };
@@ -382,7 +414,7 @@ export default function PostScreen({
     if (!hydrated || !localKey || suppressAutosaveRef.current) return;
     const tid = setTimeout(() => {
       AsyncStorage.setItem(localKey, JSON.stringify({
-        form, step, meta: draftMetaRef.current, publishKey: publishKeyRef.current,
+        form: snapshotForm(form), step, meta: draftMetaRef.current, publishKey: publishKeyRef.current,
         aiReview: aiReviewRef.current,
       })).catch(() => {});
     }, 250);
@@ -830,6 +862,19 @@ export default function PostScreen({
       const digits = String(form.custom_phone || "").replace(/\D/g, "");
       if (digits.length < 6) errors.contact = t("الرجاء إدخال رقم جوال صالح للإعلان");
     }
+    // Batch 4: mandatory defect declaration; legacy edits are
+    // grandfathered for unrelated changes (backend 422 mirror).
+    const declRequired = disclosureRequired(form.category,
+      form.subcategory, cf.post_type || form.post_type);
+    const orig = originalDisclosureRef.current;
+    const legacyGrandfathered = Boolean(editId && orig
+      && !orig.answered
+      && orig.category === form.category
+      && orig.subcategory === form.subcategory
+      && !form.defects_declaration?.status);
+    const declErr = declarationError(form.defects_declaration,
+      declRequired && !legacyGrandfathered);
+    if (declErr) errors.disclosure = t(declErr);
     return errors;
   };
   const scrollToSection = (key) => {
@@ -838,7 +883,7 @@ export default function PostScreen({
   };
   const focusFirstError = (errors) => {
     const order = ["category", "intent", "subcategory", "price", "title",
-      "description", "location", "video", "contact"];
+      "description", "disclosure", "location", "video", "contact"];
     const first = order.find(k => errors[k])
       || Object.keys(errors).find(k => k.startsWith("cf_"));
     if (!first) return;
@@ -896,12 +941,20 @@ export default function PostScreen({
       if (!draftId) throw new Error(t("تعذر حفظ المسودة قبل النشر"));
       if (!publishKeyRef.current) publishKeyRef.current = makeClientId("publish");
       if (localKey) await AsyncStorage.setItem(localKey, JSON.stringify({
-        form: formRef.current, step: stepRef.current,
+        form: snapshotForm(formRef.current), step: stepRef.current,
         meta: draftMetaRef.current, publishKey: publishKeyRef.current,
         aiReview: aiReviewRef.current,
       })).catch(() => {});
+      const idKind = identifierKindFor(form.category);
+      const idValue = identifierValue.trim();
       const { data } = await api.post(`/users/me/listing-drafts/${draftId}/publish`, {
         idempotency_key: publishKeyRef.current,
+        ...(form.defects_declaration
+          ? { defects_declaration: form.defects_declaration } : {}),
+        // Publish-time only; explicit null clears on edit.
+        ...(idKind && idValue ? { [idKind]: idValue } : {}),
+        ...(idKind && !idValue && identifierClear
+          ? { [idKind]: null } : {}),
       });
       const listingId = data?.listing_id || data?.listing?.id;
       // Remember last category/contact as visible shortcuts/defaults.
@@ -937,6 +990,7 @@ export default function PostScreen({
     taxonomy: t("المواصفات المطلوبة"), video: t("فيديو الستوري"),
     price: t("السعر"), media: t("الصور والفيديو"),
     descriptive_title: t("عنوان وصفي"), contact: t("وسيلة التواصل"),
+    disclosure: t("الإفصاح عن العيوب"),
   };
   const draftStatusText = {
     saving: t("جاري حفظ المسودة..."),
@@ -1004,6 +1058,12 @@ export default function PostScreen({
                     mediaJobs={mediaJobs} onRetryMedia={runMediaJob}
                     aiReview={aiReview} setAiReview={setAiReview} funnel={funnel}
                     qualityWarnings={qualityWarnings}
+                    identifierValue={identifierValue}
+                    setIdentifierValue={setIdentifierValue}
+                    identifierClear={identifierClear}
+                    setIdentifierClear={setIdentifierClear}
+                    existingIdentifiers={existingIdentifiers}
+                    editId={editId}
                     onDiscardCurrent={() => Alert.alert(
                       t("حذف المسودة"), t("هل تريد حذف المسودة الحالية نهائيًا؟"),
                       [{ text: t("إلغاء"), style: "cancel" },
@@ -1342,6 +1402,8 @@ function Step2({
   aiReview, setAiReview, funnel = () => {}, qualityWarnings = [],
   onDiscardCurrent,
   uploadingModel, onPickModel3D, onUseLocation, setErr,
+  identifierValue, setIdentifierValue, identifierClear,
+  setIdentifierClear, existingIdentifiers, editId,
 }) {
   const { t } = useI18n();
   const [locationOpen, setLocationOpen] = useState(false);
@@ -1902,6 +1964,51 @@ function Step2({
                 district_id: form.district_id || undefined,
                 location_id: form.location_id || undefined,
                 post_type: form.custom_fields?.post_type || undefined,
+            }} />
+            {(disclosureRequired(form.category, form.subcategory,
+                form.custom_fields?.post_type || form.post_type)
+                || form.defects_declaration?.status) && (
+                <View onLayout={(e) => onSectionLayout?.(
+                    "disclosure", e.nativeEvent.layout.y)}>
+                <DisclosureFieldMobile category={form.category}
+                    declaration={form.defects_declaration}
+                    error={errors.disclosure}
+                    onChange={(d) => setForm(f => ({
+                        ...f, defects_declaration: d }))} />
+                </View>
+            )}
+            {!!identifierKindFor(form.category) && (
+                <IdentifierFieldMobile
+                    kind={identifierKindFor(form.category)}
+                    value={identifierValue}
+                    existingMasked={identifierClear ? null
+                        : existingIdentifiers?.[
+                            identifierKindFor(form.category)]?.masked}
+                    onClearExisting={() => setIdentifierClear(true)}
+                    onChange={(v) => {
+                        setIdentifierValue(v);
+                        if (v) setIdentifierClear(false);
+                    }} />
+            )}
+            {/* Batch 4: pre-publish trust check; advisory, high
+                risk = manual review, never a ban. */}
+            <RiskPreviewMobile countryCode={country?.code} draft={{
+                title: form.title || "",
+                description: form.description || "",
+                price: form.price && Number.isFinite(Number(form.price)) ? Number(form.price) : null,
+                category: form.category || "",
+                subcategory: form.subcategory || undefined,
+                city: form.city || undefined,
+                images: (form.images || []).filter(u => typeof u === "string"),
+                post_type: form.custom_fields?.post_type || undefined,
+                defects_declaration: form.defects_declaration || undefined,
+                ...(identifierKindFor(form.category) === "imei"
+                    && identifierValue.replace(/\D/g, "").length === 15
+                    ? { imei: identifierValue.trim() } : {}),
+                ...(identifierKindFor(form.category) === "vin"
+                    && identifierValue.trim().length === 17
+                    ? { vin: identifierValue.trim() } : {}),
+                ...(editId ? { listing_id: editId } : {}),
             }} />
         </>;
 }

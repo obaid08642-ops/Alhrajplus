@@ -135,7 +135,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                     <span className="block font-arabic font-black">
                         {car.brand} {car.model} {car.trim || ""} {car.year}
                     </span>
-                    <span className="block text-xs font-arabic text-[var(--muted)]">
+                    <span className="block text-xs font-arabic text-[var(--text-muted)]">
                         {car.mileage_km ? `${car.mileage_km.toLocaleString()} ${tr("كم")}` : tr("الممشى غير مسجل")}
                         {" · "}{car.summary?.service_records_count || 0} {tr("سجل صيانة")}
                     </span>
@@ -156,7 +156,7 @@ function CarCard({ car: summaryCar, onChanged }) {
             ))}
 
             {open && detailLoading && !detail && (
-                <p className="text-sm font-arabic text-[var(--muted)]">{tr("جارٍ التحميل...")}</p>
+                <p className="text-sm font-arabic text-[var(--text-muted)]">{tr("جارٍ التحميل...")}</p>
             )}
             {open && detail && (
                 <div className="space-y-4">
@@ -184,7 +184,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                         {(car.records || []).map((r) => (
                             <div key={r.id} className="flex items-center gap-2 text-sm font-arabic border-b border-[var(--border)] pb-1">
                                 <span className="rounded-full bg-[var(--surface-elevated)] px-2 py-0.5 text-xs font-bold">{tr(KIND_LABELS[r.kind] || r.kind)}</span>
-                                <span className="flex-1">{r.title} <span className="text-[var(--muted)] text-xs">{r.date}{r.mileage_km ? ` · ${r.mileage_km.toLocaleString()} ${tr("كم")}` : ""}</span></span>
+                                <span className="flex-1">{r.title} <span className="text-[var(--text-muted)] text-xs">{r.date}{r.mileage_km ? ` · ${r.mileage_km.toLocaleString()} ${tr("كم")}` : ""}</span></span>
                                 <button aria-label={tr("حذف")} onClick={() => call(
                                     () => api.delete(`/users/me/cars/${car.id}/records/${r.id}`))}>
                                     <Trash2 className="w-4 h-4 text-red-500" />
@@ -259,7 +259,7 @@ export default function MyCarsPage() {
             <h1 className="font-arabic font-black text-xl flex items-center gap-2">
                 <Car className="w-6 h-6 text-sky-500" />{tr("ملف سيارتي")}
             </h1>
-            <p className="text-sm font-arabic text-[var(--muted)]">
+            <p className="text-sm font-arabic text-[var(--text-muted)]">
                 {tr("سجل صيانة ومستندات سيارتك في مكان واحد، وتنبيه قبل انتهاء الاستمارة والفحص والتأمين، وبيع بضغطة واحدة بسجل يثق فيه المشتري")}
             </p>
             {loading && <p className="font-arabic text-sm">{tr("جارٍ التحميل...")}</p>}
@@ -294,7 +294,7 @@ export function CarReportPage() {
             <h1 className="font-arabic font-black text-xl">
                 {report.brand} {report.model} {report.trim || ""} {report.year}
             </h1>
-            <p className="text-sm font-arabic text-[var(--muted)]">
+            <p className="text-sm font-arabic text-[var(--text-muted)]">
                 {tr("تقرير تاريخ سجله المالك — ليست فحصًا من المنصة")}
             </p>
             <div className="space-y-2">
@@ -304,7 +304,7 @@ export function CarReportPage() {
                             {tr(KIND_LABELS[r.kind] || r.kind)}
                         </span>
                         <span className="flex-1">{r.title}
-                            <span className="text-[var(--muted)] text-xs"> {r.date}</span>
+                            <span className="text-[var(--text-muted)] text-xs"> {r.date}</span>
                         </span>
                     </div>
                 ))}

@@ -37,11 +37,11 @@ export default function CountryPicker() {
             dir="rtl"
             onClick={(e) => { if (e.target === e.currentTarget) dismissPicker(); }}
         >
-            <div className="w-full max-w-md bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 shadow-2xl relative">
+            <div role="dialog" aria-modal="true" className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[var(--surface)] rounded-3xl border border-[var(--border)] p-6 shadow-2xl relative">
                 <button
                     data-testid="country-picker-close"
                     onClick={dismissPicker}
-                    className="absolute top-3 left-3 w-9 h-9 rounded-full hover:bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"
+                    className="absolute top-3 left-3 w-10 h-10 rounded-full hover:bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]"
                     aria-label={tr("إغلاق")}
                 >
                     <X className="w-4 h-4" />

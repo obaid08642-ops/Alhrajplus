@@ -479,9 +479,9 @@ def vehicle_schema(listing: dict, canonical: str, title: str,
     transmission = str(fields.get("transmission") or "").strip()
     if transmission:
         schema["vehicleTransmission"] = transmission
-    vin = str(fields.get("vin") or "").strip()
-    if 5 <= len(vin) <= 64:
-        schema["vehicleIdentificationNumber"] = vin
+    # vehicleIdentificationNumber never emitted: stored cf.vin is
+    # masked (false structured data) and legacy full values must
+    # not leak to bots (batch4 re-review).
     offer = offer_schema(listing, canonical)
     if offer:
         schema["offers"] = offer
@@ -2065,7 +2065,9 @@ def priced_value_in_market(listing: dict, country: str):
             raw_price, (int, float)):
         return None
     price = _num(raw_price)
-    if not price:
+    if not price or price <= 1:
+        # price=1 is the symbolic «على السوم» placeholder, not a
+        # priced comparable (mirrors _priced_match_clauses).
         return None
     fields = _fields_of(listing)
     if not _currency_matches(listing, fields, currency, currency_code):
@@ -3545,7 +3547,7 @@ def guide_markdown(site: str, guide: dict,
     return "\n".join(lines).strip() + "\n"
 
 
-def guides_index_html(site: str) -> str:
+def guides_index_html(site: str, price_links=None) -> str:
     """Bot/agent HTML for the /guides index (CollectionPage)."""
     site = str(site or "").rstrip("/")
     canonical = f"{site}/guides"
@@ -3577,6 +3579,24 @@ def guides_index_html(site: str) -> str:
         f'{html_escape(guide["description_ar"], quote=True)} '
         f'(آخر تحديث {guide["updated"]})</li>'
         for guide in _guides.GUIDES)
+    # Batch 4 fresh content: gate-clearing live price reports
+    # (car price guides + area guides) linked from the hub. Only
+    # reports clearing the publication gate ever appear here; the
+    # priced-listing count travels with each link (honesty).
+    price_section = ""
+    if price_links:
+        price_cards = "".join(
+            f'<li><a href="{html_escape(url, quote=True)}">'
+            f'{html_escape(title, quote=True)}</a> '
+            f'(بناءً على {int(n)} إعلانًا مسعّرًا)</li>'
+            for title, url, n in price_links)
+        price_section = (
+            "<h2>أدلة أسعار حية من إعلانات المنصة</h2>"
+            f"<p>تقارير أسعار محسوبة من إعلانات مسعّرة حديثة، "
+            f"تُنشر فقط عند توفر {REPORT_MIN_PRICED} إعلانًا مسعّرًا "
+            f"على الأقل من {REPORT_MIN_SELLERS} بائعين مختلفين "
+            f"خلال آخر {REPORT_WINDOW_DAYS} يومًا.</p>"
+            f"<ul>{price_cards}</ul>")
     return f'''<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -3588,12 +3608,13 @@ def guides_index_html(site: str) -> str:
 <h1>{heading}</h1>
 <p>{html_escape(description, quote=True)}</p>
 <ul>{cards}</ul>
+{price_section}
 </main>
 </body>
 </html>'''
 
 
-def guides_index_markdown(site: str) -> str:
+def guides_index_markdown(site: str, price_links=None) -> str:
     site = str(site or "").rstrip("/")
     lines = [
         "---",
@@ -3609,6 +3630,15 @@ def guides_index_markdown(site: str) -> str:
             f"({site}{_guides.guide_path(guide['slug'])}) — "
             f"{guide['description_ar']} "
             f"(آخر تحديث {guide['updated']})")
+    if price_links:
+        lines += ["", "## أدلة أسعار حية من إعلانات المنصة", "",
+                  f"تقارير محسوبة من إعلانات مسعّرة حديثة، تُنشر "
+                  f"فقط عند توفر {REPORT_MIN_PRICED} إعلانًا مسعّرًا "
+                  f"من {REPORT_MIN_SELLERS} بائعين مختلفين خلال "
+                  f"آخر {REPORT_WINDOW_DAYS} يومًا.", ""]
+        for title, url, n in price_links:
+            lines.append(f"- [{title}]({url}) — بناءً على "
+                         f"{int(n)} إعلانًا مسعّرًا")
     return "\n".join(lines).strip() + "\n"
 
 
@@ -3710,7 +3740,9 @@ def market_report_sitemap_rows(model_rows: list, citycat_rows: list,
         out.append({"path": path, "priority": 0.6,
                     "lastmod": entry["last"], "images": [],
                     "alternates": alternates, "n": entry["n"],
-                    "country": country, "city_id": city})
+                    "country": country, "city_id": city,
+                    "kind": "model", "category": category,
+                    "make": make, "model": model})
     for key in sorted(citycats):
         entry = citycats[key]
         if not _report_entry_gate(entry):
@@ -3720,5 +3752,7 @@ def market_report_sitemap_rows(model_rows: list, citycat_rows: list,
         out.append({"path": path, "priority": 0.5,
                     "lastmod": entry["last"], "images": [],
                     "alternates": [("ar", path)], "n": entry["n"],
-                    "country": country, "city_id": city_id})
+                    "country": country, "city_id": city_id,
+                    "kind": "city-category", "category": category,
+                    "make": None, "model": None})
     return out

@@ -21,7 +21,7 @@ export default function CarFileTrustBlock({ carFile }) {
                 <ShieldCheck className="w-4 h-4 text-emerald-500" />
                 {tr("سجل صيانة موثق من المالك")}
             </h3>
-            <p className="text-xs font-arabic text-[var(--muted)]">
+            <p className="text-xs font-arabic text-[var(--text-muted)]">
                 {tr("بيانات سجلها المالك في ملف سيارته — ليست فحصًا من المنصة")}
             </p>
             <div className="flex flex-wrap gap-2 text-xs font-arabic font-bold">

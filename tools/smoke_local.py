@@ -94,7 +94,7 @@ for _k in ("CONTACT", "ANALYTICS", "SUPPORT", "WATCHES", "GEO", "VERIFY",
            "LOCATION_SHARE", "MASKED_CALL", "BUY_REQUEST",
            "CHAT_READ", "CHAT_WRITE", "PRIVATE_READ",
            "USER_DELETE", "SEO_PAGE", "PUBLIC_READ",
-           "PRIVATE_WRITE"):
+           "PRIVATE_WRITE", "VIEWINGS", "RISK_PREVIEW"):
     os.environ.setdefault(f"RATE_LIMIT_{_k}", "10000")
 
 BACKEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
@@ -244,6 +244,8 @@ def main():
             "custom_fields": {"make": "تويوتا", "model": "كامري", "year": 2020, "transmission": "automatic",
              "fuel_type": "petrol", "condition": "excellent", "seller_type": "individual"},
             "city": "الرياض", "show_phone": False,
+            "defects_declaration": {"status": "none_declared",
+                                    "items": []},
         }, headers=h_sa)
         check("create car listing SA", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
         if r.status_code != 200:
@@ -345,6 +347,8 @@ def main():
                                   "transmission": "automatic", "fuel_type": "petrol",
                                   "condition": "excellent", "seller_type": "individual"},
                 "city": city, "show_phone": False,
+                "defects_declaration": {"status": "none_declared",
+                                        "items": []},
             }
             body.update(extra)
             return body
@@ -8837,6 +8841,315 @@ def main():
                           f"sev={r_sev.status_code} "
                           f"bare={r_bare.status_code} "
                           f"mine={str(my_rep2)[:160]}")
+            c.cookies.clear()
+
+        # ============================================================
+        # Batch4 slice A: trust core — risk preview, mandatory
+        # disclosure, masked identifiers, duplicate photo, price
+        # percentile, safe-meeting viewings.
+        # ============================================================
+        _b4_phone = "".join(str(int(ch, 16) % 10) for ch in suffix)
+        _r_b4reg, h_b4 = register2("Smoke Batch4", "smoke_batch4",
+                                   f"53{_b4_phone[1:8]}", "SA")
+        _, h_b4buyer = register2("Smoke Batch4 Buyer",
+                                 "smoke_b4buyer",
+                                 f"52{_b4_phone[1:8]}", "SA")
+        b4_id = me_id(h_b4) if h_b4 else None
+        check("batch4 setup users", bool(b4_id and h_b4buyer),
+              f"{_r_b4reg.status_code} {_r_b4reg.text[:120]}")
+        b4tok = f"b4{suffix[:6]}"
+        if b4_id:
+            # Disclosure is mandatory for a vehicle offer.
+            _no_decl = car_payload(f"SMOKE {b4tok} بلا إفصاح", 51000)
+            del _no_decl["defects_declaration"]
+            r_nodecl = c.post("/api/listings", json=_no_decl,
+                              headers=h_b4)
+            check("batch4 vehicle without disclosure blocked 422",
+                  r_nodecl.status_code == 422
+                  and "defects_declaration" in r_nodecl.text,
+                  f"{r_nodecl.status_code} {r_nodecl.text[:160]}")
+
+            # Risk preview: missing disclosure + contact in text.
+            r_risk = c.post("/api/listings/risk-preview", json={
+                "title": "كامري للبيع", "price": 50000,
+                "category": "cars", "subcategory": "cars_used",
+                "city": "الرياض",
+                "description": "وصف تفصيلي واتساب 0551234567"},
+                headers=h_b4)
+            risk = r_risk.json() if r_risk.status_code == 200 else {}
+            _codes = [r.get("code") for r in risk.get("reasons", [])]
+            check("batch4 risk-preview reasons + disclosure state",
+                  r_risk.status_code == 200
+                  and "missing_defect_disclosure" in _codes
+                  and "contact_in_description" in _codes
+                  and risk.get("disclosure", {}).get("required")
+                  is True
+                  and risk.get("disclosure", {}).get("answered")
+                  is False
+                  and r_risk.headers.get("cache-control")
+                  == "private, no-store",
+                  f"{r_risk.status_code} {_codes}")
+            r_risk_eg = c.post("/api/listings/risk-preview", json={
+                "category": "cars", "country_code": "EG"},
+                headers=h_b4)
+            check("batch4 risk-preview country isolation",
+                  r_risk_eg.status_code == 409,
+                  f"{r_risk_eg.status_code}")
+
+            # Create with defects + VIN: masked everywhere public.
+            _vin_payload = car_payload(
+                f"SMOKE {b4tok} كامري موثقة", 52000,
+                defects_declaration={
+                    "status": "has_defects",
+                    "items": [{"code": "body_damage",
+                               "note": "خدش بسيط في الباب"}]},
+                vin="1HGCM82633A004352")
+            r_b4 = c.post("/api/listings", json=_vin_payload,
+                          headers=h_b4)
+            b4_lid = r_b4.json().get("id") \
+                if r_b4.status_code == 200 else None
+            check("batch4 create with disclosure + masked VIN",
+                  bool(b4_lid)
+                  and r_b4.json().get("risk_summary") is not None
+                  and "1HGCM82633A004352" not in r_b4.text,
+                  f"{r_b4.status_code} {r_b4.text[:160]}")
+            if b4_lid:
+                r_det4 = c.get(f"/api/listings/{b4_lid}",
+                               params={"country_code": "SA"})
+                det4 = r_det4.json() \
+                    if r_det4.status_code == 200 else {}
+                check("batch4 detail disclosure/identifiers/"
+                      "percentile, risk scrubbed",
+                      det4.get("disclosure", {}).get("status")
+                      == "has_defects"
+                      and det4.get("disclosure", {}).get("verified")
+                      is False
+                      and det4.get("identifiers", {}).get(
+                          "vin", {}).get("masked", "").endswith("352")
+                      and "risk_score" not in det4
+                      and "media_hashes" not in det4
+                      and "1HGCM82633A004352" not in r_det4.text
+                      and "price_percentile" in det4,
+                      f"{r_det4.status_code} "
+                      f"{str(det4.get('disclosure'))[:120]}")
+                r_mine4 = c.get("/api/listings/me/mine", headers=h_b4)
+                mine4 = next((i for i in r_mine4.json()
+                              if i.get("id") == b4_lid), {}) \
+                    if r_mine4.status_code == 200 else {}
+                check("batch4 owner card carries risk + disclosure",
+                      mine4.get("risk_level") is not None
+                      and mine4.get("disclosure_incomplete") is False,
+                      f"{r_mine4.status_code} "
+                      f"{mine4.get('risk_level')}")
+
+                # Duplicate photo from another seller + admin risk.
+                # Media-ownership validation (cloud configured) blocks
+                # attaching another seller's exact URL, so seed the
+                # victim row with the fingerprint of the copier's
+                # own-folder URL (legacy/backfilled-row shape); the
+                # perceptual path is unit-tested.
+                _b4buyer_id = me_id(h_b4buyer)
+                _photo = ("https://res.cloudinary.com/smokecloud/"
+                          f"image/upload/listings/{_b4buyer_id}/"
+                          f"{b4tok}.jpg")
+                async def _seed_victim():
+                    await server.db.listings.insert_one({
+                        "id": f"{b4tok}-victim",
+                        "user_id": "victim-seller",
+                        "country_code": "SA",
+                        "title": f"SMOKE {b4tok} ضحية",
+                        "description": "وصف", "price": 53000,
+                        "currency_code": "SAR", "category": "cars",
+                        "subcategory": "cars_used", "city": "الرياض",
+                        "images": [_photo], "status": "active",
+                        "moderation": "approved",
+                        "created_at": "2026-01-01T00:00:00+00:00",
+                        "custom_fields": {},
+                        "media_hashes": [{
+                            "url_hash": server._trust_core
+                            .url_fingerprint(_photo),
+                            "dhash": None, "ahash": None,
+                            "status": "url_only"}],
+                    })
+                asyncio.run(_seed_victim())
+                r_dup = c.post("/api/listings", json=car_payload(
+                    f"SMOKE {b4tok} صورة منسوخة", 53000,
+                    images=[_photo]), headers=h_b4buyer)
+                _dup_codes = [r.get("code") for r in
+                              r_dup.json().get("risk_summary", {})
+                              .get("reasons", [])] \
+                    if r_dup.status_code == 200 else []
+                check("batch4 duplicate photo other seller flagged",
+                      "duplicate_photo_other_seller" in _dup_codes,
+                      f"dup={r_dup.status_code} {_dup_codes}")
+                if h_admin:
+                    r_admin_risk = c.get(
+                        "/api/admin/listings",
+                        params={"flag_kind": "risk"}, headers=h_admin)
+                    _admin_ids = {i.get("id") for i in
+                                  r_admin_risk.json().get("items", [])} \
+                        if r_admin_risk.status_code == 200 else set()
+                    check("batch4 admin risk filter",
+                          r_dup.json().get("id") in _admin_ids,
+                          f"{r_admin_risk.status_code} "
+                          f"{len(_admin_ids)}")
+
+                # Safe-meeting viewing lifecycle.
+                from datetime import datetime as _dt4
+                from datetime import timedelta as _td4
+                from datetime import timezone as _tz4
+                _when = (_dt4.now(_tz4.utc)
+                         + _td4(days=1)).isoformat()
+                r_tips = c.get("/api/viewings/safety-tips",
+                               headers=h_b4buyer)
+                check("batch4 viewing safety tips",
+                      r_tips.status_code == 200
+                      and r_tips.json().get("safety_url") == "/safety"
+                      and len(r_tips.json().get("tips", [])) >= 5,
+                      f"{r_tips.status_code}")
+                r_prop = c.post("/api/viewings", json={
+                    "listing_id": b4_lid, "proposed_at": _when,
+                    "place_name": "مواقف مول الرياض بارك"},
+                    headers=h_b4buyer)
+                view = r_prop.json() \
+                    if r_prop.status_code == 200 else {}
+                vid = view.get("id")
+                check("batch4 viewing propose + no-store",
+                      bool(vid) and view.get("status") == "proposed"
+                      and r_prop.headers.get("cache-control")
+                      == "private, no-store",
+                      f"{r_prop.status_code} {r_prop.text[:160]}")
+                if vid:
+                    r_dup_view = c.post("/api/viewings", json={
+                        "listing_id": b4_lid, "proposed_at": _when,
+                        "place_name": "مكان عام آخر"},
+                        headers=h_b4buyer)
+                    r_accept = c.post(
+                        f"/api/viewings/{vid}/respond",
+                        json={"action": "accept"}, headers=h_b4)
+                    r_get_view = c.get(f"/api/viewings/{vid}",
+                                       headers=h_b4buyer)
+                    r_mine_view = c.get("/api/viewings/mine",
+                                        headers=h_b4buyer)
+                    check("batch4 viewing accept + mine + get",
+                          r_dup_view.status_code == 409
+                          and r_accept.json().get("status")
+                          == "accepted"
+                          and r_get_view.json().get("status")
+                          == "accepted"
+                          and vid in {i.get("id") for i in
+                                      r_mine_view.json().get(
+                                          "items", [])},
+                          f"dup={r_dup_view.status_code} "
+                          f"accept={r_accept.status_code}")
+                    r_noshow_early = c.post(
+                        f"/api/viewings/{vid}/report-no-show",
+                        json={}, headers=h_b4buyer)
+                    check("batch4 no-show before time refused",
+                          r_noshow_early.status_code == 409,
+                          f"{r_noshow_early.status_code}")
+                    r_cancel = c.post(
+                        f"/api/viewings/{vid}/cancel",
+                        headers=h_b4buyer)
+                    check("batch4 viewing cancel",
+                          r_cancel.json().get("status")
+                          == "cancelled",
+                          f"{r_cancel.status_code}")
+                # Decline + complete paths on fresh proposals.
+                r_prop2 = c.post("/api/viewings", json={
+                    "listing_id": b4_lid, "proposed_at": _when,
+                    "place_name": "مواقف الجامعة"},
+                    headers=h_b4buyer)
+                vid2 = r_prop2.json().get("id") \
+                    if r_prop2.status_code == 200 else None
+                if vid2:
+                    r_decline = c.post(
+                        f"/api/viewings/{vid2}/respond",
+                        json={"action": "decline"}, headers=h_b4)
+                    check("batch4 viewing decline",
+                          r_decline.json().get("status") == "declined",
+                          f"{r_decline.status_code}")
+                r_prop3 = c.post("/api/viewings", json={
+                    "listing_id": b4_lid, "proposed_at": _when,
+                    "place_name": "مواقف الجامعة"},
+                    headers=h_b4buyer)
+                vid3 = r_prop3.json().get("id") \
+                    if r_prop3.status_code == 200 else None
+                if vid3:
+                    c.post(f"/api/viewings/{vid3}/respond",
+                           json={"action": "accept"}, headers=h_b4)
+                    async def _past_viewing():
+                        await server.db.viewing_appointments \
+                            .update_one(
+                                {"id": vid3},
+                                {"$set": {"proposed_at": (
+                                    _dt4.now(_tz4.utc)
+                                    - _td4(hours=1)).isoformat()}})
+                    asyncio.run(_past_viewing())
+                    r_noshow = c.post(
+                        f"/api/viewings/{vid3}/report-no-show",
+                        json={"note": "لم يحضر البائع"},
+                        headers=h_b4buyer)
+                    check("batch4 no-show feeds report loop",
+                          r_noshow.json().get("status")
+                          == "no_show_reported"
+                          and r_noshow.json().get("report", {})
+                          .get("status") == "received",
+                          f"{r_noshow.status_code} "
+                          f"{r_noshow.text[:160]}")
+                r_prop4 = c.post("/api/viewings", json={
+                    "listing_id": b4_lid, "proposed_at": _when,
+                    "place_name": "مواقف الجامعة"},
+                    headers=h_b4buyer)
+                vid4 = r_prop4.json().get("id") \
+                    if r_prop4.status_code == 200 else None
+                if vid4:
+                    c.post(f"/api/viewings/{vid4}/respond",
+                           json={"action": "accept"}, headers=h_b4)
+                    async def _past_viewing4():
+                        await server.db.viewing_appointments \
+                            .update_one(
+                                {"id": vid4},
+                                {"$set": {"proposed_at": (
+                                    _dt4.now(_tz4.utc)
+                                    - _td4(hours=1)).isoformat()}})
+                    asyncio.run(_past_viewing4())
+                    r_complete = c.post(
+                        f"/api/viewings/{vid4}/complete",
+                        headers=h_b4)
+                    check("batch4 viewing complete",
+                          r_complete.json().get("status")
+                          == "completed",
+                          f"{r_complete.status_code}")
+                    # Re-review: completing first must not block
+                    # the other party's no-show report.
+                    r_noshow2 = c.post(
+                        f"/api/viewings/{vid4}/report-no-show",
+                        json={}, headers=h_b4buyer)
+                    check("batch4 no-show after complete still open",
+                          r_noshow2.json().get("status")
+                          == "no_show_reported",
+                          f"{r_noshow2.status_code} "
+                          f"{r_noshow2.text[:120]}")
+                # Price-guide hub: gate facts + country isolation,
+                # below-gate market returns honest empty lists.
+                r_guides = c.get(
+                    "/api/seo/price-guides?country_code=SA")
+                g = r_guides.json() if r_guides.status_code == 200 \
+                    else {}
+                check("batch4 price-guides gate + isolation",
+                      r_guides.status_code == 200
+                      and g.get("country_code") == "SA"
+                      and g.get("gate", {}).get("min_priced") == 20
+                      and all(x.get("country_code") == "SA"
+                              for x in g.get("car_price_guides", [])
+                              + g.get("area_guides", [])),
+                      f"{r_guides.status_code} {r_guides.text[:120]}")
+                r_guides_bad = c.get(
+                    "/api/seo/price-guides?country_code=XX")
+                check("batch4 price-guides bad country 400",
+                      r_guides_bad.status_code == 400,
+                      f"{r_guides_bad.status_code}")
             c.cookies.clear()
 
 

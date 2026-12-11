@@ -36,7 +36,7 @@ export default function SellerStorefrontPage() {
     if (!seller) return <div className="min-h-[60vh] flex items-center justify-center font-arabic text-[var(--text-muted)]" data-testid="seller-storefront-not-found">{tr("البائع غير موجود")}</div>;
     const title = seller.store_name || seller.name;
     return (
-        <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5" dir="rtl" data-testid="seller-storefront-page">
+        <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5" data-testid="seller-storefront-page">
             <div className="relative overflow-hidden rounded-[2rem] border border-[var(--border)] bg-[var(--surface)] shadow-xl">
                 <div className="h-36 sm:h-52 bg-gradient-to-br from-[#102b3f] via-[#19556d] to-[var(--primary)]">
                     {seller.store_cover && <img src={optimizeImage(seller.store_cover, { w: 1024 })} srcSet={buildSrcSet(seller.store_cover, [480, 768, 1024, 1280])} sizes="100vw" alt={title || ""} loading="eager" fetchPriority="high" decoding="async" width={1024} height={208} className="w-full h-full object-cover opacity-70" />}

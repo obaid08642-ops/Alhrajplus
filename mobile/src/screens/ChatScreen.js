@@ -28,6 +28,7 @@ import { colors, radius, shadow } from "../theme";
 import NativeVoiceCall from "../components/NativeVoiceCall";
 import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
 import ChatSafetyBannerMobile from "../components/ChatSafetyBannerMobile";
+import { ViewingProposeModal } from "../components/TrustBitsMobile";
 import {
   endNativeCall,
   ensureNativeCallSystem,
@@ -411,6 +412,7 @@ function ChatThread({
   // tried to render the reply preview.
   const [replyTo, setReplyTo] = useState(null);
   const [showActions, setShowActions] = useState(false);
+  const [showViewing, setShowViewing] = useState(false);
   // Long-press action sheet: when set, shows {message, options[]}
   const [longPressMsg, setLongPressMsg] = useState(null);
   // Forward picker: when set to a message object, shows the contact picker modal
@@ -1137,6 +1139,24 @@ function ChatThread({
                         <PriceDisplay listing={listing} />
                     </View>
                 </TouchableOpacity>}
+
+            {listing?.id && user && listing.user_id !== user.id && (
+                <TouchableOpacity testID="chat-propose-viewing-btn"
+                    onPress={() => setShowViewing(true)}
+                    style={{ alignSelf: "flex-start", marginHorizontal: 12, marginTop: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: "rgba(79,182,230,0.14)" }}>
+                    <Text style={{ fontSize: 12, fontWeight: "800", color: colors.primary }}>
+                        {t("اقترح موعد معاينة")}
+                    </Text>
+                </TouchableOpacity>
+            )}
+            {!!listing && (
+                <ViewingProposeModal visible={showViewing}
+                    listing={listing}
+                    countryCode={listing.country_code}
+                    conversationId={convoId}
+                    onClose={() => setShowViewing(false)}
+                    onDone={() => Alert.alert(t("تم إرسال اقتراح المعاينة"))} />
+            )}
 
             <ChatSafetyBannerMobile messages={messages} currentUserId={user?.id} />
 

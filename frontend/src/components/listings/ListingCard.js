@@ -120,7 +120,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 )}
                 {showPriceAlert && <PriceAlertCardButton listing={listing} />}
                 {showHide && <HideListingButton listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />}
-                <button onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-8 h-8 rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur">
+                <button onClick={toggleFav} data-testid={`fav-btn-${listing.id}`} aria-label={tr("حفظ في المفضلة")} className="absolute top-2 end-2 w-10 h-10 rounded-full bg-white/85 hover:bg-white flex items-center justify-center shadow-md backdrop-blur">
                     <Heart className={`w-3.5 h-3.5 ${fav ? "fill-red-500 text-red-500" : "text-[var(--secondary)]"}`} />
                 </button>
                 {badge && (

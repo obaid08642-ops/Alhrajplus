@@ -6084,7 +6084,10 @@ def _price_stats_query(country_code, category=None, subcategory=None,
     one country + real asking price in that country's currency."""
     cc = country_code_or_default(country_code)
     symbol, code = normalize_currency(cc, None)
-    extra: dict = {"price": {"$gt": 0, "$lte": 1_000_000_000_000}}
+    # price=1 is the symbolic «على السوم» placeholder, never a
+    # comparable asking price: it must not drag the median (and
+    # with it the risk ratio / percentile) toward zero.
+    extra: dict = {"price": {"$gt": 1, "$lte": 1_000_000_000_000}}
     if category:
         extra["category"] = {"$in": category_match_values(category)}
     if subcategory:
@@ -6122,7 +6125,8 @@ def _finite_prices(rows) -> list:
 def _subject_price_comparable(listing, cc) -> bool:
     """The subject's own price must be a local asking price, or the
     badge/position compares foreign/free/auction money to the market."""
-    if not _finite_prices([listing]):
+    prices = _finite_prices([listing])
+    if not prices or prices[0] <= 1:  # symbolic «على السوم» price
         return False
     symbol, code = normalize_currency(cc, None)
     if str(listing.get("currency_code") or "") not in (code, ""):
@@ -7197,7 +7201,8 @@ async def _media_fingerprints(images, *, max_images=None):
 
 
 async def _duplicate_photo_signal(fingerprints, *, country_code,
-                                  seller_id, exclude_listing_id=None):
+                                  seller_id, exclude_listing_id=None,
+                                  subject_created_at=None):
     """Cross-seller duplicate detection inside ONE market.
 
     Candidates: same URL fingerprint, same dHash, or sharing an LSH
@@ -7217,11 +7222,21 @@ async def _duplicate_photo_signal(fingerprints, *, country_code,
         clauses.append({"media_hashes.dhash": {"$in": dhashes}})
     if bands:
         clauses.append({"media_hash_bands": {"$in": bands}})
-    query = {"country_code": country_code, "$or": clauses}
+    # Dead rows never accuse: a deleted/rejected/banned/demo
+    # listing's photo must not route a legit seller to review.
+    # Sold/expired stay — reusing a sold item's photos is the
+    # classic scam shape. First-come: when editing/previewing an
+    # existing listing, only EARLIER other-seller rows count, so
+    # the original seller is never penalised for a later copier.
+    query = {"country_code": country_code, "$or": clauses,
+             "status": {"$nin": ["deleted", "removed"]},
+             "moderation": {"$ne": "rejected"},
+             "seller_banned": {"$ne": True},
+             "is_demo": {"$ne": True}}
     if exclude_listing_id:
         query["id"] = {"$ne": exclude_listing_id}
     rows = await db.listings.find(
-        query, {"_id": 0, "id": 1, "user_id": 1,
+        query, {"_id": 0, "id": 1, "user_id": 1, "created_at": 1,
                 "media_hashes": 1}).sort(
         [("created_at", -1), ("id", -1)]).limit(300).to_list(
         length=300)
@@ -7245,6 +7260,13 @@ async def _duplicate_photo_signal(fingerprints, *, country_code,
                 break
         if not matched:
             continue
+        if subject_created_at is not None and \
+                row.get("user_id") != seller_id:
+            other_created = _trust_core.parse_dt(
+                row.get("created_at"))
+            if other_created is None or \
+                    other_created >= subject_created_at:
+                continue
         if row.get("user_id") == seller_id:
             same_seller = True
         elif row.get("id"):
@@ -7254,7 +7276,8 @@ async def _duplicate_photo_signal(fingerprints, *, country_code,
 
 async def _duplicate_identifier_signal(identifiers, *, country_code,
                                        seller_id,
-                                       exclude_listing_id=None):
+                                       exclude_listing_id=None,
+                                       subject_created_at=None):
     """Same IMEI/VIN hash declared on another seller's listing in
     the same market (a stolen/cloned-item shape)."""
     if not identifiers:
@@ -7266,10 +7289,23 @@ async def _duplicate_identifier_signal(identifiers, *, country_code,
     if not clauses:
         return False
     query = {"country_code": country_code, "user_id": {"$ne": seller_id},
+             "status": {"$nin": ["deleted", "removed"]},
+             "moderation": {"$ne": "rejected"},
+             "seller_banned": {"$ne": True},
+             "is_demo": {"$ne": True},
              "$or": clauses}
     if exclude_listing_id:
         query["id"] = {"$ne": exclude_listing_id}
-    return bool(await db.listings.find_one(query, {"_id": 1}))
+    if subject_created_at is None:
+        return bool(await db.listings.find_one(query, {"_id": 1}))
+    rows = await db.listings.find(
+        query, {"_id": 0, "created_at": 1}).limit(50).to_list(
+        length=50)
+    for row in rows:
+        created = _trust_core.parse_dt(row.get("created_at"))
+        if created is not None and created < subject_created_at:
+            return True
+    return False
 
 
 async def _comparable_prices(country_code, category, subcategory,
@@ -7310,7 +7346,8 @@ async def _compute_listing_risk(*, user, country_code, category,
                                 description, price, city, images,
                                 declaration, identifiers,
                                 exclude_listing_id=None,
-                                max_images=None):
+                                max_images=None, fingerprints=None,
+                                subject_created_at=None):
     """Full risk computation shared by create/edit/preview.
 
     Returns {risk, price_percentile, fingerprints, duplicate_of,
@@ -7318,14 +7355,17 @@ async def _compute_listing_risk(*, user, country_code, category,
     assumed: no comparable sample -> no price signal and no
     percentile block; unfetchable photos -> URL fingerprint only.
     """
-    fingerprints = await _media_fingerprints(
-        images, max_images=max_images)
+    if fingerprints is None:
+        fingerprints = await _media_fingerprints(
+            images, max_images=max_images)
     duplicate_of, same_seller_reuse = await _duplicate_photo_signal(
         fingerprints, country_code=country_code,
-        seller_id=user["id"], exclude_listing_id=exclude_listing_id)
+        seller_id=user["id"], exclude_listing_id=exclude_listing_id,
+        subject_created_at=subject_created_at)
     dup_identifier = await _duplicate_identifier_signal(
         identifiers, country_code=country_code, seller_id=user["id"],
-        exclude_listing_id=exclude_listing_id)
+        exclude_listing_id=exclude_listing_id,
+        subject_created_at=subject_created_at)
 
     percentile = None
     price_ratio = None
@@ -7407,6 +7447,27 @@ async def _compute_listing_risk(*, user, country_code, category,
     }
 
 
+async def _compute_listing_risk_safe(**kwargs) -> dict:
+    """Create/edit path: risk scoring is advisory routing, never a
+    publish blocker — a scoring failure (DB hiccup, fetch storm)
+    fails OPEN to a clean snapshot and logs, matching the existing
+    moderation-settings fail-open law. The preview endpoint stays
+    strict so the seller never sees a fabricated clean score."""
+    try:
+        return await _compute_listing_risk(**kwargs)
+    except Exception:
+        logger.warning("[risk] computation failed; failing open",
+                       exc_info=True)
+        return {
+            "risk": {"score": 0, "level": "low", "reasons": [],
+                     "routes_to_review": False},
+            "price_percentile": None,
+            "fingerprints": kwargs.get("fingerprints") or [],
+            "duplicate_of": [],
+            "same_seller_photo_reuse": False,
+        }
+
+
 def _risk_storage_fields(result: dict) -> dict:
     """Listing-doc fields stamped on create/edit from a risk
     computation (scrubbed from every public surface)."""
@@ -7447,6 +7508,28 @@ def _risk_public_summary(result_or_listing: dict) -> dict:
         "routes_to_review":
             result_or_listing.get("risk_level") == "high",
     }
+
+
+def _owner_listing_response(item: dict) -> dict:
+    """Create/edit response for the OWNER: risk summary fields stay,
+    but photo fingerprints, identifier hashes, the other sellers'
+    duplicate listing ids and the search blob never leave the
+    server — not even to the owner (contract §1/§2). Identifiers
+    ride masked only, exactly like the detail/owner-card blocks."""
+    out = dict(item or {})
+    for key in ("media_hashes", "media_hash_bands",
+                "duplicate_photo_of", "search_blob",
+                "price_percentile_snapshot"):
+        out.pop(key, None)
+    if "identifiers" in out:
+        out["identifiers"] = _trust_core.public_identifiers(out)
+    cf = out.get("custom_fields")
+    if isinstance(cf, dict) and cf.get("vin"):
+        vin = _trust_core.normalize_vin(cf["vin"])
+        if vin:
+            out["custom_fields"] = {**cf,
+                                    "vin": _trust_core.mask_vin(vin)}
+    return out
 
 
 class RiskPreviewIn(BaseModel):
@@ -7535,18 +7618,23 @@ async def listing_risk_preview(body: RiskPreviewIn,
     if body.listing_id:
         own = await db.listings.find_one(
             {"id": body.listing_id, "user_id": user["id"]},
-            {"_id": 0, "id": 1, "country_code": 1})
+            {"_id": 0, "id": 1, "country_code": 1, "created_at": 1})
         if not own or country_code_or_default(
                 own.get("country_code")) != country_code:
             raise HTTPException(404, "الإعلان غير موجود")
         exclude_id = body.listing_id
+        subject_created_at = _trust_core.parse_dt(
+            own.get("created_at"))
+    else:
+        subject_created_at = None
     result = await _compute_listing_risk(
         user=user, country_code=country_code, category=category,
         subcategory=subcategory, post_type=body.post_type,
         title=body.title, description=body.description,
         price=body.price, city=body.city, images=body.images,
         declaration=declaration, identifiers=identifiers,
-        exclude_listing_id=exclude_id, max_images=6)
+        exclude_listing_id=exclude_id, max_images=6,
+        subject_created_at=subject_created_at)
     required = _trust_core.disclosure_required(
         category, subcategory, body.post_type)
     return {
@@ -7637,7 +7725,8 @@ def _viewing_view(row: dict, viewer_id: str) -> dict:
 
 
 async def _notify_viewing(row: dict, recipient_id: str, template: str,
-                          params: dict, dedupe_suffix: str = ""):
+                          params: dict, dedupe_suffix: str = "",
+                          actor_id: str = None):
     try:
         await _send_user_notification(
             recipient_id, ntype="viewing",
@@ -7646,6 +7735,11 @@ async def _notify_viewing(row: dict, recipient_id: str, template: str,
                 "entity": "viewing", "entity_id": row["id"],
                 "viewing_id": row["id"],
                 "listing_id": row.get("listing_id"),
+                # Actor identity so a seller-mute of the OTHER
+                # party is honoured by the central mute gate (the
+                # listing owner alone cannot express it when the
+                # recipient IS the owner).
+                "sender_id": actor_id,
                 "country_code": row.get("country_code"),
                 "dedupe_key": f"viewing:{row['id']}:{template}:"
                               f"{recipient_id}{dedupe_suffix}",
@@ -7753,13 +7847,20 @@ async def propose_viewing(body: ViewingProposeIn, response: Response,
         "created_at": now.isoformat(),
         "updated_at": now.isoformat(),
     }
-    await db.viewing_appointments.insert_one(row)
+    try:
+        await db.viewing_appointments.insert_one(row)
+    except DuplicateKeyError:
+        # Concurrent proposal won the one-pending-per-listing race
+        # (unique partial index viewings_one_pending).
+        raise HTTPException(
+            409, "لديك اقتراح معاينة معلّق لهذا الإعلان بالفعل")
     row.pop("_id", None)
     await _notify_viewing(
         row, seller_id, "viewing_proposed",
         {"title": row["listing_title"],
          "place": place_name,
-         "when": proposed_at.strftime("%Y-%m-%d %H:%M UTC")})
+         "when": proposed_at.strftime("%Y-%m-%d %H:%M UTC")},
+        actor_id=user["id"])
     return _viewing_view(row, user["id"])
 
 
@@ -7791,7 +7892,8 @@ async def my_viewings(response: Response,
     return {"items": items, "country_code": active_cc}
 
 
-async def _own_viewing_or_404(viewing_id: str, user: dict) -> dict:
+async def _own_viewing_or_404(viewing_id: str, user: dict,
+                              allow_blocked: bool = False) -> dict:
     active_cc = country_code_or_default(user.get("country_code"),
                                         "SA")
     row = await db.viewing_appointments.find_one(
@@ -7801,7 +7903,11 @@ async def _own_viewing_or_404(viewing_id: str, user: dict) -> dict:
         raise HTTPException(404, "موعد المعاينة غير موجود")
     other = row["seller_id"] if row["buyer_id"] == user["id"] \
         else row["buyer_id"]
-    if other in await _blocked_user_ids(user["id"]):
+    # Blocking hides the viewing, but must never trap the blocker
+    # in an accepted appointment: cancel + no-show report stay
+    # reachable (allow_blocked), everything else 404s.
+    if not allow_blocked and \
+            other in await _blocked_user_ids(user["id"]):
         raise HTTPException(404, "موعد المعاينة غير موجود")
     return row
 
@@ -7816,7 +7922,8 @@ async def get_viewing(viewing_id: str, response: Response,
 
 async def _transition_viewing(viewing_id: str, action: str,
                               user: dict) -> dict:
-    row = await _own_viewing_or_404(viewing_id, user)
+    row = await _own_viewing_or_404(
+        viewing_id, user, allow_blocked=(action == "cancel"))
     now = datetime.now(timezone.utc)
     proposed_at = _trust_core.parse_dt(row.get("proposed_at"))
     new_status, error = _trust_core.viewing_transition(
@@ -7849,7 +7956,8 @@ async def _transition_viewing(viewing_id: str, action: str,
             {"title": row.get("listing_title") or "",
              "place": row.get("place_name") or "",
              "when": (proposed_at or now).strftime(
-                 "%Y-%m-%d %H:%M UTC")})
+                 "%Y-%m-%d %H:%M UTC")},
+            actor_id=user["id"])
     return row
 
 
@@ -7888,7 +7996,8 @@ async def report_viewing_no_show(viewing_id: str,
     existing closed report loop (reporter sees timeline/SLA; no
     public score is created). Once per party per viewing."""
     _private_no_store(response)
-    row = await _own_viewing_or_404(viewing_id, user)
+    row = await _own_viewing_or_404(viewing_id, user,
+                                    allow_blocked=True)
     if user["id"] in (row.get("no_show_reported_by") or []):
         raise HTTPException(409, "بلّغت عن عدم الحضور من قبل")
     now = datetime.now(timezone.utc)
@@ -7896,7 +8005,8 @@ async def report_viewing_no_show(viewing_id: str,
     # The first report flips status to no_show_reported; the other
     # party may still file their own (once each) inside the window.
     effective_status = "accepted" if row.get("status") in (
-        "accepted", "no_show_reported") else row.get("status")
+        "accepted", "no_show_reported", "completed") \
+        else row.get("status")
     _new_status, error = _trust_core.viewing_transition(
         effective_status, "report_no_show",
         is_proposer=row.get("proposer_id") == user["id"],
@@ -7923,18 +8033,31 @@ async def report_viewing_no_show(viewing_id: str,
         "viewing_id": viewing_id,
         "listing_id": row.get("listing_id"),
     }
-    duplicate = await _insert_report(report_doc)
+    # Atomic once-per-party claim BEFORE inserting the report, so
+    # two concurrent reports from the same party cannot both pass
+    # the check above and file twice.
+    history_entry = {"action": "report_no_show", "by": user["id"],
+                     "at": now.isoformat()}
+    claim = await db.viewing_appointments.update_one(
+        {"id": viewing_id,
+         "no_show_reported_by": {"$ne": user["id"]}},
+        {"$set": {"status": "no_show_reported",
+                  "updated_at": now.isoformat()},
+         "$addToSet": {"no_show_reported_by": user["id"]},
+         "$push": {"history": history_entry}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "بلّغت عن عدم الحضور من قبل")
+    try:
+        duplicate = await _insert_report(report_doc)
+    except Exception:
+        await db.viewing_appointments.update_one(
+            {"id": viewing_id},
+            {"$pull": {"no_show_reported_by": user["id"],
+                       "history": history_entry}})
+        raise
     reported_by = list(row.get("no_show_reported_by") or []) + [
         user["id"]]
-    history = list(row.get("history") or []) + [
-        {"action": "report_no_show", "by": user["id"],
-         "at": now.isoformat()}]
-    await db.viewing_appointments.update_one(
-        {"id": viewing_id},
-        {"$set": {"status": "no_show_reported",
-                  "no_show_reported_by": reported_by,
-                  "history": history,
-                  "updated_at": now.isoformat()}})
+    history = list(row.get("history") or []) + [history_entry]
     row = {**row, "status": "no_show_reported",
            "no_show_reported_by": reported_by, "history": history}
     view = _viewing_view(row, user["id"])
@@ -7986,6 +8109,12 @@ async def _process_viewing_reminders(now: datetime) -> dict:
             {"$set": {"reminders_sent": sent + due,
                       "updated_at": now_iso}})
         if not getattr(claim, "matched_count", 0):
+            continue
+        # A block placed after acceptance silences reminders for
+        # the pair (the appointment itself stays cancellable /
+        # reportable through the allow_blocked paths).
+        if row.get("seller_id") in await _blocked_user_ids(
+                row.get("buyer_id")):
             continue
         for party in (row.get("buyer_id"), row.get("seller_id")):
             if party:
@@ -8666,6 +8795,16 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     if _cf_errors:
         raise HTTPException(422, "؛ ".join(_cf_errors))
     _validate_re_license(body.category, effective_cc, custom_fields)
+    # Batch4: declared permit formats, mandatory defect disclosure
+    # (vehicles/phones/electronics offers cannot publish without
+    # answering), and IMEI/VIN validation + masking. Only masked
+    # identifier forms survive past this point.
+    _validate_permit_fields(body.category, custom_fields)
+    _declaration = _validated_declaration(
+        body.defects_declaration, body.category, body.subcategory,
+        body.post_type)
+    _identifiers, custom_fields = _identifier_updates(
+        body.imei, body.vin, custom_fields)
     _validate_model_3d(custom_fields)
     _validate_listing_media_for_user(user, body.images, body.videos, custom_fields)
     # Phase 3 (3G): format contract — auction derives end/increment and
@@ -8791,6 +8930,34 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     # Batch3: stored pre-publish quality snapshot (seller coaching;
     # scrubbed from every public surface, shown on owner cards).
     doc.update(_quality_fields(doc, effective_cc))
+    # Batch4: disclosure + identifiers + risk snapshot. A high risk
+    # score routes to the existing moderation queue (pending +
+    # flags + admin notify below) — never a silent rejection and
+    # never an auto-ban.
+    if _declaration:
+        doc["defects_declaration"] = _declaration
+        doc["defects_declared_at"] = _now_dt.isoformat()
+    doc["disclosure_incomplete"] = bool(
+        _trust_core.disclosure_required(
+            body.category, body.subcategory, body.post_type)
+        and not _declaration)
+    if _identifiers:
+        doc["identifiers"] = _identifiers
+    _risk_result = await _compute_listing_risk_safe(
+        user=user, country_code=effective_cc, category=body.category,
+        subcategory=body.subcategory, post_type=body.post_type,
+        title=doc["title"], description=doc["description"],
+        price=doc["price"], city=doc.get("city"),
+        images=doc["images"], declaration=_declaration,
+        identifiers=_identifiers)
+    doc.update(_risk_storage_fields(_risk_result))
+    if _risk_result["risk"]["routes_to_review"]:
+        mod_flags = list(mod_flags) + ["risk_high"] + [
+            f"risk:{r['code']}"
+            for r in _risk_result["risk"]["reasons"]]
+        doc["moderation"] = "pending"
+        doc["moderation_flags"] = mod_flags
+        is_banned = True
     doc["search_blob"] = build_search_blob(doc)
     # Generate SEO-friendly slug. Always include short suffix for uniqueness so
     # parallel creates with similar titles never collide.
@@ -8798,6 +8965,10 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     doc["slug"] = f"{base_slug}-{listing_id.replace('-', '')[:6]}" if base_slug else f"listing-{listing_id.replace('-', '')[:8]}"
     await db.listings.insert_one(doc)
     doc.pop("_id", None)
+    # Owner-facing risk summary (reason codes only, no weights);
+    # response-only, the stored fields are risk_score/level/reasons.
+    doc["risk_summary"] = _risk_public_summary(_risk_result)
+    doc["price_percentile"] = _risk_result["price_percentile"]
     _cache_invalidate()
     await _analytics_event("listing_created", user_id=user["id"],
                            country_code=effective_cc, listing_id=listing_id)
@@ -8858,7 +9029,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
             logger.warning(f"[ai-mod.deferred] {e}")
     asyncio.ensure_future(_delayed_ai_mod())
 
-    return doc
+    return _owner_listing_response(doc)
 
 
 BANNED_WORDS_SEED = [
@@ -9724,7 +9895,9 @@ def _strip_auction_secrets(item):
                    "appeal_submitted_at",
                    "appeal_decision_reason_code",
                    "appeal_decision_note", "reconfirm_prompted_at",
-                   "reconfirm_prompted_for", "expired_reason"):
+                   "reconfirm_prompted_for", "expired_reason",
+                   # Batch4 trust internals (owner+admin only).
+                   *_TRUST_PRIVATE_FIELDS):
             item.pop(_k, None)
         _round_public_coords(item)
     return item
@@ -11286,7 +11459,7 @@ def _public_feed_scrub(item: dict) -> dict:
                "appeal_status", "appeal_submitted_at",
                "appeal_decision_reason_code", "appeal_decision_note",
                "reconfirm_prompted_at", "reconfirm_prompted_for",
-               "expired_reason"):
+               "expired_reason", *_TRUST_PRIVATE_FIELDS):
         item.pop(_k, None)
     _sq = item.get("screening_questions")
     if isinstance(_sq, list):
@@ -11861,10 +12034,18 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
         db.user_cars, item)
     item["re_license"] = _re_license_block(item)
     item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
+    # Batch4: capture trust internals BEFORE the public scrubs in
+    # _attach_auction_state/_public_feed_scrub pop them; the public
+    # blocks are re-attached after scrubbing.
+    _trust_snapshot = item.get("price_percentile_snapshot")
+    _trust_identifiers = item.get("identifiers")
     await _attach_auction_state(item)
     # Batch2: declared condition block + decision numbers (detail-full).
     _attach_decision_blocks(item)
     _public_feed_scrub(item)
+    item["price_percentile_snapshot"] = _trust_snapshot
+    item["identifiers"] = _trust_identifiers
+    _attach_trust_blocks(item)
     # Phase 9 cache honesty: detail carries seller phone — never shared-cache it.
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
 
@@ -11986,10 +12167,18 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
         db.user_cars, item)
     item["re_license"] = _re_license_block(item)
     item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
+    # Batch4: capture trust internals BEFORE the public scrubs in
+    # _attach_auction_state/_public_feed_scrub pop them; the public
+    # blocks are re-attached after scrubbing.
+    _trust_snapshot = item.get("price_percentile_snapshot")
+    _trust_identifiers = item.get("identifiers")
     await _attach_auction_state(item)
     # Batch2: declared condition block + decision numbers (detail-full).
     _attach_decision_blocks(item)
     _public_feed_scrub(item)
+    item["price_percentile_snapshot"] = _trust_snapshot
+    item["identifiers"] = _trust_identifiers
+    _attach_trust_blocks(item)
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
 
 @api.get("/listings/{listing_id}/comments")
@@ -13131,6 +13320,13 @@ _OWNER_LISTING_CARD_PROJECTION = {
     "appeal_decision_reason_code": 1,
     "appeal_decision_note": 1,
     "availability_confirmed_at": 1,
+    # Batch4 owner-only: risk snapshot + disclosure state.
+    "risk_score": 1,
+    "risk_level": 1,
+    "risk_reasons": 1,
+    "defects_declaration": 1,
+    "disclosure_incomplete": 1,
+    "identifiers": 1,
 }
 
 
@@ -13205,6 +13401,14 @@ def _owner_listing_card(item: dict) -> dict:
             item.get("availability_confirmed_at"),
         "confirmed_available_at":
             _seller_ops.confirmed_available_at(item),
+        "risk_score": item.get("risk_score"),
+        "risk_level": item.get("risk_level"),
+        "risk_reasons": [{"code": c} for c in
+                         item.get("risk_reasons") or []],
+        "defects_declaration": item.get("defects_declaration"),
+        "disclosure_incomplete": bool(
+            item.get("disclosure_incomplete")),
+        "identifiers": _trust_core.public_identifiers(item),
     }
 
 
@@ -17246,7 +17450,10 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     _raw_update = body.model_dump(exclude_unset=True)
     _CLEARABLE = {"price", "subcategory", "contact_phone",
                   "contact_phone_source", "lat", "lng", "district",
-                  "district_id", "post_type"}
+                  "district_id", "post_type",
+                  # Batch4: explicit nulls reach the trust block
+                  # (imei/vin clear; declaration clear is refused).
+                  "defects_declaration", "imei", "vin"}
     _explicit_nulls = {k for k, v in _raw_update.items() if v is None}
     update_data = {k: v for k, v in _raw_update.items()
                    if v is not None or k in _CLEARABLE}
@@ -17555,6 +17762,86 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     _validate_re_license(_edit_cat, listing_cc, merged_custom_fields)
     if "custom_fields" in update_data:
         update_data["custom_fields"] = merged_custom_fields
+    # Batch4: permit formats + defect disclosure + identifiers.
+    # Legacy listings that predate the requirement are grandfathered
+    # (an unrelated edit is never retro-blocked) but flagged
+    # disclosure_incomplete; moving INTO a required category/
+    # subcategory, or clearing an answered declaration, must answer.
+    _validate_permit_fields(_edit_cat, merged_custom_fields)
+    _merged_post_type = update_data.get("post_type",
+                                        item.get("post_type"))
+    _decl_required = _trust_core.disclosure_required(
+        _edit_cat, _edit_sub, _merged_post_type)
+    _stored_decl = item.get("defects_declaration")
+    if not (isinstance(_stored_decl, dict)
+            and _stored_decl.get("status") in (
+                "none_declared", "has_defects")):
+        _stored_decl = None
+    if update_data.get("defects_declaration") is not None:
+        _effective_decl = _validated_declaration(
+            update_data["defects_declaration"], _edit_cat, _edit_sub,
+            _merged_post_type, required_missing_ok=True)
+        update_data["defects_declaration"] = _effective_decl
+        update_data["defects_declared_at"] = \
+            datetime.now(timezone.utc).isoformat()
+    elif "defects_declaration" in _explicit_nulls:
+        if _decl_required or _stored_decl:
+            raise HTTPException(
+                422, "defects_declaration: لا يمكن حذف إجابة "
+                     "العيوب بعد الإجابة عنها")
+        update_data.pop("defects_declaration", None)
+        _effective_decl = None
+    else:
+        _effective_decl = _stored_decl
+        # Transition INTO required must answer: category/subcategory
+        # move, or post_type request->offer flip in the same pair
+        # (a request post owes nothing; flipping it to an offer
+        # must not smuggle an unanswered vehicle/device listing).
+        _was_required = _trust_core.disclosure_required(
+            _stored_cat, _stored_sub, item.get("post_type"))
+        if _decl_required and not _effective_decl and (
+                not _was_required
+                or (_pair_changed and _edit_sub)):
+            raise HTTPException(
+                422, "defects_declaration: يجب الإجابة عن سؤال "
+                     "العيوب قبل النشر في هذه الفئة")
+    update_data["disclosure_incomplete"] = bool(
+        _decl_required and not _effective_decl)
+    # Identifiers: top-level imei/vin replace, explicit null clears,
+    # a fresh full VIN inside custom_fields is validated + masked.
+    _identifiers = dict(item.get("identifiers") or {})
+    _identifiers_changed = False
+    if "imei" in _explicit_nulls:
+        _identifiers.pop("imei", None)
+        _identifiers_changed = True
+    elif update_data.get("imei"):
+        _imei_rec, _ = _identifier_updates(
+            update_data["imei"], None, {})
+        _identifiers.update(_imei_rec or {})
+        _identifiers_changed = True
+    if "vin" in _explicit_nulls:
+        _identifiers.pop("vin", None)
+        _identifiers_changed = True
+        if isinstance(merged_custom_fields, dict):
+            merged_custom_fields.pop("vin", None)
+            update_data["custom_fields"] = merged_custom_fields
+    elif update_data.get("vin"):
+        _vin_rec, merged_custom_fields = _identifier_updates(
+            None, update_data["vin"], merged_custom_fields)
+        _identifiers.update(_vin_rec or {})
+        _identifiers_changed = True
+        update_data["custom_fields"] = merged_custom_fields
+    elif "custom_fields" in update_data:
+        _cf_rec, merged_custom_fields = _identifier_updates(
+            None, None, merged_custom_fields)
+        if _cf_rec:
+            _identifiers.update(_cf_rec)
+            _identifiers_changed = True
+        update_data["custom_fields"] = merged_custom_fields
+    update_data.pop("imei", None)
+    update_data.pop("vin", None)
+    if _identifiers_changed:
+        update_data["identifiers"] = _identifiers
     _validate_model_3d(merged_custom_fields)
     merged_images = update_data.get("images", old_images)
     merged_videos = update_data.get("videos", old_videos)
@@ -17610,6 +17897,47 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
                     )
             except Exception as _ne:
                 logger.warning(f"[mod-update] admin notify failed: {_ne}")
+    # Batch4: risk snapshot follows content edits. A newly-high
+    # score holds the listing for moderation review even when the
+    # text itself is clean; a falling score never auto-approves a
+    # held listing (admin re-review law above).
+    _risk_keys = ("title", "description", "price", "images",
+                  "category", "subcategory", "custom_fields",
+                  "defects_declaration", "identifiers")
+    if any(k in update_data for k in _risk_keys) or _pair_changed:
+        _merged_view = {**item, **update_data}
+        _reuse_fingerprints = None
+        if "images" not in update_data and \
+                isinstance(item.get("media_hashes"), list) and \
+                item.get("media_hashes"):
+            _reuse_fingerprints = item["media_hashes"]
+        _risk_result = await _compute_listing_risk_safe(
+            user={"id": item["user_id"],
+                  "created_at": user.get("created_at")
+                  if user["id"] == item["user_id"] else None},
+            country_code=listing_cc, category=_edit_cat,
+            subcategory=_edit_sub, post_type=_merged_post_type,
+            title=_merged_view.get("title"),
+            description=_merged_view.get("description"),
+            price=_merged_view.get("price"),
+            city=_merged_view.get("city"),
+            images=merged_images, declaration=_effective_decl,
+            identifiers=_identifiers or None,
+            exclude_listing_id=listing_id,
+            fingerprints=_reuse_fingerprints,
+            subject_created_at=_trust_core.parse_dt(
+                item.get("created_at")))
+        update_data.update(_risk_storage_fields(_risk_result))
+        if _risk_result["risk"]["routes_to_review"]:
+            _flags = list(update_data.get("moderation_flags")
+                          or item.get("moderation_flags") or [])
+            for _flag in ["risk_high"] + [
+                    f"risk:{r['code']}"
+                    for r in _risk_result["risk"]["reasons"]]:
+                if _flag not in _flags:
+                    _flags.append(_flag)
+            update_data["moderation"] = "pending"
+            update_data["moderation_flags"] = _flags
     # Batch3: an edited rejected listing goes back to pending
     # re-review as a live-status row (moderation pending hides it);
     # before this its status stayed "rejected" and admin approve
@@ -17725,7 +18053,7 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         _refresh_listing_discovery(discovery_listing, previous_slug=item.get("slug"))
         if any(key in update_data for key in ("title", "description")) and _listing_is_indexable(discovery_listing):
             asyncio.create_task(_generate_listing_seo_localizations(discovery_listing))
-    return new_item
+    return _owner_listing_response(new_item)
 
 @api.post("/listings/{listing_id}/pause")
 async def pause_listing(listing_id: str, user: dict = Depends(get_current_user)):
@@ -18969,6 +19297,18 @@ def _admin_listing_view(item: dict) -> dict:
                         or "email" in lowered
                         or lowered.startswith("contact_")):
                     cf.pop(key, None)
+    # Batch4 least-privilege: admin review needs risk fields +
+    # duplicate_photo_of, never photo fingerprints or identifier
+    # hashes; identifiers ride masked, legacy cf.vin masked too.
+    item.pop("media_hashes", None)
+    item.pop("media_hash_bands", None)
+    if "identifiers" in item:
+        item["identifiers"] = _trust_core.public_identifiers(item)
+    cf = item.get("custom_fields")
+    if isinstance(cf, dict) and cf.get("vin"):
+        vin = _trust_core.normalize_vin(cf["vin"])
+        if vin:
+            cf["vin"] = _trust_core.mask_vin(vin)
     _round_public_coords(item)
     return item
 
@@ -19010,7 +19350,8 @@ async def admin_listings(
     if moderation and moderation not in _ADMIN_LISTING_MODERATION:
         raise HTTPException(422, "invalid_moderation")
     if flag_kind and flag_kind not in (
-            "banned_words", "suspicious", "phone_spam", "ai"):
+            "banned_words", "suspicious", "phone_spam", "ai",
+            "risk"):
         raise HTTPException(422, "invalid_flag_kind")
     if q and len(q) > 200:
         raise HTTPException(422, "q_too_long")
@@ -19028,14 +19369,27 @@ async def admin_listings(
             "suspicious": "^(offsite_contact|bank_request|external_link)$",
             "phone_spam": "^phone_spam$",
             "ai": "^ai:",
+            "risk": "^risk(_high|:)",
         }
         rx = kind_map.get(flag_kind)
-        if rx:
+        if flag_kind == "risk":
+            # Batch4: medium-risk listings publish (only high routes
+            # to review) but stay admin-visible via risk_level.
+            query["$or"] = [
+                {"moderation_flags": {"$elemMatch": {"$regex": rx}}},
+                {"risk_level": {"$in": ["medium", "high"]}}]
+            query.pop("moderation_flags", None)
+        elif rx:
             query["moderation_flags"] = {"$elemMatch": {"$regex": rx}}
     if q:
         import re as _re
         rx = {"$regex": _re.escape(q.strip()), "$options": "i"}
-        query["$or"] = [{"title": rx}, {"description": rx}]
+        if "$or" in query:
+            query["$and"] = [{"$or": query.pop("$or")},
+                             {"$or": [{"title": rx},
+                                      {"description": rx}]}]
+        else:
+            query["$or"] = [{"title": rx}, {"description": rx}]
     total = await db.listings.count_documents(query)
     items = await db.listings.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(length=limit)
     return {"items": [_admin_listing_view(i) for i in items], "total": total, "limit": limit, "skip": skip}
@@ -21513,6 +21867,12 @@ class ListingDraftPublishIn(BaseModel):
     # Edit-draft publish conflict override (D7): publish even though the
     # listing changed after the draft snapshot was taken.
     force: bool = False
+    # Batch4: identifiers are publish-time only (never autosaved in
+    # a draft); the declaration may also be supplied/overridden here
+    # for drafts saved before it existed.
+    defects_declaration: Optional[dict] = None
+    imei: Optional[str] = Field(default=None, max_length=32)
+    vin: Optional[str] = Field(default=None, max_length=32)
 
 
 def _draft_account_country(user: dict, echoed: Optional[str]) -> str:
@@ -21668,6 +22028,15 @@ async def publish_listing_draft(draft_id: str,
     payload.pop("step", None)
     payload.pop("ai_state", None)
     payload.pop("region", None)
+    # Batch4 publish-time trust fields override the draft snapshot.
+    if body.defects_declaration is not None:
+        payload["defects_declaration"] = body.defects_declaration
+    # Explicit null clears a declared identifier on edit; absent
+    # leaves it untouched (fields_set distinguishes the two).
+    if "imei" in body.model_fields_set:
+        payload["imei"] = body.imei
+    if "vin" in body.model_fields_set:
+        payload["vin"] = body.vin
     try:
         if doc.get("kind") == "edit":
             # 3G: category/subcategory/format changes publish through the
@@ -22760,6 +23129,11 @@ async def _smart_notifications_worker():
                 _earn_sweep = await _process_coins_earn_sweep(now)
                 if any(_earn_sweep.values()):
                     logger.info(f"[coins-earn] {_earn_sweep}")
+            # Batch4: viewing reminders (T-24h/T-2h) + stale
+            # proposal expiry; dedupe flags make the 60s cadence safe.
+            viewing_sweep = await _process_viewing_reminders(now)
+            if any(viewing_sweep.values()):
+                logger.info(f"[viewings] {viewing_sweep}")
             if now.minute % 15 == 0:
                 lifecycle = await _process_listing_lifecycle(now)
                 if any(lifecycle.values()):
@@ -26292,9 +26666,11 @@ def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: 
         {"@type": "PropertyValue", "name": row["label"], "value": row["value"]}
         for row in listing_spec_rows(listing, language)[:30]
     ]
-    vin = text_value("vin") if category == "cars" else None
-    if vin and 5 <= len(vin) <= 64:
-        schema["vehicleIdentificationNumber"] = vin
+    # vehicleIdentificationNumber is never emitted: the stored
+    # cf.vin is masked (not a real VIN — publishing it would be
+    # false structured data) and a legacy full value must not
+    # leak to bots. The masked identifier lives on the detail
+    # trust block, labelled seller-declared.
     if properties:
         schema["additionalProperty"] = properties
 
@@ -28455,7 +28831,7 @@ def _priced_match_clauses() -> list:
     count exactly what the page gate counts.
     """
     return [
-        {"price": {"$type": "number", "$gt": 0}},
+        {"price": {"$type": "number", "$gt": 1}},  # symbolic 1 excluded
         {"listing_format": {"$not": {
             "$regex": r"^\s*auction\s*$", "$options": "i"}}},
         {"category": {"$nin": category_match_values("auctions")}},
@@ -29056,15 +29432,17 @@ async def primary_guides_page(request: Request):
     """Buying-guides index: markdown for agents, HTML for bots,
     SPA for people (same guide list)."""
     site = _sitemap_site_url()
+    price_links = [(l["title_ar"], l["url"], l["priced_listings"])
+                   for l in await _price_guide_links(limit=100)]
     if "text/markdown" in request.headers.get("accept", "").lower():
-        markdown = _seo.guides_index_markdown(site)
+        markdown = _seo.guides_index_markdown(site, price_links)
         return Response(
             content=markdown, media_type="text/markdown",
             headers=_agent_markdown_headers(markdown,
                                             vary="User-Agent"))
     if BOT_UAS.search(request.headers.get("user-agent", "")):
         return HTMLResponse(
-            _seo.guides_index_html(site),
+            _seo.guides_index_html(site, price_links),
             headers=_agent_public_headers(vary="User-Agent, Accept"))
     shell = await _frontend_shell_for_listing()
     if shell:
@@ -29073,7 +29451,7 @@ async def primary_guides_page(request: Request):
         return HTMLResponse(shell, headers=headers)
     headers = _agent_public_headers(vary="User-Agent, Accept")
     headers["Cache-Control"] = "no-store"
-    return HTMLResponse(_seo.guides_index_html(site),
+    return HTMLResponse(_seo.guides_index_html(site, price_links),
                         headers=headers)
 
 
@@ -29126,6 +29504,91 @@ async def seo_guides_data():
         } for guide in _guides.GUIDES],
     }), headers={
         "Cache-Control": "public, max-age=3600",
+        "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
+    })
+
+
+async def _price_guide_links(country: str = None,
+                             limit: int = 100) -> list:
+    """Gate-clearing live price reports as hub links (batch 4).
+
+    Reuses the exact sitemap aggregation + publication gate
+    (>= REPORT_MIN_PRICED priced listings, >= REPORT_MIN_SELLERS
+    distinct sellers, report window), so the hub can never link a
+    report the page itself would noindex. Titles are the same
+    Arabic headings the report pages carry; n is the exact priced
+    count in the window.
+    """
+    rows = await _market_report_sitemap_rows()
+    site = _sitemap_site_url()
+    indexes = {}
+    out = []
+    for row in sorted(rows, key=lambda r: -(r.get("n") or 0)):
+        cc = str(row.get("country") or "").upper()
+        if country and cc != country:
+            continue
+        city_id = row.get("city_id")
+        place = _seo.COUNTRY_NAMES_AR.get(cc, cc)
+        if city_id:
+            if cc not in indexes:
+                try:
+                    indexes[cc] = await _load_location_index(db, cc)
+                except Exception:
+                    indexes[cc] = None
+            node = (indexes[cc] or {}).get(city_id)
+            if not node:
+                continue
+            place = str(node.get("name_ar") or place)
+        category = row.get("category") or ""
+        label = category_label(category, "ar", cc) or category
+        title = _seo.market_report_heading_ar(
+            category, place, make=row.get("make"),
+            model=row.get("model"), category_label_ar=label,
+            country=cc)
+        out.append({
+            "title_ar": title, "path": row["path"],
+            "url": site + row["path"],
+            "kind": row.get("kind"), "category": category,
+            "make": row.get("make"), "model": row.get("model"),
+            "country_code": cc, "city_id": city_id,
+            "place_ar": place, "priced_listings": row.get("n"),
+            "lastmod": row.get("lastmod"),
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+@api.get("/seo/price-guides")
+async def seo_price_guides_data(
+        country_code: Optional[str] = Query(default=None,
+                                            max_length=8)):
+    """Live car/area price-guide hub facts for one market.
+
+    Country-isolated: only that market's gate-clearing reports.
+    Below the gate a report simply does not exist here — no
+    estimate, no placeholder link.
+    """
+    cc = str(country_code or _seo.DEFAULT_HUB_COUNTRY).upper().strip()
+    if cc not in supported_country_codes():
+        raise HTTPException(400, "Unsupported country_code")
+    links = await _price_guide_links(cc, limit=120)
+    _cutoff, _start, as_of = _report_window()
+    return JSONResponse(content=jsonable_encoder({
+        "country_code": cc, "as_of": as_of,
+        "gate": {"min_priced": _seo.REPORT_MIN_PRICED,
+                 "min_sellers": _seo.REPORT_MIN_SELLERS,
+                 "window_days": _seo.REPORT_WINDOW_DAYS},
+        "car_price_guides": [l for l in links
+                             if l["kind"] == "model"
+                             and l["category"] == "cars"],
+        "model_price_guides": [l for l in links
+                               if l["kind"] == "model"
+                               and l["category"] != "cars"],
+        "area_guides": [l for l in links
+                        if l["kind"] == "city-category"],
+    }), headers={
+        "Cache-Control": "public, max-age=600",
         "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
     })
 
@@ -30700,9 +31163,9 @@ STATIC_PAGES = {
     },
     'privacy': {
         'title': 'سياسة الخصوصية',
-        'body': 'نحرص على حماية بياناتك. إليك ما نجمعه وكيف نستخدمه:\n\nآخر تحديث: 2026-12-10\n\nبيانات الحساب والملف الشخصي\nنجمع الاسم والبريد الإلكتروني ورقم الجوال إن قدمته وصورة الملف الشخصي والدولة والمدينة التي تختارها، وبيانات تسجيل الدخول عند استخدام مزوّدي هوية خارجيين، وذلك لإنشاء حسابك وتشغيله والتواصل معك بشأن الخدمة.\n\nالإعلانات والوسائط والمحادثات\nنصوص إعلاناتك وصورها ومقاطع الفيديو فيها تُرفع وتُخزَّن لدى خدمة Cloudinary وتُعرض علناً لمن يتصفح المنصة. ورسائل المحادثة والوسائط المرسلة فيها تُخزَّن لتشغيل المحادثة، وقد تُراجع عند الإبلاغ عن إساءة أو للامتثال للأنظمة.\n\nالموقع وعنوان IP\nلتحديد دولتك تلقائياً قد يُرسَل عنوان IP الخاص بك إلى خدمات تحديد الموقع ip-api.com وipapi.co وipinfo.io. ولا نطلب موقعك الدقيق إلا بإذن جهازك أو متصفحك، مثلاً لعرض الإعلانات القريبة أو مشاركة موقعك في محادثة، ويمكنك رفض الإذن أو إيقافه من إعدادات الجهاز.\n\nالجهاز والإشعارات\nنجمع معلومات أساسية عن الجهاز والمتصفح لتشغيل الخدمة وتأمينها. وإن فعّلت الإشعارات، نخزّن رموز إشعارات Expo للتطبيق ورموز Web Push للمتصفح لإرسال تنبيهات الرسائل والعروض، ويمكنك إيقاف الإشعارات من إعدادات الجهاز أو المتصفح في أي وقت.\n\nتحليلاتنا الداخلية\nنسجّل أحداث استخدام داخل المنصة، مثل مشاهدات الصفحات والإعلانات وعمليات البحث والجلسات، في سجلات تحليل خاصة بنا لقياس الأداء وتحسين الخدمة ومنع إساءة الاستخدام والاحتيال.\n\nPostHog وGoogle Analytics\nنستخدم خدمة PostHog لتحليل استخدام الواجهة، وقد يشمل ذلك تسجيل جلسات لتفاعلات الواجهة لفهم الأعطال وتحسين التجربة. كما قد يعمل Google Analytics 4 فقط عندما يكون معرّفه مضبوطاً في بيئة النشر، مع تفعيل إخفاء عنوان IP. قد تُعالَج بيانات التحليل هذه لدى هذين المزوّدين خارج بلدك.\n\nميزات الذكاء الاصطناعي\nعند استخدام ميزات الذكاء الاصطناعي، قد يُرسَل نص إعلانك أو صورته أو سؤالك إلى مزوّدي ذكاء اصطناعي خارجيين يضبطهم مشغّل المنصة، مثل Gemini أو مزوّد متوافق مع OpenAI، لإنتاج اقتراح سعر أو وصف أو رد، أو للمساعدة في الإشراف على المحتوى. لا ترسل عبر هذه الميزات بيانات حساسة لا تحتاجها الميزة.\n\nالبريد الإلكتروني\nنرسل رسائل التحقق واستعادة كلمة المرور والتنبيهات عبر خدمة Resend، التي تعالج بريدك الإلكتروني ومحتوى الرسالة لغرض الإرسال فقط.\n\nملفات تعريف الارتباط والتخزين المحلي\nنستخدم ملفات تعريف الارتباط والتخزين المحلي في متصفحك لحفظ جلستك ورموز تسجيل الدخول واللغة والمظهر والدولة والتفضيلات ومسودات الإعلانات، إضافة إلى معرّفات التحليل لدى PostHog وGoogle Analytics عند عملهما. حذف هذه البيانات من المتصفح قد يسجّل خروجك ويفقد تفضيلاتك.\n\nالتحقق من الجوال والهوية\nعند توثيق رقم جوالك قد يُرسَل رقمك إلى خدمة Twilio Verify لإرسال رمز التحقق والتحقق منه. وتوثيق الهوية يتم خارج المنصة أو بمراجعة الإدارة؛ نسجّل نتيجة التوثيق وتاريخ انتهائه وطريقته، ولا نطلب إرسال صور وثائق الهوية عبر محادثات المنصة. وإن قدّمت وثيقة للإدارة لغرض التوثيق، تُستخدم لمراجعة التوثيق فقط وتُحفظ بقدر ما يلزم لذلك والامتثال للأنظمة.\n\nالمكالمات الصوتية\nالمكالمات الصوتية داخل المنصة تعمل بتقنية WebRTC بين الطرفين. لبدء الاتصال قد يتصل جهازك بخادم Google STUN (stun.l.google.com) فيظهر له عنوان IP الخاص بك، وقد تمر الوسائط المشفرة عبر خادم TURN إن كان مضبوطاً في بيئة النشر. لا نسجّل المكالمات الصوتية.\n\nتسجيل الدخول عبر مزوّدين خارجيين\nإن اخترت تسجيل الدخول عبر Google أو Apple أو X أو Snapchat، يشاركنا المزوّد — بموافقتك لديه — معرّف حسابك واسمه وبريده الإلكتروني بقدر ما يتيحه، ونستخدمها لإنشاء حسابك وتسجيل دخولك. يخضع تعامل المزوّد مع بياناتك لسياسة الخصوصية الخاصة به.\n\nسكريبتات خارجية ومراقبة الأخطاء\nصفحة الويب تحمّل سكريبتاً خارجياً من assets.emergent.sh (Emergent) قد يتلقى بيانات تقنية مثل عنوان IP ونوع المتصفح وبيانات استخدام الصفحة. كما قد تُفعَّل خدمة Sentry اختيارياً في بيئة النشر لمراقبة أخطاء الخادم، فتتلقى تقارير الأخطاء وبيانات تقنية عن الجهاز والطلب دون إرسال بيانات شخصية افتراضياً. إن لم تُفعَّل الخدمة لا تُرسَل إليها بيانات.\n\nالمشاركة وعدم بيع البيانات\nلا نبيع بياناتك لأي طرف ثالث. نشارك البيانات فقط مع مزوّدي الخدمة المذكورين في هذه السياسة لتشغيل المنصة، أو عند وجود طلب قانوني ملزم، أو لحماية الحقوق والسلامة ومنع الاحتيال. وما تنشره في إعلانك أو ملفك الشخصي يراه الجمهور، فلا تنشر ما لا تريد إظهاره.\n\nالاحتفاظ بالبيانات وحذف الحساب\nنحتفظ ببياناتك ما دام حسابك نشطاً أو بقدر ما يلزم لتشغيل الخدمة والامتثال للأنظمة ومنع الاحتيال. يمكنك طلب حذف حسابك من الإعدادات؛ يُراجَع الطلب من الإدارة ولا يُنفَّذ فوراً، وقد تبقى نسخ احتياطية أو سجلات أمنية لفترة إضافية قبل حذفها أو جعلها مجهولة.\n\nملخص مدد الاحتفاظ\nباختصار: بيانات الحساب والإعلانات والمحادثات تبقى ما دام الحساب نشطاً أو بقدر ما يلزم للخدمة والامتثال ومنع الاحتيال؛ رموز التحقق وحالات تسجيل الدخول الخارجي قصيرة العمر وتنتهي تلقائياً؛ مسودات الإعلانات غير المنشورة تنتهي وتُحذف مع وسائطها اليتيمة؛ سجلات التحليل والأمان والنسخ الاحتياطية قد تبقى فترة إضافية بعد حذف الحساب قبل حذفها أو جعلها مجهولة. لا نطبّق حالياً حذفاً تلقائياً شاملاً بموعد موحّد لكل البيانات.\n\nحقوقك والتواصل معنا\nيمكنك تعديل بيانات ملفك وإيقاف الإشعارات بنفسك، ويمكنك مراسلتنا لطلب الاطلاع على بياناتك أو تصحيحها أو حذفها أو الاعتراض على معالجة معينة، وسنرد بقدر ما يتيحه القانون المطبق عليك.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'body': 'نحرص على حماية بياناتك. إليك ما نجمعه وكيف نستخدمه:\n\nآخر تحديث: 2026-12-10\n\nبيانات الحساب والملف الشخصي\nنجمع الاسم والبريد الإلكتروني ورقم الجوال إن قدمته وصورة الملف الشخصي والدولة والمدينة التي تختارها، وبيانات تسجيل الدخول عند استخدام مزوّدي هوية خارجيين، وذلك لإنشاء حسابك وتشغيله والتواصل معك بشأن الخدمة.\n\nالإعلانات والوسائط والمحادثات\nنصوص إعلاناتك وصورها ومقاطع الفيديو فيها تُرفع وتُخزَّن لدى خدمة Cloudinary وتُعرض علناً لمن يتصفح المنصة. ورسائل المحادثة والوسائط المرسلة فيها تُخزَّن لتشغيل المحادثة، وقد تُراجع عند الإبلاغ عن إساءة أو للامتثال للأنظمة.\n\nالموقع وعنوان IP\nلتحديد دولتك تلقائياً قد يُرسَل عنوان IP الخاص بك إلى خدمات تحديد الموقع ip-api.com وipapi.co وipinfo.io. ولا نطلب موقعك الدقيق إلا بإذن جهازك أو متصفحك، مثلاً لعرض الإعلانات القريبة أو مشاركة موقعك في محادثة، ويمكنك رفض الإذن أو إيقافه من إعدادات الجهاز.\n\nالجهاز والإشعارات\nنجمع معلومات أساسية عن الجهاز والمتصفح لتشغيل الخدمة وتأمينها. وإن فعّلت الإشعارات، نخزّن رموز إشعارات Expo للتطبيق ورموز Web Push للمتصفح لإرسال تنبيهات الرسائل والعروض، ويمكنك إيقاف الإشعارات من إعدادات الجهاز أو المتصفح في أي وقت.\n\nتحليلاتنا الداخلية\nنسجّل أحداث استخدام داخل المنصة، مثل مشاهدات الصفحات والإعلانات وعمليات البحث والجلسات، في سجلات تحليل خاصة بنا لقياس الأداء وتحسين الخدمة ومنع إساءة الاستخدام والاحتيال.\n\nPostHog وGoogle Analytics\nنستخدم خدمة PostHog لتحليل استخدام الواجهة، وقد يشمل ذلك تسجيل جلسات لتفاعلات الواجهة لفهم الأعطال وتحسين التجربة. كما قد يعمل Google Analytics 4 فقط عندما يكون معرّفه مضبوطاً في بيئة النشر، مع تفعيل إخفاء عنوان IP. قد تُعالَج بيانات التحليل هذه لدى هذين المزوّدين خارج بلدك.\n\nميزات الذكاء الاصطناعي\nعند استخدام ميزات الذكاء الاصطناعي، قد يُرسَل نص إعلانك أو صورته أو سؤالك إلى مزوّدي ذكاء اصطناعي خارجيين يضبطهم مشغّل المنصة، مثل Gemini أو مزوّد متوافق مع OpenAI، لإنتاج اقتراح سعر أو وصف أو رد، أو للمساعدة في الإشراف على المحتوى. لا ترسل عبر هذه الميزات بيانات حساسة لا تحتاجها الميزة.\n\nالبريد الإلكتروني\nنرسل رسائل التحقق واستعادة كلمة المرور والتنبيهات عبر خدمة Resend، التي تعالج بريدك الإلكتروني ومحتوى الرسالة لغرض الإرسال فقط.\n\nملفات تعريف الارتباط والتخزين المحلي\nنستخدم ملفات تعريف الارتباط والتخزين المحلي في متصفحك لحفظ جلستك ورموز تسجيل الدخول واللغة والمظهر والدولة والتفضيلات ومسودات الإعلانات، إضافة إلى معرّفات التحليل لدى PostHog وGoogle Analytics عند عملهما. حذف هذه البيانات من المتصفح قد يسجّل خروجك ويفقد تفضيلاتك.\n\nالتحقق من الجوال والهوية\nعند توثيق رقم جوالك قد يُرسَل رقمك إلى خدمة Twilio Verify لإرسال رمز التحقق والتحقق منه. وتوثيق الهوية يتم خارج المنصة أو بمراجعة الإدارة؛ نسجّل نتيجة التوثيق وتاريخ انتهائه وطريقته، ولا نطلب إرسال صور وثائق الهوية عبر محادثات المنصة. وإن قدّمت وثيقة للإدارة لغرض التوثيق، تُستخدم لمراجعة التوثيق فقط وتُحفظ بقدر ما يلزم لذلك والامتثال للأنظمة.\n\nالمكالمات الصوتية\nالمكالمات الصوتية داخل المنصة تعمل بتقنية WebRTC بين الطرفين. لبدء الاتصال قد يتصل جهازك بخادم Google STUN (stun.l.google.com) فيظهر له عنوان IP الخاص بك، وقد تمر الوسائط المشفرة عبر خادم TURN إن كان مضبوطاً في بيئة النشر. لا نسجّل المكالمات الصوتية.\n\nتسجيل الدخول عبر مزوّدين خارجيين\nإن اخترت تسجيل الدخول عبر Google أو Apple أو X أو Snapchat، يشاركنا المزوّد — بموافقتك لديه — معرّف حسابك واسمه وبريده الإلكتروني بقدر ما يتيحه، ونستخدمها لإنشاء حسابك وتسجيل دخولك. يخضع تعامل المزوّد مع بياناتك لسياسة الخصوصية الخاصة به.\n\nسكريبتات خارجية ومراقبة الأخطاء\nقد تُفعَّل خدمة Sentry اختيارياً في بيئة النشر لمراقبة أخطاء الخادم، فتتلقى تقارير الأخطاء وبيانات تقنية عن الجهاز والطلب دون إرسال بيانات شخصية افتراضياً. إن لم تُفعَّل الخدمة لا تُرسَل إليها بيانات.\n\nالمشاركة وعدم بيع البيانات\nلا نبيع بياناتك لأي طرف ثالث. نشارك البيانات فقط مع مزوّدي الخدمة المذكورين في هذه السياسة لتشغيل المنصة، أو عند وجود طلب قانوني ملزم، أو لحماية الحقوق والسلامة ومنع الاحتيال. وما تنشره في إعلانك أو ملفك الشخصي يراه الجمهور، فلا تنشر ما لا تريد إظهاره.\n\nالاحتفاظ بالبيانات وحذف الحساب\nنحتفظ ببياناتك ما دام حسابك نشطاً أو بقدر ما يلزم لتشغيل الخدمة والامتثال للأنظمة ومنع الاحتيال. يمكنك طلب حذف حسابك من الإعدادات؛ يُراجَع الطلب من الإدارة ولا يُنفَّذ فوراً، وقد تبقى نسخ احتياطية أو سجلات أمنية لفترة إضافية قبل حذفها أو جعلها مجهولة.\n\nملخص مدد الاحتفاظ\nباختصار: بيانات الحساب والإعلانات والمحادثات تبقى ما دام الحساب نشطاً أو بقدر ما يلزم للخدمة والامتثال ومنع الاحتيال؛ رموز التحقق وحالات تسجيل الدخول الخارجي قصيرة العمر وتنتهي تلقائياً؛ مسودات الإعلانات غير المنشورة تنتهي وتُحذف مع وسائطها اليتيمة؛ سجلات التحليل والأمان والنسخ الاحتياطية قد تبقى فترة إضافية بعد حذف الحساب قبل حذفها أو جعلها مجهولة. لا نطبّق حالياً حذفاً تلقائياً شاملاً بموعد موحّد لكل البيانات.\n\nحقوقك والتواصل معنا\nيمكنك تعديل بيانات ملفك وإيقاف الإشعارات بنفسك، ويمكنك مراسلتنا لطلب الاطلاع على بياناتك أو تصحيحها أو حذفها أو الاعتراض على معالجة معينة، وسنرد بقدر ما يتيحه القانون المطبق عليك.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
         'title_en': 'Privacy Policy',
-        'body_en': "We care about protecting your data. Here's what we collect and how we use it:\n\nLast updated: 2026-12-10\n\nAccount and profile data\nWe collect your name, email address, phone number if you provide it, profile photo, and the country and city you choose, as well as sign-in data when you use external identity providers, in order to create and operate your account and contact you about the service.\n\nListings, media, and chats\nThe text, photos, and videos in your listings are uploaded to and stored with the Cloudinary service and shown publicly to anyone browsing the platform. Chat messages and media sent in chats are stored to operate the conversation and may be reviewed when abuse is reported or to comply with the law.\n\nLocation and IP address\nTo detect your country automatically, your IP address may be sent to the location services ip-api.com, ipapi.co, and ipinfo.io. We only request your precise location with your device or browser permission, for example to show nearby listings or share your location in a chat, and you can refuse or turn off that permission in your device settings.\n\nDevice and notifications\nWe collect basic device and browser information to operate and secure the service. If you enable notifications, we store Expo push tokens for the app and Web Push tokens for the browser to send message and offer alerts, and you can turn notifications off in your device or browser settings at any time.\n\nOur first-party analytics\nWe record usage events inside the platform, such as page and listing views, searches, and sessions, in our own analytics records to measure performance, improve the service, and prevent abuse and fraud.\n\nPostHog and Google Analytics\nWe use the PostHog service to analyze interface usage, which may include session recording of interface interactions to understand faults and improve the experience. Google Analytics 4 may also run only when its ID is configured in the deployment environment, with IP anonymization enabled. This analytics data may be processed by these providers outside your country.\n\nAI features\nWhen you use AI features, your listing text or photo or your question may be sent to external AI providers configured by the platform operator, such as Gemini or an OpenAI-compatible provider, to produce a price suggestion, description, or reply, or to help moderate content. Do not send sensitive data through these features that the feature does not need.\n\nEmail\nWe send verification, password-reset, and alert emails through the Resend service, which processes your email address and the message content for the purpose of sending only.\n\nCookies and local storage\nWe use cookies and local storage in your browser to keep your session and sign-in tokens, language, theme, country, preferences, and listing drafts, in addition to analytics identifiers from PostHog and Google Analytics when they run. Deleting this data from your browser may sign you out and lose your preferences.\n\nPhone and identity verification\nWhen you verify your mobile number, your number may be sent to Twilio Verify to send and check the verification code. Identity verification happens off-platform or through admin review; we record the verification outcome, its expiry date and method, and we do not ask you to send identity-document images through platform chats. If you provide a document to the administration for verification, it is used only to review that verification and kept only as long as needed for that purpose and for legal compliance.\n\nVoice calls\nVoice calls inside the platform use WebRTC between the two parties. To establish the connection your device may contact a Google STUN server (stun.l.google.com), which will see your IP address, and the encrypted media may pass through a TURN server if one is configured in the deployment. We do not record voice calls.\n\nSign-in through external providers\nIf you choose to sign in through Google, Apple, X or Snapchat, the provider shares with us — with your consent there — your account identifier, name and email address to the extent it makes them available, and we use them to create your account and sign you in. The provider's handling of your data is governed by its own privacy policy.\n\nExternal scripts and error monitoring\nThe web page loads an external script from assets.emergent.sh (Emergent), which may receive technical data such as your IP address, browser type and page-usage data. The Sentry service may also be optionally enabled in the deployment to monitor server errors; it then receives error reports and technical data about the device and request, without personal data being sent by default. If the service is not enabled, no data is sent to it.\n\nSharing and no sale of data\nWe do not sell your data to any third party. We share data only with the service providers named in this policy to operate the platform, when there is a binding legal request, or to protect rights and safety and prevent fraud. What you publish in your listing or profile is visible to the public, so do not publish anything you do not want shown.\n\nData retention and account deletion\nWe keep your data while your account is active or as needed to operate the service, comply with the law, and prevent fraud. You can request account deletion from Settings; the request is reviewed by the administration and is not carried out immediately, and backups or security logs may remain for an additional period before being deleted or anonymized.\n\nRetention summary\nIn short: account, listing and chat data remain while the account is active or as long as needed for the service, compliance and fraud prevention; verification codes and external sign-in states are short-lived and expire automatically; unpublished listing drafts expire and are deleted together with their orphaned media; analytics and security logs and backups may remain for an additional period after account deletion before being deleted or anonymised. We do not currently apply a single automatic deletion deadline to all data.\n\nYour rights and contacting us\nYou can edit your profile data and turn off notifications yourself, and you can write to us to request access to, correction of, or deletion of your data, or to object to a particular processing, and we will respond to the extent the law applicable to you allows.\n\nFor questions about this policy, write to us at: contact@alhraj.online",
+        'body_en': "We care about protecting your data. Here's what we collect and how we use it:\n\nLast updated: 2026-12-10\n\nAccount and profile data\nWe collect your name, email address, phone number if you provide it, profile photo, and the country and city you choose, as well as sign-in data when you use external identity providers, in order to create and operate your account and contact you about the service.\n\nListings, media, and chats\nThe text, photos, and videos in your listings are uploaded to and stored with the Cloudinary service and shown publicly to anyone browsing the platform. Chat messages and media sent in chats are stored to operate the conversation and may be reviewed when abuse is reported or to comply with the law.\n\nLocation and IP address\nTo detect your country automatically, your IP address may be sent to the location services ip-api.com, ipapi.co, and ipinfo.io. We only request your precise location with your device or browser permission, for example to show nearby listings or share your location in a chat, and you can refuse or turn off that permission in your device settings.\n\nDevice and notifications\nWe collect basic device and browser information to operate and secure the service. If you enable notifications, we store Expo push tokens for the app and Web Push tokens for the browser to send message and offer alerts, and you can turn notifications off in your device or browser settings at any time.\n\nOur first-party analytics\nWe record usage events inside the platform, such as page and listing views, searches, and sessions, in our own analytics records to measure performance, improve the service, and prevent abuse and fraud.\n\nPostHog and Google Analytics\nWe use the PostHog service to analyze interface usage, which may include session recording of interface interactions to understand faults and improve the experience. Google Analytics 4 may also run only when its ID is configured in the deployment environment, with IP anonymization enabled. This analytics data may be processed by these providers outside your country.\n\nAI features\nWhen you use AI features, your listing text or photo or your question may be sent to external AI providers configured by the platform operator, such as Gemini or an OpenAI-compatible provider, to produce a price suggestion, description, or reply, or to help moderate content. Do not send sensitive data through these features that the feature does not need.\n\nEmail\nWe send verification, password-reset, and alert emails through the Resend service, which processes your email address and the message content for the purpose of sending only.\n\nCookies and local storage\nWe use cookies and local storage in your browser to keep your session and sign-in tokens, language, theme, country, preferences, and listing drafts, in addition to analytics identifiers from PostHog and Google Analytics when they run. Deleting this data from your browser may sign you out and lose your preferences.\n\nPhone and identity verification\nWhen you verify your mobile number, your number may be sent to Twilio Verify to send and check the verification code. Identity verification happens off-platform or through admin review; we record the verification outcome, its expiry date and method, and we do not ask you to send identity-document images through platform chats. If you provide a document to the administration for verification, it is used only to review that verification and kept only as long as needed for that purpose and for legal compliance.\n\nVoice calls\nVoice calls inside the platform use WebRTC between the two parties. To establish the connection your device may contact a Google STUN server (stun.l.google.com), which will see your IP address, and the encrypted media may pass through a TURN server if one is configured in the deployment. We do not record voice calls.\n\nSign-in through external providers\nIf you choose to sign in through Google, Apple, X or Snapchat, the provider shares with us — with your consent there — your account identifier, name and email address to the extent it makes them available, and we use them to create your account and sign you in. The provider's handling of your data is governed by its own privacy policy.\n\nExternal scripts and error monitoring\nThe Sentry service may optionally be enabled in the deployment to monitor server errors; it then receives error reports and technical data about the device and request, without personal data being sent by default. If the service is not enabled, no data is sent to it.\n\nSharing and no sale of data\nWe do not sell your data to any third party. We share data only with the service providers named in this policy to operate the platform, when there is a binding legal request, or to protect rights and safety and prevent fraud. What you publish in your listing or profile is visible to the public, so do not publish anything you do not want shown.\n\nData retention and account deletion\nWe keep your data while your account is active or as needed to operate the service, comply with the law, and prevent fraud. You can request account deletion from Settings; the request is reviewed by the administration and is not carried out immediately, and backups or security logs may remain for an additional period before being deleted or anonymized.\n\nRetention summary\nIn short: account, listing and chat data remain while the account is active or as long as needed for the service, compliance and fraud prevention; verification codes and external sign-in states are short-lived and expire automatically; unpublished listing drafts expire and are deleted together with their orphaned media; analytics and security logs and backups may remain for an additional period after account deletion before being deleted or anonymised. We do not currently apply a single automatic deletion deadline to all data.\n\nYour rights and contacting us\nYou can edit your profile data and turn off notifications yourself, and you can write to us to request access to, correction of, or deletion of your data, or to object to a particular processing, and we will respond to the extent the law applicable to you allows.\n\nFor questions about this policy, write to us at: contact@alhraj.online",
     },
     'refunds': {
         'title': 'سياسة الاسترداد ونقاط Coins',
@@ -32001,6 +32464,54 @@ async def startup():
                       [("status", 1),
                        ("availability_confirmed_at", 1)],
                       name="reconfirm_sweep")
+    # Batch4 trust core: duplicate-photo candidate lookup (URL
+    # fingerprint / exact dHash / LSH bands, always country-scoped),
+    # identifier duplicate lookup, admin risk queue, viewings.
+    await _safe_index(db.listings,
+                      [("country_code", 1),
+                       ("media_hashes.url_hash", 1)],
+                      name="dup_photo_url")
+    await _safe_index(db.listings,
+                      [("country_code", 1),
+                       ("media_hashes.dhash", 1)],
+                      name="dup_photo_dhash")
+    await _safe_index(db.listings,
+                      [("country_code", 1), ("media_hash_bands", 1)],
+                      name="dup_photo_bands")
+    await _safe_index(db.listings,
+                      [("country_code", 1),
+                       ("identifiers.imei.hash", 1)],
+                      name="dup_imei", sparse=True)
+    await _safe_index(db.listings,
+                      [("country_code", 1),
+                       ("identifiers.vin.hash", 1)],
+                      name="dup_vin", sparse=True)
+    await _safe_index(db.listings,
+                      [("risk_level", 1), ("created_at", -1)],
+                      name="admin_risk_queue")
+    await _safe_index(db.viewing_appointments, "id", unique=True)
+    await _safe_index(db.viewing_appointments,
+                      [("buyer_id", 1), ("country_code", 1),
+                       ("proposed_at", 1)],
+                      name="viewings_buyer")
+    await _safe_index(db.viewing_appointments,
+                      [("seller_id", 1), ("country_code", 1),
+                       ("proposed_at", 1)],
+                      name="viewings_seller")
+    await _safe_index(db.viewing_appointments,
+                      [("status", 1), ("proposed_at", 1)],
+                      name="viewings_reminder_sweep")
+    await _safe_index(db.viewing_appointments,
+                      [("proposer_id", 1), ("country_code", 1),
+                       ("created_at", -1)],
+                      name="viewings_proposer_cap")
+    # One pending proposal per buyer+listing, enforced atomically
+    # (the count check alone races under concurrent proposes).
+    await _safe_index(db.viewing_appointments,
+                      [("buyer_id", 1), ("listing_id", 1)],
+                      name="viewings_one_pending", unique=True,
+                      partialFilterExpression={
+                          "status": "proposed"})
     # search_terms is country-scoped (trending/evidence never aggregate
     # across markets): uniqueness is (country_code, q_lower). The old
     # unique q_lower-only index made the same query in a second country
