@@ -2236,7 +2236,8 @@ async def _rotate_auth_session(user: dict, request: Request, session_id: str, ol
 
 # --- Smoke round 8 shared auth helpers ---
 _USER_SECRET_FIELDS = ("_id", "password_hash", "mfa_secret",
-                       "mfa_recovery_hashes", "mfa_last_totp_counter")
+                       "mfa_recovery_hashes", "mfa_last_totp_counter",
+                       "coins_network_hash", "coins_device_hash")
 
 
 def _public_user(user: dict) -> dict:
@@ -3507,6 +3508,13 @@ async def register(body: RegisterIn, request: Request, response: Response):
         "banned": False,
         "referral_code": gen_referral_code(body.name),
         "referred_by": referred_by,
+        "coins_network_hash": _coins_eco.network_hash(
+            _REQUEST_IP.get()),
+        "coins_device_hash": _coins_eco.device_hash(
+            _REQUEST_IP.get(),
+            (getattr(request, "headers", {}) or {}).get(
+                "user-agent", "") if hasattr(
+                    getattr(request, "headers", None), "get") else ""),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.users.insert_one(user)
@@ -3521,7 +3529,7 @@ async def register(body: RegisterIn, request: Request, response: Response):
         if cfg.get("referral_enabled", True):
             await db.referral_events.update_one(
                 {"invitee_id": uid},
-                {"$setOnInsert": {"id": str(uuid.uuid4()), "inviter_code": referred_by, "invitee_id": uid, "status": "pending", "reward_points": int(cfg.get("referral_coins", 25)), "country_code": body.country_code, "qualification": "email_verified", "created_at": datetime.now(timezone.utc).isoformat()}},
+                {"$setOnInsert": {"id": str(uuid.uuid4()), "inviter_code": referred_by, "invitee_id": uid, "status": "pending", "reward_points": int(cfg.get("referral_coins", 20)), "country_code": body.country_code, "qualification": "verified+approved_listing+7d", "created_at": datetime.now(timezone.utc).isoformat()}},
                 upsert=True,
             )
     # Send verification email (non-blocking failure)
@@ -3543,6 +3551,8 @@ async def register(body: RegisterIn, request: Request, response: Response):
     user.pop("_id", None)
     user.pop("mfa_secret", None)
     user.pop("mfa_recovery_hashes", None)
+    user.pop("coins_network_hash", None)
+    user.pop("coins_device_hash", None)
     return {"user": user, "access_token": access, "refresh_token": refresh}
 
 @api.post("/auth/login")
@@ -4321,6 +4331,7 @@ async def confirm_phone_verification(body: PhoneVerificationConfirmIn, user: dic
     }})
     await db.phone_verification_attempts.delete_many({"user_id": user["id"], "phone_full": phone_full})
     await _security_event(user["id"], "phone_verified", meta={"country_code": active_cc})
+    await _coins_on_verified(user["id"])
     verified_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0, "mfa_secret": 0, "mfa_recovery_hashes": 0, "mfa_last_totp_counter": 0})
     return {"verified": True, "user": _public_user(verified_user or {})}
 
@@ -6318,13 +6329,16 @@ async def get_my_referral(user: dict = Depends(get_current_user)):
     if not code:
         code = gen_referral_code(user["name"])
         await db.users.update_one({"id": user["id"]}, {"$set": {"referral_code": code}})
-    # Only qualified (email-verified) invitees count toward badge/board:
-    # unverified sybil signups must not farm rank (smoke round 6).
-    invited = await db.users.count_documents(
-        {"referred_by": code, "email_verified": True, "banned": {"$ne": True}})
+    # Only qualified invites (verified + approved listing + 7d,
+    # Slice B) count toward badge/milestones: sybil signups must
+    # not farm rank or coins.
+    invited = await db.referral_events.count_documents(
+        {"inviter_code": code,
+         "status": {"$in": ["qualified", "rewarded",
+                            "qualified_rollover"]}})
     referral_events = await db.referral_events.find({"inviter_code": code}, {"_id": 0}).sort("created_at", -1).limit(100).to_list(length=100)
     _all_events = await db.referral_events.find(
-        {"inviter_code": code, "status": {"$in": ["qualified", "rewarded"]}},
+        {"inviter_code": code, "status": {"$in": ["qualified", "rewarded", "qualified_rollover"]}},
         {"_id": 0, "reward_points": 1}).to_list(length=10000)
     reward_points = sum(int(x.get("reward_points") or 0) for x in _all_events)
     referral_events = [{k: v for k, v in x.items() if k not in ("invitee_id", "inviter_code")} for x in referral_events]
@@ -6335,7 +6349,7 @@ async def get_my_referral(user: dict = Depends(get_current_user)):
         badge = "موثّق فضي 🥈"
     elif invited >= 5:
         badge = "موثّق برونزي 🥉"
-    next_m = 5 if invited < 5 else (10 if invited < 10 else (25 if invited < 25 else None))
+    next_m = 5 if invited < 5 else (10 if invited < 10 else (25 if invited < 25 else (50 if invited < 50 else None)))
     return {"code": code, "invited_count": invited, "badge": badge, "next_milestone": next_m, "reward_points": reward_points, "qualified_count": len(_all_events), "events": referral_events}
 
 @api.get("/referral/leaderboard")
@@ -6354,14 +6368,16 @@ async def referral_leaderboard(request: Request, country_code: Optional[str] = N
         except HTTPException:
             active_cc = country_code_or_default(None)
     limit = max(1, min(int(limit or 10), 50))
+    # Slice B: board counts QUALIFIED invites only (verified +
+    # approved listing + 7d), never raw signups.
     pipeline = [
-        {"$match": {"referred_by": {"$nin": [None, ""], "$exists": True},
-                    "country_code": active_cc, "banned": {"$ne": True},
-                    "email_verified": True}},
-        {"$group": {"_id": "$referred_by", "count": {"$sum": 1}}},
+        {"$match": {"status": {"$in": ["qualified", "rewarded",
+                                       "qualified_rollover"]},
+                    "country_code": active_cc}},
+        {"$group": {"_id": "$inviter_code", "count": {"$sum": 1}}},
         {"$sort": {"count": -1, "_id": 1}}, {"$limit": limit * 3},
     ]
-    rows = await db.users.aggregate(pipeline).to_list(length=limit * 3)
+    rows = await db.referral_events.aggregate(pipeline).to_list(length=limit * 3)
     # Batched referrer lookup (7B N+1); country/ban filter unchanged.
     _referrers = {}
     if rows:
@@ -6783,6 +6799,11 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         await _analytics_event("listing_published", user_id=user["id"],
                                country_code=effective_cc,
                                listing_id=listing_id)
+        # Slice B publish earn (pending 48h). Never blocks publish.
+        try:
+            await _coins_on_listing_approved(doc)
+        except Exception as _ce:
+            logger.warning(f"[coins] publish earn {listing_id}: {_ce}")
 
     # If a banned word or suspicious pattern triggered moderation, ping all admins
     # with the specific flag codes so the queue at /admin/listings/pending is actionable.
@@ -8797,28 +8818,42 @@ async def _featured_pool_counts(item: dict, now: datetime) -> tuple:
 
 
 async def _user_featured_count(user_id: str, now: datetime) -> int:
+    # Only publicly featured listings count: a sold/expired/rejected
+    # listing kept is_boosted until expiry and blocked the seller
+    # from featuring a live listing (and inflated the wallet count).
     return int(await db.listings.count_documents(
         {"user_id": user_id, "is_boosted": True,
-         "boost_until": {"$gt": now.isoformat()}}) or 0)
+         "boost_until": {"$gt": now.isoformat()},
+         "status": "active",
+         "moderation": {"$in": ["approved", None]},
+         "is_demo": {"$ne": True},
+         "$or": [{"expires_at": {"$exists": False}},
+                 {"expires_at": None},
+                 {"expires_at": {"$gt": now.isoformat()}}]}) or 0)
 
 
 async def _coins_user_level(user_id: str) -> int:
-    """Level interface for Slice B: it maintains users.coins_level
-    from publish/referral milestones; absent means level 1."""
-    u = await db.users.find_one({"id": user_id},
-                                {"_id": 0, "coins_level": 1})
+    """Slice B maintains users.coins_level (1-4) from approved
+    listings / qualified invites / rating / reports; recomputed
+    live so discounts and concurrent limits are never stale."""
     try:
-        return max(1, int((u or {}).get("coins_level") or 1))
-    except (TypeError, ValueError):
-        return 1
+        return int((await _coins_recompute_level(user_id))["level"])
+    except Exception:
+        u = await db.users.find_one({"id": user_id},
+                                    {"_id": 0, "coins_level": 1})
+        try:
+            return max(1, int((u or {}).get("coins_level") or 1))
+        except (TypeError, ValueError):
+            return 1
 
 
 async def _feature_quote(item: dict, user: dict, product: dict,
                          cfg: dict, now: datetime) -> dict:
     total, featured = await _featured_pool_counts(item, now)
-    quote = _coins_eco.feature_quote(
-        int(product["cost"]), total, featured, cfg)
     level = await _coins_user_level(user["id"])
+    quote = _coins_eco.feature_quote(
+        int(product["cost"]), total, featured, cfg,
+        discount_pct=_coins_eco.level_discount_pct(cfg, level))
     limit = _coins_eco.concurrent_limit(cfg, level)
     current = await _user_featured_count(user["id"], now)
     quote.update({
@@ -8829,6 +8864,7 @@ async def _feature_quote(item: dict, user: dict, product: dict,
         "concurrent_current": current,
         "concurrent_reached": current >= limit,
         "balance": await _coins_balance(user["id"]),
+        "spend_gate": await _coins_spend_gate(user["id"]),
     })
     return quote
 
@@ -8912,6 +8948,10 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
                         "charged_coins": 0,
                         "balance": await _coins_balance(user["id"])}
             raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
+    if not is_admin:
+        # Slice B: new accounts cannot spend before verified +
+        # approved listing (replay above stays a duplicate).
+        await _coins_assert_can_spend(user)
     if item.get("is_boosted") and \
             str(item.get("boost_until") or "") > now.isoformat():
         # No re-feature (and no extension) before expiry. Checked
@@ -8977,7 +9017,7 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
                       {"expires_at": None},
                       {"expires_at": {"$gt": now.isoformat()}}]},
          ]},
-        {"$set": {"is_boosted": True, "boost_until": boost_until, "boost_product_id": product_id, "boost_strength": strength, "boost_country_code": _listing_cc}},
+        {"$set": {"is_boosted": True, "boost_until": boost_until, "boost_product_id": product_id, "boost_strength": strength, "boost_country_code": _listing_cc, "boost_claimed_at": now.isoformat()}},
     )
     if not claim.matched_count:
         current = await db.listings.find_one({"id": listing_id}, {"_id": 0, "boost_until": 1, "is_boosted": 1, "status": 1}) or {}
@@ -8991,11 +9031,30 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
         raise HTTPException(409, "لا يمكن تمييز الإعلان في حالته الحالية")
     if not is_admin and quote is not None:
         # Post-claim recount closes the race where two features pass
-        # the pre-checks together: the loser unclaims before charging.
-        _over_concurrent = await _user_featured_count(
-            user["id"], now) > quote["concurrent_limit"]
+        # the pre-checks together. Re-review: a plain recount made
+        # BOTH racers unclaim; earliest claim wins deterministically
+        # (legacy featured rows without a claim stamp rank first).
+        async def _claim_rank(query):
+            rows = await db.listings.find(
+                query, {"_id": 0, "id": 1,
+                        "boost_claimed_at": 1}).to_list(length=1000)
+            rows.sort(key=lambda r: (str(r.get("boost_claimed_at")
+                                         or ""), str(r.get("id"))))
+            ids = [r["id"] for r in rows]
+            return (ids.index(listing_id) + 1
+                    if listing_id in ids else len(ids) + 1)
+        _over_concurrent = await _claim_rank(
+            {"user_id": user["id"], "is_boosted": True,
+             "boost_until": {"$gt": now.isoformat()},
+             "status": "active",
+             "moderation": {"$in": ["approved", None]},
+             "is_demo": {"$ne": True}}) > quote["concurrent_limit"]
         _total, _featured = await _featured_pool_counts(item, now)
-        _over_cap = bool(_total) and _featured > \
+        _pool = _public_pool_filter(item, now)
+        _over_cap = bool(_total) and _pool is not None and \
+            await _claim_rank(
+                {**_pool, "is_boosted": True,
+                 "boost_until": {"$gt": now.isoformat()}}) > \
             _coins_eco.inventory_allowed(_total, cfg)
         if _over_concurrent or _over_cap:
             await db.listings.update_one(
@@ -9015,12 +9074,21 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
                 raise HTTPException(402, f"رصيد الـCoins غير كافٍ لترويج الإعلان ({cost} Coins)")
             charged = cost
         if charged:
-            key = str((body or {}).get("idempotency_key") or f"boost:{listing_id}:{product_id}:{boost_until[:13]}")[:160]
-            _tx = await _coins_log(user["id"], "spend", -charged, "listing_boost", listing_id, key, {"product_id": product_id, "duration_hours": duration_hours, "strength": strength, "base_cost": (quote or {}).get("base_cost", cost), "scarcity_applied": bool((quote or {}).get("scarcity_applied")), "featured_share_pct": (quote or {}).get("featured_share_pct")})
+            # Default key must be unique per charge: the old
+            # hour-bucketed key collided on unboost+re-feature
+            # within the hour (charged, no ledger row).
+            key = str((body or {}).get("idempotency_key")
+                      or f"boost:{listing_id}:{uuid.uuid4()}")[:160]
+            _tx = await _coins_log(user["id"], "spend", -charged, "listing_boost", listing_id, key, {"product_id": product_id, "duration_hours": duration_hours, "strength": strength, "base_cost": (quote or {}).get("base_cost", cost), "discount_pct": (quote or {}).get("discount_pct", 0), "level": (quote or {}).get("level"), "scarcity_applied": bool((quote or {}).get("scarcity_applied")), "featured_share_pct": (quote or {}).get("featured_share_pct")})
             if _tx.get("ref_id") != listing_id:
                 # Lost a same-key race on another listing: the except
                 # path refunds and unclaims.
                 raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
+    except DuplicateKeyError:
+        if charged:
+            await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": charged}})
+        await db.listings.update_one({"id": listing_id, "boost_until": boost_until}, {"$set": {"is_boosted": False}, "$unset": {"boost_until": ""}})
+        raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
     except Exception:
         if charged:
             await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": charged}})
@@ -10618,6 +10686,10 @@ async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)
     if _lfmt.is_auction_listing(item):
         await _broadcast_auction_terminal(listing_id, "deleted", "deleted")
     related_deleted = await _delete_listing_related_records(listing_id)
+    try:
+        await _coins_clawback_listing(listing_id, "deleted")
+    except Exception as _ce:
+        logger.warning(f"[coins] clawback {listing_id}: {_ce}")
     _cache_invalidate()
     # Fire-and-forget Cloudinary cleanup so the API response stays fast.
     asyncio.create_task(_cleanup_listing_media(listing_id, media_to_clean))
@@ -16854,6 +16926,11 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
             # saved-search alerts fire now (dispatch no-ops unless the
             # listing is active+approved; dedupe covers re-approval).
             asyncio.create_task(_dispatch_saved_search_alerts_bg(item))
+            try:
+                await _coins_on_listing_approved(
+                    item, use_request_ip=False)
+            except Exception as _ce:
+                logger.warning(f"[coins] publish earn {lid}: {_ce}")
     return {"updated": r.modified_count}
 
 
@@ -16893,6 +16970,10 @@ async def admin_reject(lid: str, user: dict = Depends(require_admin)):
         if item and item.get("user_id"):
             title = item.get("title", "إعلانك")
             await _send_user_notification(item["user_id"], ntype="listing_rejected", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid}, pref_key="listing_status", template="listing_rejected", params={"title": title})
+        try:
+            await _coins_clawback_listing(lid, "rejected")
+        except Exception as _ce:
+            logger.warning(f"[coins] clawback {lid}: {_ce}")
     return {"updated": r.modified_count}
 
 # Round 9 P0: admin user reads are an ALLOWLIST projection. The raw
@@ -17432,6 +17513,10 @@ async def admin_bulk_delete_listings(body: dict, user: dict = Depends(require_ad
         if _lfmt.is_auction_listing(item):
             await _broadcast_auction_terminal(item["id"], "deleted", "deleted")
         related = await _delete_listing_related_records(item["id"])
+        try:
+            await _coins_clawback_listing(item["id"], "admin_bulk_deleted")
+        except Exception as _ce:
+            logger.warning(f"[coins] clawback {item['id']}: {_ce}")
         related_deleted += sum(v for v in related.values() if isinstance(v, int))
         media = _listing_media_for_cleanup(item)
         media_queued += len(media["images"]) + len(media["videos"]) + len(media["models"])
@@ -17461,6 +17546,10 @@ async def admin_delete_listing(lid: str, user: dict = Depends(require_admin)):
         if _lfmt.is_auction_listing(item):
             await _broadcast_auction_terminal(lid, "deleted", "deleted")
         related_deleted = await _delete_listing_related_records(lid)
+        try:
+            await _coins_clawback_listing(lid, "admin_deleted")
+        except Exception as _ce:
+            logger.warning(f"[coins] clawback {lid}: {_ce}")
         await _admin_log(user["id"], "listing_delete", lid,
                          {"bids_erased": _bids} if _bids else None)
         _cache_invalidate()
@@ -20024,6 +20113,9 @@ async def _smart_notifications_worker():
                 _coins_sweep = await _process_coins_expiry(now)
                 if any(_coins_sweep.values()):
                     logger.info(f"[coins-expiry] {_coins_sweep}")
+                _earn_sweep = await _process_coins_earn_sweep(now)
+                if any(_earn_sweep.values()):
+                    logger.info(f"[coins-earn] {_earn_sweep}")
             if now.minute % 15 == 0:
                 lifecycle = await _process_listing_lifecycle(now)
                 if any(lifecycle.values()):
@@ -20110,20 +20202,10 @@ async def verify_email(token: Annotated[str, Query(max_length=512)], request: Re
         await db.email_verify_tokens.delete_one({"token": token})
         raise HTTPException(400, "رابط غير صالح")
     await db.users.update_one({"id": rec["user_id"]}, {"$set": {"email_verified": True}})
-    referral = await db.referral_events.find_one({"invitee_id": rec["user_id"], "status": "pending"}, {"_id": 0})
-    if referral:
-        changed = await db.referral_events.update_one({"id": referral["id"], "status": "pending"}, {"$set": {"status": "qualified", "qualified_at": datetime.now(timezone.utc).isoformat()}})
-        if changed.modified_count:
-            cfg = await _economy_config()
-            reward = int(cfg.get("referral_coins") if cfg.get("referral_enabled", True) else 0)
-            referrer = await db.users.find_one({"referral_code": referral["inviter_code"]}, {"_id": 0, "id": 1})
-            if referrer and reward > 0:
-                tx, duplicate = await _coin_mutation(referrer["id"], reward, "referral_reward", "qualified_referral", referral.get("invitee_id"), f"referral_reward:{referral.get('id')}", {"inviter_code": referral["inviter_code"], "qualification": "email_verified"})
-                if not duplicate:
-                    await db.users.update_one({"id": referrer["id"]}, {"$inc": {"referral_points": reward}})
-                    await db.referral_events.update_one({"id": referral["id"]}, {"$set": {"status": "rewarded", "rewarded_at": datetime.now(timezone.utc).isoformat(), "reward_transaction_id": tx.get("id"), "reward_coins": reward}})
-                    await _analytics_event("referral_qualified", user_id=referrer["id"], referral_code=referral["inviter_code"])
-                    await _analytics_event("coins_earned", user_id=referrer["id"], referral_code=referral["inviter_code"])
+    # Slice B: verification pays welcome 30 once and may complete
+    # invite qualification (also needs approved listing + 7d, so
+    # email alone no longer pays the inviter).
+    await _coins_on_verified(rec["user_id"])
     await db.email_verify_tokens.delete_one({"token": token})
     return {"success": True, "message": "تم تأكيد البريد بنجاح"}
 
@@ -20532,6 +20614,8 @@ async def admin_set_identity_verification(
                      {"verified": body.verified,
                       "expires_days": body.expires_days if body.verified else None,
                       "method": update.get("identity_method")})
+    if body.verified:
+        await _coins_on_verified(target_id)
     fresh = await db.users.find_one({"id": target_id}, {"_id": 0}) or {}
     return {"user_id": target_id, **_trust.verification_block(fresh)}
 
@@ -20776,6 +20860,10 @@ async def rate_seller(seller_id: str, body: RatingIn, user: dict = Depends(get_c
                           "seller_id": seller_id, "created_at": now}},
         upsert=True,
     )
+    try:
+        await _coins_recompute_level(seller_id)
+    except Exception:
+        pass
     return {"success": True}
 
 
@@ -26391,6 +26479,23 @@ class EconomyConfigIn(BaseModel):
     coins_expiry_days: Optional[int] = Field(default=None, ge=1, le=3650)
     coins_expiry_warning_days: Optional[int] = Field(default=None, ge=0, le=90)
     monthly_earn_cap: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    # Slice B earning guardrails (admin-tunable, no code deploy).
+    referral_invitee_coins: Optional[int] = Field(default=None, ge=0, le=100_000)
+    publish_coins: Optional[int] = Field(default=None, ge=0, le=10_000)
+    publish_daily_cap: Optional[int] = Field(default=None, ge=0, le=100_000)
+    publish_hold_hours: Optional[int] = Field(default=None, ge=0, le=720)
+    publish_clawback_days: Optional[int] = Field(default=None, ge=0, le=90)
+    publish_milestones: Optional[dict] = None
+    referral_milestones: Optional[dict] = None
+    referral_monthly_cap: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    referral_qualify_days: Optional[int] = Field(default=None, ge=0, le=365)
+    share_daily_cap: Optional[int] = Field(default=None, ge=0, le=10_000)
+    publish_network_daily_cap: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    share_network_daily_cap: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    share_visitor_daily_cap: Optional[int] = Field(default=None, ge=0, le=10_000)
+    referral_network_monthly_cap: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    welcome_network_daily_cap: Optional[int] = Field(default=None, ge=0, le=1_000_000)
+    level_discounts: Optional[dict] = None
 
 
 class ListingShareIn(BaseModel):
@@ -26466,7 +26571,13 @@ async def _coins_log(user_id: str, kind: str, amount: int, purpose: str, ref_id:
     if idempotency_key:
         existing = await db.coins_ledger.find_one({"user_id": user_id, "idempotency_key": idempotency_key}, {"_id": 0})
         if existing:
-            return existing
+            # Re-review: returning the existing row silently let a
+            # concurrent same-key caller keep its balance mutation
+            # with no ledger row (double mint / double charge).
+            # Raise like the unique index does; every caller that
+            # mutated balance first compensates on DuplicateKeyError.
+            raise DuplicateKeyError(
+                f"coins_ledger idempotency_key {idempotency_key!r}")
     metadata = dict(metadata or {})
     created_at = datetime.now(timezone.utc)
     if int(amount) > 0 and not metadata.get("expires_at"):
@@ -26482,7 +26593,7 @@ async def _coins_log(user_id: str, kind: str, amount: int, purpose: str, ref_id:
     return {k: v for k, v in doc.items() if k != "_id"}
 
 
-async def _coin_mutation(user_id: str, amount: int, tx_type: str, purpose: str, ref_id: Optional[str], idempotency_key: str, metadata: Optional[dict] = None) -> tuple[dict, bool]:
+async def _coin_mutation(user_id: str, amount: int, tx_type: str, purpose: str, ref_id: Optional[str], idempotency_key: str, metadata: Optional[dict] = None, allow_negative: bool = False) -> tuple[dict, bool]:
     """Apply a coin balance change once and persist an auditable ledger row.
 
     Mongo deployments without replica-set transactions use a guarded balance update
@@ -26493,7 +26604,7 @@ async def _coin_mutation(user_id: str, amount: int, tx_type: str, purpose: str, 
         return existing, True
     before = await _coins_balance(user_id)
     query = {"id": user_id}
-    if amount < 0:
+    if amount < 0 and not allow_negative:
         query["coins_balance"] = {"$gte": abs(amount)}
     changed = await db.users.update_one(query, {"$inc": {"coins_balance": amount}})
     if not changed.modified_count:
@@ -26534,7 +26645,7 @@ async def _claim_monthly_earn(user_id: str, amount: int, cap: int,
     if amount <= 0 or cap <= 0:
         return 0
     month, _start, _end = _coins_eco.month_window(now)
-    for _ in range(4):
+    for _ in range(25):  # CAS retries: 4 exhausted under concurrency
         doc = await db.coins_earn_caps.find_one(
             {"user_id": user_id, "month": month}, {"_id": 0})
         if doc:
@@ -26616,6 +26727,845 @@ async def _coins_award(user_id: str, amount: int, tx_type: str,
             "duplicate": False, "monthly_earn_cap": cap}
 
 
+
+# ============================================================
+# Slice B earning: publish / invites / welcome / share / levels
+# (design COINS-ECONOMY-AR.md sections 4, 5, 7). Every award
+# routes through _coins_award (monthly 600 cap + ledger +
+# idempotency + 180d lot expiry). Holds/rollovers live in
+# coins_publish_events / coins_pending_awards and release via
+# _process_coins_earn_sweep (hourly worker + opportunistic
+# coins_me). Group caps use hashed subnet/device signals only.
+# ============================================================
+def _coins_user_verified(user) -> bool:
+    """Verified = email OR phone OR identity (design section 4)."""
+    if not isinstance(user, dict):
+        return False
+    return bool(user.get("email_verified")
+                or user.get("phone_verified")
+                or identity_verified_active(user))
+
+
+async def _coins_network_for_user(user_id: str) -> Optional[str]:
+    u = await db.users.find_one(
+        {"id": user_id}, {"_id": 0, "coins_network_hash": 1})
+    if u and u.get("coins_network_hash"):
+        return u["coins_network_hash"]
+    try:
+        session = await db.auth_sessions.find_one(
+            {"user_id": user_id}, {"_id": 0, "ip": 1},
+            sort=[("created_at", -1)])
+    except Exception:
+        session = None
+    return _coins_eco.network_hash((session or {}).get("ip"))
+
+
+async def _claim_cap(kind: str, scope: str, period: str,
+                     amount: int, cap: int) -> int:
+    """Atomically claim up to ``amount`` of a period cap counter."""
+    amount, cap = int(amount), int(cap)
+    if amount <= 0 or cap <= 0 or not scope:
+        return 0
+    for _ in range(25):  # CAS retries: 4 exhausted under concurrency
+        doc = await db.coins_cap_counters.find_one(
+            {"kind": kind, "scope": scope, "period": period},
+            {"_id": 0})
+        if doc:
+            used = int(doc.get("used") or 0)
+            claim = min(amount, cap - used)
+            if claim <= 0:
+                return 0
+            claimed = await db.coins_cap_counters.update_one(
+                {"kind": kind, "scope": scope, "period": period,
+                 "used": used},
+                {"$inc": {"used": claim}})
+            if claimed.modified_count:
+                return claim
+            continue
+        claim = min(amount, cap)
+        try:
+            await db.coins_cap_counters.insert_one({
+                "id": str(uuid.uuid4()), "kind": kind, "scope": scope,
+                "period": period, "used": claim,
+                "created_at": datetime.now(timezone.utc).isoformat()})
+            return claim
+        except DuplicateKeyError:
+            continue
+    return 0
+
+
+async def _release_cap(kind: str, scope: str, period: str,
+                       amount: int):
+    if amount > 0 and scope:
+        await db.coins_cap_counters.update_one(
+            {"kind": kind, "scope": scope, "period": period,
+             "used": {"$gte": int(amount)}},
+            {"$inc": {"used": -int(amount)}})
+
+
+def _next_month_start(now: datetime) -> datetime:
+    start = now.replace(day=1, hour=0, minute=0, second=0,
+                        microsecond=0)
+    return (start.replace(year=start.year + 1, month=1)
+            if start.month == 12
+            else start.replace(month=start.month + 1))
+
+
+async def _coins_queue_pending(user_id: str, kind: str, amount: int,
+                               release_at: datetime, award_key: str,
+                               tx_type: str, purpose: str,
+                               ref_id: Optional[str],
+                               metadata: Optional[dict] = None) -> dict:
+    """Queue a rollover remainder; idempotent on award_key."""
+    if amount <= 0:
+        return {"queued": 0}
+    doc = {"id": str(uuid.uuid4()), "user_id": user_id, "kind": kind,
+           "amount": int(amount), "status": "pending",
+           "release_at": release_at.isoformat(),
+           "award_key": award_key, "tx_type": tx_type,
+           "purpose": purpose, "ref_id": ref_id,
+           "metadata": dict(metadata or {}),
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    _existing_pending = await db.coins_pending_awards.find_one(
+        {"award_key": award_key}, {"_id": 0})
+    if _existing_pending:
+        return {"queued": int(_existing_pending.get("amount") or 0),
+                "duplicate": True, "pending": _existing_pending}
+    try:
+        await db.coins_pending_awards.insert_one(doc)
+    except DuplicateKeyError:
+        existing = await db.coins_pending_awards.find_one(
+            {"award_key": award_key}, {"_id": 0})
+        return {"queued": int((existing or {}).get("amount") or 0),
+                "duplicate": True, "pending": existing}
+    doc.pop("_id", None)
+    return {"queued": int(amount), "pending": doc}
+
+
+async def _coins_award_with_rollover(
+        user_id: str, amount: int, tx_type: str, purpose: str,
+        ref_id: Optional[str], idempotency_key: str,
+        metadata: Optional[dict] = None,
+        now: Optional[datetime] = None) -> dict:
+    """_coins_award + queue any monthly-cap remainder for next
+    month instead of losing it (referral/welcome rollover)."""
+    now = now or datetime.now(timezone.utc)
+    out = await _coins_award(user_id, amount, tx_type, purpose,
+                             ref_id, idempotency_key, metadata)
+    if out.get("capped", 0) > 0 and not out.get("duplicate"):
+        month, _s, _e = _coins_eco.month_window(now)
+        key = (idempotency_key if out.get("tx") is None
+               else f"{idempotency_key}:remainder:{month}")
+        queued = await _coins_queue_pending(
+            user_id, "monthly_rollover", out["capped"],
+            _next_month_start(now), key, tx_type, purpose, ref_id,
+            {**(metadata or {}), "rollover_from": idempotency_key})
+        out["queued_rollover"] = queued.get("queued", 0)
+    return out
+
+
+async def _coins_approved_count(user_id: str) -> int:
+    """Unique-fingerprint approved listings: current approved rows
+    union eligible publish events (deleted-after-window/sold rows
+    still count; duplicates collapse to one)."""
+    fingerprints = set()
+    rows = await db.listings.find(
+        {"user_id": user_id,
+         "moderation": {"$in": ["approved", None]},
+         "status": {"$nin": ["rejected", "deleting"]},
+         "is_demo": {"$ne": True}},
+        {"_id": 0, "title": 1, "description": 1, "category": 1,
+         "subcategory": 1, "price": 1, "images": 1}).limit(
+            1000).to_list(length=1000)
+    for row in rows:
+        fingerprints.add(_coins_eco.listing_fingerprint(row))
+    events = await db.coins_publish_events.find(
+        {"user_id": user_id,
+         "status": {"$in": ["pending", "releasing", "released",
+                            "capped"]}},
+        {"_id": 0, "fingerprint": 1}).limit(10000).to_list(
+            length=10000)
+    for event in events:
+        if event.get("fingerprint"):
+            fingerprints.add(event["fingerprint"])
+    return len(fingerprints)
+
+
+async def _coins_qualified_invites(user_id: str) -> int:
+    u = await db.users.find_one(
+        {"id": user_id}, {"_id": 0, "referral_code": 1})
+    code = (u or {}).get("referral_code")
+    if not code:
+        return 0
+    return int(await db.referral_events.count_documents(
+        {"inviter_code": code,
+         "status": {"$in": ["qualified", "rewarded",
+                            "qualified_rollover"]}}) or 0)
+
+
+async def _coins_recompute_level(user_id: str) -> dict:
+    """Maintain users.coins_level (1-4) from live signals."""
+    u = await db.users.find_one({"id": user_id}, {"_id": 0}) or {}
+    approved = await _coins_approved_count(user_id)
+    invites = await _coins_qualified_invites(user_id)
+    ratings = await db.ratings.find(
+        {"seller_id": user_id},
+        {"_id": 0, "stars": 1, "country_code": 1}).limit(
+            1000).to_list(length=1000)
+    cc = country_code_or_default(u.get("country_code"), "SA")
+    stars = [float(r["stars"]) for r in ratings
+             if r.get("stars") is not None
+             and (not r.get("country_code")
+                  or str(r["country_code"]).upper() == cc)]
+    open_reports = int(await db.reports.count_documents({
+        "status": {"$ne": "closed"},
+        "$or": [{"target_type": "user", "target_id": user_id},
+                {"reported_user_id": user_id}]}) or 0)
+    level = _coins_eco.compute_level(
+        verified=_coins_user_verified(u),
+        approved_listings=approved, qualified_invites=invites,
+        rating_avg=(sum(stars) / len(stars)) if stars else 0,
+        rating_count=len(stars), open_reports=open_reports)
+    if u.get("coins_level") != level:
+        await db.users.update_one(
+            {"id": user_id}, {"$set": {"coins_level": level}})
+    return {"level": level, "approved_listings": approved,
+            "qualified_invites": invites,
+            "rating_avg": round(sum(stars) / len(stars), 2)
+            if stars else 0,
+            "rating_count": len(stars),
+            "open_reports": open_reports,
+            "verified": _coins_user_verified(u)}
+
+
+async def _coins_spend_gate(user_id: str) -> dict:
+    """New accounts cannot spend before verified + approved
+    listing (design section 7)."""
+    u = await db.users.find_one({"id": user_id}, {"_id": 0}) or {}
+    verified = _coins_user_verified(u)
+    approved = await _coins_approved_count(user_id)
+    reasons = []
+    if not verified:
+        reasons.append("not_verified")
+    if approved < 1:
+        reasons.append("no_approved_listing")
+    return {"allowed": not reasons, "verified": verified,
+            "approved_listings": approved, "reasons": reasons}
+
+
+async def _coins_assert_can_spend(user: dict):
+    if user.get("role") == "admin":
+        return
+    gate = await _coins_spend_gate(user["id"])
+    if not gate["allowed"]:
+        raise HTTPException(403, {
+            "code": "coins_spend_locked",
+            "message": "لا يمكن صرف الـCoins قبل توثيق الحساب ونشر إعلان معتمد",
+            "reasons": gate["reasons"]})
+
+
+# ---------------------------------------------------------- publish
+async def _coins_on_listing_approved(
+        listing: dict, now: Optional[datetime] = None,
+        use_request_ip: bool = True) -> dict:
+    """Publish earn on the approval transition only: 5 capped
+    30/day + one-time milestones, pending 48h, duplicate
+    fingerprint earns nothing. Idempotent per listing."""
+    now = now or datetime.now(timezone.utc)
+    listing = listing or {}
+    listing_id, user_id = listing.get("id"), listing.get("user_id")
+    if (not listing_id or not user_id
+            or listing.get("moderation") not in ("approved", None)
+            or listing.get("status") in ("rejected", "deleting")
+            or listing.get("is_demo") is True):
+        return {"earned": 0, "reason": "not_approved"}
+    existing = await db.coins_publish_events.find_one(
+        {"listing_id": listing_id}, {"_id": 0})
+    if existing:
+        return {"earned": 0, "duplicate": True, "event": existing}
+    owner = await db.users.find_one(
+        {"id": user_id}, {"_id": 0, "id": 1, "role": 1, "banned": 1,
+                          "coins_network_hash": 1})
+    if not owner or owner.get("role") == "admin" \
+            or owner.get("banned") is True:
+        return {"earned": 0, "reason": "owner_excluded"}
+    cfg = await _economy_config()
+    fingerprint = _coins_eco.listing_fingerprint(listing)
+    _fp_seen = await db.coins_listing_fingerprints.find_one(
+        {"fingerprint": fingerprint}, {"_id": 0, "id": 1})
+    try:
+        if _fp_seen:
+            raise DuplicateKeyError("fingerprint")
+        await db.coins_listing_fingerprints.insert_one({
+            "id": str(uuid.uuid4()), "fingerprint": fingerprint,
+            "user_id": user_id, "listing_id": listing_id,
+            "created_at": now.isoformat()})
+    except DuplicateKeyError:
+        event = {"id": str(uuid.uuid4()), "user_id": user_id,
+                 "listing_id": listing_id, "fingerprint": fingerprint,
+                 "status": "duplicate", "amount": 0, "base_amount": 0,
+                 "milestone_amount": 0, "milestone_thresholds": [],
+                 "awarded_total": 0, "earned_at": now.isoformat(),
+                 "release_at": None,
+                 "clawback_until": (now + timedelta(
+                     days=int(cfg["publish_clawback_days"]))).isoformat()}
+        try:
+            await db.coins_publish_events.insert_one(event)
+        except DuplicateKeyError:
+            pass
+        return {"earned": 0, "reason": "duplicate_fingerprint",
+                "event": event}
+    day = now.date().isoformat()
+    base = await _claim_cap(
+        "publish_day", user_id, day, int(cfg["publish_coins"]),
+        int(cfg["publish_daily_cap"]))
+    # Admin-approve passes use_request_ip=False: the admin's IP
+    # must not become the seller's network group.
+    network = ((_coins_eco.network_hash(_REQUEST_IP.get())
+                if use_request_ip else None)
+               or owner.get("coins_network_hash")
+               or await _coins_network_for_user(user_id))
+    if base and network:
+        net_claim = await _claim_cap(
+            "publish_network_day", network, day, base,
+            int(cfg["publish_network_daily_cap"]))
+        if net_claim < base:
+            await _release_cap("publish_day", user_id, day,
+                               base - net_claim)
+            base = net_claim
+    event = {"id": str(uuid.uuid4()), "user_id": user_id,
+             "listing_id": listing_id, "fingerprint": fingerprint,
+             "status": "pending", "amount": base, "base_amount": base,
+             "milestone_amount": 0, "milestone_thresholds": [],
+             "awarded_total": 0, "awards": [],
+             "earned_at": now.isoformat(),
+             "release_at": (now + timedelta(
+                 hours=int(cfg["publish_hold_hours"]))).isoformat(),
+             "clawback_until": (now + timedelta(
+                 days=int(cfg["publish_clawback_days"]))).isoformat(),
+             "network_hash": network}
+    try:
+        await db.coins_publish_events.insert_one(event)
+    except DuplicateKeyError:
+        # Lost a same-listing race: hand the cap claims back.
+        await _release_cap("publish_day", user_id, day, base)
+        if base and network:
+            await _release_cap(
+                "publish_network_day", network, day, base)
+        return {"earned": 0, "duplicate": True}
+    # Milestones on the eligible (unique-fingerprint) count,
+    # claimed once per threshold even under concurrent publishes.
+    count = int(await db.coins_publish_events.count_documents(
+        {"user_id": user_id,
+         "status": {"$in": ["pending", "releasing", "released",
+                            "capped"]}}) or 0)
+    milestone_total, thresholds = 0, []
+    for threshold, coins in _coins_eco.milestones_due(
+            cfg["publish_milestones"], count):
+        if await db.coins_milestone_claims.find_one(
+                {"user_id": user_id, "kind": "publish",
+                 "threshold": threshold}, {"_id": 0, "id": 1}):
+            continue
+        try:
+            await db.coins_milestone_claims.insert_one({
+                "id": str(uuid.uuid4()), "user_id": user_id,
+                "kind": "publish", "threshold": threshold,
+                "coins": coins, "listing_id": listing_id,
+                "created_at": now.isoformat()})
+        except DuplicateKeyError:
+            continue
+        milestone_total += coins
+        thresholds.append(threshold)
+    total = base + milestone_total
+    await db.coins_publish_events.update_one(
+        {"listing_id": listing_id},
+        {"$set": {"amount": total,
+                  "milestone_amount": milestone_total,
+                  "milestone_thresholds": thresholds,
+                  "approved_count": count,
+                  "status": "pending" if total > 0 else "capped"}})
+    event.update({"amount": total,
+                  "milestone_amount": milestone_total,
+                  "milestone_thresholds": thresholds,
+                  "approved_count": count,
+                  "status": "pending" if total > 0 else "capped"})
+    await _coins_recompute_level(user_id)
+    # An approved listing may complete this seller's own invite
+    # qualification (verified + approved + 7 days).
+    await _coins_referral_check_invitee(user_id, now)
+    return {"earned": total, "pending": total > 0,
+            "base": base, "milestone": milestone_total,
+            "event": event}
+
+
+async def _coins_clawback_listing(
+        listing_id: str, reason: str,
+        now: Optional[datetime] = None) -> dict:
+    """Delete/reject within 7 days claws the publish award back:
+    pending is cancelled, released is deducted (balance may go
+    negative so spent farmed coins offset future earning)."""
+    now = now or datetime.now(timezone.utc)
+    event = await db.coins_publish_events.find_one(
+        {"listing_id": listing_id}, {"_id": 0})
+    if not event or event.get("status") in (
+            "duplicate", "capped", "clawed_back"):
+        return {"clawed": 0, "reason": "no_award"}
+    clawback_until = _coins_eco.parse_dt(event.get("clawback_until"))
+    within = clawback_until is None or now <= clawback_until
+    if event.get("status") == "released" and not within:
+        return {"clawed": 0, "reason": "window_expired"}
+    if event.get("status") in ("pending", "releasing") and not within \
+            and event.get("defer_reason") == "monthly_cap":
+        # Earned legitimately, only the monthly cap deferred it;
+        # a later delete does not forfeit it.
+        return {"clawed": 0, "reason": "window_expired"}
+    claimed = await db.coins_publish_events.update_one(
+        {"listing_id": listing_id, "status": event.get("status")},
+        {"$set": {"status": "clawed_back", "clawed_at": now.isoformat(),
+                  "clawback_reason": reason}})
+    if not claimed.modified_count:
+        return {"clawed": 0, "reason": "already_clawed"}
+    awarded = int(event.get("awarded_total") or 0)
+    if awarded > 0:
+        key = f"publish_clawback:{listing_id}"
+        if not await db.coins_ledger.find_one(
+                {"user_id": event["user_id"],
+                 "idempotency_key": key}, {"_id": 0, "id": 1}):
+            before = await _coins_balance(event["user_id"])
+            await db.users.update_one(
+                {"id": event["user_id"]},
+                {"$inc": {"coins_balance": -awarded}})
+            try:
+                await _coins_log(
+                    event["user_id"], "clawback", -awarded,
+                    "publish_clawback", listing_id, key,
+                    {"reason": reason}, before, before - awarded)
+            except DuplicateKeyError:
+                # A prior clawback already ledgered (crash replay):
+                # undo this deduction so it is not taken twice.
+                await db.users.update_one(
+                    {"id": event["user_id"]},
+                    {"$inc": {"coins_balance": awarded}})
+        for award in event.get("awards") or []:
+            await _release_monthly_earn(
+                event["user_id"], award.get("month", ""),
+                int(award.get("amount") or 0))
+    # Milestone thresholds become earnable again by a later legit
+    # listing (the duplicate fingerprint itself never re-earns).
+    for threshold in event.get("milestone_thresholds") or []:
+        await db.coins_milestone_claims.delete_one(
+            {"user_id": event["user_id"], "kind": "publish",
+             "threshold": threshold, "listing_id": listing_id})
+    await _coins_recompute_level(event["user_id"])
+    return {"clawed": awarded, "pending_cancelled":
+            int(event.get("amount") or 0) if not awarded else 0}
+
+
+async def _release_publish_event(event: dict, now: datetime) -> dict:
+    listing_id = event["listing_id"]
+    claimed = await db.coins_publish_events.update_one(
+        {"listing_id": listing_id, "status": event.get("status")},
+        {"$set": {"status": "releasing",
+                  "claimed_at": now.isoformat()}})
+    if not claimed.modified_count:
+        return {"released": 0, "reason": "claimed"}
+    listing = await db.listings.find_one(
+        {"id": listing_id},
+        {"_id": 0, "moderation": 1, "status": 1})
+    if listing and listing.get("moderation") == "pending":
+        # AI/admin re-review inside the hold: wait for the verdict.
+        await db.coins_publish_events.update_one(
+            {"listing_id": listing_id, "status": "releasing"},
+            {"$set": {"status": "pending",
+                      "defer_reason": "moderation_pending",
+                      "release_at": (now + timedelta(
+                          hours=24)).isoformat()}})
+        return {"released": 0, "reason": "moderation_pending"}
+    if not listing or listing.get("moderation") == "rejected" \
+            or listing.get("status") in ("rejected", "deleting"):
+        await db.coins_publish_events.update_one(
+            {"listing_id": listing_id, "status": "releasing"},
+            {"$set": {"status": "pending"}})
+        out = await _coins_clawback_listing(
+            listing_id, "listing_gone_at_release", now)
+        return {"released": 0, "clawed": out.get("clawed", 0)}
+    amount = int(event.get("amount") or 0)
+    month, _s, _e = _coins_eco.month_window(now)
+    key = (f"publish_reward:{listing_id}"
+           if not event.get("awarded_total")
+           else f"publish_reward:{listing_id}:remainder:{month}")
+    out = await _coins_award(
+        event["user_id"], amount, "earn", "publish_reward",
+        listing_id, key,
+        {"base_amount": event.get("base_amount"),
+         "milestone_amount": event.get("milestone_amount"),
+         "milestone_thresholds": event.get("milestone_thresholds"),
+         "earned_at": event.get("earned_at")})
+    awarded = int(out.get("awarded") or 0)
+    if out.get("duplicate") and out.get("tx"):
+        awarded = int(out["tx"].get("amount") or 0)
+    awards = list(event.get("awards") or [])
+    if awarded:
+        awards.append({"month": month, "amount": awarded})
+    remaining = amount - awarded
+    if remaining > 0 and not out.get("duplicate"):
+        # Monthly cap: defer the remainder, never lose it.
+        await db.coins_publish_events.update_one(
+            {"listing_id": listing_id, "status": "releasing"},
+            {"$set": {"status": "pending", "amount": remaining,
+                      "defer_reason": "monthly_cap",
+                      "release_at": _next_month_start(now).isoformat(),
+                      "awarded_total": int(
+                          event.get("awarded_total") or 0) + awarded,
+                      "awards": awards}})
+        return {"released": awarded, "deferred": remaining}
+    await db.coins_publish_events.update_one(
+        {"listing_id": listing_id, "status": "releasing"},
+        {"$set": {"status": "released", "amount": 0,
+                  "released_at": now.isoformat(),
+                  "awarded_total": int(
+                      event.get("awarded_total") or 0) + awarded,
+                  "awards": awards}})
+    if awarded:
+        await _analytics_event(
+            "coins_earned", user_id=event["user_id"],
+            listing_id=listing_id)
+    return {"released": awarded}
+
+
+# ---------------------------------------------------------- invites
+async def _coins_referral_award_inviter(
+        inviter_id: str, total: int, referral_id: str,
+        metadata: dict, now: datetime) -> dict:
+    """Inviter invite coins under the 200/month referral cap (and
+    the same cap per network group); excess rolls to next month."""
+    cfg = await _economy_config()
+    month, _s, _e = _coins_eco.month_window(now)
+    claim = await _claim_cap(
+        "referral_month", inviter_id, month, total,
+        int(cfg["referral_monthly_cap"]))
+    network = await _coins_network_for_user(inviter_id)
+    if claim and network:
+        net_claim = await _claim_cap(
+            "referral_network_month", network, month, claim,
+            int(cfg["referral_network_monthly_cap"]))
+        if net_claim < claim:
+            await _release_cap("referral_month", inviter_id, month,
+                               claim - net_claim)
+            claim = net_claim
+    awarded = queued = 0
+    if claim:
+        out = await _coins_award_with_rollover(
+            inviter_id, claim, "referral_reward",
+            "qualified_referral", metadata.get("invitee_id"),
+            f"referral_reward:{referral_id}", metadata, now)
+        awarded = int(out.get("awarded") or 0)
+        queued += int(out.get("queued_rollover") or 0)
+    remainder = total - claim
+    if remainder > 0:
+        out = await _coins_queue_pending(
+            inviter_id, "referral_rollover", remainder,
+            _next_month_start(now),
+            f"referral_reward:{referral_id}:rollover:{month}",
+            "referral_reward", "qualified_referral",
+            metadata.get("invitee_id"),
+            {**metadata, "referral_id": referral_id})
+        queued += int(out.get("queued") or 0)
+    return {"awarded": awarded, "queued": queued}
+
+
+async def _coins_referral_check_invitee(
+        invitee_id: str, now: Optional[datetime] = None) -> dict:
+    """Qualified invite = verified + approved listing + account
+    at least 7 days old. Pays inviter 20 + invitee 20 and inviter
+    milestones once each."""
+    now = now or datetime.now(timezone.utc)
+    event = await db.referral_events.find_one(
+        {"invitee_id": invitee_id, "status": "pending"}, {"_id": 0})
+    if not event:
+        return {"qualified": False, "reason": "no_pending"}
+    cfg = await _economy_config()
+    if not cfg.get("referral_enabled", True):
+        return {"qualified": False, "reason": "disabled"}
+    invitee = await db.users.find_one(
+        {"id": invitee_id}, {"_id": 0})
+    if not invitee or invitee.get("banned") is True:
+        return {"qualified": False, "reason": "invitee_gone"}
+    created = _coins_eco.parse_dt(invitee.get("created_at"))
+    age_ok = created is not None and now >= created + timedelta(
+        days=int(cfg["referral_qualify_days"]))
+    verified = _coins_user_verified(invitee)
+    approved = await _coins_approved_count(invitee_id)
+    if not (verified and approved >= 1 and age_ok):
+        return {"qualified": False, "verified": verified,
+                "approved_listings": approved, "age_ok": age_ok}
+    inviter = await db.users.find_one(
+        {"referral_code": event["inviter_code"]},
+        {"_id": 0, "id": 1, "country_code": 1, "banned": 1})
+    if not inviter or inviter["id"] == invitee_id \
+            or inviter.get("banned") is True:
+        return {"qualified": False, "reason": "inviter_gone"}
+    claimed = await db.referral_events.update_one(
+        {"id": event["id"], "status": "pending"},
+        {"$set": {"status": "qualified",
+                  "qualified_at": now.isoformat(),
+                  "qualification": "verified+approved_listing+7d"}})
+    if not claimed.modified_count:
+        return {"qualified": False, "reason": "claimed"}
+    qualified_count = int(await db.referral_events.count_documents(
+        {"inviter_code": event["inviter_code"],
+         "status": {"$in": ["qualified", "rewarded",
+                            "qualified_rollover"]}}) or 0)
+    milestone_total, thresholds = 0, []
+    for threshold, coins in _coins_eco.milestones_due(
+            cfg["referral_milestones"], qualified_count):
+        if await db.coins_milestone_claims.find_one(
+                {"user_id": inviter["id"], "kind": "referral",
+                 "threshold": threshold}, {"_id": 0, "id": 1}):
+            continue
+        try:
+            await db.coins_milestone_claims.insert_one({
+                "id": str(uuid.uuid4()), "user_id": inviter["id"],
+                "kind": "referral", "threshold": threshold,
+                "coins": coins, "listing_id": None,
+                "created_at": now.isoformat()})
+        except DuplicateKeyError:
+            continue
+        milestone_total += coins
+        thresholds.append(threshold)
+    inviter_total = int(cfg["referral_coins"]) + milestone_total
+    meta = {"inviter_code": event["inviter_code"],
+            "invitee_id": invitee_id,
+            "qualification": "verified+approved_listing+7d",
+            "milestone_amount": milestone_total,
+            "milestone_thresholds": thresholds}
+    inviter_out = await _coins_referral_award_inviter(
+        inviter["id"], inviter_total, event["id"], meta, now)
+    invitee_out = await _coins_award_with_rollover(
+        invitee_id, int(cfg["referral_invitee_coins"]),
+        "referral_reward", "qualified_referral_invitee",
+        inviter["id"], f"referral_invitee_reward:{event['id']}",
+        meta, now)
+    await db.users.update_one(
+        {"id": inviter["id"]},
+        {"$inc": {"referral_points": inviter_total}})
+    await db.referral_events.update_one(
+        {"id": event["id"]},
+        {"$set": {
+            "status": "rewarded" if not inviter_out["queued"]
+            else "qualified_rollover",
+            "rewarded_at": now.isoformat(),
+            "reward_points": inviter_total,
+            "reward_coins": inviter_out["awarded"],
+            "reward_queued": inviter_out["queued"],
+            "invitee_reward_coins": invitee_out.get("awarded", 0),
+            "milestone_amount": milestone_total,
+            "milestone_thresholds": thresholds}})
+    await _analytics_event(
+        "referral_qualified", user_id=inviter["id"],
+        referral_code=event["inviter_code"])
+    await _analytics_event(
+        "coins_earned", user_id=inviter["id"],
+        referral_code=event["inviter_code"])
+    await _coins_recompute_level(inviter["id"])
+    return {"qualified": True, "inviter_awarded":
+            inviter_out["awarded"], "inviter_queued":
+            inviter_out["queued"], "invitee_awarded":
+            invitee_out.get("awarded", 0),
+            "milestone": milestone_total,
+            "qualified_count": qualified_count}
+
+
+# ---------------------------------------------------------- welcome
+async def _coins_welcome_award(
+        user_id: str, now: Optional[datetime] = None,
+        source: str = "verification") -> dict:
+    """Welcome 30 once on first verification (email/phone/
+    identity), through _coins_award; group/monthly-cap excess
+    rolls over instead of vanishing."""
+    now = now or datetime.now(timezone.utc)
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user or not _coins_user_verified(user):
+        return {"awarded": 0, "reason": "not_verified"}
+    cfg = await _economy_config()
+    amount = int(cfg.get("welcome_coins") or 0)
+    if amount <= 0:
+        return {"awarded": 0, "reason": "disabled"}
+    if await db.coins_ledger.find_one(
+            {"user_id": user_id,
+             "idempotency_key": "welcome_coins_v1"},
+            {"_id": 0, "id": 1}):
+        return {"awarded": 0, "duplicate": True}
+    if await db.coins_pending_awards.find_one(
+            {"user_id": user_id, "kind": "welcome_rollover",
+             "status": "pending"}, {"_id": 0, "id": 1}):
+        return {"awarded": 0, "duplicate": True, "queued": True}
+    day = now.date().isoformat()
+    claim = amount
+    network = await _coins_network_for_user(user_id)
+    if network:
+        claim = await _claim_cap(
+            "welcome_network_day", network, day, amount,
+            int(cfg["welcome_network_daily_cap"]))
+    awarded = queued = 0
+    if claim:
+        out = await _coins_award_with_rollover(
+            user_id, claim, "welcome_bonus", "welcome_coins", None,
+            "welcome_coins_v1", {"source": source}, now)
+        awarded = int(out.get("awarded") or 0)
+        queued += int(out.get("queued_rollover") or 0)
+        if out.get("duplicate"):
+            if network:
+                await _release_cap(
+                    "welcome_network_day", network, day, claim)
+            return {"awarded": 0, "duplicate": True}
+    if claim < amount:
+        out = await _coins_queue_pending(
+            user_id, "welcome_rollover", amount - claim,
+            (now + timedelta(days=1)).replace(
+                hour=0, minute=0, second=0, microsecond=0),
+            f"welcome_coins_v1:network:{day}", "welcome_bonus",
+            "welcome_coins", None, {"source": source})
+        queued += int(out.get("queued") or 0)
+    if awarded:
+        await _coins_recompute_level(user_id)
+    return {"awarded": awarded, "queued": queued, "amount": amount}
+
+
+async def _coins_on_verified(user_id: str,
+                             now: Optional[datetime] = None):
+    """Verification transition: welcome once + invite check +
+    level. Best-effort: never breaks the auth flow."""
+    try:
+        await _coins_welcome_award(user_id, now)
+        await _coins_referral_check_invitee(user_id, now)
+        await _coins_recompute_level(user_id)
+    except Exception as exc:
+        logger.warning(f"[coins] on_verified {user_id}: {exc}")
+
+
+# ----------------------------------------------------- pending sweep
+async def _release_pending_award(doc: dict, now: datetime) -> dict:
+    claimed = await db.coins_pending_awards.update_one(
+        {"id": doc["id"], "status": "pending"},
+        {"$set": {"status": "releasing",
+                  "claimed_at": now.isoformat()}})
+    if not claimed.modified_count:
+        return {"released": 0}
+    cfg = await _economy_config()
+    amount = int(doc.get("amount") or 0)
+    claim = amount
+    # Rollover kinds re-claim their group cap in the new period.
+    if doc.get("kind") == "referral_rollover":
+        month, _s, _e = _coins_eco.month_window(now)
+        claim = await _claim_cap(
+            "referral_month", doc["user_id"], month, amount,
+            int(cfg["referral_monthly_cap"]))
+        network = await _coins_network_for_user(doc["user_id"])
+        if claim and network:
+            net_claim = await _claim_cap(
+                "referral_network_month", network, month, claim,
+                int(cfg["referral_network_monthly_cap"]))
+            if net_claim < claim:
+                await _release_cap("referral_month", doc["user_id"],
+                                   month, claim - net_claim)
+                claim = net_claim
+    elif doc.get("kind") == "welcome_rollover":
+        network = await _coins_network_for_user(doc["user_id"])
+        if network:
+            claim = await _claim_cap(
+                "welcome_network_day", network,
+                now.date().isoformat(), amount,
+                int(cfg["welcome_network_daily_cap"]))
+    awarded = 0
+    if claim:
+        out = await _coins_award(
+            doc["user_id"], claim, doc.get("tx_type") or "earn",
+            doc.get("purpose") or "coins_rollover",
+            doc.get("ref_id"), doc["award_key"],
+            doc.get("metadata") or {})
+        awarded = int(out.get("awarded") or 0)
+        if out.get("duplicate"):
+            awarded = claim  # ledgered before a crash; done
+    remaining = amount - awarded
+    if remaining > 0:
+        release_at = (_next_month_start(now)
+                      if doc.get("kind") != "welcome_rollover"
+                      else (now + timedelta(days=1)).replace(
+                          hour=0, minute=0, second=0, microsecond=0))
+        month, _s, _e = _coins_eco.month_window(now)
+        await db.coins_pending_awards.update_one(
+            {"id": doc["id"], "status": "releasing"},
+            {"$set": {"status": "pending", "amount": remaining,
+                      "release_at": release_at.isoformat(),
+                      "award_key": f"{doc['award_key']}:r:{month}"}})
+        return {"released": awarded, "deferred": remaining}
+    await db.coins_pending_awards.update_one(
+        {"id": doc["id"], "status": "releasing"},
+        {"$set": {"status": "released",
+                  "released_at": now.isoformat()}})
+    return {"released": awarded}
+
+
+async def _process_coins_earn_sweep(
+        now: Optional[datetime] = None,
+        user_id: Optional[str] = None) -> dict:
+    """Release due publish holds + rollovers, qualify aged
+    invites. Hourly in the worker; user-scoped from coins_me."""
+    now = now or datetime.now(timezone.utc)
+    counts = {"publish_released": 0, "publish_clawed": 0,
+              "rollover_released": 0, "referrals_qualified": 0}
+    query = {"status": {"$in": ["pending", "releasing"]},
+             "release_at": {"$lte": now.isoformat()}}
+    if user_id:
+        query["user_id"] = user_id
+    events = await db.coins_publish_events.find(
+        query, {"_id": 0}).limit(200).to_list(length=200)
+    for event in events:
+        if event.get("status") == "releasing":
+            claimed_at = _coins_eco.parse_dt(event.get("claimed_at"))
+            if claimed_at and claimed_at > now - timedelta(hours=1):
+                continue  # another releaser is on it
+            event = {**event, "status": "pending"}
+            await db.coins_publish_events.update_one(
+                {"listing_id": event["listing_id"],
+                 "status": "releasing"},
+                {"$set": {"status": "pending"}})
+        out = await _release_publish_event(event, now)
+        counts["publish_released"] += int(out.get("released") or 0)
+        counts["publish_clawed"] += int(out.get("clawed") or 0)
+    pending = await db.coins_pending_awards.find(
+        query, {"_id": 0}).limit(200).to_list(length=200)
+    for doc in pending:
+        if doc.get("status") == "releasing":
+            claimed_at = _coins_eco.parse_dt(doc.get("claimed_at"))
+            if claimed_at and claimed_at > now - timedelta(hours=1):
+                continue  # another releaser is on it
+            # Re-review: a crashed releaser left rollovers stuck in
+            # "releasing" forever (publish events already reclaim).
+            doc = {**doc, "status": "pending"}
+            await db.coins_pending_awards.update_one(
+                {"id": doc["id"], "status": "releasing"},
+                {"$set": {"status": "pending"}})
+        out = await _release_pending_award(doc, now)
+        counts["rollover_released"] += int(out.get("released") or 0)
+    cfg = await _economy_config()
+    cutoff = (now - timedelta(
+        days=int(cfg["referral_qualify_days"]))).isoformat()
+    ref_query = {"status": "pending", "created_at": {"$lte": cutoff}}
+    if user_id:
+        ref_query["invitee_id"] = user_id
+    referrals = await db.referral_events.find(
+        ref_query, {"_id": 0, "invitee_id": 1}).limit(200).to_list(
+            length=200)
+    for referral in referrals:
+        out = await _coins_referral_check_invitee(
+            referral["invitee_id"], now)
+        if out.get("qualified"):
+            counts["referrals_qualified"] += 1
+    return counts
+
+
 async def _coins_expiry_state(user_id: str, cfg: dict,
                               now: Optional[datetime] = None) -> dict:
     rows = await db.coins_ledger.find(
@@ -26648,8 +27598,11 @@ async def _process_coins_expiry(now: Optional[datetime] = None) -> dict:
             if expires is None or expires > horizon:
                 continue
             if expires <= now:
-                deduct = min(lot["remaining"],
-                             await _coins_balance(user_id))
+                # Full lot, even if balance is lower (clawback debt):
+                # a partial deduct under the per-lot idempotency key
+                # could never finish, resurrecting expired coins
+                # against future earnings.
+                deduct = lot["remaining"]
                 if deduct <= 0:
                     continue
                 _tx, duplicate = await _coin_mutation(
@@ -26657,7 +27610,8 @@ async def _process_coins_expiry(now: Optional[datetime] = None) -> dict:
                     lot.get("lot_id"),
                     f"coins_expiry:{lot.get('lot_id')}",
                     {"expires_at": lot.get("expires_at"),
-                     "lot_remaining": lot["remaining"]})
+                     "lot_remaining": lot["remaining"]},
+                    allow_negative=True)
                 if not duplicate:
                     expired_coins += deduct
             else:
@@ -26710,6 +27664,14 @@ async def update_economy_config(body: EconomyConfigIn, user: dict = Depends(requ
                 supplied["level_concurrent_limits"],
                 supplied.get("concurrent_featured_limit",
                              current["concurrent_featured_limit"]))
+    for _key in ("publish_milestones", "referral_milestones"):
+        if _key in supplied:
+            supplied[_key] = _coins_eco.normalize_milestones(
+                supplied[_key], _key)
+    if "level_discounts" in supplied:
+        supplied["level_discounts"] = \
+            _coins_eco.normalize_level_discounts(
+                supplied["level_discounts"])
     doc = {"id": "default", "economy_version": _coins_eco.ECONOMY_VERSION,
            **{k: current.get(k) for k in _coins_eco.ECONOMY_PUBLIC_KEYS},
            **supplied,
@@ -26748,16 +27710,17 @@ async def create_listing_share(listing_id: str, body: ListingShareIn, user: dict
 # by an unauthenticated client, so per-visitor dedupe alone cannot
 # bound minting (smoke round 5: 31 rotated opens = 62 coins, and
 # counting). 20/day at the default 2 coins stays below one boost.
-SHARE_REWARD_DAILY_CAP = 20
+SHARE_REWARD_DAILY_CAP = 10  # Slice B: 1 coin, cap 10/day
 
 
-async def _claim_share_reward_slot(sharer_id: str) -> bool:
+async def _claim_share_reward_slot(sharer_id: str,
+                                   cap: int = SHARE_REWARD_DAILY_CAP) -> bool:
     """Atomically claim one of today's share-reward slots."""
     day = datetime.now(timezone.utc).date().isoformat()
-    for _ in range(3):
+    for _ in range(25):  # CAS retries under concurrent opens
         claimed = await db.share_reward_caps.update_one(
             {"sharer_id": sharer_id, "day": day,
-             "count": {"$lt": SHARE_REWARD_DAILY_CAP}},
+             "count": {"$lt": int(cap)}},
             {"$inc": {"count": 1}})
         if claimed.modified_count:
             return True
@@ -26786,26 +27749,91 @@ async def qualify_listing_share_open(share_id: str, body: ShareOpenIn, request: 
     await _analytics_event("share_opened", visitor_id=body.visitor_id, session_id=body.session_id, country_code=share.get("country_code"), listing_id=share.get("listing_id"), share_id=share_id)
     cfg = await _economy_config(); reward = int(cfg.get("share_open_coins") or 0)
     if not cfg.get("share_rewards_enabled", True) or reward <= 0: return {"ok": True, "qualified": False, "reason": "reward_disabled"}
-    if not await _claim_share_reward_slot(share["sharer_id"]):
+    if not await _claim_share_reward_slot(share["sharer_id"], int(cfg["share_daily_cap"])):
         return {"ok": True, "qualified": False, "reason": "daily_cap"}
-    tx, duplicate = await _coin_mutation(share["sharer_id"], reward, "share_reward", "qualified_share_open", share_id, f"share_reward:{share_id}:{body.visitor_id}", {"listing_id": share["listing_id"], "platform": body.platform})
+    # Anti-farming group caps: same opener network across sharers,
+    # and same visitor across one sharer's shares, per UTC day.
+    day = datetime.now(timezone.utc).date().isoformat()
+    try:
+        opener_ip = _client_ip(request)
+        opener_ua = request.headers.get("user-agent", "")
+    except Exception:
+        opener_ip, opener_ua = "", ""
+    network = _coins_eco.network_hash(opener_ip)
+    visitor_key = hashlib.sha256(f"{share['sharer_id']}:{body.visitor_id}".encode()).hexdigest()[:32]
+    claimed_caps = []
+    for kind, scope, cap in (("share_network_day", network, int(cfg["share_network_daily_cap"])),
+                             ("share_visitor_day", visitor_key, int(cfg["share_visitor_daily_cap"]))):
+        if scope and not await _claim_cap(kind, scope, day, reward, cap):
+            for k2, s2 in claimed_caps:
+                await _release_cap(k2, s2, day, reward)
+            await db.share_reward_caps.update_one({"sharer_id": share["sharer_id"], "day": day, "count": {"$gte": 1}}, {"$inc": {"count": -1}})
+            return {"ok": True, "qualified": False, "reason": "group_daily_cap"}
+        if scope:
+            claimed_caps.append((kind, scope))
+    out = await _coins_award(share["sharer_id"], reward, "share_reward", "qualified_share_open", share_id, f"share_reward:{share_id}:{body.visitor_id}", {"listing_id": share["listing_id"], "platform": body.platform, "network_hash": network, "device_hash": _coins_eco.device_hash(opener_ip, opener_ua)})
+    tx, duplicate = out.get("tx"), bool(out.get("duplicate"))
+    if duplicate or out.get("awarded", 0) <= 0:
+        # No mint (monthly cap / replay): hand every claimed slot
+        # back instead of burning the sharer's daily allowance.
+        for k2, s2 in claimed_caps:
+            await _release_cap(k2, s2, day, reward)
+        await db.share_reward_caps.update_one({"sharer_id": share["sharer_id"], "day": day, "count": {"$gte": 1}}, {"$inc": {"count": -1}})
+        if not duplicate:
+            return {"ok": True, "qualified": False, "reason": "monthly_cap"}
     await db.listing_shares.update_one({"id": share_id}, {"$set": {"status": "rewarded", "rewarded_at": datetime.now(timezone.utc).isoformat()}})
     if not duplicate:
-        await _analytics_event("share_qualified", user_id=share["sharer_id"], visitor_id=body.visitor_id, session_id=body.session_id, country_code=share.get("country_code"), listing_id=share.get("listing_id"), share_id=share_id)
-        await _analytics_event("coins_earned", user_id=share["sharer_id"], country_code=share.get("country_code"), listing_id=share.get("listing_id"), share_id=share_id)
-    return {"ok": True, "qualified": not duplicate, "reward": reward if not duplicate else 0, "transaction": tx}
+        await _analytics_event("share_qualified", user_id=share["sharer_id"], visitor_id=body.visitor_id, session_id=body.session_id, country_code=share.get("country_code"), listing_id=share["listing_id"], share_id=share_id)
+        await _analytics_event("coins_earned", user_id=share["sharer_id"], country_code=share.get("country_code"), listing_id=share["listing_id"], share_id=share_id)
+    return {"ok": True, "qualified": not duplicate, "reward": int(out.get("awarded") or 0), "transaction": tx}
 
 
 @api.get("/coins/me")
 async def coins_me(user: dict = Depends(get_current_user)):
+    # Opportunistic Slice B maintenance: welcome on verification
+    # (catches OAuth/legacy verified accounts), due holds and
+    # rollovers release, aged invite qualification.
+    try:
+        await _coins_welcome_award(user["id"])
+        await _process_coins_earn_sweep(user_id=user["id"])
+    except Exception as exc:
+        logger.warning(f"[coins] coins_me sweep {user['id']}: {exc}")
     balance = await _coins_balance(user["id"])
     ledger = await db.coins_ledger.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(50).to_list(length=50)
     cfg = await _economy_config()
     now = datetime.now(timezone.utc)
     earned = await _coins_month_earned(user["id"], now)
-    level = await _coins_user_level(user["id"])
+    # Cap counter is net of clawbacks; the ledger sum is gross and
+    # overstated "earned this month" after a clawback (re-review).
+    _cap_doc = await db.coins_earn_caps.find_one(
+        {"user_id": user["id"],
+         "month": _coins_eco.month_window(now)[0]}, {"_id": 0})
+    if _cap_doc:
+        earned = int(_cap_doc.get("earned") or 0)
+    _welcome_claimed = bool(await db.coins_ledger.find_one(
+        {"user_id": user["id"],
+         "idempotency_key": "welcome_coins_v1"}, {"_id": 0, "id": 1})
+        or await db.coins_pending_awards.find_one(
+            {"user_id": user["id"], "kind": "welcome_rollover",
+             "status": {"$in": ["pending", "releasing"]}},
+            {"_id": 0, "id": 1}))
+    level_state = await _coins_recompute_level(user["id"])
+    level = level_state["level"]
+    _pending_publish = await db.coins_publish_events.find(
+        {"user_id": user["id"], "status": {"$in": ["pending", "releasing"]}},
+        {"_id": 0, "amount": 1, "release_at": 1}).limit(100).to_list(length=100)
+    _pending_rollover = await db.coins_pending_awards.find(
+        {"user_id": user["id"],
+         "status": {"$in": ["pending", "releasing"]}},
+        {"_id": 0, "amount": 1, "release_at": 1, "kind": 1}).limit(100).to_list(length=100)
     return {"balance": balance, "ledger": ledger,
             "level": level,
+            "level_state": level_state,
+            "level_discount_pct": _coins_eco.level_discount_pct(cfg, level),
+            "spend_gate": await _coins_spend_gate(user["id"]),
+            "pending_coins": sum(int(x.get("amount") or 0) for x in _pending_publish + _pending_rollover),
+            "pending_publish": _pending_publish,
+            "pending_rollover": _pending_rollover,
             "concurrent_featured_limit":
                 _coins_eco.concurrent_limit(cfg, level),
             "concurrent_featured_current":
@@ -26814,6 +27842,7 @@ async def coins_me(user: dict = Depends(get_current_user)):
             "monthly_earn_cap": int(cfg["monthly_earn_cap"]),
             "monthly_earn_remaining":
                 max(0, int(cfg["monthly_earn_cap"]) - earned),
+            "welcome_claimed": _welcome_claimed,
             **await _coins_expiry_state(user["id"], cfg, now)}
 
 
@@ -26829,37 +27858,36 @@ async def coins_ledger(limit: int = 50, skip: int = 0, user: dict = Depends(get_
 def _welcome_coins_amount() -> int:
     """Return a bounded, server-side welcome reward without exposing cash credit."""
     try:
-        return max(0, min(int(os.environ.get("WELCOME_COINS_BONUS", "10")), 100000))
+        return max(0, min(int(os.environ.get("WELCOME_COINS_BONUS", "30")), 100000))
     except (TypeError, ValueError):
-        return 10
+        return 30
 
 
 @api.post("/coins/claim-welcome-bonus")
 async def coins_claim_welcome_bonus(user: dict = Depends(get_current_user)):
-    """Grant an optional one-time Coins onboarding reward.
-
-    The reward is deliberately virtual Coins, never SAR/cash. It requires a
-    verified account and uses a stable idempotency key so retrying the request
-    cannot mint a duplicate reward.
-    """
-    if not identity_verified_active(user):
+    """Welcome Coins once on verification (Slice B: 30). Auto-
+    awarded at the verification transition; this endpoint is the
+    idempotent claim path for legacy/OAuth-verified accounts.
+    Virtual Coins only, never cash."""
+    # Gate on the caller row when it carries verification fields
+    # (expired identity must 403); otherwise read the fresh row.
+    if any(k in user for k in ("email_verified", "phone_verified",
+                               "verified", "identity_expires_at")) \
+            and not _coins_user_verified(user):
         raise HTTPException(403, "يلزم توثيق الحساب قبل استلام مكافأة الـCoins")
-    amount = _welcome_coins_amount()
-    if amount <= 0:
+    fresh = await db.users.find_one({"id": user["id"]}, {"_id": 0}) or user
+    if not _coins_user_verified(fresh):
+        raise HTTPException(403, "يلزم توثيق الحساب قبل استلام مكافأة الـCoins")
+    cfg = await _economy_config()
+    if int(cfg.get("welcome_coins") or 0) <= 0:
         raise HTTPException(404, "مكافأة الترحيب غير مفعلة")
-    key = "welcome_coins_v1"
-    existing = await db.coins_ledger.find_one({"user_id": user["id"], "idempotency_key": key}, {"_id": 0})
-    if existing:
+    if await db.coins_ledger.find_one({"user_id": user["id"], "idempotency_key": "welcome_coins_v1"}, {"_id": 0}):
         raise HTTPException(409, "تم استلام مكافأة الترحيب مسبقاً")
-    changed = await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": amount}})
-    if not changed.matched_count:
-        raise HTTPException(404, "المستخدم غير موجود")
-    try:
-        tx = await _coins_log(user["id"], "welcome_bonus", amount, "مكافأة ترحيبية بالـCoins", None, key)
-    except DuplicateKeyError:
-        await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": -amount}})
+    out = await _coins_welcome_award(user["id"], source="claim")
+    if out.get("duplicate"):
         raise HTTPException(409, "تم استلام مكافأة الترحيب مسبقاً")
-    return {"success": True, "balance": await _coins_balance(user["id"]), "amount": amount, "currency": "COINS", "transaction": tx}
+    tx = await db.coins_ledger.find_one({"user_id": user["id"], "idempotency_key": "welcome_coins_v1"}, {"_id": 0})
+    return {"success": True, "balance": await _coins_balance(user["id"]), "amount": int(out.get("awarded") or 0), "queued": int(out.get("queued") or 0), "currency": "COINS", "transaction": tx}
 
 
 @api.post("/coins/spend")
@@ -26872,6 +27900,7 @@ async def coins_spend(body: CoinsSpendIn, user: dict = Depends(get_current_user)
             if int(existing.get("amount") or 0) != -body.amount or existing.get("purpose") != body.purpose:
                 raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لعملية مختلفة")
             return {"success": True, "duplicate": True, "balance": await _coins_balance(user["id"]), "transaction": existing}
+    await _coins_assert_can_spend(user)
     changed = await db.users.update_one({"id": user["id"], "coins_balance": {"$gte": body.amount}}, {"$inc": {"coins_balance": -body.amount}})
     if not changed.modified_count:
         raise HTTPException(402, "رصيد الـCoins غير كافٍ")
@@ -26880,6 +27909,8 @@ async def coins_spend(body: CoinsSpendIn, user: dict = Depends(get_current_user)
     except DuplicateKeyError:
         await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": body.amount}})
         existing = await db.coins_ledger.find_one({"user_id": user["id"], "idempotency_key": body.idempotency_key}, {"_id": 0})
+        if existing and (int(existing.get("amount") or 0) != -body.amount or existing.get("purpose") != body.purpose):
+            raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لعملية مختلفة")
         return {"success": True, "duplicate": True, "balance": await _coins_balance(user["id"]), "transaction": existing}
     return {"success": True, "balance": await _coins_balance(user["id"]), "transaction": tx}
 
@@ -26906,6 +27937,8 @@ async def coins_grant(body: CoinsGrantIn, user: dict = Depends(require_admin)):
     except DuplicateKeyError:
         await db.users.update_one({"id": body.user_id}, {"$inc": {"coins_balance": -body.amount}})
         existing = await db.coins_ledger.find_one({"user_id": body.user_id, "idempotency_key": body.idempotency_key}, {"_id": 0})
+        if existing and (int(existing.get("amount") or 0) != body.amount or existing.get("purpose") != body.purpose):
+            raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لعملية مختلفة")
         return {"success": True, "duplicate": True, "balance": await _coins_balance(body.user_id), "transaction": existing}
     await _admin_log(user["id"], "coins_grant", body.user_id, {"amount": body.amount, "purpose": body.purpose})
     return {"success": True, "balance": await _coins_balance(body.user_id), "transaction": tx}
@@ -26947,9 +27980,9 @@ async def wallet_claim_welcome_bonus(user: dict = Depends(get_current_user)):
 STATIC_PAGES = {
     'terms': {
         'title': 'الشروط والأحكام',
-        'body': 'أهلاً بك في الحراج بلس. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:\n\nآخر تحديث: 2026-12-10\n\nدور المنصة وعدم الاحتفاظ بالأموال\nالحراج بلس منصة وسيطة فقط: تعرض الإعلانات وتتيح التواصل بين البائعين والمشترين، وليست طرفاً في أي عملية بيع أو شراء. لا نستلم ثمن أي سلعة ولا نحتفظ به ولا نحوّله، ولا نقدّم خدمة حجز أموال أو ضمان للصفقات. الدفع والتسليم يتمان مباشرة بين الطرفين وعلى مسؤوليتهما.\n\nحسابك ومسؤولياتك\nأنت مسؤول عن صحة البيانات التي تقدمها، وعن حماية كلمة المرور وسرية حسابك، وعن كل نشاط يتم عبر حسابك. أبلغنا فوراً عن أي استخدام غير مصرّح به. يجب أن تكون لديك الأهلية القانونية للتعاقد وفق أنظمة بلدك لاستخدام المنصة وإبرام الصفقات.\n\nدقة الإعلانات والتراخيص\nالبائع وحده مسؤول عن صحة وصف إعلانه وصوره وسعره، وعن ملكيته للسلعة وحقه في بيعها. وعلى البائع الحصول على أي تراخيص يتطلبها نشاطه في بلده، مثل رخصة فال للإعلان العقاري في السعودية حيثما تنطبق، وإظهار رقم الترخيص عندما تطلبه الأنظمة أو المنصة.\n\nالمحتوى والسلوك المحظور\nيُمنع نشر ما يخالف الأنظمة، أو السلع المسروقة أو المقلدة، أو ما يحظر بيعه في بلدك، كما يُمنع الاحتيال وانتحال الشخصية والإساءة إلى المستخدمين وإرسال الرسائل المزعجة ونشر بيانات شخصية للغير دون إذن والتحايل على أنظمة المنصة أو إساءة استخدام نقاط Coins.\n\nالعروض والمزادات\nالعرض أو المزايدة عبر المنصة تعبير عن الاهتمام فقط، ولا ينشئ بيعاً ملزماً بذاته. لا يكتمل أي اتفاق إلا إذا اتفق الطرفان صراحة على السلعة والسعر والتسليم، وبعد فحص السلعة. لا تضمن المنصة إتمام أي صفقة أو التزام أي طرف بعرضه.\n\nالإشراف والتعليق\nقد نراجع المحتوى ونخفي أو نحذف ما يخالف هذه الشروط، وقد نقيّد أو نعلّق أو نغلق الحسابات المخالفة أو الاحتيالية، دون إشعار مسبق عند الضرورة لحماية المستخدمين أو الامتثال للأنظمة. يمكنك الاعتراض على أي إجراء عبر صفحة التواصل معنا.\n\nالسلامة عند المقابلة والدفع\nقابل الطرف الآخر في مكان عام آمن، وافحص السلعة قبل الدفع، ولا تحوّل مالاً مقدماً لشخص لا تعرفه. احذر الروابط المشبوهة وطلبات رموز التحقق: لن تطلب منك المنصة كلمة المرور أو رمز التحقق أبداً.\n\nالمحفظة ونقاط Coins\nالمحفظة داخل المنصة للنقاط فقط: نقاط Coins ليست مالاً ولا رصيداً نقدياً، ولا يمكن سحبها أو تحويلها إلى نقد. تُكسب النقاط وتُنفق داخل المنصة وفق سياسة الاسترداد ونقاط Coins.\n\nحدود المسؤولية\nتُقدَّم المنصة كما هي، في حدود ما يسمح به القانون. لا نضمن صحة أي إعلان أو هوية أي مستخدم أو جودة أي سلعة أو إتمام أي صفقة، ولسنا مسؤولين عن خسائر تنشأ من صفقات بين المستخدمين أو من محتوى ينشره الغير أو من انقطاع خارج عن سيطرتنا المعقولة. لا شيء في هذه الشروط يحد من مسؤولية لا يجوز تحديدها بموجب القانون.\n\nتغيير هذه الشروط\nقد نحدّث هذه الشروط من وقت لآخر وننشر النسخة المحدّثة في هذه الصفحة مع تاريخ التحديث. استمرارك في استخدام المنصة بعد النشر يعني قبولك النسخة المحدّثة. وسنسعى إلى الإشعار داخل المنصة أو بالبريد الإلكتروني عن التغييرات الجوهرية حيثما أمكن.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'body': 'أهلاً بك في الحراج بلس. باستخدامك هذا التطبيق فإنك توافق على الشروط التالية:\n\nآخر تحديث: 2026-12-10\n\nدور المنصة وعدم الاحتفاظ بالأموال\nالحراج بلس منصة وسيطة فقط: تعرض الإعلانات وتتيح التواصل بين البائعين والمشترين، وليست طرفاً في أي عملية بيع أو شراء. لا نستلم ثمن أي سلعة ولا نحتفظ به ولا نحوّله، ولا نقدّم خدمة حجز أموال أو ضمان للصفقات. الدفع والتسليم يتمان مباشرة بين الطرفين وعلى مسؤوليتهما.\n\nحسابك ومسؤولياتك\nأنت مسؤول عن صحة البيانات التي تقدمها، وعن حماية كلمة المرور وسرية حسابك، وعن كل نشاط يتم عبر حسابك. أبلغنا فوراً عن أي استخدام غير مصرّح به. يجب أن تكون لديك الأهلية القانونية للتعاقد وفق أنظمة بلدك لاستخدام المنصة وإبرام الصفقات.\n\nدقة الإعلانات والتراخيص\nالبائع وحده مسؤول عن صحة وصف إعلانه وصوره وسعره، وعن ملكيته للسلعة وحقه في بيعها. وعلى البائع الحصول على أي تراخيص يتطلبها نشاطه في بلده، مثل رخصة فال للإعلان العقاري في السعودية حيثما تنطبق، وإظهار رقم الترخيص عندما تطلبه الأنظمة أو المنصة.\n\nالمحتوى والسلوك المحظور\nيُمنع نشر ما يخالف الأنظمة، أو السلع المسروقة أو المقلدة، أو ما يحظر بيعه في بلدك، كما يُمنع الاحتيال وانتحال الشخصية والإساءة إلى المستخدمين وإرسال الرسائل المزعجة ونشر بيانات شخصية للغير دون إذن والتحايل على أنظمة المنصة أو إساءة استخدام نقاط Coins.\n\nالعروض والمزادات\nالعرض أو المزايدة عبر المنصة تعبير عن الاهتمام فقط، ولا ينشئ بيعاً ملزماً بذاته. لا يكتمل أي اتفاق إلا إذا اتفق الطرفان صراحة على السلعة والسعر والتسليم، وبعد فحص السلعة. لا تضمن المنصة إتمام أي صفقة أو التزام أي طرف بعرضه.\n\nالإشراف والتعليق\nقد نراجع المحتوى ونخفي أو نحذف ما يخالف هذه الشروط، وقد نقيّد أو نعلّق أو نغلق الحسابات المخالفة أو الاحتيالية، دون إشعار مسبق عند الضرورة لحماية المستخدمين أو الامتثال للأنظمة. يمكنك الاعتراض على أي إجراء عبر صفحة التواصل معنا.\n\nالسلامة عند المقابلة والدفع\nقابل الطرف الآخر في مكان عام آمن، وافحص السلعة قبل الدفع، ولا تحوّل مالاً مقدماً لشخص لا تعرفه. احذر الروابط المشبوهة وطلبات رموز التحقق: لن تطلب منك المنصة كلمة المرور أو رمز التحقق أبداً.\n\nالمحفظة ونقاط Coins\nالمحفظة داخل المنصة للنقاط فقط: نقاط Coins ليست مالاً ولا رصيداً نقدياً، ولا يمكن شراؤها أو سحبها أو تحويلها إلى نقد؛ تُكسب فقط من النشاط داخل المنصة وتُنفق على تمييز الإعلانات، وتنتهي صلاحيتها بعد 180 يوماً من كسبها وفق سياسة الاسترداد ونقاط Coins. النشر والتجديد مجانيان دائماً.\n\nحدود المسؤولية\nتُقدَّم المنصة كما هي، في حدود ما يسمح به القانون. لا نضمن صحة أي إعلان أو هوية أي مستخدم أو جودة أي سلعة أو إتمام أي صفقة، ولسنا مسؤولين عن خسائر تنشأ من صفقات بين المستخدمين أو من محتوى ينشره الغير أو من انقطاع خارج عن سيطرتنا المعقولة. لا شيء في هذه الشروط يحد من مسؤولية لا يجوز تحديدها بموجب القانون.\n\nتغيير هذه الشروط\nقد نحدّث هذه الشروط من وقت لآخر وننشر النسخة المحدّثة في هذه الصفحة مع تاريخ التحديث. استمرارك في استخدام المنصة بعد النشر يعني قبولك النسخة المحدّثة. وسنسعى إلى الإشعار داخل المنصة أو بالبريد الإلكتروني عن التغييرات الجوهرية حيثما أمكن.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
         'title_en': 'Terms and Conditions',
-        'body_en': "Welcome to Haraj Plus. By using this application, you agree to the following terms:\n\nLast updated: 2026-12-10\n\nRole of the platform and no holding of money\nAlhrajplus is an intermediary platform only: it displays listings and enables buyers and sellers to contact each other, and it is not a party to any sale or purchase. We do not receive, hold, or transfer the price of any item, and we provide no escrow or transaction guarantee. Payment and delivery take place directly between the parties and at their own responsibility.\n\nYour account and responsibilities\nYou are responsible for the accuracy of the information you provide, for protecting your password and account confidentiality, and for all activity through your account. Notify us immediately of any unauthorized use. You must have the legal capacity to contract under the laws of your country to use the platform and conclude deals.\n\nListing accuracy and licenses\nThe seller alone is responsible for the accuracy of the listing description, photos, and price, and for owning the item and having the right to sell it. The seller must obtain any licenses required for their activity in their country, such as the FAL real-estate advertising license in Saudi Arabia where it applies, and display the license number when regulations or the platform require it.\n\nProhibited content and conduct\nIt is prohibited to post anything that violates the law, stolen or counterfeit goods, or anything whose sale is prohibited in your country. Fraud, impersonation, abusing other users, spam, publishing other people's personal data without permission, circumventing platform systems, and abusing Coins points are also prohibited.\n\nOffers and auctions\nAn offer or bid through the platform is only an expression of interest and does not by itself create a binding sale. No agreement is complete unless both parties expressly agree on the item, price, and delivery, after inspecting the item. The platform does not guarantee that any deal will be completed or that any party will honor their offer.\n\nModeration and suspension\nWe may review content and hide or remove anything that violates these terms, and we may restrict, suspend, or close violating or fraudulent accounts, without prior notice where necessary to protect users or comply with the law. You may appeal any action through the Contact Us page.\n\nSafety when meeting and paying\nMeet the other party in a safe public place, inspect the item before paying, and do not send money in advance to someone you do not know. Beware of suspicious links and requests for verification codes: the platform will never ask for your password or verification code.\n\nWallet and Coins points\nThe in-platform wallet is for points only: Coins points are not money or a cash balance, and they cannot be withdrawn or converted to cash. Points are earned and spent inside the platform under the Refunds and Coins Policy.\n\nLimits of liability\nThe platform is provided as is, to the extent permitted by law. We do not guarantee the accuracy of any listing, the identity of any user, the quality of any item, or the completion of any deal, and we are not liable for losses arising from deals between users, content posted by others, or interruptions beyond our reasonable control. Nothing in these terms limits liability that cannot be limited under the law.\n\nChanges to these terms\nWe may update these terms from time to time and will publish the updated version on this page with the update date. Continuing to use the platform after publication means you accept the updated version. We will seek to notify material changes inside the platform or by email where possible.\n\nFor questions about this policy, write to us at: contact@alhraj.online",
+        'body_en': "Welcome to Haraj Plus. By using this application, you agree to the following terms:\n\nLast updated: 2026-12-10\n\nRole of the platform and no holding of money\nAlhrajplus is an intermediary platform only: it displays listings and enables buyers and sellers to contact each other, and it is not a party to any sale or purchase. We do not receive, hold, or transfer the price of any item, and we provide no escrow or transaction guarantee. Payment and delivery take place directly between the parties and at their own responsibility.\n\nYour account and responsibilities\nYou are responsible for the accuracy of the information you provide, for protecting your password and account confidentiality, and for all activity through your account. Notify us immediately of any unauthorized use. You must have the legal capacity to contract under the laws of your country to use the platform and conclude deals.\n\nListing accuracy and licenses\nThe seller alone is responsible for the accuracy of the listing description, photos, and price, and for owning the item and having the right to sell it. The seller must obtain any licenses required for their activity in their country, such as the FAL real-estate advertising license in Saudi Arabia where it applies, and display the license number when regulations or the platform require it.\n\nProhibited content and conduct\nIt is prohibited to post anything that violates the law, stolen or counterfeit goods, or anything whose sale is prohibited in your country. Fraud, impersonation, abusing other users, spam, publishing other people's personal data without permission, circumventing platform systems, and abusing Coins points are also prohibited.\n\nOffers and auctions\nAn offer or bid through the platform is only an expression of interest and does not by itself create a binding sale. No agreement is complete unless both parties expressly agree on the item, price, and delivery, after inspecting the item. The platform does not guarantee that any deal will be completed or that any party will honor their offer.\n\nModeration and suspension\nWe may review content and hide or remove anything that violates these terms, and we may restrict, suspend, or close violating or fraudulent accounts, without prior notice where necessary to protect users or comply with the law. You may appeal any action through the Contact Us page.\n\nSafety when meeting and paying\nMeet the other party in a safe public place, inspect the item before paying, and do not send money in advance to someone you do not know. Beware of suspicious links and requests for verification codes: the platform will never ask for your password or verification code.\n\nWallet and Coins points\nThe in-platform wallet is for points only: Coins are not money or a cash balance and cannot be bought, withdrawn or converted to cash; they are earned only from activity on the platform, spent on featuring listings, and expire 180 days after they are earned under the Refunds & Coins policy. Posting and renewing are always free.\n\nLimits of liability\nThe platform is provided as is, to the extent permitted by law. We do not guarantee the accuracy of any listing, the identity of any user, the quality of any item, or the completion of any deal, and we are not liable for losses arising from deals between users, content posted by others, or interruptions beyond our reasonable control. Nothing in these terms limits liability that cannot be limited under the law.\n\nChanges to these terms\nWe may update these terms from time to time and will publish the updated version on this page with the update date. Continuing to use the platform after publication means you accept the updated version. We will seek to notify material changes inside the platform or by email where possible.\n\nFor questions about this policy, write to us at: contact@alhraj.online",
     },
     'privacy': {
         'title': 'سياسة الخصوصية',
@@ -26959,9 +27992,9 @@ STATIC_PAGES = {
     },
     'refunds': {
         'title': 'سياسة الاسترداد ونقاط Coins',
-        'body': 'توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.\n\nآخر تحديث: 2026-12-10\n\nطبيعة نقاط Coins\nنقاط Coins نقاط ترويجية داخل المنصة فقط: ليست عملة ولا مالاً ولا رصيداً نقدياً، ولا قيمة نقدية لها، ولا يمكن سحبها أو تحويلها إلى نقد أو إلى حساب بنكي، ولا بيعها أو نقلها مقابل مال، ولا تستحق عليها أي فوائد.\n\nكسب النقاط وإنفاقها\nقد تُكسب النقاط من مكافأة ترحيبية أو إحالة مؤهلة أو فتح روابط مشاركة، وفق القواعد والمبالغ المعروضة في المنصة وقت الكسب، وقد تتغير هذه المبالغ والقواعد. وتُنفق النقاط على ترويج الإعلانات وخدمات داخل المنصة إن أُتيحت، ويُخصم الإنفاق من رصيد Coins فقط.\n\nتنفيذ الترويج\nيبدأ ترويج الإعلان بعد نجاح خصم النقاط، ويظهر الإعلان مروَّجاً للمدة والقوة المشتراة. ترتيب الظهور وعدد المشاهدات والرسائل يتأثر بعوامل أخرى، ولا نضمن بيع السلعة أو عدداً محدداً من المشاهدات أو الرسائل.\n\nمتى نعيد النقاط\nإذا خُصمت نقاطك بسبب خطأ تقني أو خصم مكرر، أو لم يُنفَّذ الترويج بسبب المنصة، راسلنا وسنراجع الحالة؛ وبعد تحقق الإدارة نعيد النقاط المخصومة إلى رصيد Coins الخاص بك. الإعادة تكون نقاطاً لا نقداً. ولا تُعاد النقاط لمجرد عدم بيع السلعة أو تغيير الرأي بعد بدء ترويج نُفِّذ فعلاً.\n\nصفقات البائع والمشتري\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به، لذلك لا تستطيع رد ثمن أي صفقة بين مستخدمين. أي استرداد لثمن سلعة يتفق عليه البائع والمشتري مباشرة بينهما، ويمكنك إبلاغنا عن أي احتيال مشتبه به لمراجعته من جهة الإشراف.\n\nانتهاء صلاحية النقاط\nحالياً لا تنتهي نقاط Coins بموعد انتهاء مطبّق في النظام. وإن أُدخل انتهاء للصلاحية مستقبلاً، فسيُعلَن عنه داخل المنصة قبل تطبيقه بمهلة معقولة.\n\nإساءة الاستخدام والاحتيال\nإنشاء حسابات وهمية أو إحالة النفس أو التلاعب بروابط المشاركة لكسب النقاط قد يؤدي إلى عكس النقاط المكتسبة بهذه الطرق وتعليق الحساب. كما قد تُصحَّح النقاط الممنوحة بخطأ واضح في الرصيد.\n\nاذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى نتمكن من التحقق بسرعة.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'body': 'توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.\n\nآخر تحديث: 2026-12-10\n\nطبيعة نقاط Coins\nنقاط Coins نقاط ترويجية داخل المنصة فقط: ليست عملة ولا مالاً ولا رصيداً نقدياً، ولا قيمة نقدية لها، ولا يمكن شراؤها من المنصة أو سحبها أو تحويلها إلى نقد أو إلى حساب بنكي، ولا بيعها أو نقلها مقابل مال، ولا تستحق عليها أي فوائد. لا توجد أي وسيلة دفع أو شحن لشراء النقاط.\n\nكسب النقاط وإنفاقها\nتُكسب النقاط فقط من نشاطك: نشر إعلانات معتمدة، ودعوات مؤهلة، ومكافأة ترحيب عند توثيق الحساب، وفتح روابط مشاركة إعلاناتك، وفق القواعد والمبالغ المعروضة في محفظتك وقت الكسب، وقد تتغير هذه المبالغ والقواعد. بعض المكافآت تبقى قيد الانتظار فترة قبل إضافتها، ويوجد حد أقصى للكسب الشهري، وقد تُسترجع مكافأة نشر إذا حُذف الإعلان أو رُفض خلال فترة الاسترجاع المعلنة. وتُنفق النقاط على تمييز الإعلانات لمدة ساعة أو ساعتين أو 24 ساعة، ويُخصم الإنفاق من رصيد Coins فقط بعد تأكيدك السعر النهائي المعروض؛ وقد يرتفع سعر التمييز مؤقتاً عند ازدحام التمييز في قسمك ومدينتك، ويُعرض عليك السعر المرتفع قبل أي خصم ولا يُخصم دون تأكيدك. النشر والتجديد مجانيان دائماً ولا يتطلبان نقاطاً.\n\nفترة الانتظار والاسترجاع وتأهل الدعوة\nتبقى مكافأة النشر قيد الانتظار 48 ساعة قبل إضافتها إلى رصيدك، ولا تُكسب مكافأة عن إعلان مكرر المحتوى، وتُسترجع مكافأة النشر كاملة إذا حُذف الإعلان أو رُفض خلال 7 أيام من اعتماده. وتتأهل الدعوة عندما يوثّق المدعو حسابه وينشر إعلاناً معتمداً ويمر 7 أيام على إنشاء حسابه.\n\nتنفيذ الترويج\nيبدأ تمييز الإعلان بعد نجاح خصم النقاط، ويظهر الإعلان مميزاً للمدة التي اخترتها. ترتيب الظهور وعدد المشاهدات والرسائل يتأثر بعوامل أخرى، ولا نضمن بيع السلعة أو عدداً محدداً من المشاهدات أو الرسائل. يوجد حد لعدد الإعلانات المميزة في وقت واحد يرتفع مع مستواك، وحد لنسبة الإعلانات المميزة في كل قسم ومدينة.\n\nمتى نعيد النقاط\nإذا خُصمت نقاطك بسبب خطأ تقني أو خصم مكرر، أو لم يُنفَّذ الترويج بسبب المنصة، راسلنا وسنراجع الحالة؛ وبعد تحقق الإدارة نعيد النقاط المخصومة إلى رصيد Coins الخاص بك. الإعادة تكون نقاطاً لا نقداً. ولا تُعاد النقاط لمجرد عدم بيع السلعة أو تغيير الرأي بعد بدء ترويج نُفِّذ فعلاً.\n\nصفقات البائع والمشتري\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به، لذلك لا تستطيع رد ثمن أي صفقة بين مستخدمين. أي استرداد لثمن سلعة يتفق عليه البائع والمشتري مباشرة بينهما، ويمكنك إبلاغنا عن أي احتيال مشتبه به لمراجعته من جهة الإشراف.\n\nانتهاء صلاحية النقاط\nتنتهي صلاحية نقاط Coins بعد 180 يوماً من تاريخ كسب كل دفعة منها، وتُخصم النقاط الأقرب إلى الانتهاء أولاً عند الإنفاق. ننبّهك داخل المنصة قبل انتهاء أي نقاط بأربعة عشر يوماً على الأقل، وتظهر النقاط التي تقترب من الانتهاء في محفظتك. النقاط المكتسبة قبل بدء تطبيق هذا الانتهاء لا تنتهي صلاحيتها. النقاط المنتهية لا تُعاد ولا تُعوَّض نقداً.\n\nإساءة الاستخدام والاحتيال\nإنشاء حسابات وهمية أو إحالة النفس أو التلاعب بروابط المشاركة لكسب النقاط قد يؤدي إلى عكس النقاط المكتسبة بهذه الطرق وتعليق الحساب. كما قد تُصحَّح النقاط الممنوحة بخطأ واضح في الرصيد.\n\nاذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى نتمكن من التحقق بسرعة.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
         'title_en': 'Refunds and Coins Policy',
-        'body_en': 'This policy explains the nature of Coins points, how they are earned and spent, and when they are re-credited to your balance.\n\nLast updated: 2026-12-10\n\nNature of Coins points\nCoins are promotional points inside the platform only: they are not currency, money, or a cash balance, they have no cash value, and they cannot be withdrawn, converted to cash or to a bank account, sold, or transferred for money, and no interest accrues on them.\n\nEarning and spending points\nPoints may be earned from a welcome reward, a qualifying referral, or opens of share links, under the rules and amounts shown in the platform at the time of earning, and those amounts and rules may change. Points are spent on promoting listings and on in-platform services if offered, and spending is deducted from the Coins balance only.\n\nDelivery of promotion\nListing promotion starts after the points are successfully deducted, and the listing appears promoted for the purchased duration and strength. Ranking, views, and messages are affected by other factors, and we do not guarantee a sale or a specific number of views or messages.\n\nWhen we re-credit points\nIf your points were deducted because of a technical error or a duplicate deduction, or the promotion was not delivered because of the platform, write to us and we will review the case; after the administration verifies it, we will re-credit the deducted points to your Coins balance. Re-credit is in points, not cash. Points are not re-credited merely because the item did not sell or you changed your mind after a promotion that was actually delivered had started.\n\nBuyer and seller deals\nThe platform does not receive or hold the price of items, so it cannot refund the price of any deal between users. Any refund of an item price is agreed directly between the seller and the buyer, and you can report suspected fraud to us for moderation review.\n\nExpiry of points\nCurrently Coins points do not expire under any expiry date applied in the system. If an expiry is introduced in the future, it will be announced inside the platform a reasonable time before it is applied.\n\nAbuse and fraud\nCreating fake accounts, referring yourself, or manipulating share links to earn points may lead to reversal of points earned in these ways and suspension of the account. Points granted by a clear balance error may also be corrected.\n\nMention your account email, the deduction date, and the listing concerned so we can verify quickly.\n\nFor questions about this policy, write to us at: contact@alhraj.online',
+        'body_en': 'This policy explains the nature of Coins points, how they are earned and spent, and when they are re-credited to your balance.\n\nLast updated: 2026-12-10\n\nNature of Coins points\nCoins are in-platform promotional points only: they are not currency, money or a cash balance, have no cash value, and cannot be bought from the platform, withdrawn, converted to cash or to a bank account, sold or transferred for money, and earn no interest. There is no payment or top-up method to buy points.\n\nEarning and spending points\nPoints are earned only from your activity: posting approved listings, qualified invites, a welcome reward on account verification, and opens of your listing share links, under the rules and amounts shown in your wallet when earned; these amounts and rules may change. Some rewards stay pending for a period before being credited, there is a monthly earning cap, and a publish reward may be clawed back if the listing is deleted or rejected within the stated clawback period. Points are spent on featuring listings for 1, 2 or 24 hours, charged from your Coins balance only after you confirm the final price shown; the featuring price may rise temporarily when featuring is crowded in your section and city, and the higher price is shown to you before any charge and is never charged without your confirmation. Posting and renewing are always free and never require points.\n\nWaiting period, clawback and invite qualification\nA publish reward stays pending for 48 hours before it is credited to your balance, no reward is earned for a duplicate-content listing, and a publish reward is clawed back in full if the listing is deleted or rejected within 7 days of approval. An invite qualifies when the invitee verifies their account, posts an approved listing, and 7 days have passed since their account was created.\n\nDelivery of promotion\nFeaturing starts after the points are successfully charged, and the listing appears featured for the duration you chose. Ranking, views and messages depend on other factors, and we do not guarantee a sale or any number of views or messages. There is a limit on how many listings you can feature at once, which rises with your level, and a cap on the featured share in each section and city.\n\nWhen we re-credit points\nIf your points were deducted because of a technical error or a duplicate deduction, or the promotion was not delivered because of the platform, write to us and we will review the case; after the administration verifies it, we will re-credit the deducted points to your Coins balance. Re-credit is in points, not cash. Points are not re-credited merely because the item did not sell or you changed your mind after a promotion that was actually delivered had started.\n\nBuyer and seller deals\nThe platform does not receive or hold the price of items, so it cannot refund the price of any deal between users. Any refund of an item price is agreed directly between the seller and the buyer, and you can report suspected fraud to us for moderation review.\n\nExpiry of points\nCoins expire 180 days after each batch is earned, and the points closest to expiry are spent first. We warn you in the platform at least fourteen days before any points expire, and points nearing expiry are shown in your wallet. Points earned before this expiry took effect do not expire. Expired points are not restored or compensated in cash.\n\nAbuse and fraud\nCreating fake accounts, referring yourself, or manipulating share links to earn points may lead to reversal of points earned in these ways and suspension of the account. Points granted by a clear balance error may also be corrected.\n\nMention your account email, the deduction date, and the listing concerned so we can verify quickly.\n\nFor questions about this policy, write to us at: contact@alhraj.online',
     },
     'safety': {
         'title': 'مركز السلامة',
@@ -28114,6 +29147,18 @@ async def startup():
     await _safe_index(db.coins_earn_caps, [("user_id", 1), ("month", 1)], unique=True)
     await _safe_index(db.coins_expiry_warnings, [("user_id", 1), ("lot_id", 1)], unique=True)
     await _safe_index(db.coins_ledger, [("metadata.expires_at", 1)])
+    # Slice B earn state: one publish event per listing, one
+    # fingerprint claim, one milestone claim per threshold, one
+    # pending rollover per award key, atomic cap counters.
+    await _safe_index(db.coins_publish_events, [("listing_id", 1)], unique=True)
+    await _safe_index(db.coins_publish_events, [("status", 1), ("release_at", 1)])
+    await _safe_index(db.coins_publish_events, [("user_id", 1), ("status", 1)])
+    await _safe_index(db.coins_listing_fingerprints, [("fingerprint", 1)], unique=True)
+    await _safe_index(db.coins_milestone_claims, [("user_id", 1), ("kind", 1), ("threshold", 1)], unique=True)
+    await _safe_index(db.coins_pending_awards, [("award_key", 1)], unique=True)
+    await _safe_index(db.coins_pending_awards, [("status", 1), ("release_at", 1)])
+    await _safe_index(db.coins_cap_counters, [("kind", 1), ("scope", 1), ("period", 1)], unique=True)
+    await _safe_index(db.referral_events, [("invitee_id", 1)], unique=True, partialFilterExpression={"invitee_id": {"$type": "string"}})
     await _safe_index(db.listings, [("country_code", 1), ("category", 1), ("city", 1), ("status", 1), ("is_boosted", 1)], name="featured_pool_section_city")
     await _safe_index(db.referral_opens, [("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
     await _safe_index(db.listing_shares, [("listing_id", 1), ("country_code", 1), ("created_at", -1)])
