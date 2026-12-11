@@ -271,7 +271,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         return <div className="fixed bottom-5 inset-x-4 z-[100] mx-auto max-w-md rounded-2xl border border-white/15 bg-[#0b1f42]/95 px-3 py-2 text-white shadow-2xl backdrop-blur" role="dialog" aria-label={tr("مكالمة جارية")}>
             <audio ref={audioRef} autoPlay playsInline />
             <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setMinimized(false)} className="min-w-0 flex-1 text-right px-2 py-1" aria-label={tr("العودة إلى المكالمة")}>
+                <button type="button" onClick={() => setMinimized(false)} className="min-w-0 flex-1 text-start px-2 py-1" aria-label={tr("العودة إلى المكالمة")}>
                     <span className="block truncate text-sm font-bold">{other?.name || call.peer_name || tr("مكالمة صوتية")}</span>
                     <span className="block text-xs text-[#8bd9f4]">{label}{status === "connected" ? ` · ${duration}` : ""}</span>
                 </button>

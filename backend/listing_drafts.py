@@ -83,6 +83,11 @@ DRAFT_FIELDS = (
     "district_id", "location_id", "city", "district", "region",
     "lat", "lng", "show_phone", "contact_phone", "contact_phone_source",
     "post_type", "listing_format", "step", "ai_state",
+    # Batch4: the mandatory defect declaration autosaves with the
+    # draft so publish can enforce it. IMEI/VIN deliberately do NOT
+    # autosave (full identifiers are publish-time only, never
+    # persisted in a draft) — see ListingDraftPublishIn.
+    "defects_declaration",
 )
 
 _STR_CAPS = {
@@ -199,6 +204,17 @@ def sanitize_payload(payload: dict) -> dict:
                     raise DraftError(422, "رابط وسائط غير صالح")
                 urls.append(url)
             out[field] = urls
+        elif field == "defects_declaration":
+            if value is None:
+                out[field] = None
+                continue
+            if not isinstance(value, dict):
+                raise DraftError(422, "إفصاح العيوب غير صالح")
+            cleaned = _clean_keys(value)
+            if len(json.dumps(cleaned, ensure_ascii=False)
+                   .encode()) > MAX_CUSTOM_FIELDS_BYTES:
+                raise DraftError(422, "إفصاح العيوب كبير جدًا")
+            out[field] = cleaned
         elif field in ("custom_fields", "ai_state"):
             if value is None and field == "ai_state":
                 out[field] = None
@@ -208,6 +224,12 @@ def sanitize_payload(payload: dict) -> dict:
             if _contains_nonfinite(value):
                 raise DraftError(422, "قيمة رقمية غير صالحة في الحقول المخصصة")
             cleaned = _clean_keys(value)
+            if field == "custom_fields":
+                # Identifiers are publish-time only: a full VIN/IMEI
+                # typed into a taxonomy spec field must never
+                # persist in an autosaved draft (contract §3).
+                cleaned.pop("vin", None)
+                cleaned.pop("imei", None)
             if len(json.dumps(cleaned, ensure_ascii=False).encode()) > MAX_CUSTOM_FIELDS_BYTES:
                 raise DraftError(422, "الحقول المخصصة كبيرة جدًا")
             out[field] = cleaned

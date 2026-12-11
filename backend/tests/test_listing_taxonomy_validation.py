@@ -139,6 +139,9 @@ def _body(**overrides):
         "category": "cars", "subcategory": "cars_used",
         "city": "الرياض", "country_code": "SA", "currency": "SAR",
         "show_phone": False,
+        # Batch4: vehicle offers must answer the defect question.
+        "defects_declaration": {"status": "none_declared",
+                                "items": []},
         "custom_fields": {
             "make": "تويوتا", "model": "Camry", "year": 2020,
             "transmission": "أوتوماتيك", "fuel_type": "بنزين",

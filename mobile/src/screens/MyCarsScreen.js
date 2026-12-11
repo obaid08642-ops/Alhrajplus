@@ -3,7 +3,6 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert, TextInput,
 import api from "../api";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
  * Phase 5 slice 5A (mobile): «ملف سيارتي» — same logic as web: // i18n-data: tr()/t() key, translated in dictionary
@@ -47,7 +46,6 @@ export function CarFileTrustBlockMobile({ carFile }) {
 }
 
 export function MyCarsScreen({ navigation }) {
-    const insets = useSafeAreaInsets();
     const { t } = useI18n();
     const [cars, setCars] = useState([]);
     const [error, setError] = useState("");
@@ -113,7 +111,7 @@ export function MyCarsScreen({ navigation }) {
         api.put(`/users/me/cars/${car.id}/share`, { enabled: false }), car.id);
 
     return (
-        <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}>
+        <ScrollView style={styles.root} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingTop: 16 }]}>
             <Text style={styles.title}>{t("ملف سيارتي")}</Text>
             <Text style={styles.muted}>
                 {t("سجل صيانة ومستندات سيارتك في مكان واحد، وتنبيه قبل انتهاء الاستمارة والفحص والتأمين، وبيع بضغطة واحدة بسجل يثق فيه المشتري")}

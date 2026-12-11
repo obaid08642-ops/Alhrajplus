@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import api, { formatApiError } from "../api";
 import { theme, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -28,7 +28,7 @@ export function ForgotPasswordScreen({
       setBusy(false);
     }
   };
-  return <ScrollView contentContainerStyle={styles.scroll}>
+  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}><ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             <View style={styles.card}>
                 <Text style={styles.title}>{t("نسيت كلمة المرور؟")}</Text>
                 {err ? <Text style={styles.err}>{err}</Text> : null}
@@ -53,7 +53,7 @@ export function ForgotPasswordScreen({
         }}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
             </View>
-        </ScrollView>;
+        </ScrollView></KeyboardAvoidingView>;
 }
 export function ResetPasswordScreen({
   navigation
@@ -80,7 +80,7 @@ export function ResetPasswordScreen({
       setBusy(false);
     }
   };
-  return <ScrollView contentContainerStyle={styles.scroll}>
+  return <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}><ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             <View style={styles.card}>
                 <Text style={styles.title}>{t("إعادة تعيين كلمة المرور")}</Text>
                 {err ? <Text style={styles.err}>{err}</Text> : null}
@@ -90,7 +90,7 @@ export function ResetPasswordScreen({
                     <Text style={styles.btnText}>{busy ? "..." : t("حفظ")}</Text>
                 </TouchableOpacity>
             </View>
-        </ScrollView>;
+        </ScrollView></KeyboardAvoidingView>;
 }
 const styles = StyleSheet.create({
   scroll: {

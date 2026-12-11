@@ -213,3 +213,34 @@ def test_translation_audit_fixes():
     for src in (tx.OPTION_LABELS, tx.FIELD_LABELS):
         for key, labels in src.items():
             assert not re.search(r"[০-৯]", labels["bn"]), key
+
+
+# --- batch 4 dialect audit: owner example + Gulf extension ----------
+def test_batch4_dialect_owner_example_and_gulf_extension():
+    """سياكل in every Gulf market, دراجة (عجلة) in Egypt (owner
+    example); Gulf field terms no longer fall back to generic in
+    AE/QA/BH/OM while SA/KW show dialect."""
+    for cc in ("SA", "KW", "AE", "QA", "BH", "OM"):
+        cats = localize_categories(CATEGORIES, "ar", cc)
+        assert _sub(_cat(cats, "sports"), "bicycles")["name"] == "سياكل", cc
+        assert _sub(_cat(cats, "kids"), "kids_bikes")["name"] == \
+            "سياكل أطفال", cc
+        assert _field(_cat(cats, "cars"), "kilometers")["label"] == \
+            "الممشى", cc
+        assert _field(_cat(cats, "cars"), "body_type")["label"] == \
+            "البدي", cc
+        assert _field(_cat(cats, "cars"), "vin")["label"] == \
+            "رقم الشاصي", cc
+    eg = localize_categories(CATEGORIES, "ar", "EG")
+    assert _sub(_cat(eg, "sports"), "bicycles")["name"] == "دراجة (عجلة)"
+    assert _sub(_cat(eg, "kids"), "kids_bikes")["name"] == \
+        "دراجة أطفال (عجلة)"
+    assert _sub(_cat(eg, "cars"), "motorcycles")["name"] == \
+        "موتوسيكلات وسكوترات"
+    ae = localize_categories(CATEGORIES, "ar", "AE")
+    assert _sub(_cat(ae, "phones"), "smartphones")["name"] == "موبايلات"
+    # Canonical generic labels untouched by the dialect layer.
+    generic = localize_categories(CATEGORIES, "ar", None)
+    assert _sub(_cat(generic, "sports"), "bicycles")["name"] == \
+        "دراجات هوائية"
+    assert tx.validate_taxonomy() == []

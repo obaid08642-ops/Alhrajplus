@@ -2,6 +2,7 @@
 // Kept separate from PostScreen so draft mapping, readiness and title
 // suggestion logic stay auditable (and mirror the web journey's rules).
 
+import { declarationError, disclosureRequired } from "./trust";
 export const PRICE_MODES = ["fixed", "negotiable", "on_request", "free"];
 
 export const DIAL_CODES = {
@@ -181,6 +182,10 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
     delete customFields.starting_price;
   }
   delete customFields.negotiable;
+  // Identifiers are publish-time only: never autosave a full
+  // VIN/IMEI typed into a spec field into the draft.
+  delete customFields.vin;
+  delete customFields.imei;
   // Legacy duplicate salary/rate asks never travel (closure item 7).
   delete customFields.salary_range;
   delete customFields.expected_salary;
@@ -217,6 +222,9 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
     contact_phone: form.phone_source === "custom"
       ? fullCustomPhone(form, countryCode) : "",
     post_type: form.custom_fields?.post_type || form.post_type || null,
+    // Batch 4: mandatory defect declaration autosaves with the
+    // draft. IMEI/VIN never enter the draft (publish-time only).
+    defects_declaration: form.defects_declaration || null,
     listing_format: listingFormat,
     step: String(step || 1),
     ai_state: {
@@ -260,6 +268,8 @@ export function formFromDraft(draft, base) {
     lng: draft.lng ?? null,
     format: mobile.format || (draft.listing_format && draft.listing_format !== "standard"
       ? draft.listing_format : null),
+    defects_declaration: draft.defects_declaration
+      ?? base.defects_declaration ?? null,
     ...contactFormFields(draft),
     ...(mobile.phone_source ? { phone_source: mobile.phone_source } : {}),
     ...(mobile.custom_phone !== undefined ? { custom_phone: mobile.custom_phone } : {}),
@@ -339,6 +349,10 @@ export function readinessItems(form, cat, missingTaxonomy) {
   items.push({ key: "media", done: (form?.images || []).length + (form?.videos || []).length > 0, optional: true });
   items.push({ key: "descriptive_title", done: (form?.title || "").trim().length >= 12, optional: true });
   items.push({ key: "contact", done: !form?.show_phone || Boolean(form?.custom_phone || form?.phone_source === "account"), optional: true });
+  if (disclosureRequired(form?.category, form?.subcategory, cf.post_type)) {
+    items.push({ key: "disclosure",
+      done: !declarationError(form?.defects_declaration, true) });
+  }
   return items;
 }
 

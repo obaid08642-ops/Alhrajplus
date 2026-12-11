@@ -64,6 +64,7 @@ export default function ListingsPanel() {
                         <option value="suspicious">{tr("روابط/IBAN/خارج التطبيق")}</option>
                         <option value="phone_spam">{tr("سبام جوال")}</option>
                         <option value="ai">{tr("AI رصدها")}</option>
+                        <option value="risk">{tr("مخاطر الثقة (عالية/متوسطة)")}</option>
                     </select>
                     <button type="submit" data-testid="listings-search-btn" className="flex-1 min-w-[120px] bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl py-2 text-sm font-arabic font-bold">{tr("بحث")}</button>
                 </div>
@@ -88,6 +89,18 @@ export default function ListingsPanel() {
                                     <tr key={l.id} className="border-t border-[var(--border)]" data-testid={`row-${l.id}`}>
                                         <td className="p-2">
                                             <Link to={`/listing/${l.id}`} target="_blank" rel="noreferrer" className="font-bold text-[var(--text)] hover:text-[var(--primary)] text-xs">{(l.title || "").slice(0, 50)}</Link>
+                                            {l.risk_level && (
+                                                <div className="flex flex-wrap gap-1 mt-1" data-testid={`risk-${l.id}`}>
+                                                    <span className={`inline-flex items-center gap-0.5 border text-[9px] font-arabic-body font-bold px-1.5 py-0.5 rounded-full ${l.risk_level === "high" ? "bg-red-500/10 text-red-600 border-red-500/30" : l.risk_level === "medium" ? "bg-amber-500/10 text-amber-700 border-amber-500/40" : "bg-[var(--surface-elevated)] text-[var(--text-muted)] border-[var(--border)]"}`}>
+                                                        {tr("مخاطر الثقة")}: {l.risk_level}{typeof l.risk_score === "number" ? ` (${l.risk_score})` : ""}
+                                                    </span>
+                                                    {(l.risk_reasons || []).map((r) => (
+                                                        <span key={r.code || r} className="inline-flex items-center bg-[var(--surface-elevated)] border border-[var(--border)] text-[9px] font-arabic-body px-1.5 py-0.5 rounded-full text-[var(--text-muted)]">
+                                                            {r.code || r}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
                                             {l.moderation_flags?.length > 0 && (
                                                 <div className="flex flex-wrap gap-1 mt-1">
                                                     {l.moderation_flags.slice(0, 3).map((c) => (

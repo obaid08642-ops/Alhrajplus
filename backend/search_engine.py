@@ -148,14 +148,33 @@ def build_search_blob(listing: dict) -> str:
     for node in listing.get("location_path") or []:
         if isinstance(node, dict):
             fields.extend([node.get("name_ar", ""), node.get("name_en", "")])
+    # Final sweep A mode terms (dialect-neutral + common synonyms):
+    # barter want/have text is public listing content; rental and
+    # short-video are findable by their plain names in both
+    # dialect families. Reservation/vacation internals never index.
+    mode = str(listing.get("listing_mode") or "standard").lower()
+    if mode == "barter":
+        barter = listing.get("barter") or {}
+        fields.extend(["مقايضة", "بدل", "تبادل", "barter", "swap",
+                       barter.get("want_text", ""),
+                       barter.get("have_text", ""),
+                       barter.get("want_category", "")])
+    elif mode == "rental":
+        fields.extend(["إيجار", "ايجار", "تأجير", "بال اليوم",
+                       "rental", "rent per day"])
+    if isinstance(listing.get("short_video"), dict) and \
+            listing["short_video"].get("enabled"):
+        fields.extend(["فيديو قصير", "short video", "ريلز"])
     cf = listing.get("custom_fields") or {}
     if isinstance(cf, dict):
-        # reserve_price is secret: indexing it made the reserve both
+        # reserve_price is secret and vin/imei are masked identifiers:
+        # indexing any of them made the value both
         # searchable (q=<reserve> oracle) and visible wherever the
         # stored blob rides along in a public payload (detail/active
         # auctions) — caught by tools/smoke_local.py 2026-12-11.
         fields.extend(str(v) for k, v in cf.items()
-                      if v is not None and k != "reserve_price")
+                      if v is not None and k not in (
+                          "reserve_price", "vin", "imei"))
     try:
         import taxonomy as _tx
         fields.extend(_tx.search_synonym_terms(

@@ -228,15 +228,15 @@ function BidDialog({ listing, onClose, onPlaced }) {
 
     return (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3" onClick={onClose}>
-            <div data-testid="bid-dialog" onClick={(e) => e.stopPropagation()} className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md border border-[var(--border)] shadow-2xl overflow-hidden">
+            <div data-testid="bid-dialog" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" className="bg-[var(--surface)] rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[92dvh] overflow-y-auto border border-[var(--border)] shadow-2xl">
                 <div className="flex items-center justify-between p-4 border-b border-[var(--border)]">
-                    <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2"><Gavel className="w-5 h-5 text-[var(--primary)]" /> {tr("المزايدة على")} {listing.title}</h3>
+                    <h3 className="font-arabic font-black text-lg text-[var(--text)] flex items-center gap-2 min-w-0 truncate"><Gavel className="w-5 h-5 text-[var(--primary)]" /> {tr("المزايدة على")} {listing.title}</h3>
                     <div className="flex items-center gap-1.5">
                         <span data-testid="bid-live-status" title={live.connected ? "Live updates ON" : "Reconnecting..."} className={`inline-flex items-center gap-1 text-[10px] font-arabic font-bold px-2 py-1 rounded-full ${live.connected ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"}`}>
                             {live.connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
                             {live.connected ? tr("مباشر") : tr("جاري الاتصال")}
                         </span>
-                        <button data-testid="bid-close-btn" onClick={onClose} className="w-8 h-8 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
+                        <button data-testid="bid-close-btn" onClick={onClose} className="w-10 h-10 shrink-0 rounded-full bg-[var(--surface-elevated)] flex items-center justify-center text-[var(--text-muted)]" aria-label={tr("إغلاق")}><X className="w-4 h-4" /></button>
                     </div>
                 </div>
                 <div className="p-4 space-y-4">
@@ -246,7 +246,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
                             <div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{top ? tr("أعلى مزايدة") : tr("السعر الابتدائي")}</div>
                             <div className="font-latin font-black text-2xl text-[var(--accent)]">{Number(top?.amount || listing.price || 0).toLocaleString()} <span className="text-xs">{listing.currency || "ر.س"}</span></div>
                         </div>
-                        <div className="text-right">
+                        <div className="text-end">
                             <div className="text-[10px] text-[var(--text-muted)] font-arabic-body">{tr("عدد المزايدات")}</div>
                             <div className="font-arabic font-black text-xl text-[var(--text)]" data-testid="bid-live-count">{liveCount}</div>
                         </div>

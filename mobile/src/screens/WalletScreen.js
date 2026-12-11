@@ -7,7 +7,6 @@ import api, { formatApiError } from "../api";
 import { colors, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ECONOMY_FALLBACK, fill, levelProgress, pendingSummary, purposeLabelKey } from "../coinsEconomy";
 
 const emptyCoins = { balance: 0, ledger: [] };
@@ -23,7 +22,6 @@ export default function WalletScreen() {
   const { user } = useAuth();
   const { palette } = useThemeMode();
   const nav = useNavigation();
-  const insets = useSafeAreaInsets();
   // null = unknown until the API returns it; never render a fake zero.
   const [coins, setCoins] = useState(null);
   const [config, setConfig] = useState(ECONOMY_FALLBACK);
@@ -92,7 +90,7 @@ export default function WalletScreen() {
     : progress.level === 2 ? fill(t("للوصول إلى المستوى 3: {n} إعلان معتمد إضافي مع تقييم جيد وبدون بلاغات مفتوحة — أو {m} دعوة مؤهلة للوصول إلى المستوى 4"), { n: progress.needApproved, m: progress.needInvites })
     : fill(t("للوصول إلى المستوى {level}: {m} دعوة مؤهلة إضافية"), { level: progress.nextLevel, m: progress.needInvites });
 
-  return <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 12, paddingTop: insets.top + 12, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}>
+  return <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={{ padding: 12, paddingTop: 12, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}>
     <View style={[styles.coinsCard, shadow.card]} testID="coins-wallet-card">
       <View style={styles.coinsRow}><CoinsIcon size={19} color="#B7791F" /><Text style={styles.coinsLabel}>{t("رصيد Coins")}</Text>
         {coins && <Text style={styles.levelBadge} testID="coins-level-badge">{fill(t("المستوى {level} من 4"), { level: progress.level })}</Text>}

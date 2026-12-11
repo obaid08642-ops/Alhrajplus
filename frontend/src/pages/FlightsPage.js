@@ -152,7 +152,7 @@ function AirportPicker({ label, value, onChange, testid }) {
                             value={q}
                             onChange={(e) => setQ(e.target.value)}
                             placeholder={tr("ابحث عن مدينة أو مطار أو رمز IATA...")}
-                            className="flex-1 bg-transparent outline-none text-sm font-arabic-body text-[var(--text)]"
+                            className="flex-1 min-w-0 bg-transparent outline-none text-sm font-arabic-body text-[var(--text)]"
                         />
                     </div>
                     <div className="max-h-72 overflow-y-auto">

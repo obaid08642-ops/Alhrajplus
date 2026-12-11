@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import api from "@/lib/api";
 import { PageSEO } from "@/components/SEO";
 import { useI18n } from "@/contexts/I18nContext";
+import { useCountry } from "@/contexts/CountryContext";
 
 /**
  * S5 buying guides — human twin of the bot/agent guide documents
@@ -17,6 +18,8 @@ import { useI18n } from "@/contexts/I18nContext";
 export default function GuidePage() {
     const { slug } = useParams();
     const { tr, lang } = useI18n();
+    const { country: activeCountry } = useCountry();
+    const [priceGuides, setPriceGuides] = useState(null);
     const [data, setData] = useState(null);
     const [state, setState] = useState("loading");
     const [reloadTick, setReloadTick] = useState(0);
@@ -40,6 +43,21 @@ export default function GuidePage() {
         });
         return () => { cancelled = true; };
     }, [guideSlug, reloadTick]);
+
+    // Batch 4 fresh content: live car/area price guides for the
+    // active market. The API only returns reports clearing the
+    // publication gate, so an empty hub is an honest empty state,
+    // never a placeholder estimate.
+    useEffect(() => {
+        if (guideSlug) return undefined;
+        let cancelled = false;
+        api.get("/seo/price-guides", {
+            params: { country_code: activeCountry || undefined },
+        }).then(({ data: payload }) => {
+            if (!cancelled) setPriceGuides(payload);
+        }).catch(() => { if (!cancelled) setPriceGuides(null); });
+        return () => { cancelled = true; };
+    }, [guideSlug, activeCountry]);
 
     const isIndex = !guideSlug;
     const heading = isIndex
@@ -121,6 +139,58 @@ export default function GuidePage() {
                             </li>
                         ))}
                     </ul>
+                )}
+
+                {isIndex && priceGuides && (
+                    <section data-testid="price-guides-hub" className="mt-8">
+                        <h2 className="font-arabic font-black text-lg sm:text-2xl text-[var(--text)]">
+                            {tr("أدلة أسعار حية من إعلانات المنصة")}
+                        </h2>
+                        <p className="mt-1 font-arabic-body text-xs sm:text-sm text-[var(--text-muted)]">
+                            {tr("تقارير أسعار محسوبة من إعلانات مسعّرة حديثة في دولتك، تُنشر فقط عند توفر {min} إعلانًا مسعّرًا على الأقل من {sellers} بائعين مختلفين خلال آخر {days} يومًا.")
+                                .replace("{min}", String(priceGuides.gate?.min_priced ?? ""))
+                                .replace("{sellers}", String(priceGuides.gate?.min_sellers ?? ""))
+                                .replace("{days}", String(priceGuides.gate?.window_days ?? ""))}
+                            {priceGuides.as_of
+                                ? ` ${tr("حتى")} ${priceGuides.as_of}` : ""}
+                        </p>
+                        {[
+                            ["car_price_guides", "أدلة أسعار السيارات"], // i18n-data: t() key
+                            ["area_guides", "أدلة أسعار المناطق والمدن"], // i18n-data: t() key
+                            ["model_price_guides", "أدلة أسعار موديلات أخرى"], // i18n-data: t() key
+                        ].map(([key, heading]) => (
+                            (priceGuides[key] || []).length > 0 && (
+                                <div key={key} className="mt-5">
+                                    <h3 className="font-arabic font-black text-base text-[var(--text)] mb-2">
+                                        {tr(heading)}
+                                    </h3>
+                                    <ul className="space-y-2" dir="rtl" lang="ar">
+                                        {priceGuides[key].map((guide) => (
+                                            <li key={guide.path}
+                                                className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-3">
+                                                <Link to={guide.path}
+                                                    className="font-arabic font-bold text-sm sm:text-base text-[var(--text)] hover:text-[var(--primary)]">
+                                                    {guide.title_ar}
+                                                </Link>
+                                                <p className="mt-0.5 font-arabic-body text-xs text-[var(--text-muted)]">
+                                                    {tr("بناءً على {n} إعلانًا مسعّرًا")
+                                                        .replace("{n}", String(guide.priced_listings ?? ""))}
+                                                </p>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )
+                        ))}
+                        {!(priceGuides.car_price_guides || []).length
+                            && !(priceGuides.area_guides || []).length
+                            && !(priceGuides.model_price_guides || []).length && (
+                            <p data-testid="price-guides-empty"
+                                className="mt-4 font-arabic-body text-sm text-[var(--text-muted)]">
+                                {tr("لا تقارير أسعار مستوفية حد النشر في دولتك بعد — تظهر هنا تلقائيًا عندما تتوفر إعلانات مسعّرة كافية.")}
+                            </p>
+                        )}
+                    </section>
                 )}
 
                 {state === "ready" && !isIndex && data && (

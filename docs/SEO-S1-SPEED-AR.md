@@ -137,12 +137,12 @@ offline ولا runtime caching. يُسجَّل عند `load` من `src/index.js`
 |---|---|---|
 | `entry_js_gzip_over_budget` | 205 KB | المقاس + 10% هامش |
 | `entry_css_gzip_over_budget` | 20 KB | المقاس + 15% هامش |
-| `total_js_gzip_over_budget` | 1245 KB | أُعيد تأسيسها 2026-12-11 (انظر أدناه) |
+| `total_js_gzip_over_budget` | 1283 KB | أُعيد تأسيسها 2026-12-11 (انظر أدناه) |
 | `img_lazy_below_floor` | ≥ 70% | المقاس 75.0% − 5 نقاط |
 | `img_dimensions_below_floor` | ≥ 78% | المقاس 83.3% − ~5 نقاط |
 | `font_families_over_budget` | ≤ 4 | المقاس، بلا هامش |
 | `font_weights_over_budget` | ≤ 13 | بعد تقليص S1، بلا هامش |
-| `render_blocking_over_budget` | ≤ 2 | بعد تأجيل config.js في إعادة مراجعة S1، بلا هامش |
+| `render_blocking_over_budget` | ≤ 1 | بعد إزالة سكريبت Emergent المتزامن (batch4)، بلا هامش |
 | `preconnect_missing` | 3 أصول مطلوبة | الخطوط + Cloudinary |
 | `cache_header_missing` | 6 قواعد مطلوبة | الجدول أعلاه (عدا فجوة robots) |
 
@@ -167,6 +167,15 @@ offline ولا runtime caching. يُسجَّل عند `load` من `src/index.js`
 الإضافة في chunks كسولة/لغة لا تُحمَّل في الدخول (entry
 180.9/205). رُفع السقف إلى 1245 (المقاس + ~1%) بدل حذف
 ميزات أو ترجمات.
+
+إعادة تأسيس 2026-12-11 (competitor-gap batch4 slice B): الشريحة
+تضيف واجهة ثقة كاملة (إفصاح عيوب/معرّفات مقنّعة/فحص مخاطر/
+مواعيد معاينة/أدلة أسعار) في chunks كسولة و102 مفتاح ترجمة ×5
+لغات إلزامية؛ المقاس 1269.8 KB (كان 1232.7 قبلها، +37.1)
+والدخول (entry) شبه ثابت 181.0/205. رُفع السقف إلى 1283
+(المقاس + ~1%). في المقابل أُزيل سكريبت Emergent الخارجي
+المتزامن من `<head>` فصار render-blocking = 1 وشُدّد سقفه
+من 2 إلى 1 في نفس الشريحة.
 
 ## إعادة القياس بعد أي تغيير (After)
 

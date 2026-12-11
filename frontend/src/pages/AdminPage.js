@@ -123,7 +123,7 @@ export default function AdminPage() {
         <div className="min-h-screen bg-[var(--bg)]" data-testid="admin-shell">
             {/* Mobile top bar */}
             <div className="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[#0A1128] text-white">
-                <button onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} className="p-1.5 rounded-lg hover:bg-white/10" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
+                <button onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} aria-expanded={navOpen} className="p-2.5 rounded-lg hover:bg-white/10" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
                 <Shield className="w-5 h-5 text-[#D4AF37]" />
                 <span className="font-arabic font-black text-sm">{tr("لوحة التحكم")}</span>
                 <span className="text-white/50 text-xs font-arabic-body truncate">{current?.label}</span>
@@ -142,7 +142,7 @@ export default function AdminPage() {
                         <div className="font-arabic font-black leading-tight">{tr("لوحة التحكم")}</div>
                         <div className="text-[11px] text-white/50 font-arabic-body truncate">{tr("إدارة كاملة لمنصة الحراج بلس")}</div>
                     </div>
-                    <button onClick={() => setNavOpen(false)} aria-label={tr("القائمة")} className="lg:hidden ms-auto p-1.5 rounded-lg hover:bg-white/10"><X className="w-4 h-4" /></button>
+                    <button onClick={() => setNavOpen(false)} aria-label={tr("إغلاق")} className="lg:hidden ms-auto p-2.5 rounded-lg hover:bg-white/10"><X className="w-4 h-4" /></button>
                 </div>
                 <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
                     {groups.map((g) => (

@@ -3,21 +3,19 @@
  * Tapped from the seller card on any listing detail.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, TextInput, Modal } from "react-native";
+import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, TextInput, Modal, KeyboardAvoidingView, Platform } from "react-native";
 import api from "../api";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BadgeCheck, Star, MessageCircle } from "lucide-react-native";
 export default function SellerProfileScreen({
   route,
   navigation
 }) {
   const { t } = useI18n();
-  const insets = useSafeAreaInsets();
   const { palette } = useThemeMode();
   const {
     sellerId
@@ -129,7 +127,7 @@ export default function SellerProfileScreen({
       </TouchableOpacity>
     </View>;
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]}>
-            <View style={[s.header, { paddingTop: insets.top + 18 }]}>
+            <View style={[s.header, { paddingTop: 18 }]}>
                 <View style={s.avatar}><Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text></View>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color={theme.colors.primary} /> : null}</View>
                 {blocked && <Text style={[s.muted, { color: "#DC2626", fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
@@ -217,7 +215,7 @@ export default function SellerProfileScreen({
                     </View>)}
 
             <Modal visible={showRate} transparent animationType="fade" onRequestClose={() => setShowRate(false)}>
-                <View style={s.modalBg}>
+                <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalBg}>
                     <View style={s.modalCard}>
                         <Text style={s.modalTitle}>{t("قيّم البائع")}</Text>
                         <View style={s.starsRow}>
@@ -248,7 +246,7 @@ export default function SellerProfileScreen({
                             </TouchableOpacity>
                         </View>
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
         </ScrollView>;
 }

@@ -3,7 +3,7 @@ import { Home, Film, MessageCircle, User, Plus } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
-import { tr } from "@/contexts/I18nContext";
+import { tr, useI18n } from "@/contexts/I18nContext";
 import { useFeatureFlag } from "@/contexts/FeatureFlagsContext";
 
 const FLOATING_FAB_COLOR = "#B7F20A";
@@ -18,6 +18,7 @@ const TRANSPARENT_NOTCH_MASK = "radial-gradient(circle 46px at 50% 0, transparen
  */
 export default function BottomNav() {
     const { pathname } = useLocation();
+    const { isRTL } = useI18n();
     const { user } = useAuth();
     const premiumNavigationEnabled = useFeatureFlag("premium_navigation");
     const [unread, setUnread] = useState(0);
@@ -75,7 +76,7 @@ export default function BottomNav() {
                         fill="none"
                     />
                     {badge > 0 && (
-                        <span data-testid={`nav-badge-${key}`} className="absolute -right-2 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--nav-bg)]">
+                        <span data-testid={`nav-badge-${key}`} className="absolute -end-2 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--nav-bg)]">
                             {badge > 9 ? "9+" : badge}
                         </span>
                     )}
@@ -88,14 +89,15 @@ export default function BottomNav() {
     };
 
     return (
-        <nav data-testid="bottom-nav-pill" className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-xl" dir="rtl">
-            <div className="relative h-[46px] pb-[env(safe-area-inset-bottom)]">
+        <nav data-testid="bottom-nav-pill" className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-xl" dir={isRTL ? "rtl" : "ltr"}>
+            <div className="relative" style={{ height: "calc(46px + env(safe-area-inset-bottom, 0px))" }}>
                 {/* This masked surface is the bar itself. The notch has no background layer,
                     so cards, maps, or any page content visibly pass through the cut-out. */}
                 <div
                     data-testid="bottom-nav-surface"
-                    className="absolute inset-x-0 bottom-0 flex h-[46px] items-center justify-around px-2 shadow-[0_-7px_24px_-12px_rgba(15,27,58,0.32)]"
+                    className="absolute inset-x-0 bottom-0 flex items-center justify-around px-2 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-7px_24px_-12px_rgba(15,27,58,0.32)]"
                     style={{
+                        height: "calc(46px + env(safe-area-inset-bottom, 0px))",
                         backgroundColor: "var(--nav-bg)",
                         borderTop: "1px solid color-mix(in srgb, var(--nav-fg) 26%, transparent)",
                         maskImage: TRANSPARENT_NOTCH_MASK,

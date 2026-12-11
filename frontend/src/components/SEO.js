@@ -199,8 +199,9 @@ export function ListingSEO({ listing, language = "ar" }) {
         if (km) schema.mileageFromOdometer = { "@type": "QuantitativeValue", value: km, unitCode: "KMT" };
         if (textVal(cf.fuel)) schema.fuelType = textVal(cf.fuel);
         if (textVal(cf.transmission)) schema.vehicleTransmission = textVal(cf.transmission);
-        const vin = textVal(cf.vin);
-        if (vin && vin.length >= 5 && vin.length <= 64) schema.vehicleIdentificationNumber = vin;
+        // vehicleIdentificationNumber never emitted: stored cf.vin
+        // is masked (false structured data); legacy full values
+        // must not leak (batch4 re-review).
         const offer = buildOffer();
         if (offer) schema.offers = offer;
     } else if (category === "realestate") {
