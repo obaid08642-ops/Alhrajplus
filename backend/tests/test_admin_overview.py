@@ -59,7 +59,7 @@ class _DB:
         self.users = _Collection([
             {"id": "admin-1", "name": "Owner", "email": "owner@x.io", "role": "admin", "mfa_enabled": True, "created_at": "2026-01-01"},
             {"id": "admin-2", "name": "Second", "email": "two@x.io", "role": "admin", "mfa_enabled": False, "created_at": "2026-01-02"},
-            {"id": "user-9", "name": "Regular", "email": "reg@x.io", "role": "user", "created_at": "2026-01-03"},
+            {"id": "user-9", "name": "Regular", "email": "reg@x.io", "email_verified": True, "role": "user", "created_at": "2026-01-03"},
         ])
         self.coins_ledger = _Collection()
         self.listings = _Collection([{"id": "L1", "title": "Car", "moderation": "pending", "created_at": "2026-02-01"}])

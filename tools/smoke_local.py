@@ -4762,6 +4762,381 @@ def main():
               f"{_r.status_code} total={_r.json().get('total') if _r.status_code == 200 else '?'} items={len(_items11)}")
         _run9(_block11(_uid11asker, _uid11third, on=False))
 
+        # ============================================================
+        # Round 12: OAuth/auth, admin families, public/internal.
+        # ============================================================
+        _r12u = _reg9("r12user")
+        _h12u = _hdr9(_r12u)
+        _uid12 = _r12u.json()["user"]["id"]
+        _email12 = _r12u.json()["user"]["email"]
+        _past12 = (_dt8.now(_tz8.utc) - _td8(hours=2)).isoformat()
+
+        # --- A: expired OAuth state on every callback family ---
+        async def _seed_states12():
+            for _coll in ("google_oauth_states", "apple_oauth_states",
+                          "x_oauth_states", "snap_oauth_states"):
+                await getattr(server.db, _coll).insert_one(
+                    {"state": f"s12-{suffix}", "code_verifier": "v",
+                     "expires_at": _past12,
+                     "mobile_redirect": "harajplus://auth/callback"})
+        _run9(_seed_states12())
+        _r = c.get(f"/api/auth/google/callback?code=x&state=s12-{suffix}",
+                   follow_redirects=False)
+        check("r12 google expired state invalid, no token",
+              "error=invalid_state" in _r.headers.get("location", "")
+              and "access_token" not in _r.headers.get("location", ""),
+              f"{_r.status_code}")
+        _r = c.get(f"/api/auth/x/callback-redirect?code=x&state=s12-{suffix}",
+                   follow_redirects=False)
+        check("r12 x-mobile expired state invalid",
+              _r.headers.get("location", "").endswith("error=invalid_state"),
+              f"{_r.status_code} {_r.headers.get('location','')[:80]}")
+        _r = c.get(f"/api/auth/snapchat/callback?code=x&state=s12-{suffix}",
+                   follow_redirects=False)
+        check("r12 snap expired state invalid, no token",
+              "error=invalid_state" in _r.headers.get("location", "")
+              and "access_token" not in _r.headers.get("location", ""),
+              f"{_r.status_code}")
+        _r = c.post("/api/auth/apple/callback",
+                    data={"code": "x", "state": f"s12-{suffix}"},
+                    follow_redirects=False)
+        check("r12 apple expired state invalid",
+              "error=invalid_state" in _r.headers.get("location", ""),
+              f"{_r.status_code}")
+        # Error-reflection injection + state consumed.
+        async def _seed_fresh12():
+            await server.db.google_oauth_states.insert_one(
+                {"state": f"s12f-{suffix}", "code_verifier": "v",
+                 "expires_at": (_dt8.now(_tz8.utc)
+                                + _td8(hours=1)).isoformat()})
+        _run9(_seed_fresh12())
+        _r = c.get(f"/api/auth/google/callback?state=s12f-{suffix}"
+                   "&error=x%23access_token%3Dstolen",
+                   follow_redirects=False)
+        _loc12 = _r.headers.get("location", "")
+        check("r12 oauth error injection sanitized",
+              "error=oauth_error" in _loc12 and "stolen" not in _loc12,
+              _loc12[:100])
+        # Providers truthfulness + start endpoints reachable.
+        _r = c.get("/api/auth/providers")
+        check("r12 providers shape, no secrets",
+              _r.status_code == 200 and "secret" not in _r.text.lower(),
+              f"{_r.status_code} {_r.text[:80]}")
+        for _p12 in ("google", "x", "snapchat", "apple"):
+            _r = c.get(f"/api/auth/{_p12}/start", follow_redirects=False)
+            check(f"r12 {_p12} start no 500/token leak",
+                  _r.status_code in (200, 302, 303, 307, 400, 404, 501, 503)
+                  and "access_token" not in _r.headers.get("location", ""),
+                  f"{_r.status_code}")
+        # Logout revokes refresh even with expired access cookie.
+        _r12login = c.post("/api/auth/login", json={
+            "email": _email12, "password": "StrongPass@123"})
+        _refresh12 = _r12login.json().get("refresh_token") or ""
+        _access12 = _r12login.json().get("access_token") or ""
+        c.cookies.clear()
+        _r = c.post("/api/auth/logout",
+                    headers={"Cookie": f"refresh_token={_refresh12}",
+                             "Origin": "https://alhraj.online"})
+        _r2 = c.post("/api/auth/refresh",
+                     json={"refresh_token": _refresh12})
+        check("r12 logout refresh-cookie-only revokes session",
+              _r.status_code == 200 and _r2.status_code == 401,
+              f"{_r.status_code}/{_r2.status_code}")
+        # Resend verification: placeholder + normal shape.
+        _r = c.post("/api/auth/resend-verification", headers=_h12u)
+        check("r12 resend-verification no 500",
+              _r.status_code in (200, 400, 409, 429), f"{_r.status_code}")
+        # Account deletion stamps country + duplicate idempotent.
+        _r12eg = _reg9("r12eg", "EG")
+        _h12eg = _hdr9(_r12eg)
+        _r = c.post("/api/auth/request-account-deletion", headers=_h12eg)
+        _r2 = c.post("/api/auth/request-account-deletion", headers=_h12eg)
+        async def _del12():
+            return await server.db.account_deletion_requests.find(
+                {"user_id": _r12eg.json()["user"]["id"]},
+                {"_id": 0}).to_list(length=5)
+        _dels12 = _run9(_del12())
+        check("r12 deletion country stamped + duplicate once",
+              _r.status_code == 200 and len(_dels12) == 1
+              and _dels12[0].get("country_code") == "EG",
+              f"{_r.status_code}/{_r2.status_code} {_dels12}")
+
+        # --- B: admin families ---
+        _r = c.get("/api/admin/team", headers=_h12u)
+        check("r12 admin team non-admin 403", _r.status_code == 403,
+              f"{_r.status_code}")
+        _r = c.get("/api/admin/team", headers=_h9admin)
+        check("r12 admin team real count",
+              _r.status_code == 200
+              and _r.json().get("count", 0) >= 1, f"{_r.status_code}")
+        _r = c.post(f"/api/admin/team/{_admin9_id}/role",
+                    headers=_h9admin, json={"role": "user"})
+        check("r12 canonical/self revoke refused 400",
+              _r.status_code == 400, f"{_r.status_code}")
+        _r = c.post("/api/admin/team/grant-by-email", headers=_h9admin,
+                    json={"email": _email12})
+        check("r12 grant-by-email unverified refused",
+              _r.status_code == 400, f"{_r.status_code} {_r.text[:80]}")
+        async def _verify12():
+            await server.db.users.update_one(
+                {"id": _uid12}, {"$set": {"email_verified": True}})
+        _run9(_verify12())
+        _r = c.post("/api/admin/team/grant-by-email", headers=_h9admin,
+                    json={"email": _email12})
+        _r2 = c.post("/api/admin/team/grant-by-email", headers=_h9admin,
+                     json={"email": _email12})
+        check("r12 grant verified once, replay changed:false",
+              _r.status_code == 200 and _r.json().get("changed") is True
+              and _r2.json().get("changed") is False,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.post(f"/api/admin/team/{_uid12}/role", headers=_h9admin,
+                    json={"role": "user"})
+        _r2 = c.get("/api/admin/stats", headers=_h12u)
+        check("r12 revoke kills demoted session",
+              _r.status_code == 200 and _r2.status_code in (401, 403),
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.put("/api/admin/referrals/config", headers=_h9admin,
+                   json={"enabled": "false"})
+        check("r12 referrals bool-string refused 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.put("/api/admin/referrals/config", headers=_h9admin,
+                   json={"reward_points": 100001})
+        check("r12 referrals out-of-range refused 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.get("/api/admin/referrals?status=bogus", headers=_h9admin)
+        check("r12 referrals bogus status 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.get("/api/admin/referrals/config", headers=_h9admin)
+        check("r12 referrals config no updated_by",
+              _r.status_code == 200 and "updated_by" not in _r.text,
+              f"{_r.status_code}")
+        _r = c.get("/api/admin/referrals", headers=_h9admin)
+        check("r12 referrals list no reward_transaction_id",
+              _r.status_code == 200
+              and "reward_transaction_id" not in _r.text,
+              f"{_r.status_code}")
+        _r = c.put("/api/admin/feature-flags", headers=_h9admin,
+                   json={"flags": {}})
+        check("r12 feature-flags empty 422", _r.status_code == 422,
+              f"{_r.status_code}")
+        _r = c.get("/api/admin/feature-flags", headers=_h9admin)
+        check("r12 feature-flags admin read ok",
+              _r.status_code == 200, f"{_r.status_code}")
+        _r = c.post("/api/admin/banned-words", headers=_h9admin,
+                    json={"word": 123})
+        check("r12 banned-word non-string not 500",
+              _r.status_code in (400, 422), f"{_r.status_code}")
+        _r = c.post("/api/admin/banned-words", headers=_h9admin,
+                    json={"word": "a"})
+        check("r12 banned-word 1-char refused",
+              _r.status_code in (400, 422), f"{_r.status_code}")
+        _bw12 = f"smoke12word{suffix}"
+        _r = c.post("/api/admin/banned-words", headers=_h9admin,
+                    json={"word": _bw12})
+        _r2 = c.post("/api/admin/banned-words", headers=_h9admin,
+                     json={"word": _bw12.upper()})
+        check("r12 banned-word add + case dup idempotent",
+              _r.status_code == 200
+              and _r2.json().get("changed") is False,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.request("DELETE",
+                       f"/api/admin/banned-words/nope{suffix}",
+                       headers=_h9admin)
+        check("r12 banned-word delete unknown 404",
+              _r.status_code == 404, f"{_r.status_code}")
+        _r = c.request("DELETE", f"/api/admin/banned-words/{_bw12}",
+                       headers=_h9admin)
+        _r2 = c.get("/api/admin/banned-words", headers=_h9admin)
+        check("r12 banned-word delete + list",
+              _r.status_code == 200 and _r2.status_code == 200,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.post("/api/admin/theme", headers=_h9admin,
+                    json={"primary_color": "url(x)"})
+        check("r12 admin theme bad color 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.get("/api/admin/logs?action=bad%20action",
+                   headers=_h9admin)
+        check("r12 admin logs bad filter 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.get("/api/admin/logs", headers=_h9admin)
+        check("r12 admin logs no secret keys",
+              _r.status_code == 200 and "api_token" not in _r.text,
+              f"{_r.status_code}")
+        _r = c.get("/api/admin/analytics/overview", headers=_h9admin)
+        _r2 = c.get("/api/admin/analytics/visitors", headers=_h9admin)
+        _r3 = c.get("/api/admin/analytics/breakdown?dimension=path",
+                    headers=_h9admin)
+        check("r12 analytics family ok, no token in paths",
+              _r.status_code == 200 and _r2.status_code == 200
+              and _r3.status_code == 200
+              and "token=" not in (_r2.text + _r3.text),
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+        _r = c.get("/api/admin/stats", headers=_h9admin)
+        _r2 = c.get("/api/admin/country-overview?country_code=XX",
+                    headers=_h9admin)
+        _r3 = c.get("/api/admin/finance/summary", headers=_h9admin)
+        check("r12 stats/finance ok, bad country 422, no money holding",
+              _r.status_code == 200 and _r2.status_code == 422
+              and _r3.status_code == 200
+              and _r3.json().get("money_holding") is False,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+        # Contact: submit stamps country, admin queue projection.
+        _r = c.post("/api/contact", headers=_h12eg, json={
+            "subject": "استفسار", "message": "رسالة اختبار طويلة بما يكفي"})
+        _cid12 = _r.json().get("id") if _r.status_code == 200 else None
+        _r2 = c.get("/api/admin/contact-messages", headers=_h9admin)
+        check("r12 contact submit + admin queue",
+              bool(_cid12) and _r2.status_code == 200,
+              f"{_r.status_code}/{_r2.status_code}")
+        if _cid12:
+            _r = c.patch(f"/api/admin/contact-messages/{_cid12}",
+                         headers=_h9admin, json={"status": "open"})
+            check("r12 contact same-status idempotent",
+                  _r.status_code == 200
+                  and _r.json().get("changed") is False,
+                  f"{_r.status_code} {_r.text[:80]}")
+        _r = c.get("/api/admin/monitoring", headers=_h9admin)
+        check("r12 monitoring latest ok/no-store-ish",
+              _r.status_code == 200, f"{_r.status_code}")
+        _r = c.post("/api/admin/digest/test", headers=_h9admin)
+        _r2 = c.post("/api/admin/digest/test", headers=_h9admin)
+        check("r12 digest test cooldown second 429",
+              _r.status_code in (200, 429) and _r2.status_code == 429,
+              f"{_r.status_code}/{_r2.status_code}")
+
+        # --- C: public/internal ---
+        _r12c = _reg9("r12cuser")
+        _h12u = _hdr9(_r12c)
+        _r = c.get("/api/ads?country_code=XX")
+        check("r12 ads unsupported country 400",
+              _r.status_code == 400, f"{_r.status_code}")
+        _r = c.get("/api/ads")
+        check("r12 ads default market, counters hidden",
+              _r.status_code == 200 and "clicks" not in _r.text
+              and "impressions" not in _r.text, f"{_r.status_code}")
+        _r = c.post(f"/api/ads/nope{suffix}/click")
+        check("r12 ad click nonexistent counted:false 200",
+              _r.status_code == 200
+              and _r.json().get("counted") is False,
+              f"{_r.status_code} {_r.text[:80]}")
+        _r = c.post(f"/api/ads/nope{suffix}/impression")
+        check("r12 ad impression nonexistent counted:false",
+              _r.status_code == 200
+              and _r.json().get("counted") is False,
+              f"{_r.status_code}")
+        for _u12 in ("/api/discovery/listings?country_code=XX",
+                     "/api/discovery/listings?lang=xx",
+                     "/api/discovery/listings?category=nope12",
+                     "/api/meta/categories?country_code=XX",
+                     "/api/meta/catalog/cars?country_code=XX",
+                     "/api/meta/lifecycle?country_code=XX"):
+            _r = c.get(_u12)
+            check(f"r12 {_u12.split('?')[0]} bad param 400",
+                  _r.status_code == 400, f"{_r.status_code}")
+        _r = c.get("/api/meta/theme")
+        _r2 = c.get("/api/meta/countries")
+        _r3 = c.get("/api/meta/car-brands")
+        _r4 = c.get("/api/meta/phone-brands")
+        _r5 = c.get("/api/meta/client-contract")
+        _r6 = c.get("/api/meta/feature-flags")
+        _r7 = c.get("/api/meta/taxonomy-legacy-map")
+        check("r12 meta family ok",
+              all(x.status_code == 200
+                  for x in (_r, _r2, _r3, _r4, _r5, _r6, _r7)),
+              "/".join(str(x.status_code)
+                       for x in (_r, _r2, _r3, _r4, _r5, _r6, _r7)))
+        _r = c.get("/api/meta/car-models?brand=" + "x" * 81)
+        check("r12 meta brand echo bounded 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        for _u12 in ("/api/health", "/health", "/api/health/ready"):
+            _r = c.get(_u12)
+            check(f"r12 {_u12} no-store",
+                  "no-store" in _r.headers.get("cache-control", ""),
+                  f"{_r.status_code} {_r.headers.get('cache-control')}")
+        _r = c.get("/api/debug/listings-raw", headers=_h9admin)
+        check("r12 debug raw redacted + no-store",
+              _r.status_code == 200
+              and "no-store" in _r.headers.get("cache-control", "")
+              and "password_hash" not in _r.text.replace(
+                  '"password_hash": "[redacted]"', ""),
+              f"{_r.status_code}")
+        _r = c.get("/api/debug/db-check", headers=_h9admin)
+        _r2 = c.get("/api/_metrics", headers=_h9admin)
+        check("r12 db-check + metrics no-store",
+              _r.status_code == 200 and _r2.status_code == 200
+              and "no-store" in _r2.headers.get("cache-control", ""),
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.get("/api/agent/search?country_code=SA&q=كامري")
+        check("r12 agent search ok isolation shape",
+              _r.status_code == 200, f"{_r.status_code}")
+        _r = c.post("/api/mcp", json={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        check("r12 mcp tools/list no-store",
+              _r.status_code == 200
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code}")
+        _r = c.post("/api/mcp", json={
+            "id": {"x": 1}, "method": "tools/list"})
+        check("r12 mcp malformed rejected 400",
+              _r.status_code == 400, f"{_r.status_code}")
+        for _u12 in ("/.well-known/api-catalog",
+                     "/.well-known/oauth-authorization-server",
+                     "/agent/home.md", "/auth.md"):
+            _r = c.get(_u12)
+            check(f"r12 {_u12} ok no secret",
+                  _r.status_code == 200 and "secret" not in _r.text.lower(),
+                  f"{_r.status_code}")
+        _r = c.get("/api/push/preferences", headers=_h12u)
+        check("r12 push preferences private no-store",
+              _r.status_code == 200
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code}")
+        _r = c.post("/api/push/test", headers=_h12u)
+        _r2 = c.post("/api/push/test", headers=_h12u)
+        check("r12 push test cooldown second 429",
+              _r2.status_code == 429,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.post("/api/push/unregister", headers=_h12u,
+                    json={"expo_token": f"ExponentPushToken[nope{suffix}]"})
+        check("r12 push unregister own-scope ok",
+              _r.status_code == 200, f"{_r.status_code}")
+        _r = c.get("/api/voice/ice-servers", headers=_h12u)
+        check("r12 voice ICE private no-store, schemes only",
+              _r.status_code == 200
+              and "no-store" in _r.headers.get("cache-control", "")
+              and "javascript:" not in _r.text, f"{_r.status_code}")
+        _r = c.get("/api/voice/calls/bad%20id!/signals", headers=_h12u)
+        check("r12 voice bad call_id 404",
+              _r.status_code == 404, f"{_r.status_code}")
+        _r = c.get("/api/voice/calls", headers=_h12u)
+        check("r12 voice history ok private",
+              _r.status_code == 200, f"{_r.status_code}")
+        _r = c.post("/api/cron/monitoring",
+                    headers={"X-Cron-Secret": b"wrong-s\xc3\xa9cret"})
+        check("r12 cron monitoring non-ascii secret 403 not 500",
+              _r.status_code == 403, f"{_r.status_code}")
+        _r = c.post("/api/cron/daily-digest",
+                    headers={"X-Cron-Secret": b"wrong-s\xc3\xa9cret"})
+        check("r12 cron digest non-ascii secret 403 not 500",
+              _r.status_code == 403, f"{_r.status_code}")
+        _r = c.get("/api/seo/indexnow/key", headers=_h9admin)
+        check("r12 indexnow key private no-store",
+              _r.status_code in (200, 404)
+              and "no-store" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code}")
+        # Analytics ingest strips token query at storage.
+        _r = c.post("/api/analytics/events", json={
+            "event": "page_view", "visitor_id": f"v12{suffix}",
+            "path": "/verify-email?token=SECRET12", "country_code": "SA"})
+        async def _ana12():
+            return await server.db.analytics_events.find_one(
+                {"visitor_id": f"v12{suffix}"}, {"_id": 0, "path": 1})
+        _ana = _run9(_ana12()) or {}
+        check("r12 analytics path query stripped at ingest",
+              _r.status_code == 200
+              and "SECRET12" not in str(_ana.get("path")),
+              f"{_r.status_code} {_ana}")
+
     return finish()
 
 
