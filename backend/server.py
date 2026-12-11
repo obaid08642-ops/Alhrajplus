@@ -438,8 +438,13 @@ DEFAULT_CORS = ",".join([
     "http://127.0.0.1:3000",
 ])
 cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", DEFAULT_CORS).split(",") if o.strip()]
-# Matches any *.vercel.app preview URL (e.g. haraj-plus-git-main-user.vercel.app)
-_CORS_REGEX = os.environ.get("CORS_ORIGIN_REGEX", r"https://.*\.vercel\.app$")
+# Smoke round 8: credentialed CORS must never reflect arbitrary
+# *.vercel.app origins (anyone can deploy one and read authed API
+# responses). Only this project's own Vercel hosts match; operators
+# can widen explicitly via CORS_ORIGIN_REGEX.
+_CORS_REGEX = os.environ.get(
+    "CORS_ORIGIN_REGEX",
+    r"https://(haraj-plus|alhrajplus)(-[a-z0-9-]+)?\.vercel\.app$")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins if "*" not in cors_origins else ["*"],
@@ -1509,14 +1514,89 @@ async def _create_auth_session(user: dict, request: Request, *, mfa_verified: bo
 
 async def _rotate_auth_session(user: dict, request: Request, session_id: str, old_jti: str) -> tuple[str, str]:
     now = datetime.now(timezone.utc)
+    # Smoke round 8: the mfa claim must come from THIS session's
+    # verified state, never from mfa_enabled — a pre-enrollment (or
+    # stolen pre-enrollment) session must not become MFA-verified by
+    # refreshing after the user enables MFA.
+    session = await db.auth_sessions.find_one(
+        {"id": session_id, "user_id": user["id"], "refresh_jti": old_jti,
+         "revoked_at": None, "expires_at": {"$gt": now}},
+        {"_id": 0, "mfa_verified": 1})
+    if not session:
+        raise HTTPException(401, "جلسة التحديث غير صالحة أو انتهت")
+    mfa_verified = bool(session.get("mfa_verified")) and bool(user.get("mfa_enabled"))
     refresh, new_jti = create_refresh_token(user["id"], session_id)
     changed = await db.auth_sessions.update_one(
         {"id": session_id, "user_id": user["id"], "refresh_jti": old_jti, "revoked_at": None, "expires_at": {"$gt": now}},
-        {"$set": {"refresh_jti": new_jti, "last_seen_at": now, **_session_metadata(request)}},
+        {"$set": {"refresh_jti": new_jti, "last_seen_at": now,
+                  "mfa_verified": mfa_verified, **_session_metadata(request)}},
     )
     if not changed.modified_count:
         raise HTTPException(401, "جلسة التحديث غير صالحة أو انتهت")
-    return create_access_token(user["id"], user["email"], user.get("role", "user"), session_id, bool(user.get("mfa_enabled"))), refresh
+    return create_access_token(user["id"], user["email"], user.get("role", "user"), session_id, mfa_verified), refresh
+
+
+# --- Smoke round 8 shared auth helpers ---
+_USER_SECRET_FIELDS = ("_id", "password_hash", "mfa_secret",
+                       "mfa_recovery_hashes")
+
+
+def _public_user(user: dict) -> dict:
+    """The one user serializer: never leak password/MFA material."""
+    return {k: v for k, v in (user or {}).items()
+            if k not in _USER_SECRET_FIELDS}
+
+
+def _validated_mobile_redirect(value) -> Optional[str]:
+    """Allowlist for OAuth mobile_redirect (round 8 open-redirect fix).
+
+    Only the app's own deep link may receive tokens. Expo Go dev URLs
+    (exp://) are accepted only in explicit dev/test environments.
+    Anything else (https attacker sites included) is rejected by
+    returning None; callers that received a value must 422.
+    """
+    mob = str(value or "").strip()
+    if not mob:
+        return None
+    if mob == "harajplus://auth/callback":
+        return mob
+    if IS_DEV_ENV and re.fullmatch(r"exp://[A-Za-z0-9.\-_:]+/--/auth/callback", mob):
+        return mob
+    return ""  # sentinel: supplied but not allowed
+
+
+def _require_valid_mobile_redirect(value) -> Optional[str]:
+    mob = _validated_mobile_redirect(value)
+    if mob == "":
+        raise HTTPException(422, "mobile_redirect غير مسموح")
+    return mob
+
+
+async def _oauth_issue_tokens(user: dict, request: Request) -> dict:
+    """Mint OAuth tokens through the same gate as password login.
+
+    Round 8: OAuth callbacks previously minted session-less,
+    unrevocable tokens and bypassed MFA entirely. Now: banned ->
+    403, MFA-enrolled -> challenge (no tokens), otherwise a real
+    revocable auth_sessions row via _create_auth_session.
+    Returns {"mfa_required": True, "challenge_id": ...} or
+    {"access_token": ..., "refresh_token": ...}.
+    """
+    if user.get("banned"):
+        raise HTTPException(403, "تم حظر حسابك")
+    if user.get("mfa_enabled"):
+        challenge_id = str(uuid.uuid4())
+        now = datetime.now(timezone.utc)
+        await db.mfa_login_challenges.insert_one({
+            "id": challenge_id, "user_id": user["id"],
+            "created_at": now, "expires_at": now + timedelta(minutes=5),
+            "used_at": None, **_session_metadata(request),
+        })
+        return {"mfa_required": True, "challenge_id": challenge_id,
+                "expires_in": 300}
+    access, refresh, _sid = await _create_auth_session(
+        user, request, mfa_verified=False)
+    return {"access_token": access, "refresh_token": refresh}
 
 def set_auth_cookies(resp: Response, access: str, refresh: str):
     resp.set_cookie("access_token", access, httponly=True, secure=True, samesite="none", max_age=3600, path="/")
@@ -1542,6 +1622,10 @@ async def get_current_user(request: Request) -> dict:
         if not user:
             raise HTTPException(401, "User not found")
         session_id = payload.get("sid")
+        if not session_id:
+            # Round 8: session-less tokens (pre-fix OAuth mints) are
+            # unrevocable; refuse them so logout/reset/ban always work.
+            raise HTTPException(401, "Session revoked or expired")
         if session_id:
             active_session = await db.auth_sessions.find_one({"id": session_id, "user_id": user["id"], "revoked_at": None, "expires_at": {"$gt": datetime.now(timezone.utc)}}, {"_id": 0, "id": 1})
             if not active_session:
@@ -2321,7 +2405,7 @@ async def login(body: LoginIn, request: Request, response: Response):
         raise HTTPException(429, "تم قفل الحساب مؤقتاً. حاول بعد 15 دقيقة")
 
     user = await db.users.find_one({"email": email})
-    if not user or not verify_password(body.password, user["password_hash"]):
+    if not user or not user.get("password_hash") or not verify_password(body.password, user["password_hash"]):
         await db.login_attempts.insert_one({"identifier": identifier, "ts": datetime.now(timezone.utc)})
         raise HTTPException(401, "البريد أو كلمة المرور غير صحيحة")
     if user.get("banned"):
@@ -2368,13 +2452,13 @@ async def get_me(user: dict = Depends(get_current_user)):
 
 
 class MeUpdateIn(BaseModel):
-    name: Optional[str] = None
-    phone: Optional[str] = None
-    city: Optional[str] = None
-    city_id: Optional[str] = None
-    location_id: Optional[str] = None
+    name: Optional[str] = Field(default=None, max_length=80)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    city: Optional[str] = Field(default=None, max_length=100)
+    city_id: Optional[str] = Field(default=None, max_length=120)
+    location_id: Optional[str] = Field(default=None, max_length=120)
     country_code: Optional[str] = None  # 2-letter ISO; restricted to GCC + EG
-    avatar_url: Optional[str] = None
+    avatar_url: Optional[str] = Field(default=None, max_length=500)
     show_phone: Optional[bool] = None  # control whether buyers see the phone
     language: Optional[str] = None  # ar/en/ur/hi/bn/fr — notification language
 
@@ -2402,6 +2486,14 @@ async def update_me(body: MeUpdateIn, user: dict = Depends(get_current_user)):
             # A changed number must complete an OTP challenge before it can be
             # exposed on listings as the verified account contact.
             if phone_full != user.get("phone_full"):
+                # Round 8: no claiming another account's number (it
+                # blocked their registration / made verify-by-phone
+                # ambiguous).
+                clash = await db.users.find_one(
+                    {"phone_full": phone_full, "id": {"$ne": user["id"]}},
+                    {"_id": 0, "id": 1})
+                if clash:
+                    raise HTTPException(409, "رقم الجوال مسجل لحساب آخر")
                 update["phone_verified"] = False
                 update["phone_verified_at"] = None
     if body.city is not None or body.city_id or body.location_id:
@@ -2427,7 +2519,10 @@ async def update_me(body: MeUpdateIn, user: dict = Depends(get_current_user)):
         update["region_id"] = None
         update["location_id"] = None
     if body.avatar_url is not None:
-        update["avatar_url"] = body.avatar_url
+        avatar = body.avatar_url.strip()
+        if avatar and not avatar.lower().startswith("https://"):
+            raise HTTPException(422, "avatar_url must be an https URL")
+        update["avatar_url"] = avatar or None
     if body.show_phone is not None:
         update["show_phone"] = bool(body.show_phone)
     if body.language is not None:
@@ -2436,11 +2531,11 @@ async def update_me(body: MeUpdateIn, user: dict = Depends(get_current_user)):
             raise HTTPException(422, "لغة غير مدعومة")
         update["language"] = lang
     if not update:
-        return user
+        return _public_user(user)
     update["updated_at"] = datetime.now(timezone.utc).isoformat()
     await db.users.update_one({"id": user["id"]}, {"$set": update})
-    new_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0})
-    return new_user
+    new_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0, "mfa_secret": 0, "mfa_recovery_hashes": 0})
+    return _public_user(new_user or {})
 
 
 @api.get("/auth/me/stats")
@@ -2500,8 +2595,29 @@ async def mfa_enroll_verify(body: MfaEnrollmentVerifyIn, request: Request, user:
     recovery_codes = _new_recovery_codes()
     await db.users.update_one({"id": user["id"]}, {"$set": {"mfa_enabled": True, "mfa_secret": _mfa_encrypt(secret), "mfa_recovery_hashes": [_recovery_code_hash(c) for c in recovery_codes], "mfa_enabled_at": datetime.now(timezone.utc)}})
     await db.mfa_pending_enrollments.delete_many({"user_id": user["id"]})
+    # Round 8: enabling MFA revokes every OTHER session — they were
+    # minted without TOTP and must not ride the new factor. The
+    # enrolling session itself is upgraded to mfa_verified.
+    _sid = None
+    _tok = request.cookies.get("access_token") or ""
+    if not _tok and request.headers.get("Authorization", "").startswith("Bearer "):
+        _tok = request.headers["Authorization"][7:]
+    try:
+        _sid = jwt.decode(_tok, JWT_SECRET, algorithms=[JWT_ALGORITHM]).get("sid") if _tok else None
+    except Exception:
+        _sid = None
+    await db.auth_sessions.update_many(
+        {"user_id": user["id"], "revoked_at": None,
+         **({"id": {"$ne": _sid}} if _sid else {})},
+        {"$set": {"revoked_at": datetime.now(timezone.utc),
+                  "revoked_reason": "mfa_enabled"}})
+    if _sid:
+        await db.auth_sessions.update_one(
+            {"id": _sid, "user_id": user["id"]},
+            {"$set": {"mfa_verified": True}})
     await _security_event(user["id"], "mfa_enabled", request)
-    return {"enabled": True, "recovery_codes": recovery_codes}
+    return {"enabled": True, "recovery_codes": recovery_codes,
+            "reauth_required": True}
 
 
 @api.post("/auth/mfa/login/verify")
@@ -2774,8 +2890,8 @@ async def confirm_phone_verification(body: PhoneVerificationConfirmIn, user: dic
     }})
     await db.phone_verification_attempts.delete_many({"user_id": user["id"], "phone_full": phone_full})
     await _security_event(user["id"], "phone_verified", meta={"country_code": active_cc})
-    verified_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0})
-    return {"verified": True, "user": verified_user}
+    verified_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "password_hash": 0, "mfa_secret": 0, "mfa_recovery_hashes": 0})
+    return {"verified": True, "user": _public_user(verified_user or {})}
 
 
 # ============================================================
@@ -2846,36 +2962,44 @@ class ResetIn(BaseModel):
 
 @api.post("/auth/forgot-password")
 async def forgot_password(body: ForgotIn, request: Request):
+    # Round 8 (CRITICAL): never return the reset link/token to the
+    # unauthenticated caller, never reveal whether the email exists
+    # or whether sending worked, never log the token. The stored
+    # token is a SHA-256 hash; the raw token only travels by email.
     email = body.email.lower().strip()
     user = await db.users.find_one({"email": email})
-    reset_link = None
-    email_sent = False
     if user:
         token = secrets.token_urlsafe(32)
         await db.password_reset_tokens.insert_one({
-            "token": token, "user_id": user["id"],
+            "token_hash": hashlib.sha256(token.encode()).hexdigest(),
+            "user_id": user["id"],
             "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
             "used": False, "created_at": datetime.now(timezone.utc),
         })
-        # Build absolute reset URL using request origin or env
         origin = os.environ.get("FRONTEND_URL", "").rstrip("/")
         if not origin:
             origin = str(request.base_url).rstrip("/")
         reset_url = f"{origin}/reset-password?token={token}"
-        reset_link = f"/reset-password?token={token}"
-        # Try sending email
-        email_sent = await send_password_reset_email(email, reset_url, user.get("name", ""), user.get("language", "ar"))
-        logger.info(f"[PWD-RESET] {email} sent={email_sent} -> {reset_url}")
-    return {
-        "message": "إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين",
-        "email_sent": email_sent,
-        # Provide dev link only when email service is not configured
-        "dev_reset_link": None if email_sent else reset_link,
-    }
+        try:
+            await send_password_reset_email(
+                email, reset_url, user.get("name", ""),
+                user.get("language", "ar"))
+        except Exception:
+            logger.warning("[PWD-RESET] email send failed")
+    return {"message": "إذا كان البريد مسجلاً، فسيتم إرسال رابط إعادة التعيين"}
 
 @api.post("/auth/reset-password")
 async def reset_password(body: ResetIn):
-    rec = await db.password_reset_tokens.find_one({"token": body.token, "used": False})
+    # Atomic claim: exactly one caller can consume the token, even
+    # under a double-submit race. Legacy plaintext rows (pre-round-8,
+    # max 1h old at deploy) are matched by raw token once.
+    token_hash = hashlib.sha256(str(body.token or "").encode()).hexdigest()
+    now = datetime.now(timezone.utc)
+    rec = await db.password_reset_tokens.find_one_and_update(
+        {"$or": [{"token_hash": token_hash}, {"token": body.token}],
+         "used": False},
+        {"$set": {"used": True, "used_at": now}},
+    )
     if not rec:
         raise HTTPException(400, "رابط غير صالح أو مستخدم")
     expires_at = rec.get("expires_at")
@@ -2883,10 +3007,17 @@ async def reset_password(body: ResetIn):
         expires_at = datetime.fromisoformat(expires_at)
     if expires_at and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if not expires_at or expires_at < datetime.now(timezone.utc):
+    if not expires_at or expires_at < now:
         raise HTTPException(400, "انتهت صلاحية الرابط")
     await db.users.update_one({"id": rec["user_id"]}, {"$set": {"password_hash": hash_password(body.new_password)}})
-    await db.password_reset_tokens.update_one({"token": body.token}, {"$set": {"used": True}})
+    # A password reset is an account-recovery event: every existing
+    # session (possibly the attacker's) dies with it.
+    await db.auth_sessions.update_many(
+        {"user_id": rec["user_id"], "revoked_at": None},
+        {"$set": {"revoked_at": now, "revoked_reason": "password_reset"}})
+    await db.password_reset_tokens.update_many(
+        {"user_id": rec["user_id"], "used": False},
+        {"$set": {"used": True, "used_at": now}})
     return {"success": True}
 
 
@@ -2906,7 +3037,7 @@ async def x_oauth_start(request: Request, mobile_redirect: Optional[str] = None)
     state = secrets.token_urlsafe(16)
     code_verifier = secrets.token_urlsafe(64)[:96]
     code_challenge = _b64url(_hashlib.sha256(code_verifier.encode()).digest())
-    mob = (mobile_redirect or "").strip() or None
+    mob = _require_valid_mobile_redirect(mobile_redirect)
     await db.x_oauth_states.insert_one({
         "state": state, "code_verifier": code_verifier,
         "mobile_redirect": mob,
@@ -3009,15 +3140,11 @@ async def x_oauth_callback(body: XCallbackIn, request: Request, response: Respon
     else:
         await db.users.update_one({"id": user["id"]}, {"$set": {"x_id": x_id, "x_username": x_username, "avatar_url": user.get("avatar_url") or x_avatar}})
 
-    if user.get("banned"):
-        raise HTTPException(403, "تم حظر حسابك")
-
-    access = create_access_token(user["id"], user["email"], user.get("role", "user"))
-    refresh = create_refresh_token(user["id"])
-    set_auth_cookies(response, access, refresh)
-    user.pop("password_hash", None)
-    user.pop("_id", None)
-    return {"user": user, "access_token": access}
+    issued = await _oauth_issue_tokens(user, request)
+    if issued.get("mfa_required"):
+        return issued
+    set_auth_cookies(response, issued["access_token"], issued["refresh_token"])
+    return {"user": _public_user(user), **issued}
 
 
 # Mobile deep-link callback for X — Twitter redirects here (server-to-server),
@@ -3032,7 +3159,7 @@ async def x_oauth_callback_mobile(request: Request, code: str = "", state: str =
     rec = await db.x_oauth_states.find_one_and_delete({"state": state})
     if not rec:
         return RedirectResponse("harajplus://auth/callback?error=invalid_state")
-    mob = (rec.get("mobile_redirect") or "harajplus://auth/callback").strip()
+    mob = _validated_mobile_redirect(rec.get("mobile_redirect")) or "harajplus://auth/callback"
     if not X_CLIENT_ID or not X_CLIENT_SECRET:
         return RedirectResponse(f"{mob}?error=not_configured")
     backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/").replace("/api", "")
@@ -3080,12 +3207,15 @@ async def x_oauth_callback_mobile(request: Request, code: str = "", state: str =
         await db.users.insert_one(user)
     else:
         await db.users.update_one({"id": user["id"]}, {"$set": {"x_id": x_id, "x_username": x_username}})
-    if user.get("banned"):
-        return RedirectResponse(f"{mob}?error=banned")
-    access = create_access_token(user["id"], user["email"], user.get("role", "user"))
-    refresh = create_refresh_token(user["id"])
     import urllib.parse as _up
-    frag = _up.urlencode({"access_token": access, "refresh_token": refresh, "login": "x"})
+    try:
+        issued = await _oauth_issue_tokens(user, request)
+    except HTTPException:
+        return RedirectResponse(f"{mob}?error=banned")
+    if issued.get("mfa_required"):
+        frag = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "x"})
+    else:
+        frag = _up.urlencode({**issued, "login": "x"})
     return RedirectResponse(f"{mob}#{frag}")
 @api.get("/auth/snapchat/start")
 async def snap_oauth_start(request: Request, mobile_redirect: Optional[str] = None):
@@ -3094,7 +3224,7 @@ async def snap_oauth_start(request: Request, mobile_redirect: Optional[str] = No
     state = secrets.token_urlsafe(16)
     code_verifier = secrets.token_urlsafe(64)[:96]
     code_challenge = _b64url(_hashlib.sha256(code_verifier.encode()).digest())
-    mob = (mobile_redirect or "").strip() or None
+    mob = _require_valid_mobile_redirect(mobile_redirect)
     await db.snap_oauth_states.insert_one({
         "state": state, "code_verifier": code_verifier,
         "mobile_redirect": mob,
@@ -3191,14 +3321,11 @@ async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: 
     else:
         await db.users.update_one({"id": user["id"]}, {"$set": {"snap_id": snap_id, "avatar_url": user.get("avatar_url") or snap_avatar}})
 
-    if user.get("banned"):
-        raise HTTPException(403, "تم حظر حسابك")
-    access = create_access_token(user["id"], user["email"], user.get("role", "user"))
-    refresh = create_refresh_token(user["id"])
-    set_auth_cookies(response, access, refresh)
-    user.pop("password_hash", None)
-    user.pop("_id", None)
-    return {"user": user, "access_token": access}
+    issued = await _oauth_issue_tokens(user, request)
+    if issued.get("mfa_required"):
+        return issued
+    set_auth_cookies(response, issued["access_token"], issued["refresh_token"])
+    return {"user": _public_user(user), **issued}
 
 
 # GET callback hit DIRECTLY by Snapchat OAuth (web + mobile use the same URL).
@@ -3208,7 +3335,7 @@ async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: 
 async def snap_oauth_callback_get(request: Request, code: str = "", state: str = "", error: str = ""):
     # Decide where to send the final tokens — mobile deep-link or web frontend
     rec = await db.snap_oauth_states.find_one_and_delete({"state": state}) if state else None
-    mob = (rec or {}).get("mobile_redirect")
+    mob = _validated_mobile_redirect((rec or {}).get("mobile_redirect")) or None
     is_mobile = bool(mob)
     # IMPORTANT: For web, always send users back to the FRONTEND domain (alhraj.online),
     # NOT to the backend onrender.com. The generic /auth/callback page on the frontend
@@ -3269,12 +3396,15 @@ async def snap_oauth_callback_get(request: Request, code: str = "", state: str =
         await db.users.insert_one(user)
     else:
         await db.users.update_one({"id": user["id"]}, {"$set": {"snap_id": snap_id}})
-    if user.get("banned"):
-        return RedirectResponse(f"{final_target}{sep}error=banned")
-    access = create_access_token(user["id"], user["email"], user.get("role", "user"))
-    refresh = create_refresh_token(user["id"])
     import urllib.parse as _up
-    payload = _up.urlencode({"access_token": access, "refresh_token": refresh, "login": "snapchat"})
+    try:
+        issued = await _oauth_issue_tokens(user, request)
+    except HTTPException:
+        return RedirectResponse(f"{final_target}{sep}error=banned")
+    if issued.get("mfa_required"):
+        payload = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "snapchat"})
+    else:
+        payload = _up.urlencode({**issued, "login": "snapchat"})
     # Tokens go in URL fragment for BOTH web and mobile — fragments are not sent to servers
     # (safer than query string) and the frontend /auth/callback page reads them from window.location.hash.
     return RedirectResponse(f"{final_target}#{payload}")
@@ -3313,8 +3443,42 @@ class NotificationPrefsIn(BaseModel):
     listing_questions: Optional[bool] = None
 
 
+_WEB_PUSH_HOSTS = ("fcm.googleapis.com", "web.push.apple.com",
+                   "updates.push.services.mozilla.com")
+
+
+def _valid_web_push_endpoint(endpoint: str) -> bool:
+    """Round 8 SSRF guard: only real push-service hosts, https only."""
+    try:
+        from urllib.parse import urlparse as _urlparse
+        parsed = _urlparse(str(endpoint or ""))
+    except Exception:
+        return False
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or parsed.username or parsed.password:
+        return False
+    if parsed.port not in (None, 443):
+        return False
+    return (host in _WEB_PUSH_HOSTS
+            or host.endswith(".push.services.mozilla.com")
+            or host.endswith(".notify.windows.com"))
+
+
 @api.post("/push/register")
 async def register_push_token(body: PushTokenIn, user: dict = Depends(get_current_user)):
+    token = str(body.expo_token or "").strip()
+    if not re.fullmatch(r"(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_\-]{10,200}\]", token):
+        raise HTTPException(422, "expo_token غير صالح")
+    owner = await db.push_tokens.find_one(
+        {"expo_token": token}, {"_id": 0, "user_id": 1})
+    if owner and owner.get("user_id") != user["id"]:
+        # Round 8: registering someone else's token must not steal
+        # their notifications / redirect ours onto their device.
+        raise HTTPException(409, "رمز الإشعارات مسجل لحساب آخر")
+    if not owner and await db.push_tokens.count_documents(
+            {"user_id": user["id"], "kind": "expo"}) >= 10:
+        raise HTTPException(409, "بلغت الحد الأقصى لأجهزة الإشعارات")
+    body.expo_token = token
     await db.push_tokens.update_one(
         {"expo_token": body.expo_token},
         {"$set": {
@@ -3354,6 +3518,19 @@ async def get_vapid_public_key():
 
 @api.post("/push/web/subscribe")
 async def web_push_subscribe(body: WebPushSubscriptionIn, user: dict = Depends(get_current_user)):
+    if not _valid_web_push_endpoint(body.endpoint):
+        raise HTTPException(422, "endpoint إشعارات غير مسموح")
+    keys = body.keys or {}
+    if not all(isinstance(keys.get(k), str) and 10 <= len(keys[k]) <= 500
+               for k in ("p256dh", "auth")):
+        raise HTTPException(422, "مفاتيح إشعارات غير صالحة")
+    owner = await db.push_tokens.find_one(
+        {"web_subscription.endpoint": body.endpoint}, {"_id": 0, "user_id": 1})
+    if owner and owner.get("user_id") != user["id"]:
+        raise HTTPException(409, "اشتراك الإشعارات مسجل لحساب آخر")
+    if not owner and await db.push_tokens.count_documents(
+            {"user_id": user["id"], "kind": "web"}) >= 10:
+        raise HTTPException(409, "بلغت الحد الأقصى لاشتراكات الإشعارات")
     sub = {"endpoint": body.endpoint, "keys": body.keys}
     await db.push_tokens.update_one(
         {"web_subscription.endpoint": body.endpoint},
@@ -3460,12 +3637,24 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 
 
-async def _upsert_google_user(g_email: str, g_name: str, g_picture: Optional[str]) -> dict:
-    """Find or create the user record from a verified Google identity."""
+async def _upsert_google_user(g_email: str, g_name: str, g_picture: Optional[str], email_verified: bool = False) -> dict:
+    """Find or create the user record from a verified Google identity.
+
+    Round 8 pre-hijacking fix: email-match linking only when Google
+    says the email is verified AND the existing account's email is
+    verified (or already Google-linked). An attacker who registered
+    the victim's address with a password (unverified) must not end
+    up sharing the account the victim later signs into with Google.
+    """
     g_email = g_email.lower().strip()
+    if not email_verified:
+        raise HTTPException(403, "بريد Google غير موثّق")
     user = await db.users.find_one({"email": g_email})
     if user:
-        upd: dict = {"google_linked": True}
+        if not (user.get("email_verified") or user.get("google_linked")):
+            raise HTTPException(
+                409, "يوجد حساب بهذا البريد؛ سجّل الدخول بكلمة المرور أولاً لربطه")
+        upd: dict = {"google_linked": True, "email_verified": True}
         if not user.get("avatar_url") and g_picture:
             upd["avatar_url"] = g_picture
         await db.users.update_one({"id": user["id"]}, {"$set": upd})
@@ -3483,6 +3672,7 @@ async def _upsert_google_user(g_email: str, g_name: str, g_picture: Optional[str
             "password_hash": hash_password(secrets.token_urlsafe(24)),
             "role": "user",
             "verified": False,
+            "email_verified": True,
             "trust_score": 60,
             "avatar_url": g_picture,
             "bio": "",
@@ -3513,7 +3703,7 @@ async def google_oauth_start(request: Request, mobile_redirect: Optional[str] = 
     # Store state in MongoDB (short TTL) so it survives across the auth redirect
     await db.google_oauth_states.insert_one({
         "state": state,
-        "mobile_redirect": (mobile_redirect or "").strip() or None,
+        "mobile_redirect": _require_valid_mobile_redirect(mobile_redirect),
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
     })
     from urllib.parse import urlencode
@@ -3586,24 +3776,34 @@ async def google_oauth_callback(request: Request, code: str = "", state: str = "
         return RedirectResponse(f"{frontend}/login?error=no_email")
 
     try:
-        user = await _upsert_google_user(g_email, info.get("name") or "", info.get("picture"))
-    except HTTPException:
-        return RedirectResponse(f"{frontend}/login?error=banned")
+        user = await _upsert_google_user(
+            g_email, info.get("name") or "", info.get("picture"),
+            email_verified=info.get("email_verified") in (True, "true"))
+    except HTTPException as exc:
+        err = "banned" if exc.status_code == 403 and "حظر" in str(exc.detail) else "account_link_required"
+        return RedirectResponse(f"{frontend}/login?error={err}")
 
     # Issue our JWTs. Set cookies for browsers that allow third-party cookies,
     # AND pass tokens via URL fragment (#) so the frontend can store them in
     # localStorage for browsers that block cross-site cookies (Safari ITP, iOS,
     # Brave). Fragment is never sent to the server, so it stays in browser only.
-    access = create_access_token(user["id"], g_email, user.get("role", "user"))
-    refresh = create_refresh_token(user["id"])
     import urllib.parse as _up
-    frag = _up.urlencode({"access_token": access, "refresh_token": refresh, "login": "google"})
-    # Mobile deep-link return path takes priority when set on the state record.
-    mobile_redirect = (found.get("mobile_redirect") or "").strip()
+    try:
+        issued = await _oauth_issue_tokens(user, request)
+    except HTTPException:
+        return RedirectResponse(f"{frontend}/login?error=banned")
+    if issued.get("mfa_required"):
+        frag = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "google"})
+    else:
+        frag = _up.urlencode({**issued, "login": "google"})
+    # Mobile deep-link return path (allowlisted at start; re-checked
+    # here so legacy state rows cannot smuggle an open redirect).
+    mobile_redirect = _validated_mobile_redirect(found.get("mobile_redirect"))
     if mobile_redirect:
         return RedirectResponse(f"{mobile_redirect}#{frag}")
     resp = RedirectResponse(f"{frontend}/auth/callback#{frag}")
-    set_auth_cookies(resp, access, refresh)
+    if not issued.get("mfa_required"):
+        set_auth_cookies(resp, issued["access_token"], issued["refresh_token"])
     return resp
 
 
@@ -3665,14 +3865,29 @@ def _apple_make_client_secret() -> str:
     )
 
 
-async def _upsert_apple_user(apple_sub: str, email: str, name: str, picture: Optional[str] = None) -> dict:
-    """Find by apple_id first, then by email; create if missing."""
+async def _upsert_apple_user(apple_sub: str, email: str, name: str, picture: Optional[str] = None, email_verified: bool = False) -> dict:
+    """Find by apple_id first, then by email; create if missing.
+
+    Round 8: email-match linking requires Apple's verified-email
+    claim plus a verified (or already Apple-linked) existing
+    account — same pre-hijacking rule as Google. apple_id match is
+    a strong identifier and needs no email proof.
+    """
     email_norm = (email or "").lower().strip()
     user = await db.users.find_one({"apple_id": apple_sub})
     if not user and email_norm:
-        user = await db.users.find_one({"email": email_norm})
+        candidate = await db.users.find_one({"email": email_norm})
+        if candidate:
+            if not email_verified or not (
+                    candidate.get("email_verified")
+                    or candidate.get("apple_linked")):
+                raise HTTPException(
+                    409, "يوجد حساب بهذا البريد؛ سجّل الدخول بكلمة المرور أولاً لربطه")
+            user = candidate
     if user:
         upd: dict = {"apple_linked": True, "apple_id": apple_sub}
+        if email_verified:
+            upd["email_verified"] = True
         if not user.get("avatar_url") and picture:
             upd["avatar_url"] = picture
         await db.users.update_one({"id": user["id"]}, {"$set": upd})
@@ -3692,6 +3907,7 @@ async def _upsert_apple_user(apple_sub: str, email: str, name: str, picture: Opt
             "password_hash": hash_password(secrets.token_urlsafe(24)),
             "role": "user",
             "verified": False,
+            "email_verified": bool(email_verified and email_norm),
             "trust_score": 60,
             "avatar_url": picture,
             "bio": "",
@@ -3718,7 +3934,7 @@ class AppleNativeIn(BaseModel):
 
 
 @api.post("/auth/apple/native")
-async def apple_native_signin(body: AppleNativeIn):
+async def apple_native_signin(body: AppleNativeIn, request: Request):
     """Native Sign-In with Apple (iOS).
     iOS sends us the `identity_token` (JWT signed by Apple). We verify the
     signature using Apple's public JWKS, extract the `sub` (Apple user id) and
@@ -3766,14 +3982,18 @@ async def apple_native_signin(body: AppleNativeIn):
     apple_sub = claims.get("sub") or body.user_id
     if not apple_sub:
         raise HTTPException(401, "Apple sub missing")
-    email = claims.get("email") or body.email or ""
+    # Only the signed claim email counts; body.email is client-asserted.
+    email = claims.get("email") or ""
     name = body.full_name or ""
 
-    user = await _upsert_apple_user(apple_sub, email, name)
-    access = create_access_token(user["id"], user.get("email", ""), user.get("role", "user"))
-    refresh = create_refresh_token(user["id"])
-    safe_user = {k: v for k, v in user.items() if k not in ("password_hash", "_id")}
-    return {"access_token": access, "refresh_token": refresh, "token": access, "user": safe_user}
+    user = await _upsert_apple_user(
+        apple_sub, email, name,
+        email_verified=claims.get("email_verified") in (True, "true"))
+    issued = await _oauth_issue_tokens(user, request)
+    if issued.get("mfa_required"):
+        return issued
+    return {**issued, "token": issued["access_token"],
+            "user": _public_user(user)}
 
 
 @api.get("/auth/apple/start")
@@ -3789,7 +4009,7 @@ async def apple_oauth_start(mobile_redirect: Optional[str] = None):
     state = secrets.token_urlsafe(32)
     await db.apple_oauth_states.insert_one({
         "state": state,
-        "mobile_redirect": (mobile_redirect or "").strip() or None,
+        "mobile_redirect": _require_valid_mobile_redirect(mobile_redirect),
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
         "created_at": datetime.now(timezone.utc),
     })
@@ -3906,20 +4126,28 @@ async def apple_oauth_callback(request: Request):
             pass
 
     try:
-        user = await _upsert_apple_user(apple_sub, apple_email, apple_name)
+        user = await _upsert_apple_user(
+            apple_sub, apple_email, apple_name,
+            email_verified=decoded.get("email_verified") in (True, "true"))
+    except HTTPException as exc:
+        err = "banned" if exc.status_code == 403 else "account_link_required"
+        return RedirectResponse(f"{frontend}/login?error={err}", status_code=303)
+
+    import urllib.parse as _up
+    try:
+        issued = await _oauth_issue_tokens(user, request)
     except HTTPException:
         return RedirectResponse(f"{frontend}/login?error=banned", status_code=303)
-
-    access = create_access_token(user["id"], user["email"], user.get("role", "user"))
-    refresh = create_refresh_token(user["id"])
-    import urllib.parse as _up
-    frag = _up.urlencode({"access_token": access, "refresh_token": refresh, "login": "apple"})
-    # Mobile deep-link path: redirect to scheme (e.g. harajplus://auth/callback)
-    mobile_redirect = (found.get("mobile_redirect") or "").strip()
+    if issued.get("mfa_required"):
+        frag = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "apple"})
+    else:
+        frag = _up.urlencode({**issued, "login": "apple"})
+    mobile_redirect = _validated_mobile_redirect(found.get("mobile_redirect"))
     if mobile_redirect:
         return RedirectResponse(f"{mobile_redirect}#{frag}", status_code=303)
     resp = RedirectResponse(f"{frontend}/auth/callback#{frag}", status_code=303)
-    set_auth_cookies(resp, access, refresh)
+    if not issued.get("mfa_required"):
+        set_auth_cookies(resp, issued["access_token"], issued["refresh_token"])
     return resp
 
 
@@ -3975,7 +4203,10 @@ async def ai_price_suggest(body: PriceSuggestIn):
 @api.get("/ai/price-badge/{listing_id}")
 async def price_badge(listing_id: str):
     """Returns a badge (deal/fair/high) for a listing based on its category's price distribution."""
-    listing = await db.listings.find_one({"id": listing_id}, {"_id": 0, "price": 1, "category": 1, "country_code": 1, "subcategory": 1})
+    listing = await db.listings.find_one(
+        {"id": listing_id, "status": "active",
+         "moderation": {"$in": ["approved", None]}},
+        {"_id": 0, "price": 1, "category": 1, "country_code": 1, "subcategory": 1})
     if not listing or not listing.get("price"):
         return {"badge": None}
     q: dict = {
@@ -4025,7 +4256,8 @@ async def listing_price_position(listing_id: str):
     so the UI can simply hide the bar instead of showing noise.
     """
     listing = await db.listings.find_one(
-        {"id": listing_id},
+        {"id": listing_id, "status": "active",
+         "moderation": {"$in": ["approved", None]}},
         {"_id": 0, "price": 1, "category": 1, "subcategory": 1, "city": 1, "country_code": 1},
     )
     if not listing or not listing.get("price"):
@@ -4054,11 +4286,19 @@ async def listing_price_position(listing_id: str):
 # Top Deals of the Day — aggregates best deals across categories
 # ============================================================
 @api.get("/deals/today")
-async def todays_deals(country_code: Optional[str] = None, limit: int = 20):
-    """Returns today's best deals: listings priced significantly below their category median."""
-    # Get all active listings (small subset for performance)
+async def todays_deals(request: Request, country_code: Optional[str] = None, limit: int = 20):
+    """Returns today's best deals: listings priced significantly below their category median.
+
+    Round 8: card projection only (raw docs leaked hidden phone,
+    reserve price, moderation internals, exact coords), clamped
+    limit, block-filtered for signed-in viewers.
+    """
+    limit = max(1, min(int(limit or 20), 50))
     q: dict = public_listing_filter_for_country(country_code, {"price": {"$gt": 0}})
-    cursor = db.listings.find(q, {"_id": 0}).limit(500)
+    _blocked = await _viewer_blocked_ids(request)
+    if _blocked:
+        q["user_id"] = {"$nin": _blocked}
+    cursor = db.listings.find(q, CARD_PROJECTION).limit(500)
     all_items = await cursor.to_list(length=500)
 
     # Group prices by category+subcategory for median computation
@@ -4084,12 +4324,12 @@ async def todays_deals(country_code: Optional[str] = None, limit: int = 20):
         if price and price < median * 0.8:
             savings = int(median - price)
             pct_off = int((1 - price / median) * 100)
-            deals.append({
+            deals.append(_strip_auction_secrets({
                 **it,
                 "market_median": int(median),
                 "savings": savings,
                 "discount_pct": pct_off,
-            })
+            }))
 
     # Sort by discount percentage
     deals.sort(key=lambda d: d["discount_pct"], reverse=True)
@@ -5098,6 +5338,11 @@ async def _attach_seller_trust(items):
 async def _attach_card_extras(items, lang="ar", prune=True):
     _attach_card_facts(items, lang, prune=prune)
     await _attach_seller_trust(items)
+    for _it in items:
+        # Round 8: pins are ~1km cells, never a seller's exact spot.
+        for _coord in ("lat", "lng"):
+            if isinstance(_it.get(_coord), (int, float)):
+                _it[_coord] = round(float(_it[_coord]), 2)
     return items
 
 
@@ -5140,9 +5385,18 @@ def _auction_public_state(item, top_bid=None, bid_count=None):
 
 
 def _strip_auction_secrets(item):
+    """Public-surface scrub (round 8 expanded): reserve/contact/
+    moderation internals, nested custom_fields contact keys, exact
+    coordinates (rounded to ~1km), SEO/boost/republish internals."""
     cf = item.get("custom_fields") if isinstance(item, dict) else None
     if isinstance(cf, dict):
         cf.pop("reserve_price", None)
+        for _key in list(cf):
+            _lowered = str(_key).lower()
+            if ("phone" in _lowered or "whatsapp" in _lowered
+                    or "email" in _lowered
+                    or _lowered.startswith("contact_")):
+                cf.pop(_key, None)
     meta = item.get("auction_meta") if isinstance(item, dict) else None
     if isinstance(meta, dict):
         meta.pop("reserve_price", None)
@@ -5158,9 +5412,27 @@ def _strip_auction_secrets(item):
         for _k in ("auction_top_bidder_id", "auction_top_bid_id",
                    "auction_top_bid_at", "contact_phone",
                    "contact_phone_source", "show_phone",
-                   "moderation_flags", "moderation"):
+                   "moderation_flags", "moderation",
+                   "seo_localizations", "expiry_reminded_for",
+                   "boost_until", "boost_product_id", "boost_strength",
+                   "boost_country_code", "last_republished_at",
+                   "republish_count", "client_draft_id",
+                   "stale_price_nudged_at", "previous_status",
+                   "paused_at"):
             item.pop(_k, None)
+        for _coord in ("lat", "lng"):
+            _val = item.get(_coord)
+            if isinstance(_val, (int, float)):
+                item[_coord] = round(float(_val), 2)
     return item
+
+
+async def _viewer_blocked_ids(request) -> list:
+    """Blocked ids for the optional-auth viewer (empty when anon)."""
+    if request is None:
+        return []
+    viewer = await _get_user_from_cookie(request)
+    return await _blocked_user_ids(viewer["id"]) if viewer else []
 
 
 async def _attach_auction_state(item):
@@ -5387,13 +5659,18 @@ async def list_listings(
 
     # Slim projection — only the fields a listing card actually renders
     # (shared CARD_PROJECTION, Phase 4 slice 4D-3).
-    projection = CARD_PROJECTION if fields != "full" else {"_id": 0}
+    # Round 8: fields=full was a raw-document scrape (hidden phone,
+    # reserve, internals, exact coords). "Full" now means card +
+    # description + unsliced media, still scrubbed on the way out.
+    projection = CARD_PROJECTION if fields != "full" else {
+        **CARD_PROJECTION, "description": 1,
+        "images": 1, "videos": 1, "lat": 1, "lng": 1}
 
     if q and q.strip():
         items, total, fuzzy_used = await _search_listings_engine(
             db, q.strip(), query, sort_field, limit=limit, skip=skip
         )
-        await _attach_card_extras(items, card_lang, prune=(fields != "full"))
+        await _attach_card_extras(items, card_lang, prune=True)
         for _it in items:
             _strip_auction_secrets(_it)
         return {"total": total, "items": items, "fuzzy": fuzzy_used, "page": page or (skip // limit + 1), "limit": limit}
@@ -5407,7 +5684,7 @@ async def list_listings(
             return (la - lat) ** 2 + (ln - lng) ** 2
         pool.sort(key=_dist, reverse=(sort == "farthest"))
         items = pool[skip:skip + limit]
-        await _attach_card_extras(items, card_lang, prune=(fields != "full"))
+        await _attach_card_extras(items, card_lang, prune=True)
         for _it in items:
             _strip_auction_secrets(_it)
         return {"total": len(pool), "items": items, "page": page or (skip // limit + 1), "limit": limit}
@@ -5421,7 +5698,7 @@ async def list_listings(
     # Always emit next_cursor on a full page so clients can switch
     # from offset to stable cursor paging mid-feed.
     next_cursor = _encode_listing_cursor(items[-1]) if (items and len(items) == limit and sort in ("newest", "oldest")) else None
-    await _attach_card_extras(items, card_lang, prune=(fields != "full"))
+    await _attach_card_extras(items, card_lang, prune=True)
     for _it in items:
         _strip_auction_secrets(_it)
     body = {"total": total, "items": items, "page": page or (skip // limit + 1), "limit": limit, "next_cursor": next_cursor}
@@ -5613,6 +5890,9 @@ async def recommended_listings(request: Request, category: Optional[str] = None,
     limit = max(1, min(limit, 20))
     SLIM = CARD_PROJECTION
     base_query: dict = public_listing_filter_for_country(country_code)
+    _blocked = await _viewer_blocked_ids(request)
+    if _blocked:
+        base_query["user_id"] = {"$nin": _blocked}
     cat_split = max(1, int(limit * 0.6)) if category else 0
     cat_items = []
     if category:
@@ -5631,10 +5911,13 @@ async def recommended_listings(request: Request, category: Optional[str] = None,
         trend_items = await db.listings.find(tq, SLIM).sort([("views", -1), ("created_at", -1)]).limit(trend_split).to_list(length=trend_split)
     merged = (cat_items + trend_items)[:limit]
     await _attach_card_extras(merged, _card_lang(request))
+    for _it in merged:
+        _strip_auction_secrets(_it)
     return JSONResponse(
         content=jsonable_encoder({"items": merged, "total": len(merged)}),
         headers={
-            "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+            "Cache-Control": ("private, no-cache" if _blocked else
+                              "public, s-maxage=120, stale-while-revalidate=300"),
             "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
@@ -5693,8 +5976,12 @@ async def recent_listings(request: Request, country_code: Optional[str] = None, 
     docs = await db.listings.find(public_listing_filter_for_country(active_cc, {"id": {"$in": ids}}), SLIM).to_list(length=limit)
     # Preserve recently-viewed order.
     by_id = {d["id"]: d for d in docs}
-    items = [by_id[i] for i in ids if i in by_id]
+    _blocked = await _blocked_user_ids(user["id"])
+    items = [by_id[i] for i in ids
+             if i in by_id and by_id[i].get("user_id") not in _blocked]
     await _attach_card_extras(items, _card_lang(request))
+    for _it in items:
+        _strip_auction_secrets(_it)
     return {"items": items, "total": len(items), "country_code": active_cc}
 
 
@@ -6392,14 +6679,20 @@ async def trending_listings(request: Request, limit: int = 20, country_code: Opt
     limit = max(1, min(limit, 20))
     cutoff = (datetime.now(timezone.utc) - timedelta(days=max(1, min(int(days or 7), 90)))).isoformat()
     query: dict = public_listing_filter_for_country(country_code, {"created_at": {"$gte": cutoff}})
+    _blocked = await _viewer_blocked_ids(request)
+    if _blocked:
+        query["user_id"] = {"$nin": _blocked}
     SLIM = CARD_PROJECTION
     cursor = db.listings.find(query, SLIM).sort([("views", -1), ("created_at", -1)]).limit(limit)
     items = await cursor.to_list(length=limit)
     await _attach_card_extras(items, _card_lang(request))
+    for _it in items:
+        _strip_auction_secrets(_it)
     return JSONResponse(
         content=jsonable_encoder({"items": items, "total": len(items), "country_code": country_code_or_default(country_code)}),
         headers={
-            "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+            "Cache-Control": ("private, no-cache" if _blocked else
+                              "public, s-maxage=120, stale-while-revalidate=300"),
             "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
@@ -6513,15 +6806,18 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
 
 
 @api.get("/listings/{listing_id}/neighbors")
-async def listing_neighbors(listing_id: str, country_code: Optional[str] = None):
+async def listing_neighbors(listing_id: str, request: Request = None, country_code: Optional[str] = None):
     cc = str(country_code or "SA").strip().upper()
     current = await db.listings.find_one(
         public_listing_filter_for_country(cc, {"$or": [{"id": listing_id}, {"slug": listing_id}]}),
-        {"_id": 0, "id": 1, "slug": 1, "category": 1, "country_code": 1, "created_at": 1},
+        {"_id": 0, "id": 1, "slug": 1, "category": 1, "country_code": 1, "created_at": 1, "user_id": 1},
     )
-    if not current:
+    _blocked = await _viewer_blocked_ids(request)
+    if not current or current.get("user_id") in _blocked:
         raise HTTPException(404, "Listing not found")
     base = public_listing_filter_for_country(cc, {"category": current.get("category"), "id": {"$ne": current.get("id")}})
+    if _blocked:
+        base["user_id"] = {"$nin": _blocked}
     stamp = current.get("created_at") or ""
     newer = await db.listings.find({**base, "created_at": {"$gt": stamp}}, {"_id": 0, "id": 1, "slug": 1, "title": 1}).sort("created_at", 1).limit(1).to_list(length=1)
     older = await db.listings.find({**base, "created_at": {"$lt": stamp}}, {"_id": 0, "id": 1, "slug": 1, "title": 1}).sort("created_at", -1).limit(1).to_list(length=1)
@@ -6610,8 +6906,10 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
 
 @api.get("/listings/{listing_id}/comments")
-async def list_listing_comments(listing_id: str, country_code: Optional[str] = None, limit: int = 50, before: Optional[str] = None):
-    if not await db.listings.find_one(public_listing_filter_for_country(country_code, {"id": listing_id}), {"_id": 1}):
+async def list_listing_comments(listing_id: str, request: Request = None, country_code: Optional[str] = None, limit: int = 50, before: Optional[str] = None):
+    _listing = await db.listings.find_one(public_listing_filter_for_country(country_code, {"id": listing_id}), {"_id": 0, "user_id": 1})
+    _blocked = await _viewer_blocked_ids(request)
+    if not _listing or _listing.get("user_id") in _blocked:
         raise HTTPException(404, "الإعلان غير موجود")
     limit = max(1, min(limit, 100))
     query = {"listing_id": listing_id, "deleted": {"$ne": True}}
@@ -6624,7 +6922,9 @@ async def list_listing_comments(listing_id: str, country_code: Optional[str] = N
         async for author in db.users.find({"id": {"$in": author_ids}}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "identity_expires_at": 1}):
             _public_verified(author)
             authors[author["id"]] = author
+    comments = [c for c in comments if c.get("user_id") not in _blocked]
     for comment in comments:
+        comment.pop("client_comment_id", None)
         comment["author"] = authors.get(comment.get("user_id"), {"name": "مستخدم"})
     return {"items": comments, "total": await db.listing_comments.count_documents({"listing_id": listing_id, "deleted": {"$ne": True}})}
 
@@ -6811,6 +7111,11 @@ async def list_listing_questions(listing_id: str, request: Request,
             viewer.get("country_code"), "SA") != listing.get("country_code"):
         viewer = None
     viewer_id = viewer.get("id") if viewer else None
+    _blocked = await _blocked_user_ids(viewer_id) if viewer_id else []
+    if (viewer_id and not is_admin
+            and viewer_id != listing.get("user_id")
+            and listing.get("user_id") in _blocked):
+        raise HTTPException(404, "الإعلان غير موجود")
     limit = max(1, min(limit, 100))
     offset = max(0, min(offset, 10000))
     # Visibility is pushed into the query (mirrors _qa.visible_to) so
@@ -6840,7 +7145,9 @@ async def list_listing_questions(listing_id: str, request: Request,
     rows = await cursor.limit(limit).to_list(length=limit)
     # Belt-and-braces: the pure visibility rule still decides.
     visible = [q for q in rows
-               if _qa.visible_to(q, viewer_id, listing.get("user_id"), is_admin)]
+               if _qa.visible_to(q, viewer_id, listing.get("user_id"), is_admin)
+               and (q.get("asker_id") == viewer_id
+                    or q.get("asker_id") not in _blocked)]
     authors = await _qa_authors(visible)
     items = []
     for q in visible:
@@ -7101,11 +7408,14 @@ async def report_listing_question(question_id: str, body: QuestionReportIn,
 
 @api.get("/listings/{listing_id}/similar")
 async def similar_listings(request: Request, listing_id: str, limit: int = 12, country_code: Optional[str] = None):
+    limit = max(1, min(int(limit or 12), 20))
     base = await db.listings.find_one(
         _detail_listing_filter(country_code, {"id": listing_id}),
-        {"_id": 0},
+        {"_id": 0, "id": 1, "title": 1, "description": 1, "city": 1,
+         "category": 1, "user_id": 1},
     )
-    if not base:
+    _blocked = await _viewer_blocked_ids(request)
+    if not base or base.get("user_id") in _blocked:
         raise HTTPException(404)
 
     base_title = (base.get("title") or "").strip()
@@ -7126,16 +7436,16 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
     if not base_tokens:
         # Fallback: original behavior (category + city)
         same_city = await db.listings.find(
-            public_listing_filter_for_country(country_code, {"category": base_category, "city": base_city, "id": {"$ne": listing_id}}),
-            {"_id": 0}
+            public_listing_filter_for_country(country_code, {"category": base_category, "city": base_city, "id": {"$ne": listing_id}, **({"user_id": {"$nin": _blocked}} if _blocked else {})}),
+            {**CARD_PROJECTION, "description": 1}
         ).limit(limit).to_list(length=limit)
         if len(same_city) < limit:
             more = await db.listings.find(
-                public_listing_filter_for_country(country_code, {"category": base_category, "city": {"$ne": base_city}, "id": {"$ne": listing_id}}),
-                {"_id": 0}
+                public_listing_filter_for_country(country_code, {"category": base_category, "city": {"$ne": base_city}, "id": {"$ne": listing_id}, **({"user_id": {"$nin": _blocked}} if _blocked else {})}),
+                {**CARD_PROJECTION, "description": 1}
             ).limit(limit - len(same_city)).to_list(length=limit)
             same_city.extend(more)
-        return [_strip_auction_secrets(x) for x in await _attach_card_extras(same_city, _card_lang(request), prune=False)]
+        return [_strip_auction_secrets(x) for x in await _attach_card_extras(same_city, _card_lang(request), prune=True)]
 
     # Build OR query: any candidate listing whose title contains any base token,
     # OR whose description contains any base token, plus same category as a soft filter.
@@ -7148,8 +7458,9 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
                 {"description": {"$regex": title_re, "$options": "i"}},
                 {"category": base_category},
             ],
+            **({"user_id": {"$nin": _blocked}} if _blocked else {}),
         }),
-        {"_id": 0}
+        {**CARD_PROJECTION, "description": 1}
     ).limit(200).to_list(length=200)
 
     base_token_set = set(base_tokens)
@@ -7196,7 +7507,7 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
     ranked = sorted(candidates, key=lambda c: (-score(c), -_ts(c)))
     # Filter out completely-irrelevant items (zero score)
     ranked = [c for c in ranked if score(c) > 0]
-    return [_strip_auction_secrets(x) for x in await _attach_card_extras(ranked[:limit], _card_lang(request), prune=False)]
+    return [_strip_auction_secrets(x) for x in await _attach_card_extras(ranked[:limit], _card_lang(request), prune=True)]
 
 @api.delete("/listings/{listing_id}")
 async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)):
@@ -8122,6 +8433,7 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
 # Map endpoint - returns listings with lat/lng
 @api.get("/listings/map/nearby")
 async def listings_map(
+    request: Request = None,
     country_code: Optional[str] = None,
     category: Optional[str] = None,
     subcategory: Optional[str] = None,
@@ -8137,9 +8449,12 @@ async def listings_map(
     Same discovery policy as list search (active, approved, unexpired);
     optional text/category/subcategory/bounds narrow the viewport.
     """
-    limit = max(1, min(int(limit or 200), 500))
+    limit = max(1, min(int(limit or 200), 200))
     query: dict = public_listing_filter_for_country(
         country_code, {"lat": {"$ne": None}, "lng": {"$ne": None}})
+    _blocked = await _viewer_blocked_ids(request)
+    if _blocked:
+        query["user_id"] = {"$nin": _blocked}
     extra = query["$and"][-1]
     if category:
         extra["category"] = category
@@ -8160,6 +8475,10 @@ async def listings_map(
         "custom_fields.post_type": 1,
     }).sort("created_at", -1).limit(limit).to_list(length=limit)
     await _attach_seller_trust(items)
+    for _it in items:
+        for _coord in ("lat", "lng"):
+            if isinstance(_it.get(_coord), (int, float)):
+                _it[_coord] = round(float(_it[_coord]), 2)
     return items
 
 
@@ -8186,8 +8505,11 @@ async def toggle_favorite(listing_id: str, country_code: Optional[str] = None, u
     """Toggle favorite (web frontend uses this as a toggle). Mobile uses the
     paired POST/DELETE pattern with `data.favorited` checked optimistically."""
     active_cc = _require_active_country(user, country_code, action="إضافة المفضلة")
-    if not await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 1}):
+    _fav_listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 0, "user_id": 1})
+    if not _fav_listing:
         raise HTTPException(404, "الإعلان غير موجود")
+    if await _block_between(user["id"], _fav_listing.get("user_id")):
+        raise HTTPException(403, "المفضلة غير متاحة مع هذا المستخدم")
     existing = await db.favorites.find_one({"user_id": user["id"], "listing_id": listing_id})
     if existing:
         await db.favorites.delete_one({"user_id": user["id"], "listing_id": listing_id})
@@ -8255,6 +8577,8 @@ async def create_price_alert(listing_id: str, payload: dict, country_code: Optio
         raise HTTPException(404, "Listing not found")
     if listing.get("user_id") == user["id"]:
         raise HTTPException(400, "لا يمكنك إنشاء تنبيه سعر على إعلانك")
+    if await _block_between(user["id"], listing.get("user_id")):
+        raise HTTPException(403, "تنبيه السعر غير متاح مع هذا المستخدم")
     doc = {
         "id": uuid.uuid4().hex,
         "user_id": user["id"],
@@ -8707,19 +9031,29 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
     headers on WebSocket handshakes). Falls back to httpOnly cookie if the
     query token is missing.
     """
-    # Decode token (query first, then cookie)
+    # Decode token (query first, then cookie). Round 8: access
+    # tokens only (a 30-day refresh token is not a WS credential),
+    # live session + not banned — same gate as get_current_user.
     user_id: Optional[str] = None
+    _payload = {}
     try:
-        if token:
-            payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-            user_id = payload.get("sub")
-        else:
-            cookie_token = websocket.cookies.get("access_token")
-            if cookie_token:
-                payload = jwt.decode(cookie_token, JWT_SECRET, algorithms=["HS256"])
-                user_id = payload.get("sub")
+        _raw = token or websocket.cookies.get("access_token") or ""
+        if _raw:
+            _payload = jwt.decode(_raw, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+            if _payload.get("type") == "access" and _payload.get("sid"):
+                user_id = _payload.get("sub")
     except jwt.InvalidTokenError:
         user_id = None
+    if user_id:
+        _u = await db.users.find_one(
+            {"id": user_id}, {"_id": 0, "banned": 1, "country_code": 1})
+        _sess = await db.auth_sessions.find_one(
+            {"id": _payload.get("sid"), "user_id": user_id,
+             "revoked_at": None,
+             "expires_at": {"$gt": datetime.now(timezone.utc)}},
+            {"_id": 0, "id": 1})
+        if not _u or _u.get("banned") or not _sess:
+            user_id = None
 
     if not user_id:
         await websocket.close(code=4401)
@@ -8748,7 +9082,19 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
             if etype == "typing":
                 to = event.get("to")
                 convo_id = event.get("convo_id")
-                if to and isinstance(to, str):
+                # Round 8: typing only inside a real conversation
+                # with that participant, no blocks (was: anyone).
+                _typing_ok = False
+                if to and isinstance(to, str) and to != user_id \
+                        and isinstance(convo_id, str) and convo_id:
+                    _convo = await db.conversations.find_one(
+                        {"id": convo_id}, {"_id": 0, "participants": 1})
+                    _typing_ok = bool(
+                        _convo
+                        and set(_convo.get("participants") or [])
+                        == {user_id, to}
+                        and not await _block_between(user_id, to))
+                if _typing_ok:
                     await _chat_hub.send_to_user(to, {
                         "type": "typing",
                         "from": user_id,
@@ -8801,7 +9147,11 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
                 continue
             if etype == "read":
                 convo_id = event.get("convo_id")
+                _convo = None
                 if convo_id and isinstance(convo_id, str):
+                    _convo = await db.conversations.find_one(
+                        {"id": convo_id}, {"_id": 0, "participants": 1})
+                if _convo and user_id in (_convo.get("participants") or []):
                     # Mark all unread messages in this conversation as read
                     now = datetime.now(timezone.utc).isoformat()
                     await db.messages.update_many(
@@ -8814,8 +9164,8 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
                         {"$set": {f"unread_{user_id}": 0}},
                     )
                     # Notify the other participant
-                    parts = convo_id.split("_")
-                    other = next((p for p in parts if p != user_id), None)
+                    other = next((p for p in (_convo.get("participants") or [])
+                                  if p != user_id), None)
                     if other:
                         await _chat_hub.send_to_user(other, {
                             "type": "read",
@@ -8833,8 +9183,16 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
 
 
 @api.get("/chat/presence/{user_id}")
-async def get_presence(user_id: str, _: dict = Depends(get_current_user)):
-    """Online/last-seen status for a single user."""
+async def get_presence(user_id: str, viewer: dict = Depends(get_current_user)):
+    """Online/last-seen status for a single user (same market, no block)."""
+    if user_id != viewer["id"]:
+        _target = await db.users.find_one(
+            {"id": user_id}, {"_id": 0, "country_code": 1})
+        if (not _target
+                or country_code_or_default(_target.get("country_code"), "SA")
+                != country_code_or_default(viewer.get("country_code"), "SA")
+                or await _block_between(viewer["id"], user_id)):
+            raise HTTPException(404, "المستخدم غير موجود")
     if _chat_hub.is_online(user_id):
         return {"user_id": user_id, "online": True}
     u = await db.users.find_one({"id": user_id}, {"_id": 0, "last_seen": 1})
@@ -9296,7 +9654,9 @@ def _supported_country_or_default(value: Optional[str], fallback: str = "SA") ->
 
 @api.post("/buy-requests")
 async def create_buy_request(body: BuyRequestIn, user: dict = Depends(get_current_user)):
-    country_code = _supported_country_or_default(body.country_code, user.get("country_code") or "SA")
+    # Round 8: body country_code must equal the account's active
+    # country (was a cross-market write bypass).
+    country_code = _require_active_country(user, body.country_code, action="نشر طلب شراء")
     if body.budget_min is not None and body.budget_max is not None and body.budget_min > body.budget_max:
         raise HTTPException(400, "budget_min cannot exceed budget_max")
     now = datetime.now(timezone.utc)
@@ -9338,8 +9698,11 @@ async def create_buy_request(body: BuyRequestIn, user: dict = Depends(get_curren
 
 @api.get("/buy-requests")
 async def list_buy_requests(country_code: Optional[str] = None, category: Optional[str] = None, city: Optional[str] = None, limit: int = Query(50, ge=1, le=200), user: dict = Depends(get_current_user)):
-    cc = _supported_country_or_default(country_code, user.get("country_code") or "SA")
+    cc = _require_active_country(user, country_code, action="عرض طلبات الشراء")
     query = {"country_code": cc, "status": "open", "expires_at": {"$gt": datetime.now(timezone.utc).isoformat()}}
+    _blocked = await _blocked_user_ids(user["id"])
+    if _blocked:
+        query["user_id"] = {"$nin": _blocked}
     if category: query["category"] = category.strip()
     if city: query["city"] = city.strip()
     rows = await db.buy_requests.find(query, {"_id": 0}).sort("created_at", -1).limit(limit).to_list(length=limit)
@@ -9375,15 +9738,29 @@ async def respond_buy_request(request_id: str, body: BuyRequestRespondIn, user: 
         raise HTTPException(409, "Buy request has expired")
     if req.get("user_id") == user["id"]:
         raise HTTPException(400, "You cannot respond to your own buy request")
+    # Round 8: same-market + block rules, public own listing only,
+    # one response per responder (varying listing_id spammed before).
+    _require_active_country(user, req.get("country_code"), action="الرد على طلب شراء")
+    if await _block_between(user["id"], req.get("user_id")):
+        raise HTTPException(403, "الرد غير متاح مع هذا المستخدم")
     listing = None
     if body.listing_id:
-        listing = await db.listings.find_one({"id": body.listing_id}, {"_id": 0, "user_id": 1, "title": 1})
-        if not listing:
+        listing = await db.listings.find_one(
+            {"id": body.listing_id},
+            {"_id": 0, "user_id": 1, "title": 1, "status": 1,
+             "moderation": 1, "country_code": 1, "expires_at": 1})
+        if (not listing
+                or listing.get("country_code") != req.get("country_code")
+                or listing.get("status") not in (None, "active")
+                or listing.get("moderation") not in (None, "approved")
+                or (listing.get("expires_at")
+                    and str(listing["expires_at"])
+                    <= datetime.now(timezone.utc).isoformat())):
             raise HTTPException(404, "Listing not found")
         if listing.get("user_id") != user["id"]:
             raise HTTPException(403, "You can only offer your own listing")
     duplicate = await db.buy_request_matches.find_one(
-        {"request_id": request_id, "responder_id": user["id"], "listing_id": body.listing_id or None}, {"_id": 0, "id": 1})
+        {"request_id": request_id, "responder_id": user["id"]}, {"_id": 0, "id": 1})
     if duplicate:
         raise HTTPException(409, "You already responded to this request")
     match = {
@@ -9421,7 +9798,12 @@ async def get_resume(user: dict = Depends(get_current_user)):
 
 @api.post("/listings/{listing_id}/applications")
 async def apply_to_job(listing_id: str, body: JobApplicationIn, user: dict = Depends(get_current_user)):
-    cc = _supported_country_or_default(body.country_code, user.get("country_code") or "SA")
+    # Round 8: body country_code cannot move the application into
+    # another market; blocks bind job applications like chat.
+    cc = _require_active_country(user, body.country_code, action="التقديم على وظيفة")
+    _job = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1})
+    if _job and await _block_between(user["id"], _job.get("user_id")):
+        raise HTTPException(403, "التقديم غير متاح مع هذا المستخدم")
     result = await _jobs.apply_to_job(db, listing_id, body.model_dump(), user, cc)
     if not result.get("already_applied"):
         listing = await db.listings.find_one({"id": listing_id}, {"_id": 0, "title": 1, "user_id": 1})
@@ -10406,11 +10788,28 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
         new_model_url = (merged_custom_fields or {}).get("model_3d_url")
         if new_model_url != old_model_url:
             media_removed_on_update["models"] = [old_model_url]
-    # Re-moderate if title/description changed
-    if "title" in update_data or "description" in update_data:
+    # Re-moderate on content edits (round 8): an edit must never
+    # auto-approve a held/rejected listing — only a listing that was
+    # already approved stays approved (and only when the new text is
+    # clean and media is unchanged). Media swaps re-enter review.
+    _media_changed = (
+        ("images" in update_data
+         and list(update_data.get("images") or []) != list(old_images or []))
+        or ("videos" in update_data
+            and list(update_data.get("videos") or []) != list(old_videos or [])))
+    if "title" in update_data or "description" in update_data or _media_changed:
         text_check = f"{update_data.get('title', item['title'])} {update_data.get('description', item['description'])}"
         new_flags = detect_moderation_flags(text_check)
-        update_data["moderation"] = "pending" if new_flags else "approved"
+        _prior_moderation = item.get("moderation")
+        if new_flags or _media_changed:
+            update_data["moderation"] = "pending"
+        elif _prior_moderation in (None, "approved"):
+            update_data["moderation"] = "approved"
+        else:
+            # pending/rejected stays pending for admin re-review;
+            # preserve hold flags (e.g. site_control_review).
+            update_data["moderation"] = "pending"
+            new_flags = list(item.get("moderation_flags") or [])
         update_data["moderation_flags"] = new_flags
         # Notify admins if new flags appeared on this update (best-effort)
         if new_flags and not (item.get("moderation_flags") == new_flags):
@@ -10538,6 +10937,8 @@ async def pause_listing(listing_id: str, user: dict = Depends(get_current_user))
         raise HTTPException(403, "غير مصرح")
     if item.get("status") == "paused":
         return {"ok": True, "already_paused": True}
+    if item.get("status") not in (None, "active"):
+        raise HTTPException(409, "لا يمكن إيقاف إعلان بهذه الحالة")
     await db.listings.update_one(
         {"id": listing_id},
         {"$set": {
@@ -10561,6 +10962,18 @@ async def resume_listing(listing_id: str, user: dict = Depends(get_current_user)
     if item.get("status") != "paused":
         return {"ok": True, "not_paused": True}
     prev = item.get("previous_status") or "active"
+    if prev != "active":
+        raise HTTPException(409, "لا يمكن استئناف إعلان بهذه الحالة")
+    if _country_disabled(country_code_or_default(item.get("country_code"), "SA"),
+                          await _site_control_value("countries")):
+        raise HTTPException(409, "النشر متوقف مؤقتاً في دولة الإعلان")
+    _exp = _trust._parse_dt(item.get("expires_at"))
+    if _exp and _exp <= datetime.now(timezone.utc):
+        raise HTTPException(409, "انتهت صلاحية الإعلان؛ جدّده أولاً")
+    if str(item.get("listing_format") or "").lower() == "auction":
+        _aend = _trust._parse_dt(item.get("auction_end_at"))
+        if _aend and _aend <= datetime.now(timezone.utc):
+            raise HTTPException(409, "انتهى المزاد ولا يمكن استئنافه")
     await db.listings.update_one(
         {"id": listing_id},
         {"$set": {
@@ -10580,6 +10993,23 @@ async def republish_listing(listing_id: str, user: dict = Depends(get_current_us
         raise HTTPException(404, "الإعلان غير موجود")
     if item["user_id"] != user["id"]:
         raise HTTPException(403, "غير مصرح")
+    # Round 8: republish is a bump for live listings only — never a
+    # free resurrection of sold/ended/expired/paused/held listings
+    # (renew is the paid path for expired; sold/ended are final).
+    if item.get("status") not in (None, "active"):
+        raise HTTPException(409, "لا يمكن إعادة نشر إعلان بهذه الحالة")
+    if item.get("moderation") not in (None, "approved"):
+        raise HTTPException(409, "الإعلان بانتظار المراجعة")
+    if _country_disabled(country_code_or_default(item.get("country_code"), "SA"),
+                          await _site_control_value("countries")):
+        raise HTTPException(409, "النشر متوقف مؤقتاً في دولة الإعلان")
+    _exp = _trust._parse_dt(item.get("expires_at"))
+    if _exp and _exp <= datetime.now(timezone.utc):
+        raise HTTPException(409, "انتهت صلاحية الإعلان؛ جدّده أولاً")
+    if str(item.get("listing_format") or "").lower() == "auction":
+        _aend = _trust._parse_dt(item.get("auction_end_at"))
+        if _aend and _aend <= datetime.now(timezone.utc):
+            raise HTTPException(409, "انتهى المزاد ولا يمكن إعادة نشره")
     last_repub = item.get("last_republished_at") or item.get("created_at")
     try:
         last_dt = datetime.fromisoformat(last_repub) if isinstance(last_repub, str) else last_repub
@@ -10612,6 +11042,15 @@ async def mark_sold(listing_id: str, user: dict = Depends(get_current_user)):
         raise HTTPException(404, "الإعلان غير موجود")
     if item["user_id"] != user["id"]:
         raise HTTPException(403, "غير مصرح")
+    if item.get("status") == "sold":
+        return {"success": True, "already_sold": True}
+    if item.get("status") not in (None, "active", "paused"):
+        raise HTTPException(409, "لا يمكن تعليم إعلان بهذه الحالة كمباع")
+    if str(item.get("listing_format") or "").lower() == "auction":
+        _aend = _trust._parse_dt(item.get("auction_end_at"))
+        _live = not _aend or _aend > datetime.now(timezone.utc)
+        if _live and await db.bids.count_documents({"listing_id": listing_id}):
+            raise HTTPException(409, "لا يمكن إنهاء مزاد عليه مزايدات بتعليمه كمباع")
     await db.listings.update_one(
         {"id": listing_id},
         {"$set": {
@@ -12298,6 +12737,7 @@ async def ai_suggest_notifications():
 # ============================================================
 @api.get("/notifications")
 async def my_notifications(user: dict = Depends(get_current_user), limit: int = 50):
+    limit = max(1, min(int(limit or 50), 100))
     # Some legacy docs use `ts`, newer use `created_at`. Sort by both via aggregation.
     pipeline = [
         {"$match": {"user_id": user["id"]}},
@@ -13480,6 +13920,8 @@ async def add_watch(body: WatchIn, country_code: Optional[str] = None, user: dic
         raise HTTPException(404, "الإعلان غير موجود في الدولة المختارة")
     if listing["user_id"] == user["id"]:
         raise HTTPException(400, "لا يمكنك متابعة إعلانك")
+    if await _block_between(user["id"], listing.get("user_id")):
+        raise HTTPException(403, "المتابعة غير متاحة مع هذا المستخدم")
     doc = {"id": str(uuid.uuid4()), "user_id": user["id"], "listing_id": body.listing_id, "country_code": active_cc, "target_price": body.target_price, "last_price": listing.get("price"), "created_at": datetime.now(timezone.utc).isoformat(), "active": True}
     await db.watches.update_one({"user_id": user["id"], "listing_id": body.listing_id, "country_code": active_cc}, {"$set": doc}, upsert=True)
     return {"success": True, "watch": doc}
@@ -13505,12 +13947,13 @@ async def my_watches(country_code: Optional[str] = None, user: dict = Depends(ge
             active_cc, {"id": {"$in": [w["listing_id"] for w in watches]}})
         async for _l in db.listings.find(
                 _q, {"_id": 0, "id": 1, "title": 1, "price": 1, "currency": 1,
-                     "images": 1, "city": 1, "status": 1}):
+                     "images": 1, "city": 1, "status": 1, "user_id": 1}):
             _by_id[_l["id"]] = _l
+    _blocked = await _blocked_user_ids(user["id"])
     visible = []
     for w in watches:
         listing = _by_id.get(w["listing_id"])
-        if listing:
+        if listing and listing.get("user_id") not in _blocked:
             w["listing"] = listing
             visible.append(w)
     return visible
@@ -13559,7 +14002,7 @@ async def follow_status(seller_id: str, country_code: Optional[str] = None, user
 # Public seller profile + listings + ratings (used by mobile + web)
 # ============================================================
 @api.get("/sellers/{seller_id}")
-async def get_seller_profile(seller_id: str):
+async def get_seller_profile(seller_id: str, request: Request = None):
     """Public seller profile (safe fields only)."""
     s = await db.users.find_one(
         {"id": seller_id, "banned": {"$ne": True}},
@@ -13569,6 +14012,8 @@ async def get_seller_profile(seller_id: str):
          "store_cover": 1, "business_hours": 1, "response_rate": 1}
     )
     if not s:
+        raise HTTPException(404, "Seller not found")
+    if seller_id in await _viewer_blocked_ids(request):
         raise HTTPException(404, "Seller not found")
     # Aggregate rating stats
     pipeline = [
@@ -13652,12 +14097,12 @@ async def update_my_storefront(body: StorefrontUpdateIn, user: dict = Depends(ge
     return {"success": True, **current, "updated_at": update["updated_at"]}
 
 @api.get("/sellers/{seller_id}/trust")
-async def seller_trust_graph(seller_id: str, country_code: Optional[str] = None):
+async def seller_trust_graph(seller_id: str, request: Request = None, country_code: Optional[str] = None):
     """Honest trust tier from real signals only (5B). Public view:
     tier/badge/score/earned criteria. The stored trust_score signup
     default and a merely-present phone number earn nothing."""
     seller = await db.users.find_one({"id": seller_id, "banned": {"$ne": True}}, {"_id": 0, "id": 1})
-    if not seller:
+    if not seller or seller_id in await _viewer_blocked_ids(request):
         raise HTTPException(404, "Seller not found")
     trust_map = await _seller_trust_map([seller_id])
     trust = trust_map.get(seller_id) or _trust.compute_trust({})
@@ -13826,7 +14271,9 @@ async def renew_listing(listing_id: str, body: Optional[dict] = None,
 
 
 @api.get("/sellers/{seller_id}/listings")
-async def get_seller_listings(seller_id: str, limit: int = 20, skip: int = 0, country_code: Optional[str] = None):
+async def get_seller_listings(seller_id: str, request: Request = None, limit: int = 20, skip: int = 0, country_code: Optional[str] = None):
+    if seller_id in await _viewer_blocked_ids(request):
+        return {"items": [], "total": 0}
     limit = max(1, min(limit, 20))
     skip = max(0, min(skip, 1000))
     country_filter = public_listing_filter_for_country(country_code, {"user_id": seller_id})
@@ -13841,8 +14288,10 @@ async def get_seller_listings(seller_id: str, limit: int = 20, skip: int = 0, co
 
 
 @api.get("/sellers/{seller_id}/ratings")
-async def get_seller_ratings(seller_id: str, limit: int = 20):
+async def get_seller_ratings(seller_id: str, request: Request = None, limit: int = 20):
     limit = max(1, min(limit, 20))
+    if seller_id in await _viewer_blocked_ids(request):
+        raise HTTPException(404, "Seller not found")
     if not await db.users.find_one({"id": seller_id, "banned": {"$ne": True}}, {"_id": 0, "id": 1}):
         raise HTTPException(404, "Seller not found")
     _seller_row = await db.users.find_one(
@@ -14058,8 +14507,22 @@ async def _get_user_from_cookie(request: Request):
         if not token:
             return None
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-        u = await db.users.find_one({"id": payload.get("sub")}, {"_id": 0, "password_hash": 0})
-        return u
+        # Round 8: same semantics as get_current_user — access tokens
+        # only, live session required, banned users are anonymous.
+        if payload.get("type") != "access" or not payload.get("sid"):
+            return None
+        u = await db.users.find_one(
+            {"id": payload.get("sub")},
+            {"_id": 0, "password_hash": 0, "mfa_secret": 0,
+             "mfa_recovery_hashes": 0})
+        if not u or u.get("banned"):
+            return None
+        session = await db.auth_sessions.find_one(
+            {"id": payload["sid"], "user_id": u["id"],
+             "revoked_at": None,
+             "expires_at": {"$gt": datetime.now(timezone.utc)}},
+            {"_id": 0, "id": 1})
+        return u if session else None
     except Exception:
         return None
 
