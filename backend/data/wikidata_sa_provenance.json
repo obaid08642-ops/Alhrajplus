@@ -1,0 +1,132 @@
+{
+ "sa-al-bad": {
+  "attribution": "Wikidata P625 (CC0); ar Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "البدع",
+  "lat": 28.4947,
+  "lng": 35.0122,
+  "located": [
+   "Q111220056"
+  ],
+  "note": "adm2 city: disambiguated arwiki title البدع (تبوك), located in محافظة البدع (Q111220056) in Tabuk Region, consistent with الشمالية macro parent; OSM town node/1237951657 1.2 km corroborates; Qatar/Yemen namesakes excluded by title+located chain",
+  "qid": "Q22935639",
+  "round": "coords-b-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "البدع (تبوك)"
+ },
+ "sa-dhr-011": {
+  "attribution": "Wikidata P625 (CC0); ar Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "قاعدة الملك عبد العزيز الجوية",
+  "lat": 26.26527777777778,
+  "lng": 50.15194444444444,
+  "located": [
+   "Q268915"
+  ],
+  "note": "located in Dhahran (Q268915); OSM aerodrome way/915585345 centroid corroborates; item carries a second P625 1.8 km away (same base)",
+  "qid": "Q1658031",
+  "round": "coords-b-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "قاعدة الملك عبد العزيز الجوية"
+ },
+ "sa-diriyah": {
+  "attribution": "Wikidata P625 (CC0); ar Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "الدرعية",
+  "lat": 24.73333333333333,
+  "lng": 46.57555555555556,
+  "located": [
+   "Q1249255"
+  ],
+  "note": "adm2 city: bare arwiki title is the Diriyah city article, located in Riyadh Region (Q1249255), consistent with الوسطى macro parent; OSM town node/1236703790 1.7 km corroborates. حي الدرعية under Riyadh claiming the same point refused (reverse ambiguity)",
+  "qid": "Q277505",
+  "round": "coords-b-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "الدرعية"
+ },
+ "sa-jed-ca08ed40": {
+  "attribution": "Wikidata P625 (CC0); ar Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "الكورنيش",
+  "lat": 21.6492349,
+  "lng": 39.1009523,
+  "located": [],
+  "note": "instance neighbourhood (Q32815); generic name held to the <=20 km city-anchor guard (13.3 km from Jeddah anchor); no rival cluster, point unowned",
+  "qid": "Q138089818",
+  "round": "coords-b-2026-12-11",
+  "sources": [
+   "wikidata-label"
+  ]
+ },
+ "sa-mak-021": {
+  "attribution": "Wikidata P625 (CC0); ar Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "ولي العهد",
+  "lat": 21.3044608,
+  "lng": 39.6827487,
+  "located": [],
+  "note": "instance neighbourhood (Q32815); 19.8 km from Makkah anchor; no rival cluster, point unowned",
+  "qid": "Q138112812",
+  "round": "coords-b-2026-12-11",
+  "sources": [
+   "wikidata-label"
+  ]
+ },
+ "sa-raf-004": {
+  "attribution": "Wikidata P625 (CC0); ar Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "حي اليرموك",
+  "lat": 29.6193999,
+  "lng": 43.5456232,
+  "located": [],
+  "note": "instance neighbourhood (Q32815); 3.0 km from Rafha anchor; no rival cluster, point unowned",
+  "qid": "Q138126479",
+  "round": "coords-b-2026-12-11",
+  "sources": [
+   "wikidata-label"
+  ]
+ },
+ "sa-ruh-068": {
+  "attribution": "Wikidata P625 (CC0); ar Wikipedia article identity (CC BY-SA)",
+  "confidence": "wikidata-exact-ar-label",
+  "label": "حي البديعة",
+  "lat": 24.61777777777778,
+  "lng": 46.680277777777775,
+  "located": [
+   "Q3692"
+  ],
+  "note": "located in Riyadh (Q3692); OSM neighbourhood relation/13254449 0.2 km corroborates; same-name village 31.9 km away is the rival the OSM Tier B rule refused, located-in resolves it",
+  "qid": "Q111914853",
+  "round": "coords-b-2026-12-11",
+  "sources": [
+   "wikidata-label"
+  ]
+ },
+ "sa-turbah": {
+  "attribution": "Wikidata P625 (CC0); ar Wikipedia article identity (CC BY-SA)",
+  "confidence": "arwiki-title-wikidata-p625",
+  "label": "تربة",
+  "lat": 21.214166666666667,
+  "lng": 41.63305555555556,
+  "located": [
+   "Q97307700"
+  ],
+  "note": "adm2 city: arwiki تربة (السعودية) (bare تربة is the soil article), located in محافظة تربة (Q97307700) in Makkah Province, consistent with الغربية macro parent; Hail namesake Q20398592 excluded. Item has two P625: chosen seat point corroborated by OSM town node/1236453863 0.4 km and GeoNames hospital 12490546; the other P625 (21.25,41.56667) matches the GeoNames ADM2 governorate centroid 10972370",
+  "qid": "Q7856500",
+  "round": "coords-b-2026-12-11",
+  "sources": [
+   "arwiki-title",
+   "wikidata-label"
+  ],
+  "title": "تربة (السعودية)"
+ }
+}

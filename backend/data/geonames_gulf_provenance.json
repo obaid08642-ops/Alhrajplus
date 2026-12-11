@@ -1500,6 +1500,17 @@
    "lat": 25.06441,
    "lng": 32.83633
   },
+  "eg-asw-kom-002-28124ba0": {
+   "confidence": "geonames-en-altname-exact-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 356904,
+   "geonames_name": "Faţīrah",
+   "lat": 24.61344,
+   "lng": 32.92976,
+   "matched_en": "Fatira",
+   "note": "GeoNames English alternate exact (Fatira), admin1 16 = Aswan, 15.4 km from Kom Ombo anchor, unique near cluster, point unowned; arwiki فطيرة (أسوان) in قرى كوم أمبو category supplies markaz identity. No Arabic-name row exists in GeoNames/OSM/Wikidata for this village",
+   "round": "coords-b-2026-12-11"
+  },
   "eg-asy-abn-002-140feb02": {
    "confidence": "geonames-exact-name-near-parent",
    "feature_code": "PPL",
@@ -2170,6 +2181,17 @@
    "lat": 27.26209,
    "lng": 31.02768
   },
+  "eg-asy-qsy-002-011": {
+   "confidence": "geonames-en-altname-exact-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 359241,
+   "geonames_name": "Banī Hilāl",
+   "lat": 27.46667,
+   "lng": 30.75,
+   "matched_en": "Bani Hilal",
+   "note": "convergence dry-run find (fill_coords_geonames --alternate-names): GeoNames English alternate exact (Bani Hilal), admin1 17 = Asyut, 7.2 km from Qusiya anchor, point unowned; arwiki بني هلال (محافظة أسيوط) in قرى القوصية category distinguishes it from the Sohag namesake. Village node predates the 438 list-village set (source master)",
+   "round": "coords-b-2026-12-11"
+  },
   "eg-asy-qsy-002-056c7500": {
    "confidence": "geonames-exact-name-gov-match",
    "feature_code": "PPL",
@@ -2385,6 +2407,17 @@
    "geonames_name": "At Tanāghah",
    "lat": 27.02007,
    "lng": 31.39874
+  },
+  "eg-asy-shl-002-ba1fa482": {
+   "confidence": "geonames-en-altname-exact-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 417448,
+   "geonames_name": "Tāsā",
+   "lat": 27.05417,
+   "lng": 31.38333,
+   "matched_en": "Tasa",
+   "note": "GeoNames asciiname exact (Tasa), admin1 17 = Asyut, 4.0 km from Sahel Selim anchor, unique, point unowned; arwiki تاسا in قرى ساحل سليم category supplies markaz identity",
+   "round": "coords-b-2026-12-11"
   },
   "eg-asy-shl-002-c16290fc": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2748,6 +2781,16 @@
    "geonames_name": "Al Bustān",
    "lat": 31.38656,
    "lng": 31.74759
+  },
+  "eg-dam-ebz-001": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPL",
+   "geonameid": 355392,
+   "geonames_name": "‘Izbat al Burj",
+   "lat": 31.5084,
+   "lng": 31.84106,
+   "note": "convergence dry-run find: GeoNames Arabic alternate exact (عزبة البرج), near-parent tier (admin1 01 is the neighbouring Dakahlia code), point 0.3 km from the parent عزبة البرج city node -- same place at adm2/adm3 levels. Outside the 438 list villages (adm3 district)",
+   "round": "coords-b-2026-12-11"
   },
   "eg-dam-far-002-00f82f62": {
    "confidence": "geonames-exact-name-gov-match",
@@ -3842,6 +3885,17 @@
    "geonames_name": "Al Ḩallāfī",
    "lat": 26.17197,
    "lng": 31.98933
+  },
+  "eg-shg-bal-002-d220e327": {
+   "confidence": "geonames-en-altname-exact-gov-match",
+   "feature_code": "PPL",
+   "geonameid": 361057,
+   "geonames_name": "‘Izbat al Işlāḩ",
+   "lat": 26.22108,
+   "lng": 31.98382,
+   "matched_en": "Al Islah",
+   "note": "GeoNames English alternate exact (Al Islah; Arabic alternate عزبة الإصلاح), admin1 24 = Sohag, 2.6 km from Balyana anchor, far namesakes 492+ km excluded, point unowned; arwiki الإصلاح (سوهاج) in قرى البلينا category supplies markaz identity",
+   "round": "coords-b-2026-12-11"
   },
   "eg-shg-bal-002-db6a5eb9": {
    "confidence": "geonames-exact-name-gov-match",

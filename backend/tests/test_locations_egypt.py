@@ -197,11 +197,14 @@ def test_geonames_exact_name_coordinate_fills():
     assert sum(1 for n in adm1 if n["lat"]) == 27
     assert (BY_ID["matrouh"]["lat"], BY_ID["matrouh"]["lng"]) == (29.7, 27.5)
     assert BY_ID["matrouh"]["confidence"] == "geonames-adm1-exact-name-en"
-    # Reverse-ambiguous same-name villages stay unfilled (10 بنى هلال
-    # nodes in Asyut claim one GeoNames row).
+    # بنى هلال in Asyut was reverse-ambiguous when 10 templated
+    # copies claimed one GeoNames row; dedup/templated cleanup left
+    # exactly one keeper (القوصية), and the coords-B round filled it
+    # from the GeoNames English-alternate exact name + admin1 +
+    # arwiki قرى القوصية category identity (docs/COORDS-B-2026-12-11.md).
     bani_hilal = [n for n in ACTIVE if n["name_short_ar"] == "بنى هلال"
                   and _path(n)[0] == "أسيوط"]
-    assert bani_hilal and all(n["lat"] is None for n in bani_hilal)
+    assert len(bani_hilal) == 1 and bani_hilal[0]["lat"]
     # Spelling-variant duplicates of the same village stay deactivated.
     assert BY_ID["eg-gn359498"].get("active") is False  # الزمرنية/بنها
     assert BY_ID["eg-gn354680"].get("active") is False  # كفر الحادين
@@ -267,9 +270,13 @@ def test_eg_dedup_merged_losers_resolve():
     # added the coordinate-less أبو سمبل village, netting 2570.
     # The العسيرات reparenting then added the coordinate-less
     # قرى مركز العسيرات unit (like every قرى مركز unit), so 2571.
-    # See docs/EG-COORDS2-2026-12-11.md)
+    # Coords-B round (2026-12-11) filled 3 more list villages
+    # (فطيرة/تاسا/الإصلاح) from GeoNames English-alternate exact
+    # name + same-governorate admin1 + arwiki markaz-category
+    # identity, plus 2 convergence finds (بنى هلال القوصية,
+    # عزبة البرج district), so 2566. See docs/COORDS-B-2026-12-11.md)
     missing = [n for n in ACTIVE if not (n.get("lat") and n.get("lng"))]
-    assert len(missing) <= 2571
+    assert len(missing) <= 2566
     for nid in ("eg-gz-05", "eg-fym-04", "eg-fym-07", "eg-gh-10",
                 "eg-is-02", "eg-is-03", "eg-is-04", "eg-asw-kom",
                 "eg-dam-ras", "lux-esn", "lux-qrn", "lux-tod",
@@ -340,10 +347,13 @@ def test_eg_templated_village_copies_removed():
     # coords2 round filled 82 more villages + the العسيرات seat
     # and added أبو سمبل village (no coordinate source), netting
     # 2570; +1 for the coordinate-less قرى مركز العسيرات unit
-    # added by the العسيرات reparenting = 2571.
-    # See docs/EG-COORDS2-2026-12-11.md.
+    # added by the العسيرات reparenting = 2571; coords-B round
+    # filled فطيرة/تاسا/الإصلاح (GeoNames English-alternate exact
+    # + admin1 + arwiki category identity) + 2 convergence finds
+    # (بنى هلال القوصية, عزبة البرج) = 2566.
+    # See docs/COORDS-B-2026-12-11.md.
     missing = [n for n in ACTIVE if not (n.get("lat") and n.get("lng"))]
-    assert len(missing) <= 2571
+    assert len(missing) <= 2566
 
 
 def test_eg_coords2_wikidata_round_and_disambiguation():
@@ -384,6 +394,16 @@ def test_eg_coords2_wikidata_round_and_disambiguation():
     # gained the former-grandparent excuse (see
     # test_eg_osayrat_reparenting below).
     assert BY_ID["eg-shg-el-osayrat"]["lat"] == 26.39209
+    # Coords-B fills (GeoNames English-alternate exact + admin1 +
+    # arwiki markaz-category identity; Arabic-name sources have no
+    # row for these three villages at all).
+    for nid in ("eg-asw-kom-002-28124ba0",   # فطيرة كوم أمبو
+                "eg-asy-shl-002-ba1fa482",   # تاسا ساحل سليم
+                "eg-shg-bal-002-d220e327",   # الإصلاح البلينا
+                "eg-asy-qsy-002-011"):       # بنى هلال القوصية
+        assert BY_ID[nid]["confidence"] == \
+            "geonames-en-altname-exact-gov-match", nid
+        assert BY_ID[nid]["lat"] and BY_ID[nid]["lng"], nid
     assert _path(BY_ID["eg-shg-mns-002-2f4b36b0"]) == \
         ["سوهاج", "العسيرات", "قرى مركز العسيرات", "أولاد حمزة"]
 

@@ -5,7 +5,7 @@ Boots the real FastAPI app in-process against mongomock-motor
 (in-memory Mongo), runs the DEPLOY-RUNBOOK smoke checklist as far as
 it can run locally, and prints PASS/FAIL per check. Exit 1 on failure.
 
-Coverage (128 checks): locations seed/import, health/readiness,
+Coverage (163 checks): locations seed/import, health/readiness,
 categories, locations cascade, register (SA/EG), car + job listings,
 search + country isolation, detail/bot HTML, robots/llms, job apply;
 auction (create, reserve_price secrecy on every public surface,
@@ -36,7 +36,19 @@ nothing), reports (listing/user, duplicate idempotent, validation/
 self/cross-country refusal, reporter privacy, admin queue/overview/
 centre, close semantics, trust penalty + restore), blocks (chat/
 comment refusal both ways, authed search/detail hiding both ways
-with anonymous unaffected, EG market isolation, unblock restore).
+with anonymous unaffected, EG market isolation, unblock restore). Round 5 adds: points earn/grant
+(referral pending->email-verify pays once, bogus/cross-country code
+earns nothing, share-open pays/dedupes/self-refuses + visitor-rotation
+daily cap, grant/spend idempotency-key mismatch 409), offers
+(create/replay/revise, seller-only list, counter/accept/reject/expiry,
+role gates, block freeze), chat (idempotent send + key mismatch,
+unread/read, reply snapshot, reactions, delete scopes, message
+report {reason} dedupe, no phone leak in conversation list),
+stories/reels (story feed country/category isolation, no-video/
+general refusal, reel = video listing outside story feed, explicit
+standard never resurrects, blocked seller hidden authed), verification
+tiers (none->contact via stubbed phone code->identity via admin,
+welcome earn once, expiry/revoke drop on every surface).
 
 Requires: pip install mongomock-motor (dev only, not in requirements).
 Run:  ~/workspace/.tools/alhraj-venv/bin/python tools/smoke_local.py
@@ -58,6 +70,10 @@ os.environ.setdefault("ADMIN_PASSWORD", "SmokeAdmin@123")
 # cron endpoint needs a known secret. Local-only values.
 os.environ.setdefault("BACKGROUND_WORKER_MODE", "off")
 os.environ.setdefault("CRON_SECRET", "smoke-cron-secret")
+# The harness drives >30 auth + >100 listing calls from one IP inside
+# a minute (rounds 4-5 register ~25 users); prod limits stay default.
+os.environ.setdefault("RATE_LIMIT_AUTH", "10000")
+os.environ.setdefault("RATE_LIMIT_LISTINGS", "10000")
 
 BACKEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
 sys.path.insert(0, os.path.abspath(BACKEND))
@@ -1503,6 +1519,799 @@ def main():
                             headers=h_blocker).status_code == 200,
                   f"un={r_un.status_code} chat={r_c3.status_code} "
                   f"search={search_ids(h_blocker, blk_token)}")
+
+        # ============================================================
+        # Round 5.1: points earn/grant flows (referral, share-open,
+        # grant/spend idempotency-key mismatch). Welcome-bonus earn
+        # lives with verification tiers in 5.5 (identity gate).
+        # ============================================================
+        def phone5():
+            return "5" + str(uuid.uuid4().int)[:8]
+
+        def email_token(uid):
+            async def _tok():
+                doc = await server.db.email_verify_tokens.find_one(
+                    {"user_id": uid}, {"_id": 0, "token": 1})
+                return (doc or {}).get("token")
+            return asyncio.run(_tok())
+
+        _, h_inviter = register2("Smoke Inviter", "smoke_inviter",
+                                 phone5(), "SA")
+        inviter_id = me_id(h_inviter) if h_inviter else None
+        r_ref = c.get("/api/referral/me", headers=h_inviter) if h_inviter else None
+        ref_code = r_ref.json().get("code") if r_ref is not None and \
+            r_ref.status_code == 200 else None
+        check("earn: referral code issued, zero invited/points",
+              bool(ref_code) and r_ref.json().get("invited_count") == 0
+              and balance(h_inviter) == 0,
+              f"code={ref_code} {r_ref.text[:100] if r_ref else ''}")
+        if inviter_id and ref_code:
+            r_inv = c.post("/api/auth/register", json={
+                "name": "Smoke Invitee",
+                "email": f"smoke_invitee_{suffix}@example.com",
+                "password": "StrongPass@123", "phone": phone5(),
+                "country_code": "SA", "referral_code": ref_code.lower(),
+            })
+            invitee_id = me_id({"Authorization":
+                                f"Bearer {r_inv.json()['access_token']}"}) \
+                if r_inv.status_code == 200 else None
+            r_me = c.get("/api/referral/me", headers=h_inviter)
+            check("earn: referral pending until invitee verifies email",
+                  r_inv.status_code == 200 and bool(invitee_id)
+                  and balance(h_inviter) == 0
+                  and r_me.json().get("invited_count") == 1
+                  and r_me.json().get("qualified_count") == 0,
+                  f"reg={r_inv.status_code} balance={balance(h_inviter)} "
+                  f"me={r_me.text[:120]}")
+            tok = email_token(invitee_id) if invitee_id else None
+            r_ver = c.get("/api/auth/verify-email", params={"token": tok}) \
+                if tok else None
+            r_ver2 = c.get("/api/auth/verify-email", params={"token": tok}) \
+                if tok else None
+            r_me = c.get("/api/referral/me", headers=h_inviter)
+            check("earn: email verify pays referrer 25 once, token replay 400",
+                  r_ver is not None and r_ver.status_code == 200
+                  and r_ver2.status_code == 400
+                  and balance(h_inviter) == 25
+                  and r_me.json().get("qualified_count") == 1
+                  and r_me.json().get("reward_points") == 25,
+                  f"ver={r_ver.status_code if r_ver else '-'} "
+                  f"replay={r_ver2.status_code if r_ver2 else '-'} "
+                  f"balance={balance(h_inviter)}")
+            # Bogus code: registers fine, attributes nobody.
+            r_bogus = c.post("/api/auth/register", json={
+                "name": "Smoke Bogus Ref",
+                "email": f"smoke_bogusref_{suffix}@example.com",
+                "password": "StrongPass@123", "phone": phone5(),
+                "country_code": "SA", "referral_code": "NOPE1234",
+            })
+            # Cross-country: an EG signup must not earn for an SA
+            # inviter (total country isolation; leaderboard already
+            # refuses to mix markets).
+            r_x = c.post("/api/auth/register", json={
+                "name": "Smoke EG Invitee",
+                "email": f"smoke_eginvitee_{suffix}@example.com",
+                "password": "StrongPass@123",
+                "phone": "10" + str(uuid.uuid4().int)[:8],
+                "country_code": "EG", "referral_code": ref_code,
+            })
+            x_id = me_id({"Authorization":
+                          f"Bearer {r_x.json()['access_token']}"}) \
+                if r_x.status_code == 200 else None
+            x_tok = email_token(x_id) if x_id else None
+            if x_tok:
+                c.get("/api/auth/verify-email", params={"token": x_tok})
+            r_me = c.get("/api/referral/me", headers=h_inviter)
+            check("earn: bogus + cross-country referral earn nothing",
+                  r_bogus.status_code == 200 and r_x.status_code == 200
+                  and balance(h_inviter) == 25
+                  and r_me.json().get("invited_count") == 1,
+                  f"bogus={r_bogus.status_code} x={r_x.status_code} "
+                  f"balance={balance(h_inviter)} "
+                  f"invited={r_me.json().get('invited_count')}")
+            r_open = c.post("/api/referral/open", json={
+                "code": ref_code, "visitor_id": f"visitor-{suffix}",
+                "session_id": f"session-{suffix}", "platform": "web"})
+            r_open_bad = c.post("/api/referral/open", json={
+                "code": "NOPE1234", "visitor_id": f"visitor-{suffix}",
+                "session_id": f"session-{suffix}", "platform": "web"})
+            check("earn: referral link open tracked, bogus code 404, no pay",
+                  r_open.status_code == 200
+                  and r_open_bad.status_code == 404
+                  and balance(h_inviter) == 25,
+                  f"open={r_open.status_code} bad={r_open_bad.status_code}")
+
+        # Share-open earn: sharer shares a seller listing; qualified
+        # anonymous opens pay 2, duplicates/self pay 0, and rotating
+        # visitor_ids (client-chosen, unauthenticated) must hit a
+        # daily cap instead of minting without bound.
+        _, h_sharer = register2("Smoke Sharer", "smoke_sharer",
+                                phone5(), "SA")
+        share_token5 = f"SH{suffix[:6]}"
+        r = c.post("/api/listings",
+                   json=car_payload(f"SMOKE مشاركة {share_token5}", 41000),
+                   headers=h_sa)
+        share_lid = r.json().get("id") if r.status_code == 200 else None
+        if h_sharer and share_lid:
+            share_body = {"client_share_id": f"smoke-share-{suffix}",
+                          "channel": "whatsapp"}
+            r_sh1 = c.post(f"/api/listings/{share_lid}/shares",
+                           json=share_body, headers=h_sharer)
+            r_sh2 = c.post(f"/api/listings/{share_lid}/shares",
+                           json=share_body, headers=h_sharer)
+            share_id = (r_sh1.json().get("share") or {}).get("id") \
+                if r_sh1.status_code == 200 else None
+            r_sh_eg = c.post(f"/api/listings/{share_lid}/shares",
+                             json={"client_share_id":
+                                   f"smoke-share-eg-{suffix}"},
+                             headers=h_eg) if h_eg else None
+            check("earn: share create idempotent, EG user cannot share SA ad",
+                  bool(share_id) and r_sh2.json().get("duplicate") is True
+                  and (r_sh2.json().get("share") or {}).get("id") == share_id
+                  and r_sh_eg is not None and r_sh_eg.status_code == 404,
+                  f"share={share_id} dup={r_sh2.text[:80]} "
+                  f"eg={r_sh_eg.status_code if r_sh_eg else '-'}")
+            if share_id:
+                def share_open(visitor, headers=None):
+                    kw = {"headers": headers} if headers else {}
+                    return c.post(f"/api/shares/{share_id}/open", json={
+                        "visitor_id": visitor,
+                        "session_id": f"session-{visitor}",
+                        "platform": "web"}, **kw)
+
+                r_o1 = share_open(f"visitor-a-{suffix}")
+                r_o2 = share_open(f"visitor-a-{suffix}")
+                r_self = share_open(f"visitor-self-{suffix}",
+                                    headers=h_sharer)
+                check("earn: share open pays 2 once; duplicate/self pay 0",
+                      r_o1.json().get("qualified") is True
+                      and r_o1.json().get("reward") == 2
+                      and r_o2.json().get("qualified") is False
+                      and r_self.json().get("reason") == "self_open"
+                      and balance(h_sharer) == 2,
+                      f"o1={r_o1.text[:100]} o2={r_o2.text[:80]} "
+                      f"self={r_self.text[:80]} balance={balance(h_sharer)}")
+                last = None
+                for i in range(30):
+                    last = share_open(f"visitor-rot-{i}-{suffix}")
+                check("earn: visitor-id rotation hits daily share cap",
+                      balance(h_sharer) == 40
+                      and last is not None
+                      and last.json().get("qualified") is False
+                      and last.json().get("reason") == "daily_cap",
+                      f"balance={balance(h_sharer)} "
+                      f"last={last.text[:100] if last else ''}")
+
+        # Grant/spend: an idempotency key replayed with a DIFFERENT
+        # amount must conflict, never silently report the old grant.
+        _, h_grant = register2("Smoke Grant", "smoke_grant", phone5(), "SA")
+        grant_id = me_id(h_grant) if h_grant else None
+        if grant_id and h_admin:
+            g_body = {"user_id": grant_id, "amount": 50,
+                      "purpose": "smoke_grant5",
+                      "idempotency_key": f"smoke-grant5-{suffix}"}
+            r_g = c.post("/api/admin/coins/grant", json=g_body,
+                         headers=h_admin)
+            r_g_dup = c.post("/api/admin/coins/grant", json=g_body,
+                             headers=h_admin)
+            r_g_mis = c.post("/api/admin/coins/grant",
+                             json={**g_body, "amount": 5000},
+                             headers=h_admin)
+            r_g_404 = c.post("/api/admin/coins/grant",
+                             json={"user_id": "no-such-user", "amount": 10,
+                                   "purpose": "smoke_grant5"},
+                             headers=h_admin)
+            r_g_neg = c.post("/api/admin/coins/grant",
+                             json={"user_id": grant_id, "amount": -10,
+                                   "purpose": "smoke_grant5"},
+                             headers=h_admin)
+            check("grant: once, same-key mismatch 409, unknown 404, neg 422",
+                  r_g.status_code == 200
+                  and r_g_dup.json().get("duplicate") is True
+                  and r_g_mis.status_code == 409
+                  and r_g_404.status_code == 404
+                  and r_g_neg.status_code == 422
+                  and balance(h_grant) == 50,
+                  f"g={r_g.status_code} mis={r_g_mis.status_code} "
+                  f"404={r_g_404.status_code} neg={r_g_neg.status_code} "
+                  f"balance={balance(h_grant)}")
+            s_body = {"amount": 10, "purpose": "smoke_spend5",
+                      "idempotency_key": f"smoke-spend5-{suffix}"}
+            r_s = c.post("/api/coins/spend", json=s_body, headers=h_grant)
+            r_s_mis = c.post("/api/coins/spend",
+                             json={**s_body, "amount": 40},
+                             headers=h_grant)
+            check("grant: spend key mismatch 409, balance untouched",
+                  r_s.status_code == 200 and r_s_mis.status_code == 409
+                  and balance(h_grant) == 40,
+                  f"s={r_s.status_code} mis={r_s_mis.status_code} "
+                  f"balance={balance(h_grant)}")
+
+        # ============================================================
+        # Round 5.2: offers (create/revise/counter/accept/reject/
+        # expiry, privacy, country + block isolation)
+        # ============================================================
+        _, h_oseller = register2("Smoke Offer Seller", "smoke_oseller",
+                                 phone5(), "SA")
+        _, h_obuyer = register2("Smoke Offer Buyer", "smoke_obuyer",
+                                phone5(), "SA")
+        _, h_obuyer2 = register2("Smoke Offer Buyer2", "smoke_obuyer2",
+                                 phone5(), "SA")
+        oseller_id = me_id(h_oseller) if h_oseller else None
+        offer_token = f"OF{suffix[:6]}"
+        r = c.post("/api/listings",
+                   json=car_payload(f"SMOKE عرض {offer_token}", 60000),
+                   headers=h_oseller) if h_oseller else None
+        offer_lid = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        check("offers: setup seller+listing", bool(oseller_id and offer_lid),
+              f"seller={oseller_id} lid={offer_lid}")
+        if oseller_id and offer_lid and h_obuyer and h_obuyer2:
+            def offer(headers, amount, cid=None, lid=None):
+                body = {"amount": amount, "message": "عرض للفحص"}
+                if cid:
+                    body["client_offer_id"] = cid
+                return c.post(f"/api/listings/{lid or offer_lid}/offers",
+                              json=body, headers=headers)
+
+            ocid = f"smoke-offer-{suffix}"
+            r_o = offer(h_obuyer, 50000, ocid)
+            offer_id = r_o.json().get("id") if r_o.status_code == 200 else None
+            r_o_replay = offer(h_obuyer, 50000, ocid)
+            r_o_mis = offer(h_obuyer, 51000, ocid)
+            r_seller_list = c.get(f"/api/listings/{offer_lid}/offers",
+                                  headers=h_oseller)
+            r_buyer_list = c.get(f"/api/listings/{offer_lid}/offers",
+                                 headers=h_obuyer)
+            r_mine_b = c.get("/api/offers/mine", params={"role": "buyer"},
+                             headers=h_obuyer)
+            r_mine_s = c.get("/api/offers/mine", params={"role": "seller"},
+                             headers=h_oseller)
+            r_mine_3 = c.get("/api/offers/mine", headers=h_obuyer2)
+            check("offers: create pending, replay same, mismatch 409, "
+                  "seller-only list, mine by role",
+                  r_o.status_code == 200
+                  and r_o.json().get("status") == "pending"
+                  and r_o_replay.json().get("idempotent_replay") is True
+                  and r_o_replay.json().get("id") == offer_id
+                  and r_o_mis.status_code == 409
+                  and [x.get("id") for x in r_seller_list.json()] == [offer_id]
+                  and r_buyer_list.status_code == 403
+                  and any(x.get("id") == offer_id for x in r_mine_b.json())
+                  and any(x.get("id") == offer_id and x.get("is_seller")
+                          for x in r_mine_s.json())
+                  and r_mine_3.json() == [],
+                  f"o={r_o.status_code} mis={r_o_mis.status_code} "
+                  f"seller_list={r_seller_list.status_code} "
+                  f"buyer_list={r_buyer_list.status_code}")
+            r_revise = offer(h_obuyer, 52000)
+            bad_offers = [offer(h_oseller, 50000), offer(h_obuyer, 0),
+                          offer(h_obuyer, -5),
+                          offer(h_obuyer, 50000, lid="no-such-listing"),
+                          offer(h_eg, 50000) if h_eg else None]
+            check("offers: revise pending in place; self/zero/neg/"
+                  "nonexistent/cross-country refused",
+                  r_revise.status_code == 200
+                  and r_revise.json().get("id") == offer_id
+                  and r_revise.json().get("amount") == 52000
+                  and [x.status_code if x else None for x in bad_offers]
+                  == [400, 422, 422, 404, 404],
+                  f"revise={r_revise.text[:100]} "
+                  f"bad={[x.status_code if x else None for x in bad_offers]}")
+
+            def decide(headers, action, oid=None, **kw):
+                return c.patch(f"/api/listing-offers/{oid or offer_id}",
+                               json={"action": action, **kw},
+                               headers=headers)
+
+            r_buyer_decide = decide(h_obuyer, "accept")
+            r_counter = decide(h_oseller, "counter", counter_amount=56000)
+            r_new_while_countered = offer(h_obuyer, 54000)
+            r_seller_decide_counter = decide(h_oseller, "accept")
+            act_id = f"smoke-offer-act-{suffix}"
+            r_accept = decide(h_obuyer, "accept", client_action_id=act_id)
+            r_accept_replay = decide(h_obuyer, "accept",
+                                     client_action_id=act_id)
+            r_closed = decide(h_oseller, "reject")
+            check("offers: counter flow, role gates, accept counter, "
+                  "closed immutable, action replay idempotent",
+                  r_buyer_decide.status_code == 403
+                  and r_counter.status_code == 200
+                  and r_counter.json().get("status") == "countered"
+                  and r_new_while_countered.status_code == 409
+                  and r_seller_decide_counter.status_code == 403
+                  and r_accept.status_code == 200
+                  and r_accept.json().get("status") == "accepted"
+                  and r_accept.json().get("accepted_amount") == 56000
+                  and r_accept_replay.json().get("idempotent_replay") is True
+                  and r_closed.status_code == 409,
+                  f"bd={r_buyer_decide.status_code} "
+                  f"counter={r_counter.status_code} "
+                  f"new={r_new_while_countered.status_code} "
+                  f"accept={r_accept.text[:100]} "
+                  f"closed={r_closed.status_code}")
+            # Reject + expiry paths with the second buyer.
+            r_o2 = offer(h_obuyer2, 45000)
+            offer2_id = r_o2.json().get("id") if r_o2.status_code == 200 \
+                else None
+            r_reject = decide(h_oseller, "reject", oid=offer2_id)
+            r_o3 = offer(h_obuyer2, 46000)
+            offer3_id = r_o3.json().get("id") if r_o3.status_code == 200 \
+                else None
+            if offer3_id:
+                async def _expire_offer():
+                    await server.db.listing_offers.update_one(
+                        {"id": offer3_id},
+                        {"$set": {"expires_at":
+                                  "2020-01-01T00:00:00+00:00"}})
+                asyncio.run(_expire_offer())
+            r_exp_decide = decide(h_oseller, "accept", oid=offer3_id)
+            r_mine_exp = c.get("/api/offers/mine", params={"role": "buyer"},
+                               headers=h_obuyer2)
+            exp_row = [x for x in r_mine_exp.json()
+                       if x.get("id") == offer3_id]
+            check("offers: reject closes; expired decide 409 + shown expired",
+                  r_reject.status_code == 200
+                  and r_reject.json().get("status") == "rejected"
+                  and bool(offer3_id) and offer3_id != offer2_id
+                  and r_exp_decide.status_code == 409
+                  and exp_row and exp_row[0].get("status") == "expired",
+                  f"reject={r_reject.status_code} "
+                  f"exp_decide={r_exp_decide.status_code} row={exp_row}")
+            # Blocks: a blocked buyer cannot open a negotiation, and
+            # blocking mid-negotiation freezes decisions both ways.
+            _, h_obuyer3 = register2("Smoke Offer Buyer3", "smoke_obuyer3",
+                                     phone5(), "SA")
+            obuyer3_id = me_id(h_obuyer3) if h_obuyer3 else None
+            r_o4 = offer(h_obuyer3, 47000) if h_obuyer3 else None
+            offer4_id = r_o4.json().get("id") if r_o4 is not None and \
+                r_o4.status_code == 200 else None
+            if obuyer3_id:
+                c.post(f"/api/blocks/{obuyer3_id}", headers=h_oseller)
+            r_blocked_decide = decide(h_oseller, "accept", oid=offer4_id)
+            r_blocked_new = offer(h_obuyer3, 48000) if h_obuyer3 else None
+            if obuyer3_id:
+                c.delete(f"/api/blocks/{obuyer3_id}", headers=h_oseller)
+            r_after_unblock = decide(h_oseller, "reject", oid=offer4_id)
+            check("offers: block freezes create+decide, unblock restores",
+                  bool(offer4_id)
+                  and r_blocked_decide.status_code == 403
+                  and r_blocked_new is not None
+                  and r_blocked_new.status_code == 403
+                  and r_after_unblock.status_code == 200,
+                  f"decide={r_blocked_decide.status_code} "
+                  f"new={r_blocked_new.status_code if r_blocked_new else '-'} "
+                  f"unblock={r_after_unblock.status_code}")
+
+        # ============================================================
+        # Round 5.3: chat/messages (idempotent send, unread/read,
+        # reactions, delete scopes, message report, phone privacy)
+        # ============================================================
+        _, h_chata = register2("Smoke Chat A", "smoke_chata", phone5(), "SA")
+        chatb_phone = phone5()
+        _, h_chatb = register2("Smoke Chat B", "smoke_chatb",
+                               chatb_phone, "SA")
+        _, h_chatc = register2("Smoke Chat C", "smoke_chatc", phone5(), "SA")
+        chata_id = me_id(h_chata) if h_chata else None
+        chatb_id = me_id(h_chatb) if h_chatb else None
+        r = c.post("/api/listings",
+                   json=car_payload(f"SMOKE محادثة CH{suffix[:6]}", 39000),
+                   headers=h_chatb) if h_chatb else None
+        chat_lid = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        check("chat: setup users+listing",
+              bool(chata_id and chatb_id and chat_lid),
+              f"a={chata_id} b={chatb_id} lid={chat_lid}")
+        if chata_id and chatb_id and chat_lid and h_chatc:
+            cmid = f"smoke-msg-{suffix}-1"
+            msg_body = {"receiver_id": chatb_id, "listing_id": chat_lid,
+                        "text": "هل السيارة متاحة للفحص؟",
+                        "client_message_id": cmid}
+            r_m1 = c.post("/api/chat/send", json=msg_body, headers=h_chata)
+            r_m1_replay = c.post("/api/chat/send", json=msg_body,
+                                 headers=h_chata)
+            r_m1_mis = c.post("/api/chat/send",
+                              json={**msg_body, "text": "رسالة مختلفة"},
+                              headers=h_chata)
+            convo_id = r_m1.json().get("convo_id") \
+                if r_m1.status_code == 200 else None
+            msg1_id = r_m1.json().get("id") if r_m1.status_code == 200 \
+                else None
+            r_convos_b = c.get("/api/chat/conversations", headers=h_chatb)
+            convo_b = [x for x in r_convos_b.json()
+                       if x.get("id") == convo_id]
+            check("chat: send+replay one message, key mismatch 409, "
+                  "unread=1, no phone leak in conversation list",
+                  r_m1.status_code == 200
+                  and r_m1_replay.json().get("id") == msg1_id
+                  and r_m1_mis.status_code == 409
+                  and convo_b and convo_b[0].get("unread") == 1
+                  and chatb_phone not in r_convos_b.text
+                  and "phone_full" not in r_convos_b.text,
+                  f"m1={r_m1.status_code} mis={r_m1_mis.status_code} "
+                  f"convo={convo_b}")
+            bad_chat = [
+                c.post("/api/chat/send", json={"receiver_id": chata_id,
+                                               "text": "x"},
+                       headers=h_chata),
+                c.post("/api/chat/send", json={"receiver_id": chatb_id,
+                                               "text": "  "},
+                       headers=h_chata),
+                c.post("/api/chat/send", json={"receiver_id": chatb_id,
+                                               "text": "x" * 4001},
+                       headers=h_chata),
+                c.post("/api/chat/send", json={"receiver_id": "no-such-user",
+                                               "text": "x"},
+                       headers=h_chata),
+                c.post("/api/chat/send",
+                       json={"receiver_id": chatb_id, "text": "x",
+                             "listing_id": "no-such-listing"},
+                       headers=h_chata),
+                c.post("/api/chat/send",
+                       json={"receiver_id": chatb_id, "text": "x"},
+                       headers=h_eg) if h_eg else None,
+            ]
+            check("chat: self/empty/too-long/unknown/bad-listing/"
+                  "cross-country refused",
+                  [x.status_code if x else None for x in bad_chat]
+                  == [400, 400, 413, 404, 404, 409],
+                  f"codes={[x.status_code if x else None for x in bad_chat]}")
+            r_msgs_b = c.get(f"/api/chat/messages/{convo_id}",
+                             headers=h_chatb)
+            r_msgs_c = c.get(f"/api/chat/messages/{convo_id}",
+                             headers=h_chatc)
+            r_convos_b2 = c.get("/api/chat/conversations", headers=h_chatb)
+            convo_b2 = [x for x in r_convos_b2.json()
+                        if x.get("id") == convo_id]
+            check("chat: receiver read marks read+unread 0, third party 403",
+                  r_msgs_b.status_code == 200
+                  and len(r_msgs_b.json()) == 1
+                  and r_msgs_b.json()[0].get("read") is True
+                  and r_msgs_c.status_code == 403
+                  and convo_b2 and convo_b2[0].get("unread") == 0,
+                  f"b={r_msgs_b.status_code} c={r_msgs_c.status_code} "
+                  f"unread={convo_b2[0].get('unread') if convo_b2 else '-'}")
+            r_reply = c.post("/api/chat/send", json={
+                "receiver_id": chata_id, "text": "متاحة، تفضل",
+                "reply_to": {"id": msg1_id},
+                "client_message_id": f"smoke-msg-{suffix}-2"},
+                headers=h_chatb)
+            msg2_id = r_reply.json().get("id") \
+                if r_reply.status_code == 200 else None
+            r_reply_bad = c.post("/api/chat/send", json={
+                "receiver_id": chata_id, "text": "رد على رسالة غريبة",
+                "reply_to": {"id": "no-such-message"}},
+                headers=h_chatb)
+            check("chat: reply snapshots original, foreign reply 404",
+                  r_reply.status_code == 200
+                  and (r_reply.json().get("reply_to") or {}).get("id")
+                  == msg1_id
+                  and r_reply_bad.status_code == 404,
+                  f"reply={r_reply.status_code} bad={r_reply_bad.status_code}")
+            r_react1 = c.post(f"/api/chat/messages/{msg1_id}/react",
+                              json={"emoji": "👍"}, headers=h_chatb)
+            r_react2 = c.post(f"/api/chat/messages/{msg1_id}/react",
+                              json={"emoji": "❤️"}, headers=h_chatb)
+            r_react3 = c.post(f"/api/chat/messages/{msg1_id}/react",
+                              json={"emoji": "❤️"}, headers=h_chatb)
+            r_react_c = c.post(f"/api/chat/messages/{msg1_id}/react",
+                               json={"emoji": "👍"}, headers=h_chatc)
+            check("chat: reaction replace + toggle-off, third party 403",
+                  r_react1.json().get("reactions") == {"👍": [chatb_id]}
+                  and r_react2.json().get("reactions") == {"❤️": [chatb_id]}
+                  and r_react3.json().get("reactions") == {}
+                  and r_react_c.status_code == 403,
+                  f"r1={r_react1.text[:80]} r2={r_react2.text[:80]} "
+                  f"r3={r_react3.text[:80]} c={r_react_c.status_code}")
+            # Mobile sends ONLY {reason} here — that shape must work,
+            # dedupe, and refuse self/empty reports (trust inflation).
+            r_rep_m = c.post(f"/api/chat/messages/{msg2_id}/report",
+                             json={"reason": "inappropriate_content"},
+                             headers=h_chata)
+            r_rep_dup = c.post(f"/api/chat/messages/{msg2_id}/report",
+                               json={"reason": "inappropriate_content"},
+                               headers=h_chata)
+            r_rep_self = c.post(f"/api/chat/messages/{msg2_id}/report",
+                                json={"reason": "بلاغ ذاتي"},
+                                headers=h_chatb)
+            r_rep_empty = c.post(f"/api/chat/messages/{msg2_id}/report",
+                                 json={"reason": ""}, headers=h_chata)
+            r_rep_c = c.post(f"/api/chat/messages/{msg2_id}/report",
+                             json={"reason": "غريب"}, headers=h_chatc)
+            check("chat: message report {reason} works, deduped, "
+                  "self/empty/third-party refused",
+                  r_rep_m.status_code == 200
+                  and r_rep_dup.status_code == 200
+                  and r_rep_dup.json().get("id") == r_rep_m.json().get("id")
+                  and r_rep_dup.json().get("duplicate") is True
+                  and r_rep_self.status_code == 400
+                  and r_rep_empty.status_code == 422
+                  and r_rep_c.status_code == 403,
+                  f"rep={r_rep_m.status_code} {r_rep_m.text[:80]} "
+                  f"dup={r_rep_dup.text[:80]} self={r_rep_self.status_code} "
+                  f"empty={r_rep_empty.status_code} c={r_rep_c.status_code}")
+            if r_rep_m.status_code == 200 and h_admin:
+                c.post(f"/api/admin/reports/{r_rep_m.json()['id']}/close",
+                       headers=h_admin)
+            r_del_me = c.post(f"/api/chat/messages/{msg2_id}/delete-for-me",
+                              headers=h_chata)
+            r_msgs_a = c.get(f"/api/chat/messages/{convo_id}",
+                             headers=h_chata)
+            r_msgs_b2 = c.get(f"/api/chat/messages/{convo_id}",
+                              headers=h_chatb)
+            r_del_other = c.delete(f"/api/chat/messages/{msg1_id}",
+                                   headers=h_chatb)
+            r_del_own = c.delete(f"/api/chat/messages/{msg1_id}",
+                                 headers=h_chata)
+            r_msgs_b3 = c.get(f"/api/chat/messages/{convo_id}",
+                              headers=h_chatb)
+            tomb = [m for m in r_msgs_b3.json() if m.get("id") == msg1_id]
+            check("chat: delete-for-me self-only; delete-own tombstones",
+                  r_del_me.status_code == 200
+                  and msg2_id not in [m.get("id") for m in r_msgs_a.json()]
+                  and msg2_id in [m.get("id") for m in r_msgs_b2.json()]
+                  and r_del_other.status_code == 403
+                  and r_del_own.status_code == 200
+                  and tomb and tomb[0].get("deleted") is True
+                  and tomb[0].get("text") is None,
+                  f"del_me={r_del_me.status_code} "
+                  f"other={r_del_other.status_code} "
+                  f"own={r_del_own.status_code} tomb={tomb}")
+
+        # ============================================================
+        # Round 5.4: stories + reels (story feed vs video listings)
+        # Reels page reads GET /listings and keeps video rows; the
+        # home story rail reads GET /listings/stories. Both must be
+        # country-isolated and block-aware for signed-in viewers.
+        # ============================================================
+        _, h_story = register2("Smoke Story", "smoke_story", phone5(), "SA")
+        story_id5 = me_id(h_story) if h_story else None
+        vid = "https://example.com/smoke-reel.mp4"
+        story_token = f"ST{suffix[:6]}"
+        r = c.post("/api/listings", json={
+            **car_payload(f"SMOKE ستوري {story_token}", 38000),
+            "listing_format": "story", "videos": [vid],
+        }, headers=h_story) if h_story else None
+        story_lid = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        check("stories: create story-format listing with video",
+              r is not None and r.status_code == 200
+              and r.json().get("listing_format") == "story"
+              and bool(story_lid),
+              f"{r.status_code if r else '-'} {r.text[:140] if r else ''}")
+        if story_lid and h_story:
+            def story_feed(cc, headers=None):
+                kw = {"headers": headers} if headers else {}
+                rr = c.get("/api/listings/stories",
+                           params={"country_code": cc, "limit": 20}, **kw)
+                return rr, [i.get("id") for i in rr.json().get("items", [])] \
+                    if rr.status_code == 200 else []
+
+            r_feed, feed_sa = story_feed("SA")
+            _, feed_eg = story_feed("EG")
+            _, feed_cars = story_feed("SA")
+            r_feed_jobs = c.get("/api/listings/stories", params={
+                "country_code": "SA", "category": "jobs"})
+            check("stories: feed SA-only, category filter, format normalized",
+                  story_lid in feed_sa and story_lid not in feed_eg
+                  and story_lid not in [i.get("id") for i in
+                                        r_feed_jobs.json().get("items", [])]
+                  and all(i.get("listing_format") == "story"
+                          for i in r_feed.json().get("items", [])),
+                  f"sa={story_lid in feed_sa} eg={story_lid in feed_eg} "
+                  f"jobs={r_feed_jobs.status_code}")
+            r_novid = c.post("/api/listings", json={
+                **car_payload(f"SMOKE ستوري بلا فيديو {story_token}", 37000),
+                "listing_format": "story",
+            }, headers=h_story)
+            r_general = c.post("/api/listings", json={
+                "title": f"SMOKE ستوري عام {story_token}",
+                "description": "ستوري بفئة عامة يجب أن يرفض",
+                "price": 100, "category": "general",
+                "listing_format": "story", "videos": [vid],
+                "city": "الرياض", "show_phone": False,
+            }, headers=h_story)
+            check("stories: no-video and general-category stories refused",
+                  r_novid.status_code == 422
+                  and r_general.status_code in (400, 422),
+                  f"novid={r_novid.status_code} {r_novid.text[:100]} "
+                  f"general={r_general.status_code} {r_general.text[:100]}")
+            # Reel = standard listing with a video: in the reels
+            # source (/listings, videos kept), never in story feed.
+            reel_token = f"RL{suffix[:6]}"
+            r_reel = c.post("/api/listings", json={
+                **car_payload(f"SMOKE ريل {reel_token}", 36000),
+                "videos": [vid],
+            }, headers=h_story)
+            reel_lid = r_reel.json().get("id") \
+                if r_reel.status_code == 200 else None
+            r_reels_src = c.get("/api/listings", params={
+                "country_code": "SA", "q": reel_token, "limit": 30})
+            reel_rows = [i for i in r_reels_src.json().get("items", [])
+                         if i.get("id") == reel_lid] \
+                if r_reels_src.status_code == 200 else []
+            _, feed_after = story_feed("SA")
+            r_reels_eg = c.get("/api/listings", params={
+                "country_code": "EG", "q": reel_token, "limit": 30})
+            check("reels: video listing in SA reels source w/ videos, "
+                  "not in stories, not in EG",
+                  bool(reel_lid) and reel_rows
+                  and reel_rows[0].get("videos") == [vid]
+                  and reel_lid not in feed_after
+                  and reel_lid not in [i.get("id") for i in
+                                       r_reels_eg.json().get("items", [])],
+                  f"reel={reel_lid} rows={reel_rows} "
+                  f"in_stories={reel_lid in feed_after}")
+            # Explicit standard + legacy is_story must not resurrect.
+            r_std = c.post("/api/listings", json={
+                **car_payload(f"SMOKE قياسي {story_token}", 35000),
+                "listing_format": "standard", "videos": [vid],
+                "custom_fields": {"make": "تويوتا", "model": "كامري",
+                                  "year": 2021, "transmission": "automatic",
+                                  "fuel_type": "petrol",
+                                  "condition": "excellent",
+                                  "seller_type": "individual",
+                                  "is_story": True},
+            }, headers=h_story)
+            std_lid = r_std.json().get("id") \
+                if r_std.status_code == 200 else None
+            _, feed_std = story_feed("SA")
+            check("stories: explicit standard + is_story stays standard",
+                  r_std.status_code == 200
+                  and r_std.json().get("listing_format") == "standard"
+                  and std_lid not in feed_std,
+                  f"{r_std.status_code} fmt={r_std.json().get('listing_format') if r_std.status_code == 200 else '?'}")
+            # Blocked seller: hidden from the signed-in story feed
+            # (like search/detail), anonymous feed unaffected.
+            _, h_story_viewer = register2("Smoke Story Viewer",
+                                          "smoke_story_viewer",
+                                          phone5(), "SA")
+            if h_story_viewer and story_id5:
+                c.post(f"/api/blocks/{story_id5}", headers=h_story_viewer)
+            _, feed_blocked = story_feed("SA", headers=h_story_viewer)
+            _, feed_anon = story_feed("SA")
+            if h_story_viewer and story_id5:
+                c.delete(f"/api/blocks/{story_id5}",
+                         headers=h_story_viewer)
+            check("stories: blocked seller hidden authed, anon unaffected",
+                  story_lid not in feed_blocked
+                  and story_lid in feed_anon,
+                  f"blocked_has={story_lid in feed_blocked} "
+                  f"anon_has={story_lid in feed_anon}")
+
+        # ============================================================
+        # Round 5.5: verification tiers (none -> contact -> identity,
+        # expiry/revoke drop, welcome earn gate, public surfaces)
+        # ============================================================
+        ver_phone = phone5()
+        _, h_ver = register2("Smoke Verified", "smoke_verified",
+                             ver_phone, "SA")
+        ver_id = me_id(h_ver) if h_ver else None
+        if ver_id and h_admin:
+            r_v0 = c.get("/api/users/me/verification", headers=h_ver)
+            r_t0 = c.get(f"/api/sellers/{ver_id}/trust")
+            r_p0 = c.get("/api/verify/phone",
+                         params={"phone": f"+966{ver_phone}",
+                                 "country_code": "SA"})
+            check("verify: fresh account tier none, trust new/no badge, "
+                  "phone lookup coarse (no identity leak)",
+                  r_v0.json().get("tier") == "none"
+                  and r_t0.json().get("tier") == "new"
+                  and r_t0.json().get("badge") is False
+                  and r_p0.json().get("found") is True
+                  and r_p0.json().get("phone_verified") is False
+                  and r_p0.json().get("identity_verified") is False
+                  and ver_id not in r_p0.text
+                  and "smoke_verified" not in r_p0.text,
+                  f"v={r_v0.text[:100]} trust={r_t0.text[:100]} "
+                  f"phone={r_p0.text[:120]}")
+            _orig_twilio = server._twilio_verify_request
+
+            async def _fake_twilio(phone_full, *, code=None):
+                if code is None:
+                    return {"status": "pending"}
+                return {"status": "approved" if code == "123456"
+                        else "pending"}
+
+            server._twilio_verify_request = _fake_twilio
+            try:
+                r_start_x = c.post("/api/auth/phone-verification/start",
+                                   json={"phone": ver_phone,
+                                         "country_code": "EG"},
+                                   headers=h_ver)
+                r_start = c.post("/api/auth/phone-verification/start",
+                                 json={"phone": ver_phone}, headers=h_ver)
+                r_wrong = c.post("/api/auth/phone-verification/confirm",
+                                 json={"phone": ver_phone, "code": "000000"},
+                                 headers=h_ver)
+                r_v_mid = c.get("/api/users/me/verification", headers=h_ver)
+                r_confirm = c.post("/api/auth/phone-verification/confirm",
+                                   json={"phone": ver_phone,
+                                         "code": "123456"},
+                                   headers=h_ver)
+            finally:
+                server._twilio_verify_request = _orig_twilio
+            r_v1 = c.get("/api/users/me/verification", headers=h_ver)
+            r_p1 = c.get("/api/verify/phone",
+                         params={"phone": f"+966{ver_phone}",
+                                 "country_code": "SA"})
+            check("verify: phone code wrong 400, correct -> contact tier; "
+                  "cross-country start 409",
+                  r_start_x.status_code == 409
+                  and r_start.status_code == 200
+                  and r_wrong.status_code == 400
+                  and r_v_mid.json().get("tier") == "none"
+                  and r_confirm.status_code == 200
+                  and r_v1.json().get("tier") == "contact"
+                  and r_v1.json().get("phone_verified") is True
+                  and r_p1.json().get("phone_verified") is True,
+                  f"start_x={r_start_x.status_code} "
+                  f"start={r_start.status_code} wrong={r_wrong.status_code} "
+                  f"confirm={r_confirm.status_code} v={r_v1.text[:100]}")
+            r_id_nonadmin = c.put(
+                f"/api/admin/users/{ver_id}/identity-verification",
+                json={"verified": True, "expires_days": 365},
+                headers=h_ver)
+            r_id = c.put(f"/api/admin/users/{ver_id}/identity-verification",
+                         json={"verified": True, "expires_days": 365,
+                               "method": "admin_review"},
+                         headers=h_admin)
+            r_v2 = c.get("/api/users/me/verification", headers=h_ver)
+            r_t2 = c.get(f"/api/sellers/{ver_id}/trust")
+            r_welcome = c.post("/api/coins/claim-welcome-bonus",
+                               headers=h_ver)
+            r_welcome2 = c.post("/api/coins/claim-welcome-bonus",
+                                headers=h_ver)
+            check("verify: admin identity -> identity tier, trust earned, "
+                  "welcome +10 once (non-admin 403)",
+                  r_id_nonadmin.status_code == 403
+                  and r_id.status_code == 200
+                  and r_v2.json().get("tier") == "identity"
+                  and r_v2.json().get("identity_verified") is True
+                  and "identity_verified" in r_t2.json().get("earned", [])
+                  and "phone_verified" in r_t2.json().get("earned", [])
+                  and r_welcome.status_code == 200
+                  and r_welcome.json().get("amount") == 10
+                  and r_welcome2.status_code == 409
+                  and balance(h_ver) == 10,
+                  f"id={r_id.status_code} v={r_v2.text[:120]} "
+                  f"trust={r_t2.text[:140]} welcome={r_welcome.status_code}")
+            # Expiry: identity lapses -> tier drops to contact on
+            # every surface, no cron involved.
+            async def _expire_identity():
+                await server.db.users.update_one(
+                    {"id": ver_id},
+                    {"$set": {"identity_expires_at":
+                              "2020-01-01T00:00:00+00:00"}})
+            asyncio.run(_expire_identity())
+            r_v3 = c.get("/api/users/me/verification", headers=h_ver)
+            r_p3 = c.get("/api/verify/phone",
+                         params={"phone": f"+966{ver_phone}",
+                                 "country_code": "SA"})
+            r_t3 = c.get(f"/api/sellers/{ver_id}/trust")
+            check("verify: expired identity drops to contact everywhere",
+                  r_v3.json().get("tier") == "contact"
+                  and r_v3.json().get("identity_expired") is True
+                  and r_v3.json().get("identity_verified") is False
+                  and r_p3.json().get("identity_verified") is False
+                  and "identity_verified" not in r_t3.json().get("earned", []),
+                  f"v={r_v3.text[:140]} phone={r_p3.text[:100]} "
+                  f"trust={r_t3.text[:120]}")
+            r_revoke = c.put(
+                f"/api/admin/users/{ver_id}/identity-verification",
+                json={"verified": False}, headers=h_admin)
+            r_v4 = c.get("/api/users/me/verification", headers=h_ver)
+            r_id_404 = c.put(
+                "/api/admin/users/no-such-user/identity-verification",
+                json={"verified": True}, headers=h_admin)
+            check("verify: revoke clears identity, unknown user 404",
+                  r_revoke.status_code == 200
+                  and r_v4.json().get("tier") == "contact"
+                  and r_v4.json().get("identity_verified") is False
+                  and r_v4.json().get("identity_method") is None
+                  and r_id_404.status_code == 404,
+                  f"revoke={r_revoke.status_code} v={r_v4.text[:120]} "
+                  f"404={r_id_404.status_code}")
 
         # ============================================================
         # City landing quality gates (SEO S3 thresholds)

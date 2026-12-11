@@ -96,6 +96,7 @@ class Db:
         self.users = Users([{"id": "sharer", "coins_balance": 300, "country_code": "SA"}, {"id": "viewer", "coins_balance": 0, "country_code": "SA"}])
         self.listing_shares = Collection([{"id": "share-1", "listing_id": "listing-1", "sharer_id": "sharer", "country_code": "SA"}])
         self.share_opens = Collection()
+        self.share_reward_caps = Collection()  # round-5 daily cap
         self.coins_ledger = Collection()
         self.analytics_events = Collection()
         self.listings = BoostListings([{"id": "listing-1", "country_code": "SA", "status": "active", "user_id": "seller"}, {"id": "listing-boost", "country_code": "SA", "user_id": "sharer", "is_boosted": False}])
