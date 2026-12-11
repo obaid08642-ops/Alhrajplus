@@ -4979,12 +4979,21 @@ async def _seller_trust_map(seller_ids) -> dict:
                 {"$group": {"_id": "$user_id", "count": {"$sum": 1}}}]):
             sold[row["_id"]] = row["count"]
         reports = {}
+        # Reports against the seller count, not only target_type=user:
+        # a listing report carries reported_user_id (smoke round 4 —
+        # listing reports previously had zero trust effect). $or in one
+        # $match counts a row once even when both clauses match.
         async for row in db.reports.aggregate([
-                {"$match": {"target_type": "user",
-                            "target_id": {"$in": ids},
-                            "status": {"$ne": "closed"}}},
-                {"$group": {"_id": "$target_id", "count": {"$sum": 1}}}]):
-            reports[row["_id"]] = row["count"]
+                {"$match": {"status": {"$ne": "closed"},
+                            "$or": [
+                                {"target_type": "user",
+                                 "target_id": {"$in": ids}},
+                                {"reported_user_id": {"$in": ids}}]}},
+                {"$group": {"_id": {"$ifNull": ["$reported_user_id",
+                                                "$target_id"]},
+                            "count": {"$sum": 1}}}]):
+            if row["_id"] in ids:
+                reports[row["_id"]] = row["count"]
     except Exception as exc:
         logger.warning(f"[trust] signals unavailable: {exc}")
         return {}
@@ -5098,6 +5107,28 @@ async def _attach_auction_state(item):
     item["auction_state"] = _auction_public_state(item, top, count)
     return _strip_auction_secrets(item)
 
+async def _blocked_user_ids(viewer_id: str) -> list:
+    """User ids in a block relationship with the viewer, either way.
+
+    The block section promises "hides their listings + prevents
+    messaging", but smoke round 4 found only messaging was enforced:
+    authed search/detail still showed the blocked seller (incl.
+    phone). Both directions hide, matching chat/comment rules.
+    """
+    if not viewer_id:
+        return []
+    ids = set()
+    async for row in db.blocks.find(
+            {"$or": [{"blocker_id": viewer_id},
+                     {"blocked_id": viewer_id}]},
+            {"_id": 0, "blocker_id": 1, "blocked_id": 1}):
+        ids.add(row.get("blocker_id"))
+        ids.add(row.get("blocked_id"))
+    ids.discard(viewer_id)
+    ids.discard(None)
+    return sorted(ids)
+
+
 @api.get("/listings")
 async def list_listings(
     request: Request,
@@ -5134,7 +5165,13 @@ async def list_listings(
     # Check in-memory cache before hitting Mongo. Honors If-None-Match.
     # Card facts are localized, so language is part of the cache identity.
     card_lang = _card_lang(request)
+    # Block visibility is per-viewer, so a viewer with blocks must
+    # never read or fill the shared public cache.
+    _viewer = await _get_user_from_cookie(request) if request else None
+    _blocked_ids = await _blocked_user_ids(_viewer["id"]) if _viewer else []
     cache_key = f"{request.url.path}?{request.url.query}|lang={card_lang}" if request else None
+    if _blocked_ids:
+        cache_key = None
     if cache_key and not (q and q.strip()):
         cached = _cache_get(cache_key)
         if cached:
@@ -5159,6 +5196,8 @@ async def list_listings(
     # Public discovery is never global. Missing country selection follows the
     # product default (SA), and explicit selection stays an exact equality.
     query: dict = public_listing_filter_for_country(country_code)
+    if _blocked_ids:
+        query["user_id"] = {"$nin": _blocked_ids}
     # Phase 1 dual-read: legacy category/subcategory keys resolve to the
     # new taxonomy and match both stored forms during transition.
     if category:
@@ -5773,6 +5812,27 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
         raise HTTPException(422, "منتج الترويج غير متاح")
     cost, duration_hours, strength = int(product["cost"]), int(product["duration_hours"]), int(product.get("strength", 1))
     boost_until = (now + timedelta(hours=duration_hours)).isoformat()
+    # Idempotency BEFORE claiming/charging: a replayed key must never
+    # deduct again (the ledger write below returns the existing row
+    # silently, so charging first made points vanish with no ledger
+    # row — smoke round 4). Same key for another listing is a conflict.
+    _supplied_key = str((body or {}).get("idempotency_key") or "")[:160]
+    if _supplied_key and not is_admin:
+        _existing = await db.coins_ledger.find_one(
+            {"user_id": user["id"], "idempotency_key": _supplied_key},
+            {"_id": 0})
+        if _existing:
+            if _existing.get("purpose") == "listing_boost" and \
+                    _existing.get("ref_id") == listing_id:
+                _cur = await db.listings.find_one(
+                    {"id": listing_id},
+                    {"_id": 0, "is_boosted": 1, "boost_until": 1}) or {}
+                return {"ok": True, "duplicate": True,
+                        "is_boosted": bool(_cur.get("is_boosted")),
+                        "boost_until": _cur.get("boost_until"),
+                        "charged_coins": 0,
+                        "balance": await _coins_balance(user["id"])}
+            raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
     # Claim the boost atomically first. This prevents two concurrent taps from
     # both charging the same listing before either request observes is_boosted.
     claim = await db.listings.update_one(
@@ -5791,7 +5851,11 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
             charged = cost
         if charged:
             key = str((body or {}).get("idempotency_key") or f"boost:{listing_id}:{product_id}:{boost_until[:13]}")[:160]
-            await _coins_log(user["id"], "spend", -charged, "listing_boost", listing_id, key, {"product_id": product_id, "duration_hours": duration_hours, "strength": strength})
+            _tx = await _coins_log(user["id"], "spend", -charged, "listing_boost", listing_id, key, {"product_id": product_id, "duration_hours": duration_hours, "strength": strength})
+            if _tx.get("ref_id") != listing_id:
+                # Lost a same-key race on another listing: the except
+                # path refunds and unclaims.
+                raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
     except Exception:
         if charged:
             await db.users.update_one({"id": user["id"]}, {"$inc": {"coins_balance": charged}})
@@ -6241,6 +6305,10 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
     )
     if not item:
         raise HTTPException(404, "Listing not found")
+    _viewer = await _get_user_from_cookie(request)
+    if _viewer and _viewer.get("id") != item.get("user_id") and \
+            item.get("user_id") in await _blocked_user_ids(_viewer["id"]):
+        raise HTTPException(404, "Listing not found")
     await db.listings.update_one({"id": item["id"]}, {"$inc": {"views": 1}})
     item["seo_available_languages"] = _listing_seo_languages(item)
     localized = _listing_seo_localization(item, lang or "ar")
@@ -6335,6 +6403,10 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
         {"_id": 0},
     )
     if not item:
+        raise HTTPException(404, "Listing not found")
+    _viewer = await _get_user_from_cookie(request)
+    if _viewer and _viewer.get("id") != item.get("user_id") and \
+            item.get("user_id") in await _blocked_user_ids(_viewer["id"]):
         raise HTTPException(404, "Listing not found")
     await db.listings.update_one({"id": item["id"]}, {"$inc": {"views": 1}})
     item["seo_available_languages"] = _listing_seo_languages(item)
@@ -8858,20 +8930,73 @@ async def react_to_message(message_id: str, body: ReactionIn, user: dict = Depen
 # ============================================================
 @api.post("/reports")
 async def submit_report(body: ReportIn, user: dict = Depends(get_current_user)):
+    """Report a listing or a user in the reporter's own market.
+
+    Smoke round 4: this accepted anything — nonexistent targets,
+    bogus target types, empty reasons, self-reports, cross-country
+    targets, and unlimited duplicates (each duplicate inflated the
+    seller's open-report trust penalty). It now mirrors the Q&A
+    report path: validated target in the active country, self-report
+    refused, one open report per reporter/target (idempotent retry),
+    rate-limited, and stamped with country_code + reported_user_id
+    so the admin queue/centre and trust signals can use it.
+    Message reports keep their own endpoint (/chat/messages/{id}/report).
+    """
+    target_type = str(body.target_type or "").strip().lower()
+    target_id = str(body.target_id or "").strip()
+    reason = str(body.reason or "").strip()
+    if target_type not in ("listing", "user") or not target_id:
+        raise HTTPException(422, "نوع البلاغ غير صالح")
+    if not 2 <= len(reason) <= 500:
+        raise HTTPException(422, "سبب البلاغ غير صالح")
+    reporter_cc = country_code_or_default(user.get("country_code"), "SA")
+    if target_type == "listing":
+        listing = await db.listings.find_one(
+            public_listing_filter_for_country(reporter_cc,
+                                              {"id": target_id}),
+            {"_id": 0, "id": 1, "user_id": 1, "country_code": 1})
+        if not listing:
+            raise HTTPException(404, "الإعلان غير موجود في دولتك")
+        reported_user_id = listing.get("user_id")
+        country_code = listing.get("country_code") or reporter_cc
+    else:
+        target = await db.users.find_one(
+            {"id": target_id}, {"_id": 0, "id": 1, "country_code": 1})
+        if not target or country_code_or_default(
+                target.get("country_code"), "SA") != reporter_cc:
+            raise HTTPException(404, "المستخدم غير موجود في دولتك")
+        reported_user_id = target_id
+        country_code = reporter_cc
+    if reported_user_id == user["id"]:
+        raise HTTPException(400, "لا يمكنك الإبلاغ عن نفسك أو إعلانك")
+    existing = await db.reports.find_one(
+        {"reporter_id": user["id"], "target_type": target_type,
+         "target_id": target_id, "status": "open"}, {"_id": 0, "id": 1})
+    if existing:
+        return {"id": existing["id"], "success": True, "duplicate": True}
+    cutoff = (datetime.now(timezone.utc)
+              - timedelta(minutes=_qa.RATE_WINDOW_MINUTES)).isoformat()
+    if await db.reports.count_documents(
+            {"reporter_id": user["id"], "created_at": {"$gte": cutoff}}
+    ) >= _qa.REPORT_RATE_LIMIT:
+        raise HTTPException(429, "بلاغات كثيرة، حاول لاحقًا")
     rid = str(uuid.uuid4())
     await db.reports.insert_one({
         "id": rid,
         "reporter_id": user["id"],
-        "target_type": body.target_type,
-        "target_id": body.target_id,
-        "reason": body.reason,
+        "target_type": target_type,
+        "target_id": target_id,
+        "reason": reason,
         "status": "open",
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "listing_id": target_id if target_type == "listing" else None,
+        "reported_user_id": reported_user_id,
+        "country_code": country_code,
     })
     await _analytics_event(
         "report_submitted", user_id=user["id"],
-        country_code=user.get("country_code"),
-        listing_id=body.target_id if body.target_type == "listing" else None)
+        country_code=country_code,
+        listing_id=target_id if target_type == "listing" else None)
     return {"id": rid, "success": True}
 
 
@@ -10504,7 +10629,9 @@ async def admin_overview():
     ).sort("created_at", -1).limit(5).to_list(length=5)
     open_reports = await db.reports.find(
         {"status": "open"},
-        {"_id": 0, "id": 1, "reason": 1, "type": 1, "listing_id": 1, "created_at": 1},
+        {"_id": 0, "id": 1, "reason": 1, "target_type": 1, "target_id": 1,
+         "listing_id": 1, "reported_user_id": 1, "reporter_id": 1,
+         "country_code": 1, "status": 1, "created_at": 1},
     ).sort("created_at", -1).limit(5).to_list(length=5)
     recent_actions = await db.admin_logs.find({}, {"_id": 0}).sort("ts", -1).limit(10).to_list(length=10)
     return {
@@ -10583,7 +10710,7 @@ async def admin_analytics_overview(days: int = 7):
     ]).to_list(length=100)
     daily = await db.analytics_events.aggregate([
         {"$match": match},
-        {"$project": {"date": {"$substrBytes": ["$created_at", 0, 10]}, "event": 1}},
+        {"$project": {"date": {"$substr": ["$created_at", 0, 10]}, "event": 1}},
         {"$group": {"_id": {"date": "$date", "event": "$event"}, "count": {"$sum": 1}}},
         {"$sort": {"_id.date": 1}},
     ]).to_list(length=1000)
@@ -10918,7 +11045,7 @@ async def admin_reports_center(days: int = 14, country_code: Optional[str] = Non
     by_event = await _group_counts(db.analytics_events, "event", ev_period)
     daily_rows = await db.analytics_events.aggregate([
         {"$match": ev_period},
-        {"$project": {"date": {"$substrBytes": ["$created_at", 0, 10]}}},
+        {"$project": {"date": {"$substr": ["$created_at", 0, 10]}}},
         {"$group": {"_id": "$date", "count": {"$sum": 1}}},
         {"$sort": {"_id": 1}},
     ]).to_list(length=200)
@@ -10967,6 +11094,18 @@ async def admin_reports_center(days: int = 14, country_code: Optional[str] = Non
                 {"target_type": {"$in": ["listing_question",
                                          "listing_question_answer"]},
                  "status": "open", **ccq}),
+        },
+        # General moderation reports (listing/user/message/...),
+        # country-scoped when the rows carry country_code (all new
+        # rows do; legacy rows without one only show unscoped).
+        "reports": {
+            "open": await db.reports.count_documents(
+                {"status": "open", **ccq}),
+            "by_status": await _group_counts(
+                db.reports, "status", ccq or None),
+            "by_target_type": await _group_counts(
+                db.reports, "target_type",
+                {"status": "open", **ccq}),
         },
         "users": {
             "new_in_period": await db.users.count_documents(ev_period),
@@ -11262,6 +11401,8 @@ async def admin_reports():
 @admin_router.post("/reports/{rid}/close")
 async def admin_close_report(rid: str, user: dict = Depends(require_admin)):
     r = await db.reports.update_one({"id": rid}, {"$set": {"status": "closed"}})
+    if not r.matched_count:
+        raise HTTPException(404, "البلاغ غير موجود")
     if r.modified_count:
         await _admin_log(user["id"], "report_close", rid)
     return {"updated": r.modified_count}
@@ -13387,6 +13528,8 @@ async def renew_listing(listing_id: str, body: Optional[dict] = None,
         _tx, duplicate = await _coin_mutation(
             user["id"], -cost, "spend", "listing_renew", listing_id, key,
             {"expires_at": new_expiry.isoformat()})
+        if duplicate and _tx.get("ref_id") != listing_id:
+            raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
         charged = 0 if duplicate else cost
     await db.listings.update_one({"id": listing_id}, {"$set": {
         "status": "active",
@@ -13583,6 +13726,12 @@ async def delete_search_history(body: SearchHistoryDeleteIn, country_code: Optio
 async def _get_user_from_cookie(request: Request):
     try:
         token = request.cookies.get("access_token")
+        if not token:
+            # Bearer clients (mobile) are the same viewer; cookie-only
+            # resolution made block visibility a no-op for them.
+            auth = request.headers.get("Authorization", "")
+            if auth.startswith("Bearer "):
+                token = auth[7:].strip()
         if not token:
             return None
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
@@ -18492,7 +18641,10 @@ async def coins_spend(body: CoinsSpendIn, user: dict = Depends(get_current_user)
     return {"success": True, "balance": await _coins_balance(user["id"]), "transaction": tx}
 
 
-@admin_router.post("/coins/grant")
+# NOT @admin_router: that router is included into `api` far above
+# (see "Mount routers"), so routes decorated on it after that line
+# never register — this endpoint 404ed in production (smoke round 4).
+@api.post("/admin/coins/grant")
 async def coins_grant(body: CoinsGrantIn, user: dict = Depends(require_admin)):
     target = await db.users.find_one({"id": body.user_id}, {"_id": 0, "id": 1})
     if not target:
