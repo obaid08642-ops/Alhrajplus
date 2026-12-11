@@ -258,9 +258,12 @@ def test_eg_dedup_merged_losers_resolve():
     except Exception as exc:  # LocationError with stable code
         assert getattr(exc, "code", str(exc)) == \
             "location_parent_mismatch"
-    # coordinate completion lock for this slice (2603 -> 2503)
+    # coordinate completion lock (2603 -> 2503 in this slice; the
+    # 2026-12-11 5-governorate village refill later raised the
+    # honest total to 2652 by adding 895 real villages, 517 of
+    # them without an exact-name coordinate source)
     missing = [n for n in ACTIVE if not (n.get("lat") and n.get("lng"))]
-    assert len(missing) <= 2503
+    assert len(missing) <= 2652
     for nid in ("eg-gz-05", "eg-fym-04", "eg-fym-07", "eg-gh-10",
                 "eg-is-02", "eg-is-03", "eg-is-04", "eg-asw-kom",
                 "eg-dam-ras", "lux-esn", "lux-qrn", "lux-tod",
@@ -311,6 +314,9 @@ def test_eg_templated_village_copies_removed():
         ("بني سويف", "بني سويف", "الكوم الأحمر"),
         ("بني سويف", "بني سويف", "الشيخ هارون"),
         ("دمياط", "فارسكور", "الناصرية"),
+        # 2026-12-11 5-governorate refill: العوامر is also a real
+        # village of كفر البطيخ (Damietta list, جمهوري section).
+        ("دمياط", "كفر البطيخ", "العوامر"),
     ])
     # No-home names are gone from the active tree entirely.
     for name in ("سحاري", "أبو خرصاف", "دير الجرجوس"):
@@ -321,6 +327,10 @@ def test_eg_templated_village_copies_removed():
     snap = resolve_location(INDEX, "EG", location_id="eg-shg-tma-002-006")
     assert snap["district_id"] == "eg-asy-ghn-002-azayza"  # العزايزة طما copy
     assert BY_ID["eg-asy-ghn-002-azayza"]["lat"] == 26.9081
-    # Coordinate completion lock for this slice (2503 -> 2132).
+    # Coordinate completion lock: 2503 -> 2132 in the templated
+    # slice, then the 5-governorate village refill added 895 real
+    # villages (378 with exact-name GeoNames/OSM coordinates, 517
+    # without) + 3 rural units, so the honest lock is 2652. See
+    # docs/EG-5GOV-VILLAGES-2026-12-11.md.
     missing = [n for n in ACTIVE if not (n.get("lat") and n.get("lng"))]
-    assert len(missing) <= 2132
+    assert len(missing) <= 2652

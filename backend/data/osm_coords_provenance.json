@@ -1258,6 +1258,76 @@
    "osm_type": "way",
    "place": "island"
   },
+  "eg-asw-drw-002-f2824002": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 24.4050558,
+   "lng": 32.8889788,
+   "matched_names": [
+    "الرقبة"
+   ],
+   "osm_id": 768740028,
+   "osm_name": "الرقبة",
+   "osm_name_ar": "الرقبة",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asw-edf-002-28b4c2bf": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 25.0905647,
+   "lng": 32.843008,
+   "matched_names": [
+    "المفالسة"
+   ],
+   "osm_id": 13622516171,
+   "osm_name": "المفالسة",
+   "osm_name_ar": null,
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asw-edf-002-7a0aa70a": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 25.1777493,
+   "lng": 32.7021055,
+   "matched_names": [
+    "القنان"
+   ],
+   "osm_id": 13622567743,
+   "osm_name": "القنان",
+   "osm_name_ar": null,
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asw-edf-002-b54addd2": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 24.8736854,
+   "lng": 32.8620978,
+   "matched_names": [
+    "الرمادي بحري"
+   ],
+   "osm_id": 768078199,
+   "osm_name": "الرمادي بحري",
+   "osm_name_ar": "الرمادي بحري",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asw-edf-002-edd47308": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 25.0873777,
+   "lng": 32.8427076,
+   "matched_names": [
+    "الكلح شرق"
+   ],
+   "osm_id": 13622499288,
+   "osm_name": "الكلح شرق",
+   "osm_name_ar": null,
+   "osm_type": "node",
+   "place": "village"
+  },
   "eg-asw-kom": {
    "confidence": "osm-exact-name-gov-match",
    "extract": "egypt-261209.osm.pbf",
@@ -1285,6 +1355,62 @@
    "osm_name_ar": "كوم أمبو",
    "osm_type": "node",
    "place": "town"
+  },
+  "eg-asw-kom-002-0762d242": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 24.6650374,
+   "lng": 32.9519559,
+   "matched_names": [
+    "الكاجوج"
+   ],
+   "osm_id": 5218983637,
+   "osm_name": "الكاجوج",
+   "osm_name_ar": "الكاجوج",
+   "osm_type": "node",
+   "place": "town"
+  },
+  "eg-asw-kom-002-2e0688b1": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 24.6144485,
+   "lng": 32.9038355,
+   "matched_names": [
+    "فارس"
+   ],
+   "osm_id": 332186090,
+   "osm_name": "فارس",
+   "osm_name_ar": "فارس",
+   "osm_type": "node",
+   "place": "town"
+  },
+  "eg-asw-kom-002-3dbbcc24": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 24.5279599,
+   "lng": 32.9009172,
+   "matched_names": [
+    "إقليت"
+   ],
+   "osm_id": 332186978,
+   "osm_name": "أقليت",
+   "osm_name_ar": "أقليت",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asw-kom-002-7283db72": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 24.4814126,
+   "lng": 32.885811,
+   "matched_names": [
+    "منيحة"
+   ],
+   "osm_id": 332186632,
+   "osm_name": "منيحة",
+   "osm_name_ar": "منيحة",
+   "osm_type": "node",
+   "place": "village"
   },
   "eg-asw-nas": {
    "confidence": "osm-exact-name-gov-match",
@@ -1316,6 +1442,90 @@
    "osm_type": "node",
    "place": "town"
   },
+  "eg-asw-nsr-002-14ecea42": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 24.3956852,
+   "lng": 32.9756769,
+   "matched_names": [
+    "أدندان"
+   ],
+   "osm_id": 768077247,
+   "osm_name": "أدندان",
+   "osm_name_ar": "أدندان",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asw-nsr-002-549a8476": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 22.2520936,
+   "lng": 31.6046907,
+   "matched_names": [
+    "قسطل"
+   ],
+   "osm_id": 768073787,
+   "osm_name": "قسطل",
+   "osm_name_ar": "قسطل",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asw-nsr-002-6ebf35eb": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 24.5705872,
+   "lng": 32.9481241,
+   "matched_names": [
+    "دابود"
+   ],
+   "osm_id": 332186156,
+   "osm_name": "دابود",
+   "osm_name_ar": "دابود",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asw-nsr-002-d5d4f0e1": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 22.266667,
+   "lng": 31.566667,
+   "matched_names": [
+    "بلانة"
+   ],
+   "osm_id": 768073746,
+   "osm_name": "بلانة",
+   "osm_name_ar": "بلانة",
+   "osm_type": "node",
+   "place": "locality"
+  },
+  "eg-asy-abt-002-98772a58": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 27.0197509,
+   "lng": 31.3445316,
+   "matched_names": [
+    "النخيلة"
+   ],
+   "osm_id": 332071992,
+   "osm_name": "النخيله",
+   "osm_name_ar": "النخيله",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asy-abt-002-b803d341": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 27.1042826,
+   "lng": 31.3008819,
+   "matched_names": [
+    "نزلة باقور"
+   ],
+   "osm_id": 768087152,
+   "osm_name": "نزلة باقور",
+   "osm_name_ar": "نزلة باقور",
+   "osm_type": "node",
+   "place": "village"
+  },
   "eg-asy-asy-1-004": {
    "confidence": "osm-exact-name-gov-match",
    "extract": "egypt-261209.osm.pbf",
@@ -1329,6 +1539,34 @@
    "osm_name_ar": "حى السادات",
    "osm_type": "way",
    "place": "neighbourhood"
+  },
+  "eg-asy-asy-villages-3b6206bd": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 27.2510195,
+   "lng": 31.0475242,
+   "matched_names": [
+    "نجع العيساوية"
+   ],
+   "osm_id": 9709292633,
+   "osm_name": "نجع العيساويه",
+   "osm_name_ar": "نجع العيساويه",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asy-drw-002-b56e5b3f": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 27.6,
+   "lng": 30.7,
+   "matched_names": [
+    "أبو كريم"
+   ],
+   "osm_id": 768584649,
+   "osm_name": "أبو كريم",
+   "osm_name_ar": "نجع أبو كريم",
+   "osm_type": "node",
+   "place": "village"
   },
   "eg-asy-fth": {
    "confidence": "osm-exact-name-gov-match-alias",
@@ -1368,6 +1606,20 @@
    "osm_id": 2718681599,
    "osm_name": "الناصرية",
    "osm_name_ar": "الناصرية",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-asy-fth-002-c05d53b3": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 27.2220156,
+   "lng": 31.1498511,
+   "matched_names": [
+    "بني زيد"
+   ],
+   "osm_id": 327141531,
+   "osm_name": "بني زيد",
+   "osm_name_ar": "بني زيد",
    "osm_type": "node",
    "place": "village"
   },
@@ -1552,6 +1804,90 @@
    "osm_type": "way",
    "place": "town"
   },
+  "eg-bns-bba-002-351d0034": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 28.8880594,
+   "lng": 30.9373596,
+   "matched_names": [
+    "جزيرة الفقاعى"
+   ],
+   "osm_id": 768585189,
+   "osm_name": "جزيرة الفقاعي",
+   "osm_name_ar": "جزيرة الفقاعي",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bba-002-58dc4e39": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.008333,
+   "lng": 31.016667,
+   "matched_names": [
+    "طنسا بنى مالو"
+   ],
+   "osm_id": 768586298,
+   "osm_name": "طنسا بني مالو",
+   "osm_name_ar": "طنا بني مالو",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bba-002-8ca0f8b4": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 28.9031084,
+   "lng": 30.8836379,
+   "matched_names": [
+    "زاوية الناوية"
+   ],
+   "osm_id": 2718862983,
+   "osm_name": "زاوية الناوية",
+   "osm_name_ar": "زاوية الناوية",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bba-002-94a4b316": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.0304913,
+   "lng": 30.9826538,
+   "matched_names": [
+    "طوه"
+   ],
+   "osm_id": 768586296,
+   "osm_name": "طوة",
+   "osm_name_ar": "طوة",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bba-002-b4a6f57d": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 28.9271878,
+   "lng": 30.8945628,
+   "matched_names": [
+    "الفقاعى"
+   ],
+   "osm_id": 768585192,
+   "osm_name": "الفقاعي",
+   "osm_name_ar": "الفقاعي",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bba-002-ed3af356": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 28.9511847,
+   "lng": 31.0140993,
+   "matched_names": [
+    "بنى خليل"
+   ],
+   "osm_id": 768587158,
+   "osm_name": "بني خليل",
+   "osm_name_ar": "بني خليل",
+   "osm_type": "node",
+   "place": "village"
+  },
   "eg-bns-bns-005": {
    "confidence": "osm-exact-name-gov-match",
    "extract": "egypt-261209.osm.pbf",
@@ -1594,6 +1930,104 @@
    "osm_type": "way",
    "place": "neighbourhood"
   },
+  "eg-bns-bns-villages-15cfe0d5": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.1055496,
+   "lng": 31.0434211,
+   "matched_names": [
+    "بنى بخيت"
+   ],
+   "osm_id": 768586295,
+   "osm_name": "بني بخيت",
+   "osm_name_ar": "بني بخيت",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bns-villages-2c6fa180": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.0579302,
+   "lng": 31.0226407,
+   "matched_names": [
+    "باروط"
+   ],
+   "osm_id": 2718863012,
+   "osm_name": "باروط",
+   "osm_name_ar": "باروط",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bns-villages-497723c1": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.0316762,
+   "lng": 31.0804927,
+   "matched_names": [
+    "بنى سليمان الشرقية"
+   ],
+   "osm_id": 768586079,
+   "osm_name": "بني سليمان الشرقية",
+   "osm_name_ar": "بني سليمان الشرقية",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bns-villages-85c7e43b": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.0540319,
+   "lng": 31.0604101,
+   "matched_names": [
+    "تزمنت الشرقية"
+   ],
+   "osm_id": 768586081,
+   "osm_name": "تزمنت الشرقيه",
+   "osm_name_ar": "تزمنت الزواية",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bns-villages-a160954a": {
+   "confidence": "osm-exact-name-gov-match-alias",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.0347298,
+   "lng": 31.0530821,
+   "matched_names": [
+    "الحلابية"
+   ],
+   "osm_id": 10308620834,
+   "osm_name": "قرية الحلابية",
+   "osm_name_ar": "قرية الحلابية",
+   "osm_type": "node",
+   "place": "town"
+  },
+  "eg-bns-bns-villages-a597c5c1": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.0510673,
+   "lng": 31.0972298,
+   "matched_names": [
+    "تل أبو ناروز"
+   ],
+   "osm_id": 768586071,
+   "osm_name": "تل أبو ناروز",
+   "osm_name_ar": "تل أبو ناروز",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-bns-villages-b6b50c40": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.144996,
+   "lng": 31.0500803,
+   "matched_names": [
+    "ابشنا"
+   ],
+   "osm_id": 3250197708,
+   "osm_name": "إبشنا",
+   "osm_name_ar": "إبشنا",
+   "osm_type": "node",
+   "place": "village"
+  },
   "eg-bns-ihn-001": {
    "confidence": "osm-exact-name-gov-match-alias",
    "extract": "egypt-261209.osm.pbf",
@@ -1606,6 +2040,118 @@
    "osm_name": "مدينه اهناسيا",
    "osm_name_ar": "مدينه اهناسيا",
    "osm_type": "way",
+   "place": "village"
+  },
+  "eg-bns-ihn-002-27d6aa56": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.1103285,
+   "lng": 30.9036049,
+   "matched_names": [
+    "ادراسية"
+   ],
+   "osm_id": 768557076,
+   "osm_name": "إدراسية",
+   "osm_name_ar": "إدراسية",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-ihn-002-4e1927ca": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.1080297,
+   "lng": 30.9670628,
+   "matched_names": [
+    "شرهى"
+   ],
+   "osm_id": 768557069,
+   "osm_name": "شرهي",
+   "osm_name_ar": "شرهي",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-ihn-002-514ccc9a": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.0620642,
+   "lng": 30.9888555,
+   "matched_names": [
+    "المسيد الأبيض"
+   ],
+   "osm_id": 768586294,
+   "osm_name": "المسيد الأبيض",
+   "osm_name_ar": "المسيد الأبيض",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-ihn-002-5a1943e6": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.141667,
+   "lng": 30.901389,
+   "matched_names": [
+    "سدمنت الجبل"
+   ],
+   "osm_id": 768557073,
+   "osm_name": "سدمنت الجبل",
+   "osm_name_ar": "سدمنت الجبل",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-ihn-002-6c5ea03f": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.1030947,
+   "lng": 30.9798166,
+   "matched_names": [
+    "النويرة"
+   ],
+   "osm_id": 768557077,
+   "osm_name": "النويرة",
+   "osm_name_ar": "النويرة",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-ihn-002-e5f2b6cc": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.1569678,
+   "lng": 30.9223757,
+   "matched_names": [
+    "كوم الرمل البحرى"
+   ],
+   "osm_id": 13571656506,
+   "osm_name": "كوم الرمل البحرى",
+   "osm_name_ar": null,
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-ihn-002-e9f1a445": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.045278,
+   "lng": 30.9842943,
+   "matched_names": [
+    "قلة"
+   ],
+   "osm_id": 768586293,
+   "osm_name": "قلة",
+   "osm_name_ar": "قلة",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-ihn-002-f9e4c618": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.0354766,
+   "lng": 30.9654205,
+   "matched_names": [
+    "الشوبك"
+   ],
+   "osm_id": 768586297,
+   "osm_name": "الشوبك",
+   "osm_name_ar": "الشوبك",
+   "osm_type": "node",
    "place": "village"
   },
   "eg-bns-nbs": {
@@ -1650,6 +2196,90 @@
    "osm_type": "way",
    "place": "village"
   },
+  "eg-bns-nsr-002-67188012": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.2060056,
+   "lng": 31.1822447,
+   "matched_names": [
+    "اشمنت"
+   ],
+   "osm_id": 768557593,
+   "osm_name": "أشمنت",
+   "osm_name_ar": "أشمنت",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-nsr-002-a8b14005": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.1797446,
+   "lng": 31.1542228,
+   "matched_names": [
+    "الزيتون"
+   ],
+   "osm_id": 768557600,
+   "osm_name": "الزيتون",
+   "osm_name_ar": "الزيتون",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-nsr-002-c4c7e8da": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.2162324,
+   "lng": 31.1532318,
+   "matched_names": [
+    "الرياض"
+   ],
+   "osm_id": 2721767368,
+   "osm_name": "الرياض",
+   "osm_name_ar": "الرياض",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-nsr-002-cbb1dc8d": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.1640389,
+   "lng": 31.0354295,
+   "matched_names": [
+    "دنديل"
+   ],
+   "osm_id": 2718862979,
+   "osm_name": "دنديل",
+   "osm_name_ar": "دنديل",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-nsr-002-f3fb6891": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.1862762,
+   "lng": 31.1330158,
+   "matched_names": [
+    "دلاص"
+   ],
+   "osm_id": 769129644,
+   "osm_name": "دلاص",
+   "osm_name_ar": "دلاص",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-nsr-002-fbe57073": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.2108011,
+   "lng": 31.1133699,
+   "matched_names": [
+    "طنسا الملق"
+   ],
+   "osm_id": 2721767305,
+   "osm_name": "طنسا الملق",
+   "osm_name_ar": "طنسا الملق",
+   "osm_type": "node",
+   "place": "village"
+  },
   "eg-bns-sms": {
    "confidence": "osm-exact-name-gov-match",
    "extract": "egypt-261209.osm.pbf",
@@ -1675,6 +2305,20 @@
    "osm_id": 768585191,
    "osm_name": "سمسطا",
    "osm_name_ar": "القصبة",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-sms-002-992f903a": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 28.983889,
+   "lng": 30.846944,
+   "matched_names": [
+    "دشاشة"
+   ],
+   "osm_id": 768585172,
+   "osm_name": "دشاشة",
+   "osm_name_ar": "دشاشة",
    "osm_type": "node",
    "place": "village"
   },
@@ -1745,6 +2389,62 @@
    "osm_id": 768557073,
    "osm_name": "سدمنت الجبل",
    "osm_name_ar": "سدمنت الجبل",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-wst-002-03b8ce51": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.3444365,
+   "lng": 31.2126941,
+   "matched_names": [
+    "جزيرة المساعدة"
+   ],
+   "osm_id": 768557758,
+   "osm_name": "جزيرة المساعدة",
+   "osm_name_ar": "جزيرة المساعدة",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-wst-002-a57ff1df": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.320621,
+   "lng": 31.1978865,
+   "matched_names": [
+    "المصلوب"
+   ],
+   "osm_id": 331953478,
+   "osm_name": "المصلوب",
+   "osm_name_ar": "المصلوب",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-wst-002-ce4800ac": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.3030781,
+   "lng": 31.1689701,
+   "matched_names": [
+    "قمن العروس"
+   ],
+   "osm_id": 331953512,
+   "osm_name": "قمن العروس",
+   "osm_name_ar": "قمن العروس",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-bns-wst-002-ddb07131": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 29.363889,
+   "lng": 31.213611,
+   "matched_names": [
+    "جزيرة النور"
+   ],
+   "osm_id": 768557741,
+   "osm_name": "جزيرة النور",
+   "osm_name_ar": "جزيرة النور",
    "osm_type": "node",
    "place": "village"
   },
@@ -2197,6 +2897,20 @@
    "osm_name_ar": "مدينه عزبه البرج",
    "osm_type": "way",
    "place": "neighbourhood"
+  },
+  "eg-dam-far-002-62319290": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 31.3230468,
+   "lng": 31.7625174,
+   "matched_names": [
+    "الروضة"
+   ],
+   "osm_id": 768598214,
+   "osm_name": "الروضة",
+   "osm_name_ar": "الرضى",
+   "osm_type": "node",
+   "place": "village"
   },
   "eg-dam-ndm-001-003": {
    "confidence": "osm-exact-name-gov-match",
@@ -3840,6 +4554,34 @@
    "osm_type": "node",
    "place": "village"
   },
+  "eg-shg-ghw-002-a9e75fea": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.360974,
+   "lng": 31.8504624,
+   "matched_names": [
+    "بندار الرملية"
+   ],
+   "osm_id": 5381354224,
+   "osm_name": "بندار الرملية",
+   "osm_name_ar": "بندار الرملية",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-shg-mns-002-1f4c1b17": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.3858074,
+   "lng": 31.8146866,
+   "matched_names": [
+    "الرشايدة"
+   ],
+   "osm_id": 5381430540,
+   "osm_name": "الرشايدة",
+   "osm_name_ar": "الرشايدة",
+   "osm_type": "node",
+   "place": "village"
+  },
   "eg-shg-new-akhmim": {
    "confidence": "osm-exact-name-gov-match",
    "extract": "egypt-261209.osm.pbf",
@@ -3852,6 +4594,34 @@
    "osm_id": 11476983246,
    "osm_name": "أخميم الجديدة",
    "osm_name_ar": "أخميم الجديدة",
+   "osm_type": "node",
+   "place": "city"
+  },
+  "eg-shg-soh-villages-82559c2a": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.5515178,
+   "lng": 31.6705506,
+   "matched_names": [
+    "دمنو"
+   ],
+   "osm_id": 3659605438,
+   "osm_name": "دمنــــــــــــــو",
+   "osm_name_ar": "دمنــــــــــــــو",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-shg-soh-villages-acb2bcfd": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.5788616,
+   "lng": 31.6515668,
+   "matched_names": [
+    "نجع النجار"
+   ],
+   "osm_id": 10308594018,
+   "osm_name": "نجع النجار",
+   "osm_name_ar": null,
    "osm_type": "node",
    "place": "city"
   },
@@ -3882,6 +4652,90 @@
    "osm_name_ar": "سوهاج الجديدة",
    "osm_type": "node",
    "place": "city"
+  },
+  "eg-shg-tht-002-49b4f5ef": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.783333,
+   "lng": 31.533333,
+   "matched_names": [
+    "الخزندارية"
+   ],
+   "osm_id": 768757623,
+   "osm_name": "الخزندارية",
+   "osm_name_ar": "الخزندارية",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-shg-tht-002-4ffe304f": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.8,
+   "lng": 31.483333,
+   "matched_names": [
+    "عرب بخواج"
+   ],
+   "osm_id": 768757637,
+   "osm_name": "عرب بخواج",
+   "osm_name_ar": "عرب بخواج",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-shg-tht-002-8f67e46c": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.766667,
+   "lng": 31.433333,
+   "matched_names": [
+    "الصوالح"
+   ],
+   "osm_id": 768085556,
+   "osm_name": "الصوالح",
+   "osm_name_ar": "الصوالح",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-shg-tht-002-baf0513e": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.768889,
+   "lng": 31.461389,
+   "matched_names": [
+    "الحريدية القبلية"
+   ],
+   "osm_id": 768756973,
+   "osm_name": "الحريدية القبلية",
+   "osm_name_ar": "الحريدية القبلية",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-shg-tma-002-463df097": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.866667,
+   "lng": 31.45,
+   "matched_names": [
+    "الهيشة"
+   ],
+   "osm_id": 768720096,
+   "osm_name": "الهيشة",
+   "osm_name_ar": "الهيشة",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "eg-shg-tma-002-7b4173e3": {
+   "confidence": "osm-exact-name-gov-match",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.8982969,
+   "lng": 31.4039482,
+   "matched_names": [
+    "الحسنة"
+   ],
+   "osm_id": 768583556,
+   "osm_name": "الحسنة",
+   "osm_name_ar": "الحسنة",
+   "osm_type": "node",
+   "place": "village"
   },
   "jsn-rsd": {
    "confidence": "osm-exact-name-gov-match",

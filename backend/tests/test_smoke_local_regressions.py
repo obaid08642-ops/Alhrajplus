@@ -59,3 +59,16 @@ def test_import_nodes_bulk_and_admin_edited_skip():
         doc = await db.locations.find_one({"_id": "n0"})
         assert doc["name_ar"] == "معدّل"
     asyncio.run(run())
+
+
+def test_search_blob_never_indexes_reserve_price():
+    """Reserve secrecy: the blob is built from custom_fields values, so
+    reserve_price must be excluded or q=<reserve> finds the auction
+    and the stored blob leaks it in detail/active payloads."""
+    blob = search_engine.build_search_blob({
+        "title": "مزاد كامري", "description": "وصف", "category": "cars",
+        "custom_fields": {"make": "تويوتا", "starting_bid": 1000,
+                          "reserve_price": 54321, "buy_now_price": 98765},
+    })
+    assert "54321" not in blob
+    assert "كامري" in blob

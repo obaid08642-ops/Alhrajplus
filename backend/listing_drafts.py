@@ -110,6 +110,16 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _aware(value: Optional[datetime]) -> Optional[datetime]:
+    """Mongo stores UTC but Motor (tz_aware=False, the server default)
+    returns naive datetimes; comparing those with aware ``_now()``
+    raised TypeError on every draft read after create. Treat naive
+    values read back from storage as the UTC they are."""
+    if isinstance(value, datetime) and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
 def _clean_keys(value):
     """Recursively drop dict keys Mongo would treat as operators/paths
     (``$``-prefixed or dotted) from client JSON (D9)."""
@@ -222,7 +232,9 @@ def serialize(doc: dict) -> dict:
                   "publishing_started_at"):
         value = out.get(field)
         if isinstance(value, datetime):
-            out[field] = value.isoformat()
+            # Naive storage values are UTC; emit the offset so clients
+            # never parse them as local time.
+            out[field] = _aware(value).isoformat()
     return out
 
 
@@ -232,9 +244,9 @@ def _lease_end(doc: dict) -> Optional[datetime]:
     # publish must still recover after the lease, not after 30 days.
     started = doc.get("publishing_started_at")
     if isinstance(started, datetime):
-        return started + PUBLISH_LEASE
+        return _aware(started) + PUBLISH_LEASE
     expires = doc.get("expires_at")
-    return expires if isinstance(expires, datetime) else None
+    return _aware(expires) if isinstance(expires, datetime) else None
 
 
 def _is_expired(doc: dict, now: datetime) -> bool:
@@ -245,7 +257,7 @@ def _is_expired(doc: dict, now: datetime) -> bool:
         if lease_end is not None and now < lease_end:
             return False
     expires = doc.get("expires_at")
-    return isinstance(expires, datetime) and expires <= now
+    return isinstance(expires, datetime) and _aware(expires) <= _aware(now)
 
 
 def _is_corpse(doc: dict, now: datetime) -> bool:
@@ -485,7 +497,8 @@ async def claim_for_publish(coll, user_id: str, draft_id: str, country: str,
         raise DraftError(409, "المسودة قيد النشر الآن — أعد المحاولة بعد لحظات",
                          draft=serialize(doc))
     now = _now()
-    lease_expires = max(doc.get("expires_at") or now, now + PUBLISH_LEASE)
+    lease_expires = max(_aware(doc.get("expires_at")) or now,
+                        now + PUBLISH_LEASE)
     result = await coll.update_one(
         {"id": draft_id, "user_id": user_id, "status": "active"},
         {"$set": {"status": "publishing", "publish_key": publish_key,

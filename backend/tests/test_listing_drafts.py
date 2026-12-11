@@ -376,3 +376,41 @@ def test_route_country_echo_mismatch_and_edit_ownership(db, monkeypatch):
     with pytest.raises(HTTPException) as exc:
         run(server.get_listing_draft(created["id"], USER_EG))
     assert exc.value.status_code == 404
+
+
+def test_naive_storage_datetimes_do_not_crash_reads(db):
+    """Motor (tz_aware=False) returns naive UTC datetimes from Mongo;
+    the fake above preserves tzinfo, which masked a TypeError on every
+    draft read after create (smoke_local, 2026-12-11). Simulate the
+    storage round-trip by stripping tzinfo from the stored row."""
+    async def go():
+        created = await drafts.create_draft(
+            db.listing_drafts, "u1", "SA", PAYLOAD,
+            client_draft_id="naive-roundtrip-1")
+        for row in db.listing_drafts.rows:
+            for field in ("created_at", "updated_at", "expires_at"):
+                if isinstance(row.get(field), datetime):
+                    row[field] = row[field].replace(tzinfo=None)
+        # Idempotent retry, resume, list, autosave and publish claim
+        # all compare stored expiries against aware now.
+        retry = await drafts.create_draft(
+            db.listing_drafts, "u1", "SA", PAYLOAD,
+            client_draft_id="naive-roundtrip-1")
+        assert retry["id"] == created["id"]
+        got = await drafts.get_draft(
+            db.listing_drafts, "u1", created["id"], "SA")
+        assert got["expires_at"].endswith("+00:00")
+        assert len(await drafts.list_drafts(
+            db.listing_drafts, "u1", "SA")) == 1
+        saved = await drafts.autosave_draft(
+            db.listing_drafts, "u1", created["id"], "SA",
+            {**PAYLOAD, "title": "عنوان بعد الحفظ"}, base_version=1)
+        assert saved["version"] == 2
+        # Claim with a naive stored expiry (autosave rewrote it aware;
+        # strip again to mimic the next storage round-trip).
+        for row in db.listing_drafts.rows:
+            row["expires_at"] = row["expires_at"].replace(tzinfo=None)
+        doc, already = await drafts.claim_for_publish(
+            db.listing_drafts, "u1", created["id"], "SA", "naive-key-1")
+        assert already is False and doc["status"] == "publishing"
+    run(go())
