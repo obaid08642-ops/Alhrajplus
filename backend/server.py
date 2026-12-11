@@ -1648,8 +1648,12 @@ class ChatMessageIn(BaseModel):
     client_message_id: Optional[str] = Field(default=None, min_length=8, max_length=100)
 
 class ReportIn(BaseModel):
-    target_type: str  # listing | user | message
-    target_id: str
+    # Optional: the message-report endpoint takes the target from the
+    # path and mobile sends only {reason} — required fields made every
+    # mobile message report 422 (smoke round 5). POST /reports still
+    # validates both fields itself.
+    target_type: str = ""  # listing | user | message
+    target_id: str = ""
     reason: str
 
 class OfferIn(BaseModel):
@@ -2231,7 +2235,12 @@ async def register(body: RegisterIn, request: Request, response: Response):
     if body.referral_code:
         rcode = body.referral_code.strip().upper()
         ref_user = await db.users.find_one({"referral_code": rcode})
-        if ref_user:
+        # Total country isolation (smoke round 5): a code from another
+        # market attributes nobody — otherwise an EG signup minted
+        # referral coins for an SA inviter across the market wall the
+        # leaderboard already refuses to cross.
+        if ref_user and country_code_or_default(
+                ref_user.get("country_code"), "SA") == body.country_code:
             referred_by = rcode
     user = {
         "id": uid,
@@ -4745,6 +4754,16 @@ async def ai_moderate_listing(listing_id: str, title: str, description: str) -> 
 # ============================================================
 # Make Offer — structured negotiation without leaving the listing
 # ============================================================
+async def _block_between(a_id: str, b_id: str) -> bool:
+    """True when a block exists in either direction (chat rule)."""
+    if not a_id or not b_id or a_id == b_id:
+        return False
+    return bool(await db.blocks.find_one({"$or": [
+        {"blocker_id": a_id, "blocked_id": b_id},
+        {"blocker_id": b_id, "blocked_id": a_id},
+    ]}, {"_id": 0, "blocker_id": 1}))
+
+
 @api.post("/listings/{listing_id}/offers")
 async def create_listing_offer(listing_id: str, body: OfferIn, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     active_cc = country_code_or_default(user.get("country_code"), "SA")
@@ -4765,6 +4784,11 @@ async def create_listing_offer(listing_id: str, body: OfferIn, country_code: Opt
                 raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لعرض مختلف")
             replay["idempotent_replay"] = True
             return replay
+    # Smoke round 5: offers bypassed blocks entirely — a blocked
+    # buyer could still open (and notify) a negotiation with the
+    # seller who blocked them. Same refusal as chat/comments.
+    if await _block_between(user["id"], listing.get("user_id")):
+        raise HTTPException(403, "التفاوض غير متاح مع هذا المستخدم")
     countered = await db.listing_offers.find_one({"listing_id": listing_id, "buyer_id": user["id"], "status": "countered"}, {"_id": 0, "id": 1})
     if countered:
         raise HTTPException(409, "لديك عرض مضاد مفتوح؛ اقبله أو ارفضه قبل تقديم عرض جديد")
@@ -4853,6 +4877,9 @@ async def decide_listing_offer(offer_id: str, body: OfferDecisionIn, country_cod
         return {"success": True, "idempotent_replay": True, "offer_id": offer_id, "status": offer.get("status")}
     if offer.get("status") in ("accepted", "rejected", "expired"):
         raise HTTPException(409, "لا يمكن تعديل عرض مغلق")
+    # Blocking mid-negotiation freezes decisions both ways (round 5).
+    if await _block_between(offer.get("buyer_id"), offer.get("seller_id")):
+        raise HTTPException(403, "التفاوض غير متاح مع هذا المستخدم")
     now_dt = datetime.now(timezone.utc)
     if offer.get("expires_at"):
         try:
@@ -6265,6 +6292,14 @@ async def story_feed(request: Request, country_code: Optional[str] = None,
     extra = dict(_lfmt.story_match_clause())
     if category:
         extra["category"] = {"$in": category_match_values(category)}
+    # Smoke round 5: the story rail ignored blocks — a signed-in
+    # viewer who blocked a seller still got their stories (search/
+    # detail hide them since round 4). Anonymous feed is unchanged;
+    # a block-filtered response is per-viewer, never shared-cache.
+    _viewer = await _get_user_from_cookie(request)
+    _blocked_ids = await _blocked_user_ids(_viewer["id"]) if _viewer else []
+    if _blocked_ids:
+        extra["user_id"] = {"$nin": _blocked_ids}
     query = public_listing_filter_for_country(country_code, extra)
     items = await db.listings.find(query, CARD_PROJECTION).sort(
         [("created_at", -1)]).limit(limit).to_list(length=limit)
@@ -6276,7 +6311,8 @@ async def story_feed(request: Request, country_code: Optional[str] = None,
         content=jsonable_encoder({"items": items, "total": len(items),
                                   "country_code": country_code_or_default(country_code)}),
         headers={
-            "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+            "Cache-Control": ("private, no-cache" if _blocked_ids else
+                              "public, s-maxage=120, stale-while-revalidate=300"),
             "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
@@ -8630,6 +8666,16 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
             "client_message_id": body.client_message_id,
         }, {"_id": 0})
         if existing:
+            # Smoke round 5: key reuse for a different message silently
+            # returned the original — the sender believed a message to
+            # someone else had been delivered. Same rule as offers.
+            if (existing.get("receiver_id") != body.receiver_id
+                    or (existing.get("text") or "")
+                    != (body.text or "").strip()
+                    or (existing.get("listing_id") or None)
+                    != (body.listing_id or None)):
+                raise HTTPException(
+                    409, "مفتاح إعادة المحاولة مستخدم لرسالة مختلفة")
             return existing
     text = (body.text or "").strip()
     if not text and not any([body.image, body.voice, body.location]):
@@ -8769,7 +8815,10 @@ async def list_conversations(user: dict = Depends(get_current_user)):
     if _other_ids:
         async for _u in db.users.find(
                 {"id": {"$in": _other_ids}},
-                {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "phone_full": 1, "verified": 1, "identity_expires_at": 1}):
+                # No phone_full (smoke round 5): the conversation
+                # list handed every chat partner the other's account
+                # number, even for show_phone=False listings.
+                {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "identity_expires_at": 1}):
             _public_verified(_u)
             _others[_u["id"]] = _u
     for c in convos:
@@ -8840,13 +8889,26 @@ async def delete_chat_conversation_for_me(convo_id: str, user: dict = Depends(ge
 
 @api.post("/chat/messages/{message_id}/report")
 async def report_chat_message(message_id: str, body: ReportIn, user: dict = Depends(get_current_user)):
-    msg = await db.messages.find_one({"id": message_id}, {"_id": 0, "convo_id": 1, "sender_id": 1})
+    msg = await db.messages.find_one({"id": message_id}, {"_id": 0, "convo_id": 1, "sender_id": 1, "country_code": 1})
     if not msg:
         raise HTTPException(404, "الرسالة غير موجودة")
     if user["id"] not in (msg.get("convo_id") or "").split("_"):
         raise HTTPException(403, "غير مصرح")
+    # Smoke round 5: mirror POST /reports (round 4) — self/empty
+    # reports and unlimited duplicates each inflated the sender's
+    # open-report trust penalty via reported_user_id.
+    reason = str(body.reason or "").strip()
+    if not 2 <= len(reason) <= 500:
+        raise HTTPException(422, "سبب البلاغ غير صالح")
+    if msg.get("sender_id") == user["id"]:
+        raise HTTPException(400, "لا يمكنك الإبلاغ عن رسالتك")
+    existing = await db.reports.find_one(
+        {"reporter_id": user["id"], "target_type": "message",
+         "target_id": message_id, "status": "open"}, {"_id": 0, "id": 1})
+    if existing:
+        return {"id": existing["id"], "success": True, "duplicate": True}
     report_id = str(uuid.uuid4())
-    await db.reports.insert_one({"id": report_id, "reporter_id": user["id"], "target_type": "message", "target_id": message_id, "reason": body.reason.strip(), "status": "open", "created_at": datetime.now(timezone.utc).isoformat(), "conversation_id": msg.get("convo_id"), "reported_user_id": msg.get("sender_id")})
+    await db.reports.insert_one({"id": report_id, "reporter_id": user["id"], "target_type": "message", "target_id": message_id, "reason": reason, "status": "open", "created_at": datetime.now(timezone.utc).isoformat(), "conversation_id": msg.get("convo_id"), "country_code": msg.get("country_code") or country_code_or_default(user.get("country_code"), "SA"), "reported_user_id": msg.get("sender_id")})
     return {"id": report_id, "success": True}
 
 @api.delete("/chat/messages/{message_id}")
@@ -18551,6 +18613,36 @@ async def create_listing_share(listing_id: str, body: ListingShareIn, user: dict
     return {"share": {k:v for k,v in share.items() if k != "_id"}, "url": f"/listing/{listing_id}?share={share['id']}"}
 
 
+# Rewarded share opens per sharer per UTC day. visitor_id is chosen
+# by an unauthenticated client, so per-visitor dedupe alone cannot
+# bound minting (smoke round 5: 31 rotated opens = 62 coins, and
+# counting). 20/day at the default 2 coins stays below one boost.
+SHARE_REWARD_DAILY_CAP = 20
+
+
+async def _claim_share_reward_slot(sharer_id: str) -> bool:
+    """Atomically claim one of today's share-reward slots."""
+    day = datetime.now(timezone.utc).date().isoformat()
+    for _ in range(3):
+        claimed = await db.share_reward_caps.update_one(
+            {"sharer_id": sharer_id, "day": day,
+             "count": {"$lt": SHARE_REWARD_DAILY_CAP}},
+            {"$inc": {"count": 1}})
+        if claimed.modified_count:
+            return True
+        if await db.share_reward_caps.find_one(
+                {"sharer_id": sharer_id, "day": day}, {"_id": 0, "id": 1}):
+            return False  # today's row exists and is at the cap
+        try:
+            await db.share_reward_caps.insert_one(
+                {"id": str(uuid.uuid4()), "sharer_id": sharer_id,
+                 "day": day, "count": 1})
+            return True
+        except DuplicateKeyError:
+            continue  # lost the insert race; retry the guarded claim
+    return False
+
+
 @api.post("/shares/{share_id}/open")
 async def qualify_listing_share_open(share_id: str, body: ShareOpenIn, request: Request):
     share = await db.listing_shares.find_one({"id": share_id}, {"_id": 0})
@@ -18563,6 +18655,8 @@ async def qualify_listing_share_open(share_id: str, body: ShareOpenIn, request: 
     await _analytics_event("share_opened", visitor_id=body.visitor_id, session_id=body.session_id, country_code=share.get("country_code"), listing_id=share.get("listing_id"), share_id=share_id)
     cfg = await _economy_config(); reward = int(cfg.get("share_open_coins") or 0)
     if not cfg.get("share_rewards_enabled", True) or reward <= 0: return {"ok": True, "qualified": False, "reason": "reward_disabled"}
+    if not await _claim_share_reward_slot(share["sharer_id"]):
+        return {"ok": True, "qualified": False, "reason": "daily_cap"}
     tx, duplicate = await _coin_mutation(share["sharer_id"], reward, "share_reward", "qualified_share_open", share_id, f"share_reward:{share_id}:{body.visitor_id}", {"listing_id": share["listing_id"], "platform": body.platform})
     await db.listing_shares.update_one({"id": share_id}, {"$set": {"status": "rewarded", "rewarded_at": datetime.now(timezone.utc).isoformat()}})
     if not duplicate:
@@ -18628,6 +18722,10 @@ async def coins_spend(body: CoinsSpendIn, user: dict = Depends(get_current_user)
     if body.idempotency_key:
         existing = await db.coins_ledger.find_one({"user_id": user["id"], "idempotency_key": body.idempotency_key}, {"_id": 0})
         if existing:
+            # Smoke round 5: same key, different spend silently
+            # reported success for the old amount.
+            if int(existing.get("amount") or 0) != -body.amount or existing.get("purpose") != body.purpose:
+                raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لعملية مختلفة")
             return {"success": True, "duplicate": True, "balance": await _coins_balance(user["id"]), "transaction": existing}
     changed = await db.users.update_one({"id": user["id"], "coins_balance": {"$gte": body.amount}}, {"$inc": {"coins_balance": -body.amount}})
     if not changed.modified_count:
@@ -18652,6 +18750,10 @@ async def coins_grant(body: CoinsGrantIn, user: dict = Depends(require_admin)):
     if body.idempotency_key:
         existing = await db.coins_ledger.find_one({"user_id": body.user_id, "idempotency_key": body.idempotency_key}, {"_id": 0})
         if existing:
+            # Smoke round 5: same key, different grant amount silently
+            # reported success — the admin believed 5,000 was granted.
+            if int(existing.get("amount") or 0) != body.amount or existing.get("purpose") != body.purpose:
+                raise HTTPException(409, "مفتاح إعادة المحاولة مستخدم لعملية مختلفة")
             return {"success": True, "duplicate": True, "balance": await _coins_balance(body.user_id), "transaction": existing}
     await db.users.update_one({"id": body.user_id}, {"$inc": {"coins_balance": body.amount}})
     try:
@@ -19541,6 +19643,7 @@ async def startup():
     await _safe_index(db.coins_ledger, [("user_id", 1), ("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
     await _safe_index(db.listing_shares, [("sharer_id", 1), ("client_share_id", 1)], unique=True, partialFilterExpression={"client_share_id": {"$type": "string"}})
     await _safe_index(db.share_opens, [("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
+    await _safe_index(db.share_reward_caps, [("sharer_id", 1), ("day", 1)], unique=True)
     await _safe_index(db.referral_opens, [("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
     await _safe_index(db.listing_shares, [("listing_id", 1), ("country_code", 1), ("created_at", -1)])
     await _safe_index(db.wallet_transactions, [("user_id", 1), ("type", 1)], unique=True, partialFilterExpression={"type": "bonus"})
