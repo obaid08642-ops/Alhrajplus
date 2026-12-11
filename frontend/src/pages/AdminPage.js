@@ -36,7 +36,7 @@ import ReportsPanel from "@/components/admin/ReportsPanel";
 import BannedWordsPanel from "@/components/admin/BannedWordsPanel";
 import { AdminToolsPanel, FeatureFlagsPanel, MediaCleanupPanel } from "@/components/admin/OpsPanels";
 
-const ECONOMY_DEFAULTS = { welcome_coins: 10, referral_coins: 25, share_open_coins: 2, referral_enabled: true, share_rewards_enabled: true, boost_products: [] };
+const ECONOMY_DEFAULTS = { welcome_coins: 30, referral_coins: 20, share_open_coins: 1, referral_enabled: true, share_rewards_enabled: true, boost_products: [] };
 
 export default function AdminPage() {
     const { user, loading } = useAuth();

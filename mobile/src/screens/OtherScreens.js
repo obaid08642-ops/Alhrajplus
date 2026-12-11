@@ -7,6 +7,7 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { useI18n } from "../I18nContext";
+import { promptFeatureBoost } from "../featureBoost";
 
 // FlatList perf defaults reused across screens — defined ONCE so we don't
 // re-allocate inline objects on every render.
@@ -138,22 +139,9 @@ export function MyListingsScreen({
         await load(false);
         return;
       }
-      if (!products.length) {
-        Alert.alert(t("الترويج غير متاح"), t("لا توجد منتجات ترويج مفعلة حالياً."));
-        return;
-      }
-      const choose = async product => {
-        try {
-          const key = `boost_${item.id}_${product.id}_${Date.now()}`;
-          await api.post(`/listings/${item.id}/boost`, { product_id: product.id, idempotency_key: key });
-          await load(false);
-        } catch (e) {
-          Alert.alert(t("تعذر الترويج"), e?.response?.data?.detail || t("تحقق من رصيد Coins ثم أعد المحاولة."));
-        }
-      };
-      Alert.alert(t("اختر باقة الترويج"), t("سيُخصم من Coins فقط بعد التأكيد."), [...products.map(product => ({ text: `${product.duration_hours}h · ${product.cost} Coins · ×${product.strength}`, onPress: () => choose(product) })), { text: t("إلغاء"), style: "cancel" }]);
+      promptFeatureBoost({ t, listingId: item.id, products, onDone: () => load(false) });
     } catch (e) {
-      Alert.alert(t("تعذر الترويج"), e?.response?.data?.detail || t("تعذر تنفيذ الطلب."));
+      Alert.alert(t("تعذر الترويج"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail : t("تعذر تنفيذ الطلب."));
     }
   }, [load, products, t]);
   const renderItem = useCallback(({

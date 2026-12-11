@@ -553,7 +553,18 @@ def test_referral_leaderboard_country_scoped(monkeypatch):
     users += [{"id": f"b{i}", "referred_by": "EG1", "country_code": "EG"}
               for i in range(5)]
     users.append({"id": "c0", "referred_by": "", "country_code": "SA"})
-    monkeypatch.setattr(server, "db", _DB(users=users))
+    # Slice B: board counts qualified invites only.
+    events = [{"id": f"e{i}", "inviter_code": "SA1",
+               "invitee_id": f"a{i}", "status": "rewarded",
+               "country_code": "SA"} for i in range(3)]
+    events += [{"id": f"f{i}", "inviter_code": "EG1",
+                "invitee_id": f"b{i}", "status": "rewarded",
+                "country_code": "EG"} for i in range(5)]
+    events.append({"id": "pending1", "inviter_code": "SA1",
+                   "invitee_id": "c0", "status": "pending",
+                   "country_code": "SA"})
+    monkeypatch.setattr(server, "db",
+                        _DB(users=users, referral_events=events))
     board = run(server.referral_leaderboard(_Req(), "SA"))
     assert [(r["name"], r["invites"], r["rank"]) for r in board] == [
         ("SA Inviter", 3, 1)]

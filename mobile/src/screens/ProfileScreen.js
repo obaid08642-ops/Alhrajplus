@@ -2,6 +2,7 @@
 // Shows: header card (avatar + name + verified + stats), quick actions grid, full menu list.
 import { useEffect, useState, useCallback } from "react";
 import { useI18n } from "../I18nContext";
+import { fill } from "../coinsEconomy";
 import { View, Text, ScrollView, TouchableOpacity, Image, StyleSheet, ActivityIndicator, StatusBar, Alert, Share } from "react-native";
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
@@ -198,7 +199,7 @@ export default function ProfileScreen() {
 
             {coins && <TouchableOpacity onPress={() => nav.navigate("Wallet")} style={[s.coinsCard, shadow.card]} testID="profile-coins-card">
                     <View style={s.coinsIcon}><Coins size={22} color="#B7791F" /></View>
-                    <View style={{ flex: 1 }}><Text style={s.coinsLabel}>{t("Coins")}</Text><Text style={s.coinsSub}>{t("تستخدم Coins لترويج إعلاناتك")}</Text></View>
+                    <View style={{ flex: 1 }}><Text style={s.coinsLabel}>{t("Coins")}</Text><Text style={s.coinsSub}>{fill(t("المستوى {level} من 4"), { level: coins.level || 1 })}{Number(coins.pending_coins) > 0 ? ` · ${fill(t("Coins قيد الانتظار: {n}"), { n: Number(coins.pending_coins).toLocaleString() })}` : ""}</Text></View>
                     <Text style={s.coinsAmount}>{Number(coins.balance || 0).toLocaleString()}</Text>
                 </TouchableOpacity>}
 

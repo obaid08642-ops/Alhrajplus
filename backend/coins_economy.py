@@ -1,0 +1,578 @@
+"""Coins economy core rules (Slices A+B) — pure logic, no DB access.
+
+Owner model (COINS-ECONOMY-AR.md): listings are free and unlimited,
+renew/republish every 24h is free, and Coins are EARNED ONLY — there
+is no purchase, top-up, cash wallet, or payment provider anywhere.
+Coins are spent only on featuring a listing for 1h / 2h / 24h.
+
+Scarcity comes from the earn rate plus three guardrails enforced here
+and wired in server.py:
+- a per-user concurrent-featured limit that rises with level
+  (default level 1 = 1; Slice B maintains ``users.coins_level``),
+- an inventory cap: featured listings may not exceed 20% of the
+  public section x city pool (country-isolated), and
+- disclosed scarcity pricing: above 15% featured share the price
+  rises 50%, quoted to the user before any charge.
+
+Coins expire 180 days after they are earned (14-day warning hook in
+server.py); lots earned before this economy shipped carry no
+``metadata.expires_at`` and are grandfathered (never expire), because
+the published policy promised advance notice before any expiry.
+Monthly earning is capped (default 600) via ``_coins_award`` in
+server.py, the interface every Slice B earn hook routes through.
+
+Slice B earning (design sections 4, 5, 7): publish 5/approved
+listing capped 30/day with cumulative milestones, held pending
+48h and clawed back on delete/reject within 7 days; duplicate
+fingerprints never re-earn. Qualified invites (verified + approved
+listing + 7-day-old account) pay 20/20 with milestones, capped
+200/month with rollover. Welcome 30 once on verification,
+share-open 1 capped 10/day. Levels 1-4 drive concurrent limits
+(Slice A) and feature discounts (L3 10%, L4 15%).
+"""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import math
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+ECONOMY_VERSION = 2
+
+# Feature products replace the old Boost ladder (24h=100 / 72h=250 /
+# 7d=500). The 100-coins-per-day anchor is kept; short bursts are new.
+DEFAULT_FEATURE_PRODUCTS = [
+    {"id": "feature_1h", "cost": 15, "duration_hours": 1, "strength": 1},
+    {"id": "feature_2h", "cost": 25, "duration_hours": 2, "strength": 1},
+    {"id": "feature_24h", "cost": 100, "duration_hours": 24, "strength": 1},
+]
+ALLOWED_FEATURE_HOURS = (1, 2, 24)
+# In-flight clients may still send the old 24h id (same price/duration);
+# the 72h/7d products are removed and must not resolve.
+LEGACY_PRODUCT_ALIASES = {"boost_24h": "feature_24h"}
+REMOVED_PRODUCT_IDS = {"boost_72h", "boost_7d"}
+
+ECONOMY_DEFAULTS = {
+    "referral_coins": 20,
+    "referral_invitee_coins": 20,
+    "share_open_coins": 1,
+    "referral_enabled": True,
+    "share_rewards_enabled": True,
+    # Concurrent featured listings by level (design section 5).
+    "concurrent_featured_limit": 1,
+    "level_concurrent_limits": {"1": 1, "2": 2, "3": 3, "4": 3},
+    # Inventory guardrails (design section 3).
+    "inventory_cap_pct": 20,
+    "scarcity_threshold_pct": 15,
+    "scarcity_markup_pct": 50,
+    # Coin lifetime + monthly earn ceiling (design section 4).
+    "coins_expiry_days": 180,
+    "coins_expiry_warning_days": 14,
+    "monthly_earn_cap": 600,
+    # Slice B earning (design section 4).
+    "publish_coins": 5,
+    "publish_daily_cap": 30,
+    "publish_hold_hours": 48,
+    "publish_clawback_days": 7,
+    "publish_milestones": {"5": 25, "10": 50, "25": 100,
+                           "50": 200, "100": 400, "250": 800},
+    "referral_milestones": {"5": 50, "10": 120, "25": 300,
+                            "50": 700},
+    "referral_monthly_cap": 200,
+    "referral_qualify_days": 7,
+    "share_daily_cap": 10,
+    # Anti-farming group caps (design section 7): hashed network
+    # (subnet) / device signals, generous vs NAT households.
+    "publish_network_daily_cap": 90,
+    "share_network_daily_cap": 20,
+    "share_visitor_daily_cap": 3,
+    "referral_network_monthly_cap": 200,
+    "welcome_network_daily_cap": 300,
+    # Level feature discounts (design section 5).
+    "level_discounts": {"3": 10, "4": 15},
+}
+
+# Public/admin-visible economy keys, in display order.
+ECONOMY_PUBLIC_KEYS = (
+    "welcome_coins", "referral_coins", "referral_invitee_coins",
+    "share_open_coins", "referral_enabled", "share_rewards_enabled",
+    "boost_products", "concurrent_featured_limit",
+    "level_concurrent_limits", "inventory_cap_pct",
+    "scarcity_threshold_pct", "scarcity_markup_pct",
+    "coins_expiry_days", "coins_expiry_warning_days",
+    "monthly_earn_cap", "publish_coins", "publish_daily_cap",
+    "publish_hold_hours", "publish_clawback_days",
+    "publish_milestones", "referral_milestones",
+    "referral_monthly_cap", "referral_qualify_days",
+    "share_daily_cap", "publish_network_daily_cap",
+    "share_network_daily_cap", "share_visitor_daily_cap",
+    "referral_network_monthly_cap", "welcome_network_daily_cap",
+    "level_discounts",
+)
+
+_INT_BOUNDS = {
+    "welcome_coins": (0, 100_000),
+    "referral_coins": (0, 100_000),
+    "share_open_coins": (0, 10_000),
+    "concurrent_featured_limit": (1, 50),
+    "inventory_cap_pct": (1, 100),
+    "scarcity_threshold_pct": (0, 100),
+    "scarcity_markup_pct": (0, 500),
+    "coins_expiry_days": (1, 3650),
+    "coins_expiry_warning_days": (0, 90),
+    "monthly_earn_cap": (0, 1_000_000),
+    "referral_invitee_coins": (0, 100_000),
+    "publish_coins": (0, 10_000),
+    "publish_daily_cap": (0, 100_000),
+    "publish_hold_hours": (0, 24 * 30),
+    "publish_clawback_days": (0, 90),
+    "referral_monthly_cap": (0, 1_000_000),
+    "referral_qualify_days": (0, 365),
+    "share_daily_cap": (0, 10_000),
+    "publish_network_daily_cap": (0, 1_000_000),
+    "share_network_daily_cap": (0, 1_000_000),
+    "share_visitor_daily_cap": (0, 10_000),
+    "referral_network_monthly_cap": (0, 1_000_000),
+    "welcome_network_daily_cap": (0, 1_000_000),
+}
+
+
+def _clamp_int(value, default: int, lo: int, hi: int) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        return max(lo, min(hi, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def normalize_level_limits(raw, fallback_limit: int) -> dict:
+    """{"1": 1, ...} with int levels 1-10 and limits 1-50."""
+    out = dict(ECONOMY_DEFAULTS["level_concurrent_limits"])
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            try:
+                level = int(key)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= level <= 10:
+                out[str(level)] = _clamp_int(value, fallback_limit, 1, 50)
+    return out
+
+
+def normalize_milestones(raw, default_key: str) -> dict:
+    """{"5": 25, ...} cumulative threshold -> one-time coins."""
+    out = dict(ECONOMY_DEFAULTS[default_key])
+    if isinstance(raw, dict) and raw:
+        cleaned = {}
+        for key, value in raw.items():
+            try:
+                threshold = int(key)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= threshold <= 1_000_000:
+                cleaned[str(threshold)] = _clamp_int(
+                    value, 0, 0, 1_000_000)
+        if cleaned:
+            out = cleaned
+    return out
+
+
+def normalize_level_discounts(raw) -> dict:
+    """{"3": 10, "4": 15} level -> feature discount percent."""
+    out = dict(ECONOMY_DEFAULTS["level_discounts"])
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            try:
+                level = int(key)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= level <= 10:
+                out[str(level)] = _clamp_int(value, 0, 0, 90)
+    return out
+
+
+def normalize_products(raw) -> Optional[list]:
+    """Validate an admin product list; None when unusable.
+
+    Durations are restricted to the owner-approved 1h/2h/24h set so an
+    admin edit (or a stale stored config) cannot resurrect the removed
+    72h/7d ladder. Prices stay admin-configurable.
+    """
+    if not isinstance(raw, list) or not raw:
+        return None
+    products, seen = [], set()
+    for item in raw[:10]:
+        if not isinstance(item, dict):
+            return None
+        pid = str(item.get("id") or "").strip().lower()[:80]
+        try:
+            cost = int(item.get("cost"))
+            hours = int(item.get("duration_hours"))
+            strength = int(item.get("strength", 1))
+        except (TypeError, ValueError):
+            return None
+        if (not pid or pid in seen or pid in REMOVED_PRODUCT_IDS
+                or not (1 <= cost <= 1_000_000)
+                or hours not in ALLOWED_FEATURE_HOURS
+                or not (1 <= strength <= 100)):
+            return None
+        seen.add(pid)
+        products.append({"id": pid, "cost": cost,
+                         "duration_hours": hours, "strength": strength})
+    return products or None
+
+
+def normalize_economy_config(stored, welcome_default: int) -> dict:
+    """Merge the stored admin config over defaults, defensively.
+
+    A stored config written before ECONOMY_VERSION 2 may still carry
+    the old 100/250/500 product ladder; its products are ignored (the
+    new 15/25/100 defaults apply) while its other settings survive.
+    The next admin save stamps the version and its products count.
+    """
+    stored = stored if isinstance(stored, dict) else {}
+    cfg = {"id": "default", "economy_version": ECONOMY_VERSION,
+           "welcome_coins": welcome_default, **ECONOMY_DEFAULTS}
+    cfg["level_concurrent_limits"] = dict(
+        ECONOMY_DEFAULTS["level_concurrent_limits"])
+    for _key in ("publish_milestones", "referral_milestones",
+                 "level_discounts"):
+        cfg[_key] = dict(ECONOMY_DEFAULTS[_key])
+    for key, (lo, hi) in _INT_BOUNDS.items():
+        if key in stored:
+            cfg[key] = _clamp_int(stored.get(key), cfg[key], lo, hi)
+    for key in ("referral_enabled", "share_rewards_enabled"):
+        if isinstance(stored.get(key), bool):
+            cfg[key] = stored[key]
+    cfg["level_concurrent_limits"] = normalize_level_limits(
+        stored.get("level_concurrent_limits"),
+        cfg["concurrent_featured_limit"])
+    cfg["publish_milestones"] = normalize_milestones(
+        stored.get("publish_milestones"), "publish_milestones")
+    cfg["referral_milestones"] = normalize_milestones(
+        stored.get("referral_milestones"), "referral_milestones")
+    cfg["level_discounts"] = normalize_level_discounts(
+        stored.get("level_discounts"))
+    products = None
+    if _clamp_int(stored.get("economy_version"), 0, 0, 10 ** 6) >= ECONOMY_VERSION:
+        products = normalize_products(stored.get("boost_products"))
+    cfg["boost_products"] = products or [dict(p) for p in DEFAULT_FEATURE_PRODUCTS]
+    return cfg
+
+
+def resolve_product(cfg: dict, product_id: str) -> Optional[dict]:
+    pid = str(product_id or "").strip().lower()
+    pid = LEGACY_PRODUCT_ALIASES.get(pid, pid)
+    if pid in REMOVED_PRODUCT_IDS:
+        return None
+    return next((p for p in cfg.get("boost_products", [])
+                 if p.get("id") == pid), None)
+
+
+def concurrent_limit(cfg: dict, level) -> int:
+    """Featured-at-once limit for a user level (default level 1)."""
+    try:
+        level = int(level)
+    except (TypeError, ValueError):
+        level = 1
+    limits = cfg.get("level_concurrent_limits") or {}
+    if str(level) in limits:
+        return _clamp_int(limits[str(level)], 1, 1, 50)
+    # Unknown/higher level: never below the base limit, never above
+    # the highest configured level limit.
+    base = _clamp_int(cfg.get("concurrent_featured_limit"), 1, 1, 50)
+    configured = [_clamp_int(v, base, 1, 50) for v in limits.values()]
+    return max([base] + configured) if level > 1 else base
+
+
+def inventory_allowed(total: int, cfg: dict) -> int:
+    """Max featured in a section x city pool of ``total`` listings.
+
+    floor(total * cap%) with a minimum of one slot, so a tiny pool can
+    still feature a single listing instead of being locked out.
+    """
+    total = max(0, int(total or 0))
+    if total == 0:
+        return 0
+    cap = _clamp_int(cfg.get("inventory_cap_pct"), 20, 1, 100)
+    return max(1, (total * cap) // 100)
+
+
+def level_discount_pct(cfg: dict, level) -> int:
+    try:
+        level = int(level)
+    except (TypeError, ValueError):
+        level = 1
+    discounts = cfg.get("level_discounts") or {}
+    if str(level) in discounts:
+        return _clamp_int(discounts[str(level)], 0, 0, 90)
+    # A level above every configured tier keeps the best discount;
+    # levels below the first discount tier (1-2) get none.
+    tiers = []
+    for key, value in discounts.items():
+        try:
+            tiers.append((int(key), _clamp_int(value, 0, 0, 90)))
+        except (TypeError, ValueError):
+            continue
+    eligible = [pct for tier, pct in tiers if level >= tier]
+    return max(eligible) if eligible else 0
+
+
+def feature_quote(base_cost: int, total: int, featured: int,
+                  cfg: dict, discount_pct: int = 0) -> dict:
+    """Price + inventory state for one feature purchase.
+
+    ``featured``/``total`` describe the pool BEFORE this purchase.
+    Scarcity markup applies when the current featured share is above
+    the threshold; the caller must disclose ``final_cost`` and get the
+    client's confirmation before charging it.
+    """
+    total = max(0, int(total or 0))
+    featured = max(0, int(featured or 0))
+    base = max(0, int(base_cost or 0))
+    share_pct = round(100.0 * featured / total, 2) if total else 0.0
+    threshold = _clamp_int(cfg.get("scarcity_threshold_pct"), 15, 0, 100)
+    markup = _clamp_int(cfg.get("scarcity_markup_pct"), 50, 0, 500)
+    scarcity = bool(total) and share_pct > threshold and markup > 0
+    # Level discount first, scarcity markup on the discounted price;
+    # both disclosed in the quote before any charge.
+    discount = _clamp_int(discount_pct, 0, 0, 90)
+    discounted = int(math.ceil(base * (100 - discount) / 100.0)) \
+        if discount else base
+    final = int(math.ceil(discounted * (100 + markup) / 100.0)) \
+        if scarcity else discounted
+    allowed = inventory_allowed(total, cfg)
+    return {
+        "base_cost": base,
+        "discount_pct": discount,
+        "discounted_cost": discounted,
+        "final_cost": final,
+        "scarcity_applied": scarcity,
+        "scarcity_markup_pct": markup if scarcity else 0,
+        "pool_total": total,
+        "pool_featured": featured,
+        "featured_share_pct": share_pct,
+        "inventory_cap_pct": _clamp_int(cfg.get("inventory_cap_pct"), 20, 1, 100),
+        "inventory_allowed": allowed,
+        # A pool of 0/unknown section-city is not capped (caller passes
+        # total=0 when the listing has no category/city to bucket by).
+        "cap_reached": bool(total) and featured >= allowed,
+    }
+
+
+# ---------------------------------------------------------------- lots
+def parse_dt(value) -> Optional[datetime]:
+    if isinstance(value, datetime):
+        dt = value
+    elif isinstance(value, str) and value:
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
+def lot_expiry(created_at, cfg: dict) -> str:
+    start = parse_dt(created_at) or datetime.now(timezone.utc)
+    days = _clamp_int(cfg.get("coins_expiry_days"), 180, 1, 3650)
+    return (start + timedelta(days=days)).isoformat()
+
+
+def remaining_lots(entries: list) -> list:
+    """FIFO lot replay over ledger entries (oldest first).
+
+    Positive entries open a lot (expiry from ``metadata.expires_at``;
+    absent = grandfathered, never expires). Negative entries consume
+    the oldest lots first, so spending always burns the coins closest
+    to expiry. Returns lots with remaining > 0, oldest first.
+    """
+    lots = []
+    for entry in sorted(entries or [],
+                        key=lambda e: str(e.get("created_at") or "")):
+        try:
+            amount = int(entry.get("amount") or 0)
+        except (TypeError, ValueError):
+            continue
+        if amount > 0:
+            meta = entry.get("metadata") or {}
+            lots.append({
+                "lot_id": entry.get("id"),
+                "remaining": amount,
+                "earned_at": entry.get("created_at"),
+                "expires_at": meta.get("expires_at"),
+                "purpose": entry.get("purpose"),
+            })
+        elif amount < 0:
+            to_consume = -amount
+            for lot in lots:
+                if to_consume <= 0:
+                    break
+                take = min(lot["remaining"], to_consume)
+                lot["remaining"] -= take
+                to_consume -= take
+    return [lot for lot in lots if lot["remaining"] > 0]
+
+
+def expiring_summary(entries: list, cfg: dict,
+                     now: Optional[datetime] = None) -> dict:
+    """Coins expiring within the warning window + already-expired lots."""
+    now = now or datetime.now(timezone.utc)
+    warn_days = _clamp_int(cfg.get("coins_expiry_warning_days"), 14, 0, 90)
+    horizon = now + timedelta(days=warn_days)
+    soon_amount, soon_earliest, expired = 0, None, []
+    for lot in remaining_lots(entries):
+        expires = parse_dt(lot.get("expires_at"))
+        if expires is None:
+            continue
+        if expires <= now:
+            expired.append(lot)
+        elif expires <= horizon:
+            soon_amount += lot["remaining"]
+            if soon_earliest is None or expires < soon_earliest:
+                soon_earliest = expires
+    return {
+        "expiring_soon_amount": soon_amount,
+        "expiring_soon_earliest_at": (
+            soon_earliest.isoformat() if soon_earliest else None),
+        "warning_days": warn_days,
+        "expired_lots": expired,
+    }
+
+
+# ------------------------------------------------------- monthly cap
+# Positive ledger rows that are NOT earning: admin grants (ops) and
+# refunds/reversals of a previous spend must not eat the earn cap.
+NON_EARN_PURPOSES = {"admin_grant", "refund", "coins_refund",
+                     "boost_refund", "listing_renew_refund"}
+NON_EARN_TYPES = {"grant", "refund"}
+
+
+def is_earn_entry(entry: dict) -> bool:
+    try:
+        if int(entry.get("amount") or 0) <= 0:
+            return False
+    except (TypeError, ValueError):
+        return False
+    return (str(entry.get("purpose") or "") not in NON_EARN_PURPOSES
+            and str(entry.get("type") or "") not in NON_EARN_TYPES)
+
+
+def month_window(now: Optional[datetime] = None) -> tuple:
+    """(month_key, start_iso, end_iso) for the UTC calendar month."""
+    now = now or datetime.now(timezone.utc)
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    end = (start.replace(year=start.year + 1, month=1)
+           if start.month == 12 else start.replace(month=start.month + 1))
+    return start.strftime("%Y-%m"), start.isoformat(), end.isoformat()
+
+
+# ----------------------------------------------------- Slice B earn
+def milestones_due(milestones: dict, count: int) -> list:
+    """[(threshold, coins)] reached at ``count``, ascending."""
+    due = []
+    for key, coins in (milestones or {}).items():
+        try:
+            threshold, amount = int(key), int(coins)
+        except (TypeError, ValueError):
+            continue
+        if count >= threshold and amount > 0:
+            due.append((threshold, amount))
+    return sorted(due)
+
+
+def compute_level(*, verified: bool, approved_listings: int,
+                  qualified_invites: int, rating_avg: float = 0,
+                  rating_count: int = 0,
+                  open_reports: int = 0) -> int:
+    """Levels 1-4 (design section 5).
+
+    L1 verified account (unverified also reports 1: it cannot spend
+    at all, so the concurrent limit is moot). L2: 10 approved
+    listings or 5 qualified invites. L3 trusted seller: 50 approved
+    + proven good rating (>=3 ratings averaging >=4) + no open
+    reports (no confirmed-report state exists; open is the strict
+    reading). L4 ambassador: 25 qualified invites.
+    """
+    if qualified_invites >= 25:
+        return 4
+    if (approved_listings >= 50 and rating_count >= 3
+            and rating_avg >= 4.0 and open_reports <= 0):
+        return 3
+    if approved_listings >= 10 or qualified_invites >= 5:
+        return 2
+    return 1
+
+
+_TEXT_NORM = re.compile(r"[^0-9a-z\u0600-\u06FF]+")
+_DIACRITICS = re.compile(r"[\u064B-\u0652\u0640]")
+
+
+def _norm_text(value) -> str:
+    text = _DIACRITICS.sub("", str(value or "").lower())
+    return " ".join(_TEXT_NORM.sub(" ", text).split())
+
+
+def _norm_media(url) -> str:
+    """Image identity without CDN transforms/query/version noise."""
+    raw = str(url or "").strip().lower()
+    raw = raw.split("?")[0].split("#")[0]
+    # Cloudinary: /upload/<transforms>/v<ver>/<public_id>.<ext>
+    if "/upload/" in raw:
+        tail = raw.split("/upload/", 1)[1]
+        parts = [seg for seg in tail.split("/") if seg]
+        while parts and not re.match(r"^v\d+$", parts[0]):
+            parts = parts[1:]
+        if parts:
+            raw = "/".join(parts[1:])
+    return re.sub(r"\.(jpg|jpeg|png|webp|gif|avif)$", "", raw)
+
+
+def listing_fingerprint(listing: dict) -> str:
+    """Duplicate fingerprint: normalized title+description+category
+    +price+sorted image identities. Exact reposts (even with CDN
+    transform/query changes or punctuation/diacritic edits) collide;
+    a genuinely different listing does not."""
+    listing = listing or {}
+    images = sorted({_norm_media(u) for u in
+                     (listing.get("images") or []) if u})
+    blob = "|".join([
+        _norm_text(listing.get("title")),
+        _norm_text(listing.get("description")),
+        str(listing.get("category") or "").strip().lower(),
+        str(listing.get("subcategory") or "").strip().lower(),
+        str(listing.get("price") or ""),
+        ",".join(images),
+    ])
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def network_hash(ip) -> Optional[str]:
+    """Hashed subnet identity (/24 IPv4, /64 IPv6) for group caps.
+    Raw IPs are never stored on earn rows. Unknown/test peers yield
+    None and group caps simply do not apply."""
+    try:
+        addr = ipaddress.ip_address(str(ip or "").strip())
+    except ValueError:
+        return None
+    if addr.is_private or addr.is_loopback or addr.is_unspecified:
+        # Still hash private subnets: in production the client IP is
+        # the public peer; in tests/NAT it groups the household.
+        pass
+    prefix = 24 if addr.version == 4 else 64
+    network = ipaddress.ip_network(f"{addr}/{prefix}", strict=False)
+    return hashlib.sha256(
+        f"net:{network.network_address}".encode()).hexdigest()[:32]
+
+
+def device_hash(ip, user_agent) -> Optional[str]:
+    """Hashed network+UA device-ish signal (no device id exists)."""
+    net = network_hash(ip)
+    if not net:
+        return None
+    ua = " ".join(str(user_agent or "").lower().split())[:200]
+    return hashlib.sha256(f"dev:{net}:{ua}".encode()).hexdigest()[:32]

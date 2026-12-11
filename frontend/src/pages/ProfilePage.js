@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,6 +8,7 @@ import { useFeatureFlag } from "@/contexts/FeatureFlagsContext";
 import { Heart, ListIcon, LogOut, Star, Edit3, Trash2, Gift, Copy, Award, Settings, Info, FileText, Mail, Shield, ChevronLeft, Wallet, Coins, Globe, Smartphone, Apple, Download as DownloadIcon, Tag, Bell, Package, CheckCircle2, CalendarDays, PhoneOff, Bookmark, Users, Sparkles, Car, EyeOff } from "lucide-react";
 import { detectPlatform, storeUrlFor, STORE_URLS } from "@/lib/platform";
 import { adminMfaEnrollmentRequired, canAccessAdmin } from "@/lib/accessControl";
+import { fill } from "@/lib/coinsEconomy";
 import ListingCard from "@/components/listings/ListingCard";
 import LocationPicker from "@/components/LocationPicker";
 import {
@@ -15,6 +16,7 @@ import {
     fetchSelectionById, resolveLegacySelection,
 } from "@/lib/locationSelection";
 import { toast } from "sonner";
+const FeatureBoostDialog = lazy(() => import("@/components/FeatureBoostDialog"));
 import { PriceAlertsPanel, ReferralLeaderboard, VoiceCallHistoryPanel, StorefrontSettingsForm, ResendVerificationButton, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
 
 // Bold country card — primary entry point for changing country (per UX spec).
@@ -151,8 +153,7 @@ export default function ProfilePage() {
     const [offers, setOffers] = useState([]);
     const [offerBusy, setOfferBusy] = useState("");
     const [boostProducts, setBoostProducts] = useState([]);
-    const [boostProductId, setBoostProductId] = useState("");
-    const [boostBusy, setBoostBusy] = useState("");
+    const [boostListing, setBoostListing] = useState(null);
     const [boostMessage, setBoostMessage] = useState("");
     const isAdmin = canAccessAdmin(user);
     const adminMfaRequired = adminMfaEnrollmentRequired(user);
@@ -167,24 +168,21 @@ export default function ProfilePage() {
         api.get("/favorites").then(({ data }) => setFavorites(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []))).catch(() => setFavorites([]));
         api.get("/referral/me").then(({ data }) => setReferral(data));
         api.get("/coins/me").then(({ data }) => setCoins(data)).catch(() => setCoins(null));
-        api.get("/economy/config").then(({ data }) => { const products = Array.isArray(data?.boost_products) ? data.boost_products : []; setBoostProducts(products); setBoostProductId((old) => old || products[0]?.id || ""); }).catch(() => { setBoostProducts([]); setBoostProductId(""); });
+        api.get("/economy/config").then(({ data }) => { setBoostProducts(Array.isArray(data?.boost_products) ? data.boost_products : []); }).catch(() => setBoostProducts([]));
         api.get("/auth/me/stats").then(({ data }) => setStats(data)).catch(() => {});
         api.get("/users/me/verification").then(({ data }) => setVerification(data)).catch(() => setVerification(null));
         api.get("/offers/mine").then(({ data }) => setOffers(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []))).catch(() => setOffers([]));
     }, [user]);
 
-    const boostListing = async (listing) => {
-        if (!boostProductId) { setBoostMessage(tr("لا توجد باقات ترويج مفعّلة حالياً")); return; }
-        setBoostBusy(listing.id); setBoostMessage("");
+    // Feature flow: quote dialog discloses the final price (incl. any
+    // scarcity markup) and confirms with expected_cost before charging.
+    const handleBoostDone = async () => {
         try {
-            const key = `boost_${listing.id}_${boostProductId}_${Date.now()}`;
-            await api.post(`/listings/${listing.id}/boost`, { product_id: boostProductId, idempotency_key: key });
             const [listingResponse, coinsResponse] = await Promise.all([api.get("/listings/me/mine"), api.get("/coins/me")]);
             setMyListings(Array.isArray(listingResponse.data) ? listingResponse.data : (Array.isArray(listingResponse.data?.items) ? listingResponse.data.items : []));
             setCoins(coinsResponse.data || null);
-            setBoostMessage(tr("تم ترويج الإعلان بنجاح"));
-        } catch (e) { setBoostMessage(e?.response?.data?.detail || tr("تعذر الترويج؛ تحقق من رصيد Coins.")); }
-        finally { setBoostBusy(""); }
+        } catch (_) {}
+        setBoostMessage(tr("تم ترويج الإعلان بنجاح"));
     };
 
     const togglePhoneVisibility = async () => {
@@ -306,7 +304,12 @@ export default function ProfilePage() {
                         <div className="flex-1"><h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("Coins")}</h3><p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("تستخدم Coins لترويج إعلاناتك")}</p></div>
                         <strong className="font-latin text-xl text-amber-700 dark:text-amber-300">{Number(coins.balance || 0).toLocaleString()}</strong>
                     </div>
-                    {Array.isArray(coins.ledger) && coins.ledger.length > 0 && <div className="mt-3 flex flex-wrap gap-2 text-[10px] font-arabic-body text-[var(--text-muted)]"><span>{tr("آخر حركة")}: {coins.ledger[0].type === "spend" ? "−" : "+"}{Math.abs(Number(coins.ledger[0].amount || 0))} Coins</span><span>·</span><span>{coins.ledger[0].purpose}</span></div>}
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-arabic-body text-[var(--text-muted)]">
+                        <span className="font-bold text-amber-700 dark:text-amber-300">{fill(tr("المستوى {level} من 4"), { level: coins.level || 1 })}</span>
+                        {Number(coins.pending_coins) > 0 && <span>{fill(tr("Coins قيد الانتظار: {n}"), { n: Number(coins.pending_coins).toLocaleString() })}</span>}
+                        {Number(coins.expiring_soon_amount) > 0 && <span className="text-amber-700 dark:text-amber-300 font-bold">{fill(tr("{amount} Coins تنتهي صلاحيتها قريباً"), { amount: Number(coins.expiring_soon_amount).toLocaleString() })}</span>}
+                        <Link to="/wallet" data-testid="profile-wallet-link" className="ms-auto font-arabic font-bold text-[var(--primary)]">{tr("عرض المحفظة وكيف تكسب Coins")}</Link>
+                    </div>
                 </div>
             )}
 
@@ -412,6 +415,7 @@ export default function ProfilePage() {
                 </button>
             </div>
 
+            {boostListing && <Suspense fallback={null}><FeatureBoostDialog listingId={boostListing.id} products={boostProducts} onClose={() => setBoostListing(null)} onDone={handleBoostDone} /></Suspense>}
             {boostMessage && <div role="status" className="mb-3 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs font-arabic-body text-[var(--text-muted)]">{boostMessage}</div>}
             {tab === "listings" ? (
                 myListings.length === 0 ? (
@@ -429,7 +433,7 @@ export default function ProfilePage() {
                                     <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${l.status === "active" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : l.status === "sold" ? "bg-sky-500/10 text-sky-700 dark:text-sky-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}>{l.status_label || tr("قيد المراجعة")}</span>
                                 </div>
                                 <div className="absolute inset-x-2 bottom-6 z-10 flex gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                                    {l.is_boosted ? <span className="flex-1 bg-amber-500 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Star className="w-3 h-3 fill-current" />{tr("مُروَّج")}</span> : <><select aria-label={tr("باقة الترويج")} value={boostProductId} onChange={(e) => setBoostProductId(e.target.value)} onClick={(e) => e.stopPropagation()} className="min-w-0 flex-1 bg-white/95 dark:bg-slate-900/95 text-[var(--text)] border border-[var(--border)] rounded-lg px-1 py-1 text-[10px] font-latin"><option value="">{tr("اختر باقة")}</option>{boostProducts.map((product) => <option key={product.id} value={product.id}>{product.duration_hours}h · {product.cost} Coins</option>)}</select><button data-testid={`boost-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); boostListing(l); }} disabled={boostBusy === l.id || !boostProductId} className="bg-[var(--primary)] text-[var(--primary-fg)] px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold disabled:opacity-50 inline-flex items-center gap-1">{boostBusy === l.id ? "…" : <><Sparkles className="w-3 h-3" />{tr("رَوِّج")}</>}</button></>}
+                                    {l.is_boosted ? <span className="flex-1 bg-amber-500 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Star className="w-3 h-3 fill-current" />{tr("مُروَّج")}</span> : <button data-testid={`boost-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBoostListing(l); }} className="flex-1 bg-[var(--primary)] text-[var(--primary-fg)] px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{tr("رَوِّج")}</button>}
                                 </div>
                                 <button data-testid={`del-listing-${l.id}`} onClick={() => removeListing(l.id)} className="absolute top-2 left-2 z-20 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                                     <Trash2 className="w-3.5 h-3.5" />

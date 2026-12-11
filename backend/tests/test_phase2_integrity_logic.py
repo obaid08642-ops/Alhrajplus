@@ -27,6 +27,6 @@ def test_welcome_coins_amount_is_bounded_and_never_cash(monkeypatch):
     monkeypatch.setenv("WELCOME_COINS_BONUS", "-99")
     assert _welcome_coins_amount() == 0
     monkeypatch.setenv("WELCOME_COINS_BONUS", "invalid")
-    assert _welcome_coins_amount() == 10
+    assert _welcome_coins_amount() == 30
     monkeypatch.delenv("WELCOME_COINS_BONUS", raising=False)
-    assert _welcome_coins_amount() == 10
+    assert _welcome_coins_amount() == 30

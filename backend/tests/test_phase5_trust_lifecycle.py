@@ -77,7 +77,8 @@ def test_lifetimes_by_category_and_config_override():
     cfg = tl.lifecycle_config({"lifetimes": {"phones": 10},
                                "renew_coins": 5, "reminder_days": 2})
     assert tl.lifetime_days("phones", cfg) == 10
-    assert cfg["renew_coins"] == 5 and cfg["reminder_days"] == 2
+    # Owner model: renew is always free; stored renew_coins ignored.
+    assert cfg["renew_coins"] == 0 and cfg["reminder_days"] == 2
     bad = tl.lifecycle_config({"lifetimes": {"phones": 99999},
                                "renew_coins": -3})
     assert tl.lifetime_days("phones", bad) == tl.DEFAULT_LIFETIME_DAYS
@@ -414,16 +415,16 @@ def test_renew_expired_free_by_default(fake):
     assert exc.value.status_code == 403
 
 
-def test_renew_charges_configured_coins_once(fake):
+def test_renew_free_even_with_legacy_configured_coins(fake):
     db, _ = fake
     db.settings.rows.append({"_key": "site_controls_lifecycle",
                              "value": {"renew_coins": 20}})
     out = run(server.renew_listing(
         "soon", body={"idempotency_key": "k1"}, user={"id": "seller1"}))
-    assert out["charged_coins"] == 20 and out["balance"] == 30
+    assert out["charged_coins"] == 0  # renew is always free (owner)
     out2 = run(server.renew_listing(
         "soon", body={"idempotency_key": "k1"}, user={"id": "seller1"}))
-    assert out2["charged_coins"] == 0  # duplicate key: no double charge
+    assert out2["charged_coins"] == 0
 
 
 def test_map_search_country_scoped_and_filtered(fake):
@@ -450,15 +451,15 @@ def test_masked_call_endpoint_honest_503(fake):
 
 # ------------------------------------------------------- closure fixes
 
-def test_renew_never_stacks_or_double_charges(fake):
+def test_renew_never_stacks_and_stays_free(fake):
     db, _ = fake
     db.settings.rows.append({"_key": "site_controls_lifecycle",
                              "value": {"renew_coins": 20}})
     out = run(server.renew_listing("soon", body={}, user={"id": "seller1"}))
-    assert out["charged_coins"] == 20
+    assert out["charged_coins"] == 0  # free even with legacy config
     row = next(r for r in db.listings.rows if r["id"] == "soon")
     first_expiry, first_count = row["expires_at"], row["renew_count"]
-    # Double tap / replay without a key: no stacking, no second charge.
+    # Double tap / replay without a key: no stacking, still free.
     out2 = run(server.renew_listing("soon", body={}, user={"id": "seller1"}))
     assert out2["charged_coins"] == 0 and out2.get("already_renewed")
     row = next(r for r in db.listings.rows if r["id"] == "soon")

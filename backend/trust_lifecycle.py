@@ -304,7 +304,10 @@ def lifecycle_config(stored: Optional[dict]) -> dict:
         "default_lifetime_days": _int("default_lifetime_days",
                                       DEFAULT_LIFETIME_DAYS, 1, 365),
         "reminder_days": _int("reminder_days", DEFAULT_REMINDER_DAYS, 0, 30),
-        "renew_coins": _int("renew_coins", DEFAULT_RENEW_COINS, 0, 100000),
+        # Owner model: renew/republish is free, always. A stored
+        # renew_coins value (legacy admin config) is ignored so no
+        # configuration can reintroduce a charge for renewing.
+        "renew_coins": 0,
         "masked_numbers": {
             # OFF until the owner picks a telephony provider. Enabling the
             # flag alone never fakes a masked call (see masked_numbers.py).

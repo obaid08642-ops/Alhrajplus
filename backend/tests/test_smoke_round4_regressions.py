@@ -42,7 +42,8 @@ def test_admin_coins_grant_route_registered():
 def test_boost_replayed_idempotency_key_never_recharges(mock_db):
     async def run():
         await mock_db.users.insert_one(
-            {"id": "seller", "country_code": "SA", "coins_balance": 300})
+            {"id": "seller", "country_code": "SA", "coins_balance": 300,
+             "email_verified": True})  # Slice B spend gate
         await mock_db.listings.insert_one(
             {"id": "l1", "user_id": "seller", "country_code": "SA",
              "status": "active", "is_boosted": False})
