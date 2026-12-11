@@ -52,6 +52,15 @@ services:
         value: https://alhraj.online
       - key: APP_ENV
         value: production
+      # X-Forwarded-For trust depth (smoke round 9): how many proxies
+      # APPEND to XFF in front of this process. Default in code is 1
+      # (single platform ingress, direct API traffic). Web traffic
+      # arriving via the Vercel /api rewrite crosses one more appending
+      # proxy than direct mobile traffic, so no single value is exact
+      # for both paths — set deliberately for the live topology
+      # (0 = ignore XFF entirely) and verify from admin audit IPs.
+      - key: TRUSTED_PROXY_HOPS
+        sync: false
 
   # External, single-run health and indexing check. Render bills cron execution
   # by active seconds and documents a $1/month minimum per cron service.

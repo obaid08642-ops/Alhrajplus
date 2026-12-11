@@ -23,7 +23,7 @@ export default function ListingLifecyclePanel() {
         const label = explicit.length ? `${explicit.length} ${tr("إعلان محدد")}` : `${tr("كل الإعلانات الأقدم من")} ${ageDays} ${tr("يومًا")}`;
         if (!window.confirm(`${tr("سيتم حذف")} ${label} ${tr("نهائيًا من قاعدة البيانات وجدولة حذف الصور والفيديوهات من Cloudinary. هل أنت متأكد؟")}`)) return;
         setBusy(true);
-        try { const { data } = await api.post("/admin/listings/bulk-delete", explicit.length ? { ids: explicit } : { older_than_days: ageDays, status }); toast.success(`${tr("تم حذف")} ${data.deleted} ${tr("إعلان")}. ${tr("تمت جدولة")} ${data.media_queued} ${tr("وسيط")}.`); await load(); } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر الحذف الجماعي")); } finally { setBusy(false); }
+        try { const { data } = await api.post("/admin/listings/bulk-delete", explicit.length ? { ids: explicit, dry_run: false, confirm: "DELETE_LISTINGS" } : { older_than_days: ageDays, status, dry_run: false, confirm: "DELETE_LISTINGS" }); toast.success(`${tr("تم حذف")} ${data.deleted} ${tr("إعلان")}. ${tr("تمت جدولة")} ${data.media_queued} ${tr("وسيط")}.`); await load(); } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر الحذف الجماعي")); } finally { setBusy(false); }
     };
     const preview = async () => { try { const { data } = await api.post("/admin/listings/bulk-delete", { older_than_days: ageDays, status, dry_run: true }); toast.info(`${tr("عدد الإعلانات المطابقة")}: ${data.matched}`); } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر المعاينة")); } };
     return <div className="space-y-4" data-testid="listing-lifecycle-panel">

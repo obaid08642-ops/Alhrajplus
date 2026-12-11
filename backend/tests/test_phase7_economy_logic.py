@@ -99,7 +99,7 @@ class Db:
         self.share_reward_caps = Collection()  # round-5 daily cap
         self.coins_ledger = Collection()
         self.analytics_events = Collection()
-        self.listings = BoostListings([{"id": "listing-1", "country_code": "SA", "status": "active", "user_id": "seller"}, {"id": "listing-boost", "country_code": "SA", "user_id": "sharer", "is_boosted": False}])
+        self.listings = BoostListings([{"id": "listing-1", "country_code": "SA", "status": "active", "user_id": "seller"}, {"id": "listing-boost", "country_code": "SA", "user_id": "sharer", "is_boosted": False, "status": "active", "moderation": "approved"}])
         self.economy_config = Collection([{"id": "default", "share_open_coins": 2, "share_rewards_enabled": True}])
         self.referral_events = Collection()
         self.email_verify_tokens = Collection()

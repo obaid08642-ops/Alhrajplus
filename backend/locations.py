@@ -34,7 +34,7 @@ import asyncio
 from typing import Optional, List, Dict, Tuple
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, Response, UploadFile, File, Header, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # Languages we localise to.
 SUPPORTED_LANGS = ["ar", "en", "fr", "ur", "hi", "bn", "pa"]
@@ -466,27 +466,28 @@ from search_engine import normalize_arabic as _normalize_arabic
 
 
 class LocationNodeIn(BaseModel):
-    country: str
-    level: str  # adm1|adm2|adm3|city
-    parent_id: Optional[str] = None
-    name_ar: str
-    name_en: Optional[str] = None
-    aliases: List[str] = []
-    lat: Optional[float] = None
-    lng: Optional[float] = None
-    population: Optional[int] = None
-    sort: Optional[int] = None
+    # Round 9 bounds: unbounded names/aliases/coords were storable.
+    country: str = Field(min_length=2, max_length=2)
+    level: str = Field(pattern="^(adm1|adm2|adm3|city)$")
+    parent_id: Optional[str] = Field(default=None, max_length=120)
+    name_ar: str = Field(min_length=1, max_length=120)
+    name_en: Optional[str] = Field(default=None, max_length=120)
+    aliases: List[str] = Field(default_factory=list, max_length=20)
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lng: Optional[float] = Field(default=None, ge=-180, le=180)
+    population: Optional[int] = Field(default=None, ge=0, le=100_000_000)
+    sort: Optional[int] = Field(default=None, ge=0, le=10**9)
 
 
 class LocationNodePatch(BaseModel):
-    name_ar: Optional[str] = None
-    name_en: Optional[str] = None
-    aliases: Optional[List[str]] = None
-    parent_id: Optional[str] = None
-    lat: Optional[float] = None
-    lng: Optional[float] = None
-    population: Optional[int] = None
-    sort: Optional[int] = None
+    name_ar: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    name_en: Optional[str] = Field(default=None, max_length=120)
+    aliases: Optional[List[str]] = Field(default=None, max_length=20)
+    parent_id: Optional[str] = Field(default=None, max_length=120)
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lng: Optional[float] = Field(default=None, ge=-180, le=180)
+    population: Optional[int] = Field(default=None, ge=0, le=100_000_000)
+    sort: Optional[int] = Field(default=None, ge=0, le=10**9)
     active: Optional[bool] = None
 
 
@@ -687,9 +688,25 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
     async def detect_country(request: Request,
                              x_forwarded_for: Optional[str] = Header(None)):
         """Best-effort IP→country lookup (ip-api.com → ipapi.co → ipinfo.io)."""
-        ip = (x_forwarded_for or "").split(",")[0].strip() or (
+        # Round 9 trusted-hop IP (mirrors server._client_ip): only
+        # the entry appended by our own proxy is believable.
+        try:
+            _hops = max(0, min(int(os.environ.get(
+                "TRUSTED_PROXY_HOPS", "1")), 10))
+        except (TypeError, ValueError):
+            _hops = 1
+        _parts = [x.strip() for x in (x_forwarded_for or "").split(",")
+                  if x.strip()]
+        ip = (_parts[-_hops] if _hops and len(_parts) >= _hops else "") or (
             request.client.host if request.client else "")
-        if not ip or ip.startswith(("127.", "10.", "192.168.", "::1")):
+        # Re-review: validate like server._client_ip — an unvalidated
+        # segment flowed into the provider URL path, and the prefix
+        # private-check missed 172.16/12, CGNAT, link-local, v6 ULA.
+        try:
+            import ipaddress as _ipa
+            if not _ipa.ip_address(ip).is_global:
+                ip = ""
+        except ValueError:
             ip = ""
         providers = [
             ("ip-api.com", f"http://ip-api.com/json/{ip}?fields=countryCode" if ip else "http://ip-api.com/json/?fields=countryCode", "countryCode"),
@@ -752,7 +769,10 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         cc, index = await _index_for(country)
         rows = [n for n in index.nodes if n["country"] == cc]
         if parent_id:
-            rows = list(index.children.get(parent_id, []))
+            # Round 9: children of a foreign parent must not leak
+            # into this country's admin tree.
+            rows = [n for n in index.children.get(parent_id, [])
+                    if n["country"] == cc]
         elif not q and not level and not needs_parent:
             rows = [n for n in rows if n.get("parent_id") is None]
         if level:
@@ -897,11 +917,15 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         return {"ok": True, "id": loc_id, "active": False}
 
     @router.post("/admin/import-seed")
-    async def admin_import_seed(country: Optional[str] = Query(None),
+    async def admin_import_seed(country: Optional[str] = Query(None, max_length=8),
                                 user=_admin_dep()):
-        counts = await _import_seed(db, country.upper() if country else None)
+        # Round 9: 7-country allowlist before any path is built.
+        cc = str(country or "").strip().upper() or None
+        if cc is not None and cc not in _CORE_COUNTRIES:
+            raise HTTPException(422, "unsupported country")
+        counts = await _import_seed(db, cc)
         _cache_clear()
-        await _audit(user, "location_import_seed", country or "all", counts)
+        await _audit(user, "location_import_seed", cc or "all", counts)
         return {"ok": True, **counts}
 
     @router.post("/admin/import")
@@ -910,8 +934,18 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         """Upload a GeoNames XX.txt; rows convert to canonical nodes and
         upsert by slug id (admin edits preserved, nothing wiped)."""
         cc = country.upper()
+        # Round 9: only the 7 supported markets are importable, and
+        # the upload is read with a hard bound (was unbounded).
+        if cc not in _CORE_COUNTRIES:
+            raise HTTPException(422, "unsupported country")
+        _MAX_IMPORT_BYTES = 32 * 1024 * 1024
         try:
-            raw = (await file.read()).decode("utf-8", errors="replace")
+            blob = await file.read(_MAX_IMPORT_BYTES + 1)
+            if len(blob) > _MAX_IMPORT_BYTES:
+                raise HTTPException(413, "import file too large (max 32MB)")
+            raw = blob.decode("utf-8", errors="replace")
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(400, f"could not read file: {e}")
         records = parse_geonames_file(raw, cc)

@@ -57,7 +57,7 @@ export default function AdminNotificationsPanel() {
         if (!window.confirm(`${tr("سيتم إرسال هذا الإشعار للمستخدمين")} (${form.target}). ${tr("متابعة؟")}`)) return;
         setBusy(true);
         try {
-            const { data } = await api.post("/admin/notifications/broadcast", form);
+            const { data } = await api.post("/admin/notifications/broadcast", { ...form, idempotency_key: `bcast-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` });
             setResult(data);
             setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, url: "", image: "" });
         } catch (e) {
@@ -132,7 +132,7 @@ export default function AdminNotificationsPanel() {
                                 <option value="inactive">{tr("غير النشطين")}</option>
                             </select>
                         </div>
-                        {form.target === "country" && (
+                        {(form.target === "country" || form.target === "category") && (
                             <div>
                                 <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1">{tr("رمز الدولة")}</label>
                                 <input value={form.country_code} onChange={(e) => setForm({ ...form, country_code: e.target.value.toUpperCase() })} maxLength={2} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] outline-none focus:border-[var(--primary)] text-[var(--text)]" placeholder="SA / AE / KW..." />
