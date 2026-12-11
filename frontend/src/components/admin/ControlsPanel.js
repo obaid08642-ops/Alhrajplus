@@ -111,9 +111,7 @@ export default function ControlsPanel() {
                 <label className="block text-xs text-[var(--text-muted)]">{tr("تذكير قبل الانتهاء (يوم)")}
                     <input type="number" min="0" max="30" className={inputCls} value={lifecycle.reminder_days ?? 3} onChange={(e) => setLifecycle({ ...lifecycle, reminder_days: Number(e.target.value) })} />
                 </label>
-                <label className="block text-xs text-[var(--text-muted)]">{tr("تكلفة التجديد بالنقاط (0 = مجاني)")}
-                    <input type="number" min="0" className={inputCls} value={lifecycle.renew_coins ?? 0} onChange={(e) => setLifecycle({ ...lifecycle, renew_coins: Number(e.target.value) })} />
-                </label>
+                {/* Renewal is always free (owner model); no renew charge exists to configure. */}
                 <label className="flex items-center gap-2 text-sm text-[var(--text)]">
                     <input type="checkbox" checked={!!lifecycle.masked_numbers?.enabled} onChange={(e) => setLifecycle({ ...lifecycle, masked_numbers: { ...lifecycle.masked_numbers, enabled: e.target.checked } })} />
                     {tr("الرقم المقنّع (يتطلب مزوّد اتصالات — غير مفعّل افتراضيًا)")}
@@ -121,7 +119,7 @@ export default function ControlsPanel() {
                 <label className="block text-xs text-[var(--text-muted)]">{tr("مزود الرقم المقنّع")}
                     <input dir="ltr" className={inputCls} value={lifecycle.masked_numbers?.provider || ""} onChange={(e) => setLifecycle({ ...lifecycle, masked_numbers: { ...lifecycle.masked_numbers, provider: e.target.value } })} placeholder="provider-name" />
                 </label>
-                <button onClick={() => save("lifecycle", lifecycle)} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 text-xs font-bold">{tr("حفظ التحكمات")}</button>
+                <button onClick={() => save("lifecycle", { ...lifecycle, renew_coins: 0 })} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 text-xs font-bold">{tr("حفظ التحكمات")}</button>
             </section>
         </div>
     );

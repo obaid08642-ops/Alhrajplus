@@ -117,7 +117,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "اقتراح السعر بالذكاء الاصطناعي",
         camera: "الكاميرا", gallery: "المعرض",
         zoom_in: "تكبير", zoom_out: "تصغير", close: "إغلاق",
-        premium_locked: "الباقات المدفوعة معطلة — جميع الميزات مجانية حالياً",
+        premium_locked: "النشر والتجديد مجانيان دائماً — Coins تُكسب فقط ولا تُشترى",
         Coins: "Coins", "تستخدم Coins لترويج إعلاناتك": "تستخدم Coins لترويج إعلاناتك", "آخر حركة": "آخر حركة",
     },
     en: {
@@ -157,7 +157,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "AI Price Suggestion",
         camera: "Camera", gallery: "Gallery",
         zoom_in: "Zoom In", zoom_out: "Zoom Out", close: "Close",
-        premium_locked: "Premium packages disabled — all features free for now",
+        premium_locked: "Posting and renewing are always free — Coins are earned only, never bought",
         Coins: "Coins", "تستخدم Coins لترويج إعلاناتك": "Use Coins to boost your listings", "آخر حركة": "Latest activity",
     },
     ur: {
@@ -197,7 +197,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "AI قیمت تجویز",
         camera: "کیمرا", gallery: "گیلری",
         zoom_in: "زوم ان", zoom_out: "زوم آؤٹ", close: "بند",
-        premium_locked: "پریمیم پیکجز معطل ہیں",
+        premium_locked: "پوسٹ کرنا اور تجدید ہمیشہ مفت ہے — Coins صرف کمائے جاتے ہیں، خریدے نہیں جاتے",
     },
     hi: {
         site_name: "हराज प्लस", tagline: "खरीदें और बेचें",
@@ -234,7 +234,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "AI मूल्य सुझाव",
         camera: "कैमरा", gallery: "गैलरी",
         zoom_in: "ज़ूम इन", zoom_out: "ज़ूम आउट", close: "बंद",
-        premium_locked: "प्रीमियम पैकेज अक्षम",
+        premium_locked: "पोस्ट करना और रिन्यू करना हमेशा मुफ़्त है — Coins केवल कमाए जाते हैं, खरीदे नहीं जाते",
     },
     bn: {
         site_name: "হারাজ প্লাস", tagline: "কিনুন ও বিক্রি করুন",
@@ -271,7 +271,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "AI মূল্য পরামর্শ",
         camera: "ক্যামেরা", gallery: "গ্যালারি",
         zoom_in: "জুম ইন", zoom_out: "জুম আউট", close: "বন্ধ",
-        premium_locked: "প্রিমিয়াম প্যাকেজ নিষ্ক্রিয়",
+        premium_locked: "পোস্ট ও রিনিউ সবসময় ফ্রি — Coins শুধু অর্জন করা যায়, কেনা যায় না",
     },
     fr: {
         site_name: "Haraj Plus", tagline: "Acheter et Vendre",
@@ -308,7 +308,7 @@ const TRANSLATIONS = {
         ai_price_suggest: "Suggestion IA prix",
         camera: "Caméra", gallery: "Galerie",
         zoom_in: "Zoom +", zoom_out: "Zoom -", close: "Fermer",
-        premium_locked: "Forfaits désactivés",
+        premium_locked: "Publier et renouveler sont toujours gratuits — les Coins se gagnent, ils ne s'achètent pas",
     },
 };
 

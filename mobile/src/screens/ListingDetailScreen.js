@@ -7,6 +7,7 @@ import api from "../api";
 import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
+import { promptFeatureBoost } from "../featureBoost";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard, { relativeTime } from "../components/ListingCard";
 import { HideListingButtonMobile, MuteButtonMobile } from "../components/HideMuteButtonsMobile";
@@ -73,7 +74,6 @@ export default function ListingDetailScreen({
   const [commentError, setCommentError] = useState("");
   const [boostProducts, setBoostProducts] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [boostBusy, setBoostBusy] = useState(false);
   const carouselRef = useRef(null);
   const scrollRef = useRef(null);
   const auctionPanelY = useRef(0);
@@ -301,25 +301,9 @@ export default function ListingDetailScreen({
     }]);
   };
   const promoteListing = () => {
-    if (!boostProducts.length) {
-      Alert.alert(t("الترويج غير متاح"), t("لا توجد منتجات ترويج مفعلة حالياً."));
-      return;
-    }
-    const choose = async product => {
-      setBoostBusy(true);
-      try {
-        const key = `boost_${listing.id}_${product.id}_${Date.now()}`;
-        const { data } = await api.post(`/listings/${listing.id}/boost`, { product_id: product.id, idempotency_key: key });
-        setListing(current => current ? { ...current, is_boosted: !!data?.is_boosted, boost_until: data?.boost_until || current.boost_until, boost_product_id: data?.product_id || product.id } : current);
-        Alert.alert(t("تم"), t("تم ترويج الإعلان بنجاح"));
-      } catch (e) {
-        Alert.alert(t("تعذر الترويج"), e?.response?.data?.detail || t("تحقق من رصيد Coins ثم أعد المحاولة."));
-      } finally { setBoostBusy(false); }
-    };
-    Alert.alert(t("اختر باقة الترويج"), t("سيُخصم من Coins فقط بعد التأكيد."), [
-      ...boostProducts.map(product => ({ text: `${product.duration_hours}h · ${product.cost} Coins · ×${product.strength}`, onPress: () => choose(product) })),
-      { text: t("إلغاء"), style: "cancel" },
-    ]);
+    promptFeatureBoost({ t, listingId: listing.id, products: boostProducts, onDone: (data) => {
+      setListing(current => current ? { ...current, is_boosted: !!data?.is_boosted, boost_until: data?.boost_until || current.boost_until, boost_product_id: data?.product_id || current.boost_product_id } : current);
+    } });
   };
   const togglePauseResume = async () => {
     try {
@@ -530,8 +514,8 @@ export default function ListingDetailScreen({
       }]} testID="owner-republish-btn">
                         <Text style={styles.smallBtnText}>{t("تجديد")}</Text>
                     </TouchableOpacity>
-                    {!listing.is_boosted ? <TouchableOpacity onPress={promoteListing} disabled={boostBusy} style={[styles.smallBtn, { backgroundColor: "#F59E0B", opacity: boostBusy ? 0.55 : 1 }]} testID="owner-boost-btn">
-                        <Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{boostBusy ? t("جارٍ الترويج...") : t("رَوِّج")}</Text>
+                    {!listing.is_boosted ? <TouchableOpacity onPress={promoteListing} style={[styles.smallBtn, { backgroundColor: "#F59E0B" }]} testID="owner-boost-btn">
+                        <Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{t("رَوِّج")}</Text>
                     </TouchableOpacity> : <View style={[styles.smallBtn, { backgroundColor: "#D97706" }]} testID="owner-boosted-status"><Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{t("مُروَّج")}</Text></View>}
                     {!isJobListing(listing) && <TouchableOpacity onPress={markSold} style={[styles.smallBtn, {
         backgroundColor: theme.colors.accent

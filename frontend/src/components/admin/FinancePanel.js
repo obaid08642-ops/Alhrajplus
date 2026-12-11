@@ -14,19 +14,14 @@ export default function FinancePanel() {
                 <h3 className="font-arabic font-black text-lg text-[var(--text)] mb-3 flex items-center gap-2"><DollarSign className="w-5 h-5 text-emerald-600" /> {tr("ملخص المالية")}</h3>
                 {finance === null ? <div className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("جاري التحميل...")}</div> : (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <FinanceCard label={tr("إجمالي العمولات")} value={finance.total_commission || 0} suffix="ر.س" />
-                        <FinanceCard label={tr("معاملات هذا الشهر")} value={finance.this_month_count || 0} />
-                        <FinanceCard label={tr("محافظ المستخدمين")} value={finance.total_wallets || 0} suffix="ر.س" />
-                        <FinanceCard label={tr("سحوبات معلقة")} value={finance.pending_withdrawals || 0} />
+                        {/* Points-only platform: no commissions, cash
+                            wallets or withdrawals exist to report. */}
+                        <FinanceCard label={tr("إجمالي الإعلانات")} value={finance.total_listings || 0} />
                     </div>
                 )}
             </div>
-            <div className="bg-[var(--surface)] rounded-2xl p-5 border border-[var(--border)]">
-                <h4 className="font-arabic font-bold text-base text-[var(--text)] mb-3">{tr("أعلى البائعين")}</h4>
-                <div className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("ستظهر هنا عند تفعيل المعاملات والبائعين الموثقين.")}</div>
-            </div>
             <div className="bg-amber-50 dark:bg-amber-900/20 rounded-2xl p-4 border border-amber-300/40 text-sm font-arabic-body text-amber-900 dark:text-amber-200">
-                {tr("ℹ️ المنصة لا تحتفظ بأموال الصفقات ولا تحجزها؛ جميع المعاملات والدفع بين البائع والمشتري مباشرة وبدون رسوم منصة.")}
+                {tr("ℹ️ المنصة لا تحتفظ بأموال الصفقات ولا تحجزها؛ جميع المعاملات والدفع بين البائع والمشتري مباشرة وبدون رسوم منصة.")} {tr("Coins تُكسب فقط ولا تُشترى — النشر والتجديد مجانيان دائماً.")}
             </div>
         </div>
     );

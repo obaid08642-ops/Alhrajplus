@@ -97,14 +97,20 @@ def test_share_open_visitor_rotation_hits_daily_cap(mock_db, monkeypatch):
             [True] * cap + [False] * 5
         assert results[-1]["reason"] == "daily_cap"
         user = await mock_db.users.find_one({"id": "sharer"})
-        assert user["coins_balance"] == cap * 2  # default reward
+        assert user["coins_balance"] == cap * 1  # Slice B: 1 coin, cap 10/day
     asyncio.run(run())
 
 
 def test_grant_and_spend_key_mismatch_conflict(mock_db):
     async def run():
         await mock_db.users.insert_one(
-            {"id": "u1", "country_code": "SA", "coins_balance": 0})
+            {"id": "u1", "country_code": "SA", "coins_balance": 0,
+             "email_verified": True})  # Slice B spend gate
+        await mock_db.listings.insert_one(
+            {"id": "u1-ad", "user_id": "u1", "country_code": "SA",
+             "status": "active", "moderation": "approved",
+             "title": "U1 ad", "description": "approved listing",
+             "category": "cars", "price": 10, "images": []})
         admin = {"id": "admin", "role": "admin", "country_code": "SA"}
         grant = server.CoinsGrantIn(user_id="u1", amount=50,
                                     purpose="grant5",

@@ -18,10 +18,31 @@ class Result:
         self.upserted_id = "new" if upserted else None
 
 
+class Cursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def limit(self, _n):
+        return self
+
+    def sort(self, *_a):
+        return self
+
+    async def to_list(self, length=None):
+        return [dict(r) for r in self.rows[:length]]
+
+
 class Collection:
     def __init__(self, rows=None):
         self.rows = rows or []
         self.inserts = []
+
+    def find(self, query=None, *_args, **_kwargs):
+        query = query or {}
+        rows = [r for r in self.rows
+                if all(r.get(k) == v for k, v in query.items()
+                       if not isinstance(v, dict))]
+        return Cursor(rows)
 
     async def find_one(self, query, *_args, **_kwargs):
         for row in self.rows:
@@ -34,6 +55,8 @@ class Collection:
             if all(row.get(k) == v for k, v in query.items() if not isinstance(v, dict)):
                 if "$set" in update:
                     row.update(update["$set"])
+                for k, v in update.get("$inc", {}).items():
+                    row[k] = row.get(k, 0) + v
                 return Result(0, False) if "$setOnInsert" in update else Result()
         if upsert:
             row = dict(update.get("$setOnInsert", {})); row.update(update.get("$set", {})); self.rows.append(row); return Result(1, True)
@@ -41,6 +64,31 @@ class Collection:
 
     async def insert_one(self, doc):
         self.rows.append(dict(doc)); self.inserts.append(dict(doc)); return Result()
+
+    async def count_documents(self, query):
+        def match(row, q):
+            for k, v in q.items():
+                if k == "$or":
+                    if not any(match(row, c) for c in v):
+                        return False
+                elif isinstance(v, dict):
+                    for op, operand in v.items():
+                        if op == "$gt" and not str(row.get(k) or "") > str(operand):
+                            return False
+                        if op == "$ne" and row.get(k) == operand:
+                            return False
+                        if op == "$in" and row.get(k) not in operand:
+                            return False
+                        if op == "$nin" and row.get(k) in operand:
+                            return False
+                        if op == "$lte" and not str(row.get(k) or "") <= str(operand):
+                            return False
+                        if op == "$exists" and (k in row) != operand:
+                            return False
+                elif row.get(k) != v:
+                    return False
+            return True
+        return sum(1 for row in self.rows if match(row, query))
 
     async def delete_one(self, query):
         for index, row in enumerate(self.rows):
@@ -93,7 +141,7 @@ class Users(Collection):
 
 class Db:
     def __init__(self):
-        self.users = Users([{"id": "sharer", "coins_balance": 300, "country_code": "SA"}, {"id": "viewer", "coins_balance": 0, "country_code": "SA"}])
+        self.users = Users([{"id": "sharer", "coins_balance": 300, "country_code": "SA", "email_verified": True, "referral_code": "REF123"}, {"id": "viewer", "coins_balance": 0, "country_code": "SA"}])
         self.listing_shares = Collection([{"id": "share-1", "listing_id": "listing-1", "sharer_id": "sharer", "country_code": "SA"}])
         self.share_opens = Collection()
         self.share_reward_caps = Collection()  # round-5 daily cap
@@ -103,6 +151,16 @@ class Db:
         self.economy_config = Collection([{"id": "default", "share_open_coins": 2, "share_rewards_enabled": True}])
         self.referral_events = Collection()
         self.email_verify_tokens = Collection()
+        # Slice B earn state.
+        self.coins_earn_caps = Collection()
+        self.coins_cap_counters = Collection()
+        self.coins_pending_awards = Collection()
+        self.coins_publish_events = Collection()
+        self.coins_listing_fingerprints = Collection()
+        self.coins_milestone_claims = Collection()
+        self.ratings = Collection()
+        self.reports = Collection()
+        self.auth_sessions = Collection()
 
 
 def test_share_open_rewards_once_and_blocks_self(monkeypatch):
@@ -139,14 +197,14 @@ def test_admin_economy_config_updates_runtime_products(monkeypatch):
         return None
     monkeypatch.setattr(server, "_admin_log", no_log)
 
-    body = server.EconomyConfigIn(welcome_coins=17, referral_coins=31, share_open_coins=4, referral_enabled=True, share_rewards_enabled=True, boost_products=[{"id": "priority_48h", "cost": 77, "duration_hours": 48, "strength": 3}])
+    body = server.EconomyConfigIn(welcome_coins=17, referral_coins=31, share_open_coins=4, referral_enabled=True, share_rewards_enabled=True, boost_products=[{"id": "priority_2h", "cost": 77, "duration_hours": 2, "strength": 3}])
     result = asyncio.run(server.update_economy_config(body, {"id": "admin", "role": "admin"}))
     assert result["welcome_coins"] == 17
-    assert result["boost_products"] == [{"id": "priority_48h", "cost": 77, "duration_hours": 48, "strength": 3}]
+    assert result["boost_products"] == [{"id": "priority_2h", "cost": 77, "duration_hours": 2, "strength": 3}]
     assert asyncio.run(server._economy_config())["share_open_coins"] == 4
 
 
-def test_email_verification_qualifies_referral_once(monkeypatch):
+def test_email_verification_alone_does_not_qualify_referral(monkeypatch):
     db = Db(); monkeypatch.setattr(server, "db", db)
     db.users.rows[0]["referral_code"] = "REF123"
     db.users.rows.append({"id": "invitee", "coins_balance": 0, "country_code": "SA", "email_verified": False, "email": "invitee@example.com"})
@@ -155,8 +213,12 @@ def test_email_verification_qualifies_referral_once(monkeypatch):
 
     result = asyncio.run(server.verify_email("verify-token", object()))
     assert result["success"] is True
-    assert db.users.rows[0]["coins_balance"] == 325
-    assert db.referral_events.rows[0]["status"] == "rewarded"
+    # Slice B: qualified invite also needs an approved listing and
+    # a 7-day-old account, so the inviter is not paid yet; the
+    # invitee receives the one-time welcome 30 on verification.
+    assert db.users.rows[0]["coins_balance"] == 300
+    assert db.referral_events.rows[0]["status"] == "pending"
+    assert db.users.rows[2]["coins_balance"] == 30
     assert db.users.rows[2]["email_verified"] is True
     assert db.email_verify_tokens.rows == []
 
@@ -170,9 +232,10 @@ def test_listing_share_and_boost_use_runtime_product(monkeypatch):
     duplicate = asyncio.run(server.create_listing_share("listing-1", server.ListingShareIn(client_share_id="client-share-123", channel="native"), {"id": "sharer", "country_code": "SA"}))
     assert duplicate["duplicate"] is True
 
-    db.economy_config.rows[0]["boost_products"] = [{"id": "priority_48h", "cost": 77, "duration_hours": 48, "strength": 3}]
-    response = asyncio.run(server.boost_listing("listing-boost", {"id": "sharer", "role": "user", "country_code": "SA"}, {"product_id": "priority_48h", "idempotency_key": "boost-test-123"}))
+    db.economy_config.rows[0]["economy_version"] = 2
+    db.economy_config.rows[0]["boost_products"] = [{"id": "priority_2h", "cost": 77, "duration_hours": 2, "strength": 3}]
+    response = asyncio.run(server.boost_listing("listing-boost", {"id": "sharer", "role": "user", "country_code": "SA"}, {"product_id": "priority_2h", "idempotency_key": "boost-test-123"}))
     assert response["charged_coins"] == 77
-    assert response["product_id"] == "priority_48h"
+    assert response["product_id"] == "priority_2h"
     assert db.users.rows[0]["coins_balance"] == 223
     assert db.listings.rows[1]["boost_strength"] == 3

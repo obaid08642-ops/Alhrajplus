@@ -1140,12 +1140,32 @@ def main():
                                         f"smoke-boost0-{suffix}"},
                               headers=h_pts)
             r_det = c.get(f"/api/listings/{pts_lid}")
-            check("points: boost with insufficient balance 402, not boosted",
-                  r_boost0.status_code == 402
+            check("points: new account spend locked until verified+approved",
+                  r_boost0.status_code == 403
+                  and "coins_spend_locked" in r_boost0.text
                   and not r_det.json().get("is_boosted")
                   and balance(h_pts) == 0,
                   f"boost={r_boost0.status_code} "
                   f"is_boosted={r_det.json().get('is_boosted')}")
+            # Verify email (welcome 30 auto-awards) + admin-approve
+            # the listing (publish earn 5 pending 48h) to unlock spend.
+            async def _pts_verify():
+                tok_doc = await server.db.email_verify_tokens.find_one(
+                    {"user_id": pts_id}, {"_id": 0, "token": 1})
+                return (tok_doc or {}).get("token")
+            _pts_tok = asyncio.run(_pts_verify())
+            if _pts_tok:
+                c.get("/api/auth/verify-email",
+                      params={"token": _pts_tok})
+            c.post(f"/api/admin/listings/{pts_lid}/approve",
+                   headers=h_admin)
+            r_me_pts = c.get("/api/coins/me", headers=h_pts)
+            check("points: welcome 30 on verification, publish 5 pending",
+                  balance(h_pts) == 30
+                  and r_me_pts.json().get("pending_coins", 0) >= 5
+                  and r_me_pts.json().get("spend_gate", {}).get(
+                      "allowed") is True,
+                  f"balance={balance(h_pts)} me={r_me_pts.text[:160]}")
             grant_body = {"user_id": pts_id, "amount": 300,
                           "purpose": "smoke_grant",
                           "idempotency_key": f"smoke-grant-{suffix}"}
@@ -1163,7 +1183,7 @@ def main():
                   r_g1.status_code == 200 and r_g2.status_code == 200
                   and r_g2.json().get("duplicate") is True
                   and r_g3.status_code == 403
-                  and balance(h_pts) == 300 and len(grants) == 1,
+                  and balance(h_pts) == 330 and len(grants) == 1,
                   f"g1={r_g1.status_code} g2={r_g2.text[:80]} "
                   f"g3={r_g3.status_code} balance={balance(h_pts)} "
                   f"grants={len(grants)}")
@@ -1190,7 +1210,7 @@ def main():
                   and r_b1.json().get("charged_coins")
                   == quote.get("final_cost")
                   and r_det.json().get("is_boosted") is True
-                  and balance(h_pts) == 300 - quote.get("final_cost", 0),
+                  and balance(h_pts) == 330 - quote.get("final_cost", 0),
                   f"{r_b1.status_code} {r_b1.text[:140]} "
                   f"balance={balance(h_pts)}")
             r_b2 = c.post(f"/api/listings/{pts_lid}/boost",
@@ -1200,7 +1220,7 @@ def main():
                           headers=h_pts)
             check("points: no re-feature before expiry (409, no charge)",
                   r_b2.status_code == 409
-                  and balance(h_pts) == 300 - quote.get("final_cost", 0),
+                  and balance(h_pts) == 330 - quote.get("final_cost", 0),
                   f"{r_b2.status_code} {r_b2.text[:120]}")
             c.delete(f"/api/listings/{pts_lid}/boost", headers=h_pts)
             r_b3 = c.post(f"/api/listings/{pts_lid}/boost",
@@ -1212,7 +1232,7 @@ def main():
                           if x.get("purpose") == "listing_boost"] \
                 if r_led.status_code == 200 else []
             check("points: replayed boost idempotency key never re-charges",
-                  balance(h_pts) == 300 - quote.get("final_cost", 0)
+                  balance(h_pts) == 330 - quote.get("final_cost", 0)
                   and len(boost_rows) == 1
                   and r_b3.json().get("charged_coins", 0) == 0,
                   f"replay={r_b3.status_code} {r_b3.text[:120]} "
@@ -1236,7 +1256,7 @@ def main():
                   and r_s2.json().get("duplicate") is True
                   and r_s3.status_code == 402
                   and r_s4.status_code == 422
-                  and balance(h_pts) == 270 - quote.get("final_cost", 0),
+                  and balance(h_pts) == 300 - quote.get("final_cost", 0),
                   f"s1={r_s1.status_code} s2={r_s2.text[:80]} "
                   f"s3={r_s3.status_code} s4={r_s4.status_code} "
                   f"balance={balance(h_pts)}")
@@ -1261,7 +1281,7 @@ def main():
                   and r_rn.json().get("status") == "active"
                   and r_rn2.json().get("charged_coins") == 0
                   and r_rn2.json().get("already_renewed") is True
-                  and balance(h_pts) == 270 - quote.get("final_cost", 0),
+                  and balance(h_pts) == 300 - quote.get("final_cost", 0),
                   f"rn={r_rn.status_code} {r_rn.text[:120]} "
                   f"rn2={r_rn2.text[:100]} balance={balance(h_pts)}")
             put_control2("lifecycle", {"renew_coins": 99999})
@@ -1277,7 +1297,7 @@ def main():
                   r_rn3.status_code == 200
                   and r_rn3.json().get("charged_coins") == 0
                   and r_rn3.json().get("status") == "active"
-                  and balance(h_pts) == 270 - quote.get("final_cost", 0)
+                  and balance(h_pts) == 300 - quote.get("final_cost", 0)
                   and r_det.status_code in (200, 404),
                   f"rn={r_rn3.status_code} balance={balance(h_pts)}")
             cash = [
@@ -1295,7 +1315,7 @@ def main():
             ]
             check("points: every cash-wallet endpoint retired 410",
                   all(x.status_code == 410 for x in cash)
-                  and balance(h_pts) == 270 - quote.get("final_cost", 0),
+                  and balance(h_pts) == 300 - quote.get("final_cost", 0),
                   f"codes={[x.status_code for x in cash]}")
             buy = [c.post("/api/coins/purchase", json={"amount": 100},
                           headers=h_pts),
@@ -1637,15 +1657,43 @@ def main():
             r_ver2 = c.get("/api/auth/verify-email", params={"token": tok}) \
                 if tok else None
             r_me = c.get("/api/referral/me", headers=h_inviter)
-            check("earn: email verify pays referrer 25 once, token replay 400",
+            check("earn: email alone does not qualify invite, replay 400",
                   r_ver is not None and r_ver.status_code == 200
                   and r_ver2.status_code == 400
-                  and balance(h_inviter) == 25
-                  and r_me.json().get("qualified_count") == 1
-                  and r_me.json().get("reward_points") == 25,
+                  and balance(h_inviter) == 0
+                  and r_me.json().get("qualified_count") == 0
+                  and r_me.json().get("reward_points") == 0,
                   f"ver={r_ver.status_code if r_ver else '-'} "
                   f"replay={r_ver2.status_code if r_ver2 else '-'} "
                   f"balance={balance(h_inviter)}")
+            # Qualify: 7-day-old account + approved listing pays
+            # inviter 20 + invitee 20 (invitee already has welcome 30).
+            async def _age_invitee():
+                from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+                await server.db.users.update_one(
+                    {"id": invitee_id},
+                    {"$set": {"created_at": (
+                        _dt.now(_tz.utc) - _td(days=8)).isoformat()}})
+            asyncio.run(_age_invitee())
+            h_invitee = {"Authorization":
+                         f"Bearer {r_inv.json()['access_token']}"}
+            r_inv_ad = c.post(
+                "/api/listings",
+                json=car_payload(f"SMOKE مدعو {suffix[:6]}", 33000),
+                headers=h_invitee)
+            inv_ad_id = r_inv_ad.json().get("id") \
+                if r_inv_ad.status_code == 200 else None
+            if inv_ad_id and h_admin:
+                c.post(f"/api/admin/listings/{inv_ad_id}/approve",
+                       headers=h_admin)
+            r_me = c.get("/api/referral/me", headers=h_inviter)
+            check("earn: qualified invite pays 20/20 once",
+                  balance(h_inviter) == 20
+                  and balance(h_invitee) == 50
+                  and r_me.json().get("qualified_count") == 1
+                  and r_me.json().get("reward_points") == 20,
+                  f"inviter={balance(h_inviter)} "
+                  f"invitee={balance(h_invitee)} me={r_me.text[:120]}")
             # Bogus code: registers fine, attributes nobody.
             r_bogus = c.post("/api/auth/register", json={
                 "name": "Smoke Bogus Ref",
@@ -1672,7 +1720,7 @@ def main():
             r_me = c.get("/api/referral/me", headers=h_inviter)
             check("earn: bogus + cross-country referral earn nothing",
                   r_bogus.status_code == 200 and r_x.status_code == 200
-                  and balance(h_inviter) == 25
+                  and balance(h_inviter) == 20
                   and r_me.json().get("invited_count") == 1,
                   f"bogus={r_bogus.status_code} x={r_x.status_code} "
                   f"balance={balance(h_inviter)} "
@@ -1686,7 +1734,7 @@ def main():
             check("earn: referral link open tracked, bogus code 404, no pay",
                   r_open.status_code == 200
                   and r_open_bad.status_code == 404
-                  and balance(h_inviter) == 25,
+                  and balance(h_inviter) == 20,
                   f"open={r_open.status_code} bad={r_open_bad.status_code}")
 
         # Share-open earn: sharer shares a seller listing; qualified
@@ -1731,19 +1779,19 @@ def main():
                 r_o2 = share_open(f"visitor-a-{suffix}")
                 r_self = share_open(f"visitor-self-{suffix}",
                                     headers=h_sharer)
-                check("earn: share open pays 2 once; duplicate/self pay 0",
+                check("earn: share open pays 1 once; duplicate/self pay 0",
                       r_o1.json().get("qualified") is True
-                      and r_o1.json().get("reward") == 2
+                      and r_o1.json().get("reward") == 1
                       and r_o2.json().get("qualified") is False
                       and r_self.json().get("reason") == "self_open"
-                      and balance(h_sharer) == 2,
+                      and balance(h_sharer) == 1,
                       f"o1={r_o1.text[:100]} o2={r_o2.text[:80]} "
                       f"self={r_self.text[:80]} balance={balance(h_sharer)}")
                 last = None
                 for i in range(30):
                     last = share_open(f"visitor-rot-{i}-{suffix}")
-                check("earn: visitor-id rotation hits daily share cap",
-                      balance(h_sharer) == 40
+                check("earn: visitor-id rotation hits daily share cap 10",
+                      balance(h_sharer) == 10
                       and last is not None
                       and last.json().get("qualified") is False
                       and last.json().get("reason") == "daily_cap",
@@ -1755,6 +1803,16 @@ def main():
         _, h_grant = register2("Smoke Grant", "smoke_grant", phone5(), "SA")
         grant_id = me_id(h_grant) if h_grant else None
         if grant_id and h_admin:
+            # Slice B spend gate: verify (welcome 30) + approved ad.
+            _gtok = email_token(grant_id)
+            if _gtok:
+                c.get("/api/auth/verify-email", params={"token": _gtok})
+            r_gad = c.post("/api/listings", json=car_payload(
+                f"SMOKE منح {suffix[:6]}", 21000), headers=h_grant)
+            if r_gad.status_code == 200:
+                c.post("/api/admin/listings/"
+                       f"{r_gad.json().get('id')}/approve",
+                       headers=h_admin)
             g_body = {"user_id": grant_id, "amount": 50,
                       "purpose": "smoke_grant5",
                       "idempotency_key": f"smoke-grant5-{suffix}"}
@@ -1781,7 +1839,7 @@ def main():
                   and r_g_mis.status_code == 409
                   and r_g_404.status_code == 404
                   and r_g_neg.status_code == 422
-                  and balance(h_grant) == 50,
+                  and balance(h_grant) == 80,
                   f"g={r_g.status_code} mis={r_g_mis.status_code} "
                   f"404={r_g_404.status_code} neg={r_g_neg.status_code} "
                   f"balance={balance(h_grant)}")
@@ -1793,7 +1851,7 @@ def main():
                              headers=h_grant)
             check("grant: spend key mismatch 409, balance untouched",
                   r_s.status_code == 200 and r_s_mis.status_code == 409
-                  and balance(h_grant) == 40,
+                  and balance(h_grant) == 70,
                   f"s={r_s.status_code} mis={r_s_mis.status_code} "
                   f"balance={balance(h_grant)}")
 
@@ -2333,17 +2391,16 @@ def main():
             r_welcome2 = c.post("/api/coins/claim-welcome-bonus",
                                 headers=h_ver)
             check("verify: admin identity -> identity tier, trust earned, "
-                  "welcome +10 once (non-admin 403)",
+                  "welcome 30 once on phone verification (non-admin 403)",
                   r_id_nonadmin.status_code == 403
                   and r_id.status_code == 200
                   and r_v2.json().get("tier") == "identity"
                   and r_v2.json().get("identity_verified") is True
                   and "identity_verified" in r_t2.json().get("earned", [])
                   and "phone_verified" in r_t2.json().get("earned", [])
-                  and r_welcome.status_code == 200
-                  and r_welcome.json().get("amount") == 10
+                  and r_welcome.status_code == 409
                   and r_welcome2.status_code == 409
-                  and balance(h_ver) == 10,
+                  and balance(h_ver) == 30,
                   f"id={r_id.status_code} v={r_v2.text[:120]} "
                   f"trust={r_t2.text[:140]} welcome={r_welcome.status_code}")
             # Expiry: identity lapses -> tier drops to contact on
@@ -3923,7 +3980,8 @@ def main():
               and _r.json().get("referral_coins") == 33,
               f"{_r.text[:160]}")
         c.put("/api/admin/economy/config", headers=_h9admin, json={
-            "welcome_coins": 10, "referral_coins": 25})
+            "welcome_coins": 30, "referral_coins": 20,
+            "share_open_coins": 1})
         _r = c.post("/api/admin/coins/grant", headers=_h9admin, json={
             "user_id": _uid9sa, "amount": 5, "purpose": "smoke9"})
         check("r9 coins grant without idempotency_key 422",
@@ -4290,7 +4348,8 @@ def main():
         # Boost: is_boosted with no boost_until is reclaimable.
         async def _seed_stuck9():
             await server.db.users.update_one(
-                {"id": _uid9sa}, {"$set": {"coins_balance": 500}})
+                {"id": _uid9sa}, {"$set": {"coins_balance": 500,
+                                           "email_verified": True}})
             await server.db.listings.insert_one({
                 "id": f"smoke9-stuck-{suffix}", "user_id": _uid9sa,
                 "title": "SMOKE9 stuck boost", "category": "cars",
@@ -6621,6 +6680,23 @@ def main():
               and _r2.json().get("deleted") is True
               and "no-store" in _r2.headers.get("cache-control", ""),
               f"{_r.text[:60]} {_r2.text[:60]}")
+        # Slice B smoke verified extra sellers (points/grant/invitee)
+        # with active listings after round 3; mark today's digest
+        # sent for every verified active seller so the cron check
+        # below measures markers/completion, not mail transport.
+        async def _mark_digest_sent16():
+            from datetime import datetime as _dt16, timezone as _tz16
+            _day16 = _dt16.now(_tz16.utc).date().isoformat()
+            _seller_ids = await server.db.listings.distinct(
+                "user_id", {"status": "active"})
+            async for _u in server.db.users.find(
+                    {"id": {"$in": _seller_ids},
+                     "email_verified": True},
+                    {"_id": 0, "id": 1}):
+                await server.db.daily_digest_sends.update_one(
+                    {"day": _day16, "user_id": _u["id"]},
+                    {"$set": {"status": "sent"}}, upsert=True)
+        asyncio.run(_mark_digest_sent16())
         # Cron digest route cache (today already completed in round 3).
         # The round-3 scheduler probe overwrote/released today's
         # claim doc, so this run reclaims today: markers must stop
@@ -8197,6 +8273,176 @@ def main():
                   and c_s_ids == {c_shop},
                   f"bad={r_bad1.status_code}/{r_bad2.status_code} "
                   f"search={sorted(c_s_ids)}")
+            c.cookies.clear()
+
+        # ============================================================
+        # Batch2 slice A: decision numbers + declared condition +
+        # valuation/days-to-sell + seller response time.
+        # ============================================================
+        from datetime import datetime as _dtb2, timedelta as _tdb2
+        from datetime import timezone as _tzb2
+        _nowb2 = _dtb2.now(_tzb2.utc)
+        btok = f"decb2{suffix}"
+        bcity = f"مدينة{btok}"
+        _, h_dec = register2("Smoke Decision", "smoke_decision",
+                             f"57{suffix[1:8]}", "SA")
+        dec_id = me_id(h_dec) if h_dec else None
+        dec_body = car_payload(f"SMOKE {btok} فابريكا", 52000, city=bcity)
+        dec_body["custom_fields"].update({
+            "paint_status": "factory_paint",
+            "accident_history": "none",
+            "inspection_status": "recent",
+            "down_payment": 10000, "monthly_installment": 2000,
+            "installment_months": 24})
+        r_dec = c.post("/api/listings", json=dec_body,
+                       headers=h_dec) if h_dec else None
+        dec_lid = r_dec.json().get("id") if r_dec is not None and \
+            r_dec.status_code == 200 else None
+        check("batch2 subject listing with decision fields accepted",
+              bool(dec_id and dec_lid),
+              f"{r_dec.status_code if r_dec else 'no-user'} "
+              f"{r_dec.text[:160] if r_dec else ''}")
+        if dec_id and dec_lid:
+            async def _seed_b2():
+                rows = []
+                for i in range(8):
+                    rows.append({
+                        "id": f"{btok}-comp{i}", "user_id": dec_id,
+                        "country_code": "SA",
+                        "title": f"SMOKE {btok} comp{i}",
+                        "description": "وصف", "price": 40000 + i * 2000,
+                        "currency": "ر.س", "currency_code": "SAR",
+                        "category": "cars", "subcategory": "cars_used",
+                        "city": bcity, "images": [], "image_count": 0,
+                        "status": "active", "moderation": "approved",
+                        "created_at": _nowb2.isoformat(),
+                        "expires_at": (_nowb2 + _tdb2(days=30)).isoformat(),
+                        "custom_fields": {},
+                        "search_blob": f"{btok} comp{i}"})
+                    rows.append({
+                        "id": f"{btok}-sold{i}", "user_id": dec_id,
+                        "country_code": "SA",
+                        "title": f"SMOKE {btok} sold{i}",
+                        "description": "وصف", "price": 45000,
+                        "currency": "ر.س", "currency_code": "SAR",
+                        "category": "cars", "subcategory": "cars_used",
+                        "city": bcity, "images": [], "image_count": 0,
+                        "status": "sold", "moderation": "approved",
+                        "created_at": (_nowb2 - _tdb2(days=20)).isoformat(),
+                        "sold_at": (_nowb2 - _tdb2(days=10)).isoformat(),
+                        "expires_at": (_nowb2 + _tdb2(days=30)).isoformat(),
+                        "custom_fields": {},
+                        "search_blob": f"{btok} sold{i}"})
+                await server.db.listings.insert_many(rows)
+                convos, messages = [], []
+                for i, reply_min in enumerate((30, 60, 90)):
+                    convo = f"{btok}buyer{i}_{dec_id}"
+                    convos.append({
+                        "id": convo,
+                        "participants": [f"{btok}buyer{i}", dec_id],
+                        "country_code": "SA",
+                        "last_ts": _nowb2.isoformat()})
+                    messages += [
+                        {"id": f"{btok}m{i}a", "convo_id": convo,
+                         "sender_id": f"{btok}buyer{i}",
+                         "receiver_id": dec_id, "country_code": "SA",
+                         "ts": _nowb2.isoformat()},
+                        {"id": f"{btok}m{i}b", "convo_id": convo,
+                         "sender_id": dec_id,
+                         "receiver_id": f"{btok}buyer{i}",
+                         "country_code": "SA",
+                         "ts": (_nowb2 + _tdb2(
+                             minutes=reply_min)).isoformat()}]
+                await server.db.conversations.insert_many(convos)
+                await server.db.messages.insert_many(messages)
+            asyncio.run(_seed_b2())
+
+            r_det = c.get(f"/api/listings/{dec_lid}",
+                          params={"country_code": "SA"})
+            det = r_det.json() if r_det.status_code == 200 else {}
+            check("batch2 detail condition_block + decision_numbers",
+                  "fabrika" in (det.get("condition_block") or {}).get(
+                      "badges", [])
+                  and (det.get("condition_block") or {}).get(
+                      "declared_not_verified") is True
+                  and bool((det.get("condition_block") or {}).get("items"))
+                  and (det.get("decision_numbers") or {}).get(
+                      "total_cost") == 10000 + 2000 * 24
+                  and (det.get("decision_numbers") or {}).get(
+                      "remaining_after_down") == 42000,
+                  f"{r_det.status_code} {str(det.get('condition_block'))[:160]}")
+            r_card = c.get("/api/listings", params={
+                "country_code": "SA", "q": btok})
+            card = next((i for i in r_card.json().get("items", [])
+                         if i.get("id") == dec_lid), {}) \
+                if r_card.status_code == 200 else {}
+            check("batch2 card lean badges+numbers, source keys pruned",
+                  "fabrika" in (card.get("condition_block") or {}).get(
+                      "badges", [])
+                  and "items" not in (card.get("condition_block") or {})
+                  and (card.get("decision_numbers") or {}).get(
+                      "total_installments") == 48000
+                  and "paint_status" not in (
+                      card.get("custom_fields") or {})
+                  and "down_payment" not in (
+                      card.get("custom_fields") or {}),
+                  f"{r_card.status_code} {str(card.get('condition_block'))[:120]}")
+            r_val = c.get(f"/api/listings/{dec_lid}/valuation")
+            val = r_val.json() if r_val.status_code == 200 else {}
+            check("batch2 valuation estimate + days-to-sell",
+                  (val.get("estimate") or {}).get("samples", 0) >= 8
+                  and (val.get("estimate") or {}).get("scope")
+                  == "city_subcategory"
+                  and (val.get("expected_days_to_sell") or {}).get(
+                      "median_days") == 10
+                  and val.get("position") is not None,
+                  f"{r_val.status_code} {str(val)[:200]}")
+            r_post = c.post("/api/valuation", json={
+                "category": "cars", "subcategory": "cars_used",
+                "city": bcity, "country_code": "SA", "price": 50000})
+            check("batch2 POST valuation estimate",
+                  r_post.status_code == 200
+                  and (r_post.json().get("estimate") or {}).get(
+                      "samples", 0) >= 8,
+                  f"{r_post.status_code} {r_post.text[:160]}")
+            r_gate = c.post("/api/valuation", json={
+                "category": "sports", "subcategory": "bicycles",
+                "city": bcity, "country_code": "SA", "price": 1000})
+            check("batch2 valuation honesty gate below 8 samples",
+                  r_gate.status_code == 200
+                  and r_gate.json().get("estimate") is None
+                  and r_gate.json().get("reason")
+                  == "insufficient_samples",
+                  f"{r_gate.status_code} {r_gate.text[:160]}")
+            r_rt = c.get(f"/api/sellers/{dec_id}/response-time")
+            rt = r_rt.json() if r_rt.status_code == 200 else {}
+            check("batch2 seller response time median+bucket",
+                  rt.get("samples") == 3
+                  and rt.get("median_minutes") == 60
+                  and rt.get("bucket") == "within_hour",
+                  f"{r_rt.status_code} {rt}")
+            r_cats_eg = c.get("/api/meta/categories",
+                              params={"country_code": "EG"})
+            _cats = {x.get("key"): x for x in r_cats_eg.json()} \
+                if r_cats_eg.status_code == 200 else {}
+            _car_f = {f.get("key"): f for f in
+                      (_cats.get("cars") or {}).get("fields", [])}
+            _re_f = {f.get("key"): f for f in
+                     (_cats.get("realestate") or {}).get("fields", [])}
+            check("batch2 taxonomy fields + EG dialect labels",
+                  (_car_f.get("installment_months") or {}).get("label")
+                  == "مدة التقسيط (شهر)"
+                  and (_car_f.get("monthly_installment") or {}).get(
+                      "label") == "القسط"
+                  and (_re_f.get("over_amount") or {}).get("label")
+                  == "أوفر"
+                  and (_re_f.get("paid_amount") or {}).get("label")
+                  == "المدفوع"
+                  and (_re_f.get("over_amount") or {}).get(
+                      "visible_when") == {"field": "deal_type",
+                                          "in": ["takeover"]},
+                  f"{r_cats_eg.status_code} "
+                  f"{(_car_f.get('installment_months') or {}).get('label')}")
             c.cookies.clear()
 
 
