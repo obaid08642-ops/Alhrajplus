@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
+import { consumeOAuthBinder } from "@/lib/oauthPending";
 
 export default function XAuthCallback() {
     const nav = useNavigate();
@@ -20,9 +21,16 @@ export default function XAuthCallback() {
             nav("/login?error=x", { replace: true });
             return;
         }
+        // Login-CSRF gate: refuse a state this tab did not initiate;
+        // present the stored binder so the backend can verify it.
+        const browser_binder = consumeOAuthBinder("x", state);
+        if (!browser_binder) {
+            nav("/login?error=x", { replace: true });
+            return;
+        }
         (async () => {
             try {
-                const { data } = await api.post("/auth/x/callback", { code, state });
+                const { data } = await api.post("/auth/x/callback", { code, state, browser_binder });
                 if (data?.mfa_required && data?.challenge_id) {
                     startMfaChallenge(data.challenge_id);
                     nav("/login", { replace: true });

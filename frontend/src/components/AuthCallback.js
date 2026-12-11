@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { TriangleAlert } from "lucide-react";
 import { tokenStore } from "@/lib/api";
+import { consumeOAuthPending } from "@/lib/oauthPending";
 
 /**
  * OAuth callback handler.
@@ -18,25 +19,11 @@ import { tokenStore } from "@/lib/api";
  *   4. Redirect to home OR show visible error
  */
 
-// Eager capture: run as soon as this module loads (BEFORE React renders).
-// React Router preserves the hash, but we want zero latency between page arrival
-// and token persistence — especially since browser-back can reload the route.
-(function captureTokensEarly() {
-    try {
-        if (typeof window === "undefined") return;
-        const raw = (window.location.hash || "").replace(/^#/, "");
-        if (!raw) return;
-        const p = new URLSearchParams(raw);
-        const at = p.get("access_token");
-        const rt = p.get("refresh_token");
-        if (at) {
-            try {
-                localStorage.setItem("hp_access", at);
-                if (rt) localStorage.setItem("hp_refresh", rt);
-            } catch (_) {}
-        }
-    } catch (_) {}
-})();
+// NOTE: no eager token capture. Tokens in the fragment are only
+// accepted below, after the pending-flow marker check — capturing
+// them at module load would let any crafted
+// /auth/callback#access_token=<attacker's> link log the victim in
+// as the attacker (login CSRF), bypassing the backend state cookie.
 
 export default function AuthCallback() {
     const nav = useNavigate();
@@ -62,6 +49,18 @@ export default function AuthCallback() {
             return;
         }
 
+        // 1a. Login-CSRF gate: only accept tokens/challenges for a
+        // flow this tab started (pending marker set in Auth.js).
+        const loginProvider = hashParams.get("login") || undefined;
+        const hasCredential = !!(hashParams.get("access_token")
+            || (hashParams.get("mfa_required") && hashParams.get("challenge_id")));
+        if (hasCredential && !consumeOAuthPending(loginProvider)) {
+            try { window.history.replaceState({}, "", "/login"); } catch (_) {}
+            setErrorMsg("invalid_state");
+            setStatus("error");
+            return;
+        }
+
         // 1b. MFA-enrolled account: backend issued a challenge, not
         // tokens. Hand it to AuthContext and show the login MFA form.
         if (hashParams.get("mfa_required") && hashParams.get("challenge_id")) {
@@ -76,8 +75,10 @@ export default function AuthCallback() {
         const rt = hashParams.get("refresh_token");
         if (at) {
             tokenStore.save({ access_token: at, refresh_token: rt || undefined });
-        } else if (!localStorage.getItem("hp_access")) {
-            // No tokens anywhere — backend redirected without them
+        } else {
+            // No tokens in the fragment — backend redirected without
+            // them. A pre-existing hp_access is NOT proof this flow
+            // succeeded, so never treat it as a completed login.
             setErrorMsg("no_tokens");
             setStatus("error");
             return;

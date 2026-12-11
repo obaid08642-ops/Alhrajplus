@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
+import { consumeOAuthBinder } from "@/lib/oauthPending";
 
 export default function SnapAuthCallback() {
     const nav = useNavigate();
@@ -20,9 +21,13 @@ export default function SnapAuthCallback() {
             nav("/login?error=snap", { replace: true });
             return;
         }
+        // Legacy POST finish (the live flow uses the backend GET
+        // callback): present the stored binder if this tab started
+        // the flow; the backend cookie check applies either way.
+        const browser_binder = consumeOAuthBinder("snapchat", state);
         (async () => {
             try {
-                const { data } = await api.post("/auth/snapchat/callback", { code, state });
+                const { data } = await api.post("/auth/snapchat/callback", { code, state, browser_binder });
                 if (data?.mfa_required && data?.challenge_id) {
                     startMfaChallenge(data.challenge_id);
                     nav("/login", { replace: true });

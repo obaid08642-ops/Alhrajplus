@@ -3,6 +3,7 @@ import * as Linking from "expo-linking";
 import api, { saveToken, clearToken, syncProfileLanguage } from "./api";
 import { currentLang } from "./I18nContext";
 import { unregisterForNotifications } from "./notifications";
+import { consumeOAuthPending } from "./oauthPending";
 
 const AuthCtx = createContext(null);
 
@@ -47,6 +48,14 @@ export function AuthProvider({ children }) {
             const frag = new URLSearchParams(url.slice(hashIdx + 1));
             const token = frag.get("access_token");
             const refresh = frag.get("refresh_token");
+            // Login-CSRF gate: only accept tokens/challenges echoing
+            // the state this app initiated (see oauthPending.js).
+            // A duplicate delivery after socialAuth already consumed
+            // the marker is ignored — tokens are already saved.
+            if ((token || (frag.get("mfa_required") && frag.get("challenge_id")))
+                    && !(await consumeOAuthPending(frag.get("state") || ""))) {
+                return;
+            }
             if (frag.get("mfa_required") && frag.get("challenge_id")) {
                 setMfaChallenge({ id: frag.get("challenge_id"), expiresIn: 300 });
                 return;

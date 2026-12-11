@@ -5137,6 +5137,137 @@ def main():
               and "SECRET12" not in str(_ana.get("path")),
               f"{_r.status_code} {_ana}")
 
+        # ============================================================
+        # Round 13: OAuth browser binding, user/follow/search/
+        # employers, admin listings/reports/notifications, geo/seo.
+        # ============================================================
+        _r13u = _reg9("r13user")
+        _h13u = _hdr9(_r13u)
+        _uid13 = _r13u.json()["user"]["id"]
+        # A: unbound/legacy web state fails closed, row not consumed.
+        async def _seed13():
+            await server.db.google_oauth_states.insert_one(
+                {"state": f"s13-{suffix}", "code_verifier": "v",
+                 "expires_at": (_dt8.now(_tz8.utc)
+                                + _td8(hours=1)).isoformat()})
+        _run9(_seed13())
+        c.cookies.clear()
+        _r = c.get(f"/api/auth/google/callback?code=x&state=s13-{suffix}",
+                   follow_redirects=False)
+        async def _state13():
+            return await server.db.google_oauth_states.find_one(
+                {"state": f"s13-{suffix}"}, {"_id": 0, "state": 1})
+        check("r13 oauth unbound state rejected, row kept",
+              "access_token" not in _r.headers.get("location", "")
+              and _run9(_state13()) is not None,
+              f"{_r.status_code} {_r.headers.get('location','')[:80]}")
+        # B: category follow lifecycle + isolation.
+        _r = c.post("/api/follow/category/cars?country_code=SA",
+                    headers=_h13u)
+        _r2 = c.post("/api/follow/category/cars?country_code=EG",
+                     headers=_h13u)
+        check("r13 category follow ok, foreign cc 409",
+              _r.status_code == 200 and _r2.status_code == 409,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.get("/api/following", headers=_h13u)
+        check("r13 following lists category",
+              _r.status_code == 200 and "cars" in _r.text,
+              f"{_r.status_code}")
+        _r = c.request("DELETE", "/api/follow/category/cars"
+                       "?country_code=SA", headers=_h13u)
+        _r2 = c.request("DELETE", "/api/follow/category/cars"
+                        "?country_code=SA", headers=_h13u)
+        check("r13 category unfollow idempotent",
+              _r.status_code == 200 and _r2.status_code == 200,
+              f"{_r.status_code}/{_r2.status_code}")
+        # B: search log isolation + history scope/delete.
+        _q13 = f"s13q{suffix}"
+        _r = c.post("/api/search/log", headers=_h13u,
+                    json={"query": _q13, "country_code": "EG"})
+        _r2 = c.get("/api/search/history?country_code=EG",
+                    headers=_h13u)
+        check("r13 foreign search log noop, history 409",
+              _r.status_code == 200 and _r2.status_code == 409,
+              f"{_r.status_code}/{_r2.status_code}")
+        c.post("/api/search/log", headers=_h13u,
+               json={"query": _q13, "country_code": "SA"})
+        _r = c.get("/api/search/history", headers=_h13u)
+        check("r13 own-market history contains query",
+              _r.status_code == 200 and _q13 in _r.text,
+              f"{_r.status_code}")
+        _r = c.request("DELETE", "/api/search/history", headers=_h13u,
+                       json={"query": f"  {_q13} "})
+        _r2 = c.request("DELETE", "/api/search/history", headers=_h13u,
+                        json={"query": "   "})
+        check("r13 history delete padded ok, blank 422",
+              _r.status_code == 200 and _r.json().get("deleted") == 1
+              and _r2.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code} {_r.text[:80]}")
+        # B: resume userinfo phishing refused, valid saved.
+        _r = c.put("/api/users/me/resume", headers=_h13u, json={
+            "resume_url": "https://trusted.example@evil.example/cv.pdf"})
+        _r2 = c.put("/api/users/me/resume", headers=_h13u, json={
+            "resume_url": "https://example.com/cv.pdf"})
+        check("r13 resume userinfo 400, valid 200",
+              _r.status_code == 400 and _r2.status_code == 200,
+              f"{_r.status_code}/{_r2.status_code}")
+        # B: employer profile banned/foreign hidden.
+        _r = c.get(f"/api/employers/{_uid13}?country_code=EG")
+        check("r13 employer foreign cc 404", _r.status_code == 404,
+              f"{_r.status_code}")
+        # C: admin listings validation + delete unknown.
+        for _u13 in ("/api/admin/listings?status=bogus",
+                     "/api/admin/listings?country_code=XX",
+                     "/api/admin/reports/center?country_code=XX",
+                     "/api/admin/reports?country_code=XX"):
+            _r = c.get(_u13, headers=_h9admin)
+            check(f"r13 admin {_u13.split('?')[0]} bogus param 422",
+                  _r.status_code == 422, f"{_r.status_code}")
+        _r = c.request("DELETE", "/api/admin/listings/no-such-id13",
+                       headers=_h9admin)
+        check("r13 admin delete unknown 404", _r.status_code == 404,
+              f"{_r.status_code}")
+        _r = c.get("/api/admin/listings/pending?country_code=EG",
+                   headers=_h9admin)
+        check("r13 admin pending EG no reserve/search_blob",
+              _r.status_code == 200 and "reserve_price" not in _r.text
+              and "search_blob" not in _r.text, f"{_r.status_code}")
+        # C: broadcast blank + bad url refused.
+        _r = c.post("/api/admin/notifications/broadcast",
+                    headers=_h9admin,
+                    json={"title": "  ", "body": "x", "target": "all"})
+        _r2 = c.post("/api/admin/notifications/broadcast",
+                     headers=_h9admin,
+                     json={"title": "t", "body": "b", "target": "all",
+                           "url": "/\\evil.example"})
+        check("r13 broadcast blank/bad-url 422",
+              _r.status_code == 422 and _r2.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}")
+        # C: geo/seo/static guards.
+        _r = c.get("/api/geo/search?q=%20%20&country=EG")
+        _r2 = c.get("/api/geo/search?q=Cairo&lang=xx")
+        check("r13 geo blank q empty, bad lang 422",
+              _r.status_code == 200 and _r.json() == []
+              and _r2.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.get("/api/seo/listing/no-such-id13")
+        check("r13 seo listing 404 no-store noindex",
+              _r.status_code == 404
+              and "no-store" in _r.headers.get("cache-control", "")
+              and "noindex" in _r.headers.get("x-robots-tag", ""),
+              f"{_r.status_code} {_r.headers.get('cache-control')}")
+        _r = c.get("/api/static-pages/terms?lang=enx")
+        _r2 = c.get("/api/static-pages/terms?lang=en-US")
+        check("r13 static lang strict + cache",
+              _r.status_code == 200 and _r.json().get("lang") == "ar"
+              and _r2.json().get("lang") == "en"
+              and "max-age=3600" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.post("/api/admin/seo", headers=_h9admin,
+                    json={"site_title": "  "})
+        check("r13 admin seo blank title 422", _r.status_code == 422,
+              f"{_r.status_code}")
+
     return finish()
 
 
