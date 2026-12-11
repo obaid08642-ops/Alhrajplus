@@ -548,8 +548,13 @@ async def fail_publish(coll, draft_id: str, error: str) -> None:
 
 
 def draft_media(doc: dict) -> dict:
+    # Smoke14-A: the 3D model URL was never part of draft media, so
+    # discard/expiry orphaned it in storage forever (listing delete
+    # already cleans models).
+    model = (doc.get("custom_fields") or {}).get("model_3d_url")
     return {"images": list(doc.get("images") or []),
-            "videos": list(doc.get("videos") or [])}
+            "videos": list(doc.get("videos") or []),
+            "models": [model] if model else []}
 
 
 async def unreferenced_media(db, doc: dict) -> dict:
@@ -562,27 +567,39 @@ async def unreferenced_media(db, doc: dict) -> dict:
     invoke this at cleanup time, after the conditional delete, so the
     reference set is current."""
     media = draft_media(doc)
-    urls = media["images"] + media["videos"]
+    urls = media["images"] + media["videos"] + media["models"]
     if not urls:
-        return {"images": [], "videos": []}
+        return {"images": [], "videos": [], "models": []}
     referenced: set[str] = set()
     cursor = db.listings.find(
-        {"$or": [{"images": {"$in": urls}}, {"videos": {"$in": urls}}]},
-        {"_id": 0, "images": 1, "videos": 1})
+        {"$or": [{"images": {"$in": urls}}, {"videos": {"$in": urls}},
+                 {"models": {"$in": urls}},
+                 {"custom_fields.model_3d_url": {"$in": urls}}]},
+        {"_id": 0, "images": 1, "videos": 1, "models": 1,
+         "custom_fields": 1})
     for row in await cursor.to_list(length=None):
         referenced.update(row.get("images") or [])
         referenced.update(row.get("videos") or [])
+        referenced.update(row.get("models") or [])
+        _m = (row.get("custom_fields") or {}).get("model_3d_url")
+        if _m:
+            referenced.add(_m)
     cursor = db.listing_drafts.find(
         {"id": {"$ne": doc.get("id")},
          "status": {"$in": ["active", "publishing"]},
-         "$or": [{"images": {"$in": urls}}, {"videos": {"$in": urls}}]},
-        {"_id": 0, "images": 1, "videos": 1})
+         "$or": [{"images": {"$in": urls}}, {"videos": {"$in": urls}},
+                 {"custom_fields.model_3d_url": {"$in": urls}}]},
+        {"_id": 0, "images": 1, "videos": 1, "custom_fields": 1})
     for row in await cursor.to_list(length=None):
         referenced.update(row.get("images") or [])
         referenced.update(row.get("videos") or [])
+        _m = (row.get("custom_fields") or {}).get("model_3d_url")
+        if _m:
+            referenced.add(_m)
     return {
         "images": [u for u in media["images"] if u not in referenced],
         "videos": [u for u in media["videos"] if u not in referenced],
+        "models": [u for u in media["models"] if u not in referenced],
     }
 
 
@@ -643,7 +660,7 @@ async def sweep_expired_drafts(
         if not deleted:
             continue  # changed under us; next sweep re-evaluates
         orphan = await unreferenced_media(db, doc)
-        if orphan["images"] or orphan["videos"]:
+        if orphan["images"] or orphan["videos"] or orphan.get("models"):
             await cleanup(doc["id"], orphan)
         swept += 1
     return swept

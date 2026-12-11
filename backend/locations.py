@@ -34,6 +34,7 @@ import asyncio
 from typing import Optional, List, Dict, Tuple
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, Response, UploadFile, File, Header, Depends
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 # Languages we localise to.
@@ -323,7 +324,9 @@ def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     dp = radians(lat2 - lat1)
     dl = radians(lng2 - lng1)
     a = sin(dp / 2) ** 2 + cos(p1) * cos(p2) * sin(dl / 2) ** 2
-    return 6371.0 * 2 * asin(sqrt(a))
+    # Smoke14-B: float drift can push `a` past 1 near the antipode and
+    # asin() then raises instead of returning ~20015 km.
+    return 6371.0 * 2 * asin(sqrt(min(1.0, max(0.0, a))))
 
 
 def link_parents(records: List[Dict]) -> List[Dict]:
@@ -858,30 +861,74 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         return [_public_node(n, lang) for n in index.ancestors(node)]
 
     @router.get("/locate")
-    async def locate(lat: float = Query(...), lng: float = Query(...),
+    async def locate(response: Response,
+                     lat: float = Query(..., ge=-90, le=90),
+                     lng: float = Query(..., ge=-180, le=180),
                      country: Optional[str] = Query(None),
                      lang: str = Query("en")):
         """Reverse-geocode GPS to the nearest node WITH coordinates.
         Master seed rows have no coordinates yet (2B); when none exist in
-        the country this returns 404 instead of a bogus 0,0 match."""
+        the country this returns 404 instead of a bogus 0,0 match.
+
+        Smoke14-B: coordinates were unbounded (NaN/inf/999 sorted
+        arbitrarily), an explicit unsupported country silently fell
+        back to SA, corrupt node coordinates crashed the distance, and
+        a GPS point across the border (or another continent) still
+        matched the nearest in-country node however far away — the
+        client then pre-filled a wrong city. Now: validated center,
+        explicit-country 422, sane candidates only, and a 150 km cap
+        past which the client falls back to /geo/reverse."""
+        # Exact GPS in the query: never shared-cache the answer.
+        response.headers["Cache-Control"] = "private, no-store"
+        import math as _math
+        if (isinstance(lat, bool) or isinstance(lng, bool)
+                or not _math.isfinite(lat) or not _math.isfinite(lng)
+                or abs(lat) > 90 or abs(lng) > 180):
+            raise HTTPException(422, "lat/lng must be valid coordinates")
+        if country and str(country).strip().upper() not in _CORE_COUNTRIES:
+            raise HTTPException(422, "unsupported country")
         lang = lang if lang in SUPPORTED_LANGS else "en"
         cc, index = await _index_for(country)
-        candidates = [n for n in index.nodes
-                      if n.get("lat") is not None and n.get("lng") is not None
-                      and n.get("active", True)]
+
+        def _node_coord(node, key, bound):
+            val = node.get(key)
+            if isinstance(val, bool) or val is None:
+                return None
+            try:
+                num = float(val)
+            except (TypeError, ValueError):
+                return None
+            return num if _math.isfinite(num) and abs(num) <= bound else None
+
+        candidates = []
+        for n in index.nodes:
+            if n.get("country") != cc or not n.get("active", True):
+                continue
+            nlat = _node_coord(n, "lat", 90)
+            nlng = _node_coord(n, "lng", 180)
+            if nlat is None or nlng is None or (nlat == 0 and nlng == 0):
+                continue
+            candidates.append((n, nlat, nlng))
         if not candidates:
             raise HTTPException(404, "no geocoded locations for country")
-        nearest = min(candidates,
-                      key=lambda n: _haversine_km(lat, lng, n["lat"], n["lng"]))
+        nearest, nlat, nlng = min(
+            candidates,
+            key=lambda c: _haversine_km(lat, lng, c[1], c[2]))
+        if _haversine_km(lat, lng, nlat, nlng) > 150.0:
+            raise HTTPException(
+                404, "no geocoded locations near coordinates")
         selection = {n["level"]: _public_node(n, lang)
                      for n in index.ancestors(nearest)}
         return {"country": cc, "selection": selection,
                 "matched_id": nearest["_id"]}
 
     @router.get("/detect-country")
-    async def detect_country(request: Request,
+    async def detect_country(request: Request, response: Response,
                              x_forwarded_for: Optional[str] = Header(None)):
         """Best-effort IP→country lookup (ip-api.com → ipapi.co → ipinfo.io)."""
+        # Smoke14-B: answer (and the caller's IP) is per-visitor; a
+        # shared cache must never pin it for the next visitor.
+        response.headers["Cache-Control"] = "private, no-store"
         # Round 9 trusted-hop IP (mirrors server._client_ip): only
         # the entry appended by our own proxy is believable.
         try:
@@ -907,7 +954,15 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
             ("ipapi.co", f"https://ipapi.co/{ip}/json/" if ip else "https://ipapi.co/json/", "country"),
             ("ipinfo.io", f"https://ipinfo.io/{ip}/json" if ip else "https://ipinfo.io/json", "country"),
         ]
-        async with httpx.AsyncClient(timeout=2.5) as client:
+        try:
+            _http = httpx.AsyncClient(timeout=2.5)
+        except Exception:
+            # Client construction itself can fail (e.g. malformed proxy
+            # env): detection is best-effort, never a 500.
+            return JSONResponse(
+                {"country": None, "source": None, "ip": ip or None},
+                headers={"Cache-Control": "private, no-store"})
+        async with _http as client:
             for name, url, field in providers:
                 try:
                     r = await client.get(url, headers={"Accept": "application/json"})
@@ -916,10 +971,12 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
                             "content-type", "").startswith("application/json") else {}
                         code = (data.get(field) or "").upper()
                         if code and len(code) == 2:
-                            return {"country": code, "source": name, "ip": ip or None}
+                            return JSONResponse({"country": code, "source": name, "ip": ip or None},
+                                        headers={"Cache-Control": "private, no-store"})
                 except Exception:
                     continue
-        return {"country": None, "source": None, "ip": ip or None}
+        return JSONResponse({"country": None, "source": None, "ip": ip or None},
+                            headers={"Cache-Control": "private, no-store"})
 
     # ============================================================
     # ADMIN CRUD — create / rename / move / deactivate, audited.

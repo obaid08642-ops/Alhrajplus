@@ -5268,6 +5268,140 @@ def main():
         check("r13 admin seo blank title 422", _r.status_code == 422,
               f"{_r.status_code}")
 
+        # ============================================================
+        # Round 14-A: user delete families.
+        # ============================================================
+        # Auction with bids cannot be deleted by its seller.
+        _auc14 = f"auc14{suffix}"
+        async def _seed14():
+            await server.db.listings.insert_one({
+                "id": _auc14, "user_id": _uid13, "title": "مزاد",
+                "listing_format": "auction", "country_code": "SA",
+                "status": "active", "moderation": "approved",
+                "images": [], "videos": []})
+            await server.db.bids.insert_one({
+                "id": f"bid14{suffix}", "listing_id": _auc14,
+                "user_id": _uid9sa, "amount": 10})
+        _run9(_seed14())
+        _r = c.request("DELETE", f"/api/listings/{_auc14}",
+                       headers=_h13u)
+        check("r14 auction-with-bids delete 409",
+              _r.status_code == 409, f"{_r.status_code} {_r.text[:80]}")
+        async def _clean14():
+            await server.db.listings.delete_one({"id": _auc14})
+            await server.db.bids.delete_many({"listing_id": _auc14})
+        _run9(_clean14())
+        # Buy-request delete: foreign 404, own 200, repeat 404.
+        _r = c.post("/api/buy-requests", headers=_h13u, json={
+            "title": "أبحث عن سيارة", "category": "cars",
+            "description": "وصف كافٍ لطلب الشراء", "country_code": "SA"})
+        _br14 = (_r.json() or {}).get("id") if _r.status_code == 200 else None
+        _r2 = c.request("DELETE", f"/api/buy-requests/{_br14}",
+                        headers=_h9sa) if _br14 else _r
+        _r3 = c.request("DELETE", f"/api/buy-requests/{_br14}",
+                        headers=_h13u) if _br14 else _r
+        _r4 = c.request("DELETE", f"/api/buy-requests/{_br14}",
+                        headers=_h13u) if _br14 else _r
+        check("r14 buy-request delete foreign/repeat 404",
+              bool(_br14) and _r2.status_code == 404
+              and _r3.status_code == 200 and _r4.status_code == 404,
+              f"{_r.status_code}/{_r2.status_code}/"
+              f"{_r3.status_code}/{_r4.status_code}")
+        # Favorite/alert/watch deletes idempotent + rate bucket header.
+        _r = c.request("DELETE", "/api/favorites/no-such14",
+                       headers=_h13u)
+        _r2 = c.request("DELETE", "/api/price-alerts/no-such14",
+                        headers=_h13u)
+        check("r14 favorite/alert delete idempotent + rl header",
+              _r.status_code == 200 and _r2.status_code == 200
+              and "x-ratelimit-limit" in _r.headers,
+              f"{_r.status_code}/{_r2.status_code}")
+        # Chat delete-for-everyone scrubs reply snapshot; repeat ok.
+        _r = c.post("/api/chat/send", headers=_h13u, json={
+            "receiver_id": _uid9sa, "text": f"سر14{suffix}"})
+        _msg14 = (_r.json() or {}).get("id") if _r.status_code == 200 else None
+        _r2 = c.post("/api/chat/send", headers=_h9sa, json={
+            "receiver_id": _uid13, "text": "رد",
+            "reply_to": {"id": _msg14}}) if _msg14 else _r
+        _r3 = c.request("DELETE", f"/api/chat/messages/{_msg14}",
+                        headers=_h13u) if _msg14 else _r
+        _r4 = c.request("DELETE", f"/api/chat/messages/{_msg14}",
+                        headers=_h13u) if _msg14 else _r
+        async def _reply14():
+            _m = await server.db.messages.find_one(
+                {"reply_to.id": _msg14}, {"_id": 0, "reply_to": 1})
+            return (_m or {}).get("reply_to") or {}
+        _rep14 = _run9(_reply14()) if _msg14 else {}
+        check("r14 chat delete scrubs reply, repeat idempotent",
+              bool(_msg14) and _r3.status_code == 200
+              and _r4.status_code == 200
+              and _r4.json().get("already_deleted") is True
+              and _rep14.get("text") is None,
+              f"{_r.status_code}/{_r2.status_code}/"
+              f"{_r3.status_code}/{_r4.status_code} {_rep14}")
+        # Draft discard: own ok, repeat 404.
+        _r = c.post("/api/users/me/listing-drafts", headers=_h13u,
+                    json={"kind": "create",
+                          "payload": {"title": "مسودة حذف"}})
+        _dr14 = (_r.json() or {}).get("id") if _r.status_code == 200 else None
+        _r2 = c.request(
+            "DELETE", f"/api/users/me/listing-drafts/{_dr14}",
+            headers=_h9sa) if _dr14 else _r
+        _r3 = c.request(
+            "DELETE", f"/api/users/me/listing-drafts/{_dr14}",
+            headers=_h13u) if _dr14 else _r
+        _r4 = c.request(
+            "DELETE", f"/api/users/me/listing-drafts/{_dr14}",
+            headers=_h13u) if _dr14 else _r
+        check("r14 draft discard foreign/repeat 404",
+              bool(_dr14) and _r2.status_code == 404
+              and _r3.status_code == 200 and _r4.status_code == 404,
+              f"{_r.status_code}/{_r2.status_code}/"
+              f"{_r3.status_code}/{_r4.status_code} {_r.text[:80]}")
+
+        # ============================================================
+        # Round 14-B: geo bbox isolation + cache/validation.
+        # ============================================================
+        _r = c.get("/api/listings/map/nearby?country_code=SA&min_lat=24")
+        _r2 = c.get("/api/listings/map/nearby?country_code=SA"
+                    "&min_lat=25&max_lat=24&min_lng=44&max_lng=46")
+        _r3 = c.get("/api/listings/map/nearby?country_code=JO")
+        check("r14 map bbox half/swapped/unsupported 422",
+              _r.status_code == 422 and _r2.status_code == 422
+              and _r3.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}")
+        _r = c.get("/api/listings/map/nearby?country_code=SA"
+                   "&min_lat=20&max_lat=32&min_lng=30&max_lng=48")
+        _body = _r.json() if _r.status_code == 200 else []
+        _pins = _body if isinstance(_body, list) else \
+            (_body.get("pins") or _body.get("items") or [])
+        check("r14 map border bbox SA-only + private cache",
+              _r.status_code == 200
+              and all(p.get("country_code") in (None, "SA")
+                      for p in _pins if isinstance(p, dict))
+              and "private" in _r.headers.get("cache-control", ""),
+              f"{_r.status_code} {len(_pins)} "
+              f"{_r.headers.get('cache-control')}")
+        _r = c.get("/api/geo/detect-country")
+        _r2 = c.get("/api/locations/detect-country")
+        check("r14 detect-country private no-store",
+              "no-store" in _r.headers.get("cache-control", "")
+              and "no-store" in _r2.headers.get("cache-control", ""),
+              f"{_r.status_code}/{_r2.status_code} "
+              f"{_r.headers.get('cache-control')}/"
+              f"{_r2.headers.get('cache-control')}")
+        _r = c.get("/api/locations/locate?lat=33.31&lng=44.36&country=SA")
+        _r2 = c.get("/api/locations/locate?lat=24.7&lng=46.7&country=JO")
+        check("r14 locate cross-border 404, unsupported 422",
+              _r.status_code == 404 and _r2.status_code == 422,
+              f"{_r.status_code}/{_r2.status_code}")
+        _r = c.get("/api/geo/reverse?lat=0&lng=0")
+        check("r14 reverse sea fails closed out_of_area",
+              _r.status_code == 200
+              and not (_r.json() or {}).get("city")
+              and not (_r.json() or {}).get("district"),
+              f"{_r.status_code} {_r.text[:80]}")
+
     return finish()
 
 
