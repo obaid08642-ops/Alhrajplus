@@ -51,6 +51,14 @@ class ChatHub:
         self._subscriber_task: Optional[asyncio.Task] = None
         self._instance_id = uuid.uuid4().hex
         self._channel = "hp:v1:chat:events"
+        # Smoke16-B: presence fan-out targets are resolved by the
+        # server (conversation partners only, block/country/ban
+        # aware). No resolver => no broadcast (fail closed), never
+        # the old every-connected-user blast.
+        self.presence_targets = None  # async (user_id) -> [user_id]
+        self.max_conns_per_user = 5
+        self.max_conns_global = 5000
+        self.send_timeout = 5.0
 
     async def _ensure_redis(self) -> None:
         if not self._redis_url or self._redis is not None:
@@ -84,9 +92,10 @@ class ChatHub:
                         continue
                     target = envelope.get("target_user_id")
                     payload = envelope.get("payload") or {}
-                    if target == "*":
-                        await self._broadcast_local(payload, exclude_user=envelope.get("exclude_user_id"))
-                    elif target:
+                    # Smoke16-B: "*" presence blasts are retired —
+                    # a peer instance still emitting one must not
+                    # resurrect the global presence leak here.
+                    if target and target != "*":
                         await self._send_local(target, payload)
                 except Exception:
                     logger.debug("[ws] ignored malformed Redis event", exc_info=True)
@@ -104,15 +113,28 @@ class ChatHub:
         except Exception:
             logger.debug("[ws] Redis publish failed; local delivery remains active", exc_info=True)
 
-    async def connect(self, user_id: str, ws: WebSocket) -> None:
+    def connection_count(self, user_id: Optional[str] = None) -> int:
+        if user_id is not None:
+            return len(self._conns.get(user_id) or ())
+        return sum(len(v) for v in self._conns.values())
+
+    def at_capacity(self, user_id: str) -> bool:
+        return (self.connection_count(user_id)
+                >= self.max_conns_per_user
+                or self.connection_count() >= self.max_conns_global)
+
+    async def connect(self, user_id: str, ws: WebSocket) -> bool:
         await self._ensure_redis()
         async with self._lock:
+            if self.at_capacity(user_id):
+                return False
             was_online = self._presence_state.get(user_id, False)
             self._conns.setdefault(user_id, set()).add(ws)
             self._activity[ws] = time.monotonic()
             self._presence_state[user_id] = True
         if not was_online:
             await self._broadcast_presence(user_id, True)
+        return True
 
     async def touch(self, user_id: str, ws: WebSocket) -> None:
         """Record a live client heartbeat or event for an active socket."""
@@ -180,7 +202,10 @@ class ChatHub:
         stale = []
         for ws in conns:
             try:
-                await ws.send_text(text)
+                # Smoke16-B: one wedged socket must not stall the
+                # sender's request / fan-out for everyone else.
+                await asyncio.wait_for(ws.send_text(text),
+                                       timeout=self.send_timeout)
                 delivered += 1
             except Exception:
                 stale.append(ws)
@@ -205,14 +230,25 @@ class ChatHub:
             await self._send_local(peer, payload)
 
     async def _broadcast_presence(self, user_id: str, online: bool, last_seen: Optional[str] = None) -> None:
-        """Notify users who recently chatted with this user about presence change.
-        Lightweight — only fans out to users in active connections (no DB lookup).
-        """
+        """Smoke16-B: presence goes ONLY to conversation partners
+        (server-resolved, block/country/ban aware). The old code
+        blasted every connected user — anyone online learned every
+        other user's online/last-seen transitions in real time."""
+        if self.presence_targets is None:
+            return
+        try:
+            targets = await self.presence_targets(user_id)
+        except Exception:
+            logger.debug("[ws] presence target resolve failed",
+                         exc_info=True)
+            return
         payload = {"type": "presence", "user_id": user_id, "online": online}
         if last_seen:
             payload["last_seen"] = last_seen
-        await self._broadcast_local(payload, exclude_user=user_id)
-        await self._publish("*", payload, exclude_user_id=user_id)
+        for target in dict.fromkeys(targets or []):
+            if target and target != user_id:
+                await self._send_local(target, payload)
+                await self._publish(target, payload)
 
 
 hub = ChatHub()

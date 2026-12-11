@@ -54,6 +54,10 @@ export function MyCarsScreen({ navigation }) {
     const [form, setForm] = useState({ brand: "", model: "", year: "", mileage_km: "", plate: "" });
     const [recordTitle, setRecordTitle] = useState({});
     const [docExpiry, setDocExpiry] = useState({});
+    // Round16-D: list cars are summaries (no records/share token);
+    // detail is fetched on expand and merged over the summary.
+    const [expanded, setExpanded] = useState({});
+    const [details, setDetails] = useState({});
 
     const load = useCallback(async () => {
         try {
@@ -65,8 +69,27 @@ export function MyCarsScreen({ navigation }) {
     }, [t]);
     useEffect(() => { load(); }, [load]);
 
-    const call = async (fn) => {
-        try { await fn(); load(); }
+    const loadDetail = useCallback(async (carId) => {
+        try {
+            const { data } = await api.get(`/users/me/cars/${carId}`);
+            setDetails((d) => ({ ...d, [carId]: data }));
+            return data;
+        } catch (e) {
+            Alert.alert(t("خطأ"), e.response?.data?.detail || t("حدث خطأ"));
+            return null;
+        }
+    }, [t]);
+    const toggleExpand = (car) => {
+        const next = !expanded[car.id];
+        setExpanded((x) => ({ ...x, [car.id]: next }));
+        if (next && !details[car.id]) loadDetail(car.id);
+    };
+    const call = async (fn, carId) => {
+        try {
+            await fn();
+            if (carId && expanded[carId]) await loadDetail(carId);
+            load();
+        }
         catch (e) { Alert.alert(t("خطأ"), e.response?.data?.detail || t("حدث خطأ")); }
     };
     const sell = (car) => call(async () => {
@@ -74,16 +97,20 @@ export function MyCarsScreen({ navigation }) {
         Alert.alert(t("تم"), t("تم تجهيز مسودة إعلان من ملف سيارتك"));
         navigation.navigate("Post");
     });
-    const share = (car) => call(async () => {
-        if (!car.share?.enabled) {
+    const share = (summaryCar) => call(async () => {
+        // Summary share has no token — work from the detail car.
+        let car = details[summaryCar.id]
+            || await loadDetail(summaryCar.id) || summaryCar;
+        if (!car.share?.enabled || !car.share?.token) {
             const { data } = await api.put(`/users/me/cars/${car.id}/share`, { enabled: true });
             car = data;
+            setDetails((d) => ({ ...d, [car.id]: data }));
         }
         const url = `https://alhraj.online/car-report/${car.id}?token=${encodeURIComponent(car.share.token)}`;
         await Share.share({ message: `${car.brand} ${car.model} ${car.year}\n${t("تقرير تاريخ السيارة")}: ${url}`, url });
     });
     const unshare = (car) => call(() =>
-        api.put(`/users/me/cars/${car.id}/share`, { enabled: false }));
+        api.put(`/users/me/cars/${car.id}/share`, { enabled: false }), car.id);
 
     return (
         <ScrollView style={styles.root} contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}>
@@ -95,9 +122,14 @@ export function MyCarsScreen({ navigation }) {
             {cars.length === 0 && !error && (
                 <Text style={styles.line}>{t("لا توجد سيارات في ملفك بعد")}</Text>
             )}
-            {cars.map((car) => (
+            {cars.map((summaryCar) => {
+                const car = details[summaryCar.id] || summaryCar;
+                const isOpen = !!expanded[car.id];
+                return (
                 <View key={car.id} style={styles.card}>
+                    <TouchableOpacity onPress={() => toggleExpand(summaryCar)}>
                     <Text style={styles.carTitle}>{car.brand} {car.model} {car.trim || ""} {car.year}</Text>
+                    </TouchableOpacity>
                     <Text style={styles.muted}>
                         {car.mileage_km ? `${car.mileage_km.toLocaleString()} ${t("كم")}` : t("الممشى غير مسجل")}
                         {" · "}{car.summary?.service_records_count || 0} {t("سجل صيانة")}
@@ -109,6 +141,10 @@ export function MyCarsScreen({ navigation }) {
                                 : t("موعد الصيانة القادمة اقترب")}
                         </Text>
                     ))}
+                    {isOpen && !details[car.id] && (
+                        <Text style={styles.muted}>{t("جارٍ التحميل...")}</Text>
+                    )}
+                    {isOpen && details[car.id] && (<>
                     {Object.entries(DOC_LABELS).map(([key, label]) => (
                         <View key={key} style={styles.row}>
                             <Text style={styles.line}>{t(label)} — {t("تاريخ الانتهاء")}</Text>
@@ -120,7 +156,7 @@ export function MyCarsScreen({ navigation }) {
                     <TouchableOpacity style={styles.btn} onPress={() => call(() =>
                         api.put(`/users/me/cars/${car.id}`, { payload: { documents:
                             Object.fromEntries(Object.keys(DOC_LABELS).map((k) =>
-                                [k, { expiry: docExpiry[`${car.id}:${k}`] || car.documents?.[k]?.expiry || null }])) } }))}>
+                                [k, { expiry: docExpiry[`${car.id}:${k}`] || car.documents?.[k]?.expiry || null }])) } }), car.id)}>
                         <Text style={styles.btnText}>{t("حفظ المستندات")}</Text>
                     </TouchableOpacity>
                     {(car.records || []).map((r) => (
@@ -135,7 +171,7 @@ export function MyCarsScreen({ navigation }) {
                             onChangeText={(v) => setRecordTitle({ ...recordTitle, [car.id]: v })} />
                         <TouchableOpacity style={styles.btn} onPress={() => call(() =>
                             api.post(`/users/me/cars/${car.id}/records`,
-                                { payload: { kind: "service", title: recordTitle[car.id] || "" } }))}>
+                                { payload: { kind: "service", title: recordTitle[car.id] || "" } }), car.id)}>
                             <Text style={styles.btnText}>{t("إضافة سجل")}</Text>
                         </TouchableOpacity>
                     </View>
@@ -152,8 +188,10 @@ export function MyCarsScreen({ navigation }) {
                             </TouchableOpacity>
                         )}
                     </View>
+                    </>)}
                 </View>
-            ))}
+                );
+            })}
             <View style={styles.card}>
                 <Text style={styles.carTitle}>{t("أضف سيارتك")}</Text>
                 {["brand", "model", "year", "mileage_km", "plate"].map((key) => (

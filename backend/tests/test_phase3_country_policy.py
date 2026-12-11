@@ -220,6 +220,11 @@ class _ProfileDb:
         self.users = _ProfileUsers(item)
 
 
+class _Req:
+    headers = {}
+    cookies = {}
+
+
 def test_profile_country_switch_clears_stale_city_and_rejects_invalid_pair(monkeypatch):
     import server
     from fastapi import HTTPException
@@ -228,16 +233,16 @@ def test_profile_country_switch_clears_stale_city_and_rejects_invalid_pair(monke
     monkeypatch.setattr(server, "db", fake_db)
     user = {"id": "u-profile", "country_code": "SA", "city": "الرياض"}
 
-    switched = asyncio.run(server.update_me(server.MeUpdateIn(country_code="EG"), user))
+    switched = asyncio.run(server.update_me(server.MeUpdateIn(country_code="EG"), _Req(), user))
     assert switched["country_code"] == "EG"
     assert switched["city"] == ""
 
     with pytest.raises(HTTPException) as invalid_pair:
-        asyncio.run(server.update_me(server.MeUpdateIn(country_code="SA", city="الإسكندرية"), user))
+        asyncio.run(server.update_me(server.MeUpdateIn(country_code="SA", city="الإسكندرية"), _Req(), user))
     assert invalid_pair.value.status_code == 422
 
     with pytest.raises(HTTPException) as invalid_country:
-        asyncio.run(server.update_me(server.MeUpdateIn(country_code="UA"), user))
+        asyncio.run(server.update_me(server.MeUpdateIn(country_code="UA"), _Req(), user))
     assert invalid_country.value.status_code == 422
 
 

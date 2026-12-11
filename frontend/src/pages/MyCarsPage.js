@@ -74,16 +74,47 @@ function CarForm({ onSaved }) {
     );
 }
 
-function CarCard({ car, onChanged }) {
+function CarCard({ car: summaryCar, onChanged }) {
     const { tr } = useI18n();
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
+    // Round16-D: the list endpoint returns SUMMARY cars (no
+    // records, no share token, no plate/VIN). Records/share only
+    // exist on the detail endpoint — fetch it on expand and render
+    // from the merged detail, or the expanded card showed an empty
+    // record list and a token-less share URL.
+    const [detail, setDetail] = useState(null);
+    const [detailLoading, setDetailLoading] = useState(false);
+    const car = detail || summaryCar;
     const [record, setRecord] = useState({ kind: "service", title: "", date: "", mileage_km: "", cost: "" });
     const [docs, setDocs] = useState(() => Object.fromEntries(
-        Object.keys(DOC_LABELS).map((k) => [k, car.documents?.[k]?.expiry || ""])));
+        Object.keys(DOC_LABELS).map((k) => [k, summaryCar.documents?.[k]?.expiry || ""])));
+    const loadDetail = async () => {
+        setDetailLoading(true);
+        try {
+            const { data } = await api.get(`/users/me/cars/${summaryCar.id}`);
+            setDetail(data);
+            setDocs(Object.fromEntries(Object.keys(DOC_LABELS).map(
+                (k) => [k, data.documents?.[k]?.expiry || ""])));
+            return data;
+        } catch (e) {
+            toast.error(e.response?.data?.detail || tr("حدث خطأ"));
+            return null;
+        } finally { setDetailLoading(false); }
+    };
+    const toggleOpen = () => {
+        if (!open && !detail) loadDetail();
+        setOpen(!open);
+    };
 
     const call = async (fn, okMsg) => {
-        try { await fn(); if (okMsg) toast.success(tr(okMsg)); onChanged(); }
+        try {
+            await fn(); if (okMsg) toast.success(tr(okMsg));
+            // Refresh the detail (records/share token) as well as
+            // the summary list — the list alone cannot show them.
+            if (open) await loadDetail();
+            onChanged();
+        }
         catch (e) { toast.error(e.response?.data?.detail || tr("حدث خطأ")); }
     };
     const sell = async () => {
@@ -98,7 +129,7 @@ function CarCard({ car, onChanged }) {
 
     return (
         <div className="rounded-2xl border border-[var(--border)] p-4 space-y-3">
-            <button className="w-full text-start flex items-center gap-3" onClick={() => setOpen(!open)}>
+            <button className="w-full text-start flex items-center gap-3" onClick={toggleOpen}>
                 <Car className="w-8 h-8 text-sky-500" />
                 <span className="flex-1">
                     <span className="block font-arabic font-black">
@@ -124,7 +155,10 @@ function CarCard({ car, onChanged }) {
                 </p>
             ))}
 
-            {open && (
+            {open && detailLoading && !detail && (
+                <p className="text-sm font-arabic text-[var(--muted)]">{tr("جارٍ التحميل...")}</p>
+            )}
+            {open && detail && (
                 <div className="space-y-4">
                     <div className="grid grid-cols-3 gap-2">
                         {Object.entries(DOC_LABELS).map(([key, label]) => (

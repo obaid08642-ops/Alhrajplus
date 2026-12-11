@@ -392,6 +392,7 @@ def test_delete_rate_bucket():
     assert server._rl_kind(
         "/api/chat/messages/m1/delete-for-me", "POST") == "user_delete"
     # Reads and admin deletes keep their existing buckets.
-    assert server._rl_kind("/api/listings/l1", "GET") is None
+    # (Smoke16-C fallback: remaining GETs are public_read, not None.)
+    assert server._rl_kind("/api/listings/l1", "GET") == "public_read"
     assert server._rl_kind("/api/admin/listings/l1", "DELETE") == "admin"
     assert server._rl_kind("/api/watches/l1", "DELETE") == "watches"

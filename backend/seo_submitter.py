@@ -53,18 +53,31 @@ def _normalise_urls(urls: List[str], host: str) -> list[str]:
     return result[:INDEXNOW_MAX_URLS]
 
 
-async def get_or_create_indexnow_key(db) -> str:
-    """Return a stable ownership key without logging or exposing it."""
+async def peek_indexnow_key(db) -> Optional[str]:
+    """Read-only key lookup (Smoke16-C): verifying a guessed
+    /{key}.txt must never WRITE — the old get-or-create minted a
+    key on any well-formed guess."""
     doc = await db.system.find_one({"_id": "indexnow_key"})
-    if doc and doc.get("key"):
-        return doc["key"]
+    key = doc.get("key") if isinstance(doc, dict) else None
+    return key if isinstance(key, str) and key else None
+
+
+async def get_or_create_indexnow_key(db) -> str:
+    """Return a stable ownership key without logging or exposing it.
+
+    Smoke16-C $setOnInsert: two concurrent first calls both passed
+    the find, then $set overwrote each other — the loser returned a
+    key that no longer matched the stored one (key file 404)."""
+    existing = await peek_indexnow_key(db)
+    if existing:
+        return existing
     key = secrets.token_hex(16)
     await db.system.update_one(
         {"_id": "indexnow_key"},
-        {"$set": {"key": key}},
+        {"$setOnInsert": {"key": key}},
         upsert=True,
     )
-    return key
+    return await peek_indexnow_key(db) or key
 
 
 async def submit_urls(db, urls: List[str], host: str, timeout: float = 8.0) -> Optional[dict]:

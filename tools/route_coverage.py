@@ -6,7 +6,11 @@ Method (round-8 map, ~/workspace/alhraj-audit/route-coverage-map.md):
   @app/@api/@admin_router/@router decorators. Prefixes: app='', api='/api',
   admin_router='/api/admin', locations router='/api/locations' (verify mount).
   api_route(methods=[...]) expanded per method; websocket shown as WS.
-  Primary denominator excludes HEAD duplicates.
+  Primary denominator excludes HEAD duplicates: every "N/N = 100%"
+  claim from this tool is a NON-HEAD route claim (Round16-D
+  qualifier). The incl-HEAD denominator is printed alongside and
+  is larger; HEAD handlers are duplicates of their GET routes and
+  are not separately smoke-called.
 - Smoke calls: AST walk for c.<method>(...) / client.<method>(...);
   f-string interpolations normalized to {}; query strings stripped;
   variable-path calls resolved from simple loop tuples when possible.
@@ -83,7 +87,10 @@ def smoke_calls(path):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
         m = node.func.attr
-        if m not in METHODS or not node.args:
+        # Smoke16-C: websocket_connect honestly covers WS routes.
+        if m == "websocket_connect":
+            m = "ws"
+        if m not in METHODS and m != "ws" or not node.args:
             continue
         recv = node.func.value
         if not isinstance(recv, ast.Name) or recv.id not in ("c", "client"):
@@ -155,8 +162,9 @@ def main():
     else:
         for name in ("server", "locations", "app"):
             r = report[name]
-            print(f"{name}: {r['covered']}/{r['routes_nonhead']} = {r['pct']}% "
-                  f"(incl HEAD denominator {r['routes_incl_head']})")
+            print(f"{name}: {r['covered']}/{r['routes_nonhead']} non-HEAD routes"
+                  f" = {r['pct']}% (incl HEAD denominator "
+                  f"{r['routes_incl_head']})")
         print(f"smoke calls: {report['smoke_calls_total']} total, "
               f"{report['smoke_calls_unique']} unique, unmatched {report['unmatched_calls']}, "
               f"unresolved {len(unresolved)}")

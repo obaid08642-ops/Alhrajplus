@@ -106,6 +106,9 @@ def test_state_cookie_attributes():
 
 def test_google_start_web_sets_cookie_and_hash(fake_db, monkeypatch):
     monkeypatch.setattr(server, "GOOGLE_CLIENT_ID", "gid")
+    monkeypatch.setattr(server, "GOOGLE_CLIENT_SECRET", "gsecret")
+    monkeypatch.setattr(server, "GOOGLE_REDIRECT_URI",
+                        "https://backend.example/api/auth/google/callback")
     resp = Response()
     out = run(server.google_oauth_start(req(), resp))
     assert out["state"] in out["auth_url"]
@@ -120,6 +123,9 @@ def test_google_start_web_sets_cookie_and_hash(fake_db, monkeypatch):
 
 def test_google_start_mobile_no_cookie_no_binding(fake_db, monkeypatch):
     monkeypatch.setattr(server, "GOOGLE_CLIENT_ID", "gid")
+    monkeypatch.setattr(server, "GOOGLE_CLIENT_SECRET", "gsecret")
+    monkeypatch.setattr(server, "GOOGLE_REDIRECT_URI",
+                        "https://backend.example/api/auth/google/callback")
     resp = Response()
     out = run(server.google_oauth_start(
         req(), resp, mobile_redirect="harajplus://auth/callback"))
@@ -130,6 +136,7 @@ def test_google_start_mobile_no_cookie_no_binding(fake_db, monkeypatch):
 
 def test_x_start_returns_binder_for_session_storage(fake_db, monkeypatch):
     monkeypatch.setattr(server, "X_CLIENT_ID", "xid")
+    monkeypatch.setattr(server, "X_CLIENT_SECRET", "xsecret")
     resp = Response()
     out = run(server.x_oauth_start(req(), resp))
     assert out["browser_binder"]
@@ -142,6 +149,9 @@ def test_x_start_returns_binder_for_session_storage(fake_db, monkeypatch):
 def test_apple_start_browser_redirect_bounces_to_callback_host(
         fake_db, monkeypatch):
     monkeypatch.setattr(server, "APPLE_CLIENT_ID", "aid")
+    monkeypatch.setattr(server, "APPLE_TEAM_ID", "team")
+    monkeypatch.setattr(server, "APPLE_KEY_ID", "key")
+    monkeypatch.setattr(server, "APPLE_PRIVATE_KEY", "pem")
     monkeypatch.setattr(
         server, "APPLE_REDIRECT_URI",
         "https://backend.example/api/auth/apple/callback")
@@ -159,6 +169,9 @@ def test_apple_start_browser_redirect_bounces_to_callback_host(
 def test_apple_start_browser_redirect_sets_cookie_on_redirect(
         fake_db, monkeypatch):
     monkeypatch.setattr(server, "APPLE_CLIENT_ID", "aid")
+    monkeypatch.setattr(server, "APPLE_TEAM_ID", "team")
+    monkeypatch.setattr(server, "APPLE_KEY_ID", "key")
+    monkeypatch.setattr(server, "APPLE_PRIVATE_KEY", "pem")
     monkeypatch.setattr(
         server, "APPLE_REDIRECT_URI",
         "https://backend.example/api/auth/apple/callback")
@@ -220,7 +233,10 @@ def test_google_callback_mobile_row_exempt_from_cookie(
     fake_db.google_oauth_states.docs.append(
         legacy_state(mobile_redirect="harajplus://auth/callback"))
     resp = run(server.google_oauth_callback(req(), code="c", state="st-1"))
-    assert "error=server_misconfigured" in resp.headers["location"]
+    # Smoke16-A: mobile errors route to the deep link + state echo.
+    assert resp.headers["location"].startswith(
+        "harajplus://auth/callback?error=server_misconfigured")
+    assert "state=st-1" in resp.headers["location"]
     assert len(fake_db.google_oauth_states.docs) == 1
 
 
@@ -242,7 +258,8 @@ def test_apple_callback_correct_cookie_proceeds(fake_db, monkeypatch):
         cookies={"oauth_state_apple": "binder-1"},
         form={"code": "c", "state": "st-1"})))
     assert "error=server_misconfigured" in resp.headers["location"]
-    assert fake_db.apple_oauth_states.docs == []
+    # Smoke16-A: config precheck peeks; state is not burned.
+    assert len(fake_db.apple_oauth_states.docs) == 1
 
 
 def test_snap_get_callback_missing_cookie_rejected_row_kept(fake_db):

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import api from "@/lib/api";
+import api, { tokenStore } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import { consumeOAuthBinder } from "@/lib/oauthPending";
@@ -35,6 +35,15 @@ export default function XAuthCallback() {
                     startMfaChallenge(data.challenge_id);
                     nav("/login", { replace: true });
                     return;
+                }
+                // Round16-D presented-binder completion: backend
+                // returns tokens in the BODY and sets no auth
+                // cookies (login-CSRF). The sessionStorage binder
+                // gate above already passed, so persist the body
+                // tokens explicitly via tokenStore before refresh
+                // (refresh reads the Bearer from tokenStore).
+                if (data?.access_token || data?.refresh_token) {
+                    tokenStore.save({ access_token: data.access_token, refresh_token: data.refresh_token });
                 }
                 await refresh();
                 nav("/", { replace: true });
