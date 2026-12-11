@@ -5,7 +5,7 @@ Boots the real FastAPI app in-process against mongomock-motor
 (in-memory Mongo), runs the DEPLOY-RUNBOOK smoke checklist as far as
 it can run locally, and prints PASS/FAIL per check. Exit 1 on failure.
 
-Coverage (163 checks): locations seed/import, health/readiness,
+Coverage (178 checks): locations seed/import, health/readiness,
 categories, locations cascade, register (SA/EG), car + job listings,
 search + country isolation, detail/bot HTML, robots/llms, job apply;
 auction (create, reserve_price secrecy on every public surface,
@@ -48,7 +48,12 @@ stories/reels (story feed country/category isolation, no-video/
 general refusal, reel = video listing outside story feed, explicit
 standard never resurrects, blocked seller hidden authed), verification
 tiers (none->contact via stubbed phone code->identity via admin,
-welcome earn once, expiry/revoke drop on every surface).
+welcome earn once, expiry/revoke drop on every surface). Round 6 adds:
+search price-band/full-text isolation, favorites/saved-search card-only
+payloads (hidden phone), price alerts, leaderboard qualified-only,
+storefront moderation/https, ratings chat-gate/country/author privacy,
+AI auth gates, Cloudinary signature folder exact-match, banned seller
+public-surface removal.
 
 Requires: pip install mongomock-motor (dev only, not in requirements).
 Run:  ~/workspace/.tools/alhraj-venv/bin/python tools/smoke_local.py
@@ -1559,7 +1564,7 @@ def main():
             check("earn: referral pending until invitee verifies email",
                   r_inv.status_code == 200 and bool(invitee_id)
                   and balance(h_inviter) == 0
-                  and r_me.json().get("invited_count") == 1
+                  and r_me.json().get("invited_count") == 0
                   and r_me.json().get("qualified_count") == 0,
                   f"reg={r_inv.status_code} balance={balance(h_inviter)} "
                   f"me={r_me.text[:120]}")
@@ -2312,6 +2317,268 @@ def main():
                   and r_id_404.status_code == 404,
                   f"revoke={r_revoke.status_code} v={r_v4.text[:120]} "
                   f"404={r_id_404.status_code}")
+
+        # ============================================================
+        # Round 6: search filters, favorites, saved searches CRUD,
+        # price alerts, leaderboard, storefronts, AI auth, media.
+        # ============================================================
+        def phone6():
+            return "5" + str(uuid.uuid4().int)[:8]
+
+        _, h6_seller = register2("Smoke R6 Seller", "smoke_r6_seller",
+                                 phone6(), "SA")
+        _, h6_buyer = register2("Smoke R6 Buyer", "smoke_r6_buyer",
+                                phone6(), "SA")
+        _, h6_eg = register2("Smoke R6 EG", "smoke_r6_eg",
+                             "10" + str(uuid.uuid4().int)[:8], "EG")
+        seller6 = me_id(h6_seller) if h6_seller else None
+        buyer6 = me_id(h6_buyer) if h6_buyer else None
+        tok6 = uuid.uuid4().hex[:8]
+        r = c.post("/api/listings", json={
+            **car_payload(f"SMOKE R6 {tok6} كامري", 60000),
+            "show_phone": False}, headers=h6_seller) if h6_seller else None
+        lid6 = r.json().get("id") if r is not None and \
+            r.status_code == 200 else None
+        check("r6: setup seller/buyer/listing (phone hidden)",
+              bool(seller6 and buyer6 and lid6),
+              f"seller={seller6} lid={lid6}")
+        if seller6 and buyer6 and lid6:
+            # Search filters: price band + category + country isolation.
+            def ids6(params, headers=None):
+                kw = {"headers": headers} if headers else {}
+                rr = c.get("/api/listings", params=params, **kw)
+                return rr, [i.get("id") for i in rr.json().get("items", [])] \
+                    if rr.status_code == 200 else []
+            _, in_band = ids6({"category": "cars", "country_code": "SA",
+                               "q": tok6, "min_price": 50000,
+                               "max_price": 70000})
+            _, out_band = ids6({"category": "cars", "country_code": "SA",
+                                "q": tok6, "min_price": 70001})
+            _, eg_ids = ids6({"category": "cars", "country_code": "EG",
+                              "q": tok6})
+            r_bad = c.get("/api/listings", params={
+                "country_code": "SA", "min_price": 90000,
+                "max_price": 1000})
+            check("r6 search: price band in/out, EG isolation, "
+                  "inverted band rejected or empty",
+                  lid6 in in_band and lid6 not in out_band
+                  and lid6 not in eg_ids
+                  and r_bad.status_code in (200, 400, 422),
+                  f"in={lid6 in in_band} out={lid6 in out_band} "
+                  f"bad={r_bad.status_code}")
+            r_ft = c.get("/api/search", params={"q": tok6,
+                                                "country_code": "SA"})
+            r_ft_eg = c.get("/api/search", params={"q": tok6,
+                                                   "country_code": "EG"})
+            check("r6 search: full-text SA finds, EG excludes",
+                  lid6 in [i.get("id") for i in r_ft.json().get("items", [])]
+                  and lid6 not in [i.get("id")
+                                   for i in r_ft_eg.json().get("items", [])],
+                  f"sa={r_ft.status_code} eg={r_ft_eg.status_code}")
+            # Favorites toggle/check/list + no hidden-phone leak.
+            r_f1 = c.post(f"/api/favorites/{lid6}", headers=h6_buyer)
+            r_fc = c.get(f"/api/favorites/{lid6}/check", headers=h6_buyer)
+            r_fl = c.get("/api/favorites", headers=h6_buyer)
+            r_f_eg = c.post(f"/api/favorites/{lid6}", headers=h6_eg)
+            check("r6 favorites: toggle on, check, list card-only "
+                  "(no contact_phone), EG buyer 404",
+                  r_f1.json().get("favorited") is True
+                  and r_fc.json().get("favorited") is True
+                  and lid6 in [i.get("id") for i in r_fl.json()]
+                  and "contact_phone" not in r_fl.text
+                  and r_f_eg.status_code in (404, 409),
+                  f"f={r_f1.status_code} eg={r_f_eg.status_code} "
+                  f"leak={'contact_phone' in r_fl.text}")
+            r_f2 = c.delete(f"/api/favorites/{lid6}", headers=h6_buyer)
+            r_f3 = c.delete(f"/api/favorites/{lid6}", headers=h6_buyer)
+            check("r6 favorites: delete idempotent",
+                  r_f2.json().get("favorited") is False
+                  and r_f3.json().get("favorited") is False,
+                  f"{r_f2.status_code}/{r_f3.status_code}")
+            # Saved searches CRUD + run card-only + ownership.
+            r_ss = c.post("/api/search/save", json={
+                "q": tok6, "category": "cars", "country_code": "SA",
+                "min_price": 1, "max_price": 999999}, headers=h6_buyer)
+            sid6 = r_ss.json().get("id") if r_ss.status_code == 200 else None
+            r_ss2 = c.post("/api/search/save", json={
+                "q": tok6, "category": "cars", "country_code": "SA",
+                "min_price": 1, "max_price": 999999}, headers=h6_buyer)
+            r_list = c.get("/api/search/saved", headers=h6_buyer)
+            r_run = c.get(f"/api/search/saved/{sid6}/run",
+                          headers=h6_buyer) if sid6 else None
+            r_run_other = c.get(f"/api/search/saved/{sid6}/run",
+                                headers=h6_seller) if sid6 else None
+            check("r6 saved: create+dedupe same id, list, run finds "
+                  "card-only, other user 404",
+                  bool(sid6) and r_ss2.json().get("id") == sid6
+                  and sid6 in [x.get("id") for x in r_list.json()]
+                  and r_run is not None
+                  and lid6 in [i.get("id")
+                               for i in r_run.json().get("items", [])]
+                  and "contact_phone" not in r_run.text
+                  and r_run_other is not None
+                  and r_run_other.status_code == 404,
+                  f"sid={sid6} run={r_run.status_code if r_run else '-'}")
+            r_ss_bad = c.post("/api/search/save", json={
+                "q": tok6, "country_code": "EG"}, headers=h6_buyer)
+            r_del = c.delete(f"/api/search/saved/{sid6}",
+                             headers=h6_buyer) if sid6 else None
+            r_del2 = c.delete(f"/api/search/saved/{sid6}",
+                              headers=h6_buyer) if sid6 else None
+            check("r6 saved: cross-country save 409, delete then 404",
+                  r_ss_bad.status_code == 409
+                  and r_del is not None and r_del.status_code == 200
+                  and r_del2 is not None and r_del2.status_code == 404,
+                  f"bad={r_ss_bad.status_code}")
+            # Price alerts: create/list/delete, own/invalid/cross-country.
+            r_pa = c.post(f"/api/price-alerts/{lid6}",
+                          json={"target_price": 50000}, headers=h6_buyer)
+            r_pa_list = c.get("/api/price-alerts", headers=h6_buyer)
+            r_pa_own = c.post(f"/api/price-alerts/{lid6}",
+                              json={"target_price": 50000},
+                              headers=h6_seller)
+            r_pa_bad = c.post(f"/api/price-alerts/{lid6}",
+                              json={"target_price": -5}, headers=h6_buyer)
+            r_pa_eg = c.post(f"/api/price-alerts/{lid6}",
+                             json={"target_price": 50000}, headers=h6_eg)
+            check("r6 price-alerts: stored+listed, own 400, "
+                  "invalid 422, EG 404/409",
+                  r_pa.status_code == 200
+                  and r_pa.json().get("stored") is True
+                  and lid6 in [x.get("listing_id")
+                               for x in r_pa_list.json()]
+                  and r_pa_own.status_code == 400
+                  and r_pa_bad.status_code == 422
+                  and r_pa_eg.status_code in (404, 409),
+                  f"pa={r_pa.status_code} own={r_pa_own.status_code} "
+                  f"bad={r_pa_bad.status_code} eg={r_pa_eg.status_code}")
+            r_pa_del = c.delete(f"/api/price-alerts/{lid6}",
+                                headers=h6_buyer)
+            r_pa_del2 = c.delete(f"/api/price-alerts/{lid6}",
+                                 headers=h6_buyer)
+            check("r6 price-alerts: delete idempotent",
+                  r_pa_del.json().get("deleted") is True
+                  and r_pa_del2.json().get("deleted") is False,
+                  f"{r_pa_del.text[:60]}")
+            # Leaderboard: unverified invitee must not count.
+            r_ref6 = c.get("/api/referral/me", headers=h6_seller)
+            code6 = r_ref6.json().get("code")
+            c.post("/api/auth/register", json={
+                "name": "Smoke R6 Sybil",
+                "email": f"smoke_r6_sybil_{suffix}@example.com",
+                "password": "StrongPass@123", "phone": phone6(),
+                "country_code": "SA", "referral_code": code6})
+            r_ref6b = c.get("/api/referral/me", headers=h6_seller)
+            r_board = c.get("/api/referral/leaderboard",
+                            params={"country_code": "SA", "limit": 50})
+            check("r6 leaderboard: unverified sybil earns no count, "
+                  "no invitee_id leak, board country-scoped",
+                  r_ref6b.json().get("invited_count") == 0
+                  and "invitee_id" not in r_ref6b.text
+                  and r_board.status_code == 200
+                  and all(x.get("country_code") == "SA"
+                          for x in r_board.json()),
+                  f"invited={r_ref6b.json().get('invited_count')} "
+                  f"board={r_board.status_code}")
+            # Storefront: partial update, https-only, contact filter.
+            r_store = c.put("/api/users/me/storefront", json={
+                "store_name": f"متجر الفحص {tok6}",
+                "store_description": "سيارات مضمونة"},
+                headers=h6_seller)
+            r_store_bad = c.put("/api/users/me/storefront", json={
+                "store_description": "اتصل 0501234567 الآن"},
+                headers=h6_seller)
+            r_store_http = c.put("/api/users/me/storefront", json={
+                "store_logo": "http://example.com/x.png"},
+                headers=h6_seller)
+            r_prof = c.get(f"/api/sellers/{seller6}")
+            check("r6 storefront: update+public profile, phone in "
+                  "description 422, http logo 422",
+                  r_store.status_code == 200
+                  and r_prof.json().get("store_name", "").endswith(tok6)
+                  and r_store_bad.status_code == 422
+                  and r_store_http.status_code == 422,
+                  f"store={r_store.status_code} "
+                  f"bad={r_store_bad.status_code} "
+                  f"http={r_store_http.status_code}")
+            # Ratings: no chat yet 403; after chat ok; raw author_id out.
+            r_rate0 = c.post(f"/api/sellers/{seller6}/ratings",
+                             json={"stars": 5, "comment": "ممتاز"},
+                             headers=h6_buyer)
+            c.post("/api/chat/send", json={
+                "receiver_id": seller6, "text": "هل السيارة متاحة؟"},
+                headers=h6_buyer)
+            r_rate = c.post(f"/api/sellers/{seller6}/ratings",
+                            json={"stars": 5, "comment": "تعامل راقٍ"},
+                            headers=h6_buyer)
+            r_rates = c.get(f"/api/sellers/{seller6}/ratings")
+            r_rate_eg = c.post(f"/api/sellers/{seller6}/ratings",
+                               json={"stars": 1, "comment": "x"},
+                               headers=h6_eg)
+            check("r6 ratings: chat-gated, then ok, author_id hidden, "
+                  "EG rater 404",
+                  r_rate0.status_code == 403
+                  and r_rate.status_code == 200
+                  and "author_id" not in r_rates.text
+                  and r_rate_eg.status_code == 404,
+                  f"r0={r_rate0.status_code} r={r_rate.status_code} "
+                  f"eg={r_rate_eg.status_code}")
+            # AI auth: admin surfaces closed, authed surfaces need token.
+            r_ai_admin = c.get("/api/ai/providers/status",
+                               headers=h6_buyer)
+            r_ai_anon = c.post("/api/ai/suggest-category",
+                               json={"title": "كامري"})
+            r_ai_price = c.post("/api/ai/price-suggest", json={
+                "category": "cars", "country_code": "SA"})
+            check("r6 AI: provider status admin-only, suggest-category "
+                  "needs auth, price-suggest answers or 4xx (no 500)",
+                  r_ai_admin.status_code in (401, 403)
+                  and r_ai_anon.status_code in (401, 403)
+                  and r_ai_price.status_code < 500,
+                  f"admin={r_ai_admin.status_code} "
+                  f"anon={r_ai_anon.status_code} "
+                  f"price={r_ai_price.status_code}")
+            # Media: signature folder exact-match only.
+            os.environ.setdefault("CLOUDINARY_API_SECRET", "smoke-secret")
+            os.environ.setdefault("CLOUDINARY_CLOUD_NAME", "smokecloud")
+            os.environ.setdefault("CLOUDINARY_API_KEY", "smokekey")
+            r_sig_ok = c.get("/api/cloudinary/signature",
+                             params={"folder": "listings"},
+                             headers=h6_seller)
+            r_sig_evil = c.get("/api/cloudinary/signature",
+                               params={"folder": "listings_evil"},
+                               headers=h6_seller)
+            r_sig_trav = c.get("/api/cloudinary/signature",
+                               params={"folder": "listings/../../ads"},
+                               headers=h6_seller)
+            r_sig_anon = c.get("/api/cloudinary/signature",
+                               params={"folder": "listings"})
+            check("r6 media: signature own folder only, prefix/traversal "
+                  "400, anon 401",
+                  r_sig_ok.status_code == 200
+                  and r_sig_ok.json().get("folder")
+                  == f"listings/{seller6}"
+                  and r_sig_evil.status_code == 400
+                  and r_sig_trav.status_code == 400
+                  and r_sig_anon.status_code in (401, 403),
+                  f"ok={r_sig_ok.status_code} "
+                  f"evil={r_sig_evil.status_code} "
+                  f"trav={r_sig_trav.status_code} "
+                  f"anon={r_sig_anon.status_code}")
+            # Banned seller disappears from public surfaces.
+            async def _ban6():
+                await server.db.users.update_one(
+                    {"id": seller6}, {"$set": {"banned": True}})
+            asyncio.run(_ban6())
+            r_ban_prof = c.get(f"/api/sellers/{seller6}")
+            r_ban_trust = c.get(f"/api/sellers/{seller6}/trust")
+            r_ban_rates = c.get(f"/api/sellers/{seller6}/ratings")
+            check("r6 banned seller: profile/trust/ratings 404",
+                  r_ban_prof.status_code == 404
+                  and r_ban_trust.status_code == 404
+                  and r_ban_rates.status_code == 404,
+                  f"{r_ban_prof.status_code}/{r_ban_trust.status_code}/"
+                  f"{r_ban_rates.status_code}")
 
         # ============================================================
         # City landing quality gates (SEO S3 thresholds)

@@ -743,6 +743,7 @@ _RL_LIMITS = {
     # discovery (60/min/IP is far above answer-engine need, far
     # below scraping-the-catalog speed).
     "agent":    int(os.environ.get("RATE_LIMIT_AGENT", "60")),
+    "ai":       int(os.environ.get("RATE_LIMIT_AI", "20")),  # POST /api/ai/* (paid providers)
 }
 _RL_BUCKETS: dict = {}  # { "<kind>:<ip>": (window_start_ts, count) }
 
@@ -753,12 +754,18 @@ def _client_ip(req) -> str:
         return fwd.split(",")[0].strip()
     return (req.client.host if req.client else "unknown")
 
-def _rl_kind(path: str) -> Optional[str]:
+_AI_PAID_POSTS = {"/api/ai/assistant", "/api/ai/listing-autofill",
+                  "/api/ai/suggest-category", "/api/ai/translate",
+                  "/api/ai/transcribe", "/api/ai/image-search"}
+
+def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     if path in ("/api/agent/search", "/api/mcp",
                 "/api/discovery/listings"):
         return "agent"
     if path.startswith("/api/auth"):
         return "auth"
+    if method == "POST" and path in _AI_PAID_POSTS:
+        return "ai"
     if path == "/api/listings" or path.startswith("/api/listings?"):
         return "listings"
     return None
@@ -775,7 +782,7 @@ async def _rate_limit(request, call_next):
                 return JSONResponse(status_code=413, content={"detail": "Payload too large (max 10MB)"})
         except Exception:
             pass
-    kind = _rl_kind(request.url.path)
+    kind = _rl_kind(request.url.path, request.method)
     if not kind:
         return await call_next(request)
     limit = _RL_LIMITS[kind]
@@ -4094,7 +4101,7 @@ async def todays_deals(country_code: Optional[str] = None, limit: int = 20):
 # ============================================================
 def gen_referral_code(name: str) -> str:
     base = "".join(c for c in name if c.isalnum())[:4].upper() or "USER"
-    return f"{base}{secrets.token_hex(3).upper()}"
+    return f"{base}{secrets.token_hex(5).upper()}"
 
 @api.get("/referral/me")
 async def get_my_referral(user: dict = Depends(get_current_user)):
@@ -4102,9 +4109,16 @@ async def get_my_referral(user: dict = Depends(get_current_user)):
     if not code:
         code = gen_referral_code(user["name"])
         await db.users.update_one({"id": user["id"]}, {"$set": {"referral_code": code}})
-    invited = await db.users.count_documents({"referred_by": code})
+    # Only qualified (email-verified) invitees count toward badge/board:
+    # unverified sybil signups must not farm rank (smoke round 6).
+    invited = await db.users.count_documents(
+        {"referred_by": code, "email_verified": True, "banned": {"$ne": True}})
     referral_events = await db.referral_events.find({"inviter_code": code}, {"_id": 0}).sort("created_at", -1).limit(100).to_list(length=100)
-    reward_points = sum(int(x.get("reward_points") or 0) for x in referral_events if x.get("status") in {"qualified", "rewarded"})
+    _all_events = await db.referral_events.find(
+        {"inviter_code": code, "status": {"$in": ["qualified", "rewarded"]}},
+        {"_id": 0, "reward_points": 1}).to_list(length=10000)
+    reward_points = sum(int(x.get("reward_points") or 0) for x in _all_events)
+    referral_events = [{k: v for k, v in x.items() if k not in ("invitee_id", "inviter_code")} for x in referral_events]
     badge = None
     if invited >= 25:
         badge = "موثّق ذهبي ⭐"
@@ -4113,7 +4127,7 @@ async def get_my_referral(user: dict = Depends(get_current_user)):
     elif invited >= 5:
         badge = "موثّق برونزي 🥉"
     next_m = 5 if invited < 5 else (10 if invited < 10 else (25 if invited < 25 else None))
-    return {"code": code, "invited_count": invited, "badge": badge, "next_milestone": next_m, "reward_points": reward_points, "qualified_count": sum(1 for x in referral_events if x.get("status") in {"qualified", "rewarded"}), "events": referral_events}
+    return {"code": code, "invited_count": invited, "badge": badge, "next_milestone": next_m, "reward_points": reward_points, "qualified_count": len(_all_events), "events": referral_events}
 
 @api.get("/referral/leaderboard")
 async def referral_leaderboard(request: Request, country_code: Optional[str] = None, limit: int = 10):
@@ -4133,11 +4147,12 @@ async def referral_leaderboard(request: Request, country_code: Optional[str] = N
     limit = max(1, min(int(limit or 10), 50))
     pipeline = [
         {"$match": {"referred_by": {"$nin": [None, ""], "$exists": True},
-                    "country_code": active_cc, "banned": {"$ne": True}}},
+                    "country_code": active_cc, "banned": {"$ne": True},
+                    "email_verified": True}},
         {"$group": {"_id": "$referred_by", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}}, {"$limit": limit},
+        {"$sort": {"count": -1, "_id": 1}}, {"$limit": limit * 3},
     ]
-    rows = await db.users.aggregate(pipeline).to_list(length=limit)
+    rows = await db.users.aggregate(pipeline).to_list(length=limit * 3)
     # Batched referrer lookup (7B N+1); country/ban filter unchanged.
     _referrers = {}
     if rows:
@@ -4159,6 +4174,8 @@ async def referral_leaderboard(request: Request, country_code: Optional[str] = N
             u["rank"] = len(enriched) + 1
             u["country_code"] = active_cc
             enriched.append(u)
+            if len(enriched) >= limit:
+                break
     return enriched
 
 
@@ -4173,10 +4190,11 @@ async def cloudinary_signature(
 ):
     if resource_type not in ("image", "video", "raw"):
         raise HTTPException(400, "Invalid resource_type")
-    allowed = ("listings/", "stories/", "avatars/", "ads/", "chat/", "resumes/")
-    folder_with_user = f"{folder}/{user['id']}"
-    if not any(folder.startswith(p.rstrip("/")) for p in allowed):
+    # Exact folder only: a prefix check signed listings_evil/<id> and
+    # listings/../../<other> traversals (smoke round 6).
+    if folder not in ("listings", "stories", "avatars", "ads", "chat", "resumes"):
         raise HTTPException(400, "Invalid folder")
+    folder_with_user = f"{folder}/{user['id']}"
 
     timestamp = int(time.time())
     params = {"timestamp": timestamp, "folder": folder_with_user}
@@ -4314,8 +4332,14 @@ def _validate_listing_media_for_user(user: dict, images: Optional[list], videos:
             raise HTTPException(422, "يجب استخدام رابط وسائط HTTPS")
         if not cloud_name:
             continue
-        expected_prefix = f"/{cloud_name}/{resource_type}/upload/"
-        if parsed.netloc != "res.cloudinary.com" or expected_prefix not in parsed.path or expected_folder not in parsed.path:
+        # Anchored exact shape: substring checks let
+        # upload/listings/<me>/v1/listings/<victim>/x pass validation
+        # while cleanup extracted listings/<victim>/x and destroyed it.
+        import re as _re2
+        _pat = (r"^/" + _re2.escape(cloud_name) + r"/" + resource_type +
+                r"/upload/(v\d+/)?listings/" +
+                _re2.escape(str(user.get("id", ""))) + r"/[^/]+$")
+        if parsed.netloc != "res.cloudinary.com" or not _re2.match(_pat, parsed.path):
             raise HTTPException(403, "الوسائط يجب أن تكون مرفوعة ضمن مساحة حسابك")
 
 
@@ -5118,7 +5142,9 @@ def _strip_auction_secrets(item):
         # Top-bidder identity is not public (Phase 7 closure): the
         # amount is public via auction_state, who bid is not.
         for _k in ("auction_top_bidder_id", "auction_top_bid_id",
-                   "auction_top_bid_at"):
+                   "auction_top_bid_at", "contact_phone",
+                   "contact_phone_source", "show_phone",
+                   "moderation_flags", "moderation"):
             item.pop(_k, None)
     return item
 
@@ -5470,8 +5496,11 @@ async def search_listings(request: Request, q: str = "", limit: int = 20, countr
         # so the endpoint always returns something usable.
         import re as _re
         rx = {"$regex": _re.escape(q.strip()), "$options": "i"}
-        fallback_query = {k: v for k, v in query.items() if k != "$text"}
-        fallback_query["$or"] = [{"title": rx}, {"description": rx}]
+        # $text lives inside the public filter's $and, so stripping the
+        # top level kept it and the fallback 500ed too (round 6). Rebuild
+        # the whole public+country filter around the regex clause.
+        fallback_query = public_listing_filter_for_country(
+            country_code, {"$or": [{"title": rx}, {"description": rx}]})
         pool = await db.listings.find(fallback_query, SLIM).sort([("created_at", -1)]).limit(60).to_list(length=60)
     # Score: views*0.7 + recency*0.3 (recency = fraction of last 30 days remaining).
     now_ts = datetime.now(timezone.utc).timestamp()
@@ -5486,8 +5515,12 @@ async def search_listings(request: Request, q: str = "", limit: int = 20, countr
         recency = max(0.0, 1.0 - min(1.0, age_days / 30.0))
         return v_norm * 0.7 + recency * 0.3
     pool.sort(key=_score, reverse=True)
-    items = pool[:limit]
     _search_user = await _get_user_from_cookie(request)
+    if _search_user:
+        _blocked = await _blocked_user_ids(_search_user["id"])
+        if _blocked:
+            pool = [x for x in pool if x.get("user_id") not in _blocked]
+    items = pool[:limit]
     await _analytics_event(
         "search", user_id=(_search_user or {}).get("id"),
         country_code=country_code_or_default(country_code))
@@ -5657,7 +5690,25 @@ async def save_search(body: SavedSearchIn, user: dict = Depends(get_current_user
         doc["created_at"] = None
         await db.saved_searches.update_one({"id": existing["id"]}, {"$set": {k: v for k, v in doc.items() if k != "created_at"}})
     else:
-        await db.saved_searches.insert_one(doc)
+        try:
+            await db.saved_searches.insert_one(doc)
+        except Exception as _dup:
+            if "duplicate" not in str(_dup).lower() and \
+                    type(_dup).__name__ != "DuplicateKeyError":
+                raise
+            # Unique index identity is narrower than save identity
+            # (no location/custom_fields): update that row instead of 500.
+            _idx_id = {k: identity[k] for k in
+                       ("user_id", "country_code", "q_lower", "category",
+                        "city", "min_price", "max_price")}
+            _ex = await db.saved_searches.find_one(_idx_id, {"_id": 0, "id": 1})
+            if not _ex:
+                raise
+            doc["id"] = _ex["id"]
+            await db.saved_searches.update_one(
+                {"id": _ex["id"]},
+                {"$set": {k: v for k, v in doc.items()
+                          if k != "created_at"}})
     return {"ok": True, "id": doc["id"], "country_code": active_cc}
 
 
@@ -5715,7 +5766,11 @@ async def run_saved_search(sid: str, country_code: Optional[str] = None, limit: 
     if q_norm:
         base.setdefault("$and", []).append({"search_blob": {"$regex": re.escape(q_norm), "$options": "i"}})
     count = await db.listings.count_documents(base)
-    items = await db.listings.find(base, {"_id": 0}).sort("created_at", -1).limit(max(1, min(limit, 100))).to_list(length=max(1, min(limit, 100)))
+    # Card projection: full docs leaked hidden contact_phone (round 6).
+    items = await db.listings.find(base, CARD_PROJECTION).sort("created_at", -1).limit(max(1, min(limit, 100))).to_list(length=max(1, min(limit, 100)))
+    _blocked = await _blocked_user_ids(user["id"])
+    if _blocked:
+        items = [x for x in items if x.get("user_id") not in _blocked]
     return {"saved_search": saved,
             "items": [_strip_auction_secrets(x) for x in items],
             "total": count}
@@ -8021,9 +8076,8 @@ async def toggle_favorite(listing_id: str, country_code: Optional[str] = None, u
 async def delete_favorite(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     """Explicit unfavorite (idempotent). Mobile ListingCard + ReelsScreen call
     DELETE on unlike instead of relying on toggle semantics."""
-    active_cc = _require_active_country(user, country_code, action="إزالة المفضلة")
-    if not await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 1}):
-        return {"favorited": False}
+    _require_active_country(user, country_code, action="إزالة المفضلة")
+    # Delete own row even if listing expired/was deleted (zombie rows).
     res = await db.favorites.delete_one({"user_id": user["id"], "listing_id": listing_id})
     if res.deleted_count:
         await db.listings.update_one({"id": listing_id, "favorites": {"$gt": 0}}, {"$inc": {"favorites": -1}})
@@ -8031,9 +8085,7 @@ async def delete_favorite(listing_id: str, country_code: Optional[str] = None, u
 
 @api.get("/favorites/{listing_id}/check")
 async def check_favorite(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
-    active_cc = _require_active_country(user, country_code, action="عرض المفضلة")
-    if not await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 1}):
-        return {"favorited": False}
+    _require_active_country(user, country_code, action="عرض المفضلة")
     existing = await db.favorites.find_one({"user_id": user["id"], "listing_id": listing_id})
     return {"favorited": bool(existing)}
 
@@ -8042,7 +8094,11 @@ async def list_favorites(country_code: Optional[str] = None, user: dict = Depend
     active_cc = _require_active_country(user, country_code, action="عرض المفضلة")
     favs = await db.favorites.find({"user_id": user["id"]}, {"_id": 0}).to_list(length=500)
     listing_ids = [f["listing_id"] for f in favs]
-    listings = await db.listings.find(public_listing_filter_for_country(active_cc, {"id": {"$in": listing_ids}}), {"_id": 0}).to_list(length=500)
+    # Card projection only: full docs leaked hidden contact_phone and
+    # moderation internals to any favoriter (smoke round 6).
+    listings = await db.listings.find(public_listing_filter_for_country(active_cc, {"id": {"$in": listing_ids}}), CARD_PROJECTION).to_list(length=500)
+    _blocked = await _blocked_user_ids(user["id"])
+    listings = [x for x in listings if x.get("user_id") not in _blocked]
     return [_strip_auction_secrets(x) for x in listings]
 
 
@@ -8084,11 +8140,15 @@ async def create_price_alert(listing_id: str, payload: dict, country_code: Optio
     if isinstance(current, (int, float)) and not isinstance(current, bool) and current <= target:
         # Already at/under target: tell the client now instead of storing
         # an alert that only fires on some later, unrelated price edit.
+        await db.price_alerts.delete_one(
+            {"user_id": user["id"], "listing_id": listing_id})
         return {"ok": True, "alert": doc, "triggered": True, "stored": False}
     # Upsert by (user, listing) — one alert per user per listing.
+    _set = {k: v for k, v in doc.items() if k not in ("id", "created_at")}
     await db.price_alerts.update_one(
         {"user_id": user["id"], "listing_id": listing_id, "country_code": active_cc},
-        {"$set": doc},
+        {"$set": _set, "$setOnInsert": {"id": doc["id"],
+                                        "created_at": doc["created_at"]}},
         upsert=True,
     )
     return {"ok": True, "alert": doc, "triggered": False, "stored": True}
@@ -13329,13 +13389,16 @@ async def follow_seller(seller_id: str, country_code: Optional[str] = None, user
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
     if seller_id == user["id"]:
         raise HTTPException(400, "لا يمكنك متابعة نفسك")
-    seller = await db.users.find_one({"id": seller_id, "country_code": active_cc}, {"_id": 0, "id": 1})
-    if not seller:
-        raise HTTPException(404, "البائع غير موجود في الدولة المختارة")
     existing = await db.follows.find_one({"follower_id": user["id"], "seller_id": seller_id, "country_code": active_cc})
     if existing:
+        # Unfollow always works, even after block/ban (round-6 review).
         await db.follows.delete_one({"follower_id": user["id"], "seller_id": seller_id, "country_code": active_cc})
         return {"following": False, "country_code": active_cc}
+    seller = await db.users.find_one({"id": seller_id, "country_code": active_cc, "banned": {"$ne": True}}, {"_id": 0, "id": 1})
+    if not seller:
+        raise HTTPException(404, "البائع غير موجود في الدولة المختارة")
+    if await _block_between(user["id"], seller_id):
+        raise HTTPException(403, "لا يمكن متابعة مستخدم محظور")
     now = datetime.now(timezone.utc).isoformat()
     await db.follows.insert_one({
         "id": str(uuid.uuid4()), "follower_id": user["id"], "seller_id": seller_id,
@@ -13359,7 +13422,7 @@ async def follow_status(seller_id: str, country_code: Optional[str] = None, user
 async def get_seller_profile(seller_id: str):
     """Public seller profile (safe fields only)."""
     s = await db.users.find_one(
-        {"id": seller_id},
+        {"id": seller_id, "banned": {"$ne": True}},
         {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "bio": 1, "verified": 1,
          "city": 1, "country_code": 1, "created_at": 1,
          "store_name": 1, "store_slug": 1, "store_description": 1, "store_logo": 1,
@@ -13379,7 +13442,7 @@ async def get_seller_profile(seller_id: str):
     else:
         s["rating_avg"] = 0
         s["rating_count"] = 0
-    s["followers"] = await db.follows.count_documents({"seller_id": seller_id})
+    s["followers"] = await db.follows.count_documents({"seller_id": seller_id, "country_code": s.get("country_code")})
     trust_map = await _seller_trust_map([seller_id])
     trust = trust_map.get(seller_id)
     if trust:
@@ -13419,10 +13482,18 @@ async def update_my_storefront(body: StorefrontUpdateIn, user: dict = Depends(ge
         update["store_slug"] = slug
     if "store_description" in provided:
         update["store_description"] = (body.store_description or "").strip()[:1000]
+    # Storefront text is public: same banned/contact filter as listings
+    # (round 6: "Official Support call 05..." bypassed masked numbers).
+    for _f in ("store_name", "store_description"):
+        # Hard-reject contact bypass only; flag-for-review patterns
+        # (CR numbers, URLs, complaint words) must not block saving.
+        if update.get(_f) and {f.split(":")[0] for f in
+                detect_moderation_flags(update[_f])} & {"phone_spam", "offsite_contact"}:
+            raise HTTPException(422, "نص المتجر يحتوي محتوى غير مسموح أو بيانات تواصل")
     for field in ("store_logo", "store_cover"):
         if field in provided:
             url = (getattr(body, field) or "").strip()[:500]
-            if url and not url.lower().startswith(("https://", "http://")):
+            if url and not url.lower().startswith("https://"):
                 raise HTTPException(422, f"{field} must be an http(s) URL")
             update[field] = url or None
     if "business_hours" in provided:
@@ -13442,7 +13513,7 @@ async def seller_trust_graph(seller_id: str, country_code: Optional[str] = None)
     """Honest trust tier from real signals only (5B). Public view:
     tier/badge/score/earned criteria. The stored trust_score signup
     default and a merely-present phone number earn nothing."""
-    seller = await db.users.find_one({"id": seller_id}, {"_id": 0, "id": 1})
+    seller = await db.users.find_one({"id": seller_id, "banned": {"$ne": True}}, {"_id": 0, "id": 1})
     if not seller:
         raise HTTPException(404, "Seller not found")
     trust_map = await _seller_trust_map([seller_id])
@@ -13614,6 +13685,7 @@ async def renew_listing(listing_id: str, body: Optional[dict] = None,
 @api.get("/sellers/{seller_id}/listings")
 async def get_seller_listings(seller_id: str, limit: int = 20, skip: int = 0, country_code: Optional[str] = None):
     limit = max(1, min(limit, 20))
+    skip = max(0, min(skip, 1000))
     country_filter = public_listing_filter_for_country(country_code, {"user_id": seller_id})
     cursor = db.listings.find(
         country_filter,
@@ -13628,18 +13700,26 @@ async def get_seller_listings(seller_id: str, limit: int = 20, skip: int = 0, co
 @api.get("/sellers/{seller_id}/ratings")
 async def get_seller_ratings(seller_id: str, limit: int = 20):
     limit = max(1, min(limit, 20))
+    if not await db.users.find_one({"id": seller_id, "banned": {"$ne": True}}, {"_id": 0, "id": 1}):
+        raise HTTPException(404, "Seller not found")
     ratings = await db.ratings.find(
-        {"seller_id": seller_id}, {"_id": 0}
+        {"seller_id": seller_id}, {"_id": 0, "id": 1, "stars": 1, "comment": 1, "created_at": 1, "author_id": 1}
     ).sort("created_at", -1).limit(limit).to_list(length=limit)
     # Hydrate author names
     author_ids = list({r.get("author_id") for r in ratings if r.get("author_id")})
     authors = {}
     if author_ids:
-        async for u in db.users.find({"id": {"$in": author_ids}}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1}):
+        async for u in db.users.find({"id": {"$in": author_ids}, "banned": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1}):
             authors[u["id"]] = u
+    out = []
     for r in ratings:
-        r["author"] = authors.get(r.get("author_id"), {"name": "مستخدم"})
-    return ratings
+        author = authors.get(r.get("author_id"))
+        if not author:
+            continue  # banned/deleted author: rating leaves public view
+        r["author"] = author
+        r.pop("author_id", None)
+        out.append(r)
+    return out
 
 
 class RatingIn(BaseModel):
@@ -13653,9 +13733,15 @@ async def rate_seller(seller_id: str, body: RatingIn, user: dict = Depends(get_c
         raise HTTPException(400, "لا يمكنك تقييم نفسك")
     if not (1 <= body.stars <= 5):
         raise HTTPException(400, "stars must be between 1 and 5")
-    seller = await db.users.find_one({"id": seller_id}, {"_id": 0, "id": 1})
+    seller = await db.users.find_one(
+        {"id": seller_id, "country_code": country_code_or_default(user.get("country_code"), "SA"),
+         "banned": {"$ne": True}}, {"_id": 0, "id": 1})
     if not seller:
         raise HTTPException(404, "Seller not found")
+    if await _block_between(user["id"], seller_id):
+        raise HTTPException(403, "لا يمكن تقييم مستخدم محظور")
+    if {f.split(":")[0] for f in detect_moderation_flags(body.comment or "")} & {"phone_spam", "offsite_contact"}:
+        raise HTTPException(422, "التعليق يحتوي بيانات تواصل")
     # Requires at least one chat or one completed listing interaction (basic anti-spam).
     has_chat = await db.messages.find_one({"$or": [
         {"sender_id": user["id"], "receiver_id": seller_id},
@@ -18918,6 +19004,18 @@ async def ai_assistant(body: AssistantIn, request: Request):
     except HTTPException:
         caller = None
     sid = (body.session_id or "").strip()[:120] or f"anon-{uuid.uuid4().hex}"
+    # Session ownership: a session with rows bound to another account
+    # (or anon rows claimed by an authed caller) must not be loaded,
+    # injected into, or claimed (round-6 audit).
+    _owners = await db.ai_chats.find(
+        {"session_id": sid}, {"_id": 0, "user_id": 1}).limit(50).to_list(length=50)
+    if _owners:
+        _bound = {o.get("user_id") for o in _owners if o.get("user_id")}
+        _caller_id = caller["id"] if caller else None
+        if _bound and _bound != {_caller_id}:
+            raise HTTPException(403, "غير مصرح")
+        if not _bound and _caller_id:
+            sid = f"anon-{uuid.uuid4().hex}"  # fork, never claim anon
     # Load previous history for this session (last 10 turns) so multi-turn works
     prev = await db.ai_chats.find(
         {"session_id": sid}, {"_id": 0, "role": 1, "text": 1}
