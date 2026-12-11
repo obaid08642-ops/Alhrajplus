@@ -557,7 +557,7 @@ export default function PostScreen({
     try {
       const isVideo = job.kind === "video";
       const { data: sig } = await api.get("/cloudinary/signature", {
-        params: { resource_type: isVideo ? "video" : "image", folder: isVideo ? "listings_videos" : "listings" },
+        params: { resource_type: isVideo ? "video" : "image", folder: "listings" },
       });
       const fd = new FormData();
       const ext = (job.asset.uri.split(".").pop() || (isVideo ? "mp4" : "jpg")).toLowerCase();
