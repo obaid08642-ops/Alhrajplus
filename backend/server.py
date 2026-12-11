@@ -795,6 +795,14 @@ _RL_LIMITS = {
     "og":        int(os.environ.get("RATE_LIMIT_OG", "180")),
     "internal":  int(os.environ.get("RATE_LIMIT_INTERNAL", "60")),
     "cron":      int(os.environ.get("RATE_LIMIT_CRON", "30")),
+    # Smoke13-B: follow/search-history/employers write+log surfaces.
+    "follow":    int(os.environ.get("RATE_LIMIT_FOLLOW", "60")),
+    "search_log": int(os.environ.get("RATE_LIMIT_SEARCH_LOG", "120")),
+    "jobs":      int(os.environ.get("RATE_LIMIT_JOBS", "60")),
+    "employers": int(os.environ.get("RATE_LIMIT_EMPLOYERS", "120")),
+    # Smoke13-C: expensive public SEO data (landing/answer/market/
+    # listing documents run aggregation/sample queries per call).
+    "seo_data":  int(os.environ.get("RATE_LIMIT_SEO_DATA", "120")),
 }
 _RL_BUCKETS: dict = {}  # { "<kind>:<ip>": (window_start_ts, count) }
 
@@ -842,6 +850,10 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     if path in ("/api/agent/search", "/api/mcp",
                 "/api/discovery/listings"):
         return "agent"
+    # Smoke13-C: the AI-suggest GET spends paid LLM quota; the broad
+    # admin bucket (300/min) must not govern it.
+    if path == "/api/admin/notifications/ai-suggest":
+        return "ai"
     if path.startswith("/api/admin/") or path.startswith(
             "/api/locations/admin/"):
         return "admin"
@@ -862,6 +874,19 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
         return "watches"
     if path.startswith("/api/geo/") or path == "/api/locations/detect-country":
         return "geo"
+    # Smoke13-C: public SEO data endpoints were unthrottled. The
+    # query-heavy documents get seo_data; static guide/compare/
+    # deep-link/static-page payloads share the generous meta bucket.
+    # IndexNow stays "internal" (checked below), admin SEO "admin".
+    if path in ("/api/seo/landing", "/api/seo/answer",
+                "/api/seo/market-report") or path.startswith(
+                    "/api/seo/listing/"):
+        return "seo_data"
+    if path.startswith("/api/seo/") and not path.startswith(
+            "/api/seo/indexnow/"):
+        return "meta"
+    if path.startswith("/api/static-pages/"):
+        return "meta"
     if method == "GET" and path == "/api/verify/phone":
         return "verify"
     if path == "/api/listings" or path.startswith("/api/listings?"):
@@ -886,6 +911,23 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     if (path.startswith("/api/debug/") or path == "/api/_metrics"
             or path.startswith("/api/seo/indexnow/")):
         return "internal"
+    if method in ("POST", "DELETE") and (
+            path.startswith("/api/follow/")
+            or (path.startswith("/api/sellers/")
+                and path.endswith("/follow"))):
+        return "follow"
+    if method in ("POST", "DELETE") and path in (
+            "/api/search/log", "/api/search/history"):
+        return "search_log"
+    if method in ("POST", "PUT", "PATCH") and (
+            path == "/api/users/me/resume"
+            or path.startswith("/api/job-applications/")
+            or (path.startswith("/api/listings/")
+                and (path.endswith("/applications")
+                     or path.endswith("/screening-questions")))):
+        return "jobs"
+    if method == "GET" and path.startswith("/api/employers/"):
+        return "employers"
     if (path.startswith("/api/meta/") or path.startswith("/.well-known/")
             or path in ("/openapi.json", "/docs/api", "/auth.md",
                         "/agent/home.md")):
@@ -1849,6 +1891,161 @@ async def _claim_oauth_state(collection, state: str):
     if _oauth_state_expired(rec):
         return None, True
     return rec, False
+
+
+# --- Smoke round 13: OAuth state browser binding (login CSRF) ---
+# The DB state row alone does not bind a flow to the browser that
+# started it: an attacker could start a flow for their own account,
+# then trick a victim browser into visiting the callback, logging
+# the victim in as the attacker. Web flows therefore also mint a
+# random browser binder: only its SHA-256 hash is stored on the
+# state row, the binder itself travels in an httpOnly cookie.
+#
+# Cookie attributes, deliberately:
+# * SameSite=None; Secure for EVERY provider. Lax would break
+#   Apple (cross-site form_post POST never carries Lax cookies)
+#   and the X/Snapchat POST callbacks (cross-site fetch POSTs from
+#   the frontend), and a Lax cookie set by the cross-site start
+#   fetch is not stored as a third-party cookie in Chrome at all.
+#   None+Secure matches the existing auth cookies. The CSRF
+#   protection comes from the attacker being unable to set or read
+#   this cookie on the backend host, not from SameSite.
+# * NOT Partitioned (CHIPS): a partitioned cookie is keyed by the
+#   top-level site at set time (the frontend), but the callback is
+#   a top-level navigation to the backend (provider GET redirect /
+#   Apple POST), so a partitioned cookie would be withheld exactly
+#   where it must be checked.
+# * Path-scoped to /api/auth/<provider>, host-only (no Domain),
+#   Max-Age matching the 10-minute state TTL.
+# Mobile deep-link flows are exempt from the cookie: the start
+# call comes from the native app (no browser cookie jar) and the
+# consent page runs in a separate in-app browser session, so no
+# cookie set at start could ever reach the callback. Mobile is
+# bound instead by the app remembering the state it initiated and
+# rejecting deep-link tokens whose echoed state does not match
+# (mobile/src/oauthPending.js); callbacks echo `state` in the
+# mobile redirect fragment for that check. Apple native sign-in
+# has no state flow at all (signed identity token) and is exempt.
+_OAUTH_STATE_COOKIE_TTL = 600
+
+
+def _oauth_state_cookie_name(provider: str) -> str:
+    return f"oauth_state_{provider}"
+
+
+def _oauth_state_cookie_path(provider: str) -> str:
+    return f"/api/auth/{provider}"
+
+
+def _oauth_binding_hash(binder) -> str:
+    return hashlib.sha256(str(binder).encode()).hexdigest()
+
+
+def _set_oauth_state_cookie(resp: Response, provider: str, binder: str):
+    resp.set_cookie(
+        _oauth_state_cookie_name(provider), binder, httponly=True,
+        secure=True, samesite="none", max_age=_OAUTH_STATE_COOKIE_TTL,
+        path=_oauth_state_cookie_path(provider))
+
+
+def _clear_oauth_state_cookie(resp: Response, provider: str):
+    resp.delete_cookie(
+        _oauth_state_cookie_name(provider),
+        path=_oauth_state_cookie_path(provider), httponly=True,
+        secure=True, samesite="none")
+
+
+def _prepare_oauth_browser_binding(mob):
+    """(binder, state-row fields). Mobile rows get no binder."""
+    if mob:
+        return None, {}
+    binder = secrets.token_urlsafe(32)
+    return binder, {"browser_binding_hash": _oauth_binding_hash(binder)}
+
+
+async def _verify_and_claim_oauth_state(collection, provider, state,
+                                        request, presented_binder=None):
+    """Claim a state only for the browser that started the flow.
+
+    Returns (record, expired, binding_failed). The row is peeked
+    first: on a missing/mismatched binder the row is NOT consumed
+    (a CSRF probe in a victim browser must not burn the legitimate
+    flow, and the attacker gains nothing by retrying). Legacy web
+    rows minted before this binding existed have no hash and fail
+    closed; they expire within 10 minutes and the user retries.
+    `presented_binder` is accepted only on the POST callbacks
+    (X/Snapchat), where the initiating frontend page presents the
+    binder it stored in sessionStorage — that path also covers
+    browsers that block the cross-site cookie. It is never read
+    from a GET query string (URLs leak into logs/history).
+    """
+    if not state:
+        return None, False, False
+    peek = await collection.find_one({"state": state})
+    if not peek:
+        return None, False, False
+    if _oauth_state_expired(peek):
+        await collection.find_one_and_delete({"state": state})
+        return None, True, False
+    if not _validated_mobile_redirect(peek.get("mobile_redirect")):
+        expected = str(peek.get("browser_binding_hash") or "")
+        cookies = getattr(request, "cookies", None) or {}
+        candidates = (cookies.get(_oauth_state_cookie_name(provider)),
+                      presented_binder)
+        ok = bool(expected) and any(
+            c and hmac.compare_digest(_oauth_binding_hash(c), expected)
+            for c in candidates)
+        if not ok:
+            return None, False, True
+    rec, expired = await _claim_oauth_state(collection, state)
+    return rec, expired, False
+
+
+def _oauth_canonical_backend_base(provider: str) -> str:
+    """Origin the provider callback will actually hit, if known."""
+    from urllib.parse import urlparse as _urlparse
+    if provider == "google":
+        raw = GOOGLE_REDIRECT_URI
+    elif provider == "apple":
+        raw = APPLE_REDIRECT_URI
+    else:
+        raw = os.environ.get("BACKEND_PUBLIC_URL", "").strip()
+    parsed = _urlparse(str(raw or ""))
+    if parsed.scheme in ("https", "http") and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return ""
+
+
+def _oauth_start_bounce(provider: str, request: Request):
+    """Top-level start must land on the callback host.
+
+    The web frontend may reach the API through a same-origin proxy
+    (frontend host) while Google/Apple/Snapchat callbacks hit the
+    backend host directly; a state cookie set on the proxy host
+    would never be sent to the callback. In browser_redirect mode
+    (a top-level navigation, so the cookie is stored first-party
+    even where third-party cookies are blocked) bounce once to the
+    canonical backend host before minting any state.
+    """
+    from urllib.parse import urlparse as _urlparse
+    canonical = _oauth_canonical_backend_base(provider)
+    if not canonical:
+        return None
+    headers = getattr(request, "headers", None) or {}
+    host = str(headers.get("host") or "").strip().lower()
+    if not host:
+        host = _urlparse(str(getattr(request, "base_url", ""))).netloc.lower()
+    if host == _urlparse(canonical).netloc.lower():
+        return None
+    return RedirectResponse(
+        f"{canonical}/api/auth/{provider}/start?browser_redirect=1")
+
+
+def _oauth_start_not_configured(browser_redirect, detail: str):
+    if browser_redirect:
+        return RedirectResponse(
+            f"{_public_site_url()}/login?error=not_configured")
+    raise HTTPException(503, detail)
 
 
 def _safe_oauth_error(error) -> str:
@@ -3369,16 +3566,24 @@ def _b64url(b: bytes) -> str:
     return _b64.urlsafe_b64encode(b).rstrip(b"=").decode("ascii")
 
 @api.get("/auth/x/start")
-async def x_oauth_start(request: Request, mobile_redirect: Optional[str] = None):
+async def x_oauth_start(request: Request, response: Response,
+                        mobile_redirect: Optional[str] = None,
+                        browser_redirect: int = 0):
     if not X_CLIENT_ID:
-        raise HTTPException(503, "X login غير مفعّل")
+        return _oauth_start_not_configured(browser_redirect,
+                                           "X login غير مفعّل")
+    mob = _require_valid_mobile_redirect(mobile_redirect)
+    if browser_redirect and not mob:
+        bounce = _oauth_start_bounce("x", request)
+        if bounce:
+            return bounce
     state = secrets.token_urlsafe(16)
     code_verifier = secrets.token_urlsafe(64)[:96]
     code_challenge = _b64url(_hashlib.sha256(code_verifier.encode()).digest())
-    mob = _require_valid_mobile_redirect(mobile_redirect)
+    binder, binding = _prepare_oauth_browser_binding(mob)
     await db.x_oauth_states.insert_one({
         "state": state, "code_verifier": code_verifier,
-        "mobile_redirect": mob,
+        "mobile_redirect": mob, **binding,
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
         "created_at": datetime.now(timezone.utc),
     })
@@ -3397,17 +3602,33 @@ async def x_oauth_start(request: Request, mobile_redirect: Optional[str] = None)
         f"&redirect_uri={redirect_uri}&scope=tweet.read%20users.read"
         f"&state={state}&code_challenge={code_challenge}&code_challenge_method=S256"
     )
-    return {"auth_url": auth_url}
+    if browser_redirect and not mob:
+        resp = RedirectResponse(auth_url)
+        if binder:
+            _set_oauth_state_cookie(resp, "x", binder)
+        return resp
+    if binder:
+        _set_oauth_state_cookie(response, "x", binder)
+    # The web X callback is a frontend page POSTing back, so the
+    # initiating page also stores the binder in sessionStorage and
+    # presents it on the POST (covers cookie-blocking browsers).
+    payload = {"auth_url": auth_url, "state": state}
+    if binder:
+        payload["browser_binder"] = binder
+    return payload
 
 class XCallbackIn(BaseModel):
     code: str
     state: str
+    browser_binder: Optional[str] = Field(default=None, max_length=128)
 
 @api.post("/auth/x/callback")
 async def x_oauth_callback(body: XCallbackIn, request: Request, response: Response):
     if not X_CLIENT_ID or not X_CLIENT_SECRET:
         raise HTTPException(503, "X login غير مفعّل")
-    rec, _expired = await _claim_oauth_state(db.x_oauth_states, body.state)
+    rec, _expired, _binding_failed = await _verify_and_claim_oauth_state(
+        db.x_oauth_states, "x", body.state, request,
+        presented_binder=body.browser_binder)
     if not rec:
         raise HTTPException(400, "انتهت صلاحية الجلسة" if _expired else "state غير صالح")
 
@@ -3481,6 +3702,7 @@ async def x_oauth_callback(body: XCallbackIn, request: Request, response: Respon
         await db.users.update_one({"id": user["id"]}, {"$set": {"x_id": x_id, "x_username": x_username, "avatar_url": user.get("avatar_url") or x_avatar}})
 
     issued = await _oauth_issue_tokens(user, request)
+    _clear_oauth_state_cookie(response, "x")
     if issued.get("mfa_required"):
         return issued
     set_auth_cookies(response, issued["access_token"], issued["refresh_token"])
@@ -3497,10 +3719,11 @@ async def x_oauth_callback_mobile(request: Request, code: str = "", state: str =
         # live CSRF token behind for a second attempt.
         if state:
             await db.x_oauth_states.find_one_and_delete({"state": state})
-        return RedirectResponse(f"harajplus://auth/callback?error={_safe_oauth_error(error)}")
+        return RedirectResponse(f"harajplus://auth/callback?error={_safe_oauth_error(error)}&state={quote(state, safe='')}")
     if not code or not state:
         return RedirectResponse("harajplus://auth/callback?error=missing_code")
-    rec, _expired = await _claim_oauth_state(db.x_oauth_states, state)
+    rec, _expired, _binding_failed = await _verify_and_claim_oauth_state(
+        db.x_oauth_states, "x", state, request)
     if not rec:
         return RedirectResponse("harajplus://auth/callback?error=invalid_state")
     mob = _validated_mobile_redirect(rec.get("mobile_redirect")) or "harajplus://auth/callback"
@@ -3557,21 +3780,29 @@ async def x_oauth_callback_mobile(request: Request, code: str = "", state: str =
     except HTTPException:
         return RedirectResponse(f"{mob}?error=banned")
     if issued.get("mfa_required"):
-        frag = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "x"})
+        frag = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "x", "state": state})
     else:
-        frag = _up.urlencode({**issued, "login": "x"})
+        frag = _up.urlencode({**issued, "login": "x", "state": state})
     return RedirectResponse(f"{mob}#{frag}")
 @api.get("/auth/snapchat/start")
-async def snap_oauth_start(request: Request, mobile_redirect: Optional[str] = None):
+async def snap_oauth_start(request: Request, response: Response,
+                           mobile_redirect: Optional[str] = None,
+                           browser_redirect: int = 0):
     if not SNAPCHAT_CLIENT_ID:
-        raise HTTPException(503, "Snapchat login غير مفعّل")
+        return _oauth_start_not_configured(browser_redirect,
+                                           "Snapchat login غير مفعّل")
+    mob = _require_valid_mobile_redirect(mobile_redirect)
+    if browser_redirect and not mob:
+        bounce = _oauth_start_bounce("snapchat", request)
+        if bounce:
+            return bounce
     state = secrets.token_urlsafe(16)
     code_verifier = secrets.token_urlsafe(64)[:96]
     code_challenge = _b64url(_hashlib.sha256(code_verifier.encode()).digest())
-    mob = _require_valid_mobile_redirect(mobile_redirect)
+    binder, binding = _prepare_oauth_browser_binding(mob)
     await db.snap_oauth_states.insert_one({
         "state": state, "code_verifier": code_verifier,
-        "mobile_redirect": mob,
+        "mobile_redirect": mob, **binding,
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
         "created_at": datetime.now(timezone.utc),
     })
@@ -3588,18 +3819,31 @@ async def snap_oauth_start(request: Request, mobile_redirect: Optional[str] = No
         f"&redirect_uri={redirect_uri}&scope={scope.replace(' ', '+').replace(':', '%3A').replace('/', '%2F')}"
         f"&state={state}&code_challenge={code_challenge}&code_challenge_method=S256"
     )
-    return {"auth_url": auth_url}
+    if browser_redirect and not mob:
+        resp = RedirectResponse(auth_url)
+        if binder:
+            _set_oauth_state_cookie(resp, "snapchat", binder)
+        return resp
+    if binder:
+        _set_oauth_state_cookie(response, "snapchat", binder)
+    payload = {"auth_url": auth_url, "state": state}
+    if binder:
+        payload["browser_binder"] = binder
+    return payload
 
 
 class SnapCallbackIn(BaseModel):
     code: str
     state: str
+    browser_binder: Optional[str] = Field(default=None, max_length=128)
 
 @api.post("/auth/snapchat/callback")
 async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: Response):
     if not SNAPCHAT_CLIENT_ID or not SNAPCHAT_CLIENT_SECRET:
         raise HTTPException(503, "Snapchat login غير مفعّل")
-    rec, _expired = await _claim_oauth_state(db.snap_oauth_states, body.state)
+    rec, _expired, _binding_failed = await _verify_and_claim_oauth_state(
+        db.snap_oauth_states, "snapchat", body.state, request,
+        presented_binder=body.browser_binder)
     if not rec:
         raise HTTPException(400, "انتهت صلاحية الجلسة" if _expired else "state غير صالح")
 
@@ -3662,6 +3906,7 @@ async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: 
         await db.users.update_one({"id": user["id"]}, {"$set": {"snap_id": snap_id, "avatar_url": user.get("avatar_url") or snap_avatar}})
 
     issued = await _oauth_issue_tokens(user, request)
+    _clear_oauth_state_cookie(response, "snapchat")
     if issued.get("mfa_required"):
         return issued
     set_auth_cookies(response, issued["access_token"], issued["refresh_token"])
@@ -3674,7 +3919,8 @@ async def snap_oauth_callback(body: SnapCallbackIn, request: Request, response: 
 @app.get("/api/auth/snapchat/callback", include_in_schema=False)
 async def snap_oauth_callback_get(request: Request, code: str = "", state: str = "", error: str = ""):
     # Decide where to send the final tokens — mobile deep-link or web frontend
-    rec, _expired = await _claim_oauth_state(db.snap_oauth_states, state)
+    rec, _expired, _binding_failed = await _verify_and_claim_oauth_state(
+        db.snap_oauth_states, "snapchat", state, request)
     mob = _validated_mobile_redirect((rec or {}).get("mobile_redirect")) or None
     is_mobile = bool(mob)
     # IMPORTANT: For web, always send users back to the FRONTEND domain (alhraj.online),
@@ -3748,12 +3994,15 @@ async def snap_oauth_callback_get(request: Request, code: str = "", state: str =
     except HTTPException:
         return RedirectResponse(f"{final_target}{sep}error=banned")
     if issued.get("mfa_required"):
-        payload = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "snapchat"})
+        payload = _up.urlencode({"mfa_required": "1", "challenge_id": issued["challenge_id"], "login": "snapchat", **({"state": state} if is_mobile else {})})
     else:
-        payload = _up.urlencode({**issued, "login": "snapchat"})
+        payload = _up.urlencode({**issued, "login": "snapchat", **({"state": state} if is_mobile else {})})
     # Tokens go in URL fragment for BOTH web and mobile — fragments are not sent to servers
     # (safer than query string) and the frontend /auth/callback page reads them from window.location.hash.
-    return RedirectResponse(f"{final_target}#{payload}")
+    resp = RedirectResponse(f"{final_target}#{payload}")
+    if not is_mobile:
+        _clear_oauth_state_cookie(resp, "snapchat")
+    return resp
 
 
 # Backwards-compat alias (older builds may still hit /callback-redirect)
@@ -4074,20 +4323,33 @@ async def _upsert_google_user(g_email: str, g_name: str, g_picture: Optional[str
 
 
 @api.get("/auth/google/start")
-async def google_oauth_start(request: Request, mobile_redirect: Optional[str] = None):
+async def google_oauth_start(request: Request, response: Response,
+                             mobile_redirect: Optional[str] = None,
+                             browser_redirect: int = 0):
     """Return Google OAuth consent URL with a CSRF state token cookie.
 
     When `mobile_redirect` (a custom URI scheme like `harajplus://auth/callback`)
     is provided, the final callback will redirect to that scheme instead of the
     web FRONTEND_URL — enabling deep-link return into the native Expo app.
+    Web flows bind the state to this browser via the oauth_state_google
+    cookie (see round-13 helpers); `browser_redirect=1` makes this a
+    top-level navigation that 302s straight to Google so the cookie is
+    stored first-party on the callback host.
     """
     if not GOOGLE_CLIENT_ID:
-        raise HTTPException(503, "Google OAuth غير مُعد على الخادم")
+        return _oauth_start_not_configured(
+            browser_redirect, "Google OAuth غير مُعد على الخادم")
+    mob = _require_valid_mobile_redirect(mobile_redirect)
+    if browser_redirect and not mob:
+        bounce = _oauth_start_bounce("google", request)
+        if bounce:
+            return bounce
     state = secrets.token_urlsafe(32)
+    binder, binding = _prepare_oauth_browser_binding(mob)
     # Store state in MongoDB (short TTL) so it survives across the auth redirect
     await db.google_oauth_states.insert_one({
         "state": state,
-        "mobile_redirect": _require_valid_mobile_redirect(mobile_redirect),
+        "mobile_redirect": mob, **binding,
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
     })
     from urllib.parse import urlencode
@@ -4101,7 +4363,15 @@ async def google_oauth_start(request: Request, mobile_redirect: Optional[str] = 
         "prompt": "select_account",
         "state": state,
     }
-    return {"auth_url": f"{GOOGLE_AUTH_URL}?{urlencode(params)}"}
+    auth_url = f"{GOOGLE_AUTH_URL}?{urlencode(params)}"
+    if browser_redirect and not mob:
+        resp = RedirectResponse(auth_url)
+        if binder:
+            _set_oauth_state_cookie(resp, "google", binder)
+        return resp
+    if binder:
+        _set_oauth_state_cookie(response, "google", binder)
+    return {"auth_url": auth_url, "state": state}
 
 
 @app.get("/api/auth/google/callback", include_in_schema=False)
@@ -4117,8 +4387,9 @@ async def google_oauth_callback(request: Request, code: str = "", state: str = "
         return RedirectResponse(f"{frontend}/login?error={_safe_oauth_error(error)}")
     if not code or not state:
         return RedirectResponse(f"{frontend}/login?error=missing_code")
-    # CSRF check: atomic claim + expiry (round 12)
-    found, _expired = await _claim_oauth_state(db.google_oauth_states, state)
+    # CSRF check: browser binding + atomic claim + expiry (rounds 12-13)
+    found, _expired, _binding_failed = await _verify_and_claim_oauth_state(
+        db.google_oauth_states, "google", state, request)
     if not found:
         return RedirectResponse(f"{frontend}/login?error=invalid_state")
     if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
@@ -4189,8 +4460,9 @@ async def google_oauth_callback(request: Request, code: str = "", state: str = "
     # here so legacy state rows cannot smuggle an open redirect).
     mobile_redirect = _validated_mobile_redirect(found.get("mobile_redirect"))
     if mobile_redirect:
-        return RedirectResponse(f"{mobile_redirect}#{frag}")
+        return RedirectResponse(f"{mobile_redirect}#{frag}&state={quote(state, safe='')}")
     resp = RedirectResponse(f"{frontend}/auth/callback#{frag}")
+    _clear_oauth_state_cookie(resp, "google")
     if not issued.get("mfa_required"):
         set_auth_cookies(resp, issued["access_token"], issued["refresh_token"])
     return resp
@@ -4392,19 +4664,30 @@ async def apple_native_signin(body: AppleNativeIn, request: Request):
 
 
 @api.get("/auth/apple/start")
-async def apple_oauth_start(mobile_redirect: Optional[str] = None):
+async def apple_oauth_start(request: Request, response: Response,
+                            mobile_redirect: Optional[str] = None,
+                            browser_redirect: int = 0):
     """Return Apple OAuth consent URL with a CSRF state token stored in DB.
 
     If `mobile_redirect` is set (custom URI scheme), the callback will redirect
     to that scheme instead of the web frontend — enabling Apple sign-in inside
-    the Expo mobile app.
+    the Expo mobile app. Web flows bind the state to this browser via
+    the oauth_state_apple cookie; Apple form_post is a cross-site POST,
+    which is exactly why that cookie is SameSite=None; Secure.
     """
     if not APPLE_CLIENT_ID:
-        raise HTTPException(503, "Apple Sign In غير مُعد على الخادم")
+        return _oauth_start_not_configured(
+            browser_redirect, "Apple Sign In غير مُعد على الخادم")
+    mob = _require_valid_mobile_redirect(mobile_redirect)
+    if browser_redirect and not mob:
+        bounce = _oauth_start_bounce("apple", request)
+        if bounce:
+            return bounce
     state = secrets.token_urlsafe(32)
+    binder, binding = _prepare_oauth_browser_binding(mob)
     await db.apple_oauth_states.insert_one({
         "state": state,
-        "mobile_redirect": _require_valid_mobile_redirect(mobile_redirect),
+        "mobile_redirect": mob, **binding,
         "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
         "created_at": datetime.now(timezone.utc),
     })
@@ -4417,7 +4700,15 @@ async def apple_oauth_start(mobile_redirect: Optional[str] = None):
         "scope": "name email",
         "state": state,
     }
-    return {"auth_url": f"{APPLE_AUTH_URL}?{urlencode(params)}"}
+    auth_url = f"{APPLE_AUTH_URL}?{urlencode(params)}"
+    if browser_redirect and not mob:
+        resp = RedirectResponse(auth_url)
+        if binder:
+            _set_oauth_state_cookie(resp, "apple", binder)
+        return resp
+    if binder:
+        _set_oauth_state_cookie(response, "apple", binder)
+    return {"auth_url": auth_url, "state": state}
 
 
 @app.post("/api/auth/apple/callback", include_in_schema=False)
@@ -4439,7 +4730,8 @@ async def apple_oauth_callback(request: Request):
     if not code or not state:
         return RedirectResponse(f"{frontend}/login?error=missing_code", status_code=303)
 
-    found, _expired = await _claim_oauth_state(db.apple_oauth_states, state)
+    found, _expired, _binding_failed = await _verify_and_claim_oauth_state(
+        db.apple_oauth_states, "apple", state, request)
     if not found:
         return RedirectResponse(f"{frontend}/login?error=invalid_state", status_code=303)
 
@@ -4543,8 +4835,9 @@ async def apple_oauth_callback(request: Request):
         frag = _up.urlencode({**issued, "login": "apple"})
     mobile_redirect = _validated_mobile_redirect(found.get("mobile_redirect"))
     if mobile_redirect:
-        return RedirectResponse(f"{mobile_redirect}#{frag}", status_code=303)
+        return RedirectResponse(f"{mobile_redirect}#{frag}&state={quote(state, safe='')}", status_code=303)
     resp = RedirectResponse(f"{frontend}/auth/callback#{frag}", status_code=303)
+    _clear_oauth_state_cookie(resp, "apple")
     if not issued.get("mfa_required"):
         set_auth_cookies(resp, issued["access_token"], issued["refresh_token"])
     return resp
@@ -6586,7 +6879,10 @@ async def list_following(country_code: Optional[str] = None, user: dict = Depend
     seller_ids = [row.get("seller_id") for row in sellers if row.get("seller_id")]
     profiles = {}
     if seller_ids:
-        async for profile in db.users.find({"id": {"$in": seller_ids}, "country_code": active_cc}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "identity_expires_at": 1}):
+        _blocked_ids = set(await _blocked_user_ids(user["id"]))
+        async for profile in db.users.find({"id": {"$in": seller_ids}, "country_code": active_cc, "banned": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "avatar_url": 1, "verified": 1, "identity_expires_at": 1}):
+            if profile["id"] in _blocked_ids:
+                continue
             _public_verified(profile)
             profiles[profile["id"]] = profile
     sellers = [{**row, "seller": profiles.get(row.get("seller_id"))} for row in sellers if profiles.get(row.get("seller_id"))]
@@ -10735,8 +11031,7 @@ async def respond_buy_request(request_id: str, body: BuyRequestRespondIn, user: 
 
 @api.put("/users/me/resume")
 async def save_resume(body: ResumeIn, user: dict = Depends(get_current_user)):
-    if not body.resume_url.startswith(("https://", "http://")):
-        raise HTTPException(400, "resume_url must be an absolute URL")
+    body.resume_url = _jobs.validate_resume_url(body.resume_url)
     now = datetime.now(timezone.utc).isoformat()
     resume = {"url": body.resume_url, "file_name": body.file_name.strip(), "mime_type": body.mime_type.strip(), "updated_at": now}
     await db.users.update_one({"id": user["id"]}, {"$set": {"resume": resume, "updated_at": now}})
@@ -10791,7 +11086,9 @@ async def update_job_application(application_id: str, status: str = Query(..., m
         db, application_id, status, user, notify=_send_user_notification)
 
 @api.get("/employers/{employer_id}")
-async def get_employer_profile(employer_id: str, country_code: Optional[str] = None):
+async def get_employer_profile(employer_id: str, request: Request = None, country_code: Optional[str] = None):
+    if employer_id in await _viewer_blocked_ids(request):
+        raise HTTPException(404, "Employer not found")
     return await _jobs.employer_profile(db, employer_id, country_code)
 
 @api.post("/support/tickets")
@@ -12773,6 +13070,19 @@ async def admin_stats():
         "daily_7d": daily,
     }
 
+def _admin_country_param(country_code: Optional[str]) -> Optional[str]:
+    """Smoke13-C: an explicitly supplied unsupported country is a 422,
+    never a silent empty result or a fall-back into another market
+    (reports/center used country_code_or_default, so ?country_code=XX
+    quietly reported SA). Blank means unscoped (platform-wide)."""
+    cc = str(country_code or "").strip().upper()
+    if not cc:
+        return None
+    if cc not in supported_country_codes():
+        raise HTTPException(422, "unsupported country_code")
+    return cc
+
+
 @admin_router.get("/reports/search")
 async def admin_search_report(country_code: Optional[str] = None):
     """Search demand report: top terms + zero-result terms (admin pack 1).
@@ -12783,12 +13093,26 @@ async def admin_search_report(country_code: Optional[str] = None):
     searches that reported a result count.
     """
     query = {}
-    if country_code:
-        query["country_code"] = country_code.upper()
+    cc = _admin_country_param(country_code)
+    if cc:
+        query["country_code"] = cc
     rows = await db.search_terms.find(query, {"_id": 0}).sort("count", -1).limit(500).to_list(length=500)
-    total_searches = sum(int(r.get("count") or 0) for r in rows)
-    zero_total = sum(int(r.get("zero_count") or 0) for r in rows)
-    hit_total = sum(int(r.get("hit_count") or 0) for r in rows)
+    # Smoke13-C: totals/distinct were computed over the top-500
+    # sample only and labelled as platform totals. Aggregate the
+    # real totals; the sample still feeds top/zero term lists.
+    totals = await db.search_terms.aggregate([
+        {"$match": query},
+        {"$group": {"_id": None,
+                    "total": {"$sum": "$count"},
+                    "zero": {"$sum": "$zero_count"},
+                    "hit": {"$sum": "$hit_count"},
+                    "distinct": {"$sum": 1}}},
+    ]).to_list(length=1)
+    agg = totals[0] if totals else {}
+    total_searches = int(agg.get("total") or 0)
+    zero_total = int(agg.get("zero") or 0)
+    hit_total = int(agg.get("hit") or 0)
+    distinct_terms = int(agg.get("distinct") or 0)
     reported = zero_total + hit_total
     top_terms = [{"q": r.get("q"), "count": int(r.get("count") or 0)} for r in rows[:20]]
     zero_terms = sorted(
@@ -12798,7 +13122,8 @@ async def admin_search_report(country_code: Optional[str] = None):
     )[:20]
     return {
         "total_searches": total_searches,
-        "distinct_terms": len(rows),
+        "distinct_terms": distinct_terms,
+        "sampled_terms": len(rows),
         "zero_result_searches": zero_total,
         "zero_share_pct": round(100.0 * zero_total / reported, 1) if reported else None,
         "top_terms": top_terms,
@@ -12810,7 +13135,7 @@ async def admin_search_report(country_code: Optional[str] = None):
 async def admin_keyword_evidence_report(
     country_code: Optional[str] = None,
     limit: int = Query(100, ge=1, le=500),
-    min_count: int = Query(1, ge=1),
+    min_count: int = Query(1, ge=1, le=1_000_000),
 ):
     """Top internal search queries as keyword-registry evidence (SEO S2).
 
@@ -12824,22 +13149,30 @@ async def admin_keyword_evidence_report(
     still carries its own country.
     """
     query = {"count": {"$gte": min_count}}
-    if country_code:
-        query["country_code"] = country_code.upper()
+    cc = _admin_country_param(country_code)
+    if cc:
+        query["country_code"] = cc
     docs = await db.search_terms.find(query, {"_id": 0}).sort(
         "count", -1).limit(limit).to_list(length=limit)
     rows = _keywords.internal_search_evidence_rows(docs, min_count=min_count)
     return {
         "evidence_class": "internal-search",
-        "country_code": country_code.upper() if country_code else None,
+        "country_code": cc,
         "terms": rows[:limit],
         "distinct_terms": len(rows),
     }
 
 
 @admin_router.get("/reports/funnel")
-async def admin_funnel_report(days: int = Query(30, ge=1, le=90)):
-    """Conversion funnel from analytics_events + offers (admin pack 1)."""
+async def admin_funnel_report(days: int = Query(30, ge=1, le=90),
+                              country_code: Optional[str] = None):
+    """Conversion funnel from analytics_events + offers (admin pack 1).
+
+    Smoke13-C: optional country_code scopes every step (events and
+    offers both carry it); an unsupported explicit country is a 422
+    instead of a platform-wide mix labelled as one market."""
+    cc = _admin_country_param(country_code)
+    ccq = {"country_code": cc} if cc else {}
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     steps = []
     for key, event in [
@@ -12847,9 +13180,9 @@ async def admin_funnel_report(days: int = Query(30, ge=1, le=90)):
         ("contact_seller", "contact_seller"), ("chats_started", "chat_started"),
         ("favorites", "favorite_added"),
     ]:
-        n = await db.analytics_events.count_documents({"event": event, "created_at": {"$gte": cutoff}})
+        n = await db.analytics_events.count_documents({"event": event, "created_at": {"$gte": cutoff}, **ccq})
         steps.append({"key": key, "count": n})
-    offers = await db.listing_offers.count_documents({"created_at": {"$gte": cutoff}})
+    offers = await db.listing_offers.count_documents({"created_at": {"$gte": cutoff}, **ccq})
     steps.append({"key": "offers", "count": offers})
     base = steps[0]["count"] or 0
     for i, step in enumerate(steps):
@@ -12857,13 +13190,19 @@ async def admin_funnel_report(days: int = Query(30, ge=1, le=90)):
         if i:
             prev = steps[i - 1]["count"]
             step["pct_of_previous"] = round(100.0 * step["count"] / prev, 1) if prev else None
-    return {"days": days, "steps": steps}
+    return {"days": days, "country_code": cc, "steps": steps}
 
 
 @admin_router.get("/reports/listing-quality")
-async def admin_listing_quality_report():
-    """Current catalogue health snapshot (admin pack 1)."""
+async def admin_listing_quality_report(country_code: Optional[str] = None):
+    """Current catalogue health snapshot (admin pack 1).
+
+    Smoke13-C: optional country_code scopes the snapshot to one
+    market; unsupported explicit country is a 422."""
+    cc = _admin_country_param(country_code)
     base = {"status": "active", "moderation": "approved"}
+    if cc:
+        base["country_code"] = cc
     total = await db.listings.count_documents(base)
     no_images = await db.listings.count_documents({**base, "$or": [{"images": {"$exists": False}}, {"images": {"$size": 0}}]})
     no_price = await db.listings.count_documents({**base, "$or": [{"price": {"$exists": False}}, {"price": {"$lte": 0}}]})
@@ -12878,6 +13217,7 @@ async def admin_listing_quality_report():
         return round(100.0 * n / total, 1) if total else None
 
     return {
+        "country_code": cc,
         "active_listings": total,
         "no_images": no_images, "no_images_pct": pct(no_images),
         "no_price": no_price, "no_price_pct": pct(no_price),
@@ -12944,7 +13284,7 @@ async def admin_reports_center(days: int = 14, country_code: Optional[str] = Non
     days = max(1, min(days, 90))
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     in_period = {"created_at": {"$gte": since}}
-    cc = country_code_or_default(country_code) if (country_code or "").strip() else None
+    cc = _admin_country_param(country_code)
     ccq = {"country_code": cc} if cc else {}
     ev_period = {**in_period, **ccq}
 
@@ -13021,21 +13361,58 @@ async def admin_reports_center(days: int = 14, country_code: Optional[str] = Non
     }
 
 
+_ADMIN_LISTING_STATUSES = ("active", "paused", "sold", "expired",
+                           "ended", "rejected", "hidden", "deleted")
+_ADMIN_LISTING_MODERATION = ("pending", "approved", "rejected")
+
+
 def _admin_listing_view(item: dict) -> dict:
-    """Round 9: admin listing reads strip auction secrets and hidden
-    contact — moderation does not need reserve_price or a phone the
-    seller chose to hide."""
+    """Admin listing read view (round 9 intent, smoke13-C root fix).
+
+    Moderation does not need reserve_price or a phone the seller
+    chose to hide, so those are stripped — but this must NOT reuse
+    the public scrub: _strip_auction_secrets also pops moderation,
+    moderation_flags, show_phone and contact_phone, which blanked
+    the admin panels' flag chips/moderation column and made the
+    hidden-contact check below dead code. Nested dicts are copied
+    so scrubbing never mutates the stored row in place. Exact
+    coordinates are rounded like the public surface."""
     item = dict(item or {})
-    _strip_auction_secrets(item)
+    for nested in ("custom_fields", "auction_meta"):
+        if isinstance(item.get(nested), dict):
+            item[nested] = dict(item[nested])
+    item.pop("reserve_price", None)
+    item.pop("search_blob", None)
+    for nested in ("custom_fields", "auction_meta"):
+        if isinstance(item.get(nested), dict):
+            item[nested].pop("reserve_price", None)
     if not item.get("show_phone", True):
         item.pop("contact_phone", None)
         item.pop("contact_phone_source", None)
+        cf = item.get("custom_fields")
+        if isinstance(cf, dict):
+            for key in list(cf):
+                lowered = str(key).lower()
+                if ("phone" in lowered or "whatsapp" in lowered
+                        or "email" in lowered
+                        or lowered.startswith("contact_")):
+                    cf.pop(key, None)
+    for coord in ("lat", "lng"):
+        val = item.get(coord)
+        if isinstance(val, (int, float)):
+            item[coord] = round(float(val), 2)
     return item
 
 
 @admin_router.get("/listings/pending")
-async def admin_pending():
-    rows = await db.listings.find({"moderation": "pending"}, {"_id": 0}).sort("created_at", -1).to_list(length=200)
+async def admin_pending(country_code: Optional[str] = None):
+    # Smoke13-C: optional one-market queue; unsupported explicit
+    # country is a 422, never the whole platform queue.
+    query = {"moderation": "pending"}
+    cc = _admin_country_param(country_code)
+    if cc:
+        query["country_code"] = cc
+    rows = await db.listings.find(query, {"_id": 0}).sort("created_at", -1).to_list(length=200)
     return [_admin_listing_view(r) for r in rows]
 
 
@@ -13055,11 +13432,24 @@ async def admin_listings(
     `flag_kind` ∈ {banned_words, suspicious, phone_spam, ai} narrows the type.
     """
     limit = max(1, min(int(limit or 50), 200))
-    skip = max(0, int(skip or 0))
+    # Smoke13-C: cap page depth (unbounded skip is a scan-cost lever)
+    # and reject unknown filter values instead of silently returning
+    # an empty/wider set (bogus flag_kind fell through to "any flag").
+    skip = max(0, min(int(skip or 0), 100000))
+    if status and status not in _ADMIN_LISTING_STATUSES:
+        raise HTTPException(422, "invalid_status")
+    if moderation and moderation not in _ADMIN_LISTING_MODERATION:
+        raise HTTPException(422, "invalid_moderation")
+    if flag_kind and flag_kind not in (
+            "banned_words", "suspicious", "phone_spam", "ai"):
+        raise HTTPException(422, "invalid_flag_kind")
+    if q and len(q) > 200:
+        raise HTTPException(422, "q_too_long")
     query: dict = {}
     if status: query["status"] = status
     if moderation: query["moderation"] = moderation
-    if country_code: query["country_code"] = country_code.upper()
+    cc = _admin_country_param(country_code)
+    if cc: query["country_code"] = cc
     if flagged or flag_kind:
         query["moderation_flags"] = {"$exists": True, "$not": {"$size": 0}}
     # Narrow by flag kind via $regex on the array element (Mongo allows this on each entry)
@@ -13094,6 +13484,11 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
         return {"updated": 0, "already_approved": True}
     if existing.get("moderation") != "pending":
         raise HTTPException(409, "الإعلان ليس بانتظار المراجعة")
+    # Smoke13-C: a pending row that already ended (sold/expired/
+    # rejected status) must not be "approved" into a misleading
+    # seller notification + publish moment that never publishes.
+    if existing.get("status") not in (None, "active", "paused"):
+        raise HTTPException(409, "الإعلان ليس بانتظار المراجعة")
     r = await db.listings.update_one(
         {"id": lid, "moderation": "pending"},
         {"$set": {"moderation": "approved"}})
@@ -13102,6 +13497,11 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
     if r.modified_count:
         await _admin_log(user["id"], "listing_approve", lid)
         item = await db.listings.find_one({"id": lid}, {"_id": 0})
+        # Smoke13-C: approval is the publish moment — sitemap/report
+        # caches and IndexNow must learn about it now, not at TTL.
+        _cache_invalidate()
+        if item:
+            _refresh_listings_discovery([item])
         if item and item.get("user_id"):
             title = item.get("title", "إعلانك")
             await _send_user_notification(item["user_id"], ntype="listing_approved", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid}, pref_key="listing_status", template="listing_approved", params={"title": title})
@@ -13115,14 +13515,31 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
 @admin_router.post("/listings/{lid}/reject")
 async def admin_reject(lid: str, user: dict = Depends(require_admin)):
     existing = await db.listings.find_one(
-        {"id": lid}, {"_id": 0, "moderation": 1})
+        {"id": lid}, {"_id": 0, "moderation": 1, "status": 1,
+                      "slug": 1})
     if not existing:
         raise HTTPException(404, "الإعلان غير موجود")
     if existing.get("moderation") not in ("pending", "approved", None):
         raise HTTPException(409, "الإعلان مرفوض مسبقاً")
-    r = await db.listings.update_one({"id": lid}, {"$set": {"moderation": "rejected", "status": "rejected"}})
+    # Smoke13-C: rejecting a sold/ended/expired listing flipped its
+    # status to "rejected", destroying the honest lifecycle record.
+    # Only a live (active/paused) or not-yet-live row can be rejected.
+    if existing.get("status") not in (None, "active", "paused"):
+        raise HTTPException(409, "الإعلان منتهٍ ولا يمكن رفضه")
+    # Conditional on the moderation we read: a concurrent approve/
+    # reject must not both audit a transition only one of them made.
+    r = await db.listings.update_one(
+        {"id": lid, "moderation": existing.get("moderation")},
+        {"$set": {"moderation": "rejected", "status": "rejected"}})
+    if not r.modified_count:
+        raise HTTPException(409, "الإعلان ليس بانتظار المراجعة")
     if r.modified_count:
         await _admin_log(user["id"], "listing_reject", lid)
+        # Smoke13-C: a rejected live listing must leave sitemap/
+        # report caches + IndexNow now (was: stale until TTL).
+        _cache_invalidate()
+        _refresh_listings_discovery(
+            [{"id": lid, "slug": existing.get("slug")}], removed=True)
         item = await db.listings.find_one({"id": lid}, {"_id": 0, "user_id": 1, "title": 1})
         if item and item.get("user_id"):
             title = item.get("title", "إعلانك")
@@ -13425,9 +13842,18 @@ async def admin_reject_question(question_id: str, body: QuestionModerationIn,
     return {"ok": True, "target": body.target, "status": "rejected"}
 
 
+_ADMIN_REPORT_PROJECTION = {
+    "_id": 0, "id": 1, "reporter_id": 1, "target_type": 1,
+    "target_id": 1, "reason": 1, "status": 1, "created_at": 1,
+    "listing_id": 1, "reported_user_id": 1, "country_code": 1,
+    "conversation_id": 1, "closed_at": 1, "closed_by": 1,
+}
+
+
 @admin_router.get("/reports")
 async def admin_reports(limit: int = 200, skip: int = 0,
-                        status: Optional[str] = None):
+                        status: Optional[str] = None,
+                        country_code: Optional[str] = None):
     # Round 9: paginated (was a hard 200 cap with no way past it).
     # Bare-array shape preserved for the admin panel; page via
     # limit+skip. Unknown status is a 422, never a silent widen.
@@ -13436,31 +13862,54 @@ async def admin_reports(limit: int = 200, skip: int = 0,
     limit = max(1, min(int(limit or 200), 500))
     skip = max(0, min(int(skip or 0), 100000))
     q = {"status": status} if status else {}
-    return await db.reports.find(q, {"_id": 0}).sort(
+    # Smoke13-C: optional one-market queue (unsupported = 422) and an
+    # allowlist projection — raw docs leak every future report field
+    # (contact/IP/etc.) to any admin session by default.
+    cc = _admin_country_param(country_code)
+    if cc:
+        q["country_code"] = cc
+    return await db.reports.find(q, _ADMIN_REPORT_PROJECTION).sort(
         [("created_at", -1), ("id", -1)]).skip(skip).limit(limit).to_list(length=limit)
 
 @admin_router.post("/reports/{rid}/close")
 async def admin_close_report(rid: str, user: dict = Depends(require_admin)):
-    r = await db.reports.update_one({"id": rid}, {"$set": {"status": "closed"}})
-    if not r.matched_count:
-        raise HTTPException(404, "البلاغ غير موجود")
+    # Smoke13-C: stamp who/when and transition conditionally on
+    # open, so a repeat/concurrent close neither re-audits nor
+    # overwrites the first closer. Unknown id stays 404; an
+    # already-closed report is an idempotent updated=0.
+    r = await db.reports.update_one(
+        {"id": rid, "status": "open"},
+        {"$set": {"status": "closed",
+                  "closed_at": datetime.now(timezone.utc).isoformat(),
+                  "closed_by": user["id"]}})
     if r.modified_count:
         await _admin_log(user["id"], "report_close", rid)
-    return {"updated": r.modified_count}
+        return {"updated": r.modified_count}
+    existing = await db.reports.find_one(
+        {"id": rid}, {"_id": 0, "id": 1})
+    if not existing:
+        raise HTTPException(404, "البلاغ غير موجود")
+    return {"updated": 0, "already_closed": True}
 
 @admin_router.get("/listings/lifecycle")
 async def admin_listing_lifecycle(age_days: int = 0, status: str = "", limit: int = 200, skip: int = 0):
     """List listings by age for retention review. No automatic expiry is applied."""
-    limit = max(1, min(limit, 500)); skip = max(0, skip)
+    limit = max(1, min(limit, 500)); skip = max(0, min(skip, 100000))
+    # Smoke13-C: unknown status / out-of-range age are explicit
+    # 422s, never a silently empty or silently unfiltered review.
+    if status and status not in _ADMIN_LISTING_STATUSES:
+        raise HTTPException(422, "invalid_status")
+    if age_days < 0 or age_days > 3650:
+        raise HTTPException(422, "invalid_age_days")
     query = {}
     if status:
         query["status"] = status
     if age_days > 0:
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=min(age_days, 3650))).isoformat()
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=age_days)).isoformat()
         query["created_at"] = {"$lte": cutoff}
     total = await db.listings.count_documents(query)
     items = await db.listings.find(query, {"_id": 0, "id": 1, "title": 1, "user_id": 1, "status": 1, "moderation": 1, "created_at": 1, "updated_at": 1, "images": {"$slice": 1}, "videos": {"$slice": 1}, "country_code": 1}).sort("created_at", 1).skip(skip).limit(limit).to_list(length=limit)
-    return {"items": items, "total": total, "age_days": age_days, "status": status}
+    return {"items": items, "total": total, "age_days": age_days, "status": status, "limit": limit, "skip": skip}
 
 
 @admin_router.post("/listings/bulk-delete")
@@ -13478,15 +13927,26 @@ async def admin_bulk_delete_listings(body: dict, user: dict = Depends(require_ad
     if not isinstance(raw_ids, list) or any(
             not isinstance(x, str) or not x.strip() for x in raw_ids):
         raise HTTPException(422, "ids must be a list of non-empty strings")
-    ids = [x.strip() for x in raw_ids][:500]
+    # Smoke13-C: >500 ids used to truncate silently (matched/
+    # truncated then lied about the request); duplicates double-
+    # counted the preview. Reject oversize, dedupe the rest.
+    if len(raw_ids) > 500:
+        raise HTTPException(422, "ids must contain at most 500 entries")
+    ids = list(dict.fromkeys(x.strip() for x in raw_ids))
     raw_days = body.get("older_than_days") or 0
     if isinstance(raw_days, bool) or not isinstance(raw_days, (int, float)):
         raise HTTPException(422, "older_than_days must be a number")
+    # A fractional/negative age silently widened the cutoff into the
+    # future (matching everything); age is whole days, 0..3650.
+    if int(raw_days) != raw_days or raw_days < 0 or raw_days > 3650:
+        raise HTTPException(422, "older_than_days out of range")
     older_than_days = int(raw_days)
     status = body.get("status") or ""
     if not isinstance(status, str):
         raise HTTPException(422, "status must be a string")
     status = status.strip()
+    if status and status not in _ADMIN_LISTING_STATUSES:
+        raise HTTPException(422, "invalid_status")
     dry_run = body.get("dry_run", True)
     if not isinstance(dry_run, bool):
         raise HTTPException(422, "dry_run must be boolean")
@@ -13498,20 +13958,24 @@ async def admin_bulk_delete_listings(body: dict, user: dict = Depends(require_ad
     if status:
         query["status"] = status
     if older_than_days:
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=min(older_than_days, 3650))).isoformat()
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=older_than_days)).isoformat()
         query["created_at"] = {"$lte": cutoff}
     matched = await db.listings.count_documents(query)
-    items = await db.listings.find(query, {"_id": 0, "id": 1, "images": 1, "videos": 1, "custom_fields.model_3d_url": 1}).limit(500).to_list(length=500)
+    # Oldest first: an age-based delete past the 500 cap must remove
+    # the oldest rows deterministically, not an arbitrary page.
+    items = await db.listings.find(query, {"_id": 0, "id": 1, "slug": 1, "images": 1, "videos": 1, "custom_fields.model_3d_url": 1}).sort("created_at", 1).limit(500).to_list(length=500)
     if dry_run:
         return {"dry_run": True, "matched": matched,
                 "ids": [x["id"] for x in items],
                 "truncated": matched > len(items)}
     deleted = 0; media_queued = 0; related_deleted = 0
+    deleted_items = []
     for item in items:
         result = await db.listings.delete_one({"id": item["id"]})
         if not result.deleted_count:
             continue
         deleted += 1
+        deleted_items.append(item)
         related = await _delete_listing_related_records(item["id"])
         related_deleted += sum(related.values())
         media = {"images": list(item.get("images") or []), "videos": list(item.get("videos") or []), "models": [item.get("custom_fields", {}).get("model_3d_url")] if item.get("custom_fields", {}).get("model_3d_url") else []}
@@ -13519,12 +13983,19 @@ async def admin_bulk_delete_listings(body: dict, user: dict = Depends(require_ad
         asyncio.create_task(_cleanup_listing_media(item["id"], media))
         await _admin_log(user["id"], "listing_bulk_delete", item["id"])
     _cache_invalidate()
+    # Smoke13-C: deleted canonicals must reach IndexNow as removed.
+    if deleted_items:
+        _refresh_listings_discovery(deleted_items, removed=True)
     return {"dry_run": False, "deleted": deleted, "media_queued": media_queued, "related_deleted": related_deleted, "matched": matched, "truncated": matched > len(items)}
 
 
 @admin_router.delete("/listings/{lid}")
 async def admin_delete_listing(lid: str, user: dict = Depends(require_admin)):
-    item = await db.listings.find_one({"id": lid}, {"_id": 0, "images": 1, "videos": 1, "custom_fields.model_3d_url": 1})
+    item = await db.listings.find_one({"id": lid}, {"_id": 0, "id": 1, "slug": 1, "images": 1, "videos": 1, "custom_fields.model_3d_url": 1})
+    # Smoke13-C: unknown id is a 404 (approve/reject precedent), not
+    # a 200 deleted=0 the panel reads as success.
+    if not item:
+        raise HTTPException(404, "الإعلان غير موجود")
     r = await db.listings.delete_one({"id": lid})
     media_queued = 0
     related_deleted = {}
@@ -13532,6 +14003,7 @@ async def admin_delete_listing(lid: str, user: dict = Depends(require_admin)):
         related_deleted = await _delete_listing_related_records(lid)
         await _admin_log(user["id"], "listing_delete", lid)
         _cache_invalidate()
+        _refresh_listings_discovery([item], removed=True)
         if item:
             media = {"images": list(item.get("images") or []), "videos": list(item.get("videos") or []), "models": [item.get("custom_fields", {}).get("model_3d_url")] if item.get("custom_fields", {}).get("model_3d_url") else []}
             media_queued = len(media["images"]) + len(media["videos"]) + len(media["models"])
@@ -14248,28 +14720,45 @@ async def admin_seo_get():
         "robots_txt": _seo.default_robots_txt(_public_site_url()),
     }
     rec = await db.settings.find_one({"_key": "seo"}, {"_id": 0, "value": 1})
-    if rec and rec.get("value"):
-        return {**defaults, **rec["value"]}
+    if rec and isinstance(rec.get("value"), dict):
+        # Smoke13-C: allowlist — a legacy/poisoned stored doc must
+        # not echo arbitrary extra keys through this endpoint.
+        stored = {k: rec["value"][k] for k in defaults
+                  if isinstance(rec["value"].get(k), str)}
+        return {**defaults, **stored}
     return defaults
 
 
 class SEOIn(BaseModel):
-    site_title: Optional[str] = None
-    site_description: Optional[str] = None
-    meta_keywords: Optional[str] = None
-    og_image: Optional[str] = None
-    robots_txt: Optional[str] = None
+    # Smoke13-C: bounded fields — these values are stored once and
+    # served on every public page; unbounded text is a storage/
+    # payload lever. Blank strings are rejected in the handler
+    # (a blank title would silently blank the site metadata).
+    site_title: Optional[str] = Field(default=None, max_length=200)
+    site_description: Optional[str] = Field(default=None, max_length=500)
+    meta_keywords: Optional[str] = Field(default=None, max_length=500)
+    og_image: Optional[str] = Field(default=None, max_length=500)
+    robots_txt: Optional[str] = Field(default=None, max_length=10000)
 
 
 @admin_router.post("/seo")
 async def admin_seo_save(body: SEOIn, user: dict = Depends(require_admin)):
     # Round 9 partial-merge: saving one field used to clobber the
     # rest of the stored SEO document back to defaults.
-    payload = {k: v for k, v in body.model_dump().items() if v is not None}
+    payload = {k: v.strip() for k, v in body.model_dump().items()
+               if v is not None}
+    if any(not v for v in payload.values()):
+        raise HTTPException(422, "seo fields must not be blank")
     if payload.get("og_image"):
-        _validate_deep_url(payload["og_image"], field="og_image")
+        payload["og_image"] = _validate_deep_url(
+            payload["og_image"], field="og_image")
     rec = await db.settings.find_one({"_key": "seo"}, {"_id": 0, "value": 1})
-    merged = {**((rec or {}).get("value") or {}), **payload}
+    stored = (rec or {}).get("value")
+    stored = stored if isinstance(stored, dict) else {}
+    merged = {**{k: stored[k] for k in payload.keys() | {
+        "site_title", "site_description", "meta_keywords",
+        "og_image", "robots_txt"} if isinstance(stored.get(k), str)},
+        **payload}
     await db.settings.update_one({"_key": "seo"}, {"$set": {"value": merged}}, upsert=True)
     await _admin_log(user["id"], "seo_update", "seo",
                      {"fields": sorted(payload.keys())})
@@ -14279,12 +14768,21 @@ async def admin_seo_save(body: SEOIn, user: dict = Depends(require_admin)):
 
 def _validate_deep_url(url, *, field="url") -> str:
     """Round 9: broadcast/banner deep links are https or an in-app
-    relative path only — never javascript:/data:/protocol-relative."""
+    relative path only — never javascript:/data:/protocol-relative.
+
+    Smoke13-C: whitespace/control/backslash anywhere is rejected
+    ("/\\evil.example" and embedded newlines normalize to a
+    protocol-relative jump in some clients), https URLs may not
+    carry credentials, and over-long values are a 422 instead of a
+    silent truncation to a different URL."""
     value = str(url or "/").strip() or "/"
+    if len(value) > 500 or any(
+            ch.isspace() or ord(ch) < 32 or ch == "\\" for ch in value):
+        raise HTTPException(422, f"{field} must be https or a relative path")
     if value.startswith("/") and not value.startswith("//"):
-        return value[:500]
-    if re.match(r"^https://[^\s/]+", value):
-        return value[:500]
+        return value
+    if re.match(r"^https://[^\s/@]+(?:/[^\s]*)?$", value):
+        return value
     raise HTTPException(422, f"{field} must be https or a relative path")
 
 
@@ -14292,9 +14790,12 @@ def _validate_https_url(url, *, field="image") -> Optional[str]:
     value = str(url or "").strip()
     if not value:
         return None
-    if not re.match(r"^https://[^\s/]+", value):
+    if len(value) > 500 or any(
+            ch.isspace() or ord(ch) < 32 or ch == "\\" for ch in value):
         raise HTTPException(422, f"{field} must be an https URL")
-    return value[:500]
+    if not re.match(r"^https://[^\s/@]+(?:/[^\s]*)?$", value):
+        raise HTTPException(422, f"{field} must be an https URL")
+    return value
 
 
 def _validate_broadcast_spec(target, country_code, category,
@@ -14401,23 +14902,33 @@ async def _broadcast_audience(target, country_code, category,
 @admin_router.post("/notifications/broadcast")
 async def broadcast_notification(body: BroadcastIn,
                                  user: dict = Depends(require_admin)):
+    # Smoke13-C: whitespace-only title/body passed min_length and
+    # fanned out a blank push to the whole audience.
+    title = body.title.strip()
+    text = body.body.strip()
+    if len(title) < 2 or len(text) < 2:
+        raise HTTPException(422, "title/body must not be blank")
     deep_url = _validate_deep_url(body.url)
     image = _validate_https_url(body.image)
     user_ids = await _broadcast_audience(
         body.target, body.country_code, body.category, body.inactive_days)
     idem = str(body.idempotency_key or "").strip() or None
+    # Smoke13-C: scope the dedupe key to the sending admin — a key
+    # collision with another admin's unrelated send used to report
+    # "duplicate" and silently drop this broadcast.
+    idem_scope = f"{user['id']}:{idem}" if idem else None
     if idem:
         already = await db.notifications.count_documents(
-            {"dedupe_key": {"$regex": f"^broadcast:{re.escape(idem)}:"}})
+            {"dedupe_key": {"$regex": f"^broadcast:{re.escape(idem_scope)}:"}})
         if already:
             return {"sent": 0, "duplicate": True, "target": body.target,
                     "push_devices": 0}
     broadcast_data = _notification_payload("admin_broadcast", deep_url, {"entity": "broadcast", "entity_id": deep_url, "image": image})
     docs = [
-        {"id": str(uuid.uuid4()), "user_id": uid, "title": body.title, "body": body.body,
+        {"id": str(uuid.uuid4()), "user_id": uid, "title": title, "body": text,
          "type": "admin_broadcast", "read": False, "ts": datetime.now(timezone.utc).isoformat(),
          "url": deep_url, "image": image, "data": dict(broadcast_data),
-         "dedupe_key": f"broadcast:{idem}:{uid}" if idem else None,
+         "dedupe_key": f"broadcast:{idem_scope}:{uid}" if idem else None,
          "schema_version": broadcast_data["schema_version"], "entity_type": broadcast_data["entity_type"], "entity_id": broadcast_data["entity_id"]}
         for uid in user_ids
     ]
@@ -14426,8 +14937,8 @@ async def broadcast_notification(body: BroadcastIn,
     if push_ids:
         asyncio.create_task(_send_push(
             db, push_ids,
-            title=body.title,
-            body=body.body,
+            title=title,
+            body=text,
             url=deep_url,
             data={"type": "admin_broadcast", **broadcast_data},
             pref_key="broadcasts",
@@ -14468,7 +14979,11 @@ async def admin_notification_test(user: dict = Depends(require_admin)):
             pref_key=None,  # ignore prefs for test
         ) or {}
     except Exception as e:
-        push_result = {"error": str(e)}
+        # Smoke13-C: provider error text can carry endpoint/token
+        # detail; log it, return a stable code only.
+        logger.warning(f"[admin notif test] push failed: {e}")
+        push_result = {"error": "push_failed"}
+    await _admin_log(user["id"], "notification_test", doc["id"])
     return {"sent": True, "notification_id": doc["id"], "push": push_result}
 
 @admin_router.get("/notifications/ai-suggest")
@@ -14501,7 +15016,21 @@ async def ai_suggest_notifications():
         m = re.search(r"\[.*\]", text or "", re.DOTALL)
         if m:
             arr = _json.loads(m.group(0))
-            return {"suggestions": arr[:3]}
+            # Smoke13-C: never echo raw model JSON — only bounded
+            # {title, body} string pairs reach the admin panel
+            # (extra keys/oversize/non-string rows are dropped).
+            suggestions = []
+            for row in arr if isinstance(arr, list) else []:
+                if not isinstance(row, dict):
+                    continue
+                title = str(row.get("title") or "").strip()[:60]
+                text_body = str(row.get("body") or "").strip()[:120]
+                if title and text_body:
+                    suggestions.append(
+                        {"title": title, "body": text_body})
+                if len(suggestions) >= 3:
+                    break
+            return {"suggestions": suggestions}
     except Exception as e:
         logger.error(f"[AI notif suggest] {e}")
     return {"suggestions": []}
@@ -14996,8 +15525,22 @@ async def create_scheduled_broadcast(body: ScheduleBroadcastIn,
         send_at_dt = datetime.fromisoformat(body.send_at.replace("Z", "+00:00"))
     except Exception:
         raise HTTPException(400, "send_at must be ISO-8601 datetime")
-    if send_at_dt <= datetime.now(timezone.utc):
+    # Smoke13-C: a naive timestamp (no offset) crashed the aware
+    # comparison below with a 500, and is ambiguous besides — the
+    # panel always sends toISOString() (Z). Require an offset and
+    # bound how far out a schedule may sit.
+    if send_at_dt.tzinfo is None:
+        raise HTTPException(400, "send_at must include a timezone offset")
+    send_at_dt = send_at_dt.astimezone(timezone.utc)
+    now = datetime.now(timezone.utc)
+    if send_at_dt <= now:
         raise HTTPException(400, "send_at must be in the future")
+    if send_at_dt > now + timedelta(days=366):
+        raise HTTPException(400, "send_at is too far in the future")
+    title = body.title.strip()
+    text = body.body.strip()
+    if len(title) < 2 or len(text) < 2:
+        raise HTTPException(422, "title/body must not be blank")
     # Round 9: same fail-closed spec validation as the live send —
     # an underspecified schedule must be rejected now, not fan out
     # to everyone when the worker fires.
@@ -15005,8 +15548,8 @@ async def create_scheduled_broadcast(body: ScheduleBroadcastIn,
         body.target, body.country_code, body.category, body.inactive_days)
     doc = {
         "id": str(uuid.uuid4()),
-        "title": body.title,
-        "body": body.body,
+        "title": title,
+        "body": text,
         "send_at": send_at_dt.isoformat(),
         "target": body.target,
         "country_code": cc,
@@ -15085,9 +15628,23 @@ async def admin_contact_message_status(message_id: str, body: ContactStatusIn,
 
 
 @admin_router.get("/notifications/schedule")
-async def list_scheduled_broadcasts(status: str = "pending"):
+async def list_scheduled_broadcasts(status: str = "pending",
+                                    limit: int = 200):
+    # Smoke13-C: unknown status is a 422 (not a silently empty
+    # queue), page size is bounded, and rows are allowlist-
+    # projected instead of raw docs.
+    if status not in ("pending", "processing", "sent", "cancelled",
+                      "failed", "all"):
+        raise HTTPException(422, "invalid_status")
+    limit = max(1, min(int(limit or 200), 500))
     q: dict = {} if status == "all" else {"status": status}
-    items = await db.scheduled_broadcasts.find(q, {"_id": 0}).sort("send_at", 1).to_list(length=200)
+    items = await db.scheduled_broadcasts.find(
+        q, {"_id": 0, "id": 1, "title": 1, "body": 1, "send_at": 1,
+            "target": 1, "country_code": 1, "category": 1,
+            "inactive_days": 1, "url": 1, "image": 1, "status": 1,
+            "created_by": 1, "created_at": 1, "sent_at": 1,
+            "cancelled_at": 1, "recipients": 1}).sort(
+                "send_at", 1).to_list(length=limit)
     return items
 
 
@@ -15795,10 +16352,13 @@ async def follow_seller(seller_id: str, country_code: Optional[str] = None, user
         "follows", {"follower_id": user["id"], "country_code": active_cc},
         "المتابعات")
     now = datetime.now(timezone.utc).isoformat()
-    await db.follows.insert_one({
-        "id": str(uuid.uuid4()), "follower_id": user["id"], "seller_id": seller_id,
-        "country_code": active_cc, "created_at": now, "ts": now,
-    })
+    try:
+        await db.follows.insert_one({
+            "id": str(uuid.uuid4()), "follower_id": user["id"], "seller_id": seller_id,
+            "country_code": active_cc, "created_at": now, "ts": now,
+        })
+    except DuplicateKeyError:
+        pass  # concurrent follow won the unique index: still following
     return {"following": True, "country_code": active_cc}
 
 @api.get("/sellers/{seller_id}/follow-status")
@@ -16199,6 +16759,14 @@ async def log_search(body: SearchLogIn, request: Request, country_code: Optional
         return {"ok": True}
     now = datetime.now(timezone.utc).isoformat()
     cc = country_code_or_default(body.country_code or country_code)
+    # Smoke13-B isolation: a signed-in account may only log (trending
+    # vote + private history) into its active market. A foreign-cc
+    # log is a silent no-op (fire-and-forget client), never a
+    # cross-country trending/history write.
+    _log_user = await _get_user_from_cookie(request)
+    if _log_user and cc != country_code_or_default(
+            _log_user.get("country_code"), "SA"):
+        return {"ok": True}
     # Trending is market-scoped. Never aggregate a query from one country into
     # another country's discovery surface.
     # PII-shaped queries (phone/email/URL pasted into search) never enter
@@ -16206,20 +16774,27 @@ async def log_search(body: SearchLogIn, request: Request, country_code: Optional
     # admin keyword-evidence report. The user's own history below is private
     # and unaffected.
     aggregate = not _keywords.looks_like_pii(q)
-    if aggregate and body.results is None:
+    if aggregate:
         # Poisoning guard: the trending counter was incrementable
         # without limit by anyone (one script = any term #1). Count
         # once per identity per term per day; identity is the user id
         # or a hash of IP+UA (raw IP never stored).
-        _voter_user = await _get_user_from_cookie(request)
+        _voter_user = _log_user
         if _voter_user:
             _identity = f"u:{_voter_user['id']}"
+            if body.results is not None:
+                # Results-aware increments dedupe separately from the
+                # submit vote (normal flow logs both, once each/day);
+                # without this the zero/hit counters were unlimited.
+                _identity += ":r"
         else:
             import hashlib as _hl2
             _ip = _client_ip(request)
             _identity = "a:" + _hl2.sha256(
                 f"{_ip}|{request.headers.get('user-agent', '')}".encode()
             ).hexdigest()[:32]
+            if body.results is not None:
+                _identity += ":r"
         _day = now[:10]
         try:
             await db.search_term_votes.insert_one({
@@ -16241,14 +16816,15 @@ async def log_search(body: SearchLogIn, request: Request, country_code: Optional
         # Results-aware log from the search page: tracks zero-result demand
         # for the admin search report without double-counting trending —
         # the submit-time log already incremented `count`.
-        inc = {"zero_count": 1} if int(body.results) <= 0 else {"hit_count": 1}
+        _results = max(0, min(int(body.results), 1000000))
+        inc = {"zero_count": 1} if _results <= 0 else {"hit_count": 1}
         await db.search_terms.update_one(
             {"country_code": cc, "q_lower": q.lower()},
-            {"$inc": inc, "$set": {"last_seen": now, "q": q, "country_code": cc, "last_results": int(body.results)}},
+            {"$inc": inc, "$set": {"last_seen": now, "q": q, "country_code": cc, "last_results": _results}},
             upsert=True,
         )
     # personal history (if authed)
-    user = await _get_user_from_cookie(request)
+    user = _log_user
     if user:
         await db.search_history.update_one(
             {"user_id": user["id"], "country_code": cc, "q_lower": q.lower()},
@@ -16291,26 +16867,36 @@ async def search_history(request: Request, country_code: Optional[str] = None, l
     user = await _get_user_from_cookie(request)
     if not user:
         return []
-    cc = country_code_or_default(country_code)
+    cc = _require_active_country(user, country_code,
+                                  action="عرض سجل البحث")
     items = await db.search_history.find(
         {"user_id": user["id"], "country_code": cc}, {"_id": 0, "q": 1, "ts": 1, "q_lower": 1}
     ).sort("ts", -1).limit(max(1, min(limit, 50))).to_list(length=50)
-    return [{"query": it["q"], "ts": it["ts"], "id": it["q_lower"]} for it in items]
+    return [{"query": it.get("q") or it.get("q_lower") or "",
+             "ts": it.get("ts"),
+             "id": it.get("q_lower") or (it.get("q") or "").lower()}
+            for it in items if it.get("q") or it.get("q_lower")]
 
 
 class SearchHistoryDeleteIn(BaseModel):
-    query: Optional[str] = None  # if None, clear all
+    query: Optional[str] = Field(default=None, max_length=200)
     all: Optional[bool] = False
 
 
 @api.delete("/search/history")
 async def delete_search_history(body: SearchHistoryDeleteIn, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
-    cc = country_code_or_default(country_code)
+    cc = _require_active_country(user, country_code,
+                                  action="حذف سجل البحث")
     if body.all or body.query is None:
-        await db.search_history.delete_many({"user_id": user["id"], "country_code": cc})
-        return {"ok": True, "cleared": "all"}
-    await db.search_history.delete_one({"user_id": user["id"], "country_code": cc, "q_lower": body.query.lower()})
-    return {"ok": True, "cleared": body.query}
+        _r = await db.search_history.delete_many({"user_id": user["id"], "country_code": cc})
+        return {"ok": True, "cleared": "all",
+                "deleted": int(getattr(_r, "deleted_count", 0) or 0)}
+    _q = body.query.strip()
+    if not _q:
+        raise HTTPException(422, "query فارغ — استخدم all لمسح الكل")
+    _r = await db.search_history.delete_one({"user_id": user["id"], "country_code": cc, "q_lower": _q.lower()})
+    return {"ok": True, "cleared": _q,
+            "deleted": int(getattr(_r, "deleted_count", 0) or 0)}
 
 
 # Helper: get user from cookie or None (no exception)
@@ -18316,6 +18902,8 @@ async def admin_deal_post(listing_id: str, channel: str = "whatsapp",
     intents. It never posts anywhere — auto-posting needs owner
     social accounts/tokens (blocked, see docs/SEO-S5-SOCIAL-AR.md).
     """
+    if len(str(listing_id or "")) > 200 or len(str(channel or "")) > 40:
+        raise HTTPException(404, "Listing not found or not active")
     doc = await _find_active_listing_for_seo(listing_id)
     if not doc or _seo.listing_lifecycle_state(doc) != "active":
         raise HTTPException(404, "Listing not found or not active")
@@ -18326,8 +18914,10 @@ async def admin_deal_post(listing_id: str, channel: str = "whatsapp",
         post = _seo_s5.deal_post(doc, site=_public_site_url(),
                                  canonical_url=canonical,
                                  channel=channel, lang=lang)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc))
+    except ValueError:
+        # Smoke13-C: do not echo the supplied channel back in the
+        # error detail; a stable code is enough for the panel.
+        raise HTTPException(400, "unknown_channel")
     return JSONResponse(content=post,
                         headers={"Cache-Control": "no-store"})
 
@@ -18408,8 +18998,10 @@ async def seo_indexnow_key_view(user: dict = Depends(require_admin)):
         headers={"Cache-Control": "private, no-store"})
 
 
-@api.post("/seo/indexnow/resubmit-all", include_in_schema=False)
-async def seo_resubmit_all_listings(user: dict = Depends(require_admin)):
+_INDEXNOW_RESUBMIT_LOCK = asyncio.Lock()
+
+
+async def _seo_resubmit_all_listings_locked(user: dict):
     """Admin: bulk re-submit all active listings to IndexNow (use sparingly)."""
     # Smoke12: one bulk resubmit per hour — each call queues up to
     # 10k URLs; repeats only spam the outbox/engine quota.
@@ -18442,6 +19034,16 @@ async def seo_resubmit_all_listings(user: dict = Depends(require_admin)):
         {"total": len(urls), "indexnow_event_id": event_id,
          "google": "sitemap_only"},
         headers={"Cache-Control": "no-store"})
+
+
+@api.post("/seo/indexnow/resubmit-all", include_in_schema=False)
+async def seo_resubmit_all_listings(user: dict = Depends(require_admin)):
+    # Smoke13-C: two concurrent admins both passed the hourly
+    # check before either queued, double-submitting up to 10k URLs.
+    # Serialize check+queue (multi-worker deploys still rely on the
+    # hourly outbox check; this closes the in-process race).
+    async with _INDEXNOW_RESUBMIT_LOCK:
+        return await _seo_resubmit_all_listings_locked(user)
 
 
 @api.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
@@ -18905,13 +19507,26 @@ async def seo_listing_html(listing_id: str, request: Request, lang: Optional[str
     past grace 410 structured document; paused/deleted/never-public
     404 (the resolver's public filter already excludes them).
     """
+    # Smoke13-C: bound the ref and normalize lang to the two
+    # renderings that exist; 404s are no-store + Vary so a shared
+    # cache cannot pin a not-found (or wrong-format) response.
+    _not_found_headers = {"Cache-Control": "no-store",
+                          "Vary": "Accept", "X-Robots-Tag": "noindex"}
+    if len(str(listing_id or "")) > 200:
+        return HTMLResponse("<h1>Listing not found</h1>",
+                            status_code=404,
+                            headers=_not_found_headers)
     listing = await _find_active_listing_for_seo(listing_id)
     if not listing:
-        return HTMLResponse("<h1>Listing not found</h1>", status_code=404)
+        return HTMLResponse("<h1>Listing not found</h1>",
+                            status_code=404,
+                            headers=_not_found_headers)
     state = _seo.listing_lifecycle_state(listing)
     if state == "non_public":
-        return HTMLResponse("<h1>Listing not found</h1>", status_code=404)
-    language = lang or "ar"
+        return HTMLResponse("<h1>Listing not found</h1>",
+                            status_code=404,
+                            headers=_not_found_headers)
+    language = "en" if str(lang or "").lower().startswith("en") else "ar"
     accepts_markdown = "text/markdown" in request.headers.get("accept", "").lower()
     similar = await _similar_public_listings(listing)
     if state == "ended_gone":
@@ -20338,6 +20953,9 @@ async def seo_answer_data(kind: str, city_id: str, category: str):
     SPA never derives a different robots verdict or a different
     «cheapest» from a partial sample. Public fields only.
     """
+    if len(str(city_id or "")) > 200 or len(str(category or "")) > 200:
+        return JSONResponse({"detail": "City not found"},
+                            status_code=404)
     kind = str(kind or "").strip().lower()
     if kind not in _seo.ANSWER_KINDS:
         return JSONResponse({"detail": "Unknown answer kind"},
@@ -20426,6 +21044,10 @@ async def seo_landing_data(request: Request, type: str,
     pinned by a verified city node or an explicit country_code; an
     unsupported explicit country is a 404, never another market.
     """
+    if any(len(str(v or "")) > 200 for v in
+           (city_id, category, brand, model, sector, country_code)):
+        return JSONResponse({"detail": "Unknown landing type"},
+                            status_code=404)
     page_type = str(type or "").strip().lower()
     # Answer pages have their own endpoint (/api/seo/answer); they are
     # in LANDING_MIN_LISTINGS for the gate but are not landing types
@@ -21169,6 +21791,10 @@ async def seo_market_report_data(request: Request, type: str,
     are withheld (null) below the publication gate so the SPA can
     never render a median the bot page refuses to claim.
     """
+    if any(len(str(v or "")) > 200 for v in
+           (city_id, category, brand, model, country_code)):
+        return JSONResponse({"detail": "Unknown report type"},
+                            status_code=404)
     report_type = str(type or "").strip().lower()
     if report_type not in ("model-country", "model-city",
                            "city-category"):
@@ -21176,6 +21802,12 @@ async def seo_market_report_data(request: Request, type: str,
                             status_code=404)
     category_key = resolve_category_key(
         str(category or "").strip().lower()) if category else None
+    # Smoke13-C: model-country + city_id silently served the whole
+    # country scope instead of the requested city (widening).
+    if report_type == "model-country" and city_id:
+        return JSONResponse(
+            {"detail": "city_id does not belong to type model-country"},
+            status_code=404)
     node = None
     if report_type in ("model-city", "city-category"):
         if not city_id:
@@ -21382,6 +22014,9 @@ async def seo_guides_data():
 @api.get("/seo/guide")
 async def seo_guide_data(slug: str):
     """Exact guide content for the human page (S5 parity)."""
+    if len(str(slug or "")) > 200:
+        return JSONResponse({"detail": "Guide not found"},
+                            status_code=404)
     guide = _guides.guide_by_slug(slug)
     if not guide:
         return JSONResponse({"detail": "Guide not found"},
@@ -21833,15 +22468,26 @@ async def get_static_page(slug: str, lang: str = "ar"):
     tools/sync_static_pages.py. lang=en serves the English rendering
     from the same translation table the web UI uses; anything else
     falls back to Arabic (the legal text of record)."""
-    page = STATIC_PAGES.get(slug)
+    page = STATIC_PAGES.get(slug) if len(str(slug or "")) <= 200 else None
     if not page:
         raise HTTPException(404, "الصفحة غير موجودة")
-    if (lang or "").lower().startswith("en"):
-        return {"slug": slug, "lang": "en",
-                "title": page.get("title_en") or page["title"],
-                "body": page.get("body_en") or page["body"]}
-    return {"slug": slug, "lang": "ar",
-            "title": page["title"], "body": page["body"]}
+    # Smoke13-C: only ar/en renderings exist — "enx"/"english" must
+    # not masquerade as English, and the (code-shipped, deploy-
+    # versioned) legal text is explicitly cacheable for an hour.
+    lang_norm = str(lang or "").strip().lower()
+    is_en = lang_norm == "en" or lang_norm.startswith("en-") \
+        or lang_norm.startswith("en_")
+    headers = {"Cache-Control": "public, max-age=3600"}
+    if is_en:
+        return JSONResponse(
+            {"slug": slug, "lang": "en",
+             "title": page.get("title_en") or page["title"],
+             "body": page.get("body_en") or page["body"]},
+            headers=headers)
+    return JSONResponse(
+        {"slug": slug, "lang": "ar",
+         "title": page["title"], "body": page["body"]},
+        headers=headers)
 
 
 @api.post("/wallet/spend")
@@ -22103,6 +22749,24 @@ async def ai_transcribe(audio: UploadFile = File(...), lang: Optional[str] = For
 _ALLOWED_GEO_COUNTRIES = {"sa", "ae", "kw", "qa", "bh", "om", "eg"}
 _GEO_CACHE: dict[str, tuple[float, list]] = {}
 _GEO_TTL = 86400  # 24h
+_GEO_CACHE_MAX = 5000
+
+
+def _geo_cache_put(key, value) -> None:
+    """Smoke13-C: every geo path shares one bounded cache. Only
+    geo/search capped it before, so detect-country (per-IP keys)
+    and reverse (per-coordinate keys) grew without bound."""
+    _GEO_CACHE.pop(key, None)
+    _GEO_CACHE[key] = (time.time(), value)
+    while len(_GEO_CACHE) > _GEO_CACHE_MAX:
+        _GEO_CACHE.pop(next(iter(_GEO_CACHE)), None)
+
+
+def _geo_float(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 @api.get("/geo/detect-country")
@@ -22160,7 +22824,10 @@ async def geo_detect_country(request: Request):
         # User is outside the serviced area or detection failed → default to SA.
         result = {"country": "SA", "detected": False, "raw_country": cc, "reason": "outside_supported_area" if cc else "lookup_failed"}
 
-    _GEO_CACHE[cache_key] = (now, result)
+    # Smoke13-C: a transient lookup failure must not pin this IP to
+    # the SA fallback for an hour; only real answers are cached.
+    if result.get("reason") != "lookup_failed":
+        _geo_cache_put(cache_key, result)
     return result
 
 
@@ -22168,7 +22835,7 @@ async def geo_detect_country(request: Request):
 async def geo_reverse(
     lat: float = Query(..., ge=-90, le=90),
     lng: float = Query(..., ge=-180, le=180),
-    lang: str = Query("ar", max_length=2),
+    lang: str = Query("ar", pattern="^(ar|en)$"),
 ):
     """Reverse-geocode a lat/lng pair into {country, city, district} using Nominatim.
     Used by the Post Listing screen to auto-suggest city/district from the user's
@@ -22230,7 +22897,7 @@ async def geo_reverse(
         "district": district,
         "display_name": data.get("display_name"),
     }
-    _GEO_CACHE[key] = (now, result)
+    _geo_cache_put(key, result)
     return result
 
 
@@ -22239,7 +22906,7 @@ async def geo_search(
     q: str = Query(..., min_length=2, max_length=80),
     country: str = Query("", max_length=2),
     type: str = Query("city", regex="^(city|district|any)$"),
-    lang: str = Query("ar", max_length=2),
+    lang: str = Query("ar", pattern="^(ar|en)$"),
     limit: int = Query(10, ge=1, le=20),
 ):
     """Search cities/districts using OpenStreetMap Nominatim.
@@ -22249,6 +22916,11 @@ async def geo_search(
     # Reject countries outside our service area (GCC + Egypt only) — checked BEFORE cache
     cc = country.lower().strip()
     if cc and cc not in _ALLOWED_GEO_COUNTRIES:
+        return []
+    # Smoke13-C: whitespace-only q passed min_length and burned an
+    # upstream Nominatim call; normalize before cache/upstream.
+    q = q.strip()
+    if len(q) < 2:
         return []
     # If no country given, restrict search to the 7 countries we serve
     countries_filter = cc if cc else ",".join(sorted(_ALLOWED_GEO_COUNTRIES))
@@ -22316,7 +22988,18 @@ async def geo_search(
     out = []
     seen = set()
     for item in data:
-        addr = item.get("address", {})
+        if not isinstance(item, dict):
+            continue
+        addr = item.get("address", {}) or {}
+        # Smoke13-C: post-filter to the serviced/requested country —
+        # never trust the upstream countrycodes filter alone, and
+        # dedupe by (name, country, parent) so a same-named city in
+        # another market is not silently dropped (isolation).
+        item_cc = str(addr.get("country_code") or "").lower()
+        if item_cc not in _ALLOWED_GEO_COUNTRIES:
+            continue
+        if cc and item_cc != cc:
+            continue
         # Pick best label
         if type == "district":
             name = (
@@ -22332,24 +23015,25 @@ async def geo_search(
             )
             parent = addr.get("state") or addr.get("region") or addr.get("country")
 
-        if not name or name in seen:
+        dedupe_key = (name, item_cc, parent or "")
+        if not name or dedupe_key in seen:
             continue
-        seen.add(name)
+        # Malformed upstream coordinates skip the row, not 500.
+        lat = _geo_float(item.get("lat"))
+        lng = _geo_float(item.get("lon"))
+        if lat is None or lng is None:
+            continue
+        seen.add(dedupe_key)
         out.append({
             "name": name,
             "parent": parent or "",
-            "country": addr.get("country_code", "").upper(),
-            "lat": float(item.get("lat") or 0),
-            "lng": float(item.get("lon") or 0),
+            "country": item_cc.upper(),
+            "lat": lat,
+            "lng": lng,
             "display_name": item.get("display_name") or name,
         })
 
-    _GEO_CACHE[key] = (now, out)
-    # Cap cache to prevent unbounded growth
-    if len(_GEO_CACHE) > 5000:
-        # Drop oldest 1000 entries
-        for k in list(_GEO_CACHE.keys())[:1000]:
-            _GEO_CACHE.pop(k, None)
+    _geo_cache_put(key, out)
     return out
 
 
@@ -22357,24 +23041,28 @@ async def geo_search(
 async def geo_districts(
     city: str = Query(..., min_length=2, max_length=80),
     country: str = Query("", max_length=2),
-    lang: str = Query("ar", max_length=2),
+    lang: str = Query("ar", pattern="^(ar|en)$"),
     limit: int = Query(50, ge=1, le=100),
 ):
     """List all neighbourhoods/suburbs inside a given city using Overpass API (OSM).
     Returns up to `limit` districts for the matched city.
     Cached for 24h.
     """
-    key = f"DISTRICTS|{city.lower()}|{country}|{lang}|{limit}"
+    # Smoke13-C: validate/normalize BEFORE the cache lookup (the
+    # raw-country key split SA/sa entries and checked cache first),
+    # and never send a whitespace-only city upstream.
+    cc = country.lower().strip()
+    if cc and cc not in _ALLOWED_GEO_COUNTRIES:
+        return []
+    city = city.strip()
+    if len(city) < 2:
+        return []
+    key = f"DISTRICTS|{city.lower()}|{cc}|{lang}|{limit}"
     now = time.time()
     if key in _GEO_CACHE:
         ts, cached = _GEO_CACHE[key]
         if now - ts < _GEO_TTL:
             return cached
-
-    # Reject countries outside our service area
-    cc = country.lower().strip()
-    if cc and cc not in _ALLOWED_GEO_COUNTRIES:
-        return []
 
     # Step 1: Find the city's OSM relation/area (prefer relation for Overpass `area()`)
     try:
@@ -22404,7 +23092,7 @@ async def geo_districts(
         return []
 
     if not found:
-        _GEO_CACHE[key] = (now, [])
+        _geo_cache_put(key, [])
         return []
 
     # Prefer relations (Overpass `area()` requires it). Fallback to first result.
@@ -22412,14 +23100,15 @@ async def geo_districts(
     osm = relation or found[0]
     osm_id = osm.get("osm_id")
     osm_type = (osm.get("osm_type") or "").lower()
-    if not osm_id:
+    # Smoke13-C: a non-numeric upstream osm_id 500ed int() below.
+    if not str(osm_id or "").isdigit():
         return []
 
     # If we don't have a relation, query by bounding box instead.
     if osm_type != "relation":
         try:
-            lat = float(osm.get("lat") or 0)
-            lon = float(osm.get("lon") or 0)
+            lat = float(osm.get("lat"))
+            lon = float(osm.get("lon"))
             # ~0.25 degree box around the city center (~25km radius)
             bbox = f"{lat-0.25},{lon-0.25},{lat+0.25},{lon+0.25}"
             overpass_q = f"""
@@ -22483,14 +23172,14 @@ async def geo_districts(
 
     # Sort alphabetically for stable UX
     out.sort(key=lambda x: x.get("name") or "")
-    _GEO_CACHE[key] = (now, out)
+    _geo_cache_put(key, out)
     return out
 
 
 @api.get("/geo/cities")
 async def geo_cities(
     country: str = Query(..., min_length=2, max_length=2),
-    lang: str = Query("ar", max_length=2),
+    lang: str = Query("ar", pattern="^(ar|en)$"),
     limit: int = Query(80, ge=10, le=200),
 ):
     """List ALL major cities + governorates within a country (no search needed).
@@ -22527,7 +23216,7 @@ async def geo_cities(
         return []
     rel = next((x for x in found if (x.get("osm_type") or "").lower() == "relation"), found[0])
     osm_id = rel.get("osm_id")
-    if not osm_id or (rel.get("osm_type") or "").lower() != "relation":
+    if not str(osm_id or "").isdigit() or (rel.get("osm_type") or "").lower() != "relation":
         return []
     area_id = int(osm_id) + 3600000000
 
@@ -22574,7 +23263,7 @@ async def geo_cities(
             break
 
     out.sort(key=lambda x: x.get("name") or "")
-    _GEO_CACHE[key] = (now, out)
+    _geo_cache_put(key, out)
     return out
 
 
@@ -22786,8 +23475,20 @@ async def startup():
     await _safe_index(db.search_terms, [("country_code", 1), ("q_lower", 1)],
                       unique=True)
     await db.search_terms.create_index([("count", -1)])
-    await db.search_history.create_index([("user_id", 1), ("q_lower", 1)], unique=True)
+    # Smoke13-B: history identity is per-market; the old
+    # (user_id, q_lower) unique index made logging the same query in
+    # a second country fail its upsert insert (500 on /search/log).
+    await _drop_legacy_index(db.search_history, "user_id_1_q_lower_1")
+    await _safe_index(db.search_history,
+                      [("user_id", 1), ("country_code", 1),
+                       ("q_lower", 1)], unique=True)
     await db.search_history.create_index([("user_id", 1), ("ts", -1)])
+    await _safe_index(db.job_applications,
+                      [("listing_id", 1), ("applicant_id", 1)],
+                      unique=True)
+    await _safe_index(db.job_applications,
+                      [("owner_id", 1), ("country_code", 1),
+                       ("created_at", -1)])
     # Performance indexes
     await db.listings.create_index([("user_id", 1), ("created_at", -1)])  # my listings
     await db.listings.create_index([("status", 1), ("created_at", -1)])  # public feed
