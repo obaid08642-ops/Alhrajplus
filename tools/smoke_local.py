@@ -94,7 +94,8 @@ for _k in ("CONTACT", "ANALYTICS", "SUPPORT", "WATCHES", "GEO", "VERIFY",
            "LOCATION_SHARE", "MASKED_CALL", "BUY_REQUEST",
            "CHAT_READ", "CHAT_WRITE", "PRIVATE_READ",
            "USER_DELETE", "SEO_PAGE", "PUBLIC_READ",
-           "PRIVATE_WRITE", "VIEWINGS", "RISK_PREVIEW"):
+           "PRIVATE_WRITE", "VIEWINGS", "RISK_PREVIEW",
+           "ADJACENT"):
     os.environ.setdefault(f"RATE_LIMIT_{_k}", "10000")
 
 BACKEND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
@@ -9150,8 +9151,894 @@ def main():
                 check("batch4 price-guides bad country 400",
                       r_guides_bad.status_code == 400,
                       f"{r_guides_bad.status_code}")
+
+        # ============================================================
+        # Final sweep A: adjacent features — bundle, reserve,
+        # vacation, barter, rental, short-video + auction room,
+        # both-confirmed sold-price history. No payments anywhere.
+        # ============================================================
+        # +3 shift: batch3/4 already own 52-55 + plain digits.
+        _adj_phone = "".join(
+            str((int(ch, 16) + 3) % 10) for ch in suffix)
+        _r_adjreg, h_adj = register2("Smoke Adjacent", "smoke_adjacent",
+                             f"54{_adj_phone[1:8]}", "SA")
+        _, h_adjbuyer = register2("Smoke Adjacent Buyer",
+                                  "smoke_adjbuyer",
+                                  f"55{_adj_phone[1:8]}", "SA")
+        _, h_adjother = register2("Smoke Adjacent Other",
+                                  "smoke_adjother",
+                                  f"56{_adj_phone[1:8]}", "SA")
+        adj_id = me_id(h_adj) if h_adj else None
+        adj_buyer_id = me_id(h_adjbuyer) if h_adjbuyer else None
+        adj_other_id = me_id(h_adjother) if h_adjother else None
+        adjtok = f"adj{suffix[:6]}"
+        check("adjacent setup users",
+              bool(adj_id and adj_buyer_id and adj_other_id),
+              f"{_r_adjreg.status_code} {_r_adjreg.text[:120]}")
+
+        def furniture_payload(title, price, **extra):
+            body = {
+                "title": title,
+                "description": "وصف تفصيلي كافٍ لفحص الدخان المحلي "
+                               "بحالة ممتازة ونظيفة",
+                "price": price, "category": "furniture",
+                "subcategory": "majlis_sofas",
+                "custom_fields": {"furniture_type": "sofa",
+                                  "condition": "excellent"},
+                "city": "الرياض", "show_phone": False,
+            }
+            body.update(extra)
+            return body
+
+        def own_image(uid, name):
+            return ("https://res.cloudinary.com/smokecloud/image/"
+                    f"upload/listings/{uid}/{name}.jpg")
+
+        if adj_id:
+            r_a1 = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} كنب أول", 1000), headers=h_adj)
+            r_a2 = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} كنب ثانٍ", 500), headers=h_adj)
+            a1 = r_a1.json().get("id") if r_a1.status_code == 200 \
+                else None
+            a2 = r_a2.json().get("id") if r_a2.status_code == 200 \
+                else None
+            check("adjacent standard listings create",
+                  bool(a1 and a2)
+                  and r_a1.json().get("listing_mode") == "standard",
+                  f"{r_a1.status_code} {r_a2.status_code}")
+
+            # (1) Bundle: propose -> counter -> accept, totals exact.
+            r_bundle = c.post("/api/bundle-offers", json={
+                "listing_ids": [a1, a2], "discount_percent": 10,
+                "message": "آخذ الاثنين معًا",
+                "client_bundle_id": f"bundle-{adjtok}-1"},
+                headers=h_adjbuyer)
+            bundle = r_bundle.json() \
+                if r_bundle.status_code == 200 else {}
+            check("adjacent bundle propose totals + offline payment",
+                  bundle.get("subtotal") == 1500
+                  and bundle.get("total") == 1350
+                  and bundle.get("payment")
+                  == "offline_between_parties"
+                  and r_bundle.headers.get("cache-control")
+                  == "private, no-store",
+                  f"{r_bundle.status_code} {r_bundle.text[:160]}")
+            r_bundle_replay = c.post("/api/bundle-offers", json={
+                "listing_ids": [a2, a1], "discount_percent": 10,
+                "client_bundle_id": f"bundle-{adjtok}-1"},
+                headers=h_adjbuyer)
+            check("adjacent bundle idempotent replay",
+                  r_bundle_replay.json().get("id") == bundle.get("id")
+                  and r_bundle_replay.json().get(
+                      "idempotent_replay") is True,
+                  f"{r_bundle_replay.status_code}")
+            if h_eg:
+                r_bundle_eg = c.post("/api/bundle-offers", json={
+                    "listing_ids": [a1, a2], "discount_percent": 10,
+                    "country_code": "EG"}, headers=h_eg)
+                check("adjacent bundle country isolation",
+                      r_bundle_eg.status_code in (404, 409),
+                      f"{r_bundle_eg.status_code}")
+            bid = bundle.get("id")
+            if bid:
+                r_counter = c.post(
+                    f"/api/bundle-offers/{bid}/respond", json={
+                        "action": "counter",
+                        "counter_discount_percent": 5},
+                    headers=h_adj)
+                r_accept = c.post(
+                    f"/api/bundle-offers/{bid}/respond",
+                    json={"action": "accept"}, headers=h_adjbuyer)
+                r_mine_b = c.get("/api/bundle-offers/mine",
+                                 headers=h_adj)
+                check("adjacent bundle counter + accept + mine",
+                      r_counter.json().get("total") == 1425
+                      and r_accept.json().get("status") == "accepted"
+                      and bid in {i.get("id") for i in
+                                  r_mine_b.json().get("items", [])},
+                      f"counter={r_counter.status_code} "
+                      f"accept={r_accept.status_code}")
+
+            # (2) Reserve/hold with expiry + offer freeze + release.
+            r_a3 = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} كنب للحجز", 800), headers=h_adj)
+            a3 = r_a3.json().get("id") if r_a3.status_code == 200 \
+                else None
+            r_res = c.post(f"/api/listings/{a3}/reserve-request",
+                           json={"hold_hours": 24,
+                                 "message": "أمرّ غدًا بإذن الله"},
+                           headers=h_adjbuyer)
+            res_id = r_res.json().get("id") \
+                if r_res.status_code == 200 else None
+            check("adjacent reserve request",
+                  bool(res_id)
+                  and r_res.json().get("status") == "requested",
+                  f"{r_res.status_code} {r_res.text[:140]}")
+            if res_id:
+                r_res_accept = c.post(
+                    f"/api/reservations/{res_id}/respond",
+                    json={"action": "accept"}, headers=h_adj)
+                r_det_res = c.get(f"/api/listings/{a3}",
+                                  params={"country_code": "SA"})
+                det_res = r_det_res.json() \
+                    if r_det_res.status_code == 200 else {}
+                check("adjacent reserve hold visible, buyer hidden",
+                      r_res_accept.json().get("status") == "reserved"
+                      and det_res.get("reservation", {}).get(
+                          "status") == "reserved"
+                      and adj_buyer_id not in str(
+                          det_res.get("reservation")),
+                      f"{r_res_accept.status_code} "
+                      f"{det_res.get('reservation')}")
+                r_offer_held = c.post(
+                    f"/api/listings/{a3}/offers",
+                    json={"amount": 700}, headers=h_adjother)
+                check("adjacent held listing refuses other offers",
+                      r_offer_held.status_code == 409,
+                      f"{r_offer_held.status_code}")
+                r_release = c.post(
+                    f"/api/reservations/{res_id}/respond",
+                    json={"action": "release"}, headers=h_adj)
+                r_det_rel = c.get(f"/api/listings/{a3}",
+                                  params={"country_code": "SA"})
+                check("adjacent reserve release frees listing",
+                      r_release.json().get("status") == "released"
+                      and not r_det_rel.json().get("reservation"),
+                      f"{r_release.status_code}")
+
+            # (3) Vacation: pause listings + notifications, resume.
+            from datetime import datetime as _dta
+            from datetime import timedelta as _tda
+            from datetime import timezone as _tza
+            _vac_end = (_dta.now(_tza.utc)
+                        + _tda(days=7)).isoformat()
+            r_vac = c.put("/api/users/me/vacation", json={
+                "ends_at": _vac_end,
+                "message": "في إجازة — أرد عند العودة"},
+                headers=h_adj)
+            r_det_vac = c.get(f"/api/listings/{a1}",
+                              params={"country_code": "SA"})
+            check("adjacent vacation pauses listings + banner",
+                  r_vac.json().get("active") is True
+                  and r_vac.json().get("paused_listings", 0) >= 3
+                  and r_det_vac.json().get("status") == "paused"
+                  and r_det_vac.json().get(
+                      "seller_vacation", {}).get("message"),
+                  f"{r_vac.status_code} {r_vac.text[:140]} "
+                  f"det={r_det_vac.json().get('status')}")
+            async def _vac_notif():
+                suppressed = await server._send_user_notification(
+                    adj_id, ntype="listing_offer", url="/adjacent",
+                    extra_data={"country_code": "SA",
+                                "dedupe_key":
+                                    f"vac-smoke-{adjtok}"},
+                    template="bundle_offer",
+                    params={"title": "x"})
+                essential = await server._send_user_notification(
+                    adj_id, ntype="security_alert", url="/settings",
+                    extra_data={"country_code": "SA",
+                                "dedupe_key":
+                                    f"vac-sec-{adjtok}"},
+                    template="bundle_offer", params={"title": "x"})
+                return suppressed, essential
+            _supp, _ess = asyncio.run(_vac_notif())
+            check("adjacent vacation notification gate",
+                  _supp == "vacation_paused" and _ess != "vacation_paused",
+                  f"{_supp} {_ess}")
+            r_vac_end = c.delete("/api/users/me/vacation",
+                                  headers=h_adj)
+            r_det_back = c.get(f"/api/listings/{a1}",
+                               params={"country_code": "SA"})
+            check("adjacent vacation end resumes listings",
+                  r_vac_end.json().get("active") is False
+                  and r_vac_end.json().get("resumed_listings", 0) >= 3
+                  and r_det_back.json().get("status") == "active",
+                  f"{r_vac_end.status_code} "
+                  f"{r_det_back.json().get('status')}")
+
+            # (4) Barter «عندي/أريد بدلًا» + matching browse.
+            r_barter = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} كنب للمقايضة", 900,
+                listing_mode="barter",
+                barter={"want_category": "furniture",
+                        "want_text": "طاولة طعام كبيرة",
+                        "cash_difference": "either"}),
+                headers=h_adj)
+            barter_id = r_barter.json().get("id") \
+                if r_barter.status_code == 200 else None
+            r_barter2 = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} طاولة للمقايضة", 850,
+                listing_mode="barter",
+                barter={"want_category": "furniture",
+                        "want_text": "كنب مجلس",
+                        "cash_difference": "none"}),
+                headers=h_adjother)
+            barter2_id = r_barter2.json().get("id") \
+                if r_barter2.status_code == 200 else None
+            check("adjacent barter create both sides",
+                  bool(barter_id and barter2_id)
+                  and r_barter.json().get("barter", {}).get(
+                      "want_text") == "طاولة طعام كبيرة",
+                  f"{r_barter.status_code} {r_barter.text[:140]}")
+            r_browse = c.get("/api/barter/listings", params={
+                "country_code": "SA", "have_category": "furniture",
+                "want_category": "furniture"})
+            r_matches = c.get("/api/barter/matches", params={
+                "listing_id": barter_id}, headers=h_adj)
+            check("adjacent barter browse + swap matches",
+                  barter_id in {i.get("id") for i in
+                                r_browse.json().get("items", [])}
+                  and barter2_id in {i.get("id") for i in
+                                     r_matches.json().get(
+                                         "items", [])},
+                  f"browse={r_browse.status_code} "
+                  f"match={r_matches.status_code}")
+            r_barter_bad = c.post("/api/listings",
+                                  json=furniture_payload(
+                                      f"SMOKE {adjtok} مقايضة ناقصة",
+                                      100, listing_mode="barter"),
+                                  headers=h_adj)
+            check("adjacent barter without want blocked 422",
+                  r_barter_bad.status_code == 422,
+                  f"{r_barter_bad.status_code}")
+
+            # (5) Rental per day + photo verification both parties.
+            r_rental = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} كنب للإيجار", 100,
+                listing_mode="rental",
+                images=[own_image(adj_id, f"{adjtok}-r{i}")
+                        for i in range(3)],
+                rental_terms={"min_days": 2, "max_days": 10,
+                              "deposit_amount": 500,
+                              "min_condition_photos": 2}),
+                headers=h_adj)
+            rental_id = r_rental.json().get("id") \
+                if r_rental.status_code == 200 else None
+            check("adjacent rental create terms + no platform deposit",
+                  bool(rental_id)
+                  and r_rental.json().get("rental_terms", {}).get(
+                      "price_per_day") == 100
+                  and r_rental.json().get("rental_terms", {}).get(
+                      "deposit_held_by_platform") is False,
+                  f"{r_rental.status_code} {r_rental.text[:160]}")
+            _start = (_dta.now(_tza.utc) + _tda(days=3)) \
+                .date().isoformat()
+            _end = (_dta.now(_tza.utc) + _tda(days=5)) \
+                .date().isoformat()
+            r_rent_req = c.post(
+                f"/api/listings/{rental_id}/rental-requests", json={
+                    "start_date": _start, "end_date": _end,
+                    "message": "لمناسبة عائلية"}, headers=h_adjbuyer)
+            rent_req_id = r_rent_req.json().get("id") \
+                if r_rent_req.status_code == 200 else None
+            check("adjacent rental request quote",
+                  bool(rent_req_id)
+                  and r_rent_req.json().get("days") == 3
+                  and r_rent_req.json().get("total_estimate") == 300,
+                  f"{r_rent_req.status_code} "
+                  f"{r_rent_req.text[:140]}")
+            if rent_req_id:
+                r_rent_accept = c.post(
+                    f"/api/rental-requests/{rent_req_id}/respond",
+                    json={"action": "accept"}, headers=h_adj)
+                r_overlap = c.post(
+                    f"/api/listings/{rental_id}/rental-requests",
+                    json={"start_date": _start, "end_date": _end},
+                    headers=h_adjother)
+                check("adjacent rental accept + overlap refused",
+                      r_rent_accept.json().get("status") == "accepted"
+                      and r_overlap.status_code == 409,
+                      f"accept={r_rent_accept.status_code} "
+                      f"overlap={r_overlap.status_code}")
+                _photos_b = [own_image(adj_buyer_id,
+                                       f"{adjtok}-h{i}")
+                             for i in range(2)]
+                _photos_s = [own_image(adj_id, f"{adjtok}-s{i}")
+                             for i in range(2)]
+                r_hand_b = c.post(
+                    f"/api/rental-requests/{rent_req_id}/handover",
+                    json={"photo_urls": _photos_b},
+                    headers=h_adjbuyer)
+                r_hand_s = c.post(
+                    f"/api/rental-requests/{rent_req_id}/handover",
+                    json={"photo_urls": _photos_s}, headers=h_adj)
+                check("adjacent rental handover both confirm",
+                      r_hand_b.json().get("status")
+                      == "handover_pending"
+                      and r_hand_s.json().get("status") == "active"
+                      and r_hand_s.json().get("handover", {}).get(
+                          "other_photo_count") == 2
+                      and _photos_b[0] not in r_hand_s.text,
+                      f"{r_hand_b.status_code} {r_hand_s.status_code}")
+                c.post(f"/api/rental-requests/{rent_req_id}/return",
+                       json={"photo_urls": _photos_b},
+                       headers=h_adjbuyer)
+                r_return = c.post(
+                    f"/api/rental-requests/{rent_req_id}/return",
+                    json={"photo_urls": _photos_s}, headers=h_adj)
+                check("adjacent rental return completes",
+                      r_return.json().get("status") == "completed",
+                      f"{r_return.status_code}")
+
+            # (6) Short-video listing + feed; over-length refused.
+            _video = ("https://res.cloudinary.com/smokecloud/video/"
+                      f"upload/listings/{adj_id}/{adjtok}-v.mp4")
+            r_sv = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} فيديو قصير", 700,
+                videos=[_video],
+                short_video={"enabled": True,
+                             "duration_seconds": 30}),
+                headers=h_adj)
+            sv_id = r_sv.json().get("id") \
+                if r_sv.status_code == 200 else None
+            r_feed = c.get("/api/listings/short-videos",
+                           params={"country_code": "SA"})
+            r_sv_bad = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} فيديو طويل", 700, videos=[_video],
+                short_video={"enabled": True,
+                             "duration_seconds": 120}),
+                headers=h_adj)
+            check("adjacent short-video create + feed + bound",
+                  bool(sv_id)
+                  and sv_id in {i.get("id") for i in
+                                r_feed.json().get("items", [])}
+                  and r_sv_bad.status_code == 422,
+                  f"create={r_sv.status_code} "
+                  f"feed={r_feed.status_code} "
+                  f"bad={r_sv_bad.status_code}")
+
+            # (6b) Live auction room over existing auction/WS.
+            _auc = car_payload(f"SMOKE {adjtok} مزاد غرفة", 2000,
+                               listing_format="auction")
+            _auc["custom_fields"].update({
+                "starting_bid": 2000, "min_increment": 100,
+                "auction_duration": "3_days"})
+            r_room_auc = c.post("/api/listings", json=_auc,
+                                headers=h_adj)
+            room_auc_id = r_room_auc.json().get("id") \
+                if r_room_auc.status_code == 200 else None
+            check("adjacent auction room listing create",
+                  bool(room_auc_id), f"{r_room_auc.status_code} "
+                  f"{r_room_auc.text[:140]}")
+            if room_auc_id:
+                r_live = c.post(
+                    f"/api/auctions/{room_auc_id}/room/live",
+                    json={"action": "start",
+                          "title": "بث المزاد المباشر"},
+                    headers=h_adj)
+                r_presence = c.post(
+                    f"/api/auctions/{room_auc_id}/room/presence",
+                    headers=h_adjbuyer)
+                r_msg = c.post(
+                    f"/api/auctions/{room_auc_id}/room/messages",
+                    json={"text": "مزايدة موفقة للجميع"},
+                    headers=h_adjbuyer)
+                c.post(f"/api/auctions/{room_auc_id}/room/live",
+                       json={"action": "slow_mode",
+                             "slow_mode_seconds": 60}, headers=h_adj)
+                r_msg2 = c.post(
+                    f"/api/auctions/{room_auc_id}/room/messages",
+                    json={"text": "رسالة سريعة ثانية"},
+                    headers=h_adjbuyer)
+                c.post(f"/api/auctions/{room_auc_id}/room/live",
+                       json={"action": "pin",
+                             "pinned_message": "المعاينة قبل المزايدة"},
+                       headers=h_adj)
+                r_room = c.get(
+                    f"/api/auctions/{room_auc_id}/room",
+                    params={"country_code": "SA"})
+                room = r_room.json().get("room", {}) \
+                    if r_room.status_code == 200 else {}
+                check("adjacent live room state/presence/chat/slow",
+                      r_live.json().get("room", {}).get("status")
+                      == "live"
+                      and r_presence.json().get(
+                          "presence_count", 0) >= 1
+                      and r_msg.status_code == 200
+                      and r_msg2.status_code == 429
+                      and room.get("pinned_message")
+                      == "المعاينة قبل المزايدة"
+                      and room.get("streaming") == "not_configured"
+                      and len(r_room.json().get("messages", [])) >= 1,
+                      f"live={r_live.status_code} "
+                      f"msg={r_msg.status_code}/{r_msg2.status_code} "
+                      f"room={room}")
+                r_live_end = c.post(
+                    f"/api/auctions/{room_auc_id}/room/live",
+                    json={"action": "end"}, headers=h_adj)
+                check("adjacent live room end",
+                      r_live_end.json().get("room", {}).get("status")
+                      == "ended", f"{r_live_end.status_code}")
+
+            # (7) Sold-price: both confirm same number; gate display.
+            r_a4 = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} كنب للبيع المؤكد", 1000),
+                headers=h_adj)
+            a4 = r_a4.json().get("id") if r_a4.status_code == 200 \
+                else None
+            r_deal = c.post(f"/api/listings/{a4}/deal-confirmation",
+                            json={"counterparty_id": adj_buyer_id,
+                                  "final_price": 900,
+                                  "consent_public": True},
+                            headers=h_adj)
+            deal_id = r_deal.json().get("id") \
+                if r_deal.status_code == 200 else None
+            check("adjacent deal confirmation propose",
+                  bool(deal_id)
+                  and r_deal.json().get("status") == "pending",
+                  f"{r_deal.status_code} {r_deal.text[:140]}")
+            if deal_id:
+                r_deal_wrong = c.post(
+                    f"/api/deal-confirmations/{deal_id}/respond",
+                    json={"action": "confirm", "final_price": 850,
+                          "consent_public": True},
+                    headers=h_adjbuyer)
+                r_deal_ok = c.post(
+                    f"/api/deal-confirmations/{deal_id}/respond",
+                    json={"action": "confirm", "final_price": 900,
+                          "consent_public": True},
+                    headers=h_adjbuyer)
+                r_det_deal = c.get(f"/api/listings/{a4}",
+                                   params={"country_code": "SA"})
+                check("adjacent deal both-confirm marks sold + public",
+                      r_deal_wrong.status_code == 422
+                      and r_deal_ok.json().get("status") == "confirmed"
+                      and r_det_deal.json().get("status") == "sold"
+                      and r_det_deal.json().get(
+                          "confirmed_sold_price", {}).get("price")
+                      == 900,
+                      f"wrong={r_deal_wrong.status_code} "
+                      f"ok={r_deal_ok.status_code}")
+            r_hist = c.get("/api/sold-prices/history", params={
+                "category": "furniture", "country_code": "SA"})
+            check("adjacent sold history below gate honest empty",
+                  r_hist.status_code == 200
+                  and r_hist.json().get("available") is False
+                  and r_hist.json().get("aggregate") is None,
+                  f"{r_hist.status_code} {r_hist.text[:140]}")
+            async def _seed_deals():
+                await server.db.deal_confirmations.insert_many([{
+                    "id": f"{adjtok}-deal-{i}",
+                    "country_code": "SA", "category": "games",
+                    "subcategory": None, "city": "الرياض",
+                    "listing_id": f"{adjtok}-sold-{i}",
+                    "seller_id": f"{adjtok}-s{i % 3}",
+                    "buyer_id": f"{adjtok}-b{i}",
+                    "asking_price": 100 + i * 10,
+                    "final_price": 100 + i * 10,
+                    "status": "confirmed",
+                    "confirmed_at": _dta.now(_tza.utc).isoformat(),
+                } for i in range(5)])
+            asyncio.run(_seed_deals())
+            r_hist2 = c.get("/api/sold-prices/history", params={
+                "category": "games", "country_code": "SA"})
+            agg = r_hist2.json().get("aggregate") or {}
+            check("adjacent sold history above gate median",
+                  r_hist2.json().get("available") is True
+                  and agg.get("median") == 120
+                  and agg.get("samples") == 5
+                  and agg.get("basis") == "both_parties_confirmed",
+                  f"{r_hist2.status_code} {agg}")
+            r_hist_bad = c.get("/api/sold-prices/history", params={
+                "category": "games", "country_code": "XX"})
+            check("adjacent sold history bad country 400",
+                  r_hist_bad.status_code == 400,
+                  f"{r_hist_bad.status_code}")
+            # Mode filter on the main list.
+            r_mode = c.get("/api/listings", params={
+                "country_code": "SA", "listing_mode": "barter",
+                "category": "furniture"})
+            check("adjacent listings mode filter",
+                  barter_id in {i.get("id") for i in
+                                r_mode.json().get("items", [])}
+                  and all(i.get("listing_mode") == "barter"
+                          for i in r_mode.json().get("items", [])),
+                  f"{r_mode.status_code}")
+            # Mine lists + vacation read (route coverage).
+            _mine_ok = True
+            for _path in ("/api/reservations/mine",
+                          "/api/rental-requests/mine",
+                          "/api/deal-confirmations/mine",
+                          "/api/users/me/vacation"):
+                _r = c.get(_path, headers=h_adj)
+                _mine_ok = _mine_ok and _r.status_code == 200
+            check("adjacent mine lists + vacation read", _mine_ok)
+            # ========================================================
+            # Final sweep B: blind rating + delivery PIN, seriousness
+            # + appeal, licence levels, possession challenge,
+            # transparency, min-offer auto-reject, offer-to-
+            # interested, favorite price-drop. No payments anywhere.
+            # ========================================================
+            if deal_id:
+                r_pin = c.post(
+                    f"/api/deal-confirmations/{deal_id}/delivery-pin",
+                    json={}, headers=h_adj)
+                pin = r_pin.json().get("pin") \
+                    if r_pin.status_code == 200 else None
+                r_pin_self = c.post(
+                    f"/api/deal-confirmations/{deal_id}"
+                    "/delivery-confirm",
+                    json={"pin": pin or "000000"}, headers=h_adj)
+                wrong_pin = "000000" if pin != "000000" else "111111"
+                r_pin_wrong = c.post(
+                    f"/api/deal-confirmations/{deal_id}"
+                    "/delivery-confirm",
+                    json={"pin": wrong_pin}, headers=h_adjbuyer)
+                r_pin_ok = c.post(
+                    f"/api/deal-confirmations/{deal_id}"
+                    "/delivery-confirm",
+                    json={"pin": pin or ""}, headers=h_adjbuyer)
+                check("trustB delivery PIN mint/self/wrong/other",
+                      bool(pin) and len(pin) == 6
+                      and r_pin_self.status_code == 403
+                      and r_pin_wrong.status_code == 422
+                      and r_pin_ok.json().get("delivered") is True,
+                      f"mint={r_pin.status_code} "
+                      f"self={r_pin_self.status_code} "
+                      f"wrong={r_pin_wrong.status_code} "
+                      f"ok={r_pin_ok.status_code}")
+                r_rate1 = c.post(
+                    f"/api/deal-confirmations/{deal_id}/blind-rating",
+                    json={"stars": 5, "comment": "تعامل راقٍ وسريع",
+                          "would_deal_again": True},
+                    headers=h_adjbuyer)
+                r_mine_seller = c.get("/api/deal-ratings/mine",
+                                      headers=h_adj)
+                hidden = [i for i in
+                          r_mine_seller.json().get("items", [])
+                          if i.get("deal_id") == deal_id]
+                check("trustB blind rating hidden from other side",
+                      r_rate1.status_code == 200
+                      and r_rate1.json().get("revealed_now") is False
+                      and hidden
+                      and "stars" not in hidden[0]
+                      and hidden[0].get("status") == "hidden",
+                      f"{r_rate1.status_code} {hidden}")
+                r_rate_dup = c.post(
+                    f"/api/deal-confirmations/{deal_id}/blind-rating",
+                    json={"stars": 1}, headers=h_adjbuyer)
+                r_rate2 = c.post(
+                    f"/api/deal-confirmations/{deal_id}/blind-rating",
+                    json={"stars": 4, "comment": "مشترٍ جاد"},
+                    headers=h_adj)
+                r_seller_ratings = c.get(
+                    f"/api/sellers/{adj_id}/ratings")
+                check("trustB blind reveal both + immutable + listed",
+                      r_rate_dup.status_code == 409
+                      and r_rate2.json().get("revealed_now") is True
+                      and any(r.get("source") == "blind_deal"
+                              and r.get("stars") == 5
+                              for r in r_seller_ratings.json()
+                              if isinstance(r, dict)),
+                      f"dup={r_rate_dup.status_code} "
+                      f"r2={r_rate2.status_code} "
+                      f"{r_seller_ratings.text[:140]}")
+
+            # Seriousness: seller has deal + bundle/reserve outcomes;
+            # a fresh user is honestly insufficient. Appeal flow on
+            # a seeded no-show event for the buyer.
+            r_ser = c.get("/api/users/me/seriousness", headers=h_adj)
+            r_ser_pub = c.get(f"/api/sellers/{adj_id}/seriousness",
+                              params={"country_code": "SA"})
+            r_ser_eg = c.get(f"/api/sellers/{adj_id}/seriousness",
+                             params={"country_code": "EG"})
+            check("trustB seriousness explained + country isolation",
+                  r_ser.status_code == 200
+                  and "events" in r_ser.json()
+                  and r_ser.json().get("basis")
+                  == "recorded_outcomes_only"
+                  and "events" not in r_ser_pub.json()
+                  and r_ser_eg.json().get("available") is False,
+                  f"{r_ser.status_code} {r_ser.text[:140]}")
+            async def _seed_noshow():
+                await server.db.viewing_appointments.insert_one({
+                    "id": f"{adjtok}-noshow", "country_code": "SA",
+                    "listing_id": a1, "seller_id": adj_id,
+                    "buyer_id": adj_buyer_id, "status": "no_show_reported",
+                    "no_show_reported_by": [adj_id],
+                    "proposed_at": _dta.now(_tza.utc).isoformat(),
+                    "created_at": _dta.now(_tza.utc).isoformat(),
+                    "updated_at": _dta.now(_tza.utc).isoformat(),
+                    "history": [{"action": "report_no_show",
+                                 "by": adj_id,
+                                 "at": _dta.now(_tza.utc)
+                                 .isoformat()}]})
+            asyncio.run(_seed_noshow())
+            r_ser_b = c.get("/api/users/me/seriousness",
+                            headers=h_adjbuyer)
+            noshow = [e for e in r_ser_b.json().get("events", [])
+                      if e.get("kind") == "viewing_no_show"]
+            appeal_id = None
+            if noshow:
+                r_appeal = c.post(
+                    "/api/users/me/seriousness/appeals", json={
+                        "event_key": noshow[0]["key"],
+                        "reason": "وصلت في الموعد والبائع لم يحضر أصلًا"},
+                    headers=h_adjbuyer)
+                appeal_id = r_appeal.json().get("id") \
+                    if r_appeal.status_code == 200 else None
+            check("trustB seriousness no-show event + appeal filed",
+                  bool(noshow) and bool(appeal_id),
+                  f"{r_ser_b.status_code} {noshow}")
+            if appeal_id and h_admin:
+                r_queue = c.get("/api/admin/seriousness-appeals",
+                                headers=h_admin)
+                r_decide = c.put(
+                    f"/api/admin/seriousness-appeals/{appeal_id}",
+                    json={"decision": "accepted",
+                          "note": "ثبت حضور المشتري"},
+                    headers=h_admin)
+                r_ser_b2 = c.get("/api/users/me/seriousness",
+                                 headers=h_adjbuyer)
+                check("trustB appeal accepted excludes event",
+                      r_queue.status_code == 200
+                      and r_decide.status_code == 200
+                      and any(e.get("excluded_by_appeal")
+                              for e in r_ser_b2.json()
+                              .get("events", [])),
+                      f"q={r_queue.status_code} "
+                      f"d={r_decide.status_code}")
+
+            # Licence: declared stays declared until admin verifies;
+            # number masked, hash never leaves.
+            r_lic = c.post("/api/users/me/licence-declaration", json={
+                "licence_type": "commercial",
+                "licence_number": "1010-555-123"}, headers=h_adj)
+            lic_levels = {l["key"]: l for l in
+                          r_lic.json().get("levels", [])}
+            check("trustB licence declared masked not verified",
+                  r_lic.status_code == 200
+                  and lic_levels.get("licence", {}).get("status")
+                  == "declared"
+                  and lic_levels.get("licence", {})
+                  .get("number_masked", "").startswith("***")
+                  and "number_hash" not in r_lic.text
+                  and "1010-555-123" not in r_lic.text,
+                  f"{r_lic.status_code} {r_lic.text[:160]}")
+            if h_admin:
+                r_lic_v = c.put(
+                    f"/api/admin/users/{adj_id}/licence-verification",
+                    json={"verified": True, "expires_days": 365},
+                    headers=h_admin)
+                r_ver = c.get("/users/me/verification"
+                              .replace("/users", "/api/users"),
+                              headers=h_adj)
+                v_levels = {l["key"]: l for l in
+                            r_ver.json().get("levels", [])}
+                check("trustB licence admin-verified tier",
+                      r_lic_v.status_code == 200
+                      and v_levels.get("licence", {}).get("status")
+                      == "verified"
+                      and r_ver.json().get("tier") == "licence",
+                      f"{r_lic_v.status_code} {r_ver.text[:140]}")
+                r_lic_del = c.delete(
+                    "/api/users/me/licence-declaration",
+                    headers=h_adj)
+                check("trustB licence declaration delete",
+                      r_lic_del.status_code == 200,
+                      f"{r_lic_del.status_code}")
+
+            # Possession challenge on a1: wrong code, right code,
+            # fresh badge public, challenge never public.
+            r_ch = c.post(f"/api/listings/{a1}/possession-challenge",
+                          json={}, headers=h_adj)
+            ch_code = r_ch.json().get("code") \
+                if r_ch.status_code == 200 else None
+            r_ch_wrong = c.post(
+                f"/api/listings/{a1}/possession-challenge/complete",
+                json={"code": "ZZZZZZ",
+                      "photo_url": own_image(adj_id, "poss1")},
+                headers=h_adj)
+            r_ch_ok = c.post(
+                f"/api/listings/{a1}/possession-challenge/complete",
+                json={"code": ch_code or "",
+                      "photo_url": own_image(adj_id, "poss1")},
+                headers=h_adj)
+            r_det_poss = c.get(f"/api/listings/{a1}",
+                               params={"country_code": "SA"})
+            check("trustB possession challenge + fresh badge honest",
+                  bool(ch_code)
+                  and r_ch_wrong.status_code == 422
+                  and r_ch_ok.status_code == 200
+                  and r_det_poss.json().get("possession", {})
+                  .get("basis")
+                  == "seller_photo_with_one_time_code"
+                  and r_det_poss.json().get("possession", {})
+                  .get("platform_ocr_verified") is False
+                  and "possession_challenge"
+                  not in r_det_poss.json(),
+                  f"ch={r_ch.status_code} "
+                  f"wrong={r_ch_wrong.status_code} "
+                  f"ok={r_ch_ok.status_code} "
+                  f"{r_det_poss.text[:140]}")
+            r_ch_del = c.delete(
+                f"/api/listings/{a1}/possession-challenge",
+                headers=h_adj)
+            r_det_poss2 = c.get(f"/api/listings/{a1}",
+                                params={"country_code": "SA"})
+            check("trustB possession revoke removes badge",
+                  r_ch_del.status_code == 200
+                  and not r_det_poss2.json().get("possession"),
+                  f"{r_ch_del.status_code}")
+
+            # Minimum offer: public floor shown, hidden floor never
+            # shown, below-floor auto-rejected + buyer notified.
+            r_min_pub = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} حد أدنى ظاهر", 1000,
+                min_offer_amount=700, min_offer_visibility="public"),
+                headers=h_adj)
+            min_pub_id = r_min_pub.json().get("id") \
+                if r_min_pub.status_code == 200 else None
+            r_min_hid = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} حد أدنى مخفي", 1000,
+                min_offer_amount=700, min_offer_visibility="hidden"),
+                headers=h_adj)
+            min_hid_id = r_min_hid.json().get("id") \
+                if r_min_hid.status_code == 200 else None
+            r_det_pub = c.get(f"/api/listings/{min_pub_id}",
+                              params={"country_code": "SA"})
+            r_det_hid = c.get(f"/api/listings/{min_hid_id}",
+                              params={"country_code": "SA"})
+            r_det_own = c.get(f"/api/listings/{min_hid_id}",
+                              params={"country_code": "SA"},
+                              headers=h_adj)
+            check("trustB min-offer public shown hidden secret owner",
+                  r_det_pub.json().get("min_offer", {}).get("amount")
+                  == 700
+                  and not r_det_hid.json().get("min_offer")
+                  and "min_offer_amount" not in r_det_hid.json()
+                  and r_det_own.json().get("min_offer_amount") == 700,
+                  f"pub={r_det_pub.status_code} "
+                  f"hid={r_det_hid.status_code}")
+            r_low = c.post(f"/api/listings/{min_hid_id}/offers", json={
+                "amount": 500, "message": "عرض منخفض للفحص"},
+                headers=h_adjbuyer)
+            check("trustB below-floor offer auto-rejected no leak",
+                  r_low.status_code == 200
+                  and r_low.json().get("status") == "auto_rejected"
+                  and "700" not in r_low.text,
+                  f"{r_low.status_code} {r_low.text[:160]}")
+
+            # Offer-to-interested: favorite buyer gets it, stranger
+            # does not; accept folds to accepted listing offer.
+            c.post(f"/api/favorites/{min_pub_id}",
+                   headers=h_adjbuyer)
+            r_oti = c.post(
+                f"/api/listings/{min_pub_id}/offer-to-interested",
+                json={"discount_percent": 10,
+                      "message": "سعر خاص للمهتمين"},
+                headers=h_adj)
+            r_so_buyer = c.get("/api/seller-offers/mine",
+                               headers=h_adjbuyer)
+            r_so_other = c.get("/api/seller-offers/mine",
+                               headers=h_adjother)
+            so = [i for i in r_so_buyer.json().get("items", [])
+                  if i.get("listing_id") == min_pub_id]
+            check("trustB offer-to-interested interested only",
+                  r_oti.status_code == 200
+                  and r_oti.json().get("sent", 0) >= 1
+                  and bool(so)
+                  and not [i for i in
+                           r_so_other.json().get("items", [])
+                           if i.get("listing_id") == min_pub_id],
+                  f"{r_oti.status_code} {r_oti.text[:140]}")
+            if so:
+                r_so_acc = c.post(
+                    f"/api/seller-offers/{so[0]['id']}/respond",
+                    json={"action": "accept"}, headers=h_adjbuyer)
+                r_offers_mine = c.get("/api/offers/mine",
+                                      params={"role": "buyer"},
+                                      headers=h_adjbuyer)
+                check("trustB seller offer accept folds offline",
+                      r_so_acc.status_code == 200
+                      and any(o.get("listing_id") == min_pub_id
+                              and o.get("status") == "accepted"
+                              for o in (r_offers_mine.json()
+                                        if isinstance(
+                                            r_offers_mine.json(),
+                                            list) else
+                                        r_offers_mine.json()
+                                        .get("items", []))),
+                      f"{r_so_acc.status_code} "
+                      f"{r_offers_mine.text[:140]}")
+            r_oti_cool = c.post(
+                f"/api/listings/{min_pub_id}/offer-to-interested",
+                json={"discount_percent": 15}, headers=h_adj)
+            check("trustB offer-to-interested cooldown",
+                  r_oti_cool.status_code == 429,
+                  f"{r_oti_cool.status_code}")
+
+            # Favorite price-drop: favorite (not watcher) notified.
+            r_fav = c.post("/api/listings", json=furniture_payload(
+                f"SMOKE {adjtok} مفضلة تنخفض", 1000), headers=h_adj)
+            fav_id = r_fav.json().get("id") \
+                if r_fav.status_code == 200 else None
+            c.post(f"/api/favorites/{fav_id}", headers=h_adjother)
+            r_drop = c.put(f"/api/listings/{fav_id}", json={
+                "price": 800}, headers=h_adj)
+            _drop_notifs = wait_notifs(
+                h_adjother,
+                lambda items: any(
+                    n.get("type") == "price_drop" for n in items))
+            check("trustB favorite price-drop alert",
+                  r_drop.status_code == 200
+                  and any(n.get("type") == "price_drop"
+                          for n in _drop_notifs),
+                  f"drop={r_drop.status_code} "
+                  f"notifs={len(_drop_notifs)}")
+
+            # Transparency: real counts, gated metrics withheld,
+            # country isolation, bad country refused.
+            r_tr = c.get("/api/trust/transparency",
+                         params={"country_code": "SA"})
+            metrics = {m["key"]: m for m in
+                       r_tr.json().get("metrics", [])}
+            r_tr_bad = c.get("/api/trust/transparency",
+                             params={"country_code": "XX"})
+            check("trustB transparency gated honest counts",
+                  r_tr.status_code == 200
+                  and r_tr.json().get("basis")
+                  == "recorded_platform_outcomes_only"
+                  and r_tr.json().get("payment_model")
+                  == "offline_between_parties"
+                  and r_tr.json().get("counts", {})
+                  .get("confirmed_deals", 0) >= 1
+                  and all(m.get("value") is not None
+                          or m.get("available") is False
+                          for m in metrics.values())
+                  and r_tr_bad.status_code == 400,
+                  f"{r_tr.status_code} {r_tr.text[:200]}")
             c.cookies.clear()
 
+            # Final sweep C: single domain plug-in — flipping SITE_URL
+            # moves robots/sitemap/llms/canonical surfaces together.
+            _prev_site = os.environ.get("SITE_URL")
+            os.environ["SITE_URL"] = "https://www.souqtest.example"
+            try:
+                server._sitemap_cache_invalidate()
+                _robots = c.get("/robots.txt").text
+                _sitemap = c.get("/sitemap.xml").text
+                _llms = c.get("/llms.txt").text
+                check("domain plug-in robots+sitemap+llms follow SITE_URL",
+                      "Sitemap: https://www.souqtest.example/sitemap.xml"
+                      in _robots
+                      and "https://www.souqtest.example/" in _sitemap
+                      and "https://www.souqtest.example" in _llms
+                      and "alhraj.online" not in _robots
+                      and "alhraj.online" not in _llms,
+                      f"robots_sitemap={'souqtest' in _robots}")
+                check("domain plug-in canonical+indexnow host",
+                      server._public_site_url()
+                      == "https://www.souqtest.example"
+                      and server._site_cfg.indexnow_host()
+                      == "www.souqtest.example")
+            finally:
+                if _prev_site is None:
+                    os.environ.pop("SITE_URL", None)
+                else:
+                    os.environ["SITE_URL"] = _prev_site
+                server._sitemap_cache_invalidate()
 
     return finish()
 
