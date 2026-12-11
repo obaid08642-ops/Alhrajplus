@@ -18,6 +18,7 @@ import { useCountry } from "@/contexts/CountryContext";
 import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import LocationPicker from "@/components/LocationPicker";
+import { ExpectedDaysLine } from "@/components/listings/ValuationPanel";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import {
     selectionToIds, selectionNames, selectionCoords,
@@ -64,6 +65,7 @@ export default function PostListing() {
     const [fieldErrors, setFieldErrors] = useState({});
     const [priceHint, setPriceHint] = useState(null);
     const [priceHintBusy, setPriceHintBusy] = useState(false);
+    const [valuationDays, setValuationDays] = useState(null);
     const [locationOpen, setLocationOpen] = useState(false);
     const [contactOpen, setContactOpen] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
@@ -1031,16 +1033,29 @@ export default function PostListing() {
         if (!form.category) return;
         setPriceHintBusy(true);
         try {
-            const { data } = await api.post("/listings/suggest-price", {
-                category: form.category,
-                subcategory: form.subcategory || undefined,
-                custom_fields: form.custom_fields || {},
-                country_code: activeCountryCode || undefined,
-                city: form.city || undefined,
-                title: form.title || undefined,
-            });
-            setPriceHint(data);
-        } catch (_) { setPriceHint(null); }
+            // Valuation (batch 2): suggest-price gives the narrow
+            // range; POST /valuation adds expected days-to-sell from
+            // real sold listings. Either failing never blocks posting.
+            const [hintResult, valuationResult] = await Promise.allSettled([
+                api.post("/listings/suggest-price", {
+                    category: form.category,
+                    subcategory: form.subcategory || undefined,
+                    custom_fields: form.custom_fields || {},
+                    country_code: activeCountryCode || undefined,
+                    city: form.city || undefined,
+                    title: form.title || undefined,
+                }),
+                api.post("/valuation", {
+                    category: form.category,
+                    subcategory: form.subcategory || undefined,
+                    country_code: activeCountryCode || undefined,
+                    city: form.city || undefined,
+                }),
+            ]);
+            setPriceHint(hintResult.status === "fulfilled" ? hintResult.value.data : null);
+            setValuationDays(valuationResult.status === "fulfilled"
+                ? (valuationResult.value.data?.expected_days_to_sell || null) : null);
+        } catch (_) { setPriceHint(null); setValuationDays(null); }
         finally { setPriceHintBusy(false); }
     };
 
@@ -2145,6 +2160,16 @@ export default function PostListing() {
                                             </button>
                                         </>
                                     ) : tr("لا توجد إعلانات مشابهة كافية في السوق حالياً.")}
+                                    {valuationDays && (
+                                        <div className="mt-1.5">
+                                            <ExpectedDaysLine days={valuationDays} />
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            {!priceHint && valuationDays && !isAuction && (
+                                <div data-testid="valuation-days-hint" className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 text-xs font-arabic-body text-[var(--text-muted)]">
+                                    <ExpectedDaysLine days={valuationDays} />
                                 </div>
                             )}
                         </div>
