@@ -9499,6 +9499,17 @@ def main():
                 short_video={"enabled": True,
                              "duration_seconds": 120}),
                 headers=h_adj)
+            r_sv_det = c.get(f"/api/listings/{sv_id}",
+                             params={"country_code": "SA"})
+            _sv_block = r_sv_det.json().get("short_video") or {}
+            check("overnight short-video probe labelled honest",
+                  _sv_block.get("duration_probe") in (
+                      "measured", "unavailable", "not_probeable",
+                      "disabled")
+                  and (_sv_block.get("duration_declared") is True
+                       or _sv_block.get("duration_probe")
+                       == "measured"),
+                  f"{_sv_block}")
             check("adjacent short-video create + feed + bound",
                   bool(sv_id)
                   and sv_id in {i.get("id") for i in
@@ -9817,6 +9828,33 @@ def main():
                   and "1010-555-123" not in r_lic.text,
                   f"{r_lic.status_code} {r_lic.text[:160]}")
             if h_admin:
+                r_lic_q = c.get(
+                    "/api/admin/licence-verifications",
+                    params={"status": "pending",
+                            "country_code": "SA"},
+                    headers=h_admin)
+                _lic_items = r_lic_q.json().get("items", [])
+                check("overnight licence queue pending masked",
+                      r_lic_q.status_code == 200
+                      and any(i.get("user_id") == adj_id
+                              and str(i.get("number_masked") or "")
+                              .startswith("***")
+                              for i in _lic_items)
+                      and "number_hash" not in r_lic_q.text
+                      and "1010-555-123" not in r_lic_q.text,
+                      f"{r_lic_q.status_code} "
+                      f"{r_lic_q.text[:160]}")
+                r_live = c.get("/api/admin/live-infra",
+                               headers=h_admin)
+                r_live_no = c.get("/api/admin/live-infra",
+                                  headers=h_adj)
+                check("overnight live-infra honest not_configured",
+                      r_live.status_code == 200
+                      and r_live.json().get("streaming")
+                      == "not_configured"
+                      and r_live.json().get("camera_live") is False
+                      and r_live_no.status_code in (401, 403),
+                      f"{r_live.status_code} {r_live.text[:140]}")
                 r_lic_v = c.put(
                     f"/api/admin/users/{adj_id}/licence-verification",
                     json={"verified": True, "expires_days": 365},
@@ -9832,6 +9870,43 @@ def main():
                       == "verified"
                       and r_ver.json().get("tier") == "licence",
                       f"{r_lic_v.status_code} {r_ver.text[:140]}")
+                r_lic_qa = c.get(
+                    "/api/admin/licence-verifications",
+                    params={"status": "approved"},
+                    headers=h_admin)
+                check("overnight licence queue approved",
+                      any(i.get("user_id") == adj_id
+                          for i in r_lic_qa.json().get("items", [])),
+                      f"{r_lic_qa.status_code}")
+                # Reject path: fresh declaration, admin rejects,
+                # queue shows rejected and pending excludes it.
+                c.delete("/api/users/me/licence-declaration",
+                         headers=h_adj)
+                c.post("/api/users/me/licence-declaration", json={
+                    "licence_type": "dealer",
+                    "licence_number": "2020-777-456"},
+                    headers=h_adj)
+                c.put(f"/api/admin/users/{adj_id}"
+                      "/licence-verification",
+                      json={"verified": False,
+                            "note": "smoke reject"},
+                      headers=h_admin)
+                r_lic_qr = c.get(
+                    "/api/admin/licence-verifications",
+                    params={"status": "rejected"},
+                    headers=h_admin)
+                r_lic_qp = c.get(
+                    "/api/admin/licence-verifications",
+                    params={"status": "pending"},
+                    headers=h_admin)
+                check("overnight licence queue rejected!=pending",
+                      any(i.get("user_id") == adj_id
+                          for i in r_lic_qr.json().get("items", []))
+                      and not any(
+                          i.get("user_id") == adj_id
+                          for i in r_lic_qp.json().get("items", []))
+                      and "2020-777-456" not in r_lic_qr.text,
+                      f"{r_lic_qr.status_code}")
                 r_lic_del = c.delete(
                     "/api/users/me/licence-declaration",
                     headers=h_adj)
@@ -9866,6 +9941,8 @@ def main():
                   == "seller_photo_with_one_time_code"
                   and r_det_poss.json().get("possession", {})
                   .get("platform_ocr_verified") is False
+                  and r_det_poss.json().get("possession", {})
+                  .get("ocr_status") == "unavailable"
                   and "possession_challenge"
                   not in r_det_poss.json(),
                   f"ch={r_ch.status_code} "
