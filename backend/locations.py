@@ -34,7 +34,7 @@ import asyncio
 from typing import Optional, List, Dict, Tuple
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, Response, UploadFile, File, Header, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # Languages we localise to.
 SUPPORTED_LANGS = ["ar", "en", "fr", "ur", "hi", "bn", "pa"]
@@ -305,6 +305,10 @@ def parse_geonames_file(text: str, country_code: str) -> List[Dict]:
             "feature_class": fclass, "feature_code": fcode,
             "population": pop,
             "admin1": admin1, "admin2": admin2, "admin3": admin3, "admin4": admin4,
+            # Marks the row as GeoNames-sourced so convert_legacy_records
+            # gives it the canonical <cc>-g<geonameid> slug instead of a
+            # bare admin-code slug that collides across countries.
+            "source": "geonames",
         })
     return records
 
@@ -452,6 +456,8 @@ def _cache_clear():
 # audit log. Data lives in locations_core / locations_data/*.json.
 # ============================================================
 from locations_core import (
+    COUNTRY_SCHEMES as _COUNTRY_SCHEMES,
+    LEVEL_ORDER as _LEVEL_ORDER,
     SUPPORTED_COUNTRIES as _CORE_COUNTRIES,
     alias_keys_for as _alias_keys_for,
     convert_legacy_records as _convert_legacy_records,
@@ -463,6 +469,50 @@ from locations_core import (
     short_name_ar as _short_name_ar,
 )
 from search_engine import normalize_arabic as _normalize_arabic
+
+
+# Hard cap on matched GeoNames rows per admin import (the 32MB byte cap
+# alone still allows a few hundred thousand tiny rows through the
+# parent-linker/converter). Module-level so tests can lower it.
+MAX_IMPORT_ROWS = 200_000
+_ALIAS_MAX_LENGTH = 120
+
+
+def _clean_aliases(value):
+    """Strip aliases, drop blanks, dedupe (order-preserving), cap each
+    alias's length. ``None`` passes through so the PATCH handler can
+    reject an explicit null with its own 422."""
+    if value is None or not isinstance(value, list):
+        return value
+    out: List[str] = []
+    for alias in value:
+        if not isinstance(alias, str):
+            return value  # let pydantic report the type error
+        alias = alias.strip()
+        if len(alias) > _ALIAS_MAX_LENGTH:
+            raise ValueError(
+                f"alias exceeds {_ALIAS_MAX_LENGTH} characters")
+        if alias and alias not in out:
+            out.append(alias)
+    return out
+
+
+def _clean_parent_id(value):
+    """``None`` means root; an empty/blank string is a client bug, not
+    a root move — reject it (422) instead of silently re-rooting."""
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            raise ValueError("parent_id must not be empty")
+    return value
+
+
+def _clean_name_ar(value):
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            raise ValueError("name_ar must not be blank")
+    return value
 
 
 class LocationNodeIn(BaseModel):
@@ -478,6 +528,34 @@ class LocationNodeIn(BaseModel):
     population: Optional[int] = Field(default=None, ge=0, le=100_000_000)
     sort: Optional[int] = Field(default=None, ge=0, le=10**9)
 
+    @field_validator("country", mode="before")
+    @classmethod
+    def _strip_country(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("parent_id", mode="before")
+    @classmethod
+    def _parent_id(cls, value):
+        return _clean_parent_id(value)
+
+    @field_validator("name_ar", mode="before")
+    @classmethod
+    def _name_ar(cls, value):
+        return _clean_name_ar(value)
+
+    @field_validator("name_en", mode="before")
+    @classmethod
+    def _name_en(cls, value):
+        # Optional on create: blank means "fall back to name_ar".
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    @field_validator("aliases", mode="before")
+    @classmethod
+    def _aliases(cls, value):
+        return _clean_aliases(value)
+
 
 class LocationNodePatch(BaseModel):
     name_ar: Optional[str] = Field(default=None, min_length=1, max_length=120)
@@ -489,6 +567,32 @@ class LocationNodePatch(BaseModel):
     population: Optional[int] = Field(default=None, ge=0, le=100_000_000)
     sort: Optional[int] = Field(default=None, ge=0, le=10**9)
     active: Optional[bool] = None
+
+    @field_validator("parent_id", mode="before")
+    @classmethod
+    def _parent_id(cls, value):
+        return _clean_parent_id(value)
+
+    @field_validator("name_ar", mode="before")
+    @classmethod
+    def _name_ar(cls, value):
+        # Explicit null is rejected in the handler (null-field rule);
+        # a blank string is rejected here.
+        return _clean_name_ar(value) if value is not None else value
+
+    @field_validator("name_en", mode="before")
+    @classmethod
+    def _name_en(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                raise ValueError("name_en must not be blank")
+        return value
+
+    @field_validator("aliases", mode="before")
+    @classmethod
+    def _aliases(cls, value):
+        return _clean_aliases(value)
 
 
 def _public_node(node: Dict, lang: str) -> Dict:
@@ -547,6 +651,96 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         if admin_log is not None:
             await admin_log((user or {}).get("id"), action, target_id, meta or {})
 
+    # ---- admin hierarchy / persistence helpers ----
+    def _check_parent(index, cc, level, parent_id):
+        """Validate a proposed parent for a node of ``level`` in ``cc``:
+        exists in-country, sits exactly one level above (adm1 has no
+        parent; adm2<adm1, adm3<adm2, city<adm3), is active, and is not
+        a merged-away duplicate loser. Returns the parent node."""
+        parent = index.get(parent_id)
+        if parent is None or parent["country"] != cc:
+            raise HTTPException(422, "parent not found in country")
+        if _LEVEL_ORDER.get(parent["level"], 9) != \
+                _LEVEL_ORDER.get(level, 9) - 1:
+            raise HTTPException(
+                422, f"parent of a {level} node must be one level above")
+        if parent.get("merged_into"):
+            raise HTTPException(422, "parent is a merged duplicate")
+        if not parent.get("active", True):
+            raise HTTPException(422, "parent is inactive")
+        return parent
+
+    async def _insert_node(node) -> bool:
+        """Insert-only write: True when inserted, False when the _id
+        already exists (never overwrites — the old replace_one upsert
+        could clobber a foreign/admin/merged node sharing the slug).
+        Minimal test doubles without insert_one get a find-then-write
+        fallback; the real Motor path is atomic."""
+        insert_one = getattr(db.locations, "insert_one", None)
+        if callable(insert_one):
+            try:
+                await insert_one(dict(node))
+                return True
+            except Exception as exc:
+                if type(exc).__name__ == "DuplicateKeyError" or \
+                        getattr(exc, "code", None) == 11000:
+                    return False
+                raise
+        if await db.locations.find_one({"_id": node["_id"]}):
+            return False
+        await db.locations.replace_one({"_id": node["_id"]}, dict(node),
+                                       upsert=True)
+        return True
+
+    async def _materialize_ancestors(index, parent) -> None:
+        """Persist a seed-only parent chain before hanging a DB node
+        under it. The admin tree merges seed JSON with DB rows, so a
+        parent can be visible yet absent from Mongo; without this the
+        child would dangle if the seed file later changed. Ancestors
+        are inserted insert-only (existing DB rows always win); a slug
+        already owned by another country is a hard 422, never a
+        silent cross-country link."""
+        for ancestor in index.ancestors(parent):
+            existing = await db.locations.find_one({"_id": ancestor["_id"]})
+            if existing is not None:
+                if existing.get("country") != ancestor["country"]:
+                    raise HTTPException(
+                        422, "parent id is owned by another country")
+                continue
+            await _insert_node(ancestor)
+
+    async def _resolve_admin_doc(loc_id):
+        """(doc, in_db) for an admin target. A node visible in the
+        admin tree may live only in seed JSON (pre-import); resolving
+        it there lets PATCH/DELETE validate it (merged loser -> 422,
+        already inactive -> 409) and materialize it on write instead
+        of a misleading 404."""
+        doc = await db.locations.find_one({"_id": loc_id})
+        if doc:
+            return doc, True
+        for cc in _CORE_COUNTRIES:
+            index = await _load_index(db, cc)
+            node = index.by_id.get(loc_id)
+            if node is not None and node["country"] == cc:
+                return dict(node), False
+        return None, False
+
+    async def _active_children(doc):
+        """Active direct children from DB rows + the merged seed/DB
+        index (seed-only children count too)."""
+        found = {}
+        cursor = db.locations.find({"parent_id": doc["_id"]})
+        async for child in cursor:
+            if child.get("active", True):
+                found[child["_id"]] = child
+        cc = str(doc.get("country") or "").upper()
+        if cc in _CORE_COUNTRIES:
+            index = await _load_index(db, cc)
+            for child in index.children.get(doc["_id"], []):
+                if child.get("active", True) and child["country"] == cc:
+                    found.setdefault(child["_id"], child)
+        return list(found.values())
+
     @router.get("/countries")
     async def list_countries(response: Response, lang: str = "en"):
         _cacheable(response)
@@ -560,7 +754,7 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         level: Optional[str] = Query(None),
         q: Optional[str] = Query(None),
         lang: str = Query("en"),
-        limit: int = Query(500, le=2000),
+        limit: int = Query(500, ge=1, le=2000),
         include_inactive: bool = Query(False),
     ):
         """Cascade helper. `parent_id` is a slug id (legacy int ids still
@@ -760,13 +954,18 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         parent_id: Optional[str] = Query(None),
         needs_parent: bool = Query(False),
         include_inactive: bool = Query(True),
-        limit: int = Query(200, le=2000),
+        limit: int = Query(200, ge=1, le=2000),
         user=_admin_dep(),
     ):
         """Admin tree browse + global search within one country. Unlike
         /children (picker cascade), q searches every level at once and
         inactive / needs_parent nodes stay visible for repair."""
-        cc, index = await _index_for(country)
+        # Admin surface is strict: an unsupported country is a 422, not
+        # the public cascade's silent SA default.
+        cc = str(country or "").strip().upper()
+        if cc not in _CORE_COUNTRIES:
+            raise HTTPException(422, "unsupported country")
+        index = await _load_index(db, cc)
         rows = [n for n in index.nodes if n["country"] == cc]
         if parent_id:
             # Round 9: children of a foreign parent must not leak
@@ -811,80 +1010,161 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         cc = body.country.upper()
         if cc not in _CORE_COUNTRIES:
             raise HTTPException(422, "unsupported country")
-        if body.level not in ("adm1", "adm2", "adm3", "city"):
-            raise HTTPException(422, "invalid level")
+        if body.level not in _COUNTRY_SCHEMES[cc]:
+            raise HTTPException(
+                422, f"level {body.level} is not in the {cc} scheme")
         index = await _load_index(db, cc)
         parent = None
+        parent_id = None
         if body.parent_id:
-            parent = index.get(body.parent_id)
-            if parent is None or parent["country"] != cc:
-                raise HTTPException(422, "parent not found in country")
-        slug = _make_node_id(cc, body.parent_id, body.name_en or "", body.name_ar)
+            parent = _check_parent(index, cc, body.level, body.parent_id)
+            # Canonicalize (a legacy int id may have resolved the parent).
+            parent_id = parent["_id"]
+            await _materialize_ancestors(index, parent)
+        name_en = body.name_en or body.name_ar
+        slug = _make_node_id(cc, parent_id, body.name_en or "", body.name_ar)
         base, n = slug, 2
         while index.get(slug) is not None:
             slug = f"{base}-{n}"
             n += 1
-        from locations_core import COUNTRY_SCHEMES as _SCHEMES
         node = {
             "_id": slug, "id": slug, "legacy_id": None, "country": cc,
-            "level": body.level, "kind": _SCHEMES[cc].get(body.level, body.level),
-            "parent_id": body.parent_id, "name_ar": body.name_ar.strip(),
-            "name_en": (body.name_en or body.name_ar).strip(),
+            "level": body.level, "kind": _COUNTRY_SCHEMES[cc][body.level],
+            "parent_id": parent_id, "name_ar": body.name_ar,
+            "name_en": name_en,
             "name_short_ar": _short_name_ar(body.name_ar, body.level),
-            "name_short_en": (body.name_en or body.name_ar).strip(),
-            "names": {"ar": body.name_ar.strip(),
-                      "en": (body.name_en or body.name_ar).strip()},
+            "name_short_en": name_en,
+            "names": {"ar": body.name_ar, "en": name_en},
             "aliases": list(body.aliases or []),
-            "alias_keys": _alias_keys_for(body.name_ar, body.name_en,
+            "alias_keys": _alias_keys_for(body.name_ar, name_en,
                                           *(body.aliases or [])),
             "lat": body.lat, "lng": body.lng, "population": body.population,
             "sort": body.sort if body.sort is not None else 10 ** 9,
             "active": True, "source": "admin", "admin_edited": True,
+            # adm2+ root = orphan until reparented; adm1 root is normal.
+            "needs_parent": parent_id is None and body.level != "adm1",
             "path_ids": ([a["_id"] for a in index.ancestors(parent)] + [slug])
             if parent else [slug],
         }
         node["depth"] = len(node["path_ids"])
-        await db.locations.replace_one({"_id": slug}, node, upsert=True)
+        # Insert-only with suffix retry: a slug owned by a foreign /
+        # admin-edited / merged node (invisible to this country's
+        # index) is never overwritten — we take the next suffix.
+        for _attempt in range(100):
+            if await _insert_node(node):
+                break
+            slug = f"{base}-{n}"
+            n += 1
+            node["_id"] = node["id"] = slug
+            node["path_ids"] = node["path_ids"][:-1] + [slug]
+        else:
+            raise HTTPException(409, "could not allocate a unique location id")
         _cache_clear()
         _invalidate_index_cache()
-        await _audit(user, "location_create", slug,
-                     {"country": cc, "level": body.level})
+        await _audit(user, "location_create", slug, {
+            "country": cc, "level": body.level,
+            "old_parent_id": None, "new_parent_id": parent_id,
+            "old_active": None, "new_active": True})
         return _public_node(node, "ar")
 
     @router.patch("/admin/nodes/{loc_id}")
     async def admin_patch_node(loc_id: str, body: LocationNodePatch,
                                user=_admin_dep()):
-        doc = await db.locations.find_one({"_id": loc_id})
+        updates = body.model_dump(exclude_unset=True)
+        # Explicit nulls are rejected (parent_id=null alone means
+        # "move to root"); clearing a field by nulling it silently
+        # corrupted names/coords before.
+        for field, value in updates.items():
+            if value is None and field != "parent_id":
+                raise HTTPException(422, f"{field} must not be null")
+        doc, in_db = await _resolve_admin_doc(loc_id)
         if not doc:
             raise HTTPException(404, "location not found")
-        updates = body.model_dump(exclude_unset=True)
+        cc = str(doc.get("country") or "").upper()
+        old_parent_id = doc.get("parent_id")
+        old_active = bool(doc.get("active", True))
+
+        # A merged loser must never come back: its id redirects to the
+        # keeper, so reactivating it would split the tree.
+        if updates.get("active") is True and doc.get("merged_into"):
+            raise HTTPException(422, "cannot reactivate a merged duplicate")
+
+        # Drop no-change fields first: an empty (or fully redundant)
+        # PATCH returns the node untouched — no write, no audit, and
+        # no admin_edited flip that would freeze it against re-import.
+        if updates.get("active") is not None and \
+                bool(updates["active"]) == old_active:
+            del updates["active"]
+        for field in list(updates):
+            if updates[field] == doc.get(field):
+                del updates[field]
+        if not updates:
+            return _public_node(doc, "ar")
+
+        index = await _load_index(db, cc) if cc in _CORE_COUNTRIES else None
         descendant_paths = []
         if "parent_id" in updates:
-            index = await _load_index(db, doc["country"])
+            if index is None:
+                raise HTTPException(422, "unsupported country")
             if updates["parent_id"]:
-                parent = index.get(updates["parent_id"])
-                if parent is None or parent["country"] != doc["country"]:
-                    raise HTTPException(422, "parent not found in country")
+                parent = _check_parent(index, cc, doc["level"],
+                                       updates["parent_id"])
                 if loc_id in [a["_id"] for a in index.ancestors(parent)]:
-                    raise HTTPException(422, "cannot move node under its descendant")
-                updates["path_ids"] = [a["_id"] for a in index.ancestors(parent)] + [loc_id]
+                    raise HTTPException(
+                        422, "cannot move node under its descendant")
+                updates["parent_id"] = parent["_id"]
+                await _materialize_ancestors(index, parent)
+                updates["path_ids"] = \
+                    [a["_id"] for a in index.ancestors(parent)] + [loc_id]
             else:
                 updates["path_ids"] = [loc_id]  # move to root
             updates["depth"] = len(updates["path_ids"])
+            # adm2+ at root needs a parent; reparenting under one
+            # clears the flag. adm1 root is the normal top.
+            updates["needs_parent"] = \
+                updates["parent_id"] is None and doc["level"] != "adm1"
+            # Remember the pre-move chain so stale client chains
+            # normalize instead of mismatching (former_parent /
+            # former_grandparent redirects in locations_core). Only
+            # the most recent move is remembered.
+            updates["former_parent_id"] = old_parent_id
+            old_parent = index.get(old_parent_id) if old_parent_id else None
+            updates["former_grandparent_id"] = \
+                old_parent.get("parent_id") if old_parent else None
             # Recompute descendant paths so descendant search stays exact.
             old_path = doc.get("path_ids") or [loc_id]
             for desc in index.descendants(loc_id, include_self=False):
                 desc_path = desc.get("path_ids") or []
                 tail = desc_path[len(old_path):] \
                     if desc_path[:len(old_path)] == old_path else [desc["_id"]]
-                new_path = updates["path_ids"] + tail
-                descendant_paths.append((desc["_id"], new_path))
+                descendant_paths.append((desc["_id"], updates["path_ids"] + tail))
+
+        if updates.get("active") is True and not old_active:
+            # Resurrecting under an inactive/merged/missing parent
+            # would re-create a broken chain; reparent in the same
+            # PATCH (validated above) or fix the parent first.
+            effective_parent_id = updates.get("parent_id", old_parent_id)
+            if effective_parent_id and index is not None:
+                parent = index.get(effective_parent_id)
+                if parent is None or parent["country"] != cc:
+                    raise HTTPException(422, "parent not found in country")
+                if parent.get("merged_into"):
+                    raise HTTPException(422, "parent is a merged duplicate")
+                if not parent.get("active", True):
+                    raise HTTPException(422, "parent is inactive")
+        if updates.get("active") is False and old_active:
+            if await _active_children(doc):
+                raise HTTPException(
+                    422, "cannot deactivate a node with active children")
+
         if updates.get("name_ar"):
-            updates["name_short_ar"] = _short_name_ar(updates["name_ar"], doc["level"])
+            updates["name_short_ar"] = _short_name_ar(
+                updates["name_ar"], doc["level"])
             doc_names = dict(doc.get("names") or {})
             doc_names["ar"] = updates["name_ar"]
             updates["names"] = doc_names
         if updates.get("name_en"):
+            updates["name_short_en"] = updates["name_en"]
             doc_names = dict(updates.get("names") or doc.get("names") or {})
             doc_names["en"] = updates["name_en"]
             updates["names"] = doc_names
@@ -893,27 +1173,57 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         merged["alias_keys"] = _alias_keys_for(
             merged.get("name_ar"), merged.get("name_en"),
             *(merged.get("aliases") or []))
-        await db.locations.update_one({"_id": loc_id}, {"$set": {
-            **updates, "alias_keys": merged["alias_keys"]}})
+        if in_db:
+            await db.locations.update_one({"_id": loc_id}, {"$set": {
+                **updates, "alias_keys": merged["alias_keys"]}})
+        elif not await _insert_node(merged):
+            # Seed-only node materialized concurrently: update instead.
+            await db.locations.update_one({"_id": loc_id}, {"$set": {
+                **updates, "alias_keys": merged["alias_keys"]}})
         for desc_id, desc_path in descendant_paths:
             await db.locations.update_one({"_id": desc_id}, {"$set": {
                 "path_ids": desc_path, "depth": len(desc_path)}})
         _cache_clear()
         _invalidate_index_cache()
-        await _audit(user, "location_update", loc_id,
-                     {"fields": sorted(updates.keys())})
+        await _audit(user, "location_update", loc_id, {
+            "fields": sorted(updates.keys()),
+            "old_parent_id": old_parent_id,
+            "new_parent_id": merged.get("parent_id"),
+            "old_active": old_active,
+            "new_active": bool(merged.get("active", True))})
         return _public_node(merged, "ar")
 
     @router.delete("/admin/nodes/{loc_id}")
     async def admin_deactivate_node(loc_id: str, user=_admin_dep()):
-        """Deactivate (never hard-delete: listings may reference the id)."""
-        result = await db.locations.update_one(
-            {"_id": loc_id}, {"$set": {"active": False, "admin_edited": True}})
-        if not result.matched_count:
+        """Deactivate (never hard-delete: listings may reference the id).
+        Refused while active children hang under it, and a repeat
+        DELETE on an already-inactive node is a 409 with no re-audit."""
+        doc, in_db = await _resolve_admin_doc(loc_id)
+        if not doc:
             raise HTTPException(404, "location not found")
+        if not doc.get("active", True):
+            raise HTTPException(409, "location already inactive")
+        if await _active_children(doc):
+            raise HTTPException(
+                422, "cannot deactivate a node with active children")
+        if in_db:
+            await db.locations.update_one(
+                {"_id": loc_id},
+                {"$set": {"active": False, "admin_edited": True}})
+        else:
+            # Seed-only node: materialize its deactivated form so the
+            # seed merge in load_index cannot resurrect it.
+            deactivated = {**doc, "active": False, "admin_edited": True}
+            if not await _insert_node(deactivated):
+                await db.locations.update_one(
+                    {"_id": loc_id},
+                    {"$set": {"active": False, "admin_edited": True}})
         _cache_clear()
         _invalidate_index_cache()
-        await _audit(user, "location_deactivate", loc_id, {})
+        await _audit(user, "location_deactivate", loc_id, {
+            "old_parent_id": doc.get("parent_id"),
+            "new_parent_id": doc.get("parent_id"),
+            "old_active": True, "new_active": False})
         return {"ok": True, "id": loc_id, "active": False}
 
     @router.post("/admin/import-seed")
@@ -951,11 +1261,16 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         records = parse_geonames_file(raw, cc)
         if not records:
             raise HTTPException(400, "no records matched — wrong country file?")
+        if len(records) > MAX_IMPORT_ROWS:
+            raise HTTPException(
+                413, f"import exceeds {MAX_IMPORT_ROWS} matched rows")
         link_parents(records)
         nodes = _convert_legacy_records(records)
         counts = await _import_nodes(db, nodes)
         _cache_clear()
-        await _audit(user, "location_import_geonames", cc, counts)
+        _invalidate_index_cache()
+        await _audit(user, "location_import_geonames", cc,
+                     {**counts, "rows": len(records)})
         return {"country": cc, "imported": len(nodes), **counts}
 
     @router.get("/cache/stats")

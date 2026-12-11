@@ -51,6 +51,10 @@ Contracts enforced:
   with dated methodology, human pages consume the report/guide
   endpoints, guides are dated original content with truthful
   FAQ/HowTo schema and no invented author person.
+* Vercel rewrites: every bot/agent landing prefix (model/jobs/
+  answer/market/guides/compare, llms-full.txt, agent/home.md) is
+  rewritten to the backend BEFORE the SPA fallback, so crawlers get
+  the SEO document instead of the React shell.
 * Honesty: no escrow / payment-holding claims on SEO surfaces (the
   platform never holds buyer money), and no ``aggregateRating`` /
   ``ratingValue`` in schema builders (no invented ratings).
@@ -1078,10 +1082,58 @@ def check_s5a(tree: Tree) -> list[Result]:
     return results
 
 
+REQUIRED_VERCEL_REWRITES = (
+    "/model/:path*", "/jobs/:path*", "/answer/:path*",
+    "/market/:path*", "/guides", "/guides/:path*", "/compare",
+    "/llms-full.txt", "/agent/home.md",
+    "/listing/:path*", "/category/:path*", "/city/:path*",
+    "/llms.txt", "/sitemap.xml", "/robots.txt",
+)
+
+
+def check_vercel_rewrites(tree: Tree) -> list[Result]:
+    """Bot/agent landing prefixes must reach the backend, not the SPA.
+
+    A missing rewrite silently serves the React shell (200, no SEO
+    document) to crawlers for that whole URL family; a rewrite placed
+    after the SPA fallback never fires. Destination must preserve the
+    source path on the backend origin.
+    """
+    raw = tree.read("vercel.json")
+    try:
+        rewrites = json.loads(raw).get("rewrites") or []
+    except (json.JSONDecodeError, AttributeError):
+        return [Result("vercel.rewrites", False,
+                       "vercel.json is not valid JSON with rewrites")]
+    fallback = next((i for i, row in enumerate(rewrites)
+                     if row.get("destination") == "/index.html"),
+                    len(rewrites))
+    problems = []
+    for source in REQUIRED_VERCEL_REWRITES:
+        rows = [(i, row) for i, row in enumerate(rewrites)
+                if row.get("source") == source]
+        if not rows:
+            problems.append(f"missing rewrite {source}")
+            continue
+        index, row = rows[0]
+        destination = str(row.get("destination") or "")
+        if index > fallback:
+            problems.append(f"rewrite {source} after SPA fallback")
+        if not destination.startswith("https://") \
+                or not destination.endswith(source):
+            problems.append(
+                f"rewrite {source} destination {destination!r} does "
+                f"not preserve the path on the backend origin")
+    return [Result(
+        "vercel.rewrites", not problems,
+        f"{len(REQUIRED_VERCEL_REWRITES)} bot/agent rewrites precede "
+        f"the SPA fallback" if not problems else "; ".join(problems))]
+
+
 CHECKS = (check_robots, check_llms, check_bot_uas, check_sitemap,
           check_schema_types, check_bot_html, check_lifecycle,
           check_indexnow, check_frontend, check_claims, check_landings,
-          check_s5, check_s5a)
+          check_s5, check_s5a, check_vercel_rewrites)
 
 
 def run_checks(root: Path) -> list[Result]:

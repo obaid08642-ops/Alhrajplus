@@ -60,6 +60,11 @@ def public_listing_filter(extra: Optional[dict] = None) -> dict:
             {"moderation": None},
         ]},
         {"is_demo": {"$ne": True}},
+        # Banned sellers leave public discovery/SEO entirely. The flag
+        # is denormalized onto listings at ban/unban time (and backfilled
+        # at startup for pre-existing bans); legacy rows without it are
+        # not banned, so missing/None passes like moderation above.
+        {"seller_banned": {"$ne": True}},
         # bson Regex form: {"$not": {"$regex": ..., "$options": ...}} is
         # rejected by mongomock and is the less canonical spelling.
         {"title": {"$not": Regex(_PUBLIC_TEST_TITLE_RE, "i")}},

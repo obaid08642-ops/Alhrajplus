@@ -175,18 +175,32 @@ def _deepest_admin_code(record: Dict) -> str:
 def convert_legacy_records(records: List[Dict]) -> List[Dict]:
     """Convert parser records (int _id, names dict) to canonical nodes.
 
-    Slug id = lowercased deepest hierarchical admin code (unique across the
-    master files — verified: EG 3507/3507, Gulf 1016/1016). Records without
-    an admin code (GeoNames import) fall back to ``<cc>-g<geonameid>``.
-    Every input node is preserved; duplicate slugs get a numeric suffix.
+    Master-file records keep their historical slug (lowercased deepest
+    hierarchical admin code — unique across the master files, and the
+    committed seed JSON ids must not churn). GeoNames records instead
+    ALWAYS get the canonical country-prefixed slug ``<cc>-g<geonameid>``:
+    GeoNames admin codes are bare per-country numbers ("01", "02", …)
+    that collide across countries and with master slugs, so deriving a
+    slug from them let one country's import overwrite another's nodes.
+    The geonameid is globally unique, so the slug is stable across
+    re-imports. Duplicate legacy ids in one batch keep the first row;
+    duplicate slugs get a numeric suffix.
     """
     id_by_legacy: Dict[object, str] = {}
     used: set = set()
     staged: List[Tuple[Dict, str]] = []
     for r in records:
+        if r.get("_id") in id_by_legacy:
+            continue  # duplicate row for one legacy id: first wins
         cc = str(r.get("country") or "").upper()
-        code = _deepest_admin_code(r)
-        slug = slugify(code) if code else f"{cc.lower()}-g{r.get('_id')}"
+        if r.get("source") == "master":
+            code = _deepest_admin_code(r)
+            slug = slugify(code) if code else f"{cc.lower()}-g{r.get('_id')}"
+        elif isinstance(r.get("_id"), int):
+            slug = f"{cc.lower()}-g{r['_id']}"
+        else:
+            code = _deepest_admin_code(r) or str(r.get("_id") or "")
+            slug = f"{cc.lower()}-{slugify(code)}"
         base, n = slug, 2
         while slug in used:
             slug = f"{base}-{n}"
@@ -233,6 +247,12 @@ def convert_legacy_records(records: List[Dict]) -> List[Dict]:
             "source": r.get("source") or "master",
             "admin_edited": False,
         })
+        if parent_id is None and level != "adm1":
+            # Orphan below the top level (e.g. GeoNames row whose parent
+            # chain did not link): flag for the admin needs_parent queue
+            # instead of silently posing as a root. Only set when true
+            # so master/seed conversion output does not churn.
+            nodes[-1]["needs_parent"] = True
     _fill_paths(nodes)
     return nodes
 
@@ -1028,27 +1048,64 @@ async def ensure_location_indexes(db) -> None:
 
 
 async def import_nodes(db, nodes: List[Dict]) -> Dict[str, int]:
-    """Idempotent upsert-by-id. Admin-edited nodes are never overwritten;
-    nothing is ever deleted. Returns counts.
+    """Idempotent, country-scoped upsert-by-id. Nothing is ever deleted,
+    and an existing node is NEVER overwritten when it is:
 
-    Batched: one projection scan for existing ids/admin flags, then
-    bulk_write ReplaceOne upserts in chunks. The previous per-node
-    find_one+replace_one loop issued ~19k sequential round-trips for the
-    full seed on every startup."""
+    * foreign — same ``_id`` but a different ``country`` (total country
+      isolation: one country's import must not clobber another's node
+      that happens to share a slug);
+    * ``admin_edited`` — an admin's rename/move/deactivation wins over
+      seed/GeoNames re-import;
+    * a merged loser (``merged_into`` set) — re-import must not
+      resurrect a duplicate that was merged into its keeper. (A merged
+      node arriving into an EMPTY slot is still inserted: the seed
+      ships losers so their redirect exists from first import.)
+
+    Returns counts; the ``skipped_*`` keys beyond
+    ``skipped_admin_edited`` appear only when non-zero.
+
+    Batched: one projection scan for existing id/country/flags, then
+    bulk_write ReplaceOne upserts in chunks, each filter scoped to
+    ``{_id, country}`` so even a race cannot replace a foreign doc
+    (it would fail as a duplicate key instead of overwriting)."""
     from pymongo import ReplaceOne
 
     counts = {"inserted": 0, "updated": 0, "skipped_admin_edited": 0}
-    existing: Dict[str, bool] = {}
-    cursor = db.locations.find({}, {"_id": 1, "admin_edited": 1})
+
+    def _skip(key: str) -> None:
+        counts[key] = counts.get(key, 0) + 1
+
+    existing: Dict[object, Dict] = {}
+    cursor = db.locations.find(
+        {}, {"_id": 1, "country": 1, "admin_edited": 1, "merged_into": 1})
     async for doc in cursor:
-        existing[doc["_id"]] = bool(doc.get("admin_edited"))
+        existing[doc["_id"]] = doc
     ops = []
-    for node in nodes:
-        if existing.get(node["_id"]):
-            counts["skipped_admin_edited"] += 1
+    seen_incoming: set = set()
+    for raw_node in nodes:
+        node = dict(raw_node)
+        cc = str(node.get("country") or "").upper() or None
+        if cc:
+            node["country"] = cc
+        if node["_id"] in seen_incoming:
+            _skip("skipped_duplicate")
             continue
-        counts["updated" if node["_id"] in existing else "inserted"] += 1
-        ops.append(ReplaceOne({"_id": node["_id"]}, node, upsert=True))
+        seen_incoming.add(node["_id"])
+        current = existing.get(node["_id"])
+        if current is not None:
+            current_cc = str(current.get("country") or "").upper() or None
+            if current_cc != cc:
+                _skip("skipped_foreign")
+                continue
+            if current.get("admin_edited"):
+                counts["skipped_admin_edited"] += 1
+                continue
+            if current.get("merged_into"):
+                _skip("skipped_merged")
+                continue
+        counts["updated" if current is not None else "inserted"] += 1
+        ops.append(ReplaceOne({"_id": node["_id"], "country": cc},
+                              node, upsert=True))
     for i in range(0, len(ops), 1000):
         await db.locations.bulk_write(ops[i:i + 1000], ordered=False)
     _index_cache.clear()

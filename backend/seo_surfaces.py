@@ -119,9 +119,11 @@ def landing_gate(page_type: str, count: int,
     """Indexability verdict for one landing page.
 
     Returns {state: empty|thin|indexable, indexable, threshold,
-    min_sellers, reasons}. `distinct_sellers=None` means unknown
-    (legacy count-only callers) and does not block; production paths
-    always pass the exact distinct count. A supplied capsule without
+    min_sellers, reasons}. `distinct_sellers=None` means unknown and
+    FAILS CLOSED for a non-empty page: an aggregation failure must
+    never mint an indexable one-seller doorway (production paths pass
+    the exact distinct count; count-only callers get noindex until
+    they can prove seller diversity). A supplied capsule without
     distinct local facts blocks indexing (templated doorway text).
     """
     threshold = landing_threshold(page_type, environ)
@@ -131,7 +133,9 @@ def landing_gate(page_type: str, count: int,
         reasons.append("empty")
     elif count < threshold:
         reasons.append(f"count {count} < {threshold}")
-    if (distinct_sellers is not None and count > 0
+    if count > 0 and distinct_sellers is None:
+        reasons.append("distinct sellers unknown")
+    elif (distinct_sellers is not None and count > 0
             and distinct_sellers < min_sellers):
         reasons.append(
             f"distinct sellers {distinct_sellers} < {min_sellers}")
@@ -1388,20 +1392,65 @@ def _languages_line() -> str:
                      for code, name in SUPPORTED_LANGUAGES)
 
 
-def llms_txt(site: str, categories: list) -> str:
+
+def _indexable_hub_set(indexable_hubs):
+    """Normalize gated hub references to {(category_key, country)}.
+
+    Accepts sitemap paths ("/category/cars?country_code=SA") or
+    (key, cc) pairs. None means "not gated" (legacy/static callers
+    list every hub); an empty iterable means no hub currently clears
+    the landing gate and none may be linked.
+    """
+    if indexable_hubs is None:
+        return None
+    hubs = set()
+    for item in indexable_hubs or []:
+        if isinstance(item, (list, tuple)) and len(item) == 2:
+            hubs.add((str(item[0]).strip().lower(),
+                      str(item[1]).strip().upper()))
+            continue
+        match = re.fullmatch(
+            r"/category/([^/?#]+)\?country_code=([A-Za-z]{2})",
+            str(item or "").strip())
+        if match:
+            hubs.add((match.group(1).lower(), match.group(2).upper()))
+    return hubs
+
+
+def llms_txt(site: str, categories: list,
+             indexable_hubs=None) -> str:
     """llms.txt (llmstxt.org): H1 + blockquote + H2 sections whose
     entries are followable markdown links. Placeholder URL *patterns*
     are documented in code spans in one section; every category entry
     is a concrete link (default market SA — replace country_code with
-    AE/KW/QA/BH/OM/EG for the other isolated markets)."""
+    AE/KW/QA/BH/OM/EG for the other isolated markets). When
+    `indexable_hubs` is supplied (production route), only hubs
+    clearing the landing gate are linked."""
     site = str(site or "").rstrip("/")
+    hubs = _indexable_hub_set(indexable_hubs)
+
+    def hub_country(key):
+        # Only gate-clearing (indexable) hubs are linked when the
+        # caller supplies them: linking a thin/noindex hub from llms
+        # spends agent trust on a doorway. Prefer the default market,
+        # else the first gated market in registry order.
+        if hubs is None:
+            return DEFAULT_HUB_COUNTRY
+        gated = [cc for cc in SUPPORTED_COUNTRIES if (key, cc) in hubs]
+        if DEFAULT_HUB_COUNTRY in gated:
+            return DEFAULT_HUB_COUNTRY
+        return gated[0] if gated else None
+
     category_lines = "\n".join(
         f"- [{name_en} ({name_ar})]"
         f"({site}/category/{quote(key, safe='-._~')}"
-        f"?country_code={DEFAULT_HUB_COUNTRY}): "
-        f"category hub, default market {DEFAULT_HUB_COUNTRY}; "
+        f"?country_code={hub_country(key)}): "
+        f"category hub, market {hub_country(key)}; "
         f"replace country_code for other markets"
-        for key, name_ar, name_en in _category_rows(categories))
+        for key, name_ar, name_en in _category_rows(categories)
+        if hub_country(key)) or (
+        "- No category hub currently clears the indexability gate; "
+        "use the sitemap index below for indexable URLs.")
     guide_lines = "\n".join(
         f"- [{guide['title_ar']}]"
         f"({site}{_guides.guide_path(guide['slug'])}): "
@@ -1466,7 +1515,7 @@ Patterns (replace the braced parts; concrete links are below):
 ## Machine-readable access
 
 - [Full agent guide]({site}/llms-full.txt): expanded guide with every
-  category x country hub
+  indexable category x country hub
 - [Agent search API]({site}/api/agent/search): GET, read-only, ends in
   listing links, no payment (q, country_code, category, city,
   min_price, max_price, sort, limit, cursor)
@@ -1489,18 +1538,30 @@ directly between buyer and seller.
 """
 
 
-def llms_full_txt(site: str, categories: list) -> str:
+def llms_full_txt(site: str, categories: list,
+                  indexable_hubs=None) -> str:
     """llms-full.txt: same markdown-link contract as llms_txt, with a
-    concrete hub link for every category x country pair."""
+    concrete hub link for every category x country pair — or, when
+    `indexable_hubs` is supplied (production route), only for pairs
+    clearing the landing gate (thin/noindex hubs are never linked)."""
     site = str(site or "").rstrip("/")
+    gated = _indexable_hub_set(indexable_hubs)
     category_blocks = []
     for key, name_ar, name_en in _category_rows(categories):
+        countries = [cc for cc in SUPPORTED_COUNTRIES
+                     if gated is None or (key, cc) in gated]
+        if not countries:
+            continue
         hubs = " · ".join(
             f"[{cc}]({site}/category/{quote(key, safe='-._~')}"
             f"?country_code={cc})"
-            for cc in SUPPORTED_COUNTRIES)
+            for cc in countries)
         category_blocks.append(
             f"- {name_en} ({name_ar}, key `{key}`): {hubs}")
+    if not category_blocks:
+        category_blocks = [
+            "- No category hub currently clears the indexability "
+            "gate; use the sitemap index for indexable URLs."]
     guide_lines = "\n".join(
         f"- [{guide['title_ar']}]"
         f"({site}{_guides.guide_path(guide['slug'])}): "
@@ -1710,12 +1771,18 @@ def hub_sitemap_rows(rows: list, known_categories, resolve=None,
         if not key.get("city_only") and not (
                 "city_candidate" in key and key.get("city_candidate")):
             _merge_group(hubs, (category, country), count, sellers, last,
-                         image, image_title)
+                         image, image_title,
+                         capsule=row.get("capsule",
+                                         row.get("distinct_local_text")))
         for city_id in _row_city_scopes(key, country, city_name_ids):
             _merge_group(cities, (city_id, country), count, sellers,
-                         last, image, image_title)
+                         last, image, image_title,
+                         capsule=row.get("capsule",
+                                         row.get("distinct_local_text")))
             _merge_group(city_cats, (city_id, category, country),
-                         count, sellers, last, image, image_title)
+                         count, sellers, last, image, image_title,
+                         capsule=row.get("capsule",
+                                         row.get("distinct_local_text")))
     out = []
 
     def images_of(entry):
@@ -2412,11 +2479,28 @@ def indexable_child_links(children: list, page_type: str,
 
 
 def _merge_group(table: dict, key, count: int, sellers, last,
-                 image=None, image_title=None):
+                 image=None, image_title=None, capsule=None):
     entry = table.setdefault(key, {"n": 0, "sellers": set(),
                                    "sellers_known": False,
                                    "last": None, "image": None,
-                                   "image_title": None})
+                                   "image_title": None,
+                                   "capsule_known": False,
+                                   "distinct_local_text": False,
+                                   "capsule_stats": None})
+    if capsule is not None:
+        # Capsule parity: a merged group's sample is the union of its
+        # constituents', so a distinct local fact in any constituent
+        # survives the merge (OR, never AND).
+        entry["capsule_known"] = True
+        if isinstance(capsule, dict):
+            entry["distinct_local_text"] = bool(
+                entry["distinct_local_text"]
+                or capsule.get("distinct_local_text"))
+            entry["capsule_stats"] = (entry["capsule_stats"]
+                                      or capsule.get("stats"))
+        else:
+            entry["distinct_local_text"] = bool(
+                entry["distinct_local_text"] or capsule)
     entry["n"] += int(count or 0)
     if sellers is not None:
         entry["sellers_known"] = True
@@ -2438,9 +2522,23 @@ def _merge_group(table: dict, key, count: int, sellers, last,
 
 
 def _entry_gate(page_type: str, entry: dict) -> dict:
-    """Gate for an aggregated entry; unknown sellers do not block."""
+    """Gate for an aggregated sitemap entry, page-gate parity.
+
+    Unknown sellers fail closed (landing_gate). Capsule parity: when
+    the aggregation row carried capsule facts (``capsule`` dict or a
+    ``distinct_local_text`` flag, merged by _merge_group), they are
+    passed through so a sitemap row cannot clear a gate its page
+    would fail for lack of distinct local facts. The current server
+    aggregations do not project capsule facts, so today this is
+    count+sellers; projecting them is the documented remainder.
+    """
     sellers = len(entry["sellers"]) if entry.get("sellers_known") else None
-    return landing_gate(page_type, entry["n"], sellers)
+    capsule = None
+    if entry.get("capsule_known"):
+        capsule = {"distinct_local_text":
+                   bool(entry.get("distinct_local_text")),
+                   "stats": entry.get("capsule_stats")}
+    return landing_gate(page_type, entry["n"], sellers, capsule)
 
 
 def landing_sitemap_rows(model_rows: list, sector_rows: list,
@@ -2500,7 +2598,10 @@ def landing_sitemap_rows(model_rows: list, sector_rows: list,
                                       country, city),
                              row.get("n"), row.get("sellers"),
                              row.get("last"), row.get("image"),
-                             row.get("image_title"))
+                             row.get("image_title"),
+                             capsule=row.get(
+                                 "capsule",
+                                 row.get("distinct_local_text")))
     for row in sector_rows or []:
         key = row.get("_id") or {}
         country = str(key.get("country") or "").upper()
@@ -2524,7 +2625,10 @@ def landing_sitemap_rows(model_rows: list, sector_rows: list,
                 _merge_group(sectors, (scope, sector, country, city),
                              row.get("n"), row.get("sellers"),
                              row.get("last"), row.get("image"),
-                             row.get("image_title"))
+                             row.get("image_title"),
+                             capsule=row.get(
+                                 "capsule",
+                                 row.get("distinct_local_text")))
 
     def emit(table, page_type_of, path_of, priority_of, group_of):
         indexable = {}

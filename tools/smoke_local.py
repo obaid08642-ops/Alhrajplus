@@ -4282,6 +4282,160 @@ def main():
               f"msg={_msg_row9.get('location')}")
         c.delete(f"/api/blocks/{_uid9sa}", headers=_h9sa2)
 
+        # ---- Round 10: SEO landings / auction WS / locations-admin ----
+        import json as _json10
+        _bot10 = {"User-Agent": "Googlebot/2.1"}
+        _vc = _json10.load(open(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..",
+            "vercel.json")))
+        _src10 = [r.get("source", "") for r in _vc.get("rewrites", [])]
+        check("r10 vercel rewrites cover landing families",
+              all(any(s.startswith(p) for s in _src10) for p in
+                  ("/model/", "/jobs/", "/answer/", "/market/",
+                   "/guides", "/compare", "/llms-full.txt",
+                   "/agent/home.md")), f"{_src10}")
+        for _path10 in ("/model/cars/toyota/camry?country_code=SA",
+                        "/jobs/engineering?country_code=SA",
+                        "/guides", "/compare",
+                        "/market/cars/toyota/camry?country_code=SA"):
+            _r = c.get(_path10, headers=_bot10)
+            check(f"r10 landing bot {_path10.split('?')[0]}",
+                  _r.status_code in (200, 404), f"{_r.status_code}")
+        _r = c.get("/category/cars", headers=_bot10)
+        check("r10 unpinned landing cache private",
+              "private" in _r.headers.get("cache-control", ""),
+              _r.headers.get("cache-control", ""))
+        _r = c.get("/category/cars?country_code=SA", headers=_bot10)
+        check("r10 pinned landing cache public",
+              "public" in _r.headers.get("cache-control", ""),
+              _r.headers.get("cache-control", ""))
+        _r = c.get("/api/seo/landing?type=answer-cheapest")
+        check("r10 seo landing answer type 404 not 500",
+              _r.status_code == 404, f"{_r.status_code}")
+        _r = c.get("/sitemaps/listings/999.xml")
+        check("r10 listing sitemap beyond end 404",
+              _r.status_code == 404, f"{_r.status_code}")
+        _r = c.get("/sitemap.xml")
+        check("r10 sitemap index 200", _r.status_code == 200,
+              f"{_r.status_code}")
+        # Banned seller + legacy contact strip on bot listing.
+        async def _seed10():
+            base = {"user_id": _uid9sa, "category": "cars",
+                    "country_code": "SA", "status": "active",
+                    "moderation": "approved", "price": 1000,
+                    "images": [], "videos": [],
+                    "created_at": _dt8.now(_tz8.utc).isoformat()}
+            await server.db.listings.insert_many([
+                {**base, "id": f"smoke10-banned-{suffix}",
+                 "title": f"SMOKE10 banned {suffix}",
+                 "seller_banned": True},
+                {**base, "id": f"smoke10-legacy-{suffix}",
+                 "title": f"SMOKE10 legacy {suffix}",
+                 "custom_fields": {
+                     "contact_phone": f"LEGACYPHONE{suffix}",
+                     "whatsapp": f"LEGACYWA{suffix}",
+                     "reserve_price": 999}}])
+        _run9(_seed10())
+        _r = c.get(f"/listing/smoke10-banned-{suffix}", headers=_bot10)
+        check("r10 banned seller listing bot not indexable",
+              _r.status_code in (404, 410)
+              or "noindex" in _r.text.lower(), f"{_r.status_code}")
+        _r = c.get(f"/listing/smoke10-legacy-{suffix}", headers=_bot10)
+        check("r10 legacy cf contact stripped bot",
+              f"LEGACYPHONE{suffix}" not in _r.text
+              and f"LEGACYWA{suffix}" not in _r.text,
+              f"{_r.status_code}")
+        # Auction WS: EG snapshot, wrong-country 1008, terminal snapshot.
+        async def _seed_auc10():
+            base = {"user_id": _uid9sa, "category": "cars",
+                    "country_code": "EG", "moderation": "approved",
+                    "price": 1000, "images": [], "videos": [],
+                    "listing_format": "auction",
+                    "custom_fields": {"min_increment": 10},
+                    "created_at": _dt8.now(_tz8.utc).isoformat()}
+            await server.db.listings.insert_many([
+                {**base, "id": f"smoke10-auc-{suffix}",
+                 "title": "SMOKE10 auc", "status": "active"},
+                {**base, "id": f"smoke10-aucend-{suffix}",
+                 "title": "SMOKE10 auc end", "status": "ended"}])
+        _run9(_seed_auc10())
+        from starlette.websockets import WebSocketDisconnect as _WSD10
+        try:
+            with c.websocket_connect(
+                    f"/api/ws/auctions/smoke10-auc-{suffix}"
+                    "?country_code=EG") as _ws:
+                _snap = _ws.receive_json()
+            check("r10 auction WS EG snapshot",
+                  _snap.get("type") == "snapshot"
+                  and "reserve_price" not in str(_snap),
+                  f"{_snap}")
+        except Exception as _e:  # noqa: BLE001
+            check("r10 auction WS EG snapshot", False, repr(_e))
+        try:
+            with c.websocket_connect(
+                    f"/api/ws/auctions/smoke10-auc-{suffix}"
+                    "?country_code=SA") as _ws:
+                _ws.receive_json()
+            check("r10 auction WS wrong country 1008", False, "opened")
+        except _WSD10 as _e:
+            check("r10 auction WS wrong country 1008",
+                  _e.code == 1008, f"{_e.code}")
+        try:
+            with c.websocket_connect(
+                    f"/api/ws/auctions/smoke10-aucend-{suffix}"
+                    "?country_code=EG") as _ws:
+                _snap = _ws.receive_json()
+            check("r10 auction WS terminal snapshot",
+                  _snap.get("ended") is True, f"{_snap}")
+        except Exception as _e:  # noqa: BLE001
+            check("r10 auction WS terminal snapshot", False, repr(_e))
+        try:
+            server.BidIn(amount=float("inf"))
+            check("r10 BidIn inf rejected", False, "accepted")
+        except Exception:  # noqa: BLE001
+            check("r10 BidIn inf rejected", True)
+        # Locations-admin.
+        _r = c.get("/api/locations/admin/overview", headers=_h9admin)
+        check("r10 locations admin overview",
+              _r.status_code == 200 and "SA" in _r.text,
+              f"{_r.status_code}")
+        _r = c.get("/api/locations/admin/nodes?country=US",
+                   headers=_h9admin)
+        check("r10 locations admin country US 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.get("/api/locations/admin/nodes?country=SA&limit=-1",
+                   headers=_h9admin)
+        check("r10 locations admin limit -1 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.get("/api/locations/cache/stats", headers=_h9admin)
+        check("r10 locations cache stats admin",
+              _r.status_code == 200, f"{_r.status_code}")
+        _r = c.post("/api/locations/admin/nodes", headers=_h9admin,
+                    json={"country": "BH", "level": "adm1",
+                          "name_ar": f"منطقة دخان {suffix}",
+                          "name_en": f"Smoke10 Region {suffix}"})
+        _adm1_10 = _r.json().get("id") if _r.status_code == 200 else None
+        check("r10 locations create adm1", bool(_adm1_10),
+              f"{_r.status_code} {_r.text[:100]}")
+        _r = c.post("/api/locations/admin/nodes", headers=_h9admin,
+                    json={"country": "BH", "level": "adm2",
+                          "parent_id": _adm1_10,
+                          "name_ar": f"مدينة دخان {suffix}",
+                          "name_en": f"Smoke10 City {suffix}"})
+        _adm2_10 = _r.json().get("id") if _r.status_code == 200 else None
+        check("r10 locations create adm2 child", bool(_adm2_10),
+              f"{_r.status_code} {_r.text[:100]}")
+        _r = c.request("DELETE",
+                       f"/api/locations/admin/nodes/{_adm1_10}",
+                       headers=_h9admin)
+        check("r10 locations delete parent with children 422",
+              _r.status_code == 422, f"{_r.status_code}")
+        _r = c.post("/api/locations/admin/nodes", headers=_h9admin,
+                    json={"country": "SA", "level": "city",
+                          "name_ar": "مدينة", "name_en": "City"})
+        check("r10 locations SA city level 422",
+              _r.status_code == 422, f"{_r.status_code}")
+
     return finish()
 
 

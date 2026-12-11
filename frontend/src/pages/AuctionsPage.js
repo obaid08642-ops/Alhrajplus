@@ -170,7 +170,7 @@ function BidDialog({ listing, onClose, onPlaced }) {
     // Live subscription — replaces 2-3s polling. Returns latest top bid + count
     // pushed directly from the server via WebSocket. Falls back to REST bids
     // history below for the timeline list.
-    const live = useAuctionLive(listing.id);
+    const live = useAuctionLive(listing.id, listing.country_code);
     const top = live.topBid || bids[0] || null;
     const auctionEndAt = live.auctionEndAt || listing.auction_end_at || listing.custom_fields?.end_time;
     const liveCount = live.bidCount || bids.length;

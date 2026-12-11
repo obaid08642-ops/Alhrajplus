@@ -147,8 +147,12 @@ def test_category_hub_thin_noindex_and_hreflang():
     thin = server._category_seo_html(category, 2, [], "EG")
     assert 'content="noindex, follow"' in thin
     assert 'hreflang="ar-EG"' not in thin
-    full = server._category_seo_html(category, 12, [], "EG",
-                                     indexable_countries=["EG", "SA"])
+    # Indexable needs proven distinct sellers + capsule facts
+    # (unknown sellers fail closed in landing_gate).
+    full = server._category_seo_html(
+        category, 12, [], "EG", indexable_countries=["EG", "SA"],
+        capsule={"distinct_local_text": True, "text_ar": "حقائق محلية"},
+        distinct_sellers=4)
     assert 'content="index, follow' in full
     assert 'hreflang="ar-EG"' in full and 'hreflang="ar-SA"' in full
     assert 'hreflang="ar-KW"' not in full
