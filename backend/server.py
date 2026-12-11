@@ -37,7 +37,7 @@ from fastapi import FastAPI, Request, Response, HTTPException, Depends, Query, A
 from fastapi.responses import RedirectResponse, HTMLResponse, PlainTextResponse, JSONResponse, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo.errors import DuplicateKeyError
 from cryptography.fernet import Fernet, InvalidToken
@@ -74,6 +74,7 @@ import job_applications as _jobs
 import ai_suggestions as _ai_sugg
 import listing_format as _lfmt
 from price_position import compute_price_position
+import decision_numbers as _decision
 from search_engine import (
     normalize_arabic,
     build_search_blob,
@@ -970,11 +971,15 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     # compose flow uses them) but are rate-limited + input-bounded;
     # they were previously in NO bucket at all.
     if method == "POST" and path in ("/api/ai/price-suggest",
-                                     "/api/listings/suggest-price"):
+                                     "/api/listings/suggest-price",
+                                     "/api/valuation"):
         return "price_stats"
     if method == "GET" and (path.startswith("/api/ai/price-badge/")
                             or (path.startswith("/api/listings/")
-                                and path.endswith("/price-position"))):
+                                and path.endswith(("/price-position",
+                                                   "/valuation")))
+                            or (path.startswith("/api/sellers/")
+                                and path.endswith("/response-time"))):
         return "price_stats"
     if method == "POST" and path.startswith("/api/listings/") and (
             path.endswith("/click") or path.endswith("/view")):
@@ -6263,6 +6268,240 @@ async def listing_price_position(listing_id: str):
 
 
 # ============================================================
+# Valuation — market estimate + expected days to sell (batch 2)
+# ============================================================
+def _sold_stats_query(country_code, category=None, subcategory=None,
+                      exclude_id=None, city=None):
+    """Comparable law for SOLD listings: the _price_stats_query law
+    (one country, local currency, no free/on-request/auction, approved
+    moderation, no demo/banned/test rows) with the live-status clauses
+    swapped for status=sold + a real sold_at stamp. Expired/ended
+    listings never sold, so they never measure days-to-sell."""
+    q, cc, code = _price_stats_query(
+        country_code, category, subcategory, exclude_id=exclude_id,
+        city=city)
+    clauses = []
+    for clause in q.get("$and") or []:
+        if clause == {"status": "active"}:
+            clauses.append({"status": "sold"})
+            continue
+        # Expiry/auction-end clauses are $or wrappers in the public
+        # filter ({"$or": [{"expires_at": ...}, ...]}), NOT bare
+        # {"expires_at": ...} dicts — matching the bare shape kept
+        # them, so every sold row aged out of the sample the day its
+        # old expiry passed (re-review batch2).
+        or_keys = set()
+        for sub in clause.get("$or") or []:
+            if isinstance(sub, dict):
+                or_keys |= set(sub)
+        if or_keys and or_keys <= {"expires_at", "auction_end_at"}:
+            continue  # a sold listing may sit past its old expiry
+        clauses.append(clause)
+    clauses.append({"sold_at": {"$exists": True, "$nin": [None, ""]}})
+    # Renewal resets created_at (republish bumps it to now), so a
+    # republished-then-sold row would report days since renewal, not
+    # days on market. No original-listed stamp exists to correct
+    # with, so republished rows leave the days sample entirely.
+    clauses.append({"$or": [
+        {"republish_count": {"$exists": False}},
+        {"republish_count": None},
+        {"republish_count": {"$lte": 0}}]})
+    clauses.append({"$or": [
+        {"last_republished_at": {"$exists": False}},
+        {"last_republished_at": None},
+        {"last_republished_at": ""}]})
+    q["$and"] = clauses
+    return q, cc, code
+
+
+_VALUATION_PER_SELLER_CAP = 3
+
+
+def _cap_per_seller(rows, cap=_VALUATION_PER_SELLER_CAP):
+    """Anti-flooding cap for valuation samples (re-review batch2):
+    one seller posting/marking-sold 8 lookalikes must not BE the
+    market. At most ``cap`` rows per seller enter a sample, so the
+    8-sample gate needs at least three distinct sellers; a dealer's
+    genuine inventory still contributes. Rows without a seller id
+    (legacy) each count as their own seller."""
+    seen, out = {}, []
+    for row in rows or []:
+        uid = row.get("user_id") if isinstance(row, dict) else None
+        if uid:
+            if seen.get(uid, 0) >= cap:
+                continue
+            seen[uid] = seen.get(uid, 0) + 1
+        out.append(row)
+    return out
+
+
+async def _valuation_payload(country_code, category, subcategory=None,
+                             city=None, exclude_id=None,
+                             subject_price=None):
+    """Estimate + days-to-sell over widening comparable scopes.
+
+    Scopes widen city+subcategory -> country+subcategory ->
+    country+category (same ladder as price-position); the estimate
+    and the days figure widen independently, each stopping at the
+    first scope that clears its 8-sample honesty gate. Below the
+    gate the value is None with a reason — never extrapolated."""
+    cc = country_code_or_default(country_code)
+    _symbol, currency_code = normalize_currency(cc, None)
+    scopes = []
+    if subcategory and city:
+        scopes.append(("city_subcategory", subcategory, city))
+    if subcategory:
+        scopes.append(("country_subcategory", subcategory, None))
+    elif city:
+        scopes.append(("city_category", None, city))
+    scopes.append(("country_category", None, None))
+
+    estimate = position = None
+    estimate_samples = 0
+    for scope, sub, scope_city in scopes:
+        q, _cc, _code = _price_stats_query(
+            cc, category, sub, exclude_id=exclude_id, city=scope_city)
+        items = await db.listings.find(
+            q, {"_id": 0, "price": 1, "user_id": 1}).sort(
+            [("created_at", -1), ("id", -1)]).limit(500).to_list(
+            length=500)
+        prices = _finite_prices(_cap_per_seller(items))
+        estimate_samples = max(estimate_samples, len(prices))
+        estimate = _decision.valuation_estimate(prices, scope)
+        if estimate is not None:
+            if subject_price:
+                position = compute_price_position(
+                    float(subject_price), prices, scope)
+            break
+
+    days = None
+    days_samples = 0
+    for scope, sub, scope_city in scopes:
+        q, _cc, _code = _sold_stats_query(
+            cc, category, sub, exclude_id=exclude_id, city=scope_city)
+        rows = await db.listings.find(
+            q, {"_id": 0, "created_at": 1, "sold_at": 1,
+                "user_id": 1}).sort(
+            [("sold_at", -1), ("id", -1)]).limit(500).to_list(length=500)
+        durations = []
+        _now = datetime.now(timezone.utc)
+        for row in _cap_per_seller(rows):
+            created = _decision.parse_dt(row.get("created_at"))
+            sold = _decision.parse_dt(row.get("sold_at"))
+            # A future sold_at (clock skew beyond an hour, or a
+            # manipulated stamp) is not a sale that happened.
+            if created and sold and sold <= _now + timedelta(hours=1):
+                durations.append(
+                    (sold - created).total_seconds() / 86400.0)
+        days = _decision.expected_days_to_sell(durations, scope)
+        days_samples = max(
+            days_samples,
+            sum(1 for d in durations if 0 <= d <= 3650))
+        if days is not None:
+            break
+
+    return {
+        "estimate": estimate,
+        "estimate_reason": None if estimate else "insufficient_samples",
+        "estimate_samples": estimate_samples,
+        "expected_days_to_sell": days,
+        "expected_days_reason": (
+            None if days else "insufficient_samples"),
+        "expected_days_samples": days_samples,
+        "position": position,
+        "country_code": cc,
+        "currency_code": currency_code,
+    }
+
+
+@api.get("/listings/{listing_id}/valuation")
+async def listing_valuation(listing_id: str, request: Request = None):
+    """Market valuation for one public listing (batch 2).
+
+    Same visibility + comparable-price law as price-position: a
+    non-public listing gets no estimate, and the subject's own price
+    only enters the position when it is a real local asking price.
+    The estimate itself is category market data, so it still answers
+    for a public free/on-request listing (position stays None)."""
+    listing = await db.listings.find_one(
+        {"id": listing_id},
+        {"_id": 0, "price": 1, "category": 1, "subcategory": 1,
+         "city": 1, "country_code": 1, "currency": 1, "user_id": 1,
+         "currency_code": 1, "custom_fields": 1, "listing_format": 1})
+    if not listing or listing.get("user_id") in \
+            await _viewer_blocked_ids(request):
+        # A blocked seller's listing gets no valuation either — the
+        # block hides the seller, not just the card (batch1 law).
+        return {"estimate": None, "reason": "not_public",
+                "expected_days_to_sell": None, "position": None}
+    cc = country_code_or_default(listing.get("country_code"))
+    if not await db.listings.find_one(
+            public_listing_filter_for_country(cc, {"id": listing_id}),
+            {"_id": 1}):
+        return {"estimate": None, "reason": "not_public",
+                "expected_days_to_sell": None, "position": None,
+                "country_code": cc}
+    subject_price = (float(listing["price"])
+                     if _subject_price_comparable(listing, cc) else None)
+    payload = await _valuation_payload(
+        cc, listing.get("category"), listing.get("subcategory"),
+        city=listing.get("city"), exclude_id=listing_id,
+        subject_price=subject_price)
+    payload["listing_id"] = listing_id
+    payload["reason"] = payload["estimate_reason"]
+    return payload
+
+
+class ValuationIn(BaseModel):
+    category: str = Field(min_length=1, max_length=80)
+    subcategory: Optional[str] = Field(default=None, max_length=80)
+    city: Optional[str] = Field(default=None, max_length=120)
+    country_code: Optional[str] = Field(default=None, max_length=8)
+    price: Optional[float] = Field(
+        default=None, gt=0, le=1_000_000_000_000, allow_inf_nan=False)
+
+    @field_validator("price", mode="before")
+    @classmethod
+    def _price_not_bool(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("price must be a number")
+        return value
+
+
+@api.post("/valuation")
+async def valuation(body: ValuationIn):
+    """Pre-listing valuation for a would-be seller (batch 2).
+
+    Anonymous like the other price statistics (public aggregates,
+    rate-limited in the price_stats bucket, input-bounded). Country
+    isolation is absolute: comparables come from exactly one market
+    and its currency; a subcategory from another category is a 422,
+    never silently widened into a different market segment."""
+    if (body.country_code or "").strip() and \
+            body.country_code.strip().upper() \
+            not in supported_country_codes():
+        # An explicitly supplied unsupported market is a 422, never
+        # silently re-homed to the SA default estimate.
+        raise HTTPException(422, "الدولة غير مدعومة")
+    category = _validated_stats_category(body.category)
+    subcategory = (body.subcategory or "").strip().lower() or None
+    if subcategory:
+        resolved = resolve_subcategory(category, subcategory)
+        if not resolved or resolved[0] != category:
+            raise HTTPException(422, "التصنيف الفرعي غير صالح")
+        subcategory = resolved[1]
+    city = (body.city or "").strip() or None
+    payload = await _valuation_payload(
+        body.country_code, category, subcategory, city=city,
+        subject_price=body.price)
+    payload["category"] = category
+    payload["subcategory"] = subcategory
+    payload["city"] = city
+    payload["reason"] = payload["estimate_reason"]
+    return payload
+
+
+# ============================================================
 # Top Deals of the Day — aggregates best deals across categories
 # ============================================================
 @api.get("/deals/today")
@@ -6313,7 +6552,11 @@ async def todays_deals(request: Request, country_code: Optional[str] = None, lim
 
     # Sort by discount percentage
     deals.sort(key=lambda d: d["discount_pct"], reverse=True)
-    return deals[:limit]
+    deals = deals[:limit]
+    # Card law: prune embed-source cf keys + attach lean embeds,
+    # exactly like every other card feed (re-review batch2).
+    await _attach_card_extras(deals, _card_lang(request))
+    return deals
 
 
 # ============================================================
@@ -7233,7 +7476,14 @@ CARD_PROJECTION = {
            # pruned back out of custom_fields by _attach_card_facts /
            # _attach_seller_trust (licence numbers never ride cards).
            "seller_type", "listed_by", "employer_type",
-           "agent_license", "trakheesi_permit"})},
+           "agent_license", "trakheesi_permit",
+           # Batch2 declared-condition / decision-number inputs.
+           "condition", "paint_status", "accident_history",
+           "inspection_status", "repair_history", "battery_health",
+           "warranty", "service_history", "finishing_level",
+           "health_status", "down_payment", "monthly_installment",
+           "installment_months", "installment_years", "over_amount",
+           "paid_amount"})},
 }
 
 
@@ -7555,10 +7805,55 @@ def _round_public_coords(item):
     return item
 
 
+def _attach_decision_blocks(item, card=False):
+    """Embed declared condition_block + decision_numbers (batch2).
+
+    Detail gets the full condition items; cards stay lean (grade +
+    badges, numbers only when declared). Both are computed solely
+    from seller-declared custom_fields and carry
+    declared_not_verified — never a verification claim. The listing
+    price is dropped from the numbers embed (already on the payload).
+    """
+    if not isinstance(item, dict):
+        return item
+    try:
+        block = _decision.condition_block(item)
+        numbers = _decision.decision_numbers(item)
+    except Exception:
+        return item
+    if card:
+        if block["badges"] or block["grade"]:
+            item["condition_block"] = {
+                "grade": block["grade"],
+                "badges": block["badges"],
+                "declared_not_verified": True,
+            }
+    elif block["items"]:
+        item["condition_block"] = block
+    if _decision.has_decision_numbers(numbers):
+        numbers.pop("price", None)
+        # Declared money rides the listing's currency (country default
+        # when the legacy row carries none) so clients never label an
+        # EGP figure with a fallback ر.س (re-review batch2).
+        numbers["currency_code"] = (
+            str(item.get("currency_code") or "").strip().upper()
+            or normalize_currency(
+                country_code_or_default(item.get("country_code")),
+                None)[1])
+        if not numbers.get("inconsistencies"):
+            numbers.pop("inconsistencies", None)
+        item["decision_numbers"] = numbers
+    return item
+
+
 async def _attach_card_extras(items, lang="ar", prune=True):
     # Trust/seller_type first: card-facts pruning would strip the
     # declared-trader custom_fields the classification reads.
     await _attach_seller_trust(items)
+    # Decision embeds next, while their source keys are still present;
+    # card-facts pruning then drops those keys from custom_fields.
+    for _it in items or []:
+        _attach_decision_blocks(_it, card=True)
     _attach_card_facts(items, lang, prune=prune)
     for _it in items:
         _round_public_coords(_it)
@@ -8687,6 +8982,7 @@ async def run_saved_search(sid: str, country_code: Optional[str] = None, limit: 
     _blocked = await _blocked_user_ids(user["id"])
     if _blocked:
         items = [x for x in items if x.get("user_id") not in _blocked]
+    await _attach_card_extras(items)
     return {"saved_search": saved,
             "items": [_strip_auction_secrets(x) for x in items],
             "total": count}
@@ -9780,6 +10076,8 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
     item["re_license"] = _re_license_block(item)
     item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
     await _attach_auction_state(item)
+    # Batch2: declared condition block + decision numbers (detail-full).
+    _attach_decision_blocks(item)
     _public_feed_scrub(item)
     # Phase 9 cache honesty: detail carries seller phone — never shared-cache it.
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
@@ -9903,6 +10201,8 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     item["re_license"] = _re_license_block(item)
     item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
     await _attach_auction_state(item)
+    # Batch2: declared condition block + decision numbers (detail-full).
+    _attach_decision_blocks(item)
     _public_feed_scrub(item)
     return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
 
@@ -12260,6 +12560,7 @@ async def list_favorites(country_code: Optional[str] = None, user: dict = Depend
     listings = await db.listings.find(public_listing_filter_for_country(active_cc, {"id": {"$in": listing_ids}}), CARD_PROJECTION).to_list(length=500)
     _blocked = await _blocked_user_ids(user["id"])
     listings = [x for x in listings if x.get("user_id") not in _blocked]
+    await _attach_card_extras(listings)
     return [_strip_auction_secrets(x) for x in listings]
 
 
@@ -12469,6 +12770,7 @@ async def list_hidden_listings(country_code: Optional[str] = None, user: dict = 
         public_listing_filter_for_country(
             active_cc, {"id": {"$in": listing_ids}}),
         CARD_PROJECTION).to_list(length=1000) if listing_ids else []
+    await _attach_card_extras(listings)
     by_id = {x["id"]: x for x in listings if x.get("id")}
     items = []
     for row in rows:
@@ -20555,6 +20857,74 @@ async def seller_trust_graph(seller_id: str, request: Request = None, country_co
             "active_count": active,
             "factors": [{"key": c["key"], "impact": c["points"]}
                         for c in trust["criteria"] if c["points"]]}
+
+
+@api.get("/sellers/{seller_id}/response-time")
+async def seller_response_time(seller_id: str, request: Request = None):
+    """Median first-reply time from real chat history (batch 2).
+
+    One sample per conversation: first incoming message -> the
+    seller's first reply. Scoped to the seller's own country only
+    (conversations/messages carry country_code; legacy rows without
+    one are excluded rather than guessed into a market). Scan is
+    capped (200 recent conversations, 5000 recent messages) and the
+    answer is null below 3 samples — a new seller shows nothing,
+    never an invented "usually replies within an hour"."""
+    seller = await db.users.find_one(
+        {"id": seller_id, "banned": {"$ne": True}},
+        {"_id": 0, "id": 1, "country_code": 1})
+    if not seller or seller_id in await _viewer_blocked_ids(request):
+        raise HTTPException(404, "Seller not found")
+    cc = country_code_or_default(seller.get("country_code"))
+    convos = await db.conversations.find(
+        {"participants": seller_id, "country_code": cc},
+        {"_id": 0, "id": 1, "participants": 1}).sort(
+        "last_ts", -1).limit(200).to_list(length=200)
+    # Counterparties in a block relationship with the seller (either
+    # way) or banned accounts never mint a sample: a blocked/banned
+    # alt must not be able to farm a "replies within an hour" badge.
+    _excluded_counterparts = set(await _blocked_user_ids(seller_id))
+    _counterpart_ids = sorted({
+        pid for c in convos for pid in (c.get("participants") or [])
+        if pid and pid != seller_id})
+    if _counterpart_ids:
+        async for _u in db.users.find(
+                {"id": {"$in": _counterpart_ids}, "banned": True},
+                {"_id": 0, "id": 1}):
+            _excluded_counterparts.add(_u["id"])
+    participants = {}
+    for c in convos:
+        parties = [pid for pid in (c.get("participants") or []) if pid]
+        if not c.get("id") or seller_id not in parties:
+            continue
+        if any(pid in _excluded_counterparts for pid in parties
+               if pid != seller_id):
+            continue
+        participants[c["id"]] = parties
+    convo_ids = sorted(participants)
+    samples = []
+    if convo_ids:
+        # Ascending scan (re-review batch2): newest-first truncation
+        # dropped each busy conversation's FIRST incoming message and
+        # measured the reply from a later one — a fabricated shorter
+        # latency. Oldest-first truncation can only LOSE a sample
+        # (reply beyond the cap), never shorten one.
+        messages = await db.messages.find(
+            {"convo_id": {"$in": convo_ids}, "country_code": cc,
+             "deleted": {"$ne": True}},
+            {"_id": 0, "convo_id": 1, "sender_id": 1,
+             "receiver_id": 1, "ts": 1, "created_at": 1,
+             "hidden_for": 1, "type": 1, "is_system": 1}).sort(
+            "ts", 1).limit(5000).to_list(length=5000)
+        samples = _decision.first_response_minutes(
+            messages, seller_id, participants=participants)
+    summary = _decision.response_time_summary(samples)
+    if summary is None:
+        return {"seller_id": seller_id, "country_code": cc,
+                "median_minutes": None, "bucket": None,
+                "samples": len(samples),
+                "reason": "insufficient_samples"}
+    return {"seller_id": seller_id, "country_code": cc, **summary}
 
 
 @api.get("/users/me/trust")
