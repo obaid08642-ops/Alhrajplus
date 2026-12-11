@@ -337,7 +337,7 @@ def test_digest_escapes_title_and_name(db, monkeypatch):
             server.resend.Emails, "send",
             lambda params: sent.update(params))
         await db.users.insert_one(
-            {"id": "u1", "email": "u@example.com",
+            {"id": "u1", "email": "u@example.com", "email_verified": True,
              "name": "<script>alert(1)</script>", "language": "en"})
         await db.listings.insert_one(listing(
             user_id="u1", title="<img src=x onerror=alert(1)>",

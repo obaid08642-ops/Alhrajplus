@@ -4182,9 +4182,16 @@ def catalog_payload(name, lang="ar", brand=None, model=None, country=None):
             if lang == "ar":
                 label = ar_label(e, country) or label
             entry = {"key": e["key"], "label": label, "labels": e["labels"]}
-            for meta in ("label_ar_by_country", "search_synonyms_ar", "countries"):
+            for meta in ("search_synonyms_ar", "countries"):
                 if e.get(meta):
                     entry[meta] = e[meta]
+            # Smoke16-B country scope: only this market's Arabic
+            # label variant, never every country's map.
+            _by_country = e.get("label_ar_by_country")
+            if isinstance(_by_country, dict) and country \
+                    and _by_country.get(country):
+                entry["label_ar_by_country"] = {
+                    country: _by_country[country]}
             out.append(entry)
         return out
 

@@ -342,24 +342,29 @@ def _fake_httpx(monkeypatch, tok_payload, me_payload):
     monkeypatch.setattr(server.httpx, "AsyncClient", _Client)
 
 
-def _x_state(fake, state="st-x"):
-    fake.x_oauth_states.docs.append({
-        "state": state, "code_verifier": "v",
-        "mobile_redirect": "harajplus://auth/callback",
-        "expires_at": NOW + timedelta(minutes=10)})
+def _x_state(fake, state="st-x", mobile=True):
+    # Smoke16-A: POST callback is the WEB channel — a mobile state
+    # there is rejected, so POST tests seed a bound web state.
+    doc = {"state": state, "code_verifier": "v",
+           "expires_at": NOW + timedelta(minutes=10)}
+    if mobile:
+        doc["mobile_redirect"] = "harajplus://auth/callback"
+    else:
+        doc["browser_binding_hash"] = server._oauth_binding_hash("b-x")
+    fake.x_oauth_states.docs.append(doc)
 
 
 def test_x_callback_link_mismatch_409_not_nameerror(fake, monkeypatch):
     monkeypatch.setattr(server, "X_CLIENT_ID", "cid")
     monkeypatch.setattr(server, "X_CLIENT_SECRET", "sec")
-    _x_state(fake)
+    _x_state(fake, mobile=False)
     fake.users.docs.append({"id": "other", "email": "x_42@x.local",
                             "x_id": "99", "banned": False})
     _fake_httpx(monkeypatch, {"access_token": "t"},
                 {"data": {"id": "42", "username": "bob"}})
     with pytest.raises(HTTPException) as e:
         run(server.x_oauth_callback(
-            server.XCallbackIn(code="c", state="st-x"), _Req(), Response()))
+            server.XCallbackIn(code="c", state="st-x", browser_binder="b-x"), _Req(), Response()))
     assert e.value.status_code == 409
     assert fake.users.docs[0]["x_id"] == "99"  # never re-pointed
 
@@ -367,21 +372,21 @@ def test_x_callback_link_mismatch_409_not_nameerror(fake, monkeypatch):
 def test_x_callback_banned_403_and_bad_provider_json(fake, monkeypatch):
     monkeypatch.setattr(server, "X_CLIENT_ID", "cid")
     monkeypatch.setattr(server, "X_CLIENT_SECRET", "sec")
-    _x_state(fake)
+    _x_state(fake, mobile=False)
     fake.users.docs.append({"id": "b1", "email": "x_42@x.local",
                             "x_id": "42", "banned": True})
     _fake_httpx(monkeypatch, {"access_token": "t"},
                 {"data": {"id": 42, "username": "bob"}})
     with pytest.raises(HTTPException) as e:
         run(server.x_oauth_callback(
-            server.XCallbackIn(code="c", state="st-x"), _Req(), Response()))
+            server.XCallbackIn(code="c", state="st-x", browser_binder="b-x"), _Req(), Response()))
     assert e.value.status_code == 403
     # Non-JSON / non-object provider bodies fail cleanly, never 500.
-    _x_state(fake, "st-y")
+    _x_state(fake, "st-y", mobile=False)
     _fake_httpx(monkeypatch, ValueError("no json"), ["list"])
     with pytest.raises(HTTPException) as e:
         run(server.x_oauth_callback(
-            server.XCallbackIn(code="c", state="st-y"), _Req(), Response()))
+            server.XCallbackIn(code="c", state="st-y", browser_binder="b-x"), _Req(), Response()))
     assert e.value.status_code == 401
 
 
@@ -560,10 +565,16 @@ def test_auth_get_cache_headers_and_sessions_precedence(fake):
 
 
 def test_oauth_starts_no_store(fake, monkeypatch):
-    monkeypatch.setattr(server, "X_CLIENT_ID", "cid")
-    monkeypatch.setattr(server, "SNAPCHAT_CLIENT_ID", "cid")
-    monkeypatch.setattr(server, "GOOGLE_CLIENT_ID", "cid")
-    monkeypatch.setattr(server, "APPLE_CLIENT_ID", "cid")
+    for _name in ("X_CLIENT_ID", "X_CLIENT_SECRET",
+                  "SNAPCHAT_CLIENT_ID", "SNAPCHAT_CLIENT_SECRET",
+                  "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+                  "APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID",
+                  "APPLE_PRIVATE_KEY"):
+        monkeypatch.setattr(server, _name, "cid")
+    monkeypatch.setattr(server, "GOOGLE_REDIRECT_URI",
+                        "https://backend.example/api/auth/google/callback")
+    monkeypatch.setattr(server, "APPLE_REDIRECT_URI",
+                        "https://backend.example/api/auth/apple/callback")
     for start in (server.x_oauth_start, server.snap_oauth_start,
                   server.google_oauth_start, server.apple_oauth_start):
         resp = Response()

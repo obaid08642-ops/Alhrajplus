@@ -18,6 +18,14 @@ def normalize_language(value) -> str:
 
 # template_id -> lang -> (title, body) with {param} placeholders.
 TEMPLATES: dict = {
+    "support_reply": {
+        "ar": ("رد جديد من الدعم", "ردّ فريق الدعم على تذكرتك: {text}"),
+        "en": ("New support reply", "Support replied to your ticket: {text}"),
+        "ur": ("سپورٹ کا نیا جواب", "سپورٹ نے آپ کے ٹکٹ کا جواب دیا: {text}"),
+        "hi": ("सहायता का नया जवाब", "सहायता ने आपके टिकट का जवाब दिया: {text}"),
+        "bn": ("সাপোর্টের নতুন উত্তর", "সাপোর্ট আপনার টিকিটে উত্তর দিয়েছে: {text}"),
+        "fr": ("Nouvelle réponse du support", "Le support a répondu à votre ticket : {text}"),
+    },
     "listing_approved": {
         "ar": ("✅ تمت الموافقة على إعلانك", "«{title}» متاح الآن للجميع"),
         "en": ("✅ Your listing was approved", "“{title}” is now visible to everyone"),

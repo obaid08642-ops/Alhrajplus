@@ -26,8 +26,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Mapping, Optional
 
 logger = logging.getLogger(__name__)
@@ -373,24 +374,47 @@ def _is_duplicate_key(exc: BaseException) -> bool:
             or getattr(exc, "code", None) == 11000)
 
 
-async def claim_daily_digest(db: Any, day: str) -> bool:
+DIGEST_LEASE_SECONDS = 1800
+
+
+async def claim_daily_digest(db: Any, day: str,
+                             lease_seconds: int = DIGEST_LEASE_SECONDS):
     """Atomically claim ``day`` (YYYY-MM-DD, UTC) for the daily digest.
 
-    One settings document {_key: "daily_digest_claim", value: {day, ...}}.
-    The filter only matches when the stored day differs, so exactly one
-    caller wins: a concurrent loser either matches nothing and its upsert
-    insert collides with the unique _key index (DuplicateKey -> False), or
-    observes the winner's day and also collides. Requires the settings
-    _key unique index from INDEX_REGISTRY to be in place. Other database
-    errors propagate to the caller.
+    Smoke16-A lease: the claim is a RUNNING lease, not a permanent
+    sent marker. A process that dies mid-run no longer burns the
+    whole day — once ``lease_expires_at`` passes, another caller may
+    reclaim the same day (per-user sent markers in the caller stop
+    double-sends). A COMPLETED claim (complete_daily_digest) and a
+    legacy claim with no lease/status are never reclaimed same-day.
+    Exactly one concurrent caller wins: losers match nothing and
+    their upsert insert collides with the unique _key index
+    (DuplicateKey -> False). Requires the settings _key unique
+    index from INDEX_REGISTRY. Other database errors propagate.
+
+    Round16-D fencing: the winner gets a fencing TOKEN (str);
+    losers get False. complete/release must present the token —
+    a stale holder whose lease was reclaimed can no longer
+    complete (burning the new holder's day) or release (deleting
+    the new holder's claim) after the fact.
     """
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    lease_iso = (now + timedelta(seconds=max(60, int(lease_seconds)))).isoformat()
+    fencing_token = secrets.token_urlsafe(24)
     try:
         result = await _collection(db, "settings").update_one(
-            {"_key": DIGEST_CLAIM_KEY, "value.day": {"$ne": day}},
+            {"_key": DIGEST_CLAIM_KEY, "$or": [
+                {"value.day": {"$ne": day}},
+                {"value.day": day, "value.status": "running",
+                 "value.lease_expires_at": {"$lte": now_iso}},
+            ]},
             {"$set": {
                 "_key": DIGEST_CLAIM_KEY,
-                "value": {"day": day, "claimed_at": now_iso},
+                "value": {"day": day, "claimed_at": now_iso,
+                          "status": "running",
+                          "fencing_token": fencing_token,
+                          "lease_expires_at": lease_iso},
                 "updated_at": now_iso,
             }},
             upsert=True,
@@ -400,21 +424,52 @@ async def claim_daily_digest(db: Any, day: str) -> bool:
             return False
         raise
     if getattr(result, "upserted_id", None) is not None:
-        return True
+        return fencing_token
+    if getattr(result, "matched_count", 0) \
+            or getattr(result, "modified_count", 0):
+        return fencing_token
+    return False
+
+
+async def complete_daily_digest(db: Any, day: str,
+                                fencing_token: str = "") -> bool:
+    """Mark ``day``'s claim completed (Smoke16-A): only a run with
+    no failed recipients may complete; a completed day is never
+    reclaimed, however old its lease is. Round16-D: guarded by
+    the fencing token — a stale holder (lease reclaimed) or a
+    caller without the token cannot complete another run's day."""
+    if not fencing_token:
+        return False
+    now_iso = datetime.now(timezone.utc).isoformat()
+    result = await _collection(db, "settings").update_one(
+        {"_key": DIGEST_CLAIM_KEY, "value.day": day,
+         "value.fencing_token": fencing_token,
+         "value.status": "running"},
+        {"$set": {"value.status": "completed",
+                  "value.completed_at": now_iso,
+                  "value.lease_expires_at": None,
+                  "updated_at": now_iso}})
     return bool(getattr(result, "matched_count", 0)
                 or getattr(result, "modified_count", 0))
 
 
-async def release_daily_digest(db: Any, day: str) -> bool:
+async def release_daily_digest(db: Any, day: str,
+                               fencing_token: str = "") -> bool:
     """Release ``day``'s claim after a failed run (Phase 7 closure).
 
     Only the claim for that exact day is removed, so the external cron
     fallback (or a later scheduler tick in another process) can retry
     the same day instead of the day being marked sent forever. Returns
-    True when a claim was actually removed.
+    True when a claim was actually removed. Round16-D: guarded by
+    the fencing token — a stale holder must not delete the claim
+    of the run that reclaimed its expired lease.
     """
+    if not fencing_token:
+        return False
     result = await _collection(db, "settings").delete_one(
-        {"_key": DIGEST_CLAIM_KEY, "value.day": day})
+        {"_key": DIGEST_CLAIM_KEY, "value.day": day,
+         "value.fencing_token": fencing_token,
+         "value.status": "running"})
     return bool(getattr(result, "deleted_count", 0))
 
 
@@ -458,6 +513,7 @@ async def daily_digest_scheduler(
     while max_iterations is None or iterations < max_iterations:
         iterations += 1
         claimed_day = None
+        claimed_token = ""
         try:
             now = now_fn()
             if now.tzinfo is None:
@@ -465,11 +521,27 @@ async def daily_digest_scheduler(
             now = now.astimezone(timezone.utc)
             if digest_due(now, hour_utc):
                 day = now.date().isoformat()
-                if day not in failed_days and await claim_daily_digest(db, day):
+                _token = (await claim_daily_digest(db, day)
+                          if day not in failed_days else False)
+                if _token:
                     claimed_day = day
+                    claimed_token = _token
                     log.info("[security-ops] daily digest claimed for %s",
                              day)
-                    await run_digest(day)
+                    result = await run_digest(day)
+                    # Smoke16-A: all-fail / partial-fail runs release
+                    # the lease so the cron fallback can retry the
+                    # failed recipients (sent markers skip the rest);
+                    # this process still will not self-retry today.
+                    if isinstance(result, dict) and result.get("failed"):
+                        failed_days.add(claimed_day)
+                        await release_daily_digest(
+                            db, claimed_day, claimed_token)
+                    else:
+                        await complete_daily_digest(
+                            db, claimed_day, claimed_token)
+                    claimed_day = None
+                    claimed_token = ""
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -480,7 +552,8 @@ async def daily_digest_scheduler(
                 # process will not re-claim the failed day itself.
                 failed_days.add(claimed_day)
                 try:
-                    await release_daily_digest(db, claimed_day)
+                    await release_daily_digest(
+                        db, claimed_day, claimed_token)
                 except Exception as rel_exc:
                     log.warning("[security-ops] digest claim release "
                                 "failed: %s", rel_exc)

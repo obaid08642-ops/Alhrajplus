@@ -81,6 +81,8 @@ def _parse_date(value) -> Optional[date]:
 def _clean_number(value, *, lo, hi, integer=False):
     if value is None or value == "":
         return None
+    if isinstance(value, bool):
+        raise CarFileError(422, "قيمة رقمية غير صالحة")
     try:
         num = float(value)
     except (TypeError, ValueError):
@@ -157,6 +159,13 @@ def sanitize_car(payload: dict, *, partial: bool = False) -> dict:
         for required in ("brand", "model", "year"):
             if not out.get(required):
                 raise CarFileError(422, "الماركة والموديل وسنة الصنع مطلوبة")
+    else:
+        # Smoke16-C: a partial update may omit a required field but
+        # never null/blank it — brand=null used to erase the identity
+        # the sell-draft/title/summary are built from.
+        for required in ("brand", "model", "year"):
+            if required in payload and not out.get(required):
+                raise CarFileError(422, "الماركة والموديل وسنة الصنع مطلوبة")
     return out
 
 
@@ -167,8 +176,13 @@ def _sanitize_documents(value) -> dict:
         raise CarFileError(422, "بيانات المستندات غير صالحة")
     out = {}
     for key in DOCUMENT_KEYS:
+        if key not in value:
+            continue
         entry = value.get(key)
         if entry is None:
+            # Explicit null clears this document only (merge keeps
+            # the others) — previously it was silently skipped.
+            out[key] = {"expiry": None}
             continue
         if isinstance(entry, str):
             entry = {"expiry": entry}
@@ -219,10 +233,11 @@ def sanitize_record(payload: dict) -> dict:
 def document_status(car: dict, today: Optional[date] = None) -> dict:
     today = today or _today()
     out = {}
+    docs = car.get("documents") if isinstance(car.get("documents"), dict) else {}
     for key in DOCUMENT_KEYS:
-        expiry = _parse_date((car.get("documents") or {}).get(key, {}).get("expiry")
-                             if isinstance((car.get("documents") or {}).get(key), dict)
-                             else None)
+        entry = docs.get(key)
+        expiry = _parse_date(entry.get("expiry")
+                             if isinstance(entry, dict) else entry)
         if expiry is None:
             out[key] = {"expiry": None, "status": "unknown", "days_left": None}
         else:
@@ -256,9 +271,15 @@ def reminders(car: dict, today: Optional[date] = None) -> list:
     return out
 
 
+def _records(car: dict) -> list:
+    rows = car.get("records") if isinstance(car, dict) else None
+    return [r for r in rows if isinstance(r, dict)] \
+        if isinstance(rows, list) else []
+
+
 def summary(car: dict) -> dict:
     """Trust-block summary. Owner-reported, never 'verified'."""
-    records = car.get("records") or []
+    records = _records(car)
     services = [r for r in records if r.get("kind") in ("service", "repair")]
     accidents = [r for r in records if r.get("kind") == "accident"]
     last_service = max((r.get("date") for r in services if r.get("date")),
@@ -281,8 +302,8 @@ def summary(car: dict) -> dict:
 
 def public_view(car: dict) -> dict:
     """Shareable history report. Plate/VIN/costs/receipts NEVER included."""
-    records = sorted(car.get("records") or [],
-                     key=lambda r: r.get("date") or "", reverse=True)
+    records = sorted(_records(car),
+                     key=lambda r: str(r.get("date") or ""), reverse=True)
     return {
         "brand": car.get("brand"), "model": car.get("model"),
         "trim": car.get("trim"), "year": car.get("year"),
@@ -305,18 +326,44 @@ def owner_view(car: dict) -> dict:
     out = {k: v for k, v in car.items() if k != "_id"}
     if not _url_ok(out.get("photo_url")):
         out["photo_url"] = None
+    if not isinstance(out.get("documents"), dict):
+        out["documents"] = {}
     out["documents_status"] = document_status(car)
     out["reminders"] = reminders(car)
     out["summary"] = summary(car)
-    share = car.get("share") or {}
+    share = car.get("share") if isinstance(car.get("share"), dict) else {}
     out["share"] = {"enabled": bool(share.get("enabled")),
                     "token": share.get("token") if share.get("enabled") else None}
     out["records"] = sorted(
         [{**r, "receipt_url": r.get("receipt_url")
           if _url_ok(r.get("receipt_url")) else None}
-         for r in (car.get("records") or [])],
-        key=lambda r: r.get("date") or "", reverse=True)
+         for r in _records(car)],
+        key=lambda r: str(r.get("date") or ""), reverse=True)
     return out
+
+
+def summary_view(car: dict) -> dict:
+    """Smoke16-C list view: no records, plate, VIN or share token —
+    the list endpoint used to ship every car's full private file
+    (500 records + receipts + token) in one payload."""
+    out = owner_view(car)
+    for key in ("records", "plate", "vin"):
+        out.pop(key, None)
+    out["share"] = {"enabled": bool(out["share"].get("enabled"))}
+    out["records_count"] = out["summary"]["records_count"]
+    return out
+
+
+def car_media(car: dict) -> dict:
+    """Media URLs owned by the file (photo + record receipts)."""
+    urls = []
+    if _url_ok(car.get("photo_url")):
+        urls.append(car["photo_url"])
+    for r in _records(car):
+        if _url_ok(r.get("receipt_url")):
+            urls.append(r["receipt_url"])
+    return {"images": list(dict.fromkeys(urls)), "videos": [],
+            "models": []}
 
 
 def sell_draft_payload(car: dict) -> dict:
@@ -400,7 +447,7 @@ async def list_cars(coll, user_id: str, country: str) -> list:
         ts = r.get("updated_at") or _now()
         return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
     rows.sort(key=_sort_key, reverse=True)
-    return [owner_view(r) for r in rows]
+    return [summary_view(r) for r in rows]
 
 
 async def get_car(coll, user_id: str, car_id: str, country: str) -> dict:
@@ -413,7 +460,8 @@ async def update_car(coll, user_id: str, car_id: str, country: str,
     changes = sanitize_car(payload, partial=True)
     # documents merge per-key so updating insurance keeps registration
     if "documents" in changes:
-        merged = dict(car.get("documents") or {})
+        existing_docs = car.get("documents")
+        merged = dict(existing_docs) if isinstance(existing_docs, dict) else {}
         merged.update(changes["documents"])
         changes["documents"] = merged
     changes["updated_at"] = _now()
@@ -427,18 +475,20 @@ async def update_car(coll, user_id: str, car_id: str, country: str,
 
 
 async def delete_car(coll, user_id: str, car_id: str, country: str) -> dict:
-    await _get_owned(coll, user_id, car_id, country)
+    car = await _get_owned(coll, user_id, car_id, country)
     deleted = await coll.delete_one(
         {"id": car_id, "user_id": user_id, "country_code": country})
     if not getattr(deleted, "deleted_count", 0):
         raise CarFileError(404, "ملف السيارة غير موجود")
-    return {"ok": True}
+    # Smoke16-C: hand the caller the media to clean up — photo and
+    # receipt uploads used to orphan in storage on every delete.
+    return {"ok": True, "media": car_media(car)}
 
 
 async def add_record(coll, user_id: str, car_id: str, country: str,
                      payload: dict) -> dict:
     car = await _get_owned(coll, user_id, car_id, country)
-    if len(car.get("records") or []) >= MAX_RECORDS_PER_CAR:
+    if len(_records(car)) >= MAX_RECORDS_PER_CAR:
         raise CarFileError(422, "وصلت للحد الأقصى لسجلات هذه السيارة")
     record = sanitize_record(payload)
     # Smoke15-B atomic $push with the cap inside the filter
@@ -467,8 +517,7 @@ async def add_record(coll, user_id: str, car_id: str, country: str,
 async def delete_record(coll, user_id: str, car_id: str, country: str,
                         record_id: str) -> dict:
     car = await _get_owned(coll, user_id, car_id, country)
-    if not any(r.get("id") == record_id
-               for r in (car.get("records") or [])):
+    if not any(r.get("id") == record_id for r in _records(car)):
         raise CarFileError(404, "السجل غير موجود")
     # Smoke15-B atomic $pull: concurrent add/delete cannot
     # resurrect the deleted record via a stale records rewrite.

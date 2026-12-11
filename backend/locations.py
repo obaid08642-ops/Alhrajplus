@@ -599,7 +599,9 @@ class LocationNodePatch(BaseModel):
 
 
 def _public_node(node: Dict, lang: str) -> Dict:
-    names = node.get("names") or {}
+    # Smoke16-C shape guard: legacy/malformed rows (names as a
+    # string, aliases/path_ids as scalars) 500'd the admin tree.
+    names = node.get("names") if isinstance(node.get("names"), dict) else {}
     text = (names.get(lang) or (node.get("name_ar") if lang == "ar" else None)
             or node.get("name_en") or node.get("name_ar") or "")
     return {
@@ -612,17 +614,21 @@ def _public_node(node: Dict, lang: str) -> Dict:
         "name_ar": node.get("name_ar"),
         "name_en": node.get("name_en"),
         "name_short_ar": node.get("name_short_ar"),
-        "aliases": node.get("aliases") or [],
+        "aliases": [a for a in node["aliases"] if isinstance(a, str)]
+                   if isinstance(node.get("aliases"), list) else [],
         "lat": node.get("lat"), "lng": node.get("lng"),
-        "population": node.get("population") or 0,
-        "active": node.get("active", True),
+        "population": node.get("population")
+                      if isinstance(node.get("population"), (int, float))
+                      and not isinstance(node.get("population"), bool) else 0,
+        "active": bool(node.get("active", True)),
         "needs_parent": bool(node.get("needs_parent")),
-        "path_ids": node.get("path_ids") or [],
+        "path_ids": [x for x in node["path_ids"] if isinstance(x, str)]
+                    if isinstance(node.get("path_ids"), list) else [],
     }
 
 
 def build_router(db, get_current_user_optional=None, require_admin=None,
-                 admin_log=None) -> APIRouter:
+                 admin_log=None, on_change=None) -> APIRouter:
     router = APIRouter(prefix="/api/locations", tags=["locations"])
 
     def _cacheable(response: Response, index=None) -> None:
@@ -653,6 +659,17 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
     async def _audit(user, action, target_id, meta=None):
         if admin_log is not None:
             await admin_log((user or {}).get("id"), action, target_id, meta or {})
+
+    async def _changed():
+        """Smoke16-C: one invalidation point — location caches AND
+        the caller's sitemap caches (a rename/deactivate used to
+        leave landing sitemaps stale until TTL)."""
+        _cache_clear()
+        _invalidate_index_cache()
+        if on_change is not None:
+            result = on_change()
+            if asyncio.iscoroutine(result):
+                await result
 
     # ---- admin hierarchy / persistence helpers ----
     def _check_parent(index, cc, level, parent_id):
@@ -1128,8 +1145,7 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
             node["path_ids"] = node["path_ids"][:-1] + [slug]
         else:
             raise HTTPException(409, "could not allocate a unique location id")
-        _cache_clear()
-        _invalidate_index_cache()
+        await _changed()
         await _audit(user, "location_create", slug, {
             "country": cc, "level": body.level,
             "old_parent_id": None, "new_parent_id": parent_id,
@@ -1226,36 +1242,55 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
                 raise HTTPException(
                     422, "cannot deactivate a node with active children")
 
+        _doc_names = doc.get("names") if isinstance(
+            doc.get("names"), dict) else {}
         if updates.get("name_ar"):
             updates["name_short_ar"] = _short_name_ar(
                 updates["name_ar"], doc["level"])
-            doc_names = dict(doc.get("names") or {})
+            doc_names = dict(_doc_names)
             doc_names["ar"] = updates["name_ar"]
             updates["names"] = doc_names
         if updates.get("name_en"):
             updates["name_short_en"] = updates["name_en"]
-            doc_names = dict(updates.get("names") or doc.get("names") or {})
+            doc_names = dict(updates.get("names") or _doc_names)
             doc_names["en"] = updates["name_en"]
             updates["names"] = doc_names
         updates["admin_edited"] = True
         merged = {**doc, **updates}
+        _aliases = merged.get("aliases")
         merged["alias_keys"] = _alias_keys_for(
             merged.get("name_ar"), merged.get("name_en"),
-            *(merged.get("aliases") or []))
+            *(_aliases if isinstance(_aliases, list) else []))
+        # Smoke16-C conditional write: the row must still carry the
+        # parent/active we validated against — a concurrent move or
+        # deactivation is a 409, never a silent overwrite. The
+        # seed-only fallback update is conditional the same way.
+        _guard = {"_id": loc_id, "parent_id": old_parent_id,
+                  "active": {"$ne": False} if old_active else False}
+        for _k in updates:
+            if _k in doc and _k not in _guard and isinstance(
+                    doc[_k], (str, int, float, bool, type(None))):
+                _guard[_k] = doc[_k]
+        _set = {"$set": {**updates, "alias_keys": merged["alias_keys"]}}
         if in_db:
-            await db.locations.update_one({"_id": loc_id}, {"$set": {
-                **updates, "alias_keys": merged["alias_keys"]}})
+            _r = await db.locations.update_one(_guard, _set)
+            if not getattr(_r, "matched_count", 0):
+                raise HTTPException(409, "location changed concurrently")
         elif not await _insert_node(merged):
-            # Seed-only node materialized concurrently: update instead.
-            await db.locations.update_one({"_id": loc_id}, {"$set": {
-                **updates, "alias_keys": merged["alias_keys"]}})
+            _r = await db.locations.update_one(_guard, _set)
+            if not getattr(_r, "matched_count", 0):
+                raise HTTPException(409, "location changed concurrently")
         for desc_id, desc_path in descendant_paths:
             await db.locations.update_one({"_id": desc_id}, {"$set": {
                 "path_ids": desc_path, "depth": len(desc_path)}})
-        _cache_clear()
-        _invalidate_index_cache()
+        await _changed()
         await _audit(user, "location_update", loc_id, {
             "fields": sorted(updates.keys()),
+            # Smoke16-C old/new per changed field (bounded).
+            "old": {k: doc.get(k) for k in updates
+                    if k not in ("alias_keys",)},
+            "new": {k: updates[k] for k in updates
+                    if k not in ("alias_keys",)},
             "old_parent_id": old_parent_id,
             "new_parent_id": merged.get("parent_id"),
             "old_active": old_active,
@@ -1275,21 +1310,23 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         if await _active_children(doc):
             raise HTTPException(
                 422, "cannot deactivate a node with active children")
+        # Smoke16-C conditional: only a still-active row deactivates
+        # (concurrent DELETE/PATCH -> 409, no double audit).
+        _guard = {"_id": loc_id, "active": {"$ne": False}}
+        _set = {"$set": {"active": False, "admin_edited": True}}
         if in_db:
-            await db.locations.update_one(
-                {"_id": loc_id},
-                {"$set": {"active": False, "admin_edited": True}})
+            _r = await db.locations.update_one(_guard, _set)
+            if not getattr(_r, "matched_count", 0):
+                raise HTTPException(409, "location already inactive")
         else:
-            # Seed-only node: materialize its deactivated form so the
-            # seed merge in load_index cannot resurrect it.
             deactivated = {**doc, "active": False, "admin_edited": True}
             if not await _insert_node(deactivated):
-                await db.locations.update_one(
-                    {"_id": loc_id},
-                    {"$set": {"active": False, "admin_edited": True}})
-        _cache_clear()
-        _invalidate_index_cache()
+                _r = await db.locations.update_one(_guard, _set)
+                if not getattr(_r, "matched_count", 0):
+                    raise HTTPException(409, "location already inactive")
+        await _changed()
         await _audit(user, "location_deactivate", loc_id, {
+            "old": {"active": True}, "new": {"active": False},
             "old_parent_id": doc.get("parent_id"),
             "new_parent_id": doc.get("parent_id"),
             "old_active": True, "new_active": False})
@@ -1303,7 +1340,7 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         if cc is not None and cc not in _CORE_COUNTRIES:
             raise HTTPException(422, "unsupported country")
         counts = await _import_seed(db, cc)
-        _cache_clear()
+        await _changed()
         await _audit(user, "location_import_seed", cc or "all", counts)
         return {"ok": True, **counts}
 
@@ -1336,8 +1373,7 @@ def build_router(db, get_current_user_optional=None, require_admin=None,
         link_parents(records)
         nodes = _convert_legacy_records(records)
         counts = await _import_nodes(db, nodes)
-        _cache_clear()
-        _invalidate_index_cache()
+        await _changed()
         await _audit(user, "location_import_geonames", cc,
                      {**counts, "rows": len(records)})
         return {"country": cc, "imported": len(nodes), **counts}
