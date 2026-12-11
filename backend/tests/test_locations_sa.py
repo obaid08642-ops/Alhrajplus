@@ -282,3 +282,32 @@ def test_sa_village_centre_nodes_2026_12_11():
                                  district_id=district_id)
         assert stale["city_id"] == centre_id, district_id
         assert former not in stale["location_path_ids"], district_id
+
+
+def test_sa_coords_osm_geonames_2026_12_11():
+    """595 -> 339 active nodes without coordinates: 255 OSM exact-name
+    near-parent fills (gcc-states-261209, Tier B only -- SA adm1 are
+    macro regions, so governorate rings are disabled; the exact-name
+    المنطقة الشرقية boundary is the whole Eastern Province and
+    المنطقة الوسطى a 55 km2 Wista district) + 1 GeoNames fill opened
+    by the Al-Kharj coordinate fix. See docs/SA-COORDS-OSM-2026-12-11.md.
+    Remainder is honest: 5 macro regions (intentional, no centroid),
+    3 adm2 cities whose exact name is ambiguous country-wide
+    (الدرعية/تربة/البدع each have same-name villages elsewhere), and
+    districts with no exact-name hit or only far/rival hits."""
+    nodes = _active()
+    missing = [n for n in nodes if n["lat"] is None]
+    assert len(missing) <= 339
+    by_level = collections.Counter(n["level"] for n in missing)
+    assert by_level["adm1"] == 5  # macro regions stay coord-less
+    assert {n["_id"] for n in missing if n["level"] == "adm2"} == {
+        "sa-diriyah", "sa-turbah", "sa-al-bad"}
+    by_id = {n["_id"]: n for n in nodes}
+    # Spot locks: NW Riyadh district polygon centroid, English-only
+    # exact match (Janadriyah), GeoNames village south of Al-Kharj.
+    assert by_id["sa-ruh-007"]["confidence"] == \
+        "osm-exact-name-near-parent"
+    assert abs(by_id["sa-ruh-007"]["lat"] - 24.8763491) < 1e-6
+    assert by_id["sa-ruh-050"]["lng"] > 46.7  # الجنادرية NE of Riyadh
+    assert by_id["sa-khj-16"]["confidence"] == \
+        "geonames-exact-name-near-parent"

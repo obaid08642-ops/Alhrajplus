@@ -1554,6 +1554,20 @@
    "osm_type": "node",
    "place": "village"
   },
+  "eg-asy-bdr-002-8d58a76d": {
+   "confidence": "osm-exact-name-near-markaz",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.95,
+   "lng": 31.45,
+   "matched_names": [
+    "البياضية"
+   ],
+   "osm_id": 768725515,
+   "osm_name": null,
+   "osm_type": "node",
+   "place": "village",
+   "round": "eg-coords2-2026-12-11"
+  },
   "eg-asy-drw-002-b56e5b3f": {
    "confidence": "osm-exact-name-gov-match",
    "extract": "egypt-261209.osm.pbf",
@@ -1705,6 +1719,20 @@
    "osm_name_ar": "ناصر الجديدة",
    "osm_type": "node",
    "place": "city"
+  },
+  "eg-asy-sdf-002-615788e7": {
+   "confidence": "osm-exact-name-near-markaz",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.9167722,
+   "lng": 31.3501931,
+   "matched_names": [
+    "كوم سعيد الغربي"
+   ],
+   "osm_id": 768085927,
+   "osm_name": null,
+   "osm_type": "node",
+   "place": "village",
+   "round": "eg-coords2-2026-12-11"
   },
   "eg-bhr-12": {
    "confidence": "osm-exact-name-gov-match",
@@ -2027,6 +2055,20 @@
    "osm_name_ar": "إبشنا",
    "osm_type": "node",
    "place": "village"
+  },
+  "eg-bns-fsh-002-0f2bb1a0": {
+   "confidence": "osm-exact-name-near-markaz",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 28.7494488,
+   "lng": 30.8284514,
+   "matched_names": [
+    "نزلة البرقي"
+   ],
+   "osm_id": 768585147,
+   "osm_name": null,
+   "osm_type": "node",
+   "place": "village",
+   "round": "eg-coords2-2026-12-11"
   },
   "eg-bns-ihn-001": {
    "confidence": "osm-exact-name-gov-match-alias",
@@ -4554,6 +4596,20 @@
    "osm_type": "node",
    "place": "village"
   },
+  "eg-shg-bal-002-b25465a7": {
+   "confidence": "osm-exact-name-near-markaz",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.1961274,
+   "lng": 31.9068538,
+   "matched_names": [
+    "بني منصور"
+   ],
+   "osm_id": 9219019273,
+   "osm_name": null,
+   "osm_type": "node",
+   "place": "village",
+   "round": "eg-coords2-2026-12-11"
+  },
   "eg-shg-ghw-002-a9e75fea": {
    "confidence": "osm-exact-name-gov-match",
    "extract": "egypt-261209.osm.pbf",
@@ -4708,6 +4764,20 @@
    "osm_name_ar": "الحريدية القبلية",
    "osm_type": "node",
    "place": "village"
+  },
+  "eg-shg-tma-002-0d673cda": {
+   "confidence": "osm-exact-name-near-markaz",
+   "extract": "egypt-261209.osm.pbf",
+   "lat": 26.916667,
+   "lng": 31.466667,
+   "matched_names": [
+    "جزيرة طما"
+   ],
+   "osm_id": 768720107,
+   "osm_name": null,
+   "osm_type": "node",
+   "place": "island",
+   "round": "eg-coords2-2026-12-11"
   },
   "eg-shg-tma-002-463df097": {
    "confidence": "osm-exact-name-gov-match",
@@ -6033,6 +6103,3681 @@
    "osm_name_ar": "منطقة الواجهة البحرية",
    "osm_type": "way",
    "place": "district"
+  }
+ },
+ "SA": {
+  "sa-abh-001": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2230981,
+   "lng": 42.5161395,
+   "matched_names": [
+    "al manhal",
+    "المنهل"
+   ],
+   "osm_id": 12788198244,
+   "osm_name": "المنهل",
+   "osm_name_ar": "المنهل",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-002": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.233333,
+   "lng": 42.6,
+   "matched_names": [
+    "حي الموظفين"
+   ],
+   "osm_id": 1237755190,
+   "osm_name": "حي الموظفين",
+   "osm_name_ar": "حي الموظفين",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-003": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2216742,
+   "lng": 42.6007501,
+   "matched_names": [
+    "al badi",
+    "البديع"
+   ],
+   "osm_id": 12788198273,
+   "osm_name": "البديع",
+   "osm_name_ar": "البديع",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.1993624,
+   "lng": 42.5084486,
+   "matched_names": [
+    "الضباب"
+   ],
+   "osm_id": 12788198250,
+   "osm_name": "الضباب",
+   "osm_name_ar": "الضباب",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-009": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2119719,
+   "lng": 42.4937885,
+   "matched_names": [
+    "al muftahah",
+    "المفتاحه"
+   ],
+   "osm_id": 12788198226,
+   "osm_name": "المفتاحة",
+   "osm_name_ar": "المفتاحة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-010": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2427463,
+   "lng": 42.4920762,
+   "matched_names": [
+    "al qura",
+    "القري"
+   ],
+   "osm_id": 12788198242,
+   "osm_name": "القري",
+   "osm_name_ar": "القري",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-012": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2280853,
+   "lng": 42.5071622,
+   "matched_names": [
+    "shamsan",
+    "شمسان"
+   ],
+   "osm_id": 12788198243,
+   "osm_name": "شمسان",
+   "osm_name_ar": "شمسان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-017": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2068654,
+   "lng": 42.5065391,
+   "matched_names": [
+    "ذره"
+   ],
+   "osm_id": 12788198255,
+   "osm_name": "ذرة",
+   "osm_name_ar": "ذرة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-018": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2238896,
+   "lng": 42.4975601,
+   "matched_names": [
+    "al qabil",
+    "القابل"
+   ],
+   "osm_id": 12788198246,
+   "osm_name": "القابل",
+   "osm_name_ar": "القابل",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-019": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.213179,
+   "lng": 42.5052615,
+   "matched_names": [
+    "الخشع"
+   ],
+   "osm_id": 12788198225,
+   "osm_name": "الخشع",
+   "osm_name_ar": "الخشع",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-020": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.228362,
+   "lng": 42.4947563,
+   "matched_names": [
+    "الوردتين"
+   ],
+   "osm_id": 12788198227,
+   "osm_name": "الوردتين",
+   "osm_name_ar": "الوردتين",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-021": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2375663,
+   "lng": 42.5330548,
+   "matched_names": [
+    "العرين"
+   ],
+   "osm_id": 11870737954,
+   "osm_name": "العرين",
+   "osm_name_ar": "العرين",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-abh-024": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.1729837,
+   "lng": 42.5697372,
+   "matched_names": [
+    "الهضبه"
+   ],
+   "osm_id": 11870048307,
+   "osm_name": "الهضبة",
+   "osm_name_ar": "الهضبة",
+   "osm_type": "node",
+   "place": "hamlet"
+  },
+  "sa-abh-025": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.266667,
+   "lng": 42.616667,
+   "matched_names": [
+    "المحاله"
+   ],
+   "osm_id": 1237755053,
+   "osm_name": "المحالة",
+   "osm_name_ar": "المحالة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ahs-003": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 25.3382494,
+   "lng": 49.587138,
+   "matched_names": [
+    "al khalidiyah district",
+    "حي الخالديه"
+   ],
+   "osm_id": 8443815323,
+   "osm_name": "حي الخالدية",
+   "osm_name_ar": "حي الخالدية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ahs-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 25.3839,
+   "lng": 49.5507109,
+   "matched_names": [
+    "حي عين نجم"
+   ],
+   "osm_id": 8441777951,
+   "osm_name": "حي عين نجم",
+   "osm_name_ar": "حي عين نجم",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ahs-014": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 25.3546078,
+   "lng": 49.6052925,
+   "matched_names": [
+    "ar rawdah district",
+    "حي الروضه"
+   ],
+   "osm_id": 8457601171,
+   "osm_name": "حي الروضة",
+   "osm_name_ar": "حي الروضة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ahs-016": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 25.3302178,
+   "lng": 49.5469665,
+   "matched_names": [
+    "حي غرناطه"
+   ],
+   "osm_id": 8442747275,
+   "osm_name": "حي غرناطة",
+   "osm_name_ar": "حي غرناطة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ahs-018": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 25.3436188,
+   "lng": 49.5751297,
+   "matched_names": [
+    "al bandariyah district",
+    "حي البندريه"
+   ],
+   "osm_id": 8443698328,
+   "osm_name": "حي البندرية",
+   "osm_name_ar": "حي البندرية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ahs-020": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 25.3687671,
+   "lng": 49.592957,
+   "matched_names": [
+    "as salhiyah district",
+    "حي الصالحيه"
+   ],
+   "osm_id": 8454195947,
+   "osm_name": "حي الصالحية",
+   "osm_name_ar": "حي الصالحية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ahs-021": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 25.3348337,
+   "lng": 49.5591143,
+   "matched_names": [
+    "حي النايفيه"
+   ],
+   "osm_id": 8443815347,
+   "osm_name": "حي النايفية",
+   "osm_name_ar": "حي النايفية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ahs-038": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 25.4634277,
+   "lng": 49.6623742,
+   "matched_names": [
+    "jawatha",
+    "جواثا"
+   ],
+   "osm_id": 978321802,
+   "osm_name": "جواثا",
+   "osm_name_ar": "جواثا",
+   "osm_type": "way",
+   "place": "neighbourhood"
+  },
+  "sa-al-ula-10058bb8": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4673318,
+   "lng": 38.0753844,
+   "matched_names": [
+    "مغيراء"
+   ],
+   "osm_id": 5813392172,
+   "osm_name": "مغيراء",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "sa-bah-001": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 20.0039474,
+   "lng": 41.4730196,
+   "matched_names": [
+    "الظفير"
+   ],
+   "osm_id": 11870738550,
+   "osm_name": "الظفير",
+   "osm_name_ar": "الظفير",
+   "osm_type": "node",
+   "place": "hamlet"
+  },
+  "sa-bah-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 20.0715838,
+   "lng": 41.4790749,
+   "matched_names": [
+    "جدره"
+   ],
+   "osm_id": 11871652502,
+   "osm_name": "جدرة",
+   "osm_name_ar": "جدرة",
+   "osm_type": "node",
+   "place": "hamlet"
+  },
+  "sa-bah-011": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 20.0219075,
+   "lng": 41.449685,
+   "matched_names": [
+    "الزرقاء"
+   ],
+   "osm_id": 11871539472,
+   "osm_name": "الزرقاء",
+   "osm_name_ar": "الزرقاء",
+   "osm_type": "node",
+   "place": "hamlet"
+  },
+  "sa-bah-014": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 20.1225073,
+   "lng": 41.3966565,
+   "matched_names": [
+    "شبرقه"
+   ],
+   "osm_id": 4975344433,
+   "osm_name": "شبرقة",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "sa-bur-03": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.388982,
+   "lng": 43.9557696,
+   "matched_names": [
+    "الافق"
+   ],
+   "osm_id": 1244516105,
+   "osm_name": "الأفق",
+   "osm_name_ar": "الأفق",
+   "osm_type": "way",
+   "place": "suburb"
+  },
+  "sa-bur-06": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.2730443,
+   "lng": 44.0463025,
+   "matched_names": [
+    "الغدير"
+   ],
+   "osm_id": 1258757975,
+   "osm_name": "الغدير",
+   "osm_name_ar": "الغدير",
+   "osm_type": "way",
+   "place": "suburb"
+  },
+  "sa-bur-07": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4072443,
+   "lng": 43.930163,
+   "matched_names": [
+    "النهضه"
+   ],
+   "osm_id": 1244845913,
+   "osm_name": "النهضة",
+   "osm_name_ar": "النهضة",
+   "osm_type": "way",
+   "place": "suburb"
+  },
+  "sa-bur-15": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3349671,
+   "lng": 43.9822184,
+   "matched_names": [
+    "المطار القديم"
+   ],
+   "osm_id": 1299509038,
+   "osm_name": "المطار القديم",
+   "osm_name_ar": "المطار القديم",
+   "osm_type": "way",
+   "place": "suburb"
+  },
+  "sa-bur-18220f85": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.375985,
+   "lng": 44.0151867,
+   "matched_names": [
+    "النفل"
+   ],
+   "osm_id": 1250229838,
+   "osm_name": "النفل",
+   "osm_name_ar": "النفل",
+   "osm_type": "way",
+   "place": "suburb"
+  },
+  "sa-bur-19": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3282806,
+   "lng": 44.0435179,
+   "matched_names": [
+    "الشروق"
+   ],
+   "osm_id": 1299503193,
+   "osm_name": "الشروق",
+   "osm_name_ar": "الشروق",
+   "osm_type": "way",
+   "place": "suburb"
+  },
+  "sa-bur-20": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3486879,
+   "lng": 43.9954275,
+   "matched_names": [
+    "النقع"
+   ],
+   "osm_id": 1299509041,
+   "osm_name": "النقع",
+   "osm_name_ar": "النقع",
+   "osm_type": "way",
+   "place": "suburb"
+  },
+  "sa-dmm-001": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4731414,
+   "lng": 50.1287606,
+   "matched_names": [
+    "ash shati ash sharqi",
+    "الشاطي الشرقي"
+   ],
+   "osm_id": 6791605484,
+   "osm_name": "الشاطئ الشرقي",
+   "osm_name_ar": "الشاطئ الشرقي",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-002": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4742335,
+   "lng": 50.1211324,
+   "matched_names": [
+    "ash shati al gharbi",
+    "الشاطي الغربي"
+   ],
+   "osm_id": 6791630285,
+   "osm_name": "الشاطئ الغربي",
+   "osm_name_ar": "الشاطئ الغربي",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3921756,
+   "lng": 50.1098967,
+   "matched_names": [
+    "an nuzhah",
+    "النزهه"
+   ],
+   "osm_id": 13028097066,
+   "osm_name": "النزهة",
+   "osm_name_ar": "النزهة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3931486,
+   "lng": 50.0635346,
+   "matched_names": [
+    "الفيصليه"
+   ],
+   "osm_id": 1236774153,
+   "osm_name": "الفيصلية",
+   "osm_name_ar": "الفيصلية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-009": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4132053,
+   "lng": 50.0427786,
+   "matched_names": [
+    "احد"
+   ],
+   "osm_id": 13028097086,
+   "osm_name": "احد",
+   "osm_name_ar": "احد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-010": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4033049,
+   "lng": 50.0260672,
+   "matched_names": [
+    "badr",
+    "بدر"
+   ],
+   "osm_id": 13028097064,
+   "osm_name": "بدر",
+   "osm_name_ar": "بدر",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-013": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3548199,
+   "lng": 49.9615036,
+   "matched_names": [
+    "al fursan",
+    "الفرسان"
+   ],
+   "osm_id": 13694648343,
+   "osm_name": "الفرسان",
+   "osm_name_ar": "الفرسان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-016": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.432051,
+   "lng": 50.1249614,
+   "matched_names": [
+    "at tubayshi",
+    "الطبيشي"
+   ],
+   "osm_id": 13028110543,
+   "osm_name": "الطبيشي",
+   "osm_name_ar": "الطبيشي",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-017": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.444072,
+   "lng": 50.1123029,
+   "matched_names": [
+    "al amamrah",
+    "العمامره"
+   ],
+   "osm_id": 13028097065,
+   "osm_name": "العمامرة",
+   "osm_name_ar": "العمامرة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-021": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4442301,
+   "lng": 50.1240618,
+   "matched_names": [
+    "al mazruiyah",
+    "المزروعيه"
+   ],
+   "osm_id": 13028110560,
+   "osm_name": "المزروعية",
+   "osm_name_ar": "المزروعية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-023": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4356262,
+   "lng": 50.0743434,
+   "matched_names": [
+    "al jalawiyah",
+    "الجلويه"
+   ],
+   "osm_id": 13028110506,
+   "osm_name": "الجلوية",
+   "osm_name_ar": "الجلوية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-026": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4185631,
+   "lng": 50.0698063,
+   "matched_names": [
+    "al qadisiyah",
+    "القادسيه"
+   ],
+   "osm_id": 13028110518,
+   "osm_name": "القادسية",
+   "osm_name_ar": "القادسية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-027": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.390287,
+   "lng": 50.2133914,
+   "matched_names": [
+    "as saif",
+    "السيف"
+   ],
+   "osm_id": 13028110559,
+   "osm_name": "السيف",
+   "osm_name_ar": "السيف",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-029": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4138669,
+   "lng": 50.0862498,
+   "matched_names": [
+    "الاتصالات"
+   ],
+   "osm_id": 13028097082,
+   "osm_name": "الاتصالات",
+   "osm_name_ar": "الاتصالات",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-031": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4049175,
+   "lng": 50.0928478,
+   "matched_names": [
+    "ar rayyan",
+    "الريان"
+   ],
+   "osm_id": 13028110527,
+   "osm_name": "الريان",
+   "osm_name_ar": "الريان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-035": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4140964,
+   "lng": 50.1019357,
+   "matched_names": [
+    "المريكبات"
+   ],
+   "osm_id": 13028097088,
+   "osm_name": "المريكبات",
+   "osm_name_ar": "المريكبات",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-036": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3938923,
+   "lng": 50.1726568,
+   "matched_names": [
+    "الحسام"
+   ],
+   "osm_id": 13028110534,
+   "osm_name": "الحسام",
+   "osm_name_ar": "الحسام",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-038": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4347906,
+   "lng": 50.0920047,
+   "matched_names": [
+    "القزاز"
+   ],
+   "osm_id": 13028110558,
+   "osm_name": "القزاز",
+   "osm_name_ar": "القزاز",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-040": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.402732,
+   "lng": 50.1629336,
+   "matched_names": [
+    "الخالديه الجنوبيه"
+   ],
+   "osm_id": 13028110519,
+   "osm_name": "الخالدية الجنوبية",
+   "osm_name_ar": "الخالدية الجنوبية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-041": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4148635,
+   "lng": 50.1446121,
+   "matched_names": [
+    "الخالديه الشماليه"
+   ],
+   "osm_id": 13028110512,
+   "osm_name": "الخالدية الشمالية",
+   "osm_name_ar": "الخالدية الشمالية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-043": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.432403,
+   "lng": 50.0607084,
+   "matched_names": [
+    "الاثير"
+   ],
+   "osm_id": 13028110541,
+   "osm_name": "الأثير",
+   "osm_name_ar": "الأثير",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-044": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3582678,
+   "lng": 50.0501408,
+   "matched_names": [
+    "taibah",
+    "طيبه"
+   ],
+   "osm_id": 13028097051,
+   "osm_name": "طيبة",
+   "osm_name_ar": "طيبة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-050": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4222856,
+   "lng": 50.1941396,
+   "matched_names": [
+    "an nawras",
+    "النورس"
+   ],
+   "osm_id": 13028097077,
+   "osm_name": "النورس",
+   "osm_name_ar": "النورس",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-052": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3745587,
+   "lng": 50.0776041,
+   "matched_names": [
+    "an nada",
+    "الندي"
+   ],
+   "osm_id": 13028110552,
+   "osm_name": "الندى",
+   "osm_name_ar": "الندى",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-053": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3406599,
+   "lng": 50.0699582,
+   "matched_names": [
+    "الشعله"
+   ],
+   "osm_id": 13028110556,
+   "osm_name": "الشعلة",
+   "osm_name_ar": "الشعلة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-054": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3844628,
+   "lng": 49.9674881,
+   "matched_names": [
+    "al amanah",
+    "الامانه"
+   ],
+   "osm_id": 13694648346,
+   "osm_name": "الأمانة",
+   "osm_name_ar": "الأمانة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-055": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.408082,
+   "lng": 50.2011105,
+   "matched_names": [
+    "al fanar",
+    "الفنار"
+   ],
+   "osm_id": 13028110508,
+   "osm_name": "الفنار",
+   "osm_name_ar": "الفنار",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-058": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4214556,
+   "lng": 49.9949987,
+   "matched_names": [
+    "ضاحيه الملك فهد"
+   ],
+   "osm_id": 13694648347,
+   "osm_name": "ضاحية الملك فهد",
+   "osm_name_ar": "ضاحية الملك فهد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-061": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3864515,
+   "lng": 50.1836628,
+   "matched_names": [
+    "as safa",
+    "الصفا"
+   ],
+   "osm_id": 13028110555,
+   "osm_name": "الصفا",
+   "osm_name_ar": "الصفا",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-063": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4404682,
+   "lng": 50.1022176,
+   "matched_names": [
+    "السوق"
+   ],
+   "osm_id": 13028097059,
+   "osm_name": "السوق",
+   "osm_name_ar": "السوق",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-064": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4451657,
+   "lng": 50.1018776,
+   "matched_names": [
+    "الدواسر"
+   ],
+   "osm_id": 13028097078,
+   "osm_name": "الدواسر",
+   "osm_name_ar": "الدواسر",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-066": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4403769,
+   "lng": 50.1128486,
+   "matched_names": [
+    "الربيع"
+   ],
+   "osm_id": 13028097052,
+   "osm_name": "الربيع",
+   "osm_name_ar": "الربيع",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-075": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.4237418,
+   "lng": 50.1238451,
+   "matched_names": [
+    "الناصريه"
+   ],
+   "osm_id": 13028097048,
+   "osm_name": "الناصرية",
+   "osm_name_ar": "الناصرية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-dmm-078": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3120351,
+   "lng": 50.1201225,
+   "matched_names": [
+    "غرب الظهران"
+   ],
+   "osm_id": 13694648338,
+   "osm_name": "غرب الظهران",
+   "osm_name_ar": "غرب الظهران",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-has-04": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.5048266,
+   "lng": 41.6901755,
+   "matched_names": [
+    "al matar",
+    "المطار"
+   ],
+   "osm_id": 12991374343,
+   "osm_name": "المطار",
+   "osm_name_ar": "المطار",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-has-08": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.5685476,
+   "lng": 41.6934584,
+   "matched_names": [
+    "aja",
+    "اجا"
+   ],
+   "osm_id": 12991374788,
+   "osm_name": "أجا",
+   "osm_name_ar": "أجا",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-has-14": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.5253563,
+   "lng": 41.7113678,
+   "matched_names": [
+    "مغيضه"
+   ],
+   "osm_id": 12991374341,
+   "osm_name": "مغيضة",
+   "osm_name_ar": "مغيضة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-001": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4219104,
+   "lng": 45.9623169,
+   "matched_names": [
+    "al khalidiyah",
+    "الخالديه"
+   ],
+   "osm_id": 10080960020,
+   "osm_name": "الخالدية",
+   "osm_name_ar": "الخالدية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-002": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3839231,
+   "lng": 45.9767034,
+   "matched_names": [
+    "al muhammadiyah",
+    "المحمديه"
+   ],
+   "osm_id": 13038999476,
+   "osm_name": "المحمدية",
+   "osm_name_ar": "المحمدية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-003": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4448319,
+   "lng": 45.9590895,
+   "matched_names": [
+    "al aziziyah",
+    "العزيزيه"
+   ],
+   "osm_id": 13038999484,
+   "osm_name": "العزيزية",
+   "osm_name_ar": "العزيزية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-004": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3655277,
+   "lng": 45.9536798,
+   "matched_names": [
+    "النايفيه"
+   ],
+   "osm_id": 13039010310,
+   "osm_name": "النايفية",
+   "osm_name_ar": "النايفية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3980562,
+   "lng": 45.9361398,
+   "matched_names": [
+    "as sulimaniyah",
+    "السليمانيه"
+   ],
+   "osm_id": 13038999478,
+   "osm_name": "السليمانية",
+   "osm_name_ar": "السليمانية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-006": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4177463,
+   "lng": 45.9437224,
+   "matched_names": [
+    "الربوه"
+   ],
+   "osm_id": 13039010360,
+   "osm_name": "الربوة",
+   "osm_name_ar": "الربوة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4138488,
+   "lng": 45.9263194,
+   "matched_names": [
+    "an nuzhah",
+    "النزهه"
+   ],
+   "osm_id": 13039010359,
+   "osm_name": "النزهة",
+   "osm_name_ar": "النزهة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-008": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4474014,
+   "lng": 46.0449386,
+   "matched_names": [
+    "ar rawdah",
+    "الروضه"
+   ],
+   "osm_id": 13039010358,
+   "osm_name": "الروضة",
+   "osm_name_ar": "الروضة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-009": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4267008,
+   "lng": 45.9837093,
+   "matched_names": [
+    "al baladiyah",
+    "البلديه"
+   ],
+   "osm_id": 13039010304,
+   "osm_name": "البلدية",
+   "osm_name_ar": "البلدية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-011": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4503343,
+   "lng": 46.0204897,
+   "matched_names": [
+    "الفيحاء"
+   ],
+   "osm_id": 13039010312,
+   "osm_name": "الفيحاء",
+   "osm_name_ar": "الفيحاء",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-012": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3465335,
+   "lng": 45.9588164,
+   "matched_names": [
+    "الريان"
+   ],
+   "osm_id": 13039010309,
+   "osm_name": "الريان",
+   "osm_name_ar": "الريان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-014": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.2492242,
+   "lng": 45.926821,
+   "matched_names": [
+    "ash shifa",
+    "الشفاء"
+   ],
+   "osm_id": 13039010306,
+   "osm_name": "الشفاء",
+   "osm_name_ar": "الشفاء",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-015": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4491501,
+   "lng": 45.9783773,
+   "matched_names": [
+    "ابو موسي الاشعري"
+   ],
+   "osm_id": 13038999483,
+   "osm_name": "ابو موسى الاشعري",
+   "osm_name_ar": "ابو موسى الاشعري",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-017": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4399791,
+   "lng": 45.9374153,
+   "matched_names": [
+    "التلال"
+   ],
+   "osm_id": 13038999479,
+   "osm_name": "التلال",
+   "osm_name_ar": "التلال",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hbt-1f7f16fd": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3950165,
+   "lng": 45.9590664,
+   "matched_names": [
+    "al faisaliyah",
+    "الفيصليه"
+   ],
+   "osm_id": 13039010302,
+   "osm_name": "الفيصلية",
+   "osm_name_ar": "الفيصلية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hil-004": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.5727976,
+   "lng": 41.7197952,
+   "matched_names": [
+    "الخزامي"
+   ],
+   "osm_id": 12991374418,
+   "osm_name": "الخزامى",
+   "osm_name_ar": "الخزامى",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hil-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.5314116,
+   "lng": 41.6870641,
+   "matched_names": [
+    "al aziziyah",
+    "العزيزيه"
+   ],
+   "osm_id": 12991374236,
+   "osm_name": "العزيزية",
+   "osm_name_ar": "العزيزية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hil-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.4607014,
+   "lng": 41.6258198,
+   "matched_names": [
+    "ash shifa",
+    "الشفاء"
+   ],
+   "osm_id": 12991374428,
+   "osm_name": "الشفاء",
+   "osm_name_ar": "الشفاء",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hil-008": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.5222019,
+   "lng": 41.6497707,
+   "matched_names": [
+    "sababah",
+    "صبابه"
+   ],
+   "osm_id": 12991374749,
+   "osm_name": "صبابة",
+   "osm_name_ar": "صبابة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hil-010": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.5484388,
+   "lng": 41.6845206,
+   "matched_names": [
+    "as salam",
+    "السلام"
+   ],
+   "osm_id": 12991374686,
+   "osm_name": "السلام",
+   "osm_name_ar": "السلام",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hil-011": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.4274711,
+   "lng": 41.5910625,
+   "matched_names": [
+    "al wadi",
+    "الوادي"
+   ],
+   "osm_id": 12991374659,
+   "osm_name": "الوادي",
+   "osm_name_ar": "الوادي",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hil-014": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.5825158,
+   "lng": 41.6808139,
+   "matched_names": [
+    "المصيف"
+   ],
+   "osm_id": 12991374791,
+   "osm_name": "المصيف",
+   "osm_name_ar": "المصيف",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-hil-016": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.5921726,
+   "lng": 41.7250837,
+   "matched_names": [
+    "الياسمين"
+   ],
+   "osm_id": 12991374414,
+   "osm_name": "الياسمين",
+   "osm_name_ar": "الياسمين",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jaz-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 16.8925199,
+   "lng": 42.573223,
+   "matched_names": [
+    "المطار"
+   ],
+   "osm_id": 11046744899,
+   "osm_name": "المطار",
+   "osm_name_ar": "المطار",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jaz-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 16.8915754,
+   "lng": 42.5449419,
+   "matched_names": [
+    "as sahil",
+    "الساحل"
+   ],
+   "osm_id": 11178451057,
+   "osm_name": "الساحل",
+   "osm_name_ar": "الساحل",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jaz-015": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 16.88057,
+   "lng": 42.5524091,
+   "matched_names": [
+    "al jabal",
+    "الجبل"
+   ],
+   "osm_id": 11046744901,
+   "osm_name": "الجبل",
+   "osm_name_ar": "الجبل",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jaz-018": {
+   "confidence": "osm-exact-name-near-parent-alias",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 16.8392118,
+   "lng": 42.6235198,
+   "matched_names": [
+    "الصناعيه"
+   ],
+   "osm_id": 11046744902,
+   "osm_name": "الصناعية",
+   "osm_name_ar": "الصناعية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-025": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.3068077,
+   "lng": 39.2790411,
+   "matched_names": [
+    "الفضيله"
+   ],
+   "osm_id": 13426472177,
+   "osm_name": "الفضيلة",
+   "osm_name_ar": "الفضيلة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-030": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.4985356,
+   "lng": 39.1928458,
+   "matched_names": [
+    "البغداديه الشرقيه"
+   ],
+   "osm_id": 13426472145,
+   "osm_name": "البغدادية الشرقية",
+   "osm_name_ar": "البغدادية الشرقية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-042": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.4598187,
+   "lng": 39.2377138,
+   "matched_names": [
+    "مداين الفهد"
+   ],
+   "osm_id": 13426472127,
+   "osm_name": "مدائن الفهد",
+   "osm_name_ar": "مدائن الفهد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-043": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.4696038,
+   "lng": 39.2890834,
+   "matched_names": [
+    "المنتزهات"
+   ],
+   "osm_id": 13426472167,
+   "osm_name": "المنتزهات",
+   "osm_name_ar": "المنتزهات",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-046": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.6023753,
+   "lng": 39.2374563,
+   "matched_names": [
+    "al manar",
+    "المنار"
+   ],
+   "osm_id": 13426472131,
+   "osm_name": "المنار",
+   "osm_name_ar": "المنار",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-047": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.3890675,
+   "lng": 39.2729472,
+   "matched_names": [
+    "السنابل"
+   ],
+   "osm_id": 13426472156,
+   "osm_name": "السنابل",
+   "osm_name_ar": "السنابل",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-049": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.4338553,
+   "lng": 39.2922163,
+   "matched_names": [
+    "الامير فواز الجنوبي"
+   ],
+   "osm_id": 13426472184,
+   "osm_name": "الأمير فواز الجنوبى",
+   "osm_name_ar": "الامير فواز الجنوبى",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-050": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.4362521,
+   "lng": 39.3002843,
+   "matched_names": [
+    "الامير فواز الشمالي"
+   ],
+   "osm_id": 13426472183,
+   "osm_name": "الأمير فواز الشمالى",
+   "osm_name_ar": "الأمير فواز الشمالى",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-051": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.4460786,
+   "lng": 39.2906713,
+   "matched_names": [
+    "العدل"
+   ],
+   "osm_id": 13426472239,
+   "osm_name": "العدل",
+   "osm_name_ar": "العدل",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-053": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.4527493,
+   "lng": 39.20557,
+   "matched_names": [
+    "غليل"
+   ],
+   "osm_id": 13426472207,
+   "osm_name": "غليل",
+   "osm_name_ar": "غليل",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-054": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2643201,
+   "lng": 39.1791772,
+   "matched_names": [
+    "القوزين"
+   ],
+   "osm_id": 11870047835,
+   "osm_name": "القوزين",
+   "osm_name_ar": "القوزين",
+   "osm_type": "node",
+   "place": "suburb"
+  },
+  "sa-jed-056": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.3927437,
+   "lng": 39.2110633,
+   "matched_names": [
+    "السروريه"
+   ],
+   "osm_id": 13426472154,
+   "osm_name": "السرورية",
+   "osm_name_ar": "السرورية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-058": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.8597919,
+   "lng": 39.1800996,
+   "matched_names": [
+    "الرياض"
+   ],
+   "osm_id": 12925847480,
+   "osm_name": "الرياض",
+   "osm_name_ar": "الرياض",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-059": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.7833091,
+   "lng": 39.0792621,
+   "matched_names": [
+    "الياقوت"
+   ],
+   "osm_id": 12925847490,
+   "osm_name": "الياقوت",
+   "osm_name_ar": "الياقوت",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-060": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.8019584,
+   "lng": 39.05907,
+   "matched_names": [
+    "الزمرد"
+   ],
+   "osm_id": 12925847487,
+   "osm_name": "الزمرد",
+   "osm_name_ar": "الزمرد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-061": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.7667493,
+   "lng": 39.0593527,
+   "matched_names": [
+    "اللولو"
+   ],
+   "osm_id": 12925847493,
+   "osm_name": "اللؤلؤ",
+   "osm_name_ar": "اللؤلؤ",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-063": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.7667494,
+   "lng": 39.093566,
+   "matched_names": [
+    "الشراع"
+   ],
+   "osm_id": 12925847492,
+   "osm_name": "الشراع",
+   "osm_name_ar": "الشراع",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-064": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.7498959,
+   "lng": 39.073682,
+   "matched_names": [
+    "al amwaj",
+    "الامواج"
+   ],
+   "osm_id": 12925847494,
+   "osm_name": "الأمواج",
+   "osm_name_ar": "الأمواج",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-066": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.8062096,
+   "lng": 39.1401311,
+   "matched_names": [
+    "taibah",
+    "طيبه"
+   ],
+   "osm_id": 12925847489,
+   "osm_name": "طيبة",
+   "osm_name_ar": "طيبة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-067": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.7932153,
+   "lng": 39.2145824,
+   "matched_names": [
+    "الرحمانيه"
+   ],
+   "osm_id": 13426472242,
+   "osm_name": "الرحمانية",
+   "osm_name_ar": "الرحمانية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-068": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.7301617,
+   "lng": 39.2073726,
+   "matched_names": [
+    "الكوثر"
+   ],
+   "osm_id": 13426472219,
+   "osm_name": "الكوثر",
+   "osm_name_ar": "الكوثر",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-069": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.7828544,
+   "lng": 39.1895628,
+   "matched_names": [
+    "al falah",
+    "الفلاح"
+   ],
+   "osm_id": 13426472253,
+   "osm_name": "الفلاح",
+   "osm_name_ar": "الفلاح",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-071": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.7923389,
+   "lng": 39.2483136,
+   "matched_names": [
+    "al hijaz",
+    "الحجاز"
+   ],
+   "osm_id": 13426472241,
+   "osm_name": "الحجاز",
+   "osm_name_ar": "الحجاز",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jed-077": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.5394777,
+   "lng": 39.2969798,
+   "matched_names": [
+    "مريخ"
+   ],
+   "osm_id": 13426472212,
+   "osm_name": "مريخ",
+   "osm_name_ar": "مريخ",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jub-003": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.9980448,
+   "lng": 49.653027,
+   "matched_names": [
+    "المرقاب"
+   ],
+   "osm_id": 13030896549,
+   "osm_name": "المرقاب",
+   "osm_name_ar": "المرقاب",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jub-004": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.9828405,
+   "lng": 49.6555101,
+   "matched_names": [
+    "طيبه"
+   ],
+   "osm_id": 13030896555,
+   "osm_name": "طيبة",
+   "osm_name_ar": "طيبة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jub-006": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.9241248,
+   "lng": 49.7323553,
+   "matched_names": [
+    "al hamra",
+    "الحمراء"
+   ],
+   "osm_id": 7794318316,
+   "osm_name": "الحمراء",
+   "osm_name_ar": "الحمراء",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jub-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.9680757,
+   "lng": 49.6433344,
+   "matched_names": [
+    "حي الجوهره"
+   ],
+   "osm_id": 1476435675,
+   "osm_name": "حي الجوهرة",
+   "osm_type": "way",
+   "place": "neighbourhood"
+  },
+  "sa-jub-010": {
+   "confidence": "osm-exact-name-near-parent-alias",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.1457298,
+   "lng": 49.5516708,
+   "matched_names": [
+    "الفناتير"
+   ],
+   "osm_id": 11870950862,
+   "osm_name": "الفناتير",
+   "osm_name_ar": "الفناتير",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-jub-ff36d0b2": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 27.0887024,
+   "lng": 49.5773077,
+   "matched_names": [
+    "اللولو"
+   ],
+   "osm_id": 13030896541,
+   "osm_name": "اللؤلؤ",
+   "osm_name_ar": "اللؤلؤ",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khj-03": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.1282285,
+   "lng": 47.2773939,
+   "matched_names": [
+    "al khalidiyah",
+    "الخالديه"
+   ],
+   "osm_id": 13095937683,
+   "osm_name": "الخالدية",
+   "osm_name_ar": "الخالدية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khj-05": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.0722826,
+   "lng": 47.281285,
+   "matched_names": [
+    "al hada",
+    "الهدا"
+   ],
+   "osm_id": 13095957866,
+   "osm_name": "الهدا",
+   "osm_name_ar": "الهدا",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khj-11": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.1424961,
+   "lng": 47.3872066,
+   "matched_names": [
+    "اليرموك"
+   ],
+   "osm_id": 13095957737,
+   "osm_name": "اليرموك",
+   "osm_name_ar": "اليرموك",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khj-14": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.1856968,
+   "lng": 47.2977888,
+   "matched_names": [
+    "an nasifah",
+    "الناصفه"
+   ],
+   "osm_id": 13095957868,
+   "osm_name": "الناصفة",
+   "osm_name_ar": "الناصفة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khj-17": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.1022888,
+   "lng": 47.2774106,
+   "matched_names": [
+    "مشرف"
+   ],
+   "osm_id": 13095937684,
+   "osm_name": "مشرف",
+   "osm_name_ar": "مشرف",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khj-18": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.0977796,
+   "lng": 47.2484997,
+   "matched_names": [
+    "al uyun",
+    "العيون"
+   ],
+   "osm_id": 13095937700,
+   "osm_name": "العيون",
+   "osm_name_ar": "العيون",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khj-1f7f16fd": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.1608664,
+   "lng": 47.3615992,
+   "matched_names": [
+    "al faisaliyah",
+    "الفيصليه"
+   ],
+   "osm_id": 13095957862,
+   "osm_name": "الفيصلية",
+   "osm_name_ar": "الفيصلية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-003": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.25,
+   "lng": 42.783333,
+   "matched_names": [
+    "الرصراص"
+   ],
+   "osm_id": 1237960355,
+   "osm_name": "الرصراص",
+   "osm_name_ar": "الرصراص",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2445399,
+   "lng": 42.7507373,
+   "matched_names": [
+    "ذلاله"
+   ],
+   "osm_id": 12787968057,
+   "osm_name": "ذلالة",
+   "osm_name_ar": "ذلالة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-006": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2520738,
+   "lng": 42.6986272,
+   "matched_names": [
+    "النهضه"
+   ],
+   "osm_id": 12787968055,
+   "osm_name": "النهضة",
+   "osm_name_ar": "النهضة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.3029598,
+   "lng": 42.7601307,
+   "matched_names": [
+    "الصقور"
+   ],
+   "osm_id": 12787968068,
+   "osm_name": "الصقور",
+   "osm_name_ar": "الصقور",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-008": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.3199385,
+   "lng": 42.7213572,
+   "matched_names": [
+    "شباعه"
+   ],
+   "osm_id": 12787968085,
+   "osm_name": "شباعة",
+   "osm_name_ar": "شباعة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-010": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.3086705,
+   "lng": 42.7225685,
+   "matched_names": [
+    "الهميله"
+   ],
+   "osm_id": 12787968118,
+   "osm_name": "الهميلة",
+   "osm_name_ar": "الهميلة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-011": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.4025296,
+   "lng": 42.726259,
+   "matched_names": [
+    "الدوحه"
+   ],
+   "osm_id": 12787968017,
+   "osm_name": "الدوحة",
+   "osm_name_ar": "الدوحة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-014": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.2970809,
+   "lng": 42.742593,
+   "matched_names": [
+    "ام سرار"
+   ],
+   "osm_id": 12787968035,
+   "osm_name": "أم سرار",
+   "osm_name_ar": "أم سرار",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-020": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.3309917,
+   "lng": 42.7702511,
+   "matched_names": [
+    "الموسي",
+    "حي الموسي"
+   ],
+   "osm_id": 12787968060,
+   "osm_name": "الموسى",
+   "osm_name_ar": "حي الموسى",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-021": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.3006258,
+   "lng": 42.7549198,
+   "matched_names": [
+    "al bawadi",
+    "البوادي"
+   ],
+   "osm_id": 12787968099,
+   "osm_name": "البوادي",
+   "osm_name_ar": "البوادي",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-022": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.4112052,
+   "lng": 42.6686534,
+   "matched_names": [
+    "al jazirah",
+    "الجزيره"
+   ],
+   "osm_id": 12787968013,
+   "osm_name": "الجزيرة",
+   "osm_name_ar": "الجزيرة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-023": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.3325584,
+   "lng": 42.6967159,
+   "matched_names": [
+    "الواحه"
+   ],
+   "osm_id": 12787968036,
+   "osm_name": "الواحة",
+   "osm_name_ar": "الواحة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-025": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.3154042,
+   "lng": 42.7030072,
+   "matched_names": [
+    "taibah",
+    "طيبه"
+   ],
+   "osm_id": 12787968103,
+   "osm_name": "طيبة",
+   "osm_name_ar": "طيبة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-khm-026": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 18.3179105,
+   "lng": 42.6918689,
+   "matched_names": [
+    "الربيع"
+   ],
+   "osm_id": 12787968029,
+   "osm_name": "الربيع",
+   "osm_name_ar": "الربيع",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-001": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3081886,
+   "lng": 50.2007388,
+   "matched_names": [
+    "al hizam al akhdar",
+    "الحزام الاخضر"
+   ],
+   "osm_id": 12829715551,
+   "osm_name": "الحزام الأخضر",
+   "osm_name_ar": "الحزام الأخضر",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-002": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3178827,
+   "lng": 50.200138,
+   "matched_names": [
+    "الحزام الذهبي"
+   ],
+   "osm_id": 12829715576,
+   "osm_name": "الحزام الذهبي",
+   "osm_name_ar": "الحزام الذهبي",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-003": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3108815,
+   "lng": 50.1845168,
+   "matched_names": [
+    "al hada",
+    "الهدا"
+   ],
+   "osm_id": 12829715567,
+   "osm_name": "الهدا",
+   "osm_name_ar": "الهدا",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-004": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3119971,
+   "lng": 50.2202653,
+   "matched_names": [
+    "اليرموك"
+   ],
+   "osm_id": 12829715539,
+   "osm_name": "اليرموك",
+   "osm_name_ar": "اليرموك",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-006": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.2950611,
+   "lng": 50.1924715,
+   "matched_names": [
+    "al aqrabiyah",
+    "العقربيه"
+   ],
+   "osm_id": 1236774165,
+   "osm_name": "العقربية",
+   "osm_name_ar": "العقربية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-009": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.2911835,
+   "lng": 50.2143001,
+   "matched_names": [
+    "الخبر الشماليه"
+   ],
+   "osm_id": 12829715555,
+   "osm_name": "الخبر الشمالية",
+   "osm_name_ar": "الخبر الشمالية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-010": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3162671,
+   "lng": 50.2255439,
+   "matched_names": [
+    "الكورنيش"
+   ],
+   "osm_id": 12829715559,
+   "osm_name": "الكورنيش",
+   "osm_name_ar": "الكورنيش",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-011": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3222679,
+   "lng": 50.2118968,
+   "matched_names": [
+    "al bustan",
+    "البستان"
+   ],
+   "osm_id": 12829715542,
+   "osm_name": "البستان",
+   "osm_name_ar": "البستان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-012": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.2101633,
+   "lng": 50.2053308,
+   "matched_names": [
+    "al jisr",
+    "الجسر"
+   ],
+   "osm_id": 12829715536,
+   "osm_name": "الجسر",
+   "osm_name_ar": "الجسر",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-013": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.3508828,
+   "lng": 50.2014255,
+   "matched_names": [
+    "الراكه الجنوبيه"
+   ],
+   "osm_id": 12829715573,
+   "osm_name": "الراكة الجنوبية",
+   "osm_name_ar": "الراكة الجنوبية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-015": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.164336,
+   "lng": 50.1471376,
+   "matched_names": [
+    "الشراع"
+   ],
+   "osm_id": 12829715565,
+   "osm_name": "الشراع",
+   "osm_name_ar": "الشراع",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-017": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.1201477,
+   "lng": 50.142288,
+   "matched_names": [
+    "اللولو"
+   ],
+   "osm_id": 12829715571,
+   "osm_name": "اللؤلؤ",
+   "osm_name_ar": "اللؤلؤ",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-022": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.1822457,
+   "lng": 50.1972195,
+   "matched_names": [
+    "التحليه"
+   ],
+   "osm_id": 12829715564,
+   "osm_name": "التحلية",
+   "osm_name_ar": "التحلية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-kho-21678077": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.273945,
+   "lng": 50.2073049,
+   "matched_names": [
+    "الخبر الجنوبيه"
+   ],
+   "osm_id": 12829715566,
+   "osm_name": "الخبر الجنوبية",
+   "osm_name_ar": "الخبر الجنوبية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-mak-015": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.5417383,
+   "lng": 39.7964881,
+   "matched_names": [
+    "al umrah al jadidah",
+    "العمره الجديده"
+   ],
+   "osm_id": 4555680168,
+   "osm_name": "العمرة الجديدة",
+   "osm_name_ar": "العمرة الجديدة",
+   "osm_type": "node",
+   "place": "suburb"
+  },
+  "sa-mak-016": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.5581096,
+   "lng": 39.7672119,
+   "matched_names": [
+    "النواريه"
+   ],
+   "osm_id": 1236463844,
+   "osm_name": "النوارية",
+   "osm_name_ar": "النوارية",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "sa-mak-165e8344": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.4299019,
+   "lng": 39.8558292,
+   "matched_names": [
+    "الششه"
+   ],
+   "osm_id": 11871306855,
+   "osm_name": "الششة",
+   "osm_name_ar": "الششة",
+   "osm_type": "node",
+   "place": "suburb"
+  },
+  "sa-med-001": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4196432,
+   "lng": 39.5006558,
+   "matched_names": [
+    "al aziziyah",
+    "العزيزيه"
+   ],
+   "osm_id": 12830580784,
+   "osm_name": "العزيزية",
+   "osm_name_ar": "العزيزية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-003": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4611351,
+   "lng": 39.6600436,
+   "matched_names": [
+    "al khalidiyah",
+    "الخالديه"
+   ],
+   "osm_id": 12830580799,
+   "osm_name": "الخالدية",
+   "osm_name_ar": "الخالدية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-008": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.3974458,
+   "lng": 39.6009062,
+   "matched_names": [
+    "ar ranuna",
+    "الرانوناء"
+   ],
+   "osm_id": 4554639751,
+   "osm_name": "الرانوناء",
+   "osm_name_ar": "الرانوناء",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-009": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4157182,
+   "lng": 39.609881,
+   "matched_names": [
+    "al hadiqah",
+    "الحديقه"
+   ],
+   "osm_id": 12830580735,
+   "osm_name": "الحديقة",
+   "osm_name_ar": "الحديقة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-011": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4787126,
+   "lng": 39.6427914,
+   "matched_names": [
+    "العريض"
+   ],
+   "osm_id": 12830580774,
+   "osm_name": "العريض",
+   "osm_name_ar": "العريض",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-013": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4780728,
+   "lng": 39.5762032,
+   "matched_names": [
+    "al qiblatayn",
+    "القبلتين"
+   ],
+   "osm_id": 4548433122,
+   "osm_name": "القبلتين",
+   "osm_name_ar": "القبلتين",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-015": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4698069,
+   "lng": 39.5955848,
+   "matched_names": [
+    "السيح"
+   ],
+   "osm_id": 12830580740,
+   "osm_name": "السيح",
+   "osm_name_ar": "السيح",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-016": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4923039,
+   "lng": 39.5797919,
+   "matched_names": [
+    "bir uthman",
+    "بير عثمان"
+   ],
+   "osm_id": 12830580773,
+   "osm_name": "بئر عثمان",
+   "osm_name_ar": "بئر عثمان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-018": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.3953421,
+   "lng": 39.6236185,
+   "matched_names": [
+    "shuran",
+    "شوران"
+   ],
+   "osm_id": 4554645226,
+   "osm_name": "شوران",
+   "osm_name_ar": "شوران",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-020": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4919915,
+   "lng": 39.6268271,
+   "matched_names": [
+    "bani harithah",
+    "بني حارثه"
+   ],
+   "osm_id": 12830580738,
+   "osm_name": "بني حارثة",
+   "osm_name_ar": "بني حارثة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-022": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4592601,
+   "lng": 39.6474265,
+   "matched_names": [
+    "al iskan",
+    "الاسكان"
+   ],
+   "osm_id": 12830580776,
+   "osm_name": "الإسكان",
+   "osm_name_ar": "الإسكان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-029": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4565256,
+   "lng": 39.6039961,
+   "matched_names": [
+    "al mughaisilah",
+    "المغيسله"
+   ],
+   "osm_id": 12830580781,
+   "osm_name": "المغيسلة",
+   "osm_name_ar": "المغيسلة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-030": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4535566,
+   "lng": 39.6230506,
+   "matched_names": [
+    "qurban",
+    "قربان"
+   ],
+   "osm_id": 12830580777,
+   "osm_name": "قربان",
+   "osm_name_ar": "قربان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-031": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4313654,
+   "lng": 39.6120642,
+   "matched_names": [
+    "al usbah",
+    "العصبه"
+   ],
+   "osm_id": 12830580795,
+   "osm_name": "العصبة",
+   "osm_name_ar": "العصبة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-032": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.415579,
+   "lng": 39.6513747,
+   "matched_names": [
+    "ar rawabi",
+    "الروابي"
+   ],
+   "osm_id": 4554640153,
+   "osm_name": "الروابي",
+   "osm_name_ar": "الروابي",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-034": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.5744459,
+   "lng": 39.6789264,
+   "matched_names": [
+    "المطار"
+   ],
+   "osm_id": 4554644401,
+   "osm_name": "المطار",
+   "osm_name_ar": "المطار",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-035": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.5222936,
+   "lng": 39.6170424,
+   "matched_names": [
+    "jabal uhud",
+    "جبل احد"
+   ],
+   "osm_id": 12830580760,
+   "osm_name": "جبل احد",
+   "osm_name_ar": "جبل احد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-038": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4463684,
+   "lng": 39.519367,
+   "matched_names": [
+    "ad difa",
+    "الدفاع"
+   ],
+   "osm_id": 12830580755,
+   "osm_name": "الدفاع",
+   "osm_name_ar": "الدفاع",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-039": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.5073386,
+   "lng": 39.6539926,
+   "matched_names": [
+    "التلعه"
+   ],
+   "osm_id": 12830580753,
+   "osm_name": "التلعة",
+   "osm_name_ar": "التلعة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-041": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4057311,
+   "lng": 39.6335219,
+   "matched_names": [
+    "السد"
+   ],
+   "osm_id": 12830580749,
+   "osm_name": "السد",
+   "osm_name_ar": "السد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-042": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.429021,
+   "lng": 39.5603941,
+   "matched_names": [
+    "ذو الحليفه"
+   ],
+   "osm_id": 12830580790,
+   "osm_name": "ذو الحليفة",
+   "osm_name_ar": "ذو الحليفة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-046": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4307402,
+   "lng": 39.6251105,
+   "matched_names": [
+    "al khatim",
+    "الخاتم"
+   ],
+   "osm_id": 12830580743,
+   "osm_name": "الخاتم",
+   "osm_name_ar": "الخاتم",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-047": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4797279,
+   "lng": 39.6090602,
+   "matched_names": [
+    "المصانع"
+   ],
+   "osm_id": 12830580757,
+   "osm_name": "المصانع",
+   "osm_name_ar": "المصانع",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-048": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.463474,
+   "lng": 39.5976313,
+   "matched_names": [
+    "as suqya",
+    "السقيا"
+   ],
+   "osm_id": 12830607204,
+   "osm_name": "السقيا",
+   "osm_name_ar": "السقيا",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-049": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4324594,
+   "lng": 39.6883678,
+   "matched_names": [
+    "عين الخيف"
+   ],
+   "osm_id": 12830580746,
+   "osm_name": "عين الخيف",
+   "osm_name_ar": "عين الخيف",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-050": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4725411,
+   "lng": 39.5868301,
+   "matched_names": [
+    "al anabis",
+    "العنابس"
+   ],
+   "osm_id": 12830607210,
+   "osm_name": "العنابس",
+   "osm_name_ar": "العنابس",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-1aacb23c": {
+   "admin_level": "10",
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4811705,
+   "lng": 39.5620731,
+   "matched_names": [
+    "al jamiah",
+    "الجامعه"
+   ],
+   "osm_id": 19122068,
+   "osm_name": "الجامعة",
+   "osm_name_ar": "الجامعة",
+   "osm_type": "relation"
+  },
+  "sa-med-25dd981b": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4418152,
+   "lng": 39.6176087,
+   "matched_names": [
+    "قباء"
+   ],
+   "osm_id": 4020672295,
+   "osm_name": "قباء",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-med-e5f34c6b": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.479025,
+   "lng": 39.5015143,
+   "matched_names": [
+    "السلام"
+   ],
+   "osm_id": 12830580764,
+   "osm_name": "السلام",
+   "osm_name_ar": "السلام",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-njr-004": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 17.559071,
+   "lng": 44.30769,
+   "matched_names": [
+    "العريسه"
+   ],
+   "osm_id": 6774292689,
+   "osm_name": "العريسة",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "sa-njr-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 17.456524,
+   "lng": 44.112103,
+   "matched_names": [
+    "ابا السعود"
+   ],
+   "osm_id": 6774270978,
+   "osm_name": "ابا السعود",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "sa-njr-009": {
+   "admin_level": "10",
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 17.5676301,
+   "lng": 44.2528159,
+   "matched_names": [
+    "الاثايبه"
+   ],
+   "osm_id": 19276159,
+   "osm_name": "الأثايبة",
+   "osm_name_ar": "الأثايبة",
+   "osm_type": "relation"
+  },
+  "sa-njr-010": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 17.5736666,
+   "lng": 44.3964383,
+   "matched_names": [
+    "الغويلا"
+   ],
+   "osm_id": 11870738702,
+   "osm_name": "الغويلا",
+   "osm_name_ar": "الغويلا",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-njr-013": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 17.6025483,
+   "lng": 44.3603038,
+   "matched_names": [
+    "sahban",
+    "صهبان"
+   ],
+   "osm_id": 12944400957,
+   "osm_name": "صهبان",
+   "osm_name_ar": "صهبان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-onz-02": {
+   "confidence": "osm-exact-name-near-parent-alias",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.2385988,
+   "lng": 44.05984,
+   "matched_names": [
+    "المروه"
+   ],
+   "osm_id": 1258757974,
+   "osm_name": "الوادي",
+   "osm_name_ar": "الوادي",
+   "osm_type": "way",
+   "place": "suburb"
+  },
+  "sa-onz-10": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.0685026,
+   "lng": 44.015522,
+   "matched_names": [
+    "حي الوفاء"
+   ],
+   "osm_id": 5715662965,
+   "osm_name": "حي الوفاء",
+   "osm_name_ar": "حي الوفاء",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-onz-13": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.088147,
+   "lng": 44.0373898,
+   "matched_names": [
+    "الملك خالد"
+   ],
+   "osm_id": 4992526510,
+   "osm_name": "الملك خالد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-qat-001": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.5756627,
+   "lng": 50.0108975,
+   "matched_names": [
+    "الناصره"
+   ],
+   "osm_id": 13017626683,
+   "osm_name": "الناصرة",
+   "osm_name_ar": "الناصرة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-qat-002": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.5559207,
+   "lng": 50.0177411,
+   "matched_names": [
+    "al khamisah",
+    "الخامسه"
+   ],
+   "osm_id": 13017626753,
+   "osm_name": "الخامسة",
+   "osm_name_ar": "الخامسة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-qat-003": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.5647311,
+   "lng": 50.0302791,
+   "matched_names": [
+    "ar rida",
+    "الرضا"
+   ],
+   "osm_id": 13017626639,
+   "osm_name": "الرضا",
+   "osm_name_ar": "الرضا",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-qat-004": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.5529688,
+   "lng": 50.0129786,
+   "matched_names": [
+    "al jazirah",
+    "الجزيره"
+   ],
+   "osm_id": 13017626743,
+   "osm_name": "الجزيرة",
+   "osm_name_ar": "الجزيرة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-qat-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.5421583,
+   "lng": 50.0253553,
+   "matched_names": [
+    "al majidiyah",
+    "المجيديه"
+   ],
+   "osm_id": 13017626807,
+   "osm_name": "المجيدية",
+   "osm_name_ar": "المجيدية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-qat-006": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 26.562927,
+   "lng": 50.0449562,
+   "matched_names": [
+    "ash shati",
+    "الشاطي"
+   ],
+   "osm_id": 13017626642,
+   "osm_name": "الشاطئ",
+   "osm_name_ar": "الشاطئ",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-raf-008": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 29.6339477,
+   "lng": 43.5263224,
+   "matched_names": [
+    "حي القادسيه"
+   ],
+   "osm_id": 7806030977,
+   "osm_name": "حي القادسية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ruh-007": {
+   "admin_level": "10",
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.8763491,
+   "lng": 46.560721,
+   "matched_names": [
+    "القيروان"
+   ],
+   "osm_id": 1317251041,
+   "osm_name": "القيروان",
+   "osm_name_ar": "القيروان",
+   "osm_type": "way",
+   "place": "neighbourhood"
+  },
+  "sa-ruh-050": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.9636506,
+   "lng": 46.7964991,
+   "matched_names": [
+    "janadriyah"
+   ],
+   "osm_id": 1627842713,
+   "osm_type": "node",
+   "place": "suburb"
+  },
+  "sa-ruh-060": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.6089463,
+   "lng": 46.7451181,
+   "matched_names": [
+    "المنصوره"
+   ],
+   "osm_id": 1236703875,
+   "osm_name": "المنصورة",
+   "osm_name_ar": "المنصورة",
+   "osm_type": "node",
+   "place": "suburb"
+  },
+  "sa-ruh-071": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.5889938,
+   "lng": 46.5997707,
+   "matched_names": [
+    "العريجاء"
+   ],
+   "osm_id": 1236703669,
+   "osm_name": "العريجاء",
+   "osm_name_ar": "العريجاء",
+   "osm_type": "node",
+   "place": "municipality"
+  },
+  "sa-ruh-110": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4994755,
+   "lng": 46.6254673,
+   "matched_names": [
+    "dirab",
+    "ديراب"
+   ],
+   "osm_id": 1236703775,
+   "osm_name": "ديراب",
+   "osm_name_ar": "ديراب",
+   "osm_type": "node",
+   "place": "suburb"
+  },
+  "sa-ruh-111": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.4897657,
+   "lng": 46.6184852,
+   "matched_names": [
+    "حي الفواز"
+   ],
+   "osm_id": 1236703943,
+   "osm_name": "حي الفواز",
+   "osm_name_ar": "حي الفواز",
+   "osm_type": "node",
+   "place": "suburb"
+  },
+  "sa-skk-002": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 29.9683008,
+   "lng": 40.2081156,
+   "matched_names": [
+    "الشلهوب"
+   ],
+   "osm_id": 12976252913,
+   "osm_name": "الشلهوب",
+   "osm_name_ar": "الشلهوب",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-skk-004": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 29.9774919,
+   "lng": 40.1752354,
+   "matched_names": [
+    "السليمانيه"
+   ],
+   "osm_id": 12976212394,
+   "osm_name": "السليمانية",
+   "osm_name_ar": "السليمانية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-001": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4311097,
+   "lng": 36.5624999,
+   "matched_names": [
+    "المروج"
+   ],
+   "osm_id": 12956083773,
+   "osm_name": "المروج",
+   "osm_name_ar": "المروج",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-004": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4137859,
+   "lng": 36.5755462,
+   "matched_names": [
+    "al wurud",
+    "الورود"
+   ],
+   "osm_id": 12956083771,
+   "osm_name": "الورود",
+   "osm_name_ar": "الورود",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3938922,
+   "lng": 36.5303134,
+   "matched_names": [
+    "النهضه"
+   ],
+   "osm_id": 12956083791,
+   "osm_name": "النهضة",
+   "osm_name_ar": "النهضة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4489966,
+   "lng": 36.5319442,
+   "matched_names": [
+    "المصيف"
+   ],
+   "osm_id": 12956083774,
+   "osm_name": "المصيف",
+   "osm_name_ar": "المصيف",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-008": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4637079,
+   "lng": 36.5563928,
+   "matched_names": [
+    "الريان"
+   ],
+   "osm_id": 12956083772,
+   "osm_name": "الريان",
+   "osm_name_ar": "الريان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-009": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3753918,
+   "lng": 36.5051649,
+   "matched_names": [
+    "as safa",
+    "الصفا"
+   ],
+   "osm_id": 12956079979,
+   "osm_name": "الصفا",
+   "osm_name_ar": "الصفا",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-011": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3659515,
+   "lng": 36.5696668,
+   "matched_names": [
+    "al hamra",
+    "الحمراء"
+   ],
+   "osm_id": 12956083798,
+   "osm_name": "الحمراء",
+   "osm_name_ar": "الحمراء",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-012": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4060474,
+   "lng": 36.5201101,
+   "matched_names": [
+    "حي الروضه"
+   ],
+   "osm_id": 1236320386,
+   "osm_name": "حي الروضه",
+   "osm_name_ar": "حي الروضه",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-017": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4013669,
+   "lng": 36.5915965,
+   "matched_names": [
+    "sultanah",
+    "سلطانه"
+   ],
+   "osm_id": 12956083794,
+   "osm_name": "سلطانة",
+   "osm_name_ar": "سلطانة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-021": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4151071,
+   "lng": 36.4730643,
+   "matched_names": [
+    "غرناطه"
+   ],
+   "osm_id": 12956083752,
+   "osm_name": "غرناطة",
+   "osm_name_ar": "غرناطة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-022": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4046888,
+   "lng": 36.4479159,
+   "matched_names": [
+    "taibah",
+    "طيبه"
+   ],
+   "osm_id": 12956083757,
+   "osm_name": "طيبة",
+   "osm_name_ar": "طيبة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-024": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3610424,
+   "lng": 36.524391,
+   "matched_names": [
+    "al bawadi",
+    "البوادي"
+   ],
+   "osm_id": 12956079977,
+   "osm_name": "البوادي",
+   "osm_name_ar": "البوادي",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-025": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.3615711,
+   "lng": 36.5057228,
+   "matched_names": [
+    "al akhdar",
+    "الاخضر"
+   ],
+   "osm_id": 12956079978,
+   "osm_name": "الاخضر",
+   "osm_name_ar": "الاخضر",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tab-026": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 28.4238634,
+   "lng": 36.546278,
+   "matched_names": [
+    "ad difa",
+    "الدفاع"
+   ],
+   "osm_id": 12956083761,
+   "osm_name": "الدفاع",
+   "osm_name_ar": "الدفاع",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-003": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2972182,
+   "lng": 40.4224709,
+   "matched_names": [
+    "al faisaliyah",
+    "الفيصليه"
+   ],
+   "osm_id": 13375758588,
+   "osm_name": "الفيصلية",
+   "osm_name_ar": "الفيصلية",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2288981,
+   "lng": 40.4146077,
+   "matched_names": [
+    "as sadad",
+    "السداد"
+   ],
+   "osm_id": 13375758558,
+   "osm_name": "السداد",
+   "osm_name_ar": "السداد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-006": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2609351,
+   "lng": 40.3832104,
+   "matched_names": [
+    "المثناه"
+   ],
+   "osm_id": 13375758573,
+   "osm_name": "المثناة",
+   "osm_name_ar": "المثناة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-007": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2947744,
+   "lng": 40.39313,
+   "matched_names": [
+    "masarah",
+    "مسره"
+   ],
+   "osm_id": 13375758559,
+   "osm_name": "مسره",
+   "osm_name_ar": "مسره",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-008": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2722613,
+   "lng": 40.3828011,
+   "matched_names": [
+    "قروي"
+   ],
+   "osm_id": 13375758575,
+   "osm_name": "قروى",
+   "osm_name_ar": "قروى",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-009": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2868464,
+   "lng": 40.4087981,
+   "matched_names": [
+    "al aqiq",
+    "العقيق"
+   ],
+   "osm_id": 13375758570,
+   "osm_name": "العقيق",
+   "osm_name_ar": "العقيق",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-010": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2841639,
+   "lng": 40.4219787,
+   "matched_names": [
+    "الريان"
+   ],
+   "osm_id": 13375758581,
+   "osm_name": "الريان",
+   "osm_name_ar": "الريان",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-011": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2916736,
+   "lng": 40.4333567,
+   "matched_names": [
+    "al jal",
+    "الجال"
+   ],
+   "osm_id": 13375758538,
+   "osm_name": "الجال",
+   "osm_name_ar": "الجال",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-013": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.3011745,
+   "lng": 40.4323019,
+   "matched_names": [
+    "jabrah",
+    "جبره"
+   ],
+   "osm_id": 13375758579,
+   "osm_name": "جبرة",
+   "osm_name_ar": "جبرة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-017": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2293603,
+   "lng": 40.341866,
+   "matched_names": [
+    "الوهيط"
+   ],
+   "osm_id": 11870951246,
+   "osm_name": "الوهيط",
+   "osm_name_ar": "الوهيط",
+   "osm_type": "node",
+   "place": "hamlet"
+  },
+  "sa-tif-018": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2722598,
+   "lng": 40.4629808,
+   "matched_names": [
+    "النسيم"
+   ],
+   "osm_id": 13392231843,
+   "osm_name": "النسيم",
+   "osm_name_ar": "النسيم",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-021": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.1902637,
+   "lng": 40.5784712,
+   "matched_names": [
+    "as sirr",
+    "السر"
+   ],
+   "osm_id": 13392232846,
+   "osm_name": "السر",
+   "osm_name_ar": "السر",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-023": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.2367423,
+   "lng": 40.4085182,
+   "matched_names": [
+    "ام العراد"
+   ],
+   "osm_id": 13375758560,
+   "osm_name": "أم العراد",
+   "osm_name_ar": "أم العراد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-tif-027": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 21.4608484,
+   "lng": 40.4238287,
+   "matched_names": [
+    "رحاب"
+   ],
+   "osm_id": 9057267454,
+   "osm_name": "رحاب",
+   "osm_type": "node",
+   "place": "village"
+  },
+  "sa-ynb-002": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.0012836,
+   "lng": 38.1935888,
+   "matched_names": [
+    "al fahd",
+    "الفهد"
+   ],
+   "osm_id": 11809696819,
+   "osm_name": "الفهد",
+   "osm_name_ar": "الفهد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ynb-005": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.0247822,
+   "lng": 38.2373031,
+   "matched_names": [
+    "الصواري"
+   ],
+   "osm_id": 13706003257,
+   "osm_name": "الصواري",
+   "osm_name_ar": "الصواري",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ynb-006": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.0093085,
+   "lng": 38.2202994,
+   "matched_names": [
+    "النواه"
+   ],
+   "osm_id": 13701065282,
+   "osm_name": "النواة",
+   "osm_name_ar": "النواة",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ynb-008": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 23.989291,
+   "lng": 38.1962717,
+   "matched_names": [
+    "الصبح"
+   ],
+   "osm_id": 13701065283,
+   "osm_name": "الصبح",
+   "osm_name_ar": "الصبح",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ynb-014": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.0666337,
+   "lng": 38.1032473,
+   "matched_names": [
+    "al majd",
+    "المجد"
+   ],
+   "osm_id": 13705990330,
+   "osm_name": "المجد",
+   "osm_name_ar": "المجد",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ynb-015": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.0997194,
+   "lng": 38.071009,
+   "matched_names": [
+    "العصيلي"
+   ],
+   "osm_id": 13701242775,
+   "osm_name": "العصيلي",
+   "osm_name_ar": "العصيلي",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ynb-018": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.0957861,
+   "lng": 38.027823,
+   "matched_names": [
+    "al bandar",
+    "البندر"
+   ],
+   "osm_id": 11809696821,
+   "osm_name": "البندر",
+   "osm_name_ar": "البندر",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ynb-e5f34c6b": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.1462999,
+   "lng": 38.0142959,
+   "matched_names": [
+    "al salam",
+    "السلام"
+   ],
+   "osm_id": 13701242762,
+   "osm_name": "السلام",
+   "osm_name_ar": "السلام",
+   "osm_type": "node",
+   "place": "neighbourhood"
+  },
+  "sa-ynb-e9e80124": {
+   "confidence": "osm-exact-name-near-parent",
+   "extract": "gcc-states-261209.osm.pbf",
+   "lat": 24.2010449,
+   "lng": 37.9978578,
+   "matched_names": [
+    "الفيحاء"
+   ],
+   "osm_id": 13706617813,
+   "osm_name": "الفيحاء",
+   "osm_name_ar": "الفيحاء",
+   "osm_type": "node",
+   "place": "neighbourhood"
   }
  }
 }

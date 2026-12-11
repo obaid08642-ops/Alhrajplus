@@ -112,6 +112,11 @@ _AR = re.compile(r"[؀-ۿ]")
 _EN_OK = re.compile(r"[A-Za-z0-9 .'\-]+")
 _BBOX = {  # (lat_min, lat_max, lng_min, lng_max), as fill_coords_geonames
     "EG": (21.9, 31.8, 24.5, 37.0),
+    # SA adm1 nodes are the owner's 5 macro regions (no coordinates, no
+    # OSM boundary of that name), so Tier A rings never fire for SA:
+    # districts fill by Tier B near-parent (their adm2 city anchor) and
+    # adm2 cities by Tier C, exactly as in the GeoNames SA round.
+    "SA": (16.0, 32.2, 34.5, 55.7),
     "AE": (22.5, 26.5, 51.0, 56.5),
     "KW": (28.5, 30.2, 46.5, 48.9),
     "QA": (24.4, 26.3, 50.7, 52.5),
@@ -308,7 +313,13 @@ def match_country(nodes, features, cc):
                 return anc["lat"], anc["lng"], anc["level"]
         return None
 
-    gov_rings = governorate_rings(nodes, features)
+    # SA adm1 are macro regions, not provinces: the exact-name OSM
+    # boundaries that match them are traps (المنطقة الشرقية = the whole
+    # Eastern Province, 526,853 km2, whose same-name spread poisons
+    # Tier A; المنطقة الوسطى = a 55 km2 admin_level=6 "Wista" district
+    # somewhere unrelated). No rings for SA: Tier B near-parent (adm2
+    # city anchor) and Tier C only, as in the GeoNames SA round.
+    gov_rings = {} if cc == "SA" else governorate_rings(nodes, features)
     index_ar, index_en = collections.defaultdict(list), \
         collections.defaultdict(list)
     feat_keys = {}

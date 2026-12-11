@@ -1796,6 +1796,17 @@
    "lat": 26.89588,
    "lng": 31.51653
   },
+  "eg-asy-bdr-002-224e4c5a": {
+   "admin1": "02",
+   "confidence": "geonames-exact-name-near-markaz",
+   "feature_code": "PPL",
+   "geonameid": 360340,
+   "geonames_name": "An Nawāwirah",
+   "lat": 26.85636,
+   "lng": 31.52421,
+   "matched_name": "النواورة",
+   "round": "eg-coords2-2026-12-11"
+  },
   "eg-asy-bdr-002-37c35e97": {
    "confidence": "geonames-exact-name-gov-match",
    "feature_code": "PPL",
@@ -1987,6 +1998,17 @@
    "geonames_name": "Banī Murr",
    "lat": 27.22401,
    "lng": 31.19548
+  },
+  "eg-asy-fth-002-5536e428": {
+   "admin1": "17",
+   "confidence": "geonames-exact-name-monastery",
+   "feature_code": "MSTY",
+   "geonameid": 13447660,
+   "geonames_name": "Dayr Bişrah",
+   "lat": 27.17167,
+   "lng": 31.27175,
+   "matched_name": "دير بصرة",
+   "round": "eg-coords2-2026-12-11"
   },
   "eg-asy-fth-002-6f0a2326": {
    "confidence": "geonames-exact-name-gov-match",
@@ -2387,6 +2409,17 @@
    "geonames_name": "Buwayţ",
    "lat": 27.03789,
    "lng": 31.39401
+  },
+  "eg-asy-shl-002-e8806b5e": {
+   "admin1": "02",
+   "confidence": "geonames-exact-name-monastery",
+   "feature_code": "MSTY",
+   "geonameid": 347246,
+   "geonames_name": "Dayr Tāsā",
+   "lat": 27.05689,
+   "lng": 31.42272,
+   "matched_name": "دير تاسا",
+   "round": "eg-coords2-2026-12-11"
   },
   "eg-bns-bba-002-199e5624": {
    "confidence": "geonames-exact-name-gov-match",
@@ -3882,6 +3915,16 @@
    "lat": 26.19988,
    "lng": 32.05231
   },
+  "eg-shg-el-osayrat": {
+   "confidence": "seat-village-geonames-point",
+   "feature_code": "PPL",
+   "geonameid": 359622,
+   "geonames_name": "Awlād Ḩamzah",
+   "lat": 26.39209,
+   "lng": 31.82231,
+   "note": "مدينة العسيرات seat is أولاد حمزة village; point reused from that node",
+   "round": "eg-coords2-2026-12-11"
+  },
   "eg-shg-ghn-002-271a119c": {
    "confidence": "geonames-exact-name-gov-match",
    "feature_code": "PPL",
@@ -4073,6 +4116,17 @@
    "geonames_name": "Ash Shaykh Yūsuf",
    "lat": 26.63941,
    "lng": 31.63097
+  },
+  "eg-shg-mar-002-5d0a5843": {
+   "admin1": "24",
+   "confidence": "geonames-exact-name-island",
+   "feature_code": "ISL",
+   "geonameid": 349330,
+   "geonames_name": "Jazīrat ash Shūrānīyah",
+   "lat": 26.69965,
+   "lng": 31.62312,
+   "matched_name": "جزيرة الشورانية",
+   "round": "eg-coords2-2026-12-11"
   },
   "eg-shg-mar-002-5eb1cf19": {
    "confidence": "geonames-exact-name-gov-match",
@@ -4585,6 +4639,17 @@
    "geonames_name": "Shaţţūrah",
    "lat": 26.83232,
    "lng": 31.49133
+  },
+  "eg-shg-tht-002-77aba185": {
+   "admin1": "24",
+   "confidence": "geonames-exact-name-locality",
+   "feature_code": "LCTY",
+   "geonameid": 12092719,
+   "geonames_name": "As Sawālim",
+   "lat": 26.7933,
+   "lng": 31.50593,
+   "matched_name": "السَّوالِمْ",
+   "round": "eg-coords2-2026-12-11"
   },
   "eg-shg-tht-002-8364c03a": {
    "confidence": "geonames-exact-name-gov-match",
@@ -7292,6 +7357,17 @@
    "geonames_name": "Ath Tha‘ālibah",
    "lat": 21.46384,
    "lng": 39.18628
+  },
+  "sa-khj-16": {
+   "confidence": "geonames-exact-name-near-parent",
+   "feature_code": "PPLX",
+   "geonameid": 407308,
+   "geonames_name": "As Sahbā’",
+   "lat": 24.18857,
+   "lng": 47.37865,
+   "matched_alternate_names": [
+    "السهباء"
+   ]
   },
   "sa-kho-025": {
    "confidence": "geonames-exact-name-near-parent",
