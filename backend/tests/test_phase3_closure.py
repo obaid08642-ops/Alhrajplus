@@ -557,7 +557,7 @@ def test_d5_unreferenced_media_beyond_100_rows(db):
                                  "videos": []})
         doc = _draft_row(images=[keep, orphan])
         result = await drafts.unreferenced_media(db, doc)
-        assert result == {"images": [orphan], "videos": []}
+        assert result == {"images": [orphan], "videos": [], "models": []}
     run(go())
 
 

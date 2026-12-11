@@ -266,7 +266,7 @@ def test_expired_draft_gone_and_sweep_cleans_only_orphan_media(db):
         swept = await drafts.sweep_expired_drafts(db, cleanup)
         assert swept == 1 and db.listing_drafts.rows == []
         assert cleaned == [(created["id"],
-                            {"images": [orphan_url], "videos": []})]
+                            {"images": [orphan_url], "videos": [], "models": []})]
     run(go())
 
 
