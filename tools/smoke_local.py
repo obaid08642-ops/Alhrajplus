@@ -8505,6 +8505,341 @@ def main():
             c.cookies.clear()
 
 
+        # ============================================================
+        # Batch3 slice A: seller dashboard + quality score +
+        # rejection/appeal + closed report loop + reconfirmation.
+        # ============================================================
+        _b3_phone = "".join(str(int(ch, 16) % 10) for ch in suffix)
+        _r_b3reg, h_b3 = register2("Smoke Batch3", "smoke_batch3",
+                                   f"55{_b3_phone[1:8]}", "SA")
+        _, h_b3buyer = register2("Smoke Batch3 Buyer", "smoke_b3buyer",
+                                 f"54{_b3_phone[1:8]}", "SA")
+        b3_id = me_id(h_b3) if h_b3 else None
+        check("batch3 setup users", bool(b3_id and h_b3buyer
+                                         and h_admin),
+              f"{_r_b3reg.status_code} {_r_b3reg.text[:120]}")
+        b3tok = f"b3{suffix[:6]}"
+        if b3_id and h_admin:
+            r_q_weak = c.post("/api/listings/quality-score", json={
+                "title": "سيارة", "description": "للبيع", "price": 1,
+                "category": "cars", "subcategory": "cars_used"},
+                headers=h_b3)
+            r_q_strong = c.post("/api/listings/quality-score", json={
+                "title": "تويوتا كامري 2021 فل كامل نظيفة",
+                "description": "وصف تفصيلي كامل للحالة والصيانة " * 8,
+                "price": 52000, "category": "cars",
+                "subcategory": "cars_used",
+                "images": [f"https://img.example/{i}.jpg"
+                           for i in range(6)],
+                "city": "الرياض", "district": "النرجس",
+                "custom_fields": {
+                    "brand": "toyota", "model": "camry", "year": 2021,
+                    "transmission": "automatic", "fuel_type": "petrol",
+                    "condition": "excellent",
+                    "seller_type": "individual"}},
+                headers=h_b3)
+            q_weak = r_q_weak.json() if r_q_weak.status_code == 200 else {}
+            q_strong = r_q_strong.json() \
+                if r_q_strong.status_code == 200 else {}
+            check("batch3 quality-score weak vs strong + tips",
+                  q_weak.get("grade") == "weak"
+                  and "add_first_photo" in (q_weak.get("tips") or [])
+                  and q_strong.get("score", 0) > q_weak.get("score", 0) + 30
+                  and len(q_strong.get("breakdown") or []) == 7,
+                  f"weak={q_weak.get('score')} "
+                  f"strong={q_strong.get('score')}")
+            r_q_eg = c.post("/api/listings/quality-score", json={
+                "category": "cars", "country_code": "EG"}, headers=h_b3)
+            r_q_bool = c.post("/api/listings/quality-score", json={
+                "category": "cars", "price": True}, headers=h_b3)
+            check("batch3 quality-score country isolation + bool 422",
+                  r_q_eg.status_code == 409
+                  and r_q_bool.status_code == 422,
+                  f"eg={r_q_eg.status_code} bool={r_q_bool.status_code}")
+
+            r_b3 = c.post("/api/listings", json=car_payload(
+                f"SMOKE {b3tok} كامري", 51000), headers=h_b3)
+            b3_lid = r_b3.json().get("id") \
+                if r_b3.status_code == 200 else None
+            check("batch3 create stores quality snapshot",
+                  bool(b3_lid)
+                  and isinstance(r_b3.json().get("quality_score"), int)
+                  and bool(r_b3.json().get("quality_grade")),
+                  f"{r_b3.status_code} "
+                  f"q={r_b3.json().get('quality_score')}")
+            if b3_lid:
+                r_det3 = c.get(f"/api/listings/{b3_lid}",
+                               params={"country_code": "SA"})
+                det3 = r_det3.json() if r_det3.status_code == 200 else {}
+                check("batch3 detail confirmed_available_at, "
+                      "quality/rejection scrubbed",
+                      bool(det3.get("confirmed_available_at"))
+                      and "quality_score" not in det3
+                      and "rejection_reason_code" not in det3,
+                      f"{r_det3.status_code} "
+                      f"confirmed={det3.get('confirmed_available_at')}")
+                r_mine3 = c.get("/api/listings/me/mine", headers=h_b3)
+                mine3 = next((i for i in r_mine3.json()
+                              if i.get("id") == b3_lid), {}) \
+                    if r_mine3.status_code == 200 else {}
+                check("batch3 owner card carries quality",
+                      isinstance(mine3.get("quality_score"), int),
+                      f"{r_mine3.status_code} {mine3.get('quality_score')}")
+
+                r_dash = c.get("/api/seller/dashboard", headers=h_b3)
+                dash = r_dash.json() if r_dash.status_code == 200 else {}
+                check("batch3 seller dashboard aggregates + no-store",
+                      (dash.get("listings") or {}).get("active", 0) >= 1
+                      and (dash.get("listings") or {}).get(
+                          "quality", {}).get("average") is not None
+                      and "coins" in dash and "offers" in dash
+                      and "chats" in dash
+                      and r_dash.headers.get("cache-control")
+                      == "private, no-store",
+                      f"{r_dash.status_code} {str(dash)[:160]}")
+                r_dash_eg = c.get("/api/seller/dashboard",
+                                  params={"country_code": "EG"},
+                                  headers=h_b3)
+                check("batch3 dashboard country isolation",
+                      r_dash_eg.status_code == 409,
+                      f"{r_dash_eg.status_code}")
+
+                # Closed report loop.
+                r_rep = c.post("/api/reports", json={
+                    "target_type": "listing", "target_id": b3_lid,
+                    "reason": "يطلب تحويلًا قبل المعاينة",
+                    "category": "fraud"}, headers=h_b3buyer)
+                rep_id = r_rep.json().get("id") \
+                    if r_rep.status_code == 200 else None
+                r_rep_dup = c.post("/api/reports", json={
+                    "target_type": "listing", "target_id": b3_lid,
+                    "reason": "بلاغ مكرر عن نفس الإعلان"},
+                    headers=h_b3buyer)
+                check("batch3 report severity/SLA + dedupe",
+                      bool(rep_id)
+                      and r_rep.json().get("severity") == "high"
+                      and r_rep.json().get("status") == "received"
+                      and r_rep_dup.json().get("duplicate") is True,
+                      f"{r_rep.status_code} {r_rep.text[:120]}")
+                if rep_id:
+                    c.post(f"/api/admin/reports/{rep_id}/status",
+                           json={"status": "under_review"},
+                           headers=h_admin)
+                    r_close = c.post(
+                        f"/api/admin/reports/{rep_id}/close",
+                        json={"outcome": "action_taken",
+                              "outcome_code": "seller_warned"},
+                        headers=h_admin)
+                    r_mine_rep = c.get("/api/reports/mine",
+                                       headers=h_b3buyer)
+                    my_rep = next(
+                        (i for i in r_mine_rep.json().get("items", [])
+                         if i.get("id") == rep_id), {}) \
+                        if r_mine_rep.status_code == 200 else {}
+                    check("batch3 reports/mine timeline + outcome, "
+                          "no PII",
+                          r_close.status_code == 200
+                          and my_rep.get("status") == "action_taken"
+                          and [e.get("status") for e in
+                               my_rep.get("timeline") or []] == [
+                                   "received", "under_review",
+                                   "action_taken"]
+                          and my_rep.get("sla_target_hours") == 24
+                          and "reported_user_id" not in my_rep
+                          and "closed_by" not in my_rep,
+                          f"{r_mine_rep.status_code} {str(my_rep)[:200]}")
+
+                # Rejection requires reason; appeal once; approve
+                # returns to pending re-review, then admin approves.
+                r_rej_bare = c.post(
+                    f"/api/admin/listings/{b3_lid}/reject",
+                    headers=h_admin)
+                r_rej = c.post(f"/api/admin/listings/{b3_lid}/reject",
+                               json={"reason_code": "misleading_info",
+                                     "reason_note":
+                                         "السعر لا يطابق الوصف"},
+                               headers=h_admin)
+                check("batch3 admin reject requires reason code+note",
+                      r_rej_bare.status_code == 422
+                      and r_rej.status_code == 200
+                      and r_rej.json().get("rejection_reason_code")
+                      == "misleading_info",
+                      f"bare={r_rej_bare.status_code} "
+                      f"rej={r_rej.status_code}")
+                r_mine3 = c.get("/api/listings/me/mine", headers=h_b3)
+                mine3 = next((i for i in r_mine3.json()
+                              if i.get("id") == b3_lid), {}) \
+                    if r_mine3.status_code == 200 else {}
+                check("batch3 seller sees rejection reason",
+                      mine3.get("rejection_reason_code")
+                      == "misleading_info"
+                      and bool(mine3.get("rejection_reason_note")),
+                      f"{mine3.get('rejection_reason_code')}")
+                r_appeal = c.post(f"/api/listings/{b3_lid}/appeal",
+                                  json={"message":
+                                        "السعر صحيح والوصف دقيق تمامًا"},
+                                  headers=h_b3)
+                appeal_id = r_appeal.json().get("appeal_id") \
+                    if r_appeal.status_code == 200 else None
+                r_appeal2 = c.post(f"/api/listings/{b3_lid}/appeal",
+                                   json={"message":
+                                         "استئناف ثانٍ على نفس الرفض"},
+                                   headers=h_b3)
+                check("batch3 appeal once per rejection",
+                      bool(appeal_id) and r_appeal2.status_code == 409,
+                      f"{r_appeal.status_code}/{r_appeal2.status_code}")
+                if appeal_id:
+                    r_queue = c.get("/api/admin/listings/appeals",
+                                    headers=h_admin)
+                    queue_ids = {i.get("id") for i in
+                                 r_queue.json().get("items", [])} \
+                        if r_queue.status_code == 200 else set()
+                    r_decide = c.post(
+                        f"/api/admin/listings/appeals/{appeal_id}/decide",
+                        json={"decision": "approve"}, headers=h_admin)
+                    r_approve = c.post(
+                        f"/api/admin/listings/{b3_lid}/approve",
+                        headers=h_admin)
+                    r_det3 = c.get(f"/api/listings/{b3_lid}",
+                                   params={"country_code": "SA"})
+                    check("batch3 appeal queue -> approve -> "
+                          "re-review -> publish",
+                          appeal_id in queue_ids
+                          and r_decide.json().get("listing_status")
+                          == "pending_review"
+                          and r_approve.status_code == 200
+                          and r_det3.status_code == 200,
+                          f"queue={r_queue.status_code} "
+                          f"decide={r_decide.status_code} "
+                          f"approve={r_approve.status_code} "
+                          f"detail={r_det3.status_code}")
+
+                # Reconfirmation: seed stale own listings, answer both.
+                async def _seed_b3_stale():
+                    from datetime import datetime as _dt3
+                    from datetime import timedelta as _td3
+                    from datetime import timezone as _tz3
+                    now3 = _dt3.now(_tz3.utc)
+                    await server.db.listings.insert_many([
+                        {"id": f"{b3tok}-stale", "user_id": b3_id,
+                         "country_code": "SA",
+                         "title": f"SMOKE {b3tok} stale",
+                         "description": "وصف", "price": 40000,
+                         "currency_code": "SAR", "category": "cars",
+                         "subcategory": "cars_used", "city": "الرياض",
+                         "images": [], "status": "active",
+                         "moderation": "approved",
+                         "created_at": (now3 - _td3(days=40)).isoformat(),
+                         "availability_confirmed_at":
+                             (now3 - _td3(days=20)).isoformat(),
+                         "expires_at": (now3 + _td3(days=20)).isoformat(),
+                         "custom_fields": {},
+                         "search_blob": f"{b3tok} stale"},
+                        {"id": f"{b3tok}-sold", "user_id": b3_id,
+                         "country_code": "SA",
+                         "title": f"SMOKE {b3tok} sold",
+                         "description": "وصف", "price": 41000,
+                         "currency_code": "SAR", "category": "cars",
+                         "subcategory": "cars_used", "city": "الرياض",
+                         "images": [], "status": "active",
+                         "moderation": "approved",
+                         "created_at": (now3 - _td3(days=40)).isoformat(),
+                         "availability_confirmed_at":
+                             (now3 - _td3(days=20)).isoformat(),
+                         "expires_at": (now3 + _td3(days=20)).isoformat(),
+                         "custom_fields": {},
+                         "search_blob": f"{b3tok} sold"},
+                    ])
+                asyncio.run(_seed_b3_stale())
+                r_due = c.get("/api/listings/reconfirm-due", headers=h_b3)
+                due_ids = {i.get("id") for i in
+                           r_due.json().get("items", [])} \
+                    if r_due.status_code == 200 else set()
+                r_reconf = c.post(
+                    f"/api/listings/{b3tok}-stale/reconfirm",
+                    json={"action": "still_available"}, headers=h_b3)
+                r_reconf_sold = c.post(
+                    f"/api/listings/{b3tok}-sold/reconfirm",
+                    json={"action": "sold"}, headers=h_b3)
+                r_due2 = c.get("/api/listings/reconfirm-due",
+                               headers=h_b3)
+                due2_ids = {i.get("id") for i in
+                            r_due2.json().get("items", [])} \
+                    if r_due2.status_code == 200 else set()
+                check("batch3 reconfirm due -> still_available/sold",
+                      {f"{b3tok}-stale", f"{b3tok}-sold"} <= due_ids
+                      and r_reconf.status_code == 200
+                      and bool(r_reconf.json().get(
+                          "confirmed_available_at"))
+                      and r_reconf_sold.json().get("action") == "sold"
+                      and f"{b3tok}-stale" not in due2_ids
+                      and f"{b3tok}-sold" not in due2_ids,
+                      f"due={sorted(due_ids)} "
+                      f"reconf={r_reconf.status_code}/"
+                      f"{r_reconf_sold.status_code}")
+                # Re-review regressions: junk cannot game quality;
+                # outcome cannot leak pre-decision; severity is
+                # admin-correctable; bare close is terminal.
+                r_junk = c.post("/api/listings/quality-score", json={
+                    "title": "a" * 30, "description": "b" * 300,
+                    "price": 2, "category": "cars",
+                    "subcategory": "cars_used",
+                    "images": ["same.jpg"] * 6,
+                    "city": "x", "district": "y",
+                    "custom_fields": {"brand": "x", "year": "x",
+                                      "transmission": "x",
+                                      "condition": "x"}},
+                    headers=h_b3)
+                check("batch3 quality junk capped",
+                      r_junk.status_code == 200
+                      and r_junk.json().get("score", 100) < 50,
+                      f"{r_junk.status_code} "
+                      f"score={r_junk.json().get('score')}")
+                r_rep2 = c.post("/api/reports", json={
+                    "target_type": "listing",
+                    "target_id": f"{b3tok}-stale",
+                    "reason": "بلاغ للتحقق من الإغلاق",
+                    "category": "safety"}, headers=h_b3buyer)
+                rep2_id = r_rep2.json().get("id") \
+                    if r_rep2.status_code == 200 else None
+                if rep2_id:
+                    r_outcome = c.post(
+                        f"/api/admin/reports/{rep2_id}/status",
+                        json={"status": "under_review",
+                              "outcome_code": "listing_removed"},
+                        headers=h_admin)
+                    r_sev = c.post(
+                        f"/api/admin/reports/{rep2_id}/status",
+                        json={"status": "under_review",
+                              "severity": "low"},
+                        headers=h_admin)
+                    r_bare = c.post(
+                        f"/api/admin/reports/{rep2_id}/close",
+                        json={}, headers=h_admin)
+                    r_mine2 = c.get("/api/reports/mine",
+                                    headers=h_b3buyer)
+                    my_rep2 = next(
+                        (i for i in r_mine2.json().get("items", [])
+                         if i.get("id") == rep2_id), {}) \
+                        if r_mine2.status_code == 200 else {}
+                    check("batch3 outcome guard + severity fix + "
+                          "bare close terminal",
+                          r_outcome.status_code == 422
+                          and r_sev.status_code == 200
+                          and r_bare.status_code == 200
+                          and my_rep2.get("status") == "closed"
+                          and my_rep2.get("severity") == "low"
+                          and my_rep2.get("sla_target_hours") == 120
+                          and (my_rep2.get("timeline") or [{}])[-1]
+                          .get("status") == "closed"
+                          and my_rep2.get("overdue") is False,
+                          f"outcome={r_outcome.status_code} "
+                          f"sev={r_sev.status_code} "
+                          f"bare={r_bare.status_code} "
+                          f"mine={str(my_rep2)[:160]}")
+            c.cookies.clear()
+
+
     return finish()
 
 
