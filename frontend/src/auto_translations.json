@@ -293,6 +293,13 @@
     "bn": "মুছুন",
     "fr": "Effacer"
   },
+  "أرقام الصفقة": {
+    "en": "Deal numbers",
+    "ur": "سودے کے اعداد",
+    "hi": "सौदे के आंकड़े",
+    "bn": "লেনদেনের সংখ্যা",
+    "fr": "Chiffres de l'offre"
+  },
   "4. ننصح بعقد الصفقات في أماكن عامة آمنة، والتحقق من المنتج قبل الدفع.": {
     "en": "4. We advise conducting transactions in safe public places, and verifying the product before payment.",
     "ur": "4. ہم محفوظ عوامی مقامات پر سودے کرنے اور ادائیگی سے پہلے پروڈکٹ کی تصدیق کرنے کا مشورہ دیتے ہیں۔",
@@ -440,6 +447,13 @@
     "bn": "✅ বিজ্ঞাপনটি বিক্রি হয়েছে হিসেবে চিহ্নিত করা হয়েছে। হারাজ প্লাস ব্যবহার করার জন্য ধন্যবাদ!",
     "fr": "✅ L'annonce a été marquée comme vendue. Merci d'utiliser Haraj Plus !"
   },
+  "أرقام تنازل رغم أن الصفقة ليست تنازلاً — تحقق من البائع": {
+    "en": "Takeover amounts declared although the deal type is not a takeover — check with the seller",
+    "ur": "منتقلی کی رقوم درج ہیں حالانکہ سودا منتقلی کا نہیں — بیچنے والے سے تصدیق کریں",
+    "hi": "हस्तांतरण की रकम दर्ज है जबकि सौदा हस्तांतरण का नहीं है — विक्रेता से जांचें",
+    "bn": "হস্তান্তরের অঙ্ক দেওয়া হয়েছে যদিও লেনদেনটি হস্তান্তর নয় — বিক্রেতার সঙ্গে যাচাই করুন",
+    "fr": "Montants de reprise déclarés alors que l'offre n'est pas une reprise — vérifiez auprès du vendeur"
+  },
   "أدخل السعر": {
     "en": "Enter the price",
     "ur": "قیمت درج کریں",
@@ -586,6 +600,13 @@
     "hi": "नए विज्ञापनों पर विशेष सौदों की खोज करें!",
     "bn": "নতুন বিজ্ঞাপনে এক্সক্লুসিভ ডিল আবিষ্কার করুন!",
     "fr": "Découvrez des offres exclusives sur les nouvelles annonces !"
+  },
+  "أرقام معلنة من البائع — غير موثقة، ولا نتلقى مدفوعات": {
+    "en": "Figures declared by the seller — not verified by the platform, and we never receive payments",
+    "ur": "بیچنے والے کے درج کردہ اعداد — پلیٹ فارم سے تصدیق شدہ نہیں، اور ہم کوئی ادائیگی وصول نہیں کرتے",
+    "hi": "विक्रेता द्वारा घोषित आंकड़े — प्लेटफ़ॉर्म द्वारा सत्यापित नहीं, और हम कोई भुगतान नहीं लेते",
+    "bn": "বিক্রেতার ঘোষিত সংখ্যা — প্ল্যাটফর্ম দ্বারা যাচাই করা নয়, এবং আমরা কোনো অর্থ গ্রহণ করি না",
+    "fr": "Chiffres déclarés par le vendeur — non vérifiés par la plateforme, et nous ne recevons aucun paiement"
   },
   "كلمة المرور يجب أن تكون 8 أحرف على الأقل": {
     "en": "Password must be at least 8 characters",
@@ -881,6 +902,13 @@
     "bn": "দয়া করে বিমানবন্দর এবং তারিখ নির্বাচন করুন",
     "fr": "Veuillez choisir l'aéroport et la date"
   },
+  "إجمالي التكلفة": {
+    "en": "Total cost",
+    "ur": "کل لاگت",
+    "hi": "कुल लागत",
+    "bn": "মোট খরচ",
+    "fr": "Coût total"
+  },
   "إدارة كاملة لمنصة الحراج بلس": {
     "en": "Complete management for Haraj Plus platform",
     "ur": "Haraj Plus / الحراج بلس پلیٹ فارم کا مکمل انتظام",
@@ -1027,6 +1055,13 @@
     "hi": "अभी कोई खास डील नहीं है",
     "bn": "বর্তমানে কোনো উল্লেখযোগ্য ডিল নেই",
     "fr": "Aucune offre spéciale pour le moment"
+  },
+  "إجمالي المطلوب للتنازل": {
+    "en": "Total due for takeover",
+    "ur": "منتقلی کے لیے کل واجب",
+    "hi": "हस्तांतरण हेतु कुल देय",
+    "bn": "হস্তান্তরের জন্য মোট প্রদেয়",
+    "fr": "Total dû pour la reprise"
   },
   "بائع راسخ": {
     "en": "Established seller",
@@ -1175,6 +1210,13 @@
     "bn": "কোনো পরামর্শ তৈরি হয়নি",
     "fr": "Aucune suggestion générée"
   },
+  "إعلان مباع فعلياً": {
+    "en": "actually sold listings",
+    "ur": "اصل میں فروخت شدہ اشتہارات",
+    "hi": "वास्तव में बिके विज्ञापन",
+    "bn": "প্রকৃত বিক্রিত বিজ্ঞাপন",
+    "fr": "annonces réellement vendues"
+  },
   "متأكد من حذف الإعلان؟": {
     "en": "Are you sure you want to delete the ad?",
     "ur": "کیا آپ واقعی اشتہار حذف کرنا چاہتے ہیں؟",
@@ -1321,6 +1363,13 @@
     "hi": "7/9 से शुरू होता है, 8 अंक",
     "bn": "শুরু হবে 7/9 দিয়ে, 8 সংখ্যা",
     "fr": "Commence par 7/9, 8 chiffres"
+  },
+  "الأوفر": {
+    "en": "Over (takeover premium)",
+    "ur": "اوور (منتقلی پریمیم)",
+    "hi": "ओवर (हस्तांतरण प्रीमियम)",
+    "bn": "ওভার (হস্তান্তর প্রিমিয়াম)",
+    "fr": "Over (prime de reprise)"
   },
   "اختر الحي (اختياري)": {
     "en": "Choose neighborhood (optional)",
@@ -1469,6 +1518,13 @@
     "bn": "পণ্য পৃষ্ঠা - নিচে",
     "fr": "Page produit - Bas"
   },
+  "الأوفر (علاوة التنازل)": {
+    "en": "Takeover premium (over)",
+    "ur": "منتقلی پریمیم (اوور)",
+    "hi": "हस्तांतरण प्रीमियम (ओवर)",
+    "bn": "হস্তান্তর প্রিমিয়াম (ওভার)",
+    "fr": "Prime de reprise (over)"
+  },
   "لحظة واحدة من فضلك": {
     "en": "One moment please",
     "ur": "براہ کرم ایک لمحہ انتظار کریں",
@@ -1615,6 +1671,13 @@
     "hi": "✓ स्थान चुन लिया गया है",
     "bn": "✓ অবস্থান চিহ্নিত করা হয়েছে",
     "fr": "✓ Emplacement sélectionné"
+  },
+  "الحالة والفحص المعلنة": {
+    "en": "Declared condition & inspection",
+    "ur": "درج کردہ حالت و معائنہ",
+    "hi": "घोषित स्थिति और निरीक्षण",
+    "bn": "ঘোষিত অবস্থা ও পরিদর্শন",
+    "fr": "État et contrôle déclarés"
   },
   "قرية / منطقة": {
     "en": "Village / Area",
@@ -1763,6 +1826,13 @@
     "bn": "অনুরূপ বিজ্ঞাপন",
     "fr": "annonces similaires"
   },
+  "الدفعة المقدمة": {
+    "en": "Down payment",
+    "ur": "پیشگی ادائیگی",
+    "hi": "अग्रिम भुगतान",
+    "bn": "অগ্রিম পরিশোধ",
+    "fr": "Acompte"
+  },
   "تعذر إرسال الطلب": {
     "en": "Unable to send request",
     "ur": "درخواست بھیجنا ممکن نہیں",
@@ -1909,6 +1979,13 @@
     "hi": "लोड हो रहा है...",
     "bn": "লোড হচ্ছে...",
     "fr": "Chargement en cours..."
+  },
+  "المقدم": {
+    "en": "Down payment",
+    "ur": "پیشگی ادائیگی",
+    "hi": "अग्रिम भुगतान",
+    "bn": "অগ্রিম পরিশোধ",
+    "fr": "Acompte"
   },
   "جميع المستخدمين": {
     "en": "All Users",
@@ -2057,6 +2134,13 @@
     "bn": "📍 আমার বর্তমান অবস্থান",
     "fr": "📍 Ma position actuelle"
   },
+  "القسط": {
+    "en": "Installment",
+    "ur": "قسط",
+    "hi": "किस्त",
+    "bn": "কিস্তি",
+    "fr": "Mensualité"
+  },
   "أنا أوظّف شخص": {
     "en": "I'm Hiring",
     "ur": "میں نوکری پر رکھ رہا ہوں",
@@ -2203,6 +2287,13 @@
     "hi": "अपलोड किया जा रहा है...",
     "bn": "আপলোড করা হচ্ছে...",
     "fr": "Chargement en cours..."
+  },
+  "القسط الشهري": {
+    "en": "Monthly installment",
+    "ur": "ماہانہ قسط",
+    "hi": "मासिक किस्त",
+    "bn": "মাসিক কিস্তি",
+    "fr": "Mensualité"
   },
   "رابط غير صالح": {
     "en": "Invalid Link",
@@ -2351,6 +2442,13 @@
     "bn": "শহর নির্বাচন করুন",
     "fr": "Choisir la ville"
   },
+  "المتبقي بعد الدفعة المقدمة": {
+    "en": "Remaining after down payment",
+    "ur": "پیشگی کے بعد باقی",
+    "hi": "अग्रिम के बाद शेष",
+    "bn": "অগ্রিমের পর বাকি",
+    "fr": "Reste après acompte"
+  },
   "القصص قريباً": {
     "en": "Stories Soon",
     "ur": "کہانیاں جلد آرہی ہیں",
@@ -2497,6 +2595,13 @@
     "hi": "प्रश्न समीक्षा की प्रतीक्षा में",
     "bn": "প্রশ্ন পর্যালোচনার অপেক্ষায়",
     "fr": "Question en attente de modération"
+  },
+  "المتبقي بعد المقدم": {
+    "en": "Remaining after down payment",
+    "ur": "پیشگی کے بعد باقی",
+    "hi": "अग्रिम के बाद शेष",
+    "bn": "অগ্রিমের পর বাকি",
+    "fr": "Reste après acompte"
   },
   "لا توجد صورة": {
     "en": "No Image",
@@ -2645,6 +2750,13 @@
     "bn": "মেসেজ (২৪ঘ)",
     "fr": "Messages (24h)"
   },
+  "المدفوع": {
+    "en": "Amount already paid",
+    "ur": "ادا شدہ رقم",
+    "hi": "पहले से भुगतान राशि",
+    "bn": "ইতিমধ্যে পরিশোধিত",
+    "fr": "Montant déjà payé"
+  },
   "رسالة صوتية": {
     "en": "Voice Message",
     "ur": "صوتی پیغام",
@@ -2791,6 +2903,13 @@
     "hi": "हाइलाइट रंग",
     "bn": "হাইলাইট রঙ",
     "fr": "Couleur d'accentuation"
+  },
+  "المدفوع (المسدد)": {
+    "en": "Amount already paid",
+    "ur": "ادا شدہ رقم",
+    "hi": "पहले से भुगतान राशि",
+    "bn": "ইতিমধ্যে পরিশোধিত",
+    "fr": "Montant déjà payé"
   },
   "متابعة بـ X": {
     "en": "Continue with X",
@@ -2939,6 +3058,13 @@
     "bn": "CV 10 MB-এর বেশি",
     "fr": "Le CV dépasse 10 Mo"
   },
+  "المقدم أكبر من سعر الإعلان — تحقق من البائع": {
+    "en": "The declared down payment is higher than the listing price — check with the seller",
+    "ur": "درج پیشگی اشتہار کی قیمت سے زیادہ ہے — بیچنے والے سے تصدیق کریں",
+    "hi": "घोषित अग्रिम विज्ञापन कीमत से अधिक है — विक्रेता से जांचें",
+    "bn": "ঘোষিত অগ্রিম বিজ্ঞাপনের দামের চেয়ে বেশি — বিক্রেতার সঙ্গে যাচাই করুন",
+    "fr": "L'acompte déclaré dépasse le prix de l'annonce — vérifiez auprès du vendeur"
+  },
   "تم التجديد": {
     "en": "Renewed",
     "ur": "تجدید شدہ",
@@ -3085,6 +3211,13 @@
     "hi": "स्थान सहेजा गया",
     "bn": "অবস্থান সংরক্ষিত হয়েছে",
     "fr": "Lieu enregistré"
+  },
+  "بدون حوادث": {
+    "en": "No accidents",
+    "ur": "کوئی حادثہ نہیں",
+    "hi": "कोई दुर्घटना नहीं",
+    "bn": "দুর্ঘটনা নেই",
+    "fr": "Sans accident"
   },
   "لندن هيثرو": {
     "en": "London Heathrow",
@@ -3527,6 +3660,13 @@
     "bn": "ব্রিটেন",
     "fr": "Royaume-Uni"
   },
+  "بدي وكالة": {
+    "en": "Factory paint",
+    "ur": "فیکٹری پینٹ",
+    "hi": "फैक्टरी पेंट",
+    "bn": "ফ্যাক্টরি পেইন্ট",
+    "fr": "Peinture d'origine"
+  },
   "قد نراجع المحتوى ونخفي أو نحذف ما يخالف هذه الشروط، وقد نقيّد أو نعلّق أو نغلق الحسابات المخالفة أو الاحتيالية، دون إشعار مسبق عند الضرورة لحماية المستخدمين أو الامتثال للأنظمة. يمكنك الاعتراض على أي إجراء عبر صفحة التواصل معنا.": {
     "en": "We may review content and hide or remove anything that violates these terms, and we may restrict, suspend, or close violating or fraudulent accounts, without prior notice where necessary to protect users or comply with the law. You may appeal any action through the Contact Us page.",
     "ur": "ہم مواد کا جائزہ لے سکتے ہیں اور ان شرائط کی خلاف ورزی کرنے والی چیز کو چھپا یا حذف کر سکتے ہیں، اور خلاف ورزی کرنے والے یا دھوکہ دہی والے اکاؤنٹس کو محدود، معطل یا بند کر سکتے ہیں، صارفین کی حفاظت یا قانون کی تعمیل کے لیے ضرورت پڑنے پر بغیر پیشگی اطلاع کے۔ آپ رابطہ صفحے کے ذریعے کسی بھی کارروائی پر اعتراض کر سکتے ہیں۔",
@@ -3674,6 +3814,13 @@
     "bn": "ইথিওপিয়া",
     "fr": "Éthiopie"
   },
+  "بطارية 85% فأكثر": {
+    "en": "Battery 85%+",
+    "ur": "بیٹری 85% یا زیادہ",
+    "hi": "बैटरी 85% या अधिक",
+    "bn": "ব্যাটারি 85% বা বেশি",
+    "fr": "Batterie 85 % et plus"
+  },
   "مكالمة صادرة": {
     "en": "Outgoing call",
     "ur": "آؤٹ گوئنگ کال",
@@ -3820,6 +3967,13 @@
     "hi": "स्थान निष्क्रिय करें:",
     "bn": "অবস্থান নিষ্ক্রিয় করুন:",
     "fr": "Désactiver le lieu :"
+  },
+  "بعض الأرقام غير متسقة — تحقق من البائع قبل الدفع": {
+    "en": "Some declared figures are inconsistent — check with the seller before paying",
+    "ur": "کچھ درج اعداد متضاد ہیں — ادائیگی سے پہلے بیچنے والے سے تصدیق کریں",
+    "hi": "कुछ घोषित आंकड़े असंगत हैं — भुगतान से पहले विक्रेता से जांचें",
+    "bn": "কিছু ঘোষিত সংখ্যা অসঙ্গত — অর্থ দেওয়ার আগে বিক্রেতার সঙ্গে যাচাই করুন",
+    "fr": "Certains chiffres déclarés sont incohérents — vérifiez auprès du vendeur avant de payer"
   },
   "الشارقة": {
     "en": "Sharjah",
@@ -4262,6 +4416,13 @@
     "bn": "ফিরে যান",
     "fr": "Retour"
   },
+  "تحتاج انتباهاً": {
+    "en": "Needs attention",
+    "ur": "توجہ درکار",
+    "hi": "ध्यान आवश्यक",
+    "bn": "মনোযোগ প্রয়োজন",
+    "fr": "Nécessite une attention"
+  },
   "تحديث تقييم الظهور": {
     "en": "Refresh visibility evaluation",
     "ur": "نمائش کا جائزہ تازہ کریں",
@@ -4556,6 +4717,13 @@
     "bn": "লোগোর লিংক",
     "fr": "URL du logo"
   },
+  "تشطيب لوكس": {
+    "en": "Lux finish",
+    "ur": "لکس فنشنگ",
+    "hi": "लक्स फिनिशिंग",
+    "bn": "লাক্স ফিনিশিং",
+    "fr": "Finition luxe"
+  },
   "أربيل": {
     "en": "Erbil",
     "ur": "اربیل",
@@ -4702,6 +4870,13 @@
     "hi": "पेरिस",
     "bn": "প্যারিস",
     "fr": "Paris"
+  },
+  "تقدير السوق": {
+    "en": "Market estimate",
+    "ur": "مارکیٹ تخمینہ",
+    "hi": "बाज़ार अनुमान",
+    "bn": "বাজারের অনুমান",
+    "fr": "Estimation du marché"
   },
   "برلين": {
     "en": "Berlin",
@@ -4997,6 +5172,13 @@
     "bn": "সালালা",
     "fr": "Salalah"
   },
+  "ثقة عالية": {
+    "en": "High confidence",
+    "ur": "اعلیٰ اعتماد",
+    "hi": "उच्च विश्वास",
+    "bn": "উচ্চ আস্থা",
+    "fr": "Confiance élevée"
+  },
   "رفض السؤال": {
     "en": "Reject question",
     "ur": "سوال مسترد کریں",
@@ -5144,6 +5326,13 @@
     "bn": "গাড়ির ফাইল তৈরি করা যায়নি",
     "fr": "Impossible de créer le dossier"
   },
+  "ثقة متوسطة": {
+    "en": "Medium confidence",
+    "ur": "درمیانہ اعتماد",
+    "hi": "मध्यम विश्वास",
+    "bn": "মাঝারি আস্থা",
+    "fr": "Confiance moyenne"
+  },
   "تم إرسال رسالة التحقق": {
     "en": "Verification email sent",
     "ur": "تصدیقی ای میل بھیج دیا گیا",
@@ -5290,6 +5479,13 @@
     "hi": "सत्यापन ईमेल नहीं भेजा जा सका",
     "bn": "যাচাইকরণ ইমেইল পাঠানো যায়নি",
     "fr": "Impossible d'envoyer l'e-mail de vérification"
+  },
+  "ثقة منخفضة": {
+    "en": "Low confidence",
+    "ur": "کم اعتماد",
+    "hi": "कम विश्वास",
+    "bn": "কম আস্থা",
+    "fr": "Confiance faible"
   },
   "بالي": {
     "en": "Bali",
@@ -6467,6 +6663,13 @@
     "bn": "নিষ্ক্রিয় দেখান",
     "fr": "Afficher les inactifs"
   },
+  "حالة البدي والبوية": {
+    "en": "Paint & body status",
+    "ur": "پینٹ حالت",
+    "hi": "पेंट स्थिति",
+    "bn": "পেইন্ট অবস্থা",
+    "fr": "État de la peinture"
+  },
   "نظرة عامة": {
     "en": "Overview",
     "ur": "جائزہ",
@@ -6761,6 +6964,13 @@
     "bn": "সাবস্ক্রিপশন",
     "fr": "abonnement"
   },
+  "حالة الفحص": {
+    "en": "Inspection status",
+    "ur": "معائنہ حالت",
+    "hi": "निरीक्षण स्थिति",
+    "bn": "পরিদর্শন অবস্থা",
+    "fr": "Contrôle technique"
+  },
   "اختر حياً من القائمة": {
     "en": "Pick a district from the list",
     "ur": "فہرست سے علاقہ منتخب کریں",
@@ -6907,6 +7117,13 @@
     "hi": "वापस",
     "bn": "ফিরে যান",
     "fr": "Retour"
+  },
+  "حالة جيدة": {
+    "en": "Good condition",
+    "ur": "اچھی حالت",
+    "hi": "अच्छी स्थिति",
+    "bn": "ভালো অবস্থা",
+    "fr": "Bon état"
   },
   "تواصل مع البائع": {
     "en": "Contact seller",
@@ -7055,6 +7272,20 @@
     "bn": "শীঘ্রই শেষ হচ্ছে",
     "fr": "Expire bientôt"
   },
+  "حسب إعلان البائع": {
+    "en": "As declared by the seller",
+    "ur": "بیچنے والے کے اشتہار کے مطابق",
+    "hi": "विक्रेता के विज्ञापन के अनुसार",
+    "bn": "বিক্রেতার বিজ্ঞাপন অনুযায়ী",
+    "fr": "Selon l'annonce du vendeur"
+  },
+  "معلنة من البائع — غير موثقة من المنصة": {
+    "en": "Condition declared by the seller — not verified by the platform",
+    "ur": "بیچنے والے کی درج حالت — پلیٹ فارم سے تصدیق شدہ نہیں",
+    "hi": "विक्रेता द्वारा घोषित स्थिति — प्लेटफ़ॉर्म द्वारा सत्यापित नहीं",
+    "bn": "বিক্রেতার ঘোষিত অবস্থা — প্ল্যাটফর্ম দ্বারা যাচাই করা নয়",
+    "fr": "État déclaré par le vendeur — non vérifié par la plateforme"
+  },
   "تم الإرسال": {
     "en": "Submitted",
     "ur": "بھیج دیا گیا",
@@ -7202,6 +7433,13 @@
     "bn": "শেষ দেখা হয়েছে",
     "fr": "Dernière vue"
   },
+  "حالة مقبولة": {
+    "en": "Fair condition",
+    "ur": "قابل قبول حالت",
+    "hi": "उचित स्थिति",
+    "bn": "মোটামুটি অবস্থা",
+    "fr": "État correct"
+  },
   "آخر يوم": {
     "en": "Last day",
     "ur": "گزشتہ دن",
@@ -7348,6 +7586,13 @@
     "hi": "किसी सुझाव को लागू करने के लिए उस पर टैप करें — आपने जो लिखा है वह आपकी पसंद के बिना कभी नहीं बदला जाता",
     "bn": "কোনো পরামর্শ প্রয়োগ করতে তাতে চাপ দিন — আপনার লেখা আপনার পছন্দ ছাড়া কখনো বদলানো হয় না",
     "fr": "Touchez une suggestion pour l'appliquer — ce que vous avez saisi n'est jamais remplacé sans votre choix"
+  },
+  "حالة ممتازة": {
+    "en": "Excellent condition",
+    "ur": "بہترین حالت",
+    "hi": "उत्कृष्ट स्थिति",
+    "bn": "চমৎকার অবস্থা",
+    "fr": "Excellent état"
   },
   "أي إعلان يحتوي هذه الكلمات يُحفَظ كـ «بانتظار المراجعة» تلقائياً": {
     "en": "Any ad containing these words will be saved as «Pending review» automatically",
@@ -8231,6 +8476,13 @@
     "bn": "ওয়েব সংস্করণ আপনার ডিভাইসে ইনস্টল করুন",
     "fr": "Installez la version web sur votre appareil"
   },
+  "سجل الإصلاح": {
+    "en": "Repair history",
+    "ur": "مرمت ریکارڈ",
+    "hi": "मरम्मत इतिहास",
+    "bn": "মেরামত ইতিহাস",
+    "fr": "Historique de réparation"
+  },
   "عند استخدام ميزات الذكاء الاصطناعي، قد يُرسَل نص إعلانك أو صورته أو سؤالك إلى مزوّدي ذكاء اصطناعي خارجيين يضبطهم مشغّل المنصة، مثل Gemini أو مزوّد متوافق مع OpenAI، لإنتاج اقتراح سعر أو وصف أو رد، أو للمساعدة في الإشراف على المحتوى. لا ترسل عبر هذه الميزات بيانات حساسة لا تحتاجها الميزة.": {
     "en": "When you use AI features, your listing text or photo or your question may be sent to external AI providers configured by the platform operator, such as Gemini or an OpenAI-compatible provider, to produce a price suggestion, description, or reply, or to help moderate content. Do not send sensitive data through these features that the feature does not need.",
     "ur": "جب آپ مصنوعی ذہانت کی خصوصیات استعمال کرتے ہیں تو آپ کے اشتہار کا متن یا تصویر یا آپ کا سوال پلیٹ فارم آپریٹر کے مقرر کردہ بیرونی AI فراہم کنندگان کو بھیجا جا سکتا ہے، جیسے Gemini یا OpenAI سے ہم آہنگ فراہم کنندہ، تاکہ قیمت کی تجویز، تفصیل یا جواب تیار ہو، یا مواد کی نگرانی میں مدد ملے۔ ان خصوصیات کے ذریعے حساس ڈیٹا نہ بھیجیں جس کی خصوصیت کو ضرورت نہ ہو۔",
@@ -8377,6 +8629,13 @@
     "hi": "दो-कारक सेटअप शुरू नहीं हो सका",
     "bn": "দ্বি-ফ্যাক্টর সেটআপ শুরু করা যায়নি",
     "fr": "Impossible de démarrer la configuration à deux facteurs"
+  },
+  "سجل الحوادث": {
+    "en": "Accident history",
+    "ur": "حادثات ریکارڈ",
+    "hi": "दुर्घटना इतिहास",
+    "bn": "দুর্ঘটনার ইতিহাস",
+    "fr": "Historique d'accidents"
   },
   "تعذر تأكيد رمز التحقق": {
     "en": "Could not confirm the verification code",
@@ -8525,6 +8784,13 @@
     "bn": "এই ব্রাউজারে অডিও আউটপুট পরিবর্তন করা যায়নি। ডিভাইসের অডিও সেটিংস ব্যবহার করুন।",
     "fr": "Impossible de changer la sortie audio dans ce navigateur. Utilisez les paramètres audio de l'appareil."
   },
+  "سجل الصيانة": {
+    "en": "Service history",
+    "ur": "سروس ریکارڈ",
+    "hi": "सेवा इतिहास",
+    "bn": "সার্ভিস ইতিহাস",
+    "fr": "Historique d'entretien"
+  },
   "تعذر تقييم جاهزية الظهور": {
     "en": "Could not evaluate visibility readiness",
     "ur": "نمایاں ہونے کی تیاری کا جائزہ نہیں لیا جا سکا",
@@ -8671,6 +8937,13 @@
     "hi": "लिस्टिंग सफलतापूर्वक प्रमोट हुई",
     "bn": "তালিকা সফলভাবে প্রচারিত হয়েছে",
     "fr": "Annonce promue avec succès"
+  },
+  "سليم صحياً": {
+    "en": "Healthy",
+    "ur": "صحت مند",
+    "hi": "स्वस्थ",
+    "bn": "সুস্থ",
+    "fr": "En bonne santé"
   },
   "ملفات تعريف الارتباط والتخزين المحلي": {
     "en": "Cookies and local storage",
@@ -9113,6 +9386,13 @@
     "bn": "এখনই পরীক্ষা করুন",
     "fr": "Vérifier maintenant"
   },
+  "شهر": {
+    "en": "months",
+    "ur": "مہینے",
+    "hi": "महीने",
+    "bn": "মাস",
+    "fr": "mois"
+  },
   "فحوص فاشلة": {
     "en": "Failed checks",
     "ur": "ناکام جائزیں",
@@ -9259,6 +9539,13 @@
     "hi": "प्रकाशन तैयारी",
     "bn": "প্রকাশের প্রস্তুতি",
     "fr": "Préparation à la publication"
+  },
+  "صحة البطارية": {
+    "en": "Battery health",
+    "ur": "بیٹری صحت",
+    "hi": "बैटरी स्वास्थ्य",
+    "bn": "ব্যাটারি স্বাস্থ্য",
+    "fr": "Santé batterie"
   },
   "هذا الإعلان منتهٍ": {
     "en": "This listing has expired",
@@ -9553,6 +9840,13 @@
     "hi": "अपना नंबर प्रोफ़ाइल से सत्यापित करें, या इस लिस्टिंग के लिए एक समर्पित नंबर चुनें",
     "bn": "আপনার নম্বর প্রোফাইল থেকে যাচাই করুন, অথবা এই তালিকার জন্য একটি নির্দিষ্ট নম্বর বেছে নিন",
     "fr": "Vérifiez votre numéro depuis votre profil, ou choisissez un numéro dédié à cette annonce"
+  },
+  "صيانة موثقة": {
+    "en": "Documented service",
+    "ur": "دستاویزی سروس",
+    "hi": "दस्तावेज़ी सेवा",
+    "bn": "নথিভুক্ত সার্ভিস",
+    "fr": "Entretien documenté"
   },
   "يلزم توثيق رقم الحساب أولاً": {
     "en": "The account number must be verified first",
@@ -9994,6 +10288,13 @@
     "hi": "और जानें",
     "bn": "আরও জানুন",
     "fr": "En savoir plus"
+  },
+  "ضمان ساري": {
+    "en": "Active warranty",
+    "ur": "فعال وارنٹی",
+    "hi": "सक्रिय वारंटी",
+    "bn": "সক্রিয় ওয়ারেন্টি",
+    "fr": "Garantie active"
   },
   "افتح في التطبيق": {
     "en": "Open in app",
@@ -11171,6 +11472,13 @@
     "bn": "আপনি ইতিমধ্যে এই চাকরিতে আবেদন করেছেন",
     "fr": "Vous avez déjà postulé à cette offre"
   },
+  "فابريكا": {
+    "en": "Factory paint",
+    "ur": "فیکٹری پینٹ",
+    "hi": "फैक्टरी पेंट",
+    "bn": "ফ্যাক্টরি পেইন্ট",
+    "fr": "Peinture d'origine"
+  },
   "الوزن (كجم)": {
     "en": "Weight (كجم)",
     "ur": "وزن (كجم)",
@@ -11464,6 +11772,13 @@
     "hi": "नमस्ते, विज्ञापन के बारे में",
     "bn": "হ্যালো, বিজ্ঞাপন সম্পর্কে",
     "fr": "Bonjour, à propos de l'annonce"
+  },
+  "فحص حديث": {
+    "en": "Recently inspected",
+    "ur": "حالیہ معائنہ",
+    "hi": "हाल का निरीक्षण",
+    "bn": "সাম্প্রতিক পরিদর্শন",
+    "fr": "Contrôle récent"
   },
   "تصدير CSV": {
     "en": "Export CSV",
@@ -11759,6 +12074,13 @@
     "bn": "ব্যবহারকারীর বিবরণ",
     "fr": "Détails de l'utilisateur"
   },
+  "قسط بدون مدة تقسيط — تحقق من البائع": {
+    "en": "Installment declared with no term — check with the seller",
+    "ur": "قسط درج ہے مگر مدت نہیں — بیچنے والے سے تصدیق کریں",
+    "hi": "किस्त दर्ज है पर अवधि नहीं — विक्रेता से जांचें",
+    "bn": "কিস্তি দেওয়া হয়েছে কিন্তু মেয়াদ নেই — বিক্রেতার সঙ্গে যাচাই করুন",
+    "fr": "Mensualité déclarée sans durée — vérifiez auprès du vendeur"
+  },
   "عند التواصل": {
     "en": "On contact",
     "ur": "رابطے پر",
@@ -12053,6 +12375,13 @@
     "bn": "লোডের আকার / ওজন",
     "fr": "Taille/poids de la charge"
   },
+  "كم يساوي؟": {
+    "en": "What is it worth?",
+    "ur": "اس کی قیمت کیا ہے؟",
+    "hi": "इसकी कीमत कितनी है?",
+    "bn": "এর মূল্য কত?",
+    "fr": "Combien ça vaut ?"
+  },
   "قابل للتفاوض": {
     "en": "Negotiable",
     "ur": "قابلِ گفت و شنید",
@@ -12199,6 +12528,13 @@
     "hi": "स्कोर जो सत्यापन, रेटिंग, गतिविधि और रिपोर्ट पर आधारित हो",
     "bn": "স্কোর যা যাচাইকরণ, রেটিং, কার্যকলাপ এবং রিপোর্টের উপর ভিত্তি করে",
     "fr": "Score basé sur la vérification, les évaluations, l'activité et les signalements"
+  },
+  "لا إعلانات مشابهة كافية لتقدير موثوق بعد": {
+    "en": "Not enough similar listings in your country for a reliable estimate yet",
+    "ur": "آپ کے ملک میں قابل اعتماد تخمینے کے لیے کافی مماثل اشتہارات نہیں",
+    "hi": "आपके देश में विश्वसनीय अनुमान हेतु पर्याप्त समान विज्ञापन नहीं हैं",
+    "bn": "আপনার দেশে নির্ভরযোগ্য অনুমানের জন্য যথেষ্ট অনুরূপ বিজ্ঞাপন নেই",
+    "fr": "Pas encore assez d'annonces similaires dans votre pays pour une estimation fiable"
   },
   "رابط iframe الكامل (https://trip.com/...)": {
     "en": "Full iframe link (https://trip.com/...)",
@@ -12788,6 +13124,13 @@
     "bn": "অভিনন্দন! তাৎক্ষণিক দামে কিনেছেন — বিক্রি সম্পন্ন করতে বিক্রেতার সঙ্গে যোগাযোগ করুন",
     "fr": "Félicitations ! Acheté au prix immédiat — contactez le vendeur pour finaliser la vente directement"
   },
+  "لم يُصلح أبداً": {
+    "en": "Never repaired",
+    "ur": "کبھی مرمت نہیں ہوئی",
+    "hi": "कभी मरम्मत नहीं हुई",
+    "bn": "কখনো মেরামত হয়নি",
+    "fr": "Jamais réparé"
+  },
   "قدم عرض سعر": {
     "en": "Make an offer",
     "ur": "عرض قیمت پیش کریں",
@@ -13229,6 +13572,13 @@
     "bn": "ব্লক করা ব্যবহারকারী",
     "fr": "Utilisateurs bannis"
   },
+  "مجموع الأقساط": {
+    "en": "Total installments",
+    "ur": "اقساط کا مجموعہ",
+    "hi": "किस्तों का योग",
+    "bn": "কিস্তির মোট",
+    "fr": "Total des mensualités"
+  },
   "مدة الاستخدام": {
     "en": "Duration of use",
     "ur": "استعمال کی مدت",
@@ -13375,6 +13725,13 @@
     "hi": "देखें",
     "bn": "দেখুন",
     "fr": "Voir"
+  },
+  "الأوفر والمدفوع أكبر من السعر — تحقق من البائع": {
+    "en": "Over + paid total exceeds the listing price — check with the seller",
+    "ur": "اوور + ادا شدہ کا مجموعہ اشتہار قیمت سے زیادہ ہے — بیچنے والے سے تصدیق کریں",
+    "hi": "ओवर + भुगतान का योग विज्ञापन कीमत से अधिक है — विक्रेता से जांचें",
+    "bn": "ওভার + পরিশোধিত মোট বিজ্ঞাপনের দামের চেয়ে বেশি — বিক্রেতার সঙ্গে যাচাই করুন",
+    "fr": "Le total over + payé dépasse le prix de l'annonce — vérifiez auprès du vendeur"
   },
   "معاينة المطابق": {
     "en": "Preview match",
@@ -13670,6 +14027,13 @@
     "bn": "ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলুন এবং Cloudinary থেকে ছবি/ভিডিও মুছে ফেলার সময়সূচি নির্ধারণ করুন। আপনি কি নিশ্চিত?",
     "fr": "Supprimer définitivement de la base de données et planifier la suppression des images/vidéos depuis Cloudinary. Êtes-vous sûr ?"
   },
+  "مدة البيع المتوقعة": {
+    "en": "Expected time to sell",
+    "ur": "فروخت کی متوقع مدت",
+    "hi": "बिक्री का अपेक्षित समय",
+    "bn": "বিক্রির প্রত্যাশিত সময়",
+    "fr": "Délai de vente estimé"
+  },
   "نوع الأثاث": {
     "en": "Furniture type",
     "ur": "فرنیچر کی قسم",
@@ -13816,6 +14180,13 @@
     "hi": "यह खाता अवरुद्ध है",
     "bn": "এই অ্যাকাউন্টটি ব্লক করা হয়েছে",
     "fr": "Ce compte est bloqué"
+  },
+  "مدة التقسيط": {
+    "en": "Installment term",
+    "ur": "اقساط کی مدت",
+    "hi": "किस्त अवधि",
+    "bn": "কিস্তির মেয়াদ",
+    "fr": "Durée des versements"
   },
   "هل تريد حذف هذا الإعلان نهائياً؟": {
     "en": "Permanently delete this ad?",
@@ -13964,6 +14335,13 @@
     "bn": "❌ এই ব্রাউজার Web Push সমর্থন করে না",
     "fr": "❌ Ce navigateur ne prend pas en charge Web Push"
   },
+  "مدة التقسيط (شهر)": {
+    "en": "Installment term (months)",
+    "ur": "اقساط کی مدت (مہینے)",
+    "hi": "किस्त अवधि (महीने)",
+    "bn": "কিস্তির মেয়াদ (মাস)",
+    "fr": "Durée des versements (mois)"
+  },
   "❌ تعذّر الإرسال:": {
     "en": "❌ Failed to send:",
     "ur": "❌ بھیجنے میں ناکامی:",
@@ -14111,6 +14489,13 @@
     "bn": "Report",
     "fr": "Report"
   },
+  "مدة التقسيط بالأشهر والسنوات مختلفة — تحقق من البائع": {
+    "en": "Installment term in months and years do not match — check with the seller",
+    "ur": "اقساط کی مدت مہینوں اور سالوں میں متضاد ہے — بیچنے والے سے تصدیق کریں",
+    "hi": "महीनों और वर्षों में किस्त अवधि मेल नहीं खाती — विक्रेता से जांचें",
+    "bn": "মাস ও বছরে কিস্তির মেয়াদ মিলছে না — বিক্রেতার সঙ্গে যাচাই করুন",
+    "fr": "La durée en mois et en années ne correspond pas — vérifiez auprès du vendeur"
+  },
   "تذاكر الدعم": {
     "en": "Support tickets",
     "ur": "Support tickets",
@@ -14257,6 +14642,13 @@
     "hi": "प्रश्न की रिपोर्ट करें",
     "bn": "প্রশ্নটি রিপোর্ট করুন",
     "fr": "Signaler la question"
+  },
+  "مدة تقسيط بدون قيمة قسط — تحقق من البائع": {
+    "en": "Installment term declared with no installment amount — check with the seller",
+    "ur": "اقساط کی مدت درج ہے مگر قسط کی رقم نہیں — بیچنے والے سے تصدیق کریں",
+    "hi": "किस्त अवधि दर्ज है पर किस्त राशि नहीं — विक्रेता से जांचें",
+    "bn": "কিস্তির মেয়াদ দেওয়া হয়েছে কিন্তু কিস্তির অঙ্ক নেই — বিক্রেতার সঙ্গে যাচাই করুন",
+    "fr": "Durée déclarée sans montant de mensualité — vérifiez auprès du vendeur"
   },
   "آخر حركة": {
     "en": "Latest activity",
@@ -14551,6 +14943,13 @@
     "hi": "AI सेटिंग सहेजी नहीं जा सकीं",
     "bn": "AI সেটিংস সংরক্ষণ করা যায়নি",
     "fr": "Impossible d’enregistrer les paramètres IA"
+  },
+  "مستوى التشطيب": {
+    "en": "Finishing level",
+    "ur": "فنشنگ سطح",
+    "hi": "फिनिशिंग स्तर",
+    "bn": "ফিনিশিং স্তর",
+    "fr": "Niveau de finition"
   },
   "تعذر قبول المكالمة": {
     "en": "Could not accept the call",
@@ -15287,6 +15686,13 @@
     "bn": "বর্তমান বাজারের তথ্য",
     "fr": "Faits actuels du marché"
   },
+  "يأخذ وقتاً أطول للبيع": {
+    "en": "Takes longer to sell",
+    "ur": "فروخت میں زیادہ وقت لگتا ہے",
+    "hi": "बिकने में अधिक समय लगता है",
+    "bn": "বিক্রি হতে বেশি সময় লাগে",
+    "fr": "Se vend plus lentement"
+  },
   "إعلان حالي": {
     "en": "live listings",
     "ur": "موجودہ اشتہارات",
@@ -16022,6 +16428,13 @@
     "bn": "নিরাপত্তা নির্দেশিকা পড়ুন",
     "fr": "Lire les conseils de sécurité"
   },
+  "يرد عادة بعد أكثر من يوم": {
+    "en": "Usually replies after more than a day",
+    "ur": "عموماً ایک دن سے زیادہ بعد جواب دیتا ہے",
+    "hi": "आमतौर पर एक दिन से अधिक बाद जवाब देता है",
+    "bn": "সাধারণত এক দিনের বেশি পরে উত্তর দেন",
+    "fr": "Répond habituellement après plus d'un jour"
+  },
   "إخفاء التحذير": {
     "en": "Hide warning",
     "ur": "انتباہ چھپائیں",
@@ -16168,6 +16581,13 @@
     "hi": "सभी विक्रेता",
     "bn": "সব বিক্রেতা",
     "fr": "Tous les vendeurs"
+  },
+  "يرد عادة خلال ساعة": {
+    "en": "Usually replies within an hour",
+    "ur": "عموماً ایک گھنٹے میں جواب دیتا ہے",
+    "hi": "आमतौर पर एक घंटे में जवाब देता है",
+    "bn": "সাধারণত এক ঘণ্টার মধ্যে উত্তর দেন",
+    "fr": "Répond habituellement sous une heure"
   },
   "فرد": {
     "en": "Individual",
@@ -16316,6 +16736,13 @@
     "bn": "ফিচারের মেয়াদ বেছে নিন",
     "fr": "Choisissez la durée de mise en avant"
   },
+  "يرد عادة خلال يوم": {
+    "en": "Usually replies within a day",
+    "ur": "عموماً ایک دن میں جواب دیتا ہے",
+    "hi": "आमतौर पर एक दिन में जवाब देता है",
+    "bn": "সাধারণত এক দিনের মধ্যে উত্তর দেন",
+    "fr": "Répond habituellement sous un jour"
+  },
   "ادعُ أصدقاءك واكسب": {
     "en": "Invite friends and earn",
     "ur": "دوستوں کو مدعو کریں اور کمائیں",
@@ -16462,6 +16889,13 @@
     "hi": "2 घंटे",
     "bn": "2 ঘণ্টা",
     "fr": "2 heures"
+  },
+  "يرد عادة في نفس اليوم": {
+    "en": "Usually replies the same day",
+    "ur": "عموماً اسی دن جواب دیتا ہے",
+    "hi": "आमतौर पर उसी दिन जवाब देता है",
+    "bn": "সাধারণত একই দিনে উত্তর দেন",
+    "fr": "Répond habituellement le jour même"
   },
   "صرف Coins مقفل حتى توثّق حسابك وتنشر إعلاناً معتمداً.": {
     "en": "Spending Coins is locked until you verify your account and post an approved listing.",
@@ -16610,6 +17044,13 @@
     "bn": "আমন্ত্রণ গ্রহণের পুরস্কার",
     "fr": "Récompense d'acceptation d'invitation"
   },
+  "يُباع عادة بسرعة": {
+    "en": "Usually sells fast",
+    "ur": "عموماً جلد فروخت ہوتا ہے",
+    "hi": "आमतौर पर जल्दी बिकता है",
+    "bn": "সাধারণত দ্রুত বিক্রি হয়",
+    "fr": "Se vend habituellement vite"
+  },
   "مكافأة فتح رابط مشاركة": {
     "en": "Share link open reward",
     "ur": "شیئر لنک کھلنے کا انعام",
@@ -16756,6 +17197,13 @@
     "hi": "प्रतीक्षा अवधि, वापसी और निमंत्रण योग्यता",
     "bn": "অপেক্ষার মেয়াদ, ফেরত ও আমন্ত্রণের যোগ্যতা",
     "fr": "Période d'attente, reprise et qualification des invitations"
+  },
+  "مدة بيع معتادة": {
+    "en": "Typical time to sell",
+    "ur": "معمول کی فروخت مدت",
+    "hi": "सामान्य बिक्री समय",
+    "bn": "স্বাভাবিক বিক্রির সময়",
+    "fr": "Délai de vente habituel"
   },
   "تبقى مكافأة النشر قيد الانتظار 48 ساعة قبل إضافتها إلى رصيدك، ولا تُكسب مكافأة عن إعلان مكرر المحتوى، وتُسترجع مكافأة النشر كاملة إذا حُذف الإعلان أو رُفض خلال 7 أيام من اعتماده. وتتأهل الدعوة عندما يوثّق المدعو حسابه وينشر إعلاناً معتمداً ويمر 7 أيام على إنشاء حسابه.": {
     "en": "A publish reward stays pending for 48 hours before it is credited to your balance, no reward is earned for a duplicate-content listing, and a publish reward is clawed back in full if the listing is deleted or rejected within 7 days of approval. An invite qualifies when the invitee verifies their account, posts an approved listing, and 7 days have passed since their account was created.",
