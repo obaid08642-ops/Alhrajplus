@@ -95824,6 +95824,11 @@
   "eg-asw-kom-002-012": {
    "merged_into": "eg-asy-drw-001"
   },
+  "eg-asw-kom-002-28124ba0": {
+   "confidence": "geonames-en-altname-exact-gov-match",
+   "lat": 24.61344,
+   "lng": 32.92976
+  },
   "eg-asw-nas": {
    "aliases": [
     "أسوان الجديدة",
@@ -96608,6 +96613,11 @@
   "eg-asy-qsy-002-010": {
    "merged_into": "eg-gn408919"
   },
+  "eg-asy-qsy-002-011": {
+   "confidence": "geonames-en-altname-exact-gov-match",
+   "lat": 27.46667,
+   "lng": 30.75
+  },
   "eg-asy-qsy-002-012": {
    "confidence": "geonames-gov-name-match",
    "lat": 27.55642,
@@ -96746,6 +96756,11 @@
    "lng": 30.81057,
    "merged_into": "eg-asy-drw-001",
    "population": 102570
+  },
+  "eg-asy-shl-002-ba1fa482": {
+   "confidence": "geonames-en-altname-exact-gov-match",
+   "lat": 27.05417,
+   "lng": 31.38333
   },
   "eg-ba": {
    "confidence": "geonames-adm1-exact-name",
@@ -99667,6 +99682,9 @@
     "Ezbet El Borg",
     "حي عزبة البرج"
    ],
+   "confidence": "geonames-exact-name-near-parent",
+   "lat": 31.5084,
+   "lng": 31.84106,
    "name_ar": "عزبة البرج",
    "name_short_ar": "عزبة البرج"
   },
@@ -110004,6 +110022,11 @@
    "lng": 31.67137,
    "merged_into": "eg-shg-saq-001",
    "population": 34273
+  },
+  "eg-shg-bal-002-d220e327": {
+   "confidence": "geonames-en-altname-exact-gov-match",
+   "lat": 26.22108,
+   "lng": 31.98382
   },
   "eg-shg-dar": {
    "aliases": [
