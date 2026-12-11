@@ -79,6 +79,9 @@ import seller_ops as _seller_ops
 import trust_core as _trust_core
 import adjacent_features as _adj
 import trust_sweep as _tsweep
+import live_infra as _live_infra
+import media_probe as _media_probe
+import possession_ocr as _possession_ocr
 from search_engine import (
     normalize_arabic,
     build_search_blob,
@@ -10116,6 +10119,7 @@ async def declare_licence(body: LicenceDeclarationIn,
                   "licence_verified_at": None,
                   "licence_verified_by": None,
                   "licence_expires_at": None,
+                  "licence_review": None,
                   "updated_at": now.isoformat()}})
     fresh = await db.users.find_one(
         {"id": user["id"]}, {"_id": 0}) or {}
@@ -10135,6 +10139,7 @@ async def delete_licence_declaration(
                   "licence_verified_at": None,
                   "licence_verified_by": None,
                   "licence_expires_at": None,
+                  "licence_review": None,
                   "updated_at": now.isoformat()}})
     fresh = await db.users.find_one(
         {"id": user["id"]}, {"_id": 0}) or {}
@@ -10146,6 +10151,82 @@ class LicenceVerificationIn(BaseModel):
     verified: bool
     expires_days: int = Field(default=365, ge=1, le=3650)
     note: Optional[str] = Field(default="", max_length=300)
+
+
+@api.get("/admin/licence-verifications")
+async def admin_licence_queue(status: str = "pending",
+                              country_code: Optional[str] = None,
+                              limit: int = 50, skip: int = 0,
+                              user: dict = Depends(require_admin)):
+    """Licence review queue for the admin panel. Masked numbers
+    only — the hash and the full number never leave the server
+    (the number itself is not even stored). Country filter keeps
+    one market's queue from mixing into another's."""
+    if status not in ("pending", "approved", "rejected", "all"):
+        raise HTTPException(422, "status: قيمة غير صالحة")
+    limit = max(1, min(int(limit or 50), 100))
+    skip = max(0, int(skip or 0))
+    query = {"licence_declared": {"$ne": None}}
+    if country_code and str(country_code).upper() != "ALL":
+        cc = str(country_code).upper().strip()
+        if cc not in supported_country_codes():
+            raise HTTPException(422, "country_code: دولة غير مدعومة")
+        query["licence_declared.country_code"] = cc
+    if status == "pending":
+        query["licence_verified_at"] = None
+        query["$or"] = [{"licence_review": None},
+                        {"licence_review.status": {"$ne": "rejected"}}]
+    elif status == "approved":
+        # Legacy approvals predate licence_review records.
+        query["$or"] = [{"licence_review.status": "approved"},
+                        {"licence_verified_at": {"$ne": None}}]
+    elif status == "rejected":
+        query["licence_review.status"] = "rejected"
+    total = await db.users.count_documents(query)
+    rows = await db.users.find(query, {
+        "_id": 0, "id": 1, "name": 1, "country_code": 1,
+        "licence_declared": 1, "licence_verified_at": 1,
+        "licence_expires_at": 1, "licence_review": 1}).sort(
+        "licence_declared.declared_at", 1).skip(skip).limit(
+        limit).to_list(length=limit)
+    items = []
+    for row in rows:
+        declared = row.get("licence_declared") or {}
+        review = row.get("licence_review") or {}
+        items.append({
+            "user_id": row["id"],
+            "name": row.get("name"),
+            "country_code": declared.get("country_code")
+            or row.get("country_code"),
+            "licence_type": declared.get("licence_type"),
+            "number_masked": declared.get("number_masked"),
+            "declared_at": declared.get("declared_at"),
+            "declared_expires_at": declared.get("expires_at"),
+            "status": (
+                "expired" if row.get("licence_verified_at")
+                and row.get("licence_expires_at")
+                and str(row["licence_expires_at"])
+                <= datetime.now(timezone.utc).isoformat()
+                else "approved" if row.get("licence_verified_at")
+                else review.get("status") or "pending"),
+            "verified_at": row.get("licence_verified_at"),
+            "expires_at": row.get("licence_expires_at"),
+            "review": ({"status": review.get("status"),
+                        "at": review.get("at"),
+                        "note": review.get("note")}
+                       if review else None),
+        })
+    return {"items": items, "total": total, "limit": limit,
+            "skip": skip, "status": status}
+
+
+@api.get("/admin/live-infra")
+async def admin_live_infra_status(
+        user: dict = Depends(require_admin)):
+    """Camera-live infrastructure status (flag + provider legs).
+    Names only, never credentials; streaming stays
+    not_configured until every required leg is configured."""
+    return _live_infra.status()
 
 
 @api.put("/admin/users/{target_id}/licence-verification")
@@ -10175,6 +10256,13 @@ async def admin_set_licence_verification(
         update = {"licence_verified_at": None,
                   "licence_verified_by": None,
                   "licence_expires_at": None}
+    # Explicit review outcome so the admin queue can tell a
+    # rejected declaration from one still awaiting review; a new
+    # declaration clears it (above).
+    update["licence_review"] = {
+        "status": "approved" if body.verified else "rejected",
+        "by": user["id"], "at": now.isoformat(),
+        "note": (body.note or "")[:300]}
     await db.users.update_one({"id": target_id}, {"$set": update})
     await _admin_log(user["id"], "licence_verification_set",
                      target_id, {"verified": body.verified,
@@ -10281,12 +10369,27 @@ async def complete_possession_challenge(
             {"$inc": {"possession_challenge.attempts": 1}})
         raise HTTPException(422, "رمز التحدي غير صحيح")
     _validate_listing_media_for_user(user, [body.photo_url], [], None)
+    # OCR hook: no provider -> honest "unavailable", badge stays
+    # unverified. A configured provider's text is matched against
+    # the code locally; only a match verifies. Required mode
+    # refuses completion instead of issuing an unverified badge.
+    ocr = await asyncio.to_thread(
+        _possession_ocr.evaluate, body.photo_url.strip(),
+        str(body.code).strip().upper())
+    if _possession_ocr.ocr_required() \
+            and ocr["status"] != "matched":
+        raise HTTPException(
+            422, "تعذر قراءة رمز الحيازة داخل الصورة آليًا — "
+            "أعد التصوير بخط واضح")
     possession = {
         "photo_url": body.photo_url.strip(),
         "completed_at": now.isoformat(),
         "badge_expires_at": (now + timedelta(
             days=_tsweep.POSSESSION_BADGE_DAYS)).isoformat(),
-        "basis": "seller_photo_with_one_time_code",
+        "basis": ("seller_photo_ocr_code_matched"
+                  if ocr["platform_ocr_verified"]
+                  else "seller_photo_with_one_time_code"),
+        "ocr": ocr,
     }
     claim = await db.listings.update_one(
         {"id": listing_id, "user_id": user["id"],
@@ -11918,6 +12021,14 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
                 "rental_terms: فعّل وضع الإيجار أولًا أو احذف شروطه")
         _short_video = _adj.validate_short_video(
             body.short_video, videos=body.videos)
+        # Server-measured duration replaces the declaration when a
+        # probe can measure (ffprobe / pure container parse); the
+        # bound is enforced on the measurement. Unmeasured stays
+        # labelled declared (media_probe honesty contract).
+        if _short_video:
+            _short_video = await asyncio.to_thread(
+                _media_probe.enforce_measured, _short_video,
+                videos=body.videos)
         _min_offer, _min_offer_vis = _tsweep.validate_min_offer(
             body.min_offer_amount, body.min_offer_visibility,
             price=body.price, listing_mode=_listing_mode)
@@ -21192,8 +21303,23 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
             _raw_sv = update_data.get(
                 "short_video", item.get("short_video")) \
                 if "short_video" not in _explicit_nulls else None
-            update_data["short_video"] = _adj.validate_short_video(
+            _merged_sv = _adj.validate_short_video(
                 _raw_sv, videos=merged_videos)
+            if _merged_sv and any(k in _raw_update for k in (
+                    "short_video", "videos")):
+                _merged_sv = await asyncio.to_thread(
+                    _media_probe.enforce_measured, _merged_sv,
+                    videos=merged_videos)
+            elif _merged_sv and isinstance(item.get("short_video"),
+                                           dict):
+                # Unrelated edit: keep the stored measurement
+                # labels — revalidation must not downgrade a
+                # measured duration back to "declared".
+                for _k in ("duration_declared", "duration_source",
+                           "duration_probe"):
+                    if _k in item["short_video"]:
+                        _merged_sv[_k] = item["short_video"][_k]
+            update_data["short_video"] = _merged_sv
         except ValueError as exc:
             raise HTTPException(422, str(exc))
     # Final sweep B: minimum-offer floor validates on the MERGED
