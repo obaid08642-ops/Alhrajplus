@@ -107,6 +107,9 @@ import alert_dispatch as _alerts
 import trust_lifecycle as _trust
 import masked_numbers as _masked
 import public_replies as _qa
+import chat_safety as _chat_safety
+import seller_filters as _seller_filters
+import coins_economy as _coins_eco
 from security_ops import (
     background_workers_enabled as _background_workers_enabled,
     capture_exception as _capture_exception,
@@ -1069,6 +1072,8 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
             or path.startswith("/api/listing-comments/")
             or path.startswith("/api/listing-questions/")
             or path.startswith("/api/favorites/")
+            or path.startswith("/api/hidden-listings/")
+            or path.startswith("/api/notification-mutes/")
             or path.startswith("/api/price-alerts/")
             or path.startswith("/api/buy-requests/")
             or path.startswith("/api/chat/")
@@ -1098,6 +1103,7 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     # Authenticated private families.
     _private = ("/api/users/me", "/api/notifications", "/api/watches",
                 "/api/favorites", "/api/price-alerts", "/api/blocks",
+                "/api/hidden-listings", "/api/notification-mutes",
                 "/api/coins/", "/api/wallet/", "/api/offers/",
                 "/api/search/history", "/api/search/saved",
                 "/api/search/save", "/api/ai/assistant/history",
@@ -1216,6 +1222,7 @@ _PRIVATE_CACHE_PREFIXES = (
     "/api/admin/", "/api/locations/admin/", "/api/users/me",
     "/api/notifications", "/api/chat/", "/api/watches",
     "/api/favorites", "/api/price-alerts", "/api/blocks",
+    "/api/hidden-listings", "/api/notification-mutes",
     "/api/coins/", "/api/wallet/", "/api/offers/",
     "/api/search/history", "/api/search/saved", "/api/support/",
     "/api/buy-requests", "/api/auth/", "/api/push/",
@@ -7200,7 +7207,12 @@ CARD_PROJECTION = {
     "verified": 1, "ai_badge": 1, "availability_confirmed_at": 1,
     "expires_at": 1,
     **{f"custom_fields.{k}": 1
-       for k in sorted(_CARD_CF_KEEP | set(CARD_FACT_FIELD_KEYS))},
+       for k in sorted(_CARD_CF_KEEP | set(CARD_FACT_FIELD_KEYS) | {
+           # Slice C declared-trader inputs for seller_type classify;
+           # pruned back out of custom_fields by _attach_card_facts /
+           # _attach_seller_trust (licence numbers never ride cards).
+           "seller_type", "listed_by", "employer_type",
+           "agent_license", "trakheesi_permit"})},
 }
 
 
@@ -7232,11 +7244,16 @@ def _attach_card_facts(items, lang="ar", prune=True):
     return items
 
 
-async def _seller_trust_map(seller_ids) -> dict:
-    """Batch-compute honest trust tiers for a page of cards (5B).
+async def _seller_signals_map(seller_ids) -> dict:
+    """Batch seller signals for a page of cards: honest trust tier
+    (5B) + the Slice C individual/trader inputs (storefront/account
+    fields + active-listing volume per country).
 
     Signals only — never the stored trust_score default, never coins.
-    Best-effort: a signals outage yields no badge, never a fake one.
+    Best-effort: a signals outage yields {}, never a fake badge/type.
+    Returns {seller_id: {"trust": ..., "user": row|None,
+    "active_by_country": {cc: count}}}; a missing user row stays None
+    so callers never present an unchecked "individual" as fact.
     """
     ids = sorted({str(i) for i in (seller_ids or []) if i})
     if not ids:
@@ -7247,7 +7264,13 @@ async def _seller_trust_map(seller_ids) -> dict:
                 {"id": {"$in": ids}},
                 {"_id": 0, "id": 1, "verified": 1, "email_verified": 1,
                  "phone_verified": 1, "created_at": 1, "country_code": 1,
-                 "identity_expires_at": 1}):
+                 "identity_expires_at": 1,
+                 # Slice C trader derivation inputs (public storefront
+                 # fields + legacy account type; see seller_filters).
+                 "store_name": 1, "store_description": 1,
+                 "store_logo": 1, "store_cover": 1,
+                 "business_hours": 1, "account_type": 1,
+                 "seller_type": 1, "type": 1}):
             users[u["id"]] = u
         ratings = {}
         async for row in db.ratings.aggregate([
@@ -7275,6 +7298,18 @@ async def _seller_trust_map(seller_ids) -> dict:
                 {"$match": {"user_id": {"$in": ids}, "status": "sold"}},
                 {"$group": {"_id": "$user_id", "count": {"$sum": 1}}}]):
             sold[row["_id"]] = row["count"]
+        active_by_country = {}
+        _active_match = public_listing_filter(
+            {"user_id": {"$in": ids}})
+        async for row in db.listings.aggregate([
+                {"$match": _active_match},
+                {"$group": {"_id": {"user_id": "$user_id",
+                                    "country_code": "$country_code"},
+                            "count": {"$sum": 1}}}]):
+            _sid = row["_id"].get("user_id")
+            _cc = str(row["_id"].get("country_code") or "").upper()
+            if _sid in ids and _cc:
+                active_by_country.setdefault(_sid, {})[_cc] = row["count"]
         reports = {}
         # Reports against the seller count, not only target_type=user:
         # a listing report carries reported_user_id (smoke round 4 —
@@ -7298,7 +7333,7 @@ async def _seller_trust_map(seller_ids) -> dict:
     for sid in ids:
         u = users.get(sid) or {}
         r = ratings.get(sid) or {}
-        out[sid] = _trust.compute_trust({
+        trust = _trust.compute_trust({
             "phone_verified": bool(u.get("phone_verified")),
             "email_verified": bool(u.get("email_verified")),
             "identity_verified": identity_verified_active(u),
@@ -7309,22 +7344,167 @@ async def _seller_trust_map(seller_ids) -> dict:
             "rating_count": r.get("count") or 0,
             "open_reports": reports.get(sid, 0),
         })
+        out[sid] = {
+            "trust": trust,
+            "user": users.get(sid),
+            "active_by_country": active_by_country.get(sid, {}),
+        }
     return out
 
 
+async def _seller_trust_map(seller_ids) -> dict:
+    """Trust-only view of _seller_signals_map (existing callers)."""
+    signals = await _seller_signals_map(seller_ids)
+    return {sid: row["trust"] for sid, row in signals.items()}
+
+
 async def _attach_seller_trust(items):
-    """Attach public seller_trust (badge only when earned) to cards."""
+    """Attach public seller_trust (badge only when earned) + the
+    Slice C seller_type split (individual|trader + basis) to cards.
+
+    seller_type is a classification from declared/observable signals
+    (seller_filters), never a verification claim. When the seller row
+    could not be loaded, only a declared-trader listing is labelled —
+    an unchecked "individual" would be a fabricated fact, so the key
+    is omitted and clients render no badge.
+    """
     items = [i for i in (items or []) if isinstance(i, dict)]
-    trust_map = await _seller_trust_map([i.get("user_id") for i in items])
+    signals = await _seller_signals_map(
+        [i.get("user_id") for i in items])
     for item in items:
-        trust = trust_map.get(str(item.get("user_id") or ""))
+        row = signals.get(str(item.get("user_id") or ""))
+        trust = (row or {}).get("trust")
         # Card ``verified`` is the seller's identity status, expiry-aware
         # (Phase 7 closure) — never a stale listing-level flag.
         item["verified"] = bool(
             trust and trust["signals"].get("identity_verified"))
         if trust and trust["badge"]:
             item["seller_trust"] = _trust.public_trust(trust)
+        user = (row or {}).get("user")
+        cc = str(item.get("country_code") or "").upper()
+        active = ((row or {}).get("active_by_country") or {}).get(cc, 0)
+        classified = _seller_filters.classify_seller_type(
+            item, user, active)
+        if user is not None or classified["seller_type"] == "trader":
+            item["seller_type"] = classified["seller_type"]
+            item["seller_type_basis"] = classified["seller_type_basis"]
+        # Licence numbers are detail-page specs, not card payload;
+        # they already fed the classification above.
+        cf = item.get("custom_fields")
+        if isinstance(cf, dict):
+            cf.pop("agent_license", None)
+            cf.pop("trakheesi_permit", None)
     return items
+
+
+def _parse_seller_filters_or_422(seller_type, verified_only, min_trust,
+                                 has_real_price, photo_only) -> dict:
+    try:
+        return _seller_filters.parse_seller_filters(
+            seller_type=seller_type, verified_only=verified_only,
+            min_trust=min_trust, has_real_price_param=has_real_price,
+            photo_only=photo_only)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+async def _apply_seller_filters(query: dict, country_code,
+                                filters: dict,
+                                candidate_query: dict = None) -> dict:
+    """Slice C: fold trust/seller filters into a listings query.
+
+    Listing-level clauses (has_real_price, photo_only, declared
+    trader) go straight into Mongo. Seller-level filters
+    (verified_only, min_trust, storefront/volume trader) resolve to
+    qualifying seller ids among the candidate sellers (distinct
+    user_id under candidate_query, defaulting to the query itself),
+    so pagination/total stay exact instead of post-filtering a page.
+    A signals outage yields no qualifying sellers for min_trust —
+    honest empty, never a fake pass. Country isolation is inherited:
+    candidates and volume counts are scoped to the query's country.
+    """
+    if not filters:
+        return query
+    cc = country_code_or_default(country_code)
+    clauses = []
+    if filters.get("has_real_price"):
+        clauses.append(_seller_filters.has_real_price_clause())
+    if filters.get("photo_only"):
+        clauses.append(_seller_filters.photo_only_clause())
+    needs_sellers = bool(filters.get("verified_only")
+                         or filters.get("min_trust")
+                         or filters.get("seller_type"))
+    if needs_sellers:
+        base = candidate_query if candidate_query is not None else query
+        candidate_ids = []
+        async for row in db.listings.aggregate([
+                {"$match": base},
+                {"$group": {"_id": "$user_id"}}]):
+            if row.get("_id"):
+                candidate_ids.append(str(row["_id"]))
+        qualifying = None  # None = unrestricted so far
+
+        def _intersect(ids):
+            nonlocal qualifying
+            ids = set(ids)
+            qualifying = ids if qualifying is None else qualifying & ids
+
+        # Seller signals in batches (trust + storefront + volume).
+        signals = {}
+        for start in range(0, len(candidate_ids), 500):
+            signals.update(await _seller_signals_map(
+                candidate_ids[start:start + 500]))
+        if filters.get("verified_only"):
+            _intersect(
+                sid for sid, row in signals.items()
+                if row.get("user") is not None
+                and identity_verified_active(row["user"]))
+        if filters.get("min_trust"):
+            floor = _seller_filters.trust_tier_rank(filters["min_trust"])
+            _intersect(
+                sid for sid, row in signals.items()
+                if _seller_filters.trust_tier_rank(
+                    row["trust"]["tier"]) >= floor)
+        if filters.get("seller_type"):
+            seller_traders = {
+                sid for sid, row in signals.items()
+                if _seller_filters.seller_level_trader_basis(
+                    row.get("user"),
+                    (row.get("active_by_country") or {}).get(cc, 0))}
+            declared = _seller_filters.declared_trader_clause()
+            if filters["seller_type"] == "trader":
+                trader_ids = seller_traders
+                if qualifying is not None:
+                    # Declared-trader listings of qualifying sellers
+                    # still count; seller-level traders must qualify.
+                    clauses.append({"$and": [
+                        {"user_id": {"$in": sorted(qualifying)}},
+                        {"$or": [
+                            {"user_id": {"$in": sorted(
+                                trader_ids & qualifying)}},
+                            declared]}]})
+                    qualifying = None  # folded into the clause
+                else:
+                    clauses.append({"$or": [
+                        {"user_id": {"$in": sorted(trader_ids)}},
+                        declared]})
+            else:  # individual: not declared, not seller-level trader
+                clauses.append({"$nor": [declared]})
+                # A candidate with NO signals row means the signals
+                # batch failed (outage), not "checked individual":
+                # excluding them keeps a storefront/volume trader
+                # from leaking into individual results during an
+                # outage. A deleted seller still has a signals row
+                # (user=None, volume counted), so they stay eligible.
+                _intersect(
+                    sid for sid in candidate_ids
+                    if sid in signals and sid not in seller_traders)
+        if qualifying is not None:
+            clauses.append(
+                {"user_id": {"$in": sorted(qualifying)}})
+    if clauses:
+        query.setdefault("$and", []).extend(clauses)
+    return query
 
 
 def _round_public_coords(item):
@@ -7355,8 +7535,10 @@ def _round_public_coords(item):
 
 
 async def _attach_card_extras(items, lang="ar", prune=True):
-    _attach_card_facts(items, lang, prune=prune)
+    # Trust/seller_type first: card-facts pruning would strip the
+    # declared-trader custom_fields the classification reads.
     await _attach_seller_trust(items)
+    _attach_card_facts(items, lang, prune=prune)
     for _it in items:
         _round_public_coords(_it)
     return items
@@ -7496,6 +7678,166 @@ async def _blocked_user_ids(viewer_id: str) -> list:
     return sorted(ids)
 
 
+# ============================================================
+# Slice A (competitor gap): not-interested / hide listing +
+# notification mutes (per listing / seller / saved search).
+# Hidden rows are per-user + per-country: they only remove the
+# listing from THAT user's search/discovery/recommended feeds
+# in THAT market. Direct detail links still open (so the user
+# can unhide), other users and other countries are untouched,
+# and anonymous/SEO/agent-public surfaces keep full inventory
+# unless the request carries the hiding user's auth.
+# ============================================================
+_MUTE_SCOPES = ("listing", "seller", "search")
+# Account/admin/moderation notices are never muteable: a muted
+# listing must not silence a moderation flag to an admin or a
+# status decision about the recipient's own listing.
+_MUTE_EXEMPT_TYPES = {
+    "admin_broadcast", "admin_scheduled", "admin_test",
+    "moderation_flagged", "ai_moderation_flagged",
+    "listing_approved", "listing_rejected", "boost_expired",
+    # Platform/account notices about the recipient's OWN asset,
+    # application or ticket (re-review: these were silenceable by a
+    # seller/listing mute even though no counterparty sent them).
+    "listing_expired", "listing_expiring", "listing_stale_price",
+    "car_document_expiry", "support_reply",
+    "job_application_status", "abandoned_draft",
+}
+
+
+async def _hidden_listing_ids(viewer_id: str,
+                              country_code: Optional[str] = None) -> list:
+    """Listing ids this user hid in one market (feed exclusion)."""
+    if not viewer_id:
+        return []
+    cc = country_code_or_default(country_code)
+    rows = await db.hidden_listings.find(
+        {"user_id": viewer_id, "country_code": cc},
+        {"_id": 0, "listing_id": 1}).to_list(length=1000)
+    return sorted({r["listing_id"] for r in rows if r.get("listing_id")})
+
+
+async def _viewer_hidden_ids(request,
+                             country_code: Optional[str] = None) -> list:
+    """Hidden ids for the optional-auth viewer (empty when anon)."""
+    if request is None:
+        return []
+    viewer = await _get_user_from_cookie(request)
+    return await _hidden_listing_ids(viewer["id"], country_code) \
+        if viewer else []
+
+
+def _exclude_hidden(query: dict, hidden_ids: list) -> dict:
+    """Append the hidden-id exclusion without clobbering an
+    existing id clause (similar/recommended set their own)."""
+    if hidden_ids:
+        query.setdefault("$and", []).append(
+            {"id": {"$nin": list(hidden_ids)}})
+    return query
+
+
+async def _notification_muted(user_id: str, data: dict,
+                              ntype: str = "") -> bool:
+    """True when the recipient muted this notification's listing,
+    seller/actor, or saved search in the notification's country.
+
+    Seller identity resolves from explicit seller_id/sender_id or
+    the listing's owner, so comment/offer/chat/saved-search/
+    category/price senders are all honoured through the one
+    central _send_user_notification gate. Fail-open on lookup
+    errors: a mute-store hiccup must never swallow account or
+    safety notifications wholesale."""
+    if not user_id or ntype in _MUTE_EXEMPT_TYPES:
+        return False
+    data = data or {}
+    listing_id = data.get("listing_id")
+    search_id = data.get("saved_search_id")
+    # Actor identity: explicit seller/sender, or the generic
+    # user_id other-party field comment/question senders stamp
+    # (discarded below when it is the recipient themselves).
+    seller_ids = {data.get("seller_id"), data.get("sender_id"),
+                  data.get("caller_id"), data.get("user_id")}
+    seller_ids.discard(None)
+    seller_ids.discard("")
+    seller_ids.discard(user_id)
+    if not listing_id and not search_id and not seller_ids:
+        return False
+    cc = str(data.get("country_code") or "").upper().strip()
+    try:
+        # The listing's own market is authoritative: several senders
+        # stamp no country (offers, auctions, viewed-no-action) and
+        # _send_user_notification then fills the RECIPIENT's current
+        # country — a mute made in that market must not silence a
+        # notification about another market's listing, and a mute
+        # made in the listing's market must still apply after the
+        # recipient switches country (total isolation, both ways).
+        if listing_id:
+            owner = await db.listings.find_one(
+                {"id": listing_id},
+                {"_id": 0, "user_id": 1, "country_code": 1})
+            if owner:
+                listing_cc = str(
+                    owner.get("country_code") or "").upper().strip()
+                if listing_cc in supported_country_codes():
+                    cc = listing_cc
+                if not seller_ids and owner.get("user_id") \
+                        and owner["user_id"] != user_id:
+                    seller_ids.add(owner["user_id"])
+        if cc not in supported_country_codes():
+            return False
+        clauses = []
+        if listing_id:
+            clauses.append({"scope": "listing",
+                            "target_id": listing_id})
+        if search_id:
+            clauses.append({"scope": "search",
+                            "target_id": search_id})
+        for sid in seller_ids:
+            clauses.append({"scope": "seller", "target_id": sid})
+        if not clauses:
+            return False
+        return bool(await db.notification_mutes.find_one(
+            {"user_id": user_id, "country_code": cc,
+             "$or": clauses}, {"_id": 1}))
+    except Exception:
+        logger.warning("[mute] lookup failed user=%s", user_id,
+                       exc_info=True)
+        return False
+
+
+async def _muted_user_ids(user_ids: list, *, listing_id=None,
+                          seller_id=None, search_id=None,
+                          country_code=None) -> set:
+    """Subset of user_ids who muted the given target(s).
+
+    For fan-out senders that bypass _send_user_notification
+    (price-drop watcher push). One query for the whole batch."""
+    ids = [u for u in dict.fromkeys(user_ids or []) if u]
+    if not ids:
+        return set()
+    cc = str(country_code or "").upper().strip()
+    if cc not in supported_country_codes():
+        return set()
+    clauses = []
+    if listing_id:
+        clauses.append({"scope": "listing", "target_id": listing_id})
+    if search_id:
+        clauses.append({"scope": "search", "target_id": search_id})
+    if seller_id:
+        clauses.append({"scope": "seller", "target_id": seller_id})
+    if not clauses:
+        return set()
+    try:
+        rows = await db.notification_mutes.find(
+            {"user_id": {"$in": ids}, "country_code": cc,
+             "$or": clauses},
+            {"_id": 0, "user_id": 1}).to_list(length=len(ids))
+        return {r["user_id"] for r in rows if r.get("user_id")}
+    except Exception:
+        logger.warning("[mute] batch lookup failed", exc_info=True)
+        return set()
+
+
 def _encode_listing_cursor(item: dict) -> str:
     """Opaque composite cursor (is_boosted, created_at, id): created_at
     alone is unstable — ties skip/duplicate rows and boosted rows
@@ -7544,7 +7886,19 @@ async def list_listings(
     page: Optional[int] = None,
     cursor: Optional[str] = None,  # ISO created_at of last item — O(1) deep pagination
     fields: str = "slim",  # "slim" = list-card fields only; "full" = legacy full doc
+    # Slice C trust filters (seller_filters): seller_type
+    # individual|trader, verified_only (identity, expiry-aware),
+    # min_trust tier, has_real_price, photo_only. Booleans act only
+    # when true.
+    seller_type: Optional[str] = None,
+    verified_only: Optional[bool] = None,
+    min_trust: Optional[str] = None,
+    has_real_price: Optional[bool] = None,
+    photo_only: Optional[bool] = None,
 ):
+    _seller_filter = _parse_seller_filters_or_422(
+        seller_type, verified_only, min_trust, has_real_price,
+        photo_only)
     # Production hard cap: never return more than 20 per request — keeps payload
     # under ~10KB even on slow networks, scalable to millions of listings.
     limit = max(1, min(limit, 20))
@@ -7560,8 +7914,10 @@ async def list_listings(
     # never read or fill the shared public cache.
     _viewer = await _get_user_from_cookie(request) if request else None
     _blocked_ids = await _blocked_user_ids(_viewer["id"]) if _viewer else []
+    _hidden_ids = await _hidden_listing_ids(
+        _viewer["id"], country_code) if _viewer else []
     cache_key = f"{request.url.path}?{request.url.query}|lang={card_lang}" if request else None
-    if _blocked_ids:
+    if _blocked_ids or _hidden_ids:
         cache_key = None
     if cache_key and not (q and q.strip()):
         cached = _cache_get(cache_key)
@@ -7589,6 +7945,7 @@ async def list_listings(
     query: dict = public_listing_filter_for_country(country_code)
     if _blocked_ids:
         query["user_id"] = {"$nin": _blocked_ids}
+    _exclude_hidden(query, _hidden_ids)
     # Phase 1 dual-read: legacy category/subcategory keys resolve to the
     # new taxonomy and match both stored forms during transition.
     if category:
@@ -7631,6 +7988,11 @@ async def list_listings(
         raise HTTPException(422, str(exc))
     if cf_clauses:
         query.setdefault("$and", []).extend(cf_clauses)
+
+    # Slice C trust filters fold into the query before every read
+    # path (q-engine / nearest / cursor / count) so totals and pages
+    # stay exact.
+    await _apply_seller_filters(query, country_code, _seller_filter)
 
     # Cursor pagination: when client passes ?cursor=<last_created_at>, we filter
     # by created_at < cursor instead of using skip(). This stays O(log n) even
@@ -7752,7 +8114,9 @@ async def list_listings(
     inm = request.headers.get("if-none-match") if request else None
     final_hdrs = {
         "ETag": f'"{etag}"',
-        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+        "Cache-Control": ("private, no-cache"
+                          if (_blocked_ids or _hidden_ids) else
+                          "public, s-maxage=120, stale-while-revalidate=300"),
         "Vary": "Accept-Encoding, X-Haraj-Language",
         "X-Cache-Ready": "true",
     }
@@ -7872,15 +8236,47 @@ def _cache_invalidate():
 # No ElasticSearch, no fancy ranking — keeps infra cost flat.
 # ============================================================
 @api.get("/search")
-async def search_listings(request: Request, q: str = "", limit: int = 20, country_code: Optional[str] = None):
-    """Full-text search over active listings. Ranked by score=views*0.7 + recency*0.3. Hard cap 20."""
+async def search_listings(request: Request, q: str = "", limit: int = 20, country_code: Optional[str] = None,
+                          seller_type: Optional[str] = None,
+                          verified_only: Optional[bool] = None,
+                          min_trust: Optional[str] = None,
+                          has_real_price: Optional[bool] = None,
+                          photo_only: Optional[bool] = None):
+    """Full-text search over active listings. Ranked by score=views*0.7 + recency*0.3. Hard cap 20.
+
+    Slice C trust filters (seller_type / verified_only / min_trust /
+    has_real_price / photo_only) share /listings semantics.
+    """
+    _seller_filter = _parse_seller_filters_or_422(
+        seller_type, verified_only, min_trust, has_real_price,
+        photo_only)
     limit = max(1, min(limit, 20))
     if not q or not q.strip():
         return {"items": [], "total": 0, "q": ""}
+    _search_viewer = await _get_user_from_cookie(request)
+    _search_hidden = await _hidden_listing_ids(
+        _search_viewer["id"], country_code) if _search_viewer else []
+    _search_blocked = await _blocked_user_ids(
+        _search_viewer["id"]) if _search_viewer else []
     query: dict = public_listing_filter_for_country(country_code, {"$text": {"$search": q.strip()}})
+    _exclude_hidden(query, _search_hidden)
+    if _search_blocked:
+        query.setdefault("$and", []).append(
+            {"user_id": {"$nin": _search_blocked}})
+    # Candidate sellers from the country-public superset (the $text
+    # clause must not feed the seller-resolution aggregate).
+    _and_before = len(query.get("$and") or [])
+    await _apply_seller_filters(
+        query, country_code, _seller_filter,
+        candidate_query=public_listing_filter_for_country(country_code))
+    _seller_clauses = (query.get("$and") or [])[_and_before:]
     SLIM = CARD_PROJECTION
     # Pull a slightly bigger candidate set, then score in Python (cheap, ≤ 60 docs).
+    # Total is a real count of the filtered query, not len(page):
+    # with trust filters a page-size "total" lied about how many
+    # listings actually matched (re-review).
     try:
+        _search_total = await db.listings.count_documents(query)
         pool = await db.listings.find(query, SLIM).sort([("created_at", -1)]).limit(60).to_list(length=60)
     except Exception:
         # Text index not yet ready — fall back to a case-insensitive regex
@@ -7892,6 +8288,15 @@ async def search_listings(request: Request, q: str = "", limit: int = 20, countr
         # the whole public+country filter around the regex clause.
         fallback_query = public_listing_filter_for_country(
             country_code, {"$or": [{"title": rx}, {"description": rx}]})
+        _exclude_hidden(fallback_query, _search_hidden)
+        if _search_blocked:
+            fallback_query.setdefault("$and", []).append(
+                {"user_id": {"$nin": _search_blocked}})
+        if _seller_clauses:
+            fallback_query.setdefault("$and", []).extend(
+                _seller_clauses)
+        _search_total = await db.listings.count_documents(
+            fallback_query)
         pool = await db.listings.find(fallback_query, SLIM).sort([("created_at", -1)]).limit(60).to_list(length=60)
     # Score: views*0.7 + recency*0.3 (recency = fraction of last 30 days remaining).
     now_ts = datetime.now(timezone.utc).timestamp()
@@ -7906,20 +8311,18 @@ async def search_listings(request: Request, q: str = "", limit: int = 20, countr
         recency = max(0.0, 1.0 - min(1.0, age_days / 30.0))
         return v_norm * 0.7 + recency * 0.3
     pool.sort(key=_score, reverse=True)
-    _search_user = await _get_user_from_cookie(request)
-    if _search_user:
-        _blocked = await _blocked_user_ids(_search_user["id"])
-        if _blocked:
-            pool = [x for x in pool if x.get("user_id") not in _blocked]
+    _search_user = _search_viewer
     items = pool[:limit]
     await _analytics_event(
         "search", user_id=(_search_user or {}).get("id"),
         country_code=country_code_or_default(country_code))
     await _attach_card_extras(items, _card_lang(request))
     return JSONResponse(
-        content=jsonable_encoder({"items": items, "total": len(items), "q": q.strip()}),
+        content=jsonable_encoder({"items": items, "total": _search_total, "q": q.strip()}),
         headers={
-            "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+            "Cache-Control": ("private, no-cache"
+                              if (_search_hidden or _search_blocked) else
+                              "public, s-maxage=120, stale-while-revalidate=300"),
             "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
         },
@@ -7936,6 +8339,8 @@ async def recommended_listings(request: Request, category: Optional[str] = None,
     _blocked = await _viewer_blocked_ids(request)
     if _blocked:
         base_query["user_id"] = {"$nin": _blocked}
+    _hidden = await _viewer_hidden_ids(request, country_code)
+    _exclude_hidden(base_query, _hidden)
     cat_split = max(1, int(limit * 0.6)) if category else 0
     cat_items = []
     if category:
@@ -7947,8 +8352,11 @@ async def recommended_listings(request: Request, category: Optional[str] = None,
     cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
     tq = {**base_query, "created_at": {"$gte": cutoff}}
     if cat_items:
+        # Merge with the hidden exclusion already in base_query's
+        # $and — a bare tq["id"] would not clobber it, but keep the
+        # seen set explicit so both exclusions always apply.
         seen = [it["id"] for it in cat_items]
-        tq["id"] = {"$nin": seen}
+        tq.setdefault("$and", []).append({"id": {"$nin": seen}})
     trend_items = []
     if trend_split:
         trend_items = await db.listings.find(tq, SLIM).sort([("views", -1), ("created_at", -1)]).limit(trend_split).to_list(length=trend_split)
@@ -7959,7 +8367,8 @@ async def recommended_listings(request: Request, category: Optional[str] = None,
     return JSONResponse(
         content=jsonable_encoder({"items": merged, "total": len(merged)}),
         headers={
-            "Cache-Control": ("private, no-cache" if _blocked else
+            "Cache-Control": ("private, no-cache"
+                              if (_blocked or _hidden) else
                               "public, s-maxage=120, stale-while-revalidate=300"),
             "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
@@ -8098,8 +8507,10 @@ async def recent_listings(request: Request, country_code: Optional[str] = None, 
     # Preserve recently-viewed order.
     by_id = {d["id"]: d for d in docs if isinstance(d, dict) and d.get("id")}
     _blocked = await _blocked_user_ids(user["id"])
+    _hidden = set(await _hidden_listing_ids(user["id"], active_cc))
     items = [by_id[i] for i in ids
-             if i in by_id and by_id[i].get("user_id") not in _blocked][:limit]
+             if i in by_id and by_id[i].get("user_id") not in _blocked
+             and i not in _hidden][:limit]
     await _attach_card_extras(items, _card_lang(request))
     for _it in items:
         _strip_auction_secrets(_it)
@@ -8247,6 +8658,8 @@ async def run_saved_search(sid: str, country_code: Optional[str] = None, limit: 
     q_norm = normalize_arabic(saved.get("q") or "")
     if q_norm:
         base.setdefault("$and", []).append({"search_blob": {"$regex": re.escape(q_norm), "$options": "i"}})
+    _exclude_hidden(base, await _hidden_listing_ids(
+        user["id"], active_cc))
     count = await db.listings.count_documents(base)
     # Card projection: full docs leaked hidden contact_phone (round 6).
     items = await db.listings.find(base, CARD_PROJECTION).sort("created_at", -1).limit(max(1, min(limit, 100))).to_list(length=max(1, min(limit, 100)))
@@ -8266,6 +8679,10 @@ async def delete_saved_search(sid: str, country_code: Optional[str] = None, user
     result = await db.saved_searches.delete_one({"id": sid, "user_id": user["id"], "country_code": active_cc})
     if not result.deleted_count:
         raise HTTPException(404, "البحث المحفوظ غير موجود")
+    # Slice A: the search-scope mute for a deleted saved search is
+    # an orphan eating the mute cap.
+    await db.notification_mutes.delete_many(
+        {"user_id": user["id"], "scope": "search", "target_id": sid})
     return {"ok": True}
 
 
@@ -8345,12 +8762,108 @@ async def update_notif_settings(body: NotifPrefsIn, user: dict = Depends(get_cur
 
 
 # ============================================================
-# Boost (monetization-ready, no payment yet).
-# Sets is_boosted=true + boost_until=now+7d. Sort uses (-is_boosted, -created_at).
+# Feature (تمييز) — Coins only, earned never bought (Slice A).
+# Products: 1h=15 / 2h=25 / 24h=100. Guardrails: per-level concurrent
+# limit (default 1), section x city inventory cap 20%, disclosed
+# scarcity price +50% above 15% featured share, no re-feature before
+# the current feature expires. Sort uses (-is_boosted, -created_at).
 # ============================================================
+def _public_pool_filter(item: dict, now: datetime) -> Optional[dict]:
+    """Country-isolated section x city pool, or None when the listing
+    has no category/city to bucket by (cap cannot apply)."""
+    category, city = item.get("category"), item.get("city")
+    if not category or not city:
+        return None
+    return {
+        "country_code": str(item.get("country_code") or "").upper(),
+        "category": category, "city": city, "status": "active",
+        "moderation": {"$in": ["approved", None]},
+        "is_demo": {"$ne": True},
+        "$or": [{"expires_at": {"$exists": False}},
+                {"expires_at": None},
+                {"expires_at": {"$gt": now.isoformat()}}],
+    }
+
+
+async def _featured_pool_counts(item: dict, now: datetime) -> tuple:
+    pool = _public_pool_filter(item, now)
+    if pool is None:
+        return 0, 0
+    total = await db.listings.count_documents(pool)
+    featured = await db.listings.count_documents(
+        {**pool, "is_boosted": True,
+         "boost_until": {"$gt": now.isoformat()}})
+    return int(total or 0), int(featured or 0)
+
+
+async def _user_featured_count(user_id: str, now: datetime) -> int:
+    return int(await db.listings.count_documents(
+        {"user_id": user_id, "is_boosted": True,
+         "boost_until": {"$gt": now.isoformat()}}) or 0)
+
+
+async def _coins_user_level(user_id: str) -> int:
+    """Level interface for Slice B: it maintains users.coins_level
+    from publish/referral milestones; absent means level 1."""
+    u = await db.users.find_one({"id": user_id},
+                                {"_id": 0, "coins_level": 1})
+    try:
+        return max(1, int((u or {}).get("coins_level") or 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+async def _feature_quote(item: dict, user: dict, product: dict,
+                         cfg: dict, now: datetime) -> dict:
+    total, featured = await _featured_pool_counts(item, now)
+    quote = _coins_eco.feature_quote(
+        int(product["cost"]), total, featured, cfg)
+    level = await _coins_user_level(user["id"])
+    limit = _coins_eco.concurrent_limit(cfg, level)
+    current = await _user_featured_count(user["id"], now)
+    quote.update({
+        "product_id": product["id"],
+        "duration_hours": int(product["duration_hours"]),
+        "level": level,
+        "concurrent_limit": limit,
+        "concurrent_current": current,
+        "concurrent_reached": current >= limit,
+        "balance": await _coins_balance(user["id"]),
+    })
+    return quote
+
+
+@api.get("/listings/{listing_id}/boost/quote")
+async def boost_quote(listing_id: str, product_id: str = "feature_24h",
+                      user: dict = Depends(get_current_user)):
+    """Pre-charge disclosure: final price (incl. any scarcity markup),
+    pool share/cap and the caller's concurrent-featured state. The
+    client confirms by sending expected_cost=final_cost to POST boost;
+    a scarcity price is never charged without that confirmation."""
+    item = await db.listings.find_one(
+        {"id": listing_id},
+        {"_id": 0, "user_id": 1, "is_boosted": 1, "boost_until": 1,
+         "status": 1, "moderation": 1, "country_code": 1,
+         "category": 1, "city": 1, "expires_at": 1, "is_demo": 1})
+    if not item:
+        raise HTTPException(404, "Listing not found")
+    if item["user_id"] != user["id"] and user.get("role") != "admin":
+        raise HTTPException(403, "غير مصرح")
+    cfg = await _economy_config()
+    product = _coins_eco.resolve_product(cfg, product_id)
+    if not product:
+        raise HTTPException(422, "منتج التمييز غير متاح")
+    now = datetime.now(timezone.utc)
+    quote = await _feature_quote(item, user, product, cfg, now)
+    already = bool(item.get("is_boosted")) and \
+        str(item.get("boost_until") or "") > now.isoformat()
+    return {"ok": True, "quote": quote, "already_featured": already,
+            "boost_until": item.get("boost_until") if already else None}
+
+
 @api.post("/listings/{listing_id}/boost")
 async def boost_listing(listing_id: str, user: dict = Depends(get_current_user), body: Optional[dict] = None):
-    item = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1, "is_boosted": 1, "boost_until": 1, "status": 1, "moderation": 1, "country_code": 1, "expires_at": 1, "is_demo": 1})
+    item = await db.listings.find_one({"id": listing_id}, {"_id": 0, "user_id": 1, "is_boosted": 1, "boost_until": 1, "status": 1, "moderation": 1, "country_code": 1, "category": 1, "city": 1, "expires_at": 1, "is_demo": 1})
     if not item:
         raise HTTPException(404, "Listing not found")
     is_admin = user.get("role") == "admin"
@@ -8371,10 +8884,11 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
         raise HTTPException(409, "لا يمكن ترويج إعلان غير منشور أو منتهٍ")
     now = datetime.now(timezone.utc)
     cfg = await _economy_config()
-    product_id = str((body or {}).get("product_id") or "boost_24h").strip().lower()
-    product = next((p for p in cfg.get("boost_products", []) if p.get("id") == product_id), None)
+    product = _coins_eco.resolve_product(
+        cfg, str((body or {}).get("product_id") or "feature_24h"))
     if not product:
-        raise HTTPException(422, "منتج الترويج غير متاح")
+        raise HTTPException(422, "منتج التمييز غير متاح")
+    product_id = product["id"]
     cost, duration_hours, strength = int(product["cost"]), int(product["duration_hours"]), int(product.get("strength", 1))
     boost_until = (now + timedelta(hours=duration_hours)).isoformat()
     # Idempotency BEFORE claiming/charging: a replayed key must never
@@ -8398,6 +8912,49 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
                         "charged_coins": 0,
                         "balance": await _coins_balance(user["id"])}
             raise HTTPException(409, "مفتاح عدم التكرار مستخدم لعملية أخرى")
+    if item.get("is_boosted") and \
+            str(item.get("boost_until") or "") > now.isoformat():
+        # No re-feature (and no extension) before expiry. Checked
+        # before the concurrent limit, which counts this listing.
+        raise HTTPException(409, {
+            "code": "already_featured",
+            "message": "الإعلان مميز بالفعل؛ يمكن إعادة تمييزه بعد انتهاء التمييز الحالي",
+            "boost_until": item.get("boost_until")})
+    # Slice A guardrails, priced and disclosed BEFORE any charge:
+    # concurrent-featured limit by level, section x city inventory
+    # cap, and scarcity markup that the client must confirm via
+    # expected_cost (see GET .../boost/quote). Admins are exempt from
+    # pricing/limits (ops featuring), never from the claim gate below.
+    quote = None
+    if not is_admin:
+        quote = await _feature_quote(item, user, product, cfg, now)
+        if quote["concurrent_reached"]:
+            raise HTTPException(409, {
+                "code": "concurrent_featured_limit",
+                "message": "وصلت لحد الإعلانات المميزة المتزامنة لمستواك",
+                "quote": quote})
+        if quote["cap_reached"]:
+            raise HTTPException(409, {
+                "code": "featured_inventory_cap",
+                "message": "اكتملت نسبة الإعلانات المميزة في هذا القسم والمدينة حالياً",
+                "quote": quote})
+        _expected = (body or {}).get("expected_cost")
+        if quote["scarcity_applied"] and _expected is None:
+            raise HTTPException(409, {
+                "code": "scarcity_price_confirmation_required",
+                "message": "ارتفع سعر التمييز مؤقتاً بسبب الازدحام؛ أكّد السعر النهائي قبل الخصم",
+                "quote": quote})
+        if _expected is not None:
+            try:
+                _expected = int(_expected)
+            except (TypeError, ValueError):
+                raise HTTPException(422, "expected_cost غير صالح")
+            if _expected != quote["final_cost"]:
+                raise HTTPException(409, {
+                    "code": "feature_price_changed",
+                    "message": "تغيّر سعر التمييز؛ راجع السعر النهائي وأكّده",
+                    "quote": quote})
+        cost = quote["final_cost"]
     # Claim the boost atomically first. This prevents two concurrent taps from
     # both charging the same listing before either request observes is_boosted.
     # Public predicate inside the claim filter itself, so a listing
@@ -8425,8 +8982,31 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
     if not claim.matched_count:
         current = await db.listings.find_one({"id": listing_id}, {"_id": 0, "boost_until": 1, "is_boosted": 1, "status": 1}) or {}
         if current.get("is_boosted") and str(current.get("boost_until") or "") > now.isoformat():
-            return {"ok": True, "is_boosted": True, "boost_until": current.get("boost_until"), "charged_coins": 0}
-        raise HTTPException(409, "لا يمكن ترويج الإعلان في حالته الحالية")
+            # No re-feature (and no extension) before expiry; a replay
+            # with the original idempotency key returned above instead.
+            raise HTTPException(409, {
+                "code": "already_featured",
+                "message": "الإعلان مميز بالفعل؛ يمكن إعادة تمييزه بعد انتهاء التمييز الحالي",
+                "boost_until": current.get("boost_until")})
+        raise HTTPException(409, "لا يمكن تمييز الإعلان في حالته الحالية")
+    if not is_admin and quote is not None:
+        # Post-claim recount closes the race where two features pass
+        # the pre-checks together: the loser unclaims before charging.
+        _over_concurrent = await _user_featured_count(
+            user["id"], now) > quote["concurrent_limit"]
+        _total, _featured = await _featured_pool_counts(item, now)
+        _over_cap = bool(_total) and _featured > \
+            _coins_eco.inventory_allowed(_total, cfg)
+        if _over_concurrent or _over_cap:
+            await db.listings.update_one(
+                {"id": listing_id, "boost_until": boost_until},
+                {"$set": {"is_boosted": False},
+                 "$unset": {"boost_until": ""}})
+            raise HTTPException(409, {
+                "code": ("concurrent_featured_limit" if _over_concurrent
+                         else "featured_inventory_cap"),
+                "message": "اكتمل حد التمييز الحالي؛ حاول بعد انتهاء تمييز قائم",
+                "quote": quote})
     charged = 0
     try:
         if not is_admin and cost:
@@ -8436,7 +9016,7 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
             charged = cost
         if charged:
             key = str((body or {}).get("idempotency_key") or f"boost:{listing_id}:{product_id}:{boost_until[:13]}")[:160]
-            _tx = await _coins_log(user["id"], "spend", -charged, "listing_boost", listing_id, key, {"product_id": product_id, "duration_hours": duration_hours, "strength": strength})
+            _tx = await _coins_log(user["id"], "spend", -charged, "listing_boost", listing_id, key, {"product_id": product_id, "duration_hours": duration_hours, "strength": strength, "base_cost": (quote or {}).get("base_cost", cost), "scarcity_applied": bool((quote or {}).get("scarcity_applied")), "featured_share_pct": (quote or {}).get("featured_share_pct")})
             if _tx.get("ref_id") != listing_id:
                 # Lost a same-key race on another listing: the except
                 # path refunds and unclaims.
@@ -8450,7 +9030,7 @@ async def boost_listing(listing_id: str, user: dict = Depends(get_current_user),
     await _analytics_event("boost_purchased", user_id=user["id"], country_code=_listing_cc, listing_id=listing_id, promotion_id=product_id)
     if charged:
         await _analytics_event("coins_spent", user_id=user["id"], country_code=_listing_cc, listing_id=listing_id, promotion_id=product_id)
-    return {"ok": True, "is_boosted": True, "boost_until": boost_until, "product_id": product_id, "strength": strength, "charged_coins": charged, "balance": await _coins_balance(user["id"])}
+    return {"ok": True, "is_boosted": True, "boost_until": boost_until, "product_id": product_id, "strength": strength, "charged_coins": charged, "balance": await _coins_balance(user["id"]), "quote": quote}
 
 @api.delete("/listings/{listing_id}/boost")
 async def unboost_listing(listing_id: str, user: dict = Depends(get_current_user)):
@@ -8608,6 +9188,7 @@ def _feed_cursor_clause(cursor: str):
 
 @api.get("/discovery/listings")
 async def discovery_listings(
+    request: Request = None,
     country_code: Optional[str] = Query(default=None, max_length=8),
     category: Optional[str] = Query(default=None, max_length=80),
     city: Optional[str] = Query(default=None, max_length=100),
@@ -8675,6 +9256,8 @@ async def discovery_listings(
         "seo_localizations": 1,
     }
     query = public_listing_filter_for_country(country, extra)
+    _disc_hidden = await _viewer_hidden_ids(request, country)
+    _exclude_hidden(query, _disc_hidden)
     items = await db.listings.find(query, projection).sort(
         [("created_at", -1), ("id", -1)]).limit(limit + 1).to_list(length=limit + 1)
     has_more = len(items) > limit
@@ -8711,7 +9294,8 @@ async def discovery_listings(
             "read_only": True,
         }),
         headers={
-            "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+            "Cache-Control": ("private, no-cache" if _disc_hidden else
+                              "public, s-maxage=120, stale-while-revalidate=300"),
             "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Agent-Read-Only": "true",
         },
@@ -8960,6 +9544,8 @@ async def trending_listings(request: Request, limit: int = 20, country_code: Opt
     _blocked = await _viewer_blocked_ids(request)
     if _blocked:
         query["user_id"] = {"$nin": _blocked}
+    _hidden = await _viewer_hidden_ids(request, country_code)
+    _exclude_hidden(query, _hidden)
     SLIM = CARD_PROJECTION
     cursor = db.listings.find(query, SLIM).sort([("views", -1), ("created_at", -1)]).limit(limit)
     items = await cursor.to_list(length=limit)
@@ -8969,7 +9555,8 @@ async def trending_listings(request: Request, limit: int = 20, country_code: Opt
     return JSONResponse(
         content=jsonable_encoder({"items": items, "total": len(items), "country_code": country_code_or_default(country_code)}),
         headers={
-            "Cache-Control": ("private, no-cache" if _blocked else
+            "Cache-Control": ("private, no-cache"
+                              if (_blocked or _hidden) else
                               "public, s-maxage=120, stale-while-revalidate=300"),
             "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
@@ -9000,6 +9587,11 @@ async def story_feed(request: Request, country_code: Optional[str] = None,
     _blocked_ids = await _blocked_user_ids(_viewer["id"]) if _viewer else []
     if _blocked_ids:
         extra["user_id"] = {"$nin": _blocked_ids}
+    _hidden_ids = await _hidden_listing_ids(
+        _viewer["id"], country_code) if _viewer else []
+    if _hidden_ids:
+        extra.setdefault("$and", []).append(
+            {"id": {"$nin": _hidden_ids}})
     query = public_listing_filter_for_country(country_code, extra)
     items = await db.listings.find(query, CARD_PROJECTION).sort(
         [("created_at", -1)]).limit(limit).to_list(length=limit)
@@ -9011,7 +9603,8 @@ async def story_feed(request: Request, country_code: Optional[str] = None,
         content=jsonable_encoder({"items": items, "total": len(items),
                                   "country_code": country_code_or_default(country_code)}),
         headers={
-            "Cache-Control": ("private, no-cache" if _blocked_ids else
+            "Cache-Control": ("private, no-cache"
+                              if (_blocked_ids or _hidden_ids) else
                               "public, s-maxage=120, stale-while-revalidate=300"),
             "Vary": "Accept-Encoding, X-Haraj-Language",
             "X-Cache-Ready": "true",
@@ -9094,10 +9687,23 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
         elif (item.get("contact_phone_source") == "custom") and item.get("contact_phone"):
             seller["phone_full"] = item["contact_phone"]
     if seller:
-        _tmap = await _seller_trust_map([seller["id"]])
-        _t = _tmap.get(seller["id"])
+        _smap = await _seller_signals_map([seller["id"]])
+        _srow = _smap.get(seller["id"]) or {}
+        _t = _srow.get("trust")
         if _t:
             seller["seller_trust"] = _trust.public_trust(_t)
+        # Slice C visible split on detail too (same derivation).
+        _classified = _seller_filters.classify_seller_type(
+            item, _srow.get("user"),
+            (_srow.get("active_by_country") or {}).get(
+                str(item.get("country_code") or "").upper(), 0))
+        if _srow.get("user") is not None or \
+                _classified["seller_type"] == "trader":
+            item["seller_type"] = _classified["seller_type"]
+            item["seller_type_basis"] = _classified["seller_type_basis"]
+            seller["seller_type"] = _classified["seller_type"]
+            seller["seller_type_basis"] = \
+                _classified["seller_type_basis"]
     item["seller"] = seller
     # Phase 5 closure: slug detail carries the same owner-reported
     # car-file trust block as id detail (parity).
@@ -9124,6 +9730,7 @@ async def listing_neighbors(listing_id: str, request: Request = None, country_co
     base = public_listing_filter_for_country(cc, {"category": current.get("category"), "id": {"$ne": current.get("id")}})
     if _blocked:
         base["user_id"] = {"$nin": _blocked}
+    _exclude_hidden(base, await _viewer_hidden_ids(request, cc))
     stamp = current.get("created_at") or ""
     newer = await db.listings.find({**base, "created_at": {"$gt": stamp}}, {"_id": 0, "id": 1, "slug": 1, "title": 1}).sort("created_at", 1).limit(1).to_list(length=1)
     older = await db.listings.find({**base, "created_at": {"$lt": stamp}}, {"_id": 0, "id": 1, "slug": 1, "title": 1}).sort("created_at", -1).limit(1).to_list(length=1)
@@ -9203,10 +9810,23 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
         elif (item.get("contact_phone_source") == "custom") and item.get("contact_phone"):
             seller["phone_full"] = item["contact_phone"]
     if seller:
-        _tmap = await _seller_trust_map([seller["id"]])
-        _t = _tmap.get(seller["id"])
+        _smap = await _seller_signals_map([seller["id"]])
+        _srow = _smap.get(seller["id"]) or {}
+        _t = _srow.get("trust")
         if _t:
             seller["seller_trust"] = _trust.public_trust(_t)
+        # Slice C visible split on detail too (same derivation).
+        _classified = _seller_filters.classify_seller_type(
+            item, _srow.get("user"),
+            (_srow.get("active_by_country") or {}).get(
+                str(item.get("country_code") or "").upper(), 0))
+        if _srow.get("user") is not None or \
+                _classified["seller_type"] == "trader":
+            item["seller_type"] = _classified["seller_type"]
+            item["seller_type_basis"] = _classified["seller_type_basis"]
+            seller["seller_type"] = _classified["seller_type"]
+            seller["seller_type_basis"] = \
+                _classified["seller_type_basis"]
     item["seller"] = seller
     # Phase 5 (5A): owner-reported car-file trust block, only when the
     # listing owner owns the linked file in the listing's country.
@@ -9827,6 +10447,8 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
     _blocked = await _viewer_blocked_ids(request)
     if not base or base.get("user_id") in _blocked:
         raise HTTPException(404)
+    _hidden = await _viewer_hidden_ids(request, country_code)
+    _sim_excl = {"id": {"$nin": [listing_id, *_hidden]}}
 
     base_title = (base.get("title") or "").strip()
     base_desc = (base.get("description") or "").strip()
@@ -9846,12 +10468,12 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
     if not base_tokens:
         # Fallback: original behavior (category + city)
         same_city = await db.listings.find(
-            public_listing_filter_for_country(country_code, {"category": base_category, "city": base_city, "id": {"$ne": listing_id}, **({"user_id": {"$nin": _blocked}} if _blocked else {})}),
+            public_listing_filter_for_country(country_code, {"category": base_category, "city": base_city, **_sim_excl, **({"user_id": {"$nin": _blocked}} if _blocked else {})}),
             {**CARD_PROJECTION, "description": 1}
         ).limit(limit).to_list(length=limit)
         if len(same_city) < limit:
             more = await db.listings.find(
-                public_listing_filter_for_country(country_code, {"category": base_category, "city": {"$ne": base_city}, "id": {"$ne": listing_id}, **({"user_id": {"$nin": _blocked}} if _blocked else {})}),
+                public_listing_filter_for_country(country_code, {"category": base_category, "city": {"$ne": base_city}, **_sim_excl, **({"user_id": {"$nin": _blocked}} if _blocked else {})}),
                 {**CARD_PROJECTION, "description": 1}
             ).limit(limit - len(same_city)).to_list(length=limit)
             same_city.extend(more)
@@ -9862,7 +10484,7 @@ async def similar_listings(request: Request, listing_id: str, limit: int = 12, c
     title_re = "|".join(re.escape(t) for t in base_tokens)
     candidates = await db.listings.find(
         public_listing_filter_for_country(country_code, {
-            "id": {"$ne": listing_id},
+            **_sim_excl,
             "$or": [
                 {"title": {"$regex": title_re, "$options": "i"}},
                 {"description": {"$regex": title_re, "$options": "i"}},
@@ -10236,6 +10858,11 @@ async def _delete_listing_related_records(listing_id: str) -> dict:
         # drafts targeting it all orphaned on delete (an edit draft
         # could then only fail publish against a missing listing).
         "job_applications": {"listing_id": listing_id},
+        # Slice A rows orphaned on delete kept eating the per-user
+        # caps with a stale label (re-review).
+        "hidden_listings": {"listing_id": listing_id},
+        "notification_mutes": {"scope": "listing",
+                               "target_id": listing_id},
         "buy_request_matches": {"listing_id": listing_id},
         "listing_shares": {"listing_id": listing_id},
         "listing_drafts": {"kind": "edit", "listing_id": listing_id,
@@ -11460,6 +12087,12 @@ async def listings_map(
         extra["lat"] = {**_numeric, "$gte": min_lat, "$lte": max_lat}
     if min_lng is not None:
         extra["lng"] = {**_numeric, "$gte": min_lng, "$lte": max_lng}
+    # Map is a search surface: a hidden listing must not reappear
+    # as a pin for the hider (re-review gap; cache is already
+    # private on this endpoint). After `extra` is captured/mutated:
+    # _exclude_hidden appends to $and.
+    _exclude_hidden(
+        query, await _viewer_hidden_ids(request, _cc or None))
     items = await db.listings.find(query, {
         "_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1, "currency": 1,
         "category": 1, "subcategory": 1, "city": 1, "district": 1,
@@ -11467,6 +12100,12 @@ async def listings_map(
         "image_count": 1, "user_id": 1, "created_at": 1, "expires_at": 1,
         "custom_fields.price_mode": 1, "custom_fields.negotiable": 1,
         "custom_fields.post_type": 1,
+        # Slice C declared-trader inputs (seller_type classify).
+        "custom_fields.seller_type": 1, "custom_fields.listed_by": 1,
+        "custom_fields.employer_type": 1,
+        "custom_fields.company_name": 1,
+        "custom_fields.agent_license": 1,
+        "custom_fields.trakheesi_permit": 1,
     }).sort("created_at", -1).limit(limit).to_list(length=limit)
     # Defense in depth over the $type clause (legacy/corrupt rows):
     # only finite in-range numeric pins leave, rounded to ~1km.
@@ -11486,7 +12125,9 @@ async def listings_map(
 # with an Arabic message, never a silent drop. Updates to existing
 # rows always pass.
 _PER_USER_CAPS = {"favorites": 500, "saved_searches": 50,
-                  "price_alerts": 200, "follows": 1000}
+                  "price_alerts": 200, "follows": 1000,
+                  "hidden_listings": 1000,
+                  "notification_mutes": 500}
 
 
 async def _enforce_row_cap(collection: str, query: dict, label: str):
@@ -11674,6 +12315,229 @@ async def block_status(target_id: str, user: dict = Depends(get_current_user)):
     # private (chat/send already refuses either direction generically).
     return {"blocked": bool(exists), "blocked_by_me": bool(exists), "target_id": target_id}
 
+# ============================================================
+# Slice A: not-interested / hide listing + notification mutes.
+# Auth + total country isolation on every route: the target
+# must live in the caller's active market, rows are stamped
+# with that market, and list/check/delete only ever touch the
+# caller's own rows in that market (delete also cleans a row
+# left behind by a country switch, like favorites/alerts).
+# ============================================================
+@api.post("/hidden-listings/{listing_id}")
+async def hide_listing(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    """Hide one listing from my feeds (idempotent)."""
+    active_cc = _require_active_country(
+        user, country_code, action="إخفاء الإعلان")
+    listing = await db.listings.find_one(
+        public_listing_filter_for_country(
+            active_cc, {"id": listing_id}),
+        {"_id": 0, "user_id": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود")
+    if listing.get("user_id") == user["id"]:
+        raise HTTPException(400, "لا يمكنك إخفاء إعلانك")
+    if await _block_between(user["id"], listing.get("user_id")):
+        raise HTTPException(403, "الإخفاء غير متاح مع هذا المستخدم")
+    identity = {"user_id": user["id"], "listing_id": listing_id,
+                "country_code": active_cc}
+    if not await db.hidden_listings.find_one(identity, {"_id": 1}):
+        await _enforce_row_cap(
+            "hidden_listings",
+            {"user_id": user["id"], "country_code": active_cc},
+            "الإعلانات المخفية")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.hidden_listings.update_one(
+        identity,
+        {"$set": {**identity,
+                  "seller_id": listing.get("user_id"),
+                  "updated_at": now},
+         "$setOnInsert": {"id": uuid.uuid4().hex,
+                          "created_at": now}},
+        upsert=True)
+    await _analytics_event("listing_hidden", user_id=user["id"],
+                           country_code=active_cc,
+                           listing_id=listing_id)
+    return {"ok": True, "hidden": True, "listing_id": listing_id}
+
+
+@api.delete("/hidden-listings/{listing_id}")
+async def unhide_listing(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    """Unhide (idempotent; cleans own row across a country switch)."""
+    _require_active_country(user, country_code, action="إظهار الإعلان")
+    res = await db.hidden_listings.delete_many(
+        {"user_id": user["id"], "listing_id": listing_id})
+    return {"ok": True, "hidden": False, "listing_id": listing_id,
+            "deleted": bool(getattr(res, "deleted_count", 0))}
+
+
+@api.get("/hidden-listings/{listing_id}/check")
+async def check_hidden_listing(listing_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    active_cc = _require_active_country(
+        user, country_code, action="عرض الإعلانات المخفية")
+    existing = await db.hidden_listings.find_one(
+        {"user_id": user["id"], "listing_id": listing_id,
+         "country_code": active_cc}, {"_id": 1})
+    return {"hidden": bool(existing), "listing_id": listing_id}
+
+
+@api.get("/hidden-listings")
+async def list_hidden_listings(country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    """My hidden listings in the active market, newest hide first.
+
+    Card projection only (same leak rule as favorites); rows whose
+    listing expired/was deleted drop out of the cards but stay
+    deletable via DELETE."""
+    active_cc = _require_active_country(
+        user, country_code, action="عرض الإعلانات المخفية")
+    rows = await db.hidden_listings.find(
+        {"user_id": user["id"], "country_code": active_cc},
+        {"_id": 0}).sort("created_at", -1).to_list(length=1000)
+    listing_ids = [r["listing_id"] for r in rows if r.get("listing_id")]
+    listings = await db.listings.find(
+        public_listing_filter_for_country(
+            active_cc, {"id": {"$in": listing_ids}}),
+        CARD_PROJECTION).to_list(length=1000) if listing_ids else []
+    by_id = {x["id"]: x for x in listings if x.get("id")}
+    items = []
+    for row in rows:
+        card = by_id.get(row.get("listing_id"))
+        if card:
+            items.append({**_strip_auction_secrets(dict(card)),
+                          "hidden_at": row.get("created_at")})
+    return {"items": items, "total": len(items),
+            "country_code": active_cc}
+
+
+class NotificationMuteIn(BaseModel):
+    scope: str = Field(max_length=16)
+    target_id: str = Field(min_length=1, max_length=128)
+    country_code: Optional[str] = None
+
+
+async def _validate_mute_target(scope: str, target_id: str,
+                                active_cc: str, user: dict) -> dict:
+    """Resolve + authorize a mute target in the active market.
+
+    Returns denormalized labels for the list UI. Cross-country,
+    foreign-owned (search), self, and unknown targets refuse —
+    a mute must never become a probe into another market."""
+    if scope == "listing":
+        listing = await db.listings.find_one(
+            public_listing_filter_for_country(
+                active_cc, {"id": target_id}),
+            {"_id": 0, "user_id": 1, "title": 1})
+        if not listing:
+            raise HTTPException(404, "الإعلان غير موجود")
+        if listing.get("user_id") == user["id"]:
+            raise HTTPException(
+                400, "لا يمكنك كتم إشعارات إعلانك")
+        return {"seller_id": listing.get("user_id"),
+                "label": listing.get("title")}
+    if scope == "seller":
+        if target_id == user["id"]:
+            raise HTTPException(400, "لا يمكنك كتم إشعارات نفسك")
+        seller = await db.users.find_one(
+            {"id": target_id, "banned": {"$ne": True}},
+            {"_id": 0, "id": 1, "name": 1, "country_code": 1})
+        if not seller:
+            raise HTTPException(404, "المستخدم غير موجود")
+        # Total isolation: the seller must have a presence in the
+        # caller's market (home country or a listing there) —
+        # otherwise this endpoint is a cross-country existence/name
+        # probe and stamps a mute row in a market the seller is
+        # not in.
+        if str(seller.get("country_code") or "").upper() != active_cc:
+            present = await db.listings.find_one(
+                {"user_id": target_id, "country_code": active_cc},
+                {"_id": 1})
+            if not present:
+                raise HTTPException(404, "المستخدم غير موجود")
+        return {"seller_id": target_id, "label": seller.get("name")}
+    if scope == "search":
+        saved = await db.saved_searches.find_one(
+            {"id": target_id, "user_id": user["id"],
+             "country_code": active_cc},
+            {"_id": 0, "q": 1})
+        if not saved:
+            raise HTTPException(404, "البحث المحفوظ غير موجود")
+        return {"label": saved.get("q")}
+    raise HTTPException(422, "scope must be listing, seller or search")
+
+
+@api.post("/notification-mutes")
+async def create_notification_mute(body: NotificationMuteIn, user: dict = Depends(get_current_user)):
+    """Mute notifications for one listing/seller/saved search
+    in the active market (idempotent upsert)."""
+    scope = str(body.scope or "").strip().lower()
+    if scope not in _MUTE_SCOPES:
+        raise HTTPException(
+            422, "scope must be listing, seller or search")
+    target_id = str(body.target_id or "").strip()
+    active_cc = _require_active_country(
+        user, body.country_code, action="كتم الإشعارات")
+    meta = await _validate_mute_target(
+        scope, target_id, active_cc, user)
+    identity = {"user_id": user["id"], "scope": scope,
+                "target_id": target_id, "country_code": active_cc}
+    if not await db.notification_mutes.find_one(identity, {"_id": 1}):
+        await _enforce_row_cap(
+            "notification_mutes",
+            {"user_id": user["id"], "country_code": active_cc},
+            "الإشعارات المكتومة")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.notification_mutes.update_one(
+        identity,
+        {"$set": {**identity, **meta, "updated_at": now},
+         "$setOnInsert": {"id": uuid.uuid4().hex,
+                          "created_at": now}},
+        upsert=True)
+    return {"ok": True, "muted": True, "scope": scope,
+            "target_id": target_id, "country_code": active_cc}
+
+
+@api.delete("/notification-mutes/{scope}/{target_id}")
+async def delete_notification_mute(scope: str, target_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    """Unmute (idempotent; cleans own row across a country switch)."""
+    scope = str(scope or "").strip().lower()
+    if scope not in _MUTE_SCOPES:
+        raise HTTPException(
+            422, "scope must be listing, seller or search")
+    _require_active_country(user, country_code, action="إلغاء الكتم")
+    res = await db.notification_mutes.delete_many(
+        {"user_id": user["id"], "scope": scope,
+         "target_id": target_id})
+    return {"ok": True, "muted": False, "scope": scope,
+            "target_id": target_id,
+            "deleted": bool(getattr(res, "deleted_count", 0))}
+
+
+@api.get("/notification-mutes/{scope}/{target_id}")
+async def notification_mute_status(scope: str, target_id: str, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    scope = str(scope or "").strip().lower()
+    if scope not in _MUTE_SCOPES:
+        raise HTTPException(
+            422, "scope must be listing, seller or search")
+    active_cc = _require_active_country(
+        user, country_code, action="عرض الإشعارات المكتومة")
+    existing = await db.notification_mutes.find_one(
+        {"user_id": user["id"], "scope": scope,
+         "target_id": target_id, "country_code": active_cc},
+        {"_id": 1})
+    return {"muted": bool(existing), "scope": scope,
+            "target_id": target_id}
+
+
+@api.get("/notification-mutes")
+async def list_notification_mutes(country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    active_cc = _require_active_country(
+        user, country_code, action="عرض الإشعارات المكتومة")
+    items = await db.notification_mutes.find(
+        {"user_id": user["id"], "country_code": active_cc},
+        {"_id": 0}).sort("created_at", -1).to_list(length=500)
+    return {"items": items, "total": len(items),
+            "country_code": active_cc}
+
+
 async def _check_price_alerts(listing_id: str, new_price: Optional[float], old_price: Optional[float] = None):
     """Fire push notifications to anyone whose target_price >= new_price.
 
@@ -11696,7 +12560,19 @@ async def _check_price_alerts(listing_id: str, new_price: Optional[float], old_p
         except (TypeError, ValueError):
             pass
     alerts = await db.price_alerts.find({"listing_id": listing_id, "target_price": {"$gte": new_price}}, {"_id": 0}).to_list(length=500)
+    _pa_listing = await db.listings.find_one(
+        {"id": listing_id}, {"_id": 0, "user_id": 1,
+                             "country_code": 1}) or {}
+    _pa_muted = await _muted_user_ids(
+        [a.get("user_id") for a in alerts], listing_id=listing_id,
+        seller_id=_pa_listing.get("user_id"),
+        country_code=_pa_listing.get("country_code"))
     for a in alerts:
+        if a.get("user_id") in _pa_muted:
+            # Muted at trigger time: consume the one-shot alert
+            # silently (a later unmute must not retro-notify).
+            await db.price_alerts.delete_one({"id": a["id"]})
+            continue
         try:
             _alert_user = await db.users.find_one(
                 {"id": a["user_id"]}, {"_id": 0, "language": 1})
@@ -12446,6 +13322,24 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         if not original:
             raise HTTPException(404, "الرسالة المراد الرد عليها غير متاحة")
         reply_to = {"id": original["id"], "text": original.get("text"), "image": original.get("image"), "voice": original.get("voice"), "location": original.get("location"), "sender_id": original.get("sender_id"), "sender_name": user.get("name") if original.get("sender_id") == user["id"] else receiver.get("name")}
+    # Slice B: scam-warning detection (payment/delivery links, QR,
+    # OTP/code request, advance transfer, early WhatsApp move).
+    # Flags only — the message is NEVER blocked or altered.
+    _safety_warnings = []
+    if text:
+        # Early = early in THIS market's thread: the pair convo_id
+        # spans countries, so EG history must not make a first SA
+        # WhatsApp move look "established" (legacy rows without a
+        # country still count).
+        _prior = await db.messages.find(
+            {"convo_id": convo_id,
+             "$or": [{"country_code": active_cc},
+                     {"country_code": {"$exists": False}},
+                     {"country_code": None}]}, {"_id": 1}).limit(
+            _chat_safety.EARLY_MESSAGE_LIMIT + 1).to_list(
+            length=_chat_safety.EARLY_MESSAGE_LIMIT + 1)
+        _safety_warnings = _chat_safety.detect_chat_safety_warnings(
+            text, prior_message_count=len(_prior))
     msg = {
         "id": str(uuid.uuid4()),
         "convo_id": convo_id,
@@ -12461,6 +13355,9 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         "reply_to": reply_to,
         "forwarded_from": body.forwarded_from,
         "client_message_id": body.client_message_id,
+        "safety_warnings": _safety_warnings,
+        "safety_warning_codes": _chat_safety.warning_codes(
+            _safety_warnings),
         "delivered": False,
         "delivered_at": None,
         "read": False,
@@ -12476,16 +13373,28 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
                 return existing
         raise
     # upsert convo doc
+    _convo_set = {
+        "id": convo_id,
+        "participants": sorted([user["id"], body.receiver_id]),
+        "listing_id": body.listing_id,
+        "country_code": active_cc,
+        "last_message": body.text or "[وسائط]",
+        "last_ts": msg["ts"],
+    }
+    _convo_inc = {f"unread_{body.receiver_id}": 1}
+    if _safety_warnings:
+        _existing_convo = await db.conversations.find_one(
+            {"id": convo_id}, {"_id": 0, "safety_warnings": 1}) or {}
+        _merged = _chat_safety.merge_conversation_warnings(
+            _existing_convo.get("safety_warnings"), _safety_warnings)
+        _convo_set["safety_warnings"] = _merged
+        _convo_set["safety_warning_codes"] = \
+            _chat_safety.warning_codes(_merged)
+        _convo_set["last_safety_warning_at"] = msg["ts"]
+        _convo_inc["safety_warning_count"] = len(_safety_warnings)
     await db.conversations.update_one(
         {"id": convo_id},
-        {"$set": {
-            "id": convo_id,
-            "participants": sorted([user["id"], body.receiver_id]),
-            "listing_id": body.listing_id,
-            "country_code": active_cc,
-            "last_message": body.text or "[وسائط]",
-            "last_ts": msg["ts"],
-        }, "$inc": {f"unread_{body.receiver_id}": 1},
+        {"$set": _convo_set, "$inc": _convo_inc,
          # Smoke14-A: a new message resurrects a deleted conversation
          # for BOTH sides; pulling only the sender left the receiver's
          # unread counter growing on a conversation their list hides.
@@ -12768,7 +13677,7 @@ async def delete_chat_message(message_id: str, user: dict = Depends(get_current_
     now = datetime.now(timezone.utc).isoformat()
     await db.messages.update_one(
         {"id": message_id, "sender_id": user["id"]},
-        {"$set": {"deleted": True, "deleted_at": now, "text": None, "image": None, "voice": None, "location": None, "reply_to": None, "reactions": {}}},
+        {"$set": {"deleted": True, "deleted_at": now, "text": None, "image": None, "voice": None, "location": None, "reply_to": None, "reactions": {}, "safety_warnings": [], "safety_warning_codes": []}},
     )
     # Smoke14-A: reply snapshots embedded copies of the deleted
     # text/image/voice/location in OTHER messages, and the convo
@@ -13155,7 +14064,7 @@ async def respond_buy_request(request_id: str, body: BuyRequestRespondIn, user: 
             ntype="buy_request_response", url="/buy-requests",
             template="buy_request_response",
             params={"title": _qa.mask_contact_info(str(req.get('title') or ''))[0][:60], "message": _masked_msg[:120]},
-            extra_data={"request_id": request_id, "match_id": match["id"], "listing_id": body.listing_id or "", "country_code": req.get("country_code")},
+            extra_data={"request_id": request_id, "match_id": match["id"], "listing_id": body.listing_id or "", "sender_id": user["id"], "country_code": req.get("country_code")},
         )
     except Exception:
         pass
@@ -13206,7 +14115,8 @@ async def apply_to_job(listing_id: str, body: JobApplicationIn, user: dict = Dep
                 template="job_application_new",
                 params={"name": user.get('name') or 'مستخدم', "title": (listing.get('title') or '')[:60]},
                 extra_data={"entity": "job_application", "entity_id": result["id"],
-                 "listing_id": listing_id, "country_code": cc},
+                 "listing_id": listing_id, "sender_id": user["id"],
+                 "country_code": cc},
                 pref_key="jobs"))
     return result
 
@@ -14532,6 +15442,13 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
             title = item.get("title", "إعلان")
             watcher_ids = [w["user_id"] for w in watchers
                            if w["user_id"] != item["user_id"]]
+            _pd_muted = await _muted_user_ids(
+                watcher_ids, listing_id=listing_id,
+                seller_id=item.get("user_id"),
+                country_code=item.get("country_code"))
+            if _pd_muted:
+                watcher_ids = [w for w in watcher_ids
+                               if w not in _pd_muted]
             languages = {}
             if watcher_ids:
                 async for u in db.users.find(
@@ -14676,7 +15593,7 @@ async def republish_listing(listing_id: str, user: dict = Depends(get_current_us
         raise HTTPException(403, "غير مصرح")
     # Round 8: republish is a bump for live listings only — never a
     # free resurrection of sold/ended/expired/paused/held listings
-    # (renew is the paid path for expired; sold/ended are final).
+    # (renew is the free path for expired; sold/ended are final).
     if item.get("status") not in (None, "active"):
         raise HTTPException(409, "لا يمكن إعادة نشر إعلان بهذه الحالة")
     if item.get("moderation") not in (None, "approved"):
@@ -18652,6 +19569,13 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
         _notif_cc = country_code_or_default(
             (_recipient or {}).get("country_code"), "SA")
         data["country_code"] = _notif_cc
+    # Slice A mute gate: listing/seller/search mutes are honoured
+    # by every sender that flows through here (comments, offers,
+    # chat, saved-search + category alerts, questions...). No
+    # in-app row and no push; "muted" lets fan-out counters tell
+    # it apart from a dedupe collision (False).
+    if await _notification_muted(user_id, data, ntype):
+        return "muted"
     doc = {
         "id": str(uuid.uuid4()), "user_id": user_id,
         "country_code": _notif_cc,
@@ -19096,6 +20020,10 @@ async def _smart_notifications_worker():
             i = await _process_inactive_users(now_iso, i_cutoff)
             sch = await _process_due_schedules(now_iso)
             await _process_boost_expiry(now_iso)
+            if now.minute == 0:
+                _coins_sweep = await _process_coins_expiry(now)
+                if any(_coins_sweep.values()):
+                    logger.info(f"[coins-expiry] {_coins_sweep}")
             if now.minute % 15 == 0:
                 lifecycle = await _process_listing_lifecycle(now)
                 if any(lifecycle.values()):
@@ -19452,10 +20380,20 @@ async def get_seller_profile(seller_id: str, request: Request = None):
         s["rating_avg"] = 0
         s["rating_count"] = 0
     s["followers"] = await db.follows.count_documents({"seller_id": seller_id, "country_code": s.get("country_code")})
-    trust_map = await _seller_trust_map([seller_id])
-    trust = trust_map.get(seller_id)
+    _smap = await _seller_signals_map([seller_id])
+    _srow = _smap.get(seller_id) or {}
+    trust = _srow.get("trust")
     if trust:
         s["seller_trust"] = _trust.public_trust(trust)
+    # Slice C: seller-level split on the profile (no single listing,
+    # so declared-listing signals do not apply here).
+    _basis = _seller_filters.seller_level_trader_basis(
+        _srow.get("user"),
+        (_srow.get("active_by_country") or {}).get(
+            str(s.get("country_code") or "").upper(), 0))
+    if _srow.get("user") is not None:
+        s["seller_type"] = "trader" if _basis else "individual"
+        s["seller_type_basis"] = _basis
     _vrow = await db.users.find_one(
         {"id": seller_id},
         {"_id": 0, "verified": 1, "phone_verified": 1, "email_verified": 1,
@@ -19662,9 +20600,9 @@ async def renew_listing(listing_id: str, body: Optional[dict] = None,
                         user: dict = Depends(get_current_user)):
     """One-tap renew (5B): expiry becomes max(current expiry, now +
     category lifetime) — renewing never stacks lifetimes, so a double
-    tap (or a replayed paid renew) is a no-op with no second charge.
-    An expired listing returns to discovery. Points cost is admin
-    config (default free)."""
+    tap is a no-op. An expired listing returns to discovery.
+    Renewing is ALWAYS free (owner model); lifecycle_config forces
+    renew_coins=0 whatever legacy admin config stored."""
     item = await db.listings.find_one({"id": listing_id}, {"_id": 0})
     if not item:
         raise HTTPException(404, "الإعلان غير موجود")
@@ -20451,6 +21389,7 @@ def _sitemap_static_pages() -> list[tuple[str, float, str]]:
         ("/flights", 0.7, "weekly"),
         ("/download", 0.6, "monthly"),
         ("/about", 0.5, "monthly"),
+        ("/safety", 0.5, "monthly"),
         ("/terms", 0.4, "monthly"),
         ("/privacy", 0.4, "monthly"),
         ("/refunds", 0.4, "monthly"),
@@ -25443,6 +26382,15 @@ class EconomyConfigIn(BaseModel):
     referral_enabled: Optional[bool] = None
     share_rewards_enabled: Optional[bool] = None
     boost_products: Optional[list[dict]] = None
+    # Slice A economy guardrails (admin-tunable, no code deploy).
+    concurrent_featured_limit: Optional[int] = Field(default=None, ge=1, le=50)
+    level_concurrent_limits: Optional[dict] = None
+    inventory_cap_pct: Optional[int] = Field(default=None, ge=1, le=100)
+    scarcity_threshold_pct: Optional[int] = Field(default=None, ge=0, le=100)
+    scarcity_markup_pct: Optional[int] = Field(default=None, ge=0, le=500)
+    coins_expiry_days: Optional[int] = Field(default=None, ge=1, le=3650)
+    coins_expiry_warning_days: Optional[int] = Field(default=None, ge=0, le=90)
+    monthly_earn_cap: Optional[int] = Field(default=None, ge=0, le=1_000_000)
 
 
 class ListingShareIn(BaseModel):
@@ -25461,11 +26409,6 @@ class ReferralOpenIn(BaseModel):
     visitor_id: str = Field(min_length=8, max_length=100)
     session_id: str = Field(min_length=8, max_length=100)
     platform: str = Field(default="web", min_length=2, max_length=30)
-
-
-class PromotionPurchaseIn(BaseModel):
-    product_id: str = Field(min_length=2, max_length=80)
-    idempotency_key: str = Field(min_length=8, max_length=160)
 
 
 class WalletTopupIn(BaseModel):
@@ -25512,17 +26455,11 @@ async def _coins_balance(user_id: str) -> int:
 
 
 async def _economy_config() -> dict:
-    defaults = {
-        "id": "default", "welcome_coins": _welcome_coins_amount(), "referral_coins": 25,
-        "share_open_coins": 2, "referral_enabled": True, "share_rewards_enabled": True,
-        "boost_products": [
-            {"id": "boost_24h", "cost": 100, "duration_hours": 24, "strength": 1},
-            {"id": "boost_72h", "cost": 250, "duration_hours": 72, "strength": 2},
-            {"id": "boost_7d", "cost": 500, "duration_hours": 168, "strength": 3},
-        ],
-    }
+    # Slice A: feature products are 1h=15 / 2h=25 / 24h=100 (the old
+    # 100/250/500 Boost ladder is removed; a pre-v2 stored config
+    # cannot resurrect it). All guardrails are admin-configurable.
     stored = await db.economy_config.find_one({"id": "default"}, {"_id": 0})
-    return {**defaults, **(stored or {})}
+    return _coins_eco.normalize_economy_config(stored, _welcome_coins_amount())
 
 
 async def _coins_log(user_id: str, kind: str, amount: int, purpose: str, ref_id: Optional[str] = None, idempotency_key: Optional[str] = None, metadata: Optional[dict] = None, before: Optional[int] = None, after: Optional[int] = None):
@@ -25530,7 +26467,17 @@ async def _coins_log(user_id: str, kind: str, amount: int, purpose: str, ref_id:
         existing = await db.coins_ledger.find_one({"user_id": user_id, "idempotency_key": idempotency_key}, {"_id": 0})
         if existing:
             return existing
-    doc = {"id": str(uuid.uuid4()), "user_id": user_id, "type": kind, "amount": int(amount), "purpose": purpose[:80], "ref_id": ref_id, "idempotency_key": idempotency_key, "status": "completed", "before_balance": before, "after_balance": after, "metadata": metadata or {}, "created_at": datetime.now(timezone.utc).isoformat()}
+    metadata = dict(metadata or {})
+    created_at = datetime.now(timezone.utc)
+    if int(amount) > 0 and not metadata.get("expires_at"):
+        # Earned coins expire (default 180d). Lots written before this
+        # economy shipped have no expires_at and are grandfathered.
+        try:
+            _cfg = await _economy_config()
+        except Exception:
+            _cfg = _coins_eco.normalize_economy_config(None, 0)
+        metadata["expires_at"] = _coins_eco.lot_expiry(created_at, _cfg)
+    doc = {"id": str(uuid.uuid4()), "user_id": user_id, "type": kind, "amount": int(amount), "purpose": purpose[:80], "ref_id": ref_id, "idempotency_key": idempotency_key, "status": "completed", "before_balance": before, "after_balance": after, "metadata": metadata, "created_at": created_at.isoformat()}
     await db.coins_ledger.insert_one(doc)
     return {k: v for k, v in doc.items() if k != "_id"}
 
@@ -25563,30 +26510,208 @@ async def _coin_mutation(user_id: str, amount: int, tx_type: str, purpose: str, 
     return tx, False
 
 
+async def _coins_month_earned(user_id: str,
+                              now: Optional[datetime] = None) -> int:
+    """Earned (not granted/refunded) coins in the current UTC month,
+    from the ledger — the source of truth the cap counter seeds from."""
+    _month, start, end = _coins_eco.month_window(now)
+    rows = await db.coins_ledger.find(
+        {"user_id": user_id, "amount": {"$gt": 0},
+         "created_at": {"$gte": start, "$lt": end}},
+        {"_id": 0, "amount": 1, "purpose": 1, "type": 1}).to_list(length=10000)
+    return sum(int(r["amount"]) for r in rows
+               if _coins_eco.is_earn_entry(r))
+
+
+async def _claim_monthly_earn(user_id: str, amount: int, cap: int,
+                              now: datetime) -> int:
+    """Atomically claim up to ``amount`` of this month's earn cap.
+
+    Returns the awardable amount (0 when the cap is exhausted). The
+    counter doc is seeded from the ledger on first use each month so
+    earnings that predate the counter still count.
+    """
+    if amount <= 0 or cap <= 0:
+        return 0
+    month, _start, _end = _coins_eco.month_window(now)
+    for _ in range(4):
+        doc = await db.coins_earn_caps.find_one(
+            {"user_id": user_id, "month": month}, {"_id": 0})
+        if doc:
+            earned = int(doc.get("earned") or 0)
+            award = min(amount, cap - earned)
+            if award <= 0:
+                return 0
+            claimed = await db.coins_earn_caps.update_one(
+                {"user_id": user_id, "month": month, "earned": earned},
+                {"$inc": {"earned": award}})
+            if claimed.modified_count:
+                return award
+            continue
+        seed = await _coins_month_earned(user_id, now)
+        award = min(amount, cap - seed)
+        try:
+            await db.coins_earn_caps.insert_one({
+                "id": str(uuid.uuid4()), "user_id": user_id,
+                "month": month, "earned": seed + max(0, award),
+                "created_at": now.isoformat()})
+            return max(0, award)
+        except DuplicateKeyError:
+            continue
+    return 0
+
+
+async def _release_monthly_earn(user_id: str, month: str, amount: int):
+    if amount > 0:
+        await db.coins_earn_caps.update_one(
+            {"user_id": user_id, "month": month,
+             "earned": {"$gte": amount}},
+            {"$inc": {"earned": -amount}})
+
+
+async def _coins_award(user_id: str, amount: int, tx_type: str,
+                       purpose: str, ref_id: Optional[str],
+                       idempotency_key: str,
+                       metadata: Optional[dict] = None) -> dict:
+    """THE earn interface (Slice B hooks route through here).
+
+    Awards ``amount`` coins subject to the monthly earn cap
+    (default 600): a partial award is ledgered with capped_from in
+    metadata; at the cap nothing is minted and no ledger row is
+    written, so the same idempotency key can succeed next month.
+    Ledger + idempotency reuse _coin_mutation; lot expiry is stamped
+    by _coins_log. Returns {tx, awarded, capped, duplicate, ...}.
+    """
+    amount = int(amount)
+    cfg = await _economy_config()
+    cap = int(cfg["monthly_earn_cap"])
+    now = datetime.now(timezone.utc)
+    month, _s, _e = _coins_eco.month_window(now)
+    existing = await db.coins_ledger.find_one(
+        {"user_id": user_id, "idempotency_key": idempotency_key},
+        {"_id": 0})
+    if existing:
+        return {"tx": existing, "awarded": 0, "capped": 0,
+                "duplicate": True, "monthly_earn_cap": cap}
+    award = await _claim_monthly_earn(user_id, amount, cap, now)
+    if award <= 0:
+        return {"tx": None, "awarded": 0, "capped": amount,
+                "duplicate": False, "monthly_earn_cap": cap}
+    meta = dict(metadata or {})
+    if award < amount:
+        meta["capped_from"] = amount
+        meta["monthly_earn_cap"] = cap
+    try:
+        tx, duplicate = await _coin_mutation(
+            user_id, award, tx_type, purpose, ref_id,
+            idempotency_key, meta)
+    except Exception:
+        await _release_monthly_earn(user_id, month, award)
+        raise
+    if duplicate:
+        await _release_monthly_earn(user_id, month, award)
+        return {"tx": tx, "awarded": 0, "capped": 0,
+                "duplicate": True, "monthly_earn_cap": cap}
+    return {"tx": tx, "awarded": award, "capped": amount - award,
+            "duplicate": False, "monthly_earn_cap": cap}
+
+
+async def _coins_expiry_state(user_id: str, cfg: dict,
+                              now: Optional[datetime] = None) -> dict:
+    rows = await db.coins_ledger.find(
+        {"user_id": user_id}, {"_id": 0}).sort(
+        "created_at", 1).to_list(length=10000)
+    state = _coins_eco.expiring_summary(rows, cfg, now)
+    state.pop("expired_lots", None)
+    state["expiry_days"] = int(cfg["coins_expiry_days"])
+    return state
+
+
+async def _process_coins_expiry(now: Optional[datetime] = None) -> dict:
+    """Hourly sweep: warn 14d (config) before a lot expires, once per
+    lot; deduct expired lots FIFO via the ledger (idempotent per lot).
+    Grandfathered lots (no metadata.expires_at) never expire."""
+    now = now or datetime.now(timezone.utc)
+    cfg = await _economy_config()
+    horizon = now + timedelta(days=int(cfg["coins_expiry_warning_days"]))
+    rows = await db.coins_ledger.find(
+        {"amount": {"$gt": 0},
+         "metadata.expires_at": {"$lte": horizon.isoformat()}},
+        {"_id": 0, "user_id": 1}).limit(1000).to_list(length=1000)
+    warned = expired_coins = 0
+    for user_id in {r["user_id"] for r in rows if r.get("user_id")}:
+        entries = await db.coins_ledger.find(
+            {"user_id": user_id}, {"_id": 0}).sort(
+            "created_at", 1).to_list(length=10000)
+        for lot in _coins_eco.remaining_lots(entries):
+            expires = _coins_eco.parse_dt(lot.get("expires_at"))
+            if expires is None or expires > horizon:
+                continue
+            if expires <= now:
+                deduct = min(lot["remaining"],
+                             await _coins_balance(user_id))
+                if deduct <= 0:
+                    continue
+                _tx, duplicate = await _coin_mutation(
+                    user_id, -deduct, "expiry", "coins_expired",
+                    lot.get("lot_id"),
+                    f"coins_expiry:{lot.get('lot_id')}",
+                    {"expires_at": lot.get("expires_at"),
+                     "lot_remaining": lot["remaining"]})
+                if not duplicate:
+                    expired_coins += deduct
+            else:
+                if await db.coins_expiry_warnings.find_one(
+                        {"user_id": user_id, "lot_id": lot.get("lot_id")},
+                        {"_id": 0, "id": 1}):
+                    continue  # already warned for this lot
+                try:
+                    await db.coins_expiry_warnings.insert_one({
+                        "id": str(uuid.uuid4()), "user_id": user_id,
+                        "lot_id": lot.get("lot_id"),
+                        "amount": lot["remaining"],
+                        "expires_at": lot.get("expires_at"),
+                        "created_at": now.isoformat()})
+                except DuplicateKeyError:
+                    continue  # already warned for this lot
+                warned += 1
+                await _send_user_notification(
+                    user_id,
+                    title="نقاط Coins تقترب من انتهاء الصلاحية",
+                    body=(f"لديك {lot['remaining']} Coins تنتهي صلاحيتها "
+                          f"في {str(lot.get('expires_at'))[:10]}. "
+                          "استخدمها في تمييز إعلان قبل انتهائها."),
+                    ntype="coins_expiring", url="/",
+                    extra_data={"amount": lot["remaining"],
+                                "expires_at": lot.get("expires_at")})
+    return {"warned": warned, "expired_coins": expired_coins}
+
+
 @api.get("/economy/config")
 async def economy_config():
     cfg = await _economy_config()
-    return {k: cfg[k] for k in ("welcome_coins", "referral_coins", "share_open_coins", "referral_enabled", "share_rewards_enabled", "boost_products")}
+    return {k: cfg[k] for k in _coins_eco.ECONOMY_PUBLIC_KEYS}
 
 
 @api.put("/admin/economy/config")
 async def update_economy_config(body: EconomyConfigIn, user: dict = Depends(require_admin)):
     products = []
-    seen = set()
-    for raw in (body.boost_products or [])[:10]:
-        try:
-            pid = str(raw.get("id") or "").strip().lower()[:80]
-            cost, hours, strength = int(raw.get("cost")), int(raw.get("duration_hours")), int(raw.get("strength", 1))
-        except (AttributeError, TypeError, ValueError):
+    if body.boost_products:
+        # Durations are owner-fixed at 1h/2h/24h; prices are tunable.
+        products = _coins_eco.normalize_products(body.boost_products)
+        if not products:
             raise HTTPException(422, "منتج الترويج غير صالح")
-        if not pid or pid in seen or cost < 1 or cost > 1_000_000 or hours < 1 or hours > 24 * 31 or strength < 1 or strength > 100:
-            raise HTTPException(422, "منتج الترويج غير صالح")
-        seen.add(pid); products.append({"id": pid, "cost": cost, "duration_hours": hours, "strength": strength})
     current = await _economy_config()
     supplied = body.model_dump(exclude_unset=True, exclude_none=True)
     supplied.pop("boost_products", None)
-    doc = {"id": "default",
-           **{k: current.get(k) for k in ("welcome_coins", "referral_coins", "share_open_coins", "referral_enabled", "share_rewards_enabled")},
+    if "level_concurrent_limits" in supplied:
+        supplied["level_concurrent_limits"] = \
+            _coins_eco.normalize_level_limits(
+                supplied["level_concurrent_limits"],
+                supplied.get("concurrent_featured_limit",
+                             current["concurrent_featured_limit"]))
+    doc = {"id": "default", "economy_version": _coins_eco.ECONOMY_VERSION,
+           **{k: current.get(k) for k in _coins_eco.ECONOMY_PUBLIC_KEYS},
            **supplied,
            "boost_products": products or current["boost_products"], "updated_at": datetime.now(timezone.utc).isoformat(), "updated_by": user["id"]}
     await db.economy_config.update_one({"id": "default"}, {"$set": doc}, upsert=True)
@@ -25675,7 +26800,21 @@ async def qualify_listing_share_open(share_id: str, body: ShareOpenIn, request: 
 async def coins_me(user: dict = Depends(get_current_user)):
     balance = await _coins_balance(user["id"])
     ledger = await db.coins_ledger.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(50).to_list(length=50)
-    return {"balance": balance, "ledger": ledger}
+    cfg = await _economy_config()
+    now = datetime.now(timezone.utc)
+    earned = await _coins_month_earned(user["id"], now)
+    level = await _coins_user_level(user["id"])
+    return {"balance": balance, "ledger": ledger,
+            "level": level,
+            "concurrent_featured_limit":
+                _coins_eco.concurrent_limit(cfg, level),
+            "concurrent_featured_current":
+                await _user_featured_count(user["id"], now),
+            "monthly_earned": earned,
+            "monthly_earn_cap": int(cfg["monthly_earn_cap"]),
+            "monthly_earn_remaining":
+                max(0, int(cfg["monthly_earn_cap"]) - earned),
+            **await _coins_expiry_state(user["id"], cfg, now)}
 
 
 @api.get("/coins/ledger")
@@ -25823,6 +26962,12 @@ STATIC_PAGES = {
         'body': 'توضح هذه السياسة طبيعة نقاط Coins وكيف تُكسب وتُنفق ومتى تُعاد إلى رصيدك.\n\nآخر تحديث: 2026-12-10\n\nطبيعة نقاط Coins\nنقاط Coins نقاط ترويجية داخل المنصة فقط: ليست عملة ولا مالاً ولا رصيداً نقدياً، ولا قيمة نقدية لها، ولا يمكن سحبها أو تحويلها إلى نقد أو إلى حساب بنكي، ولا بيعها أو نقلها مقابل مال، ولا تستحق عليها أي فوائد.\n\nكسب النقاط وإنفاقها\nقد تُكسب النقاط من مكافأة ترحيبية أو إحالة مؤهلة أو فتح روابط مشاركة، وفق القواعد والمبالغ المعروضة في المنصة وقت الكسب، وقد تتغير هذه المبالغ والقواعد. وتُنفق النقاط على ترويج الإعلانات وخدمات داخل المنصة إن أُتيحت، ويُخصم الإنفاق من رصيد Coins فقط.\n\nتنفيذ الترويج\nيبدأ ترويج الإعلان بعد نجاح خصم النقاط، ويظهر الإعلان مروَّجاً للمدة والقوة المشتراة. ترتيب الظهور وعدد المشاهدات والرسائل يتأثر بعوامل أخرى، ولا نضمن بيع السلعة أو عدداً محدداً من المشاهدات أو الرسائل.\n\nمتى نعيد النقاط\nإذا خُصمت نقاطك بسبب خطأ تقني أو خصم مكرر، أو لم يُنفَّذ الترويج بسبب المنصة، راسلنا وسنراجع الحالة؛ وبعد تحقق الإدارة نعيد النقاط المخصومة إلى رصيد Coins الخاص بك. الإعادة تكون نقاطاً لا نقداً. ولا تُعاد النقاط لمجرد عدم بيع السلعة أو تغيير الرأي بعد بدء ترويج نُفِّذ فعلاً.\n\nصفقات البائع والمشتري\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به، لذلك لا تستطيع رد ثمن أي صفقة بين مستخدمين. أي استرداد لثمن سلعة يتفق عليه البائع والمشتري مباشرة بينهما، ويمكنك إبلاغنا عن أي احتيال مشتبه به لمراجعته من جهة الإشراف.\n\nانتهاء صلاحية النقاط\nحالياً لا تنتهي نقاط Coins بموعد انتهاء مطبّق في النظام. وإن أُدخل انتهاء للصلاحية مستقبلاً، فسيُعلَن عنه داخل المنصة قبل تطبيقه بمهلة معقولة.\n\nإساءة الاستخدام والاحتيال\nإنشاء حسابات وهمية أو إحالة النفس أو التلاعب بروابط المشاركة لكسب النقاط قد يؤدي إلى عكس النقاط المكتسبة بهذه الطرق وتعليق الحساب. كما قد تُصحَّح النقاط الممنوحة بخطأ واضح في الرصيد.\n\nاذكر بريد حسابك وتاريخ الخصم والإعلان المعني حتى نتمكن من التحقق بسرعة.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
         'title_en': 'Refunds and Coins Policy',
         'body_en': 'This policy explains the nature of Coins points, how they are earned and spent, and when they are re-credited to your balance.\n\nLast updated: 2026-12-10\n\nNature of Coins points\nCoins are promotional points inside the platform only: they are not currency, money, or a cash balance, they have no cash value, and they cannot be withdrawn, converted to cash or to a bank account, sold, or transferred for money, and no interest accrues on them.\n\nEarning and spending points\nPoints may be earned from a welcome reward, a qualifying referral, or opens of share links, under the rules and amounts shown in the platform at the time of earning, and those amounts and rules may change. Points are spent on promoting listings and on in-platform services if offered, and spending is deducted from the Coins balance only.\n\nDelivery of promotion\nListing promotion starts after the points are successfully deducted, and the listing appears promoted for the purchased duration and strength. Ranking, views, and messages are affected by other factors, and we do not guarantee a sale or a specific number of views or messages.\n\nWhen we re-credit points\nIf your points were deducted because of a technical error or a duplicate deduction, or the promotion was not delivered because of the platform, write to us and we will review the case; after the administration verifies it, we will re-credit the deducted points to your Coins balance. Re-credit is in points, not cash. Points are not re-credited merely because the item did not sell or you changed your mind after a promotion that was actually delivered had started.\n\nBuyer and seller deals\nThe platform does not receive or hold the price of items, so it cannot refund the price of any deal between users. Any refund of an item price is agreed directly between the seller and the buyer, and you can report suspected fraud to us for moderation review.\n\nExpiry of points\nCurrently Coins points do not expire under any expiry date applied in the system. If an expiry is introduced in the future, it will be announced inside the platform a reasonable time before it is applied.\n\nAbuse and fraud\nCreating fake accounts, referring yourself, or manipulating share links to earn points may lead to reversal of points earned in these ways and suspension of the account. Points granted by a clear balance error may also be corrected.\n\nMention your account email, the deduction date, and the listing concerned so we can verify quickly.\n\nFor questions about this policy, write to us at: contact@alhraj.online',
+    },
+    'safety': {
+        'title': 'مركز السلامة',
+        'body': 'دليلك لتجنّب الاحتيال عند البيع والشراء: تعرّف على أنماط الاحتيال الشائعة، وقواعد الدفع والمقابلة الآمنة، وكيف تبلّغ عن أي محاولة مشبوهة.\n\nآخر تحديث: 2026-12-10\n\nأنماط الاحتيال الشائعة\nاحذر: رابط دفع أو توصيل خارج المنصة، طلب مسح رمز QR، طلب رمز التحقق الذي وصلك، طلب عربون أو تحويل قبل رؤية السلعة، الإصرار على الانتقال إلى واتساب من أول رسالة، وسعر أقل بكثير من السوق مع استعجال للدفع.\n\nلا ترسل مالاً مقدماً أبداً\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به ولا تحجزه، ولا توجد خدمة دفع أو توصيل عبر روابط في المحادثة. لا تحوّل عربوناً أو رسوم شحن أو أي مبلغ قبل معاينة السلعة واستلامها، مهما بدا العرض مغرياً.\n\nلا تشارك رمز التحقق أبداً\nلن تطلب منك المنصة أو أي بائع أو مشترٍ حقيقي رمز التحقق (OTP) أو كلمة المرور أو الرقم السري أو رمز CVV. من يطلب الرمز الذي وصلك يحاول سرقة حسابك أو مالك؛ أوقف المحادثة وبلّغ فوراً.\n\nالروابط ورموز QR\nلا تفتح روابط دفع أو شحن أو تأكيد حساب تصل في المحادثة، ولا تمسح رمز QR يرسله الطرف الآخر، ولا تُدخل بياناتك البنكية في صفحة وصلتك من محادثة. الدفع الآمن يكون بعد المعاينة والاستلام مباشرة بين الطرفين.\n\nالمقابلة الآمنة\nقابل الطرف الآخر في مكان عام مضاء وفي وقت مناسب، واصطحب شخصاً معك عند الصفقات الكبيرة، وافحص السلعة ومستندات ملكيتها قبل الدفع، ولا تشارك عنوان منزلك أو موقعك الدقيق قبل الاتفاق.\n\nكيف تبلّغ عن محاولة احتيال\nاستخدم زر الإبلاغ في المحادثة أو الإعلان أو ملف المستخدم، واحظر الطرف الآخر، ولا تحذف المحادثة قبل الإبلاغ حتى تصلنا الرسائل كما هي. يمكنك أيضاً مراسلتنا من صفحة التواصل معنا مع ذكر الإعلان وتاريخ المحادثة.\n\nإذا أرسلت مالاً أو شاركت رمزاً\nتواصل مع بنكك فوراً لطلب إيقاف التحويل أو البطاقة، وغيّر كلمات مرور حساباتك، وبلّغ الجهات المختصة في بلدك، ثم أبلغنا عبر زر الإبلاغ وصفحة التواصل حتى نراجع الحساب الآخر ونقيّده عند ثبوت الاحتيال.\n\nملاحظات حسب الدولة\nالسعودية: تحقق من ترخيص الإعلان العقاري حيث ينطبق ووثّق نقل ملكية المركبات والعقارات عبر القنوات الرسمية. الإمارات والكويت وقطر والبحرين وعُمان: تحقق من ترخيص النشاط التجاري أو العقاري حيث ينطبق ووثّق نقل الملكية رسمياً. مصر: قابل في مكان عام وافحص مستندات الملكية والتوكيلات بعناية قبل أي دفع. في كل الدول: بلّغ بنكك والجهات المختصة فوراً عند أي احتيال.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'title_en': 'Safety Centre',
+        'body_en': 'Your guide to avoiding scams when buying and selling: learn the common scam patterns, the rules for safe payment and meeting, and how to report any suspicious attempt.\n\nLast updated: 2026-12-10\n\nCommon scam patterns\nBeware of: a payment or delivery link outside the platform, a request to scan a QR code, a request for the verification code sent to you, a deposit or transfer before seeing the item, insistence on moving to WhatsApp from the first message, and a price far below market with pressure to pay quickly.\n\nNever send money in advance\nThe platform does not receive, hold, or reserve the price of items, and there is no payment or delivery service through links in chat. Never transfer a deposit, shipping fees, or any amount before inspecting and receiving the item, however tempting the offer looks.\n\nNever share your verification code\nThe platform, and any genuine buyer or seller, will never ask for your verification code (OTP), password, PIN, or CVV. Anyone asking for the code sent to you is trying to steal your account or money; stop the conversation and report immediately.\n\nLinks and QR codes\nDo not open payment, shipping, or account-confirmation links sent in chat, do not scan a QR code sent by the other party, and do not enter your bank details on a page that reached you through a conversation. Safe payment happens after inspection and handover, directly between the two parties.\n\nMeeting safely\nMeet the other party in a public, well-lit place at a suitable time, bring someone with you for large deals, inspect the item and its ownership documents before paying, and do not share your home address or precise location before agreeing the deal.\n\nHow to report a scam attempt\nUse the report button in the conversation, listing, or user profile, block the other party, and do not delete the conversation before reporting so the messages reach us as they are. You can also write to us from the Contact page, mentioning the listing and the conversation date.\n\nIf you sent money or shared a code\nContact your bank immediately to stop the transfer or card, change your account passwords, report to the competent authorities in your country, then notify us via the report button and Contact page so we can review the other account and restrict it if fraud is proven.\n\nNotes by country\nSaudi Arabia: verify the real-estate advertising licence where it applies and document vehicle and property ownership transfers through official channels. UAE, Kuwait, Qatar, Bahrain and Oman: verify the commercial or real-estate activity licence where it applies and document ownership transfers officially. Egypt: meet in a public place and carefully check ownership documents and powers of attorney before any payment. In every country: notify your bank and the competent authorities immediately in case of any fraud.\n\nFor questions about this policy, write to us at: contact@alhraj.online',
     },
     'about': {
         'title': 'عن الحراج بلس',
@@ -26966,6 +28111,10 @@ async def startup():
     await _safe_index(db.listing_shares, [("sharer_id", 1), ("client_share_id", 1)], unique=True, partialFilterExpression={"client_share_id": {"$type": "string"}})
     await _safe_index(db.share_opens, [("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
     await _safe_index(db.share_reward_caps, [("sharer_id", 1), ("day", 1)], unique=True)
+    await _safe_index(db.coins_earn_caps, [("user_id", 1), ("month", 1)], unique=True)
+    await _safe_index(db.coins_expiry_warnings, [("user_id", 1), ("lot_id", 1)], unique=True)
+    await _safe_index(db.coins_ledger, [("metadata.expires_at", 1)])
+    await _safe_index(db.listings, [("country_code", 1), ("category", 1), ("city", 1), ("status", 1), ("is_boosted", 1)], name="featured_pool_section_city")
     await _safe_index(db.referral_opens, [("idempotency_key", 1)], unique=True, partialFilterExpression={"idempotency_key": {"$type": "string"}})
     await _safe_index(db.listing_shares, [("listing_id", 1), ("country_code", 1), ("created_at", -1)])
     await _safe_index(db.wallet_transactions, [("user_id", 1), ("type", 1)], unique=True, partialFilterExpression={"type": "bonus"})
@@ -27102,6 +28251,19 @@ async def startup():
     await _safe_index(db.price_alerts, "listing_id")
     # Block user
     await _safe_index(db.blocks, [("blocker_id", 1), ("blocked_id", 1)], unique=True)
+    # Slice A: hidden listings + notification mutes (per user+market)
+    await _safe_index(db.hidden_listings,
+                      [("user_id", 1), ("country_code", 1),
+                       ("listing_id", 1)], unique=True)
+    await _safe_index(db.hidden_listings,
+                      [("user_id", 1), ("country_code", 1),
+                       ("created_at", -1)])
+    await _safe_index(db.notification_mutes,
+                      [("user_id", 1), ("country_code", 1),
+                       ("scope", 1), ("target_id", 1)], unique=True)
+    await _safe_index(db.notification_mutes,
+                      [("user_id", 1), ("country_code", 1),
+                       ("created_at", -1)])
     # Personalization
     await _safe_index(db.recently_viewed, [("user_id", 1), ("ts", -1)])
     await _safe_index(db.recently_viewed, [("user_id", 1), ("listing_id", 1)], unique=True)
