@@ -53,7 +53,9 @@ export function TrustDetailBlocks({ listing }) {
                         {" "}{fmtDate(possession.completed_at)}
                         {" — "}{tr("الشارة تنتهي")}
                         {" "}{fmtDate(possession.badge_expires_at)}
-                        {". "}{tr("المنصة تحققت من الرمز وملكية الرفع، ولم تقرأ الرمز داخل الصورة آليًا — عاين الصورة بنفسك.")}
+                        {". "}{possession.platform_ocr_verified
+                            ? tr("قرأت المنصة الرمز داخل الصورة آليًا وطابقته مع رمز التحدي.")
+                            : tr("المنصة تحققت من الرمز وملكية الرفع، ولم تقرأ الرمز داخل الصورة آليًا — عاين الصورة بنفسك.")}
                     </p>
                 </section>
             )}

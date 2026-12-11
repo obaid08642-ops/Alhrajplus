@@ -18,12 +18,13 @@ english = {
     "مرتفع": "High", "موضوع التذكرة": "Ticket subject", "وصف الطلب": "Request description",
     "❌ تعذّر الإرسال: ": "❌ Could not send: ", "❌ تعذّر التفعيل: ": "❌ Could not activate: ",
 }
+# Root-cause fix (overnight queue): never seed English into the
+# other languages — that manufactured the ur/hi/bn/fr "fallbacks"
+# the translation audit later had to repair. A key without a real
+# translation stays absent from that language until translated;
+# tools/audit_translation_quality.py guards the table.
 for key, en in english.items():
     entry = data.setdefault(key, {})
     entry.setdefault("en", en)
-    entry.setdefault("ur", en)
-    entry.setdefault("hi", en)
-    entry.setdefault("bn", en)
-    entry.setdefault("fr", en)
 path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 print(f"updated {len(english)} translation entries")
