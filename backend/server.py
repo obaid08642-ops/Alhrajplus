@@ -5465,7 +5465,7 @@ def _auction_public_state(item, top_bid=None, bid_count=None):
             top_amount = None
     reserve = terms.get("reserve_price")
     end_dt = _auction_end_datetime(item)
-    ended = item.get("status") == "ended" or bool(
+    ended = item.get("status") in ("ended", "sold", "expired", "paused") or bool(
         end_dt and end_dt <= datetime.now(timezone.utc))
     return {
         "starting_bid": terms.get("starting_bid"),
@@ -5480,7 +5480,10 @@ def _auction_public_state(item, top_bid=None, bid_count=None):
         "auction_end_at": end_dt.isoformat() if end_dt else None,
         "ended": ended,
         "ended_reason": item.get("ended_reason"),
-        "winner_id": item.get("winner_id"),
+        # winner_id is never public (identity leak via /state + cards).
+        "status": item.get("status"),
+        "buy_now": terms.get("buy_now_price"),
+        "currency": item.get("currency") or item.get("currency_code"),
     }
 
 
@@ -5509,7 +5512,7 @@ def _strip_auction_secrets(item):
         item.pop("search_blob", None)
         # Top-bidder identity is not public (Phase 7 closure): the
         # amount is public via auction_state, who bid is not.
-        for _k in ("auction_top_bidder_id", "auction_top_bid_id",
+        for _k in ("winner_id", "auction_top_bidder_id", "auction_top_bid_id",
                    "auction_top_bid_at", "contact_phone",
                    "contact_phone_source", "show_phone",
                    "moderation_flags", "moderation",
@@ -8044,7 +8047,7 @@ async def my_listings(user: dict = Depends(get_current_user)):
 # Auctions / Bidding
 # ============================================================
 class BidIn(BaseModel):
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=1e12, allow_inf_nan=False)
 
 
 def _auction_end_datetime(listing: dict) -> Optional[datetime]:
@@ -8090,7 +8093,7 @@ async def active_auctions(request: Request, country_code: Optional[str] = None, 
     for it in candidates:
         end_dt = _auction_end_datetime(it)
         if end_dt and end_dt <= now:
-            await db.listings.update_one({"id": it["id"], "status": "active"}, {"$set": {"status": "ended", "ended_at": now.isoformat()}})
+            await _maybe_lazy_end_auction(it)
             continue
         items.append(it)
         if len(items) >= limit:
@@ -8150,75 +8153,365 @@ async def auction_bids(listing_id: str, country_code: Optional[str] = None, limi
 # Redis pub/sub — the public API stays the same.
 # ============================================================
 _AUCTION_WATCHERS: dict = {}  # listing_id -> set of WebSocket
+_AUCTION_WS_IP: dict = {}  # WebSocket -> client ip (per-IP cap)
+_AUCTION_WS_PENDING: dict = {}  # WebSocket -> list while snapshot loads, else None
+_AUCTION_WS_LOCKS: dict = {}  # WebSocket -> asyncio.Lock (send ordering)
+_AUCTION_SEQ: dict = {}  # listing_id -> last broadcast seq
+_AUCTION_TERMINAL_STATUSES = ("ended", "sold", "expired", "paused")
+# Watcher caps: one hot listing / one abusive IP / the whole process must
+# not be able to exhaust sockets + fan-out memory.
+_AUCTION_WS_MAX_PER_IP = 20
+_AUCTION_WS_MAX_PER_LISTING = 500
+_AUCTION_WS_MAX_GLOBAL = 2000
+_AUCTION_WS_SEND_TIMEOUT = 5.0
+_AUCTION_WS_MAX_MSG = 256  # chars; clients only ever send "ping"
+_AUCTION_WS_MAX_MSGS_PER_WINDOW = 10
+_AUCTION_WS_MSG_WINDOW = 10.0  # seconds
+
+
+def _auction_ws_total() -> int:
+    return sum(len(v) for v in _AUCTION_WATCHERS.values())
+
+
+def _auction_ws_cap_hit(listing_id: str, ip: str) -> bool:
+    if len(_AUCTION_WATCHERS.get(listing_id) or ()) >= _AUCTION_WS_MAX_PER_LISTING:
+        return True
+    if _auction_ws_total() >= _AUCTION_WS_MAX_GLOBAL:
+        return True
+    return sum(1 for v in _AUCTION_WS_IP.values()
+               if v == ip) >= _AUCTION_WS_MAX_PER_IP
+
+
+def _auction_ws_unregister(listing_id: str, ws) -> None:
+    conns = _AUCTION_WATCHERS.get(listing_id)
+    if conns is not None:
+        conns.discard(ws)
+        if not conns:
+            _AUCTION_WATCHERS.pop(listing_id, None)
+    _AUCTION_WS_IP.pop(ws, None)
+    _AUCTION_WS_PENDING.pop(ws, None)
+    _AUCTION_WS_LOCKS.pop(ws, None)
+
+
+def _auction_snapshot(listing: dict, top, count: int, seq: int) -> dict:
+    state = _auction_public_state(listing or {}, top, count) or {}
+    terms = _lfmt.auction_terms(listing or {})
+    status = (listing or {}).get("status")
+    ended = bool(state.get("ended")) or status in _AUCTION_TERMINAL_STATUSES
+    public_top = _public_bid(top)
+    return {
+        "type": "snapshot",
+        "seq": seq,
+        "top_bid": public_top,
+        "top": public_top,
+        "bid_count": count,
+        # Starting price comes from the auction terms (cf.starting_bid),
+        # not the raw listing price, which may have drifted/been edited.
+        "starting_price": terms.get("starting_bid"),
+        "starting_bid": terms.get("starting_bid"),
+        "auction_end_at": state.get("auction_end_at")
+            or (listing or {}).get("auction_end_at"),
+        "status": status,
+        "ended": ended,
+        "buy_now": terms.get("buy_now_price"),
+        "buy_now_price": terms.get("buy_now_price"),
+        "min_increment": terms.get("min_increment"),
+        "currency": (listing or {}).get("currency")
+            or (listing or {}).get("currency_code"),
+        "has_reserve": state.get("has_reserve", False),
+        "reserve_met": state.get("reserve_met", False),
+    }
 
 
 async def _broadcast_auction_event(listing_id: str, event: dict) -> None:
-    conns = _AUCTION_WATCHERS.get(listing_id) or set()
+    """Parallel fan-out with per-send timeout + monotonic seq.
+
+    Watchers still loading their snapshot buffer the event (flushed in
+    seq order after the snapshot, so state never regresses). An
+    ``ended`` event evicts every watcher and closes its socket 1000.
+    """
+    seq = _AUCTION_SEQ.get(listing_id, 0) + 1
+    _AUCTION_SEQ[listing_id] = seq
+    event = {**event, "seq": seq}
+    conns = list(_AUCTION_WATCHERS.get(listing_id) or ())
     if not conns:
         return
-    dead = []
-    for ws in list(conns):
+    terminal = event.get("type") == "ended"
+
+    async def _deliver(ws):
+        pending = _AUCTION_WS_PENDING.get(ws)
+        if pending is not None:
+            pending.append(event)
+            return ws, True
+        lock = _AUCTION_WS_LOCKS.setdefault(ws, asyncio.Lock())
         try:
-            await ws.send_json(event)
+            async with lock:
+                # Re-check under the lock: a snapshot flush may have
+                # finished (or started) while we waited.
+                pending = _AUCTION_WS_PENDING.get(ws)
+                if pending is not None:
+                    pending.append(event)
+                    return ws, True
+                await asyncio.wait_for(ws.send_json(event),
+                                       timeout=_AUCTION_WS_SEND_TIMEOUT)
+            return ws, True
         except Exception:
-            dead.append(ws)
-    for d in dead:
-        conns.discard(d)
+            return ws, False
+
+    results = await asyncio.gather(*(_deliver(ws) for ws in conns))
+    closing = []
+    for ws, ok in results:
+        if terminal and _AUCTION_WS_PENDING.get(ws) is None:
+            # Buffered watchers are evicted by their flush path instead.
+            _auction_ws_unregister(listing_id, ws)
+            closing.append(ws)
+        elif not ok:
+            _auction_ws_unregister(listing_id, ws)
+    if closing:
+        async def _close(ws):
+            try:
+                await asyncio.wait_for(ws.close(code=1000),
+                                       timeout=_AUCTION_WS_SEND_TIMEOUT)
+            except Exception:
+                pass
+        await asyncio.gather(*(_close(ws) for ws in closing))
+
+
+async def _broadcast_auction_terminal(listing_id: str, status: str,
+                                      reason: str) -> None:
+    """Broadcast the final state and evict all watchers of a listing."""
+    if not _AUCTION_WATCHERS.get(listing_id):
+        # Still advance seq so a later snapshot cannot look older.
+        _AUCTION_SEQ[listing_id] = _AUCTION_SEQ.get(listing_id, 0) + 1
+        return
+    top = await db.bids.find_one({"listing_id": listing_id}, {"_id": 0},
+                                 sort=[("amount", -1)])
+    count = await db.bids.count_documents({"listing_id": listing_id})
+    public_top = _public_bid(top)
+    await _broadcast_auction_event(listing_id, {
+        "type": "ended", "reason": reason, "status": status,
+        "ended": True, "bid": public_top, "top_bid": public_top,
+        "top": public_top, "bid_count": count})
+
+
+async def _maybe_lazy_end_auction(listing: dict) -> bool:
+    """Natural end, lazily: an active auction past its end flips to
+    ``ended`` on first touch and its watchers get the final event +
+    eviction. Returns True when the auction is (now) ended by time."""
+    if not listing or listing.get("status") not in (None, "active"):
+        return False
+    end_dt = _auction_end_datetime(listing)
+    if not end_dt or end_dt > datetime.now(timezone.utc):
+        return False
+    now_iso = datetime.now(timezone.utc).isoformat()
+    result = await db.listings.update_one(
+        {"id": listing["id"], "status": "active"},
+        {"$set": {"status": "ended", "ended_at": now_iso}})
+    listing["status"] = "ended"
+    listing["ended_at"] = now_iso
+    if getattr(result, "modified_count", 0):
+        await _broadcast_auction_terminal(listing["id"], "ended", "time")
+    return True
 
 
 @app.websocket("/api/ws/auctions/{listing_id}")
 async def auctions_ws(websocket: WebSocket, listing_id: str):
-    """Live bid stream. On connect we push the current top bid + bid count so
-    the client can render instantly without an extra REST call. Then any new
-    bid placed via POST /auctions/{id}/bid is fanned out as:
-      {type:"bid", amount, ts, count}
-    Clients should treat dropped sockets as a signal to reconnect with backoff."""
-    country_code = websocket.query_params.get("country_code")
-    listing_guard = await db.listings.find_one(public_listing_filter_for_country(country_code, {"id": listing_id, **_lfmt.auction_match_clause()}), {"_id": 0})
-    if not listing_guard:
+    """Live bid stream. On connect we push a snapshot (top bid, count,
+    terms, seq), then fan out bid/ended events with increasing seq.
+
+    A terminal auction (ended/sold/expired/paused) in the requested
+    country gets one final snapshot {status, ended:true, top} then a
+    clean 1000 close. A wrong-country / nonexistent / non-public
+    auction is an indistinguishable 1008 (no existence oracle).
+    Clients must not reconnect after 1008 or a terminal snapshot.
+    """
+    country_code = country_code_or_default(
+        websocket.query_params.get("country_code"))
+    ip = _client_ip(websocket)
+    listing = await db.listings.find_one(
+        public_listing_filter_for_country(
+            country_code, {"id": listing_id,
+                           **_lfmt.auction_match_clause()}), {"_id": 0})
+    terminal = False
+    if listing is not None:
+        terminal = await _maybe_lazy_end_auction(listing)
+    else:
+        # Not publicly live: only a formerly-public terminal auction in
+        # this exact country earns a final snapshot; everything else
+        # (wrong country, draft/pending/rejected, nonexistent) is 1008.
+        listing = await db.listings.find_one(
+            {"id": listing_id, "country_code": country_code,
+             "status": {"$in": list(_AUCTION_TERMINAL_STATUSES)},
+             "moderation": {"$in": ["approved", None]},
+             "is_demo": {"$ne": True},
+             **_lfmt.auction_match_clause()}, {"_id": 0})
+        # Legacy rows may lack moderation entirely ($in [None] does not
+        # match a missing field in every engine); retry without it and
+        # check in Python.
+        if listing is None:
+            candidate = await db.listings.find_one(
+                {"id": listing_id, "country_code": country_code,
+                 "status": {"$in": list(_AUCTION_TERMINAL_STATUSES)},
+                 **_lfmt.auction_match_clause()}, {"_id": 0})
+            if candidate is not None and candidate.get("moderation") in (
+                    None, "approved") and not candidate.get("is_demo"):
+                listing = candidate
+        terminal = listing is not None
+        if listing is None:
+            # Active-but-past-its-end/expiry rows are excluded by the
+            # public filter yet not flipped to a terminal status: lazy
+            # flip here (broadcasting to existing watchers) and serve
+            # the final snapshot instead of a misleading 1008.
+            candidate = await db.listings.find_one(
+                {"id": listing_id, "country_code": country_code,
+                 "status": "active", **_lfmt.auction_match_clause()},
+                {"_id": 0})
+            if candidate is not None and candidate.get("moderation") in (
+                    None, "approved") and not candidate.get("is_demo"):
+                if await _maybe_lazy_end_auction(candidate):
+                    listing, terminal = candidate, True
+                else:
+                    _exp = _trust._parse_dt(candidate.get("expires_at"))
+                    if _exp and _exp <= datetime.now(timezone.utc):
+                        _now_iso = datetime.now(timezone.utc).isoformat()
+                        _res = await db.listings.update_one(
+                            {"id": listing_id, "status": "active"},
+                            {"$set": {"status": "expired",
+                                      "ended_at": _now_iso}})
+                        candidate["status"] = "expired"
+                        if getattr(_res, "modified_count", 0):
+                            await _broadcast_auction_terminal(
+                                listing_id, "expired", "expired")
+                        listing, terminal = candidate, True
+    if listing is None:
         await websocket.close(code=1008)
         return
+    if _auction_ws_cap_hit(listing_id, ip):
+        await websocket.close(code=1013)
+        return
     await websocket.accept()
+    if terminal:
+        try:
+            top = await db.bids.find_one(
+                {"listing_id": listing_id}, {"_id": 0},
+                sort=[("amount", -1)])
+            count = await db.bids.count_documents(
+                {"listing_id": listing_id})
+            snap = _auction_snapshot(
+                listing, top, count, _AUCTION_SEQ.get(listing_id, 0))
+            snap["ended"] = True
+            await asyncio.wait_for(websocket.send_json(snap),
+                                   timeout=_AUCTION_WS_SEND_TIMEOUT)
+        except Exception:
+            pass
+        try:
+            await websocket.close(code=1000)
+        except Exception:
+            pass
+        return
+    # Register (buffering) before loading the snapshot, with the cap
+    # re-checked in the same synchronous step: events arriving during
+    # the snapshot load are buffered and flushed after it in seq order.
+    if _auction_ws_cap_hit(listing_id, ip):
+        await websocket.close(code=1013)
+        return
     conns = _AUCTION_WATCHERS.setdefault(listing_id, set())
     conns.add(websocket)
+    _AUCTION_WS_IP[websocket] = ip
+    pending: list = []
+    _AUCTION_WS_PENDING[websocket] = pending
+    lock = _AUCTION_WS_LOCKS.setdefault(websocket, asyncio.Lock())
+    end_dt = _auction_end_datetime(listing)
     try:
-        # Snapshot — current state at connect time.
-        top = await db.bids.find_one({"listing_id": listing_id}, {"_id": 0}, sort=[("amount", -1)])
+        snapshot_seq = _AUCTION_SEQ.get(listing_id, 0)
+        top = await db.bids.find_one({"listing_id": listing_id}, {"_id": 0},
+                                     sort=[("amount", -1)])
         count = await db.bids.count_documents({"listing_id": listing_id})
-        listing = await db.listings.find_one({"id": listing_id}, {"_id": 0})
-        _state = _auction_public_state(listing or {}, top, count) or {}
-        await websocket.send_json({
-            "type": "snapshot",
-            "top_bid": _public_bid(top),
-            "bid_count": count,
-            "starting_price": (listing or {}).get("price"),
-            "auction_end_at": _state.get("auction_end_at")
-                or (listing or {}).get("auction_end_at"),
-            "status": (listing or {}).get("status"),
-            "has_reserve": _state.get("has_reserve", False),
-            "reserve_met": _state.get("reserve_met", False),
-        })
-        # Keep the connection alive — we only push from server side. Read loop
-        # handles client-side ping messages and ignores everything else.
-        while True:
+        fresh = await db.listings.find_one({"id": listing_id}, {"_id": 0})
+        if fresh is not None:
+            listing = fresh
+            end_dt = _auction_end_datetime(listing)
+            if listing.get("status") in (None, "active"):
+                await _maybe_lazy_end_auction(listing)
+        snap = _auction_snapshot(listing, top, count, snapshot_seq)
+        async with lock:
+            await asyncio.wait_for(websocket.send_json(snap),
+                                   timeout=_AUCTION_WS_SEND_TIMEOUT)
+            ended_seen = bool(snap["ended"])
+            # Flush buffered events newer than the snapshot, in order,
+            # draining until empty so a racing broadcast cannot slip
+            # between the flush and going live.
+            while pending:
+                batch = [e for e in pending if e["seq"] > snapshot_seq]
+                pending.clear()
+                for event in batch:
+                    await asyncio.wait_for(
+                        websocket.send_json(event),
+                        timeout=_AUCTION_WS_SEND_TIMEOUT)
+                    if event.get("type") == "ended":
+                        ended_seen = True
+            _AUCTION_WS_PENDING[websocket] = None
+        if ended_seen:
+            _auction_ws_unregister(listing_id, websocket)
             try:
-                msg = await asyncio.wait_for(websocket.receive_text(), timeout=60)
-                if msg == "ping":
-                    await websocket.send_text("pong")
+                await websocket.close(code=1000)
+            except Exception:
+                pass
+            return
+        # Read loop: client pings only, rate- and size-capped. The wait
+        # wakes at the auction end so natural expiry is broadcast even
+        # when nobody bids/touches the listing again.
+        msg_times: list = []
+        while True:
+            timeout = 60.0
+            if end_dt is not None:
+                timeout = max(0.05, min(
+                    60.0, (end_dt - datetime.now(timezone.utc)
+                           ).total_seconds()))
+            try:
+                msg = await asyncio.wait_for(websocket.receive_text(),
+                                             timeout=timeout)
             except asyncio.TimeoutError:
-                # Heartbeat from server every 60s so proxies don't kill the socket.
+                if end_dt is not None and \
+                        end_dt <= datetime.now(timezone.utc):
+                    fresh = await db.listings.find_one(
+                        {"id": listing_id}, {"_id": 0})
+                    if fresh is not None:
+                        end_dt = _auction_end_datetime(fresh)
+                        if await _maybe_lazy_end_auction(fresh):
+                            break  # broadcast evicted + closed us
+                        if fresh.get("status") in _AUCTION_TERMINAL_STATUSES:
+                            break
+                        continue  # anti-snipe extended the end
+                    break
                 try:
-                    await websocket.send_json({"type": "heartbeat"})
+                    async with lock:
+                        await asyncio.wait_for(
+                            websocket.send_json({"type": "heartbeat"}),
+                            timeout=_AUCTION_WS_SEND_TIMEOUT)
                 except Exception:
                     break
+                continue
+            if len(msg) > _AUCTION_WS_MAX_MSG:
+                await websocket.close(code=1009)
+                break
+            now_mono = time.monotonic()
+            msg_times = [t for t in msg_times
+                         if now_mono - t < _AUCTION_WS_MSG_WINDOW]
+            msg_times.append(now_mono)
+            if len(msg_times) > _AUCTION_WS_MAX_MSGS_PER_WINDOW:
+                await websocket.close(code=1008)
+                break
+            if msg == "ping":
+                async with lock:
+                    await asyncio.wait_for(websocket.send_text("pong"),
+                                           timeout=_AUCTION_WS_SEND_TIMEOUT)
     except WebSocketDisconnect:
         pass
     except Exception as e:
         logger.warning(f"[auctions.ws] {e}")
     finally:
-        conns.discard(websocket)
-        if not conns:
-            _AUCTION_WATCHERS.pop(listing_id, None)
+        _auction_ws_unregister(listing_id, websocket)
 
 
 def _auction_end_claim_clause(end_dt, now) -> dict:
@@ -8316,7 +8609,7 @@ async def place_bid(listing_id: str, body: BidIn, country_code: Optional[str] = 
         raise HTTPException(400, "لا يمكنك المزايدة على إعلانك")
     end_dt = _auction_end_datetime(listing)
     if end_dt and end_dt <= datetime.now(timezone.utc):
-        await db.listings.update_one({"id": listing_id, "status": "active"}, {"$set": {"status": "ended", "ended_at": datetime.now(timezone.utc).isoformat()}})
+        await _maybe_lazy_end_auction(listing)
         raise HTTPException(409, "انتهى وقت المزاد")
     if listing.get("status") != "active":
         raise HTTPException(400, "المزاد منتهي")
@@ -8496,10 +8789,12 @@ async def auction_state(listing_id: str, country_code: Optional[str] = None):
              **_lfmt.auction_match_clause()}, {"_id": 0})
     if not listing:
         raise HTTPException(404, "المزاد غير موجود")
+    await _maybe_lazy_end_auction(listing)
     top = await db.bids.find_one(
         {"listing_id": listing_id}, {"_id": 0}, sort=[("amount", -1)])
     count = await db.bids.count_documents({"listing_id": listing_id})
     state = _auction_public_state(listing, top, count) or {}
+    state.pop("winner_id", None)
     state["top_bid"] = (
         {"amount": top.get("amount"), "ts": top.get("ts"),
          "kind": top.get("kind")} if top else None)
@@ -8521,7 +8816,10 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
     if not buy_now:
         raise HTTPException(400, "هذا المزاد بلا سعر شراء فوري")
     end_dt = _auction_end_datetime(listing)
-    if listing.get("status") != "active" or (end_dt and end_dt <= datetime.now(timezone.utc)):
+    if end_dt and end_dt <= datetime.now(timezone.utc):
+        await _maybe_lazy_end_auction(listing)
+        raise HTTPException(409, "انتهى وقت المزاد")
+    if listing.get("status") != "active":
         raise HTTPException(409, "انتهى وقت المزاد")
     top = await db.bids.find_one({"listing_id": listing_id}, {"_id": 0}, sort=[("amount", -1)])
     if top and float(top.get("amount") or 0) >= float(buy_now):
@@ -8582,7 +8880,9 @@ async def auction_buy_now(listing_id: str, country_code: Optional[str] = None, u
                            country_code=active_cc, listing_id=listing_id)
     count = await db.bids.count_documents({"listing_id": listing_id})
     asyncio.create_task(_broadcast_auction_event(listing_id, {
-        "type": "ended", "reason": "buy_now", "bid": _public_bid(bid),
+        "type": "ended", "reason": "buy_now", "status": "ended",
+        "ended": True, "bid": _public_bid(bid),
+        "top_bid": _public_bid(bid), "top": _public_bid(bid),
         "bid_count": count}))
     for recipient, template in (
         (listing.get("user_id"), "auction_buy_now_seller"),
@@ -11177,6 +11477,8 @@ async def pause_listing(listing_id: str, user: dict = Depends(get_current_user))
         }},
     )
     _refresh_listing_discovery({**item, "status": "paused"}, removed=True)
+    if _lfmt.is_auction_listing(item):
+        await _broadcast_auction_terminal(listing_id, "paused", "paused")
     return {"ok": True}
 
 
@@ -11288,6 +11590,8 @@ async def mark_sold(listing_id: str, user: dict = Depends(get_current_user)):
         }},
     )
     _refresh_listing_discovery({**item, "status": "sold"}, removed=True)
+    if _lfmt.is_auction_listing(item):
+        await _broadcast_auction_terminal(listing_id, "sold", "sold")
     return {"success": True}
 
 
@@ -12269,6 +12573,53 @@ async def admin_user_details(uid: str):
         "listings": listings,
     }
 
+async def _sync_seller_banned(uid: str, banned: bool) -> int:
+    """Denormalize the ban onto the seller's listings.
+
+    public_listing_filter excludes seller_banned=True, so this one
+    update removes (ban) or restores (unban) every listing from
+    feeds, search, landings, sitemaps and the SEO listing resolver
+    at once. Discovery is refreshed so sitemaps rebuild and IndexNow
+    hears about the removed/restored canonical URLs.
+    """
+    listings = await db.listings.find(
+        {"user_id": uid}, {"_id": 0, "id": 1, "slug": 1}).to_list(
+            length=10000)
+    result = await db.listings.update_many(
+        {"user_id": uid}, {"$set": {"seller_banned": bool(banned)}})
+    if listings:
+        _refresh_listings_discovery(
+            [{**row, "seller_banned": bool(banned)} for row in listings],
+            removed=bool(banned))
+    else:
+        _sitemap_cache_invalidate()
+    return int(getattr(result, "modified_count", 0) or 0)
+
+
+async def _backfill_seller_banned() -> dict:
+    """Startup/migration backfill for pre-existing bans.
+
+    Listings created before seller_banned existed carry no flag, so a
+    seller banned before this slice would stay public until re-banned.
+    Idempotent and best-effort at startup: stamp True on every listing
+    whose seller is currently banned, clear stale True where the
+    seller is no longer banned (or no longer exists). The banned-id
+    set is bounded by the number of banned accounts, not listings.
+    """
+    banned_ids = await db.users.distinct("id", {"banned": True})
+    banned_ids = [uid for uid in banned_ids if uid]
+    stamped = await db.listings.update_many(
+        {"user_id": {"$in": banned_ids},
+         "seller_banned": {"$ne": True}},
+        {"$set": {"seller_banned": True}})
+    cleared = await db.listings.update_many(
+        {"seller_banned": True, "user_id": {"$nin": banned_ids}},
+        {"$set": {"seller_banned": False}})
+    return {"banned_sellers": len(banned_ids),
+            "stamped": int(getattr(stamped, "modified_count", 0) or 0),
+            "cleared": int(getattr(cleared, "modified_count", 0) or 0)}
+
+
 @admin_router.post("/users/{uid}/ban")
 async def admin_ban(uid: str, user: dict = Depends(require_admin)):
     # Round 9: no self-ban, no banning another admin (role revoke is
@@ -12281,18 +12632,24 @@ async def admin_ban(uid: str, user: dict = Depends(require_admin)):
     if target.get("role") == "admin":
         raise HTTPException(400, "لا يمكن حظر أدمن — أزل صلاحيته أولاً")
     r = await db.users.update_one({"id": uid}, {"$set": {"banned": True}})
+    # Always sync (even on a repeat ban): listings created/backfilled
+    # since the first ban must leave public discovery too.
+    listings_updated = await _sync_seller_banned(uid, True)
     if r.modified_count:
         await _admin_log(user["id"], "user_ban", uid)
-    return {"updated": r.modified_count}
+    return {"updated": r.modified_count,
+            "listings_updated": listings_updated}
 
 @admin_router.post("/users/{uid}/unban")
 async def admin_unban(uid: str, user: dict = Depends(require_admin)):
     r = await db.users.update_one({"id": uid}, {"$set": {"banned": False}})
     if not r.matched_count:
         raise HTTPException(404, "المستخدم غير موجود")
+    listings_updated = await _sync_seller_banned(uid, False)
     if r.modified_count:
         await _admin_log(user["id"], "user_unban", uid)
-    return {"updated": r.modified_count}
+    return {"updated": r.modified_count,
+            "listings_updated": listings_updated}
 
 @admin_router.post("/users/{uid}/verify")
 async def admin_verify(uid: str, user: dict = Depends(require_admin)):
@@ -14268,7 +14625,8 @@ async def _process_listing_lifecycle(now: datetime) -> dict:
         {"status": "active", "expires_at": {"$lte": now_iso}},
         {"_id": 0, "id": 1, "slug": 1, "user_id": 1, "title": 1,
          "country_code": 1, "expires_at": 1, "moderation": 1,
-         "is_demo": 1},
+         "is_demo": 1, "listing_format": 1, "category": 1,
+         "custom_fields": 1},
     ).limit(500).to_list(length=500)
     expired_items = []
     for item in due:
@@ -14296,6 +14654,10 @@ async def _process_listing_lifecycle(now: datetime) -> dict:
         # sitemap invalidation + IndexNow removal signal for the whole
         # sweep, not a silent status flip (ghost listings).
         _refresh_listings_discovery(expired_items, removed=True)
+        for _expired in expired_items:
+            if _lfmt.is_auction_listing(_expired):
+                await _broadcast_auction_terminal(
+                    _expired["id"], "expired", "expired")
     # Pre-expiry reminders.
     horizon = (now + timedelta(days=cfg["reminder_days"])).isoformat()
     soon = await db.listings.find(
@@ -15368,6 +15730,10 @@ async def _generate_listing_seo_localizations(listing: dict) -> None:
 # growing public inventory remains fully discoverable without silently dropping
 # older, active listings.
 _SITEMAP_LISTING_PAGE_SIZE = 45_000
+# Hard page cap: bounds skip() cost and sitemap-cache entries against
+# crawler/abuse walks of /sitemaps/listings/{huge}.xml (45M URLs at
+# the page size above; beyond that a nested sitemap index is owed).
+_SITEMAP_MAX_LISTING_PAGES = 1_000
 
 
 def _sitemap_site_url() -> str:
@@ -15444,9 +15810,10 @@ async def _fallback_hub_rows() -> list:
     """Legacy fallback when hub aggregation is unavailable.
 
     Same S3 gate as the aggregation path, per category x country,
-    counted directly (distinct sellers via aggregation when possible;
-    unknown sellers degrade to count-only rather than an empty
-    sitemap). lastmod is omitted (unknown), never fabricated.
+    counted directly (distinct sellers via aggregation; unknown
+    sellers fail closed in landing_gate, so a hub whose seller count
+    cannot be proven stays out rather than entering count-only).
+    lastmod is omitted (unknown), never fabricated.
     """
     out = []
     for category_key in await _public_category_keys():
@@ -15995,7 +16362,7 @@ async def _build_landing_sitemap_xml(page: int) -> str:
 
 
 async def _build_listing_sitemap_xml(page: int) -> str:
-    if page < 1:
+    if page < 1 or page > _SITEMAP_MAX_LISTING_PAGES:
         raise HTTPException(404, "Sitemap page not found")
     site = _sitemap_site_url()
     projection = {"_id": 0, "id": 1, "slug": 1, "title": 1, "updated_at": 1, "created_at": 1, "images": 1, "seo_localizations": 1}
@@ -16007,6 +16374,11 @@ async def _build_listing_sitemap_xml(page: int) -> str:
     if offset:
         cursor = cursor.skip(offset)
     listings = await cursor.limit(_SITEMAP_LISTING_PAGE_SIZE).to_list(length=_SITEMAP_LISTING_PAGE_SIZE)
+    if page > 1 and not listings:
+        # Beyond the end is a 404, not an empty 200 urlset (mirrors
+        # the landings child): an empty 200 invites infinite paging.
+        # Page 1 stays a valid empty urlset — the index advertises it.
+        raise HTTPException(404, "Sitemap page not found")
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
@@ -16041,7 +16413,8 @@ async def _sitemap_max_updated(skip: int = 0) -> Optional[str]:
 async def _build_sitemap_index_xml() -> str:
     site = _sitemap_site_url()
     count = await db.listings.count_documents(public_listing_filter({}))
-    listing_pages = max(1, math.ceil(count / _SITEMAP_LISTING_PAGE_SIZE))
+    listing_pages = max(1, min(_SITEMAP_MAX_LISTING_PAGES,
+                               math.ceil(count / _SITEMAP_LISTING_PAGE_SIZE)))
     # Static child carries the hub section, whose freshness is the
     # newest public listing; each listings child is dated by the
     # freshest listing on that page. Omit lastmod when unknown.
@@ -16127,7 +16500,7 @@ async def _cached_sitemap_document(kind: str, page: Optional[int] = None) -> str
         document = await _build_landing_sitemap_xml(page)
         _SITEMAP_CACHE["landing_pages"][page] = document
     elif kind == "listings":
-        if not page:
+        if not page or page > _SITEMAP_MAX_LISTING_PAGES:
             raise HTTPException(404, "Sitemap page not found")
         cached = _SITEMAP_CACHE["listing_pages"].get(page)
         if fresh and cached:
@@ -16155,6 +16528,8 @@ def _sitemap_cache_invalidate():
 def _listing_is_indexable(listing: dict) -> bool:
     """Mirror the public-discovery rule before announcing a listing to crawlers."""
     if listing.get("status") != "active" or listing.get("is_demo") is True:
+        return False
+    if listing.get("seller_banned") is True:
         return False
     if listing.get("moderation") not in {None, "approved"}:
         return False
@@ -16278,12 +16653,32 @@ Use only public, approved inventory. Agent search and MCP are rate-limited per I
 """
 
 
-def _agent_llms_txt() -> str:
-    return _seo.llms_txt(_agent_site_url(), CATEGORIES)
+def _agent_llms_txt(indexable_hubs=None) -> str:
+    return _seo.llms_txt(_agent_site_url(), CATEGORIES,
+                         indexable_hubs=indexable_hubs)
 
 
-def _agent_llms_full_txt() -> str:
-    return _seo.llms_full_txt(_agent_site_url(), CATEGORIES)
+def _agent_llms_full_txt(indexable_hubs=None) -> str:
+    return _seo.llms_full_txt(_agent_site_url(), CATEGORIES,
+                              indexable_hubs=indexable_hubs)
+
+
+async def _llms_indexable_hubs() -> set:
+    """Gate-clearing category-hub paths for llms links.
+
+    Same cached hub rows as the sitemap/internal links, so llms never
+    links a thin/noindex hub. Fail-closed and time-bounded: llms is a
+    static-feeling document and must not hang on Mongo — on timeout
+    or error it links no hubs (the sitemap index still routes agents
+    to every indexable URL) rather than linking ungated ones.
+    """
+    try:
+        rows = await asyncio.wait_for(_hub_sitemap_rows_cached(),
+                                      timeout=5.0)
+    except Exception:
+        return set()
+    return {row["path"] for row in rows or []
+            if str(row.get("path") or "").startswith("/category/")}
 
 
 def _agent_skill_public_listing_search() -> str:
@@ -16647,7 +17042,8 @@ async def llms_txt():
     site = _agent_site_url()
     # llms.txt is markdown: serve text/markdown, not text/plain
     # (S4 closure; agents key parsing off the media type).
-    return Response(content=_agent_llms_txt(),
+    return Response(content=_agent_llms_txt(
+                        await _llms_indexable_hubs()),
                     media_type="text/markdown; charset=utf-8", headers={
         "Cache-Control": "public, max-age=900",
         "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
@@ -16658,7 +17054,8 @@ async def llms_txt():
 @app.api_route("/llms-full.txt", methods=["GET", "HEAD"], include_in_schema=False)
 async def llms_full_txt():
     site = _agent_site_url()
-    return Response(content=_agent_llms_full_txt(),
+    return Response(content=_agent_llms_full_txt(
+                        await _llms_indexable_hubs()),
                     media_type="text/markdown; charset=utf-8", headers={
         "Cache-Control": "public, max-age=900",
         "Content-Signal": "ai-train=no, search=yes, ai-input=yes",
@@ -17697,6 +18094,41 @@ def _sector_listing_query(sector: str, country: str,
     return public_listing_filter_for_country(country, extra)
 
 
+def _landing_cache_headers(headers: dict, request: Request, *,
+                           pinned: bool) -> dict:
+    """Cache policy for landing bot HTML / agent markdown.
+
+    Mirror the JSON twins (/api/seo/landing, /api/seo/market-report):
+    when the country is pinned by the URL (explicit ?country_code= or
+    a city node in the path) the document is one market's and may be
+    shared-cached (public + Vary). When the country was resolved from
+    geo header / cookie / default, the same URL serves different
+    markets to different visitors, so a shared cache must never store
+    it: private, no-store, with the resolving inputs named in Vary.
+    """
+    if pinned:
+        return headers
+    headers = dict(headers)
+    headers["Cache-Control"] = "private, no-store"
+    vary = [v.strip() for v in
+            str(headers.get("Vary") or "").split(",") if v.strip()]
+    for name in ("Cookie", "CF-IPCountry", "X-Vercel-IP-Country"):
+        if name not in vary:
+            vary.append(name)
+    headers["Vary"] = ", ".join(vary)
+    return headers
+
+
+def _landing_country_pinned(request: Request, page_type: str) -> bool:
+    """True when the landing URL itself pins the country: explicit
+    ?country_code=, or a city-scoped page type (city node in path,
+    answer pages included)."""
+    if request.query_params.get("country_code") is not None:
+        return True
+    return page_type in ("city", "city-category", "city-make-model",
+                         "jobs-city") or page_type.startswith("answer-")
+
+
 async def _serve_landing(request: Request, *, page_type: str,
                          heading: str, canonical_path: str,
                          country: str, place_name: str, query: dict,
@@ -17757,7 +18189,10 @@ async def _serve_landing(request: Request, *, page_type: str,
             capsule=stats["capsule"], intro=intro,
             listings_heading=listings_heading,
             link_blocks=link_blocks)
-        headers = _agent_markdown_headers(markdown, vary="User-Agent")
+        headers = _landing_cache_headers(
+            _agent_markdown_headers(markdown, vary="User-Agent"),
+            request,
+            pinned=_landing_country_pinned(request, page_type))
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
         return Response(content=markdown, media_type="text/markdown",
@@ -17771,7 +18206,10 @@ async def _serve_landing(request: Request, *, page_type: str,
             alternates=alternates, link_blocks=link_blocks,
             breadcrumb=breadcrumb, about=about, intro=intro,
             listings_heading=listings_heading)
-        headers = _agent_public_headers(vary="User-Agent, Accept")
+        headers = _landing_cache_headers(
+            _agent_public_headers(vary="User-Agent, Accept"),
+            request,
+            pinned=_landing_country_pinned(request, page_type))
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
         return HTMLResponse(html, headers=headers)
@@ -17972,7 +18410,9 @@ async def primary_category_page(category_key: str, request: Request):
         markdown = _category_agent_markdown(
             category, count, listings, hub_country,
             capsule=stats["capsule"])
-        headers = _agent_markdown_headers(markdown, vary="User-Agent")
+        headers = _landing_cache_headers(
+            _agent_markdown_headers(markdown, vary="User-Agent"),
+            request, pinned=_supplied_cc is not None)
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
         return Response(content=markdown, media_type="text/markdown", headers=headers)
@@ -17994,7 +18434,9 @@ async def primary_category_page(category_key: str, request: Request):
         guide_links = _guide_links(category_key, _sitemap_site_url())
         if guide_links:
             link_blocks.append(("أدلة شراء ذات صلة", guide_links))
-        headers = _agent_public_headers(vary="User-Agent, Accept, Cookie")
+        headers = _landing_cache_headers(
+            _agent_public_headers(vary="User-Agent, Accept, Cookie"),
+            request, pinned=_supplied_cc is not None)
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
         return HTMLResponse(_category_seo_html(
@@ -18824,7 +19266,13 @@ async def seo_landing_data(request: Request, type: str,
     unsupported explicit country is a 404, never another market.
     """
     page_type = str(type or "").strip().lower()
-    if page_type not in _seo.LANDING_MIN_LISTINGS:
+    # Answer pages have their own endpoint (/api/seo/answer); they are
+    # in LANDING_MIN_LISTINGS for the gate but are not landing types
+    # here — accepting them fell through to the city branch with no
+    # node and 500ed. Unknown/answer types are a clean 404.
+    if page_type not in ("country-category", "city", "city-category",
+                         "make-model", "city-make-model",
+                         "jobs-segment", "jobs-city"):
         return JSONResponse({"detail": "Unknown landing type"},
                             status_code=404)
     # Type/city combos must match the page the gate describes:
@@ -19423,7 +19871,11 @@ async def _serve_market_report(request: Request, scope: dict):
             breakdowns=data["breakdowns"], as_of=data["as_of"],
             window_start=data["window_start"],
             link_blocks=link_blocks)
-        headers = _agent_markdown_headers(markdown, vary="User-Agent")
+        headers = _landing_cache_headers(
+            _agent_markdown_headers(markdown, vary="User-Agent"),
+            request,
+            pinned=bool(scope.get("node"))
+            or request.query_params.get("country_code") is not None)
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
         return Response(content=markdown, media_type="text/markdown",
@@ -19449,7 +19901,10 @@ async def _serve_market_report(request: Request, scope: dict):
             scope, site, not thin),
         dataset_url=_report_dataset_url(scope, site),
         spatial_type=scope["spatial_type"])
-    headers = _agent_public_headers(vary="User-Agent, Accept")
+    headers = _landing_cache_headers(
+        _agent_public_headers(vary="User-Agent, Accept"), request,
+        pinned=bool(scope.get("node"))
+        or request.query_params.get("country_code") is not None)
     if thin:
         headers["X-Robots-Tag"] = "noindex, follow"
     if not is_bot:
@@ -21070,6 +21525,13 @@ async def startup():
             {"is_boosted": {"$exists": False}}, {"$set": {"is_boosted": False}})
     except Exception as _e:
         logger.warning(f"[startup] is_boosted backfill failed: {_e}")
+    # Banned-seller denormalization backfill (see _backfill_seller_banned):
+    # pre-existing bans must leave public/SEO discovery without a re-ban.
+    try:
+        logger.info("[startup] seller_banned backfill: %s",
+                    await _backfill_seller_banned())
+    except Exception as _e:
+        logger.warning(f"[startup] seller_banned backfill failed: {_e}")
     await _safe_index(db.listings, "slug")  # NEW: fast lookup by SEO slug
     await _safe_index(db.listings, "is_demo")  # NEW: fast demo filter / bulk delete
     await _safe_index(db.listings, [("created_at", -1)])  # NEW: list-newest pagination

@@ -315,12 +315,17 @@ def test_admin_crud_and_audit(client):
                      json={"parent_id": child["id"]})
     assert cycle.status_code == 422
 
+    # Round 10: parent with active children cannot be deactivated.
+    blocked = tc.delete(f"/api/locations/admin/nodes/{node_id}")
+    assert blocked.status_code == 422
+    assert tc.delete(
+        f"/api/locations/admin/nodes/{child['id']}").status_code == 200
     deleted = tc.delete(f"/api/locations/admin/nodes/{node_id}")
     assert deleted.status_code == 200
     assert db.locations.docs[node_id]["active"] is False  # soft delete
     assert [a[1] for a in audit] == [
         "location_create", "location_update", "location_create",
-        "location_deactivate"]
+        "location_deactivate", "location_deactivate"]
 
 
 def test_admin_api_unwired_is_503_not_open():

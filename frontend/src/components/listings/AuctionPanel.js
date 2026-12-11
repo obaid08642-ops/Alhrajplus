@@ -15,7 +15,7 @@ import { useAuctionLive } from "@/hooks/useAuctionLive";
 export default function AuctionPanel({ listing, user, isOwner, onLogin }) {
     const { lang } = useI18n();
     const state = listing.auction_state || {};
-    const live = useAuctionLive(listing.id);
+    const live = useAuctionLive(listing.id, listing.country_code);
     const [bids, setBids] = useState([]);
     const [amount, setAmount] = useState("");
     const [busy, setBusy] = useState(false);

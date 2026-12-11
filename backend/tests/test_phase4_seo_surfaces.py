@@ -20,7 +20,9 @@ def test_hub_country_precedence():
 
 def test_category_hub_html_is_single_market():
     category = server._category_definition("phones")
-    eg = server._category_seo_html(category, 12, [], "EG")
+    eg = server._category_seo_html(
+        category, 12, [], "EG", distinct_sellers=4,
+        capsule={"distinct_local_text": True, "text_ar": "حقائق"})
     assert "موبايلات وتابلت" in eg
     assert "في مصر" in eg
     assert "canonical\" href=\"https://www.alhraj.online/category/phones?country_code=EG\"" in eg
@@ -29,8 +31,10 @@ def test_category_hub_html_is_single_market():
     # ar-SA appears when SA is passed as indexable.
     assert 'hreflang="ar-EG"' in eg and 'hreflang="x-default"' in eg
     assert 'hreflang="ar-SA"' not in eg
-    both = server._category_seo_html(category, 12, [], "EG",
-                                     indexable_countries=["EG", "SA"])
+    both = server._category_seo_html(
+        category, 12, [], "EG", indexable_countries=["EG", "SA"],
+        distinct_sellers=4,
+        capsule={"distinct_local_text": True, "text_ar": "حقائق"})
     assert 'hreflang="ar-SA"' in both
     # Cross-country body links follow the hreflang rule: only
     # indexable hubs are linked (S3 closure: thin hubs are
@@ -157,7 +161,9 @@ def test_city_html_index_threshold_and_links():
         category_links=[("سيارات في الرياض",
                          "https://www.alhraj.online/city/sa-ruh/cars")],
         sibling_links=[("إعلانات جدة",
-                        "https://www.alhraj.online/city/sa-jed")])
+                        "https://www.alhraj.online/city/sa-jed")],
+        distinct_sellers=5,
+        capsule={"distinct_local_text": True, "text_ar": "حقائق"})
     assert 'content="index, follow' in rich
     assert "إعلانات الرياض" in rich and "25" in rich
     assert "/city/sa-ruh/cars" in rich and "/city/sa-jed" in rich
@@ -199,8 +205,10 @@ class _AggDB:
 
 def test_sitemap_hub_rows_thresholds():
     rows = [
-        {"_id": {"category": "cars", "country": "SA", "city_id": "sa-ruh"}, "n": 10},
-        {"_id": {"category": "phones", "country": "SA", "city_id": "sa-ruh"}, "n": 2},
+        {"_id": {"category": "cars", "country": "SA", "city_id": "sa-ruh"}, "n": 10,
+         "sellers": ["a", "b", "c", "d"]},
+        {"_id": {"category": "phones", "country": "SA", "city_id": "sa-ruh"}, "n": 2,
+         "sellers": ["a", "b"]},
         {"_id": {"category": "cars", "country": "EG", "city_id": "eg-cai"}, "n": 1},
         {"_id": {"category": "bogus", "country": "SA", "city_id": "sa-ruh"}, "n": 99},
     ]

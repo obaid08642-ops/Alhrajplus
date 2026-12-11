@@ -41,6 +41,14 @@ class Listings:
         assert field == "category"
         return ["cars"] if self.count else []
 
+    def aggregate(self, pipeline):
+        # Hub aggregation unavailable -> counted fallback rows; the
+        # distinct-seller count ($count stage) proves seller diversity
+        # (unknown sellers fail closed in landing_gate).
+        if any("$count" in stage for stage in pipeline):
+            return Cursor([{"n": 4}])
+        raise RuntimeError("aggregation unavailable in fake")
+
 
 class DB:
     def __init__(self, rows, count):

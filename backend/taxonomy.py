@@ -4411,6 +4411,10 @@ SPEC_SKIP_KEYS = {
     "model_3d_url", "end_time", "auction_end_at", "bid_increment",
     "current_bid", "is_auction", "is_story", "buy_now_price",
     "reserve_price", "price_mode",
+    # Contact details are never specs: a legacy custom_fields phone /
+    # whatsapp / email must not leak into bot HTML / JSON-LD spec rows
+    # (contact stays behind the platform's masked/contact flow).
+    "contact_phone", "whatsapp", "email", "seller_phone", "phone",
 }
 
 # Legacy custom_fields keys holding a taxonomy field's value on old
@@ -4574,6 +4578,11 @@ def listing_spec_rows(listing, lang="ar", country=None):
         applicable_keys = {f["key"] for f in fields if applicable(f)}
         for field in fields:
             key = field["key"]
+            if key in SPEC_SKIP_KEYS:
+                # Even a (future) taxonomy field named like a contact /
+                # system key never renders as a spec row.
+                seen.add(key)
+                continue
             if key in seen:
                 continue
             if not applicable(field):

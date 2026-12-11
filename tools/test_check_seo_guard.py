@@ -420,6 +420,11 @@ def build_tree(root: Path, overrides: dict[str, str] | None = None) -> Path:
             'api.get("/seo/guide"); api.get("/seo/guides");',
         "tools/seo_guard_allowlist.json": json.dumps(
             {"same_as": {}, "img_alt": {}}),
+        "vercel.json": json.dumps({"rewrites": [
+            {"source": source,
+             "destination": f"https://backend.example{source}"}
+            for source in guard.REQUIRED_VERCEL_REWRITES] + [
+            {"source": "/(.*)", "destination": "/index.html"}]}),
     }
     files.update(overrides or {})
     for rel, content in files.items():
@@ -453,6 +458,17 @@ class SeoGuardTest(unittest.TestCase):
                   if not r.ok]
         self.assertEqual(failed, [])
         self.assertGreaterEqual(len(results), 25)
+
+    def test_missing_vercel_landing_rewrite_fails(self):
+        rewrites = [{"source": source,
+                     "destination": f"https://backend.example{source}"}
+                    for source in guard.REQUIRED_VERCEL_REWRITES
+                    if source != "/model/:path*"]
+        rewrites.append({"source": "/(.*)",
+                         "destination": "/index.html"})
+        self.assertFails(
+            {"vercel.json": json.dumps({"rewrites": rewrites})},
+            "vercel.rewrites")
 
     def test_training_bot_allowed_fails(self):
         self.assertFails(
