@@ -300,7 +300,8 @@ def main():
                 "post_type": "offer", "job_title": "مندوب مبيعات",
                 "experience": "1_2", "employment_type": "full_time",
                 "workplace_type": "on_site", "vacancies": 2,
-                "salary_mode": "disclosed", "cv_required": True,
+                "salary_mode": "disclosed", "salary_min": 6000,
+                "cv_required": True,
             },
             "city": "الرياض", "show_phone": False,
         }, headers=h_sa)
@@ -603,7 +604,8 @@ def main():
                     "post_type": "offer", "job_title": "مندوب",
                     "experience": "1_2", "employment_type": "full_time",
                     "workplace_type": "on_site", "vacancies": 1,
-                    "salary_mode": "disclosed", "cv_required": False,
+                    "salary_mode": "disclosed", "salary_min": 5000,
+                    "cv_required": False,
                 },
                 "city": "الرياض", "show_phone": False,
             }
@@ -2493,15 +2495,22 @@ def main():
                   and r_bad.status_code in (200, 400, 422),
                   f"in={lid6 in in_band} out={lid6 in out_band} "
                   f"bad={r_bad.status_code}")
-            r_ft = c.get("/api/search", params={"q": tok6,
-                                                "country_code": "SA"})
-            r_ft_eg = c.get("/api/search", params={"q": tok6,
-                                                   "country_code": "EG"})
-            check("r6 search: full-text SA finds, EG excludes",
+            # POST90: legacy GET /api/search retired; full-text is
+            # /api/listings?q= (same engine + country isolation).
+            r_ft = c.get("/api/listings", params={"q": tok6,
+                                                  "country_code": "SA"})
+            r_ft_eg = c.get("/api/listings", params={"q": tok6,
+                                                     "country_code": "EG"})
+            r_ft_retired = c.get("/api/search", params={"q": tok6,
+                                                        "country_code": "SA"})
+            check("r6 search: full-text SA finds, EG excludes, "
+                  "legacy /search 404",
                   lid6 in [i.get("id") for i in r_ft.json().get("items", [])]
                   and lid6 not in [i.get("id")
-                                   for i in r_ft_eg.json().get("items", [])],
-                  f"sa={r_ft.status_code} eg={r_ft_eg.status_code}")
+                                   for i in r_ft_eg.json().get("items", [])]
+                  and r_ft_retired.status_code == 404,
+                  f"sa={r_ft.status_code} eg={r_ft_eg.status_code} "
+                  f"retired={r_ft_retired.status_code}")
             # Favorites toggle/check/list + no hidden-phone leak.
             r_f1 = c.post(f"/api/favorites/{lid6}", headers=h6_buyer)
             r_fc = c.get(f"/api/favorites/{lid6}/check", headers=h6_buyer)
@@ -2655,10 +2664,12 @@ def main():
                                headers=h6_buyer)
             r_ai_anon = c.post("/api/ai/suggest-category",
                                json={"title": "كامري"})
-            r_ai_price = c.post("/api/ai/price-suggest", json={
+            # POST90: duplicate /api/ai/price-suggest retired;
+            # /api/listings/suggest-price is the surviving surface.
+            r_ai_price = c.post("/api/listings/suggest-price", json={
                 "category": "cars", "country_code": "SA"})
             check("r6 AI: provider status admin-only, suggest-category "
-                  "needs auth, price-suggest answers or 4xx (no 500)",
+                  "needs auth, suggest-price answers or 4xx (no 500)",
                   r_ai_admin.status_code in (401, 403)
                   and r_ai_anon.status_code in (401, 403)
                   and r_ai_price.status_code < 500,
@@ -3775,13 +3786,20 @@ def main():
                             {"public_id": _story_pid9,
                              "resource_type": "image"},
                             {"public_id": _orphan_pid9,
+                             "resource_type": "image"},
+                            {"public_id": f"evil/{_uid9sa}/x",
                              "resource_type": "image"}]})
             _det9 = {d["public_id"]: d.get("status")
                      for d in _r.json().get("details", [])}
-            check("r9 media delete: avatar folder refused, in-use kept, orphan deleted",
-                  _r.status_code == 200 and _r.json().get("deleted") == 1
-                  and _det9.get(f"avatars/{_uid9sa}/x") == "folder_not_allowed"
-                  and _det9.get(_story_pid9) == "in_use",
+            # POST90 widening: avatar-folder orphans are deletable
+            # under the same admin auth (in-use recheck still
+            # protects live assets); unknown folders still refused.
+            check("r9 media delete: avatar orphan deleted, in-use kept, "
+                  "unknown folder refused",
+                  _r.status_code == 200 and _r.json().get("deleted") == 2
+                  and _det9.get(f"avatars/{_uid9sa}/x") == "ok"
+                  and _det9.get(_story_pid9) == "in_use"
+                  and _det9.get(f"evil/{_uid9sa}/x") == "folder_not_allowed",
                   f"{_r.status_code} {_det9}")
         finally:
             server.cloudinary.api.resources = _orig_res9
@@ -4078,7 +4096,7 @@ def main():
               and server._rl_kind("/api/analytics/events", "POST") == "analytics"
               and server._rl_kind("/api/support/tickets", "POST") == "support"
               and server._rl_kind("/api/watches", "POST") == "watches"
-              and server._rl_kind("/api/geo/search", "GET") == "geo"
+              and server._rl_kind("/api/geo/reverse", "GET") == "geo"
               and server._rl_kind("/api/admin/users", "GET") == "admin"
               and server._rl_kind("/api/verify/phone", "GET") == "verify", "")
         _orig_verify_limit9 = server._RL_LIMITS["verify"]
@@ -5153,8 +5171,10 @@ def main():
                   _r.status_code == 400, f"{_r.status_code}")
         _r = c.get("/api/meta/theme")
         _r2 = c.get("/api/meta/countries")
-        _r3 = c.get("/api/meta/car-brands")
-        _r4 = c.get("/api/meta/phone-brands")
+        # POST90: meta/car-brands + phone-brands retired;
+        # catalog/cars + catalog/phones are the successors.
+        _r3 = c.get("/api/meta/catalog/cars")
+        _r4 = c.get("/api/meta/catalog/phones")
         _r5 = c.get("/api/meta/client-contract")
         _r6 = c.get("/api/meta/feature-flags")
         _r7 = c.get("/api/meta/taxonomy-legacy-map")
@@ -5361,12 +5381,13 @@ def main():
         check("r13 broadcast blank/bad-url 422",
               _r.status_code == 422 and _r2.status_code == 422,
               f"{_r.status_code}/{_r2.status_code}")
-        # C: geo/seo/static guards.
+        # C: geo/seo/static guards. POST90: legacy geo/search
+        # retired (locations/children?q= is the successor, covered
+        # by the locations checks) — it must answer 404, not data.
         _r = c.get("/api/geo/search?q=%20%20&country=EG")
         _r2 = c.get("/api/geo/search?q=Cairo&lang=xx")
-        check("r13 geo blank q empty, bad lang 422",
-              _r.status_code == 200 and _r.json() == []
-              and _r2.status_code == 422,
+        check("r13 geo/search retired 404",
+              _r.status_code == 404 and _r2.status_code == 404,
               f"{_r.status_code}/{_r2.status_code}")
         _r = c.get("/api/seo/listing/no-such-id13")
         check("r13 seo listing 404 no-store noindex",
@@ -5746,7 +5767,7 @@ def main():
         # Price stats: unknown category 422 + RL bucket header.
         _r = c.post("/api/listings/suggest-price",
                     json={"category": "nope15", "country_code": "SA"})
-        _r2 = c.post("/api/ai/price-suggest",
+        _r2 = c.post("/api/listings/suggest-price",
                      json={"category": "cars", "country_code": "SA"})
         check("r15b price stats category 422 + rl + currency",
               _r.status_code == 422 and _r2.status_code == 200
@@ -6167,13 +6188,14 @@ def main():
               f"{_r.status_code}/{_r2.status_code}/{_r3.status_code}/"
               f"{_r4.status_code}")
         c.cookies.clear()
-        # Geo invalid country fails closed without upstream.
+        # POST90: legacy geo/cities + geo/districts retired
+        # (locations/children cascade is the successor, covered
+        # above) — both must answer 404 for any country.
         _r = c.get("/api/geo/cities", params={"country": "US"})
         _r2 = c.get("/api/geo/districts",
                     params={"city": "Riyadh", "country": "US"})
-        check("r15c geo cities/districts unsupported country []",
-              _r.status_code == 200 and _r.json() == []
-              and _r2.status_code == 200 and _r2.json() == [],
+        check("r15c geo cities/districts retired 404",
+              _r.status_code == 404 and _r2.status_code == 404,
               f"{_r.status_code}/{_r2.status_code}")
         # Answer/market cc mismatch (real SA city from meta).
         _r = c.get("/api/meta/countries")
@@ -6985,8 +7007,8 @@ def main():
                 "call_offer")
             return _inv, _ans, _late
         _inv, _ans, _late = _run9(_call16b())
-        check("r16b call invite/answer, late offer rejected",
-              bool(_inv) and bool(_ans) and _late is None,
+        check("r16b call invite/answer, ICE-restart offer allowed",
+              bool(_inv) and bool(_ans) and bool(_late),
               f"{_inv and _inv.get('status')} {_ans and _ans.get('status')}")
         # Auction WS banned/test terminal = 1008; seq bound.
         async def _seed16b_auc():
@@ -7203,35 +7225,22 @@ def main():
               and "x-ratelimit-limit" in _r3.headers
               and "no-store" in _r3.headers.get("cache-control", ""),
               f"{_r.status_code}/{_r2.status_code}/{_r3.status_code} {_se}")
-        # 2 draft-listing bounds/country/material reminded.
+        # 2 draft-listing retired (POST90): the alert-only snapshot
+        # route is gone; listing-drafts (covered by the draft
+        # checks) is the successor. POST + DELETE must 404 and
+        # write no snapshot row.
         _r = c.post("/api/users/me/draft-listing", headers=_hc, json={
-            "title": "t" * 121})
-        _r2 = c.post("/api/users/me/draft-listing", headers=_hc, json={
             "title": "Draft16c", "category": "cars", "city": "Riyadh",
             "price": 100, "images_count": 2})
-        async def _dl16c(mark=False):
-            if mark:
-                await server.db.draft_listings.update_one(
-                    {"user_id": _uidc}, {"$set": {"reminded": True}})
+        _r5 = c.delete("/api/users/me/draft-listing", headers=_hc)
+        async def _dl16c():
             return await server.db.draft_listings.find_one(
                 {"user_id": _uidc}, {"_id": 0})
-        _run9(_dl16c(mark=True))
-        _r3 = c.post("/api/users/me/draft-listing", headers=_hc, json={
-            "title": "Draft16c", "category": "cars", "city": "Riyadh",
-            "price": 100, "images_count": 2})
-        _dl_same = _run9(_dl16c())
-        _r4 = c.post("/api/users/me/draft-listing", headers=_hc, json={
-            "title": "Draft16c changed", "category": "cars",
-            "city": "Riyadh", "price": 100, "images_count": 2})
-        _dl_changed = _run9(_dl16c())
-        _r5 = c.delete("/api/users/me/draft-listing", headers=_hc)
-        check("r16c draft-listing bounds/country/material reminded/delete",
-              _r.status_code == 422 and _r2.status_code == 200
-              and _dl_same.get("reminded") is True
-              and _dl_same.get("country_code") == "SA"
-              and _dl_changed.get("reminded") is False
-              and _r5.json().get("deleted") == 1,
-              f"{_r.status_code} {_dl_same} {_dl_changed} {_r5.text[:60]}")
+        _dl_row = _run9(_dl16c())
+        check("r16c draft-listing retired 404, no snapshot written",
+              _r.status_code == 404 and _r5.status_code == 404
+              and _dl_row is None,
+              f"{_r.status_code}/{_r5.status_code} {_dl_row}")
         # 3 cars summary list/null required/documents merge/media.
         _r = c.post("/api/users/me/cars", headers=_hc, json={
             "payload": {"brand": "Toyota", "model": "Camry",
@@ -7470,6 +7479,55 @@ def main():
               f"{_rsuggest.status_code}/{_rsuggest_bad.status_code}/"
               f"{_rsuggest_long.status_code}/"
               f"{_rhist_noall.status_code}/{_rhist_all.text[:60]}")
+        # Strong search: token/prefix autocomplete narrows, similar
+        # rail widens model+year with nearest area first, EG isolated.
+        async def _seed_strong_search():
+            def _doc(lid, title, cc="SA", district="", city="الرياض",
+                     region="الرياض", year=2020, model="camry"):
+                doc = {
+                    "id": lid, "title": title, "country_code": cc,
+                    "status": "active", "moderation": "approved",
+                    "category": "cars", "subcategory": "sedan",
+                    "district": district, "city": city, "region": region,
+                    "custom_fields": {"brand": "toyota", "model": model,
+                                      "year": year},
+                    "images": [], "views": 10,
+                    "created_at": "2026-12-01T00:00:00+00:00",
+                    "updated_at": "2026-12-01T00:00:00+00:00",
+                }
+                return server.apply_search_index(doc)
+            await server.db.listings.insert_many([
+                _doc(f"ss-base-{suffix}", f"زبرجد{suffix} كامري",
+                     district="الملقا"),
+                _doc(f"ss-near-{suffix}", f"زبرجد{suffix} كامري قريبة",
+                     district="الملقا"),
+                _doc(f"ss-far-{suffix}", f"زبرجد{suffix} كامري بعيدة",
+                     city="جدة", region="مكة"),
+                _doc(f"ss-plus1-{suffix}", f"زبرجد{suffix} كامري أحدث",
+                     district="الملقا", year=2021),
+                _doc(f"ss-eg-{suffix}", f"زبرجد{suffix} كامري مصرية",
+                     cc="EG", city="القاهرة", region="القاهرة"),
+            ])
+        asyncio.run(_seed_strong_search())
+        _ss_sugg = c.get("/api/search/suggest", params={
+            "q": f"زبرجد{suffix} كامري قر", "country_code": "SA"})
+        _ss_items = (_ss_sugg.json().get("items")
+                     if _ss_sugg.status_code == 200 else [])
+        _ss_sim = c.get(f"/api/listings/ss-base-{suffix}/similar",
+                        params={"country_code": "SA", "limit": 12})
+        _ss_ids = [d.get("id") for d in (_ss_sim.json()
+                   if _ss_sim.status_code == 200 else [])
+                   if isinstance(d, dict)]
+        check("strong search: suggest narrows, similar tier+geo, EG isolated",
+              _ss_sugg.status_code == 200
+              and _ss_items == [f"زبرجد{suffix} كامري قريبة"]
+              and _ss_ids[:3] == [f"ss-near-{suffix}",
+                                  f"ss-far-{suffix}",
+                                  f"ss-plus1-{suffix}"]
+              and f"ss-eg-{suffix}" not in _ss_ids
+              and "search_tokens" not in _ss_sim.text
+              and "search_prefixes" not in _ss_sim.text,
+              f"sugg={_ss_items} sim={_ss_ids[:4]}")
         # 15 listing-drafts DELETE malformed media shape-safe.
         async def _draft16c():
             await server.db.listing_drafts.insert_one({
@@ -7522,7 +7580,8 @@ def main():
                         headers=_hc, json={
                             "title": "Preview16c", "category": "cars",
                             "country_code": "SA"})
-        _rstories = c.get("/api/stories",
+        # POST90: /api/stories alias retired; listings/stories is it.
+        _rstories = c.get("/api/listings/stories",
                           params={"country_code": "SA"})
         _rdeal = c.get(f"/api/admin/seo/deal-post/watch16c-{suffix}",
                        headers=_h9admin)
@@ -8091,13 +8150,19 @@ def main():
                 "text": "ادفع عربون من رابط الدفع "
                         "https://pay-x.com/checkout وارسل رمز التحقق "
                         "وامسح رمز QR"}, headers=h_scammer)
+            check("sliceB chat: scam link+OTP send BLOCKED (owner law)",
+                  r_scam.status_code == 422
+                  and "chat_message_blocked" in r_scam.text,
+                  f"status={r_scam.status_code} {r_scam.text[:160]}")
+            r_scam = c.post("/api/chat/send", json={
+                "receiver_id": victim_id,
+                "text": "ادفع عربون مقدما وامسح رمز QR عند الاستلام"},
+                headers=h_scammer)
             scam = r_scam.json() if r_scam.status_code == 200 else {}
-            check("sliceB chat: scam send flagged, never blocked",
+            check("sliceB chat: warn-only QR+advance flagged, sent",
                   r_scam.status_code == 200
-                  and scam.get("safety_warning_codes") == [
-                      "payment_link", "qr_code", "otp_code",
-                      "advance_payment"]
-                  and len(scam.get("safety_warnings") or []) == 4,
+                  and set(scam.get("safety_warning_codes") or []) == {
+                      "qr_code", "advance_payment"},
                   f"status={r_scam.status_code} "
                   f"codes={scam.get('safety_warning_codes')}")
             r_benign = c.post("/api/chat/send", json={
@@ -8122,10 +8187,9 @@ def main():
             if isinstance(hist, dict):
                 hist = hist.get("messages") or []
             check("sliceB chat: flags on conversation + history",
-                  convo.get("safety_warning_codes") == [
-                      "payment_link", "qr_code", "otp_code",
-                      "advance_payment"]
-                  and convo.get("safety_warning_count") == 4
+                  set(convo.get("safety_warning_codes") or []) == {
+                      "qr_code", "advance_payment"}
+                  and convo.get("safety_warning_count") == 2
                   and any(m.get("id") == scam.get("id")
                           and m.get("safety_warning_codes")
                           for m in hist),
@@ -8134,11 +8198,11 @@ def main():
             # flagged message; duplicate report is idempotent.
             r_rep = c.post(
                 f"/api/chat/messages/{scam.get('id')}/report",
-                json={"reason": "scam_safety_warning:payment_link"},
+                json={"reason": "scam_safety_warning:advance_payment"},
                 headers=h_victim)
             r_rep2 = c.post(
                 f"/api/chat/messages/{scam.get('id')}/report",
-                json={"reason": "scam_safety_warning:payment_link"},
+                json={"reason": "scam_safety_warning:advance_payment"},
                 headers=h_victim)
             check("sliceB chat: flagged message report + dedupe",
                   r_rep.status_code == 200
@@ -8264,15 +8328,17 @@ def main():
                   f"real={sorted(c_rp)} photo={sorted(c_ph)}")
             r_bad1 = c.get("/api/listings", params={
                 "country_code": "SA", "seller_type": "dealer"})
-            r_bad2 = c.get("/api/search", params={
+            # POST90: legacy /api/search retired; /api/listings
+            # carries the same seller-filter validation + filters.
+            r_bad2 = c.get("/api/listings", params={
                 "q": ctok, "country_code": "SA",
                 "min_trust": "gold"})
-            r_s = c.get("/api/search", params={
+            r_s = c.get("/api/listings", params={
                 "q": ctok, "country_code": "SA",
                 "verified_only": "true"})
             c_s_ids = {i.get("id") for i in r_s.json().get(
                 "items", [])} if r_s.status_code == 200 else set()
-            check("sliceC bad enums 422, /search honours filters",
+            check("sliceC bad enums 422, listings honours filters",
                   r_bad1.status_code == 422
                   and r_bad2.status_code == 422
                   and c_s_ids == {c_shop},
