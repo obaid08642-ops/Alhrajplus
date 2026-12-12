@@ -131,8 +131,12 @@ def test_listing_events_use_indexnow_and_not_google_indexing_api_for_marketplace
     submitter = (Path(__file__).resolve().parents[1] / "seo_submitter.py").read_text(encoding="utf-8")
     assert "_google_idx_updated" not in source
     assert "_google_idx_deleted" not in source
-    assert "submit_google" not in submitter
-    assert "Indexing API is reserved" in submitter
+    # Google Indexing API exists for JobPosting pages ONLY; the
+    # marketplace listing path must never call it.
+    assert "submit_google_job_urls" in submitter
+    assert "JobPosting pages only" in submitter
+    assert "submit_google_job_urls" not in source.split(
+        "def _refresh_listing_discovery")[1].split("\ndef ")[0]
 
 
 def test_sitemap_and_robots_routes_support_crawler_head_requests():

@@ -64,7 +64,8 @@ def test_intent_variants():
     assert len(errors) == 3 and "company_name" not in out
     out, errors = tv.validate_custom_fields(
         "jobs", "accounting_finance",
-        {**BASE, "post_type": "offer", "expected_salary_min": 5000,
+        {**BASE, "post_type": "offer", "salary_min": 5000,
+         "expected_salary_min": 5000,
          "notice_period": "one_month"},
         enforce_required=True, country="SA")
     assert len(errors) == 2
@@ -77,6 +78,7 @@ def test_intent_variants():
     out, errors = tv.validate_custom_fields(
         "jobs", "accounting_finance",
         {**BASE, "post_type": "offer", "company_name": "شركة",
+         "salary_min": 5000,
          "vacancies": 2, "employer_type": "company"},
         enforce_required=True, country="SA")
     assert errors == [] and out["vacancies"] == 2
@@ -118,20 +120,30 @@ def test_dedupes_and_new_fields():
 def test_industry_derived_from_sector():
     out, errors = tv.validate_custom_fields(
         "jobs", "medical_healthcare",
-        {**BASE, "post_type": "offer", "industry": "it"},
+        {**BASE, "post_type": "offer", "salary_min": 5000,
+         "industry": "it"},
         enforce_required=True, country="SA")
     assert errors == [] and out["industry"] == "healthcare"
     assert FIELDS["industry"]["derive_from"] == "subcategory"
 
 
-def test_salary_mode_after_interview_drops_numbers():
+def test_salary_disclosure_wins_over_after_interview():
     out, errors = tv.validate_custom_fields(
         "jobs", "sales_retail",
         {**BASE, "post_type": "offer", "salary_mode": "after_interview",
          "salary_min": 5000, "salary_max": 7000},
         enforce_required=True, country="EG")
+    # No-fee rule: disclosed salary is mandatory for offers;
+    # numbers are kept and the mode normalizes to disclosed.
     assert errors == []
-    assert "salary_min" not in out and "salary_max" not in out
+    assert out["salary_min"] == 5000 and out["salary_max"] == 7000
+    assert out["salary_mode"] == "disclosed"
+    _out, errors = tv.validate_custom_fields(
+        "jobs", "sales_retail",
+        {**BASE, "post_type": "offer",
+         "salary_mode": "after_interview"},
+        enforce_required=True, country="EG")
+    assert any("salary_min" in e for e in errors)
 
 
 def test_skills_tags_normalized_and_capped():

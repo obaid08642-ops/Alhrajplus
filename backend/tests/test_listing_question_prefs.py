@@ -108,10 +108,10 @@ def test_opted_out_query_comments_unchanged():
 def test_send_push_skips_inherited_opt_out(monkeypatch):
     sent_to = []
 
-    async def fake_expo(tokens, title, body, data, image=None):
+    async def fake_expo(tokens, title, body, data, image=None, **kw):
         return 0, []
 
-    async def fake_web(subs, payload, on_gone):
+    async def fake_web(subs, payload, on_gone, **kw):
         return 0
 
     monkeypatch.setattr(push_service, "_send_expo", fake_expo)

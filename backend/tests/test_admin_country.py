@@ -90,6 +90,8 @@ class _DB:
         self.messages = _Coll([])
         self.conversations = _Coll([])
         self.admin_logs = _Coll([])
+        self.listing_questions = _Coll([])
+        self.reports = _Coll([])
 
 
 @pytest.fixture()

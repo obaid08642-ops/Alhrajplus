@@ -35,12 +35,19 @@ from motor.motor_asyncio import AsyncIOMotorClient
 # --------------------------------------------------------------------------
 # Constants
 # --------------------------------------------------------------------------
-BASE_URL = "https://platform-inspect.preview.emergentagent.com"
+# Phase 3: was a hardcoded dead preview URL (and hardcoded admin
+# credentials) — network suite now runs only against an explicitly
+# provided staging backend, and skips cleanly otherwise.
+# (Not REACT_APP_BACKEND_URL: conftest defaults that to localhost.)
+BASE_URL = (os.environ.get("E2E_BACKEND_URL") or "").rstrip("/")
+pytestmark = pytest.mark.skipif(
+    not BASE_URL,
+    reason="network suite: set E2E_BACKEND_URL to a staging backend")
 parsed = urlparse(BASE_URL)
-WS_BASE = f"wss://{parsed.netloc}/api/ws/chat"
+WS_BASE = f"{'wss' if parsed.scheme == 'https' else 'ws'}://{parsed.netloc}/api/ws/chat"
 
-ADMIN_EMAIL = "admin@harajplus.com"
-ADMIN_PASSWORD = "Admin@HarajPlus2026"
+ADMIN_EMAIL = os.environ.get("E2E_ADMIN_EMAIL", "")
+ADMIN_PASSWORD = os.environ.get("E2E_ADMIN_PASSWORD", "")
 
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
 DB_NAME = os.environ.get("DB_NAME", "haraj_plus_db")

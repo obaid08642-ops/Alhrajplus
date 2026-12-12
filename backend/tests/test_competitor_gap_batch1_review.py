@@ -38,6 +38,7 @@ ME = {"id": "me", "role": "user", "country_code": "SA", "name": "Me"}
 def db(monkeypatch):
     mock = AsyncMongoMockClient()["gap_batch1_review"]
     monkeypatch.setattr(server, "db", mock)
+    monkeypatch.setattr(server, "db_read", mock)
     return mock
 
 
@@ -377,15 +378,25 @@ def test_individual_filter_signals_outage_no_leak(db, monkeypatch):
             {"$set": {"store_name": "معرض",
                       "store_description": "سيارات"}})
 
-        async def outage(ids):
-            return {}
-        monkeypatch.setattr(server, "_seller_signals_map", outage)
+        # Normal path: storefront trader l1 excluded, genuine
+        # individual l-mine included (seller_type resolves via
+        # _seller_level_trader_ids since the set-wise rewrite, not
+        # _seller_signals_map).
         query = server.public_listing_filter_for_country("SA")
         await server._apply_seller_filters(
             query, "SA", {"seller_type": "individual"})
         got = {d["id"] async for d in db.listings.find(query)}
-        # Unknown-signal sellers are excluded, never presented as
-        # checked individuals (storefront trader l1 must not leak).
+        assert got == {"l-mine"}
+        # Outage path: trader resolution failing yields an honest
+        # empty result, never unchecked rows labelled individual.
+        async def outage(cc):
+            raise RuntimeError("signals down")
+        monkeypatch.setattr(
+            server, "_seller_level_trader_ids", outage)
+        query = server.public_listing_filter_for_country("SA")
+        await server._apply_seller_filters(
+            query, "SA", {"seller_type": "individual"})
+        got = {d["id"] async for d in db.listings.find(query)}
         assert got == set()
     run(scenario())
 
@@ -398,9 +409,15 @@ def test_search_total_is_exact_not_page_size(db):
                         description="كامري")
                 for i in range(25)]
         await db.listings.insert_many(rows)
-        resp = await server.search_listings(
-            req(), q="كامري", country_code="SA", limit=20)
-        body = json.loads(resp.body)
+        # Standalone /search retired POST90; exact totals now
+        # locked on the live q-search surface (list_listings).
+        r = req()
+        # Cache identity is the URL: an empty query would read a
+        # page cached by an earlier test in the same process.
+        r.url.query = "q=%D9%83%D8%A7%D9%85%D8%B1%D9%8A&country_code=SA&limit=20"
+        resp = await server.list_listings(
+            r, q="كامري", country_code="SA", limit=20)
+        body = json.loads(resp.body) if hasattr(resp, "body") else resp
         assert len(body["items"]) == 20
         # 25 seeded matches + l1/l-mine titles containing كامري.
         assert body["total"] == 27

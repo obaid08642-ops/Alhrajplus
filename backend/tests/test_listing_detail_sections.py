@@ -44,9 +44,10 @@ def test_car_grouped_sections_primary_first_and_titles():
                    "finance_available": True, "vin": "ABC123",
                    "legacy_mystery": "x"}}
     groups = tx.listing_detail_sections(listing)["groups"]
+    # vin is never a spec row (masked identifier only), so no
+    # compliance group is invented for it.
     assert [g["key"] for g in groups] == [
-        "identity", "specs", "condition", "commerce",
-        "compliance", "other"]
+        "identity", "specs", "condition", "commerce", "other"]
     by_key = {g["key"]: g for g in groups}
     assert by_key["identity"]["title"] == "بيانات العربية"   # EG dialect
     assert by_key["condition"]["title"] == "الحالة والكشف"   # EG dialect

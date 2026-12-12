@@ -31,6 +31,10 @@ FUTURE = (NOW + timedelta(days=30)).isoformat()
 def db(monkeypatch):
     mock = AsyncMongoMockClient()["hide_mute_a"]
     monkeypatch.setattr(server, "db", mock)
+    # Cacheable/anonymous reads go through db_read (same handle by
+    # default, but a separate name): swap both or anonymous feeds
+    # escape to the real Mongo.
+    monkeypatch.setattr(server, "db_read", mock)
     return mock
 
 
@@ -151,9 +155,8 @@ def test_hidden_excluded_from_feeds_for_hider_only(db, monkeypatch):
             r, country_code="SA", q="كامري"))
         assert "l2" in ids_of(await server.list_listings(
             r, country_code="SA", q="كامري"))
-        # /search (regex fallback under mongomock: no text index)
-        assert "l1" not in ids_of(await server.search_listings(
-            r, q="كامري", country_code="SA"))
+        # The standalone /search handler is retired; q-search above
+        # (list_listings + search engine) is the live search surface.
         # recommended / trending / discovery
         assert "l1" not in ids_of(await server.recommended_listings(
             r, country_code="SA"))
