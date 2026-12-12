@@ -6,6 +6,8 @@ export const DEFAULT_FEATURE_FLAGS = Object.freeze({
   voice_search: true,
   pwa_install: true,
   premium_navigation: true,
+  // KYC badge: OFF pending owner legal sign-off; check === true.
+  kyc_identity_verification: false,
 });
 
 export function useFeatureFlags() {

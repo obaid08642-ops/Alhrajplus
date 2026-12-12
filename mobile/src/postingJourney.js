@@ -186,6 +186,12 @@ export function buildDraftPayload(form, step, countryCode, extras = {}) {
   // VIN/IMEI typed into a spec field into the draft.
   delete customFields.vin;
   delete customFields.imei;
+  if (form.category === "jobs") {
+    // One title: job_title mirrors the listing title; salary currency
+    // is the market currency, never asked.
+    if ((form.title || "").trim()) customFields.job_title = form.title.trim();
+    if (form.currency) customFields.salary_currency = form.currency;
+  }
   // Legacy duplicate salary/rate asks never travel (closure item 7).
   delete customFields.salary_range;
   delete customFields.expected_salary;

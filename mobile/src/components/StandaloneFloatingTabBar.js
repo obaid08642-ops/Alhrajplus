@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   wrap: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center" },
   barOuter: { position: "relative" },
   tabsRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 6 },
-  tabBtn: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2, minHeight: 28, paddingHorizontal: 4 },
+  tabBtn: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2, minHeight: 44, paddingHorizontal: 4 },
   spacer: { width: HOLE_RADIUS * 2 + 8 },
   iconHalo: { minWidth: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 },
   tabLabel: { fontSize: 9.5, textAlign: "center", includeFontPadding: false },

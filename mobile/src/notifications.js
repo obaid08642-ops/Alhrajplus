@@ -150,6 +150,28 @@ export function routeFromUrl(url) {
         _navigationRef.navigate("Search", { category: decodeURIComponent(m[1]) });
         return;
     }
+    // Account/digest destinations (periodic digest, listing
+    // lifecycle, support, adjacent/trust) — explicit navigate so a
+    // cold-start tap never depends on the linking fallback.
+    const explicitRoutes = [
+        ["/my-listings", "MyListings"], ["/profile", "Main", { screen: "ProfileTab" }],
+        ["/adjacent", "Adjacent"], ["/trust", "Trust"],
+        ["/wallet", "Wallet"], ["/favorites", "Favorites"],
+        ["/price-alerts", "PriceAlerts"], ["/seller-dashboard", "SellerDashboard"],
+        ["/my-reports", "MyReports"], ["/calls", "CallHistory"],
+        ["/support", "Support"], ["/settings/notifications", "NotifSettings"],
+        ["/following", "Following"], ["/categories", "Categories"],
+    ];
+    for (const [prefix, screen, params] of explicitRoutes) {
+        if (url === prefix || url.startsWith(`${prefix}?`) || url.startsWith(`${prefix}/`)) {
+            _navigationRef.navigate(screen, params);
+            return;
+        }
+    }
+    if (url === "/" || url.startsWith("/?")) {
+        _navigationRef.navigate("Main", { screen: "HomeTab" });
+        return;
+    }
     // Fallback — try built-in deep linking
     try { Linking.openURL(`harajplus://${url.startsWith("/") ? url.slice(1) : url}`); } catch (_) {}
 }

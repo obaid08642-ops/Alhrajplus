@@ -311,7 +311,7 @@ const s = StyleSheet.create({
   },
   modalTitle: { fontSize: 16, fontWeight: "900", color: colors.text },
   modalCloseX: {
-    width: 32, height: 32, borderRadius: 999,
+    width: 44, height: 44, borderRadius: 999,
     backgroundColor: colors.surfaceElevated, alignItems: "center", justifyContent: "center",
   },
   pickerRow: {
