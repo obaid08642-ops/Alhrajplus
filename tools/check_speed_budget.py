@@ -62,8 +62,8 @@ BUDGETS = {
     "total_js_gzip_kb_max": None,
     "img_lazy_pct_min": 70.0,        # measured 75.0% - 5pp
     "img_dimensions_pct_min": 78.0,  # measured 83.3% - ~5pp
-    "font_families_max": 4,          # measured 4, no headroom
-    "font_weights_max": 13,          # measured 13 after S1 trim, no headroom
+    "font_families_max": 2,          # 2026-12-12: Alexandria (overridden, never rendered) + Inter (behind Outfit) dropped; Tajawal+Outfit remain
+    "font_weights_max": 7,           # 2026-12-12: 13 -> 7 with the two unused families
     "render_blocking_max": 1,        # 1 font stylesheet; Emergent sync script removed batch4 slice B (measured 1)
     "required_preconnects": [
         "https://fonts.googleapis.com",

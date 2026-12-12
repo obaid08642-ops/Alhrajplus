@@ -33,6 +33,27 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
+      # Dual media storage (Cloudinary + Cloudflare R2).  Optional:
+      # unset = Cloudinary-only until R2 is configured (mode then
+      # defaults to dual).  See docs/MEDIA-STORAGE-R2-CLOUDINARY-AR.md
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_PUBLIC_BASE_URL
+        sync: false
+      - key: MEDIA_STORAGE_MODE
+        sync: false
+      - key: MEDIA_PRIMARY_PROVIDER
+        sync: false
+      - key: CLOUDINARY_QUOTA_BYTES
+        sync: false
+      - key: R2_QUOTA_BYTES
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM

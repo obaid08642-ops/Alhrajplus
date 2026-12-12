@@ -92,11 +92,18 @@ async def seed(client):
     return users, ids
 
 
-async def vu(client, users, ids, duration, stats, think=0.0):
+async def vu(client, users, ids, duration, stats, think=0.0, ramp=0.0):
+    # LOAD_RAMP_S (load-verify 2026-12-12): without a ramp every VU
+    # fires its first request in the same instant, so a "sustained
+    # think-time" stage is really a same-second burst + tail. Stagger
+    # first requests uniformly over `ramp` seconds for sustained load;
+    # ramp=0 keeps the old burst behaviour.
+    if ramp:
+        await asyncio.sleep(random.uniform(0, ramp))
     end = time.monotonic() + duration
     while time.monotonic() < end:
         roll = random.random()
-        cc, token, _ = random.choice(users)
+        cc, token, uid = random.choice(users)
         h = {"Authorization": f"Bearer {token}"}
         t0 = time.monotonic()
         try:
@@ -115,10 +122,13 @@ async def vu(client, users, ids, duration, stats, think=0.0):
                 r = await client.get(f"/api/listings/{lid}", params={"country_code": lcc})
             elif roll < 0.88:
                 kind = "categories"
-                r = await client.get("/api/meta/categories", params={"country_code": cc})
+                # Home shape (Phase 2 summary payload), as real
+                # home clients now request.
+                r = await client.get("/api/meta/categories", params={"country_code": cc, "view": "summary"})
             elif roll < 0.94:
                 kind = "chat"
-                peer = random.choice([u for u in users if u[0] == cc])
+                peer = random.choice(
+                    [u for u in users if u[0] == cc and u[2] != uid])
                 r = await client.post("/api/chat/send", json={
                     "receiver_id": peer[2], "text": "هل ما زال متاحًا؟"}, headers=h)
             else:
@@ -152,13 +162,15 @@ async def main():
     duration = float(sys.argv[2]) if len(sys.argv) > 2 else 20
     think = float(sys.argv[3]) if len(sys.argv) > 3 else 0.0
     limits = httpx.Limits(max_connections=6000, max_keepalive_connections=2000)
-    async with httpx.AsyncClient(base_url=BASE, timeout=60, limits=limits, trust_env=False) as client:
+    _timeout = float(os.environ.get("LOAD_TIMEOUT", "60"))
+    async with httpx.AsyncClient(base_url=BASE, timeout=_timeout, limits=limits, trust_env=False) as client:
         users, ids = await seed(client)
         for name, url, params in [
                 ("browse", "/api/listings", {"country_code": "SA", "category": "cars"}),
                 ("search", "/api/listings", {"country_code": "SA", "q": "كامري"}),
                 ("detail", f"/api/listings/{ids[0][0]}", {"country_code": ids[0][1]}),
-                ("categories", "/api/meta/categories", {"country_code": "SA"})]:
+                ("categories-summary", "/api/meta/categories", {"country_code": "SA", "view": "summary"}),
+                ("categories-full", "/api/meta/categories", {"country_code": "SA"})]:
             t0 = time.monotonic(); r = await client.get(url, params=params)
             print(f"warm {name}: {r.status_code} {(time.monotonic()-t0)*1000:.0f}ms bytes={len(r.content)}")
         warm = {}
@@ -167,7 +179,9 @@ async def main():
         for n in stages:
             stats = {}
             t0 = time.monotonic()
-            await asyncio.gather(*[vu(client, users, ids, duration, stats, think)
+            ramp = float(os.environ.get("LOAD_RAMP_S", "0"))
+            await asyncio.gather(*[vu(client, users, ids, duration, stats,
+                                      think, ramp)
                                    for _ in range(n)])
             wall = time.monotonic() - t0
             total = sum(len(v) for v in stats.values())

@@ -71,6 +71,7 @@ ROUTER_PREFIXES = {
     "admin_router": "/api/admin",
     "router": "/api/locations",  # backend/locations.py build_router
     "app": "",
+    "kyc_router": "/api",  # backend/kyc_verification.py, mounted on api
 }
 
 ROUTE_RE = re.compile(
@@ -158,11 +159,23 @@ def _expand_ternary(raw: str) -> list[str]:
             for choice in match.groups()]
 
 
+def _client_files(base: Path):
+    """Shipped client sources only. Test files (__tests__/,
+    *.test.js, *.spec.js) call the API client with fixture paths
+    (e.g. /listings/nope for a 404 case) — they are not client
+    wiring and must neither report broken calls nor wire routes."""
+    for path in sorted(base.rglob("*.js")) + sorted(base.rglob("*.jsx")):
+        if "__tests__" in path.parts or path.name.endswith(
+                (".test.js", ".test.jsx", ".spec.js", ".spec.jsx")):
+            continue
+        yield path
+
+
 def client_calls() -> set[tuple[str, str]]:
     """Explicit api.<method>(literal) / fetch(literal) calls."""
     calls = set()
     for base in (ROOT / "frontend" / "src", ROOT / "mobile" / "src"):
-        for path in sorted(base.rglob("*.js")) + sorted(base.rglob("*.jsx")):
+        for path in _client_files(base):
             text = path.read_text(errors="ignore")
             for method, tpl, quoted in CALL_RE.findall(text):
                 raw = tpl or quoted
@@ -193,7 +206,7 @@ def client_literal_calls() -> set[tuple[str, str]]:
     """
     calls = set()
     for base in (ROOT / "frontend" / "src", ROOT / "mobile" / "src"):
-        for path in sorted(base.rglob("*.js")) + sorted(base.rglob("*.jsx")):
+        for path in _client_files(base):
             text = path.read_text(errors="ignore")
             for match in LITERAL_PATH_RE.finditer(text):
                 raw = match.group(1)

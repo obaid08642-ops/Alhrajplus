@@ -54,4 +54,10 @@ EXPOSE 8080
 # Use shell form via `sh -c` to expand ${PORT}. `exec` makes uvicorn
 # PID 1 inside the shell, so it receives SIGTERM cleanly on revision
 # replacement (Cloud Run sends SIGTERM with a 10s grace period).
-CMD ["sh", "-c", "exec uvicorn server:app --host 0.0.0.0 --port ${PORT:-8080} --workers 1 --proxy-headers --forwarded-allow-ips='*'"]
+# Load-4000: workers/backlog/keep-alive are env-tunable per tier.
+# WEB_CONCURRENCY should match instance vCPU (asyncio workers are
+# single-threaded; 1 worker on a 2-vCPU instance wastes a core).
+# Backlog 4096 absorbs same-second connection bursts at the socket
+# instead of refusing them; keep-alive 30s (uvicorn default 5s cut
+# queued requests with RemoteProtocolError under load).
+CMD ["sh", "-c", "exec uvicorn server:app --host 0.0.0.0 --port ${PORT:-8080} --workers ${WEB_CONCURRENCY:-1} --backlog ${UVICORN_BACKLOG:-4096} --timeout-keep-alive ${UVICORN_KEEPALIVE_S:-30} --proxy-headers --forwarded-allow-ips='*'"]
