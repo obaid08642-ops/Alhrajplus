@@ -216,8 +216,9 @@ def test_message_report_reason_only_dedupe_and_guards(mock_db):
             "m1", server.ReportIn(reason="inappropriate_content"), user=a)
         dup = await server.report_chat_message(
             "m1", server.ReportIn(reason="inappropriate_content"), user=a)
-        assert dup == {"id": first["id"], "success": True,
-                       "duplicate": True}
+        # Duplicate response also carries the original stamp.
+        assert dup["id"] == first["id"] and dup["success"] is True
+        assert dup["duplicate"] is True
         assert await mock_db.reports.count_documents({}) == 1
         row = await mock_db.reports.find_one({"id": first["id"]})
         assert row["country_code"] == "SA"

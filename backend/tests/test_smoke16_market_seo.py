@@ -115,7 +115,7 @@ def test_rate_buckets_cover_seo_public_private():
     assert server._rl_kind(
         "/api/users/me/search-event", "POST") == "private_write"
     assert server._rl_kind(
-        "/api/users/me/draft-listing", "POST") == "private_write"
+        "/api/users/me/listing-drafts", "POST") == "private_write"
     assert server._rl_kind("/api/search/suggest", "GET") == "public_read"
     assert server._rl_kind("/api/sellers/x/listings", "GET") == "public_read"
     assert server._rl_kind("/guides/car-inspection", "GET") == "seo_page"

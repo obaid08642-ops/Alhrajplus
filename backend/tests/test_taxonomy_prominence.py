@@ -98,7 +98,7 @@ def test_duplicate_pairs_contract():
 def test_experience_level_derived_server_side():
     out, errors = tv.validate_custom_fields(
         "jobs", "it_software",
-        {"post_type": "offer", "job_title": "x",
+        {"post_type": "offer", "job_title": "x", "salary_min": 5000,
          "experience": "3_5", "employment_type": "full_time",
          "workplace_type": "remote",
          "experience_level": "director"},
@@ -139,7 +139,7 @@ def test_legacy_payload_exposes_contract():
     cars = {f["key"]: f for f in cats["cars"]["fields"]}
     assert cars["brand"]["prominence"] == "primary"
     assert cars["brand"]["group"] == "identity"
-    assert cars["vin"]["prominence"] == "advanced"
+    assert "vin" not in cars  # UX closure: duplicate VIN field deleted
     assert cars["seller_type"]["suggest_from"] == "profile:account_type"
     assert cars["negotiable"]["derive_from"] == "price_mode"
     assert isinstance(cars["brand"]["order"], int)

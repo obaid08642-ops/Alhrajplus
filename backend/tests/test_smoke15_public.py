@@ -75,7 +75,9 @@ def test_price_stats_query_is_public_currency_auction_safe(db):
     assert "SAR" in text
 
 
-def test_ai_price_suggest_excludes_pollution(db):
+# POST90: duplicate /api/ai/price-suggest retired; pollution
+# exclusion is asserted on the surviving suggest-price surface.
+def test_suggest_price_excludes_pollution(db):
     async def go():
         rows = [listing(id=f"ok{i}", price=10000 + i * 1000)
                 for i in range(6)]
@@ -93,13 +95,13 @@ def test_ai_price_suggest_excludes_pollution(db):
                     currency_code="EGP", currency="ج.م"),
         ]
         await db.listings.insert_many(rows)
-        out = await server.ai_price_suggest(
-            server.PriceSuggestIn(category="cars", country_code="SA"))
-        assert out["samples"] == 6, out
+        out = await server.market_based_price_suggest(
+            server.MarketPriceIn(category="cars", country_code="SA"))
+        assert out["sample_size"] == 6, out
         assert out["median"] >= 10000
         with pytest.raises(HTTPException) as exc:
-            await server.ai_price_suggest(
-                server.PriceSuggestIn(category="nope-cat"))
+            await server.market_based_price_suggest(
+                server.MarketPriceIn(category="nope-cat"))
         assert exc.value.status_code == 422
     run(go())
 
@@ -143,7 +145,8 @@ def test_price_badge_and_position_subject_gates(db):
 
 def test_price_stats_rl_buckets():
     assert server._rl_kind("/api/listings/suggest-price", "POST") == "price_stats"
-    assert server._rl_kind("/api/ai/price-suggest", "POST") == "price_stats"
+    # POST90: duplicate /api/ai/price-suggest retired (404); the
+    # suggest-price bucket above is the surviving surface.
     assert server._rl_kind("/api/ai/price-badge/x", "GET") == "price_stats"
     assert server._rl_kind("/api/listings/x/price-position", "GET") == "price_stats"
     assert server._rl_kind("/api/listings/x/click", "POST") == "listing_event"

@@ -113,6 +113,9 @@ def test_parse_seller_filters_validation():
 def db(monkeypatch):
     mock = AsyncMongoMockClient()["trust_filters_c"]
     monkeypatch.setattr(server, "db", mock)
+    # Cacheable/anonymous reads go through db_read; without swapping
+    # it they escape to real Mongo (ServerSelectionTimeout).
+    monkeypatch.setattr(server, "db_read", mock)
     return mock
 
 
@@ -264,16 +267,18 @@ def test_q_search_and_search_endpoint_honour_filters(db):
     async def scenario():
         await seed(db)
         resp = await server.list_listings(
-            _Req(), country_code="SA", q="SliceC",
+            _Req(q="SliceC", seller_type="trader"),
+            country_code="SA", q="SliceC",
             seller_type="trader", limit=20)
         body = json.loads(resp.body) if hasattr(resp, "body") else resp
         assert "ind1" not in ids(body)
         assert "decl1" in ids(body)
-        # /search endpoint (mongomock has no $text: regex fallback).
-        resp2 = await server.search_listings(
-            _Req(), q="SliceC", country_code="SA",
-            verified_only=True)
-        body2 = json.loads(resp2.body)
+        # Standalone /search retired POST90; q-search on
+        # list_listings is the live surface and honours filters.
+        resp2 = await server.list_listings(
+            _Req(q="SliceC", verified_only="true"), q="SliceC",
+            country_code="SA", verified_only=True)
+        body2 = json.loads(resp2.body) if hasattr(resp2, "body") else resp2
         assert ids(body2) == {"shop1"}
     run(scenario())
 
@@ -286,8 +291,9 @@ def test_bad_enum_422_and_country_isolation(db):
                 _Req(), country_code="SA", seller_type="dealer")
         assert exc.value.status_code == 422
         with pytest.raises(server.HTTPException) as exc:
-            await server.search_listings(
-                _Req(), q="x", country_code="SA", min_trust="gold")
+            await server.list_listings(
+                _Req(q="x", min_trust="gold"), q="x",
+                country_code="SA", min_trust="gold")
         assert exc.value.status_code == 422
         # EG trader never leaks into SA trader results (checked in
         # totals above: eg1 absent), and SA volume does not make an

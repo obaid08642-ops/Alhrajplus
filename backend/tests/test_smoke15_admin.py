@@ -112,6 +112,11 @@ def test_media_scan_resource_type_and_pagination(db, monkeypatch):
                 "next_cursor": "cur2"}
         monkeypatch.setattr(server.cloudinary.api, "resources",
                             fake_resources)
+        # Scan now requires a configured provider (honest 503
+        # otherwise); the fake API above stands in for Cloudinary.
+        for var in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY",
+                    "CLOUDINARY_API_SECRET"):
+            monkeypatch.setenv(var, "test")
         out = await server.admin_media_cleanup_scan(
             folder="listings", resource_type="video")
         assert seen["resource_type"] == "video"
@@ -441,13 +446,9 @@ def test_banned_words_slash_and_normalize(db):
 # ---------------- geo / answer / market ----------------
 
 def test_geo_rows_country_and_place_filter():
-    rows = server._geo_overpass_rows([
-        {"tags": {"name:ar": "حي", "place": "neighbourhood"},
-         "center": {"lat": 24.7, "lon": 46.7}},
-        {"tags": {"name:ar": "قرية", "place": "village"},
-         "center": {"lat": 24.8, "lon": 46.8}},
-    ], "ar", 10, "")
-    assert {r["place"] for r in rows} == {"neighbourhood", "village"}
+    # Overpass geo rows retired POST90 with geo/search|districts|
+    # cities; place data comes from the static locations core.
+    assert not hasattr(server, "_geo_overpass_rows")
 
 
 def test_answer_market_cc_mismatch_and_cache_bound(db):
