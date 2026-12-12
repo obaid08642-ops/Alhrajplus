@@ -1,0 +1,13 @@
+appId: com.harajplus.app
+---
+# Auctions + deals + flights surfaces
+# tags: guest
+- launchApp
+- openLink: harajplus://auctions
+- waitForAnimationToEnd
+- takeScreenshot: auctions
+- scroll
+- openLink: harajplus://deals
+- waitForAnimationToEnd
+- openLink: harajplus://flights
+- waitForAnimationToEnd

@@ -1,0 +1,25 @@
+appId: com.harajplus.app
+---
+# Listing detail: fav/share/contact/offer/comment (E2E_LISTING_ID)
+# tags: guest
+# tags: data
+- launchApp
+- openLink: harajplus://listing/${E2E_LISTING_ID}
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 20000
+- assertVisible:
+    id: "mobile-fav-btn"
+- assertVisible:
+    id: "mobile-share-btn"
+- scroll
+- assertVisible:
+    id: "mobile-seller-card"
+    optional: true
+- tapOn:
+    id: "mobile-fav-btn"
+- waitForAnimationToEnd
+- takeScreenshot: listing-detail
+- tapOn:
+    id: "listing-back-btn"

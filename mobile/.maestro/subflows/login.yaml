@@ -1,0 +1,19 @@
+appId: com.harajplus.app
+---
+# Subflow: sign in with env credentials (E2E_EMAIL / E2E_PASSWORD).
+- openLink: harajplus://login
+- assertVisible:
+    id: "mobile-login-email"
+- tapOn:
+    id: "mobile-login-email"
+- inputText: ${E2E_EMAIL}
+- tapOn:
+    id: "mobile-login-password"
+- inputText: ${E2E_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "mobile-login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "tab-HomeTab"
+    timeout: 20000

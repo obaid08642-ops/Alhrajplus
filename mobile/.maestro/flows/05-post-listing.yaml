@@ -1,0 +1,25 @@
+appId: com.harajplus.app
+---
+# Post: entry formats, category search, title/price/description (no publish)
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- tapOn:
+    id: "tab-fab-post"
+- extendedWaitUntil:
+    visible:
+      id: "post-category-search"
+    timeout: 20000
+- tapOn:
+    id: "post-category-search"
+- inputText: "سيارات"
+- waitForAnimationToEnd
+- hideKeyboard
+- assertVisible:
+    id: "post-entry-auction"
+    optional: true
+- assertVisible:
+    id: "post-entry-story"
+    optional: true
+- takeScreenshot: post-category
+# Deliberately stops before publish: publishing is a real write and needs a
+# disposable staging account + media fixtures (documented in README).

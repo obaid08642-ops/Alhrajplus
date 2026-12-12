@@ -1,0 +1,27 @@
+appId: com.harajplus.app
+---
+# Home: tabs, search box, dark/lang toggles, scroll feed
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 20000
+- assertVisible:
+    id: "tab-HomeTab"
+- assertVisible:
+    id: "tab-ReelsTab"
+- assertVisible:
+    id: "tab-ChatTab"
+- assertVisible:
+    id: "tab-ProfileTab"
+- assertVisible:
+    id: "tab-fab-post"
+- tapOn:
+    id: "home-dark-toggle"
+- tapOn:
+    id: "home-dark-toggle"
+- scroll
+- scroll
+- takeScreenshot: home-browse

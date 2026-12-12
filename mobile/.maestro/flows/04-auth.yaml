@@ -1,0 +1,41 @@
+appId: com.harajplus.app
+---
+# Auth: login validation, social buttons, register, forgot
+# tags: guest
+- launchApp:
+    clearState: true
+- openLink: harajplus://login
+- assertVisible:
+    id: "mobile-login-email"
+- assertVisible:
+    id: "mobile-google-btn"
+- assertVisible:
+    id: "mobile-apple-btn"
+    optional: true
+- tapOn:
+    id: "mobile-login-submit"
+- waitForAnimationToEnd
+# Empty submit must stay on login (field validation), never crash/sign in.
+- assertVisible:
+    id: "mobile-login-email"
+- tapOn:
+    id: "mobile-login-email"
+- inputText: "e2e@example.com"
+- tapOn:
+    id: "mobile-login-password"
+- inputText: "wrong-password"
+- hideKeyboard
+- tapOn:
+    id: "mobile-login-submit"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "mobile-login-email"
+- tapOn:
+    id: "mobile-forgot-link"
+    optional: true
+- waitForAnimationToEnd
+- openLink: harajplus://register
+- waitForAnimationToEnd
+- takeScreenshot: register
+- openLink: harajplus://forgot-password
+- waitForAnimationToEnd

@@ -1,0 +1,21 @@
+appId: com.harajplus.app
+---
+# Settings: MFA, sessions, notification settings, price alerts, calls, storefront, leaderboard
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://settings
+- waitForAnimationToEnd
+- openLink: harajplus://settings/mfa
+- waitForAnimationToEnd
+- openLink: harajplus://settings/sessions
+- waitForAnimationToEnd
+- openLink: harajplus://settings/notifications
+- waitForAnimationToEnd
+- openLink: harajplus://price-alerts
+- waitForAnimationToEnd
+- openLink: harajplus://calls
+- waitForAnimationToEnd
+- openLink: harajplus://settings/storefront
+- waitForAnimationToEnd
+- openLink: harajplus://referral/leaderboard
+- waitForAnimationToEnd
