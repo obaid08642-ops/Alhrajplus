@@ -139,5 +139,13 @@ def test_delete_conversation_for_me_marks_only_calling_user_hidden(monkeypatch):
     monkeypatch.setattr(server, "db", db)
     result = asyncio.run(server.delete_chat_conversation_for_me("u1_u2", {"id": "u1", "country_code": "SA"}))
     assert result == {"success": True, "convo_id": "u1_u2", "scope": "self"}
-    assert db.conversations.update == {"$addToSet": {"hidden_for": "u1"}}
-    assert db.messages.update == {"$addToSet": {"hidden_for": "u1"}}
+    # Watermark contract (replaces per-message hidden_for mass update):
+    # only the caller is hidden, their unread resets, and a
+    # deleted_before_<caller> watermark hides history for them alone.
+    update = db.conversations.update
+    assert update["$addToSet"] == {"hidden_for": "u1"}
+    assert update["$set"]["unread_u1"] == 0
+    assert isinstance(update["$set"]["deleted_before_u1"], str)
+    assert update["$set"]["deleted_before_u1"]
+    assert "deleted_before_u2" not in update["$set"]
+    assert db.messages.update is None

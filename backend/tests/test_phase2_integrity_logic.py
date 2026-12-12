@@ -10,7 +10,8 @@ from server import _country_integrity_reference, _welcome_coins_amount
 def test_country_integrity_reference_detects_cross_country_city():
     countries, city_to_countries, known_currencies = _country_integrity_reference()
     assert "SA" in countries and "EG" in countries
-    assert city_to_countries["الإسكندرية".casefold()] == {"EG"}
+    # Reference keys are Arabic-normalized (hamza/teh folded).
+    assert city_to_countries["الاسكندريه"] == {"EG"}
     assert "SAR" in known_currencies
     assert "EGP" in known_currencies
 

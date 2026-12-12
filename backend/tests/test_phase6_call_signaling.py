@@ -7,10 +7,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server
+from fastapi.responses import Response
 
 
 class _Result:
     inserted_id = "x"
+    # Axis-5: server claim paths read matched_count; a fake without it
+    # made every non-ICE signal look like a lost race (pre-existing red).
+    matched_count = 1
 
 
 class _Cursor:
@@ -56,7 +60,13 @@ class _CallSessions:
         return _Result()
 
     async def update_one(self, query, update):
-        self.docs[query["id"]].update(update.get("$set", {}))
+        doc = self.docs[query["id"]]
+        # Honour the conditional-claim status filter like Mongo would.
+        if "status" in query and doc.get("status") != query["status"]:
+            result = _Result()
+            result.matched_count = 0
+            return result
+        doc.update(update.get("$set", {}))
         return _Result()
 
     async def update_many(self, _query, _update):
@@ -112,7 +122,7 @@ def test_call_history_is_scoped_to_authenticated_participant_and_country(monkeyp
     db = _CallDb()
     db.call_sessions.docs["call_history_123"] = {"id": "call_history_123", "caller_id": "u1", "callee_id": "u2", "country_code": "SA"}
     monkeypatch.setattr(server, "db", db)
-    rows = asyncio.run(server.voice_call_history(limit=50, user={"id": "u1", "country_code": "SA"}))
+    rows = asyncio.run(server.voice_call_history(Response(), limit=50, user={"id": "u1", "country_code": "SA"}))
     assert [row["id"] for row in rows] == ["call_history_123"]
 
 
@@ -134,7 +144,7 @@ def test_queued_call_signals_are_scoped_to_the_target_participant(monkeypatch):
     }
     monkeypatch.setattr(server, "db", db)
 
-    payload = asyncio.run(server.voice_call_signals("call_signal_queue_123", user={"id": "u2"}))
+    payload = asyncio.run(server.voice_call_signals("call_signal_queue_123", Response(), user={"id": "u2"}))
     assert [event["type"] for event in payload["signals"]] == ["call_offer", "call_ice"]
     assert all(event["to"] == "u2" for event in payload["signals"])
     assert payload["session"]["convo_id"] == "u1_u2"
@@ -152,7 +162,7 @@ def test_queued_call_signals_reject_non_participants(monkeypatch):
     monkeypatch.setattr(server, "db", db)
 
     try:
-        asyncio.run(server.voice_call_signals("call_signal_denied_123", user={"id": "intruder"}))
+        asyncio.run(server.voice_call_signals("call_signal_denied_123", Response(), user={"id": "intruder"}))
     except Exception as exc:
         assert getattr(exc, "status_code", None) == 403
     else:

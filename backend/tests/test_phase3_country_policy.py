@@ -28,7 +28,9 @@ def test_unknown_country_defaults_to_sa_for_public_boundaries():
 
 
 def test_location_is_canonicalized_in_selected_country():
-    assert normalize_location("EG", "Cairo", "مدينة نصر") == ("القاهرة", "مدينة نصر")
+    # District data refined: مدينة نصر canonicalizes to its
+    # current official district name شرق مدينة نصر.
+    assert normalize_location("EG", "Cairo", "مدينة نصر") == ("القاهرة", "شرق مدينة نصر")
     assert normalize_location("SA", "الرياض", None) == ("الرياض", "")
 
 
@@ -116,6 +118,8 @@ def _listing_body(**overrides):
         "country_code": "EG",
         "currency": "EGP",
         "show_phone": False,
+        "defects_declaration": {"status": "none_declared",
+                                "items": []},
     }
     data.update(overrides)
     return ListingIn(**data)
@@ -129,7 +133,7 @@ def test_create_listing_enforces_account_country_and_canonical_location_currency
     monkeypatch.setattr(server, "db", fake_db)
     monkeypatch.setattr(server, "_cache_invalidate", lambda: None)
     monkeypatch.setattr(server, "_seo_submit_bg", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(server, "_google_idx_updated", lambda *_args, **_kwargs: None)
+    # _google_idx_updated retired; create no longer schedules it.
     # The handler schedules best-effort AI work after returning. Close the test
     # coroutine deliberately so the unit test never invokes an external service.
     monkeypatch.setattr(server.asyncio, "ensure_future", lambda coroutine: coroutine.close())
@@ -264,8 +268,9 @@ class _AsyncRows:
 
 
 class _WriteResult:
-    def __init__(self, modified_count=1):
+    def __init__(self, modified_count=1, matched_count=1):
         self.modified_count = modified_count
+        self.matched_count = matched_count
 
 
 class _IntegrityListings:
@@ -280,8 +285,15 @@ class _IntegrityListings:
     def find(self, *_args, **_kwargs):
         return _AsyncRows(list(self.rows.values()))
 
+    async def find_one(self, query, *_args, **_kwargs):
+        row = self.rows.get(query.get("id"))
+        return dict(row) if row else None
+
     async def update_one(self, query, operation):
         row = self.rows[query["id"]]
+        # Conditional repair update: stale snapshot must not match.
+        if any(row.get(k) != v for k, v in query.items()):
+            return _WriteResult(0, matched_count=0)
         row.update(operation.get("$set", {}))
         for key in operation.get("$unset", {}):
             row.pop(key, None)
@@ -300,7 +312,12 @@ class _IntegrityRepairs:
         return dict(row) if row and row.get("kind") == query.get("kind") else None
 
     async def update_one(self, query, operation):
-        self.rows[query["id"]].update(operation.get("$set", {}))
+        row = self.rows[query["id"]]
+        for key, value in (operation.get("$push") or {}).items():
+            row.setdefault(key, []).append(value)
+        row.update({k: v for k, v in
+                    (operation.get("$set") or {}).items()
+                    if "." not in k})
         return _WriteResult()
 
 
