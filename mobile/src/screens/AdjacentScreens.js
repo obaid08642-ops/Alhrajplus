@@ -16,6 +16,7 @@ import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
 import ListingCard from "../components/ListingCard";
 import { Novel2Hub } from "../components/Novel2Bits";
+import { Novel3Hub } from "../components/Novel3Bits";
 import {
     BUNDLE_STATUS_LABELS, DEAL_STATUS_LABELS, MATCH_REASON_LABELS,
     RENTAL_STATUS_LABELS, RESERVATION_STATUS_LABELS, labelOf,
@@ -29,6 +30,7 @@ const TABS = [
     ["vacation", "وضع الإجازة"], // i18n-data: t() key
     ["barter", "المقايضة"], // i18n-data: t() key
     ["dealtools", "أدوات الصفقة الآمنة"], // i18n-data: t() key
+    ["novel3", "أدوات الجدية والثقة"], // i18n-data: t() key
 ];
 
 export function AdjacentScreen({ navigation, route }) {
@@ -240,7 +242,7 @@ export function AdjacentScreen({ navigation, route }) {
     );
 
     return (
-        <ScrollView style={s.screen}
+        <ScrollView testID="adjacent-screen" style={s.screen}
             contentContainerStyle={s.content}
             refreshControl={(
                 <RefreshControl refreshing={refreshing}
@@ -258,7 +260,7 @@ export function AdjacentScreen({ navigation, route }) {
             <ScrollView horizontal showsHorizontalScrollIndicator={false}
                 contentContainerStyle={s.chipsRow}>
                 {TABS.map(([key, label]) => (
-                    <TouchableOpacity key={key}
+                    <TouchableOpacity key={key} testID={`adjacent-tab-${key}`}
                         onPress={() => setTab(key)}
                         style={[s.chip, tab === key && s.chipActive]}>
                         <Text style={[s.chipText,
@@ -272,6 +274,7 @@ export function AdjacentScreen({ navigation, route }) {
                 <Novel2Hub user={user} countryCode={country?.code}
                     initialListingId={route?.params?.listing || ""} />
             )}
+            {tab === "novel3" && <Novel3Hub user={user} />}
 
             {endpoint && (items === null ? (
                 <ActivityIndicator color={colors.primary} />
@@ -601,7 +604,7 @@ const s = StyleSheet.create({
     chip: {
         borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.full, paddingHorizontal: 14,
-        paddingVertical: 9, minHeight: 42, justifyContent: "center",
+        paddingVertical: 9, minHeight: 44, justifyContent: "center",
         backgroundColor: colors.surface,
     },
     chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },

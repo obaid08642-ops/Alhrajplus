@@ -47,11 +47,6 @@ export function FavoritesScreen() {
         data
       } = await api.get("/favorites");
       setItems(Array.isArray(data) ? data : data?.items || []);
-      // Batch 3: still-available prompts keyed by listing id.
-      try {
-        const { data: due } = await api.get("/listings/reconfirm-due");
-        setReconfirmDue(Object.fromEntries((due?.items || []).map(d => [d.id, d])));
-      } catch (_) { setReconfirmDue({}); }
     } catch (_) {
       setItems([]);
     } finally {
@@ -117,6 +112,7 @@ export function MyListingsScreen({
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState("");
   const load = useCallback(async (showSpinner = true) => {
     if (showSpinner) setLoading(true);
     try {
@@ -124,6 +120,13 @@ export function MyListingsScreen({
         data
       } = await api.get("/listings/me/mine");
       setItems(Array.isArray(data) ? data : data?.items || []);
+      // Batch 3: still-available prompts keyed by listing id (web
+      // AccountCollectionPage parity; was fetched in Favorites where
+      // setReconfirmDue does not exist and never rendered).
+      try {
+        const { data: due } = await api.get("/listings/reconfirm-due");
+        setReconfirmDue(Object.fromEntries((due?.items || []).map(d => [d.id, d])));
+      } catch (_) { setReconfirmDue({}); }
     } catch (_) {
       setItems([]);
     } finally {
@@ -142,8 +145,13 @@ export function MyListingsScreen({
   const toggleBoost = useCallback(async item => {
     try {
       if (item.is_boosted) {
-        await api.delete(`/listings/${item.id}/boost`);
-        await load(false);
+        Alert.alert(t("إلغاء الترويج"), t("مُروَّج"), [
+          { text: t("إلغاء"), style: "cancel" },
+          { text: t("إلغاء الترويج"), style: "destructive", onPress: async () => {
+            try { await api.delete(`/listings/${item.id}/boost`); await load(false); }
+            catch (e) { Alert.alert(t("تعذر الترويج"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail : t("تعذر تنفيذ الطلب.")); }
+          } },
+        ]);
         return;
       }
       promptFeatureBoost({ t, listingId: item.id, products, onDone: () => load(false) });
@@ -151,6 +159,12 @@ export function MyListingsScreen({
       Alert.alert(t("تعذر الترويج"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail : t("تعذر تنفيذ الطلب."));
     }
   }, [load, products, t]);
+  const listingAction = useCallback(async (item, path) => {
+    setBusyId(item.id);
+    try { await api.post(path, {}); await load(false); }
+    catch (e) { Alert.alert(t("خطأ"), typeof e?.response?.data?.detail === "string" ? e.response.data.detail : t("تعذر تنفيذ الطلب.")); }
+    finally { setBusyId(""); }
+  }, [load, t]);
   const renderItem = useCallback(({
     item
   }) => <View style={{
@@ -170,12 +184,18 @@ export function MyListingsScreen({
                     {item.is_boosted ? t("مُروَّج") : t("رَوِّج")}
                 </Text>
             </TouchableOpacity>
+            {["active", "expired"].includes(item.status) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6, paddingHorizontal: 2, alignItems: "center" }}>
+              {item.status === "active" && !reconfirmDue[item.id] && <TouchableOpacity testID={`avail-${item.id}`} disabled={busyId === item.id} onPress={() => listingAction(item, `/listings/${item.id}/confirm-availability`)} style={styles.boostBtn}><Text style={styles.boostText}>{t("تأكيد التوفر")}</Text></TouchableOpacity>}
+              <TouchableOpacity testID={`renew-${item.id}`} disabled={busyId === item.id} onPress={() => listingAction(item, `/listings/${item.id}/renew`)} style={styles.boostBtn}><Text style={styles.boostText}>{t("تجديد الإعلان")}</Text></TouchableOpacity>
+              {item.days_left != null && item.status === "active" && <Text testID={`expiry-${item.id}`} style={{ fontSize: 10, color: item.days_left <= 3 ? "#B45309" : palette.textMuted, fontWeight: item.days_left <= 3 ? "800" : "400" }}>{t("ينتهي خلال")} {item.days_left} {t("يوم")}</Text>}
+              {item.status === "expired" && <Text style={{ fontSize: 10, color: "#DC2626", fontWeight: "800" }}>{t("انتهى — جدّده ليظهر مجددًا")}</Text>}
+            </View>}
             {(item.quality_score != null || item.moderation === "rejected" || item.status === "rejected" || reconfirmDue[item.id]) && <View style={{ gap: 6, marginTop: 6, paddingHorizontal: 2 }}>
               <QualitySummaryMobile score={item.quality_score} grade={item.quality_grade} tips={item.quality_tips} />
               <AppealBlockMobile listing={item} onDone={() => load(false)} />
               {!!reconfirmDue[item.id] && <ReconfirmPromptMobile item={reconfirmDue[item.id]} onDone={() => load(false)} />}
             </View>}
-        </View>, [toggleBoost, reconfirmDue, load]);
+        </View>, [toggleBoost, reconfirmDue, load, listingAction, busyId, palette, t]);
   return <SafeAreaView style={[styles.wrap, { backgroundColor: palette.bg }]}>
             <View style={styles.titleRow}>
                 <Text style={[styles.title, { color: palette.text }]}>{t("إعلاناتي")}</Text>

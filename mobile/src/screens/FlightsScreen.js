@@ -420,7 +420,7 @@ export default function FlightsScreen() {
     const iso = selected.toISOString().slice(0, 10);
     if (which === "go") setDate(iso);else if (which === "back") setReturnDate(iso);
   };
-  return <ScrollView style={{
+  return <ScrollView testID="flights-screen" style={{
     flex: 1,
     backgroundColor: palette.bg
   }} contentContainerStyle={{
@@ -451,10 +451,10 @@ export default function FlightsScreen() {
             <View style={styles.formCard}>
                 {/* Trip type */}
                 <View style={styles.tripTypeRow}>
-                    <TouchableOpacity onPress={() => setTripType("oneway")} style={[styles.tripBtn, tripType === "oneway" && styles.tripBtnActive]}>
+                    <TouchableOpacity testID="flights-oneway" onPress={() => setTripType("oneway")} style={[styles.tripBtn, tripType === "oneway" && styles.tripBtnActive]}>
                         <Text style={[styles.tripText, tripType === "oneway" && styles.tripTextActive]}>{t("ذهاب فقط")}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => setTripType("round")} style={[styles.tripBtn, tripType === "round" && styles.tripBtnActive]}>
+                    <TouchableOpacity testID="flights-round" onPress={() => setTripType("round")} style={[styles.tripBtn, tripType === "round" && styles.tripBtnActive]}>
                         <Text style={[styles.tripText, tripType === "round" && styles.tripTextActive]}>{t("ذهاب وعودة")}</Text>
                     </TouchableOpacity>
                 </View>
@@ -465,14 +465,14 @@ export default function FlightsScreen() {
       }}>
                     <View>
                         <View style={styles.fieldLabel}><MapPin size={11} color={colors.text} /><Text style={styles.fieldLabelText}>{t("من")}</Text></View>
-                        <TouchableOpacity onPress={() => setPickerFor("from")} style={styles.fieldBtn}>
+                        <TouchableOpacity testID="flights-from" onPress={() => setPickerFor("from")} style={styles.fieldBtn}>
                             <Text style={styles.fieldValue}>{fromAirport?.ar} ({from})</Text>
                             <Text style={styles.fieldHint}>{fromAirport ? t(fromAirport.country) : ""}</Text>
                         </TouchableOpacity>
                     </View>
                     <View>
                         <View style={styles.fieldLabel}><MapPin size={11} color={colors.text} /><Text style={styles.fieldLabelText}>{t("إلى")}</Text></View>
-                        <TouchableOpacity onPress={() => setPickerFor("to")} style={styles.fieldBtn}>
+                        <TouchableOpacity testID="flights-to" onPress={() => setPickerFor("to")} style={styles.fieldBtn}>
                             <Text style={styles.fieldValue}>{toAirport?.ar} ({to})</Text>
                             <Text style={styles.fieldHint}>{toAirport ? t(toAirport.country) : ""}</Text>
                         </TouchableOpacity>
@@ -528,7 +528,7 @@ export default function FlightsScreen() {
                     <Text style={styles.providersTitle}>{t("ابحث في:")}</Text>
                 </View>
                 <View style={styles.providersGrid}>
-                    {PROVIDERS.map(p => <TouchableOpacity key={p.key} onPress={() => search(p.key)} style={[styles.providerBtn, p.full && {
+                    {PROVIDERS.map(p => <TouchableOpacity key={p.key} testID={`flights-provider-${p.key}`} onPress={() => search(p.key)} style={[styles.providerBtn, p.full && {
           width: "100%"
         }]} activeOpacity={0.9}>
                             <LinearGradient colors={p.bg} style={StyleSheet.absoluteFillObject} start={{
@@ -657,8 +657,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between"
   },
   paxBtn: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     backgroundColor: colors.surface,
     alignItems: "center",

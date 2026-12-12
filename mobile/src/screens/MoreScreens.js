@@ -320,6 +320,12 @@ export function SettingsScreen({
       })}>
                     <Text style={s.menuLabel}>{t("تواصل معنا")}</Text>
                 </TouchableOpacity>
+                {user && !user.email_verified && <TouchableOpacity style={s.menuItem} testID="mobile-resend-verification" onPress={async () => {
+                    try { await api.post("/auth/resend-verification"); Alert.alert(t("إعادة إرسال بريد التحقق"), t("تم")); }
+                    catch (_) { Alert.alert(t("إعادة إرسال بريد التحقق"), t("تعذر تنفيذ الإجراء")); }
+                }}>
+                    <Bell size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{t("إعادة إرسال بريد التحقق")}</Text>
+                </TouchableOpacity>}
                 {user && <TouchableOpacity style={s.menuItem} onPress={requestAccountDeletion} disabled={deleteBusy} testID="mobile-delete-account">
                     <Trash2 size={17} color="#EF4444" /><Text style={[s.menuLabel, { color: "#EF4444" }]}>{t("طلب حذف الحساب")}</Text>
                 </TouchableOpacity>}
@@ -811,8 +817,12 @@ export function FollowingScreen({
     sellers: []
   });
   const [sellerMap, setSellerMap] = useState({}); // id -> { name, avatar }
+  const [allCats, setAllCats] = useState([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
+    api.get("/meta/categories").then(({ data: rows }) => {
+      setAllCats((Array.isArray(rows) ? rows : []).filter(c => c.key && c.key !== "all"));
+    }).catch(() => {});
     api.get("/following").then(async ({
       data
     }) => {
@@ -858,6 +868,14 @@ export function FollowingScreen({
       color: theme.colors.textMuted,
       textAlign: "right"
     }}>{t("التصنيفات")}</Text>
+            <View testID="category-follow-picker" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 16, paddingVertical: 8 }}>
+              {allCats.map(c => {
+                const isFollowed = data.categories.some(x => x.category === c.key);
+                return <TouchableOpacity key={c.key} disabled={isFollowed} accessibilityRole="button" accessibilityLabel={`${t("متابعة تصنيف")} ${c.name_ar || c.key}`} testID={`follow-category-${c.key}`} onPress={async () => { try { await api.post(`/follow/category/${encodeURIComponent(c.key)}`); setData(d => ({ ...d, categories: [...d.categories, { category: c.key }] })); } catch (_) {} }} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: isFollowed ? theme.colors.primary : palette.surface }}>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: isFollowed ? "#fff" : palette.text }}>{c.name_ar || c.key}{isFollowed ? "" : ` · ${t("متابعة")}`}</Text>
+                </TouchableOpacity>;
+              })}
+            </View>
             {data.categories.length === 0 ? <Text style={{
       padding: 16,
       color: theme.colors.textMuted,
@@ -953,7 +971,7 @@ export function NotifSettingsScreen() {
       }));
     }
   };
-  const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")]];
+  const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")], ["deals", Sparkles, t("صفقات اليوم والمزادات")], ["jobs", FileText, t("تحديثات الوظائف")]];
   if (!loaded) return <View style={{
     flex: 1,
     justifyContent: "center"
