@@ -479,7 +479,7 @@ export default function ListingDetailScreen({
   return <View style={[styles.wrap, { backgroundColor: palette.bg }]} {...listingSwipeResponder.panHandlers}>
         {/* Floating back button — top-end (RTL: right). High-contrast pill so
             it works against any image background. */}
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")}
           onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Main")}
           style={[styles.backBtn, { top: 10 }]}
           testID="listing-back-btn"
@@ -499,7 +499,7 @@ export default function ListingDetailScreen({
         setActiveImg(idx);
       }} renderItem={({
         item
-      }) => <TouchableOpacity activeOpacity={0.9} onPress={() => setZoomImg(item)}>
+      }) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تكبير الصورة")} activeOpacity={0.9} onPress={() => setZoomImg(item)}>
                                 <Image source={{
           uri: item
         }} style={[styles.mainImage, {
@@ -517,7 +517,7 @@ export default function ListingDetailScreen({
             {listing.images?.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.thumbs} contentContainerStyle={{
       paddingHorizontal: 10
     }}>
-                    {listing.images.map((img, i) => <TouchableOpacity key={i} onPress={() => {
+                    {listing.images.map((img, i) => <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: activeImg === i }} accessibilityLabel={`${t("صورة الإعلان")} ${i + 1}`} key={i} onPress={() => {
         setActiveImg(i);
         carouselRef.current?.scrollToIndex?.({
           index: i,

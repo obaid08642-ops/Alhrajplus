@@ -1020,7 +1020,7 @@ export default function PostScreen({
     backgroundColor: palette.bg
   }}>
             <View style={[s.header, { paddingTop: Math.min(insets.top + 2, insets.top + 4) }]}>
-                <TouchableOpacity onPress={() => step === 1 || editId ? navigation.goBack() : setStep(1)} style={s.headBtn} hitSlop={8}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={() => step === 1 || editId ? navigation.goBack() : setStep(1)} style={s.headBtn} hitSlop={8}>
                     <ChevronLeft size={24} color={colors.text} />
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
@@ -1225,7 +1225,7 @@ function Step1({
                       <RotateCcw size={14} color="#fff" />
                       <Text style={s.draftResumeText}>{t("استئناف المسودة")}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={s.draftDeleteBtn} onPress={() => Alert.alert(
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف المسودة")} style={s.draftDeleteBtn} onPress={() => Alert.alert(
                       t("حذف المسودة"), t("هل تريد حذف هذه المسودة نهائيًا؟"),
                       [{ text: t("إلغاء"), style: "cancel" },
                        { text: t("حذف"), style: "destructive", onPress: () => onDiscardDraft(draft) }])}
@@ -1636,7 +1636,7 @@ function Step2({
                         <TouchableOpacity onPress={chip.apply} testID={chip.testID}>
                             <Text style={s.aiChipText}>{chip.label}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => rejectAi(chip.id)}
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("رفض الاقتراح")} onPress={() => rejectAi(chip.id)}
                             testID={`${chip.testID}-reject`} hitSlop={6}>
                             <X size={13} color={colors.danger} />
                         </TouchableOpacity>
@@ -1698,10 +1698,10 @@ function Step2({
                 <MediaJobs jobs={mediaJobs} onRetry={onRetryMedia} />
                 {form.images.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
                         {form.images.map((url, i) => <View key={`${url}-${i}`} style={s.thumbWrap}>
-                                <TouchableOpacity onPress={() => makeCover(i)} testID={`post-image-cover-${i}`}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("جعلها صورة رئيسية")} onPress={() => makeCover(i)} testID={`post-image-cover-${i}`}>
                                     <Image source={{ uri: url }} style={s.thumb} />
                                 </TouchableOpacity>
-                                <TouchableOpacity onPress={() => setForm(f => ({ ...f, images: f.images.filter((_, k) => k !== i) }))} style={s.thumbX}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة الصورة")} onPress={() => setForm(f => ({ ...f, images: f.images.filter((_, k) => k !== i) }))} style={s.thumbX}>
                                     <X size={12} color="#fff" />
                                 </TouchableOpacity>
                                 {i === 0 && <View style={s.mainImgTag}><Text style={s.mainImgText}>{t("رئيسية")}</Text></View>}
@@ -2129,6 +2129,7 @@ function VideoPreview({
   onRemove,
   testID
 }) {
+  const { t } = useI18n();
   const player = useVideoPlayer(url, p => {
     if (p) {
       p.loop = true;
@@ -2137,7 +2138,7 @@ function VideoPreview({
   });
   return <View style={s.videoPreviewWrap} testID={testID}>
             <VideoView player={player} style={s.videoPreview} contentFit="cover" nativeControls allowsFullscreen={false} allowsPictureInPicture={false} />
-            <TouchableOpacity onPress={onRemove} style={s.videoRemoveBtn} testID={`${testID}-remove`}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة الفيديو")} onPress={onRemove} style={s.videoRemoveBtn} testID={`${testID}-remove`}>
                 <X size={14} color="#fff" />
             </TouchableOpacity>
             <View style={s.videoBadge}>
