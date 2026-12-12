@@ -37,6 +37,7 @@ from fastapi import FastAPI, Request, Response, HTTPException, Depends, Query, A
 from fastapi.responses import RedirectResponse, HTMLResponse, PlainTextResponse, JSONResponse, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo.errors import DuplicateKeyError
@@ -123,6 +124,8 @@ import public_replies as _qa
 import chat_safety as _chat_safety
 import seller_filters as _seller_filters
 import coins_economy as _coins_eco
+import novel_features as _novel
+import novel2 as _novel2
 import reaudit_gaps as _rg
 from security_ops import (
     background_workers_enabled as _background_workers_enabled,
@@ -475,6 +478,11 @@ cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", DEFAULT_CORS).
 _CORS_REGEX = os.environ.get(
     "CORS_ORIGIN_REGEX",
     r"https://(haraj-plus|alhrajplus)(-[a-z0-9-]+)?\.vercel\.app$")
+# Load-test finding (2026-12-12): API JSON shipped uncompressed
+# (/meta/categories alone is ~655KB). Gzip >1KB responses; a fronting
+# proxy may also compress, double-compression is prevented by the
+# middleware honouring existing Content-Encoding.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins if "*" not in cors_origins else ["*"],
@@ -882,6 +890,9 @@ _RL_LIMITS = {
     # Final sweep B: PIN/rating/possession/appeal/seller-offer writes
     # are spam + guessing surfaces; tighter than private_write.
     "trust_sweep": int(os.environ.get("RATE_LIMIT_TRUST_SWEEP", "40")),
+    # Novel round 2: receipt/inspection/vote/haggle writes are
+    # spam + code-guessing surfaces; tighter than private_write.
+    "novel2": int(os.environ.get("RATE_LIMIT_NOVEL2", "40")),
 }
 _RL_BUCKETS: dict = {}  # { "<kind>:<ip>": (window_start_ts, count) }
 
@@ -936,6 +947,19 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     if method == "HEAD" and path in ("/health", "/api/health",
                                      "/api/health/ready"):
         return None
+    # Novel round 2 families before broader fallbacks: public
+    # gated aggregates (heat, price-vote GET) are public reads;
+    # everything else is an authenticated novel2 write/read.
+    if path.startswith("/api/market/heat") or (
+            method == "GET" and path.startswith("/api/listings/")
+            and path.endswith("/price-vote")):
+        return "public_read"
+    if path.startswith(("/api/deal-receipts", "/api/inspections")) or (
+            path.startswith("/api/listings/") and path.endswith((
+                "/deal-receipt", "/inspection-template",
+                "/inspections", "/price-vote", "/price-vote/mine",
+                "/haggle-rule"))):
+        return "private_read" if method == "GET" else "novel2"
     # Batch4: viewings + risk preview before the broader fallbacks.
     if path.startswith("/api/viewings"):
         return "private_read" if method == "GET" else "viewings"
@@ -952,7 +976,8 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
             "/room/" in path and path.startswith("/api/auctions/")) or (
             path.startswith("/api/listings/")
             and path.endswith(("/reserve-request", "/rental-requests",
-                               "/deal-confirmation"))):
+                               "/deal-confirmation",
+                               "/price-drop-schedule"))):
         return "private_read" if method == "GET" else "adjacent"
     # Smoke16-B private families first (before broader listings/meta).
     if path.startswith("/api/chat/"):
@@ -1019,9 +1044,9 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
             path == "/api/chat/location-share"
             or path.startswith("/api/chat/location-share/")):
         return "location_share"
-    if method == "POST" and (path == "/api/buy-requests"
-                             or (path.startswith("/api/buy-requests/")
-                                 and path.endswith("/respond"))):
+    if method in ("POST", "PUT") and (
+            path == "/api/buy-requests"
+            or path.startswith("/api/buy-requests/")):
         return "buy_request"
     if method == "POST" and path == "/api/contact":
         return "contact"
@@ -1260,6 +1285,7 @@ _PRIVATE_CACHE_PREFIXES = (
     "/api/search/history", "/api/search/saved", "/api/support/",
     "/api/buy-requests", "/api/auth/", "/api/push/",
     "/api/deal-ratings", "/api/seller-offers",
+    "/api/deal-receipts", "/api/inspections",
     "/api/deal-confirmations", "/api/bundle-offers",
     "/api/reservations", "/api/rental-requests",
     "/api/ai/assistant/history", "/api/cloudinary/",
@@ -2977,6 +3003,12 @@ class BuyRequestIn(BaseModel):
     city: str = Field(default="", max_length=120)
     country_code: str = Field(default="SA", min_length=2, max_length=3)
     expires_at: Optional[str] = Field(default=None, max_length=64)
+    # Novel feature 3 (مطلوب شراء): structured matching fields.
+    subcategory: Optional[str] = Field(default=None, max_length=80)
+    keywords: List[str] = Field(default_factory=list, max_length=16)
+    condition: str = Field(default="any",
+                           pattern="^(new|used|any)$")
+    alerts_enabled: bool = True
 
 class BuyRequestRespondIn(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
@@ -3317,9 +3349,12 @@ async def _site_control_value(key: str) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+_CATEGORIES_CACHE = {}  # (lang, cc) -> (expires_ts, serialized_bytes)
+
+
 @api.get("/meta/categories")
 async def get_categories(response: Response, lang: str = Query(default="ar", max_length=8), country_code: Optional[str] = Query(default=None, max_length=8)):
-    _meta_cache(response, 60)
+    _meta_cache(response, 300)
     lang = (lang or "ar").lower().strip()
     if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
         lang = "ar"
@@ -3333,10 +3368,19 @@ async def get_categories(response: Response, lang: str = Query(default="ar", max
     if cc and cc not in supported_country_codes():
         raise HTTPException(400, "Unsupported country_code")
     cc = cc or None
+    # Load-test finding: localize+serialize of the ~655KB taxonomy ran
+    # per request. Cache serialized bytes per (lang, cc) for 300s;
+    # admin overrides below bypass/replace the cached payload.
+    import time as _time
+    _ck = (lang, cc)
+    _hit = _CATEGORIES_CACHE.get(_ck)
+    overrides, storage_ok = await _site_control_value_status("catalog")
+    if _hit and _hit[0] > _time.time() and not overrides and storage_ok:
+        return Response(content=_hit[1], media_type="application/json",
+                        headers={"Cache-Control": "public, max-age=300"})
     localized = localize_categories(CATEGORIES, lang, cc)
     # Phase 4 (4S): admin catalog overrides are enforced, not just stored —
     # disabled categories disappear, custom ones appear, order applies.
-    overrides, storage_ok = await _site_control_value_status("catalog")
     if not storage_ok:
         # Overrides could not be read: this payload may show categories
         # an admin disabled. Serve it, but never let a shared cache pin it.
@@ -3345,6 +3389,11 @@ async def get_categories(response: Response, lang: str = Query(default="ar", max
         localized = _apply_catalog_overrides(localized, overrides)
         for entry in localized:
             entry.setdefault("name", entry.get("name_ar") or entry.get("key"))
+        return localized
+    if storage_ok:
+        import json as _json
+        _CATEGORIES_CACHE[_ck] = (_time.time() + 300,
+                                  _json.dumps(localized, ensure_ascii=False).encode())
     return localized
 
 
@@ -10887,6 +10936,7 @@ def _viewing_view(row: dict, viewer_id: str) -> dict:
         "status": row.get("status"),
         "history": row.get("history") or [],
         "no_show_reported_by": row.get("no_show_reported_by") or [],
+        "stake": _stake_view(row, viewer_id),
         "created_at": row.get("created_at"),
         "updated_at": row.get("updated_at"),
         "safety": {
@@ -10933,6 +10983,32 @@ async def viewing_safety_tips(response: Response,
     active_cc = _require_active_country(
         user, country_code, action="عرض نصائح المقابلة الآمنة")
     return _trust_core.safety_tips_payload(active_cc)
+
+
+@api.get("/viewings/stake-config")
+async def viewing_stake_config(response: Response,
+                               country_code: Optional[str] = None,
+                               user: dict = Depends(get_current_user)):
+    """Stake tiers/rules + this market's community-pool total."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض قواعد رهان الجدية")
+    pool = await db.coins_community_pool.find_one(
+        {"country_code": active_cc}, {"_id": 0, "burned_total": 1})
+    return {
+        "tiers": list(_novel.STAKE_TIERS),
+        "checkin_early_minutes": int(
+            _novel.CHECKIN_EARLY.total_seconds() // 60),
+        "checkin_grace_minutes": int(
+            _novel.CHECKIN_GRACE.total_seconds() // 60),
+        "dispute_window_hours": int(
+            _novel.DISPUTE_WINDOW.total_seconds() // 3600),
+        "burn_destination": "community_pool",
+        "community_pool_burned_total": int(
+            (pool or {}).get("burned_total") or 0),
+        "country_code": active_cc,
+        "balance": await _coins_balance(user["id"]),
+    }
 
 
 @api.post("/viewings")
@@ -11117,6 +11193,11 @@ async def _transition_viewing(viewing_id: str, action: str,
         raise HTTPException(409, "viewing_state_changed")
     row = {**row, "status": new_status, "history": history,
            "updated_at": now.isoformat()}
+    if action in ("cancel", "decline"):
+        # Honest exit before the appointment: held stakes refund.
+        await _stake_refund_all(row, now)
+        row = await db.viewing_appointments.find_one(
+            {"id": viewing_id}, {"_id": 0}) or row
     other = row["seller_id"] if row["buyer_id"] == user["id"] \
         else row["buyer_id"]
     template = {
@@ -11241,6 +11322,626 @@ async def report_viewing_no_show(viewing_id: str,
         "severity": report_doc["severity"],
         "sla_due_at": report_doc["sla_due_at"]}
     return view
+
+
+# --- coin-stake meetup commitment (novel feature 1) -------------------
+# Both parties may optionally hold a small fixed tier of their OWN
+# earned coins on an accepted viewing. Both check in -> full refund.
+# A no-show after the grace period burns the stake to the community
+# pool (never to the counterparty: paying the other party would make
+# baiting/farming profitable) and records seriousness. Burns wait out
+# a 48h dispute window; an admin decides disputes. Never money:
+# coins are earned-only points with no purchase or cash-out.
+
+class ViewingStakeIn(BaseModel):
+    tier: int = Field(ge=1, le=1000)
+
+
+class ViewingCheckInIn(BaseModel):
+    code: Optional[str] = Field(default=None, max_length=12)
+
+
+class ViewingStakeDisputeIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class StakeDisputeDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(refund|burn)$")
+    note: Optional[str] = Field(default="", max_length=500)
+
+
+def _stake_view(row: dict, viewer_id: str) -> Optional[dict]:
+    """Stake state for one party. Code hashes and the other party's
+    dispute reason never leave the server."""
+    stake = row.get("stake")
+    if not isinstance(stake, dict) or not stake.get("tier"):
+        return None
+    role = "seller" if row.get("seller_id") == viewer_id else "buyer"
+    other = "seller" if role == "buyer" else "buyer"
+
+    def party_view(name):
+        party = stake.get(name) or {}
+        if not party.get("amount"):
+            return {"staked": False,
+                    "checked_in": bool(
+                        stake.get(f"{name}_checked_in_at"))}
+        return {
+            "staked": True,
+            "amount": party.get("amount"),
+            "status": party.get("status"),
+            "checked_in": bool(party.get("checkin_at")
+                               or stake.get(f"{name}_checked_in_at")),
+            "checkin_at": party.get("checkin_at")
+            or stake.get(f"{name}_checked_in_at"),
+            "mutual_confirmed": bool(party.get("mutual_confirmed")),
+        }
+
+    dispute = stake.get("dispute") or {}
+    return {
+        "tier": stake.get("tier"),
+        "status": stake.get("status"),
+        "mine": party_view(role),
+        "theirs": party_view(other),
+        "dispute_until": stake.get("dispute_until"),
+        "dispute_status": dispute.get("status"),
+        "my_dispute": dispute.get("by") == viewer_id,
+        "tiers": list(_novel.STAKE_TIERS),
+        "checkin_grace_minutes": int(
+            _novel.CHECKIN_GRACE.total_seconds() // 60),
+        "dispute_window_hours": int(
+            _novel.DISPUTE_WINDOW.total_seconds() // 3600),
+        "burn_destination": "community_pool",
+    }
+
+
+async def _stake_notify(row, recipient_id, template, amount):
+    await _notify_viewing(
+        row, recipient_id, template,
+        {"title": row.get("listing_title") or "",
+         "amount": str(amount)},
+        actor_id=None)
+
+
+async def _stake_refund_party(row, role, now) -> bool:
+    """Credit a held stake back to its owner exactly once.
+
+    The ledger idempotency key is the correctness mechanism: credit
+    first, then flip the party status, so any retry (sweep, cancel
+    race, admin decision) can never double-refund."""
+    stake = row.get("stake") or {}
+    party = stake.get(role) or {}
+    amount = int(party.get("amount") or 0)
+    user_id = row.get(f"{role}_id")
+    if not amount or not user_id:
+        return False
+    if party.get("status") == "refunded":
+        return True
+    await _coin_mutation(
+        user_id, amount, "refund", "meetup_stake_refund", row["id"],
+        f"meetup_stake_refund:{row['id']}:{user_id}",
+        {"viewing_id": row["id"], "country_code": row.get("country_code")})
+    await db.viewing_appointments.update_one(
+        {"id": row["id"]},
+        {"$set": {f"stake.{role}.status": "refunded",
+                  f"stake.{role}.settled_at": now.isoformat(),
+                  "updated_at": now.isoformat()}})
+    party["status"] = "refunded"
+    return True
+
+
+async def _stake_burn_party(row, role, now) -> bool:
+    """Burn a no-show stake to the community pool exactly once.
+
+    The pool ledger row (unique idempotency key) gates the counter
+    increment; the counterparty receives nothing, ever. The burn
+    also writes the seriousness record: the waiting party is added
+    to no_show_reported_by (the existing seriousness derivation),
+    or both parties when neither showed."""
+    stake = row.get("stake") or {}
+    party = stake.get(role) or {}
+    amount = int(party.get("amount") or 0)
+    user_id = row.get(f"{role}_id")
+    if not amount or not user_id:
+        return False
+    if party.get("status") == "burned":
+        return True
+    key = f"meetup_stake_burn:{row['id']}:{user_id}"
+    already = await db.coins_community_pool_ledger.find_one(
+        {"idempotency_key": key}, {"_id": 0, "id": 1})
+    if already:
+        party["status"] = "burned"
+        await db.viewing_appointments.update_one(
+            {"id": row["id"]},
+            {"$set": {f"stake.{role}.status": "burned",
+                      "updated_at": now.isoformat()}})
+        return True
+    try:
+        await db.coins_community_pool_ledger.insert_one({
+            "id": str(uuid.uuid4()), "idempotency_key": key,
+            "viewing_id": row["id"], "user_id": user_id,
+            "country_code": row.get("country_code"),
+            "amount": amount, "created_at": now.isoformat()})
+        await db.coins_community_pool.update_one(
+            {"country_code": row.get("country_code")},
+            {"$inc": {"burned_total": amount},
+             "$set": {"updated_at": now.isoformat()},
+             "$setOnInsert": {"id": str(uuid.uuid4()),
+                              "country_code": row.get("country_code"),
+                              "created_at": now.isoformat()}},
+            upsert=True)
+    except DuplicateKeyError:
+        pass  # pool already counted this burn; just flip status
+    other = "seller" if role == "buyer" else "buyer"
+    reporter = row.get(f"{other}_id")
+    patch = {f"stake.{role}.status": "burned",
+             f"stake.{role}.settled_at": now.isoformat(),
+             "updated_at": now.isoformat()}
+    update = {"$set": patch}
+    if reporter and reporter != user_id:
+        update["$addToSet"] = {"no_show_reported_by": reporter}
+    await db.viewing_appointments.update_one({"id": row["id"]}, update)
+    party["status"] = "burned"
+    return True
+
+
+async def _stake_maybe_settle(row, now) -> dict:
+    """Run settlement for one viewing when due. Idempotent."""
+    stake = row.get("stake") or {}
+    if not stake.get("tier") or stake.get("status") == "settled":
+        return row
+    proposed_at = _novel.parse_dt(row.get("proposed_at"))
+    if not proposed_at:
+        return row
+    # Finalize burns whose dispute window has closed undisputed.
+    dispute_until = _novel.parse_dt(stake.get("dispute_until"))
+    if stake.get("status") in ("pending_settlement", "disputed"):
+        if dispute_until and now >= dispute_until:
+            for role in ("buyer", "seller"):
+                party = stake.get(role) or {}
+                if party.get("status") == "pending_burn":
+                    await _stake_burn_party(row, role, now)
+                    await _stake_notify(
+                        row, row.get(f"{role}_id"),
+                        "stake_burned", party.get("amount"))
+            remaining = [r for r in ("buyer", "seller")
+                         if (stake.get(r) or {}).get("status")
+                         in ("held", "checked_in", "pending_burn",
+                             "disputed", "placing")]
+            if not remaining:
+                await db.viewing_appointments.update_one(
+                    {"id": row["id"]},
+                    {"$set": {"stake.status": "settled",
+                              "stake.settled_at": now.isoformat(),
+                              "updated_at": now.isoformat()}})
+                stake["status"] = "settled"
+        return row
+    decision = _novel.stake_settlement(stake, proposed_at, now)
+    if decision is None:
+        # Both checked in early: refund immediately, no waiting
+        # for grace (undisputable outcome).
+        checked = {r for r in ("buyer", "seller")
+                   if (stake.get(r) or {}).get("checkin_at")
+                   or stake.get(f"{r}_checked_in_at")}
+        staked = {r for r in ("buyer", "seller")
+                  if (stake.get(r) or {}).get("amount")}
+        if staked and staked <= checked and len(checked) == 2:
+            for role in sorted(staked):
+                party = stake.get(role) or {}
+                if party.get("status") in ("held", "checked_in"):
+                    await _stake_refund_party(row, role, now)
+                    await _stake_notify(
+                        row, row.get(f"{role}_id"),
+                        "stake_refunded", party.get("amount"))
+            await db.viewing_appointments.update_one(
+                {"id": row["id"]},
+                {"$set": {"stake.status": "settled",
+                          "stake.settled_at": now.isoformat(),
+                          "updated_at": now.isoformat()}})
+            stake["status"] = "settled"
+        return row
+    for role in decision["refund"]:
+        party = stake.get(role) or {}
+        if party.get("status") in ("held", "checked_in"):
+            await _stake_refund_party(row, role, now)
+            await _stake_notify(row, row.get(f"{role}_id"),
+                                "stake_refunded", party.get("amount"))
+    patch = {"updated_at": now.isoformat()}
+    for role in decision["pending_burn"]:
+        patch[f"stake.{role}.status"] = "pending_burn"
+        (stake.get(role) or {})["status"] = "pending_burn"
+    if decision["pending_burn"]:
+        patch["stake.status"] = "pending_settlement"
+        patch["stake.dispute_until"] = decision["dispute_until"]
+        stake["status"] = "pending_settlement"
+        stake["dispute_until"] = decision["dispute_until"]
+    else:
+        patch["stake.status"] = "settled"
+        patch["stake.settled_at"] = now.isoformat()
+        stake["status"] = "settled"
+    await db.viewing_appointments.update_one(
+        {"id": row["id"]}, {"$set": patch})
+    for role in decision["pending_burn"]:
+        await _stake_notify(
+            row, row.get(f"{role}_id"), "stake_pending_burn",
+            (stake.get(role) or {}).get("amount"))
+    return row
+
+
+async def _stake_refund_all(row, now):
+    """Cancel/decline/expire before the appointment: every held
+    stake returns in full (the free, honest exit)."""
+    stake = row.get("stake") or {}
+    if not stake.get("tier") or stake.get("status") == "settled":
+        return
+    for role in ("buyer", "seller"):
+        party = stake.get(role) or {}
+        if party.get("amount") and party.get("status") in (
+                "held", "checked_in", "placing"):
+            # A "placing" party may not have been charged yet; the
+            # refund key only credits when a hold ledger row exists.
+            hold = await db.coins_ledger.find_one(
+                {"user_id": row.get(f"{role}_id"),
+                 "idempotency_key":
+                     f"meetup_stake_hold:{row['id']}:{row.get(f'{role}_id')}"},
+                {"_id": 0, "id": 1})
+            if hold:
+                await _stake_refund_party(row, role, now)
+            else:
+                await db.viewing_appointments.update_one(
+                    {"id": row["id"]},
+                    {"$set": {f"stake.{role}.status": "refunded",
+                              "updated_at": now.isoformat()}})
+    await db.viewing_appointments.update_one(
+        {"id": row["id"]},
+        {"$set": {"stake.status": "settled",
+                  "stake.settled_at": now.isoformat(),
+                  "updated_at": now.isoformat()}})
+
+
+@api.post("/viewings/{viewing_id}/stake")
+async def stake_on_viewing(viewing_id: str, body: ViewingStakeIn,
+                           response: Response,
+                           user: dict = Depends(get_current_user)):
+    """Hold a fixed tier of earned coins on an accepted viewing.
+
+    Optional for both parties; the second staker must match the
+    first tier (equal commitment, no intimidation by wealth)."""
+    _private_no_store(response)
+    row = await _own_viewing_or_404(viewing_id, user)
+    try:
+        tier = _novel.validate_stake_tier(body.tier)
+    except ValueError:
+        raise HTTPException(422, "stake_tier_invalid")
+    now = datetime.now(timezone.utc)
+    proposed_at = _novel.parse_dt(row.get("proposed_at")) or now
+    if row.get("status") != "accepted":
+        raise HTTPException(409, "stake_requires_accepted_viewing")
+    if now >= proposed_at:
+        raise HTTPException(409, "stake_after_appointment_time")
+    role = "seller" if row.get("seller_id") == user["id"] else "buyer"
+    other = "seller" if role == "buyer" else "buyer"
+    stake = row.get("stake") or {}
+    if (stake.get(role) or {}).get("amount"):
+        raise HTTPException(409, "stake_already_placed")
+    if stake.get("tier") and int(stake["tier"]) != tier:
+        raise HTTPException(422, "stake_tier_must_match_counterparty")
+    # Verified accounts only: throwaway accounts must not be able to
+    # stake-bait (the spend gate's approved-listing leg would lock
+    # out pure buyers, so verification is the right bar here).
+    me = await db.users.find_one({"id": user["id"]}, {"_id": 0}) or user
+    if not _coins_user_verified(me):
+        raise HTTPException(403, "stake_requires_verified_account")
+    # Anti-churn caps: concurrent holds + same-pair frequency.
+    concurrent = await db.viewing_appointments.count_documents({
+        "country_code": row.get("country_code"),
+        "$or": [
+            {"buyer_id": user["id"],
+             "stake.buyer.status": {"$in": ["held", "checked_in",
+                                            "placing"]}},
+            {"seller_id": user["id"],
+             "stake.seller.status": {"$in": ["held", "checked_in",
+                                             "placing"]}}]})
+    if concurrent >= _novel.MAX_CONCURRENT_STAKES:
+        raise HTTPException(429, "stake_concurrent_cap")
+    pair_since = (now - timedelta(days=30)).isoformat()
+    pair_count = await db.viewing_appointments.count_documents({
+        "buyer_id": row.get("buyer_id"),
+        "seller_id": row.get("seller_id"),
+        "stake.tier": {"$exists": True},
+        "created_at": {"$gte": pair_since},
+        "id": {"$ne": viewing_id}})
+    if pair_count >= _novel.MAX_STAKES_PER_PAIR_30D:
+        raise HTTPException(429, "stake_pair_cap")
+    code = _novel.new_checkin_code()
+    party = {"amount": tier, "status": "placing",
+             "placed_at": now.isoformat(), "checkin_at": None,
+             "mutual_confirmed": False,
+             "code_hash": _novel.checkin_code_hash(
+                 viewing_id, user["id"], code)}
+    # Claim the slot before charging so two concurrent stakes by the
+    # same party cannot both deduct.
+    claim = await db.viewing_appointments.update_one(
+        {"id": viewing_id, "status": "accepted",
+         f"stake.{role}.amount": {"$exists": False}},
+        {"$set": {f"stake.{role}": party, "stake.tier": tier,
+                  "stake.status": "open",
+                  "updated_at": now.isoformat()}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "stake_already_placed")
+    try:
+        await _coin_mutation(
+            user["id"], -tier, "spend", "meetup_stake_hold",
+            viewing_id,
+            f"meetup_stake_hold:{viewing_id}:{user['id']}",
+            {"viewing_id": viewing_id,
+             "country_code": row.get("country_code")})
+    except Exception:
+        await db.viewing_appointments.update_one(
+            {"id": viewing_id, f"stake.{role}.status": "placing"},
+            {"$unset": {f"stake.{role}": ""},
+             "$set": {"updated_at": now.isoformat()}})
+        raise
+    await db.viewing_appointments.update_one(
+        {"id": viewing_id, f"stake.{role}.status": "placing"},
+        {"$set": {f"stake.{role}.status": "held",
+                  "updated_at": now.isoformat()}})
+    row = await _own_viewing_or_404(viewing_id, user)
+    await _stake_notify(row, row.get(f"{other}_id"),
+                        "stake_placed", tier)
+    view = _viewing_view(row, user["id"])
+    # The plaintext code is returned once, to its owner only; only
+    # the hash is stored. Regenerate via POST .../stake/code.
+    view["stake"]["my_checkin_code"] = code
+    view["stake"]["balance"] = await _coins_balance(user["id"])
+    return view
+
+
+@api.post("/viewings/{viewing_id}/stake/code")
+async def regenerate_stake_code(viewing_id: str, response: Response,
+                                user: dict = Depends(get_current_user)):
+    """Issue a fresh check-in code (invalidates the previous one)."""
+    _private_no_store(response)
+    row = await _own_viewing_or_404(viewing_id, user)
+    role = "seller" if row.get("seller_id") == user["id"] else "buyer"
+    party = (row.get("stake") or {}).get(role) or {}
+    if not party.get("amount") or party.get("status") not in (
+            "held", "checked_in"):
+        raise HTTPException(409, "stake_not_held")
+    code = _novel.new_checkin_code()
+    await db.viewing_appointments.update_one(
+        {"id": viewing_id},
+        {"$set": {f"stake.{role}.code_hash":
+                  _novel.checkin_code_hash(viewing_id, user["id"], code),
+                  "updated_at": datetime.now(timezone.utc).isoformat()}})
+    return {"my_checkin_code": code}
+
+
+@api.post("/viewings/{viewing_id}/check-in")
+async def check_in_viewing(viewing_id: str, body: ViewingCheckInIn,
+                           response: Response,
+                           user: dict = Depends(get_current_user)):
+    """Confirm presence inside the check-in window.
+
+    Entering the counterparty's in-person code mutual-confirms both
+    parties; a plain confirm records only your own presence (the
+    absent party can still dispute a pending burn)."""
+    _private_no_store(response)
+    row = await _own_viewing_or_404(viewing_id, user)
+    stake = row.get("stake") or {}
+    if not stake.get("tier"):
+        raise HTTPException(409, "stake_none")
+    if row.get("status") not in ("accepted", "completed"):
+        raise HTTPException(409, "checkin_viewing_not_accepted")
+    now = datetime.now(timezone.utc)
+    proposed_at = _novel.parse_dt(row.get("proposed_at")) or now
+    opens, closes = _novel.checkin_window(proposed_at)
+    if now < opens:
+        raise HTTPException(409, "checkin_not_open_yet")
+    if now > closes:
+        raise HTTPException(409, "checkin_window_closed")
+    role = "seller" if row.get("seller_id") == user["id"] else "buyer"
+    other = "seller" if role == "buyer" else "buyer"
+    patch = {f"stake.{role}_checked_in_at": now.isoformat(),
+             "updated_at": now.isoformat()}
+    if (stake.get(role) or {}).get("amount"):
+        patch[f"stake.{role}.checkin_at"] = now.isoformat()
+        if (stake.get(role) or {}).get("status") == "held":
+            patch[f"stake.{role}.status"] = "checked_in"
+    if body.code:
+        other_party = stake.get(other) or {}
+        expected = other_party.get("code_hash")
+        if int(stake.get("code_attempts") or 0) >= 5:
+            raise HTTPException(429, "checkin_code_locked")
+        if not expected or not secrets.compare_digest(
+                expected, _novel.checkin_code_hash(
+                    viewing_id, row.get(f"{other}_id"), body.code)):
+            # 6-digit codes need a hard attempt cap, not just the
+            # IP rate bucket (shared NAT / rotating IPs).
+            await db.viewing_appointments.update_one(
+                {"id": viewing_id},
+                {"$inc": {"stake.code_attempts": 1}})
+            raise HTTPException(422, "checkin_code_invalid")
+        patch[f"stake.{other}_checked_in_at"] = now.isoformat()
+        patch[f"stake.{role}.mutual_confirmed"] = True
+        if other_party.get("amount"):
+            patch[f"stake.{other}.checkin_at"] = now.isoformat()
+            patch[f"stake.{other}.mutual_confirmed"] = True
+            if other_party.get("status") == "held":
+                patch[f"stake.{other}.status"] = "checked_in"
+    await db.viewing_appointments.update_one(
+        {"id": viewing_id}, {"$set": patch})
+    row = await _own_viewing_or_404(viewing_id, user)
+    row = await _stake_maybe_settle(row, now)
+    return _viewing_view(row, user["id"])
+
+
+@api.post("/viewings/{viewing_id}/stake/dispute")
+async def dispute_stake_burn(viewing_id: str,
+                             body: ViewingStakeDisputeIn,
+                             response: Response,
+                             user: dict = Depends(get_current_user)):
+    """Dispute a pending burn inside the dispute window. Freezes
+    the burn for admin review; moves no coins by itself."""
+    _private_no_store(response)
+    row = await _own_viewing_or_404(viewing_id, user,
+                                    allow_blocked=True)
+    stake = row.get("stake") or {}
+    role = "seller" if row.get("seller_id") == user["id"] else "buyer"
+    party = stake.get(role) or {}
+    now = datetime.now(timezone.utc)
+    dispute_until = _novel.parse_dt(stake.get("dispute_until"))
+    if party.get("status") != "pending_burn" or not dispute_until \
+            or now > dispute_until:
+        raise HTTPException(409, "stake_dispute_not_open")
+    reason, _flags = _qa.mask_contact_info(body.reason.strip())
+    claim = await db.viewing_appointments.update_one(
+        {"id": viewing_id, f"stake.{role}.status": "pending_burn"},
+        {"$set": {f"stake.{role}.status": "disputed",
+                  "stake.status": "disputed",
+                  "stake.dispute": {
+                      "by": user["id"], "role": role,
+                      "reason": reason, "status": "pending",
+                      "at": now.isoformat()},
+                  "updated_at": now.isoformat()}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "stake_dispute_not_open")
+    row = await _own_viewing_or_404(viewing_id, user,
+                                    allow_blocked=True)
+    return _viewing_view(row, user["id"])
+
+
+@api.get("/admin/meetup-stake-disputes")
+async def admin_list_stake_disputes(
+        limit: int = Query(50, ge=1, le=100),
+        offset: int = Query(0, ge=0, le=100000),
+        country_code: Optional[str] = None,
+        user: dict = Depends(require_admin)):
+    query = {"stake.dispute.status": "pending"}
+    cc = _admin_country_param(country_code)
+    if cc:
+        query["country_code"] = cc
+    total = await db.viewing_appointments.count_documents(query)
+    rows = await db.viewing_appointments.find(
+        query, {"_id": 0}).sort(
+        [("updated_at", -1), ("id", -1)]).skip(offset).limit(
+        limit).to_list(length=limit)
+    items = []
+    for row in rows:
+        stake = row.get("stake") or {}
+        items.append({
+            "viewing_id": row["id"],
+            "listing_id": row.get("listing_id"),
+            "listing_title": row.get("listing_title"),
+            "country_code": row.get("country_code"),
+            "buyer_id": row.get("buyer_id"),
+            "seller_id": row.get("seller_id"),
+            "proposed_at": row.get("proposed_at"),
+            "tier": stake.get("tier"),
+            "dispute": stake.get("dispute"),
+            "buyer_status": (stake.get("buyer") or {}).get("status"),
+            "seller_status": (stake.get("seller") or {}).get("status"),
+        })
+    return {"items": items, "total": total, "limit": limit,
+            "offset": offset}
+
+
+@api.put("/admin/meetup-stake-disputes/{viewing_id}")
+async def admin_decide_stake_dispute(
+        viewing_id: str, body: StakeDisputeDecisionIn,
+        user: dict = Depends(require_admin)):
+    row = await db.viewing_appointments.find_one(
+        {"id": viewing_id, "stake.dispute.status": "pending"},
+        {"_id": 0})
+    if not row:
+        raise HTTPException(409, "الاعتراض غير موجود أو حُسم")
+    stake = row.get("stake") or {}
+    role = (stake.get("dispute") or {}).get("role")
+    if role not in ("buyer", "seller"):
+        raise HTTPException(409, "stake_dispute_role_invalid")
+    now = datetime.now(timezone.utc)
+    # Claim the dispute first so two admins cannot decide twice;
+    # the coin move itself is idempotent by ledger/pool key.
+    claim = await db.viewing_appointments.update_one(
+        {"id": viewing_id, "stake.dispute.status": "pending"},
+        {"$set": {"stake.dispute.status": body.decision,
+                  "stake.dispute.decided_by": user["id"],
+                  "stake.dispute.decided_at": now.isoformat(),
+                  "stake.dispute.note": (body.note or "").strip()[:500],
+                  "updated_at": now.isoformat()}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "الاعتراض غير موجود أو حُسم")
+    row = await db.viewing_appointments.find_one(
+        {"id": viewing_id}, {"_id": 0}) or row
+    party = (row.get("stake") or {}).get(role) or {}
+    if body.decision == "refund":
+        await _stake_refund_party(row, role, now)
+        template = "stake_refunded"
+    else:
+        await _stake_burn_party(row, role, now)
+        template = "stake_burned"
+    await _stake_notify(row, row.get(f"{role}_id"), template,
+                        party.get("amount"))
+    remaining = [r for r in ("buyer", "seller")
+                 if ((row.get("stake") or {}).get(r) or {}).get("status")
+                 in ("held", "checked_in", "pending_burn", "disputed")]
+    if not remaining:
+        await db.viewing_appointments.update_one(
+            {"id": viewing_id},
+            {"$set": {"stake.status": "settled",
+                      "stake.settled_at": now.isoformat(),
+                      "updated_at": now.isoformat()}})
+    await _admin_log(user["id"], "meetup_stake_dispute_decided",
+                     viewing_id, {"decision": body.decision,
+                                  "role": role})
+    return {"viewing_id": viewing_id, "decision": body.decision}
+
+
+async def _process_stake_settlements(now: datetime) -> dict:
+    """Worker sweep: settle due stakes + finalize undisputed burns.
+
+    Also recovers a stuck "placing" party (process died between the
+    claim and the charge): with a hold ledger row it becomes held,
+    without one and older than 10 minutes the claim is cleared."""
+    counts = {"settled": 0, "recovered": 0}
+    rows = await db.viewing_appointments.find(
+        {"stake.tier": {"$exists": True},
+         "stake.status": {"$in": ["open", "pending_settlement",
+                                  "disputed"]}},
+        {"_id": 0}).sort([("proposed_at", 1)]).limit(500).to_list(
+        length=500)
+    for row in rows:
+        stake = row.get("stake") or {}
+        for role in ("buyer", "seller"):
+            party = stake.get(role) or {}
+            if party.get("status") != "placing":
+                continue
+            hold = await db.coins_ledger.find_one(
+                {"user_id": row.get(f"{role}_id"),
+                 "idempotency_key":
+                     f"meetup_stake_hold:{row['id']}:{row.get(f'{role}_id')}"},
+                {"_id": 0, "id": 1})
+            placed = _novel.parse_dt(party.get("placed_at"))
+            if hold:
+                await db.viewing_appointments.update_one(
+                    {"id": row["id"],
+                     f"stake.{role}.status": "placing"},
+                    {"$set": {f"stake.{role}.status": "held",
+                              "updated_at": now.isoformat()}})
+                party["status"] = "held"
+                counts["recovered"] += 1
+            elif placed and placed < now - timedelta(minutes=10):
+                await db.viewing_appointments.update_one(
+                    {"id": row["id"],
+                     f"stake.{role}.status": "placing"},
+                    {"$unset": {f"stake.{role}": ""},
+                     "$set": {"updated_at": now.isoformat()}})
+                stake.pop(role, None)
+                counts["recovered"] += 1
+        before = (row.get("stake") or {}).get("status")
+        row = await _stake_maybe_settle(row, now)
+        if (row.get("stake") or {}).get("status") != before:
+            counts["settled"] += 1
+    return counts
 
 
 async def _process_viewing_reminders(now: datetime) -> dict:
@@ -12375,6 +13076,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         # admin-approve; the worker sweep is the fallback. Pending
         # moderation never alerts (dispatch re-checks public state).
         asyncio.create_task(_dispatch_saved_search_alerts_bg(doc))
+        asyncio.create_task(_dispatch_wanted_matches_bg(doc))
 
     # Async AI moderation pass (Gemini classifier). Re-flags risky listings.
     # CRITICAL: must NOT block the HTTP response. We use asyncio.ensure_future
@@ -12622,6 +13324,95 @@ async def create_listing_offer(listing_id: str, body: OfferIn, country_code: Opt
     if countered:
         raise HTTPException(409, "لديك عرض مضاد مفتوح؛ اقبله أو ارفضه قبل تقديم عرض جديد")
     existing = await db.listing_offers.find_one({"listing_id": listing_id, "buyer_id": user["id"], "status": "pending"}, {"_id": 0})
+    # Novel round 2: structured haggle. The seller's hidden floor
+    # (max discount % or floor price, own collection — never on
+    # the listing doc) auto-counters or politely declines offers
+    # below it. The buyer is told the counter/decline, never the
+    # floor or pct; the seller is not notified (that is the point
+    # of pre-approving the floor). A per-buyer counter cap stops
+    # binary-search probing of the floor.
+    _haggle_rule = await db.haggle_rules.find_one(
+        {"listing_id": listing_id, "country_code": active_cc,
+         "active": True}, {"_id": 0})
+    _haggle = _novel2.haggle_decision(
+        _haggle_rule, listing.get("price"), body.amount,
+        extra_floor=listing.get("min_offer_amount"))
+    if _haggle:
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        if _haggle["outcome"] == "counter":
+            _since = (now_dt - timedelta(
+                days=_novel2.HAGGLE_COUNTER_WINDOW_DAYS)).isoformat()
+            _counters = await db.haggle_events.count_documents({
+                "listing_id": listing_id, "buyer_id": user["id"],
+                "outcome": "counter",
+                "created_at": {"$gte": _since}})
+            if _counters >= _novel2.HAGGLE_MAX_AUTO_COUNTERS:
+                _haggle = {"outcome": "decline",
+                           "reason": "counter_cap"}
+        await db.haggle_events.insert_one({
+            "id": str(uuid.uuid4()), "listing_id": listing_id,
+            "buyer_id": user["id"], "seller_id": listing["user_id"],
+            "country_code": active_cc,
+            "outcome": _haggle["outcome"],
+            "offer_amount": float(body.amount),
+            "counter_amount": _haggle.get("counter_amount"),
+            "created_at": now})
+        _countered = _haggle["outcome"] == "counter"
+        auto = {
+            "id": (existing or {}).get("id") or str(uuid.uuid4()),
+            "listing_id": listing_id,
+            "seller_id": listing["user_id"],
+            "country_code": active_cc, "buyer_id": user["id"],
+            "amount": float(_haggle.get("counter_amount")
+                            or body.amount),
+            "original_amount": float(body.amount),
+            "currency": listing.get("currency"),
+            "message": (body.message or "").strip(),
+            "status": "countered" if _countered else "auto_rejected",
+            "auto_reject_reason": None if _countered
+                else "haggle_below_floor",
+            "counter_amount": _haggle.get("counter_amount"),
+            "countered_by": "system" if _countered else None,
+            "haggle_auto": True,
+            "created_at": (existing or {}).get("created_at") or now,
+            "updated_at": now,
+            "expires_at": (now_dt + timedelta(hours=72)).isoformat()
+                if _countered else now,
+            "decision_at": now, "decision_by": "system",
+            "client_offer_id": body.client_offer_id,
+            "action_history": list(
+                (existing or {}).get("action_history") or []) + [{
+                    "action": "haggle_counter" if _countered
+                        else "haggle_decline",
+                    "by": "system", "at": now,
+                    "amount": float(_haggle.get("counter_amount")
+                                    or body.amount)}],
+        }
+        if existing:
+            await db.listing_offers.update_one(
+                {"id": existing["id"]},
+                {"$set": {k: v for k, v in auto.items()
+                          if k != "id"}})
+        else:
+            await db.listing_offers.insert_one(auto)
+        payload = {k: v for k, v in auto.items() if k != "_id"}
+        payload["haggle"] = {"outcome": _haggle["outcome"]}
+        try:
+            asyncio.create_task(_send_user_notification(
+                user["id"], ntype="listing_offer_update",
+                url=f"/listing/{listing_id}",
+                extra_data={"listing_id": listing_id,
+                            "offer_id": auto["id"],
+                            "status": auto["status"]},
+                template="haggle_counter" if _countered
+                    else "haggle_declined",
+                params={"title": (listing.get("title") or "")[:80],
+                        "amount": f"{auto['amount']:,.0f}"}))
+        except Exception:
+            logger.debug("haggle notification failed",
+                         exc_info=True)
+        return payload
     # Final sweep B: minimum-offer auto-reject. The offer is
     # recorded as auto_rejected and the BUYER is told instantly;
     # the seller is not notified (that is the point of the floor).
@@ -18566,6 +19357,394 @@ async def _check_price_alerts(listing_id: str, new_price: Optional[float], old_p
         await db.price_alerts.delete_one({"id": a["id"]})
 
 
+# --- smart price-drop schedule (novel feature 2) ----------------------
+# Seller opt-in: auto-drop the price by a fixed % every N days down
+# to a floor. Favouriters are notified on each drop, target price
+# alerts fire through the existing path, and the schedule pauses
+# itself when the listing is reserved/sold/paused/expired. The
+# public label is honest (%, interval, next drop); the floor price
+# stays owner-only.
+
+class PriceDropScheduleIn(BaseModel):
+    pct: float = Field(ge=0, le=100, allow_inf_nan=False)
+    interval_days: int = Field(ge=1, le=365)
+    floor_price: float = Field(gt=0, le=1_000_000_000_000,
+                               allow_inf_nan=False)
+
+
+def _price_drop_view(schedule, *, owner: bool) -> Optional[dict]:
+    if not schedule:
+        return None
+    label = _novel.public_drop_label(schedule)
+    if not owner:
+        return label
+    return {
+        "id": schedule.get("id"),
+        "listing_id": schedule.get("listing_id"),
+        "country_code": schedule.get("country_code"),
+        "pct": schedule.get("pct"),
+        "interval_days": schedule.get("interval_days"),
+        "floor_price": schedule.get("floor_price"),
+        "status": schedule.get("status"),
+        "pause_reason": schedule.get("pause_reason"),
+        "next_drop_at": schedule.get("next_drop_at"),
+        "drops": schedule.get("drops") or [],
+        "label": label,
+        "created_at": schedule.get("created_at"),
+        "updated_at": schedule.get("updated_at"),
+    }
+
+
+async def _own_listing_for_drop(listing_id, user):
+    listing = await db.listings.find_one(
+        {"id": listing_id}, {"_id": 0})
+    if not listing or listing.get("user_id") != user["id"]:
+        raise HTTPException(404, "الإعلان غير موجود")
+    _require_active_country(user, listing.get("country_code"),
+                            action="جدولة تخفيض السعر")
+    return listing
+
+
+async def _stamp_drop_label(listing_id, schedule):
+    label = _novel.public_drop_label(schedule)
+    if label:
+        await db.listings.update_one(
+            {"id": listing_id},
+            {"$set": {"auto_price_drop": label}})
+    else:
+        await db.listings.update_one(
+            {"id": listing_id},
+            {"$unset": {"auto_price_drop": ""}})
+    _cache_invalidate()
+
+
+@api.put("/listings/{listing_id}/price-drop-schedule")
+async def set_price_drop_schedule(listing_id: str,
+                                  body: PriceDropScheduleIn,
+                                  response: Response,
+                                  user: dict = Depends(get_current_user)):
+    """Create/replace the auto price-drop schedule for my listing."""
+    _private_no_store(response)
+    listing = await _own_listing_for_drop(listing_id, user)
+    if listing.get("status") != "active" or \
+            listing.get("moderation") not in ("approved", None):
+        raise HTTPException(409, "price_drop_requires_active_listing")
+    if str(listing.get("listing_format") or "").lower() == "auction" \
+            or listing.get("listing_mode") == "rental" \
+            or str(listing.get("category") or "").lower() == "jobs":
+        raise HTTPException(409, "price_drop_not_applicable")
+    try:
+        terms = _novel.validate_price_drop(
+            body.pct, body.interval_days, body.floor_price,
+            listing.get("price"))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    now = datetime.now(timezone.utc)
+    existing = await db.price_drop_schedules.find_one(
+        {"listing_id": listing_id,
+         "status": {"$in": ["active", "paused"]}}, {"_id": 0})
+    schedule = {
+        "id": (existing or {}).get("id") or str(uuid.uuid4()),
+        "listing_id": listing_id,
+        "user_id": user["id"],
+        "country_code": listing.get("country_code"),
+        **terms,
+        "status": "active",
+        "pause_reason": None,
+        "next_drop_at": (now + timedelta(
+            days=terms["interval_days"])).isoformat(),
+        "drops": (existing or {}).get("drops") or [],
+        "created_at": (existing or {}).get("created_at")
+        or now.isoformat(),
+        "updated_at": now.isoformat(),
+    }
+    if existing:
+        claim = await db.price_drop_schedules.update_one(
+            {"id": existing["id"],
+             "status": {"$in": ["active", "paused"]}},
+            {"$set": schedule})
+        if not getattr(claim, "matched_count", 0):
+            raise HTTPException(409, "price_drop_state_changed")
+    else:
+        try:
+            await db.price_drop_schedules.insert_one(dict(schedule))
+        except DuplicateKeyError:
+            raise HTTPException(409, "price_drop_state_changed")
+    await _stamp_drop_label(listing_id, schedule)
+    return _price_drop_view(schedule, owner=True)
+
+
+@api.get("/listings/{listing_id}/price-drop-schedule")
+async def get_price_drop_schedule(listing_id: str, response: Response,
+                                  country_code: Optional[str] = None,
+                                  user: dict = Depends(get_current_user)):
+    """Owner sees full terms incl. floor; anyone else in the same
+    market sees only the honest public label."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض جدولة تخفيض السعر")
+    listing = await db.listings.find_one(
+        {"id": listing_id, "country_code": active_cc},
+        {"_id": 0, "user_id": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    schedule = await db.price_drop_schedules.find_one(
+        {"listing_id": listing_id,
+         "status": {"$in": ["active", "paused"]}}, {"_id": 0})
+    owner = listing.get("user_id") == user["id"]
+    view = _price_drop_view(schedule, owner=owner)
+    return {"schedule": view, "is_owner": owner}
+
+
+@api.delete("/listings/{listing_id}/price-drop-schedule")
+async def delete_price_drop_schedule(listing_id: str,
+                                     response: Response,
+                                     user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    await _own_listing_for_drop(listing_id, user)
+    now = datetime.now(timezone.utc)
+    result = await db.price_drop_schedules.update_many(
+        {"listing_id": listing_id,
+         "status": {"$in": ["active", "paused"]}},
+        {"$set": {"status": "cancelled",
+                  "updated_at": now.isoformat()}})
+    await _stamp_drop_label(listing_id, None)
+    return {"ok": True, "cancelled": int(
+        getattr(result, "modified_count", 0) or 0)}
+
+
+async def _pause_resume_drop(listing_id, user, action):
+    listing = await _own_listing_for_drop(listing_id, user)
+    now = datetime.now(timezone.utc)
+    schedule = await db.price_drop_schedules.find_one(
+        {"listing_id": listing_id,
+         "status": {"$in": ["active", "paused"]}}, {"_id": 0})
+    if not schedule:
+        raise HTTPException(404, "price_drop_none")
+    if action == "pause":
+        if schedule.get("status") != "active":
+            raise HTTPException(409, "price_drop_not_active")
+        patch = {"status": "paused", "pause_reason": "owner",
+                 "updated_at": now.isoformat()}
+    else:
+        if schedule.get("status") != "paused":
+            raise HTTPException(409, "price_drop_not_paused")
+        if listing.get("status") != "active":
+            raise HTTPException(
+                409, "price_drop_requires_active_listing")
+        # Resuming restarts the interval: no catch-up drop for the
+        # paused period (the label promised drops every N days
+        # while active, not a backlog).
+        patch = {"status": "active", "pause_reason": None,
+                 "next_drop_at": (now + timedelta(
+                     days=int(schedule.get("interval_days") or 1))
+                 ).isoformat(),
+                 "updated_at": now.isoformat()}
+    claim = await db.price_drop_schedules.update_one(
+        {"id": schedule["id"], "status": schedule.get("status")},
+        {"$set": patch})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "price_drop_state_changed")
+    schedule = {**schedule, **patch}
+    await _stamp_drop_label(listing_id, schedule)
+    return _price_drop_view(schedule, owner=True)
+
+
+@api.post("/listings/{listing_id}/price-drop-schedule/pause")
+async def pause_price_drop_schedule(listing_id: str, response: Response,
+                                    user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    return await _pause_resume_drop(listing_id, user, "pause")
+
+
+@api.post("/listings/{listing_id}/price-drop-schedule/resume")
+async def resume_price_drop_schedule(listing_id: str, response: Response,
+                                     user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    return await _pause_resume_drop(listing_id, user, "resume")
+
+
+@api.get("/users/me/price-drop-schedules")
+async def my_price_drop_schedules(response: Response,
+                                  country_code: Optional[str] = None,
+                                  limit: int = Query(50, ge=1, le=100),
+                                  user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض جداول تخفيض أسعاري")
+    rows = await db.price_drop_schedules.find(
+        {"user_id": user["id"], "country_code": active_cc,
+         "status": {"$in": ["active", "paused"]}}, {"_id": 0}).sort(
+        [("next_drop_at", 1), ("id", 1)]).limit(limit).to_list(
+        length=limit)
+    return {"items": [_price_drop_view(r, owner=True) for r in rows],
+            "country_code": active_cc}
+
+
+async def _process_price_drop_schedules(now: datetime) -> dict:
+    """Worker sweep: apply due drops exactly once per interval.
+
+    The schedule row is claimed by CAS on next_drop_at before the
+    listing price moves, so two workers can never double-drop.
+    Reserved/sold/paused/expired listings pause the schedule
+    instead of dropping (the seller resumes explicitly)."""
+    counts = {"dropped": 0, "paused": 0, "completed": 0}
+    rows = await db.price_drop_schedules.find(
+        {"status": "active", "next_drop_at": {"$lte": now.isoformat()}},
+        {"_id": 0}).sort([("next_drop_at", 1)]).limit(200).to_list(
+        length=200)
+    for schedule in rows:
+        listing = await db.listings.find_one(
+            {"id": schedule.get("listing_id")}, {"_id": 0})
+        pause_reason = None
+        if not listing:
+            pause_reason = "listing_gone"
+        elif listing.get("status") != "active" or \
+                listing.get("moderation") not in ("approved", None):
+            pause_reason = f"listing_{listing.get('status') or 'inactive'}"
+        else:
+            reservation = listing.get("reservation") or {}
+            res_exp = _novel.parse_dt(reservation.get("expires_at"))
+            if reservation.get("status") == "reserved" and \
+                    res_exp and res_exp > now:
+                pause_reason = "reserved"
+            exp = _novel.parse_dt(listing.get("expires_at"))
+            if exp and exp <= now:
+                pause_reason = "expired"
+        if pause_reason:
+            claim = await db.price_drop_schedules.update_one(
+                {"id": schedule["id"], "status": "active",
+                 "next_drop_at": schedule.get("next_drop_at")},
+                {"$set": {"status": "paused",
+                          "pause_reason": pause_reason,
+                          "updated_at": now.isoformat()}})
+            if getattr(claim, "matched_count", 0):
+                counts["paused"] += 1
+                await _stamp_drop_label(schedule["listing_id"], None)
+            continue
+        current = listing.get("price")
+        new_price = _novel.next_drop_price(
+            current, schedule.get("pct"), schedule.get("floor_price"))
+        if new_price is None:
+            claim = await db.price_drop_schedules.update_one(
+                {"id": schedule["id"], "status": "active",
+                 "next_drop_at": schedule.get("next_drop_at")},
+                {"$set": {"status": "completed",
+                          "updated_at": now.isoformat()}})
+            if getattr(claim, "matched_count", 0):
+                counts["completed"] += 1
+                await _stamp_drop_label(schedule["listing_id"], None)
+            continue
+        reached_floor = new_price <= float(schedule["floor_price"])
+        next_at = None if reached_floor else (
+            now + timedelta(days=int(schedule["interval_days"]))
+        ).isoformat()
+        drop_row = {"at": now.isoformat(), "from": current,
+                    "to": new_price}
+        claim = await db.price_drop_schedules.update_one(
+            {"id": schedule["id"], "status": "active",
+             "next_drop_at": schedule.get("next_drop_at")},
+            {"$set": {"status": "completed" if reached_floor
+                      else "active",
+                      "next_drop_at": next_at,
+                      "updated_at": now.isoformat()},
+             "$push": {"drops": drop_row}})
+        if not getattr(claim, "matched_count", 0):
+            continue  # another worker claimed this interval
+        updated_schedule = {
+            **schedule,
+            "status": "completed" if reached_floor else "active",
+            "next_drop_at": next_at,
+            "drops": (schedule.get("drops") or []) + [drop_row]}
+        label = _novel.public_drop_label(updated_schedule)
+        listing_patch = {"price": new_price,
+                         "price_updated_at": now.isoformat(),
+                         "updated_at": now.isoformat()}
+        if label:
+            listing_patch["auto_price_drop"] = label
+        listing_claim = await db.listings.update_one(
+            {"id": listing["id"], "price": current,
+             "status": "active"},
+            {"$set": listing_patch,
+             **({} if label else {"$unset": {"auto_price_drop": ""}})})
+        if not getattr(listing_claim, "matched_count", 0):
+            # Price moved under us (manual edit race): undo the
+            # claim and retry shortly against the fresh price.
+            await db.price_drop_schedules.update_one(
+                {"id": schedule["id"]},
+                {"$set": {"status": "active",
+                          "next_drop_at": (now + timedelta(
+                              minutes=15)).isoformat(),
+                          "updated_at": now.isoformat()},
+                 "$pull": {"drops": drop_row}})
+            continue
+        _cache_invalidate()
+        counts["dropped"] += 1
+        if reached_floor:
+            counts["completed"] += 1
+        # Favouriters in the same market + target price alerts.
+        actual_pct = round(
+            100.0 * (float(current) - new_price) / float(current), 1) \
+            if current else schedule.get("pct")
+        favs = await db.favorites.find(
+            {"listing_id": listing["id"]},
+            {"_id": 0, "user_id": 1}).limit(500).to_list(length=500)
+        candidate_ids = [f["user_id"] for f in favs
+                         if f.get("user_id")
+                         and f["user_id"] != listing.get("user_id")]
+        recipients = []
+        if candidate_ids:
+            recipients = [u["id"] async for u in db.users.find(
+                {"id": {"$in": candidate_ids},
+                 "country_code": listing.get("country_code"),
+                 "banned": {"$ne": True}}, {"_id": 0, "id": 1})][:500]
+        for uid in recipients:
+            try:
+                await _send_user_notification(
+                    uid, ntype="price_drop",
+                    url=f"/listing/{listing['id']}",
+                    template="price_drop",
+                    params={"pct": f"{actual_pct:g}",
+                            "title": (listing.get("title") or "")[:80],
+                            "price": f"{new_price:g}"},
+                    extra_data={
+                        "entity": "listing",
+                        "entity_id": listing["id"],
+                        "listing_id": listing["id"],
+                        "sender_id": listing.get("user_id"),
+                        "country_code": listing.get("country_code"),
+                        "dedupe_key":
+                            f"price_drop:{schedule['id']}:"
+                            f"{len(updated_schedule['drops'])}:{uid}"},
+                    pref_key="price_alerts")
+            except Exception:
+                logger.debug("price-drop notify failed",
+                             exc_info=True)
+        try:
+            await _check_price_alerts(listing["id"], new_price, current)
+        except Exception:
+            logger.debug("price-drop alerts failed", exc_info=True)
+        try:
+            await _send_user_notification(
+                listing.get("user_id"), ntype="price_drop_schedule",
+                url=f"/listing/{listing['id']}",
+                template="price_drop_schedule",
+                params={"title": (listing.get("title") or "")[:80],
+                        "price": f"{new_price:g}"},
+                extra_data={
+                    "entity": "listing", "entity_id": listing["id"],
+                    "listing_id": listing["id"],
+                    "country_code": listing.get("country_code"),
+                    "dedupe_key":
+                        f"price_drop_seller:{schedule['id']}:"
+                        f"{len(updated_schedule['drops'])}"},
+                pref_key="listing_status")
+        except Exception:
+            logger.debug("price-drop seller notify failed",
+                         exc_info=True)
+    return counts
+
+
 # ============================================================
 # Chat
 # ============================================================
@@ -19871,13 +21050,14 @@ def _supported_country_or_default(value: Optional[str], fallback: str = "SA") ->
     return code if code in supported else fallback
 
 _BUY_REQUEST_PUBLIC_FIELDS = (
-    "id", "user_id", "title", "category", "description",
+    "id", "user_id", "title", "category", "subcategory",
+    "keywords", "condition", "description",
     "budget_min", "budget_max", "city", "region_id", "city_id",
     "district_id", "location_id", "country_code", "status",
     "expires_at", "created_at", "updated_at")
 
 
-def _buy_request_view(row) -> dict:
+def _buy_request_view(row, viewer_id=None) -> dict:
     """Smoke16-B allowlist + contact masking: buy-request text is
     public to every same-market seller; phone/WhatsApp/email/link
     patterns in title/description (incl. legacy rows) are masked
@@ -19887,6 +21067,13 @@ def _buy_request_view(row) -> dict:
     for field in ("title", "description", "city"):
         if isinstance(out.get(field), str):
             out[field] = _qa.mask_contact_info(out[field])[0]
+    if isinstance(out.get("keywords"), list):
+        out["keywords"] = [
+            _qa.mask_contact_info(str(k))[0]
+            for k in out["keywords"]][:8]
+    # Alert preference is the owner's private setting.
+    if viewer_id and row.get("user_id") == viewer_id:
+        out["alerts_enabled"] = row.get("alerts_enabled", True)
     return out
 
 
@@ -19937,9 +21124,26 @@ async def create_buy_request(body: BuyRequestIn, user: dict = Depends(get_curren
             "status": "open",
             "expires_at": {"$gt": now.isoformat()}}) >= 20:
         raise HTTPException(422, "وصلت لحد طلبات الشراء المفتوحة (20)")
+    _subcategory = None
+    if body.subcategory and body.subcategory.strip():
+        _resolved_sub = resolve_subcategory(
+            _category, body.subcategory.strip().lower())
+        if not _resolved_sub:
+            raise HTTPException(422, "التصنيف الفرعي غير صالح")
+        _subcategory = _resolved_sub[1]
+    try:
+        _keywords = _novel.normalize_keywords(body.keywords)
+    except ValueError:
+        raise HTTPException(422, "wanted_keywords_invalid")
+    # Keywords are public matching text: mask contact patterns the
+    # same way title/description are masked at write.
+    _keywords = [_qa.mask_contact_info(k)[0] for k in _keywords]
     rid = str(uuid.uuid4())
     doc = {
         "id": rid, "user_id": user["id"],
+        "subcategory": _subcategory, "keywords": _keywords,
+        "condition": body.condition,
+        "alerts_enabled": bool(body.alerts_enabled),
         # Mask at write too (destructive, like Q&A): stored text
         # must not carry the contact route for other surfaces.
         "title": _qa.mask_contact_info(body.title.strip())[0],
@@ -19954,7 +21158,13 @@ async def create_buy_request(body: BuyRequestIn, user: dict = Depends(get_curren
         "created_at": now.isoformat(), "updated_at": now.isoformat(),
     }
     await db.buy_requests.insert_one(doc)
-    return _buy_request_view(doc)
+    # Silent backfill: existing inventory shows in /matches without
+    # a push (only genuinely new listings alert).
+    try:
+        await _wanted_backfill(doc)
+    except Exception:
+        logger.debug("wanted backfill failed", exc_info=True)
+    return _buy_request_view(doc, viewer_id=user["id"])
 
 @api.get("/buy-requests")
 async def list_buy_requests(country_code: Optional[str] = None, category: Optional[str] = Query(default=None, max_length=80), city: Optional[str] = Query(default=None, max_length=120), limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=10000), user: dict = Depends(get_current_user)):
@@ -19989,7 +21199,7 @@ async def my_buy_requests(country_code: Optional[str] = None,
     rows = await db.buy_requests.find(query, {"_id": 0}).sort(
         [("created_at", -1), ("id", -1)]).skip(offset).limit(
         limit).to_list(length=limit)
-    return [_buy_request_view(r) for r in rows]
+    return [_buy_request_view(r, viewer_id=user["id"]) for r in rows]
 
 @api.delete("/buy-requests/{request_id}")
 async def delete_buy_request(request_id: str, user: dict = Depends(get_current_user)):
@@ -19997,6 +21207,8 @@ async def delete_buy_request(request_id: str, user: dict = Depends(get_current_u
     if not result.deleted_count:
         raise HTTPException(404, "Buy request not found")
     await db.buy_request_matches.delete_many({"request_id": request_id})
+    await db.wanted_listing_matches.delete_many(
+        {"request_id": request_id})
     return {"success": True, "id": request_id}
 
 @api.post("/buy-requests/{request_id}/respond")
@@ -20072,6 +21284,214 @@ async def respond_buy_request(request_id: str, body: BuyRequestRespondIn, user: 
         "country_code", "status", "created_at")}
 
 
+# --- wanted ads matching + alerts (novel feature 3) -------------------
+# مطلوب شراء: a structured wanted post (category/subcategory,
+# keywords, budget, city, condition) is matched against new public
+# listings in the SAME country only, saved-search style. Matches are
+# stored once per (wanted, listing); the owner is notified once.
+# Backfill on creation is silent (existing inventory is shown in
+# /matches, never pushed as if it were new).
+
+class WantedAlertsIn(BaseModel):
+    alerts_enabled: bool
+
+
+async def _wanted_record_match(wanted, listing, match, now,
+                               notify: bool) -> bool:
+    """Insert one match row; notify the wanted owner once."""
+    row = {
+        "id": str(uuid.uuid4()),
+        "request_id": wanted["id"],
+        "user_id": wanted.get("user_id"),
+        "listing_id": listing.get("id"),
+        "listing_title": (listing.get("title") or "")[:120],
+        "listing_price": listing.get("price"),
+        "country_code": wanted.get("country_code"),
+        "score": match.get("score"),
+        "keyword_hits": match.get("keyword_hits") or [],
+        "status": "new",
+        "created_at": now.isoformat(),
+    }
+    # Existence check first (the unique index is the race backstop,
+    # not the only dedupe mechanism).
+    existing = await db.wanted_listing_matches.find_one(
+        {"request_id": wanted["id"],
+         "listing_id": listing.get("id")}, {"_id": 0, "id": 1})
+    if existing:
+        return False
+    try:
+        await db.wanted_listing_matches.insert_one(dict(row))
+    except DuplicateKeyError:
+        return False
+    if notify and wanted.get("alerts_enabled", True) is not False:
+        try:
+            await _send_user_notification(
+                wanted.get("user_id"), ntype="wanted_match",
+                url="/buy-requests",
+                template="wanted_match",
+                params={"title": (wanted.get("title") or "")[:60],
+                        "listing": (listing.get("title") or "")[:80]},
+                extra_data={
+                    "entity": "buy_request",
+                    "entity_id": wanted["id"],
+                    "request_id": wanted["id"],
+                    "listing_id": listing.get("id"),
+                    "sender_id": listing.get("user_id"),
+                    "country_code": wanted.get("country_code"),
+                    "dedupe_key":
+                        f"wanted:{wanted['id']}:{listing.get('id')}"},
+                pref_key="category_alerts")
+        except Exception:
+            logger.debug("wanted match notify failed", exc_info=True)
+    return True
+
+
+async def _dispatch_wanted_matches(listing: dict) -> dict:
+    """Match one newly-public listing against open wanted posts."""
+    counts = {"matched": 0, "scanned": 0}
+    cc = str(listing.get("country_code") or "").upper()
+    if not cc or not listing.get("id"):
+        return counts
+    if listing.get("status") != "active" or \
+            listing.get("moderation") not in ("approved", None) or \
+            listing.get("is_demo") is True:
+        return counts
+    now = datetime.now(timezone.utc)
+    cat_values = category_match_values(listing.get("category") or "")
+    rows = await db.buy_requests.find(
+        {"country_code": cc, "status": "open",
+         "expires_at": {"$gt": now.isoformat()},
+         "category": {"$in": cat_values},
+         "user_id": {"$ne": listing.get("user_id")}},
+        {"_id": 0}).sort([("created_at", -1)]).limit(5000).to_list(
+        length=5000)
+    counts["scanned"] = len(rows)
+    for wanted in rows:
+        if counts["matched"] >= 200:  # fan-out cap per listing
+            break
+        match = _novel.wanted_match(
+            wanted, listing,
+            category_values=cat_values,
+            subcategory_values=subcategory_match_values(
+                wanted.get("category"), wanted.get("subcategory"))
+            if wanted.get("subcategory") else None)
+        if match and await _wanted_record_match(
+                wanted, listing, match, now, notify=True):
+            counts["matched"] += 1
+    return counts
+
+
+async def _dispatch_wanted_matches_bg(listing: dict):
+    try:
+        counts = await _dispatch_wanted_matches(listing)
+        if counts.get("matched"):
+            logger.info(
+                f"[wanted] listing={listing.get('id')} {counts}")
+    except Exception as _e:
+        logger.warning(f"[wanted] dispatch failed: {_e}")
+
+
+async def _wanted_backfill(wanted: dict) -> int:
+    """Silent match against recent public inventory on creation."""
+    cc = wanted.get("country_code")
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(days=30)).isoformat()
+    cat_values = category_match_values(wanted.get("category") or "")
+    listings = await db.listings.find(
+        public_listing_filter_for_country(cc, {
+            "category": {"$in": cat_values},
+            "created_at": {"$gte": since},
+            "user_id": {"$ne": wanted.get("user_id")}}),
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1,
+         "description": 1, "price": 1, "category": 1,
+         "subcategory": 1, "city_id": 1, "country_code": 1,
+         "custom_fields": 1, "status": 1, "moderation": 1,
+         "is_demo": 1}).sort([("created_at", -1)]).limit(500).to_list(
+        length=500)
+    made = 0
+    for listing in listings:
+        match = _novel.wanted_match(
+            wanted, listing, category_values=cat_values,
+            subcategory_values=subcategory_match_values(
+                wanted.get("category"), wanted.get("subcategory"))
+            if wanted.get("subcategory") else None)
+        if match and await _wanted_record_match(
+                wanted, listing, match, now, notify=False):
+            made += 1
+            if made >= 100:
+                break
+    return made
+
+
+@api.get("/buy-requests/{request_id}/matches")
+async def wanted_matches(request_id: str, response: Response,
+                         country_code: Optional[str] = None,
+                         limit: int = Query(50, ge=1, le=100),
+                         user: dict = Depends(get_current_user)):
+    """Listings matched to my wanted post (owner only, same market)."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض مطابقات طلب الشراء")
+    wanted = await db.buy_requests.find_one(
+        {"id": request_id, "user_id": user["id"],
+         "country_code": active_cc}, {"_id": 0, "id": 1})
+    if not wanted:
+        raise HTTPException(404, "طلب الشراء غير موجود")
+    rows = await db.wanted_listing_matches.find(
+        {"request_id": request_id, "country_code": active_cc},
+        {"_id": 0}).sort(
+        [("score", -1), ("created_at", -1)]).limit(limit).to_list(
+        length=limit)
+    # Drop matches whose listing is no longer public in this market
+    # (sold/paused/rejected must not linger as buyable matches).
+    items = []
+    for row in rows:
+        listing = await db.listings.find_one(
+            public_listing_filter_for_country(
+                active_cc, {"id": row.get("listing_id")}),
+            {"_id": 0, "id": 1, "title": 1, "price": 1,
+             "currency": 1, "currency_code": 1, "city": 1,
+             "images": 1, "category": 1, "subcategory": 1})
+        if listing:
+            items.append({**row, "listing": listing})
+    return {"items": items, "country_code": active_cc}
+
+
+@api.put("/buy-requests/{request_id}/alerts")
+async def set_wanted_alerts(request_id: str, body: WantedAlertsIn,
+                            response: Response,
+                            user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, None, action="ضبط تنبيهات طلب الشراء")
+    result = await db.buy_requests.update_one(
+        {"id": request_id, "user_id": user["id"],
+         "country_code": active_cc},
+        {"$set": {"alerts_enabled": body.alerts_enabled,
+                  "updated_at": datetime.now(timezone.utc).isoformat()}})
+    if not getattr(result, "matched_count", 0):
+        raise HTTPException(404, "طلب الشراء غير موجود")
+    return {"id": request_id, "alerts_enabled": body.alerts_enabled}
+
+
+@api.post("/buy-requests/{request_id}/close")
+async def close_wanted(request_id: str, response: Response,
+                       user: dict = Depends(get_current_user)):
+    """Close my wanted post (found it / no longer looking). Closed
+    posts match nothing and alert nobody."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, None, action="إغلاق طلب الشراء")
+    result = await db.buy_requests.update_one(
+        {"id": request_id, "user_id": user["id"],
+         "country_code": active_cc, "status": "open"},
+        {"$set": {"status": "closed",
+                  "updated_at": datetime.now(timezone.utc).isoformat()}})
+    if not getattr(result, "matched_count", 0):
+        raise HTTPException(404, "طلب الشراء غير موجود أو مغلق")
+    return {"id": request_id, "status": "closed"}
+
+
 @api.put("/users/me/resume")
 async def save_resume(body: ResumeIn, user: dict = Depends(get_current_user)):
     body.resume_url = _jobs.validate_resume_url(body.resume_url)
@@ -20095,6 +21515,1055 @@ async def get_resume(user: dict = Depends(get_current_user)):
         if not resume["url"]:
             return None
     return resume
+
+# ============================================================
+# Novel features round 2: QR deal receipt (dual-confirm, feeds
+# confirmed sold price), signed joint inspection checklist,
+# community price vote, neighborhood heat index, structured
+# haggle. Pure logic in novel2.py; this layer owns auth, total
+# country isolation, blocks, masking and the "novel2" rate
+# bucket. Owner model: NO payments/escrow/money holding — a
+# receipt records an offline deal both parties confirmed; the
+# haggle floor and vote weights are never published.
+# ============================================================
+
+async def _n2_listing(country_code, listing_id, *, public=True):
+    projection = {"_id": 0, "id": 1, "user_id": 1, "title": 1,
+                  "price": 1, "currency": 1, "currency_code": 1,
+                  "category": 1, "subcategory": 1, "city": 1,
+                  "city_id": 1, "status": 1, "listing_mode": 1,
+                  "moderation": 1, "is_demo": 1,
+                  "seller_banned": 1, "min_offer_amount": 1,
+                  "reservation": 1}
+    if public:
+        return await db.listings.find_one(
+            public_listing_filter_for_country(
+                country_code, {"id": listing_id}), projection)
+    row = await db.listings.find_one(
+        {"id": listing_id, "country_code": country_code},
+        projection)
+    if not row or row.get("moderation") not in (None, "approved") \
+            or row.get("is_demo") or row.get("seller_banned"):
+        return None
+    return row
+
+
+async def _n2_parties(listing, user, counterparty_id, country_code):
+    """Resolve (seller_id, buyer_id) for a two-party flow on a
+    listing; the counterparty must be a real, unbanned account in
+    the SAME market, and blocks bind like chat."""
+    seller_id = listing["user_id"]
+    if user["id"] == seller_id:
+        buyer_id = counterparty_id
+    else:
+        if counterparty_id != seller_id:
+            raise HTTPException(
+                422, "counterparty_id: الطرف الآخر هو البائع")
+        buyer_id = user["id"]
+    if not buyer_id or buyer_id == seller_id:
+        raise HTTPException(422, "لا يمكن إتمام ذلك مع نفسك")
+    other_id = buyer_id if user["id"] == seller_id else seller_id
+    other = await db.users.find_one(
+        {"id": other_id},
+        {"_id": 0, "id": 1, "country_code": 1, "banned": 1})
+    if not other or other.get("banned") or \
+            country_code_or_default(
+                other.get("country_code"), "SA") != country_code:
+        raise HTTPException(404, "الطرف الآخر غير موجود في دولتك")
+    if await _block_between(seller_id, buyer_id):
+        raise HTTPException(403, "التواصل غير متاح مع هذا المستخدم")
+    return seller_id, buyer_id
+
+
+async def _n2_claim(collection, row, patch):
+    """Version-claimed update: two parties acting at once cannot
+    both write from the same stale row."""
+    claim = await collection.update_one(
+        {"id": row["id"], "version": row.get("version", 1),
+         "status": row.get("status")},
+        {"$set": patch, "$inc": {"version": 1}})
+    if not getattr(claim, "matched_count", 0):
+        raise HTTPException(409, "تغيّرت الحالة — حدّث الصفحة")
+    return {**row, **patch,
+            "version": row.get("version", 1) + 1}
+
+
+def _n2_standard_priced(listing):
+    if (listing.get("listing_mode") or "standard") != "standard":
+        raise HTTPException(
+            409, "هذه الميزة للإعلانات العادية فقط")
+
+
+# --- (1) QR deal receipt ---------------------------------------------
+
+class DealReceiptIn(BaseModel):
+    counterparty_id: str = Field(min_length=1, max_length=120)
+    final_price: float = Field(gt=0, le=1_000_000_000_000,
+                               allow_inf_nan=False)
+    condition: str = Field(min_length=2, max_length=30)
+    consent_public: bool = False
+    country_code: Optional[str] = None
+
+
+class DealReceiptConfirmIn(BaseModel):
+    code: Optional[str] = Field(default=None, max_length=32)
+    final_price: float = Field(gt=0, le=1_000_000_000_000,
+                               allow_inf_nan=False)
+    condition: str = Field(min_length=2, max_length=30)
+    consent_public: bool = False
+
+
+def _receipt_view(row, viewer_id):
+    confirmations = row.get("confirmations") or {}
+    consent = row.get("consent_public") or {}
+    return {
+        "id": row["id"], "country_code": row.get("country_code"),
+        "listing_id": row.get("listing_id"),
+        "listing_title": row.get("listing_title"),
+        "category": row.get("category"), "city": row.get("city"),
+        "seller_id": row.get("seller_id"),
+        "buyer_id": row.get("buyer_id"),
+        "initiator_id": row.get("initiator_id"),
+        "role": "seller" if row.get("seller_id") == viewer_id
+                else "buyer",
+        "asking_price": row.get("asking_price"),
+        "final_price": row.get("final_price"),
+        "condition": row.get("condition"),
+        "currency_code": row.get("currency_code"),
+        "status": row.get("status"),
+        "confirmed_by": sorted(confirmations.keys()),
+        "my_confirmed": viewer_id in confirmations,
+        "consent_public": consent,
+        "public_display": bool(
+            row.get("status") == "confirmed"
+            and len(consent) == 2 and all(consent.values())),
+        "code_locked": bool(row.get("code_locked")),
+        "confirmed_at": row.get("confirmed_at"),
+        "deal_confirmation_id": row.get("deal_confirmation_id"),
+        "expires_at": row.get("expires_at"),
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+        # Honest label: the platform records the agreement; the
+        # money itself never passes through it.
+        "payment": "offline_between_parties",
+    }
+
+
+async def _receipt_lazy_expire(row, now):
+    if row.get("status") == "pending":
+        expires = _novel2.parse_dt(row.get("expires_at"))
+        if expires and expires <= now:
+            claim = await db.deal_receipts.update_one(
+                {"id": row["id"], "status": "pending",
+                 "version": row.get("version", 1)},
+                {"$set": {"status": "expired",
+                          "updated_at": now.isoformat()},
+                 "$inc": {"version": 1}})
+            if getattr(claim, "matched_count", 0):
+                return {**row, "status": "expired",
+                        "version": row.get("version", 1) + 1}
+    return row
+
+
+@api.post("/listings/{listing_id}/deal-receipt")
+async def create_deal_receipt(
+        listing_id: str, body: DealReceiptIn,
+        response: Response, user: dict = Depends(get_current_user)):
+    """Issue a meetup receipt. The code is returned ONCE (render
+    as QR + text); only its hash is stored. Nothing counts until
+    both parties confirm the same price and condition."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="إنشاء إيصال صفقة")
+    listing = await _n2_listing(active_cc, listing_id, public=False)
+    if not listing or listing.get("status") not in (
+            "active", "paused"):
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    _n2_standard_priced(listing)
+    try:
+        terms = _novel2.validate_receipt_terms(
+            body.final_price, body.condition)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    seller_id, buyer_id = await _n2_parties(
+        listing, user, body.counterparty_id, active_cc)
+    if await db.deal_confirmations.find_one(
+            {"listing_id": listing_id, "status": "confirmed"},
+            {"_id": 0, "id": 1}):
+        raise HTTPException(
+            409, "سعر بيع هذا الإعلان مؤكد بالفعل")
+    now = datetime.now(timezone.utc)
+    if await db.deal_receipts.count_documents({
+            "status": "pending",
+            "expires_at": {"$gt": now.isoformat()},
+            "$or": [{"seller_id": user["id"]},
+                    {"buyer_id": user["id"]}]}) \
+            >= _novel2.RECEIPT_MAX_OPEN_PER_USER:
+        raise HTTPException(
+            422, "لديك إيصالات صفقة مفتوحة كثيرة — أكملها أو ألغها")
+    code = _novel2.new_receipt_code()
+    row = {
+        "id": str(uuid.uuid4()), "country_code": active_cc,
+        "listing_id": listing_id,
+        "listing_title": (listing.get("title") or "")[:120],
+        "category": listing.get("category"),
+        "subcategory": listing.get("subcategory"),
+        "city": listing.get("city"),
+        "seller_id": seller_id, "buyer_id": buyer_id,
+        "initiator_id": user["id"],
+        "asking_price": listing.get("price"),
+        "final_price": terms["final_price"],
+        "condition": terms["condition"],
+        "currency_code": listing.get("currency_code"),
+        "status": "pending", "version": 1,
+        "code_hash": _novel2.receipt_code_hash(
+            # hash is bound to the receipt id, set below
+            "", code),
+        "code_attempts": 0, "code_locked": False,
+        "confirmations": {},
+        "consent_public": {user["id"]: bool(body.consent_public)},
+        "confirmed_at": None, "deal_confirmation_id": None,
+        "expires_at": (now + _novel2.RECEIPT_TTL).isoformat(),
+        "history": [{"action": "issue", "by": user["id"],
+                     "at": now.isoformat()}],
+        "created_at": now.isoformat(), "updated_at": now.isoformat(),
+    }
+    row["code_hash"] = _novel2.receipt_code_hash(row["id"], code)
+    await db.deal_receipts.insert_one(dict(row))
+    other = buyer_id if user["id"] == seller_id else seller_id
+    await _adj_notify(other, "deal_receipt", "/adjacent",
+                      "deal_receipt", row["id"], active_cc,
+                      user["id"], listing.get("title"))
+    view = _receipt_view(row, user["id"])
+    # Shown once to the issuer only; never stored or re-served.
+    view["code"] = code
+    view["qr_payload"] = _novel2.receipt_qr_payload(row["id"], code)
+    return view
+
+
+@api.get("/deal-receipts/mine")
+async def my_deal_receipts(response: Response,
+                           country_code: Optional[str] = None,
+                           limit: int = Query(50, ge=1, le=100),
+                           user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض إيصالات الصفقات")
+    rows = await db.deal_receipts.find(
+        {"country_code": active_cc,
+         "$or": [{"seller_id": user["id"]},
+                 {"buyer_id": user["id"]}]}, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    now = datetime.now(timezone.utc)
+    blocked = set(await _blocked_user_ids(user["id"]))
+    items = []
+    for row in rows:
+        other = row["buyer_id"] if row["seller_id"] == user["id"] \
+            else row["seller_id"]
+        if other in blocked:
+            continue
+        items.append(_receipt_view(
+            await _receipt_lazy_expire(row, now), user["id"]))
+    return {"items": items, "country_code": active_cc}
+
+
+async def _receipt_feed_sold_price(row, now):
+    """Both confirmed: write the existing both-confirmed
+    sold-price record (idempotent per receipt) and mark the
+    listing sold. Public display still needs both consents."""
+    existing = await db.deal_confirmations.find_one(
+        {"listing_id": row["listing_id"], "status": "confirmed"},
+        {"_id": 0, "id": 1})
+    if existing:
+        return existing["id"]
+    deal = {
+        "id": str(uuid.uuid4()),
+        "country_code": row.get("country_code"),
+        "listing_id": row["listing_id"],
+        "listing_title": row.get("listing_title"),
+        "category": row.get("category"),
+        "subcategory": row.get("subcategory"),
+        "city": row.get("city"),
+        "seller_id": row["seller_id"], "buyer_id": row["buyer_id"],
+        "initiator_id": row.get("initiator_id"),
+        "asking_price": row.get("asking_price"),
+        "final_price": row.get("final_price"),
+        "currency_code": row.get("currency_code"),
+        "status": "confirmed",
+        "consent_public": row.get("consent_public") or {},
+        "confirmed_at": now.isoformat(),
+        "expires_at": None,
+        "source": "qr_deal_receipt",
+        "receipt_id": row["id"],
+        "condition": row.get("condition"),
+        "history": [{"action": "confirm", "by": "both_parties",
+                     "at": now.isoformat()}],
+        "created_at": now.isoformat(), "updated_at": now.isoformat(),
+    }
+    try:
+        await db.deal_confirmations.insert_one(dict(deal))
+    except DuplicateKeyError:
+        again = await db.deal_confirmations.find_one(
+            {"listing_id": row["listing_id"],
+             "status": "confirmed"}, {"_id": 0, "id": 1})
+        return (again or {}).get("id")
+    await db.listings.update_one(
+        {"id": row["listing_id"],
+         "status": {"$in": ["active", "paused"]}},
+        {"$set": {"status": "sold", "sold_at": now.isoformat(),
+                  "confirmed_deal_id": deal["id"]},
+         "$unset": {"reservation": "", "vacation_paused": ""}})
+    _cache_invalidate()
+    return deal["id"]
+
+
+@api.post("/deal-receipts/{receipt_id}/confirm")
+async def confirm_deal_receipt(
+        receipt_id: str, body: DealReceiptConfirmIn,
+        response: Response, user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(
+        user.get("country_code"), "SA")
+    row = await _adj_own_row(
+        db.deal_receipts, receipt_id, user, active_cc,
+        ("seller_id", "buyer_id"), "إيصال الصفقة غير موجود")
+    now = datetime.now(timezone.utc)
+    row = await _receipt_lazy_expire(row, now)
+    if user["id"] in (row.get("confirmations") or {}) and \
+            row.get("status") in ("pending", "confirmed"):
+        return _receipt_view(row, user["id"])  # idempotent replay
+    if row.get("status") != "pending":
+        raise HTTPException(409, "receipt_invalid_transition")
+    if not _novel2.receipt_terms_match(
+            row, body.final_price, body.condition):
+        raise HTTPException(
+            422, "أكّد نفس السعر النهائي والحالة المتفق عليهما "
+                 "أو ألغِ الإيصال")
+    is_initiator = row.get("initiator_id") == user["id"]
+    if not is_initiator:
+        # The counterparty proves they are at the meetup by
+        # presenting the scanned/typed code.
+        if row.get("code_locked"):
+            raise HTTPException(
+                423, "قُفل رمز الإيصال بعد محاولات خاطئة — "
+                     "اطلب إيصالًا جديدًا")
+        if not _novel2.receipt_code_matches(
+                row["id"], body.code, row.get("code_hash")):
+            attempts = int(row.get("code_attempts") or 0) + 1
+            locked = attempts >= _novel2.RECEIPT_MAX_CODE_ATTEMPTS
+            await db.deal_receipts.update_one(
+                {"id": row["id"], "status": "pending",
+                 "version": row.get("version", 1)},
+                {"$set": {"code_attempts": attempts,
+                          "code_locked": locked,
+                          "updated_at": now.isoformat()},
+                 "$inc": {"version": 1}})
+            raise HTTPException(422, "رمز الإيصال غير صحيح")
+    confirmations = dict(row.get("confirmations") or {})
+    confirmations[user["id"]] = {
+        "at": now.isoformat(),
+        "final_price": row.get("final_price"),
+        "condition": row.get("condition"),
+        "via": "issuer" if is_initiator else "qr_code",
+    }
+    consent = dict(row.get("consent_public") or {})
+    consent[user["id"]] = bool(body.consent_public)
+    both = {row["seller_id"], row["buyer_id"]} <= set(
+        confirmations.keys())
+    patch = {
+        "confirmations": confirmations, "consent_public": consent,
+        "updated_at": now.isoformat(),
+        "history": _adj_history(row, "confirm", user["id"],
+                                now.isoformat()),
+    }
+    if both:
+        patch.update({"status": "confirmed",
+                      "confirmed_at": now.isoformat()})
+    row = await _n2_claim(db.deal_receipts, row, patch)
+    if both:
+        deal_id = await _receipt_feed_sold_price(row, now)
+        if deal_id:
+            await db.deal_receipts.update_one(
+                {"id": row["id"]},
+                {"$set": {"deal_confirmation_id": deal_id}})
+            row["deal_confirmation_id"] = deal_id
+    other = row["buyer_id"] if row["seller_id"] == user["id"] \
+        else row["seller_id"]
+    await _adj_notify(other, "deal_receipt", "/adjacent",
+                      "deal_receipt", row["id"], active_cc,
+                      user["id"], row.get("listing_title"))
+    return _receipt_view(row, user["id"])
+
+
+@api.post("/deal-receipts/{receipt_id}/cancel")
+async def cancel_deal_receipt(
+        receipt_id: str, response: Response,
+        user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(
+        user.get("country_code"), "SA")
+    row = await _adj_own_row(
+        db.deal_receipts, receipt_id, user, active_cc,
+        ("seller_id", "buyer_id"), "إيصال الصفقة غير موجود")
+    now = datetime.now(timezone.utc)
+    row = await _receipt_lazy_expire(row, now)
+    if row.get("status") != "pending":
+        raise HTTPException(409, "receipt_invalid_transition")
+    row = await _n2_claim(db.deal_receipts, row, {
+        "status": "cancelled", "updated_at": now.isoformat(),
+        "history": _adj_history(row, "cancel", user["id"],
+                                now.isoformat())})
+    return _receipt_view(row, user["id"])
+
+
+# --- (2) signed joint inspection checklist ---------------------------
+
+class InspectionIn(BaseModel):
+    counterparty_id: str = Field(min_length=1, max_length=120)
+    answers: dict = Field(default_factory=dict)
+    notes: Optional[str] = Field(default="", max_length=500)
+    country_code: Optional[str] = None
+
+
+class InspectionEditIn(BaseModel):
+    answers: dict = Field(default_factory=dict)
+    notes: Optional[str] = Field(default="", max_length=500)
+
+
+class InspectionRespondIn(BaseModel):
+    action: str = Field(pattern="^(sign|reject|cancel)$")
+    version: Optional[int] = Field(default=None, ge=1, le=10000)
+    content_hash: Optional[str] = Field(
+        default=None, min_length=16, max_length=128)
+
+
+def _inspection_view(row, viewer_id):
+    signatures = row.get("signatures") or {}
+    return {
+        "id": row["id"], "country_code": row.get("country_code"),
+        "listing_id": row.get("listing_id"),
+        "listing_title": row.get("listing_title"),
+        "category": row.get("category"),
+        "template": _novel2.inspection_template(
+            row.get("category")),
+        "seller_id": row.get("seller_id"),
+        "buyer_id": row.get("buyer_id"),
+        "creator_id": row.get("creator_id"),
+        "role": "seller" if row.get("seller_id") == viewer_id
+                else "buyer",
+        "answers": row.get("answers") or {},
+        "notes": row.get("notes") or "",
+        "status": row.get("status"),
+        "version": row.get("version", 1),
+        "content_hash": row.get("content_hash"),
+        "signed_by": sorted(signatures.keys()),
+        "my_signed": viewer_id in signatures,
+        "signatures": {
+            uid: {"signed_at": sig.get("signed_at"),
+                  "version": sig.get("version")}
+            for uid, sig in signatures.items()},
+        # Honest label: in-app acknowledgement, not a legal
+        # e-signature service.
+        "signature_kind": "in_app_acknowledgement",
+        "completed_at": row.get("completed_at"),
+        "expires_at": row.get("expires_at"),
+        "created_at": row.get("created_at"),
+        "updated_at": row.get("updated_at"),
+    }
+
+
+async def _inspection_lazy_expire(row, now):
+    if row.get("status") == "pending_signatures":
+        expires = _novel2.parse_dt(row.get("expires_at"))
+        if expires and expires <= now:
+            claim = await db.inspection_checklists.update_one(
+                {"id": row["id"], "status": "pending_signatures",
+                 "version": row.get("version", 1)},
+                {"$set": {"status": "expired",
+                          "updated_at": now.isoformat()},
+                 "$inc": {"version": 1}})
+            if getattr(claim, "matched_count", 0):
+                return {**row, "status": "expired",
+                        "version": row.get("version", 1) + 1}
+    return row
+
+
+def _inspection_signed_patch(row, user_id, now):
+    signatures = dict(row.get("signatures") or {})
+    signatures[user_id] = {
+        "signed_at": now.isoformat(),
+        "version": row.get("version", 1),
+        "content_hash": row.get("content_hash"),
+        "signature_hash": _novel2.inspection_signature(
+            user_id, row.get("version", 1),
+            row.get("content_hash"), now.isoformat()),
+    }
+    both = {row["seller_id"], row["buyer_id"]} <= set(
+        signatures.keys())
+    patch = {"signatures": signatures,
+             "updated_at": now.isoformat()}
+    if both:
+        patch.update({"status": "completed",
+                      "completed_at": now.isoformat()})
+    return patch
+
+
+@api.get("/listings/{listing_id}/inspection-template")
+async def get_inspection_template(
+        listing_id: str, response: Response,
+        country_code: Optional[str] = None,
+        user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض قائمة الفحص")
+    listing = await _n2_listing(active_cc, listing_id, public=False)
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    return {"listing_id": listing_id, "country_code": active_cc,
+            **_novel2.inspection_template(listing.get("category"))}
+
+
+@api.post("/listings/{listing_id}/inspections")
+async def create_inspection(
+        listing_id: str, body: InspectionIn,
+        response: Response, user: dict = Depends(get_current_user)):
+    """Create + sign v1. The counterparty signs the SAME version
+    or edits it (new version, signatures reset to the editor)."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="إنشاء قائمة فحص")
+    listing = await _n2_listing(active_cc, listing_id, public=False)
+    if not listing or listing.get("status") not in (
+            "active", "paused", "sold"):
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    _n2_standard_priced(listing)
+    try:
+        answers = _novel2.validate_inspection_answers(
+            listing.get("category"), body.answers)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    seller_id, buyer_id = await _n2_parties(
+        listing, user, body.counterparty_id, active_cc)
+    now = datetime.now(timezone.utc)
+    if await db.inspection_checklists.count_documents({
+            "status": "pending_signatures",
+            "expires_at": {"$gt": now.isoformat()},
+            "$or": [{"seller_id": user["id"]},
+                    {"buyer_id": user["id"]}]}) \
+            >= _novel2.INSPECTION_MAX_OPEN_PER_USER:
+        raise HTTPException(
+            422, "لديك قوائم فحص مفتوحة كثيرة — أكملها أولًا")
+    notes = _adj_masked_message(body.notes, "notes")
+    row = {
+        "id": str(uuid.uuid4()), "country_code": active_cc,
+        "listing_id": listing_id,
+        "listing_title": (listing.get("title") or "")[:120],
+        "category": listing.get("category"),
+        "seller_id": seller_id, "buyer_id": buyer_id,
+        "creator_id": user["id"],
+        "answers": answers, "notes": notes,
+        "status": "pending_signatures", "version": 1,
+        "content_hash": _novel2.inspection_content_hash(
+            listing_id, listing.get("category"), answers, notes),
+        "signatures": {}, "completed_at": None,
+        "expires_at": (now + _novel2.INSPECTION_TTL).isoformat(),
+        "history": [{"action": "create", "by": user["id"],
+                     "at": now.isoformat()}],
+        "created_at": now.isoformat(), "updated_at": now.isoformat(),
+    }
+    row.update(_inspection_signed_patch(row, user["id"], now))
+    await db.inspection_checklists.insert_one(dict(row))
+    other = buyer_id if user["id"] == seller_id else seller_id
+    await _adj_notify(other, "inspection_checklist", "/adjacent",
+                      "inspection_checklist", row["id"], active_cc,
+                      user["id"], listing.get("title"))
+    return _inspection_view(row, user["id"])
+
+
+@api.get("/inspections/mine")
+async def my_inspections(response: Response,
+                         country_code: Optional[str] = None,
+                         limit: int = Query(50, ge=1, le=100),
+                         user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض قوائم الفحص")
+    rows = await db.inspection_checklists.find(
+        {"country_code": active_cc,
+         "$or": [{"seller_id": user["id"]},
+                 {"buyer_id": user["id"]}]}, {"_id": 0}).sort(
+        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
+        length=limit)
+    now = datetime.now(timezone.utc)
+    blocked = set(await _blocked_user_ids(user["id"]))
+    items = []
+    for row in rows:
+        other = row["buyer_id"] if row["seller_id"] == user["id"] \
+            else row["seller_id"]
+        if other in blocked:
+            continue
+        items.append(_inspection_view(
+            await _inspection_lazy_expire(row, now), user["id"]))
+    return {"items": items, "country_code": active_cc}
+
+
+@api.get("/inspections/{inspection_id}")
+async def get_inspection(inspection_id: str, response: Response,
+                         user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(
+        user.get("country_code"), "SA")
+    row = await _adj_own_row(
+        db.inspection_checklists, inspection_id, user, active_cc,
+        ("seller_id", "buyer_id"), "قائمة الفحص غير موجودة")
+    row = await _inspection_lazy_expire(
+        row, datetime.now(timezone.utc))
+    return _inspection_view(row, user["id"])
+
+
+@api.put("/inspections/{inspection_id}")
+async def edit_inspection(
+        inspection_id: str, body: InspectionEditIn,
+        response: Response, user: dict = Depends(get_current_user)):
+    """Edit = new version. The editor signs the new text; the
+    other party's old signature is discarded, never carried."""
+    _private_no_store(response)
+    active_cc = country_code_or_default(
+        user.get("country_code"), "SA")
+    row = await _adj_own_row(
+        db.inspection_checklists, inspection_id, user, active_cc,
+        ("seller_id", "buyer_id"), "قائمة الفحص غير موجودة")
+    now = datetime.now(timezone.utc)
+    row = await _inspection_lazy_expire(row, now)
+    if row.get("status") != "pending_signatures":
+        raise HTTPException(409, "inspection_invalid_transition")
+    try:
+        answers = _novel2.validate_inspection_answers(
+            row.get("category"), body.answers)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    notes = _adj_masked_message(body.notes, "notes")
+    draft = {**row, "answers": answers, "notes": notes,
+             "signatures": {},
+             "content_hash": _novel2.inspection_content_hash(
+                 row["listing_id"], row.get("category"),
+                 answers, notes)}
+    # _n2_claim bumps version; the editor's signature must name
+    # the NEW version, so sign against version+1.
+    draft["version"] = row.get("version", 1) + 1
+    patch = {"answers": answers, "notes": notes,
+             "content_hash": draft["content_hash"],
+             "history": _adj_history(row, "edit", user["id"],
+                                     now.isoformat())}
+    patch.update(_inspection_signed_patch(draft, user["id"], now))
+    row = await _n2_claim(db.inspection_checklists, row, patch)
+    other = row["buyer_id"] if row["seller_id"] == user["id"] \
+        else row["seller_id"]
+    await _adj_notify(other, "inspection_checklist", "/adjacent",
+                      "inspection_checklist", row["id"], active_cc,
+                      user["id"], row.get("listing_title"))
+    return _inspection_view(row, user["id"])
+
+
+@api.post("/inspections/{inspection_id}/respond")
+async def respond_inspection(
+        inspection_id: str, body: InspectionRespondIn,
+        response: Response, user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = country_code_or_default(
+        user.get("country_code"), "SA")
+    row = await _adj_own_row(
+        db.inspection_checklists, inspection_id, user, active_cc,
+        ("seller_id", "buyer_id"), "قائمة الفحص غير موجودة")
+    now = datetime.now(timezone.utc)
+    row = await _inspection_lazy_expire(row, now)
+    if row.get("status") != "pending_signatures":
+        raise HTTPException(409, "inspection_invalid_transition")
+    if body.action == "sign":
+        if user["id"] in (row.get("signatures") or {}):
+            return _inspection_view(row, user["id"])
+        # Sign exactly what was shown: version + content hash
+        # must match the current row, else re-read first.
+        if body.version != row.get("version", 1) or \
+                body.content_hash != row.get("content_hash"):
+            raise HTTPException(
+                409, "تغيّرت قائمة الفحص — راجع النسخة الحالية "
+                     "قبل التوقيع")
+        patch = _inspection_signed_patch(row, user["id"], now)
+    elif body.action == "reject":
+        if user["id"] in (row.get("signatures") or {}):
+            raise HTTPException(
+                403, "من وقّع لا يرفض؛ عدّل القائمة أو ألغها")
+        patch = {"status": "rejected",
+                 "updated_at": now.isoformat()}
+    else:  # cancel: creator only
+        if row.get("creator_id") != user["id"]:
+            raise HTTPException(
+                403, "منشئ القائمة فقط يلغيها")
+        patch = {"status": "cancelled",
+                 "updated_at": now.isoformat()}
+    patch["history"] = _adj_history(
+        row, body.action, user["id"], now.isoformat())
+    row = await _n2_claim(db.inspection_checklists, row, patch)
+    other = row["buyer_id"] if row["seller_id"] == user["id"] \
+        else row["seller_id"]
+    await _adj_notify(other, "inspection_checklist", "/adjacent",
+                      "inspection_checklist", row["id"], active_cc,
+                      user["id"], row.get("listing_title"))
+    return _inspection_view(row, user["id"])
+
+
+# --- (3) community price vote ----------------------------------------
+
+class PriceVoteIn(BaseModel):
+    vote: str = Field(pattern="^(fair|expensive)$")
+    country_code: Optional[str] = None
+
+
+async def _price_vote_payload(listing, viewer_id=None):
+    rows = await db.price_votes.find(
+        {"listing_id": listing["id"],
+         "country_code": listing.get("country_code")},
+        {"_id": 0, "user_id": 1, "vote": 1, "weight": 1,
+         "price_at_vote": 1}).limit(2000).to_list(length=2000)
+    payload = {
+        "listing_id": listing["id"],
+        "country_code": listing.get("country_code"),
+        **_novel2.price_vote_aggregate(rows, listing.get("price")),
+    }
+    if viewer_id:
+        mine = next((r for r in rows
+                     if r.get("user_id") == viewer_id), None)
+        payload["my_vote"] = (mine or {}).get("vote")
+    return payload
+
+
+@api.get("/listings/{listing_id}/price-vote")
+async def get_price_vote(listing_id: str,
+                         country_code: Optional[str] = None):
+    """Public aggregate only, honesty-gated: below the distinct-
+    voter minimum there are no counts to scrape or game."""
+    cc = str(country_code or "SA").upper().strip()
+    if cc not in supported_country_codes():
+        raise HTTPException(400, "Unsupported country_code")
+    listing = await _n2_listing(cc, listing_id)
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود")
+    listing["country_code"] = cc
+    return await _price_vote_payload(listing)
+
+
+@api.get("/listings/{listing_id}/price-vote/mine")
+async def my_price_vote(listing_id: str, response: Response,
+                        country_code: Optional[str] = None,
+                        user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض تصويتك على السعر")
+    listing = await _n2_listing(active_cc, listing_id)
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    listing["country_code"] = active_cc
+    return await _price_vote_payload(listing, user["id"])
+
+
+@api.post("/listings/{listing_id}/price-vote")
+async def cast_price_vote(listing_id: str, body: PriceVoteIn,
+                          response: Response,
+                          user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="التصويت على السعر")
+    listing = await _n2_listing(active_cc, listing_id)
+    if not listing or listing.get("status") not in (None, "active"):
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    _n2_standard_priced(listing)
+    if not listing.get("price"):
+        raise HTTPException(422, "لا سعر معلنًا للتصويت عليه")
+    if listing["user_id"] == user["id"]:
+        raise HTTPException(
+            403, "لا تصوّت على سعر إعلانك")
+    if await _block_between(user["id"], listing["user_id"]):
+        raise HTTPException(403, "التصويت غير متاح مع هذا المستخدم")
+    now = datetime.now(timezone.utc)
+    day_start = now.replace(hour=0, minute=0, second=0,
+                            microsecond=0).isoformat()
+    existing = await db.price_votes.find_one(
+        {"listing_id": listing_id, "user_id": user["id"]},
+        {"_id": 0, "id": 1})
+    if not existing:
+        # Caps bind NEW votes; changing your mind on the same
+        # listing is always allowed (one row per user x listing).
+        if await db.price_votes.count_documents({
+                "user_id": user["id"], "country_code": active_cc,
+                "created_at": {"$gte": day_start}}) \
+                >= _novel2.VOTE_MAX_PER_USER_DAY:
+            raise HTTPException(
+                429, "وصلت لحد التصويت اليومي على الأسعار")
+        if await db.price_votes.count_documents({
+                "user_id": user["id"],
+                "seller_id": listing["user_id"],
+                "country_code": active_cc,
+                "created_at": {"$gte": day_start}}) \
+                >= _novel2.VOTE_MAX_PER_SELLER_DAY:
+            raise HTTPException(
+                429, "وصلت لحد التصويت اليومي على إعلانات "
+                     "هذا البائع")
+    summary, _events, _appeals = await _seriousness_for(
+        user["id"], active_cc, now)
+    weight = _novel2.vote_weight(
+        summary, user.get("created_at"), now)
+    row = {
+        "listing_id": listing_id, "user_id": user["id"],
+        "seller_id": listing["user_id"],
+        "country_code": active_cc, "vote": body.vote,
+        "weight": weight,
+        "price_at_vote": float(listing["price"]),
+        "updated_at": now.isoformat(),
+    }
+    if existing:
+        await db.price_votes.update_one(
+            {"id": existing["id"]}, {"$set": row})
+    else:
+        try:
+            await db.price_votes.insert_one(
+                {"id": str(uuid.uuid4()),
+                 "created_at": now.isoformat(), **row})
+        except DuplicateKeyError:
+            await db.price_votes.update_one(
+                {"listing_id": listing_id, "user_id": user["id"]},
+                {"$set": row})
+    listing["country_code"] = active_cc
+    return await _price_vote_payload(listing, user["id"])
+
+
+@api.delete("/listings/{listing_id}/price-vote")
+async def delete_price_vote(listing_id: str, response: Response,
+                            country_code: Optional[str] = None,
+                            user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="حذف تصويتك على السعر")
+    await db.price_votes.delete_one(
+        {"listing_id": listing_id, "user_id": user["id"],
+         "country_code": active_cc})
+    listing = await _n2_listing(active_cc, listing_id)
+    if not listing:
+        return {"listing_id": listing_id, "my_vote": None,
+                "available": False}
+    listing["country_code"] = active_cc
+    return await _price_vote_payload(listing, user["id"])
+
+
+# --- (4) neighborhood heat index -------------------------------------
+
+def _heat_city_match(row, city, city_id):
+    if city_id and str(row.get("city_id") or "") == str(city_id):
+        return True
+    if city and str(row.get("city") or "").strip().casefold() \
+            == str(city).strip().casefold():
+        return True
+    return False
+
+
+async def _heat_for(cc, category, city, city_id, now):
+    since = (now - timedelta(
+        days=_novel2.HEAT_WINDOW_DAYS)).isoformat()
+    cat_values = category_match_values(category)
+    saved_rows = await db.saved_searches.find(
+        {"country_code": cc,
+         "category": {"$in": cat_values},
+         "updated_at": {"$gte": since}},
+        {"_id": 0, "user_id": 1, "city": 1,
+         "city_id": 1}).limit(5000).to_list(length=5000)
+    wanted_rows = await db.buy_requests.find(
+        {"country_code": cc,
+         "category": {"$in": cat_values},
+         "status": "open",
+         "expires_at": {"$gt": now.isoformat()},
+         "created_at": {"$gte": since}},
+        {"_id": 0, "user_id": 1, "city": 1,
+         "city_id": 1}).limit(5000).to_list(length=5000)
+    saved_users = [r.get("user_id") for r in saved_rows
+                   if _heat_city_match(r, city, city_id)]
+    wanted_users = [r.get("user_id") for r in wanted_rows
+                    if _heat_city_match(r, city, city_id)]
+    supply_query = public_listing_filter_for_country(
+        cc, {"category": {"$in": cat_values}})
+    if city_id:
+        supply_query["city_id"] = city_id
+    elif city:
+        supply_query["city"] = city.strip()
+    supply = await db.listings.count_documents(supply_query)
+    return {
+        "country_code": cc, "category": category,
+        "city": city, "city_id": city_id,
+        **_novel2.heat_index(saved_users, wanted_users, supply),
+    }
+
+
+@api.get("/market/heat")
+async def market_heat(category: str,
+                      city: Optional[str] = Query(
+                          default=None, max_length=120),
+                      city_id: Optional[str] = Query(
+                          default=None, max_length=120),
+                      country_code: Optional[str] = None):
+    """City x category demand heat. Public because it publishes
+    only a gated, banded aggregate — never who searched what."""
+    cc = str(country_code or "SA").upper().strip()
+    if cc not in supported_country_codes():
+        raise HTTPException(400, "Unsupported country_code")
+    cat = resolve_category_key(str(category or "").strip().lower())
+    if cat not in {c["key"] for c in CATEGORIES} or cat == "all":
+        raise HTTPException(422, "category غير صالحة")
+    if not (city and city.strip()) and not city_id:
+        raise HTTPException(422, "city: حدّد مدينة")
+    return await _heat_for(
+        cc, cat, (city or "").strip() or None, city_id,
+        datetime.now(timezone.utc))
+
+
+@api.get("/market/heat/top")
+async def market_heat_top(city: Optional[str] = Query(
+                              default=None, max_length=120),
+                          city_id: Optional[str] = Query(
+                              default=None, max_length=120),
+                          country_code: Optional[str] = None,
+                          limit: int = Query(5, ge=1, le=10)):
+    """Hottest gated categories in one city. Categories below the
+    honesty gate are omitted entirely, not shown as zero."""
+    cc = str(country_code or "SA").upper().strip()
+    if cc not in supported_country_codes():
+        raise HTTPException(400, "Unsupported country_code")
+    if not (city and city.strip()) and not city_id:
+        raise HTTPException(422, "city: حدّد مدينة")
+    now = datetime.now(timezone.utc)
+    items = []
+    for entry in CATEGORIES:
+        cat = entry["key"]
+        if cat == "all":
+            continue
+        row = await _heat_for(
+            cc, cat, (city or "").strip() or None, city_id, now)
+        if row.get("available"):
+            items.append(row)
+    items.sort(key=lambda r: (-(r.get("heat_index") or 0),
+                              r.get("category") or ""))
+    return {"country_code": cc, "city": city, "city_id": city_id,
+            "items": items[:limit],
+            "gate": {"min_distinct_users":
+                     _novel2.HEAT_MIN_DISTINCT_USERS,
+                     "window_days": _novel2.HEAT_WINDOW_DAYS}}
+
+
+# --- (5) structured haggle -------------------------------------------
+
+class HaggleRuleIn(BaseModel):
+    max_discount_pct: Optional[float] = Field(
+        default=None, gt=0, le=90, allow_inf_nan=False)
+    floor_price: Optional[float] = Field(
+        default=None, gt=0, le=1_000_000_000_000,
+        allow_inf_nan=False)
+    auto_counter: bool = True
+    country_code: Optional[str] = None
+
+
+def _haggle_view(rule, listing, *, owner):
+    if not rule or rule.get("active") is False:
+        return {"listing_id": listing["id"], "enabled": False}
+    if not owner:
+        # Buyers learn only that structured haggle exists; the
+        # pct/floor would just move every offer to the floor.
+        return {"listing_id": listing["id"], "enabled": True,
+                "auto_counter": bool(rule.get("auto_counter", True))}
+    return {
+        "listing_id": listing["id"], "enabled": True,
+        "mode": rule.get("mode"),
+        "max_discount_pct": rule.get("max_discount_pct"),
+        "floor_price": _novel2.haggle_floor(
+            rule, listing.get("price")),
+        "auto_counter": bool(rule.get("auto_counter", True)),
+        "updated_at": rule.get("updated_at"),
+    }
+
+
+@api.put("/listings/{listing_id}/haggle-rule")
+async def set_haggle_rule(listing_id: str, body: HaggleRuleIn,
+                          response: Response,
+                          user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="ضبط التفاوض المنظم")
+    listing = await _n2_listing(active_cc, listing_id, public=False)
+    if not listing or listing.get("user_id") != user["id"]:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    _n2_standard_priced(listing)
+    if listing.get("status") not in ("active", "paused"):
+        raise HTTPException(
+            409, "التفاوض المنظم للإعلانات النشطة فقط")
+    try:
+        terms = _novel2.validate_haggle_rule(
+            body.max_discount_pct, body.floor_price,
+            listing.get("price"))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    now = datetime.now(timezone.utc).isoformat()
+    rule = {
+        "listing_id": listing_id, "seller_id": user["id"],
+        "country_code": active_cc, "active": True,
+        "auto_counter": bool(body.auto_counter),
+        "updated_at": now, **terms,
+    }
+    existing = await db.haggle_rules.find_one(
+        {"listing_id": listing_id}, {"_id": 0, "id": 1,
+                                     "created_at": 1})
+    if existing:
+        await db.haggle_rules.update_one(
+            {"id": existing["id"]}, {"$set": rule})
+        rule = {**existing, **rule}
+    else:
+        rule = {"id": str(uuid.uuid4()), "created_at": now, **rule}
+        try:
+            await db.haggle_rules.insert_one(dict(rule))
+        except DuplicateKeyError:
+            await db.haggle_rules.update_one(
+                {"listing_id": listing_id}, {"$set": rule})
+    return _haggle_view(rule, listing, owner=True)
+
+
+@api.get("/listings/{listing_id}/haggle-rule")
+async def get_haggle_rule(listing_id: str, response: Response,
+                          country_code: Optional[str] = None,
+                          user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض التفاوض المنظم")
+    listing = await _n2_listing(active_cc, listing_id, public=False)
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    rule = await db.haggle_rules.find_one(
+        {"listing_id": listing_id, "country_code": active_cc},
+        {"_id": 0})
+    return _haggle_view(
+        rule, listing, owner=listing.get("user_id") == user["id"])
+
+
+@api.delete("/listings/{listing_id}/haggle-rule")
+async def delete_haggle_rule(listing_id: str, response: Response,
+                             country_code: Optional[str] = None,
+                             user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="إلغاء التفاوض المنظم")
+    result = await db.haggle_rules.delete_one(
+        {"listing_id": listing_id, "seller_id": user["id"],
+         "country_code": active_cc})
+    if not getattr(result, "deleted_count", 0):
+        raise HTTPException(404, "لا قاعدة تفاوض لهذا الإعلان")
+    return {"listing_id": listing_id, "enabled": False}
+
 
 @api.post("/listings/{listing_id}/applications")
 async def apply_to_job(listing_id: str, body: JobApplicationIn, user: dict = Depends(get_current_user)):
@@ -23172,6 +25641,7 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
             # saved-search alerts fire now (dispatch no-ops unless the
             # listing is active+approved; dedupe covers re-approval).
             asyncio.create_task(_dispatch_saved_search_alerts_bg(item))
+            asyncio.create_task(_dispatch_wanted_matches_bg(item))
             try:
                 await _coins_on_listing_approved(
                     item, use_request_ip=False)
@@ -26883,6 +29353,12 @@ async def _smart_notifications_worker():
             viewing_sweep = await _process_viewing_reminders(now)
             if any(viewing_sweep.values()):
                 logger.info(f"[viewings] {viewing_sweep}")
+            stake_sweep = await _process_stake_settlements(now)
+            if any(stake_sweep.values()):
+                logger.info(f"[stake] {stake_sweep}")
+            drop_sweep = await _process_price_drop_schedules(now)
+            if any(drop_sweep.values()):
+                logger.info(f"[price-drop] {drop_sweep}")
             adjacent_sweep = await _process_adjacent_sweeps(now)
             if any(adjacent_sweep.values()):
                 logger.info(f"[adjacent] {adjacent_sweep}")
@@ -36969,6 +39445,14 @@ async def startup():
     await _safe_index(db.listings, [("country_code", 1), ("status", 1), ("category", 1), ("is_boosted", -1), ("created_at", -1)], name="discover_country_status_category_boosted_created")
     await _safe_index(db.listings, [("country_code", 1), ("status", 1), ("city", 1), ("is_boosted", -1), ("created_at", -1)], name="discover_country_status_city_boosted_created")
     await _safe_index(db.listings, [("country_code", 1), ("status", 1)])
+    # Load-test finding: public filter equality fields (moderation/
+    # is_demo/seller_banned) were residual filters over the whole
+    # country feed. This compound index lets Mongo narrow by them.
+    await _safe_index(db.listings, [("country_code", 1), ("status", 1),
+                                    ("category", 1), ("moderation", 1),
+                                    ("is_demo", 1), ("seller_banned", 1),
+                                    ("is_boosted", -1), ("created_at", -1)],
+                      name="discover_public_filter")
     # Smoke14-B: map bbox pins — country+status then lat/lng range,
     # instead of scanning the country's active feed per viewport.
     await _safe_index(db.listings, [("country_code", 1), ("status", 1),
@@ -37030,6 +39514,22 @@ async def startup():
     await _safe_index(db.listing_drafts, "id", unique=True)
     await _safe_index(db.listing_drafts, [("user_id", 1), ("country_code", 1), ("status", 1), ("updated_at", -1)])
     await _safe_index(db.listing_drafts, [("user_id", 1), ("client_draft_id", 1)], unique=True, partialFilterExpression={"client_draft_id": {"$type": "string"}})
+    # Novel round 2: receipt/inspection party lists, one vote per
+    # user x listing, one haggle rule per listing, heat demand scans.
+    await _safe_index(db.deal_receipts, "id", unique=True)
+    await _safe_index(db.deal_receipts, [("country_code", 1), ("seller_id", 1), ("created_at", -1)])
+    await _safe_index(db.deal_receipts, [("country_code", 1), ("buyer_id", 1), ("created_at", -1)])
+    await _safe_index(db.deal_receipts, [("listing_id", 1), ("status", 1)])
+    await _safe_index(db.inspection_checklists, "id", unique=True)
+    await _safe_index(db.inspection_checklists, [("country_code", 1), ("seller_id", 1), ("created_at", -1)])
+    await _safe_index(db.inspection_checklists, [("country_code", 1), ("buyer_id", 1), ("created_at", -1)])
+    await _safe_index(db.price_votes, [("listing_id", 1), ("user_id", 1)], unique=True)
+    await _safe_index(db.price_votes, [("user_id", 1), ("country_code", 1), ("created_at", -1)])
+    await _safe_index(db.price_votes, [("listing_id", 1), ("country_code", 1)])
+    await _safe_index(db.haggle_rules, [("listing_id", 1)], unique=True)
+    await _safe_index(db.haggle_events, [("listing_id", 1), ("buyer_id", 1), ("created_at", -1)])
+    await _safe_index(db.saved_searches, [("country_code", 1), ("category", 1), ("updated_at", -1)])
+    await _safe_index(db.buy_requests, [("country_code", 1), ("category", 1), ("status", 1), ("created_at", -1)])
     # D6: one live edit draft per (user, listing); published tombstones
     # and expired corpses are excluded so a fresh edit draft can start.
     await _safe_index(db.listing_drafts, [("user_id", 1), ("kind", 1), ("listing_id", 1)], unique=True, partialFilterExpression={"kind": "edit", "listing_id": {"$type": "string"}, "status": {"$in": ["active", "publishing"]}})
@@ -37182,6 +39682,42 @@ async def startup():
                       name="viewings_one_pending", unique=True,
                       partialFilterExpression={
                           "status": "proposed"})
+    # Novel features: stake settlement sweep + dispute queue,
+    # one live price-drop schedule per listing, one wanted match
+    # per (request, listing), community-pool burn ledger.
+    await _safe_index(db.viewing_appointments,
+                      [("stake.status", 1), ("proposed_at", 1)],
+                      name="stake_settlement_sweep")
+    await _safe_index(db.viewing_appointments,
+                      [("stake.dispute.status", 1),
+                       ("country_code", 1)],
+                      name="stake_dispute_queue")
+    await _safe_index(db.coins_community_pool, "country_code",
+                      unique=True)
+    await _safe_index(db.coins_community_pool_ledger,
+                      "idempotency_key", unique=True)
+    await _safe_index(db.price_drop_schedules, "id", unique=True)
+    await _safe_index(db.price_drop_schedules,
+                      [("listing_id", 1)], unique=True,
+                      partialFilterExpression={
+                          "status": {"$in": ["active", "paused"]}},
+                      name="price_drop_one_live")
+    await _safe_index(db.price_drop_schedules,
+                      [("status", 1), ("next_drop_at", 1)],
+                      name="price_drop_sweep")
+    await _safe_index(db.price_drop_schedules,
+                      [("user_id", 1), ("country_code", 1)],
+                      name="price_drop_mine")
+    await _safe_index(db.wanted_listing_matches,
+                      [("request_id", 1), ("listing_id", 1)],
+                      unique=True, name="wanted_match_once")
+    await _safe_index(db.wanted_listing_matches,
+                      [("user_id", 1), ("country_code", 1),
+                       ("created_at", -1)], name="wanted_match_mine")
+    await _safe_index(db.buy_requests,
+                      [("country_code", 1), ("status", 1),
+                       ("category", 1), ("expires_at", 1)],
+                      name="wanted_match_scan")
     # Final sweep A adjacent features: mine-lists, sweeps and
     # one-open rules (bundle set-equality via open_key hash).
     await _safe_index(db.bundle_offers, "id", unique=True)
@@ -37475,11 +40011,12 @@ async def startup():
 
     asyncio.create_task(_auto_seed_locations())
 
-    # Seed admin (idempotent)
+    # Seed admin (idempotent, multi-worker safe: atomic upsert so two
+    # workers booting together cannot DuplicateKey-kill each other)
     existing = await db.users.find_one({"email": ADMIN_EMAIL})
     if existing is None:
         uid = str(uuid.uuid4())
-        await db.users.insert_one({
+        await db.users.update_one({"email": ADMIN_EMAIL}, {"$setOnInsert": {
             "id": uid,
             "name": "مدير الموقع",
             "email": ADMIN_EMAIL,
@@ -37494,15 +40031,15 @@ async def startup():
             "banned": False,
             "language": "ar",
             "created_at": datetime.now(timezone.utc).isoformat(),
-        })
+        }}, upsert=True)
     else:
         # Canonical admin is configured in ADMIN_EMAIL on the server. Never
         # overwrite a real administrator's password during startup; only keep
         # their role and ban status aligned with the canonical account.
         await db.users.update_one({"email": ADMIN_EMAIL}, {"$set": {"role": "admin", "banned": False, "admin_canonical": True}})
     # Seed default theme
-    if await db.settings.find_one({"_key": "theme"}) is None:
-        await db.settings.insert_one({"_key": "theme", "value": DEFAULT_THEME})
+    await db.settings.update_one(
+        {"_key": "theme"}, {"$setOnInsert": {"value": DEFAULT_THEME}}, upsert=True)
     # Backfill referral codes for users without one
     async for u in db.users.find({"referral_code": {"$exists": False}}, {"_id": 0, "id": 1, "name": 1}):
         await db.users.update_one({"id": u["id"]}, {"$set": {"referral_code": gen_referral_code(u.get("name", "USER"))}})

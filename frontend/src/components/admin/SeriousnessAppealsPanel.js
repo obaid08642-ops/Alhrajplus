@@ -60,6 +60,72 @@ function DecisionForm({ appeal, onDone }) {
     );
 }
 
+function StakeDisputesSection({ country = "ALL" }) {
+    const [items, setItems] = useState([]);
+    const [busy, setBusy] = useState("");
+    const reload = useCallback(() => {
+        const params = { limit: PAGE_SIZE, offset: 0 };
+        if (country && country !== "ALL") params.country_code = country;
+        api.get("/admin/meetup-stake-disputes", { params })
+            .then(({ data }) => setItems(
+                Array.isArray(data?.items) ? data.items : []))
+            .catch(() => setItems([]));
+    }, [country]);
+    useEffect(() => { reload(); }, [reload]);
+    const decide = async (row, decision) => {
+        setBusy(row.viewing_id);
+        try {
+            await api.put(
+                `/admin/meetup-stake-disputes/${row.viewing_id}`,
+                { decision });
+            reload();
+        } catch (e) {
+            window.alert(formatApiError(e.response?.data?.detail)
+                || tr("تعذر تنفيذ الإجراء"));
+        } finally { setBusy(""); }
+    };
+    return (
+        <div className="space-y-2 pt-4" data-testid="admin-stake-disputes">
+            <h3 className="font-arabic font-black text-sm text-[var(--text)]">
+                {tr("اعتراضات رهان الجدية")} ({items.length})
+            </h3>
+            {items.length === 0 ? (
+                <div className="bg-[var(--surface)] rounded-2xl p-6 text-center border border-[var(--border)] text-[var(--text-muted)] font-arabic-body">
+                    {tr("لا توجد اعتراضات")}
+                </div>
+            ) : items.map((row) => (
+                <div key={row.viewing_id}
+                    data-testid={`stake-dispute-${row.viewing_id}`}
+                    className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 space-y-2">
+                    <div className="text-sm font-arabic-body text-[var(--text)]">
+                        <b>{row.listing_title || row.listing_id}</b>
+                        {" · "}{row.tier} Coins
+                        {row.country_code ? ` · ${row.country_code}` : ""}
+                    </div>
+                    <div className="text-sm font-arabic-body text-[var(--text)]">
+                        <b>{tr("سبب الاعتراض")}:</b>{" "}
+                        {row.dispute?.reason || "—"}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button"
+                            disabled={busy === row.viewing_id}
+                            onClick={() => decide(row, "refund")}
+                            className="rounded-full bg-[var(--success)] text-white px-3 py-1.5 text-xs font-arabic font-bold disabled:opacity-50">
+                            {tr("استرداد الرهان")}
+                        </button>
+                        <button type="button"
+                            disabled={busy === row.viewing_id}
+                            onClick={() => decide(row, "burn")}
+                            className="rounded-full bg-[var(--danger)] text-white px-3 py-1.5 text-xs font-arabic font-bold disabled:opacity-50">
+                            {tr("حرق الرهان لصالح صندوق المجتمع")}
+                        </button>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 export default function SeriousnessAppealsPanel({ country = "ALL" }) {
     const fmt = useDateFmt();
     const [status, setStatus] = useState("pending");
@@ -150,6 +216,7 @@ export default function SeriousnessAppealsPanel({ country = "ALL" }) {
             ))}
             <Pagination page={page} total={total} pageSize={PAGE_SIZE}
                 onPage={setPage} testId="seriousness-pagination" />
+            <StakeDisputesSection country={country} />
         </div>
     );
 }

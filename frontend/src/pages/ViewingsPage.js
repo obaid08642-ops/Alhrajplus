@@ -8,6 +8,7 @@ import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
 import { SafetyTipsList } from "@/components/listings/TrustBits";
 import { VIEWING_STATUS_LABELS, labelOf } from "@/lib/trust";
+import { StakePanel } from "@/components/NovelBits";
 
 // Batch 4: safe-meeting viewings — my proposals (both roles),
 // respond/cancel/complete/report-no-show. No payments anywhere in
@@ -224,6 +225,7 @@ export default function ViewingsPage() {
                                     </Link>
                                 )}
                             </div>
+                            <StakePanel viewing={v} onChanged={load} />
                         </li>
                     );
                 })}

@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, TouchableOpacity, Linking, Alert, Share, FlatList, Dimensions, Modal, TextInput, PanResponder, KeyboardAvoidingView, Platform } from "react-native";
-import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, Rocket, MoreHorizontal, Tag, Box } from "lucide-react-native";
+import { Phone, MessageCircle, Bell, BellOff, Share2, ChevronRight, Gavel, Heart, CheckCircle2, MapPin, Reply, Trash2, Flag, Rocket, MoreHorizontal, Tag, Box, CalendarClock, ShieldAlert, BadgeCheck } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import api from "../api";
@@ -15,6 +15,7 @@ import { HideListingButtonMobile, MuteButtonMobile } from "../components/HideMut
 import AuctionPanelMobile from "../components/AuctionPanelMobile";
 import PublicRepliesMobile from "../components/PublicRepliesMobile";
 import PriceDisplay, { priceInfo, priceLabel, canOfferOrAlert } from "../components/PriceDisplay";
+import { PriceDropLabelMobile } from "../components/NovelBitsMobile";
 import Model3DViewerMobile from "../components/Model3DViewerMobile";
 import ListingSpecsMobile, { buildSpecRows } from "../components/ListingSpecsMobile";
 import ConditionBlockMobile from "../components/ConditionBlockMobile";
@@ -46,6 +47,7 @@ export default function ListingDetailScreen({
 }) {
   const { t, lang } = useI18n();
   const { palette } = useThemeMode();
+  const styles = makeStyles(palette);
   const {
     id
   } = route.params;
@@ -534,7 +536,7 @@ export default function ListingDetailScreen({
                     <TouchableOpacity onPress={() => navigation.navigate("Post", {
         editId: id
       })} style={[styles.smallBtn, {
-        backgroundColor: theme.colors.primary
+        backgroundColor: palette.primary
       }]} testID="owner-edit-btn">
                         <Text style={styles.smallBtnText}>{t("تعديل")}</Text>
                     </TouchableOpacity>
@@ -544,7 +546,7 @@ export default function ListingDetailScreen({
                         <Text style={styles.smallBtnText}>{listing.status === "paused" ? t("استئناف") : t("إيقاف مؤقت")}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={republish} style={[styles.smallBtn, {
-        backgroundColor: theme.colors.success
+        backgroundColor: palette.success
       }]} testID="owner-republish-btn">
                         <Text style={styles.smallBtnText}>{t("تجديد")}</Text>
                     </TouchableOpacity>
@@ -552,10 +554,10 @@ export default function ListingDetailScreen({
                         <Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{t("رَوِّج")}</Text>
                     </TouchableOpacity> : <View style={[styles.smallBtn, { backgroundColor: "#D97706" }]} testID="owner-boosted-status"><Rocket size={13} color="#fff" /><Text style={styles.smallBtnText}>{t("مُروَّج")}</Text></View>}
                     {!isJobListing(listing) && <TouchableOpacity onPress={markSold} style={[styles.smallBtn, {
-        backgroundColor: theme.colors.accent
+        backgroundColor: palette.accent
       }]} testID="owner-sold-btn">
                         <Text style={[styles.smallBtnText, {
-          color: theme.colors.secondary
+          color: palette.secondary
         }]}>{t("تم البيع")}</Text>
                     </TouchableOpacity>}
                     <TouchableOpacity onPress={() => {
@@ -576,7 +578,7 @@ export default function ListingDetailScreen({
           }
         }]);
       }} style={[styles.smallBtn, {
-        backgroundColor: theme.colors.danger
+        backgroundColor: palette.danger
       }]} testID="owner-delete-btn">
                         <Text style={styles.smallBtnText}>{t("حذف")}</Text>
                     </TouchableOpacity>
@@ -596,20 +598,21 @@ export default function ListingDetailScreen({
                 <View style={styles.titleRow}>
                     <Text style={[styles.title, { flex: 1 }]}>{listing.title}</Text>
                     <TouchableOpacity onPress={toggleFav} style={styles.favBtnDetail} hitSlop={8} testID="mobile-fav-btn" accessibilityLabel={t("حفظ في المفضلة")}>
-                        <Heart size={20} color={fav ? "#EF4444" : theme.colors.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
+                        <Heart size={20} color={fav ? "#EF4444" : palette.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
                     </TouchableOpacity>
                 </View>
                 {!!(place || publishedRel) && <View style={styles.metaRow}>
-                        <MapPin size={13} color={theme.colors.textMuted} />
+                        <MapPin size={13} color={palette.textMuted} />
                         <Text style={styles.metaText}>{[place, publishedRel].filter(Boolean).join(" · ")}</Text>
                     </View>}
                 <View style={styles.priceRow}>
                     <PriceDisplay listing={listing} size="detail" />
+                    <PriceDropLabelMobile listing={listing} />
                 </View>
                 {!!listing.price_percentile && <PricePercentileBadgeMobile block={listing.price_percentile} onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} />}
                 {canOfferOrAlert(listing) && <ValuationPanelMobile listingId={listing.id} currency={info.currency} />}
                 {badge?.badge && canOfferOrAlert(listing) && <View style={[styles.badge, {
-        borderColor: theme.colors.primary
+        borderColor: palette.primary
       }]}>
                         <Text style={styles.badgeIcon}>{badge.icon}</Text>
                         <View style={{
@@ -627,6 +630,83 @@ export default function ListingDetailScreen({
                     </View>}
                 <ConfirmedAvailableBadgeMobile listing={listing} />
                 <DecisionNumbersMobile numbers={listing.decision_numbers} currency={info.currency} countryCode={listing.country_code} />
+                <Text style={styles.sectionTitle}>{sellerHeading}</Text>
+                <TouchableOpacity onPress={() => listing.seller?.id && navigation.navigate("SellerProfile", {
+        sellerId: listing.seller.id
+      })} style={styles.sellerCard} testID="mobile-seller-card">
+                    {listing.seller?.avatar_url ? <Image source={{ uri: listing.seller.avatar_url }} style={styles.avatar} /> : <View style={styles.avatar}><Text style={styles.avatarText}>{listing.seller?.name?.[0] || "U"}</Text></View>}
+                    <View style={{
+          flex: 1
+        }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Text style={styles.sellerName}>{listing.seller?.name}</Text>{listing.seller?.verified && <BadgeCheck size={15} color={palette.primary} />}</View>
+                        {listing.seller?.seller_trust?.badge && <Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: "#059669", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text>}
+                        {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: "#B45309", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
+                        <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
+                        {!!listing.seller?.created_at && <Text style={styles.sellerCity}>{`${t("انضم في")} ${new Date(listing.seller.created_at).toLocaleDateString()}`}</Text>}
+                        <SellerResponseTimeLineMobile data={sellerResponseTime} />
+                    </View>
+                    {!isOwner && listing.seller?.id && user && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn">
+                            <Text style={[styles.followBtnText, following && {
+            color: palette.text
+          }]}>
+                                {following ? t("متابَع") : t("متابعة")}
+                            </Text>
+                        </TouchableOpacity>}
+                    <Text style={{
+          color: palette.primary,
+          fontSize: 18,
+          marginStart: 4
+        }}>›</Text>
+                </TouchableOpacity>
+
+                {!isOwner && listing.seller?.id && <View style={styles.contactRow}>
+                        <TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88}>
+                            <MessageCircle size={18} color="#fff" strokeWidth={2.6} />
+                            <Text style={styles.contactSellerText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
+                        </TouchableOpacity>
+                        {showPhone && <TouchableOpacity onPress={call} style={[styles.contactIconBtn, { backgroundColor: palette.success }]} testID="mobile-call-btn" accessibilityLabel={t("اتصال مباشر")}>
+                                <Phone size={18} color="#fff" />
+                            </TouchableOpacity>}
+                        {showPhone && <TouchableOpacity onPress={wa} style={[styles.contactIconBtn, { backgroundColor: "#25D366" }]} testID="mobile-wa-btn" accessibilityLabel={t("واتساب")}>
+                                <MessageCircle size={18} color="#fff" />
+                            </TouchableOpacity>}
+                        <TouchableOpacity onPress={() => setMoreOpen(v => !v)} style={styles.contactMoreBtn} testID="mobile-more-btn" accessibilityLabel={t("المزيد")}>
+                            <MoreHorizontal size={18} color={palette.primary} />
+                        </TouchableOpacity>
+                    </View>}
+                {!isOwner && showPhone && <TouchableOpacity onPress={() => setNumberShown(true)} style={styles.moreBtn} testID="mobile-show-number-btn">
+                        <Phone size={14} color={palette.primary} />
+                        <Text style={styles.moreBtnText}>{numberShown ? _normalizedPhone : t("إظهار الرقم")}</Text>
+                    </TouchableOpacity>}
+                {moreOpen && <View style={styles.moreRow}>
+                        <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn">
+                            <Share2 size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مشاركة الإعلان")}</Text>
+                        </TouchableOpacity>
+                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-make-offer">
+                                <Tag size={14} color={palette.primary} />
+                                <Text style={styles.moreBtnText}>{t("قدم عرض سعر")}</Text>
+                            </TouchableOpacity>}
+                        {!isOwner && user && canOfferOrAlert(listing) && <TouchableOpacity onPress={() => {
+        if (watching) { removeWatch(); return; }
+        setPriceAlertVal(String(Math.round((listing.price || 0) * 0.9)));
+        setPriceAlertOpen(true);
+      }} style={styles.moreBtn} testID="mobile-price-alert">
+                                {watching ? <BellOff size={14} color={palette.primary} /> : <Bell size={14} color={palette.primary} />}
+                                <Text style={styles.moreBtnText}>{watching ? t("إلغاء التنبيه") : t("نبّهني عند انخفاض السعر")}</Text>
+                            </TouchableOpacity>}
+                        {!isOwner && <HideListingButtonMobile listing={listing} variant="detail" />}
+                        {!isOwner && <MuteButtonMobile scope="listing" targetId={listing.id} label={t("كتم إشعارات هذا الإعلان")} unlabel={t("إلغاء كتم إشعارات هذا الإعلان")} />}
+                        {!isOwner && listing.seller?.id && <MuteButtonMobile scope="seller" targetId={listing.seller.id} label={t("كتم إشعارات هذا البائع")} unlabel={t("إلغاء كتم إشعارات هذا البائع")} />}
+                        {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => user ? setShowViewing(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-propose-viewing-btn">
+                                <CalendarClock size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("اقترح موعد معاينة")}</Text>
+                            </TouchableOpacity>}
+                        <TouchableOpacity onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} style={styles.moreBtn} testID="mobile-detail-safety-link">
+                                <ShieldAlert size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مركز السلامة")}</Text>
+                            </TouchableOpacity>
+                        {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-report-btn">
+                                <Flag size={14} color="#DC2626" /><Text style={[styles.moreBtnText, { color: "#DC2626" }]}>{t("الإبلاغ")}</Text>
+                            </TouchableOpacity>}
+                    </View>}
                 {isAuction && <AuctionPanelMobile
                     listing={listing}
                     user={user}
@@ -681,84 +761,8 @@ export default function ListingDetailScreen({
                 {!!place && <Text style={styles.locationText}>{place}</Text>}
                 <Text style={styles.metaText}>{[publishedRel ? `${t("نُشر")} ${publishedRel}` : null, expiresDate ? `${t("ينتهي في")} ${expiresDate}` : null].filter(Boolean).join(" · ")}</Text>
                 {listing.lat && listing.lng && <TouchableOpacity onPress={openInMaps} style={styles.openMapsBtn} testID="mobile-open-in-maps">
-                        <MapPin size={16} color={theme.colors.primary} /><Text style={styles.openMapsText}>{t("افتح في خرائط Google")}</Text>
+                        <MapPin size={16} color={palette.primary} /><Text style={styles.openMapsText}>{t("افتح في خرائط Google")}</Text>
                     </TouchableOpacity>}
-                <Text style={styles.sectionTitle}>{sellerHeading}</Text>
-                <TouchableOpacity onPress={() => listing.seller?.id && navigation.navigate("SellerProfile", {
-        sellerId: listing.seller.id
-      })} style={styles.sellerCard} testID="mobile-seller-card">
-                    <View style={styles.avatar}><Text style={styles.avatarText}>{listing.seller?.name?.[0] || "U"}</Text></View>
-                    <View style={{
-          flex: 1
-        }}>
-                        <Text style={styles.sellerName}>{listing.seller?.name}</Text>
-                        {listing.seller?.seller_trust?.badge && <Text testID={`trust-badge-${listing.seller.seller_trust.tier}`} style={{ color: "#059669", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t({ trusted: "بائع موثوق", established: "بائع راسخ", contact_verified: "تواصل موثّق" }[listing.seller.seller_trust.tier] || "")}</Text>}
-                        {(listing.seller_type || listing.seller?.seller_type) && <Text testID={`seller-type-${listing.seller_type || listing.seller?.seller_type}`} style={{ color: "#B45309", fontSize: 11, fontWeight: "900", marginTop: 2 }}>{t((listing.seller_type || listing.seller?.seller_type) === "trader" ? "تاجر" : "فرد")}</Text>}
-                        <Text style={styles.sellerCity}>{[cf.company_name && cf.company_name !== listing.seller?.name ? cf.company_name : null, place].filter(Boolean).join(" · ")}</Text>
-                        <SellerResponseTimeLineMobile data={sellerResponseTime} />
-                    </View>
-                    {!isOwner && listing.seller?.id && user && <TouchableOpacity onPress={toggleFollowSeller} style={[styles.followBtn, following && styles.followBtnActive]} testID="mobile-follow-seller-btn">
-                            <Text style={[styles.followBtnText, following && {
-            color: theme.colors.text
-          }]}>
-                                {following ? t("متابَع") : t("متابعة")}
-                            </Text>
-                        </TouchableOpacity>}
-                    <Text style={{
-          color: theme.colors.primary,
-          fontSize: 18,
-          marginStart: 4
-        }}>›</Text>
-                </TouchableOpacity>
-
-                {!isOwner && listing.seller?.id && <View style={styles.contactRow}>
-                        <TouchableOpacity onPress={openChat} style={styles.contactPrimary} testID="mobile-contact-seller-btn" activeOpacity={0.88}>
-                            <MessageCircle size={18} color="#fff" strokeWidth={2.6} />
-                            <Text style={styles.contactSellerText}>{isSeekerListing(listing) ? t("تواصل") : isJobListing(listing) ? t("تواصل مع جهة التوظيف") : listing.category === "services" ? t("اطلب الخدمة") : t("تواصل مع البائع")}</Text>
-                        </TouchableOpacity>
-                        {showPhone && <TouchableOpacity onPress={call} style={[styles.contactIconBtn, { backgroundColor: theme.colors.success }]} testID="mobile-call-btn" accessibilityLabel={t("اتصال مباشر")}>
-                                <Phone size={18} color="#fff" />
-                            </TouchableOpacity>}
-                        {showPhone && <TouchableOpacity onPress={wa} style={[styles.contactIconBtn, { backgroundColor: "#25D366" }]} testID="mobile-wa-btn" accessibilityLabel={t("واتساب")}>
-                                <MessageCircle size={18} color="#fff" />
-                            </TouchableOpacity>}
-                        <TouchableOpacity onPress={() => setMoreOpen(v => !v)} style={styles.contactMoreBtn} testID="mobile-more-btn" accessibilityLabel={t("المزيد")}>
-                            <MoreHorizontal size={18} color={theme.colors.primary} />
-                        </TouchableOpacity>
-                    </View>}
-                {!isOwner && showPhone && <TouchableOpacity onPress={() => setNumberShown(true)} style={styles.moreBtn} testID="mobile-show-number-btn">
-                        <Phone size={14} color={theme.colors.primary} />
-                        <Text style={styles.moreBtnText}>{numberShown ? _normalizedPhone : t("إظهار الرقم")}</Text>
-                    </TouchableOpacity>}
-                {moreOpen && <View style={styles.moreRow}>
-                        <TouchableOpacity onPress={shareAd} style={styles.moreBtn} testID="mobile-share-btn">
-                            <Share2 size={14} color={theme.colors.primary} /><Text style={styles.moreBtnText}>{t("مشاركة الإعلان")}</Text>
-                        </TouchableOpacity>
-                        {!isOwner && canOfferOrAlert(listing) && modeOf(listing) === "standard" && !isReserved(listing) && <TouchableOpacity onPress={() => user ? setOfferOpen(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-make-offer">
-                                <Tag size={14} color={theme.colors.primary} />
-                                <Text style={styles.moreBtnText}>{t("قدم عرض سعر")}</Text>
-                            </TouchableOpacity>}
-                        {!isOwner && user && canOfferOrAlert(listing) && <TouchableOpacity onPress={() => {
-        if (watching) { removeWatch(); return; }
-        setPriceAlertVal(String(Math.round((listing.price || 0) * 0.9)));
-        setPriceAlertOpen(true);
-      }} style={styles.moreBtn} testID="mobile-price-alert">
-                                {watching ? <BellOff size={14} color={theme.colors.primary} /> : <Bell size={14} color={theme.colors.primary} />}
-                                <Text style={styles.moreBtnText}>{watching ? t("إلغاء التنبيه") : t("نبّهني عند انخفاض السعر")}</Text>
-                            </TouchableOpacity>}
-                        {!isOwner && <HideListingButtonMobile listing={listing} variant="detail" />}
-                        {!isOwner && <MuteButtonMobile scope="listing" targetId={listing.id} label={t("كتم إشعارات هذا الإعلان")} unlabel={t("إلغاء كتم إشعارات هذا الإعلان")} />}
-                        {!isOwner && listing.seller?.id && <MuteButtonMobile scope="seller" targetId={listing.seller.id} label={t("كتم إشعارات هذا البائع")} unlabel={t("إلغاء كتم إشعارات هذا البائع")} />}
-                        {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => user ? setShowViewing(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-propose-viewing-btn">
-                                <Flag size={14} color={theme.colors.primary} /><Text style={styles.moreBtnText}>{t("اقترح موعد معاينة")}</Text>
-                            </TouchableOpacity>}
-                        <TouchableOpacity onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} style={styles.moreBtn} testID="mobile-detail-safety-link">
-                                <Flag size={14} color={theme.colors.primary} /><Text style={styles.moreBtnText}>{t("مركز السلامة")}</Text>
-                            </TouchableOpacity>
-                        {!isOwner && <TouchableOpacity onPress={() => user ? reportListing() : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-report-btn">
-                                <Flag size={14} color="#DC2626" /><Text style={[styles.moreBtnText, { color: "#DC2626" }]}>{t("الإبلاغ")}</Text>
-                            </TouchableOpacity>}
-                    </View>}
                 {similar.length > 0 && <>
                         <Text style={styles.sectionTitle}>{t("إعلانات مشابهة")}</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -772,8 +776,8 @@ export default function ListingDetailScreen({
                     </>}
                 <PublicRepliesMobile listing={listing} navigation={navigation} focusQuestionId={route.params?.questionId} onLayout={(e) => setQuestionsY(e.nativeEvent.layout.y)} />
                 <Text style={styles.sectionTitle} onLayout={(e) => setCommentsY(e.nativeEvent.layout.y)}>{t("التعليقات")}{comments.length ? ` (${comments.length})` : ""}</Text>
-                {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)}><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={setCommentText} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={theme.colors.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError}><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()}><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.commentLogin}><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
-                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : comments.filter(comment => !comment.parent_id).map(comment => <View key={comment.id} style={[styles.commentCard, route.params?.commentId === comment.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(comment.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}{comments.filter(reply => reply.parent_id === comment.id).map(reply => <View key={reply.id} style={[styles.commentReply, route.params?.commentId === reply.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{reply.author?.name || t("مستخدم")}</Text>{reply.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}<Text style={styles.commentDate}>{new Date(reply.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{reply.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(reply)} style={styles.commentAction}><Reply size={14} color={theme.colors.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === reply.user_id ? <TouchableOpacity onPress={() => deleteComment(reply)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(reply)} style={styles.commentAction}><Flag size={14} color={theme.colors.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>)}</View>)}
+                {user ? <>{replyTo && <View style={styles.replyBanner}><Text numberOfLines={1} style={styles.replyBannerText}>{t("رد على")}: {replyTo.author?.name || t("مستخدم")}</Text><TouchableOpacity onPress={() => setReplyTo(null)}><Text style={styles.replyCancel}>{t("إلغاء")}</Text></TouchableOpacity></View>}<View style={styles.commentComposer}><TextInput value={commentText} onChangeText={setCommentText} maxLength={1000} placeholder={replyTo ? t("اكتب ردك...") : t("اكتب تعليقًا عامًا...")} placeholderTextColor={palette.textMuted} style={styles.commentInput} multiline /><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()} style={[styles.commentSubmit, (commentBusy || !commentText.trim()) && { opacity: 0.5 }]} testID="mobile-comment-submit"><Text style={styles.commentSubmitText}>{commentBusy ? t("جارٍ النشر...") : t("نشر")}</Text></TouchableOpacity></View>{commentError ? <View style={styles.commentError}><Text style={styles.commentErrorText}>{commentError}</Text><TouchableOpacity onPress={submitComment} disabled={commentBusy || !commentText.trim()}><Text style={styles.commentRetry}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}</> : <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.commentLogin}><Text style={styles.commentLoginText}>{t("سجل الدخول لكتابة تعليق")}</Text></TouchableOpacity>}
+                {comments.length === 0 ? <Text style={styles.emptyComments}>{t("لا توجد تعليقات بعد")}</Text> : comments.filter(comment => !comment.parent_id).map(comment => <View key={comment.id} style={[styles.commentCard, route.params?.commentId === comment.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{comment.author?.name || t("مستخدم")}</Text>{comment.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{new Date(comment.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{comment.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(comment)} style={styles.commentAction}><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === comment.user_id ? <TouchableOpacity onPress={() => deleteComment(comment)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(comment)} style={styles.commentAction}><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}{comments.filter(reply => reply.parent_id === comment.id).map(reply => <View key={reply.id} style={[styles.commentReply, route.params?.commentId === reply.id && styles.commentFocused]}><View style={styles.commentMeta}><Text style={styles.commentAuthor}>{reply.author?.name || t("مستخدم")}</Text>{reply.author?.verified && <CheckCircle2 size={13} color={palette.primary} />}<Text style={styles.commentDate}>{new Date(reply.created_at).toLocaleDateString()}</Text></View><Text style={styles.commentBody}>{reply.text}</Text>{user && <View style={styles.commentActions}><TouchableOpacity onPress={() => setReplyTo(reply)} style={styles.commentAction}><Reply size={14} color={palette.primary} /><Text style={styles.commentActionText}>{t("رد")}</Text></TouchableOpacity>{user.id === reply.user_id ? <TouchableOpacity onPress={() => deleteComment(reply)} style={styles.commentAction}><Trash2 size={14} color="#DC2626" /><Text style={[styles.commentActionText, { color: "#DC2626" }]}>{t("حذف")}</Text></TouchableOpacity> : <TouchableOpacity onPress={() => reportComment(reply)} style={styles.commentAction}><Flag size={14} color={palette.textMuted} /><Text style={styles.commentActionText}>{t("إبلاغ")}</Text></TouchableOpacity>}</View>}</View>)}</View>)}
             </View>
 
             <ViewingProposeModal visible={showViewing} listing={listing}
@@ -846,10 +850,10 @@ export default function ListingDetailScreen({
         {!isOwner && (isAuction || listing.seller?.id) && (
           <View style={[styles.stickyCta, styles.stickyRow, { paddingBottom: Math.max(insets.bottom, 10) }]}>
             <TouchableOpacity onPress={toggleFav} style={styles.stickyIconBtn} testID="listing-sticky-fav-btn" accessibilityLabel={t("حفظ في المفضلة")}>
-              <Heart size={20} color={fav ? "#EF4444" : theme.colors.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
+              <Heart size={20} color={fav ? "#EF4444" : palette.textMuted} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.4} />
             </TouchableOpacity>
             {!isAuction && showPhone && (
-              <TouchableOpacity onPress={call} style={[styles.stickyIconBtn, { backgroundColor: theme.colors.success }]} testID="listing-sticky-call-btn" accessibilityLabel={t("اتصال مباشر")}>
+              <TouchableOpacity onPress={call} style={[styles.stickyIconBtn, { backgroundColor: palette.success }]} testID="listing-sticky-call-btn" accessibilityLabel={t("اتصال مباشر")}>
                 <Phone size={19} color="#fff" />
               </TouchableOpacity>
             )}
@@ -892,10 +896,10 @@ export default function ListingDetailScreen({
         )}
       </View>;
 }
-const styles = StyleSheet.create({
+const makeStyles = (palette) => StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: theme.colors.bg
+    backgroundColor: palette.bg
   },
   // Floating back button — high-contrast pill on top of the hero image.
   backBtn: {
@@ -920,11 +924,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: palette.surface,
     paddingHorizontal: 14,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
+    borderTopColor: palette.border,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.10,
@@ -936,7 +940,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: theme.colors.accent,
+    backgroundColor: palette.accent,
     paddingVertical: 15,
     borderRadius: 20,
     shadowColor: "#FF8C00",
@@ -950,7 +954,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    backgroundColor: theme.colors.primary,
+    backgroundColor: palette.primary,
     paddingVertical: 15,
     borderRadius: 20,
     shadowColor: "#89CFF0",
@@ -971,7 +975,7 @@ const styles = StyleSheet.create({
   },
   imageWrap: {
     aspectRatio: 16 / 10,
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     position: "relative"
   },
   mainImage: {
@@ -984,7 +988,7 @@ const styles = StyleSheet.create({
     padding: 20
   },
   phText: {
-    color: theme.colors.textMuted
+    color: palette.textMuted
   },
   dotsRow: {
     position: "absolute",
@@ -1019,7 +1023,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 4
   },
   thumbActive: {
-    borderColor: theme.colors.primary
+    borderColor: palette.primary
   },
   thumbImg: {
     width: "100%",
@@ -1048,7 +1052,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: theme.colors.primary,
+    backgroundColor: palette.primary,
     paddingVertical: 14,
     borderRadius: 20,
     marginTop: 14,
@@ -1066,7 +1070,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: "900",
-    color: theme.colors.text,
+    color: palette.text,
     textAlign: "right"
   },
   engagementRow: {
@@ -1080,60 +1084,60 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderRadius: 14,
     paddingHorizontal: 11,
     paddingVertical: 8
   },
   engagementBtnActive: { backgroundColor: "#FEE2E2" },
-  engagementText: { color: theme.colors.textMuted, fontWeight: "800", fontSize: 12 },
+  engagementText: { color: palette.textMuted, fontWeight: "800", fontSize: 12 },
   commentComposer: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginBottom: 12 },
-  commentInput: { flex: 1, minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: theme.colors.surfaceElevated, color: theme.colors.text, textAlign: "right" },
-  commentSubmit: { backgroundColor: theme.colors.primary, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
-  commentSubmitText: { color: theme.colors.primaryFg, fontWeight: "900", fontSize: 12 },
-  commentLogin: { backgroundColor: theme.colors.surfaceElevated, borderRadius: 14, padding: 12, alignItems: "center", marginBottom: 12 },
-  commentLoginText: { color: theme.colors.primary, fontWeight: "800", fontSize: 13 },
-  emptyComments: { color: theme.colors.textMuted, fontSize: 13, marginBottom: 14, textAlign: "right" },
-  commentCard: { backgroundColor: theme.colors.surfaceElevated, borderRadius: 14, padding: 12, marginBottom: 8 },
+  commentInput: { flex: 1, minHeight: 44, maxHeight: 110, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: palette.surfaceElevated, color: palette.text, textAlign: "right" },
+  commentSubmit: { backgroundColor: palette.primary, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+  commentSubmitText: { color: palette.primaryFg, fontWeight: "900", fontSize: 12 },
+  commentLogin: { backgroundColor: palette.surfaceElevated, borderRadius: 14, padding: 12, alignItems: "center", marginBottom: 12 },
+  commentLoginText: { color: palette.primary, fontWeight: "800", fontSize: 13 },
+  emptyComments: { color: palette.textMuted, fontSize: 13, marginBottom: 14, textAlign: "right" },
+  commentCard: { backgroundColor: palette.surfaceElevated, borderRadius: 14, padding: 12, marginBottom: 8 },
   commentMeta: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 5 },
-  commentAuthor: { color: theme.colors.text, fontWeight: "900", fontSize: 12 },
-  commentDate: { color: theme.colors.textMuted, fontSize: 10, marginStart: "auto" },
-  commentBody: { color: theme.colors.text, fontSize: 13, lineHeight: 20, textAlign: "right" },
+  commentAuthor: { color: palette.text, fontWeight: "900", fontSize: 12 },
+  commentDate: { color: palette.textMuted, fontSize: 10, marginStart: "auto" },
+  commentBody: { color: palette.text, fontSize: 13, lineHeight: 20, textAlign: "right" },
   replyBanner: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8, backgroundColor: "#E0F2FE" },
-  replyBannerText: { color: theme.colors.text, fontSize: 12, flex: 1, textAlign: "right" },
-  replyCancel: { color: theme.colors.primary, fontWeight: "800", fontSize: 12 },
+  replyBannerText: { color: palette.text, fontSize: 12, flex: 1, textAlign: "right" },
+  replyCancel: { color: palette.primary, fontWeight: "800", fontSize: 12 },
   commentError: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 10, padding: 9, marginBottom: 10, backgroundColor: "#FEE2E2" },
   commentErrorText: { color: "#B91C1C", fontSize: 12, flex: 1, textAlign: "right" },
   commentRetry: { color: "#B91C1C", fontWeight: "800", fontSize: 12 },
   commentActions: { flexDirection: "row", gap: 14, marginTop: 9, justifyContent: "flex-start" },
   commentAction: { flexDirection: "row", alignItems: "center", gap: 4 },
-  commentActionText: { color: theme.colors.primary, fontWeight: "700", fontSize: 11 },
-  commentReply: { marginTop: 8, marginStart: 14, paddingStart: 10, paddingTop: 9, borderStartWidth: 2, borderStartColor: theme.colors.primary, backgroundColor: theme.colors.surface, borderRadius: 10 },
-  commentFocused: { borderWidth: 2, borderColor: theme.colors.primary },
+  commentActionText: { color: palette.primary, fontWeight: "700", fontSize: 11 },
+  commentReply: { marginTop: 8, marginStart: 14, paddingStart: 10, paddingTop: 9, borderStartWidth: 2, borderStartColor: palette.primary, backgroundColor: palette.surface, borderRadius: 10 },
+  commentFocused: { borderWidth: 2, borderColor: palette.primary },
   typeBadge: {
     alignSelf: "flex-start",
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
     marginBottom: 8
   },
-  typeBadgeText: { fontSize: 11, fontWeight: "900", color: theme.colors.primary },
+  typeBadgeText: { fontSize: 11, fontWeight: "900", color: palette.primary },
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   favBtnDetail: {
     width: 38, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center",
-    backgroundColor: theme.colors.surfaceElevated
+    backgroundColor: palette.surfaceElevated
   },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
-  metaText: { fontSize: 12, color: theme.colors.textMuted, fontWeight: "600" },
+  metaText: { fontSize: 12, color: palette.textMuted, fontWeight: "600" },
   factsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
   factCell: {
-    flexGrow: 1, flexBasis: "30%", backgroundColor: theme.colors.surfaceElevated,
+    flexGrow: 1, flexBasis: "30%", backgroundColor: palette.surfaceElevated,
     borderRadius: 14, paddingHorizontal: 10, paddingVertical: 8
   },
-  factLabel: { fontSize: 10, color: theme.colors.textMuted, fontWeight: "700" },
-  factValue: { fontSize: 13, color: theme.colors.text, fontWeight: "900", marginTop: 2 },
-  locationText: { fontSize: 14, color: theme.colors.text, fontWeight: "700", marginBottom: 4 },
+  factLabel: { fontSize: 10, color: palette.textMuted, fontWeight: "700" },
+  factValue: { fontSize: 13, color: palette.text, fontWeight: "900", marginTop: 2 },
+  locationText: { fontSize: 14, color: palette.text, fontWeight: "700", marginBottom: 4 },
   soldBanner: {
     backgroundColor: "#ECFDF5", borderRadius: 14, padding: 12, marginBottom: 12,
     alignItems: "center"
@@ -1141,31 +1145,31 @@ const styles = StyleSheet.create({
   contactRow: { flexDirection: "row", alignItems: "stretch", gap: 8, marginTop: 14 },
   contactPrimary: {
     flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-    backgroundColor: theme.colors.primary, paddingVertical: 14, borderRadius: 20
+    backgroundColor: palette.primary, paddingVertical: 14, borderRadius: 20
   },
   contactIconBtn: {
     width: 50, borderRadius: 20, alignItems: "center", justifyContent: "center"
   },
   contactMoreBtn: {
     width: 50, borderRadius: 20, alignItems: "center", justifyContent: "center",
-    backgroundColor: theme.colors.surfaceElevated
+    backgroundColor: palette.surfaceElevated
   },
   moreRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
   moreBtn: {
     flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: theme.colors.surfaceElevated, borderRadius: 999,
+    backgroundColor: palette.surfaceElevated, borderRadius: 999,
     paddingHorizontal: 12, paddingVertical: 9
   },
-  moreBtnText: { fontSize: 12, fontWeight: "800", color: theme.colors.text },
-  phLabel: { fontSize: 15, fontWeight: "900", color: theme.colors.primary, marginBottom: 6 },
+  moreBtnText: { fontSize: 12, fontWeight: "800", color: palette.text },
+  phLabel: { fontSize: 15, fontWeight: "900", color: palette.primary, marginBottom: 6 },
   phTitle: {
-    fontSize: 18, fontWeight: "900", color: theme.colors.text, textAlign: "center",
+    fontSize: 18, fontWeight: "900", color: palette.text, textAlign: "center",
     paddingHorizontal: 24, marginBottom: 6
   },
   stickyRow: { flexDirection: "row", alignItems: "stretch", gap: 8 },
   stickyIconBtn: {
     width: 50, borderRadius: 20, alignItems: "center", justifyContent: "center",
-    backgroundColor: theme.colors.surfaceElevated
+    backgroundColor: palette.surfaceElevated
   },
   priceRow: {
     flexDirection: "row",
@@ -1175,15 +1179,15 @@ const styles = StyleSheet.create({
   price: {
     fontSize: 26,
     fontWeight: "900",
-    color: theme.colors.primary
+    color: palette.primary
   },
   currency: {
     fontSize: 14,
-    color: theme.colors.textMuted
+    color: palette.textMuted
   },
   priceMuted: {
     fontSize: 16,
-    color: theme.colors.textMuted
+    color: palette.textMuted
   },
   badge: {
     flexDirection: "row",
@@ -1201,12 +1205,12 @@ const styles = StyleSheet.create({
   badgeLabel: {
     fontWeight: "900",
     fontSize: 14,
-    color: theme.colors.text,
+    color: palette.text,
     textAlign: "right"
   },
   badgeSub: {
     fontSize: 11,
-    color: theme.colors.textMuted,
+    color: palette.textMuted,
     textAlign: "right"
   },
   sectionTitle: {
@@ -1214,11 +1218,11 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     fontSize: 16,
     fontWeight: "800",
-    color: theme.colors.text,
+    color: palette.text,
     textAlign: "right"
   },
   desc: {
-    color: theme.colors.text,
+    color: palette.text,
     fontSize: 14,
     lineHeight: 22,
     textAlign: "right"
@@ -1227,32 +1231,32 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: palette.surface,
     padding: 12,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
-    borderColor: theme.colors.border
+    borderColor: palette.border
   },
   avatar: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: theme.colors.primary,
+    backgroundColor: palette.primary,
     justifyContent: "center",
     alignItems: "center"
   },
   avatarText: {
-    color: theme.colors.primaryFg,
+    color: palette.primaryFg,
     fontWeight: "900",
     fontSize: 16
   },
   sellerName: {
     fontWeight: "800",
-    color: theme.colors.text,
+    color: palette.text,
     textAlign: "right"
   },
   sellerCity: {
-    color: theme.colors.textMuted,
+    color: palette.textMuted,
     fontSize: 12,
     textAlign: "right"
   },
@@ -1278,17 +1282,17 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 12,
     borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderWidth: 1,
-    borderColor: theme.colors.border
+    borderColor: palette.border
   },
   shareIcon: {
     fontSize: 16,
-    color: theme.colors.primary,
+    color: palette.primary,
     fontWeight: "900"
   },
   shareText: {
-    color: theme.colors.text,
+    color: palette.text,
     fontWeight: "800",
     fontSize: 14
   },
@@ -1311,7 +1315,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    borderColor: theme.colors.primary,
+    borderColor: palette.primary,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -1319,7 +1323,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(137,207,240,0.1)"
   },
   priceAlertText: {
-    color: theme.colors.primary,
+    color: palette.primary,
     fontWeight: "800",
     fontSize: 13
   },
@@ -1390,15 +1394,15 @@ const styles = StyleSheet.create({
     fontSize: 13
   },
   followBtn: {
-    backgroundColor: theme.colors.primary,
+    backgroundColor: palette.primary,
     borderRadius: theme.radius.full,
     paddingHorizontal: 12,
     paddingVertical: 6
   },
   followBtnActive: {
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderWidth: 1,
-    borderColor: theme.colors.border
+    borderColor: palette.border
   },
   followBtnText: {
     color: "#fff",
@@ -1414,12 +1418,12 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    borderColor: theme.colors.primary,
+    borderColor: palette.primary,
     alignItems: "center",
-    backgroundColor: theme.colors.surface
+    backgroundColor: palette.surface
   },
   openMapsText: {
-    color: theme.colors.primary,
+    color: palette.primary,
     fontWeight: "800",
     fontSize: 13
   },
@@ -1430,19 +1434,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24
   },
   priceModalSheet: {
-    backgroundColor: theme.colors.surface,
+    backgroundColor: palette.surface,
     borderRadius: 18,
     padding: 18
   },
   priceModalTitle: {
     fontSize: 16,
     fontWeight: "900",
-    color: theme.colors.text,
+    color: palette.text,
     textAlign: "right"
   },
   priceModalSub: {
     fontSize: 12,
-    color: theme.colors.textMuted,
+    color: palette.textMuted,
     marginTop: 4,
     marginBottom: 12,
     textAlign: "right"
@@ -1450,23 +1454,23 @@ const styles = StyleSheet.create({
   priceModalInputWrap: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: palette.border,
     paddingHorizontal: 12
   },
   priceModalInput: {
     flex: 1,
     fontSize: 18,
     fontWeight: "900",
-    color: theme.colors.text,
+    color: palette.text,
     paddingVertical: 12
   },
   priceModalCurrency: {
     fontSize: 12,
     fontWeight: "800",
-    color: theme.colors.primary
+    color: palette.primary
   },
   priceModalBtn: {
     flex: 1,
@@ -1475,15 +1479,15 @@ const styles = StyleSheet.create({
     alignItems: "center"
   },
   priceModalBtnCancel: {
-    backgroundColor: theme.colors.surfaceElevated,
+    backgroundColor: palette.surfaceElevated,
     borderWidth: 1,
-    borderColor: theme.colors.border
+    borderColor: palette.border
   },
   priceModalBtnOk: {
-    backgroundColor: theme.colors.primary
+    backgroundColor: palette.primary
   },
   priceModalBtnTextCancel: {
-    color: theme.colors.text,
+    color: palette.text,
     fontWeight: "800",
     fontSize: 13
   },
