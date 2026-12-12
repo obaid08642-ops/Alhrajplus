@@ -537,7 +537,7 @@ export function TrustSweepScreen({ navigation, route }) {
     }
 
     return (
-        <ScrollView style={s.root}
+        <ScrollView testID="trust-sweep-screen" style={s.root}
             contentContainerStyle={s.content}
             refreshControl={<RefreshControl refreshing={refreshing}
                 onRefresh={async () => {
@@ -548,7 +548,7 @@ export function TrustSweepScreen({ navigation, route }) {
             <ScrollView horizontal showsHorizontalScrollIndicator={false}
                 contentContainerStyle={s.chipsRow}>
                 {TABS.map(([key, label]) => (
-                    <TouchableOpacity key={key}
+                    <TouchableOpacity key={key} testID={`trust-tab-${key}`}
                         onPress={() => setTab(key)}
                         style={[s.chip, tab === key && s.chipActive]}>
                         <Text style={[s.chipText,
@@ -617,7 +617,7 @@ const s = StyleSheet.create({
     chip: {
         borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.full, paddingHorizontal: 12,
-        paddingVertical: 8, minHeight: 40, justifyContent: "center",
+        paddingVertical: 8, minHeight: 44, justifyContent: "center",
     },
     chipActive: {
         backgroundColor: colors.primary,

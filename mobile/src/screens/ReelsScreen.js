@@ -12,6 +12,7 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import PriceDisplay from "../components/PriceDisplay";
+import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "../cursorPaging";
 const {
   height: SCREEN_H,
   width: SCREEN_W
@@ -34,6 +35,11 @@ export default function ReelsScreen() {
   const [loadError, setLoadError] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const feedGenRef = useRef(0);
+  const countryRef = useRef("");
+  countryRef.current = country || "";
 
   // Tab bar is hidden permanently via `Tab.Screen options` in App.js — no
   // need for runtime focus-effect hacks here. Reels screen is full-immersive.
@@ -45,18 +51,21 @@ export default function ReelsScreen() {
         // AsyncStorage fallback keeps cold start compatible with older builds.
         const cc = country || (await AsyncStorage.getItem("hp_country").catch(() => null)) || "";
         const baseParams = {
-          limit: 50,
+          limit: LISTINGS_PAGE_LIMIT, // backend hard-caps /listings at 20
           sort: "newest"
         };
         if (cc) baseParams.country_code = cc;
         // Final sweep A: declared short-videos lead the feed.
+        feedGenRef.current += 1;
         let shortItems = [];
         try {
           const { data } = await api.get("/listings/short-videos", {
-            params: { limit: 20, ...(cc ? { country_code: cc } : {}) }
+            params: { limit: LISTINGS_PAGE_LIMIT, ...(cc ? { country_code: cc } : {}) }
           });
-          shortItems = (data.items || []).filter(i => (i.videos?.length || 0) > 0);
-        } catch (_) {}
+          const first = listingPageState(data);
+          shortItems = first.items.filter(i => (i.videos?.length || 0) > 0);
+          setNextCursor(first.nextCursor);
+        } catch (_) { setNextCursor(null); }
         // Prefer real stories (subcategory=story).
         let storyItems = [];
         try {
@@ -111,6 +120,24 @@ export default function ReelsScreen() {
   }, [country, t]);
 
   useEffect(() => { loadItems(); }, [loadItems]);
+  const loadMoreReels = useCallback(async () => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    const gen = feedGenRef.current;
+    try {
+      const cc = countryRef.current;
+      const { data } = await api.get("/listings/short-videos", {
+        params: { limit: LISTINGS_PAGE_LIMIT, cursor: nextCursor, ...(cc ? { country_code: cc } : {}) }
+      });
+      if (gen !== feedGenRef.current) return;
+      const next = listingPageState(data);
+      const fresh = next.items.filter(i => (i.videos?.length || 0) > 0);
+      setItems(prev => appendUniqueById(prev, fresh));
+      setNextCursor(next.nextCursor);
+    } catch (_) {
+      if (gen === feedGenRef.current) setNextCursor(null);
+    } finally { setLoadingMore(false); }
+  }, [nextCursor, loadingMore]);
   const onViewable = useCallback(({
     viewableItems
   }) => {
@@ -179,6 +206,8 @@ export default function ReelsScreen() {
               decelerationRate="fast"
               disableIntervalMomentum
               bounces={false}
+              onEndReached={loadMoreReels}
+              onEndReachedThreshold={2}
               onViewableItemsChanged={onViewable}
               viewabilityConfig={viewConfig}
               getItemLayout={(_, index) => ({
