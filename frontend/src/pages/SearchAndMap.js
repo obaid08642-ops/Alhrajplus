@@ -16,6 +16,7 @@ import {
     fetchSelectionById, resolveLegacySelection,
 } from "@/lib/locationSelection";
 import TaxonomyFilters, { cfParams, cfFromSearchParams } from "@/components/TaxonomyFilters";
+import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "@/lib/cursorPaging";
 import { Search as SearchIcon, Mic, Image as ImageIcon, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -106,6 +107,17 @@ export function SearchPage() {
     const [results, setResults] = useState([]);
     const [fuzzy, setFuzzy] = useState(false);
     const [loading, setLoading] = useState(false);
+    // Load-more paging: keyset next_cursor for newest/oldest, offset
+    // ?page= fallback for other sorts / older backends (cursorPaging).
+    const [page, setPage] = useState(1);
+    const [nextCursor, setNextCursor] = useState(null);
+    const [hasMore, setHasMore] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const loadMoreInflightRef = useRef(false);
+    // Params of the search currently on screen; load-more must page
+    // that exact query, not half-typed filter state.
+    const lastSearchParamsRef = useRef(null);
+    const searchSeqRef = useRef(0);
     const [voiceActive, setVoiceActive] = useState(false);
     const [voiceMessage, setVoiceMessage] = useState("");
     const [imageBusy, setImageBusy] = useState(false);
@@ -178,8 +190,11 @@ export function SearchPage() {
         const ctrl = new AbortController();
         const timer = setTimeout(async () => {
             setLoading(true);
+            const seq = ++searchSeqRef.current;
             try {
-                const params = { q: q || undefined, country_code: country || "SA", limit: 30, sort: sortBy };
+                // Backend caps /listings at 20/page; asking for the cap
+                // makes a full page recognisable for load-more.
+                const params = { q: q || undefined, country_code: country || "SA", limit: LISTINGS_PAGE_LIMIT, sort: sortBy };
                 if (days) params.days = days;
                 if (categoryKey) params.category = categoryKey;
                 if (categoryKey && subcategoryKey) params.subcategory = subcategoryKey;
@@ -200,13 +215,23 @@ export function SearchPage() {
                     params.lng = userLoc.lng;
                 }
                 const { data } = await api.get("/listings", { params, signal: ctrl.signal });
-                const nextItems = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
+                if (seq !== searchSeqRef.current) return;
+                const first = listingPageState(data);
+                const nextItems = first.items;
+                lastSearchParamsRef.current = params;
                 setResults(nextItems);
+                setPage(1);
+                setNextCursor(first.nextCursor);
+                setHasMore(first.hasMore);
                 setFuzzy(Boolean(data?.fuzzy));
                 // Log a search event so the smart-notif worker can re-engage the user
                 // if they bounce. Fire-and-forget; ignore errors for guests / aborts.
                 if (q && q.trim().length >= 2) {
                     api.post("/search/log", { query: q.trim(), country_code: country || "SA", results: nextItems.length }).catch(() => {});
+                    if (nextItems.length === 0) {
+                        // Dialect dictionary learning from empty search.
+                        api.post("/search/empty", { term: q.trim(), result_count: 0 }).catch(() => {});
+                    }
                     api.post("/users/me/search-event", {
                         query: q.trim(),
                         city: selectionNames(locationFilter).city || user?.city || "",
@@ -217,6 +242,37 @@ export function SearchPage() {
         }, 300);
         return () => { clearTimeout(timer); ctrl.abort(); };
     }, [q, user, sortBy, days, minPrice, maxPrice, userLoc, country, locationFilter, categoryKey, subcategoryKey, cfFilters, sellerType, verifiedOnly, minTrust, hasRealPrice, photoOnly]);
+
+    const loadMoreResults = async () => {
+        if (loading || loadingMore || !hasMore || loadMoreInflightRef.current) return;
+        const base = lastSearchParamsRef.current;
+        if (!base) return;
+        loadMoreInflightRef.current = true;
+        setLoadingMore(true);
+        const seq = searchSeqRef.current;
+        const usedCursor = nextCursor;
+        try {
+            const params = {
+                ...base,
+                ...nextListingPageParams({ cursor: usedCursor, page, sort: base.sort }),
+            };
+            const { data } = await api.get("/listings", { params });
+            // A newer search replaced the results mid-flight: drop this page.
+            if (seq !== searchSeqRef.current) return;
+            const next = listingPageState(data, { loaded: results.length });
+            setResults((prev) => appendUniqueById(prev, next.items));
+            setPage(page + 1);
+            setNextCursor(next.nextCursor);
+            setHasMore(next.hasMore);
+        } catch (_) {
+            // Keep hasMore so the button retries; a rejected cursor
+            // (422) falls back to offset paging on the next attempt.
+            if (usedCursor && seq === searchSeqRef.current) setNextCursor(null);
+        } finally {
+            setLoadingMore(false);
+            loadMoreInflightRef.current = false;
+        }
+    };
 
     const updateQueryFromAssist = (text) => {
         const query = String(text || "").trim();
@@ -450,7 +506,14 @@ export function SearchPage() {
                 </div>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-                    {results.map((l) => <ListingCard key={l.id} listing={l} compact showPriceAlert />)}
+                    {results.map((l) => <ListingCard key={l.id} listing={l} compact showPriceAlert highlightQuery={q} />)}
+                </div>
+            )}
+            {!loading && hasMore && results.length > 0 && (
+                <div className="mt-5 text-center">
+                    <button type="button" data-testid="search-load-more" onClick={loadMoreResults} disabled={loadingMore} className="rounded-full bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">
+                        {loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}
+                    </button>
                 </div>
             )}
         </div>

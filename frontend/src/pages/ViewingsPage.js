@@ -41,7 +41,8 @@ export default function ViewingsPage() {
         if (!user) return;
         const seq = ++seqRef.current;
         api.get("/viewings/mine", {
-            params: { status: filter || undefined, limit: 50 },
+            params: { status: filter || undefined, limit: 50,
+                country_code: activeCountry || undefined },
         }).then(({ data }) => {
             if (seqRef.current !== seq) return;
             setItems(Array.isArray(data?.items) ? data.items

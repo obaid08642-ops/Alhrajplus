@@ -43,7 +43,7 @@ export function SettingsPage() {
     })[code] || code;
 
     const items = [
-        { icon: Lock, label: tr("الأمان والخصوصية"), to: "#", desc: tr("كلمة المرور، حذف الحساب، البيانات") },
+        { icon: Lock, label: tr("الأمان والخصوصية"), to: "/settings?security=mfa", desc: tr("كلمة المرور، حذف الحساب، البيانات") },
         { icon: HelpCircle, label: tr("المساعدة والدعم"), to: "/contact", desc: tr("تواصل معنا، الأسئلة الشائعة") },
         { icon: FileText, label: tr("الشروط والأحكام"), to: "/terms" },
         { icon: Shield, label: tr("سياسة الخصوصية"), to: "/privacy" },
@@ -74,7 +74,8 @@ export function SettingsPage() {
                         <Moon className="w-5 h-5 text-[var(--primary)]" />
                         <span className="font-arabic font-bold text-sm text-[var(--text)]">{tr("الوضع الداكن")}</span>
                     </div>
-                    <select aria-label={tr("الوضع الداكن")} value={themeMode === "system" ? (isDark ? "dark" : "light") : themeMode} onChange={(e) => setThemeMode(e.target.value)} data-testid="settings-theme-select" className="bg-[var(--surface-elevated)] rounded-xl px-3 py-1.5 text-xs border border-[var(--border)] text-[var(--text)] outline-none font-arabic-body">
+                    <select aria-label={tr("الوضع الداكن")} value={themeMode} onChange={(e) => setThemeMode(e.target.value)} data-testid="settings-theme-select" className="bg-[var(--surface-elevated)] rounded-xl px-3 py-1.5 text-xs border border-[var(--border)] text-[var(--text)] outline-none font-arabic-body">
+                        <option value="system">{tr("تلقائي حسب إعدادات الجهاز")}</option>
                         <option value="light">{tr("فاتح")}</option>
                         <option value="dark">{tr("داكن")}</option>
                     </select>
@@ -109,9 +110,9 @@ export function SettingsPage() {
 
             {user && <NotificationsPanel />}
 
-            <button data-testid="delete-account-btn" onClick={deleteAccount} className="w-full bg-red-50 dark:bg-red-900/20 text-red-600 rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2">
+            {user && <button data-testid="delete-account-btn" onClick={deleteAccount} className="w-full bg-red-50 dark:bg-red-900/20 text-red-600 rounded-2xl p-4 font-arabic font-bold text-sm flex items-center justify-center gap-2">
                 <Trash2 className="w-4 h-4" /> {tr("طلب حذف الحساب")}
-            </button>
+            </button>}
         </div>
     );
 }
@@ -237,7 +238,7 @@ export function AboutPage() {
     return (
         <StaticPage title={tr("عن الحراج بلس")}>
             <div className="flex justify-center mb-4">
-                <img src="/logo-haraj.png" alt={tr("الحراج بلس")} width={96} height={96} loading="lazy" decoding="async" className="w-24 h-24 object-contain" />
+                <img src="/logo-haraj-320.png" alt={tr("الحراج بلس")} width={96} height={96} loading="lazy" decoding="async" className="w-24 h-24 object-contain" />
             </div>
             <p>{tr("الحراج بلس هي منصة بيع وشراء عربية حديثة لدول الخليج، مدعومة بالذكاء الاصطناعي لجعل عملية البيع والشراء أسرع وأذكى وأكثر أماناً.")}</p>
             <p>{tr("نهدف إلى ربط البائعين والمشترين في الخليج العربي عبر تجربة فاخرة وسلسة، مع ميزات حصرية مثل:")}</p>
