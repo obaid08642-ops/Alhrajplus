@@ -6,6 +6,7 @@ import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { APPLICATION_STATUS } from "../components/JobSectionsMobile";
 import PriceDisplay from "../components/PriceDisplay";
+import { applicationPageParams, applicationPageState, appendUniqueById } from "../cursorPaging";
 
 /**
  * Phase 4 slices 4J-2/4J-3 (mobile): «تقديماتي» + employer inbox with // i18n-data: source key rendered via tr()/t() or test fixture
@@ -25,20 +26,42 @@ export function MyApplicationsScreen({ route, navigation }) {
     const [tab, setTab] = useState(route.params?.tab === "inbox" ? "inbox" : "mine");
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [nextCursor, setNextCursor] = useState(null);
+    const [hasMore, setHasMore] = useState(false);
     const [error, setError] = useState("");
+    const path = tab === "inbox"
+        ? "/users/me/job-applicants" : "/users/me/job-applications";
 
     const load = useCallback(async () => {
         setLoading(true); setError("");
         try {
-            const path = tab === "inbox"
-                ? "/users/me/job-applicants" : "/users/me/job-applications";
-            const { data } = await api.get(path);
-            setRows(Array.isArray(data) ? data : []);
+            const { data } = await api.get(path,
+                { params: applicationPageParams() });
+            const state = applicationPageState(data);
+            setRows(state.items);
+            setNextCursor(state.nextCursor);
+            setHasMore(state.hasMore);
         } catch (e) {
-            setRows([]);
+            setRows([]); setNextCursor(null); setHasMore(false);
             setError(e.response?.data?.detail || t("تعذر تحميل البيانات"));
         } finally { setLoading(false); }
-    }, [tab, t]);
+    }, [path, t]);
+
+    const loadMore = async () => {
+        if (loadingMore || !hasMore) return;
+        setLoadingMore(true);
+        try {
+            const { data } = await api.get(path, { params:
+                applicationPageParams({ cursor: nextCursor, offset: rows.length }) });
+            const state = applicationPageState(data);
+            setRows((prev) => appendUniqueById(prev, state.items));
+            setNextCursor(state.nextCursor);
+            setHasMore(state.hasMore);
+        } catch (e) {
+            setError(e.response?.data?.detail || t("تعذر تحميل البيانات"));
+        } finally { setLoadingMore(false); }
+    };
 
     useEffect(() => { load(); }, [load]);
     useEffect(() => {
@@ -163,6 +186,15 @@ export function MyApplicationsScreen({ route, navigation }) {
                     </View>
                 </View>
             ))}
+            {hasMore && (
+                <TouchableOpacity onPress={loadMore} disabled={loadingMore}
+                    testID="applications-load-more" accessibilityRole="button"
+                    accessibilityLabel={t("عرض المزيد")} style={styles.loadMoreBtn}>
+                    <Text style={styles.loadMoreText}>
+                        {loadingMore ? t("جاري التحميل...") : t("عرض المزيد")}
+                    </Text>
+                </TouchableOpacity>
+            )}
         </ScrollView>
     );
 }
@@ -306,5 +338,7 @@ const styles = StyleSheet.create({
     contactBtn: { backgroundColor: theme.colors.primary, borderRadius: 14, paddingVertical: 12, alignItems: "center", marginTop: 14 },
     contactBtnText: { color: "#fff", fontWeight: "900", fontSize: 14 },
     sectionTitle: { color: theme.colors.text, fontWeight: "900", fontSize: 16, marginTop: 14, marginBottom: 10 },
+    loadMoreBtn: { backgroundColor: theme.colors.surfaceElevated, borderRadius: 14, paddingVertical: 12, alignItems: "center", marginTop: 4 },
+    loadMoreText: { color: theme.colors.text, fontWeight: "800", fontSize: 13 },
     jobRow: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: theme.colors.surfaceElevated, borderRadius: 16, padding: 14, marginBottom: 8 },
 });

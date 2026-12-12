@@ -20,6 +20,7 @@ import NotificationBell from "../components/NotificationBell";
 import { SkeletonListingGrid } from "../components/Skeleton";
 import HomeDiscovery from "../components/HomeDiscovery";
 import { resolveCategoryIcon } from "../categoryIcons";
+import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 const {
   width: SCREEN_W
 } = Dimensions.get("window");
@@ -43,6 +44,9 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showAllCats, setShowAllCats] = useState(false);
   const [page, setPage] = useState(1);
+  // Keyset cursor from the last /listings page (next_cursor); null
+  // means load-more falls back to offset ?page= (see cursorPaging).
+  const [nextCursor, setNextCursor] = useState(null);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const inflightRef = useRef(false);
@@ -50,23 +54,27 @@ export default function HomeScreen() {
     if (reset) {
       setRefreshing(true);
       setPage(1);
+      setNextCursor(null);
       setHasMore(true);
     } else setLoading(true);
     try {
       const [cats, lists] = await Promise.all([api.get("/meta/categories", {
         params: {
-          lang
+          lang,
+          view: "summary"
         }
       }), api.get("/listings", {
         params: {
-          limit: 20,
+          limit: LISTINGS_PAGE_LIMIT,
           page: 1
         }
       })]);
       setCategories(cats.data || []);
-      const items = lists.data.items || [];
-      setListings(items);
-      if (items.length < 20) setHasMore(false);
+      const first = listingPageState(lists.data);
+      setListings(first.items);
+      setPage(1);
+      setNextCursor(first.nextCursor);
+      setHasMore(first.hasMore);
     } catch (_) {} finally {
       setLoading(false);
       setRefreshing(false);
@@ -79,26 +87,36 @@ export default function HomeScreen() {
     if (loadingMore || !hasMore || inflightRef.current) return;
     inflightRef.current = true;
     setLoadingMore(true);
+    // Cursor (keyset) when the last page issued one; offset ?page=
+    // fallback otherwise (older backend / cursor rejected below).
+    const usedCursor = nextCursor;
     try {
       const {
         data
       } = await api.get("/listings", {
-        params: {
-          limit: 20,
-          page: page + 1
-        }
+        params: nextListingPageParams({
+          cursor: usedCursor,
+          page,
+          sort: "newest"
+        })
       });
-      const next = data?.items || [];
-      setListings(prev => [...prev, ...next]);
+      const next = listingPageState(data, {
+        loaded: listings.length
+      });
+      setListings(prev => appendUniqueById(prev, next.items));
       setPage(p => p + 1);
-      if (next.length < 20) setHasMore(false);
+      setNextCursor(next.nextCursor);
+      setHasMore(next.hasMore);
     } catch (_) {
-      setHasMore(false);
+      // A rejected cursor (422) drops to the offset fallback for one
+      // retry; an offset failure ends the feed as before (FlatList
+      // onEndReached would otherwise refire in a loop).
+      if (usedCursor) setNextCursor(null);else setHasMore(false);
     } finally {
       setLoadingMore(false);
       inflightRef.current = false;
     }
-  }, [page, hasMore, loadingMore]);
+  }, [page, nextCursor, listings.length, hasMore, loadingMore]);
   const renderItem = useCallback(({
     item
   }) => <View style={{
@@ -556,8 +574,8 @@ const styles = StyleSheet.create({
     fontSize: 12
   },
   aiPill: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",

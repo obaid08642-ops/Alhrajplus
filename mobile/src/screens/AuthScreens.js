@@ -5,7 +5,7 @@ import { ChevronLeft, Globe, Fingerprint } from "lucide-react-native";
 import { useAuth } from "../AuthContext";
 import { theme, shadow } from "../theme";
 import { useThemeMode } from "../ThemeContext";
-import { formatApiError } from "../api";
+import api, { formatApiError } from "../api";
 import { signInWithGoogle, signInWithApple, signInWithX, signInWithSnapchat } from "../socialAuth";
 import { isBiometricAvailable, isBiometricEnabled, enableBiometric, tryBiometricLogin } from "../biometric";
 import { useI18n } from "../I18nContext";
@@ -76,6 +76,12 @@ function SocialButtons({
   const { t } = useI18n();
   const { startMfaChallenge } = useAuth();
   const [busy, setBusy] = useState(null); // provider key or null
+  // Web parity: hide OAuth providers the backend has not configured
+  // (GET /auth/providers); fail-open like web if the call fails.
+  const [providers, setProviders] = useState({ google: true, apple: true, x: true, snapchat: true });
+  useEffect(() => {
+    api.get("/auth/providers").then(({ data }) => setProviders(data)).catch(() => {});
+  }, []);
   const run = (provider, fn) => async () => {
     setBusy(provider);
     try {
@@ -97,26 +103,26 @@ function SocialButtons({
   return <View style={{
     gap: 8
   }}>
-            <TouchableOpacity onPress={run("google", signInWithGoogle)} disabled={!!busy} style={[styles.googleBtn, busy && styles.btnDisabled]} testID="mobile-google-btn">
+            {providers.google !== false && <TouchableOpacity onPress={run("google", signInWithGoogle)} disabled={!!busy} style={[styles.googleBtn, busy && styles.btnDisabled]} testID="mobile-google-btn">
                 <Text style={styles.googleIcon}>G</Text>
                 <Text style={styles.googleText}>{busy === "google" ? "..." : t("متابعة بحساب Google")}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={run("apple", signInWithApple)} disabled={!!busy || Platform.OS === "android"} style={[styles.appleBtn, busy && styles.btnDisabled, Platform.OS === "android" && {
+            </TouchableOpacity>}
+            {providers.apple !== false && <TouchableOpacity onPress={run("apple", signInWithApple)} disabled={!!busy || Platform.OS === "android"} style={[styles.appleBtn, busy && styles.btnDisabled, Platform.OS === "android" && {
       display: "none"
     }]} testID="mobile-apple-btn">
                 <Text style={styles.appleIcon}></Text>
                 <Text style={styles.appleText}>{busy === "apple" ? "..." : t("متابعة بحساب Apple")}</Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
             <View style={{
       flexDirection: "row",
       gap: 8
     }}>
-                <TouchableOpacity onPress={run("x", signInWithX)} disabled={!!busy} style={[styles.xBtn, busy && styles.btnDisabled]} testID="mobile-x-btn">
+                {providers.x !== false && <TouchableOpacity onPress={run("x", signInWithX)} disabled={!!busy} style={[styles.xBtn, busy && styles.btnDisabled]} testID="mobile-x-btn">
                     <Text style={styles.xText}>{busy === "x" ? "..." : "X"}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={run("snapchat", signInWithSnapchat)} disabled={!!busy} style={[styles.snapBtn, busy && styles.btnDisabled]} testID="mobile-snap-btn">
+                </TouchableOpacity>}
+                {providers.snapchat !== false && <TouchableOpacity onPress={run("snapchat", signInWithSnapchat)} disabled={!!busy} style={[styles.snapBtn, busy && styles.btnDisabled]} testID="mobile-snap-btn">
                     <Text style={styles.snapText}>{busy === "snapchat" ? "..." : "Snapchat"}</Text>
-                </TouchableOpacity>
+                </TouchableOpacity>}
             </View>
         </View>;
 }
@@ -292,7 +298,8 @@ export function LoginScreen({
         </KeyboardAvoidingView>;
 }
 export function RegisterScreen({
-  navigation
+  navigation,
+  route
 }) {
   const { t } = useI18n();
   const { palette } = useThemeMode();
@@ -307,7 +314,8 @@ export function RegisterScreen({
     email: "",
     password: "",
     phone: "",
-    country_code: "SA"
+    country_code: "SA",
+    referral_code: String(route?.params?.ref || "").toUpperCase()
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -317,6 +325,14 @@ export function RegisterScreen({
   }, [user, navigation]);
   // D4: funnel entry — reaching the register screen starts a signup.
   useEffect(() => { trackEvent("signup_started", { path: "/register" }); }, []);
+  // Web parity: referral-open attribution ping (platform=mobile).
+  useEffect(() => {
+    const code = String(route?.params?.ref || "").trim().toUpperCase();
+    if (!code) return;
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    api.post("/referral/open", { code, visitor_id: `mobile_${suffix}`, session_id: `mobile_${suffix}`, platform: "mobile" }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const submit = async () => {
     setErr("");
     setBusy(true);
@@ -366,6 +382,11 @@ export function RegisterScreen({
           ...form,
           phone: v.replace(/\D/g, "")
         })} keyboardType="phone-pad" style={styles.input} testID="register-phone-input" />
+
+                    <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={theme.colors.textMuted} value={form.referral_code} onChangeText={v => setForm({
+          ...form,
+          referral_code: v.toUpperCase()
+        })} autoCapitalize="characters" style={styles.input} testID="register-referral-input" />
 
                     <TouchableOpacity onPress={submit} disabled={busy} style={[styles.btn, busy && styles.btnDisabled]}>
                         <Text style={styles.btnText}>{busy ? "..." : t("إنشاء حساب")}</Text>

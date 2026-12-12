@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { View, Text, TextInput, ScrollView, TouchableOpacity, StyleSheet, Image, Alert, ActivityIndicator, Modal, FlatList, KeyboardAvoidingView, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronDown, Search, Video as VideoIcon, Play, Package, Clapperboard, Gavel, BriefcaseBusiness, Wrench, Eye, Trash2, RotateCcw, Film, TrendingUp, TriangleAlert, Circle } from "lucide-react-native";
+import { Sparkles, Camera, ImageIcon, MapPin, X, Check, ChevronLeft, ChevronDown, Search, Video as VideoIcon, Play, Clapperboard, Gavel, Eye, Trash2, RotateCcw, Film, TrendingUp, TriangleAlert, Circle } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -13,6 +13,7 @@ import { VideoView, useVideoPlayer } from "expo-video";
 import * as Location from "expo-location";
 import { CategoryIcon } from "../categoryIcons";
 import api, { formatApiError } from "../api";
+import { maybeRequestRatingAfterSuccess } from "../ratingPrompt";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { useAuth } from "../AuthContext";
@@ -29,6 +30,7 @@ import {
   declarationError, disclosureRequired, identifierKindFor,
 } from "../trust";
 import { trackEvent } from "../analytics";
+import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
 import LocationPicker, { selectionIds, selectionPathLabel, selectionFromPath, fetchSelectionById, resolveLegacySelection } from "../components/LocationPicker";
 import { allowedPriceModes, buildDraftPayload, contactFormFields, droppedFieldLabels, formFromDraft, fullCustomPhone, generatedDescription, isMeaningfulDraft, makeClientId, normalizeSearchText, preserveCompatibleFields, priceModeOf, readinessItems, sellerTypeDefault, suggestedTitle, validateAiFieldSuggestion } from "../postingJourney";
 // Identifiers are publish-time only: a full VIN/IMEI typed into a
@@ -69,6 +71,7 @@ export default function PostScreen({
   const [lastCategory, setLastCategory] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [readinessOpen, setReadinessOpen] = useState(false);
   const [mediaJobs, setMediaJobs] = useState([]); // per-file upload state + retry
   const [aiReview, setAiReview] = useState(null); // 3F: suggestions, apply on tap
   const [hydrated, setHydrated] = useState(false);
@@ -603,9 +606,6 @@ export default function PostScreen({
     setMediaJobs(js => js.map(j => j.id === job.id ? { ...j, status: "uploading", error: "" } : j));
     try {
       const isVideo = job.kind === "video";
-      const { data: sig } = await api.get("/cloudinary/signature", {
-        params: { resource_type: isVideo ? "video" : "image", folder: "listings" },
-      });
       const fd = new FormData();
       const ext = (job.asset.uri.split(".").pop() || (isVideo ? "mp4" : "jpg")).toLowerCase();
       fd.append("file", {
@@ -613,19 +613,16 @@ export default function PostScreen({
         type: isVideo ? `video/${ext === "mov" ? "quicktime" : "mp4"}` : "image/jpeg",
         name: `${isVideo ? "vid" : "img"}_${Date.now()}.${isVideo ? ext : "jpg"}`,
       });
-      fd.append("api_key", sig.api_key);
-      fd.append("timestamp", String(sig.timestamp));
-      fd.append("signature", sig.signature);
-      fd.append("folder", sig.folder);
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloud_name}/${isVideo ? "video" : "image"}/upload`, {
-        method: "POST", body: fd,
-      });
-      const out = await res.json();
-      if (!out.secure_url) throw new Error("upload_failed");
+      fd.append("folder", "listings");
+      fd.append("resource_type", isVideo ? "video" : "image");
+      // Unified dual storage (Cloudinary + R2 / quota overflow).
+      const { data: out } = await api.post("/media/upload", fd,
+        { timeout: 180000 });
+      if (!out.url) throw new Error("upload_failed");
       funnel("posting_media_added");
       setForm(f => isVideo
-        ? { ...f, videos: [...(f.videos || []), out.secure_url].slice(0, 5) }
-        : { ...f, images: [...f.images, out.secure_url].slice(0, 30) });
+        ? { ...f, videos: [...(f.videos || []), out.url].slice(0, 5) }
+        : { ...f, images: [...f.images, out.url].slice(0, 30) });
       setMediaJobs(js => js.filter(j => j.id !== job.id));
     } catch (_) {
       setMediaJobs(js => js.map(j => j.id === job.id ? { ...j, status: "failed", error: "upload_failed" } : j));
@@ -699,14 +696,14 @@ export default function PostScreen({
     if (asset.size && asset.size > 80 * 1024 * 1024) { Alert.alert(t("خطأ"), t("ملف 3D أكبر من 80 ميجابايت")); return; }
     setUploadingModel(true);
     try {
-      const { data: sig } = await api.get("/cloudinary/signature", { params: { resource_type: "raw", folder: "listings" } });
       const fd = new FormData();
       fd.append("file", { uri: asset.uri, type: asset.mimeType || "model/gltf-binary", name: asset.name || `model_${Date.now()}.glb` });
-      fd.append("api_key", sig.api_key); fd.append("timestamp", String(sig.timestamp)); fd.append("signature", sig.signature); fd.append("folder", sig.folder);
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloud_name}/raw/upload`, { method: "POST", body: fd });
-      const out = await res.json();
-      if (!out.secure_url) throw new Error("upload_failed");
-      setForm(f => ({ ...f, custom_fields: { ...f.custom_fields, model_3d_url: out.secure_url } }));
+      fd.append("folder", "listings");
+      fd.append("resource_type", "raw");
+      const { data: out } = await api.post("/media/upload", fd,
+        { timeout: 300000 });
+      if (!out.url) throw new Error("upload_failed");
+      setForm(f => ({ ...f, custom_fields: { ...f.custom_fields, model_3d_url: out.url } }));
     } catch (_) { Alert.alert(t("خطأ"), t("فشل رفع نموذج 3D")); }
     finally { setUploadingModel(false); }
   };
@@ -725,7 +722,7 @@ export default function PostScreen({
     await uploadVideoAsset(result.assets[0]);
   };
   // Shared video uploader so both `pickVideo` (gallery) and `takePhoto`
-  // (camera-video branch) push to Cloudinary via the same path.
+  // (camera-video branch) push via the unified media upload.
   const uploadVideoAsset = async (asset) => queueMedia([asset], "video");
   const removeVideo = idx => setForm(f => ({
     ...f,
@@ -808,7 +805,7 @@ export default function PostScreen({
     if (!form.category) errors.category = t("اختر التصنيف");
     if ((form.category === "jobs" || form.category === "services") && !cf.post_type) {
       errors.intent = t("اختر نية النشر أولًا");
-    } else if (cat?.subcategories?.length && form.category !== "jobs"
+    } else if (cat?.subcategories?.length
         && !form.subcategory && !isStory) {
       errors.subcategory = t("اختر التصنيف الفرعي");
     }
@@ -983,6 +980,7 @@ export default function PostScreen({
       if (localKey) AsyncStorage.removeItem(localKey).catch(() => {});
       publishKeyRef.current = null;
       navigation.replace("ListingDetail", { id: listingId });
+      maybeRequestRatingAfterSuccess();
     } catch (e) {
       setErr(formatApiError(e) || e?.message || t("تعذر النشر"));
       setDraftStatus(draftMetaRef.current?.id ? "saved" : "local");
@@ -1092,12 +1090,18 @@ export default function PostScreen({
       paddingBottom: Math.max(insets.bottom, 12)
     }]}>
                     <View style={s.readinessRow} testID="post-readiness">
-                        <Text style={s.readinessText}>{`${t("اكتمل")} ${readinessDone} ${t("من")} ${readinessTotal} ${t("عناصر مطلوبة")}`}</Text>
+                        <TouchableOpacity onPress={() => setReadinessOpen(v => !v)} testID="post-readiness-toggle"
+                            accessibilityState={{ expanded: readinessOpen }}
+                            style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                            <ChevronDown size={15} color={colors.primary} />
+                            <Text style={s.readinessText}>{`${t("جاهزية الإعلان")} — ${t("اكتمل")} ${readinessDone} ${t("من")} ${readinessTotal} ${t("عناصر مطلوبة")}`}</Text>
+                        </TouchableOpacity>
                         <TouchableOpacity onPress={() => setPreviewOpen(true)} style={s.previewBtn} testID="post-preview-btn">
                             <Eye size={15} color={colors.primary} />
                             <Text style={s.previewBtnText}>{t("معاينة")}</Text>
                         </TouchableOpacity>
                     </View>
+                    {readinessOpen && <>
                     <View testID="post-readiness-checklist"
                         style={{ marginBottom: 6, flexDirection: "row", flexWrap: "wrap" }}>
                         {readiness.map(item => (
@@ -1114,11 +1118,13 @@ export default function PostScreen({
                         {!!discovery.missing?.length && <Text style={s.readinessText}>{`${t("أكمل هذه العناصر")}: ${discovery.missing.join(" · ")}`}</Text>}
                         <Text style={[s.readinessText, { color: colors.textMuted }]}>{t("تقييم من حقائق الإعلان الحالية فقط؛ لا يضمن ترتيبًا أو فهرسة.")}</Text>
                     </View> : null}
+                    </>}
                     {err ? <Text style={s.errText}>{err}</Text> : null}
-                    <TouchableOpacity onPress={previewDiscovery} disabled={discoveryBusy || busy} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8, opacity: discoveryBusy || busy ? 0.5 : 1 }} accessibilityRole="button" testID="post-discovery-preview">
+                    {readinessOpen && <TouchableOpacity onPress={previewDiscovery} disabled={discoveryBusy || busy} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8, opacity: discoveryBusy || busy ? 0.5 : 1 }} accessibilityRole="button" testID="post-discovery-preview">
                         <Sparkles size={16} color={colors.primary} />
                         <Text style={[s.readinessText, { color: colors.primary }]}>{discoveryBusy ? t("جاري التقييم...") : discovery ? t("تحديث تقييم الظهور") : t("تقييم ظهور الإعلان")}</Text>
-                    </TouchableOpacity>
+                    </TouchableOpacity>}
+                    <SafetyNoticeMobile testID="posting-safety-notice" />
                     <TouchableOpacity onPress={submit} disabled={busy} style={[s.submitBtn, busy && { opacity: 0.5 }]} testID="post-publish-btn">
                         <LinearGradient colors={[colors.primary, "#2A8CBD"]} style={StyleSheet.absoluteFillObject} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} />
                         {busy ? <ActivityIndicator color="#fff" /> : <>
@@ -1236,26 +1242,36 @@ function Step1({
                 })}
             </View>}
 
-            <TouchableOpacity onPress={onAI} disabled={aiBusy} style={[s.aiCta, shadow.card]} testID="post-ai-entry">
-                <LinearGradient colors={[colors.primary, "#7CCAEC", colors.accent]} style={StyleSheet.absoluteFillObject} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />
-                <View style={s.aiIcon}><Sparkles size={20} color="#fff" /></View>
-                <View style={{ flex: 1 }}>
-                    <Text style={s.aiTitle}>{t("ابدأ بصورة — تعبئة ذكية")}</Text>
-                    <Text style={s.aiSub}>{t("التقط صورة وسيقترح الذكاء الاصطناعي العنوان والوصف والفئة والسعر، وكلها قابلة للتعديل")}</Text>
-                </View>
-                {aiBusy && <ActivityIndicator color="#fff" />}
-            </TouchableOpacity>
+            <Text style={s.sectionTitle}>{t("ابحث عن الفئة")}</Text>
+            <View style={s.searchPill}>
+                <Search size={16} color={colors.textMuted} />
+                <TextInput value={q} onChangeText={setQ} placeholder={t("ابحث بالاسم أو المرادف...")}
+                    placeholderTextColor={colors.textMuted} style={s.searchInput} testID="post-category-search" />
+            </View>
+            <View style={s.catGrid}>
+                {visibleCats.map(c => {
+                  const active = c.key === form.category;
+                  return <TouchableOpacity key={c.key} onPress={() => pickCategory(c.key)}
+                      style={[s.catCard, active && s.catCardActive]} testID={`post-category-${c.key}`}>
+                    <CategoryIcon categoryKey={c.key} size={24} color={colors.primary} />
+                    <Text style={s.catName} numberOfLines={2}>{c.name || c.name_ar}</Text>
+                    {active && <Check size={15} color={colors.primary} />}
+                  </TouchableOpacity>;
+                })}
+            </View>
 
-            <TouchableOpacity onPress={onAIVideo} disabled={aiBusy}
-                style={[s.aiCta, { marginTop: 10 }]} testID="post-ai-video-entry">
-                <View style={s.aiIcon}><VideoIcon size={20} color="#fff" /></View>
-                <View style={{ flex: 1 }}>
-                    <Text style={s.aiTitle}>{t("ابدأ بفيديو — تعبئة ذكية")}</Text>
-                    <Text style={s.aiSub}>{t("نستخرج إطارات من الفيديو ونقترح العنوان والوصف والفئة والسعر")}</Text>
-                </View>
-                {aiBusy && <ActivityIndicator color="#fff" />}
-            </TouchableOpacity>
-
+            <Text style={s.sectionTitle}>{t("ابدأ بصورة أو فيديو")}</Text>
+            <View style={s.chipWrap} testID="post-start-media-row">
+                <TouchableOpacity onPress={onAI} disabled={aiBusy} style={s.subChip} testID="post-ai-entry">
+                    <Sparkles size={15} color={colors.primary} />
+                    <Text style={s.subChipText}>{t("تعبئة ذكية من صورة")}</Text>
+                    {aiBusy && <ActivityIndicator size="small" color={colors.primary} />}
+                </TouchableOpacity>
+                <TouchableOpacity onPress={onAIVideo} disabled={aiBusy} style={s.subChip} testID="post-ai-video-entry">
+                    <VideoIcon size={15} color={colors.primary} />
+                    <Text style={s.subChipText}>{t("تعبئة ذكية من فيديو")}</Text>
+                </TouchableOpacity>
+            </View>
             <View style={s.mediaEntryRow}>
                 <TouchableOpacity onPress={onTakePhoto} style={s.imgBtn} testID="post-stage1-camera">
                     <Camera size={22} color={colors.primary} />
@@ -1293,34 +1309,32 @@ function Step1({
                 <Text style={s.lastCatText}>{`${t("آخر فئة نشرت فيها:")} ${lastCat.name || lastCat.name_ar}${lastSub ? ` › ${lastSub.name || lastSub.name_ar}` : ""}`}</Text>
             </TouchableOpacity>}
 
-            <View style={s.entryRow}>
-                <EntryCard Icon={Clapperboard} label={t("نشر ستوري")} sub={t("فيديو قصير")} bg={["#FCE7F3", "#FDF2F8"]} accent="#EC4899"
-                    onPress={() => setForm(f => ({ ...f, format: "story",
-                      custom_fields: { ...f.custom_fields, is_story: true, is_auction: undefined } }))} />
-                <EntryCard Icon={Gavel} label={t("إنشاء مزاد")} sub={t("مزايدة حية")} bg={["#FEF3C7", "#FEF9C3"]} accent="#F59E0B"
-                    onPress={() => setForm(f => ({ ...f, format: "auction",
-                      custom_fields: { ...f.custom_fields, is_auction: true, is_story: undefined } }))} />
+            <View style={s.chipWrap} testID="post-format-chips">
+                <TouchableOpacity testID="post-entry-story" accessibilityState={{ selected: form.format === "story" }}
+                    onPress={() => setForm(f => ({ ...f, format: f.format === "story" ? null : "story",
+                      custom_fields: { ...f.custom_fields, is_story: f.format === "story" ? undefined : true, is_auction: undefined } }))}
+                    style={[s.subChip, form.format === "story" && s.subChipActive]}>
+                    <Clapperboard size={15} color={form.format === "story" ? "#fff" : colors.primary} />
+                    <Text style={[s.subChipText, form.format === "story" && { color: "#fff" }]}>{t("نشر ستوري")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity testID="post-entry-auction" accessibilityState={{ selected: form.format === "auction" }}
+                    onPress={() => setForm(f => ({ ...f, format: f.format === "auction" ? null : "auction",
+                      custom_fields: { ...f.custom_fields, is_auction: f.format === "auction" ? undefined : true, is_story: undefined } }))}
+                    style={[s.subChip, form.format === "auction" && s.subChipActive]}>
+                    <Gavel size={15} color={form.format === "auction" ? "#fff" : colors.primary} />
+                    <Text style={[s.subChipText, form.format === "auction" && { color: "#fff" }]}>{t("إنشاء مزاد")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity testID="post-quick-jobs" onPress={() => pickCategory("jobs")}
+                    style={[s.subChip, form.category === "jobs" && s.subChipActive]}>
+                    <Text style={[s.subChipText, form.category === "jobs" && { color: "#fff" }]}>{t("وظائف")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity testID="post-quick-services" onPress={() => pickCategory("services")}
+                    style={[s.subChip, form.category === "services" && s.subChipActive]}>
+                    <Text style={[s.subChipText, form.category === "services" && { color: "#fff" }]}>{t("خدمات")}</Text>
+                </TouchableOpacity>
             </View>
             {form.format === "story" && <Text style={s.formatHint}>{t("صيغة ستوري: اختر الفئة الحقيقية ثم ارفع فيديو قصيرًا في الخطوة التالية")}</Text>}
             {form.format === "auction" && <Text style={s.formatHint}>{t("صيغة مزاد: اختر الفئة الحقيقية ثم حدد سعر البداية والمدة")}</Text>}
-
-            <Text style={s.sectionTitle}>{t("أو ابحث عن الفئة")}</Text>
-            <View style={s.searchPill}>
-                <Search size={16} color={colors.textMuted} />
-                <TextInput value={q} onChangeText={setQ} placeholder={t("ابحث بالاسم أو المرادف...")}
-                    placeholderTextColor={colors.textMuted} style={s.searchInput} testID="post-category-search" />
-            </View>
-            <View style={s.catGrid}>
-                {visibleCats.map(c => {
-                  const active = c.key === form.category;
-                  return <TouchableOpacity key={c.key} onPress={() => pickCategory(c.key)}
-                      style={[s.catCard, active && s.catCardActive]} testID={`post-category-${c.key}`}>
-                    <CategoryIcon categoryKey={c.key} size={24} color={colors.primary} />
-                    <Text style={s.catName} numberOfLines={2}>{c.name || c.name_ar}</Text>
-                    {active && <Check size={15} color={colors.primary} />}
-                  </TouchableOpacity>;
-                })}
-            </View>
 
             {!!errors.category && <Text style={s.fieldError}>{errors.category}</Text>}
             {(form.category === "jobs" || form.category === "services") && <View
@@ -1342,7 +1356,7 @@ function Step1({
                 </View>
             </View>}
 
-            {cat && cat.subcategories?.length > 0 && form.category !== "jobs" && <>
+            {cat && cat.subcategories?.length > 0 && <>
                 <Text style={s.sectionTitle}>{t("التصنيف الفرعي")}</Text>
                 {cat.subcategories.length > 8 && <View style={s.searchPill}>
                     <Search size={16} color={colors.textMuted} />
@@ -1367,7 +1381,7 @@ function Step1({
                 <Text style={s.continueBtnText}>{(form.images || []).length || (form.videos || []).length
                   ? t("متابعة") : t("متابعة بلا صور")}</Text>
             </TouchableOpacity>
-            {!canContinue && <Text style={s.formatHint}>{form.category ? t("اختر التصنيف الفرعي للمتابعة") : t("اختر الفئة للمتابعة")}</Text>}
+            {!canContinue && <Text style={s.formatHint}>{!form.category ? t("اختر الفئة للمتابعة") : (["jobs", "services"].includes(form.category) && !form.custom_fields?.post_type) ? t("اختر نية النشر للمتابعة") : t("اختر التصنيف الفرعي للمتابعة")}</Text>}
         </>;
 }
 function MediaJobs({ jobs, onRetry }) {
@@ -1422,6 +1436,8 @@ function Step2({
   const { t } = useI18n();
   const [locationOpen, setLocationOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [priceMoreOpen, setPriceMoreOpen] = useState(false);
+  const [readinessMoreOpen, setReadinessMoreOpen] = useState(false);
   const update = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const updateCF = (k, v) => setForm(f => ({ ...f, custom_fields: { ...f.custom_fields, [k]: v } }));
   const cf = form.custom_fields || {};
@@ -1431,6 +1447,41 @@ function Step2({
   const auctionStart = parseFloat(form.price || cf.starting_price || cf.starting_bid || 0);
   const auctionIncrement = parseFloat(cf.min_increment || cf.bid_increment || 0);
   const auctionBuyNow = parseFloat(cf.buy_now_price || 0);
+  // Web parity: AI category suggestion from the title (debounced,
+  // best-effort). Shown as a chip only when it differs from the
+  // chosen category; applying preserves compatible fields and
+  // confirms before dropping incompatible ones (same as step 1).
+  const [catSuggestion, setCatSuggestion] = useState(null);
+  useEffect(() => {
+    const title = (form.title || "").trim();
+    if (title.length < 4) { setCatSuggestion(null); return undefined; }
+    const tid = setTimeout(async () => {
+      try {
+        const { data } = await api.post("/ai/suggest-category", { title });
+        if (data?.category && categories.find(c => c.key === data.category)) {
+          setCatSuggestion({ category: data.category, subcategory: data.subcategory || "", confidence: data.confidence ?? null });
+        }
+      } catch (_) { /* best-effort */ }
+    }, 1200);
+    return () => clearTimeout(tid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.title]);
+  const applyCatSuggestion = () => {
+    if (!catSuggestion) return;
+    const { fields: kept, dropped } = preserveCompatibleFields({
+      categories, categoryKey: catSuggestion.category,
+      subcategoryKey: catSuggestion.subcategory || "",
+      customFields: form.custom_fields || {},
+    });
+    const apply = () => setForm(f => ({ ...f, category: catSuggestion.category, subcategory: catSuggestion.subcategory || "", custom_fields: kept }));
+    if (dropped.length) {
+      Alert.alert(t("تغيير الفئة"),
+        `${t("تغيير الفئة سيحذف هذه الحقول غير المتوافقة:")} ${droppedFieldLabels(dropped, categories).join("، ")}\n${t("سيتم الاحتفاظ بالصور والموقع والتواصل وبقية الحقول. متابعة؟")}`,
+        [{ text: t("إلغاء"), style: "cancel" }, { text: t("متابعة"), onPress: apply }]);
+      return;
+    }
+    apply();
+  };
   const titleSuggestion = suggestedTitle(form, cat, sub,
     { rooms: t("غرف"), areaUnit: t("م²") });
   const prevGeneratedDescRef = useRef("");
@@ -1701,13 +1752,13 @@ function Step2({
                                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("جعلها صورة رئيسية")} onPress={() => makeCover(i)} testID={`post-image-cover-${i}`}>
                                     <Image source={{ uri: url }} style={s.thumb} />
                                 </TouchableOpacity>
-                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة الصورة")} onPress={() => setForm(f => ({ ...f, images: f.images.filter((_, k) => k !== i) }))} style={s.thumbX}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة الصورة")} onPress={() => setForm(f => ({ ...f, images: f.images.filter((_, k) => k !== i) }))} style={s.thumbX} hitSlop={11}>
                                     <X size={12} color="#fff" />
                                 </TouchableOpacity>
                                 {i === 0 && <View style={s.mainImgTag}><Text style={s.mainImgText}>{t("رئيسية")}</Text></View>}
                                 <View style={s.thumbMoveRow}>
-                                    <TouchableOpacity onPress={() => moveImage(i, -1)} style={s.thumbMoveBtn} testID={`post-image-left-${i}`}><Text style={s.thumbMoveText}>‹</Text></TouchableOpacity>
-                                    <TouchableOpacity onPress={() => moveImage(i, 1)} style={s.thumbMoveBtn} testID={`post-image-right-${i}`}><Text style={s.thumbMoveText}>›</Text></TouchableOpacity>
+                                    <TouchableOpacity onPress={() => moveImage(i, -1)} style={s.thumbMoveBtn} hitSlop={11} testID={`post-image-left-${i}`}><Text style={s.thumbMoveText}>‹</Text></TouchableOpacity>
+                                    <TouchableOpacity onPress={() => moveImage(i, 1)} style={s.thumbMoveBtn} hitSlop={11} testID={`post-image-right-${i}`}><Text style={s.thumbMoveText}>›</Text></TouchableOpacity>
                                 </View>
                             </View>)}
                     </ScrollView>}
@@ -1726,9 +1777,13 @@ function Step2({
                 onChange={applyTaxonomyPatch}
                 title={t("تفاصيل الفئة")}
                 testID={`${form.category}-details-box`}
-                excludeKeys={isAuction
-                  ? ["post_type", "negotiable", "starting_bid", "end_date", "min_increment"]
-                  : ["post_type", "negotiable"]}
+                excludeKeys={[
+                  ...(isAuction
+                    ? ["post_type", "negotiable", "starting_bid", "end_date", "min_increment"]
+                    : ["post_type", "negotiable"]),
+                  // One title for jobs + market salary currency.
+                  ...(form.category === "jobs" ? ["job_title", "salary_currency"] : []),
+                ]}
                 forceMoreOpen={Object.keys(errors).some(k => k.startsWith("cf_"))}
                 errors={Object.fromEntries(Object.entries(errors)
                   .filter(([k]) => k.startsWith("cf_"))
@@ -1808,14 +1863,22 @@ function Step2({
             </View>
 
             <View {...section("title")}>
-            <Field label={t("العنوان") + " *"}>
-                <TextInput ref={titleRef} value={form.title} onChangeText={v => update("title", v)}
-                    placeholder={t("مثال: تويوتا كامري 2020 ممتازة")} placeholderTextColor={colors.textMuted}
+            <Field label={(form.category === "jobs" ? t("المسمى الوظيفي") : t("العنوان")) + " *"}>
+                <TextInput ref={titleRef} value={form.title}
+                    onChangeText={v => setForm(f => ({ ...f, title: v,
+                      custom_fields: f.category === "jobs"
+                        ? { ...f.custom_fields, job_title: v } : f.custom_fields }))}
+                    placeholder={form.category === "jobs" ? t("مثال: مندوب مبيعات") : t("مثال: تويوتا كامري 2020 ممتازة")} placeholderTextColor={colors.textMuted}
                     style={[s.input, errors.title && s.inputError]} testID="post-title-input" />
-                {!!titleSuggestion && titleSuggestion !== form.title && <TouchableOpacity
+                {form.category !== "jobs" && !!titleSuggestion && titleSuggestion !== form.title && <TouchableOpacity
                     style={s.suggestChip} onPress={() => update("title", titleSuggestion)} testID="post-title-suggestion">
                     <Sparkles size={13} color={colors.primary} />
                     <Text style={s.suggestChipText}>{`${t("عنوان مقترح:")} ${titleSuggestion}`}</Text>
+                </TouchableOpacity>}
+                {catSuggestion && catSuggestion.category !== form.category && <TouchableOpacity
+                    style={s.suggestChip} onPress={applyCatSuggestion} testID="post-category-suggestion">
+                    <Sparkles size={13} color={colors.primary} />
+                    <Text style={s.suggestChipText}>{`${t("التصنيف")}: ${(categories.find(c => c.key === catSuggestion.category)?.name_ar || categories.find(c => c.key === catSuggestion.category)?.name || catSuggestion.category)}${catSuggestion.confidence != null ? ` · ${Math.round(catSuggestion.confidence * 100)}%` : ""}`}</Text>
                 </TouchableOpacity>}
                 {!!errors.title && <Text style={s.fieldError}>{errors.title}</Text>}
             </Field>
@@ -1864,7 +1927,7 @@ function Step2({
             </View>
             {!!errors.location && <Text style={s.fieldError}>{errors.location}</Text>}
             {locationOpen && <View style={s.expandPanel}>
-                <LocationPicker
+                <LocationPicker cityFirst
                     country={country?.code || "SA"}
                     value={form.location || {}}
                     onChange={(next) => {
@@ -1961,8 +2024,18 @@ function Step2({
                 {uploadingModel && <ActivityIndicator color="#7C3AED" style={{ marginTop: 8 }} />}
                 <Text style={{ color: colors.textMuted, fontSize: 10, marginTop: 6 }}>{t("يمكن إنشاء الملف خارجيًا من الصور أو الفيديو ثم رفعه هنا")}</Text>
             </Field>
-            {/* Batch 3: live quality score + tips while posting/editing;
-                never blocks publish. */}
+            {/* One readiness surface: quality + risk details collapsed
+                behind a single expander (never blocks publish). */}
+            <TouchableOpacity testID="post-readiness-more-toggle"
+                accessibilityState={{ expanded: readinessMoreOpen }}
+                onPress={() => setReadinessMoreOpen(v => !v)}
+                style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }}>
+                <ChevronDown size={16} color={colors.primary} />
+                <Text style={[s.readinessText, { color: colors.primary }]}>
+                    {t("جاهزية الإعلان — تفاصيل الجودة والمخاطر")}
+                </Text>
+            </TouchableOpacity>
+            {readinessMoreOpen && <>
             <QualityScorePanelMobile countryCode={country?.code} draft={{
                 title: form.title || "",
                 description: form.description || "",
@@ -1991,8 +2064,21 @@ function Step2({
                         ...f, defects_declaration: d }))} />
                 </View>
             )}
+            {!["jobs", "services", "auctions"].includes(form.category) && <>
+            <TouchableOpacity testID="post-price-more-toggle"
+                accessibilityState={{ expanded: priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount }}
+                onPress={() => setPriceMoreOpen(v => !v)}
+                style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10 }}>
+                <ChevronDown size={16} color={colors.primary} />
+                <Text style={[s.readinessText, { color: colors.primary }]}>
+                    {`${t("خيارات إضافية")} — ${t("مقايضة / إيجار / حد أدنى للعروض")}`}
+                </Text>
+            </TouchableOpacity>
+            {(priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount) && <>
             <AdjacentModeFieldMobile form={form} setForm={setForm} categories={categories} />
             <MinOfferFieldMobile form={form} setForm={setForm} />
+            </>}
+            </>}
             {!!identifierKindFor(form.category) && (
                 <IdentifierFieldMobile
                     kind={identifierKindFor(form.category)}
@@ -2026,6 +2112,7 @@ function Step2({
                     ? { vin: identifierValue.trim() } : {}),
                 ...(editId ? { listing_id: editId } : {}),
             }} />
+            </>}
         </>;
 }
 
@@ -2138,7 +2225,7 @@ function VideoPreview({
   });
   return <View style={s.videoPreviewWrap} testID={testID}>
             <VideoView player={player} style={s.videoPreview} contentFit="cover" nativeControls allowsFullscreen={false} allowsPictureInPicture={false} />
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة الفيديو")} onPress={onRemove} style={s.videoRemoveBtn} testID={`${testID}-remove`}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة الفيديو")} onPress={onRemove} style={s.videoRemoveBtn} hitSlop={8} testID={`${testID}-remove`}>
                 <X size={14} color="#fff" />
             </TouchableOpacity>
             <View style={s.videoBadge}>

@@ -54,7 +54,7 @@ export default function AuctionsScreen({ route }) {
     const match = items.find(it => it.id === openBidFor);
     if (match) setActive(match);
   }, [openBidFor, items]);
-  return <ScrollView style={{
+  return <ScrollView testID="auctions-screen" style={{
     flex: 1,
     backgroundColor: palette.bg
   }} contentContainerStyle={{
@@ -98,7 +98,7 @@ export default function AuctionsScreen({ route }) {
                     <TrendingUp size={14} color={colors.primary} />
                     <Text style={styles.listTitle}>{t("المزادات النشطة")} <Text style={styles.muted}>({items.length})</Text></Text>
                 </View>
-                <TouchableOpacity onPress={() => nav.navigate("Post")} style={styles.createBtn}>
+                <TouchableOpacity testID="auctions-create" onPress={() => nav.navigate("Post")} style={styles.createBtn}>
                     <Plus size={14} color="#fff" strokeWidth={2.8} /><Text style={styles.createBtnText}>{t("أنشئ مزاد")}</Text>
                 </TouchableOpacity>
             </View>
@@ -537,8 +537,8 @@ const styles = StyleSheet.create({
     color: colors.text
   },
   closeBtn: {
-    width: 30,
-    height: 30,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     backgroundColor: colors.surfaceElevated,
     alignItems: "center",

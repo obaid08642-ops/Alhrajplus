@@ -269,8 +269,8 @@ const styles = StyleSheet.create({
     marginTop: 1
   },
   resetBtn: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     backgroundColor: "rgba(0,0,0,0.2)",
     alignItems: "center",
@@ -356,8 +356,8 @@ const styles = StyleSheet.create({
   },
   historyDeleteText: { color: "#DC2626", fontWeight: "900", fontSize: 13 },
   sendBtn: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     backgroundColor: colors.primary,
     alignItems: "center",

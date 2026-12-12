@@ -4,6 +4,7 @@ import api from "../api";
 import { SITE_URL } from "../siteConfig";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
+import { carInsights } from "../carInsights";
 
 /**
  * Phase 5 slice 5A (mobile): «ملف سيارتي» — same logic as web: // i18n-data: tr()/t() key, translated in dictionary
@@ -158,10 +159,27 @@ export function MyCarsScreen({ navigation }) {
                                 [k, { expiry: docExpiry[`${car.id}:${k}`] || car.documents?.[k]?.expiry || null }])) } }), car.id)}>
                         <Text style={styles.btnText}>{t("حفظ المستندات")}</Text>
                     </TouchableOpacity>
+                    {(() => { const ins = carInsights(car); return (
+                    <View testID={`car-insights-${car.id}`}>
+                        <Text style={styles.carTitle}>{t("رؤى سيارتي")}</Text>
+                        {!!ins.ageYears && <Text style={styles.line}>{t("عمر السيارة")}: {ins.ageYears} {t("سنة")}</Text>}
+                        {!!ins.avgKmPerYear && <Text style={styles.line}>{t("متوسط الممشى السنوي")}: {ins.avgKmPerYear.toLocaleString()} {t("كم")}</Text>}
+                        {!!ins.lastService && <Text style={styles.line}>{t("آخر صيانة")}: {ins.lastService}</Text>}
+                        {!!ins.totalRecordedCost && <Text style={styles.line}>{t("إجمالي تكاليف السجلات")}: {ins.totalRecordedCost.toLocaleString()}</Text>}
+                        {!ins.ageYears && !ins.lastService && <Text style={styles.muted}>{t("لا بيانات كافية بعد")}</Text>}
+                    </View>); })()}
                     {(car.records || []).map((r) => (
-                        <Text key={r.id} style={styles.line}>
-                            {t(KIND_LABELS[r.kind] || r.kind)} · {r.title} · {r.date}
-                        </Text>
+                        <View key={r.id} style={styles.row}>
+                            <Text style={[styles.line, { flex: 1 }]}>
+                                {t(KIND_LABELS[r.kind] || r.kind)} · {r.title} · {r.date}
+                            </Text>
+                            <TouchableOpacity testID={`car-record-delete-${r.id}`}
+                                accessibilityLabel={t("حذف")}
+                                onPress={() => call(() => api.delete(
+                                    `/users/me/cars/${car.id}/records/${r.id}`), car.id)}>
+                                <Text style={styles.error}>{t("حذف")}</Text>
+                            </TouchableOpacity>
+                        </View>
                     ))}
                     <View style={styles.row}>
                         <TextInput style={[styles.input, { flex: 1 }]}
@@ -186,6 +204,16 @@ export function MyCarsScreen({ navigation }) {
                                 <Text style={styles.btnText}>{t("إيقاف مشاركة التقرير")}</Text>
                             </TouchableOpacity>
                         )}
+                        <TouchableOpacity style={styles.btn} testID={`car-delete-${car.id}`}
+                            onPress={() => Alert.alert(t("حذف الملف"), t("تم حذف ملف السيارة"), [
+                                { text: t("إلغاء"), style: "cancel" },
+                                { text: t("حذف"), style: "destructive", onPress: () => call(async () => {
+                                    await api.delete(`/users/me/cars/${car.id}`);
+                                    setDetails((d) => { const n = { ...d }; delete n[car.id]; return n; });
+                                }) },
+                            ])}>
+                            <Text style={[styles.btnText, styles.error]}>{t("حذف الملف")}</Text>
+                        </TouchableOpacity>
                     </View>
                     </>)}
                 </View>

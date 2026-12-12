@@ -19,7 +19,7 @@ import { randomUUID } from "expo-crypto";
 import AudioModuleDefault from "expo-audio/build/AudioModule";
 import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from "expo-audio";
 const AudioRecorder = AudioModuleDefault?.AudioRecorder;
-import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag } from "lucide-react-native";
+import { Send, Camera, MapPin, Mic, Search, ChevronLeft, Check, CheckCheck, Image as ImageIcon, Plus, Languages, Phone, MoreVertical, X, Play, Pause, Reply, Forward, Copy, Trash2, Flag, Star, Pencil, Pin, BellOff, Archive } from "lucide-react-native";
 import api from "../api";
 import { SITE_URL } from "../siteConfig";
 import { useAuth } from "../AuthContext";
@@ -28,7 +28,8 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import NativeVoiceCall from "../components/NativeVoiceCall";
 import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
-import ChatSafetyBannerMobile from "../components/ChatSafetyBannerMobile";
+import ChatSafetyBannerMobile, { ChatBlockedNoticeMobile, parseChatBlocked } from "../components/ChatSafetyBannerMobile";
+import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
 import { ViewingProposeModal } from "../components/TrustBitsMobile";
 import {
   endNativeCall,
@@ -155,19 +156,44 @@ export default function ChatScreen() {
   const [loadingConvos, setLoadingConvos] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [starred, setStarred] = useState(null);
+  const toggleStarred = async () => {
+    if (starred !== null) { setStarred(null); return; }
+    try {
+      const { data } = await api.get("/chat/starred");
+      setStarred(Array.isArray(data) ? data : (data?.items || []));
+    } catch (_) { setStarred([]); }
+  };
   const loadConvos = useCallback(async () => {
     if (!user) { setLoadingConvos(false); return; }
     try {
       const {
         data
-      } = await api.get("/chat/conversations");
+      } = await api.get("/chat/conversations", { params: showArchived ? { archived: 1 } : {} });
       const list = Array.isArray(data) ? data : (Array.isArray(data?.conversations) ? data.conversations : (Array.isArray(data?.items) ? data.items : []));
       setConvos(list);
     } catch (_) {} finally {
       setLoadingConvos(false);
       setRefreshing(false);
     }
-  }, [user]);
+  }, [user, showArchived]);
+  const toggleConvoState = async (convo, patch) => {
+    try {
+      const { data } = await api.put(`/chat/conversations/${convo.id}/state`, patch);
+      setConvos(prev => prev.map(c => c.id === convo.id ? { ...c, pinned: data.pinned, archived: data.archived, muted: data.muted } : c)
+        .filter(c => !!c.archived === showArchived)
+        .sort((a, b) => (b.pinned - a.pinned) || String(b.last_ts || "").localeCompare(String(a.last_ts || ""))));
+    } catch (_) { Alert.alert(t("خطأ"), t("تعذر تحديث المحادثة")); }
+  };
+  const convoLongPress = convo => {
+    Alert.alert(convo.other_name || t("المستخدم"), "", [
+      { text: convo.pinned ? t("إلغاء التثبيت") : t("تثبيت المحادثة"), onPress: () => toggleConvoState(convo, { pinned: !convo.pinned }) },
+      { text: convo.muted ? t("إلغاء الكتم") : t("كتم الإشعارات"), onPress: () => toggleConvoState(convo, { muted: !convo.muted }) },
+      { text: convo.archived ? t("إلغاء الأرشفة") : t("أرشفة المحادثة"), onPress: () => toggleConvoState(convo, { archived: !convo.archived }) },
+      { text: t("إلغاء"), style: "cancel" },
+    ]);
+  };
   const onConvosFocus = useCallback(() => { loadConvos(); }, [loadConvos]);
   useFocusEffect(onConvosFocus);
 
@@ -282,6 +308,12 @@ export default function ChatScreen() {
       paddingTop: insets.top + 2
     }]}>
                 <Text style={s.listTitle}>{t("الرسائل")}</Text>
+                <TouchableOpacity onPress={toggleStarred} style={{ padding: 8, minHeight: 44, justifyContent: "center" }} hitSlop={8} testID="chat-starred-toggle" accessibilityLabel={t("الرسائل المميزة")}>
+                    <Star size={20} color={starred !== null ? colors.primary : colors.textMuted} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setShowArchived(v => !v)} style={{ padding: 8 }} hitSlop={8} testID="chat-archived-toggle" accessibilityLabel={t("المؤرشفة")}>
+                    <Archive size={20} color={showArchived ? colors.primary : colors.textMuted} />
+                </TouchableOpacity>
                 <TouchableOpacity onPress={() => nav.navigate("CallHistory")} style={{ padding: 8 }} hitSlop={8} testID="chat-call-history-btn" accessibilityLabel={t("سجل المكالمات الصوتية")}>
                     <Phone size={20} color={colors.primary} />
                 </TouchableOpacity>
@@ -290,7 +322,7 @@ export default function ChatScreen() {
                     <TextInput value={search} onChangeText={setSearch} placeholder={t("ابحث عن محادثة...")} placeholderTextColor={colors.textMuted} style={s.searchInput} />
                 </TouchableOpacity>
             </View>
-            {loadingConvos ? <ActivityIndicator color={colors.primary} style={{
+            {starred !== null ? <FlatList data={starred} keyExtractor={m => m.id} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text style={{ padding: 24, textAlign: "center", color: colors.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified })} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: colors.border, opacity: c ? 1 : 0.6 }}><Star size={16} color="#F59E0B" fill="#F59E0B" /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: colors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: colors.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos ? <ActivityIndicator color={colors.primary} style={{
       marginTop: 30
     }} /> : filtered.length === 0 ? <View style={s.empty}>
                     <View style={s.emptyIcon}><Send size={32} color={colors.primary} /></View>
@@ -303,7 +335,7 @@ export default function ChatScreen() {
       loadConvos();
     }} tintColor={colors.primary} />} renderItem={({
       item
-    }) => <ConvoRow convo={item} onPress={() => openThread({
+    }) => <ConvoRow convo={item} onLongPress={() => convoLongPress(item)} onPress={() => openThread({
       id: item.other_id,
       name: item.other_name,
       avatar: item.other_avatar,
@@ -315,12 +347,13 @@ export default function ChatScreen() {
 // =============== Conversation Row ===============
 function ConvoRow({
   convo,
-  onPress
+  onPress,
+  onLongPress
 }) {
   const { t } = useI18n();
   
   const unread = convo.unread || 0;
-  return <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={s.convoRow}>
+  return <TouchableOpacity onPress={onPress} onLongPress={onLongPress} activeOpacity={0.7} style={s.convoRow} testID={`convo-row-${convo.id}`}>
             <View style={s.avatarWrap}>
                 {convo.other_avatar ? <Image source={{
         uri: convo.other_avatar
@@ -334,7 +367,7 @@ function ConvoRow({
       minWidth: 0
     }}>
                 <View style={s.convoTop}>
-                    <Text style={s.convoName} numberOfLines={1}>{convo.other_name || t("مستخدم")}</Text>
+                    <Text style={s.convoName} numberOfLines={1}>{convo.other_name || t("مستخدم")}{convo.pinned ? " 📌" : ""}{convo.muted ? " 🔕" : ""}</Text>
                     <Text style={s.convoTime}>{fmtTime(convo.last_message_at || convo.last_ts)}</Text>
                 </View>
                 <View style={s.convoBottom}>
@@ -362,7 +395,7 @@ function ChatThread({
   incomingCallerName,
   onBack
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { isDark, palette } = useThemeMode();
   const nativeCallLabels = useMemo(() => ({
     appName: "Haraj Plus",
@@ -385,6 +418,26 @@ function ChatThread({
     connected
   } = socket;
   const [messages, setMessages] = useState([]);
+  // Web parity: in-thread search + per-message translation.
+  const [threadSearch, setThreadSearch] = useState({ q: "", results: null });
+  const [translations, setTranslations] = useState({});
+  const runThreadSearch = async (q) => {
+    setThreadSearch({ q, results: null });
+    if (!q || q.trim().length < 2 || !convoId) return;
+    try {
+      const { data } = await api.get(`/chat/conversations/${convoId}/search`, { params: { q: q.trim() } });
+      setThreadSearch({ q, results: data.messages || [] });
+    } catch (_) { setThreadSearch({ q, results: [] }); }
+  };
+  const translateMsg = async (m) => {
+    if (!m?.text) return;
+    if (translations[m.id]) { Alert.alert(t("ترجمة"), translations[m.id]); return; }
+    try {
+      const { data } = await api.post("/ai/translate", { text: m.text, target_lang: lang });
+      setTranslations(prev => ({ ...prev, [m.id]: data.text }));
+      Alert.alert(t("ترجمة"), data.text || "");
+    } catch (_) { Alert.alert(t("خطأ"), t("تعذرت الترجمة")); }
+  };
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [presence, setPresence] = useState({
@@ -393,6 +446,19 @@ function ChatThread({
   });
   const [blocked, setBlocked] = useState(false);
   const [otherTyping, setOtherTyping] = useState(false);
+  const [otherActivity, setOtherActivity] = useState("typing");
+  const [editing, setEditing] = useState(null);
+  const [chatBlocked, setChatBlocked] = useState(null); // Task B hard-block verdict + draft
+  const [guardian, setGuardian] = useState(null); // Novel3 guardian hold
+  const [guardianLeft, setGuardianLeft] = useState(0);
+  useEffect(() => {
+    if (!guardian) return undefined;
+    const tick = () => setGuardianLeft(Math.max(0,
+      Math.ceil((guardian.holdUntil - Date.now()) / 1000)));
+    tick();
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [guardian]);
   const [recording, setRecording] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [voiceCallVisible, setVoiceCallVisible] = useState(false);
@@ -691,6 +757,7 @@ function ChatThread({
     const unsubTyping = subscribe("typing", ev => {
       if (ev.from !== other.id || (ev.convo_id && ev.convo_id !== convoId)) return;
       setOtherTyping(!!ev.is_typing);
+      setOtherActivity(ev.kind === "recording" ? "recording" : "typing");
       if (ev.is_typing) {
         if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
         typingTimerRef.current = setTimeout(() => setOtherTyping(false), 4000);
@@ -723,6 +790,10 @@ function ChatThread({
       if (ev.convo_id !== convoId) return;
       setMessages(prev => prev.map(m => m.id === ev.message_id ? { ...m, reactions: ev.reactions } : m));
     });
+    const unsubEdited = subscribe("message_edited", ev => {
+      if (ev.convo_id !== convoId || !ev.message_id) return;
+      setMessages(prev => prev.map(m => m.id === ev.message_id ? { ...m, text: ev.text, edited_at: ev.edited_at } : m));
+    });
     const unsubDeleted = subscribe("message_deleted", ev => {
       if (ev.convo_id !== convoId || !ev.message_id) return;
       setMessages(prev => prev.filter(m => m.id !== ev.message_id));
@@ -735,6 +806,7 @@ function ChatThread({
       unsubDelivered();
       unsubPresence();
       unsubReact();
+      unsubEdited();
       unsubDeleted();
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
@@ -793,11 +865,39 @@ function ChatThread({
     setInput(txt);
     if (txt.trim()) sendTyping(true);else sendTyping(false);
   };
-  const sendText = async () => {
-    const text = input.trim();
+  const sendText = async (ackText) => {
+    const text = (ackText ?? input).trim();
     if (!text) return;
+    // Novel3 guardian pre-send hold (see web ChatPage).
+    if (!ackText && !editing) {
+      try {
+        const { data } = await api.post("/chat/guardian/check", { text });
+        if (data?.risk) {
+          setGuardian({ text, patterns: data.patterns || [],
+            holdUntil: Date.now() + (data.hold_seconds || 10) * 1000 });
+          return;
+        }
+      } catch (_) { /* advisory only; never trap send */ }
+    }
     setInput("");
     sendTyping(false);
+    if (editing) {
+      const target = editing;
+      setEditing(null);
+      try {
+        const { data } = await api.patch(`/chat/messages/${target.id}`, { text });
+        setMessages(prev => prev.map(m => m.id === target.id ? { ...m, text: data.text, edited_at: data.edited_at } : m));
+      } catch (e) {
+        const blocked = parseChatBlocked(e);
+        if (blocked) {
+          setInput(text);
+          setChatBlocked({ verdict: blocked, draft: text });
+        } else {
+          Alert.alert(t("خطأ"), e?.response?.status === 409 ? t("انتهت مهلة التعديل (15 دقيقة)") : t("تعذر تعديل الرسالة"));
+        }
+      }
+      return;
+    }
     const replySnap = replyTo;
     setReplyTo(null);
     // Optimistic send — append immediately, replace with server payload on
@@ -831,7 +931,17 @@ function ChatThread({
         client_message_id: tempId,
       });
       setMessages(m => m.map(msg => msg.id === tempId ? { ...data, pending: false } : msg));
+      setChatBlocked(null);
     } catch (e) {
+      const blocked = parseChatBlocked(e);
+      if (blocked) {
+        // Never queue a blocked message for retry: draft returns
+        // to the input for edit & resend / appeal.
+        setMessages(m => m.filter(msg => msg.id !== tempId));
+        setInput(text);
+        setChatBlocked({ verdict: blocked, draft: text });
+        return;
+      }
       const retryItem = { client_message_id: tempId, receiver_id: other.id, listing_id: listing?.id || null, text, reply_to: optimistic.reply_to, created_at: optimistic.created_at };
       await queueForRetry(retryItem);
       setMessages(m => m.map(msg => msg.id === tempId ? { ...msg, failed: true, pending: false, queued: true } : msg));
@@ -848,36 +958,23 @@ function ChatThread({
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
       setUploading(true);
-      const {
-        data: sig
-      } = await api.get("/cloudinary/signature", {
-        params: {
-          resource_type: "image",
-          folder: "chat"
-        }
-      });
       const fd = new FormData();
       fd.append("file", {
         uri: asset.uri,
         type: "image/jpeg",
         name: `chat_${Date.now()}.jpg`
       });
-      fd.append("api_key", sig.api_key);
-      fd.append("timestamp", String(sig.timestamp));
-      fd.append("signature", sig.signature);
-      fd.append("folder", sig.folder);
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloud_name}/image/upload`, {
-        method: "POST",
-        body: fd
-      });
-      const out = await res.json();
-      if (out.secure_url) {
+      fd.append("folder", "chat");
+      fd.append("resource_type", "image");
+      const { data: out } = await api.post("/media/upload", fd,
+        { timeout: 120000 });
+      if (out.url) {
         const {
           data
         } = await api.post("/chat/send", {
           receiver_id: other.id,
           listing_id: listing?.id || null,
-          image: out.secure_url,
+          image: out.url,
           text: null
         });
         setMessages(m => [...m, data]);
@@ -959,6 +1056,7 @@ function ChatThread({
         const uri = recording.uri;
         const duration_ms = Math.max(0, Date.now() - startTs);
         setRecording(null);
+        wsSend({ type: "typing", to: other.id, convo_id: convoId, is_typing: false, kind: "recording" });
         // Restore playback-friendly audio mode IMMEDIATELY after stopping.
         // Without this, iOS keeps the session in record mode (earpiece route)
         // and `useAudioPlayer` plays silently → user reports "voice notes
@@ -971,36 +1069,23 @@ function ChatThread({
         } catch (_) {}
         if (!uri) return;
         setUploading(true);
-        const {
-          data: sig
-        } = await api.get("/cloudinary/signature", {
-          params: {
-            resource_type: "video",
-            folder: "chat"
-          }
-        });
         const fd = new FormData();
         fd.append("file", {
           uri,
           type: "audio/m4a",
           name: `voice_${Date.now()}.m4a`
         });
-        fd.append("api_key", sig.api_key);
-        fd.append("timestamp", String(sig.timestamp));
-        fd.append("signature", sig.signature);
-        fd.append("folder", sig.folder);
-        const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloud_name}/video/upload`, {
-          method: "POST",
-          body: fd
-        });
-        const out = await res.json();
-        if (out.secure_url) {
+        fd.append("folder", "chat");
+        fd.append("resource_type", "video");
+        const { data: out } = await api.post("/media/upload", fd,
+          { timeout: 120000 });
+        if (out.url) {
           const {
             data
           } = await api.post("/chat/send", {
             receiver_id: other.id,
             listing_id: listing?.id || null,
-            voice: out.secure_url,
+            voice: out.url,
             voice_duration_ms: duration_ms,
             text: null
           });
@@ -1025,6 +1110,7 @@ function ChatThread({
         // without polling expo-audio's internal status (unreliable on web).
         rec._startedAt = Date.now();
         setRecording(rec);
+        wsSend({ type: "typing", to: other.id, convo_id: convoId, is_typing: true, kind: "recording" });
       }
     } catch (_) {
       setRecording(null);
@@ -1080,7 +1166,7 @@ function ChatThread({
                         {other.verified && <View style={s.verifiedDot} />}
                     </View>
                     <Text style={s.threadStatus} numberOfLines={1}>
-                        {blocked ? t("هذا المستخدم محظور") : otherTyping ? t("يكتب الآن...") : presenceText}
+                        {blocked ? t("هذا المستخدم محظور") : otherTyping ? (otherActivity === "recording" ? t("يسجل رسالة صوتية...") : t("يكتب الآن...")) : presenceText}
                     </Text>
                 </View>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة صوتية")} onPress={() => { setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); setOutgoingCall({ call_id: randomUUID() }); setVoiceCallVisible(true); }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
@@ -1100,6 +1186,22 @@ function ChatThread({
             } catch (_) {
               Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ"));
             }
+          }
+        }, {
+          text: t("خصوصية المحادثة"),
+          onPress: async () => {
+            try {
+              const { data: priv } = await api.get("/chat/privacy");
+              const cycle = { everyone: "partners", partners: "nobody", nobody: "everyone" };
+              const lastSeenLabel = priv.last_seen === "everyone" ? t("الجميع") : priv.last_seen === "nobody" ? t("لا أحد") : t("جهات محادثاتي فقط");
+              Alert.alert(t("خصوصية المحادثة"), "", [
+                { text: `${t("آخر ظهور")}: ${lastSeenLabel}`, onPress: () => api.put("/chat/privacy", { last_seen: cycle[priv.last_seen] || "partners" }).catch(() => {}) },
+                { text: `${t("إظهار حالة الاتصال")}: ${priv.online ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { online: !priv.online }).catch(() => {}) },
+                { text: `${t("مؤشرات القراءة")}: ${priv.read_receipts ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { read_receipts: !priv.read_receipts }).catch(() => {}) },
+                { text: `${t("مؤشر الكتابة")}: ${priv.typing ? "✓" : "✗"}`, onPress: () => api.put("/chat/privacy", { typing: !priv.typing }).catch(() => {}) },
+                { text: t("إلغاء"), style: "cancel" },
+              ]);
+            } catch (_) { Alert.alert(t("خطأ"), t("تعذر حفظ الخصوصية")); }
           }
         }, {
           text: blocked ? t("إلغاء حظر المستخدم") : t("حظر المستخدم"),
@@ -1160,6 +1262,42 @@ function ChatThread({
             )}
 
             <ChatSafetyBannerMobile messages={messages} currentUserId={user?.id} />
+            <ChatBlockedNoticeMobile blocked={chatBlocked?.verdict} draftText={chatBlocked?.draft} receiverId={other?.id} onDismiss={() => setChatBlocked(null)} />
+            {guardian ? (
+              <View testID="chat-guardian-hold" style={{ margin: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: "#FCA5A5", backgroundColor: "#FEF2F2" }}>
+                <Text style={{ fontWeight: "900", color: "#B91C1C" }}>{t("حارس المحادثة")}</Text>
+                {guardian.patterns.map(pat => (
+                  <Text key={pat.code} style={{ color: "#B91C1C", marginTop: 4 }}>{t(pat.warning_ar)}</Text>
+                ))}
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+                  <TouchableOpacity style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: "#FCA5A5" }}
+                    onPress={async () => {
+                      try { await api.post("/chat/guardian/check", { text: guardian.text, action: "report" }); } catch (_) {}
+                      setGuardian(null); setInput("");
+                    }}>
+                    <Text style={{ fontWeight: "800", color: "#B91C1C" }}>{t("إبلاغ")}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity disabled={guardianLeft > 0}
+                    style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: "#FCA5A5", opacity: guardianLeft > 0 ? 0.5 : 1 }}
+                    onPress={async () => {
+                      const held = guardian.text;
+                      try { await api.post("/chat/guardian/check", { text: held, action: "i_understand_continue" }); } catch (_) {}
+                      setGuardian(null);
+                      sendText(held);
+                    }}>
+                    <Text style={{ fontWeight: "800", color: "#B91C1C" }}>{t("أفهم، أكمل")}{guardianLeft > 0 ? ` (${guardianLeft})` : ""}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+            <SafetyNoticeMobile testID="chat-safety-notice" />
+            <View style={{ paddingHorizontal: 12, paddingVertical: 6, backgroundColor: palette?.surface || "#fff" }}>
+                <TextInput value={threadSearch.q} onChangeText={runThreadSearch} testID="chat-thread-search"
+                    accessibilityLabel={t("بحث في المحادثة")} placeholder={t("بحث في المحادثة")}
+                    style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, color: colors.text }} />
+                {threadSearch.results ? <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 4 }} testID="chat-thread-search-results">{threadSearch.results.length}</Text> : null}
+                {threadSearch.results?.slice(0, 5).map(r => <Text key={r.id} numberOfLines={1} style={{ fontSize: 12, color: colors.text }}>{r.text}</Text>)}
+            </View>
 
             {/* Messages */}
             {loading ? <View style={{
@@ -1183,7 +1321,7 @@ function ChatThread({
                     const showDay = !prev || fmtDay(prevTs) !== fmtDay(itemTs);
                     return <>
                               {showDay && <View style={s.dayChip}><Text style={s.dayChipText}>{fmtDay(itemTs)}</Text></View>}
-                              <MessageBubble m={item} isMine={item.sender_id === user.id} onImagePress={setLightbox} onLongPress={setLongPressMsg} onSwipeReply={setReplyTo} />
+                              <MessageBubble m={item} myId={user.id} isMine={item.sender_id === user.id} onImagePress={setLightbox} onLongPress={setLongPressMsg} onSwipeReply={setReplyTo} />
                           </>;
                   }} ListFooterComponent={otherTyping ? <TypingIndicator /> : null} onContentSizeChange={() => {
                     if (isAtBottomRef.current || !didInitialScrollRef.current) {
@@ -1229,6 +1367,16 @@ function ChatThread({
       paddingBottom: Math.max(insets.bottom, 8),
       backgroundColor: "#EFEAE2"
     }}>
+                {editing && <View style={s.replyBox}>
+                        <View style={[s.replyBar, { backgroundColor: colors.primary }]} />
+                        <View style={{ flex: 1 }}>
+                            <Text style={s.replyBoxName}>{t("تعديل الرسالة")}</Text>
+                            <Text style={s.replyBoxText} numberOfLines={1}>{(editing.text || "").slice(0, 80)}</Text>
+                        </View>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء")} onPress={() => { setEditing(null); setInput(""); }} style={s.replyBoxClose} hitSlop={10}>
+                            <X size={14} color={colors.textMuted} />
+                        </TouchableOpacity>
+                    </View>}
                 {replyTo && <View style={s.replyBox}>
                         <View style={[s.replyBar, {
           backgroundColor: colors.primary
@@ -1239,7 +1387,7 @@ function ChatThread({
                             <Text style={s.replyBoxName}>{replyTo.sender_id === user.id ? t("ردك على نفسك") : `رد على ${other.name}`}</Text>
                             <Text style={s.replyBoxText} numberOfLines={1}>{(replyTo.text || "").slice(0, 80)}</Text>
                         </View>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء الرد")} onPress={() => setReplyTo(null)} style={s.replyBoxClose} hitSlop={6}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء الرد")} onPress={() => setReplyTo(null)} style={s.replyBoxClose} hitSlop={10}>
                             <X size={14} color={colors.textMuted} />
                         </TouchableOpacity>
                     </View>}
@@ -1254,7 +1402,7 @@ function ChatThread({
           }} />
                 </TouchableOpacity>
                 <TextInput value={input} onChangeText={handleInputChange} placeholder={t("رسالة...")} placeholderTextColor={colors.textMuted} style={s.composerInput} multiline maxLength={2000} onBlur={() => sendTyping(false)} />
-                {input.trim() ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={sendText} style={s.sendBtn}>
+                {input.trim() ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={() => sendText()} style={s.sendBtn}>
                         <Send size={18} color="#fff" />
                     </TouchableOpacity> : <TouchableOpacity accessibilityRole="button" accessibilityLabel={recording ? t("إيقاف التسجيل") : t("تسجيل صوتي")} onPress={toggleRecording} style={[s.sendBtn, recording && {
           backgroundColor: "#EF4444"
@@ -1315,6 +1463,9 @@ function ChatThread({
                         }} style={s.lpRow} testID="msg-action-copy">
                             <Copy size={18} color={colors.text} /><Text style={s.lpText}>{t("نسخ النص")}</Text>
                         </TouchableOpacity> : null}
+                        {longPressMsg.text ? <TouchableOpacity onPress={() => { const m = longPressMsg; setLongPressMsg(null); translateMsg(m); }} style={s.lpRow} testID="msg-action-translate"><Copy size={18} color={colors.text} /><Text style={s.lpText}>{t("ترجمة")}</Text></TouchableOpacity> : null}
+                        {longPressMsg.sender_id === user?.id && longPressMsg.text && Date.now() - new Date(longPressMsg.ts || longPressMsg.created_at).getTime() < 15 * 60 * 1000 ? <TouchableOpacity onPress={() => { setEditing(longPressMsg); setReplyTo(null); setInput(longPressMsg.text || ""); setLongPressMsg(null); }} style={s.lpRow} testID="msg-action-edit"><Pencil size={18} color={colors.text} /><Text style={s.lpText}>{t("تعديل")}</Text></TouchableOpacity> : null}
+                        <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { const { data } = await api.post(`/chat/messages/${message.id}/star`); setMessages(prev => prev.map(m => m.id === message.id ? { ...m, starred_by: data.starred ? [...new Set([...(m.starred_by || []), user.id])] : (m.starred_by || []).filter(id => id !== user.id) } : m)); } catch (_) {} }} style={s.lpRow} testID="msg-action-star"><Star size={18} color={colors.text} /><Text style={s.lpText}>{(longPressMsg.starred_by || []).includes(user?.id) ? t("إلغاء التمييز") : t("تمييز بنجمة")}</Text></TouchableOpacity>
                         <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${message.id}/delete-for-me`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-for-me"><Trash2 size={18} color={colors.text} /><Text style={s.lpText}>{t("حذف لدي")}</Text></TouchableOpacity>
                         {longPressMsg.sender_id === user?.id ? <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.delete(`/chat/messages/${message.id}`); setMessages(prev => prev.filter(m => m.id !== message.id)); } catch (_) { Alert.alert(t("خطأ"), t("تعذر حذف الرسالة")); } }} style={s.lpRow} testID="msg-action-delete-all"><Trash2 size={18} color="#DC2626" /><Text style={[s.lpText, { color: "#DC2626" }]}>{t("حذف لدى الجميع")}</Text></TouchableOpacity> : null}
                         <TouchableOpacity onPress={async () => { const message = longPressMsg; setLongPressMsg(null); try { await api.post(`/chat/messages/${message.id}/report`, { reason: "inappropriate_content" }); Alert.alert(t("تم"), t("تم استلام بلاغك")); } catch (_) { Alert.alert(t("خطأ"), t("تعذر إرسال البلاغ")); } }} style={s.lpRow} testID="msg-action-report"><Flag size={18} color={colors.text} /><Text style={s.lpText}>{t("إبلاغ عن الرسالة")}</Text></TouchableOpacity>
@@ -1377,6 +1528,7 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
 // =============== Message Bubble ===============
 function MessageBubble({
   m,
+  myId,
   isMine,
   onImagePress,
   onLongPress,
@@ -1573,6 +1725,8 @@ function MessageBubble({
         paddingHorizontal: 8,
         paddingBottom: 4
       }]}>
+                    {(m.starred_by || []).includes(myId) ? <Star size={11} color="#F59E0B" fill="#F59E0B" /> : null}
+                    {m.edited_at ? <Text style={[s.metaTime, isMine && { color: "rgba(255,255,255,0.85)" }]}>{t("تم التعديل")}</Text> : null}
                     <Text style={[s.metaTime, isMine && {
           color: "rgba(255,255,255,0.85)"
         }]}>{fmtTime(m.ts || m.created_at)}</Text>
@@ -2032,8 +2186,8 @@ const s = StyleSheet.create({
     paddingVertical: 4
   },
   voicePlayBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     backgroundColor: colors.primary,
     alignItems: "center",
@@ -2097,11 +2251,11 @@ const s = StyleSheet.create({
     fontSize: 14,
     color: colors.text,
     maxHeight: 100,
-    minHeight: 38
+    minHeight: 44
   },
   sendBtn: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     backgroundColor: "#075E54",
     alignItems: "center",
