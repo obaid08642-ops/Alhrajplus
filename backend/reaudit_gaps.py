@@ -598,7 +598,14 @@ def daily_series(events, *, days=30, now=None):
         bucket = counts.setdefault(
             day, {"impressions": 0, "views": 0, "contacts": 0})
         if kind in bucket:
-            bucket[kind] += 1
+            # POST90 coalesced rows carry count>=1; legacy rows
+            # have no count and weigh 1. A malformed count must
+            # not zero/negate a real event.
+            try:
+                weight = int(event.get("count") or 1)
+            except (TypeError, ValueError):
+                weight = 1
+            bucket[kind] += max(1, weight)
     from datetime import timedelta
     series = []
     for offset in range(days - 1, -1, -1):

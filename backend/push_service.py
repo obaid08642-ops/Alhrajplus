@@ -22,6 +22,35 @@ from pywebpush import webpush, WebPushException
 
 logger = logging.getLogger("haraj_plus.push")
 
+try:
+    import notification_engine as _notif_engine
+except Exception:  # pragma: no cover - standalone import guard
+    _notif_engine = None
+
+
+def _lane_for(data: Optional[dict], explicit: Optional[str]) -> str:
+    """Priority lane for one push (notification_engine policy).
+    Explicit lane wins; otherwise classify by payload type; a
+    payload already stamped with a lane (server payload) is
+    honoured. Falls back to normal if the engine is unavailable
+    — never bulk, so a broken import cannot deprioritise chat."""
+    data = data or {}
+    candidate = explicit or data.get("lane")
+    if _notif_engine is None:
+        return candidate if candidate in ("critical", "normal",
+                                          "bulk") else "normal"
+    return _notif_engine.classify_lane(
+        data.get("type") or "", explicit=candidate)
+
+
+def _policy_for(lane: str) -> dict:
+    if _notif_engine is not None:
+        return _notif_engine.lane_policy(lane)
+    return {"expo_priority": "high" if lane == "critical"
+            else "normal", "web_urgency": "high"
+            if lane == "critical" else "normal",
+            "ttl_seconds": 86400}
+
 EXPO_API = "https://exp.host/--/api/v2/push/send"
 EXPO_ACCESS_TOKEN = os.environ.get("EXPO_ACCESS_TOKEN", "").strip()
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
@@ -35,7 +64,7 @@ VAPID_CLAIM_EMAIL = os.environ.get("VAPID_CLAIM_EMAIL", _DEFAULT_VAPID_CLAIM).st
 
 
 # ---------- Expo ----------
-async def _send_expo(tokens: list[str], title: str, body: str, data: dict, image: Optional[str] = None) -> tuple[int, list[str]]:
+async def _send_expo(tokens: list[str], title: str, body: str, data: dict, image: Optional[str] = None, lane: str = "normal") -> tuple[int, list[str]]:
     """Send via Expo and return (accepted_count, dead_tokens).
 
     Audit P1: the previous implementation incremented the counter by chunk
@@ -53,6 +82,7 @@ async def _send_expo(tokens: list[str], title: str, body: str, data: dict, image
     if EXPO_ACCESS_TOKEN:
         expo_headers["Authorization"] = f"Bearer {EXPO_ACCESS_TOKEN}"
     for chunk in chunks:
+        policy = _policy_for(lane)
         def _msg(t):
             m = {
                 "to": t,
@@ -60,7 +90,11 @@ async def _send_expo(tokens: list[str], title: str, body: str, data: dict, image
                 "title": title,
                 "body": body,
                 "data": data,
-                "priority": "high",
+                # Priority lane: only critical spends the
+                # provider's high-priority quota; channel stays
+                # the owner's MAX-importance default in all lanes.
+                "priority": policy["expo_priority"],
+                "ttl": policy["ttl_seconds"],
                 "channelId": "default",
             }
             if image:
@@ -116,7 +150,7 @@ def _valid_web_push_endpoint(endpoint) -> bool:
             or host.endswith(".notify.windows.com"))
 
 
-def _send_web_sync(subscription: dict, payload: dict) -> bool:
+def _send_web_sync(subscription: dict, payload: dict, lane: str = "normal", collapse: Optional[str] = None) -> bool:
     """Synchronous webpush call — runs in a worker thread."""
     if not (VAPID_PRIVATE_KEY and VAPID_CLAIM_EMAIL):
         return False
@@ -124,12 +158,19 @@ def _send_web_sync(subscription: dict, payload: dict) -> bool:
         logger.warning("[push.web] refused non-push-service endpoint")
         return False
     try:
+        policy = _policy_for(lane)
+        headers = {"Urgency": policy["web_urgency"]}
+        if collapse:
+            # RFC 8030 Topic: a newer notice about the same
+            # entity replaces the undelivered older one.
+            headers["Topic"] = collapse
         webpush(
             subscription_info=subscription,
             data=json.dumps(payload, ensure_ascii=False),
             vapid_private_key=VAPID_PRIVATE_KEY,
             vapid_claims={"sub": VAPID_CLAIM_EMAIL},
-            ttl=86400,
+            ttl=policy["ttl_seconds"],
+            headers=headers,
         )
         return True
     except WebPushException as e:
@@ -148,7 +189,7 @@ class _WebPushGone(Exception):
     pass
 
 
-async def _send_web(subscriptions: list[dict], payload: dict, on_gone=None) -> int:
+async def _send_web(subscriptions: list[dict], payload: dict, on_gone=None, lane: str = "normal", collapse: Optional[str] = None) -> int:
     # Bounded concurrency (audit P1): the old sequential loop made large
     # broadcasts O(n) blocking fan-outs. 20 in flight is safe for providers.
     sem = asyncio.Semaphore(20)
@@ -158,7 +199,8 @@ async def _send_web(subscriptions: list[dict], payload: dict, on_gone=None) -> i
             return False
         async with sem:
             try:
-                return bool(await asyncio.to_thread(_send_web_sync, sub, payload))
+                return bool(await asyncio.to_thread(
+                    _send_web_sync, sub, payload, lane, collapse))
             except _WebPushGone:
                 if on_gone:
                     try:
@@ -230,6 +272,7 @@ async def send_push_to_users(
     data: Optional[dict] = None,
     pref_key: Optional[str] = None,
     image: Optional[str] = None,
+    lane: Optional[str] = None,
 ) -> dict:
     """Fan out push to every Expo + Web token registered for the given users.
 
@@ -239,13 +282,30 @@ async def send_push_to_users(
     mobile clients should read it from `data.url`.
     `image`: optional HTTPS image URL — Expo supports it via `richContent.image`,
     web push relays it through `data.image` so the SW can render it.
+    `lane`: notification priority lane (critical/normal/bulk);
+    derived from `data["type"]`/`data["lane"]` when omitted.
     """
+    lane = _lane_for(data, lane)
     uids = [u for u in {*user_ids} if u]
     if not uids:
-        return {"expo": 0, "web": 0}
+        return {"expo": 0, "web": 0, "lane": lane}
 
+    # Axis-2: banned accounts never receive push; a global
+    # notifications_enabled=False opt-out suppresses every
+    # pref-governed push (events + marketing + broadcasts).
+    # pref_key=None is reserved for explicit self/admin test pushes,
+    # which the requester just asked for, so the global opt-out is
+    # not applied there — but banned still is.
+    _blocked_q = {"id": {"$in": uids}, "$or": [{"banned": True}]}
     if pref_key:
-        # Filter out users who opted out
+        _blocked_q["$or"].append({"notifications_enabled": False})
+    _blocked_rows = await db.users.find(
+        _blocked_q, {"_id": 0, "id": 1}).to_list(length=len(uids))
+    if _blocked_rows:
+        _blocked = {u["id"] for u in _blocked_rows}
+        uids = [u for u in uids if u not in _blocked]
+    if pref_key and uids:
+        # Filter out users who opted out of this pref
         opted_out = await db.users.find(
             _opted_out_query(uids, pref_key),
             {"_id": 0, "id": 1},
@@ -254,9 +314,16 @@ async def send_push_to_users(
             blocked = {u["id"] for u in opted_out}
             uids = [u for u in uids if u not in blocked]
     if not uids:
-        return {"expo": 0, "web": 0}
+        return {"expo": 0, "web": 0, "lane": lane}
 
-    payload_data = {**(data or {}), "url": url, "title": title, "body": body}
+    payload_data = {**(data or {}), "url": url, "title": title,
+                    "body": body, "lane": lane}
+    collapse = payload_data.get("collapse_key") or (
+        _notif_engine.collapse_key(payload_data.get("type") or "",
+                                   payload_data)
+        if _notif_engine is not None else None)
+    if collapse:
+        payload_data["collapse_key"] = collapse
     if image:
         payload_data["image"] = image
 
@@ -272,15 +339,17 @@ async def send_push_to_users(
         await db.push_tokens.delete_one({"kind": "web", "web_subscription.endpoint": endpoint})
 
     (expo_sent, expo_dead), web_sent = await asyncio.gather(
-        _send_expo(expo_tokens, title, body, payload_data, image=image),
-        _send_web(web_subs, {"title": title, "body": body, "url": url, "image": image, "data": payload_data}, _on_gone),
+        _send_expo(expo_tokens, title, body, payload_data,
+                   image=image, lane=lane),
+        _send_web(web_subs, {"title": title, "body": body, "url": url, "image": image, "data": payload_data}, _on_gone, lane=lane, collapse=collapse),
     )
     if expo_dead:
         try:
             await db.push_tokens.delete_many({"kind": "expo", "expo_token": {"$in": expo_dead}})
         except Exception:
             logger.warning("[push.expo] failed to prune dead tokens")
-    return {"expo": expo_sent, "web": web_sent, "expo_dead_tokens_removed": len(expo_dead)}
+    return {"expo": expo_sent, "web": web_sent, "lane": lane,
+            "expo_dead_tokens_removed": len(expo_dead)}
 
 
 def generate_vapid_keys() -> dict:

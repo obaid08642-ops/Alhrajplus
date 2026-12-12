@@ -48,6 +48,7 @@ class ChatHub:
         self._redis_url = os.environ.get("REDIS_URL", "").strip()
         self._redis = None
         self._pubsub = None
+        self._pubsub_client = None
         self._subscriber_task: Optional[asyncio.Task] = None
         self._instance_id = uuid.uuid4().hex
         self._channel = "hp:v1:chat:events"
@@ -56,19 +57,29 @@ class ChatHub:
         # aware). No resolver => no broadcast (fail closed), never
         # the old every-connected-user blast.
         self.presence_targets = None  # async (user_id) -> [user_id]
-        self.max_conns_per_user = 5
-        self.max_conns_global = 5000
-        self.send_timeout = 5.0
+        # Scale (2026-12-12): caps are deployment-shaped, not code.
+        # Cloud Run concurrency (80/instance today) binds long before
+        # 5000; a VM tier can raise WS_MAX_CONNS_GLOBAL. See
+        # docs/SCALING-100K-AR.md.
+        self.max_conns_per_user = int(os.environ.get(
+            "WS_MAX_CONNS_PER_USER", "5"))
+        self.max_conns_global = int(os.environ.get(
+            "WS_MAX_CONNS_GLOBAL", "5000"))
+        self.send_timeout = float(os.environ.get(
+            "WS_SEND_TIMEOUT_S", "5"))
+        self._presence = None  # lazy scale_layer PresenceRegistry
+        self._presence_checked_at = {}
 
     async def _ensure_redis(self) -> None:
         if not self._redis_url or self._redis is not None:
             return
         try:
             import redis.asyncio as redis_async
-            self._redis = redis_async.Redis.from_url(self._redis_url, decode_responses=True, socket_connect_timeout=1.0, socket_timeout=1.0)
+            self._redis = redis_async.Redis.from_url(self._redis_url, decode_responses=True, socket_connect_timeout=1.0, socket_timeout=2.0, health_check_interval=30, max_connections=int(os.environ.get("REDIS_CHAT_MAX_CONNECTIONS", "10")))
             await self._redis.ping()
-            self._pubsub = self._redis.pubsub(ignore_subscribe_messages=True)
-            await self._pubsub.subscribe(self._channel)
+            # Pub/sub needs its own client with NO socket timeout:
+            # a 1-2s timeout kills listen() between messages.
+            self._pubsub_client = redis_async.Redis.from_url(self._redis_url, decode_responses=True, socket_connect_timeout=2.0, socket_timeout=None, health_check_interval=30, max_connections=2)
             self._subscriber_task = asyncio.create_task(self._consume_redis())
             logger.info("[ws] Redis Pub/Sub connected for cross-instance chat")
         except Exception as exc:
@@ -82,27 +93,40 @@ class ChatHub:
             self._pubsub = None
 
     async def _consume_redis(self) -> None:
-        try:
-            async for message in self._pubsub.listen():
-                if not message or message.get("type") != "message":
-                    continue
-                try:
-                    envelope = json.loads(message.get("data") or "{}")
-                    if envelope.get("origin") == self._instance_id:
+        # Scale fix: previously the first Redis hiccup (or the old
+        # 1s socket timeout) killed this task permanently while
+        # _redis stayed non-None, so cross-instance chat silently
+        # stopped until restart. Reconnect with backoff instead.
+        backoff = 1.0
+        while True:
+            try:
+                self._pubsub = self._pubsub_client.pubsub(
+                    ignore_subscribe_messages=True)
+                await self._pubsub.subscribe(self._channel)
+                backoff = 1.0
+                async for message in self._pubsub.listen():
+                    if not message or message.get("type") != "message":
                         continue
-                    target = envelope.get("target_user_id")
-                    payload = envelope.get("payload") or {}
-                    # Smoke16-B: "*" presence blasts are retired —
-                    # a peer instance still emitting one must not
-                    # resurrect the global presence leak here.
-                    if target and target != "*":
-                        await self._send_local(target, payload)
-                except Exception:
-                    logger.debug("[ws] ignored malformed Redis event", exc_info=True)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            logger.warning("[ws] Redis subscriber stopped: %s", exc)
+                    try:
+                        envelope = json.loads(message.get("data") or "{}")
+                        if envelope.get("origin") == self._instance_id:
+                            continue
+                        target = envelope.get("target_user_id")
+                        payload = envelope.get("payload") or {}
+                        # Smoke16-B: "*" presence blasts are retired —
+                        # a peer instance still emitting one must not
+                        # resurrect the global presence leak here.
+                        if target and target != "*":
+                            await self._send_local(target, payload)
+                    except Exception:
+                        logger.debug("[ws] ignored malformed Redis event", exc_info=True)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.warning("[ws] Redis subscriber reconnecting "
+                               "in %.0fs", backoff, exc_info=True)
+                await asyncio.sleep(backoff)
+                backoff = min(30.0, backoff * 2)
 
     async def _publish(self, target_user_id: str, payload: dict, exclude_user_id: Optional[str] = None) -> None:
         if self._redis is None:
@@ -132,6 +156,9 @@ class ChatHub:
             self._conns.setdefault(user_id, set()).add(ws)
             self._activity[ws] = time.monotonic()
             self._presence_state[user_id] = True
+        registry = self._presence_registry()
+        if registry is not None:
+            await registry.heartbeat(user_id)
         if not was_online:
             await self._broadcast_presence(user_id, True)
         return True
@@ -144,6 +171,15 @@ class ChatHub:
                 became_online = not self._presence_state.get(user_id, False)
                 self._activity[ws] = time.monotonic()
                 self._presence_state[user_id] = True
+        # Refresh fleet presence (throttled): connect-only
+        # heartbeat would expire under a long-lived socket and
+        # presence-directed publish would skip a live user.
+        now = time.monotonic()
+        if now - self._presence_checked_at.get(user_id, 0) > 30:
+            self._presence_checked_at[user_id] = now
+            registry = self._presence_registry()
+            if registry is not None:
+                await registry.heartbeat(user_id)
         if became_online:
             await self._broadcast_presence(user_id, True)
 
@@ -198,17 +234,20 @@ class ChatHub:
         if not conns:
             return 0
         text = json.dumps(payload, ensure_ascii=False, default=str)
-        delivered = 0
-        stale = []
-        for ws in conns:
-            try:
-                # Smoke16-B: one wedged socket must not stall the
-                # sender's request / fan-out for everyone else.
-                await asyncio.wait_for(ws.send_text(text),
-                                       timeout=self.send_timeout)
-                delivered += 1
-            except Exception:
-                stale.append(ws)
+
+        async def _one(ws):
+            # Smoke16-B: one wedged socket must not stall the
+            # sender's request / fan-out for everyone else. Scale:
+            # sockets are sent in parallel, not sequentially.
+            await asyncio.wait_for(ws.send_text(text),
+                                   timeout=self.send_timeout)
+            return ws
+        results = await asyncio.gather(
+            *[_one(ws) for ws in conns], return_exceptions=True)
+        delivered = sum(1 for r in results
+                        if not isinstance(r, BaseException))
+        stale = [ws for ws, r in zip(conns, results)
+                 if isinstance(r, BaseException)]
         if stale:
             async with self._lock:
                 current = self._conns.get(user_id, set())
@@ -218,9 +257,30 @@ class ChatHub:
                     self._conns.pop(user_id, None)
         return delivered
 
+    def _presence_registry(self):
+        if self._presence is None:
+            try:
+                import scale_layer
+                self._presence = scale_layer.get_presence()
+            except Exception:
+                self._presence = False
+        return self._presence or None
+
     async def send_to_user(self, user_id: str, payload: dict) -> int:
         await self._ensure_redis()
         delivered = await self._send_local(user_id, payload)
+        # Presence-directed fan-out: if the target has no socket on
+        # ANY instance, publishing only burns deserialize CPU on
+        # every instance. Unknown (Redis down) => publish anyway;
+        # never drop on uncertainty. Opt-in until presence
+        # heartbeats are proven in production.
+        if os.environ.get("WS_PRESENCE_DIRECTED") == "1" \
+                and self._redis is not None:
+            registry = self._presence_registry()
+            if registry is not None:
+                online = await registry.is_online(user_id)
+                if online is False:
+                    return delivered
         await self._publish(user_id, payload)
         return delivered
 

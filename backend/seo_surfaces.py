@@ -549,7 +549,8 @@ def listing_image_alt(listing: dict, context: str = "") -> str:
 
 
 def _listing_items_html(listings: list, listing_url_of,
-                        image_context: str = "") -> tuple[str, list]:
+                        image_context: str = "",
+                        lang: str = "ar") -> tuple[str, list]:
     shown, item_list = [], []
     for position, listing in enumerate(listings, start=1):
         url = listing_url_of(listing)
@@ -567,7 +568,7 @@ def _listing_items_html(listings: list, listing_url_of,
         shown.append(
             f'<li>{image_html}<a href="{html_escape(url, quote=True)}">'
             f'{html_escape(title, quote=True)}</a>'
-            f' — {html_escape(price_text_ar(listing), quote=True)}'
+            f' — {html_escape(price_text(listing, lang), quote=True)}'
             + (f' — {html_escape(city, quote=True)}' if city else "")
             + "</li>")
         item = {"@type": "ListItem", "position": position,
@@ -578,13 +579,126 @@ def _listing_items_html(listings: list, listing_url_of,
     return "".join(shown), item_list
 
 
+# ---- Bot/agent HTML chrome i18n (POST90 audit 2أ-10) -----------------
+# Listing bot HTML already renders six languages when a validated
+# localisation exists; /compare is fully translated in seo_s5. The
+# landing/city/gone builders below translate their chrome (brand,
+# banners, templates) for ur/hi/bn/fr/en when ?lang= asks for it.
+# Landing headings/capsules/prices are likewise generated per
+# language (see capsule_text/model_heading/sector_heading below),
+# so an indexable landing whose caller supplies a localised heading
+# earns per-language canonical + hreflang; user-written listing
+# titles and proper place names stay as published.
+BOT_LANGUAGES = ("ar", "en", "ur", "hi", "bn", "fr")
+_BOT_I18N = {
+    "ar": {"brand": "الحراج بلس", "latest": "أحدث الإعلانات",
+           "similar": "إعلانات مشابهة", "browse_instead": "تصفح بدلًا من ذلك",
+           "listing": "إعلان",
+           "ended_sold": "هذا الإعلان تم بيعه — لم يعد متاحًا للتواصل.",
+           "ended": "هذا الإعلان منتهٍ — لم يعد متاحًا للتواصل.",
+           "ended_removed": "انتهت فترة عرض هذا الإعلان وتمت إزالته من نتائج البحث.",
+           "desc": "تصفح أحدث {heading} على الحراج بلس. عدد الإعلانات المتاحة حاليًا: {count}.",
+           "count_line": "عدد الإعلانات العامة المتاحة: {count}",
+           "city_listings": "إعلانات {city}", "cat_listings": "إعلانات {category}",
+           "cat_in_city": "إعلانات {category} في {city}",
+           "categories_in": "فئات في {city}", "other_cities": "مدن أخرى",
+           "browse_also": "تصفح أيضًا",
+           "all_cat_country": "كل إعلانات {category} في {country}",
+           "all_city": "كل إعلانات {city}"},
+    "en": {"brand": "Alhraj Plus", "latest": "Latest listings",
+           "similar": "Similar listings", "browse_instead": "Browse instead",
+           "listing": "Listing",
+           "ended_sold": "This listing has been sold — it is no longer available to contact.",
+           "ended": "This listing has ended — it is no longer available to contact.",
+           "ended_removed": "This listing's display period ended and it was removed from search results.",
+           "desc": "Browse the latest {heading} on Alhraj Plus. Listings currently available: {count}.",
+           "count_line": "Public listings available: {count}",
+           "city_listings": "Listings in {city}", "cat_listings": "{category} listings",
+           "cat_in_city": "{category} listings in {city}",
+           "categories_in": "Categories in {city}",
+           "other_cities": "Other cities", "browse_also": "Browse also",
+           "all_cat_country": "All {category} listings in {country}",
+           "all_city": "All listings in {city}"},
+    "ur": {"brand": "الحراج پلس", "latest": "تازہ ترین اشتہارات",
+           "similar": "ملتے جلتے اشتہارات", "browse_instead": "اس کے بجائے دیکھیں",
+           "listing": "اشتہار",
+           "ended_sold": "یہ اشتہار فروخت ہو چکا ہے — اب رابطے کے لیے دستیاب نہیں۔",
+           "ended": "یہ اشتہار ختم ہو چکا ہے — اب رابطے کے لیے دستیاب نہیں۔",
+           "ended_removed": "اس اشتہار کی نمائش کی مدت ختم ہو گئی اور اسے تلاش کے نتائج سے ہٹا دیا گیا۔",
+           "desc": "الحراج پلس پر تازہ ترین {heading} دیکھیں۔ اس وقت دستیاب اشتہارات: {count}۔",
+           "count_line": "دستیاب عوامی اشتہارات: {count}",
+           "city_listings": "{city} میں اشتہارات", "cat_listings": "{category} کے اشتہارات",
+           "cat_in_city": "{city} میں {category} کے اشتہارات",
+           "categories_in": "{city} میں زمرے", "other_cities": "دوسرے شہر",
+           "browse_also": "یہ بھی دیکھیں",
+           "all_cat_country": "{country} میں {category} کے تمام اشتہارات",
+           "all_city": "{city} کے تمام اشتہارات"},
+    "hi": {"brand": "Alhraj Plus", "latest": "नवीनतम विज्ञापन",
+           "similar": "मिलते-जुलते विज्ञापन", "browse_instead": "इसके बजाय देखें",
+           "listing": "विज्ञापन",
+           "ended_sold": "यह विज्ञापन बिक चुका है — अब संपर्क के लिए उपलब्ध नहीं है।",
+           "ended": "यह विज्ञापन समाप्त हो चुका है — अब संपर्क के लिए उपलब्ध नहीं है।",
+           "ended_removed": "इस विज्ञापन की प्रदर्शन अवधि समाप्त हो गई और इसे खोज परिणामों से हटा दिया गया।",
+           "desc": "Alhraj Plus पर नवीनतम {heading} देखें। वर्तमान में उपलब्ध विज्ञापन: {count}।",
+           "count_line": "उपलब्ध सार्वजनिक विज्ञापन: {count}",
+           "city_listings": "{city} में विज्ञापन", "cat_listings": "{category} विज्ञापन",
+           "cat_in_city": "{city} में {category} विज्ञापन",
+           "categories_in": "{city} में श्रेणियाँ",
+           "other_cities": "अन्य शहर", "browse_also": "यह भी देखें",
+           "all_cat_country": "{country} में सभी {category} विज्ञापन",
+           "all_city": "{city} के सभी विज्ञापन"},
+    "bn": {"brand": "Alhraj Plus", "latest": "সর্বশেষ বিজ্ঞাপন",
+           "similar": "একই ধরনের বিজ্ঞাপন", "browse_instead": "এর বদলে দেখুন",
+           "listing": "বিজ্ঞাপন",
+           "ended_sold": "এই বিজ্ঞাপনটি বিক্রি হয়ে গেছে — এখন আর যোগাযোগের জন্য উপলব্ধ নয়।",
+           "ended": "এই বিজ্ঞাপনটি শেষ হয়ে গেছে — এখন আর যোগাযোগের জন্য উপলব্ধ নয়।",
+           "ended_removed": "এই বিজ্ঞাপনের প্রদর্শনের মেয়াদ শেষ হয়েছে এবং অনুসন্ধানের ফলাফল থেকে সরিয়ে দেওয়া হয়েছে।",
+           "desc": "Alhraj Plus-এ সর্বশেষ {heading} দেখুন। বর্তমানে উপলব্ধ বিজ্ঞাপন: {count}।",
+           "count_line": "উপলব্ধ প্রকাশ্য বিজ্ঞাপন: {count}",
+           "city_listings": "{city}-এ বিজ্ঞাপন", "cat_listings": "{category} বিজ্ঞাপন",
+           "cat_in_city": "{city}-এ {category} বিজ্ঞাপন",
+           "categories_in": "{city}-এ বিভাগ", "other_cities": "অন্যান্য শহর",
+           "browse_also": "আরও দেখুন",
+           "all_cat_country": "{country}-এ সব {category} বিজ্ঞাপন",
+           "all_city": "{city}-এর সব বিজ্ঞাপন"},
+    "fr": {"brand": "Alhraj Plus", "latest": "Dernières annonces",
+           "similar": "Annonces similaires",
+           "browse_instead": "Parcourir à la place", "listing": "Annonce",
+           "ended_sold": "Cette annonce a été vendue — elle n'est plus disponible pour contact.",
+           "ended": "Cette annonce est terminée — elle n'est plus disponible pour contact.",
+           "ended_removed": "La période d'affichage de cette annonce est terminée et elle a été retirée des résultats de recherche.",
+           "desc": "Parcourez les dernières annonces {heading} sur Alhraj Plus. Annonces actuellement disponibles : {count}.",
+           "count_line": "Annonces publiques disponibles : {count}",
+           "city_listings": "Annonces à {city}", "cat_listings": "Annonces {category}",
+           "cat_in_city": "Annonces {category} à {city}",
+           "categories_in": "Catégories à {city}",
+           "other_cities": "Autres villes", "browse_also": "Parcourir aussi",
+           "all_cat_country": "Toutes les annonces {category} en {country}",
+           "all_city": "Toutes les annonces à {city}"},
+}
+
+
+def bot_lang(lang) -> str:
+    code = str(lang or "ar").strip().lower()[:2]
+    return code if code in BOT_LANGUAGES else "ar"
+
+
+def bot_strings(lang) -> dict:
+    return _BOT_I18N[bot_lang(lang)]
+
+
+def bot_dir(lang) -> str:
+    return "rtl" if bot_lang(lang) in ("ar", "ur") else "ltr"
+
+
 def city_seo_html(site: str, node: dict, count: int, listings: list,
                   listing_url_of, category: Optional[dict] = None,
                   category_links: Optional[list] = None,
                   sibling_links: Optional[list] = None,
                   capsule: Optional[dict] = None,
                   distinct_sellers: Optional[int] = None,
-                  link_blocks: Optional[list] = None) -> str:
+                  link_blocks: Optional[list] = None,
+                  lang: str = "ar") -> str:
     """City (or city+category) landing document for crawlers/agents.
 
     S3: gated by landing_gate (city >=10, city-category >=8, distinct
@@ -593,37 +707,55 @@ def city_seo_html(site: str, node: dict, count: int, listings: list,
     (ar + x-default: a city page has no other-country equivalent).
     """
     site = str(site or "").rstrip("/")
+    lang = bot_lang(lang)
+    t = bot_strings(lang)
     city_name = str(node.get("name_ar") or node.get("id") or "").strip()
+    city_display = (city_name if lang == "ar" else
+                    str(node.get("name_en") or city_name).strip())
     country = str(node.get("country_code") or node.get("country") or "").upper()
     country_name = COUNTRY_NAMES_AR.get(country, "")
     node_id = str(node.get("id") or "")
     city_path = f"/city/{quote(node_id, safe='-._~')}"
     if category:
         category_name = str(category.get("name_ar") or category.get("key") or "")
-        heading = f"إعلانات {category_name} في {city_name}"
+        category_display = (category_name if lang == "ar" else
+                            str(_tx.category_label(
+                                category.get("key"), lang, country)
+                                if category.get("key") else
+                                category.get("name_en")
+                                or category_name).strip())
+        heading = t["cat_in_city"].format(
+            category=category_display, city=city_display)
         canonical_path = (f"{city_path}/"
                           f"{quote(str(category.get('key') or ''), safe='-._~')}")
         page_type = "city-category"
     else:
         category_name = ""
-        heading = f"إعلانات {city_name}"
+        category_display = ""
+        heading = t["city_listings"].format(city=city_display)
         canonical_path = city_path
         page_type = "city"
     blocks = list(link_blocks or [])
     if category_links:
-        blocks.append((f"فئات في {city_name}", category_links))
+        blocks.append((t["categories_in"].format(city=city_display),
+                       category_links))
     if sibling_links:
-        blocks.append(("مدن أخرى", sibling_links))
+        blocks.append((t["other_cities"], sibling_links))
     if category:
         hub_url = (f"{site}/category/"
                    f"{quote(str(category.get('key') or ''), safe='-._~')}"
                    f"?country_code={country}")
-        blocks.append(("تصفح أيضًا", [
-            (f"كل إعلانات {category_name} في {country_name}", hub_url),
-            (f"كل إعلانات {city_name}", site + city_path),
+        blocks.append((t["browse_also"], [
+            (t["all_cat_country"].format(
+                category=category_display,
+                country=country_name if lang == "ar"
+                else country_name_i18n(country, lang)),
+             hub_url),
+            (t["all_city"].format(city=city_display), site + city_path),
         ]))
-    breadcrumb = [("الحراج بلس", f"{site}/"),
-                  (f"إعلانات {city_name}", site + city_path)]
+    breadcrumb = [(t["brand"], f"{site}/"),
+                  (t["city_listings"].format(city=city_display),
+                   site + city_path)]
     if category:
         breadcrumb.append((heading, site + canonical_path))
     about = {"@type": "City", "name": city_name,
@@ -634,25 +766,38 @@ def city_seo_html(site: str, node: dict, count: int, listings: list,
         canonical_path=canonical_path, country=country, count=count,
         listings=listings, listing_url_of=listing_url_of,
         capsule=capsule, distinct_sellers=distinct_sellers,
-        link_blocks=blocks, breadcrumb=breadcrumb, about=about)
+        link_blocks=blocks, breadcrumb=breadcrumb, about=about,
+        lang=lang, localized=True, capsule_place=city_display)
 
 
 def city_agent_markdown(site: str, node: dict, count: int, listings: list,
                         listing_url_of, category: Optional[dict] = None,
                         capsule: Optional[dict] = None,
-                        link_blocks: Optional[list] = None) -> str:
+                        link_blocks: Optional[list] = None,
+                        lang: str = "ar") -> str:
+    lang = bot_lang(lang)
+    t = bot_strings(lang)
     city_name = str(node.get("name_ar") or node.get("id") or "").strip()
+    city_display = (city_name if lang == "ar" else
+                    str(node.get("name_en") or city_name).strip())
     node_id = str(node.get("id") or "")
     if category:
-        heading = f"إعلانات {category.get('name_ar') or category.get('key')} في {city_name}"
+        category_display = (
+            str(category.get("name_ar") or category.get("key"))
+            if lang == "ar" else str(_tx.category_label(
+                category.get("key"), lang,
+                node.get("country_code")) or category.get("key")))
+        heading = t["cat_in_city"].format(
+            category=category_display, city=city_display)
         canonical_path = f"/city/{node_id}/{category.get('key')}"
     else:
-        heading = f"إعلانات {city_name}"
+        heading = t["city_listings"].format(city=city_display)
         canonical_path = f"/city/{node_id}"
     return landing_agent_markdown(
         site, heading=heading, canonical_path=canonical_path,
         count=count, listings=listings, listing_url_of=listing_url_of,
-        capsule=capsule, link_blocks=link_blocks)
+        capsule=capsule, link_blocks=link_blocks, lang=lang,
+        capsule_place=city_display)
 
 
 # ---- site identity schema (Organization + WebSite) ---------------------
@@ -818,10 +963,13 @@ def listing_lifecycle_state(listing: dict,
 
 
 def ended_banner_ar(listing: dict) -> str:
+    return ended_banner(listing, "ar")
+
+
+def ended_banner(listing: dict, lang: str = "ar") -> str:
+    t = bot_strings(lang)
     status = str(listing.get("status") or "").strip().lower()
-    if status == "sold":
-        return "هذا الإعلان تم بيعه — لم يعد متاحًا للتواصل."
-    return "هذا الإعلان منتهٍ — لم يعد متاحًا للتواصل."
+    return t["ended_sold"] if status == "sold" else t["ended"]
 
 
 def apply_ended_schema(schema: dict, listing: dict, canonical: str,
@@ -860,13 +1008,15 @@ def apply_ended_schema(schema: dict, listing: dict, canonical: str,
     return schema
 
 
-def similar_listings_html(listings: list, listing_url_of) -> str:
+def similar_listings_html(listings: list, listing_url_of,
+                          lang: str = "ar") -> str:
     if not listings:
         return ""
     shown, _ = _listing_items_html(listings, listing_url_of)
     if not shown:
         return ""
-    return f"<h2>إعلانات مشابهة</h2><ul>{shown}</ul>"
+    heading = bot_strings(lang)["similar"]
+    return f"<h2>{html_escape(heading, quote=True)}</h2><ul>{shown}</ul>"
 
 
 def similar_listings_markdown(listings: list, listing_url_of) -> list:
@@ -885,40 +1035,42 @@ def similar_listings_markdown(listings: list, listing_url_of) -> list:
 def listing_gone_html(site: str, listing: dict, similar: list,
                       listing_url_of, category_label: str = "",
                       category_url: str = "", city_label: str = "",
-                      city_url: str = "") -> str:
+                      city_url: str = "", lang: str = "ar") -> str:
     """Structured 410 document: what ended, and where to go instead."""
     site = str(site or "").rstrip("/")
-    title = str(listing.get("title") or "إعلان").strip()[:200]
-    banner = ended_banner_ar(listing)
+    lang = bot_lang(lang)
+    t = bot_strings(lang)
+    title = str(listing.get("title") or t["listing"]).strip()[:200]
+    banner = ended_banner(listing, lang)
     links = []
     if category_url:
         links.append(
             f'<li><a href="{html_escape(category_url, quote=True)}">'
-            f'إعلانات {html_escape(category_label or "الفئة", quote=True)}'
+            f'{html_escape(t["cat_listings"].format(category=category_label or t["listing"]), quote=True)}'
             f'</a></li>')
     if city_url:
         links.append(
             f'<li><a href="{html_escape(city_url, quote=True)}">'
-            f'إعلانات {html_escape(city_label or "المدينة", quote=True)}'
+            f'{html_escape(t["city_listings"].format(city=city_label or t["listing"]), quote=True)}'
             f'</a></li>')
-    links_block = (f"<h2>تصفح بدلًا من ذلك</h2><ul>{''.join(links)}</ul>"
-                   if links else "")
+    links_block = (f"<h2>{html_escape(t['browse_instead'], quote=True)}</h2>"
+                   f"<ul>{''.join(links)}</ul>" if links else "")
     return f'''<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="{lang}" dir="{bot_dir(lang)}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, follow" />
-<title>{html_escape(title, quote=True)} | الحراج بلس</title>
+<title>{html_escape(title, quote=True)} | {html_escape(t["brand"], quote=True)}</title>
 </head>
 <body>
 <main>
-<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <span>{html_escape(title, quote=True)}</span></nav>
+<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">{html_escape(t["brand"], quote=True)}</a> › <span>{html_escape(title, quote=True)}</span></nav>
 <h1>{html_escape(title, quote=True)}</h1>
 <p><strong>{html_escape(banner, quote=True)}</strong></p>
-<p>انتهت فترة عرض هذا الإعلان وتمت إزالته من نتائج البحث.</p>
+<p>{html_escape(t["ended_removed"], quote=True)}</p>
 {links_block}
-{similar_listings_html(similar or [], listing_url_of)}
+{similar_listings_html(similar or [], listing_url_of, lang=lang)}
 </main>
 </body>
 </html>'''
@@ -2115,6 +2267,622 @@ def answer_intro_ar(kind: str, category_label_ar: str, city_name: str,
         f"المعلنون للمقارنة قبل التواصل.")
 
 
+
+# ---- Landing localisation (headings + fact capsule, hreflang) --------
+# Generated landing content (heading, capsule, price phrases, chrome)
+# is now produced per BOT_LANGUAGES from the same live facts, so an
+# indexable landing may advertise ?lang= variants via hreflang.
+# User-written listing titles and proper place names stay as published.
+COUNTRY_NAMES_I18N = {
+    "ar": COUNTRY_NAMES_AR, "en": COUNTRY_NAMES_EN,
+    "ur": {"SA": "سعودی عرب", "AE": "متحدہ عرب امارات", "KW": "کویت",
+           "QA": "قطر", "BH": "بحرین", "OM": "عمان", "EG": "مصر"},
+    "hi": {"SA": "सऊदी अरब", "AE": "संयुक्त अरब अमीरात", "KW": "कुवैत",
+           "QA": "क़तर", "BH": "बहरीन", "OM": "ओमान", "EG": "मिस्र"},
+    "bn": {"SA": "সৌদি আরব", "AE": "সংযুক্ত আরব আমিরাত", "KW": "কুয়েত",
+           "QA": "কাতার", "BH": "বাহরাইন", "OM": "ওমান", "EG": "মিশর"},
+    "fr": {"SA": "Arabie saoudite", "AE": "Émirats arabes unis",
+           "KW": "Koweït", "QA": "Qatar", "BH": "Bahreïn",
+           "OM": "Oman", "EG": "Égypte"},
+}
+
+
+def country_name_i18n(country: str, lang: str = "ar") -> str:
+    code = str(country or "").upper()
+    return COUNTRY_NAMES_I18N.get(bot_lang(lang), {}).get(
+        code, COUNTRY_NAMES_EN.get(code, code))
+
+
+_FACET_HEADING_I18N = {
+    "الأحياء الأكثر ظهورًا": {
+        "en": "Most frequent districts", "ur": "سب سے زیادہ ظاہر ہونے والے علاقے",
+        "hi": "सबसे अधिक दिखने वाले इलाके", "bn": "সবচেয়ে বেশি দেখা এলাকা",
+        "fr": "Quartiers les plus fréquents"},
+    "المدن الأكثر ظهورًا": {
+        "en": "Most frequent cities", "ur": "سب سے زیادہ ظاہر ہونے والے شہر",
+        "hi": "सबसे अधिक दिखने वाले शहर", "bn": "সবচেয়ে বেশি দেখা শহর",
+        "fr": "Villes les plus fréquentes"},
+    "الموديلات الأكثر ظهورًا": {
+        "en": "Most frequent models", "ur": "سب سے زیادہ ظاہر ہونے والے ماڈل",
+        "hi": "सबसे अधिक दिखने वाले मॉडल", "bn": "সবচেয়ে বেশি দেখা মডেল",
+        "fr": "Modèles les plus fréquents"},
+    "القطاعات الأكثر ظهورًا": {
+        "en": "Most frequent sectors", "ur": "سب سے زیادہ ظاہر ہونے والے شعبے",
+        "hi": "सबसे अधिक दिखने वाले क्षेत्र", "bn": "সবচেয়ে বেশি দেখা খাত",
+        "fr": "Secteurs les plus fréquents"},
+    "التصنيفات الفرعية الأكثر ظهورًا": {
+        "en": "Most frequent subcategories",
+        "ur": "سب سے زیادہ ظاہر ہونے والی ذیلی اقسام",
+        "hi": "सबसे अधिक दिखने वाली उपश्रेणियाँ",
+        "bn": "সবচেয়ে বেশি দেখা উপবিভাগ",
+        "fr": "Sous-catégories les plus fréquentes"},
+}
+
+# Block headings the server passes in Arabic; translated at render so
+# a localised document does not keep Arabic section titles. Labels
+# that embed a place/make are handled by prefix patterns below.
+_BLOCK_HEADING_I18N = {
+    "مدن أخرى": {"en": "Other cities", "ur": "دوسرے شہر",
+                 "hi": "अन्य शहर", "bn": "অন্যান্য শহর",
+                 "fr": "Autres villes"},
+    "تصفح أيضًا": {"en": "Browse also", "ur": "یہ بھی دیکھیں",
+                   "hi": "यह भी देखें", "bn": "আরও দেখুন",
+                   "fr": "Parcourir aussi"},
+    "تقرير أسعار السوق": {"en": "Market price report",
+                         "ur": "مارکیٹ قیمت رپورٹ",
+                         "hi": "बाज़ार मूल्य रिपोर्ट",
+                         "bn": "বাজারের দামের প্রতিবেদন",
+                         "fr": "Rapport des prix du marché"},
+    "أدلة شراء ذات صلة": {"en": "Related buying guides",
+                          "ur": "متعلقہ خریداری گائیڈز",
+                          "hi": "संबंधित खरीद गाइड",
+                          "bn": "সম্পর্কিত কেনার গাইড",
+                          "fr": "Guides d'achat associés"},
+    "حسب المدينة": {"en": "By city", "ur": "شہر کے مطابق",
+                    "hi": "शहर के अनुसार", "bn": "শহর অনুযায়ী",
+                    "fr": "Par ville"},
+    "قطاعات أخرى": {"en": "Other sectors", "ur": "دیگر شعبے",
+                    "hi": "अन्य क्षेत्र", "bn": "অন্যান্য খাত",
+                    "fr": "Autres secteurs"},
+    "موديلات في هذه المدينة": {"en": "Models in this city",
+                               "ur": "اس شہر میں ماڈل",
+                               "hi": "इस शहर में मॉडल",
+                               "bn": "এই শহরে মডেল",
+                               "fr": "Modèles dans cette ville"},
+    "قطاعات وظائف في هذه المدينة": {
+        "en": "Job sectors in this city", "ur": "اس شہر میں ملازمت کے شعبے",
+        "hi": "इस शहर में नौकरी क्षेत्र", "bn": "এই শহরে চাকরির খাত",
+        "fr": "Secteurs d'emploi dans cette ville"},
+    "إجابات شراء محلية": {"en": "Local buying answers",
+                          "ur": "مقامی خریداری کے جوابات",
+                          "hi": "स्थानीय खरीद उत्तर",
+                          "bn": "স্থানীয় কেনার উত্তর",
+                          "fr": "Réponses d'achat locales"},
+    "الموديلات الأكثر طلبًا": {"en": "Most sought-after models",
+                               "ur": "سب سے زیادہ مطلوب ماڈل",
+                               "hi": "सबसे अधिक खोजे जाने वाले मॉडल",
+                               "bn": "সবচেয়ে বেশি খোঁজা মডেল",
+                               "fr": "Modèles les plus recherchés"},
+    "قطاعات الوظائف": {"en": "Job sectors", "ur": "ملازمت کے شعبے",
+                       "hi": "नौकरी क्षेत्र", "bn": "চাকরির খাত",
+                       "fr": "Secteurs d'emploi"},
+    "دول أخرى": {"en": "Other countries", "ur": "دیگر ممالک",
+                 "hi": "अन्य देश", "bn": "অন্যান্য দেশ",
+                 "fr": "Autres pays"},
+    "الأقل سعرًا": {"en": "Lowest price", "ur": "سب سے کم قیمت",
+                    "hi": "सबसे कम कीमत", "bn": "সর্বনিম্ন দাম",
+                    "fr": "Prix le plus bas"},
+    "الأكثر مشاهدة": {"en": "Most viewed", "ur": "سب سے زیادہ دیکھے گئے",
+                      "hi": "सबसे अधिक देखे गए", "bn": "সবচেয়ে বেশি দেখা",
+                      "fr": "Les plus consultées"},
+}
+
+
+def localize_block_heading(heading: str, lang: str) -> str:
+    lang = bot_lang(lang)
+    text = str(heading or "")
+    if lang == "ar":
+        return text
+    hit = _BLOCK_HEADING_I18N.get(text, {}).get(lang)
+    if hit:
+        return hit
+    # "موديلات {make} أخرى في {place}" / "موديلات {make} أخرى" /
+    # "قطاعات أخرى في {place}" / "{make} {model} حسب المدينة" /
+    # "فئات أخرى في {place}" / "{category} حسب المدينة": keep the
+    # proper nouns, translate the frame.
+    frames = [
+        (r"^موديلات (.+) أخرى في (.+)$",
+         {"en": "Other {a} models in {b}", "ur": "{b} میں {a} کے دیگر ماڈل",
+          "hi": "{b} में {a} के अन्य मॉडल", "bn": "{b}-এ {a}-এর অন্যান্য মডেল",
+          "fr": "Autres modèles {a} à {b}"}),
+        (r"^موديلات (.+) أخرى$",
+         {"en": "Other {a} models", "ur": "{a} کے دیگر ماڈل",
+          "hi": "{a} के अन्य मॉडल", "bn": "{a}-এর অন্যান্য মডেল",
+          "fr": "Autres modèles {a}"}),
+        (r"^قطاعات أخرى في (.+)$",
+         {"en": "Other sectors in {a}", "ur": "{a} میں دیگر شعبے",
+          "hi": "{a} में अन्य क्षेत्र", "bn": "{a}-এ অন্যান্য খাত",
+          "fr": "Autres secteurs à {a}"}),
+        (r"^فئات أخرى في (.+)$",
+         {"en": "Other categories in {a}", "ur": "{a} میں دیگر اقسام",
+          "hi": "{a} में अन्य श्रेणियाँ", "bn": "{a}-এ অন্যান্য বিভাগ",
+          "fr": "Autres catégories à {a}"}),
+        (r"^(.+) حسب المدينة$",
+         {"en": "{a} by city", "ur": "{a} شہر کے مطابق",
+          "hi": "{a} शहर के अनुसार", "bn": "{a} শহর অনুযায়ী",
+          "fr": "{a} par ville"}),
+    ]
+    for pattern, templates in frames:
+        match = re.match(pattern, text)
+        if match:
+            groups = match.groups()
+            return templates[lang].format(
+                a=groups[0], b=groups[1] if len(groups) > 1 else "")
+    return text
+
+
+_CAPSULE_I18N = {
+    "en": {
+        "intro": "There are currently {count} listings in {place}",
+        "intro_jobs": "There are currently {count} jobs in {place}",
+        "updated": ", last updated on {date}",
+        "scope_sample": "among the latest {n} listings",
+        "scope_sample_jobs": "among the latest {n} jobs",
+        "scope_all": "among the current listings",
+        "stats_price": "Advertised prices {scope} ({n} listings with a stated price) range from {min} to {max} {currency}, with a median of {median} {currency}.",
+        "stats_salary": "Advertised monthly salaries {scope} ({n} jobs stating a monthly salary) range from {min} to {max} {currency} per month, with a median of {median} {currency} per month.",
+        "salary_disclosed": "Of these, {n} jobs state the salary explicitly.",
+        "salary_after": "Salaries are set after the interview for these jobs.",
+        "priced": "Of these, {n} listings have a stated price.",
+        "rate": "Of these, {n} services have a stated starting price.",
+        "foreign": "Prices are stated in currencies other than the market currency.",
+        "on_request": "Prices are available on contacting the advertisers.",
+        "free": "Of these, {n} listings are free.",
+        "facet_scope": " (among the latest {n})",
+    },
+    "ur": {
+        "intro": "اس وقت {place} میں {count} اشتہارات موجود ہیں",
+        "intro_jobs": "اس وقت {place} میں {count} ملازمتیں موجود ہیں",
+        "updated": "، آخری تازہ کاری {date} کو",
+        "scope_sample": "تازہ ترین {n} اشتہارات میں",
+        "scope_sample_jobs": "تازہ ترین {n} ملازمتوں میں",
+        "scope_all": "موجودہ اشتہارات میں",
+        "stats_price": "اشتہار شدہ قیمتیں {scope} ({n} اشتہارات جن کی قیمت درج ہے) {min} سے {max} {currency} تک ہیں، اور درمیانی قیمت {median} {currency} ہے۔",
+        "stats_salary": "اشتہار شدہ ماہانہ تنخواہیں {scope} ({n} ملازمتیں جن میں ماہانہ تنخواہ درج ہے) {min} سے {max} {currency} ماہانہ تک ہیں، اور درمیانی تنخواہ {median} {currency} ماہانہ ہے۔",
+        "salary_disclosed": "ان میں سے {n} ملازمتوں میں تنخواہ واضح طور پر درج ہے۔",
+        "salary_after": "ان ملازمتوں کی تنخواہ انٹرویو کے بعد طے ہوتی ہے۔",
+        "priced": "ان میں سے {n} اشتہارات کی قیمت درج ہے۔",
+        "rate": "ان میں سے {n} خدمات کی ابتدائی قیمت درج ہے۔",
+        "foreign": "قیمتیں مارکیٹ کی کرنسی کے علاوہ دیگر کرنسیوں میں درج ہیں۔",
+        "on_request": "قیمتیں اشتہار دینے والوں سے رابطے پر دستیاب ہیں۔",
+        "free": "ان میں سے {n} اشتہارات مفت ہیں۔",
+        "facet_scope": " (تازہ ترین {n} میں)",
+    },
+    "hi": {
+        "intro": "इस समय {place} में {count} विज्ञापन हैं",
+        "intro_jobs": "इस समय {place} में {count} नौकरियाँ हैं",
+        "updated": ", अंतिम अपडेट {date} को",
+        "scope_sample": "नवीनतम {n} विज्ञापनों में",
+        "scope_sample_jobs": "नवीनतम {n} नौकरियों में",
+        "scope_all": "वर्तमान विज्ञापनों में",
+        "stats_price": "विज्ञापित कीमतें {scope} ({n} विज्ञापन जिनकी कीमत दर्ज है) {min} से {max} {currency} तक हैं, और मध्यिका {median} {currency} है।",
+        "stats_salary": "विज्ञापित मासिक वेतन {scope} ({n} नौकरियाँ जिनमें मासिक वेतन दर्ज है) {min} से {max} {currency} प्रति माह तक हैं, और मध्यिका {median} {currency} प्रति माह है।",
+        "salary_disclosed": "इनमें से {n} नौकरियों में वेतन स्पष्ट रूप से दर्ज है।",
+        "salary_after": "इन नौकरियों का वेतन साक्षात्कार के बाद तय होता है।",
+        "priced": "इनमें से {n} विज्ञापनों की कीमत दर्ज है।",
+        "rate": "इनमें से {n} सेवाओं की प्रारंभिक कीमत दर्ज है।",
+        "foreign": "कीमतें बाज़ार की मुद्रा के अलावा अन्य मुद्राओं में दर्ज हैं।",
+        "on_request": "कीमतें विज्ञापनदाताओं से संपर्क करने पर उपलब्ध हैं।",
+        "free": "इनमें से {n} विज्ञापन मुफ़्त हैं।",
+        "facet_scope": " (नवीनतम {n} में)",
+    },
+    "bn": {
+        "intro": "বর্তমানে {place}-এ {count}টি বিজ্ঞাপন আছে",
+        "intro_jobs": "বর্তমানে {place}-এ {count}টি চাকরি আছে",
+        "updated": ", সর্বশেষ হালনাগাদ {date}",
+        "scope_sample": "সর্বশেষ {n}টি বিজ্ঞাপনের মধ্যে",
+        "scope_sample_jobs": "সর্বশেষ {n}টি চাকরির মধ্যে",
+        "scope_all": "বর্তমান বিজ্ঞাপনগুলোর মধ্যে",
+        "stats_price": "বিজ্ঞাপিত দাম {scope} ({n}টি বিজ্ঞাপনে দাম উল্লেখ আছে) {min} থেকে {max} {currency} পর্যন্ত, এবং মধ্যমা {median} {currency}।",
+        "stats_salary": "বিজ্ঞাপিত মাসিক বেতন {scope} ({n}টি চাকরিতে মাসিক বেতন উল্লেখ আছে) {min} থেকে {max} {currency} প্রতি মাসে পর্যন্ত, এবং মধ্যমা {median} {currency} প্রতি মাসে।",
+        "salary_disclosed": "এর মধ্যে {n}টি চাকরিতে বেতন স্পষ্টভাবে উল্লেখ আছে।",
+        "salary_after": "এই চাকরিগুলোর বেতন সাক্ষাৎকারের পর নির্ধারিত হয়।",
+        "priced": "এর মধ্যে {n}টি বিজ্ঞাপনে দাম উল্লেখ আছে।",
+        "rate": "এর মধ্যে {n}টি সেবায় শুরুর দাম উল্লেখ আছে।",
+        "foreign": "দাম বাজারের মুদ্রা ছাড়া অন্য মুদ্রায় উল্লেখ আছে।",
+        "on_request": "বিজ্ঞাপনদাতাদের সঙ্গে যোগাযোগ করলে দাম জানা যাবে।",
+        "free": "এর মধ্যে {n}টি বিজ্ঞাপন বিনামূল্যে।",
+        "facet_scope": " (সর্বশেষ {n}টির মধ্যে)",
+    },
+    "fr": {
+        "intro": "Il y a actuellement {count} annonces à {place}",
+        "intro_jobs": "Il y a actuellement {count} emplois à {place}",
+        "updated": ", dernière mise à jour le {date}",
+        "scope_sample": "parmi les {n} dernières annonces",
+        "scope_sample_jobs": "parmi les {n} derniers emplois",
+        "scope_all": "parmi les annonces actuelles",
+        "stats_price": "Les prix annoncés {scope} ({n} annonces avec un prix indiqué) vont de {min} à {max} {currency}, avec une médiane de {median} {currency}.",
+        "stats_salary": "Les salaires mensuels annoncés {scope} ({n} emplois indiquant un salaire mensuel) vont de {min} à {max} {currency} par mois, avec une médiane de {median} {currency} par mois.",
+        "salary_disclosed": "Parmi eux, {n} emplois indiquent explicitement le salaire.",
+        "salary_after": "Les salaires de ces emplois sont fixés après l'entretien.",
+        "priced": "Parmi elles, {n} annonces ont un prix indiqué.",
+        "rate": "Parmi eux, {n} services ont un prix de départ indiqué.",
+        "foreign": "Les prix sont indiqués dans des devises autres que celle du marché.",
+        "on_request": "Les prix sont disponibles en contactant les annonceurs.",
+        "free": "Parmi elles, {n} annonces sont gratuites.",
+        "facet_scope": " (parmi les {n} dernières)",
+    },
+}
+
+
+def capsule_text(capsule: Optional[dict], lang: str = "ar",
+                 place_name: Optional[str] = None) -> Optional[str]:
+    """Fact capsule in `lang`, from the same structured facts as
+    text_ar (never a translation of a different claim). Legacy
+    capsules without the structured fields return None for non-Arabic
+    so callers fall back to the translated description template
+    instead of leaking Arabic capsule text into another language."""
+    capsule = capsule or {}
+    lang = bot_lang(lang)
+    if lang == "ar":
+        return capsule.get("text_ar") or None
+    if "place_name" not in capsule and place_name is None:
+        return None
+    t = _CAPSULE_I18N[lang]
+    is_jobs = bool(capsule.get("is_jobs"))
+    count = int(capsule.get("count") or 0)
+    sample_n = int(capsule.get("sample_n") or 0)
+    truncated = bool(capsule.get("truncated"))
+    place = place_name or capsule.get("place_name") or ""
+    # A country place name localises; a city name is a proper noun.
+    for code, arabic in COUNTRY_NAMES_AR.items():
+        if place == arabic:
+            place = country_name_i18n(code, lang)
+            break
+    stats = capsule.get("stats")
+    currency = str((stats or {}).get("currency_code")
+                   or capsule.get("currency_code") or "")
+    sentences = [(t["intro_jobs"] if is_jobs else t["intro"]).format(
+        count=count, place=place)]
+    if capsule.get("updated_at"):
+        sentences[0] += t["updated"].format(date=capsule["updated_at"])
+    sentences[0] += "."
+    if stats:
+        scope = ((t["scope_sample_jobs"] if is_jobs else t["scope_sample"])
+                 .format(n=sample_n) if truncated else t["scope_all"])
+        sentences.append(
+            (t["stats_salary"] if is_jobs else t["stats_price"]).format(
+                scope=scope, n=stats.get("n"),
+                min=_fmt_amount(stats["min"]), max=_fmt_amount(stats["max"]),
+                median=_fmt_amount(stats["median"]), currency=currency))
+    elif is_jobs:
+        disclosed = int(capsule.get("salary_disclosed") or 0)
+        sentences.append(t["salary_disclosed"].format(n=disclosed)
+                         if disclosed else t["salary_after"])
+    elif int(capsule.get("priced_count") or 0):
+        sentences.append(t["priced"].format(n=capsule["priced_count"]))
+    elif int(capsule.get("rate_count") or 0):
+        sentences.append(t["rate"].format(n=capsule["rate_count"]))
+    elif int(capsule.get("foreign_count") or 0):
+        sentences.append(t["foreign"])
+    elif int(capsule.get("on_request_count") or 0):
+        sentences.append(t["on_request"])
+    if int(capsule.get("rate_count") or 0) and stats:
+        sentences.append(t["rate"].format(n=capsule["rate_count"]))
+    if int(capsule.get("free_count") or 0):
+        sentences.append(t["free"].format(n=capsule["free_count"]))
+    facets_i18n = capsule.get("facets_i18n") or []
+    for index, (heading, entries) in enumerate(capsule.get("facets") or []):
+        labels = None
+        if index < len(facets_i18n) and isinstance(facets_i18n[index], dict):
+            labels = (facets_i18n[index].get("labels") or {}).get(lang)
+        listed_entries = []
+        for pos, (label, n) in enumerate(entries[:5]):
+            shown = (labels[pos] if labels and pos < len(labels)
+                     and labels[pos] else label)
+            listed_entries.append(f"{shown} ({n})")
+        shown_heading = _FACET_HEADING_I18N.get(
+            heading, {}).get(lang, heading)
+        scope = t["facet_scope"].format(n=sample_n) if truncated else ""
+        sentences.append(
+            f"{shown_heading}{scope}: {', '.join(listed_entries)}.")
+    return " ".join(sentences)
+
+
+_MODEL_NOUN_I18N = {
+    "cars": {"en": "Cars", "ur": "گاڑیاں", "hi": "कारें",
+             "bn": "গাড়ি", "fr": "Voitures"},
+    "phones": {"en": "Phones", "ur": "فون", "hi": "फ़ोन",
+               "bn": "ফোন", "fr": "Téléphones"},
+}
+_FOR_SALE_I18N = {
+    "en": "{noun} {make} {model} for sale in {place}",
+    "ur": "{place} میں فروخت کے لیے {noun} {make} {model}",
+    "hi": "{place} में बिक्री के लिए {noun} {make} {model}",
+    "bn": "{place}-এ বিক্রির জন্য {noun} {make} {model}",
+    "fr": "{noun} {make} {model} à vendre à {place}",
+}
+_JOBS_IN_I18N = {
+    "en": "{sector} jobs in {place}",
+    "ur": "{place} میں {sector} ملازمتیں",
+    "hi": "{place} में {sector} नौकरियाँ",
+    "bn": "{place}-এ {sector} চাকরি",
+    "fr": "Emplois {sector} à {place}",
+}
+_ANSWER_WORD_I18N = {
+    "cheapest": {"en": "Cheapest", "ur": "سب سے سستے", "hi": "सबसे सस्ते",
+                 "bn": "সবচেয়ে সস্তা", "fr": "Les moins chers"},
+    "best": {"en": "Best", "ur": "بہترین", "hi": "सर्वश्रेष्ठ",
+             "bn": "সেরা", "fr": "Les meilleurs"},
+}
+_IN_PLACE_I18N = {
+    "en": "{what} in {place}", "ur": "{place} میں {what}",
+    "hi": "{place} में {what}", "bn": "{place}-এ {what}",
+    "fr": "{what} à {place}",
+}
+
+
+def model_heading(category: str, make: str, model: str, country: str,
+                  city_name: Optional[str] = None,
+                  lang: str = "ar") -> str:
+    lang = bot_lang(lang)
+    if lang == "ar":
+        return model_heading_ar(category, make, model, country,
+                                city_name=city_name)
+    noun = _MODEL_NOUN_I18N.get(category, {}).get(
+        lang, bot_strings(lang)["latest"].split()[-1])
+    place = city_name or country_name_i18n(country, lang)
+    return _FOR_SALE_I18N[lang].format(
+        noun=noun, make=make, model=model, place=place)
+
+
+def sector_label(sector_key: str, country: Optional[str] = None,
+                 lang: str = "ar") -> str:
+    return _tx.subcategory_label("jobs", sector_key, bot_lang(lang),
+                                 country)
+
+
+def sector_heading(sector_key: str, country: str,
+                   city_name: Optional[str] = None,
+                   lang: str = "ar") -> str:
+    lang = bot_lang(lang)
+    if lang == "ar":
+        return sector_heading_ar(sector_key, country, city_name=city_name)
+    place = city_name or country_name_i18n(country, lang)
+    return _JOBS_IN_I18N[lang].format(
+        sector=sector_label(sector_key, country, lang), place=place)
+
+
+def answer_heading(kind: str, category_label_localized: str,
+                   city_name: str, lang: str = "ar") -> str:
+    lang = bot_lang(lang)
+    if lang == "ar":
+        return answer_heading_ar(kind, category_label_localized, city_name)
+    word = _ANSWER_WORD_I18N["cheapest" if kind == "cheapest" else "best"][lang]
+    return _IN_PLACE_I18N[lang].format(
+        what=f"{word} {category_label_localized}", place=city_name)
+
+
+_ANSWER_INTRO_I18N = {
+    "en": {
+        "cheapest": "The cheapest {label} currently advertised in {place}{date} is “{title}” at {price} {currency}, {scope}. The ranking below is by lowest price, and prices are as published by the advertisers.",
+        "cheapest_none": "There are not enough advertised prices to rank the cheapest {label} in {place}{date}; {count} live listings are currently available.",
+        "best": "The platform does not rank listing quality, so the most viewed {label} currently in {place}{date} are shown here, {scope}, with advertised prices as published by the advertisers for comparison before contacting.",
+        "date": " as of {date}",
+        "scope_sample": "among the latest {sample} of {count} listings",
+        "scope_all_cheapest": "among {count} live listings in the city",
+        "scope_all_best": "among {count} live listings",
+    },
+    "ur": {
+        "cheapest": "{place} میں اس وقت اشتہار شدہ سب سے سستے {label}{date} «{title}» ہیں جن کی قیمت {price} {currency} ہے، {scope}۔ نیچے درجہ بندی سب سے کم قیمت کے مطابق ہے، اور قیمتیں اشتہار دینے والوں کی شائع کردہ ہیں۔",
+        "cheapest_none": "{place} میں سب سے سستے {label} کی درجہ بندی کے لیے کافی اشتہار شدہ قیمتیں نہیں ہیں{date}؛ اس وقت {count} لائیو اشتہارات دستیاب ہیں۔",
+        "best": "پلیٹ فارم اشتہارات کے معیار کی درجہ بندی نہیں کرتا، اس لیے {place} میں اس وقت سب سے زیادہ دیکھے جانے والے {label} یہاں دکھائے گئے ہیں{date}، {scope}، رابطے سے پہلے موازنے کے لیے اشتہار دینے والوں کی شائع کردہ قیمتوں کے ساتھ۔",
+        "date": " {date} تک",
+        "scope_sample": "{count} اشتہارات میں سے تازہ ترین {sample} میں",
+        "scope_all_cheapest": "شہر کے {count} لائیو اشتہارات میں",
+        "scope_all_best": "{count} لائیو اشتہارات میں",
+    },
+    "hi": {
+        "cheapest": "{place} में इस समय विज्ञापित सबसे सस्ते {label}{date} «{title}» हैं जिनकी कीमत {price} {currency} है, {scope}। नीचे क्रम सबसे कम कीमत के अनुसार है, और कीमतें विज्ञापनदाताओं द्वारा प्रकाशित हैं।",
+        "cheapest_none": "{place} में सबसे सस्ते {label} का क्रम तय करने के लिए पर्याप्त विज्ञापित कीमतें नहीं हैं{date}; इस समय {count} लाइव विज्ञापन उपलब्ध हैं।",
+        "best": "प्लेटफ़ॉर्म विज्ञापनों की गुणवत्ता का क्रम नहीं तय करता, इसलिए {place} में इस समय सबसे अधिक देखे जाने वाले {label} यहाँ दिखाए गए हैं{date}, {scope}, संपर्क से पहले तुलना के लिए विज्ञापनदाताओं द्वारा प्रकाशित कीमतों के साथ।",
+        "date": " {date} तक",
+        "scope_sample": "{count} विज्ञापनों में से नवीनतम {sample} में",
+        "scope_all_cheapest": "शहर के {count} लाइव विज्ञापनों में",
+        "scope_all_best": "{count} लाइव विज्ञापनों में",
+    },
+    "bn": {
+        "cheapest": "{place}-এ বর্তমানে বিজ্ঞাপিত সবচেয়ে সস্তা {label}{date} হলো «{title}» যার দাম {price} {currency}, {scope}। নিচের ক্রম সর্বনিম্ন দাম অনুযায়ী, এবং দাম বিজ্ঞাপনদাতাদের প্রকাশিত।",
+        "cheapest_none": "{place}-এ সবচেয়ে সস্তা {label}-এর ক্রম নির্ধারণের জন্য যথেষ্ট বিজ্ঞাপিত দাম নেই{date}; বর্তমানে {count}টি লাইভ বিজ্ঞাপন পাওয়া যাচ্ছে।",
+        "best": "প্ল্যাটফর্ম বিজ্ঞাপনের মানের ক্রম নির্ধারণ করে না, তাই {place}-এ বর্তমানে সবচেয়ে বেশি দেখা {label} এখানে দেখানো হয়েছে{date}, {scope}, যোগাযোগের আগে তুলনার জন্য বিজ্ঞাপনদাতাদের প্রকাশিত দামসহ।",
+        "date": " {date} পর্যন্ত",
+        "scope_sample": "{count}টি বিজ্ঞাপনের মধ্যে সর্বশেষ {sample}টির মধ্যে",
+        "scope_all_cheapest": "শহরের {count}টি লাইভ বিজ্ঞাপনের মধ্যে",
+        "scope_all_best": "{count}টি লাইভ বিজ্ঞাপনের মধ্যে",
+    },
+    "fr": {
+        "cheapest": "Les {label} les moins chers actuellement annoncés à {place}{date} sont « {title} » à {price} {currency}, {scope}. Le classement ci-dessous est par prix croissant, et les prix sont ceux publiés par les annonceurs.",
+        "cheapest_none": "Il n'y a pas assez de prix annoncés pour classer les {label} les moins chers à {place}{date} ; {count} annonces actives sont actuellement disponibles.",
+        "best": "La plateforme ne classe pas la qualité des annonces, donc les {label} les plus consultés actuellement à {place}{date} sont affichés ici, {scope}, avec les prix annoncés tels que publiés par les annonceurs pour comparer avant de contacter.",
+        "date": " au {date}",
+        "scope_sample": "parmi les {sample} dernières annonces sur {count}",
+        "scope_all_cheapest": "parmi {count} annonces actives dans la ville",
+        "scope_all_best": "parmi {count} annonces actives",
+    },
+}
+
+
+def answer_intro(kind: str, category_label_localized: str, city_name: str,
+                 capsule: Optional[dict], top: list, country: str,
+                 lang: str = "ar") -> str:
+    lang = bot_lang(lang)
+    if lang == "ar":
+        return answer_intro_ar(kind, category_label_localized, city_name,
+                               capsule, top, country)
+    t = _ANSWER_INTRO_I18N[lang]
+    capsule = capsule or {}
+    count = int(capsule.get("count") or 0)
+    updated = capsule.get("updated_at") or ""
+    date_part = t["date"].format(date=updated) if updated else ""
+    currency = COUNTRY_CURRENCY.get(
+        str(country or "").upper(), ("", ""))[1]
+    scope = (t["scope_sample"].format(sample=capsule.get("sample_n"),
+                                      count=count)
+             if capsule.get("truncated") else None)
+    if kind == "cheapest":
+        priced = [(priced_value_in_market(item, country), item)
+                  for item in top or []]
+        priced = [(price, item) for price, item in priced if price]
+        if priced:
+            price, item = min(priced, key=lambda pair: pair[0])
+            title = str(item.get("title")
+                        or bot_strings(lang)["listing"]).strip()
+            return t["cheapest"].format(
+                label=category_label_localized, place=city_name,
+                date=date_part, title=title, price=_fmt_amount(price),
+                currency=currency,
+                scope=scope or t["scope_all_cheapest"].format(count=count))
+        return t["cheapest_none"].format(
+            label=category_label_localized, place=city_name,
+            date=date_part, count=count)
+    return t["best"].format(
+        label=category_label_localized, place=city_name, date=date_part,
+        scope=scope or t["scope_all_best"].format(count=count))
+
+
+_CURRENCY_SYMBOL_TO_CODE = {symbol: code for symbol, code
+                            in COUNTRY_CURRENCY.values()}
+_PRICE_I18N = {
+    "en": {"after_interview": "Set after the interview",
+           "on_request": "Price on contact", "free": "Free",
+           "auction": "Auction", "auction_bid": "Auction: {amount} {currency}",
+           "from": "From {amount} {currency}",
+           "negotiable": " — negotiable",
+           "periods": {"monthly": "per month", "annual": "per year",
+                       "yearly": "per year", "daily": "per day",
+                       "hourly": "per hour", "per_visit": "per visit",
+                       "per_task": "per task", "per_m2": "per m²",
+                       "subscription": "subscription"}},
+    "ur": {"after_interview": "انٹرویو کے بعد طے ہوگی",
+           "on_request": "قیمت رابطے پر", "free": "مفت",
+           "auction": "نیلامی", "auction_bid": "نیلامی: {amount} {currency}",
+           "from": "{amount} {currency} سے شروع",
+           "negotiable": " — قابلِ گفت و شنید",
+           "periods": {"monthly": "ماہانہ", "annual": "سالانہ",
+                       "yearly": "سالانہ", "daily": "روزانہ",
+                       "hourly": "فی گھنٹہ", "per_visit": "فی وزٹ",
+                       "per_task": "فی کام", "per_m2": "فی مربع میٹر",
+                       "subscription": "رکنیت"}},
+    "hi": {"after_interview": "साक्षात्कार के बाद तय होगा",
+           "on_request": "संपर्क पर कीमत", "free": "मुफ़्त",
+           "auction": "नीलामी", "auction_bid": "नीलामी: {amount} {currency}",
+           "from": "{amount} {currency} से शुरू",
+           "negotiable": " — मोलभाव योग्य",
+           "periods": {"monthly": "प्रति माह", "annual": "प्रति वर्ष",
+                       "yearly": "प्रति वर्ष", "daily": "प्रति दिन",
+                       "hourly": "प्रति घंटा", "per_visit": "प्रति विज़िट",
+                       "per_task": "प्रति कार्य", "per_m2": "प्रति वर्ग मीटर",
+                       "subscription": "सदस्यता"}},
+    "bn": {"after_interview": "সাক্ষাৎকারের পর নির্ধারিত হবে",
+           "on_request": "যোগাযোগে দাম", "free": "বিনামূল্যে",
+           "auction": "নিলাম", "auction_bid": "নিলাম: {amount} {currency}",
+           "from": "{amount} {currency} থেকে শুরু",
+           "negotiable": " — আলোচনা সাপেক্ষে",
+           "periods": {"monthly": "প্রতি মাসে", "annual": "প্রতি বছরে",
+                       "yearly": "প্রতি বছরে", "daily": "প্রতিদিন",
+                       "hourly": "প্রতি ঘণ্টায়", "per_visit": "প্রতি সাক্ষাতে",
+                       "per_task": "প্রতি কাজে", "per_m2": "প্রতি বর্গমিটারে",
+                       "subscription": "সাবস্ক্রিপশন"}},
+    "fr": {"after_interview": "Fixé après l'entretien",
+           "on_request": "Prix sur contact", "free": "Gratuit",
+           "auction": "Enchère", "auction_bid": "Enchère : {amount} {currency}",
+           "from": "À partir de {amount} {currency}",
+           "negotiable": " — négociable",
+           "periods": {"monthly": "par mois", "annual": "par an",
+                       "yearly": "par an", "daily": "par jour",
+                       "hourly": "par heure", "per_visit": "par visite",
+                       "per_task": "par tâche", "per_m2": "par m²",
+                       "subscription": "abonnement"}},
+}
+
+
+def _currency_code_of(value, listing: dict) -> str:
+    stated = str(value or "").strip()
+    if stated in _CURRENCY_SYMBOL_TO_CODE:
+        return _CURRENCY_SYMBOL_TO_CODE[stated]
+    if stated and all(ord(ch) < 128 for ch in stated):
+        return stated
+    code = str(listing.get("currency_code") or "").strip()
+    return code or "SAR"
+
+
+def price_text(listing: dict, lang: str = "ar") -> str:
+    """price_text_ar in `lang`; same honesty branches, ISO currency."""
+    lang = bot_lang(lang)
+    if lang == "ar":
+        return price_text_ar(listing)
+    t = _PRICE_I18N[lang]
+    fields = _fields_of(listing)
+    category = listing.get("category")
+    if category == "jobs":
+        low = (_num(fields.get("salary_min"))
+               or _num(fields.get("expected_salary_min"))
+               or _num(fields.get("expected_salary")))
+        high = _num(fields.get("salary_max")) or _num(
+            fields.get("expected_salary_max"))
+        if not low and not high:
+            return t["after_interview"]
+        currency = _currency_code_of(
+            fields.get("salary_currency") or listing.get("currency"),
+            listing)
+        amount = low or high
+        text = f"{amount:,.0f}"
+        if low and high and high != low:
+            text += f" – {high:,.0f}"
+        period = t["periods"].get(str(fields.get("salary_period") or ""))
+        return f"{text} {currency}" + (f" {period}" if period else "")
+    if category == "services":
+        rate = _num(listing.get("price")) or _num(fields.get("rate"))
+        if not rate:
+            return t["on_request"]
+        currency = _currency_code_of(listing.get("currency"), listing)
+        period = t["periods"].get(str(fields.get("pricing_type") or ""))
+        return t["from"].format(amount=f"{rate:,.0f}",
+                                currency=currency) + (
+            f" {period}" if period else "")
+    if is_auction_listing(listing):
+        bid = _num(listing.get("price"))
+        if not bid:
+            return t["auction"]
+        return t["auction_bid"].format(
+            amount=f"{bid:,.0f}",
+            currency=_currency_code_of(listing.get("currency"), listing))
+    mode = price_mode_of(listing)
+    if mode == "free":
+        return t["free"]
+    if mode == "on_request":
+        return t["on_request"]
+    price = listing.get("price")
+    currency = _currency_code_of(listing.get("currency"), listing)
+    try:
+        number = float(price)
+    except (TypeError, ValueError):
+        return t["on_request"]
+    text = (f"{number:,.0f} {currency}" if number == int(number)
+            else f"{number:,.2f} {currency}")
+    return text + (t["negotiable"] if mode == "negotiable" else "")
+
+
+def lang_url(url: str, lang: str) -> str:
+    """Same URL in `lang`: Arabic is the bare canonical, other
+    languages ride ?lang= (preserving country_code etc.)."""
+    lang = bot_lang(lang)
+    base = str(url or "")
+    if lang == "ar":
+        return base
+    separator = "&" if "?" in base else "?"
+    return f"{base}{separator}lang={lang}"
+
 def _fmt_amount(value) -> str:
     number = float(value)
     return f"{number:,.0f}" if number == int(number) else f"{number:,.2f}"
@@ -2245,11 +3013,16 @@ def fact_capsule(page_type: str, count: int, sample: list,
         stamps = [s for s in stamps
                   if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s)]
         updated = max(stamps) if stamps else ""
-    facets = [(heading, [(str(label), int(n)) for label, n in entries
-                         if str(label).strip() and int(n) > 0][:8])
-              for heading, entries in (facet_groups or [])]
-    facets = [(heading, entries) for heading, entries in facets
-              if len(entries) >= 2]
+    facets, facets_i18n = [], []
+    for group in facet_groups or []:
+        heading, entries = group[0], group[1]
+        labels_i18n = group[2] if len(group) > 2 else None
+        clean = [(str(label), int(n)) for label, n in entries
+                 if str(label).strip() and int(n) > 0][:8]
+        if len(clean) >= 2:
+            facets.append((heading, clean))
+            facets_i18n.append(
+                {"labels": labels_i18n} if labels_i18n else {})
     local_facts = len(facets) + (1 if stats else 0) + (1 if (
         priced or salary_points or salary_disclosed or free_count
         or on_request_count or rate_count or foreign_count) else 0)
@@ -2306,6 +3079,11 @@ def fact_capsule(page_type: str, count: int, sample: list,
         "on_request_count": on_request_count, "facets": facets,
         "distinct_local_text": local_facts >= 1,
         "text_ar": " ".join(sentences),
+        # Structured facts capsule_text() renders per language.
+        "place_name": place_name, "is_jobs": is_jobs,
+        "salary_disclosed": salary_disclosed, "rate_count": rate_count,
+        "foreign_count": foreign_count, "currency_code": currency_code,
+        "facets_i18n": facets_i18n,
     }
 
 def landing_seo_html(site: str, *, page_type: str, heading: str,
@@ -2319,8 +3097,18 @@ def landing_seo_html(site: str, *, page_type: str, heading: str,
                      about: Optional[dict] = None,
                      description: Optional[str] = None,
                      intro: Optional[str] = None,
-                     listings_heading: str = "أحدث الإعلانات") -> str:
+                     listings_heading: Optional[str] = None,
+                     lang: str = "ar",
+                     localized: bool = False,
+                     capsule_place: Optional[str] = None) -> str:
     """Bot/agent HTML for one S3 landing page.
+
+    `localized=True` asserts the caller supplied a heading (and any
+    intro) in `lang`; the capsule/price/chrome are generated here in
+    `lang` from the same facts. Only then, and only when the page
+    clears the index gate, does the document earn per-language
+    canonical + hreflang alternates (?lang= variants, Arabic bare).
+    Without it the canonical/hreflang stay on the Arabic document.
 
     `alternates` is [(hreflang, absolute_url)] for reciprocal
     equivalents that are themselves indexable (other-country model /
@@ -2331,27 +3119,35 @@ def landing_seo_html(site: str, *, page_type: str, heading: str,
     doorway hreflang, and never an alternate to a noindex page).
     """
     site = str(site or "").rstrip("/")
+    lang = bot_lang(lang)
+    t = bot_strings(lang)
+    if listings_heading is None:
+        listings_heading = t["latest"]
+    else:
+        listings_heading = localize_block_heading(listings_heading, lang)
     canonical = site + canonical_path
     gate = landing_gate(page_type, count, distinct_sellers, capsule)
+    earn_hreflang = bool(localized and gate["indexable"])
+    canonical_current = lang_url(canonical, lang) if earn_hreflang \
+        else canonical
     robots = ("index, follow, max-snippet:-1" if gate["indexable"]
               else "noindex, follow")
-    title = f"{heading} | الحراج بلس"
+    title = f"{heading} | {t['brand']}"
     if not description:
-        description = (capsule or {}).get("text_ar") or (
-            f"تصفح أحدث {heading} على الحراج بلس. "
-            f"عدد الإعلانات المتاحة حاليًا: {count}.")
+        description = capsule_text(capsule, lang, capsule_place) or t["desc"].format(
+            heading=heading, count=count)
     shown, item_list = _listing_items_html(
-        listings, listing_url_of, image_context=heading)
+        listings, listing_url_of, image_context=heading, lang=lang)
     og_image = next((item["image"] for item in item_list
                      if item.get("image")), "")
     document = {
         "@context": "https://schema.org",
         "@type": "CollectionPage",
-        "@id": canonical,
-        "url": canonical,
+        "@id": canonical_current,
+        "url": canonical_current,
         "name": title,
         "description": description,
-        "inLanguage": "ar",
+        "inLanguage": lang,
         "isPartOf": website_ref(site),
         "publisher": publisher_ref(site),
         "mainEntity": {"@type": "ItemList", "numberOfItems": count,
@@ -2359,7 +3155,11 @@ def landing_seo_html(site: str, *, page_type: str, heading: str,
     }
     if about:
         document["about"] = about
-    crumbs = breadcrumb or [("الحراج بلس", f"{site}/"), (heading, canonical)]
+    crumbs = breadcrumb or [(t["brand"], f"{site}/"), (heading, canonical)]
+    if lang != "ar":
+        crumbs = [(label, lang_url(url, lang)
+                   if str(url).startswith(site) else url)
+                  for label, url in crumbs]
     breadcrumb_schema = {
         "@context": "https://schema.org", "@type": "BreadcrumbList",
         "itemListElement": [
@@ -2371,9 +3171,24 @@ def landing_seo_html(site: str, *, page_type: str, heading: str,
         [document, breadcrumb_schema, *site_schema(site)],
         ensure_ascii=False).replace("<", "\\u003c")
     alternate_tags = []
-    if alternates is not None:
+    base_alternates = alternates
+    if earn_hreflang and not base_alternates:
+        base_alternates = [("ar", canonical)]
+    if base_alternates is not None:
         seen = set()
-        for hreflang, url in alternates:
+        expanded = []
+        for hreflang, url in base_alternates:
+            expanded.append((hreflang, url))
+            if earn_hreflang:
+                # Reciprocal language variants of every indexable
+                # country equivalent (ar-SA -> en-SA, ur-SA, ...).
+                cc = (hreflang.split("-", 1)[1]
+                      if "-" in hreflang else None)
+                for other in BOT_LANGUAGES[1:]:
+                    expanded.append((
+                        f"{other}-{cc}" if cc else other,
+                        lang_url(url, other)))
+        for hreflang, url in expanded:
             if hreflang in seen:
                 continue
             seen.add(hreflang)
@@ -2392,14 +3207,16 @@ def landing_seo_html(site: str, *, page_type: str, heading: str,
         if not links:
             continue
         items = "".join(
-            f'<li><a href="{html_escape(url, quote=True)}">'
+            f'<li><a href="{html_escape(lang_url(url, lang) if lang != "ar" and str(url).startswith(site) else url, quote=True)}">'
             f'{html_escape(label, quote=True)}</a></li>'
             for label, url in links)
-        blocks_html += (f"<h2>{html_escape(block_heading, quote=True)}</h2>"
-                        f"<ul>{items}</ul>")
+        blocks_html += (
+            f"<h2>{html_escape(localize_block_heading(block_heading, lang), quote=True)}</h2>"
+            f"<ul>{items}</ul>")
+    capsule_localized = capsule_text(capsule, lang, capsule_place)
     capsule_html = (
-        f'<p class="fact-capsule">{html_escape(capsule["text_ar"], quote=True)}</p>'
-        if capsule and capsule.get("text_ar") else "")
+        f'<p class="fact-capsule">{html_escape(capsule_localized, quote=True)}</p>'
+        if capsule_localized else "")
     intro_html = (
         f'<p class="answer-intro">{html_escape(intro, quote=True)}</p>'
         if intro else "")
@@ -2407,24 +3224,24 @@ def landing_seo_html(site: str, *, page_type: str, heading: str,
         f'<meta property="og:image" content="{html_escape(og_image, quote=True)}" />\n'
         if og_image else "")
     return f'''<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="{lang}" dir="{bot_dir(lang)}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="{robots}" />
 <title>{html_escape(title, quote=True)}</title>
 <meta name="description" content="{html_escape(description, quote=True)}" />
-<link rel="canonical" href="{html_escape(canonical, quote=True)}" />
+<link rel="canonical" href="{html_escape(canonical_current, quote=True)}" />
 {chr(10).join(alternate_tags)}
 <meta property="og:type" content="website" />
 <meta property="og:title" content="{html_escape(title, quote=True)}" />
 <meta property="og:description" content="{html_escape(description, quote=True)}" />
-<meta property="og:url" content="{html_escape(canonical, quote=True)}" />
+<meta property="og:url" content="{html_escape(canonical_current, quote=True)}" />
 {og_image_tag}<script type="application/ld+json">{schema_json}</script>
 </head>
 <body>
 <main>
-<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <span>{html_escape(heading, quote=True)}</span></nav>
+<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">{html_escape(t["brand"], quote=True)}</a> › <span>{html_escape(heading, quote=True)}</span></nav>
 <h1>{html_escape(heading, quote=True)}</h1>
 {intro_html}
 {capsule_html}
@@ -2441,38 +3258,50 @@ def landing_agent_markdown(site: str, *, heading: str,
                            listings: list, listing_url_of,
                            capsule: Optional[dict] = None,
                            intro: Optional[str] = None,
-                           listings_heading: str = "أحدث الإعلانات",
-                           link_blocks: Optional[list] = None) -> str:
+                           listings_heading: Optional[str] = None,
+                           link_blocks: Optional[list] = None,
+                           lang: str = "ar",
+                           capsule_place: Optional[str] = None) -> str:
     site = str(site or "").rstrip("/")
-    canonical = site + canonical_path
+    lang = bot_lang(lang)
+    t = bot_strings(lang)
+    if listings_heading is None:
+        listings_heading = t["latest"]
+    else:
+        listings_heading = localize_block_heading(listings_heading, lang)
+    canonical = lang_url(site + canonical_path, lang)
     lines = [
         "---",
-        f"title: {json.dumps(heading + ' | الحراج بلس', ensure_ascii=False)}",
+        f"title: {json.dumps(heading + ' | ' + t['brand'], ensure_ascii=False)}",
         f"url: {json.dumps(canonical, ensure_ascii=False)}",
-        "language: ar",
+        f"language: {lang}",
         "content_signal: ai-train=no, search=yes, ai-input=yes",
         "---", "", f"# {_md_escape(heading)}", "",
     ]
     if intro:
         lines += [_md_escape(intro), ""]
-    if capsule and capsule.get("text_ar"):
-        lines += [_md_escape(capsule["text_ar"]), ""]
-    lines += [f"عدد الإعلانات العامة المتاحة: {count}", "",
+    capsule_localized = capsule_text(capsule, lang, capsule_place)
+    if capsule_localized:
+        lines += [_md_escape(capsule_localized), ""]
+    lines += [t["count_line"].format(count=count), "",
               f"## {_md_escape(listings_heading)}", ""]
     for listing in listings:
         url = listing_url_of(listing)
         if url:
             lines.append(
-                f"- [{_md_escape(listing.get('title') or 'إعلان')}]"
-                f"({url}) — {_md_escape(price_text_ar(listing))}")
+                f"- [{_md_escape(listing.get('title') or t['listing'])}]"
+                f"({url}) — {_md_escape(price_text(listing, lang))}")
     # Internal links ride along in markdown too (bot/agent parity:
     # the HTML link blocks were invisible to markdown agents).
     for block_heading, links in link_blocks or []:
         if not links:
             continue
-        lines += ["", f"## {_md_escape(block_heading)}", ""]
+        lines += ["", f"## {_md_escape(localize_block_heading(block_heading, lang))}", ""]
         for label, url in links:
-            lines.append(f"- [{_md_escape(label)}]({url})")
+            shown_url = (lang_url(url, lang)
+                         if lang != "ar" and str(url).startswith(site)
+                         else url)
+            lines.append(f"- [{_md_escape(label)}]({shown_url})")
     return "\n".join(lines).strip() + "\n"
 
 
@@ -3242,6 +4071,7 @@ def market_report_html(site: str, *, heading: str,
     note, counts and methodology.
     """
     site = str(site or "").rstrip("/")
+    t = bot_strings("ar")
     canonical = site + canonical_path
     indexable = bool(gate["indexable"])
     robots = ("index, follow, max-snippet:-1" if indexable
@@ -3348,7 +4178,7 @@ def market_report_html(site: str, *, heading: str,
 </head>
 <body>
 <main>
-<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">الحراج بلس</a> › <span>{html_escape(heading, quote=True)}</span></nav>
+<nav aria-label="Breadcrumb"><a href="{html_escape(site + '/', quote=True)}">{html_escape(t["brand"], quote=True)}</a> › <span>{html_escape(heading, quote=True)}</span></nav>
 {chr(10).join(body)}
 </main>
 </body>

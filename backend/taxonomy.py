@@ -1679,7 +1679,6 @@ _FIELDS = {
                visible_when={"field": "warranty", "in": ["active"]}),
         _field("finance_available", "boolean", filterable=True, subcategories=["cars_used", "cars_new"]),
         _field("export_available", "boolean", filterable=True, subcategories=["cars_used", "cars_new"]),
-        _field("vin", "text", subcategories=["cars_used", "cars_new"], placeholder="17 characters"),
         _field("inspection_report_url", "url", subcategories=["cars_used", "cars_new"]),
         _field("engine_cc", "number", filterable=True, subcategories=["motorcycles"]),
         _field("boat_type", "select", _opts("yacht", "fishing", "speedboat", "jet_ski", "sailboat", "other"),
@@ -1696,6 +1695,76 @@ _FIELDS = {
                subcategories=["spare_parts", "accessories", "tires_batteries"]),
         _field("condition", "select", _opts("new", "used"), required=True, filterable=True,
                subcategories=["spare_parts", "accessories", "tires_batteries"]),
+        # UX journey closure 2026-12-12: parts buyers filter by OEM
+        # number, fitment year range and original vs aftermarket.
+        _field("oem_part_number", "text", filterable=True,
+               subcategories=["spare_parts", "accessories"],
+               labels=("رقم القطعة OEM", "OEM Part Number", "OEM پارٹ نمبر",
+                       "OEM पार्ट नंबर", "OEM পার্ট নম্বর", "Référence OEM")),
+        _field("compatible_year_from", "number", filterable=True, min=1950, max=2027,
+               subcategories=["spare_parts", "accessories", "tires_batteries"],
+               labels=("سنة التوافق من", "Compatible Year From", "مطابقت سال از",
+                       "अनुकूल वर्ष से", "উপযোগী বছর থেকে", "Année compatible dès")),
+        _field("compatible_year_to", "number", filterable=True, min=1950, max=2027,
+               subcategories=["spare_parts", "accessories", "tires_batteries"],
+               labels=("سنة التوافق إلى", "Compatible Year To", "مطابقت سال تا",
+                       "अनुकूल वर्ष तक", "উপযোগী বছর পর্যন্ত", "Année compatible jusqu'à")),
+        _field("part_origin", "select", filterable=True,
+               subcategories=["spare_parts", "accessories"],
+               options=[
+                   _opt("oem_original", ("أصلية وكالة", "Original OEM", "اصل OEM",
+                        "मूल OEM", "আসল OEM", "OEM d'origine")),
+                   _opt("aftermarket", ("تجاري / بديل", "Aftermarket", "آفٹر مارکیٹ",
+                        "आफ्टरमार्केट", "আফটারমার্কেট", "Adaptable")),
+                   _opt("used_original", ("أصلية مستعملة", "Used Original", "استعمال شدہ اصل",
+                        "उपयोग किया मूल", "ব্যবহৃত আসল", "Occasion d'origine")),
+               ],
+               labels=("أصل القطعة", "Part Origin", "پرزے کی اصل",
+                       "पार्ट का मूल", "পার্টের উৎস", "Origine de la pièce")),
+        _field("part_side", "select", filterable=True,
+               subcategories=["spare_parts", "accessories"],
+               options=[
+                   _opt("left_side", ("يسار", "Left", "بائیں", "बाएँ", "বাম", "Gauche")),
+                   _opt("right_side", ("يمين", "Right", "دائیں", "दाएँ", "ডান", "Droite")),
+                   _opt("pair_side", ("زوج (يمين ويسار)", "Pair (Left + Right)", "جوڑا",
+                        "जोड़ी", "জোড়া", "Paire")),
+                   _opt("front_side", ("أمامي", "Front", "سامنے", "सामने", "সামনে", "Avant")),
+                   _opt("rear_side", ("خلفي", "Rear", "پیچھے", "पीछे", "পিছনে", "Arrière")),
+               ],
+               labels=("الجهة", "Side", "طرف", "पक्ष", "পাশ", "Côté")),
+        # Tires/batteries: size + production date are the price drivers.
+        _field("tire_width_mm", "number", filterable=True, min=100, max=400,
+               subcategories=["tires_batteries"],
+               labels=("عرض الإطار (مم)", "Tire Width (mm)", "ٹائر چوڑائی (ملی میٹر)",
+                       "टायर चौड़ाई (मिमी)", "টায়ারের প্রস্থ (মিমি)", "Largeur du pneu (mm)")),
+        _field("tire_profile", "number", filterable=True, min=20, max=90,
+               subcategories=["tires_batteries"],
+               labels=("ارتفاع الإطار %", "Tire Profile %", "ٹائر پروفائل %",
+                       "टायर प्रोफ़ाइल %", "টায়ার প্রোফাইল %", "Profil du pneu %")),
+        _field("rim_size_inch", "number", filterable=True, min=10, max=30,
+               subcategories=["tires_batteries"],
+               labels=("مقاس الجنط (بوصة)", "Rim Size (inch)", "رم سائز (انچ)",
+                       "रिम आकार (इंच)", "রিমের আকার (ইঞ্চি)", "Taille de jante (pouces)")),
+        _field("tire_production_week", "number", filterable=True, min=1, max=53,
+               subcategories=["tires_batteries"],
+               labels=("أسبوع الإنتاج", "Production Week", "پیداوار ہفتہ",
+                       "उत्पादन सप्ताह", "উৎপাদন সপ্তাহ", "Semaine de production")),
+        _field("tire_production_year", "number", filterable=True, min=2000, max=2027,
+               subcategories=["tires_batteries"],
+               labels=("سنة الإنتاج", "Production Year", "پیداوار سال",
+                       "उत्पादन वर्ष", "উৎপাদন বছর", "Année de production")),
+        _field("tread_remaining_pct", "number", filterable=True, min=0, max=100,
+               subcategories=["tires_batteries"],
+               labels=("المتبقي من النقشة %", "Tread Remaining %", "باقی ٹریڈ %",
+                       "शेष ट्रेड %", "অবশিষ্ট ট্রেড %", "Bande restante %")),
+        _field("battery_capacity_ah", "number", filterable=True, min=1, max=300,
+               subcategories=["tires_batteries"],
+               labels=("سعة البطارية (Ah)", "Battery Capacity (Ah)", "بیٹری گنجائش (Ah)",
+                       "बैटरी क्षमता (Ah)", "ব্যাটারি ক্ষমতা (Ah)", "Capacité batterie (Ah)")),
+        _field("battery_cca", "number", filterable=True, min=50, max=2000,
+               subcategories=["tires_batteries"],
+               labels=("تيار التشغيل CCA", "Cold Cranking Amps (CCA)", "CCA",
+                       "CCA", "CCA", "CCA")),
         _field("plate_number", "text", required=True, subcategories=["plates"]),
         _field("plate_type", "select", _opts("private", "commercial", "motorcycle"),
                filterable=True, subcategories=["plates"]),
@@ -1946,7 +2015,9 @@ _FIELDS = {
                [_opt("disclosed"), _opt("after_interview"), _opt("negotiable")],
                filterable=True,
                visible_when={"field": "post_type", "in": ["offer"]}),
-        _field("salary_min", "number", filterable=True,
+        # No-fee job rule: employer offers must disclose salary
+        # (required only where visible: post_type=offer).
+        _field("salary_min", "number", filterable=True, required=True,
                visible_when={"field": "post_type", "in": ["offer"]}),
         _field("salary_max", "number", filterable=True,
                visible_when={"field": "post_type", "in": ["offer"]}),
@@ -2222,6 +2293,18 @@ _FIELDS = {
                filterable=True, subcategories=["watches", "jewelry"]),
         _field("authenticity", "select", _opts("original_with_box", "original", "replica"),
                filterable=True, subcategories=["watches", "jewelry", "bags"]),
+        # UX journey closure 2026-12-12: karat + weight are the price
+        # drivers for gold/jewelry in EG/Gulf — structured + filterable.
+        _field("gold_karat", "select", filterable=True, subcategories=["jewelry"],
+               options=_unit_opts("24K", "22K", "21K", "18K", "14K", "9K"),
+               labels=("العيار", "Gold Karat", "سونے کا قیراط", "सोने का कैरेट",
+                       "সোনার ক্যারাট", "Carat de l'or")),
+        _field("weight_grams", "number", filterable=True, min=0, max=100000,
+               subcategories=["jewelry"],
+               labels=("الوزن (غرام)", "Weight (grams)", "وزن (گرام)",
+                       "वजन (ग्राम)", "ওজন (গ্রাম)", "Poids (grammes)")),
+        _field("stones", "text", subcategories=["jewelry"],
+               labels=("الأحجار", "Stones", "پتھر", "रत्न", "পাথর", "Pierres")),
         _field("collectible_type", "text", required=True, subcategories=["collectibles"]),
         _field("era", "text", subcategories=["collectibles"]),
     ],
@@ -2393,6 +2476,38 @@ _FIELDS = {
                 _opt("5_days", ("5 أيام", "5 Days", "5 دن", "5 दिन", "5 দিন", "5 jours")),
                 _opt("7_days", ("7 أيام", "7 Days", "7 دن", "7 दिन", "7 দিন", "7 jours")),
                 _opt("custom_date", ("حسب التاريخ المحدد", "Custom Date", "مقررہ تاریخ", "निर्धारित तिथि", "নির্ধারিত তারিখ", "Date personnalisée"))]),
+        # UX journey closure 2026-12-12: legacy auction subcategories
+        # inherit the identity fields of the underlying category (a car
+        # auction asks brand/model/year/km; a property auction asks
+        # deal/area/rooms). Format-over-category remains the main path.
+        _field("brand", "catalog", filterable=True, catalog="cars",
+               subcategories=["car_auctions"]),
+        _field("model", "catalog", filterable=True, catalog="cars",
+               subcategories=["car_auctions"]),
+        _field("year", "number", filterable=True, min=1920, max=2027,
+               subcategories=["car_auctions"]),
+        _field("kilometers", "number", filterable=True,
+               subcategories=["car_auctions"]),
+        _field("transmission", "select", _opts("automatic", "manual"),
+               filterable=True, subcategories=["car_auctions"]),
+        _field("fuel_type", "select",
+               _opts("petrol", "diesel", "hybrid", "electric", "phev"),
+               filterable=True, subcategories=["car_auctions"]),
+        _field("deal_type", "select", _opts("sale", "rent", "takeover"),
+               filterable=True, subcategories=["real_estate_auctions"]),
+        _field("area_m2", "number", filterable=True,
+               subcategories=["real_estate_auctions"]),
+        _field("rooms", "number", filterable=True,
+               subcategories=["real_estate_auctions"]),
+        _field("bathrooms", "number", filterable=True,
+               subcategories=["real_estate_auctions"]),
+        _field("provenance", "text", subcategories=["antiques", "rare_items"],
+               labels=("المصدر / تاريخ القطعة", "Provenance", "ماخذ",
+                       "उत्पत्ति", "উৎস", "Provenance")),
+        _field("certified", "boolean", filterable=True,
+               subcategories=["antiques", "rare_items"],
+               labels=("موثّقة بشهادة", "Certified", "تصدیق شدہ",
+                       "प्रमाणित", "প্রত্যয়িত", "Certifié")),
         _field("shipping_option", "select",
                [_opt("pickup_from_seller"), _opt("ship_city"), _opt("ship_country"),
                 _opt("ship_international"), _opt("negotiable")]),
@@ -2847,6 +2962,92 @@ def _scope_existing_fields():
                 "كي نت KNET", "KNET", "کے نیٹ", "KNET", "KNET", "KNET"),
                 countries=["KW"]))
 
+    # --- UX journey closure 2026-12-12: unscoped-field leakage scoping.
+    # Fields with no subcategories list rendered on EVERY subcategory
+    # (brake pad asked paint status; land asked furnished/amenities;
+    # phone number asked first-owner/customs). Scope them to the
+    # subcategories where the question is meaningful. Search filters
+    # and detail specs inherit the same scoping by construction.
+    def scope(cat, keys, subs):
+        for key in keys:
+            for f in find(cat, key):
+                f["subcategories"] = list(subs)
+
+    _car_whole = ["cars_used", "cars_new", "classic_cars", "damaged_scrap"]
+    scope("cars", ["registration_valid_until", "traffic_department",
+                   "ownership_transfer_method", "paint_status",
+                   "first_owner"], _car_whole)
+    scope("cars", ["agency_maintenance"],
+          ["cars_used", "cars_new", "classic_cars"])
+    scope("cars", ["plate_distinctive"],
+          ["plates", "cars_used", "cars_new", "classic_cars"])
+    scope("cars", ["lease_final_payment"], ["cars_used", "cars_new"])
+    scope("phones", ["first_owner", "customs_paid", "warranty_region"],
+          ["smartphones", "tablets", "smart_watches"])
+
+    _re_all = [s[0] for s in _SUB_DEFS["realestate"]]
+    def re_except(*excluded):
+        return [x for x in _re_all if x not in excluded]
+
+    scope("realestate", ["facade"],
+          re_except("room", "hotel_apartment", "studio"))
+    scope("realestate", ["street_width_m"],
+          ["land", "villa", "house", "building", "shop", "warehouse",
+           "farm", "resthouse", "chalet", "showroom", "compound_unit",
+           "twin_house", "duplex_townhouse"])
+    scope("realestate", ["amenities"],
+          ["apartment", "villa", "duplex_townhouse", "floor", "house",
+           "building", "resthouse", "chalet", "compound_unit",
+           "penthouse", "studio", "twin_house", "hotel_apartment"])
+    scope("realestate", ["utilities"], re_except("room", "hotel_apartment"))
+    scope("realestate", ["ownership_type", "deed_number",
+                         "ownership_document_eg", "deed_type_gulf"],
+          re_except("room", "hotel_apartment"))
+    scope("realestate", ["completion_status"],
+          re_except("land", "farm", "resthouse", "room"))
+    scope("realestate", ["installment_available", "installment_years",
+                         "monthly_installment", "down_payment"],
+          re_except("room", "hotel_apartment", "resthouse"))
+    scope("realestate", ["virtual_tour_url"], re_except("land", "farm"))
+    scope("realestate", ["delivery_date"],
+          ["apartment", "building", "villa", "duplex_townhouse",
+           "compound_unit", "penthouse", "studio", "twin_house", "house",
+           "shop", "office", "warehouse", "clinic", "showroom",
+           "hotel_apartment", "floor"])
+    scope("realestate", ["compound_name"],
+          ["apartment", "villa", "duplex_townhouse", "compound_unit",
+           "penthouse", "studio", "twin_house", "hotel_apartment",
+           "building", "floor", "house"])
+    scope("realestate", ["developer_name"],
+          ["apartment", "villa", "duplex_townhouse", "compound_unit",
+           "penthouse", "studio", "twin_house", "hotel_apartment",
+           "building", "floor", "house", "shop", "office", "clinic",
+           "showroom"])
+    scope("realestate", ["plan_number", "property_boundaries"],
+          ["land", "villa", "house", "building", "farm", "resthouse",
+           "chalet", "warehouse", "shop", "showroom", "twin_house",
+           "duplex_townhouse", "compound_unit"])
+    scope("realestate", ["tenant_type"],
+          ["apartment", "villa", "duplex_townhouse", "floor", "house",
+           "room", "building", "compound_unit", "penthouse", "studio",
+           "twin_house", "hotel_apartment", "chalet", "resthouse"])
+    scope("realestate", ["rent_payment_terms", "ejar_registered"],
+          re_except("land", "farm"))
+    scope("realestate", ["old_rent"],
+          ["apartment", "house", "villa", "floor", "building", "room",
+           "studio", "duplex_townhouse", "twin_house"])
+    scope("realestate", ["land_share"],
+          ["apartment", "building", "duplex_townhouse", "floor",
+           "compound_unit", "penthouse", "studio", "twin_house",
+           "house", "villa"])
+    scope("realestate", ["utilities_meters"],
+          re_except("land", "farm", "hotel_apartment", "room"))
+    scope("realestate", ["view_orientation"],
+          ["apartment", "penthouse", "studio", "compound_unit",
+           "hotel_apartment", "chalet", "resthouse", "villa",
+           "duplex_townhouse", "twin_house", "floor", "house",
+           "office", "clinic"])
+
 
 _scope_existing_fields()
 
@@ -2891,7 +3092,8 @@ _PRIMARY_FIELDS = {
              "fuel_type", "body_type", "condition", "color", "engine_cc",
              "boat_type", "truck_type", "part_type", "compatible_brand",
              "plate_number", "rental_period", "service_kind",
-             "motorcycle_type"},
+             "motorcycle_type", "oem_part_number", "tire_width_mm",
+             "rim_size_inch"},
     "realestate": {"deal_type", "area_m2", "rooms", "bathrooms", "furnished",
                    "floor", "age_years", "parking", "land_use"},
     "phones": {"brand", "model", "storage", "ram", "color", "condition",
@@ -2911,7 +3113,7 @@ _PRIMARY_FIELDS = {
     "livestock": {"breed", "age_months", "gender", "health_status",
                   "quantity"},
     "personal": {"item_type", "brand", "size", "condition", "color",
-                 "collectible_type"},
+                 "collectible_type", "gold_karat", "weight_grams"},
     "beauty_health": {"item_type", "brand", "condition", "expiry_date",
                       "volume_ml", "equipment_type"},
     "kids": {"item_type", "age_range", "condition", "brand"},
@@ -2931,13 +3133,14 @@ _PRIMARY_FIELDS = {
     "tickets_events": {"ticket_type", "event_name", "event_date",
                        "quantity", "seat_class"},
     "auctions": {"item_type", "condition", "starting_bid",
-                 "auction_duration"},
+                 "auction_duration", "brand", "model", "year",
+                 "deal_type", "area_m2"},
     "all": {"item_type", "condition", "post_type"},
 }
 
 # Rare identifiers / links / permits / sensitive preferences (§8.1).
 _ADVANCED_FIELDS = {
-    "vin", "inspection_report_url", "virtual_tour_url", "agent_license",
+    "inspection_report_url", "virtual_tour_url", "agent_license",
     "trakheesi_permit", "portfolio_url", "traffic_department",
     "gender_preference", "nationality_preference", "experience_level",
     "industry",
@@ -2994,7 +3197,10 @@ for _g, _keys in {
                   "service_duration", "auction_duration", "end_date",
                   "application_deadline", "event_date", "rental_period",
                   "driver_included", "availability"},
-    "compliance": {"vin", "inspection_report_url", "agent_license",
+    "compliance": {"inspection_report_url", "agent_license",
+                   "fal_license_type", "fal_expiry_date",
+                   "ad_license_number", "deed_number", "plan_number",
+                   "property_boundaries", "certified",
                    "licenses", "transferable_iqama",
                    "trakheesi_permit", "ejar_registered", "deed_type_gulf",
                    "ownership_document_eg", "land_share",
@@ -3155,9 +3361,6 @@ AR_COUNTRY_OVERRIDES = {
     "field:service_history": {"SA": "الصيانة (بالوكالة)", "KW": "السيرفس بالوكالة",
                               "EG": "الصيانات (بالتوكيل)"},
     "opt:cars.warranty.agent_warranty": {"KW": "كفالة الوكالة", "EG": "ضمان الوكيل / التوكيل"},
-    "field:vin": {"SA": "رقم الشاصي", "KW": "رقم الشاصي", "AE": "رقم الشاصي",
-                  "QA": "رقم الشاصي", "BH": "رقم الشاصي", "OM": "رقم الشاصي",
-                  "EG": "رقم الشاسيه"},
     "opt:plate_type.motorcycle": {"SA": "دباب", "EG": "موتوسيكل", "KW": "سيكل"},
     "sub:plates": {"EG": "نمر مميزة"},
     "opt:truck_type.flatbed": {"EG": "سطح / كبينه وسطح"},
@@ -3367,7 +3570,6 @@ SEARCH_SYNONYMS_AR = {
     "sub:tutoring": ["دروس خصوصية", "تدريس خصوصي"],
     "sub:bicycles": ["عجل", "دراجة هوائية", "سيكل", "سياكل"],
     "sub:kids_bikes": ["عجل أطفال", "سياكل أطفال", "دراجات أطفال"],
-    "field:vin": ["شاصي", "شاسيه", "رقم الهيكل"],
     "opt:body_type.pickup": ["وانيت", "بيك أب", "ربع نقل"],
     "field:storage": ["مساحة", "سعة"],
     "main:all": ["كل الحراج", "كل الإعلانات"],

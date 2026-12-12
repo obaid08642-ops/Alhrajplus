@@ -18,6 +18,32 @@ def normalize_language(value) -> str:
 
 # template_id -> lang -> (title, body) with {param} placeholders.
 TEMPLATES: dict = {
+    # KYC verified badge (Task D). Wording claims document review only,
+    # never a platform guarantee of the seller or the deal.
+    "kyc_approved": {
+        "ar": ("تم توثيق هويتك", "راجعنا مستند هويتك وأصبحت شارة الهوية الموثّقة ظاهرة على حسابك. التوثيق لا يعني ضمانًا من المنصة لأي تعامل."),
+        "en": ("Your identity is verified", "We reviewed your identity document and the verified badge now shows on your account. Verification is not a platform guarantee of any deal."),
+        "ur": ("آپ کی شناخت تصدیق شدہ ہے", "ہم نے آپ کی شناختی دستاویز کا جائزہ لیا اور تصدیق شدہ بیج اب آپ کے اکاؤنٹ پر نظر آ رہا ہے۔ تصدیق کسی سودے کی پلیٹ فارم ضمانت نہیں ہے۔"),
+        "hi": ("आपकी पहचान सत्यापित है", "हमने आपके पहचान दस्तावेज़ की समीक्षा की और सत्यापित बैज अब आपके खाते पर दिख रहा है। सत्यापन किसी सौदे की प्लेटफ़ॉर्म गारंटी नहीं है।"),
+        "bn": ("আপনার পরিচয় যাচাই করা হয়েছে", "আমরা আপনার পরিচয় নথি পর্যালোচনা করেছি এবং যাচাইকৃত ব্যাজ এখন আপনার অ্যাকাউন্টে দেখাচ্ছে। যাচাইকরণ কোনো লেনদেনের প্ল্যাটফর্ম গ্যারান্টি নয়।"),
+        "fr": ("Votre identité est vérifiée", "Nous avons examiné votre document d'identité et le badge vérifié s'affiche sur votre compte. La vérification n'est pas une garantie de la plateforme pour une transaction."),
+    },
+    "kyc_rejected": {
+        "ar": ("لم يكتمل توثيق الهوية", "لم نتمكن من اعتماد مستند الهوية. يمكنك المحاولة مجددًا من ملفك الشخصي بمستند واضح وسارٍ."),
+        "en": ("Identity verification not completed", "We could not approve your identity document. You can try again from your profile with a clear, valid document."),
+        "ur": ("شناخت کی تصدیق مکمل نہیں ہوئی", "ہم آپ کی شناختی دستاویز منظور نہیں کر سکے۔ آپ اپنے پروفائل سے واضح اور درست دستاویز کے ساتھ دوبارہ کوشش کر سکتے ہیں۔"),
+        "hi": ("पहचान सत्यापन पूरा नहीं हुआ", "हम आपके पहचान दस्तावेज़ को स्वीकृत नहीं कर सके। आप अपनी प्रोफ़ाइल से स्पष्ट और वैध दस्तावेज़ के साथ फिर प्रयास कर सकते हैं।"),
+        "bn": ("পরিচয় যাচাই সম্পন্ন হয়নি", "আমরা আপনার পরিচয় নথি অনুমোদন করতে পারিনি। আপনি আপনার প্রোফাইল থেকে স্পষ্ট ও বৈধ নথি দিয়ে আবার চেষ্টা করতে পারেন।"),
+        "fr": ("Vérification d'identité non terminée", "Nous n'avons pas pu approuver votre document d'identité. Vous pouvez réessayer depuis votre profil avec un document clair et valide."),
+    },
+    "kyc_revoked": {
+        "ar": ("تم إلغاء شارة الهوية الموثّقة", "أُلغيت شارة توثيق الهوية على حسابك. تواصل مع الدعم إن كنت ترى أن هذا خطأ."),
+        "en": ("Verified badge removed", "The identity-verified badge on your account was removed. Contact support if you believe this is a mistake."),
+        "ur": ("تصدیق شدہ بیج ہٹا دیا گیا", "آپ کے اکاؤنٹ پر شناخت تصدیق شدہ بیج ہٹا دیا گیا ہے۔ اگر آپ سمجھتے ہیں کہ یہ غلطی ہے تو سپورٹ سے رابطہ کریں۔"),
+        "hi": ("सत्यापित बैज हटाया गया", "आपके खाते पर पहचान-सत्यापित बैज हटा दिया गया है। यदि आपको लगता है कि यह गलती है तो सहायता से संपर्क करें।"),
+        "bn": ("যাচাইকৃত ব্যাজ সরানো হয়েছে", "আপনার অ্যাকাউন্টে পরিচয়-যাচাইকৃত ব্যাজ সরানো হয়েছে। এটি ভুল মনে হলে সহায়তার সঙ্গে যোগাযোগ করুন।"),
+        "fr": ("Badge vérifié retiré", "Le badge d'identité vérifiée de votre compte a été retiré. Contactez l'assistance si vous pensez qu'il s'agit d'une erreur."),
+    },
     "support_reply": {
         "ar": ("رد جديد من الدعم", "ردّ فريق الدعم على تذكرتك: {text}"),
         "en": ("New support reply", "Support replied to your ticket: {text}"),
@@ -629,6 +655,31 @@ TEMPLATES: dict = {
         "hi": ("विक्रेता की स्वीकृति से कम", "«{title}» पर प्रस्ताव के लिए धन्यवाद — विक्रेता यह मूल्य स्वीकार नहीं कर सकता, मांगी कीमत के करीब प्रयास करें"),
         "bn": ("বিক্রেতার গ্রহণযোগ্যতার নিচে", "«{title}»-এ প্রস্তাবের জন্য ধন্যবাদ — বিক্রেতা এই দাম গ্রহণ করতে পারবেন না, চাওয়া দামের কাছাকাছি চেষ্টা করুন"),
         "fr": ("En dessous de ce que le vendeur accepte", "Merci pour votre offre sur « {title} » — le vendeur ne peut pas accepter ce prix ; essayez plus près du prix demandé"),
+    },
+    # Task B: publish prompt / periodic digest / viewed bought-found.
+    "publish_prompt": {
+        "ar": ("📣 انشر إعلانك مجاناً", "عندك شيء للبيع؟ انشر إعلانك الآن مجاناً ليصل لمشترين في بلدك"),
+        "en": ("📣 Post your listing for free", "Have something to sell? Post it now for free to reach buyers in your country"),
+        "ur": ("📣 اپنا اشتہار مفت لگائیں", "کچھ بیچنا ہے؟ ابھی مفت اشتہار لگائیں تاکہ آپ کے ملک کے خریدار دیکھیں"),
+        "hi": ("📣 अपना विज्ञापन मुफ़्त लगाएँ", "कुछ बेचना है? अभी मुफ़्त विज्ञापन लगाएँ ताकि आपके देश के खरीदार देखें"),
+        "bn": ("📣 বিনামূল্যে বিজ্ঞাপন দিন", "কিছু বিক্রি করবেন? এখনই বিনামূল্যে বিজ্ঞাপন দিন যাতে আপনার দেশের ক্রেতারা দেখেন"),
+        "fr": ("📣 Publiez votre annonce gratuitement", "Quelque chose à vendre ? Publiez gratuitement pour toucher les acheteurs de votre pays"),
+    },
+    "periodic_digest": {
+        "ar": ("📊 ملخص نشاط إعلاناتك", "خلال ٢٤ ساعة: {favorites} مفضلة جديدة، {offers} عرض سعر، {messages} رسالة غير مقروءة"),
+        "en": ("📊 Your listings activity summary", "In 24 hours: {favorites} new favourites, {offers} price offers, {messages} unread messages"),
+        "ur": ("📊 آپ کے اشتہارات کا خلاصہ", "٢٤ گھنٹوں میں: {favorites} نئے پسندیدہ، {offers} قیمت کی پیشکشیں، {messages} غیر پڑھے پیغامات"),
+        "hi": ("📊 आपके विज्ञापनों का सारांश", "24 घंटे में: {favorites} नए पसंदीदा, {offers} मूल्य प्रस्ताव, {messages} अपठित संदेश"),
+        "bn": ("📊 আপনার বিজ্ঞাপনের সারাংশ", "২৪ ঘণ্টায়: {favorites} নতুন পছন্দ, {offers} দামের প্রস্তাব, {messages} অপঠিত বার্তা"),
+        "fr": ("📊 Résumé d'activité de vos annonces", "En 24 h : {favorites} nouveaux favoris, {offers} offres de prix, {messages} messages non lus"),
+    },
+    "viewed_bought_found": {
+        "ar": ("هل اشتريت أو وجدت ما تبحث عنه؟", "شاهدت «{title}» — هل اشتريته أو وجدت بديلاً؟ إن لم تجد بعد، ما زال الإعلان متاحاً للتواصل مع البائع"),
+        "en": ("Did you buy or find what you wanted?", "You viewed “{title}” — did you buy it or find an alternative? If not yet, it is still available to contact the seller"),
+        "ur": ("کیا آپ نے خرید لیا یا مطلوبہ چیز مل گئی؟", "آپ نے «{title}» دیکھا تھا — خرید لیا یا متبادل مل گیا؟ اگر نہیں تو اشتہار اب بھی دستیاب ہے"),
+        "hi": ("क्या आपने खरीदा या मनचाही चीज़ मिल गई?", "आपने «{title}» देखा था — खरीदा या विकल्प मिला? यदि नहीं, तो विज्ञापन अभी भी उपलब्ध है"),
+        "bn": ("কিনেছেন বা কাঙ্ক্ষিত জিনিস পেয়েছেন?", "আপনি «{title}» দেখেছিলেন — কিনেছেন বা বিকল্প পেয়েছেন? না হলে বিজ্ঞাপনটি এখনও আছে"),
+        "fr": ("Avez-vous acheté ou trouvé ce que vous cherchiez ?", "Vous avez vu « {title} » — acheté ou trouvé une alternative ? Sinon, l'annonce est toujours disponible"),
     },
 }
 

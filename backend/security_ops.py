@@ -109,11 +109,13 @@ INDEX_REGISTRY = (
     _ix("contact_messages", (("status", ASC), ("created_at", DESC))),
     # data_integrity_repairs: find/update {id} (+kind).
     _ix("data_integrity_repairs", (("id", ASC),), unique=True),
-    # draft_listings: one snapshot per user (upsert {user_id}); abandoned
-    # sweep {reminded=False, updated_at<cutoff}.
-    _ix("draft_listings", (("user_id", ASC),), unique=True,
-        partialFilterExpression={"user_id": {"$type": "string"}}),
-    _ix("draft_listings", (("reminded", ASC), ("updated_at", ASC))),
+    # listing_drafts: abandoned-draft nudge scan {status=active,
+    # kind=create, abandoned_reminded_at=None, updated_at<cutoff}.
+    # (The legacy draft_listings snapshot retired with its route;
+    # its indexes are gone — nothing reads or writes that table.)
+    _ix("listing_drafts", (("status", ASC), ("kind", ASC),
+                           ("abandoned_reminded_at", ASC),
+                           ("updated_at", ASC))),
     _ix("economy_config", (("id", ASC),), unique=True),
     # email_verify_tokens: lookup/delete {token}; resend throttle latest
     # {user_id} sort created_at desc + delete_many {user_id}; 24h expiry.
@@ -174,6 +176,16 @@ INDEX_REGISTRY = (
     _ix("support_tickets", (("id", ASC),), unique=True),
     _ix("support_tickets", (("user_id", ASC), ("updated_at", DESC))),
     _ix("support_tickets", (("status", ASC), ("updated_at", DESC))),
+    # Task B chat block / fraud: events by sender+time (scoring,
+    # trace), appeals queue {status} + per-user/day cap, allowlist
+    # exact-text lookup with expiry.
+    _ix("chat_block_events", (("sender_id", ASC), ("ts", DESC))),
+    _ix("chat_block_events", (("ts", DESC),)),
+    _ix("chat_block_appeals", (("id", ASC),), unique=True),
+    _ix("chat_block_appeals", (("status", ASC), ("created_at", DESC))),
+    _ix("chat_block_appeals", (("user_id", ASC), ("day", ASC))),
+    _ix("chat_block_allowlist",
+        (("user_id", ASC), ("text_hash", ASC)), unique=True),
 )
 
 
@@ -214,8 +226,48 @@ async def ensure_security_indexes(db: Any, logger: Optional[Any] = None) -> dict
             "password_reset_tokens_token_asc_uniq")
     except Exception:
         pass  # fresh DB / already migrated
+    # Phase 2 scale: several registry indexes duplicate inline
+    # startup indexes under Mongo's default names (ai_chats,
+    # apple_oauth_states TTL, referral_events, ...). create_index
+    # with a different name over the same keys/options raises
+    # IndexOptionsConflict, which counted as a FAILED security
+    # index forever -- readiness not-ready and the migration job
+    # exit 1 on a healthy DB. An equivalent existing index (same
+    # ordered keys, unique, TTL, partial filter) under ANY name
+    # satisfies the registry entry; a weaker one (e.g. non-unique
+    # where unique is required) does not and still surfaces.
+    existing_cache: dict = {}
+
+    async def _equivalent_exists(collection, keys, kwargs) -> bool:
+        if collection not in existing_cache:
+            try:
+                cursor = _collection(db, collection).list_indexes()
+                existing_cache[collection] = await cursor.to_list(
+                    length=200)
+            except Exception:
+                existing_cache[collection] = []
+        want_keys = [list(k) for k in keys]
+        for ix in existing_cache[collection]:
+            have_keys = [[f, d] for f, d in
+                         (ix.get("key") or {}).items()]
+            if have_keys != want_keys:
+                continue
+            if bool(ix.get("unique")) != bool(kwargs.get("unique")):
+                continue
+            if ix.get("expireAfterSeconds") != \
+                    kwargs.get("expireAfterSeconds"):
+                continue
+            if ix.get("partialFilterExpression") != \
+                    kwargs.get("partialFilterExpression"):
+                continue
+            return True
+        return False
+
     for collection, keys, kwargs in INDEX_REGISTRY:
         try:
+            if await _equivalent_exists(collection, keys, kwargs):
+                ok += 1
+                continue
             await _collection(db, collection).create_index(
                 list(keys), **dict(kwargs))
             ok += 1
