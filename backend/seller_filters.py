@@ -305,3 +305,80 @@ def parse_seller_filters(seller_type=None, verified_only=None,
     if photo_only:
         out["photo_only"] = True
     return out
+
+
+# --- Materialized declared-trader flag (performance, exact) ---------
+# The declared half of the classification depends only on the
+# listing's own custom_fields, so it is materialized on the listing
+# row at create/edit time (and self-healed on card reads / by
+# tools/backfill_seller_type_declared.py). The seller-level half
+# (account/storefront/volume) is time-varying and is resolved
+# set-wise at query time in server._seller_level_trader_ids — never
+# materialized, so a volume threshold crossing or a storefront save
+# is reflected immediately and country isolation is unchanged.
+# Rows without a boolean flag (legacy / not yet backfilled) fall back
+# to the exact declared_trader_clause(), so results are identical
+# before and after backfill; the flag only removes the regex work.
+MATERIALIZED_DECLARED_FIELD = "seller_type_declared_trader"
+
+
+def declared_trader_materialized(listing) -> bool:
+    """The boolean to store in MATERIALIZED_DECLARED_FIELD."""
+    return bool(declared_trader_basis(listing))
+
+
+def _materialized_missing() -> dict:
+    # Missing OR non-boolean legacy junk: $not $type matches both.
+    return {MATERIALIZED_DECLARED_FIELD: {"$not": {"$type": "bool"}}}
+
+
+def declared_trader_match_clause() -> dict:
+    """Declared-trader rows: materialized flag, exact fallback."""
+    return {"$or": [
+        {MATERIALIZED_DECLARED_FIELD: True},
+        {"$and": [_materialized_missing(), declared_trader_clause()]},
+    ]}
+
+
+def not_declared_trader_clause() -> dict:
+    """Exact complement of declared_trader_match_clause()."""
+    return {"$or": [
+        {MATERIALIZED_DECLARED_FIELD: False},
+        {"$and": [_materialized_missing(),
+                  {"$nor": [declared_trader_clause()]}]},
+    ]}
+
+
+def seller_level_candidate_clause() -> dict:
+    """Users who MIGHT carry an account/storefront trader basis.
+
+    A superset filter for the set-wise resolution: every row it
+    returns is re-checked with seller_level_trader_basis() in
+    Python, so this clause only needs to never miss a true trader.
+    Volume traders are resolved separately by aggregation.
+    """
+    import re as _re
+
+    def _enum(field, values):
+        pattern = r"^\s*(" + "|".join(
+            _re.escape(v) for v in sorted(values)) + r")\s*$"
+        return {field: {"$regex": pattern, "$options": "i"}}
+
+    def _nonempty(field):
+        return {"$or": [{field: {"$regex": r"\S"}},
+                        {field: {"$type": "number", "$ne": 0}}]}
+
+    return {"$or": [
+        _enum("account_type", _DECLARED_TRADER_VALUES),
+        _enum("seller_type", _DECLARED_TRADER_VALUES),
+        _enum("type", _DECLARED_TRADER_VALUES),
+        # Storefront: name + one configured field. business_hours is
+        # a dict; its mere presence as a non-empty dict is the
+        # candidate signal (Python re-checks for real content).
+        {"$and": [_nonempty("store_name"),
+                  {"$or": [_nonempty("store_description"),
+                           _nonempty("store_logo"),
+                           _nonempty("store_cover"),
+                           {"business_hours": {"$type": "object",
+                                               "$ne": {}}}]}]},
+    ]}

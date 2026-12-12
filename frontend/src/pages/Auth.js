@@ -204,14 +204,14 @@ export function LoginPage() {
 
                 {mfaChallenge ? <form onSubmit={submitMfa} className="space-y-3" data-testid="mfa-login-form">
                     <div className="rounded-xl bg-[var(--accent)]/10 border border-[var(--accent)]/30 p-3 text-xs text-[var(--text)] font-arabic-body">{tr("أدخل رمز تطبيق المصادقة المكوّن من 6 أرقام أو أحد رموز الاسترداد. ينتهي الطلب خلال 5 دقائق.")}</div>
-                    <input data-testid="mfa-login-code" autoFocus required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <input aria-label={tr("رمز التحقق أو رمز الاسترداد")} data-testid="mfa-login-code" autoFocus required value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} placeholder={tr("رمز التحقق أو رمز الاسترداد")} className="w-full bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-3 text-center tracking-[0.15em] text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                     <button data-testid="mfa-login-submit" disabled={busy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm font-arabic disabled:opacity-50">{busy ? t("loading") : tr("تأكيد التحقق")}</button>
                     <button type="button" onClick={() => { clearMfaChallenge(); setMfaCode(""); }} className="w-full text-xs text-[var(--text-muted)] font-arabic-body">{tr("العودة إلى تسجيل الدخول")}</button>
                 </form> : <><form onSubmit={submit} className="space-y-3">
                     <Field icon={Mail} type="email" placeholder={t("email")} value={email} onChange={setEmail} testid="login-email" />
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Lock className="w-4 h-4 text-[var(--text-muted)]" />
-                        <input data-testid="login-password" type={showPw ? "text" : "password"} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("password")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
+                        <input aria-label={t("password")} data-testid="login-password" type={showPw ? "text" : "password"} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("password")} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         <button type="button" onClick={() => setShowPw(!showPw)} className="text-[var(--text-muted)]">{showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                     </div>
                     <div className="flex justify-end"><Link to="/forgot-password" data-testid="forgot-password-link" className="text-xs text-[var(--primary)] font-bold font-arabic-body">{t("forgot_password")}</Link></div>
@@ -325,7 +325,7 @@ export function RegisterPage() {
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <Globe className="w-4 h-4 text-[var(--text-muted)]" />
-                        <select data-testid="reg-country" value={form.country_code} onChange={(e) => setForm({ ...form, country_code: e.target.value, city: "", phone: "" })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                        <select aria-label={tr("الدولة")} data-testid="reg-country" value={form.country_code} onChange={(e) => setForm({ ...form, country_code: e.target.value, city: "", phone: "" })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
                             {safeCountries.map((c) => <option key={c.code} value={c.code}>{c.flag} {c.name_ar} ({c.phone_code})</option>)}
                         </select>
                     </div>
@@ -334,7 +334,7 @@ export function RegisterPage() {
                         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                             <Phone className="w-4 h-4 text-[var(--text-muted)]" />
                             <span className="text-sm text-[var(--text-muted)] font-arabic-body px-2">{cur?.phone_code}</span>
-                            <input data-testid="reg-phone" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })} placeholder={tr("رقم الجوال")} maxLength={cur?.phone_length || 9}
+                            <input aria-label={tr("رقم الجوال")} data-testid="reg-phone" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })} placeholder={tr("رقم الجوال")} maxLength={cur?.phone_length || 9}
                                 className="flex-1 bg-transparent outline-none px-2 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         </div>
                         <p className="text-[10px] text-[var(--text-muted)] mt-1 font-arabic-body">{phoneHint}</p>
@@ -342,7 +342,7 @@ export function RegisterPage() {
 
                     <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                         <MapPin className="w-4 h-4 text-[var(--text-muted)]" />
-                        <select data-testid="reg-city" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
+                        <select aria-label={tr("المدينة")} data-testid="reg-city" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body">
                             <option value="">{tr("اختر المدينة")}</option>
                             {(Array.isArray(cur?.cities) ? cur.cities : []).map((ct) => <option key={ct.name_ar} value={ct.name_ar}>{ct.name_ar}</option>)}
                         </select>
@@ -428,7 +428,7 @@ function PasswordFieldWithStrength({ value, onChange, placeholder, testid }) {
         <div>
             <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                 <Lock className="w-4 h-4 text-[var(--text-muted)]" />
-                <input data-testid={testid} type={show ? "text" : "password"} required minLength={8} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+                <input aria-label={placeholder} data-testid={testid} type={show ? "text" : "password"} required minLength={8} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
                     className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
                 <button type="button" onClick={() => setShow(!show)} className="text-[var(--text-muted)]">
                     {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -499,7 +499,7 @@ function Field({ icon: Icon, type = "text", placeholder, value, onChange, testid
     return (
         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
             <Icon className="w-4 h-4 text-[var(--text-muted)]" />
-            <input data-testid={testid} type={type} minLength={minLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+            <input aria-label={placeholder} data-testid={testid} type={type} minLength={minLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
                 className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
         </div>
     );

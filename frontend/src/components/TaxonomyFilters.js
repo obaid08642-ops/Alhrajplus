@@ -233,7 +233,7 @@ function FilterCell({ field, value, options, disabled, tr, onChange }) {
             <div data-testid={testid}>
                 {labelEl}
                 <div className="flex items-center gap-1">
-                    <input
+                    <input aria-label={tr("من")}
                         type={inputType}
                         inputMode={ftype === "number" ? "numeric" : undefined}
                         placeholder={tr("من")}
@@ -243,7 +243,7 @@ function FilterCell({ field, value, options, disabled, tr, onChange }) {
                         className={`${inputCls} font-latin`}
                     />
                     <span className="text-[var(--text-muted)] text-xs">-</span>
-                    <input
+                    <input aria-label={tr("إلى")}
                         type={inputType}
                         inputMode={ftype === "number" ? "numeric" : undefined}
                         placeholder={tr("إلى")}

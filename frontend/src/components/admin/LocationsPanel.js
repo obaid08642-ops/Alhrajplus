@@ -230,7 +230,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                 <div className="flex flex-wrap items-center gap-2 mb-3">
                     <div className="flex items-center gap-2 flex-1 min-w-[200px] bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] px-3 py-2">
                         <SearchIcon className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-                        <input
+                        <input aria-label={tr("ابحث في كل مستويات الدولة...")}
                             data-testid="locations-search"
                             value={q}
                             onChange={(e) => setQ(e.target.value)}
@@ -239,7 +239,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                         />
                         {q && <button onClick={() => setQ("")} className="p-0.5"><X className="w-3.5 h-3.5" /></button>}
                     </div>
-                    <select data-testid="locations-level" value={level} onChange={(e) => setLevel(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] font-arabic">
+                    <select aria-label={tr("المستوى")} data-testid="locations-level" value={level} onChange={(e) => setLevel(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] font-arabic">
                         <option value="">{tr("كل المستويات")}</option>
                         {LEVELS.map((lv) => <option key={lv} value={lv}>{levelLabel(lv)}</option>)}
                     </select>
@@ -355,7 +355,7 @@ export default function LocationsPanel({ country: adminCountry }) {
                             {tr("الأب الحالي")}: {form.parent_name || tr("بدون أب (جذر)")}
                         </span>
                         <div className="flex gap-2 mt-1.5">
-                            <input
+                            <input aria-label={tr("ابحث عن أب جديد للنقل...")}
                                 data-testid="location-parent-search"
                                 value={parentQ}
                                 onChange={(e) => searchParents(e.target.value)}

@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import Constants from "expo-constants";
 import api from "./api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { colors } from "./theme";
 
 const PUSH_TOKEN_KEY = "hp_expo_push_token";
 
@@ -222,7 +223,7 @@ export async function registerForNotifications() {
                 name: "default",
                 importance: Notifications.AndroidImportance.MAX,
                 vibrationPattern: [0, 250, 250, 250],
-                lightColor: "#4FB6E6",
+                lightColor: colors.brandSky,
                 sound: "default",
                 bypassDnd: false,
                 lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,

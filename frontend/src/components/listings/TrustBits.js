@@ -89,7 +89,7 @@ export function DisclosureField({ category, declaration, onChange, error }) {
                                 {tr(DEFECT_LABELS[item.code])}
                                 {item.code === "other" ? " *" : ""}
                             </span>
-                            <input data-testid={`defect-note-${item.code}`}
+                            <input aria-label={tr("تفصيل قصير (اختياري) — سيظهر للمشترين")} data-testid={`defect-note-${item.code}`}
                                 value={item.note || ""} maxLength={300}
                                 onChange={(e) => setNote(item.code, e.target.value)}
                                 placeholder={tr("تفصيل قصير (اختياري) — سيظهر للمشترين")}
@@ -446,7 +446,7 @@ export function ViewingProposeDialog({ listing, countryCode, conversationId, onC
                         <MapPin className="w-3.5 h-3.5" />
                         {tr("مكان عام للمقابلة")}
                     </span>
-                    <input data-testid="viewing-place" value={place}
+                    <input aria-label={tr("اسم مكان عام فقط — لا تكتب عنوان منزلك")} data-testid="viewing-place" value={place}
                         maxLength={120}
                         onChange={(e) => setPlace(e.target.value)}
                         placeholder={tr("اسم مكان عام فقط — لا تكتب عنوان منزلك")}

@@ -228,12 +228,12 @@ export function AdminToolsPanel() {
                 <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("أدوات الإدارة")}</h2>
             </div>
             <form onSubmit={submitGrant} className="grid sm:grid-cols-4 gap-2" data-testid="admin-coins-grant-form">
-                <input required value={grant.user_id} onChange={(e) => setGrant({ ...grant, user_id: e.target.value })}
+                <input aria-label={tr("معرف المستخدم")} required value={grant.user_id} onChange={(e) => setGrant({ ...grant, user_id: e.target.value })}
                     placeholder={tr("معرف المستخدم")} data-testid="admin-coins-user-id" className={input} dir="ltr" />
-                <input required type="number" min="1" max="1000000" step="1" value={grant.amount}
+                <input aria-label={tr("عدد النقاط")} required type="number" min="1" max="1000000" step="1" value={grant.amount}
                     onChange={(e) => setGrant({ ...grant, amount: e.target.value })}
                     placeholder={tr("عدد النقاط")} data-testid="admin-coins-amount" className={input} />
-                <input value={grant.purpose} maxLength={80} onChange={(e) => setGrant({ ...grant, purpose: e.target.value })}
+                <input aria-label={tr("الغرض")} value={grant.purpose} maxLength={80} onChange={(e) => setGrant({ ...grant, purpose: e.target.value })}
                     placeholder={tr("الغرض")} data-testid="admin-coins-purpose" className={input} />
                 <button disabled={busy === "grant"} className={`${btn} justify-center`} data-testid="admin-coins-grant-submit">
                     <Coins className="w-3.5 h-3.5" /> {busy === "grant" ? tr("جاري التحميل...") : tr("منح النقاط")}

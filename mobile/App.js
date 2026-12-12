@@ -31,7 +31,7 @@ import { NavigationContainer, useNavigationContainerRef } from "@react-navigatio
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, View, I18nManager, Text, AppState } from "react-native";
+import { ActivityIndicator, Appearance, View, I18nManager, Text, AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import FloatingTabBar from "./src/components/FloatingTabBar";
@@ -40,7 +40,7 @@ import { AuthProvider, useAuth } from "./src/AuthContext";
 import ErrorBoundary from "./src/ErrorBoundary";
 import { I18nProvider } from "./src/I18nContext";
 import { CountryProvider } from "./src/CountryContext";
-import { ThemeModeProvider, useThemeMode } from "./src/ThemeContext";
+import { ThemeModeProvider, useThemeMode, GATE_BG } from "./src/ThemeContext";
 import HomeScreen from "./src/screens/HomeScreen";
 import { LoginScreen, RegisterScreen } from "./src/screens/AuthScreens";
 import { ForgotPasswordScreen, ResetPasswordScreen } from "./src/screens/PasswordReset";
@@ -67,6 +67,7 @@ import { MyCarsScreen } from "./src/screens/MyCarsScreen";
 import { SellerDashboardScreen, MyReportsScreen } from "./src/screens/SellerOpsScreens";
 import { ViewingsScreen, GuidesScreen } from "./src/screens/TrustScreens";
 import { AdjacentScreen } from "./src/screens/AdjacentScreens";
+import { ReauditGapsScreen } from "./src/screens/ReauditGapsScreen";
 import { TrustSweepScreen } from "./src/screens/TrustSweepScreens";
 import { PriceAlertsScreen, SessionsScreen, SupportTicketDetailScreen, ReferralLeaderboardScreen, CallHistoryScreen, StorefrontSettingsScreen } from "./src/screens/JourneyScreens";
 import { theme, colors } from "./src/theme";
@@ -259,6 +260,7 @@ function Navigation() {
                 <Stack.Screen name="MyReports" component={MyReportsScreen} options={{ title: t("بلاغاتي") }} />
                 <Stack.Screen name="Viewings" component={ViewingsScreen} options={{ title: t("مواعيد المعاينة") }} />
                 <Stack.Screen name="Adjacent" component={AdjacentScreen} options={{ title: t("الحزم والحجز والإيجار والمقايضة") }} />
+                <Stack.Screen name="SellerTools" component={ReauditGapsScreen} options={{ title: t("أدوات البائع والبحث") }} />
                 <Stack.Screen name="Trust" component={TrustSweepScreen} options={{ title: t("مركز الثقة — التقييم الأعمى والجدية والتوثيق") }} />
                 <Stack.Screen name="Guides" component={GuidesScreen} options={{ title: t("أدلة الشراء الآمن") }} />
                 <Stack.Screen name="Chat" component={ChatScreen} options={{ headerShown: false }} />
@@ -316,10 +318,19 @@ function Navigation() {
 // wait; forceRTL before first mount applies cleanly without a reload.
 function DirectionGate({ children }) {
     const [ready, setReady] = useState(false);
+    // Paint the gate in the theme background, never white: start
+    // from the device scheme synchronously, then honour the saved
+    // explicit choice read alongside the language.
+    const [gateBg, setGateBg] = useState(() =>
+        Appearance.getColorScheme() === "dark" ? GATE_BG.dark : GATE_BG.light);
     useEffect(() => {
         let alive = true;
         (async () => {
             try {
+                const savedTheme = await AsyncStorage.getItem("hp_dark_mode");
+                if (alive && (savedTheme === "1" || savedTheme === "0")) {
+                    setGateBg(savedTheme === "1" ? GATE_BG.dark : GATE_BG.light);
+                }
                 const saved = await AsyncStorage.getItem("hp_lang");
                 const wantRTL = saved === "ar" || saved === "ur" || (!saved && deviceLanguageIsRTL());
                 if (I18nManager.isRTL !== wantRTL) {
@@ -331,7 +342,7 @@ function DirectionGate({ children }) {
         })();
         return () => { alive = false; };
     }, []);
-    if (!ready) return <View style={{ flex: 1, backgroundColor: "#FFFFFF" }} />;
+    if (!ready) return <View style={{ flex: 1, backgroundColor: gateBg }} />;
     return children;
 }
 

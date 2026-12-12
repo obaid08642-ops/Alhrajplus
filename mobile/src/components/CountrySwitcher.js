@@ -32,7 +32,7 @@ export default function CountrySwitcher({
                     <View style={styles.sheet}>
                         <View style={styles.sheetHead}>
                             <Text style={styles.sheetTitle}>{t("اختر الدولة")}</Text>
-                            <TouchableOpacity onPress={() => setOpen(false)} hitSlop={8} testID="country-switcher-close">
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setOpen(false)} hitSlop={8} testID="country-switcher-close">
                                 <X size={20} color={colors.textMuted} />
                             </TouchableOpacity>
                         </View>

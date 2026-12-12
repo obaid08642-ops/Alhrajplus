@@ -359,23 +359,23 @@ export default function SearchScreen({
             <View style={[s.header, {
       paddingTop: insets.top + 2
     }]}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={s.headBtn}><ChevronLeft size={24} color={colors.text} /></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={() => navigation.goBack()} style={s.headBtn}><ChevronLeft size={24} color={colors.text} /></TouchableOpacity>
                 <View style={s.searchPill}>
                     <Search size={15} color={colors.textMuted} />
                     <TextInput value={q} onChangeText={v => {
           setQ(v);
           setShowSugg(true);
         }} onSubmitEditing={() => runSearch()} placeholder={t("ابحث عن أي شيء...")} placeholderTextColor={colors.textMuted} style={s.searchInput} autoFocus={!initialQ} returnKeyType="search" />
-                    {q.length > 0 ? <TouchableOpacity onPress={() => {
+                    {q.length > 0 ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث")} onPress={() => {
           setQ("");
           setResults([]);
           setSuggestions([]);
         }} hitSlop={6}>
                             <X size={16} color={colors.textMuted} />
-                        </TouchableOpacity> : voiceSearchEnabled ? <TouchableOpacity onPress={toggleVoice} hitSlop={6} disabled={voiceBusy}>
+                        </TouchableOpacity> : voiceSearchEnabled ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث صوتي")} onPress={toggleVoice} hitSlop={6} disabled={voiceBusy}>
                             {voiceBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Mic size={16} color={voiceRec ? "#EF4444" : colors.primary} />}
                         </TouchableOpacity> : null}
-                    {imageSearchEnabled && <TouchableOpacity onPress={searchByImage} hitSlop={6} disabled={imageBusy || voiceBusy} testID="mobile-image-search-btn">
+                    {imageSearchEnabled && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("بحث بالصورة")} onPress={searchByImage} hitSlop={6} disabled={imageBusy || voiceBusy} testID="mobile-image-search-btn">
                         {imageBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Camera size={16} color={colors.primary} />}
                     </TouchableOpacity>}
                 </View>
@@ -490,9 +490,10 @@ function Chip({
   label,
   onClose
 }) {
+  const { t } = useI18n();
   return <View style={s.chip}>
             <Text style={s.chipText}>{label}</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={6}><X size={12} color={colors.primary} /></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إزالة")} onPress={onClose} hitSlop={6}><X size={12} color={colors.primary} /></TouchableOpacity>
         </View>;
 }
 function FiltersModal({
@@ -523,7 +524,7 @@ function FiltersModal({
                 <View style={s.modalSheet}>
                     <View style={s.modalHead}>
                         <Text style={s.modalTitle}>{t("الفلاتر")}</Text>
-                        <TouchableOpacity onPress={onClose} style={s.modalCloseX}><X size={18} color={colors.text} /></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX}><X size={18} color={colors.text} /></TouchableOpacity>
                     </View>
                     <ScrollView style={{
           maxHeight: "75%"

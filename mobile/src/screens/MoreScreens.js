@@ -782,7 +782,7 @@ export function SavedSearchesScreen({
         }}>{item.category}</Text> : null}
                         </TouchableOpacity>
                         <MuteButtonMobile scope="search" targetId={item.id} initialMuted={mutedSearches.has(item.id)} label={t("كتم إشعارات هذا البحث")} unlabel={t("إلغاء كتم إشعارات هذا البحث")} />
-                        <TouchableOpacity onPress={() => del(item.id)} testID={`saved-del-${item.id}`}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث المحفوظ")} onPress={() => del(item.id)} testID={`saved-del-${item.id}`}>
                             <Trash2 size={18} color={theme.colors.danger} style={{ margin: 6 }} />
                         </TouchableOpacity>
                     </View>} ListEmptyComponent={<View style={{
@@ -871,7 +871,7 @@ export function FollowingScreen({
       }}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><FolderOpen size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{c.category}</Text></View>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={async () => {
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => {
         await api.delete(`/follow/category/${c.category}`);
         setData(d => ({
           ...d,
@@ -900,7 +900,7 @@ export function FollowingScreen({
         sellerId: s2.seller_id
       })} testID={`following-seller-${s2.seller_id}`}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><User size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{displayName}</Text></View>
-                        </TouchableOpacity><TouchableOpacity onPress={async () => { try { await api.post(`/sellers/${s2.seller_id}/follow`); setData(d => ({ ...d, sellers: d.sellers.filter(x => x.seller_id !== s2.seller_id) })); } catch (_) {} }} testID={`following-seller-unfollow-${s2.seller_id}`}><Trash2 size={18} color={theme.colors.danger} style={{ margin: 6 }} /></TouchableOpacity></View>;
+                        </TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => { try { await api.post(`/sellers/${s2.seller_id}/follow`); setData(d => ({ ...d, sellers: d.sellers.filter(x => x.seller_id !== s2.seller_id) })); } catch (_) {} }} testID={`following-seller-unfollow-${s2.seller_id}`}><Trash2 size={18} color={theme.colors.danger} style={{ margin: 6 }} /></TouchableOpacity></View>;
     })}
         </ScrollView>;
 }

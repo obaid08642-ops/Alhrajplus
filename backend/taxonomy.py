@@ -688,6 +688,14 @@ OPTION_LABELS = {k: _l(v) for k, v in {
     "home_charging": ("شحن منزلي", "Home Charging", "گھریلو چارجنگ", "होम चार्जिंग", "হোম চার্জিং", "Recharge à domicile"),
     "fast_charging": ("شحن سريع", "Fast Charging", "فاسٹ چارجنگ", "फास्ट चार्जिंग", "ফাস্ট চার্জিং", "Recharge rapide"),
     "type2": ("Type 2", "Type 2", "Type 2", "Type 2", "Type 2", "Type 2"),
+    "ccs2": ("CCS2", "CCS2", "CCS2", "CCS2", "CCS2", "CCS2"),
+    "ccs1": ("CCS1", "CCS1", "CCS1", "CCS1", "CCS1", "CCS1"),
+    "gbt": ("GB/T", "GB/T", "GB/T", "GB/T", "GB/T", "GB/T"),
+    "tesla_nacs": ("Tesla / NACS", "Tesla / NACS", "Tesla / NACS", "Tesla / NACS", "Tesla / NACS", "Tesla / NACS"),
+    "auction": ("مزادات عقارية", "Real Estate Auctions", "رئیل اسٹیٹ نیلامی", "रियल एस्टेट नीलामी", "রিয়েল এস্টেট নিলাম", "Enchères immobilières"),
+    "brokerage": ("وساطة عقارية", "Real Estate Brokerage", "رئیل اسٹیٹ بروکریج", "रियल एस्टेट ब्रोकरेज", "রিয়েল এস্টেট ব্রোকারেজ", "Courtage immobilier"),
+    "property_management": ("إدارة أملاك", "Property Management", "پراپرٹی مینجمنٹ", "संपत्ति प्रबंधन", "সম্পত্তি ব্যবস্থাপনা", "Gestion immobilière"),
+    "facilities_management": ("إدارة مرافق", "Facilities Management", "سہولیات مینجمنٹ", "सुविधा प्रबंधन", "সুবিধা ব্যবস্থাপনা", "Gestion des installations"),
     "ccs": ("CCS", "CCS", "CCS", "CCS", "CCS", "CCS"),
     "chademo": ("CHAdeMO", "CHAdeMO", "CHAdeMO", "CHAdeMO", "CHAdeMO", "CHAdeMO"),
     "sport_bike": ("رياضية", "Sport", "اسپورٹس", "स्पोर्ट", "স্পোর্ট", "Sportive"),
@@ -962,6 +970,18 @@ FIELD_LABELS = {k: _l(v) for k, v in {
     "features": ("المميزات والإضافات", "Features & Options", "خصوصیات", "सुविधाएँ", "বৈশিষ্ট্য", "Équipements & Options"),
     "ev_range_km": ("مدى البطارية (كم)", "EV Range (km)", "بیٹری رینج (کلومیٹر)", "बैटरी रेंज (किमी)", "ব্যাটারি রেঞ্জ (কিমি)", "Autonomie (km)"),
     "charging_type": ("نوع الشحن", "Charging Type", "چارجنگ قسم", "चार्जिंग प्रकार", "চার্জিং ধরন", "Type de recharge"),
+    "ev_battery_health": ("صحة البطارية (%)", "Battery Health (%)", "بیٹری صحت (%)", "बैटरी स्वास्थ्य (%)", "ব্যাটারির স্বাস্থ্য (%)", "Santé de la batterie (%)"),
+    "ev_battery_capacity_kwh": ("سعة البطارية (kWh)", "Battery Capacity (kWh)", "بیٹری گنجائش (kWh)", "बैटरी क्षमता (kWh)", "ব্যাটারির ধারণক্ষমতা (kWh)", "Capacité de la batterie (kWh)"),
+    "ev_charging_port": ("منفذ الشحن", "Charging Port", "چارجنگ پورٹ", "चार्जिंग पोर्ट", "চার্জিং পোর্ট", "Port de recharge"),
+    "ev_fast_charge_minutes": ("شحن سريع 10-80% (دقيقة)", "Fast Charge 10-80% (min)", "فاسٹ چارج 10-80% (منٹ)", "फास्ट चार्ज 10-80% (मिनट)", "ফাস্ট চার্জ 10-80% (মিনিট)", "Recharge rapide 10-80 % (min)"),
+    "ev_battery_warranty_until": ("ضمان البطارية حتى", "Battery Warranty Until", "بیٹری وارنٹی تک", "बैटरी वारंटी तक", "ব্যাটারির ওয়ারেন্টি পর্যন্ত", "Garantie batterie jusqu'au"),
+    "fal_license_type": ("نوع ترخيص فال", "FAL Licence Type", "فال لائسنس قسم", "FAL लाइसेंस प्रकार", "FAL লাইসেন্সের ধরন", "Type de licence FAL"),
+    "fal_expiry_date": ("انتهاء ترخيص فال", "FAL Licence Expiry", "فال لائسنس ختم", "FAL लाइसेंस समाप्ति", "FAL লাইসেন্সের মেয়াদ", "Expiration de la licence FAL"),
+    "ad_license_number": ("رقم ترخيص الإعلان العقاري", "Real Estate Ad Licence No.", "اشتہار لائسنس نمبر", "विज्ञापन लाइसेंस नंबर", "বিজ্ঞাপন লাইসেন্স নম্বর", "N° de licence d'annonce"),
+    "deed_number": ("رقم الصك", "Deed Number", "دستاویز نمبر", "दस्तावेज़ नंबर", "দলিল নম্বর", "Numéro d'acte"),
+    "plan_number": ("رقم المخطط", "Plan Number", "پلان نمبر", "प्लान नंबर", "প্ল্যান নম্বর", "Numéro de plan"),
+    "property_boundaries": ("حدود العقار", "Property Boundaries", "جائیداد کی حدود", "संपत्ति सीमाएँ", "সম্পত্তির সীমানা", "Limites du bien"),
+    "developer_name": ("اسم المطور", "Developer Name", "ڈویلپر کا نام", "डेवलपर का नाम", "ডেভেলপারের নাম", "Nom du promoteur"),
     "motorcycle_type": ("نوع الدراجة", "Motorcycle Type", "موٹر سائیکل قسم", "मोटरसाइकिल प्रकार", "মোটরসাইকেলের ধরন", "Type de moto"),
     "originality": ("الأصالة", "Originality", "اصلیت", "मौलिकता", "মৌলিকতা", "Originalité"),
     "running": ("تعمل", "Running", "چلتی ہے", "चलती है", "চলে", "Roulante"),
@@ -1710,6 +1730,24 @@ _FIELDS = {
                _opts("home_charging", "fast_charging", "type2", "ccs", "chademo"),
                filterable=True, subcategories=["cars_used", "cars_new"],
                visible_when={"field": "fuel_type", "in": ["electric", "phev"]}),
+        # Reaudit 2026-12-12 EV completion: battery health/capacity,
+        # port, fast-charge time, battery warranty (declared values).
+        _field("ev_battery_health", "number", filterable=True, min=0, max=100,
+               subcategories=["cars_used", "cars_new"],
+               visible_when={"field": "fuel_type", "in": ["electric", "phev"]}),
+        _field("ev_battery_capacity_kwh", "number", filterable=True,
+               min=1, max=300, subcategories=["cars_used", "cars_new"],
+               visible_when={"field": "fuel_type", "in": ["electric", "phev"]}),
+        _field("ev_charging_port", "select",
+               _opts("type2", "ccs2", "ccs1", "chademo", "gbt", "tesla_nacs"),
+               filterable=True, subcategories=["cars_used", "cars_new"],
+               visible_when={"field": "fuel_type", "in": ["electric", "phev"]}),
+        _field("ev_fast_charge_minutes", "number", filterable=True,
+               min=1, max=600, subcategories=["cars_used", "cars_new"],
+               visible_when={"field": "fuel_type", "in": ["electric", "phev"]}),
+        _field("ev_battery_warranty_until", "date",
+               subcategories=["cars_used", "cars_new"],
+               visible_when={"field": "fuel_type", "in": ["electric", "phev"]}),
     ],
     "realestate": [
         _field("deal_type", "select", _opts("sale", "rent", "takeover"), required=True, filterable=True),
@@ -1777,6 +1815,17 @@ _FIELDS = {
                visible_when={"field": "deal_type", "in": ["takeover"]}),
         _field("delivery_date", "date", filterable=True),
         _field("compound_name", "text", filterable=True),
+        _field("developer_name", "text", filterable=True),
+        # Reaudit 2026-12-12 Saudi FAL full set (SA-scoped below):
+        # licence type/expiry, ad licence, deed/plan, boundaries.
+        _field("fal_license_type", "select",
+               _opts("brokerage", "marketing", "property_management",
+                     "facilities_management", "auction"), filterable=True),
+        _field("fal_expiry_date", "date"),
+        _field("ad_license_number", "text"),
+        _field("deed_number", "text"),
+        _field("plan_number", "text"),
+        _field("property_boundaries", "text"),
         _field("condition", "select",
                _opts("new", "excellent", "very_good", "good") + [
                    _opt("needs_renovation", ("يحتاج تجديد", "Needs Renovation", "تزئین درکار", "नवीनीकरण आवश्यक", "সংস্কার প্রয়োজন", "À rénover")),
@@ -2744,6 +2793,11 @@ def _scope_existing_fields():
     # agent_license: FAL (SA) / Gulf licence; AE uses trakheesi_permit, EG n/a
     for f in find("realestate", "agent_license"):
         f["countries"] = ["SA", "KW", "QA", "BH", "OM"]
+    for _fal_key in ("fal_license_type", "fal_expiry_date",
+                     "ad_license_number", "deed_number", "plan_number",
+                     "property_boundaries"):
+        for f in find("realestate", _fal_key):
+            f["countries"] = ["SA"]
     # inspection_status gains the periodic-renewal state (spec §2: expand,
     # don't duplicate as periodic_inspection_valid)
     for f in find("cars", "inspection_status"):

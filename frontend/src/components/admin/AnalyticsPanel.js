@@ -40,7 +40,7 @@ export default function AnalyticsPanel() {
                     <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("تحليلات CRM ومسار التحويل")}</h2>
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("بيانات مجهولة/محدودة عن الزوار والمستخدمين والإعلانات")}</p>
                 </div>
-                <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm">
+                <select aria-label={tr("الفترة")} value={days} onChange={(e) => setDays(Number(e.target.value))} className="bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm">
                     <option value={7}>{tr("7 أيام")}</option><option value={30}>{tr("30 يومًا")}</option><option value={90}>{tr("90 يومًا")}</option>
                 </select>
             </div>

@@ -71,7 +71,7 @@ export default function TeamPanel() {
             <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4">
                 <div className="font-arabic font-bold text-sm text-[var(--text)] mb-2 flex items-center gap-2"><UserPlus className="w-4 h-4" />{tr("منح صلاحية أدمن")}</div>
                 <div className="flex gap-2 flex-wrap">
-                    <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@example.com" dir="ltr" className="flex-1 min-w-[220px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 font-latin text-sm" />
+                    <input aria-label={tr("البريد الإلكتروني")} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@example.com" dir="ltr" className="flex-1 min-w-[220px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 font-latin text-sm" />
                     <button data-testid="grant-admin-btn" onClick={grant} disabled={busy || !email.trim()} className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl font-arabic font-bold text-sm disabled:opacity-50">{tr("منح الصلاحية")}</button>
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-2">{tr("كل عمليات المنح والإزالة تُسجل في سجل إجراءات الإدارة، ولا يمكن إزالة آخر أدمن أو إزالة صلاحيتك بنفسك.")}</p>

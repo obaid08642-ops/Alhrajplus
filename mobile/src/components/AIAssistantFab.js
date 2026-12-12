@@ -125,7 +125,7 @@ export default function AIAssistantFab({ navRef }) {
                 <Sparkles size={22} color="#fff" strokeWidth={2.4} />
                 <View style={styles.aiBadge}><Text style={styles.aiBadgeText}>AI</Text></View>
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إخفاء المساعد")}
                 onPress={async () => { setHidden(true); try { await AsyncStorage.setItem(HIDDEN_KEY, "1"); } catch (_) {} }}
                 style={styles.closeBtn}
                 testID="ai-fab-mobile-close"

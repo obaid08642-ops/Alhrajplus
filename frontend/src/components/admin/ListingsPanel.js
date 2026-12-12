@@ -40,25 +40,25 @@ export default function ListingsPanel() {
     return (
         <div className="space-y-3">
             <form onSubmit={onSearch} className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] grid grid-cols-2 sm:grid-cols-5 gap-2" data-testid="listings-filters">
-                <input data-testid="filter-q" placeholder={tr("بحث في العنوان...")} value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} className="col-span-2 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body" />
-                <select data-testid="filter-status" value={filters.status} onChange={(e) => { setSkip(0); setFilters({ ...filters, status: e.target.value }); }} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm">
+                <input aria-label={tr("بحث في العنوان...")} data-testid="filter-q" placeholder={tr("بحث في العنوان...")} value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} className="col-span-2 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-arabic-body" />
+                <select aria-label={tr("الحالة")} data-testid="filter-status" value={filters.status} onChange={(e) => { setSkip(0); setFilters({ ...filters, status: e.target.value }); }} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm">
                     <option value="">{tr("كل الحالات")}</option>
                     <option value="active">{tr("نشط")}</option>
                     <option value="paused">{tr("موقوف")}</option>
                     <option value="sold">{tr("تم البيع")}</option>
                 </select>
-                <select data-testid="filter-mod" value={filters.moderation} onChange={(e) => { setSkip(0); setFilters({ ...filters, moderation: e.target.value }); }} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm">
+                <select aria-label={tr("حالة المراجعة")} data-testid="filter-mod" value={filters.moderation} onChange={(e) => { setSkip(0); setFilters({ ...filters, moderation: e.target.value }); }} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm">
                     <option value="">{tr("كل المراجعة")}</option>
                     <option value="approved">{tr("موافَق")}</option>
                     <option value="pending">{tr("بانتظار")}</option>
                     <option value="rejected">{tr("مرفوض")}</option>
                 </select>
-                <input data-testid="filter-country" placeholder={tr("الدولة (SA)")} value={filters.country_code} onChange={(e) => { setSkip(0); setFilters({ ...filters, country_code: e.target.value.toUpperCase() }); }} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm uppercase" />
+                <input aria-label={tr("الدولة (SA)")} data-testid="filter-country" placeholder={tr("الدولة (SA)")} value={filters.country_code} onChange={(e) => { setSkip(0); setFilters({ ...filters, country_code: e.target.value.toUpperCase() }); }} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm uppercase" />
                 <div className="col-span-2 sm:col-span-5 flex flex-wrap items-center gap-2">
                     <button type="button" data-testid="filter-flagged-toggle" onClick={() => { setSkip(0); setFilters({ ...filters, flagged: !filters.flagged }); }} className={`px-3 py-1.5 rounded-full text-xs font-arabic font-bold flex items-center gap-1.5 border ${filters.flagged ? "bg-red-500 text-white border-red-600" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
                         <Flag className="w-3 h-3" /> {tr("الإعلانات المرفوع عنها علامات فقط")}
                     </button>
-                    <select data-testid="filter-flag-kind" value={filters.flag_kind} onChange={(e) => { setSkip(0); setFilters({ ...filters, flag_kind: e.target.value }); }} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-3 py-1.5 text-xs font-arabic font-bold">
+                    <select aria-label={tr("نوع العلامة")} data-testid="filter-flag-kind" value={filters.flag_kind} onChange={(e) => { setSkip(0); setFilters({ ...filters, flag_kind: e.target.value }); }} className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-full px-3 py-1.5 text-xs font-arabic font-bold">
                         <option value="">{tr("كل أنواع العلامات")}</option>
                         <option value="banned_words">{tr("كلمات محظورة")}</option>
                         <option value="suspicious">{tr("روابط/IBAN/خارج التطبيق")}</option>

@@ -60,7 +60,7 @@ class AppErrorBoundary extends React.Component {
         <section style={{ maxWidth: 520, textAlign: "center", background: "white", borderRadius: 20, padding: 28, boxShadow: "0 12px 40px rgba(15,23,42,.12)" }}>
           <h1 style={{ margin: "0 0 10px", fontSize: 22 }}>{s.title}</h1>
           <p style={{ margin: "0 0 18px", color: "#64748b", lineHeight: 1.7 }}>{s.body}</p>
-          <button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 999, padding: "11px 22px", cursor: "pointer", background: "#4fb6e6", color: "white", fontWeight: 700 }}>{s.retry}</button>
+          <button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 999, padding: "11px 22px", cursor: "pointer", background: "var(--brand-sky)", color: "white", fontWeight: 700 }}>{s.retry}</button>
           {process.env.NODE_ENV !== "production" && <pre style={{ marginTop: 18, textAlign: "left", whiteSpace: "pre-wrap", fontSize: 11, color: "#b91c1c" }}>{message}</pre>}
         </section>
       </main>

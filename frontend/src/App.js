@@ -13,6 +13,7 @@ import { CountryProvider } from "@/contexts/CountryContext";
 import { FeatureFlagsProvider } from "@/contexts/FeatureFlagsContext";
 import TopBar from "@/components/layout/TopBar";
 import BottomNav from "@/components/layout/BottomNav";
+import Footer from "@/components/layout/Footer";
 import SplashScreen from "@/components/SplashScreen";
 import SmartAppBanner from "@/components/SmartAppBanner";
 import SiteBanner from "@/components/SiteBanner";
@@ -77,6 +78,7 @@ const SellerDashboardPage = lazy(() => import("@/pages/SellerDashboardPage"));
 const MyReportsPage = lazy(() => import("@/pages/MyReportsPage"));
 const ViewingsPage = lazy(() => import("@/pages/ViewingsPage"));
 const AdjacentPage = lazy(() => import("@/pages/AdjacentPage"));
+const ReauditGapsPage = lazy(() => import("@/pages/ReauditGapsPage"));
 const TrustPage = lazy(() => import("@/pages/TrustPage"));
 const PriceAlertsPage = lazy(() => import("@/components/account/AccountPanels").then((m) => ({ default: () => (<main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 pb-24"><m.PriceAlertsPanel /></main>) })));
 
@@ -152,11 +154,12 @@ function AdminRoute({ children }) {
 function Layout({ children, hideNav = false }) {
     const { isRTL } = useI18n();
     return (
-        <div className="min-h-screen bg-[var(--bg)] pb-24" dir={isRTL ? "rtl" : "ltr"}>
+        <div className="min-h-screen bg-[var(--bg)] pb-24 lg:pb-0" dir={isRTL ? "rtl" : "ltr"}>
             {!hideNav && <SiteBanner />}
             {!hideNav && <SmartAppBanner />}
             {!hideNav && <TopBar />}
             {children}
+            {!hideNav && <Footer />}
             {!hideNav && <BottomNav />}
         </div>
     );
@@ -226,6 +229,7 @@ function AppRouter() {
             <Route path="/my-reports" element={<><NoIndexSEO /><Layout><MyReportsPage /></Layout></>} />
             <Route path="/viewings" element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />
             <Route path="/adjacent" element={<><NoIndexSEO /><Layout><AdjacentPage /></Layout></>} />
+            <Route path="/seller-tools" element={<><NoIndexSEO /><Layout><ReauditGapsPage /></Layout></>} />
             <Route path="/trust" element={<><NoIndexSEO /><Layout><TrustPage /></Layout></>} />
             <Route path="/trust-transparency" element={<><NoIndexSEO /><Layout><TrustPage /></Layout></>} />
             <Route path="/viewings/:id" element={<><NoIndexSEO /><Layout><ViewingsPage /></Layout></>} />

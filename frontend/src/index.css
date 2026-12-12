@@ -61,6 +61,11 @@ code {
         --success: #10B981;
         --warning: #F59E0B;
         --danger: #EF4444;
+        /* Fixed brand identity (always-dark surfaces: splash,
+           admin sidebar) — same in both themes by design. */
+        --brand-navy: #0A1128;
+        --brand-gold: #D4AF37;
+        --brand-sky: #4FB6E6;
 
         /* shadcn variables */
         --background: 207 47% 96%;
@@ -111,6 +116,11 @@ code {
         --success: #10B981;
         --warning: #F59E0B;
         --danger: #EF4444;
+        /* Fixed brand identity (always-dark surfaces: splash,
+           admin sidebar) — same in both themes by design. */
+        --brand-navy: #0A1128;
+        --brand-gold: #D4AF37;
+        --brand-sky: #4FB6E6;
 
         --background: 226 60% 10%;
         --foreground: 210 40% 98%;

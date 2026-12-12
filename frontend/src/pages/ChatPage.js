@@ -835,7 +835,7 @@ export default function ChatPage() {
     );
 
     return (
-        <div className="max-w-7xl mx-auto md:px-4 md:py-4 md:pb-24">
+        <div className="max-w-7xl mx-auto md:px-4 md:py-4 md:pb-24 lg:pb-4">
             <div className="md:grid md:grid-cols-3 md:gap-4 md:h-[calc(100dvh-150px)]">
                 {/* Conversations list */}
                 <div className={`bg-[var(--surface)] md:rounded-2xl md:border md:border-[var(--border)] md:overflow-y-auto ${activeConvoId ? "hidden md:block" : ""}`}>
@@ -997,7 +997,7 @@ export default function ChatPage() {
                                     <button data-testid="chat-mic" onClick={startRecord} aria-label={tr("رسالة صوتية")} className="w-9 h-9 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/15 text-[var(--text-muted)] flex items-center justify-center shrink-0"><Mic className="w-4 h-4" /></button>
                                 )}
                                 <textarea
-                                    ref={inputRef} data-testid="chat-input"
+                                    aria-label={tr("اكتب رسالتك")} ref={inputRef} data-testid="chat-input"
                                     value={input}
                                     onChange={onInputChange}
                                     onKeyDown={(e) => {

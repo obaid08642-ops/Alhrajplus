@@ -21474,5 +21474,607 @@
     "hi": "कॉन्फ़िगर किया गया",
     "bn": "কনফিগার করা",
     "fr": "Configuré"
+  },
+  "إرفاق": {
+    "en": "Attach",
+    "ur": "منسلک کریں",
+    "hi": "संलग्न करें",
+    "bn": "সংযুক্ত করুন",
+    "fr": "Joindre"
+  },
+  "إزالة الصورة": {
+    "en": "Remove photo",
+    "ur": "تصویر ہٹائیں",
+    "hi": "फ़ोटो हटाएँ",
+    "bn": "ছবি সরান",
+    "fr": "Retirer la photo"
+  },
+  "إزالة الفيديو": {
+    "en": "Remove video",
+    "ur": "ویڈیو ہٹائیں",
+    "hi": "वीडियो हटाएँ",
+    "bn": "ভিডিও সরান",
+    "fr": "Retirer la vidéo"
+  },
+  "إزالة": {
+    "en": "Remove",
+    "ur": "ہٹائیں",
+    "hi": "हटाएँ",
+    "bn": "সরান",
+    "fr": "Retirer"
+  },
+  "إضافة إلى المفضلة": {
+    "en": "Add to favorites",
+    "ur": "پسندیدہ میں شامل کریں",
+    "hi": "पसंदीदा में जोड़ें",
+    "bn": "পছন্দে যোগ করুন",
+    "fr": "Ajouter aux favoris"
+  },
+  "إلغاء الرد": {
+    "en": "Cancel reply",
+    "ur": "جواب منسوخ کریں",
+    "hi": "उत्तर रद्द करें",
+    "bn": "উত্তর বাতিল করুন",
+    "fr": "Annuler la réponse"
+  },
+  "إلغاء الكتم": {
+    "en": "Unmute",
+    "ur": "آواز کھولیں",
+    "hi": "ध्वनि चालू करें",
+    "bn": "শব্দ চালু করুন",
+    "fr": "Réactiver le son"
+  },
+  "إيقاف التسجيل": {
+    "en": "Stop recording",
+    "ur": "ریکارڈنگ روکیں",
+    "hi": "रिकॉर्डिंग रोकें",
+    "bn": "রেকর্ডিং বন্ধ করুন",
+    "fr": "Arrêter l'enregistrement"
+  },
+  "إيقاف الرسالة الصوتية": {
+    "en": "Pause voice message",
+    "ur": "صوتی پیغام روکیں",
+    "hi": "वॉयस संदेश रोकें",
+    "bn": "ভয়েস বার্তা থামান",
+    "fr": "Mettre le message vocal en pause"
+  },
+  "الأولوية": {
+    "en": "Priority",
+    "ur": "ترجیح",
+    "hi": "प्राथमिकता",
+    "bn": "অগ্রাধিকার",
+    "fr": "Priorité"
+  },
+  "الوضع الفاتح": {
+    "en": "Light mode",
+    "ur": "روشن موڈ",
+    "hi": "लाइट मोड",
+    "bn": "লাইট মোড",
+    "fr": "Mode clair"
+  },
+  "تسجيل صوتي": {
+    "en": "Voice recording",
+    "ur": "صوتی ریکارڈنگ",
+    "hi": "वॉयस रिकॉर्डिंग",
+    "bn": "ভয়েস রেকর্ডিং",
+    "fr": "Enregistrement vocal"
+  },
+  "تشغيل الرسالة الصوتية": {
+    "en": "Play voice message",
+    "ur": "صوتی پیغام چلائیں",
+    "hi": "वॉयस संदेश चलाएँ",
+    "bn": "ভয়েস বার্তা চালান",
+    "fr": "Lire le message vocal"
+  },
+  "تكبير الصورة": {
+    "en": "Enlarge photo",
+    "ur": "تصویر بڑی کریں",
+    "hi": "फ़ोटो बड़ा करें",
+    "bn": "ছবি বড় করুন",
+    "fr": "Agrandir la photo"
+  },
+  "جعلها صورة رئيسية": {
+    "en": "Make cover photo",
+    "ur": "مرکزی تصویر بنائیں",
+    "hi": "मुख्य फ़ोटो बनाएँ",
+    "bn": "প্রধান ছবি করুন",
+    "fr": "Définir comme photo principale"
+  },
+  "حذف البحث المحفوظ": {
+    "en": "Delete saved search",
+    "ur": "محفوظ تلاش حذف کریں",
+    "hi": "सहेजी खोज हटाएँ",
+    "bn": "সংরক্ষিত অনুসন্ধান মুছুন",
+    "fr": "Supprimer la recherche enregistrée"
+  },
+  "حذف البحث": {
+    "en": "Clear search",
+    "ur": "تلاش صاف کریں",
+    "hi": "खोज साफ़ करें",
+    "bn": "অনুসন্ধান মুছুন",
+    "fr": "Effacer la recherche"
+  },
+  "خيارات": {
+    "en": "Options",
+    "ur": "اختیارات",
+    "hi": "विकल्प",
+    "bn": "বিকল্প",
+    "fr": "Options"
+  },
+  "صورة الإعلان": {
+    "en": "Listing photo",
+    "ur": "اشتہار کی تصویر",
+    "hi": "विज्ञापन की फ़ोटो",
+    "bn": "বিজ্ঞাপনের ছবি",
+    "fr": "Photo de l'annonce"
+  },
+  "عرض الصورة": {
+    "en": "View photo",
+    "ur": "تصویر دیکھیں",
+    "hi": "फ़ोटो देखें",
+    "bn": "ছবি দেখুন",
+    "fr": "Voir la photo"
+  },
+  "كتم الصوت": {
+    "en": "Mute",
+    "ur": "آواز بند کریں",
+    "hi": "ध्वनि बंद करें",
+    "bn": "শব্দ বন্ধ করুন",
+    "fr": "Couper le son"
+  },
+  "محادثة جديدة": {
+    "en": "New conversation",
+    "ur": "نئی گفتگو",
+    "hi": "नई बातचीत",
+    "bn": "নতুন কথোপকথন",
+    "fr": "Nouvelle conversation"
+  },
+  "مراسلة البائع": {
+    "en": "Message the seller",
+    "ur": "بیچنے والے کو پیغام بھیجیں",
+    "hi": "विक्रेता को संदेश भेजें",
+    "bn": "বিক্রেতাকে বার্তা পাঠান",
+    "fr": "Écrire au vendeur"
+  },
+  "مساعد ذكاء اصطناعي": {
+    "en": "AI assistant",
+    "ur": "AI معاون",
+    "hi": "AI सहायक",
+    "bn": "AI সহকারী",
+    "fr": "Assistant IA"
+  },
+  "أعلى من السوق": {
+    "en": "Above market",
+    "ur": "بازار سے اوپر",
+    "hi": "बाज़ार से ऊपर",
+    "bn": "বাজারের উপরে",
+    "fr": "Au-dessus du marché"
+  },
+  "أقل من السوق": {
+    "en": "Below market",
+    "ur": "بازار سے نیچے",
+    "hi": "बाज़ार से नीचे",
+    "bn": "বাজারের নিচে",
+    "fr": "En dessous du marché"
+  },
+  "إجابتك": {
+    "en": "Your answer",
+    "ur": "آپ کا جواب",
+    "hi": "आपका उत्तर",
+    "bn": "আপনার উত্তর",
+    "fr": "Votre réponse"
+  },
+  "اعتراضات الجدية": {
+    "en": "Seriousness appeals",
+    "ur": "سنجیدگی کے اعتراضات",
+    "hi": "गंभीरता अपील",
+    "bn": "গুরুত্ব আপিল",
+    "fr": "Appels de sérieux"
+  },
+  "اكتب تعليقًا": {
+    "en": "Write a comment",
+    "ur": "تبصرہ لکھیں",
+    "hi": "टिप्पणी लिखें",
+    "bn": "মন্তব্য লিখুন",
+    "fr": "Écrire un commentaire"
+  },
+  "الفترة": {
+    "en": "Period",
+    "ur": "مدت",
+    "hi": "अवधि",
+    "bn": "সময়কাল",
+    "fr": "Période"
+  },
+  "ترتيب النتائج": {
+    "en": "Sort results",
+    "ur": "نتائج کی ترتیب",
+    "hi": "परिणाम क्रमबद्ध करें",
+    "bn": "ফলাফল সাজান",
+    "fr": "Trier les résultats"
+  },
+  "حالة التوثيق": {
+    "en": "Verification status",
+    "ur": "تصدیق کی حالت",
+    "hi": "सत्यापन स्थिति",
+    "bn": "যাচাইয়ের অবস্থা",
+    "fr": "État de vérification"
+  },
+  "حالة المراجعة": {
+    "en": "Review status",
+    "ur": "جائزے کی حالت",
+    "hi": "समीक्षा स्थिति",
+    "bn": "পর্যালোচনার অবস্থা",
+    "fr": "État de modération"
+  },
+  "رابط المشاركة": {
+    "en": "Share link",
+    "ur": "شیئر لنک",
+    "hi": "शेयर लिंक",
+    "bn": "শেয়ার লিঙ্ক",
+    "fr": "Lien de partage"
+  },
+  "سؤال": {
+    "en": "Question",
+    "ur": "سوال",
+    "hi": "प्रश्न",
+    "bn": "প্রশ্ন",
+    "fr": "Question"
+  },
+  "عمر الإعلان": {
+    "en": "Listing age",
+    "ur": "اشتہار کی عمر",
+    "hi": "विज्ञापन की आयु",
+    "bn": "বিজ্ঞাপনের বয়স",
+    "fr": "Âge de l'annonce"
+  },
+  "فترة الراتب": {
+    "en": "Salary period",
+    "ur": "تنخواہ کی مدت",
+    "hi": "वेतन अवधि",
+    "bn": "বেতনের সময়কাল",
+    "fr": "Période de salaire"
+  },
+  "مفتاح الدولة": {
+    "en": "Country code",
+    "ur": "ملکی کوڈ",
+    "hi": "देश कोड",
+    "bn": "দেশের কোড",
+    "fr": "Indicatif du pays"
+  },
+  "موضع الإعلان": {
+    "en": "Ad placement",
+    "ur": "اشتہار کی جگہ",
+    "hi": "विज्ञापन स्थान",
+    "bn": "বিজ্ঞাপনের স্থান",
+    "fr": "Emplacement de l'annonce"
+  },
+  "موعد الإرسال": {
+    "en": "Send time",
+    "ur": "بھیجنے کا وقت",
+    "hi": "भेजने का समय",
+    "bn": "পাঠানোর সময়",
+    "fr": "Heure d'envoi"
+  },
+  "نوع التسعير": {
+    "en": "Pricing type",
+    "ur": "قیمت کی قسم",
+    "hi": "मूल्य निर्धारण प्रकार",
+    "bn": "মূল্যের ধরন",
+    "fr": "Type de tarification"
+  },
+  "نوع السجل": {
+    "en": "Record type",
+    "ur": "ریکارڈ کی قسم",
+    "hi": "रिकॉर्ड प्रकार",
+    "bn": "রেকর্ডের ধরন",
+    "fr": "Type d'enregistrement"
+  },
+  "نوع العلامة": {
+    "en": "Flag type",
+    "ur": "نشان کی قسم",
+    "hi": "फ़्लैग प्रकार",
+    "bn": "পতাকার ধরন",
+    "fr": "Type de signalement"
+  },
+  "روابط سريعة": {
+    "en": "Quick links",
+    "ur": "فوری لنکس",
+    "hi": "त्वरित लिंक",
+    "bn": "দ্রুত লিঙ্ক",
+    "fr": "Liens rapides"
+  },
+  "الشركة والدعم": {
+    "en": "Company and support",
+    "ur": "کمپنی اور مدد",
+    "hi": "कंपनी और सहायता",
+    "bn": "কোম্পানি ও সহায়তা",
+    "fr": "Entreprise et assistance"
+  },
+  "قانوني": {
+    "en": "Legal",
+    "ur": "قانونی",
+    "hi": "कानूनी",
+    "bn": "আইনি",
+    "fr": "Mentions légales"
+  },
+  "جميع الحقوق محفوظة": {
+    "en": "All rights reserved",
+    "ur": "جملہ حقوق محفوظ ہیں",
+    "hi": "सर्वाधिकार सुरक्षित",
+    "bn": "সর্বস্বত্ব সংরক্ষিত",
+    "fr": "Tous droits réservés"
+  },
+  "النشر مجاني وغير محدود": {
+    "en": "Posting is free and unlimited",
+    "ur": "اشاعت مفت اور لامحدود ہے",
+    "hi": "पोस्टिंग मुफ़्त और असीमित है",
+    "bn": "পোস্ট করা বিনামূল্যে ও সীমাহীন",
+    "fr": "La publication est gratuite et illimitée"
+  },
+  "صفحة": {
+    "en": "Page",
+    "ur": "صفحہ",
+    "hi": "पृष्ठ",
+    "bn": "পৃষ্ঠা",
+    "fr": "Page"
+  },
+  "قبول الاعتراض": {
+    "en": "Accept appeal",
+    "ur": "اعتراض قبول کریں",
+    "hi": "अपील स्वीकार करें",
+    "bn": "আপিল গ্রহণ করুন",
+    "fr": "Accepter l'appel"
+  },
+  "رفض الاعتراض": {
+    "en": "Reject appeal",
+    "ur": "اعتراض مسترد کریں",
+    "hi": "अपील अस्वीकार करें",
+    "bn": "আপিল প্রত্যাখ্যান করুন",
+    "fr": "Rejeter l'appel"
+  },
+  "لا توجد اعتراضات": {
+    "en": "No appeals",
+    "ur": "کوئی اعتراض نہیں",
+    "hi": "कोई अपील नहीं",
+    "bn": "কোনো আপিল নেই",
+    "fr": "Aucun appel"
+  },
+  "ملاحظة القرار": {
+    "en": "Decision note",
+    "ur": "فیصلے کا نوٹ",
+    "hi": "निर्णय नोट",
+    "bn": "সিদ্ধান্তের নোট",
+    "fr": "Note de décision"
+  },
+  "سبب الاعتراض": {
+    "en": "Appeal reason",
+    "ur": "اعتراض کی وجہ",
+    "hi": "अपील का कारण",
+    "bn": "আপিলের কারণ",
+    "fr": "Motif de l'appel"
+  },
+  "الحدث": {
+    "en": "Event",
+    "ur": "واقعہ",
+    "hi": "घटना",
+    "bn": "ঘটনা",
+    "fr": "Événement"
+  },
+  "المستخدم": {
+    "en": "User",
+    "ur": "صارف",
+    "hi": "उपयोगकर्ता",
+    "bn": "ব্যবহারকারী",
+    "fr": "Utilisateur"
+  },
+  "منصة وسيطة فقط: لا نستلم ولا نحتفظ بأموال الصفقات، والبيع والشراء يتم مباشرة بين الطرفين.": {
+    "en": "An intermediary platform only: we never receive or hold deal money; buying and selling happen directly between the parties.",
+    "ur": "صرف ایک واسطہ پلیٹ فارم: ہم سودے کی رقم نہ وصول کرتے ہیں نہ رکھتے ہیں؛ خرید و فروخت براہ راست فریقین کے درمیان ہوتی ہے۔",
+    "hi": "केवल एक मध्यस्थ मंच: हम सौदे का पैसा कभी प्राप्त या रखते नहीं; खरीद-बिक्री सीधे पक्षों के बीच होती है।",
+    "bn": "শুধুমাত্র একটি মধ্যস্থতাকারী প্ল্যাটফর্ম: আমরা কখনো লেনদেনের অর্থ গ্রহণ বা ধারণ করি না; কেনাবেচা সরাসরি পক্ষগুলোর মধ্যে হয়।",
+    "fr": "Une plateforme d'intermédiation uniquement : nous ne recevons ni ne détenons jamais l'argent des transactions ; l'achat et la vente se font directement entre les parties."
+  },
+  "تم الاستيراد": {
+    "en": "Import done",
+    "ur": "درآمد مکمل",
+    "hi": "आयात पूर्ण",
+    "bn": "আমদানি সম্পন্ন",
+    "fr": "Import terminé"
+  },
+  "تم حفظ الرد الآلي": {
+    "en": "Auto-reply saved",
+    "ur": "خودکار جواب محفوظ",
+    "hi": "ऑटो-रिप्लाई सहेजा गया",
+    "bn": "অটো-রিপ্লাই সংরক্ষিত",
+    "fr": "Réponse automatique enregistrée"
+  },
+  "تم حفظ خصم الحزمة": {
+    "en": "Bundle discount saved",
+    "ur": "بنڈل رعایت محفوظ",
+    "hi": "बंडल छूट सहेजी गई",
+    "bn": "বান্ডল ছাড় সংরক্ষিত",
+    "fr": "Remise pack enregistrée"
+  },
+  "أدوات البائع والبحث": {
+    "en": "Seller & search tools",
+    "ur": "بیچنے والے اور تلاش کے اوزار",
+    "hi": "विक्रेता और खोज उपकरण",
+    "bn": "বিক্রেতা ও অনুসন্ধান টুল",
+    "fr": "Outils vendeur et recherche"
+  },
+  "استيراد إعلانات جماعي للمعارض": {
+    "en": "Bulk listing import for dealers",
+    "ur": "ڈیلرز کے لیے اجتماعی اشتہار درآمد",
+    "hi": "डीलरों के लिए बल्क लिस्टिंग आयात",
+    "bn": "ডিলারদের জন্য বাল্ক লিস্টিং আমদানি",
+    "fr": "Import d'annonces en masse pour revendeurs"
+  },
+  "الصق CSV بعناوين: external_id,title,description,price,category,city — المعاينة قبل النشر، وكل صف يمر ببوابات الإشراف": {
+    "en": "Paste CSV with headers external_id,title,description,price,category,city — preview before publishing; every row passes moderation",
+    "ur": "CSV چسپاں کریں: external_id,title,description,price,category,city — اشاعت سے پہلے جائزہ، ہر صف نگرانی سے گزرتی ہے",
+    "hi": "CSV चिपकाएँ: external_id,title,description,price,category,city — प्रकाशन से पहले पूर्वावलोकन, हर पंक्ति मॉडरेशन से गुजरती है",
+    "bn": "CSV পেস্ট করুন: external_id,title,description,price,category,city — প্রকাশের আগে প্রিভিউ, প্রতিটি সারি মডারেশন পার হয়",
+    "fr": "Collez un CSV : external_id,title,description,price,category,city — aperçu avant publication, chaque ligne passe la modération"
+  },
+  "معاينة": {
+    "en": "Preview",
+    "ur": "جائزہ",
+    "hi": "पूर्वावलोकन",
+    "bn": "প্রিভিউ",
+    "fr": "Aperçu"
+  },
+  "تنفيذ الاستيراد": {
+    "en": "Run import",
+    "ur": "درآمد چلائیں",
+    "hi": "आयात चलाएँ",
+    "bn": "আমদানি চালান",
+    "fr": "Lancer l'import"
+  },
+  "صفوف صالحة": {
+    "en": "Valid rows",
+    "ur": "درست قطاریں",
+    "hi": "मान्य पंक्तियाँ",
+    "bn": "বৈধ সারি",
+    "fr": "Lignes valides"
+  },
+  "غير صالحة": {
+    "en": "Invalid",
+    "ur": "غلط",
+    "hi": "अमान्य",
+    "bn": "অবৈধ",
+    "fr": "Invalides"
+  },
+  "حاسبة تمويل توضيحية": {
+    "en": "Illustrative finance calculator",
+    "ur": "وضاحتی مالیاتی کیلکولیٹر",
+    "hi": "चित्रात्मक वित्त कैलकुलेटर",
+    "bn": "দৃষ্টান্তমূলক অর্থায়ন ক্যালকুলেটর",
+    "fr": "Calculateur de financement illustratif"
+  },
+  "الدفعة الأولى": {
+    "en": "Down payment",
+    "ur": "پیشگی ادائیگی",
+    "hi": "डाउन पेमेंट",
+    "bn": "ডাউন পেমেন্ট",
+    "fr": "Apport initial"
+  },
+  "عدد الأشهر": {
+    "en": "Number of months",
+    "ur": "مہینوں کی تعداد",
+    "hi": "महीनों की संख्या",
+    "bn": "মাসের সংখ্যা",
+    "fr": "Nombre de mois"
+  },
+  "النسبة السنوية": {
+    "en": "Annual rate %",
+    "ur": "سالانہ شرح %",
+    "hi": "वार्षिक दर %",
+    "bn": "বার্ষিক হার %",
+    "fr": "Taux annuel %"
+  },
+  "احسب": {
+    "en": "Calculate",
+    "ur": "حساب کریں",
+    "hi": "गणना करें",
+    "bn": "হিসাব করুন",
+    "fr": "Calculer"
+  },
+  "القسط الشهري التوضيحي": {
+    "en": "Illustrative monthly payment",
+    "ur": "وضاحتی ماہانہ قسط",
+    "hi": "चित्रात्मक मासिक किस्त",
+    "bn": "দৃষ্টান্তমূলক মাসিক কিস্তি",
+    "fr": "Mensualité illustrative"
+  },
+  "إجمالي التكلفة التوضيحية": {
+    "en": "Illustrative total cost",
+    "ur": "وضاحتی کل لاگت",
+    "hi": "चित्रात्मक कुल लागत",
+    "bn": "দৃষ্টান্তমূলক মোট খরচ",
+    "fr": "Coût total illustratif"
+  },
+  "اتجاهات الأسعار": {
+    "en": "Price trends",
+    "ur": "قیمت کے رجحانات",
+    "hi": "मूल्य रुझान",
+    "bn": "দামের প্রবণতা",
+    "fr": "Tendances des prix"
+  },
+  "تحليلات البائع": {
+    "en": "Seller analytics",
+    "ur": "بیچنے والے کے تجزیات",
+    "hi": "विक्रेता विश्लेषण",
+    "bn": "বিক্রেতা বিশ্লেষণ",
+    "fr": "Analytique vendeur"
+  },
+  "انطباعات": {
+    "en": "Impressions",
+    "ur": "نقوش",
+    "hi": "इंप्रेशन",
+    "bn": "ইমপ্রেশন",
+    "fr": "Impressions"
+  },
+  "مشاهدات": {
+    "en": "Views",
+    "ur": "مشاہدات",
+    "hi": "व्यूज़",
+    "bn": "ভিউ",
+    "fr": "Vues"
+  },
+  "رد آلي بموافقتك": {
+    "en": "Auto-reply with your approval",
+    "ur": "آپ کی منظوری سے خودکار جواب",
+    "hi": "आपकी मंज़ूरी से ऑटो-रिप्लाई",
+    "bn": "আপনার অনুমোদনে অটো-রিপ্লাই",
+    "fr": "Réponse automatique avec votre accord"
+  },
+  "تفعيل الرد الآلي على سؤال التوفر": {
+    "en": "Enable auto-reply to availability questions",
+    "ur": "دستیابی سوال پر خودکار جواب فعال کریں",
+    "hi": "उपलब्धता प्रश्नों पर ऑटो-रिप्लाई सक्षम करें",
+    "bn": "উপলব্ধতার প্রশ্নে অটো-রিপ্লাই চালু করুন",
+    "fr": "Activer la réponse automatique aux questions de disponibilité"
+  },
+  "نعم، {title} ما زال متاحًا بسعر {price} في {city}": {
+    "en": "Yes, {title} is still available for {price} in {city}",
+    "ur": "جی ہاں، {title} اب بھی {city} میں {price} پر دستیاب ہے",
+    "hi": "हाँ, {title} अभी भी {city} में {price} पर उपलब्ध है",
+    "bn": "হ্যাঁ, {title} এখনও {city}-তে {price}-এ উপলব্ধ",
+    "fr": "Oui, {title} est toujours disponible à {price} à {city}"
+  },
+  "خصم حزمة معد مسبقًا": {
+    "en": "Preset bundle discount",
+    "ur": "پیش سیٹ بنڈل رعایت",
+    "hi": "प्रीसेट बंडल छूट",
+    "bn": "প্রিসেট বান্ডল ছাড়",
+    "fr": "Remise pack prédéfinie"
+  },
+  "مجموعات مشتركة": {
+    "en": "Shared collections",
+    "ur": "مشترکہ مجموعے",
+    "hi": "साझा संग्रह",
+    "bn": "শেয়ার করা সংগ্রহ",
+    "fr": "Collections partagées"
+  },
+  "اسم المجموعة": {
+    "en": "Collection name",
+    "ur": "مجموعے کا نام",
+    "hi": "संग्रह का नाम",
+    "bn": "সংগ্রহের নাম",
+    "fr": "Nom de la collection"
+  },
+  "إنشاء": {
+    "en": "Create",
+    "ur": "بنائیں",
+    "hi": "बनाएँ",
+    "bn": "তৈরি করুন",
+    "fr": "Créer"
+  },
+  "طلبات الاستبدال": {
+    "en": "Trade-in requests",
+    "ur": "تبادلے کی درخواستیں",
+    "hi": "ट्रेड-इन अनुरोध",
+    "bn": "ট্রেড-ইন অনুরোধ",
+    "fr": "Demandes de reprise"
   }
 }

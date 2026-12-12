@@ -308,7 +308,7 @@ export function OfferToInterestedAction({ listing }) {
                                 onChange={(e) => setPercent(e.target.value)}
                                 className={inputCls} />
                         </label>
-                        <textarea rows={2} maxLength={500}
+                        <textarea aria-label={tr("رسالة للمهتمين (اختياري — دون بيانات تواصل)")} rows={2} maxLength={500}
                             value={message}
                             onChange={(e) => setMessage(e.target.value)}
                             placeholder={tr("رسالة للمهتمين (اختياري — دون بيانات تواصل)")}

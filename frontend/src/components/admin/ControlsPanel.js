@@ -72,7 +72,7 @@ export default function ControlsPanel() {
 
             <section className={sectionCls}>
                 <h3 className="font-arabic font-bold text-[var(--text)]">{tr("دول متوقفة")}</h3>
-                <input dir="ltr" className={inputCls} value={csv(countries.disabled)} onChange={(e) => setCountries({ disabled: parseCsv(e.target.value.toUpperCase()) })} placeholder="QA, BH" />
+                <input aria-label={tr("دول متوقفة")} dir="ltr" className={inputCls} value={csv(countries.disabled)} onChange={(e) => setCountries({ disabled: parseCsv(e.target.value.toUpperCase()) })} placeholder="QA, BH" />
                 <button onClick={() => save("countries", countries)} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 text-xs font-bold">{tr("حفظ التحكمات")}</button>
             </section>
 
@@ -81,9 +81,9 @@ export default function ControlsPanel() {
                 <label className="inline-flex items-center gap-2 text-sm text-[var(--text)]">
                     <input type="checkbox" checked={!!banner.enabled} onChange={(e) => setBanner({ ...banner, enabled: e.target.checked })} />{tr("مفعّل")}
                 </label>
-                <input className={inputCls} value={banner.text_ar || ""} onChange={(e) => setBanner({ ...banner, text_ar: e.target.value })} placeholder={tr("نص البانر بالعربية")} />
-                <input dir="ltr" className={inputCls} value={banner.text_en || ""} onChange={(e) => setBanner({ ...banner, text_en: e.target.value })} placeholder={tr("نص البانر بالإنجليزية")} />
-                <input dir="ltr" className={inputCls} value={banner.url || ""} onChange={(e) => setBanner({ ...banner, url: e.target.value })} placeholder={tr("رابط البانر (اختياري)")} />
+                <input aria-label={tr("نص البانر بالعربية")} className={inputCls} value={banner.text_ar || ""} onChange={(e) => setBanner({ ...banner, text_ar: e.target.value })} placeholder={tr("نص البانر بالعربية")} />
+                <input aria-label={tr("نص البانر بالإنجليزية")} dir="ltr" className={inputCls} value={banner.text_en || ""} onChange={(e) => setBanner({ ...banner, text_en: e.target.value })} placeholder={tr("نص البانر بالإنجليزية")} />
+                <input aria-label={tr("رابط البانر (اختياري)")} dir="ltr" className={inputCls} value={banner.url || ""} onChange={(e) => setBanner({ ...banner, url: e.target.value })} placeholder={tr("رابط البانر (اختياري)")} />
                 <button onClick={() => save("banner", banner)} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 text-xs font-bold">{tr("حفظ التحكمات")}</button>
             </section>
 

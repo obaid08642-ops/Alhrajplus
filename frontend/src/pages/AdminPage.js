@@ -35,6 +35,7 @@ import DataIntegrityPanel from "@/components/admin/DataIntegrityPanel";
 import ReportsPanel from "@/components/admin/ReportsPanel";
 import AppealsPanel from "@/components/admin/AppealsPanel";
 import LicenceReviewPanel from "@/components/admin/LicenceReviewPanel";
+import SeriousnessAppealsPanel from "@/components/admin/SeriousnessAppealsPanel";
 import BannedWordsPanel from "@/components/admin/BannedWordsPanel";
 import { AdminToolsPanel, FeatureFlagsPanel, MediaCleanupPanel } from "@/components/admin/OpsPanels";
 
@@ -71,6 +72,7 @@ export default function AdminPage() {
         { key: "moderation", label: tr("مراجعة الإعلانات"), icon: Shield },
         { key: "appeals", label: tr("استئنافات الرفض"), icon: Shield },
         { key: "licences", label: tr("مراجعة توثيق التراخيص"), icon: Shield },
+        { key: "seriousness", label: tr("اعتراضات الجدية"), icon: Shield },
         { key: "questions", label: tr("مراجعة الأسئلة والأجوبة"), icon: HelpCircle },
         { key: "banned_words", label: tr("الكلمات المحظورة"), icon: Flag },
         { key: "listings", label: tr("جميع الإعلانات"), icon: FileText },
@@ -98,7 +100,7 @@ export default function AdminPage() {
 
     const groups = [
         { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
-        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "licences", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
+        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "licences", "seriousness", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
         { title: tr("النمو والتقارير"), keys: ["referrals", "economy", "finance", "insights", "reports_center"] },
         { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
     ];
@@ -114,7 +116,7 @@ export default function AdminPage() {
         { code: "EG", label: tr("مصر") },
     ];
     const countrySelect = (
-        <select value={adminCountry} onChange={(e) => pickCountry(e.target.value)} data-testid="admin-country-select" className="bg-[#0A1128] text-white border border-white/20 rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none">
+        <select aria-label={tr("الدولة")} value={adminCountry} onChange={(e) => pickCountry(e.target.value)} data-testid="admin-country-select" className="bg-[var(--brand-navy)] text-white border border-white/20 rounded-xl px-2.5 py-1.5 text-xs font-arabic font-bold outline-none">
             {ADMIN_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
         </select>
     );
@@ -124,9 +126,9 @@ export default function AdminPage() {
     return (
         <div className="min-h-screen bg-[var(--bg)]" data-testid="admin-shell">
             {/* Mobile top bar */}
-            <div className="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[#0A1128] text-white">
+            <div className="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[var(--brand-navy)] text-white">
                 <button onClick={() => setNavOpen(true)} aria-label={tr("القائمة")} aria-expanded={navOpen} className="p-2.5 rounded-lg hover:bg-white/10" data-testid="admin-menu-btn"><Menu className="w-5 h-5" /></button>
-                <Shield className="w-5 h-5 text-[#D4AF37]" />
+                <Shield className="w-5 h-5 text-[var(--brand-gold)]" />
                 <span className="font-arabic font-black text-sm">{tr("لوحة التحكم")}</span>
                 <span className="text-white/50 text-xs font-arabic-body truncate">{current?.label}</span>
                 <span className="ms-auto">{countrySelect}</span>
@@ -137,9 +139,9 @@ export default function AdminPage() {
 
             {/* Sidebar — the admin console has its own identity: always-dark
                 navy with a gold accent, independent of the site theme. */}
-            <aside className={`fixed inset-y-0 start-0 z-50 w-72 bg-[#0A1128] text-white flex-col flex ${navOpen ? "" : "max-lg:hidden"}`} data-testid="admin-sidebar">
+            <aside className={`fixed inset-y-0 start-0 z-50 w-72 bg-[var(--brand-navy)] text-white flex-col flex ${navOpen ? "" : "max-lg:hidden"}`} data-testid="admin-sidebar">
                 <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/10">
-                    <span className="w-9 h-9 rounded-xl bg-[#D4AF37]/15 flex items-center justify-center"><Shield className="w-5 h-5 text-[#D4AF37]" /></span>
+                    <span className="w-9 h-9 rounded-xl bg-[var(--brand-gold)]/15 flex items-center justify-center"><Shield className="w-5 h-5 text-[var(--brand-gold)]" /></span>
                     <div className="min-w-0">
                         <div className="font-arabic font-black leading-tight">{tr("لوحة التحكم")}</div>
                         <div className="text-[11px] text-white/50 font-arabic-body truncate">{tr("إدارة كاملة لمنصة الحراج بلس")}</div>
@@ -152,7 +154,7 @@ export default function AdminPage() {
                             <div className="px-2 mb-1.5 text-[10px] font-arabic font-bold tracking-wide text-white/40 uppercase">{g.title}</div>
                             <div className="space-y-0.5">
                                 {g.keys.map((k) => byKey[k]).filter(Boolean).map((tb) => (
-                                    <button key={tb.key} data-testid={`admin-tab-${tb.key}`} onClick={() => { setTab(tb.key); setNavOpen(false); }} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] transition ${tab === tb.key ? "bg-[#D4AF37] text-[#0A1128]" : "text-white/75 hover:bg-white/10 hover:text-white"}`}>
+                                    <button key={tb.key} data-testid={`admin-tab-${tb.key}`} onClick={() => { setTab(tb.key); setNavOpen(false); }} className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-arabic font-bold text-[13px] transition ${tab === tb.key ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "text-white/75 hover:bg-white/10 hover:text-white"}`}>
                                         <tb.icon className="w-4 h-4 shrink-0" /> <span className="truncate">{tb.label}</span>
                                     </button>
                                 ))}
@@ -162,7 +164,7 @@ export default function AdminPage() {
                 </nav>
                 <div className="px-4 py-4 border-t border-white/10">
                     <div className="text-xs font-arabic-body text-white/60 truncate mb-2">{user?.name || user?.email || ""}</div>
-                    <Link to="/" className="flex items-center gap-1.5 text-[13px] font-arabic font-bold text-[#D4AF37] hover:underline"><ArrowUpRight className="w-4 h-4" />{tr("العودة للموقع")}</Link>
+                    <Link to="/" className="flex items-center gap-1.5 text-[13px] font-arabic font-bold text-[var(--brand-gold)] hover:underline"><ArrowUpRight className="w-4 h-4" />{tr("العودة للموقع")}</Link>
                 </div>
             </aside>
 
@@ -183,6 +185,7 @@ export default function AdminPage() {
                 {tab === "moderation" && <ModerationPanel />}
                 {tab === "appeals" && <AppealsPanel country={adminCountry} />}
                 {tab === "licences" && <LicenceReviewPanel country={adminCountry} />}
+                {tab === "seriousness" && <SeriousnessAppealsPanel country={adminCountry} />}
                 {tab === "questions" && <AdminQuestionsPanel country={adminCountry} />}
                 {tab === "banned_words" && <BannedWordsPanel />}
                 {tab === "listings" && <ListingsPanel />}

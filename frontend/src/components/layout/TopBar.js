@@ -281,7 +281,7 @@ export default function TopBar() {
 
                 {/* Profile access is intentionally kept in BottomNav → More */}
                 {!user && (
-                    <Link to="/login" data-testid="login-cta" className="bg-[var(--secondary)] dark:bg-[var(--accent)] text-white dark:text-[#0A1128] px-2.5 sm:px-4 py-1.5 rounded-full font-bold text-[11px] sm:text-xs hover:scale-105 hover:shadow-lg transition-all font-arabic shrink-0 border border-white/15 whitespace-nowrap">
+                    <Link to="/login" data-testid="login-cta" className="bg-[var(--secondary)] dark:bg-[var(--accent)] text-white dark:text-[var(--brand-navy)] px-2.5 sm:px-4 py-1.5 rounded-full font-bold text-[11px] sm:text-xs hover:scale-105 hover:shadow-lg transition-all font-arabic shrink-0 border border-white/15 whitespace-nowrap">
                         <span className="sm:hidden">{tr("دخول")}</span>
                         <span className="hidden sm:inline">{t("login")}</span>
                     </Link>

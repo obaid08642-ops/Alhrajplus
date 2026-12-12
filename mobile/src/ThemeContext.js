@@ -28,6 +28,10 @@ const darkColors = {
   navBg: "#6CC2EE",
 };
 
+// First-frame background per scheme, for the direction gate in
+// App.js (batch-4: the gate painted white and flashed in dark mode).
+export const GATE_BG = { light: lightColors.bg, dark: darkColors.bg };
+
 const Ctx = createContext({ isDark: false, themeMode: "system", palette: lightColors, toggle: () => {}, setThemeMode: () => {} });
 
 export function ThemeModeProvider({ children }) {

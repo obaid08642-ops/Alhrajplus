@@ -27,6 +27,8 @@
     { "source": "/sitemap.xml", "destination": "https://alhrajplus.onrender.com/sitemap.xml" },
     { "source": "/sitemaps/:path*", "destination": "https://alhrajplus.onrender.com/sitemaps/:path*" },
     { "source": "/robots.txt", "destination": "https://alhrajplus.onrender.com/robots.txt" },
+    { "source": "/feed.xml", "destination": "https://alhrajplus.onrender.com/feed.xml" },
+    { "source": "/feed.atom", "destination": "https://alhrajplus.onrender.com/feed.atom" },
     { "source": "/listing/:path*", "destination": "https://alhrajplus.onrender.com/listing/:path*" },
     { "source": "/category/:path*", "destination": "https://alhrajplus.onrender.com/category/:path*" },
     { "source": "/city/:path*", "destination": "https://alhrajplus.onrender.com/city/:path*" },

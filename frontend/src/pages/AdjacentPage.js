@@ -376,7 +376,7 @@ export default function AdjacentPage() {
                                         <Camera className="w-4 h-4" />
                                         {tr("روابط صور الحالة (رابط في كل سطر)")}
                                     </label>
-                                    <textarea rows={2}
+                                    <textarea aria-label={tr("روابط صور الحالة (رابط في كل سطر)")} rows={2}
                                         value={photoUrls[item.id] || ""}
                                         onChange={(e) => setPhotoUrls(
                                             (prev) => ({
@@ -516,7 +516,7 @@ export default function AdjacentPage() {
                             </label>
                             <label className="block text-sm font-bold text-[var(--text)]">
                                 {tr("رسالة للزوار (اختياري)")}
-                                <input value={vacMessage} maxLength={200}
+                                <input aria-label={tr("في إجازة — أرد عند العودة")} value={vacMessage} maxLength={200}
                                     onChange={(e) => setVacMessage(e.target.value)}
                                     className={inputCls}
                                     placeholder={tr("في إجازة — أرد عند العودة")} />

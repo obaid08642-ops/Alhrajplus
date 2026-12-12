@@ -45,7 +45,7 @@ function Stat({ icon: Icon, label, value, sub, onPress, testID }) {
     );
     if (onPress) {
         return (
-            <TouchableOpacity testID={testID} onPress={onPress}
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress}
                 style={[s.statCard, shadow.card]}>{body}</TouchableOpacity>
         );
     }

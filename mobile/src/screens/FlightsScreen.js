@@ -304,7 +304,7 @@ function AirportPickerModal({
                     <View style={pStyles.head}>
                         <Search size={16} color={colors.textMuted} />
                         <TextInput value={q} onChangeText={setQ} placeholder={t("ابحث عن مدينة أو رمز (مثل RUH, DXB)")} placeholderTextColor={colors.textMuted} style={pStyles.input} autoFocus />
-                        <TouchableOpacity onPress={onClose} style={pStyles.closeBtn}><X size={16} color={colors.textMuted} /></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={pStyles.closeBtn}><X size={16} color={colors.textMuted} /></TouchableOpacity>
                     </View>
                     <FlatList data={filtered} keyExtractor={a => a.code} renderItem={({
           item

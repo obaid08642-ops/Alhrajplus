@@ -147,7 +147,7 @@ export default function PublicReplies({ listing }) {
 
             {!isSeller && (user ? (
                 <form onSubmit={submitQuestion} className="flex gap-2 mb-4">
-                    <input data-testid="listing-question-input" value={questionText}
+                    <input aria-label={tr("اسأل البائع سؤالًا عامًا...")} data-testid="listing-question-input" value={questionText}
                         onChange={(e) => setQuestionText(e.target.value)} maxLength={500}
                         placeholder={tr("اسأل البائع سؤالًا عامًا...")}
                         className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
@@ -199,7 +199,7 @@ export default function PublicReplies({ listing }) {
 
                             {isSeller && q.status === "approved" && (
                                 <div className="mt-2 flex gap-2">
-                                    <input value={answerDrafts[q.id] || ""}
+                                    <input aria-label={tr("اكتب إجابتك للجميع...")} value={answerDrafts[q.id] || ""}
                                         onChange={(e) => setAnswerDrafts((d) => ({ ...d, [q.id]: e.target.value }))}
                                         maxLength={1000} placeholder={tr("اكتب إجابتك للجميع...")}
                                         data-testid={`listing-answer-input-${q.id}`}

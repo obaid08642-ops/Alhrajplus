@@ -7,8 +7,11 @@ import { currencySymbol } from "./DecisionNumbers";
 /**
  * Market valuation panel (competitor-gap batch 2, slice B).
  *
- * One fetch of GET /listings/{id}/valuation replaces the old
- * price-position note: band sentence, estimate range/median, sample
+ * One fetch of GET /listings/{id}/valuation carries everything:
+ * band sentence, the price-position bar (percentile marker, folded
+ * in from the former standalone PricePositionBar which duplicated
+ * this fetch and showed an unlabelled, currency-less percent),
+ * estimate range/median, sample
  * size, confidence and expected days-to-sell all come from the same
  * same-country comparable set, so nothing is duplicated or contradicted.
  * Below the backend honesty gate the estimate is null and the panel
@@ -131,6 +134,25 @@ export default function ValuationPanel({ listingId, currency }) {
                     </span>
                 )}
             </div>
+            {position && Number.isFinite(Number(position.percentile)) && (
+                <div data-testid="price-position-bar" className="mt-2.5"
+                    role="img"
+                    aria-label={`${tr("السعر مقارنة بالسوق")}: ${Math.round(Math.max(0, Math.min(100, position.percentile)))}%`}>
+                    <div className="relative h-2.5 rounded-full bg-gradient-to-l from-emerald-400 via-sky-400 to-amber-400" dir="ltr">
+                        <span
+                            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-[3px] border-[var(--text)] shadow"
+                            style={{ left: `${Math.max(0, Math.min(100, position.percentile))}%` }}
+                        />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px]">
+                        <span>{tr("أقل من السوق")}</span>
+                        <span className="font-arabic font-bold text-[var(--text)]">
+                            {tr("السعر مقارنة بالسوق")}: {Math.round(Math.max(0, Math.min(100, position.percentile)))}%
+                        </span>
+                        <span>{tr("أعلى من السوق")}</span>
+                    </div>
+                </div>
+            )}
             {estimate && (
                 <div data-testid="valuation-estimate" className="mt-1.5 leading-relaxed">
                     {tr("تقدير السوق")}: {fmt(estimate.p25)} – {fmt(estimate.p75)} {currency}

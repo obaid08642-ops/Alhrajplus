@@ -224,13 +224,13 @@ export function StorefrontSettingsForm() {
             <PanelState loading={form === null && !error} error={error} empty={false} onRetry={load} />
             {form && (
                 <form onSubmit={save} className="space-y-3">
-                    <input value={form.store_name} onChange={(e) => set("store_name", e.target.value)} placeholder={tr("اسم المتجر")} maxLength={100} className={field} data-testid="storefront-name" />
-                    <textarea value={form.store_description} onChange={(e) => set("store_description", e.target.value)} placeholder={tr("وصف المتجر")} maxLength={1000} rows={3} className={field} data-testid="storefront-description" />
+                    <input aria-label={tr("اسم المتجر")} value={form.store_name} onChange={(e) => set("store_name", e.target.value)} placeholder={tr("اسم المتجر")} maxLength={100} className={field} data-testid="storefront-name" />
+                    <textarea aria-label={tr("وصف المتجر")} value={form.store_description} onChange={(e) => set("store_description", e.target.value)} placeholder={tr("وصف المتجر")} maxLength={1000} rows={3} className={field} data-testid="storefront-description" />
                     <div className="grid sm:grid-cols-2 gap-3">
-                        <input value={form.store_logo} onChange={(e) => set("store_logo", e.target.value)} placeholder={tr("رابط الشعار")} dir="ltr" className={field} data-testid="storefront-logo" />
-                        <input value={form.store_cover} onChange={(e) => set("store_cover", e.target.value)} placeholder={tr("رابط الغلاف")} dir="ltr" className={field} data-testid="storefront-cover" />
+                        <input aria-label={tr("رابط الشعار")} value={form.store_logo} onChange={(e) => set("store_logo", e.target.value)} placeholder={tr("رابط الشعار")} dir="ltr" className={field} data-testid="storefront-logo" />
+                        <input aria-label={tr("رابط الغلاف")} value={form.store_cover} onChange={(e) => set("store_cover", e.target.value)} placeholder={tr("رابط الغلاف")} dir="ltr" className={field} data-testid="storefront-cover" />
                     </div>
-                    <input value={form.business_hours} onChange={(e) => set("business_hours", e.target.value)} placeholder={tr("ساعات العمل")} className={field} data-testid="storefront-hours" />
+                    <input aria-label={tr("ساعات العمل")} value={form.business_hours} onChange={(e) => set("business_hours", e.target.value)} placeholder={tr("ساعات العمل")} className={field} data-testid="storefront-hours" />
                     <button disabled={busy} className={btn} data-testid="storefront-save">{busy ? tr("جاري التحميل...") : tr("حفظ")}</button>
                 </form>
             )}
@@ -355,7 +355,7 @@ export function SupportTicketThread({ ticketId, onReplied }) {
                 ))}
             </div>
             <form onSubmit={send} className="flex gap-2 mt-3">
-                <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك")} className={field} data-testid={`support-reply-input-${ticketId}`} />
+                <input aria-label={tr("اكتب ردك")} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك")} className={field} data-testid={`support-reply-input-${ticketId}`} />
                 <button disabled={busy || !reply.trim()} className={`${btn} shrink-0 inline-flex items-center gap-1`} data-testid={`support-reply-send-${ticketId}`}>
                     <Send className="w-3.5 h-3.5" /> {tr("إرسال الرد")}
                 </button>

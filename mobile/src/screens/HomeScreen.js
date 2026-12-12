@@ -231,11 +231,11 @@ function TopBar({
                 <Text style={styles.brandTitle}>{t("الحراج بلس")}</Text>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                     {/* Dark mode toggle — switches the global ThemeContext live. */}
-                    <TouchableOpacity onPress={toggleDark} style={styles.headerIconBtn} testID="home-dark-toggle" hitSlop={6}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={isDark ? t("الوضع الفاتح") : t("الوضع الداكن")} onPress={toggleDark} style={styles.headerIconBtn} testID="home-dark-toggle" hitSlop={6}>
                         {isDark ? <Sun size={16} color="#fff" strokeWidth={2.4} /> : <Moon size={16} color="#fff" strokeWidth={2.4} />}
                     </TouchableOpacity>
                     {/* Language switcher pill */}
-                    <TouchableOpacity onPress={() => setLangOpen(true)} style={styles.headerIconBtn} testID="home-lang-btn" hitSlop={6}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("اللغة")} onPress={() => setLangOpen(true)} style={styles.headerIconBtn} testID="home-lang-btn" hitSlop={6}>
                         <Globe size={16} color="#fff" strokeWidth={2.4} />
                     </TouchableOpacity>
                     <NotificationBell />
@@ -259,7 +259,7 @@ function TopBar({
                     : <Camera size={16} color={colors.primaryHover} strokeWidth={2.4} />}
                 </TouchableOpacity>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => nav.navigate("AIAssistant")} style={styles.aiPill} testID="home-ai-assistant">
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مساعد ذكاء اصطناعي")} onPress={() => nav.navigate("AIAssistant")} style={styles.aiPill} testID="home-ai-assistant">
                 <Bot size={16} color={colors.primaryHover} strokeWidth={2.5} />
             </TouchableOpacity>
             </View>

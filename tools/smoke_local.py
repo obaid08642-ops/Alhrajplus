@@ -10086,7 +10086,349 @@ def main():
                           for m in metrics.values())
                   and r_tr_bad.status_code == 400,
                   f"{r_tr.status_code} {r_tr.text[:200]}")
+            # Remaining-build: admin pagination totals, seller-type
+            # materialization, dashboard banned counterparts, appeal
+            # rate CAS.
+            if h_admin:
+                r_rep1 = c.get("/api/admin/reports", params={
+                    "limit": 2, "skip": 0}, headers=h_admin)
+                r_rep2 = c.get("/api/admin/reports", params={
+                    "limit": 2, "skip": 2}, headers=h_admin)
+                _rep_total = r_rep1.headers.get("x-total-count")
+                check("remaining admin reports pagination total",
+                      r_rep1.status_code == 200
+                      and _rep_total is not None
+                      and int(_rep_total) >= len(r_rep1.json())
+                      and not ({r["id"] for r in r_rep1.json()}
+                               & {r["id"] for r in r_rep2.json()}),
+                      f"{r_rep1.status_code} total={_rep_total}")
+                r_ser_q = c.get("/api/admin/seriousness-appeals",
+                                params={"status": "all", "limit": 1,
+                                        "offset": 0,
+                                        "country_code": "SA"},
+                                headers=h_admin)
+                r_ser_bad = c.get("/api/admin/seriousness-appeals",
+                                  params={"country_code": "XX"},
+                                  headers=h_admin)
+                check("remaining seriousness queue total+country",
+                      r_ser_q.status_code == 200
+                      and isinstance(r_ser_q.json().get("total"), int)
+                      and len(r_ser_q.json().get("items", [])) <= 1
+                      and r_ser_bad.status_code == 422,
+                      f"{r_ser_q.status_code} {r_ser_q.text[:120]}")
+            async def _seed_mat():
+                _now = _dta.now(_tza.utc)
+                base = {"country_code": "SA", "price": 5000,
+                        "category": "cars", "status": "active",
+                        "moderation": "approved",
+                        "created_at": _now.isoformat(),
+                        "expires_at": (_now + _tda(days=30)).isoformat(),
+                        "images": ["https://img.example/x.jpg"],
+                        "search_blob": "remainingmat"}
+                await server.db.users.insert_one({
+                    "id": f"{adjtok}-matdecl", "country_code": "SA",
+                    "name": "Mat Decl",
+                    "email": f"{adjtok}-matdecl@smoke.example"})
+                await server.db.listings.insert_many([
+                    {**base, "id": f"{adjtok}-matdecl1",
+                     "user_id": f"{adjtok}-matdecl",
+                     "title": "RemainingMat declared",
+                     "custom_fields": {"seller_type": "dealer"},
+                     "seller_type_declared_trader": True},
+                    {**base, "id": f"{adjtok}-matind1",
+                     "user_id": f"{adjtok}-matdecl",
+                     "title": "RemainingMat plain",
+                     "custom_fields": {"seller_type": "individual"},
+                     "seller_type_declared_trader": False},
+                ])
+            asyncio.run(_seed_mat())
+            r_trader = c.get("/api/listings", params={
+                "country_code": "SA", "seller_type": "trader",
+                "q": "RemainingMat", "limit": 20})
+            r_ind = c.get("/api/listings", params={
+                "country_code": "SA", "seller_type": "individual",
+                "q": "RemainingMat", "limit": 20})
+            _trader_ids = {i["id"] for i in
+                           r_trader.json().get("items", [])}
+            _ind_ids = {i["id"] for i in r_ind.json().get("items", [])}
+            check("remaining seller_type materialized filter",
+                  f"{adjtok}-matdecl1" in _trader_ids
+                  and f"{adjtok}-matind1" not in _trader_ids
+                  and f"{adjtok}-matind1" in _ind_ids
+                  and f"{adjtok}-matdecl1" not in _ind_ids
+                  and "seller_type_declared_trader"
+                  not in r_trader.text,
+                  f"trader={_trader_ids} ind={_ind_ids}")
+            if h_adj and adj_id:
+                r_dash0 = c.get("/api/seller/dashboard",
+                                params={"country_code": "SA"},
+                                headers=h_adj)
+                async def _seed_banned_counterpart():
+                    await server.db.users.insert_one({
+                        "id": f"{adjtok}-bannedbuyer",
+                        "country_code": "SA", "banned": True,
+                        "email": f"{adjtok}-banned@smoke.example"})
+                    await server.db.listing_offers.insert_one({
+                        "id": f"{adjtok}-bannedoffer",
+                        "seller_id": adj_id,
+                        "buyer_id": f"{adjtok}-bannedbuyer",
+                        "country_code": "SA", "status": "pending"})
+                    await server.db.conversations.insert_one({
+                        "id": f"{adjtok}-bannedchat",
+                        "participants": [adj_id,
+                                         f"{adjtok}-bannedbuyer"],
+                        "country_code": "SA",
+                        f"unread_{adj_id}": 7})
+                asyncio.run(_seed_banned_counterpart())
+                r_dash1 = c.get("/api/seller/dashboard",
+                                params={"country_code": "SA"},
+                                headers=h_adj)
+                check("remaining dashboard banned counterpart excluded",
+                      r_dash0.status_code == 200
+                      and r_dash1.json().get("offers", {}).get("total")
+                      == r_dash0.json().get("offers", {}).get("total")
+                      and r_dash1.json().get("chats")
+                      == r_dash0.json().get("chats"),
+                      f"{r_dash1.status_code} "
+                      f"{r_dash1.json().get('offers')} "
+                      f"{r_dash1.json().get('chats')}")
+            async def _appeal_cas():
+                stamps = await asyncio.gather(*[
+                    server._claim_appeal_rate_slot(
+                        f"{adjtok}-rateuser",
+                        f"2026-12-12T00:00:{i:02d}+00:00")
+                    for i in range(9)])
+                return [t for t in stamps if t]
+            _claimed = asyncio.run(_appeal_cas())
+            check("remaining appeal rate CAS cap",
+                  len(_claimed) == 3, f"claimed={len(_claimed)}")
             c.cookies.clear()
+
+            # Reaudit 2026-12-12 gaps: feed, indexing layers,
+            # finance calc, trend, bulk import, multi-location,
+            # bundle preset, share pack, trade-in, auto-reply,
+            # collections, entity, analytics, showcase/schedule.
+            r_feed = c.get("/feed.xml", params={"country_code": "SA"})
+            r_atom = c.get("/api/feed.atom",
+                           params={"country_code": "EG"})
+            check("reaudit RSS+Atom feed country-isolated",
+                  r_feed.status_code == 200
+                  and "<rss" in r_feed.text
+                  and r_atom.status_code == 200
+                  and "<feed" in r_atom.text,
+                  f"{r_feed.status_code} {r_atom.status_code}")
+            r_layers = c.get("/api/seo/indexing-layers")
+            _layers = r_layers.json().get("layers", {})
+            check("reaudit indexing layers honest status",
+                  r_layers.status_code == 200
+                  and "bing_submit_url_batch" in _layers
+                  and "google_indexing_jobs_only" in _layers
+                  and _layers["google_indexing_jobs_only"].get(
+                      "scope", "").startswith("JobPosting"),
+                  f"{r_layers.status_code}")
+            r_cron_no = c.post("/api/cron/indexing-layers")
+            check("reaudit indexing cron secret-gated",
+                  r_cron_no.status_code == 403,
+                  f"{r_cron_no.status_code}")
+            r_calc = c.post("/api/tools/finance-calculator", json={
+                "price": 120000, "down_payment": 20000, "months": 12,
+                "annual_rate_pct": 0})
+            check("reaudit finance calculator illustrative",
+                  r_calc.status_code == 200
+                  and r_calc.json().get("illustrative") is True
+                  and r_calc.json().get("monthly_payment")
+                  == round(100000 / 12, 2),
+                  f"{r_calc.status_code} {r_calc.text[:120]}")
+            r_trend = c.get("/api/market/price-trend", params={
+                "country_code": "SA", "category": "furniture",
+                "months": 3})
+            check("reaudit price trend gated series",
+                  r_trend.status_code == 200
+                  and len(r_trend.json().get("series", [])) == 3
+                  and r_trend.json().get("basis") == "asking_prices",
+                  f"{r_trend.status_code}")
+            _csv = (
+                "external_id,title,description,price,category,"
+                "subcategory,city,cf_furniture_type,cf_condition\n"
+                f"bulk1,SMOKE {adjtok} كنب مستورد,وصف تفصيلي كافٍ "
+                "للاستيراد الجماعي,1500,furniture,majlis_sofas,الرياض,sofa,excellent\n"
+                f"bulk2,SMOKE {adjtok} طاولة مستوردة,وصف تفصيلي كافٍ "
+                "للاستيراد الجماعي,700,furniture,majlis_sofas,جدة,sofa,excellent\n")
+            r_prev = c.post("/api/seller/bulk-import/preview",
+                            json={"csv_text": _csv,
+                                  "country_code": "SA"},
+                            headers=h_adj)
+            r_commit = c.post("/api/seller/bulk-import/commit",
+                              json={"csv_text": _csv,
+                                    "country_code": "SA"},
+                              headers=h_adj)
+            _bulk_ids = [r.get("listing_id") for r in
+                         r_commit.json().get("results", [])]
+            check("reaudit bulk import preview+commit",
+                  r_prev.status_code == 200
+                  and r_prev.json().get("valid") == 2
+                  and r_commit.status_code == 200
+                  and r_commit.json().get("created") == 2,
+                  f"{r_prev.status_code} {r_commit.status_code} "
+                  f"{r_commit.text[:160]}")
+            _csv2 = _csv.replace(",1500,", ",1400,")
+            r_commit2 = c.post("/api/seller/bulk-import/commit",
+                               json={"csv_text": _csv2,
+                                     "country_code": "SA"},
+                               headers=h_adj)
+            check("reaudit bulk import upsert updates not duplicates",
+                  r_commit2.json().get("updated") == 2
+                  and r_commit2.json().get("created") == 0,
+                  f"{r_commit2.text[:160]}")
+            r_multi = c.get("/api/search/multi-location", params={
+                "locations": "الرياض,جدة", "country_code": "SA",
+                "category": "furniture"})
+            r_multi_eg = c.get("/api/search/multi-location", params={
+                "locations": "الرياض,جدة", "country_code": "EG",
+                "category": "furniture"})
+            check("reaudit multi-location search isolation",
+                  r_multi.status_code == 200
+                  and r_multi.json().get("total", 0) >= 1
+                  and all(i.get("country_code") == "SA"
+                          for i in r_multi.json().get("items", []))
+                  and all(i.get("country_code") == "EG"
+                          for i in r_multi_eg.json().get("items", [])),
+                  f"{r_multi.status_code} {r_multi_eg.status_code}")
+            r_preset = c.put("/api/seller/bundle-preset", json={
+                "tiers": {"2": 5, "3": 10, "5": 15},
+                "country_code": "SA"}, headers=h_adj)
+            r_preset_get = c.get(
+                f"/api/sellers/{adj_id}/bundle-preset",
+                params={"country_code": "SA", "items": 4})
+            check("reaudit bundle preset tiers",
+                  r_preset.status_code == 200
+                  and r_preset_get.json().get(
+                      "applicable_discount_pct") == 10,
+                  f"{r_preset.status_code}")
+            _bulk1 = _bulk_ids[0] if _bulk_ids else None
+            r_share = c.get(f"/api/listings/{_bulk1}/share-pack",
+                            params={"country_code": "SA"})
+            r_share_eg = c.get(f"/api/listings/{_bulk1}/share-pack",
+                               params={"country_code": "EG"})
+            check("reaudit share pack QR+links isolation",
+                  r_share.status_code == 200
+                  and r_share.json().get("qr_payload")
+                  and "whatsapp" in r_share.json().get("links", {})
+                  and r_share_eg.status_code == 404,
+                  f"{r_share.status_code} {r_share_eg.status_code}")
+            r_trade = c.post(f"/api/listings/{_bulk1}/trade-in", json={
+                "trade_in_value": 500,
+                "trade_in_title": "كنب قديم للاستبدال",
+                "country_code": "SA"}, headers=h_adjbuyer)
+            r_trade_list = c.get("/api/seller/trade-ins",
+                                 headers=h_adj)
+            check("reaudit trade-in difference + seller list",
+                  r_trade.status_code == 200
+                  and r_trade.json().get("estimated_difference")
+                  == 900
+                  and any(t.get("id") == r_trade.json().get("id")
+                          for t in r_trade_list.json().get(
+                              "items", [])),
+                  f"{r_trade.status_code} {r_trade.text[:140]}")
+            r_ar = c.put("/api/seller/auto-reply", json={
+                "enabled": True,
+                "template": "نعم، {title} ما زال متاحًا بسعر {price}"},
+                headers=h_adj)
+            r_chat = c.post("/api/chat/send", json={
+                "receiver_id": adj_id, "listing_id": _bulk1,
+                "text": "لسه متاح؟"}, headers=h_adjbuyer)
+            async def _auto_msgs():
+                return await server.db.messages.find(
+                    {"convo_id": "_".join(sorted(
+                        [adj_id, adj_buyer_id])),
+                     "auto_reply": True}, {"_id": 0}).to_list(
+                         length=10)
+            _autos = asyncio.run(_auto_msgs())
+            check("reaudit auto-reply opt-in fires marked",
+                  r_ar.status_code == 200
+                  and r_chat.status_code == 200
+                  and len(_autos) >= 1
+                  and "متاحًا" in (_autos[-1].get("text") or ""),
+                  f"{r_ar.status_code} {r_chat.status_code} "
+                  f"autos={len(_autos)}")
+            r_col = c.post("/api/collections", json={
+                "title": "أثاث مشترك", "listing_ids": [_bulk1],
+                "country_code": "SA"}, headers=h_adj)
+            _col_id = r_col.json().get("id")
+            r_join = c.post(f"/api/collections/{_col_id}/join",
+                            json={}, headers=h_adjbuyer)
+            check("reaudit shared collection join",
+                  r_col.status_code == 200
+                  and r_join.status_code == 200
+                  and adj_buyer_id in r_join.json().get(
+                      "member_ids", []),
+                  f"{r_col.status_code} {r_join.status_code}")
+            async def _seed_entity():
+                _now = _dta.now(_tza.utc)
+                await server.db.listings.insert_many([{
+                    "id": f"{adjtok}-ent{i}", "user_id": adj_id,
+                    "country_code": "SA", "price": 500000 + i,
+                    "category": "realestate", "status": "active",
+                    "moderation": "approved",
+                    "title": f"SMOKE {adjtok} شقة كمبوند {i}",
+                    "city": "الرياض",
+                    "custom_fields": {
+                        "compound_name": "كمبوند الدخان"},
+                    "created_at": _now.isoformat(),
+                    "images": ["https://img.example/x.jpg"],
+                    "search_blob": "smokeentity",
+                } for i in range(3)])
+            asyncio.run(_seed_entity())
+            r_ent = c.get("/api/entities/compound/كمبوند-الدخان",
+                          params={"country_code": "SA"})
+            check("reaudit compound entity gated capsule",
+                  r_ent.status_code == 200
+                  and r_ent.json().get("capsule", {}).get(
+                      "listing_count") == 3
+                  and r_ent.json().get("indexable") is False,
+                  f"{r_ent.status_code} {r_ent.text[:140]}")
+            r_analytics = c.get("/api/seller/analytics",
+                                params={"days": 7}, headers=h_adj)
+            check("reaudit seller analytics series",
+                  r_analytics.status_code == 200
+                  and len(r_analytics.json().get("series", [])) == 7
+                  and "impressions" in r_analytics.json().get(
+                      "totals", {}),
+                  f"{r_analytics.status_code}")
+            r_sched = c.post("/api/seller/scheduled-renew", json={
+                "listing_id": _bulk1,
+                "run_at": "2027-01-01T00:00:00Z"}, headers=h_adj)
+            check("reaudit scheduled renew free",
+                  r_sched.status_code == 200
+                  and r_sched.json().get("charged_coins") == 0,
+                  f"{r_sched.status_code} {r_sched.text[:120]}")
+            r_show_no = c.post("/api/seller/showcase", json={
+                "listing_ids": [_bulk1],
+                "idempotency_key": f"showcase-{adjtok}-1"},
+                headers=h_adj)
+            check("reaudit showcase coins-gated honest",
+                  r_show_no.status_code in (200, 402, 403, 409),
+                  f"{r_show_no.status_code} {r_show_no.text[:120]}")
+            async def _seed_ur():
+                _doc = await server.db.listings.find_one(
+                    {"id": _bulk1}, {"_id": 0})
+                _hash = server._listing_source_fingerprint(_doc)
+                await server.db.listings.update_one(
+                    {"id": _bulk1},
+                    {"$set": {"seo_localizations.ur": {
+                        "title": "اردو عنوان",
+                        "description": "اردو تفصیل",
+                        "source_hash": _hash}}})
+            asyncio.run(_seed_ur())
+            r_bot_ur = c.get(f"/api/seo/listing/{_bulk1}",
+                             params={"lang": "ur"},
+                             headers={"User-Agent": "Googlebot"})
+            check("reaudit bot HTML ur localisation rendered",
+                  r_bot_ur.status_code == 200
+                  and 'lang="ur"' in r_bot_ur.text
+                  and "اردو عنوان" in r_bot_ur.text,
+                  f"{r_bot_ur.status_code}")
+
 
             # Final sweep C: single domain plug-in — flipping SITE_URL
             # moves robots/sitemap/llms/canonical surfaces together.

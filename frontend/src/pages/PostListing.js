@@ -1616,7 +1616,7 @@ export default function PostListing() {
                         ))}
                     </div>
                     {cf.auction_duration === "custom_date" && (
-                        <input type="datetime-local" data-testid="field-end_date"
+                        <input aria-label={tr("تاريخ الانتهاء")} type="datetime-local" data-testid="field-end_date"
                             value={(cf.end_date || "").slice(0, 16)}
                             onChange={(e) => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, end_date: e.target.value, end_time: undefined } }))}
                             className="mt-2 w-full bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
@@ -1847,7 +1847,7 @@ export default function PostListing() {
                     {/* Category search by word / dialect synonym */}
                     <div className="relative mb-3">
                         <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-                        <input
+                        <input aria-label={tr("ما الذي تريد نشره؟ اكتب كلمة واحدة…")}
                             data-testid="category-search"
                             value={catQuery}
                             onChange={(e) => setCatQuery(e.target.value)}
@@ -2181,7 +2181,7 @@ export default function PostListing() {
                     {/* Title after specs; suggestion updates live */}
                     <div>
                         <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{t("title")} *</label>
-                        <input data-testid="post-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
+                        <input aria-label={tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
                         {fieldErrors.title && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.title}</p>}
                         {titleSuggestion && form.title !== titleSuggestion && (
                             <button type="button" data-testid="title-suggestion" onClick={() => setForm({ ...form, title: titleSuggestion })} className="text-[11px] text-[var(--primary)] font-arabic-body mt-1 flex items-center gap-1 hover:underline">
@@ -2199,7 +2199,7 @@ export default function PostListing() {
                                 <Sparkles className="w-3 h-3" /> {tr("توليد الوصف من المواصفات")}
                             </button>
                         </div>
-                        <textarea data-testid="post-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, description: form.description.trim().length >= 5 ? undefined : tr("أدخل وصفًا من 5 أحرف على الأقل") }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
+                        <textarea aria-label={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} data-testid="post-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, description: form.description.trim().length >= 5 ? undefined : tr("أدخل وصفًا من 5 أحرف على الأقل") }))} rows={4} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.description ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("ملاحظات البائع (اختياري) — المواصفات تُولّد من الحقول أعلاه")} />
                         {fieldErrors.description && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.description}</p>}
                     </div>
 
@@ -2236,7 +2236,7 @@ export default function PostListing() {
                             )}
                             {(isAuction || ["fixed", "negotiable"].includes(priceMode)) && (
                                 <div className="relative">
-                                    <input data-testid="post-price" type="number" inputMode="numeric" value={form.price}
+                                    <input aria-label={tr("أدخل السعر")} data-testid="post-price" type="number" inputMode="numeric" value={form.price}
                                         onChange={(e) => setForm((f) => ({ ...f, price: e.target.value,
                                             custom_fields: { ...f.custom_fields, starting_bid: undefined, starting_price: undefined } }))}
                                         className={`w-full bg-[var(--surface-elevated)] rounded-xl px-4 py-3 text-base border ${fieldErrors.price ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin font-bold tracking-wider`}
@@ -2426,7 +2426,7 @@ export default function PostListing() {
                                 {usingOther && (
                                     <div className="flex items-stretch gap-0">
                                         <select
-                                            data-testid="contact-phone-dial-select"
+                                            aria-label={tr("مفتاح الدولة")} aria-label={tr("مفتاح الدولة")} aria-label={tr("مفتاح الدولة")} data-testid="contact-phone-dial-select"
                                             value={(form.contact_phone || "").split(" ")[0] || dial}
                                             onChange={(e) => {
                                                 const newDial = e.target.value;
@@ -2440,7 +2440,7 @@ export default function PostListing() {
                                                 <option key={cc} value={d}>{d} ({cc})</option>
                                             ))}
                                         </select>
-                                        <input
+                                        <input aria-label={ph}
                                             data-testid="contact-phone-input"
                                             type="tel"
                                             inputMode="tel"
@@ -2519,7 +2519,7 @@ export default function PostListing() {
                                     </label>
                                     <label className="block text-sm font-bold text-[var(--text)] sm:col-span-2">
                                         {tr("أريد بدلًا — الوصف")}
-                                        <input required maxLength={200} value={form.barter?.want_text || ""}
+                                        <input aria-label={tr("مثال: دراجة هوائية بحالة ممتازة")} required maxLength={200} value={form.barter?.want_text || ""}
                                             onChange={(e) => setForm((f) => ({ ...f, barter: { ...f.barter, want_text: e.target.value } }))}
                                             placeholder={tr("مثال: دراجة هوائية بحالة ممتازة")}
                                             className="mt-1 w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)]" />
@@ -2571,7 +2571,7 @@ export default function PostListing() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                                     <label className="block text-sm font-bold text-[var(--text)]">
                                         {tr("الحد الأدنى للعروض (اختياري)")}
-                                        <input type="number" min="0"
+                                        <input aria-label={tr("العروض الأقل تُرفض تلقائيًا")} type="number" min="0"
                                             value={form.min_offer_amount ?? ""}
                                             onChange={(e) => setForm((f) => ({ ...f, min_offer_amount: e.target.value }))}
                                             placeholder={tr("العروض الأقل تُرفض تلقائيًا")}

@@ -97,7 +97,7 @@ function AppealRow({ appeal, onDone }) {
                                 <option key={code} value={code}>{tr(APPEAL_DENY_LABELS[code])}</option>
                             ))}
                         </select>
-                        <input data-testid={`appeal-note-${appeal.id}`} value={note}
+                        <input aria-label={tr("ملاحظة القرار (اختيارية)")} data-testid={`appeal-note-${appeal.id}`} value={note}
                             onChange={(e) => setNote(e.target.value)} maxLength={500}
                             placeholder={tr("ملاحظة القرار (اختيارية)")}
                             className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-arabic-body text-[var(--text)] outline-none focus:border-[var(--primary)]" />

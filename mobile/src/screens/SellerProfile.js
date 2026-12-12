@@ -150,7 +150,7 @@ export default function SellerProfileScreen({
                         <TouchableOpacity onPress={() => setShowRate(true)} style={[s.actionBtn, { flexDirection: "row", alignItems: "center", gap: 5 }]} testID="mobile-rate-btn">
                             <Star size={15} color={theme.colors.text} /><Text style={s.actionText}>{t("تقييم")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => navigation.navigate("Chat", {
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مراسلة البائع")} onPress={() => navigation.navigate("Chat", {
           to: sellerId,
           seller_id: sellerId,
           seller_name: seller.name,

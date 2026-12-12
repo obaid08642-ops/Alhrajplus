@@ -89,7 +89,7 @@ export default function BottomNav() {
     };
 
     return (
-        <nav data-testid="bottom-nav-pill" className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-xl" dir={isRTL ? "rtl" : "ltr"}>
+        <nav data-testid="bottom-nav-pill" className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-xl lg:hidden" dir={isRTL ? "rtl" : "ltr"}>
             <div className="relative" style={{ height: "calc(46px + env(safe-area-inset-bottom, 0px))" }}>
                 {/* This masked surface is the bar itself. The notch has no background layer,
                     so cards, maps, or any page content visibly pass through the cut-out. */}

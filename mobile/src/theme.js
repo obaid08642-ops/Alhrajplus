@@ -14,6 +14,10 @@ export const colors = {
     // ACCENT — vibrant orange. RESERVED for the central "create listing" FAB
     // in the tab bar and tiny attention dots. Do NOT use anywhere else.
     accent: "#D4AF37",
+    // Fixed brand identity (same in both themes; web --brand-*).
+    brandNavy: "#0A1128",
+    brandGold: "#D4AF37",
+    brandSky: "#4FB6E6",
     accentHover: "#B8941F",
     accentFg: "#FFFFFF",
     info: "#2563EB",

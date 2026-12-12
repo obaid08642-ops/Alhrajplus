@@ -1055,7 +1055,7 @@ function ChatThread({
         x: 1,
         y: 0
       }} />
-                <TouchableOpacity onPress={onBack} style={s.headBtn} hitSlop={8}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={onBack} style={s.headBtn} hitSlop={8}>
                     <ChevronLeft size={24} color="#fff" />
                 </TouchableOpacity>
                 <View style={s.threadAvatar}>
@@ -1083,10 +1083,10 @@ function ChatThread({
                         {blocked ? t("هذا المستخدم محظور") : otherTyping ? t("يكتب الآن...") : presenceText}
                     </Text>
                 </View>
-                <TouchableOpacity onPress={() => { setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); setOutgoingCall({ call_id: randomUUID() }); setVoiceCallVisible(true); }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مكالمة صوتية")} onPress={() => { setIncomingCall(null); setActiveCallSignal(null); setNativeCallSignals([]); setOutgoingCall({ call_id: randomUUID() }); setVoiceCallVisible(true); }} style={s.headBtn} hitSlop={8} testID="chat-call-btn">
                     <Phone size={20} color="#fff" />
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => {
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("خيارات")} onPress={() => {
         Alert.alert(t("خيارات"), `${other.name || t("المستخدم")}`, [{
           text: t("الإبلاغ عن المستخدم"),
           onPress: async () => {
@@ -1239,14 +1239,14 @@ function ChatThread({
                             <Text style={s.replyBoxName}>{replyTo.sender_id === user.id ? t("ردك على نفسك") : `رد على ${other.name}`}</Text>
                             <Text style={s.replyBoxText} numberOfLines={1}>{(replyTo.text || "").slice(0, 80)}</Text>
                         </View>
-                        <TouchableOpacity onPress={() => setReplyTo(null)} style={s.replyBoxClose} hitSlop={6}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء الرد")} onPress={() => setReplyTo(null)} style={s.replyBoxClose} hitSlop={6}>
                             <X size={14} color={colors.textMuted} />
                         </TouchableOpacity>
                     </View>}
                 <View style={[s.composer, {
         paddingBottom: 0
       }]}>
-                <TouchableOpacity onPress={() => setShowActions(v => !v)} style={s.composerIconBtn} hitSlop={8}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرفاق")} onPress={() => setShowActions(v => !v)} style={s.composerIconBtn} hitSlop={8}>
                     <Plus size={22} color={colors.textMuted} style={{
             transform: [{
               rotate: showActions ? "45deg" : "0deg"
@@ -1254,9 +1254,9 @@ function ChatThread({
           }} />
                 </TouchableOpacity>
                 <TextInput value={input} onChangeText={handleInputChange} placeholder={t("رسالة...")} placeholderTextColor={colors.textMuted} style={s.composerInput} multiline maxLength={2000} onBlur={() => sendTyping(false)} />
-                {input.trim() ? <TouchableOpacity onPress={sendText} style={s.sendBtn}>
+                {input.trim() ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={sendText} style={s.sendBtn}>
                         <Send size={18} color="#fff" />
-                    </TouchableOpacity> : <TouchableOpacity onPress={toggleRecording} style={[s.sendBtn, recording && {
+                    </TouchableOpacity> : <TouchableOpacity accessibilityRole="button" accessibilityLabel={recording ? t("إيقاف التسجيل") : t("تسجيل صوتي")} onPress={toggleRecording} style={[s.sendBtn, recording && {
           backgroundColor: "#EF4444"
         }]}>
                         {uploading ? <ActivityIndicator color="#fff" size="small" /> : <Mic size={20} color="#fff" />}
@@ -1267,7 +1267,7 @@ function ChatThread({
             {/* Image Lightbox */}
             {lightbox && <Modal visible transparent animationType="fade" onRequestClose={() => setLightbox(null)}>
                     <View style={s.lightboxBg}>
-                        <TouchableOpacity style={s.lightboxClose} onPress={() => setLightbox(null)} hitSlop={10}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} style={s.lightboxClose} onPress={() => setLightbox(null)} hitSlop={10}>
                             <X size={28} color="#fff" />
                         </TouchableOpacity>
                         <Image source={{
@@ -1540,7 +1540,7 @@ function MessageBubble({
                             </Text>
                         </View>
                     </View>}
-                {isImage && url ? <TouchableOpacity onPress={() => onImagePress?.(url)} activeOpacity={0.9}>
+                {isImage && url ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("عرض الصورة")} onPress={() => onImagePress?.(url)} activeOpacity={0.9}>
                         <Image source={{
           uri: url
         }} style={s.bubbleImg} resizeMode="cover" />
@@ -1675,7 +1675,7 @@ function VoicePlayer({
     return `${m}:${s}`;
   })();
   return <View style={s.voiceBubble}>
-            <TouchableOpacity onPress={toggle} style={[s.voicePlayBtn, isMine && { backgroundColor: "rgba(255,255,255,0.95)" }]}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={playing ? t("إيقاف الرسالة الصوتية") : t("تشغيل الرسالة الصوتية")} onPress={toggle} style={[s.voicePlayBtn, isMine && { backgroundColor: "rgba(255,255,255,0.95)" }]}>
                 {playing ? <Pause size={14} color={isMine ? colors.primaryDeep : "#fff"} fill={isMine ? colors.primaryDeep : "#fff"} /> : <Play size={14} color={isMine ? colors.primaryDeep : "#fff"} fill={isMine ? colors.primaryDeep : "#fff"} />}
             </TouchableOpacity>
             <View style={s.voiceWave}>

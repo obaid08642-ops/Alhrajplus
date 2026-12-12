@@ -244,7 +244,7 @@ export default function TaxonomyFiltersMobile({ category, subcategory, value, on
               <Text style={s.modalTitle}>
                 {picker?.field.label || picker?.field.label_ar || picker?.field.key}
               </Text>
-              <TouchableOpacity onPress={() => setPicker(null)} style={s.modalCloseX}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setPicker(null)} style={s.modalCloseX}>
                 <X size={18} color={colors.text} />
               </TouchableOpacity>
             </View>

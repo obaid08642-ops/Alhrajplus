@@ -290,7 +290,7 @@ function ReelItem({
                 {/* Mute toggle — moved DOWN per owner directive. Sits below
                     the top bar so it never overlaps the safe-area notch
                     or the brand text. */}
-                {videoUrl && <TouchableOpacity onPress={onToggleMute} hitSlop={12} style={styles.muteBtn} testID={`reel-mute-${item.id}`}>
+                {videoUrl && <TouchableOpacity accessibilityRole="button" accessibilityLabel={muted ? t("إلغاء الكتم") : t("كتم الصوت")} onPress={onToggleMute} hitSlop={12} style={styles.muteBtn} testID={`reel-mute-${item.id}`}>
                     {muted ? <VolumeX size={18} color="#fff" /> : <Volume2 size={18} color="#fff" />}
                 </TouchableOpacity>}
 

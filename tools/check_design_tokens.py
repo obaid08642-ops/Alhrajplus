@@ -56,6 +56,9 @@ MOBILE_PAIRS = {
     "warning": "warning",
     "danger": "danger",
     "navBg": "nav-bg",
+    "brandNavy": "brand-navy",
+    "brandGold": "brand-gold",
+    "brandSky": "brand-sky",
 }
 BRAND_HEX = ["#4FB6E6", "#2196D9", "#D4AF37", "#0A1128"]
 TOKEN_FILES = {"frontend/src/index.css", "mobile/src/theme.js",

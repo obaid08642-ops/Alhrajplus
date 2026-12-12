@@ -265,7 +265,7 @@ export default function TrustPage() {
                                                     </button>
                                                 ))}
                                             </div>
-                                            <textarea rows={2} maxLength={500}
+                                            <textarea aria-label={tr("تعليقك (اختياري — دون بيانات تواصل)")} rows={2} maxLength={500}
                                                 value={form.comment || ""}
                                                 onChange={(e) => setRatingForms(
                                                     (p) => ({ ...p, [item.deal_id]: { ...form, comment: e.target.value } }))}
@@ -428,7 +428,7 @@ export default function TrustPage() {
                                         {tr(label)}</option>
                                 ))}
                         </select>
-                        <input required dir="ltr" maxLength={60}
+                        <input aria-label={tr("رقم الترخيص")} required dir="ltr" maxLength={60}
                             value={licenceForm.licence_number}
                             onChange={(e) => setLicenceForm(
                                 (f) => ({ ...f, licence_number: e.target.value }))}
