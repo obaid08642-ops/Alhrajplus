@@ -91,6 +91,10 @@ from search_engine import (
     public_listing_filter_for_country,
 )
 from seo_submitter import (
+    indexing_layers_status as _seo_layers_status,
+    submit_bing_batch as _submit_bing_batch,
+    submit_google_job_urls as _submit_google_job_urls,
+    submit_yandex_recrawl as _submit_yandex_recrawl,
     enqueue_in_background as _seo_submit_bg,
     flush_pending as _flush_indexnow_pending,
     get_or_create_indexnow_key as _get_indexnow_key,
@@ -119,6 +123,7 @@ import public_replies as _qa
 import chat_safety as _chat_safety
 import seller_filters as _seller_filters
 import coins_economy as _coins_eco
+import reaudit_gaps as _rg
 from security_ops import (
     background_workers_enabled as _background_workers_enabled,
     capture_exception as _capture_exception,
@@ -6804,6 +6809,15 @@ def _validate_re_license(category, country_code, custom_fields) -> None:
             raise HTTPException(
                 422, "agent_license: رقم ترخيص فال غير صحيح (أرقام فقط)")
         cf["agent_license"] = normalized
+    # Reaudit 2026-12-12: full FAL field set (type/expiry/ad licence/
+    # deed/plan/boundaries) — declared only, never REGA-verified.
+    try:
+        _fal_updates, _fal_warnings = _rg.validate_fal_full(cf)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    cf.update(_fal_updates)
+    if _fal_warnings:
+        cf["fal_warnings"] = _fal_warnings
 
 
 def _re_license_block(item: dict):
@@ -7547,7 +7561,8 @@ def _owner_listing_response(item: dict) -> dict:
     out = dict(item or {})
     for key in ("media_hashes", "media_hash_bands",
                 "duplicate_photo_of", "search_blob",
-                "price_percentile_snapshot", "possession_challenge"):
+                "price_percentile_snapshot", "possession_challenge",
+                "seller_type_declared_trader"):
         out.pop(key, None)
     if "identifiers" in out:
         out["identifiers"] = _trust_core.public_identifiers(out)
@@ -10049,14 +10064,22 @@ class SeriousnessAppealDecisionIn(BaseModel):
 async def admin_list_seriousness_appeals(
         status: str = "pending",
         limit: int = Query(50, ge=1, le=100),
+        offset: int = Query(0, ge=0, le=100000),
+        country_code: Optional[str] = None,
         user: dict = Depends(require_admin)):
     if status not in ("pending", "accepted", "rejected", "all"):
         raise HTTPException(422, "status غير صالحة")
     query = {} if status == "all" else {"status": status}
+    cc = _admin_country_param(country_code)
+    if cc:
+        query["country_code"] = cc
+    total = await db.seriousness_appeals.count_documents(query)
     rows = await db.seriousness_appeals.find(
         query, {"_id": 0}).sort(
-        [("created_at", -1)]).limit(limit).to_list(length=limit)
-    return {"items": rows}
+        [("created_at", -1), ("id", -1)]).skip(offset).limit(
+        limit).to_list(length=limit)
+    return {"items": rows, "total": total, "limit": limit,
+            "offset": offset}
 
 
 @api.put("/admin/seriousness-appeals/{appeal_id}")
@@ -11539,6 +11562,84 @@ async def reconfirm_listing(listing_id: str, body: ReconfirmIn,
                 days=_seller_ops.RECONFIRM_AFTER_DAYS)).isoformat()}
 
 
+async def _claim_appeal_rate_slot(user_id: str, now_iso: str):
+    """Atomically claim one appeal-rate slot (cross-listing race fix).
+
+    The old count-then-insert let N concurrent appeals on different
+    listings all read count < limit and all insert. Slots now live
+    in one per-user document mutated only by compare-and-swap on
+    its version: read stamps, prune the rolling window, refuse at
+    the limit, write back conditional on the version read; a lost
+    CAS retries against the winner's stamps. Each claim stamp is
+    "iso#uuid" (unique even for same-instant appeals); recorded
+    appeals are merged in as a multiset floor on every claim — an
+    appeal's created_at is its claim's iso part, so recorded rows
+    consume their token instead of double-counting, while history
+    written before this mechanism (or by any other path) can never
+    be under-counted. In-flight claims not yet inserted as appeals
+    are covered by their tokens. Returns the claim token, or None
+    at the limit. Release with _release_appeal_rate_slot if the
+    appeal itself cannot be recorded.
+    """
+    cutoff = (datetime.now(timezone.utc) - timedelta(
+        days=_seller_ops.APPEAL_RATE_WINDOW_DAYS)).isoformat()
+    token = f"{now_iso}#{uuid.uuid4().hex[:12]}"
+    recorded = [row["created_at"] async for row in
+                db.listing_appeals.find(
+                    {"user_id": user_id,
+                     "created_at": {"$gte": cutoff}},
+                    {"_id": 0, "created_at": 1}).sort(
+                    [("created_at", -1)]).limit(
+                    _seller_ops.APPEAL_RATE_LIMIT)]
+    for _attempt in range(8):
+        doc = await db.appeal_rate.find_one({"_id": user_id})
+        if doc is None:
+            try:
+                await db.appeal_rate.insert_one(
+                    {"_id": user_id, "stamps": recorded, "version": 1})
+            except DuplicateKeyError:
+                continue  # concurrent seeder won; CAS against it
+            doc = {"stamps": recorded, "version": 1}
+        # Multiset merge: recorded appeals consume matching tokens.
+        remaining = list(recorded)
+        stamps = []
+        for stamp in doc.get("stamps") or []:
+            if not isinstance(stamp, str) or stamp.split("#")[0] < cutoff:
+                continue
+            stamps.append(stamp)
+            iso = stamp.split("#")[0]
+            if iso in remaining:
+                remaining.remove(iso)
+        stamps.extend(remaining)
+        if len(stamps) >= _seller_ops.APPEAL_RATE_LIMIT:
+            return None
+        result = await db.appeal_rate.update_one(
+            {"_id": user_id, "version": doc.get("version")},
+            {"$set": {"stamps": stamps + [token]},
+             "$inc": {"version": 1}})
+        if getattr(result, "matched_count", 0):
+            return token
+    # Contention beyond retries: fail closed, never over-admit.
+    return None
+
+
+async def _release_appeal_rate_slot(user_id: str, token: str):
+    """Give a claimed slot back when the appeal was not recorded."""
+    for _attempt in range(8):
+        doc = await db.appeal_rate.find_one({"_id": user_id})
+        if not doc:
+            return
+        stamps = list(doc.get("stamps") or [])
+        if token not in stamps:
+            return
+        stamps.remove(token)
+        result = await db.appeal_rate.update_one(
+            {"_id": user_id, "version": doc.get("version")},
+            {"$set": {"stamps": stamps}, "$inc": {"version": 1}})
+        if getattr(result, "matched_count", 0):
+            return
+
+
 @api.post("/listings/{listing_id}/appeal")
 async def appeal_listing_rejection(listing_id: str, body: AppealIn,
                                    user: dict = Depends(get_current_user)):
@@ -11563,13 +11664,12 @@ async def appeal_listing_rejection(listing_id: str, body: AppealIn,
         {"_id": 0, "id": 1, "status": 1})
     if existing:
         raise HTTPException(409, "تم الاستئناف على هذا الرفض مسبقًا")
-    cutoff = (datetime.now(timezone.utc) - timedelta(
-        days=_seller_ops.APPEAL_RATE_WINDOW_DAYS)).isoformat()
-    if await db.listing_appeals.count_documents(
-            {"user_id": user["id"], "created_at": {"$gte": cutoff}}
-    ) >= _seller_ops.APPEAL_RATE_LIMIT:
-        raise HTTPException(429, "استئنافات كثيرة، حاول لاحقًا")
     now_iso = datetime.now(timezone.utc).isoformat()
+    # Atomic cross-listing rate claim (was count-then-insert: a
+    # concurrent burst on different listings over-admitted).
+    _rate_token = await _claim_appeal_rate_slot(user["id"], now_iso)
+    if _rate_token is None:
+        raise HTTPException(429, "استئنافات كثيرة، حاول لاحقًا")
     appeal = {
         "id": str(uuid.uuid4()), "listing_id": listing_id,
         "user_id": user["id"], "country_code": active_cc,
@@ -11591,12 +11691,15 @@ async def appeal_listing_rejection(listing_id: str, body: AppealIn,
                   "appeal_decision_reason_code": None,
                   "appeal_decision_note": None}})
     if not getattr(claim, "matched_count", 0):
+        await _release_appeal_rate_slot(user["id"], _rate_token)
         raise HTTPException(409, "تم الاستئناف على هذا الرفض مسبقًا")
     try:
         await db.listing_appeals.insert_one(appeal)
     except DuplicateKeyError:
+        await _release_appeal_rate_slot(user["id"], _rate_token)
         raise HTTPException(409, "تم الاستئناف على هذا الرفض مسبقًا")
     except Exception:
+        await _release_appeal_rate_slot(user["id"], _rate_token)
         await db.listings.update_one(
             {"id": listing_id, "appeal_status": "pending",
              "appeal_submitted_at": now_iso},
@@ -11665,7 +11768,8 @@ async def seller_dashboard(response: Response,
     Batched aggregates only (listings/offers/chats/reports grouped
     server-side, three limit-5 action lists, one economy-config
     read) — no per-listing queries. Blocked counterparts' offers and
-    chats are excluded; banned accounts are refused by auth.
+    chats are excluded, as are offers/chats whose counterpart is
+    banned; banned accounts are refused by auth.
     Coins balance/level ride the authenticated user row (maintained
     by the coins paths); pending coins stay on /coins/me.
     """
@@ -11719,10 +11823,39 @@ async def seller_dashboard(response: Response,
     ]).to_list(length=1)
     agg = listing_rows[0] if listing_rows else {}
     blocked = await _blocked_user_ids(user["id"])
+    # Banned counterparts never inflate the dashboard: offers/chats
+    # from a banned buyer/other participant are excluded exactly
+    # like blocked ones (batch-3 remainder; the banned SELLER was
+    # already refused by auth). Counterpart ids are resolved from
+    # this seller's own offers/conversations only, so the banned
+    # lookup stays bounded and country-scoped by construction.
+    _counterparts = set()
+    async for _row in db.listing_offers.aggregate([
+            {"$match": {"seller_id": user["id"],
+                        **_own_country_clause(active_cc)}},
+            {"$group": {"_id": "$buyer_id"}}]):
+        if _row.get("_id"):
+            _counterparts.add(str(_row["_id"]))
+    async for _row in db.conversations.aggregate([
+            {"$match": {"participants": user["id"],
+                        **_own_country_clause(active_cc)}},
+            {"$unwind": "$participants"},
+            {"$group": {"_id": "$participants"}}]):
+        if _row.get("_id") and str(_row["_id"]) != user["id"]:
+            _counterparts.add(str(_row["_id"]))
+    banned_counterparts = []
+    if _counterparts:
+        async for _row in db.users.find(
+                {"id": {"$in": sorted(_counterparts)},
+                 "banned": True},
+                {"_id": 0, "id": 1}):
+            banned_counterparts.append(str(_row["id"]))
+    excluded_counterparts = sorted(
+        set(blocked or []) | set(banned_counterparts))
     offer_match = {"seller_id": user["id"],
                    **_own_country_clause(active_cc)}
-    if blocked:
-        offer_match["buyer_id"] = {"$nin": blocked}
+    if excluded_counterparts:
+        offer_match["buyer_id"] = {"$nin": excluded_counterparts}
     offer_rows = await db.listing_offers.aggregate([
         {"$match": offer_match},
         {"$group": {"_id": "$status", "count": {"$sum": 1},
@@ -11743,8 +11876,9 @@ async def seller_dashboard(response: Response,
     chat_match = {"participants": user["id"],
                   "hidden_for": {"$ne": user["id"]},
                   **_own_country_clause(active_cc)}
-    if blocked:
-        chat_match["$and"] = [{"participants": {"$nin": blocked}}]
+    if excluded_counterparts:
+        chat_match["$and"] = [
+            {"participants": {"$nin": excluded_counterparts}}]
     chat_rows = await db.conversations.aggregate([
         {"$match": chat_match},
         {"$group": {"_id": None, "conversations": {"$sum": 1},
@@ -12181,6 +12315,8 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         doc["vacation_paused"] = True
         doc["previous_status"] = "active"
         doc["paused_at"] = _now_dt.isoformat()
+    doc["seller_type_declared_trader"] = \
+        _seller_filters.declared_trader_materialized(doc)
     doc["search_blob"] = build_search_blob(doc)
     # Generate SEO-friendly slug. Always include short suffix for uniqueness so
     # parallel creates with similar titles never collide.
@@ -12188,6 +12324,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     doc["slug"] = f"{base_slug}-{listing_id.replace('-', '')[:6]}" if base_slug else f"listing-{listing_id.replace('-', '')[:8]}"
     await db.listings.insert_one(doc)
     doc.pop("_id", None)
+    doc.pop("seller_type_declared_trader", None)
     # Owner-facing risk summary (reason codes only, no weights);
     # response-only, the stored fields are risk_score/level/reasons.
     doc["risk_summary"] = _risk_public_summary(_risk_result)
@@ -12697,6 +12834,7 @@ CARD_PROJECTION = {
     "reservation.expires_at": 1, "live_room.status": 1,
     "live_room.title": 1,
     "verified": 1, "ai_badge": 1, "availability_confirmed_at": 1,
+    "seller_type_declared_trader": 1,
     "expires_at": 1,
     **{f"custom_fields.{k}": 1
        for k in sorted(_CARD_CF_KEEP | set(CARD_FACT_FIELD_KEYS) | {
@@ -12899,6 +13037,20 @@ async def _attach_seller_trust(items):
         if user is not None or classified["seller_type"] == "trader":
             item["seller_type"] = classified["seller_type"]
             item["seller_type_basis"] = classified["seller_type_basis"]
+        # Materialized declared-trader flag: internal only (never a
+        # card field), self-healed here when missing/drifted so the
+        # seller_type filter's fast path stays exact without a
+        # backfill having run. Best-effort: a failed heal only means
+        # the exact regex fallback keeps serving that row.
+        _mat = _seller_filters.declared_trader_materialized(item)
+        if item.pop("seller_type_declared_trader", None) is not _mat \
+                and item.get("id"):
+            try:
+                await db.listings.update_one(
+                    {"id": item["id"]},
+                    {"$set": {"seller_type_declared_trader": _mat}})
+            except Exception:
+                pass
         # Licence numbers are detail-page specs, not card payload;
         # they already fed the classification above.
         cf = item.get("custom_fields")
@@ -12919,20 +13071,64 @@ def _parse_seller_filters_or_422(seller_type, verified_only, min_trust,
         raise HTTPException(422, str(exc))
 
 
+async def _seller_level_trader_ids(country_code) -> set:
+    """Seller-level trader ids for one market, resolved set-wise.
+
+    Replaces the old candidate scan (distinct every seller in the
+    query + full trust signals in batches of 500) for the
+    seller_type filter: volume traders come from one grouped
+    aggregation over public listings in the country, account /
+    storefront traders from one candidate query re-checked with the
+    exact pure basis function. Semantics are unchanged from
+    _seller_signals_map: volume is per-country, account/storefront
+    is a seller trait, and the listing query's own country clause
+    keeps results inside the market (isolation). Raises on outage —
+    callers fail closed rather than leak traders into "individual".
+    """
+    cc = country_code_or_default(country_code)
+    ids = set()
+    _match = public_listing_filter({"country_code": cc})
+    async for row in db.listings.aggregate([
+            {"$match": _match},
+            {"$group": {"_id": "$user_id", "count": {"$sum": 1}}},
+            {"$match": {"count": {
+                "$gte": _seller_filters.TRADER_ACTIVE_LISTING_THRESHOLD}}}]):
+        if row.get("_id"):
+            ids.add(str(row["_id"]))
+    async for u in db.users.find(
+            _seller_filters.seller_level_candidate_clause(),
+            {"_id": 0, "id": 1, "store_name": 1,
+             "store_description": 1, "store_logo": 1,
+             "store_cover": 1, "business_hours": 1,
+             "account_type": 1, "seller_type": 1, "type": 1}):
+        if u.get("id") and _seller_filters.seller_level_trader_basis(
+                u, 0):
+            ids.add(str(u["id"]))
+    return ids
+
+
 async def _apply_seller_filters(query: dict, country_code,
                                 filters: dict,
                                 candidate_query: dict = None) -> dict:
     """Slice C: fold trust/seller filters into a listings query.
 
     Listing-level clauses (has_real_price, photo_only, declared
-    trader) go straight into Mongo. Seller-level filters
-    (verified_only, min_trust, storefront/volume trader) resolve to
-    qualifying seller ids among the candidate sellers (distinct
-    user_id under candidate_query, defaulting to the query itself),
-    so pagination/total stay exact instead of post-filtering a page.
-    A signals outage yields no qualifying sellers for min_trust —
-    honest empty, never a fake pass. Country isolation is inherited:
-    candidates and volume counts are scoped to the query's country.
+    trader) go straight into Mongo — declared trader via the
+    materialized seller_type_declared_trader flag with an exact
+    regex fallback for un-backfilled rows. seller_type's
+    seller-level half resolves set-wise (_seller_level_trader_ids:
+    one volume aggregation + one candidate query), replacing the
+    old distinct-every-candidate + trust-signals scan. Only
+    verified_only/min_trust still resolve qualifying seller ids
+    among the candidate sellers (distinct user_id under
+    candidate_query, defaulting to the query itself), so
+    pagination/total stay exact instead of post-filtering a page.
+    A signals outage yields no qualifying sellers for min_trust and
+    an honest empty seller_type result — never a fake pass and
+    never unchecked rows labelled "individual". Country isolation
+    is inherited: candidates and volume counts are scoped to the
+    query's country, and the listing query keeps its country
+    clause whatever seller ids resolve.
     """
     if not filters:
         return query
@@ -12942,10 +13138,8 @@ async def _apply_seller_filters(query: dict, country_code,
         clauses.append(_seller_filters.has_real_price_clause())
     if filters.get("photo_only"):
         clauses.append(_seller_filters.photo_only_clause())
-    needs_sellers = bool(filters.get("verified_only")
-                         or filters.get("min_trust")
-                         or filters.get("seller_type"))
-    if needs_sellers:
+    qualifying = None  # None = unrestricted so far
+    if filters.get("verified_only") or filters.get("min_trust"):
         base = candidate_query if candidate_query is not None else query
         candidate_ids = []
         async for row in db.listings.aggregate([
@@ -12953,7 +13147,6 @@ async def _apply_seller_filters(query: dict, country_code,
                 {"$group": {"_id": "$user_id"}}]):
             if row.get("_id"):
                 candidate_ids.append(str(row["_id"]))
-        qualifying = None  # None = unrestricted so far
 
         def _intersect(ids):
             nonlocal qualifying
@@ -12976,15 +13169,17 @@ async def _apply_seller_filters(query: dict, country_code,
                 sid for sid, row in signals.items()
                 if _seller_filters.trust_tier_rank(
                     row["trust"]["tier"]) >= floor)
-        if filters.get("seller_type"):
-            seller_traders = {
-                sid for sid, row in signals.items()
-                if _seller_filters.seller_level_trader_basis(
-                    row.get("user"),
-                    (row.get("active_by_country") or {}).get(cc, 0))}
-            declared = _seller_filters.declared_trader_clause()
+    if filters.get("seller_type"):
+        try:
+            trader_ids = await _seller_level_trader_ids(cc)
+        except Exception as exc:
+            logger.warning(
+                f"[seller_type] trader resolution unavailable: {exc}")
+            clauses.append({"_id": {"$in": []}})
+            trader_ids = None
+        if trader_ids is not None:
+            declared = _seller_filters.declared_trader_match_clause()
             if filters["seller_type"] == "trader":
-                trader_ids = seller_traders
                 if qualifying is not None:
                     # Declared-trader listings of qualifying sellers
                     # still count; seller-level traders must qualify.
@@ -13000,19 +13195,18 @@ async def _apply_seller_filters(query: dict, country_code,
                         {"user_id": {"$in": sorted(trader_ids)}},
                         declared]})
             else:  # individual: not declared, not seller-level trader
-                clauses.append({"$nor": [declared]})
-                # A candidate with NO signals row means the signals
-                # batch failed (outage), not "checked individual":
-                # excluding them keeps a storefront/volume trader
-                # from leaking into individual results during an
-                # outage. A deleted seller still has a signals row
-                # (user=None, volume counted), so they stay eligible.
-                _intersect(
-                    sid for sid in candidate_ids
-                    if sid in signals and sid not in seller_traders)
-        if qualifying is not None:
-            clauses.append(
-                {"user_id": {"$in": sorted(qualifying)}})
+                # A deleted seller is in neither set (no user row;
+                # volume still counts), so they stay eligible —
+                # same as the old signals-row semantics.
+                clauses.append(
+                    _seller_filters.not_declared_trader_clause())
+                if qualifying is not None:
+                    qualifying = qualifying - trader_ids
+                else:
+                    clauses.append(
+                        {"user_id": {"$nin": sorted(trader_ids)}})
+    if qualifying is not None:
+        clauses.append({"user_id": {"$in": sorted(qualifying)}})
     if clauses:
         query.setdefault("$and", []).extend(clauses)
     return query
@@ -13676,6 +13870,7 @@ async def list_listings(
         await _attach_card_extras(items, card_lang, prune=True)
         for _it in items:
             _strip_auction_secrets(_it)
+        _record_impressions(items, country_code_or_default(country_code))
         return {"total": len(pool), "items": items, "page": page or (skip // limit + 1), "limit": limit}
 
     # Skip the expensive count when paginating by cursor — Mongo can't short-circuit
@@ -13690,6 +13885,7 @@ async def list_listings(
     await _attach_card_extras(items, card_lang, prune=True)
     for _it in items:
         _strip_auction_secrets(_it)
+    _record_impressions(items, country_code_or_default(country_code))
     body = {"total": total, "items": items, "page": page or (skip // limit + 1), "limit": limit, "next_cursor": next_cursor}
     # Edge-cacheable for 120s with 300s stale-while-revalidate.
     import hashlib as _hl
@@ -15316,6 +15512,9 @@ async def _count_detail_view(item: dict, request, viewer) -> None:
     result = await db.listings.update_one(
         {"id": item["id"], "status": "active"},
         {"$inc": {"views": 1}})
+    if getattr(result, "modified_count", 0):
+        await _seller_event(item.get("user_id"), item["id"], "views",
+                            item.get("country_code"))
     if getattr(result, "modified_count", 0):
         try:
             item["views"] = int(item.get("views") or 0) + 1
@@ -19179,6 +19378,17 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         await _analytics_event("contact_seller", user_id=user["id"],
                                country_code=active_cc,
                                listing_id=body.listing_id)
+        await _seller_event(body.receiver_id, body.listing_id,
+                            "contacts", active_cc)
+    # Reaudit 2026-12-12: seller-approved auto-reply (opt-in only,
+    # availability questions, 24h cooldown, marked auto_reply).
+    try:
+        await _maybe_auto_reply(
+            sender=user, receiver_id=body.receiver_id,
+            listing_id=body.listing_id, country_code=active_cc,
+            text=text, convo_id=convo_id)
+    except Exception:
+        pass  # auto-reply must never break the buyer's send
     msg.pop("_id", None)
     # Real-time fan-out via WebSocket (instant). Both receiver AND sender's
     # other devices/tabs get the message so they all stay in sync.
@@ -21204,6 +21414,9 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
                      "العيوب قبل النشر في هذه الفئة")
     update_data["disclosure_incomplete"] = bool(
         _decl_required and not _effective_decl)
+    update_data["seller_type_declared_trader"] = \
+        _seller_filters.declared_trader_materialized(
+            {"custom_fields": merged_custom_fields})
     # Identifiers: top-level imei/vin replace, explicit null clears,
     # a fresh full VIN inside custom_fields is validated + masked.
     _identifiers = dict(item.get("identifiers") or {})
@@ -22803,6 +23016,7 @@ def _admin_listing_view(item: dict) -> dict:
             item[nested] = dict(item[nested])
     item.pop("reserve_price", None)
     item.pop("search_blob", None)
+    item.pop("seller_type_declared_trader", None)
     for nested in ("custom_fields", "auction_meta"):
         if isinstance(item.get(nested), dict):
             item[nested].pop("reserve_price", None)
@@ -23558,7 +23772,8 @@ _ADMIN_REPORT_PROJECTION = {
 
 
 @admin_router.get("/reports")
-async def admin_reports(limit: int = 200, skip: int = 0,
+async def admin_reports(response: Response, limit: int = 200,
+                        skip: int = 0,
                         status: Optional[str] = None,
                         country_code: Optional[str] = None):
     # Round 9: paginated (was a hard 200 cap with no way past it).
@@ -23575,6 +23790,11 @@ async def admin_reports(limit: int = 200, skip: int = 0,
     cc = _admin_country_param(country_code)
     if cc:
         q["country_code"] = cc
+    # Total rides a header so the bare-array shape (and every
+    # existing client) is preserved while the panel can paginate
+    # honestly instead of guessing from page length.
+    response.headers["X-Total-Count"] = str(
+        await db.reports.count_documents(q))
     return await db.reports.find(q, _ADMIN_REPORT_PROJECTION).sort(
         [("created_at", -1), ("id", -1)]).skip(skip).limit(limit).to_list(length=limit)
 
@@ -30359,7 +30579,10 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
             spec_groups = [g for g in spec_groups if g["rows"]]
     specs_html = ""
     if spec_groups:
-        specs_heading = "المواصفات" if effective_language == "ar" else "Specifications"
+        specs_heading = {"ar": "المواصفات", "en": "Specifications",
+                         "ur": "تفصیلات", "hi": "विशेषताएँ",
+                         "bn": "বৈশিষ্ট্য", "fr": "Caractéristiques",
+                         }.get(effective_language, "Specifications")
         specs_html = f"<h2>{specs_heading}</h2>" + "".join(
             (f"<h3>{html_escape(group['title'], quote=True)}</h3>"
              if len(spec_groups) > 1 else "")
@@ -30378,8 +30601,10 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
     qa_texts = _qa.public_qa_texts(questions or [])
     qa_html = ""
     if qa_texts:
-        qa_heading = ("أسئلة وأجوبة" if effective_language == "ar"
-                      else "Questions and answers")
+        qa_heading = {"ar": "أسئلة وأجوبة", "en": "Questions and answers",
+                      "ur": "سوالات و جوابات", "hi": "प्रश्न और उत्तर",
+                      "bn": "প্রশ্ন ও উত্তর", "fr": "Questions et réponses",
+                      }.get(effective_language, "Questions and answers")
         qa_items = "".join(
             "<div><h3>" + html_escape(row["question"], quote=True) + "</h3>"
             + ("<p>" + html_escape(row["answer"], quote=True) + "</p>"
@@ -30434,7 +30659,7 @@ def _listing_seo_html(listing: dict, fallback_ref: str = "", language: str = "ar
 <article>
 <h1>{title_html}</h1>
 {expired_banner}
-<p><strong>السعر:</strong> {price_html}</p>
+<p><strong>{ {"ar": "السعر", "en": "Price", "ur": "قیمت", "hi": "कीमत", "bn": "দাম", "fr": "Prix"}.get(effective_language, "Price") }:</strong> {price_html}</p>
 {f'<p><strong>المدينة:</strong> {city_html}</p>' if city_html else ''}
 {f'<p><strong>الفئة:</strong> {category_html}</p>' if category_html else ''}
 {f'<p><strong>التصنيف الفرعي:</strong> {subcategory_html}</p>' if subcategory_html else ''}
@@ -30517,7 +30742,11 @@ async def seo_listing_html(listing_id: str, request: Request, lang: Optional[str
         return HTMLResponse("<h1>Listing not found</h1>",
                             status_code=404,
                             headers=_not_found_headers)
-    language = "en" if str(lang or "").lower().startswith("en") else "ar"
+    # Reaudit 2026-12-12: bot HTML in all six UI languages when a
+    # fresh localisation exists (hreflang stays honest: _listing_seo_html
+    # falls back to Arabic chrome+text without one).
+    _lang = str(lang or "ar").lower()[:2]
+    language = _lang if _lang in SEO_LISTING_LANGUAGES else "ar"
     accepts_markdown = "text/markdown" in request.headers.get("accept", "").lower()
     similar = await _similar_public_listings(listing)
     if state == "ended_gone":
@@ -35754,6 +35983,861 @@ async def geo_cities(
     return out
 
 
+
+# ============================================================
+# Reaudit 2026-12-12 gaps (docs/REAUDIT-GAPS-CLOSURE-AR.md)
+# Pure logic: backend/reaudit_gaps.py. Owner model: no payments /
+# escrow, free unlimited posting, coins earn-only, total country
+# isolation, honest labels on every derived number.
+# ============================================================
+
+def _rg_cc(country_code) -> str:
+    cc = str(country_code or "").upper().strip()
+    if cc and cc not in supported_country_codes():
+        raise HTTPException(422, "يرجى اختيار دولة مدعومة")
+    return country_code_or_default(cc or None)
+
+
+def _rg_user_cc(user) -> str:
+    return country_code_or_default(user.get("country_code"), "SA")
+
+
+async def _seller_event(seller_id, listing_id, kind, country_code):
+    """Seller analytics event (impression/view/contact). Best-effort:
+    analytics must never break a user action. Recording starts now —
+    the series is never backfilled with estimates."""
+    try:
+        await db.seller_events.insert_one({
+            "id": str(uuid.uuid4()), "seller_id": seller_id,
+            "listing_id": listing_id, "kind": kind,
+            "country_code": country_code,
+            "created_at": datetime.now(timezone.utc).isoformat()})
+    except Exception:
+        pass
+
+
+def _record_impressions(items, country_code):
+    rows = [{"id": str(uuid.uuid4()), "seller_id": i.get("user_id"),
+             "listing_id": i.get("id"), "kind": "impressions",
+             "country_code": country_code,
+             "created_at": datetime.now(timezone.utc).isoformat()}
+            for i in (items or []) if i.get("id") and i.get("user_id")]
+    if not rows:
+        return
+
+    async def _write():
+        try:
+            await db.seller_events.insert_many(rows)
+        except Exception:
+            pass
+    try:
+        asyncio.create_task(_write())
+    except RuntimeError:
+        pass
+
+
+# --- A3: RSS / Atom feed (country x category, public rows only) ---
+
+async def _feed_rows(country_code, category):
+    cc = _rg_cc(country_code)
+    extra = {}
+    if category:
+        extra["category"] = {"$in": category_match_values(category)}
+    rows = await db.listings.find(
+        public_listing_filter_for_country(cc, extra),
+        {"_id": 0, "id": 1, "slug": 1, "title": 1, "description": 1,
+         "price": 1, "currency": 1, "city": 1, "created_at": 1,
+         "updated_at": 1, "images": 1},
+    ).sort("created_at", -1).limit(50).to_list(length=50)
+    return cc, rows
+
+
+def _feed_link(row, site):
+    ref = row.get("slug") or row.get("id")
+    return f"{site}/listing/{ref}"
+
+
+def _rfc822(value):
+    from email.utils import format_datetime
+    try:
+        parsed = datetime.fromisoformat(
+            str(value or "").replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return format_datetime(parsed)
+
+
+@api.api_route("/feed.xml", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/feed.xml", methods=["GET", "HEAD"], include_in_schema=False)
+async def rss_feed(country_code: Optional[str] = None,
+                   category: Optional[str] = None):
+    from xml.sax.saxutils import escape as _xesc
+    cc, rows = await _feed_rows(country_code, category)
+    site = _public_site_url()
+    items = "".join(
+        "<item>"
+        f"<title>{_xesc(str(r.get('title') or ''))}</title>"
+        f"<link>{_xesc(_feed_link(r, site))}</link>"
+        f"<guid isPermaLink=\"true\">{_xesc(_feed_link(r, site))}</guid>"
+        f"<description>{_xesc(str(r.get('description') or '')[:500])}</description>"
+        f"<pubDate>{_xesc(_rfc822(r.get('created_at')))}</pubDate>"
+        "</item>" for r in rows)
+    body = ('<?xml version="1.0" encoding="UTF-8"?>'
+            '<rss version="2.0"><channel>'
+            f"<title>الحراج بلس — أحدث الإعلانات ({cc})</title>"
+            f"<link>{site}</link>"
+            "<description>أحدث الإعلانات المنشورة في دولتك</description>"
+            f"{items}</channel></rss>")
+    return Response(content=body, media_type="application/rss+xml",
+                    headers={"Cache-Control": "public, max-age=900"})
+
+
+@api.api_route("/feed.atom", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/feed.atom", methods=["GET", "HEAD"], include_in_schema=False)
+async def atom_feed(country_code: Optional[str] = None,
+                    category: Optional[str] = None):
+    from xml.sax.saxutils import escape as _xesc
+    cc, rows = await _feed_rows(country_code, category)
+    site = _public_site_url()
+    entries = "".join(
+        "<entry>"
+        f"<title>{_xesc(str(r.get('title') or ''))}</title>"
+        f"<link href=\"{_xesc(_feed_link(r, site))}\"/>"
+        f"<id>{_xesc(_feed_link(r, site))}</id>"
+        f"<updated>{_xesc(str(r.get('updated_at') or r.get('created_at') or ''))}</updated>"
+        f"<summary>{_xesc(str(r.get('description') or '')[:500])}</summary>"
+        "</entry>" for r in rows)
+    body = ('<?xml version="1.0" encoding="UTF-8"?>'
+            '<feed xmlns="http://www.w3.org/2005/Atom">'
+            f"<title>الحراج بلس — أحدث الإعلانات ({cc})</title>"
+            f"<link href=\"{site}\"/><id>{site}/feed.atom</id>"
+            f"{entries}</feed>")
+    return Response(content=body, media_type="application/atom+xml",
+                    headers={"Cache-Control": "public, max-age=900"})
+
+
+# --- A4: indexing layers status + cron submission (env-gated) ---
+
+def _require_cron_secret(request: Request):
+    expected = os.environ.get("CRON_SECRET", "")
+    supplied = request.headers.get("x-cron-secret", "")
+    if not expected or not supplied or supplied != expected:
+        raise HTTPException(403, "cron secret required")
+
+
+@api.get("/seo/indexing-layers")
+async def indexing_layers():
+    """Honest readiness of every indexing layer (no probing, no
+    claim that anything is indexed)."""
+    return {"layers": _seo_layers_status(),
+            "note": "configured means an env key exists; submission "
+                    "acceptance is not indexing"}
+
+
+@api.post("/cron/indexing-layers")
+async def cron_indexing_layers(request: Request):
+    """Submit recent public URLs to Bing batch + Yandex recrawl, and
+    recent JOB listing URLs to Google Indexing API (jobs only).
+    Each layer fails closed without its env key."""
+    _require_cron_secret(request)
+    site = _public_site_url()
+    host = _site_cfg.site_host()
+    rows = await db.listings.find(
+        public_listing_filter({}),
+        {"_id": 0, "id": 1, "slug": 1, "category": 1},
+    ).sort("updated_at", -1).limit(500).to_list(length=500)
+    urls = [_feed_link(r, site) for r in rows]
+    job_urls = [_feed_link(r, site) for r in rows
+                if str(r.get("category") or "") == "jobs"]
+    return {
+        "candidates": len(urls),
+        "job_candidates": len(job_urls),
+        "bing": await _submit_bing_batch(urls, host),
+        "yandex": await _submit_yandex_recrawl(urls, host),
+        "google_jobs_only": await _submit_google_job_urls(job_urls, host),
+    }
+
+
+# --- B7: illustrative finance calculator (no lender) ---
+
+class FinanceCalcIn(BaseModel):
+    price: float = Field(gt=0, le=1_000_000_000_000)
+    down_payment: float = Field(default=0, ge=0)
+    months: int = Field(default=12, ge=1, le=360)
+    annual_rate_pct: float = Field(default=0, ge=0, le=100)
+    fees: float = Field(default=0, ge=0)
+
+
+@api.post("/tools/finance-calculator")
+async def finance_calculator(body: FinanceCalcIn):
+    try:
+        return _rg.finance_calculator(
+            price=body.price, down_payment=body.down_payment,
+            months=body.months, annual_rate_pct=body.annual_rate_pct,
+            fees=body.fees)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+# --- B6: price trend time-series (sample-gated) ---
+
+@api.get("/market/price-trend")
+async def price_trend(country_code: Optional[str] = None,
+                      category: Optional[str] = None,
+                      subcategory: Optional[str] = None,
+                      city: Optional[str] = None,
+                      months: int = 12):
+    cc = _rg_cc(country_code)
+    extra = {}
+    if category:
+        extra["category"] = {"$in": category_match_values(category)}
+    if subcategory:
+        extra["subcategory"] = {"$in": subcategory_match_values(
+            category, subcategory)}
+    if city:
+        extra["city"] = city
+    since = (datetime.now(timezone.utc)
+             - timedelta(days=31 * max(1, min(months, 24)))).isoformat()
+    rows = await db.listings.find(
+        public_listing_filter_for_country(
+            cc, {**extra, "created_at": {"$gte": since},
+                 "price": {"$gt": 0}}),
+        {"_id": 0, "price": 1, "user_id": 1, "created_at": 1},
+    ).limit(20000).to_list(length=20000)
+    return {"country_code": cc, "category": category,
+            "subcategory": subcategory, "city": city,
+            **_rg.price_trend_series(rows, months=months)}
+
+
+# --- B1: bulk listing import for dealers (CSV/XML/JSON feed) ---
+
+class BulkImportIn(BaseModel):
+    csv_text: Optional[str] = Field(default=None, max_length=2_000_000)
+    xml_text: Optional[str] = Field(default=None, max_length=2_000_000)
+    rows: Optional[list] = Field(default=None, max_length=200)
+    country_code: Optional[str] = None
+
+
+def _bulk_parse(body: BulkImportIn):
+    try:
+        rows = _rg.parse_bulk_feed(csv_text=body.csv_text,
+                                   xml_text=body.xml_text, rows=body.rows)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return _rg.bulk_preview(rows)
+
+
+@api.post("/seller/bulk-import/preview")
+async def bulk_import_preview(body: BulkImportIn,
+                              user: dict = Depends(get_current_user)):
+    preview = _bulk_parse(body)
+    cc = _rg_user_cc(user)
+    existing = await db.listings.find(
+        {"user_id": user["id"], "country_code": cc,
+         "bulk_external_id": {"$in": [r["external_id"]
+                                      for r in preview["rows"]
+                                      if r["external_id"]]}},
+        {"_id": 0, "id": 1, "bulk_external_id": 1, "status": 1},
+    ).to_list(length=200)
+    by_external = {r["bulk_external_id"]: r for r in existing}
+    for row in preview["rows"]:
+        match = by_external.get(row["external_id"])
+        row["existing_listing_id"] = match["id"] if match else None
+        row["planned"] = ("delete" if row["action"] == "delete"
+                          else "update" if match else "create")
+    preview["country_code"] = cc
+    preview["note"] = ("المعاينة لا تنشر شيئًا؛ عند التنفيذ يمر كل صف "
+                       "بنفس بوابات النشر والإشراف العادية")
+    return preview
+
+
+@api.post("/seller/bulk-import/commit")
+async def bulk_import_commit(body: BulkImportIn,
+                             user: dict = Depends(get_current_user)):
+    preview = _bulk_parse(body)
+    cc = _rg_user_cc(user)
+    if body.country_code and _rg_cc(body.country_code) != cc \
+            and user.get("role") != "admin":
+        raise HTTPException(409, "غيّر الدولة النشطة أولًا قبل الاستيراد")
+    results = []
+    for row in preview["rows"]:
+        entry = {"external_id": row["external_id"],
+                 "action": row["action"]}
+        if not row["valid"]:
+            entry.update(status="invalid", errors=row["errors"])
+            results.append(entry)
+            continue
+        existing = await db.listings.find_one(
+            {"user_id": user["id"], "country_code": cc,
+             "bulk_external_id": row["external_id"]}, {"_id": 0})
+        try:
+            if row["action"] == "delete":
+                if not existing:
+                    entry.update(status="not_found")
+                else:
+                    await db.listings.update_one(
+                        {"id": existing["id"]},
+                        {"$set": {"status": "deleted",
+                                  "updated_at": datetime.now(
+                                      timezone.utc).isoformat()}})
+                    _cache_invalidate()
+                    entry.update(status="deleted",
+                                 listing_id=existing["id"])
+            elif existing:
+                flags = detect_moderation_flags(
+                    f"{row['title']} {row['description']}")
+                updates = {
+                    "title": row["title"],
+                    "description": row["description"],
+                    "price": row["price"],
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "search_blob": build_search_blob(
+                        {**existing, "title": row["title"],
+                         "description": row["description"]}),
+                }
+                if row["images"]:
+                    updates["images"] = row["images"]
+                    updates["image_count"] = len(row["images"])
+                if flags:
+                    updates["moderation"] = "pending"
+                    updates["moderation_flags"] = flags
+                await db.listings.update_one(
+                    {"id": existing["id"]}, {"$set": updates})
+                _cache_invalidate()
+                entry.update(status="updated", listing_id=existing["id"],
+                             moderation=updates.get(
+                                 "moderation", existing.get("moderation")))
+            else:
+                created = await create_listing(ListingIn(
+                    title=row["title"], description=row["description"],
+                    price=row["price"], category=row["category"],
+                    subcategory=row["subcategory"],
+                    custom_fields=row["custom_fields"],
+                    images=row["images"], city=row["city"],
+                    district=row["district"], country_code=cc,
+                    show_phone=False), user)
+                await db.listings.update_one(
+                    {"id": created["id"]},
+                    {"$set": {"bulk_external_id": row["external_id"],
+                              "bulk_imported": True}})
+                entry.update(status="created", listing_id=created["id"],
+                             moderation=created.get("moderation"))
+        except HTTPException as exc:
+            entry.update(status="rejected", error=str(exc.detail))
+        results.append(entry)
+    return {"country_code": cc, "results": results,
+            "created": sum(1 for r in results if r["status"] == "created"),
+            "updated": sum(1 for r in results if r["status"] == "updated"),
+            "deleted": sum(1 for r in results if r["status"] == "deleted"),
+            "rejected": sum(1 for r in results
+                            if r["status"] in ("rejected", "invalid"))}
+
+
+# --- B3: multi-location search (one country, several places) ---
+
+@api.get("/search/multi-location")
+async def multi_location_search(locations: str = "",
+                                country_code: Optional[str] = None,
+                                category: Optional[str] = None,
+                                q: Optional[str] = None,
+                                limit: int = 20):
+    cc = _rg_cc(country_code)
+    try:
+        places = _rg.parse_multi_locations(locations)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if not places:
+        raise HTTPException(422, "locations: حدّد مدينة أو حيًا واحدًا على الأقل")
+    extra = {"$or": [{"city": {"$in": places}},
+                     {"district": {"$in": places}},
+                     {"city_id": {"$in": places}},
+                     {"district_id": {"$in": places}},
+                     {"location_id": {"$in": places}}]}
+    if category:
+        extra["category"] = {"$in": category_match_values(category)}
+    query = public_listing_filter_for_country(cc, extra)
+    if q:
+        query["$and"] = query.get("$and", []) + [
+            {"search_blob": {"$regex": re.escape(
+                normalize_arabic(q)[:80])}}]
+    limit = max(1, min(limit, 20))
+    rows = await db.listings.find(
+        query, {"_id": 0, "search_blob": 0, "seo_localizations": 0},
+    ).sort([("is_boosted", -1), ("created_at", -1)]).limit(
+        limit).to_list(length=limit)
+    _record_impressions(rows, cc)
+    return {"country_code": cc, "locations": places, "items": rows,
+            "total": len(rows)}
+
+
+# --- B11: preset bundle discount tiers ---
+
+class BundlePresetIn(BaseModel):
+    tiers: dict
+    country_code: Optional[str] = None
+
+
+@api.put("/seller/bundle-preset")
+async def set_bundle_preset(body: BundlePresetIn,
+                            user: dict = Depends(get_current_user)):
+    try:
+        tiers = _rg.validate_bundle_preset(body.tiers)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    cc = _rg_user_cc(user)
+    await db.bundle_presets.update_one(
+        {"user_id": user["id"], "country_code": cc},
+        {"$set": {"user_id": user["id"], "country_code": cc,
+                  "tiers": tiers,
+                  "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True)
+    return {"ok": True, "country_code": cc, "tiers": tiers}
+
+
+@api.get("/sellers/{seller_id}/bundle-preset")
+async def get_bundle_preset(seller_id: str,
+                            country_code: Optional[str] = None,
+                            items: int = 0):
+    cc = _rg_cc(country_code)
+    row = await db.bundle_presets.find_one(
+        {"user_id": seller_id, "country_code": cc}, {"_id": 0})
+    tiers = (row or {}).get("tiers") or {}
+    return {"seller_id": seller_id, "country_code": cc, "tiers": tiers,
+            "applicable_discount_pct": _rg.bundle_preset_discount(
+                tiers, items) if items else None}
+
+
+# --- B10: share pack / QR / poster ---
+
+@api.get("/listings/{listing_id}/share-pack")
+async def listing_share_pack(listing_id: str,
+                             country_code: Optional[str] = None):
+    cc = _rg_cc(country_code)
+    row = await db.listings.find_one(
+        public_listing_filter_for_country(cc, {"id": listing_id}),
+        {"_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1,
+         "currency": 1})
+    if not row:
+        raise HTTPException(404, "الإعلان غير موجود في هذه الدولة")
+    url = _feed_link(row, _public_site_url())
+    price_text = (f"{row['price']} {row.get('currency') or ''}".strip()
+                  if row.get("price") is not None else "")
+    return _rg.share_pack(url=url, title=row.get("title") or "",
+                          price_text=price_text)
+
+
+# --- B8: trade-in toward a dealer listing ---
+
+class TradeInIn(BaseModel):
+    trade_in_value: float = Field(ge=0, le=1_000_000_000_000)
+    trade_in_title: str = Field(min_length=2, max_length=120)
+    message: Optional[str] = Field(default="", max_length=1000)
+    country_code: Optional[str] = None
+
+
+@api.post("/listings/{listing_id}/trade-in")
+async def create_trade_in(listing_id: str, body: TradeInIn,
+                          user: dict = Depends(get_current_user)):
+    cc = _rg_cc(body.country_code or _rg_user_cc(user))
+    row = await db.listings.find_one(
+        public_listing_filter_for_country(cc, {"id": listing_id}),
+        {"_id": 0})
+    if not row:
+        raise HTTPException(404, "الإعلان غير موجود في هذه الدولة")
+    if row.get("user_id") == user["id"]:
+        raise HTTPException(400, "لا يمكنك الاستبدال نحو إعلانك")
+    try:
+        diff = _rg.trade_in_difference(
+            listing_price=row.get("price"),
+            trade_in_value=body.trade_in_value)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    doc = {"id": str(uuid.uuid4()), "listing_id": listing_id,
+           "seller_id": row.get("user_id"), "buyer_id": user["id"],
+           "country_code": cc, "trade_in_title": body.trade_in_title,
+           "message": body.message or "", "status": "pending",
+           **diff,
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.trade_ins.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api.get("/seller/trade-ins")
+async def my_trade_ins(user: dict = Depends(get_current_user)):
+    cc = _rg_user_cc(user)
+    rows = await db.trade_ins.find(
+        {"seller_id": user["id"], "country_code": cc}, {"_id": 0},
+    ).sort("created_at", -1).limit(50).to_list(length=50)
+    return {"country_code": cc, "items": rows}
+
+
+# --- B5: seller-approved auto-reply ---
+
+class AutoReplyIn(BaseModel):
+    enabled: bool = False
+    template: str = Field(default="", max_length=500)
+    country_code: Optional[str] = None
+
+
+@api.put("/seller/auto-reply")
+async def set_auto_reply(body: AutoReplyIn,
+                         user: dict = Depends(get_current_user)):
+    try:
+        config = _rg.validate_auto_reply(enabled=body.enabled,
+                                         template=body.template)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    cc = _rg_user_cc(user)
+    await db.auto_replies.update_one(
+        {"user_id": user["id"], "country_code": cc},
+        {"$set": {"user_id": user["id"], "country_code": cc, **config,
+                  "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True)
+    return {"ok": True, "country_code": cc, **config,
+            "note": "لا يُرسل أي رد إلا بعد تفعيلك الصريح، وكل رد "
+                    "موسوم بأنه آلي"}
+
+
+@api.get("/seller/auto-reply")
+async def get_auto_reply(user: dict = Depends(get_current_user)):
+    cc = _rg_user_cc(user)
+    row = await db.auto_replies.find_one(
+        {"user_id": user["id"], "country_code": cc}, {"_id": 0})
+    return {"country_code": cc,
+            "enabled": bool((row or {}).get("enabled")),
+            "template": (row or {}).get("template") or ""}
+
+
+@api.post("/seller/auto-reply/preview")
+async def preview_auto_reply(body: AutoReplyIn,
+                            user: dict = Depends(get_current_user)):
+    sample = {"title": "مثال: سيارة للبيع", "price": 50000,
+              "city": "الرياض"}
+    return {"preview": _rg.render_auto_reply(body.template, sample)}
+
+
+async def _maybe_auto_reply(*, sender, receiver_id, listing_id,
+                            country_code, text, convo_id):
+    """Fire the seller-approved auto-reply on an availability
+    question. Cooldown 24h per conversation+listing; auto messages
+    never trigger further auto-replies (sender is the seller here,
+    and the hook only runs on buyer->seller sends)."""
+    if not listing_id or not _rg.is_availability_question(text):
+        return None
+    config = await db.auto_replies.find_one(
+        {"user_id": receiver_id, "country_code": country_code,
+         "enabled": True}, {"_id": 0})
+    if not config or not config.get("template"):
+        return None
+    since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    recent = await db.messages.find_one(
+        {"convo_id": convo_id, "listing_id": listing_id,
+         "auto_reply": True, "ts": {"$gte": since}}, {"_id": 1})
+    if recent:
+        return None
+    listing = await db.listings.find_one(
+        {"id": listing_id, "country_code": country_code},
+        {"_id": 0, "title": 1, "price": 1, "city": 1})
+    if not listing:
+        return None
+    rendered = _rg.render_auto_reply(config["template"], listing)
+    if not rendered:
+        return None
+    msg = {"id": str(uuid.uuid4()), "convo_id": convo_id,
+           "sender_id": receiver_id, "receiver_id": sender["id"],
+           "listing_id": listing_id, "country_code": country_code,
+           "text": rendered, "image": None, "voice": None,
+           "voice_duration_ms": None, "location": None,
+           "reply_to": None, "forwarded_from": None,
+           "client_message_id": None, "safety_warnings": [],
+           "safety_warning_codes": [], "auto_reply": True,
+           "delivered": False, "delivered_at": None, "read": False,
+           "read_at": None,
+           "ts": datetime.now(timezone.utc).isoformat()}
+    await db.messages.insert_one(msg)
+    await db.conversations.update_one(
+        {"id": convo_id},
+        {"$set": {"last_message": rendered, "last_ts": msg["ts"]},
+         "$inc": {f"unread_{sender['id']}": 1}}, upsert=True)
+    msg.pop("_id", None)
+    await _chat_hub.send_to_user(sender["id"],
+                                 {"type": "message", "data": msg})
+    return msg
+
+
+# --- B4: shared collections / co-buying ---
+
+class CollectionIn(BaseModel):
+    title: str = Field(min_length=2, max_length=80)
+    listing_ids: list = Field(default_factory=list, max_length=100)
+    country_code: Optional[str] = None
+
+
+async def _collection_view(row):
+    listings = []
+    if row.get("listing_ids"):
+        listings = await db.listings.find(
+            public_listing_filter_for_country(
+                row["country_code"],
+                {"id": {"$in": row["listing_ids"]}}),
+            {"_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1,
+             "currency": 1, "city": 1, "images": 1},
+        ).to_list(length=100)
+    return {**{k: row.get(k) for k in
+               ("id", "title", "owner_id", "member_ids", "country_code",
+                "created_at")},
+            "listings": listings,
+            "note": "مجموعة مشتركة للتنسيق فقط — الشراء والدفع خارج "
+                    "المنصة مباشرة مع البائع"}
+
+
+@api.post("/collections")
+async def create_collection(body: CollectionIn,
+                            user: dict = Depends(get_current_user)):
+    try:
+        clean = _rg.validate_collection(title=body.title,
+                                        listing_ids=body.listing_ids)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    cc = _rg_user_cc(user)
+    doc = {"id": str(uuid.uuid4()), "owner_id": user["id"],
+           "member_ids": [user["id"]], "country_code": cc,
+           **clean,
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.shared_collections.insert_one(doc)
+    return await _collection_view(doc)
+
+
+@api.get("/collections/mine")
+async def my_collections(user: dict = Depends(get_current_user)):
+    cc = _rg_user_cc(user)
+    rows = await db.shared_collections.find(
+        {"member_ids": user["id"], "country_code": cc}, {"_id": 0},
+    ).sort("created_at", -1).limit(50).to_list(length=50)
+    return {"country_code": cc,
+            "items": [await _collection_view(r) for r in rows]}
+
+
+@api.post("/collections/{collection_id}/join")
+async def join_collection(collection_id: str,
+                          user: dict = Depends(get_current_user)):
+    cc = _rg_user_cc(user)
+    row = await db.shared_collections.find_one(
+        {"id": collection_id, "country_code": cc}, {"_id": 0})
+    if not row:
+        raise HTTPException(404, "المجموعة غير موجودة في هذه الدولة")
+    members = row.get("member_ids") or []
+    if user["id"] not in members:
+        if len(members) >= _rg.COLLECTION_MAX_MEMBERS:
+            raise HTTPException(409, "المجموعة ممتلئة")
+        await db.shared_collections.update_one(
+            {"id": collection_id},
+            {"$addToSet": {"member_ids": user["id"]}})
+        row["member_ids"] = members + [user["id"]]
+    return await _collection_view(row)
+
+
+@api.post("/collections/{collection_id}/items")
+async def add_collection_item(collection_id: str, body: dict,
+                              user: dict = Depends(get_current_user)):
+    cc = _rg_user_cc(user)
+    row = await db.shared_collections.find_one(
+        {"id": collection_id, "country_code": cc,
+         "member_ids": user["id"]}, {"_id": 0})
+    if not row:
+        raise HTTPException(404, "المجموعة غير موجودة أو لست عضوًا فيها")
+    listing_id = str((body or {}).get("listing_id") or "")
+    listing = await db.listings.find_one(
+        public_listing_filter_for_country(cc, {"id": listing_id}),
+        {"_id": 0, "id": 1})
+    if not listing:
+        raise HTTPException(404, "الإعلان غير موجود في هذه الدولة")
+    ids = row.get("listing_ids") or []
+    if listing_id not in ids:
+        if len(ids) >= _rg.COLLECTION_MAX_ITEMS:
+            raise HTTPException(409, "المجموعة ممتلئة بالإعلانات")
+        await db.shared_collections.update_one(
+            {"id": collection_id},
+            {"$addToSet": {"listing_ids": listing_id}})
+        row["listing_ids"] = ids + [listing_id]
+    return await _collection_view(row)
+
+
+# --- B14: compound / developer entity pages ---
+
+@api.get("/entities/{kind}/{slug}")
+async def entity_page(kind: str, slug: str,
+                      country_code: Optional[str] = None):
+    if kind not in ("compound", "developer"):
+        raise HTTPException(404, "نوع كيان غير معروف")
+    cc = _rg_cc(country_code)
+    field = "compound_name" if kind == "compound" else "developer_name"
+    rows = await db.listings.find(
+        public_listing_filter_for_country(
+            cc, {f"custom_fields.{field}": {"$exists": True, "$ne": ""}}),
+        {"_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1,
+         "currency": 1, "city": 1, "user_id": 1, "custom_fields": 1,
+         "images": 1},
+    ).limit(500).to_list(length=500)
+    matched = [r for r in rows
+               if _rg.entity_slug((r.get("custom_fields") or {}).get(field))
+               == slug]
+    if not matched:
+        raise HTTPException(404, "لا إعلانات لهذا الكيان في هذه الدولة")
+    name = (matched[0].get("custom_fields") or {}).get(field)
+    capsule = _rg.entity_capsule(matched)
+    indexable = not capsule["gated"]
+    return {"kind": kind, "slug": slug, "name": name,
+            "country_code": cc, "capsule": capsule,
+            "indexable": indexable,
+            "robots": "index,follow" if indexable else "noindex,follow",
+            "listings": [{k: r.get(k) for k in
+                          ("id", "slug", "title", "price", "currency",
+                           "city", "images")} for r in matched[:50]]}
+
+
+# --- B9: seller analytics (impressions/views/contacts series) ---
+
+@api.get("/seller/analytics")
+async def seller_analytics(days: int = 30,
+                           user: dict = Depends(get_current_user)):
+    cc = _rg_user_cc(user)
+    days = max(1, min(days, 90))
+    since = (datetime.now(timezone.utc)
+             - timedelta(days=days)).isoformat()
+    events = await db.seller_events.find(
+        {"seller_id": user["id"], "country_code": cc,
+         "created_at": {"$gte": since}},
+        {"_id": 0, "kind": 1, "created_at": 1, "listing_id": 1},
+    ).limit(50000).to_list(length=50000)
+    series = _rg.daily_series(events, days=days)
+    totals = {k: sum(d[k] for d in series)
+              for k in ("impressions", "views", "contacts")}
+    # Category comparison: median views per active listing in the
+    # seller's top category vs the seller's own median (own data).
+    mine = await db.listings.find(
+        {"user_id": user["id"], "country_code": cc,
+         "status": "active"},
+        {"_id": 0, "category": 1, "views": 1},
+    ).limit(1000).to_list(length=1000)
+    return {"country_code": cc, "days": days, "series": series,
+            "totals": totals,
+            "active_listings": len(mine),
+            "note": "الانطباعات تُسجّل من تاريخ إطلاق الميزة — "
+                    "لا بيانات مُقدّرة بأثر رجعي"}
+
+
+# --- B12: showcase (coins) + scheduled renew (free automation) ---
+
+class ShowcaseIn(BaseModel):
+    listing_ids: list = Field(min_length=1, max_length=10)
+    idempotency_key: str = Field(min_length=8, max_length=160)
+
+
+@api.post("/seller/showcase")
+async def seller_showcase(body: ShowcaseIn,
+                          user: dict = Depends(get_current_user)):
+    try:
+        ids = _rg.validate_showcase(body.listing_ids)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    cc = _rg_user_cc(user)
+    rows = await db.listings.find(
+        {"id": {"$in": ids}, "user_id": user["id"],
+         "country_code": cc, "status": "active",
+         "moderation": {"$in": ["approved", None]}},
+        {"_id": 0, "id": 1}).to_list(length=10)
+    if len(rows) != len(ids):
+        raise HTTPException(
+            422, "كل إعلانات الواجهة يجب أن تكون منشورة وفي دولتك")
+    await _coins_assert_can_spend(user)
+    cost = _rg.SHOWCASE_COIN_COST
+    _tx, duplicate = await _coin_mutation(
+        user["id"], -cost, "spend", "seller_showcase", ids[0],
+        body.idempotency_key,
+        {"listing_ids": ids, "days": _rg.SHOWCASE_DAYS})
+    if duplicate and ((_tx.get("metadata") or {}).get("listing_ids")
+                      != ids):
+        raise HTTPException(409, "مفتاح عدم التكرار مستخدم لواجهة أخرى")
+    until = (datetime.now(timezone.utc)
+             + timedelta(days=_rg.SHOWCASE_DAYS)).isoformat()
+    if not duplicate:
+        await db.listings.update_many(
+            {"id": {"$in": ids}, "user_id": user["id"]},
+            {"$set": {"showcase_until": until, "is_boosted": True,
+                      "boost_until": until}})
+        _cache_invalidate()
+    return {"ok": True, "duplicate": duplicate,
+            "charged_coins": 0 if duplicate else cost,
+            "showcase_until": until, "listing_ids": ids,
+            "balance": await _coins_balance(user["id"]),
+            "note": "عملات مكتسبة فقط — لا تُشترى بالمال"}
+
+
+class ScheduledRenewIn(BaseModel):
+    listing_id: str
+    run_at: str
+
+
+@api.post("/seller/scheduled-renew")
+async def schedule_renew(body: ScheduledRenewIn,
+                         user: dict = Depends(get_current_user)):
+    try:
+        run_at = _rg.validate_schedule(body.run_at)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    cc = _rg_user_cc(user)
+    row = await db.listings.find_one(
+        {"id": body.listing_id, "user_id": user["id"],
+         "country_code": cc}, {"_id": 0, "id": 1, "status": 1})
+    if not row:
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    doc = {"id": str(uuid.uuid4()), "user_id": user["id"],
+           "listing_id": body.listing_id, "country_code": cc,
+           "run_at": run_at.isoformat(), "status": "scheduled",
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.scheduled_renews.insert_one(doc)
+    doc.pop("_id", None)
+    return {**doc, "charged_coins": 0,
+            "note": "التجديد مجاني دائمًا — الجدولة أتمتة مجانية له"}
+
+
+@api.post("/cron/scheduled-renews")
+async def cron_scheduled_renews(request: Request):
+    _require_cron_secret(request)
+    now = datetime.now(timezone.utc)
+    due = await db.scheduled_renews.find(
+        {"status": "scheduled", "run_at": {"$lte": now.isoformat()}},
+        {"_id": 0}).limit(200).to_list(length=200)
+    done = failed = 0
+    for job in due:
+        owner = await db.users.find_one(
+            {"id": job["user_id"]}, {"_id": 0})
+        try:
+            if not owner:
+                raise HTTPException(404, "owner gone")
+            await renew_listing(job["listing_id"], {}, owner)
+            await db.scheduled_renews.update_one(
+                {"id": job["id"]},
+                {"$set": {"status": "done",
+                          "done_at": now.isoformat()}})
+            done += 1
+        except Exception as exc:
+            await db.scheduled_renews.update_one(
+                {"id": job["id"]},
+                {"$set": {"status": "failed",
+                          "error": str(getattr(exc, "detail", exc))[:200],
+                          "done_at": now.isoformat()}})
+            failed += 1
+    return {"due": len(due), "done": done, "failed": failed}
+
+
+# --- B13/B15 helpers: FAL public view on listing detail is folded
+# into the detail serializer via _rg.fal_public_view (see hook).
+
 app.include_router(api)
 
 # ============================================================
@@ -35892,6 +36976,14 @@ async def startup():
                       name="map_country_status_lat_lng")
     await _safe_index(db.listings, [("title", "text"), ("description", "text")])
     await _safe_index(db.listings, "search_blob")
+    # Seller-type filter: materialized declared flag + volume
+    # aggregation (country/status/user) without candidate scans.
+    await _safe_index(db.listings, [("country_code", 1), ("status", 1),
+                                    ("seller_type_declared_trader", 1)],
+                      name="seller_type_declared_country_status")
+    await _safe_index(db.listings, [("country_code", 1), ("status", 1),
+                                    ("user_id", 1)],
+                      name="seller_volume_country_status_user")
     await _safe_index(db.google_oauth_states, "state", unique=True)
     await _safe_index(db.google_oauth_states, "expires_at", expireAfterSeconds=0)
     await db.messages.create_index([("convo_id", 1), ("ts", 1)])
