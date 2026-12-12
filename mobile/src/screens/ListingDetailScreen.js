@@ -15,7 +15,7 @@ import { HideListingButtonMobile, MuteButtonMobile } from "../components/HideMut
 import AuctionPanelMobile from "../components/AuctionPanelMobile";
 import PublicRepliesMobile from "../components/PublicRepliesMobile";
 import PriceDisplay, { priceInfo, priceLabel, canOfferOrAlert } from "../components/PriceDisplay";
-import { PriceDropLabelMobile } from "../components/NovelBitsMobile";
+import { PriceDropLabelMobile, PriceDropPanelMobile } from "../components/NovelBitsMobile";
 import Model3DViewerMobile from "../components/Model3DViewerMobile";
 import ListingSpecsMobile, { buildSpecRows } from "../components/ListingSpecsMobile";
 import ConditionBlockMobile from "../components/ConditionBlockMobile";
@@ -41,6 +41,7 @@ import { buildQuickFacts, formatQuickFactValue, resolveDetailCategoryKey, DETAIL
 import { CarFileTrustBlockMobile } from "./MyCarsScreen";
 import { JobDetailSectionsMobile, ApplyModalMobile, isJobListing, isSeekerListing } from "../components/JobSectionsMobile";
 import { trackEvent, getAnalyticsIds } from "../analytics";
+import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
 export default function ListingDetailScreen({
   route,
   navigation
@@ -609,6 +610,7 @@ export default function ListingDetailScreen({
                     <PriceDisplay listing={listing} size="detail" />
                     <PriceDropLabelMobile listing={listing} />
                 </View>
+                {isOwner && listing.status === "active" && String(listing.category || "").toLowerCase() !== "jobs" && <PriceDropPanelMobile listing={listing} />}
                 {!!listing.price_percentile && <PricePercentileBadgeMobile block={listing.price_percentile} onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} />}
                 {canOfferOrAlert(listing) && <ValuationPanelMobile listingId={listing.id} currency={info.currency} />}
                 {badge?.badge && canOfferOrAlert(listing) && <View style={[styles.badge, {
@@ -700,6 +702,7 @@ export default function ListingDetailScreen({
                         {!isOwner && !isJobListing(listing) && <TouchableOpacity onPress={() => user ? setShowViewing(true) : navigation.navigate("Login")} style={styles.moreBtn} testID="mobile-propose-viewing-btn">
                                 <CalendarClock size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("اقترح موعد معاينة")}</Text>
                             </TouchableOpacity>}
+                        <SafetyNoticeMobile testID="mobile-detail-safety-notice" />
                         <TouchableOpacity onPress={() => navigation.navigate("StaticPage", { slug: "safety" })} style={styles.moreBtn} testID="mobile-detail-safety-link">
                                 <ShieldAlert size={14} color={palette.primary} /><Text style={styles.moreBtnText}>{t("مركز السلامة")}</Text>
                             </TouchableOpacity>
@@ -765,6 +768,7 @@ export default function ListingDetailScreen({
                     </TouchableOpacity>}
                 {similar.length > 0 && <>
                         <Text style={styles.sectionTitle}>{t("إعلانات مشابهة")}</Text>
+                        <Text style={styles.metaText}>{t("الأقرب إليك أولاً")}</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                             {similar.slice(0, 8).map(item => <View key={item.id} style={{
             width: 160,
@@ -1341,8 +1345,8 @@ const makeStyles = (palette) => StyleSheet.create({
     position: "absolute",
     top: 44,
     right: 18,
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 20,
     backgroundColor: "rgba(255,255,255,0.2)",
     justifyContent: "center",
