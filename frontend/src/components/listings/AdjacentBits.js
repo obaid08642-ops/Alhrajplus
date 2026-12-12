@@ -227,7 +227,7 @@ export function ReserveAction({ listing, user, onLogin }) {
                                 onChange={(e) => setHours(e.target.value)}
                                 className={inputCls} />
                         </label>
-                        <textarea rows={3} value={message} maxLength={500}
+                        <textarea aria-label={tr("رسالة للبائع (اختياري)")} rows={3} value={message} maxLength={500}
                             onChange={(e) => setMessage(e.target.value)}
                             className={inputCls}
                             placeholder={tr("رسالة للبائع (اختياري)")} />
@@ -292,7 +292,7 @@ export function RentalAction({ listing, user, onLogin }) {
                                 onChange={(e) => setEnd(e.target.value)}
                                 className={inputCls} />
                         </label>
-                        <textarea rows={3} value={message} maxLength={500}
+                        <textarea aria-label={tr("رسالة للمالك (اختياري)")} rows={3} value={message} maxLength={500}
                             onChange={(e) => setMessage(e.target.value)}
                             className={inputCls}
                             placeholder={tr("رسالة للمالك (اختياري)")} />
@@ -401,7 +401,7 @@ export function BundleAction({ listing, user, onLogin }) {
                                         {totals.total.toLocaleString()}</b>
                                 </p>
                             )}
-                            <textarea rows={2} value={message} maxLength={500}
+                            <textarea aria-label={tr("رسالة للبائع (اختياري)")} rows={2} value={message} maxLength={500}
                                 onChange={(e) => setMessage(e.target.value)}
                                 className={inputCls}
                                 placeholder={tr("رسالة للبائع (اختياري)")} />
@@ -608,7 +608,7 @@ export function AuctionRoomPanel({ listing, user, isOwner, onLogin }) {
             </div>
             {listing.status === "active" && (
                 <form onSubmit={send} className="flex gap-2">
-                    <input value={text} maxLength={300}
+                    <input aria-label={tr("رسالة في الغرفة (دون بيانات تواصل)")} value={text} maxLength={300}
                         onChange={(e) => setText(e.target.value)}
                         className="flex-1 min-w-0 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]"
                         placeholder={tr("رسالة في الغرفة (دون بيانات تواصل)")} />

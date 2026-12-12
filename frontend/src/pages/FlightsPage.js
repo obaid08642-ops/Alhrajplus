@@ -147,7 +147,7 @@ function AirportPicker({ label, value, onChange, testid }) {
                 <div className="absolute z-30 mt-1 w-full bg-[var(--surface)] rounded-xl border border-[var(--border)] shadow-2xl overflow-hidden">
                     <div className="p-2 border-b border-[var(--border)] flex items-center gap-2">
                         <Search className="w-4 h-4 text-[var(--text-muted)]" />
-                        <input
+                        <input aria-label={tr("ابحث عن مدينة أو مطار أو رمز IATA...")}
                             autoFocus
                             value={q}
                             onChange={(e) => setQ(e.target.value)}
@@ -267,24 +267,24 @@ export default function FlightsPage() {
                 <div className="grid grid-cols-2 gap-3">
                     <div>
                         <label className="block text-xs font-arabic font-bold text-[var(--text)] mb-1.5 flex items-center gap-1"><Calendar className="w-3 h-3" />{tr(" تاريخ الذهاب")}</label>
-                        <input data-testid="flight-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} min={new Date().toISOString().slice(0, 10)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                        <input aria-label={tr("تاريخ الذهاب")} data-testid="flight-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} min={new Date().toISOString().slice(0, 10)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                     </div>
                     {tripType === "round" ? (
                         <div>
                             <label className="block text-xs font-arabic font-bold text-[var(--text)] mb-1.5 flex items-center gap-1"><Calendar className="w-3 h-3" />{tr(" تاريخ العودة")}</label>
-                            <input data-testid="flight-return" type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} min={date || new Date().toISOString().slice(0, 10)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                            <input aria-label={tr("تاريخ العودة")} data-testid="flight-return" type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} min={date || new Date().toISOString().slice(0, 10)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                         </div>
                     ) : (
                         <div>
                             <label className="block text-xs font-arabic font-bold text-[var(--text)] mb-1.5 flex items-center gap-1"><Users className="w-3 h-3" />{tr(" المسافرون")}</label>
-                            <input data-testid="flight-pax" type="number" min={1} max={9} value={pax} onChange={(e) => setPax(parseInt(e.target.value) || 1)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                            <input aria-label={tr("عدد المسافرين")} data-testid="flight-pax" type="number" min={1} max={9} value={pax} onChange={(e) => setPax(parseInt(e.target.value) || 1)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                         </div>
                     )}
                 </div>
                 {tripType === "round" && (
                     <div>
                         <label className="block text-xs font-arabic font-bold text-[var(--text)] mb-1.5 flex items-center gap-1"><Users className="w-3 h-3" />{tr(" عدد المسافرين")}</label>
-                        <input data-testid="flight-pax" type="number" min={1} max={9} value={pax} onChange={(e) => setPax(parseInt(e.target.value) || 1)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                        <input aria-label={tr("عدد المسافرين")} data-testid="flight-pax" type="number" min={1} max={9} value={pax} onChange={(e) => setPax(parseInt(e.target.value) || 1)} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                     </div>
                 )}
 

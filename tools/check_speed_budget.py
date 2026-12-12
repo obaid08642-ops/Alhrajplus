@@ -16,7 +16,8 @@ without recording why in the doc.
 Checks (every failure is named):
   entry_js_gzip_over_budget     entry (main.*.js) gzip size ceiling
   entry_css_gzip_over_budget    entry (main.*.css) gzip size ceiling
-  total_js_gzip_over_budget     all JS chunks gzip ceiling
+  total_js_gzip_over_budget     only when a ceiling is set (currently
+                                report-only lazy total, reaudit defect 3)
   img_lazy_below_floor          share of <img> with loading="lazy"
   img_dimensions_below_floor    share of <img> with width+height
   font_families_over_budget     Google-Fonts families in index.html
@@ -24,6 +25,9 @@ Checks (every failure is named):
   render_blocking_over_budget   head stylesheets + sync external scripts
   preconnect_missing            required <link rel="preconnect"> origins
   cache_header_missing          required Cache-Control rules in code
+  build_stale                   frontend/build older than frontend
+                                sources (reaudit 2026-12-12 defect 2:
+                                the guard measured a pre-HEAD build)
 
 Bundle checks need a CRA production build (frontend/build).  Without
 one they are reported as "skipped" (source-only checks still run);
@@ -49,7 +53,13 @@ BUDGETS = {
     # Filled from the measured build; headroom stated per line.
     "entry_js_gzip_kb_max": 205.0,   # measured 184.8 + 10% = 203.3, rounded up
     "entry_css_gzip_kb_max": 20.0,    # measured 16.6 + 15% = 19.1, rounded up
-    "total_js_gzip_kb_max": 1362.0,  # re-baselined 2026-12-11 final sweep C: fresh full build measured 1348.2 + ~1% (entry 190.7, within its 205 ceiling); B-era 1304.2 was measured on the pre-trust-hub build folder — growth is lazy hub/i18n chunks (incl. pre-existing three.js model-viewer chunk), not a C regression (C frontend diff is siteConfig + one wired component) — see docs/FINAL-SWEEP-C-CLOSURE-AR.md
+    # Reaudit 2026-12-12 defect 3: the total ceiling kept being
+    # re-baselined (1185 -> 1362) because lazy feature chunks grow
+    # with the product; a moving ceiling is not a ratchet. Entry
+    # JS/CSS stay strict ceilings; lazy total is REPORTED separately
+    # (lazy_js_gzip_kb) with no ceiling. Measured 2026-12-12 fresh
+    # build: entry 191.7, total 1367.3, lazy ~1175.6.
+    "total_js_gzip_kb_max": None,
     "img_lazy_pct_min": 70.0,        # measured 75.0% - 5pp
     "img_dimensions_pct_min": 78.0,  # measured 83.3% - ~5pp
     "font_families_max": 4,          # measured 4, no headroom
@@ -183,10 +193,36 @@ def measure_cache_rules(root: Path, budgets: dict) -> list[dict]:
     return results
 
 
+def build_freshness(root: Path) -> dict | None:
+    """None when no build; else whether build/index.html is at least
+    as new as every frontend source that feeds it. A stale build makes
+    every bundle number a measurement of old code, so the guard must
+    say so instead of reporting green on history."""
+    build_index = root / "frontend" / "build" / "index.html"
+    if not build_index.is_file():
+        return None
+    built_at = build_index.stat().st_mtime
+    newest, newest_file = 0.0, ""
+    for base in (root / "frontend" / "src", root / "frontend" / "public"):
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if path.is_file() and path.stat().st_mtime > newest:
+                newest, newest_file = path.stat().st_mtime, str(
+                    path.relative_to(root))
+    for extra in ("frontend/package.json", "frontend/agent-markdown-proxy.ts"):
+        path = root / extra
+        if path.is_file() and path.stat().st_mtime > newest:
+            newest, newest_file = path.stat().st_mtime, extra
+    return {"fresh": built_at >= newest, "built_at": built_at,
+            "newest_source": newest_file, "newest_source_at": newest}
+
+
 def evaluate(root: Path, budgets: dict | None = None,
              require_build: bool = False) -> dict:
     budgets = budgets or BUDGETS
     bundle = measure_bundle(root)
+    freshness = build_freshness(root)
     images = measure_images(root)
     head = measure_head(root)
     cache = measure_cache_rules(root, budgets)
@@ -204,6 +240,10 @@ def evaluate(root: Path, budgets: dict | None = None,
             skipped.append("bundle (no frontend/build; run CRA build, "
                            "or pass --require-build in CI)")
     else:
+        if freshness and not freshness["fresh"]:
+            fail("build_stale",
+                 f"frontend/build predates {freshness['newest_source']} "
+                 "— bundle numbers measure old code; rebuild first")
         for key, measured, name in (
             ("entry_js_gzip_kb_max", bundle["entry_js_gzip_kb"],
              "entry_js_gzip_over_budget"),
@@ -256,7 +296,15 @@ def evaluate(root: Path, budgets: dict | None = None,
         "failures": failures,
         "skipped": skipped,
         "measured": {"bundle": bundle, "images": images,
-                     "head": head, "cache_rules": cache},
+                     "head": head, "cache_rules": cache,
+                     "build_freshness": freshness,
+                     # Reaudit defect 3: entry stays the strict ratchet;
+                     # lazy total is reported separately so its growth
+                     # is visible without moving the entry ceiling.
+                     "lazy_js_gzip_kb": (
+                         round(bundle["total_js_gzip_kb"]
+                               - (bundle["entry_js_gzip_kb"] or 0), 1)
+                         if bundle else None)},
         "budgets": {k: v for k, v in budgets.items()
                     if k != "required_cache_rules"},
     }

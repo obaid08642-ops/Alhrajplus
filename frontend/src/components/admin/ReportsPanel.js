@@ -4,6 +4,7 @@ import { Link2, RefreshCw } from "lucide-react";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
 import { ReportTimeline, useDateFmt } from "@/components/seller/SellerOpsBits";
+import Pagination from "@/components/admin/Pagination";
 import {
     REPORT_CATEGORY_LABELS, REPORT_OUTCOMES_FOR, REPORT_OUTCOME_LABELS,
     REPORT_SEVERITY_LABELS, REPORT_STATUS_LABELS, isReportTerminal,
@@ -84,7 +85,7 @@ function TransitionForm({ report, onDone }) {
                         <option key={code} value={code}>{tr(REPORT_SEVERITY_LABELS[code])}</option>
                     ))}
                 </select>
-                <input data-testid={`report-note-${report.id}`} value={note}
+                <input aria-label={tr("ملاحظة داخلية (لا تظهر للمُبلِّغ)")} data-testid={`report-note-${report.id}`} value={note}
                     onChange={(e) => setNote(e.target.value)} maxLength={500}
                     placeholder={tr("ملاحظة داخلية (لا تظهر للمُبلِّغ)")}
                     className={selectCls} />
@@ -99,31 +100,61 @@ function TransitionForm({ report, onDone }) {
     );
 }
 
+const PAGE_SIZE = 50;
+
 export default function ReportsPanel({ country = "ALL" }) {
     const fmt = useDateFmt();
     const [reports, setReports] = useState([]);
+    const [total, setTotal] = useState(0);
+    const [page, setPage] = useState(0);
+    const [statusFilter, setStatusFilter] = useState("");
     const [expanded, setExpanded] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    useEffect(() => { setPage(0); }, [country, statusFilter]);
     const reload = useCallback(() => {
         setLoading(true); setError("");
-        const params = {};
+        const params = { limit: PAGE_SIZE, skip: page * PAGE_SIZE };
         if (country && country !== "ALL") params.country_code = country;
+        if (statusFilter) params.status = statusFilter;
         api.get("/admin/reports", { params })
-            .then(({ data }) => setReports(Array.isArray(data) ? data
-                : (Array.isArray(data?.items) ? data.items : [])))
+            .then(({ data, headers }) => {
+                const rows = Array.isArray(data) ? data
+                    : (Array.isArray(data?.items) ? data.items : []);
+                setReports(rows);
+                // Honest total from the server header; page length
+                // is only a fallback for an older backend.
+                const headerTotal = Number(headers?.["x-total-count"]);
+                setTotal(Number.isFinite(headerTotal)
+                    ? headerTotal : page * PAGE_SIZE + rows.length);
+            })
             .catch((e) => {
-                setReports([]);
+                setReports([]); setTotal(0);
                 setError(formatApiError(e.response?.data?.detail) || tr("تعذر تحميل البيانات"));
             })
             .finally(() => setLoading(false));
-    }, [country]);
+    }, [country, page, statusFilter]);
     useEffect(() => { reload(); }, [reload]);
+    // A transition can empty the last page (e.g. closing the final
+    // open report): step back instead of stranding on a blank page.
+    useEffect(() => {
+        if (!loading && reports.length === 0 && page > 0 && total > 0) {
+            setPage(page - 1);
+        }
+    }, [loading, reports.length, page, total]);
 
     return (
         <div className="space-y-2" data-testid="admin-reports-panel">
-            <div className="flex items-center gap-2">
-                <span className="text-xs font-latin text-[var(--text-muted)]">{reports.length}</span>
+            <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-latin text-[var(--text-muted)]">{total}</span>
+                <select value={statusFilter} aria-label={tr("الحالة")}
+                    data-testid="reports-status-filter"
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-arabic font-bold text-[var(--text)] outline-none">
+                    <option value="">{tr("الكل")}</option>
+                    <option value="open">{tr("مفتوح")}</option>
+                    <option value="closed">{tr("مغلق")}</option>
+                </select>
                 <button type="button" onClick={reload} aria-label={tr("تحديث")}
                     className="ms-auto p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
                     <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
@@ -202,6 +233,8 @@ export default function ReportsPanel({ country = "ALL" }) {
                     </div>
                 );
             })}
+            <Pagination page={page} total={total} pageSize={PAGE_SIZE}
+                onPage={setPage} testId="reports-pagination" />
         </div>
     );
 }

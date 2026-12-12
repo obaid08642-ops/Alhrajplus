@@ -108,7 +108,7 @@ export default function ListingCard({
           uri: img
         }} style={styles.wideImg} /> : textCover}
                     {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
-                    <TouchableOpacity onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
                         <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                     </TouchableOpacity>
                     <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
@@ -141,7 +141,7 @@ export default function ListingCard({
           uri: img
         }} style={styles.img} /> : textCover}
                 {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
-                <TouchableOpacity onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
                     <Heart size={16} color={fav ? "#EF4444" : "#fff"} fill={fav ? "#EF4444" : "transparent"} strokeWidth={2.5} />
                 </TouchableOpacity>
                 <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />

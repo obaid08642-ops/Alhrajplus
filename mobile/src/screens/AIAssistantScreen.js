@@ -150,7 +150,7 @@ export default function AIAssistantScreen() {
                     <TouchableOpacity onPress={() => { setHistoryOpen(true); loadServerHistory(); }} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={t("سجل محادثات المساعد")}>
                             <History size={14} color="#fff" />
                         </TouchableOpacity>
-                    {messages.length > 0 && <TouchableOpacity onPress={reset} style={styles.resetBtn}>
+                    {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("محادثة جديدة")} onPress={reset} style={styles.resetBtn}>
                             <RotateCcw size={14} color="#fff" />
                         </TouchableOpacity>}
                 </View>
@@ -202,7 +202,7 @@ export default function AIAssistantScreen() {
                     <View style={[styles.historySheet, { backgroundColor: palette.surface }]}>
                         <View style={styles.historyHead}>
                             <Text style={[styles.historyTitle, { color: palette.text }]}>{t("سجل محادثات المساعد")}</Text>
-                            <TouchableOpacity onPress={() => setHistoryOpen(false)} hitSlop={8} testID="ai-history-close">
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setHistoryOpen(false)} hitSlop={8} testID="ai-history-close">
                                 <X size={18} color={palette.textMuted} />
                             </TouchableOpacity>
                         </View>
@@ -231,7 +231,7 @@ export default function AIAssistantScreen() {
             {/* Input bar */}
             <View style={styles.inputBar}>
                 <TextInput value={input} onChangeText={setInput} placeholder={t("اكتب رسالتك...")} placeholderTextColor={colors.textMuted} style={styles.input} editable={!busy} multiline maxLength={2000} />
-                <TouchableOpacity onPress={() => send()} disabled={busy || !input.trim()} style={[styles.sendBtn, (busy || !input.trim()) && {
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={() => send()} disabled={busy || !input.trim()} style={[styles.sendBtn, (busy || !input.trim()) && {
         opacity: 0.5
       }]}>
                     {busy ? <ActivityIndicator color="#fff" size="small" /> : <Send size={16} color="#fff" />}

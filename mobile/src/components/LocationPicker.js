@@ -305,7 +305,7 @@ export default function LocationPicker({ country = "SA", value, onChange }) {
           <View style={styles.sheet}>
             <View style={styles.sheetHead}>
               <Text style={styles.sheetTitle}>{labelFor(t, country, openLevel || "adm2")}</Text>
-              <TouchableOpacity onPress={() => setOpenLevel(null)} testID="location-picker-close">
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setOpenLevel(null)} testID="location-picker-close">
                 <X size={22} color={palette.text} />
               </TouchableOpacity>
             </View>

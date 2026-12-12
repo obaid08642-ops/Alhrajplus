@@ -192,3 +192,170 @@ async def queue_summary(db) -> dict[str, int]:
     processing = await db.indexnow_outbox.count_documents({"status": "processing"})
     failed = await db.indexnow_outbox.count_documents({"status": "failed"})
     return {"pending": pending, "processing": processing, "failed": failed}
+
+
+# ---------------------------------------------------------------
+# Reaudit 2026-12-12 S1 layers 3/5/6: Bing SubmitUrlBatch, Yandex
+# recrawl, Google Indexing API (JobPosting ONLY). Every layer is
+# env-key gated and FAILS CLOSED: no key -> {"status": "disabled"}
+# and zero network calls. Nothing here claims a URL was indexed —
+# only that a submission was accepted by the engine's API.
+# ---------------------------------------------------------------
+import os as _os
+
+BING_SUBMIT_BATCH_ENDPOINT = (
+    "https://ssl.bing.com/webmaster/api.svc/json/SubmitUrlBatch")
+BING_MAX_URLS = 500
+YANDEX_RECRAWL_ENDPOINT = (
+    "https://api.webmaster.yandex.net/v4/user/{user_id}"
+    "/hosts/{host_id}/recrawl/queue")
+YANDEX_MAX_URLS = 20
+GOOGLE_INDEXING_ENDPOINT = (
+    "https://indexing.googleapis.com/v3/urlNotifications:publish")
+GOOGLE_INDEXING_MAX_URLS = 100  # default quota is 200/day; stay under
+
+
+def indexing_layers_status(env=None) -> dict:
+    """Honest per-layer readiness from env only (never probes)."""
+    e = _os.environ if env is None else env
+    return {
+        "indexnow": {"configured": True,
+                     "note": "key minted/stored server-side"},
+        "bing_submit_url_batch": {
+            "configured": bool(str(e.get("BING_WEBMASTER_API_KEY")
+                                   or "").strip()),
+            "env": "BING_WEBMASTER_API_KEY"},
+        "yandex_recrawl": {
+            "configured": bool(
+                str(e.get("YANDEX_WEBMASTER_TOKEN") or "").strip()
+                and str(e.get("YANDEX_WEBMASTER_USER_ID") or "").strip()
+                and str(e.get("YANDEX_WEBMASTER_HOST_ID") or "").strip()),
+            "env": "YANDEX_WEBMASTER_TOKEN + _USER_ID + _HOST_ID"},
+        "google_indexing_jobs_only": {
+            "configured": bool(
+                str(e.get("GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON")
+                    or "").strip()),
+            "env": "GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON",
+            "scope": "JobPosting pages only — never marketplace "
+                     "listings (Google policy)"},
+    }
+
+
+async def submit_bing_batch(urls, host, *, env=None, timeout=10.0,
+                            transport=None) -> dict:
+    e = _os.environ if env is None else env
+    key = str(e.get("BING_WEBMASTER_API_KEY") or "").strip()
+    if not key:
+        return {"status": "disabled", "submitted": 0,
+                "reason": "BING_WEBMASTER_API_KEY not set"}
+    urls = _normalise_urls(list(urls or []), host)[:BING_MAX_URLS]
+    if not urls:
+        return {"status": "skipped", "submitted": 0}
+    try:
+        async with httpx.AsyncClient(timeout=timeout,
+                                     transport=transport) as client:
+            response = await client.post(
+                BING_SUBMIT_BATCH_ENDPOINT,
+                params={"apikey": key},
+                json={"siteUrl": f"https://{host}", "urlList": urls})
+        ok = response.status_code == 200
+        return {"status": response.status_code,
+                "submitted": len(urls) if ok else 0}
+    except Exception as exc:
+        logger.warning("[BingBatch] delivery failed: %s", type(exc).__name__)
+        return {"status": "network_error", "submitted": 0}
+
+
+async def submit_yandex_recrawl(urls, host, *, env=None, timeout=10.0,
+                                transport=None) -> dict:
+    e = _os.environ if env is None else env
+    token = str(e.get("YANDEX_WEBMASTER_TOKEN") or "").strip()
+    user_id = str(e.get("YANDEX_WEBMASTER_USER_ID") or "").strip()
+    host_id = str(e.get("YANDEX_WEBMASTER_HOST_ID") or "").strip()
+    if not (token and user_id and host_id):
+        return {"status": "disabled", "submitted": 0,
+                "reason": "YANDEX_WEBMASTER_* env not set"}
+    urls = _normalise_urls(list(urls or []), host)[:YANDEX_MAX_URLS]
+    if not urls:
+        return {"status": "skipped", "submitted": 0}
+    endpoint = YANDEX_RECRAWL_ENDPOINT.format(
+        user_id=user_id, host_id=host_id)
+    submitted, last_status = 0, None
+    try:
+        async with httpx.AsyncClient(timeout=timeout,
+                                     transport=transport) as client:
+            for url in urls:
+                response = await client.post(
+                    endpoint, json={"url": url},
+                    headers={"Authorization": f"OAuth {token}"})
+                last_status = response.status_code
+                if response.status_code in (200, 202):
+                    submitted += 1
+                elif response.status_code == 429:
+                    break  # quota: hard stop, never hammer
+    except Exception as exc:
+        logger.warning("[YandexRecrawl] failed: %s", type(exc).__name__)
+        return {"status": "network_error", "submitted": submitted}
+    return {"status": last_status, "submitted": submitted}
+
+
+def _google_indexing_token(env) -> Optional[str]:
+    raw = str(env.get("GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON")
+              or "").strip()
+    if not raw:
+        return None
+    try:
+        import json as _json
+
+        from google.auth.transport.requests import Request as _GRequest
+        from google.oauth2 import service_account as _sa
+        info = _json.loads(raw)
+        creds = _sa.Credentials.from_service_account_info(
+            info, scopes=["https://www.googleapis.com/auth/indexing"])
+        creds.refresh(_GRequest())
+        return creds.token
+    except Exception as exc:
+        logger.warning("[GoogleIndexing] token failed: %s",
+                       type(exc).__name__)
+        return None
+
+
+async def submit_google_job_urls(urls, host, *, env=None, timeout=10.0,
+                                 transport=None, token=None) -> dict:
+    """Google Indexing API — JobPosting pages ONLY.
+
+    The caller (endpoint layer) selects URLs of job listings carrying
+    JobPosting schema; this function refuses anything that is not a
+    same-host listing URL and never accepts a generic URL list.
+    """
+    e = _os.environ if env is None else env
+    if not str(e.get("GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON")
+               or "").strip() and not token:
+        return {"status": "disabled", "submitted": 0,
+                "reason": "GOOGLE_INDEXING_SERVICE_ACCOUNT_JSON not set"}
+    urls = [u for u in _normalise_urls(list(urls or []), host)
+            if "/listing/" in urlparse(u).path][:GOOGLE_INDEXING_MAX_URLS]
+    if not urls:
+        return {"status": "skipped", "submitted": 0}
+    access = token or _google_indexing_token(e)
+    if not access:
+        return {"status": "auth_failed", "submitted": 0}
+    submitted, last_status = 0, None
+    try:
+        async with httpx.AsyncClient(timeout=timeout,
+                                     transport=transport) as client:
+            for url in urls:
+                response = await client.post(
+                    GOOGLE_INDEXING_ENDPOINT,
+                    json={"url": url, "type": "URL_UPDATED"},
+                    headers={"Authorization": f"Bearer {access}"})
+                last_status = response.status_code
+                if response.status_code == 200:
+                    submitted += 1
+                elif response.status_code == 429:
+                    break
+    except Exception as exc:
+        logger.warning("[GoogleIndexing] failed: %s", type(exc).__name__)
+        return {"status": "network_error", "submitted": submitted}
+    return {"status": last_status, "submitted": submitted,
+            "scope": "job_posting_only"}

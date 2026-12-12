@@ -301,7 +301,7 @@ export function PricePercentileBadgeMobile({ block, onPress }) {
     );
     const style = [s.detailCard, block.warning && s.cardWarn];
     return block.warning && onPress ? (
-        <TouchableOpacity testID="price-percentile-badge"
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("السعر مقارنة بالسوق")} testID="price-percentile-badge"
             onPress={onPress} style={style}>{inner}</TouchableOpacity>
     ) : (
         <View testID="price-percentile-badge" style={style}>{inner}</View>

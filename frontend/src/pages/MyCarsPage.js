@@ -54,18 +54,18 @@ function CarForm({ onSaved }) {
                 <Plus className="w-4 h-4" />{tr("أضف سيارتك")}
             </h2>
             <div className="grid grid-cols-2 gap-2">
-                <select className={inputCls} value={form.brand} onChange={set("brand")}>
+                <select aria-label={tr("الماركة")} className={inputCls} value={form.brand} onChange={set("brand")}>
                     <option value="">{tr("الماركة")}</option>
                     {brands.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
                 </select>
-                <select className={inputCls} value={form.model} onChange={set("model")} disabled={!form.brand}>
+                <select aria-label={tr("الموديل")} className={inputCls} value={form.model} onChange={set("model")} disabled={!form.brand}>
                     <option value="">{tr("الموديل")}</option>
                     {models.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
                 </select>
-                <input className={inputCls} placeholder={tr("الفئة (اختياري)")} value={form.trim} onChange={set("trim")} />
-                <input className={inputCls} placeholder={tr("سنة الصنع")} inputMode="numeric" value={form.year} onChange={set("year")} />
-                <input className={inputCls} placeholder={tr("الممشى الحالي (كم)")} inputMode="numeric" value={form.mileage_km} onChange={set("mileage_km")} />
-                <input className={inputCls} placeholder={tr("رقم اللوحة (خاص، لا يظهر أبدًا)")} value={form.plate} onChange={set("plate")} />
+                <input aria-label={tr("الفئة (اختياري)")} className={inputCls} placeholder={tr("الفئة (اختياري)")} value={form.trim} onChange={set("trim")} />
+                <input aria-label={tr("سنة الصنع")} className={inputCls} placeholder={tr("سنة الصنع")} inputMode="numeric" value={form.year} onChange={set("year")} />
+                <input aria-label={tr("الممشى الحالي (كم)")} className={inputCls} placeholder={tr("الممشى الحالي (كم)")} inputMode="numeric" value={form.mileage_km} onChange={set("mileage_km")} />
+                <input aria-label={tr("رقم اللوحة (خاص، لا يظهر أبدًا)")} className={inputCls} placeholder={tr("رقم اللوحة (خاص، لا يظهر أبدًا)")} value={form.plate} onChange={set("plate")} />
             </div>
             <button onClick={submit} className="rounded-xl bg-sky-500 text-white font-arabic font-bold px-4 py-2 text-sm">
                 {tr("إنشاء الملف")}
@@ -192,16 +192,16 @@ function CarCard({ car: summaryCar, onChanged }) {
                             </div>
                         ))}
                         <div className="grid grid-cols-2 gap-2">
-                            <select className={inputCls} value={record.kind}
+                            <select aria-label={tr("نوع السجل")} className={inputCls} value={record.kind}
                                 onChange={(e) => setRecord({ ...record, kind: e.target.value })}>
                                 {Object.entries(KIND_LABELS).map(([k, v]) =>
                                     <option key={k} value={k}>{tr(v)}</option>)}
                             </select>
-                            <input className={inputCls} placeholder={tr("عنوان السجل (مثال: تغيير زيت)")}
+                            <input aria-label={tr("عنوان السجل (مثال: تغيير زيت)")} className={inputCls} placeholder={tr("عنوان السجل (مثال: تغيير زيت)")}
                                 value={record.title} onChange={(e) => setRecord({ ...record, title: e.target.value })} />
-                            <input type="date" className={inputCls} value={record.date}
+                            <input aria-label={tr("التاريخ")} type="date" className={inputCls} value={record.date}
                                 onChange={(e) => setRecord({ ...record, date: e.target.value })} />
-                            <input className={inputCls} placeholder={tr("الممشى عند السجل")} inputMode="numeric"
+                            <input aria-label={tr("الممشى عند السجل")} className={inputCls} placeholder={tr("الممشى عند السجل")} inputMode="numeric"
                                 value={record.mileage_km} onChange={(e) => setRecord({ ...record, mileage_km: e.target.value })} />
                         </div>
                         <button className="rounded-xl bg-sky-500 text-white font-arabic font-bold px-3 py-1.5 text-xs"
@@ -230,7 +230,7 @@ function CarCard({ car: summaryCar, onChanged }) {
                         </button>
                     </div>
                     {shareUrl && (
-                        <input readOnly className={inputCls} value={shareUrl}
+                        <input aria-label={tr("رابط المشاركة")} readOnly className={inputCls} value={shareUrl}
                             onFocus={(e) => e.target.select()} />
                     )}
                 </div>

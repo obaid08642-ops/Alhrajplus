@@ -242,9 +242,9 @@ export default function CategoryPage() {
             <TaxonomyFilters category={category} subcategory={filters.subcategory} value={cfFilters} onChange={updateCfFilters} tr={tr} lang={lang} collapsed={!showFilters} />
             {showFilters && (
                 <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] p-4 mb-4 grid grid-cols-2 sm:grid-cols-5 gap-3 font-arabic-body">
-                    <input data-testid="filter-min-price" type="number" placeholder={tr("السعر من")} value={filters.min_price} onChange={(e) => updateFilter("min_price", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                    <input data-testid="filter-max-price" type="number" placeholder={tr("السعر إلى")} value={filters.max_price} onChange={(e) => updateFilter("max_price", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
-                    <select data-testid="filter-sort" value={filters.sort} onChange={(e) => updateFilter("sort", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
+                    <input aria-label={tr("السعر من")} data-testid="filter-min-price" type="number" placeholder={tr("السعر من")} value={filters.min_price} onChange={(e) => updateFilter("min_price", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <input aria-label={tr("السعر إلى")} data-testid="filter-max-price" type="number" placeholder={tr("السعر إلى")} value={filters.max_price} onChange={(e) => updateFilter("max_price", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)]" />
+                    <select aria-label={tr("ترتيب النتائج")} data-testid="filter-sort" value={filters.sort} onChange={(e) => updateFilter("sort", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
                         <option value="newest">{tr("الأحدث")}</option>
                         <option value="oldest">{tr("الأقدم")}</option>
                         <option value="price_asc">{tr("السعر: من الأقل")}</option>
@@ -253,7 +253,7 @@ export default function CategoryPage() {
                         <option value="nearest">{tr("الأقرب")}</option>
                         <option value="farthest">{tr("الأبعد")}</option>
                     </select>
-                    <select data-testid="filter-days" value={filters.days} onChange={(e) => updateFilter("days", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
+                    <select aria-label={tr("الفترة")} data-testid="filter-days" value={filters.days} onChange={(e) => updateFilter("days", e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none">
                         <option value="">{tr("كل الوقت")}</option>
                         <option value="1">{tr("آخر يوم")}</option>
                         <option value="7">{tr("آخر أسبوع")}</option>

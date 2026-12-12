@@ -259,7 +259,7 @@ function BidModal({
                             <Gavel size={18} color={colors.primary} />
                             <Text style={styles.modalTitle} numberOfLines={1}>{t("المزايدة على")} {listing.title}</Text>
                         </View>
-                        <TouchableOpacity onPress={onClose} style={styles.closeBtn}><X size={16} color={colors.textMuted} /></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={styles.closeBtn}><X size={16} color={colors.textMuted} /></TouchableOpacity>
                     </View>
                     <View style={{
           padding: 14,

@@ -232,7 +232,7 @@ export function JobDetailSections({ listing, category, onApply }) {
                     <p className="text-xs text-[var(--text-muted)] font-arabic-body mb-2">{tr("سؤالان كحد أقصى — يجيب عنهما المتقدم قبل إرسال طلبه")}</p>
                     <div className="space-y-2">
                         {[0, 1].map((i) => (
-                            <input key={i} value={questions[i]} maxLength={300}
+                            <input aria-label={tr("سؤال")} key={i} value={questions[i]} maxLength={300}
                                 onChange={(e) => setQuestions((q) => q.map((v, j) => (j === i ? e.target.value : v)))}
                                 placeholder={`${tr("سؤال الفرز")} ${i + 1}`}
                                 className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
@@ -361,13 +361,13 @@ export function ApplyModal({ listing, onClose }) {
                         {questions.map((q, i) => (
                             <div key={i} className="mb-3">
                                 <label className="block text-xs font-bold text-[var(--text)] mb-1">{q}</label>
-                                <input required maxLength={1000} value={answers[i]}
+                                <input aria-label={tr("إجابتك")} required maxLength={1000} value={answers[i]}
                                     onChange={(e) => setAnswers((a) => a.map((v, j) => (j === i ? e.target.value : v)))}
                                     className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                             </div>
                         ))}
                         <label className="block text-xs font-bold text-[var(--text)] mb-1">{tr("رسالة تعريفية اختيارية")}</label>
-                        <textarea rows={3} maxLength={5000} value={coverNote}
+                        <textarea aria-label={tr("عرّف بنفسك باختصار...")} rows={3} maxLength={5000} value={coverNote}
                             onChange={(e) => setCoverNote(e.target.value)}
                             placeholder={tr("عرّف بنفسك باختصار...")}
                             className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-3 border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] mb-3 font-arabic-body" />

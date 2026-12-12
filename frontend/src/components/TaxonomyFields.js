@@ -359,15 +359,15 @@ export default function TaxonomyFields({
                         {tr("الراتب")} {currency ? `(${currency})` : ""}
                     </span>
                     <div className="grid grid-cols-3 gap-2">
-                        <input type="number" inputMode="numeric" data-testid="field-salary_min"
+                        <input aria-label={tr("من")} type="number" inputMode="numeric" data-testid="field-salary_min"
                             value={values.salary_min ?? ""} placeholder={tr("من")}
                             onChange={(e) => onChange({ salary_min: e.target.value })}
                             className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
-                        <input type="number" inputMode="numeric" data-testid="field-salary_max"
+                        <input aria-label={tr("إلى")} type="number" inputMode="numeric" data-testid="field-salary_max"
                             value={values.salary_max ?? ""} placeholder={tr("إلى")}
                             onChange={(e) => onChange({ salary_max: e.target.value })}
                             className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
-                        <select data-testid="field-salary_period" value={values.salary_period || ""}
+                        <select aria-label={tr("فترة الراتب")} data-testid="field-salary_period" value={values.salary_period || ""}
                             onChange={(e) => onChange({ salary_period: e.target.value })}
                             className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
                             <option value="">—</option>
@@ -394,7 +394,7 @@ export default function TaxonomyFields({
                         {currency ? ` (${currency})` : ""}
                     </span>
                     <div className="grid grid-cols-2 gap-2">
-                        <select data-testid="field-pricing_type"
+                        <select aria-label={tr("نوع التسعير")} data-testid="field-pricing_type"
                             value={values.pricing_type === "negotiable" ? "" : (values.pricing_type || "")}
                             onChange={(e) => onChange({ pricing_type: e.target.value })}
                             className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]">
@@ -403,7 +403,7 @@ export default function TaxonomyFields({
                                 <option key={String(d.key)} value={String(d.key)}>{d.label || d.label_ar || d.key}</option>
                             ))}
                         </select>
-                        <input type="number" inputMode="numeric" data-testid="field-rate"
+                        <input aria-label={tr("الأجر")} type="number" inputMode="numeric" data-testid="field-rate"
                             value={values.rate ?? ""} placeholder={tr("الأجر")}
                             onChange={(e) => onChange({ rate: e.target.value })}
                             className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] font-latin" />
@@ -570,7 +570,7 @@ function FieldCell({ field, value, otherValue, options, disabled, tr, onChange, 
                     ))}
                 </select>
                 {current === "other" && (
-                    <input
+                    <input aria-label={tr("حدد...")}
                         type="text"
                         value={otherValue || ""}
                         onChange={(e) => onOtherChange(e.target.value)}

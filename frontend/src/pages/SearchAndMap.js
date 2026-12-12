@@ -321,7 +321,7 @@ export function SearchPage() {
             <div className="bg-[var(--surface)] rounded-3xl p-4 border border-[var(--border)] mb-5 sticky top-20 z-30 backdrop-blur-xl">
                 <div className="flex items-center bg-[var(--surface-elevated)] rounded-full px-4 py-2.5 border border-[var(--border)] focus-within:border-[var(--primary)]">
                     <SearchIcon className="w-4 h-4 text-[var(--text-muted)]" />
-                    <input data-testid="search-page-input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && setSearchParams({ q })} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
+                    <input aria-label={t("search_placeholder")} data-testid="search-page-input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && setSearchParams({ q })} placeholder={t("search_placeholder")} className="bg-transparent flex-1 min-w-0 mx-3 outline-none text-sm text-[var(--text)] font-arabic-body" />
                     {imageSearchEnabled && <>
                         <input ref={imageInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => searchByImage(event.target.files?.[0])} />
                         <button type="button" data-testid="image-search-btn-page" onClick={() => imageInputRef.current?.click()} disabled={imageBusy} title={tr("البحث بالصورة")} aria-label={tr("البحث بالصورة")} className="text-[var(--text-muted)] hover:text-[var(--primary)] disabled:opacity-50">{imageBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}</button>
@@ -335,7 +335,7 @@ export function SearchPage() {
                     <button data-testid="toggle-filters-btn" onClick={() => setShowFilters(s => !s)} className="px-3 py-1.5 rounded-full bg-[var(--primary)]/15 text-[var(--primary)] text-xs font-bold font-arabic hover:bg-[var(--primary)]/25">
                         {showFilters ? tr("إخفاء الفلاتر") : tr("الفلاتر")}
                     </button>
-                    <select data-testid="search-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text)] font-arabic">
+                    <select aria-label={tr("ترتيب النتائج")} data-testid="search-sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text)] font-arabic">
                         <option value="newest">{tr("الأحدث")}</option>
                         <option value="oldest">{tr("الأقدم")}</option>
                         <option value="price_asc">{tr("الأرخص")}</option>
@@ -344,7 +344,7 @@ export function SearchPage() {
                         <option value="nearest">{tr("الأقرب")}</option>
                         <option value="farthest">{tr("الأبعد")}</option>
                     </select>
-                    <select data-testid="search-days" value={days} onChange={(e) => setDays(e.target.value)} className="px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text)] font-arabic">
+                    <select aria-label={tr("الفترة")} data-testid="search-days" value={days} onChange={(e) => setDays(e.target.value)} className="px-3 py-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs text-[var(--text)] font-arabic">
                         <option value="">{tr("كل الوقت")}</option>
                         <option value="1">{tr("آخر يوم")}</option>
                         <option value="7">{tr("آخر أسبوع")}</option>
@@ -354,8 +354,8 @@ export function SearchPage() {
                 {showFilters && (
                     <div data-testid="filter-panel" className="mt-3 space-y-3">
                         <div className="grid grid-cols-2 gap-2">
-                            <input data-testid="filter-min" type="number" placeholder={tr("السعر من")} value={minPrice} onChange={(e) => setMinPrice(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
-                            <input data-testid="filter-max" type="number" placeholder={tr("السعر إلى")} value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                            <input aria-label={tr("السعر من")} data-testid="filter-min" type="number" placeholder={tr("السعر من")} value={minPrice} onChange={(e) => setMinPrice(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                            <input aria-label={tr("السعر إلى")} data-testid="filter-max" type="number" placeholder={tr("السعر إلى")} value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
                         </div>
                         {/* Slice C trust filters */}
                         <div data-testid="trust-filters" className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/60 p-3 space-y-2">
@@ -392,13 +392,13 @@ export function SearchPage() {
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
-                            <select data-testid="search-category" value={categoryKey} onChange={(e) => { setCategoryKey(e.target.value); setSubcategoryKey(""); setCfFilters({}); }} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic">
+                            <select aria-label={tr("الفئة")} data-testid="search-category" value={categoryKey} onChange={(e) => { setCategoryKey(e.target.value); setSubcategoryKey(""); setCfFilters({}); }} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic">
                                 <option value="">{tr("كل الفئات")}</option>
                                 {categories.filter((c) => c.key !== "all").map((c) => (
                                     <option key={c.key} value={c.key}>{c.name}</option>
                                 ))}
                             </select>
-                            <select data-testid="search-subcategory" value={subcategoryKey} disabled={!categoryKey} onChange={(e) => setSubcategoryKey(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic disabled:opacity-60">
+                            <select aria-label={tr("الفئة الفرعية")} data-testid="search-subcategory" value={subcategoryKey} disabled={!categoryKey} onChange={(e) => setSubcategoryKey(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none font-arabic disabled:opacity-60">
                                 <option value="">{tr("الكل")}</option>
                                 {(categories.find((c) => c.key === categoryKey)?.subcategories || []).map((sub) => (
                                     <option key={sub.key} value={sub.key}>{sub.name}</option>
@@ -559,8 +559,8 @@ export function MapPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h1 className="font-arabic font-black text-xl sm:text-2xl text-[var(--text)]">{tr("الإعلانات على الخريطة")} <span className="text-sm text-[var(--text-muted)]">({safeItems.length})</span></h1>
                 <div className="flex flex-wrap items-center gap-2">
-                    <input data-testid="map-search-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("بحث في الخريطة...")} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic outline-none focus:border-[var(--primary)]" />
-                    <select data-testid="map-category-filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic">
+                    <input aria-label={tr("بحث في الخريطة...")} data-testid="map-search-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("بحث في الخريطة...")} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic outline-none focus:border-[var(--primary)]" />
+                    <select aria-label={tr("الفئة")} data-testid="map-category-filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-full px-3 py-2 text-xs font-arabic">
                         <option value="">{tr("كل الفئات")}</option>
                         {categories.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
                     </select>
