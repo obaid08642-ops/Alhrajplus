@@ -389,3 +389,38 @@ body.chat-active [data-testid="nav-post-fab"] {
 .group:hover .category-icon-premium {
   transform: translateY(-1px) scale(1.04);
 }
+
+/* ============================================================
+   Touch-target floor (Task C, WCAG 2.5.5 / Apple HIG 44px).
+   Coarse pointers only: desktop density is unchanged. Text
+   buttons/fields grow to 44px tall; icon-only buttons also get
+   44px width. Absolutely-positioned card buttons (fav/alert/
+   hide on listing cards) must NOT grow visually -- neighbours
+   sit 8px away and would overlap -- so they keep their size
+   and expand only the hit area via ::after (inset -6px turns
+   the smallest 32px card button into a 44px target).
+   Inline text links are exempt (WCAG inline exception) and
+   checkbox/radio/file/range keep native sizing.
+   Guard: tools/check_touch_targets.py
+   ============================================================ */
+@media (pointer: coarse) {
+    :where(button, [role="button"], select, textarea,
+           input:not([type="checkbox"]):not([type="radio"])
+                :not([type="file"]):not([type="range"])
+                :not([type="color"]):not([type="hidden"])) {
+        min-height: 44px;
+    }
+    :where(button, [role="button"]):has(> svg:only-child) {
+        min-width: 44px;
+    }
+    :where(button, [role="button"]).absolute {
+        min-height: 0;
+        min-width: 0;
+    }
+    :where(button, [role="button"]).absolute::after {
+        content: "";
+        position: absolute;
+        inset: -6px;
+        border-radius: inherit;
+    }
+}

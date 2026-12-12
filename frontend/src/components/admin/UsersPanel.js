@@ -88,11 +88,25 @@ export default function UsersPanel() {
 function UserDetailsDrawer({ userId, onClose, onChanged }) {
     const [data, setData] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [idDays, setIdDays] = useState(365);
+    const [idMethod, setIdMethod] = useState("admin_review");
     useEffect(() => {
         let cancelled = false;
         api.get(`/admin/users/${userId}`).then(({ data }) => { if (!cancelled) setData(data); }).catch(() => { if (!cancelled) setData({ error: true }); });
         return () => { cancelled = true; };
     }, [userId]);
+
+    const actIdentity = async (verified) => {
+        setBusy(true);
+        try {
+            await api.put(`/admin/users/${userId}/identity-verification`,
+                { verified, expires_days: Number(idDays) || 365, method: idMethod || "admin_review" });
+            const { data: fresh } = await api.get(`/admin/users/${userId}`);
+            setData(fresh);
+            onChanged?.();
+        } catch (_) { /* swallow */ }
+        finally { setBusy(false); }
+    };
 
     const act = async (action) => {
         setBusy(true);
@@ -139,6 +153,19 @@ function UserDetailsDrawer({ userId, onClose, onChanged }) {
                                     ? <button data-testid="drawer-unban" disabled={busy} onClick={() => act("unban")} className="bg-[var(--success)] text-white px-3 py-1.5 rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء الحظر")}</button>
                                     : <button data-testid="drawer-ban" disabled={busy} onClick={() => act("ban")} className="bg-red-500 text-white px-3 py-1.5 rounded-full text-xs font-bold disabled:opacity-50">{tr("حظر")}</button>
                                 }
+                            </div>
+                        </div>
+
+                        <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)] space-y-2" data-testid="identity-verification-panel">
+                            <h4 className="font-arabic font-bold text-sm text-[var(--text)]">{tr("توثيق الهوية")}{data.user?.verified ? ` · ${tr("موثّق")}` : ""}</h4>
+                            {data.user?.identity_expires_at && <p className="text-[11px] text-[var(--text-muted)] font-latin">{String(data.user.identity_expires_at).slice(0, 10)}{data.user.identity_method ? ` · ${data.user.identity_method}` : ""}</p>}
+                            <div className="flex flex-wrap gap-2">
+                                <input aria-label={tr("مدة التوثيق (يوم)")} data-testid="identity-days" type="number" min="1" value={idDays} onChange={(e) => setIdDays(e.target.value)} className="w-28 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-11 text-sm text-[var(--text)]" />
+                                <input aria-label={tr("طريقة التوثيق")} data-testid="identity-method" value={idMethod} onChange={(e) => setIdMethod(e.target.value)} className="flex-1 min-w-32 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-2 py-2 min-h-11 text-sm text-[var(--text)]" />
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <button data-testid="identity-verify" disabled={busy} onClick={() => actIdentity(true)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-2 min-h-11 rounded-full text-xs font-bold disabled:opacity-50">{tr("توثيق الهوية")}</button>
+                                {data.user?.verified && <button data-testid="identity-revoke" disabled={busy} onClick={() => actIdentity(false)} className="bg-red-500 text-white px-3 py-2 min-h-11 rounded-full text-xs font-bold disabled:opacity-50">{tr("إلغاء التوثيق")}</button>}
                             </div>
                         </div>
 

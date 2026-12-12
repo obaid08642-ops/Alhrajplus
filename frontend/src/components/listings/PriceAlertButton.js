@@ -20,7 +20,7 @@ export async function createPriceAlert(listingId, targetPrice) {
 }
 
 /** Inline form for the listing-detail seller block. */
-export default function PriceAlertButton({ listing, variant = "desktop" }) {
+export default function PriceAlertButton({ listing, variant = "main", watching = false, onToggleWatch = null }) {
     const { user } = useAuth();
     const nav = useNavigate();
     const [open, setOpen] = useState(false);
@@ -46,7 +46,7 @@ export default function PriceAlertButton({ listing, variant = "desktop" }) {
             <button data-testid={`price-alert-btn-${variant}`}
                 onClick={() => { if (!user) return nav("/login"); setTarget(listing.price ? String(listing.price) : ""); setOpen(true); }}
                 className="w-full mb-2.5 rounded-xl py-2.5 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-all bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)]">
-                <BellRing className="w-3.5 h-3.5" /> {done ? tr("✓ تنبيه السعر مفعّل") : tr("تنبيه سعر بسعر مستهدف")}
+                <BellRing className="w-3.5 h-3.5" /> {done || watching ? tr("تنبيه السعر مفعّل") : tr("نبّهني عند انخفاض السعر")}
             </button>
         );
     }
@@ -62,7 +62,14 @@ export default function PriceAlertButton({ listing, variant = "desktop" }) {
                 </button>
                 <button type="button" onClick={() => setOpen(false)} className="rounded-xl px-3 py-2 text-xs font-arabic font-bold border border-[var(--border)] text-[var(--text-muted)]">{tr("إلغاء")}</button>
             </div>
-            <p className="text-[11px] text-[var(--text-muted)] font-arabic-body">{tr("سننبهك عندما ينخفض السعر إلى السعر المستهدف أو أقل.")}</p>
+            <p className="text-[11px] text-[var(--text-muted)] font-arabic-body">{tr("سننبهك عندما ينخفض السعر إلى السعر المستهدف أو أقل. اتركه على السعر الحالي لتنبيه عند أي تخفيض.")}</p>
+            {watching && onToggleWatch && (
+                <button type="button" data-testid={`watch-price-cancel-${variant}`}
+                    onClick={() => { onToggleWatch(); setOpen(false); }}
+                    className="text-[11px] font-arabic font-bold text-[var(--danger)] hover:underline">
+                    {tr("إلغاء تنبيه السعر")}
+                </button>
+            )}
         </form>
     );
 }

@@ -6,6 +6,7 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import NotificationBell from "@/components/NotificationBell";
 import { useState, useRef, useEffect } from "react";
 import api from "@/lib/api";
+import HighlightedText from "@/lib/highlight";
 
 export default function TopBar() {
     const { isDark, themeMode, setThemeMode } = useTheme();
@@ -27,17 +28,19 @@ export default function TopBar() {
     const searchRef = useRef();
     const inputRef = useRef();
     const suggDebounce = useRef(null);
+    const suggSeq = useRef(0);
 
     // Live autocomplete (debounced) — calls /api/search/suggest
     useEffect(() => {
         if (suggDebounce.current) clearTimeout(suggDebounce.current);
         const q = (searchVal || "").trim();
-        if (q.length < 1) { setAutoSugg([]); return; }
+        const seq = ++suggSeq.current;
+        if (q.length < 2) { setAutoSugg([]); return; }
         suggDebounce.current = setTimeout(async () => {
             try {
                 const r = await api.get("/search/suggest", { params: { q, limit: 8 } });
-                setAutoSugg(r.data?.items || []);
-            } catch (e) { setAutoSugg([]); }
+                if (seq === suggSeq.current) setAutoSugg(r.data?.items || []);
+            } catch (e) { if (seq === suggSeq.current) setAutoSugg([]); }
         }, 180);
         return () => { if (suggDebounce.current) clearTimeout(suggDebounce.current); };
     }, [searchVal]);
@@ -151,7 +154,7 @@ export default function TopBar() {
         <header className="sticky top-0 z-40 backdrop-blur-xl bg-[var(--primary)] dark:bg-[var(--primary)] border-b border-[var(--primary-hover)]/45 dark:border-white/10 shadow-md">
             <div className="max-w-7xl mx-auto px-2 sm:px-6 py-2 flex flex-nowrap items-center gap-1.5 sm:gap-2" ref={ref} dir={isRTL ? "rtl" : "ltr"}>
                 <Link to="/" className="flex items-baseline gap-1 select-none shrink-0" data-testid="logo-link">
-                    <img src="/logo-haraj.png" alt={tr("الحراج بلس")} width={36} height={36} decoding="async" className="w-8 h-8 sm:w-9 sm:h-9 object-contain drop-shadow-md" />
+                    <img src="/logo-haraj-72.png" alt={tr("الحراج بلس")} width={36} height={36} decoding="async" className="w-8 h-8 sm:w-9 sm:h-9 object-contain drop-shadow-md" />
                 </Link>
 
                 {/* Search with suggestions */}
@@ -168,10 +171,10 @@ export default function TopBar() {
                             onKeyDown={handleSearchKey}
                             className="bg-transparent flex-1 mx-2 outline-none text-xs sm:text-sm placeholder:text-[var(--text-muted)] text-[var(--text)] font-arabic-body min-w-0"
                         />
-                        <button type="button" data-testid="voice-search-btn" onClick={startVoice} title={tr("بحث صوتي")} aria-label={tr("بحث صوتي")} className="p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors shrink-0">
+                        <button type="button" data-testid="voice-search-btn" onClick={startVoice} title={tr("بحث صوتي")} aria-label={tr("بحث صوتي")} className="p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors shrink-0 hidden min-[400px]:block">
                             <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         </button>
-                        <label data-testid="image-search-btn" title={tr("بحث بالصورة")} aria-label={tr("بحث بالصورة")} className="p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors shrink-0 cursor-pointer">
+                        <label data-testid="image-search-btn" title={tr("بحث بالصورة")} aria-label={tr("بحث بالصورة")} className="p-2 -my-1 text-[var(--text-muted)] hover:text-[var(--primary)] transition-colors shrink-0 cursor-pointer hidden min-[400px]:block">
                             <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                             <input type="file" accept="image/*" className="hidden" onChange={(e) => startImageSearch(e.target.files[0])} />
                         </label>
@@ -195,7 +198,7 @@ export default function TopBar() {
                                             className="w-full flex items-center gap-2 px-4 py-2 text-start text-sm hover:bg-[var(--primary)]/10 text-[var(--text)] truncate"
                                         >
                                             <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                                            <span className="truncate">{s}</span>
+                                            <HighlightedText text={s} query={searchVal} className="truncate" />
                                         </button>
                                     ))}
                                 </div>
@@ -245,7 +248,7 @@ export default function TopBar() {
 
                 {/* Language */}
                 <div className="relative">
-                    <button type="button" data-testid="lang-btn" aria-label={tr("اللغة")} aria-haspopup="menu" aria-expanded={openMenu === "lang"} onClick={() => setOpenMenu(openMenu === "lang" ? null : "lang")} className="w-10 h-10 shrink-0 rounded-full bg-white/15 hover:bg-white/30 dark:bg-white/10 dark:hover:bg-white/20 flex items-center justify-center border border-white/25 dark:border-white/15 transition-all backdrop-blur">
+                    <button type="button" data-testid="lang-btn" aria-label={tr("اللغة")} aria-haspopup="menu" aria-expanded={openMenu === "lang"} onClick={() => setOpenMenu(openMenu === "lang" ? null : "lang")} className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white/15 hover:bg-white/30 dark:bg-white/10 dark:hover:bg-white/20 flex items-center justify-center border border-white/25 dark:border-white/15 transition-all backdrop-blur">
                         <Globe className="w-4 h-4 text-white" />
                     </button>
                     {openMenu === "lang" && (
@@ -266,8 +269,8 @@ export default function TopBar() {
                     )}
                 </div>
 
-                <div className="relative">
-                    <button type="button" data-testid="theme-toggle-btn" onClick={() => setOpenMenu(openMenu === "theme" ? null : "theme")} aria-label={isDark ? tr("فاتح") : tr("داكن")} aria-haspopup="menu" aria-expanded={openMenu === "theme"} className="w-10 h-10 shrink-0 rounded-full bg-white/15 hover:bg-white/30 dark:bg-white/10 dark:hover:bg-white/20 flex items-center justify-center border border-white/25 dark:border-white/15 transition-all backdrop-blur">
+                <div className="relative hidden min-[400px]:block">
+                    <button type="button" data-testid="theme-toggle-btn" onClick={() => setOpenMenu(openMenu === "theme" ? null : "theme")} aria-label={isDark ? tr("فاتح") : tr("داكن")} aria-haspopup="menu" aria-expanded={openMenu === "theme"} className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white/15 hover:bg-white/30 dark:bg-white/10 dark:hover:bg-white/20 flex items-center justify-center border border-white/25 dark:border-white/15 transition-all backdrop-blur">
                         {isDark ? <Sun className="w-4 h-4 text-[var(--accent)]" /> : <Moon className="w-4 h-4 text-white" />}
                     </button>
                     {openMenu === "theme" && (

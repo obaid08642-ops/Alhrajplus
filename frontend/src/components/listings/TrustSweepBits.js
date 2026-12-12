@@ -46,7 +46,7 @@ export function TrustDetailBlocks({ listing }) {
                         <Camera className="w-4 h-4 text-emerald-600" />
                         {tr("صورة حيازة حديثة بتحدي رمز")}
                     </h3>
-                    <img src={possession.photo_url} alt=""
+                    <img src={possession.photo_url} alt="" loading="lazy" decoding="async" width={800} height={512}
                         className="w-full max-h-64 object-cover rounded-xl mb-2" />
                     <p className="text-sm text-[var(--text-muted)]">
                         {tr("صوّر البائع السلعة بجانب رمز لمرة واحدة بتاريخ")}
@@ -129,21 +129,13 @@ function Modal({ title, onClose, children }) {
 }
 
 async function uploadPossessionPhoto(file) {
-    const { data: sig } = await api.get("/cloudinary/signature", {
-        params: { resource_type: "image", folder: "listings" },
-    });
     const fd = new FormData();
     fd.append("file", file);
-    fd.append("api_key", sig.api_key);
-    fd.append("timestamp", sig.timestamp);
-    fd.append("signature", sig.signature);
-    fd.append("folder", sig.folder);
-    const resp = await fetch(
-        `https://api.cloudinary.com/v1_1/${sig.cloud_name}/image/upload`,
-        { method: "POST", body: fd });
-    if (!resp.ok) throw new Error("upload_failed");
-    const out = await resp.json();
-    return out.secure_url;
+    fd.append("folder", "listings");
+    fd.append("resource_type", "image");
+    const { data: out } = await api.post("/media/upload", fd);
+    if (!out.url) throw new Error("upload_failed");
+    return out.url;
 }
 
 export function PossessionAction({ listing }) {
