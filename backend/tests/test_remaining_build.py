@@ -135,6 +135,10 @@ def test_card_attach_self_heals_flag(db):
             listing("decl1", "decl", cf={"seller_type": "dealer"}))
         item = listing("decl1", "decl", cf={"seller_type": "dealer"})
         await server._attach_seller_trust([item])
+        # Heal is one fire-and-forget bulk_write after the loop;
+        # yield so it lands before asserting the stored flag.
+        for _ in range(5):
+            await asyncio.sleep(0)
         stored = await db.listings.find_one({"id": "decl1"})
         return item, stored
     item, stored = run(scenario())

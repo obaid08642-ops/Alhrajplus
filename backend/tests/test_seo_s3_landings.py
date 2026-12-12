@@ -550,7 +550,39 @@ def test_landing_data_endpoint_matches_bot_gate(monkeypatch):
     assert sorted(data["available_languages"]) == ["ar-EG", "ar-SA"]
     assert data["siblings"]["models"]
     assert data["siblings"]["cities"]
-    assert resp.headers["cache-control"] == "public, max-age=60"
+    # Phase B edge split (edge_cache.edge_policy via the header-policy
+    # middleware): the handler's pinned "public, max-age=60" is split
+    # into a revalidating browser header (max-age=0 + SWR) and the
+    # 60s TTL moved to CDN-Cache-Control for the edge. The payload is
+    # aggregate-only (counts/medians/gate, no seller phone/personal
+    # data) and the market is pinned in the query string, so shared
+    # edge caching is the intended contract -- not the raw handler
+    # header the pre-edge test asserted.
+    assert resp.headers["cache-control"] == \
+        "public, max-age=0, stale-while-revalidate=300"
+    assert resp.headers["cdn-cache-control"] == (
+        "public, max-age=60, stale-while-revalidate=300, "
+        "stale-if-error=3600")
+    assert "cc:SA" in resp.headers["cache-tag"]
+    # The split must never promote the unsafe variants: an unpinned
+    # request (country from geo/cookie/default, so one URL serves
+    # different markets) stays private/no-store with no edge header,
+    # and an authenticated pinned request is downgraded to
+    # private/no-cache, also with no edge header.
+    unpinned = client.get("/api/seo/landing", params={
+        "type": "make-model", "category": "cars", "brand": "toyota",
+        "model": "camry"})
+    assert unpinned.status_code == 200
+    assert unpinned.headers["cache-control"] == "private, no-store"
+    assert "cdn-cache-control" not in unpinned.headers
+    authed = client.get("/api/seo/landing", params={
+        "type": "make-model", "category": "cars", "brand": "toyota",
+        "model": "camry", "country_code": "SA"},
+        headers={"Authorization": "Bearer test-token"})
+    assert authed.status_code == 200
+    assert authed.headers["cache-control"] == "private, no-cache"
+    assert "cdn-cache-control" not in authed.headers
+    assert "cache-tag" not in authed.headers
 
     # Invalid explicit country / city-country mismatch never falls
     # back into another market.

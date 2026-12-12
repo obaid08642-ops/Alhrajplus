@@ -15,11 +15,12 @@ EXPECTED_COLLECTIONS = {
     "ads", "ai_chats", "ai_config", "ai_provider_state",
     "apple_oauth_states", "banned_words", "buy_request_matches",
     "buy_requests", "contact_messages", "data_integrity_repairs",
-    "draft_listings", "economy_config", "email_verify_tokens",
+    "listing_drafts", "economy_config", "email_verify_tokens",
     "job_applications", "media_cleanup_failed",
     "media_cleanup_log", "password_reset_tokens", "referral_config",
     "referral_events", "scheduled_broadcasts", "search_events",
     "settings", "support_tickets", "ai_usage_events",
+    "chat_block_events", "chat_block_appeals", "chat_block_allowlist",
 }
 
 
@@ -53,10 +54,10 @@ class FakeDB:
 
 # ---------------------------------------------------------------- registry
 
-def test_registry_covers_exactly_24_collections():
+def test_registry_covers_exactly_27_collections():
     cols = {c for c, _, _ in ops.INDEX_REGISTRY}
     assert cols == EXPECTED_COLLECTIONS
-    assert len(cols) == 24  # geo_overrides retired (Phase 9)
+    assert len(cols) == 27  # + Task B chat_block_* (3)
 
 
 def test_registry_index_names_unique_and_explicit():
@@ -99,7 +100,7 @@ def test_ensure_indexes_idempotent_and_counted():
     second = asyncio.run(ops.ensure_security_indexes(db))
     total = len(ops.INDEX_REGISTRY)
     assert first["attempted"] == total and first["ok"] == total
-    assert first["failed"] == 0 and first["collections"] == 24
+    assert first["failed"] == 0 and first["collections"] == 27
     assert first["failures"] == [] and first["checked_at"]
     assert {k: v for k, v in second.items() if k != "checked_at"} == \
         {k: v for k, v in first.items() if k != "checked_at"}

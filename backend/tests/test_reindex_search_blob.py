@@ -10,7 +10,7 @@ import copy
 import pytest
 
 import reindex_search_blob as rx
-from search_engine import build_search_blob
+from search_engine import apply_search_index, build_search_blob
 
 
 class FakeCursor:
@@ -72,9 +72,9 @@ class FakeCollection:
             for doc in self.docs:
                 if doc.get("_id") == filter_doc["_id"]:
                     matched += 1
-                    new_blob = update_doc["$set"]["search_blob"]
-                    if doc.get("search_blob") != new_blob:
-                        doc["search_blob"] = new_blob
+                    fields = update_doc["$set"]
+                    if any(doc.get(k) != v for k, v in fields.items()):
+                        doc.update(copy.deepcopy(fields))
                         modified += 1
         return FakeResult(matched, modified)
 
@@ -96,7 +96,7 @@ def run(db, **kwargs):
 def sample_docs():
     fresh = {"_id": 1, "title": "كامري 2020", "category": "cars",
              "subcategory": "cars_used", "city": "الرياض"}
-    fresh["search_blob"] = build_search_blob(fresh)
+    apply_search_index(fresh)
     return [
         fresh,  # unchanged
         {"_id": 2, "title": "موتوسيكل للبيع", "category": "cars",
@@ -140,6 +140,8 @@ def test_apply_batches_and_is_idempotent():
     moto = next(d for d in docs if d["_id"] == 2)
     assert moto["search_blob"] == build_search_blob(moto)
     assert "دباب" in moto["search_blob"]
+    assert "دباب" in moto["search_tokens"]
+    assert "دب" in moto["search_prefixes"]
     stale = next(d for d in docs if d["_id"] == 3)
     assert "قديم" not in stale["search_blob"]
     # Second run: everything writable is now unchanged (no-op).
@@ -158,7 +160,8 @@ def test_limit_caps_scan_and_projection_is_minimal():
     assert set(db.listings.last_projection) == {
         "_id", "title", "description", "category", "subcategory",
         "city", "district", "region", "location_path",
-        "custom_fields", "search_blob"}
+        "custom_fields", "search_blob", "search_tokens",
+        "search_prefixes", "listing_mode", "barter", "short_video"}
 
 
 def test_invalid_batch_or_limit_rejected():

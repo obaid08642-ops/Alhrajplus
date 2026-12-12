@@ -285,9 +285,10 @@ def test_similar_query_same_category_country_public(monkeypatch):
     blob = json.dumps(captured["query"], ensure_ascii=False, default=str)
     assert '"country_code": "SA"' in blob
     assert '"moderation"' in blob and '"is_demo"' in blob  # Phase 9 policy
-    # Over-fetch 3x: time-ended auctions are filtered in Python
-    # (the public filter cannot see auction closing times).
-    assert captured["limit"] == 24
+    # Strong-search engine: each widening pool is capped at 200
+    # candidates, ranked in Python by the tier ladder (the old
+    # single-query 3x over-fetch contract is retired).
+    assert captured["limit"] == 200
 
 
 # ---- Organization / WebSite graph ------------------------------------------
