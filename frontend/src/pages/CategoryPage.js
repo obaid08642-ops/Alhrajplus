@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import api from "@/lib/api";
 import ListingCard from "@/components/listings/ListingCard";
@@ -10,6 +10,7 @@ import { useCountry } from "@/contexts/CountryContext";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { PageSEO } from "@/components/SEO";
 import { landingFromEndpoint } from "@/lib/intentFacts";
+import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "@/lib/cursorPaging";
 import TaxonomyFilters, { cfParams, cfFromSearchParams } from "@/components/TaxonomyFilters";
 import LocationPicker from "@/components/LocationPicker";
 import {
@@ -43,6 +44,13 @@ export default function CategoryPage() {
     const [showFilters, setShowFilters] = useState(false);
     const [userLoc, setUserLoc] = useState(null);
     const [total, setTotal] = useState(0);
+    // Cursor paging: newest/oldest keyset, offset ?page= fallback for
+    // price/popular/nearest sorts (see lib/cursorPaging).
+    const [page, setPage] = useState(1);
+    const [nextCursor, setNextCursor] = useState(null);
+    const [hasMore, setHasMore] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const feedGenRef = useRef(0); // drops load-more replies after a filter change
     // S3: the bot hub URL pins its market (?country_code=); the human
     // page honours that pin over the visitor's stored country so both
     // render the same single-country market. Gate/capsule/canonical/
@@ -104,14 +112,10 @@ export default function CategoryPage() {
         return () => { cancelled = true; };
     }, [categoryKey, effectiveCountry, reloadTick]);
 
-    useEffect(() => {
-        const load = async () => {
-            setLoading(true);
-            setLoadError(false);
-            try {
+    const listingParams = useCallback(() => {
                 const params = {
                     category: categoryKey,
-                    limit: 30,
+                    limit: LISTINGS_PAGE_LIMIT,
                 };
                 if (effectiveCountry) params.country_code = effectiveCountry;
                 if (filters.subcategory) params.subcategory = filters.subcategory;
@@ -127,9 +131,24 @@ export default function CategoryPage() {
                     params.lat = userLoc.lat;
                     params.lng = userLoc.lng;
                 }
-                const { data } = await api.get("/listings", { params });
-                setListings(data.items || []);
-                setTotal(Number(data.total) || (data.items || []).length);
+                return params;
+    }, [categoryKey, effectiveCountry, filters, cfFilters, locationFilter, userLoc]);
+
+    useEffect(() => {
+        const load = async () => {
+            setLoading(true);
+            setLoadError(false);
+            setPage(1);
+            setNextCursor(null);
+            setHasMore(false);
+            feedGenRef.current += 1;
+            try {
+                const { data } = await api.get("/listings", { params: listingParams() });
+                const first = listingPageState(data);
+                setListings(first.items);
+                setNextCursor(first.nextCursor);
+                setHasMore(first.hasMore);
+                setTotal(Number(data.total) || first.items.length);
             } catch (_) {
                 // A failed fetch is not an empty category: surface it with a
                 // retry instead of silently rendering "no listings".
@@ -137,7 +156,30 @@ export default function CategoryPage() {
             } finally { setLoading(false); }
         };
         load();
-    }, [categoryKey, user, filters, cfFilters, locationFilter, userLoc, effectiveCountry, reloadTick]);
+    }, [categoryKey, user, filters, cfFilters, locationFilter, userLoc, effectiveCountry, reloadTick, listingParams]);
+
+    const loadMore = async () => {
+        if (loadingMore || loading || !hasMore) return;
+        setLoadingMore(true);
+        const gen = feedGenRef.current;
+        const usedCursor = nextCursor;
+        try {
+            const params = { ...listingParams(),
+                ...nextListingPageParams({ cursor: usedCursor, page, sort: filters.sort }) };
+            const { data } = await api.get("/listings", { params });
+            if (gen !== feedGenRef.current) return;
+            const next = listingPageState(data, { loaded: listings.length });
+            setListings((prev) => appendUniqueById(prev, next.items));
+            setPage(page + 1);
+            setNextCursor(next.nextCursor);
+            setHasMore(next.hasMore);
+        } catch (_) {
+            // Keep rows + hasMore for retry; a rejected cursor drops
+            // to the offset fallback instead of looping on it.
+            if (usedCursor) setNextCursor(null);
+            setLoadError(true);
+        } finally { setLoadingMore(false); }
+    };
 
     const syncUrl = (nextFilters, nextCf, nextLocation) => {
         const params = {};
@@ -296,11 +338,21 @@ export default function CategoryPage() {
                     <p className="text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات في هذه الفئة بعد")}</p>
                 </div>
             ) : (
+                <>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
                     {listings.map((l, i) => (
                         <ListingCard key={l.id} listing={l} compact eager={i < 4} />
                     ))}
                 </div>
+                {hasMore && (
+                    <div className="mt-6 text-center">
+                        <button data-testid="category-load-more" onClick={loadMore} disabled={loadingMore}
+                            className="bg-[var(--surface)] border border-[var(--border)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] disabled:opacity-50">
+                            {tr("عرض المزيد")}
+                        </button>
+                    </div>
+                )}
+                </>
             )}
             {!isFiltered && landing && (
                 <section aria-label={tr("حقائق السوق الحالية")} data-testid="hub-capsule"

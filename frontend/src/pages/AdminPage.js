@@ -12,6 +12,7 @@ import ModerationPanel from "@/components/admin/ModerationPanel";
 import ListingsPanel from "@/components/admin/ListingsPanel";
 import UsersPanel from "@/components/admin/UsersPanel";
 import AdminNotificationsPanel from "@/components/admin/AdminNotificationsPanel";
+import FraudPanel from "@/components/admin/FraudPanel";
 import OverviewPanel from "@/components/admin/OverviewPanel";
 import TeamPanel from "@/components/admin/TeamPanel";
 import ReportsCenterPanel from "@/components/admin/ReportsCenterPanel";
@@ -35,6 +36,7 @@ import DataIntegrityPanel from "@/components/admin/DataIntegrityPanel";
 import ReportsPanel from "@/components/admin/ReportsPanel";
 import AppealsPanel from "@/components/admin/AppealsPanel";
 import LicenceReviewPanel from "@/components/admin/LicenceReviewPanel";
+import KycReviewPanel from "@/components/admin/KycReviewPanel";
 import SeriousnessAppealsPanel from "@/components/admin/SeriousnessAppealsPanel";
 import BannedWordsPanel from "@/components/admin/BannedWordsPanel";
 import { AdminToolsPanel, FeatureFlagsPanel, MediaCleanupPanel } from "@/components/admin/OpsPanels";
@@ -72,6 +74,7 @@ export default function AdminPage() {
         { key: "moderation", label: tr("مراجعة الإعلانات"), icon: Shield },
         { key: "appeals", label: tr("استئنافات الرفض"), icon: Shield },
         { key: "licences", label: tr("مراجعة توثيق التراخيص"), icon: Shield },
+        { key: "kyc", label: tr("مراجعة توثيق الهوية"), icon: Shield },
         { key: "seriousness", label: tr("اعتراضات الجدية"), icon: Shield },
         { key: "questions", label: tr("مراجعة الأسئلة والأجوبة"), icon: HelpCircle },
         { key: "banned_words", label: tr("الكلمات المحظورة"), icon: Flag },
@@ -88,6 +91,7 @@ export default function AdminPage() {
         { key: "seo", label: tr("SEO"), icon: SearchIcon },
         { key: "monitoring", label: tr("المراقبة والتنبيهات"), icon: Monitor },
         { key: "notifications", label: tr("الإشعارات"), icon: Bell },
+        { key: "fraud", label: tr("كشف الاحتيال"), icon: Shield },
         { key: "ads", label: tr("الإعلانات"), icon: ImageIcon },
         { key: "geo", label: tr("المدن والأحياء"), icon: SearchIcon },
         { key: "logs", label: tr("سجلات الأدمن"), icon: Shield },
@@ -100,9 +104,9 @@ export default function AdminPage() {
 
     const groups = [
         { title: tr("الرئيسية"), keys: ["overview", "stats", "analytics", "visitors"] },
-        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "licences", "seriousness", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
+        { title: tr("الإدارة والمحتوى"), keys: ["moderation", "appeals", "licences", "kyc", "seriousness", "questions", "listings", "lifecycle", "data_integrity", "users", "team", "buy_requests", "support", "reports"] },
         { title: tr("النمو والتقارير"), keys: ["referrals", "economy", "finance", "insights", "reports_center"] },
-        { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
+        { title: tr("النظام والتحكم"), keys: ["controls", "ops", "banned_words", "notifications", "fraud", "ads", "geo", "seo", "monitoring", "logs", "theme", "ai"] },
     ];
     const byKey = Object.fromEntries(tabs.map((t) => [t.key, t]));
     const ADMIN_COUNTRIES = [
@@ -175,7 +179,7 @@ export default function AdminPage() {
                     <h1 className="font-arabic font-black text-xl text-[var(--text)]">{current?.label}</h1>
                     <span className="ms-auto">{countrySelect}</span>
                 </div>
-                <div className="px-3 sm:px-6 lg:px-8 pb-24 max-w-[1400px]">
+                <div className="px-3 sm:px-6 lg:px-8 pb-24 max-w-[1400px] mx-auto w-full">
                 {tab === "overview" && <OverviewPanel country={adminCountry} onOpenReports={() => setTab("reports")} />}
                 {tab === "stats" && <StatsPanel />}
                 {tab === "analytics" && <AnalyticsPanel />}
@@ -185,6 +189,7 @@ export default function AdminPage() {
                 {tab === "moderation" && <ModerationPanel />}
                 {tab === "appeals" && <AppealsPanel country={adminCountry} />}
                 {tab === "licences" && <LicenceReviewPanel country={adminCountry} />}
+                {tab === "kyc" && <KycReviewPanel country={adminCountry} />}
                 {tab === "seriousness" && <SeriousnessAppealsPanel country={adminCountry} />}
                 {tab === "questions" && <AdminQuestionsPanel country={adminCountry} />}
                 {tab === "banned_words" && <BannedWordsPanel />}
@@ -201,6 +206,7 @@ export default function AdminPage() {
                 {tab === "seo" && <SEOPanel />}
                 {tab === "monitoring" && <MonitoringPanel />}
                 {tab === "notifications" && <AdminNotificationsPanel />}
+                {tab === "fraud" && <FraudPanel country={adminCountry} />}
                 {tab === "ads" && <AdsPanel />}
                 {tab === "geo" && <LocationsPanel country={adminCountry} />}
                 {tab === "logs" && <LogsPanel />}

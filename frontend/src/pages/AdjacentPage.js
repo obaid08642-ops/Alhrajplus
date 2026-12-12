@@ -8,6 +8,7 @@ import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
 import ListingCard from "@/components/listings/ListingCard";
 import { Novel2Hub } from "@/components/Novel2Bits";
+import { Novel3Hub } from "@/components/Novel3Bits";
 import {
     BUNDLE_STATUS_LABELS, DEAL_STATUS_LABELS, MATCH_REASON_LABELS,
     RENTAL_STATUS_LABELS, RESERVATION_STATUS_LABELS, labelOf,
@@ -26,6 +27,7 @@ const TABS = [
     ["vacation", "وضع الإجازة"], // i18n-data: tr() key
     ["barter", "المقايضة"], // i18n-data: tr() key
     ["dealtools", "أدوات الصفقة الآمنة"], // i18n-data: tr() key
+    ["novel3", "أدوات الجدية والثقة"], // i18n-data: tr() key
 ];
 
 const btn = "rounded-xl border border-[var(--border)] px-3 py-2 text-sm font-black text-[var(--text)] min-h-11 disabled:opacity-60";
@@ -231,6 +233,9 @@ export default function AdjacentPage() {
             {tab === "dealtools" && (
                 <Novel2Hub user={user} countryCode={activeCountry}
                     initialListingId={params.get("listing") || ""} />
+            )}
+            {tab === "novel3" && (
+                <Novel3Hub user={user} countryCode={activeCountry} />
             )}
 
             {endpoint && (items === null ? (

@@ -3,6 +3,7 @@ import api, { formatApiError } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { tr } from "@/contexts/I18nContext";
+import MyListingPicker from "@/components/MyListingPicker";
 
 // Reaudit 2026-12-12 gaps hub: bulk dealer import, illustrative
 // finance calculator, price trends, seller analytics, auto-reply,
@@ -11,6 +12,41 @@ import { tr } from "@/contexts/I18nContext";
 // every derived number labelled.
 
 function Section({ title, children, testId }) {
+    return (
+        <section data-testid={testId} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 space-y-3">
+            <h2 className="font-arabic font-black text-base text-[var(--text)]">{title}</h2>
+            {children}
+        </section>
+    );
+}
+
+const inputCls = "w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]";
+const btnCls = "rounded-xl bg-[var(--primary)] text-white px-4 py-2 text-sm font-bold disabled:opacity-50";
+
+export default function ReauditGapsPage() {
+    const { user } = useAuth();
+    const { country } = useCountry();
+    const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
+    const [csv, setCsv] = useState("");
+    const [preview, setPreview] = useState(null);
+    const [calc, setCalc] = useState({ price: "", down_payment: "", months: 12, annual_rate_pct: "", fees: "" });
+    const [calcOut, setCalcOut] = useState(null);
+    const [trend, setTrend] = useState(null);
+    const [analytics, setAnalytics] = useState(null);
+    const [autoReply, setAutoReply] = useState({ enabled: false, template: "" });
+    const [tiers, setTiers] = useState({ 2: "", 3: "", 5: "" });
+    const [collections, setCollections] = useState([]);
+    const [collectionTitle, setCollectionTitle] = useState("");
+    const [tradeIns, setTradeIns] = useState([]);
+    const [places, setPlaces] = useState("");
+    const [placeResults, setPlaceResults] = useState([]);
+    const [listingId, setListingId] = useState("");
+    const [sharePack, setSharePack] = useState(null);
+    const [entityName, setEntityName] = useState("");
+    const [entity, setEntity] = useState(null);
+
+    const fail = (e) => setError(formatApiError(e.response?.data?.detail) || tr("تعذر تنفيذ الإجراء"));
     const searchPlaces = async () => {
         setError("");
         try {
@@ -81,41 +117,6 @@ function Section({ title, children, testId }) {
         } catch (e) { fail(e); }
     };
 
-    return (
-        <section data-testid={testId} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 space-y-3">
-            <h2 className="font-arabic font-black text-base text-[var(--text)]">{title}</h2>
-            {children}
-        </section>
-    );
-}
-
-const inputCls = "w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)]";
-const btnCls = "rounded-xl bg-[var(--primary)] text-white px-4 py-2 text-sm font-bold disabled:opacity-50";
-
-export default function ReauditGapsPage() {
-    const { user } = useAuth();
-    const { country } = useCountry();
-    const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
-    const [csv, setCsv] = useState("");
-    const [preview, setPreview] = useState(null);
-    const [calc, setCalc] = useState({ price: "", down_payment: "", months: 12, annual_rate_pct: "", fees: "" });
-    const [calcOut, setCalcOut] = useState(null);
-    const [trend, setTrend] = useState(null);
-    const [analytics, setAnalytics] = useState(null);
-    const [autoReply, setAutoReply] = useState({ enabled: false, template: "" });
-    const [tiers, setTiers] = useState({ 2: "", 3: "", 5: "" });
-    const [collections, setCollections] = useState([]);
-    const [collectionTitle, setCollectionTitle] = useState("");
-    const [tradeIns, setTradeIns] = useState([]);
-    const [places, setPlaces] = useState("");
-    const [placeResults, setPlaceResults] = useState([]);
-    const [listingId, setListingId] = useState("");
-    const [sharePack, setSharePack] = useState(null);
-    const [entityName, setEntityName] = useState("");
-    const [entity, setEntity] = useState(null);
-
-    const fail = (e) => setError(formatApiError(e.response?.data?.detail) || tr("تعذر تنفيذ الإجراء"));
 
     const load = useCallback(async () => {
         try {
@@ -302,9 +303,8 @@ export default function ReauditGapsPage() {
                 <ul className="text-sm text-[var(--text)]">
                     {placeResults.map((i) => <li key={i.id}>{i.title}</li>)}
                 </ul>
-                <div className="flex gap-2">
-                    <input aria-label="listing" className={inputCls} value={listingId}
-                        placeholder="listing_id" onChange={(e) => setListingId(e.target.value)} />
+                <MyListingPicker value={listingId} onChange={setListingId} countryCode={country} />
+                <div className="flex flex-wrap gap-2">
                     <button type="button" className={btnCls} onClick={loadSharePack}>QR</button>
                     <button type="button" className={btnCls} onClick={tradeIn}>{tr("طلبات الاستبدال")}</button>
                     <button type="button" className={btnCls} onClick={showcase}>Showcase</button>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
+import { applicationPageParams, applicationPageState, appendUniqueById } from "@/lib/cursorPaging";
 import { useI18n } from "@/contexts/I18nContext";
 import { APPLICATION_STATUS } from "@/components/jobs/JobSections";
 import { Briefcase, FileText, RefreshCw, Users } from "lucide-react";
@@ -35,20 +36,43 @@ export default function MyApplicationsPage() {
     const tab = params.get("tab") === "inbox" ? "inbox" : "mine";
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [nextCursor, setNextCursor] = useState(null);
+    const [hasMore, setHasMore] = useState(false);
     const [error, setError] = useState("");
+    const path = tab === "inbox"
+        ? "/users/me/job-applicants" : "/users/me/job-applications";
 
     const load = useCallback(async () => {
         setLoading(true); setError("");
         try {
-            const path = tab === "inbox"
-                ? "/users/me/job-applicants" : "/users/me/job-applications";
-            const { data } = await api.get(path);
-            setRows(Array.isArray(data) ? data : []);
+            const { data } = await api.get(path,
+                { params: applicationPageParams() });
+            const state = applicationPageState(data);
+            setRows(state.items);
+            setNextCursor(state.nextCursor);
+            setHasMore(state.hasMore);
         } catch (e) {
-            setRows([]);
+            setRows([]); setNextCursor(null); setHasMore(false);
             setError(e.response?.data?.detail || tr("تعذر تحميل البيانات"));
         } finally { setLoading(false); }
-    }, [tab, tr]);
+    }, [path, tr]);
+
+    const loadMore = async () => {
+        if (loadingMore || !hasMore) return;
+        setLoadingMore(true);
+        try {
+            const { data } = await api.get(path, { params:
+                applicationPageParams({ cursor: nextCursor, offset: rows.length }) });
+            const state = applicationPageState(data);
+            setRows((prev) => appendUniqueById(prev, state.items));
+            setNextCursor(state.nextCursor);
+            setHasMore(state.hasMore);
+        } catch (e) {
+            // Keep the loaded rows; the button retries the same cursor.
+            setError(e.response?.data?.detail || tr("تعذر تحميل البيانات"));
+        } finally { setLoadingMore(false); }
+    };
 
     useEffect(() => { load(); }, [load]);
 
@@ -161,6 +185,12 @@ export default function MyApplicationsPage() {
                     </article>
                 ))}
             </div>
+            {hasMore && (
+                <button onClick={loadMore} disabled={loadingMore} data-testid="applications-load-more"
+                    className="mt-4 w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-3 font-arabic font-bold text-sm text-[var(--text)] disabled:opacity-50">
+                    {loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}
+                </button>
+            )}
         </main>
     );
 }
