@@ -54,6 +54,7 @@ import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
 import { trackEvent, getAnalyticsIds } from "@/lib/analytics";
 import { toast } from "sonner";
+import SafetyNotice from "@/components/SafetyNotice";
 
 
 function buildLocationIcon() {
@@ -74,6 +75,7 @@ export default function ListingDetail() {
     const { t, pickName, pickLabel, tr, lang } = useI18n();
     const [listing, setListing] = useState(null);
     const [similar, setSimilar] = useState([]);
+    const [neighbors, setNeighbors] = useState(null);
     const [activeImg, setActiveImg] = useState(0);
     const [showViewer, setShowViewer] = useState(false);
     const [show3D, setShow3D] = useState(false);
@@ -146,6 +148,18 @@ export default function ListingDetail() {
                     setCategories([]);
                 }
 
+                // Mobile parity: record the view (recent-view event) and
+                // load prev/next neighbors for swipe-equivalent buttons.
+                try {
+                    const viewKey = `hp_viewed_${normalizedListing.id}`;
+                    if (!sessionStorage.getItem(viewKey)) {
+                        sessionStorage.setItem(viewKey, "1");
+                        api.post(`/listings/${normalizedListing.id}/view`).catch(() => {});
+                    }
+                } catch (_) { api.post(`/listings/${normalizedListing.id}/view`).catch(() => {}); }
+                api.get(`/listings/${normalizedListing.id}/neighbors`, { params: { country_code: normalizedListing.country_code } })
+                    .then(({ data }) => { if (!cancelled) setNeighbors(data); })
+                    .catch(() => { if (!cancelled) setNeighbors(null); });
                 api.get(`/listings/${normalizedListing.id}/comments`).then(({ data }) => {
                     if (!cancelled) setComments(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []));
                 }).catch(() => { if (!cancelled) setComments([]); });
@@ -548,6 +562,7 @@ export default function ListingDetail() {
                     <div>
                         <div className="font-arabic font-bold text-xs text-[var(--text)] mb-1">{t("disclaimer_short")}</div>
                         <p className="text-[11px] text-[var(--text-muted)] font-arabic-body leading-relaxed">{t("disclaimer_text")}</p>
+                        <div className="mt-2"><SafetyNotice compact testId="detail-safety-notice" /></div>
                         <Link to="/verify-seller" className="inline-block mt-2 text-[11px] font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{t("تحقق من البائع برقم الجوال")}</Link>
                         <Link to="/safety" data-testid="detail-safety-link" className="inline-block mt-2 ms-3 text-[11px] font-arabic font-bold text-[var(--primary)] underline underline-offset-2">{tr("مركز السلامة")}</Link>
                     </div>
@@ -808,11 +823,18 @@ export default function ListingDetail() {
                         </div>
                     )}
 
+                    {(neighbors?.previous || neighbors?.next) && (
+                        <div className="flex gap-2" data-testid="listing-neighbors">
+                            {neighbors.previous && <Link to={`/listing/${neighbors.previous.slug || neighbors.previous.id}`} data-testid="listing-prev" className="flex-1 text-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)]">{tr("الإعلان السابق")}</Link>}
+                            {neighbors.next && <Link to={`/listing/${neighbors.next.slug || neighbors.next.id}`} data-testid="listing-next" className="flex-1 text-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-arabic font-bold text-[var(--text)] hover:border-[var(--primary)]">{tr("الإعلان التالي")}</Link>}
+                        </div>
+                    )}
                     {/* Similar listings — placed AFTER seller info as requested */}
                     {similar.length > 0 && (
                         <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-4 flex items-center gap-2">
                                 <Sparkles className="w-4 h-4 text-[var(--accent)]" /> {t("similar_listings")}
+                                <span className="text-xs font-arabic-body text-[var(--text-muted)]">{tr("الأقرب إليك أولاً")}</span>
                             </h2>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 {similar.map((s) => <ListingCard key={s.id} listing={s} compact />)}

@@ -1,0 +1,68 @@
+# WebSocket gateway service (scale foundation, growth tier+).
+#
+# Same image as the API service, SERVICE_ROLE=ws admission: sockets
+# + health only. Why separate: every socket holds a Cloud Run
+# concurrency slot for its whole life and makes the instance
+# instance-billed; on the API service sockets crowd out HTTP slots
+# (concurrency 80) long before CPU binds. Here concurrency is sized
+# for sockets (250 growth / 500 large), timeout is the 3600s max,
+# session affinity is best-effort reconnect locality (correctness
+# never depends on it: chat/auction fan-out goes through Redis).
+#
+# Prerequisites (owner): REDIS_URL secret exists; clients pointed at
+# this service's origin (e.g. wss://ws.<domain>/api/ws/chat) BEFORE
+# the API service flips WS_SEPARATED=1. Defaults below = growth tier
+# in backend/scale_foundation.py TIERS (validate_tier checks the
+# arithmetic); large tier: _MAX_INSTANCES=100 _CONCURRENCY=500
+# _MIN_INSTANCES=10 _MEMORY=4Gi WS_MAX_CONNS_GLOBAL=200.
+#
+# Required substitutions: _SERVICE_NAME (e.g. haraj-ws), _REGION,
+# _ARTIFACT_REPO, _IMAGE_TAG (deploy the same tag as the API).
+
+steps:
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: 'gcloud'
+    args:
+      - 'run'
+      - 'deploy'
+      - '${_SERVICE_NAME}'
+      - '--image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_API_SERVICE_NAME}:${_IMAGE_TAG}'
+      - '--region=${_REGION}'
+      - '--platform=managed'
+      - '--allow-unauthenticated'
+      - '--port=8080'
+      - '--memory=${_MEMORY}'
+      - '--cpu=${_CPU}'
+      - '--min-instances=${_MIN_INSTANCES}'
+      - '--max-instances=${_MAX_INSTANCES}'
+      - '--concurrency=${_CONCURRENCY}'
+      - '--timeout=3600'
+      - '--session-affinity'
+      - '--cpu-boost'
+      # Background presence sweep + bus listener need CPU between
+      # socket events; request-based throttling would starve them.
+      - '--no-cpu-throttling'
+      - '--startup-probe=httpGet.path=/health,httpGet.port=8080,initialDelaySeconds=5,periodSeconds=5,failureThreshold=24,timeoutSeconds=3'
+      - '--liveness-probe=httpGet.path=/health,httpGet.port=8080,periodSeconds=15,failureThreshold=3,timeoutSeconds=5'
+      - '--set-secrets=MONGO_URL=MONGO_URL:latest,JWT_SECRET=JWT_SECRET:latest,REDIS_URL=REDIS_URL:latest,CRON_SECRET=CRON_SECRET:latest,ADMIN_PASSWORD=ADMIN_PASSWORD:latest'
+      - '--set-env-vars=DB_NAME=haraj_plus_db,APP_ENV=production,SERVICE_ROLE=ws,SCALE_TIER=${_SCALE_TIER},BACKGROUND_WORKER_MODE=off,JOB_QUEUE_MODE=off,WEB_CONCURRENCY=2,MAX_INFLIGHT_PER_WORKER=0,MONGO_MAX_POOL_SIZE=1,MONGO_MIN_POOL_SIZE=1,MONGO_WAIT_QUEUE_MS=10000,WS_MAX_CONNS_GLOBAL=${_WS_MAX_CONNS_GLOBAL},WS_BUS_SHARDS=${_WS_BUS_SHARDS},WS_PRESENCE_DIRECTED=1,MIGRATION_MODE=job,REDIS_MAX_CONNECTIONS=${_REDIS_MAX_CONNECTIONS},REDIS_CHAT_MAX_CONNECTIONS=${_REDIS_CHAT_MAX_CONNECTIONS}'
+
+substitutions:
+  _API_SERVICE_NAME: 'haraj-api'
+  _IMAGE_TAG: 'latest'
+  _SCALE_TIER: 'growth'
+  _CPU: '2'
+  _MEMORY: '2Gi'
+  _MIN_INSTANCES: '2'
+  _MAX_INSTANCES: '50'
+  _CONCURRENCY: '250'
+  _WS_MAX_CONNS_GLOBAL: '100'
+  _WS_BUS_SHARDS: '1'
+  _REDIS_MAX_CONNECTIONS: '10'
+  _REDIS_CHAT_MAX_CONNECTIONS: '5'
+  # large (100k): _SCALE_TIER=large _MIN_INSTANCES=10 _MAX_INSTANCES=100 _CONCURRENCY=500 _MEMORY=4Gi _WS_MAX_CONNS_GLOBAL=200 _WS_BUS_SHARDS=8 _REDIS_MAX_CONNECTIONS=3 _REDIS_CHAT_MAX_CONNECTIONS=3
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 600s
