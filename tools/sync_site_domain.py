@@ -10,10 +10,15 @@ files cannot, so this tool regenerates them deterministically:
                               Android intent-filter hosts
   render.yaml                 SITE_URL value + sender mailbox host
   cloudbuild.yaml             SITE_URL env var + sender mailbox host
+  vercel.json                 every rewrite destination origin
+                              (BACKEND_ORIGIN, default: current Render)
+  frontend/agent-markdown-proxy.ts  BACKEND_ORIGIN constant
 
 Usage:
   SITE_URL=https://www.example.com python3 tools/sync_site_domain.py
   SITE_URL=https://www.example.com python3 tools/sync_site_domain.py --apply
+  BACKEND_ORIGIN=https://api.example.com \\
+      python3 tools/sync_site_domain.py --apply   # backend migration
   python3 tools/sync_site_domain.py --check   # vs SITE_URL or fallback
 
 Default is a dry-run diff summary; --apply writes. --check exits 1
@@ -110,11 +115,49 @@ def render_cloudbuild_yaml(text, env):
     return text
 
 
+# Reaudit 2026-12-12 defect 1: vercel.json rewrites + the agent
+# markdown proxy pinned the backend origin outside this tool, so a
+# backend migration was manual and unguarded. BACKEND_ORIGIN is its
+# own plug (the API origin may differ from SITE_URL); unset keeps the
+# current Render origin, so --check stays green today and a migration
+# is one env var + --apply.
+DEFAULT_BACKEND_ORIGIN = "https://alhrajplus.onrender.com"
+
+
+def backend_origin(env):
+    raw = str(env.get("BACKEND_ORIGIN")
+              or env.get("BACKEND_PUBLIC_URL") or "").strip()
+    if raw:
+        try:
+            return cfg.normalize_origin(raw)
+        except ValueError:
+            pass
+    return DEFAULT_BACKEND_ORIGIN
+
+
+def render_vercel_json(text, env):
+    # Text-level rewrite: re-dumping the JSON would reformat the whole
+    # hand-maintained file and bury the origin change in noise. Only
+    # absolute rewrite destinations are backend-bound; relative ones
+    # are SPA fallbacks and stay untouched.
+    origin = backend_origin(env)
+    return re.sub(r'("destination":\s*")https://[^"/]+',
+                  rf"\g<1>{origin}", text)
+
+
+def render_agent_proxy(text, env):
+    origin = backend_origin(env)
+    return re.sub(r'(const BACKEND_ORIGIN = ")https://[^"]+(";)',
+                  rf"\g<1>{origin}\g<2>", text)
+
+
 TARGETS = [
     ("frontend/public/index.html", render_index_html),
     ("mobile/app.json", render_app_json),
     ("render.yaml", render_render_yaml),
     ("cloudbuild.yaml", render_cloudbuild_yaml),
+    ("vercel.json", render_vercel_json),
+    ("frontend/agent-markdown-proxy.ts", render_agent_proxy),
 ]
 
 

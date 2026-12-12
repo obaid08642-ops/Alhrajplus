@@ -83,7 +83,7 @@ function LicenceRow({ item, onDone }) {
                 {tr("تحقق من الترخيص لدى جهة الإصدار خارج المنصة قبل الاعتماد — الرقم الكامل غير محفوظ لدينا.")}
             </p>
             <div className="flex flex-col sm:flex-row gap-2">
-                <input value={note} onChange={(e) => setNote(e.target.value)}
+                <input aria-label={tr("ملاحظة المراجعة (اختيارية)")} value={note} onChange={(e) => setNote(e.target.value)}
                     maxLength={300} placeholder={tr("ملاحظة المراجعة (اختيارية)")}
                     className="flex-1 bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 border border-[var(--border)] text-[var(--text)] outline-none font-arabic text-sm" />
                 <label className="flex items-center gap-2 text-xs font-arabic text-[var(--text-muted)]">
@@ -148,7 +148,7 @@ export default function LicenceReviewPanel({ country }) {
                 {STATUSES.map((s) => (
                     <button key={s} onClick={() => setStatus(s)}
                         data-testid={`licence-status-${s}`}
-                        className={`rounded-full px-3 py-1.5 text-xs font-arabic font-black min-h-9 ${status === s ? "bg-[#D4AF37] text-[#0A1128]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
+                        className={`rounded-full px-3 py-1.5 text-xs font-arabic font-black min-h-9 ${status === s ? "bg-[var(--brand-gold)] text-[var(--brand-navy)]" : "bg-[var(--surface-elevated)] text-[var(--text-muted)]"}`}>
                         {tr(STATUS_LABELS[s])}
                     </button>
                 ))}

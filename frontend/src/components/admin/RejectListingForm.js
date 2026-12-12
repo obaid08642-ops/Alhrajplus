@@ -51,7 +51,7 @@ export default function RejectListingForm({ listingId, onDone, onCancel }) {
                 htmlFor={`reject-note-${listingId}`}>
                 {tr("ملاحظة للبائع")} *
             </label>
-            <textarea id={`reject-note-${listingId}`} data-testid={`reject-note-${listingId}`}
+            <textarea aria-label={tr("اشرح للبائع ما يجب إصلاحه — سيرى هذه الملاحظة ويمكنه الاستئناف")} id={`reject-note-${listingId}`} data-testid={`reject-note-${listingId}`}
                 value={note} onChange={(e) => setNote(e.target.value)}
                 rows={2} maxLength={500}
                 placeholder={tr("اشرح للبائع ما يجب إصلاحه — سيرى هذه الملاحظة ويمكنه الاستئناف")}

@@ -41,7 +41,7 @@ export default function VerifySellerPage() {
 
             <form onSubmit={check} className="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-4 sm:p-6 space-y-3">
                 <input
-                    required dir="ltr" inputMode="tel" value={phone}
+                    aria-label={t("رقم الجوال")} required dir="ltr" inputMode="tel" value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+9665xxxxxxxx"
                     className="field text-left"

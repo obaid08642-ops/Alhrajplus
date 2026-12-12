@@ -54,7 +54,7 @@ export default function PriceAlertButton({ listing, variant = "desktop" }) {
         <form onSubmit={submit} className="mb-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3 space-y-2" data-testid={`price-alert-form-${variant}`}>
             <label className="block text-xs font-arabic font-bold text-[var(--text)]">{tr("السعر المستهدف")}</label>
             <div className="flex gap-2">
-                <input type="number" min="1" step="any" required autoFocus value={target} onChange={(e) => setTarget(e.target.value)}
+                <input aria-label={tr("السعر المستهدف")} type="number" min="1" step="any" required autoFocus value={target} onChange={(e) => setTarget(e.target.value)}
                     data-testid={`price-alert-target-${variant}`}
                     className="flex-1 min-w-0 rounded-xl bg-[var(--surface)] border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)]" />
                 <button disabled={busy} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-3 py-2 text-xs font-arabic font-bold disabled:opacity-50" data-testid={`price-alert-submit-${variant}`}>
