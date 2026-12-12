@@ -1,0 +1,26 @@
+appId: com.harajplus.app
+---
+# Wallet (coins only) + seller dashboard + reports/viewings/adjacent/trust/guides
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://wallet
+- extendedWaitUntil:
+    visible:
+      id: "coins-balance"
+    timeout: 20000
+- assertVisible:
+    id: "coins-wallet-card"
+- scroll
+- takeScreenshot: wallet
+- openLink: harajplus://seller-dashboard
+- waitForAnimationToEnd
+- openLink: harajplus://my-reports
+- waitForAnimationToEnd
+- openLink: harajplus://viewings
+- waitForAnimationToEnd
+- openLink: harajplus://adjacent
+- waitForAnimationToEnd
+- openLink: harajplus://trust
+- waitForAnimationToEnd
+- openLink: harajplus://guides
+- waitForAnimationToEnd

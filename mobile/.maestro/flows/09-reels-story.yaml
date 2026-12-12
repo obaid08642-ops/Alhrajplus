@@ -1,0 +1,17 @@
+appId: com.harajplus.app
+---
+# Reels/story tab: swipe, exit
+# tags: guest
+- launchApp
+- tapOn:
+    id: "tab-ReelsTab"
+- waitForAnimationToEnd
+- takeScreenshot: reels
+- swipe:
+    direction: UP
+    duration: 400
+- waitForAnimationToEnd
+- tapOn:
+    id: "reels-exit-btn"
+    optional: true
+- waitForAnimationToEnd

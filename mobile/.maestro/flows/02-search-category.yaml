@@ -1,0 +1,22 @@
+appId: com.harajplus.app
+---
+# Search + categories + city deep links
+# tags: guest
+- launchApp
+- tapOn:
+    id: "home-search-box"
+- extendedWaitUntil:
+    visible: ".*بحث.*"
+    timeout: 10000
+- inputText: "سيارة"
+- pressKey: Enter
+- waitForAnimationToEnd
+- takeScreenshot: search-results
+- openLink: harajplus://categories
+- waitForAnimationToEnd
+- openLink: harajplus://category/cars
+- waitForAnimationToEnd
+- openLink: harajplus://city/riyadh
+- waitForAnimationToEnd
+- openLink: harajplus://map
+- waitForAnimationToEnd

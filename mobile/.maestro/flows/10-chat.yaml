@@ -1,0 +1,19 @@
+appId: com.harajplus.app
+---
+# Chat tab + thread deep link (E2E_SELLER_ID); send only with E2E_SEND=1 account
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- tapOn:
+    id: "tab-ChatTab"
+- waitForAnimationToEnd
+- takeScreenshot: chat-inbox
+- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+- assertVisible:
+    id: "chat-safety-banner"
+    optional: true
+# Sending is a real write to a real user: only on staging with a disposable
+# peer account. Uncomment there:
+# - tapOn: { text: ".*اكتب.*" }
+# - inputText: "رسالة اختبار E2E"
+# - tapOn: { id: "chat-send-btn" }

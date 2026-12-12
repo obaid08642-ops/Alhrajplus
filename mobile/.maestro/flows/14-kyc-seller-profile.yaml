@@ -1,0 +1,22 @@
+appId: com.harajplus.app
+---
+# Task D: public seller profile (guest) + KYC panel gating (signed in).
+# The KYC feature flag is OFF by default pending owner legal sign-off:
+# with the flag off the profile must show NO kyc-panel. Only run the
+# enabled variant against staging with the flag on and a disposable
+# account + synthetic document image — never a real identity document.
+# tags: guest
+# tags: data
+- launchApp
+- openLink: harajplus://seller/${E2E_SELLER_ID}
+- waitForAnimationToEnd
+- assertVisible:
+    id: "seller-listings-more"
+    optional: true
+- takeScreenshot: seller-profile-public
+# Guest follow/chat must route to login, never leak contact details.
+- tapOn:
+    id: "mobile-follow-btn"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: seller-profile-guest-action

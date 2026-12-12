@@ -1,0 +1,25 @@
+appId: com.harajplus.app
+---
+# Profile + account menus (favorites/watchlist/my-listings/offers/following/saved)
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- tapOn:
+    id: "tab-ProfileTab"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "profile-coins-card"
+    optional: true
+- scroll
+- takeScreenshot: profile
+- openLink: harajplus://favorites
+- waitForAnimationToEnd
+- openLink: harajplus://my-listings
+- waitForAnimationToEnd
+- openLink: harajplus://saved-searches
+- waitForAnimationToEnd
+- openLink: harajplus://following
+- waitForAnimationToEnd
+- openLink: harajplus://notifications
+- waitForAnimationToEnd
+- openLink: harajplus://settings
+- waitForAnimationToEnd
