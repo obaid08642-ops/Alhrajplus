@@ -1,7 +1,9 @@
 // Reaudit 2026-12-12 gaps hub (mobile mirror of web ReauditGapsPage):
 // illustrative finance calculator, price trends, seller analytics,
-// auto-reply toggle, shared collections, trade-ins. Bulk CSV import
-// stays web-first (file paste); the API is shared.
+// auto-reply, bundle preset, bulk CSV import (paste), shared
+// collections, trade-ins, showcase/scheduled renew, multi-location
+// search, share-pack and entity lookup — full mirror of the web hub
+// (Axis D parity; same endpoints, same labels).
 import { useCallback, useEffect, useState } from "react";
 import {
     View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet,
@@ -9,11 +11,14 @@ import {
 import api, { formatApiError } from "../api";
 import { colors, shadow } from "../theme";
 import { useCountry } from "../CountryContext";
+import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
+import MyListingPickerMobile from "../components/MyListingPickerMobile";
 
 export function ReauditGapsScreen() {
     const { t } = useI18n();
     const { country } = useCountry();
+    const { user } = useAuth();
     const [error, setError] = useState("");
     const [calc, setCalc] = useState({ price: "", down_payment: "", months: "12", annual_rate_pct: "" });
     const [calcOut, setCalcOut] = useState(null);
@@ -21,19 +26,33 @@ export function ReauditGapsScreen() {
     const [analytics, setAnalytics] = useState(null);
     const [collections, setCollections] = useState([]);
     const [tradeIns, setTradeIns] = useState([]);
+    const [notice, setNotice] = useState("");
+    const [csv, setCsv] = useState("");
+    const [preview, setPreview] = useState(null);
+    const [autoReply, setAutoReply] = useState({ enabled: false, template: "" });
+    const [tiers, setTiers] = useState({ 2: "", 3: "", 5: "" });
+    const [collectionTitle, setCollectionTitle] = useState("");
+    const [places, setPlaces] = useState("");
+    const [placeResults, setPlaceResults] = useState([]);
+    const [listingId, setListingId] = useState("");
+    const [sharePack, setSharePack] = useState(null);
+    const [entityName, setEntityName] = useState("");
+    const [entity, setEntity] = useState(null);
 
     const load = useCallback(async () => {
-        const [tr2, a, col, ti] = await Promise.all([
+        const [tr2, a, col, ti, ar] = await Promise.all([
             api.get("/market/price-trend", { params: { country_code: country, months: 12 } }).catch(() => null),
             api.get("/seller/analytics", { params: { days: 30 } }).catch(() => null),
             api.get("/collections/mine").catch(() => null),
             api.get("/seller/trade-ins").catch(() => null),
+            user ? api.get("/seller/auto-reply").catch(() => null) : null,
         ]);
         if (tr2) setTrend(tr2.data);
         if (a) setAnalytics(a.data);
         if (col) setCollections(col.data.items || []);
         if (ti) setTradeIns(ti.data.items || []);
-    }, [country]);
+        if (ar) setAutoReply({ enabled: !!ar.data.enabled, template: ar.data.template || "" });
+    }, [country, user]);
     useEffect(() => { load(); }, [load]);
 
     const runCalc = async () => {
@@ -52,9 +71,113 @@ export function ReauditGapsScreen() {
         }
     };
 
+    const fail = (e) => setError(formatApiError(e.response?.data?.detail) || t("تعذر تنفيذ الإجراء"));
+    const bulkPreview = async () => {
+        setError(""); setNotice("");
+        try { const r = await api.post("/seller/bulk-import/preview", { csv_text: csv, country_code: country }); setPreview(r.data); }
+        catch (e) { fail(e); }
+    };
+    const bulkCommit = async () => {
+        setError("");
+        try {
+            const r = await api.post("/seller/bulk-import/commit", { csv_text: csv, country_code: country });
+            setNotice(`${t("تم الاستيراد")}: ${r.data.created} / ${r.data.updated} / ${r.data.deleted}`);
+            setPreview(null);
+        } catch (e) { fail(e); }
+    };
+    const saveAutoReply = async () => {
+        setError("");
+        try { await api.put("/seller/auto-reply", autoReply); setNotice(t("تم حفظ الرد الآلي")); }
+        catch (e) { fail(e); }
+    };
+    const previewReply = async () => {
+        setError("");
+        try { const r = await api.post("/seller/auto-reply/preview", autoReply); setNotice(r.data.preview || ""); }
+        catch (e) { fail(e); }
+    };
+    const saveTiers = async () => {
+        setError("");
+        const body = {};
+        Object.entries(tiers).forEach(([k, v]) => { if (v !== "") body[k] = Number(v); });
+        try { await api.put("/seller/bundle-preset", { tiers: body, country_code: country }); setNotice(t("تم حفظ خصم الحزمة")); }
+        catch (e) { fail(e); }
+    };
+    const createCollection = async () => {
+        setError("");
+        try {
+            await api.post("/collections", { title: collectionTitle, listing_ids: [], country_code: country });
+            setCollectionTitle(""); load();
+        } catch (e) { fail(e); }
+    };
+    const joinCollection = async (id) => {
+        setError("");
+        try {
+            await api.post(`/collections/${id}/join`, {});
+            await api.post(`/collections/${id}/items`, { listing_id: listingId });
+            load();
+        } catch (e) { fail(e); }
+    };
+    const searchPlaces = async () => {
+        setError("");
+        try {
+            const r = await api.get("/search/multi-location", { params: { locations: places, country_code: country } });
+            setPlaceResults(r.data.items || []);
+        } catch (e) { fail(e); }
+    };
+    const loadSharePack = async () => {
+        setError("");
+        try {
+            const r = await api.get(`/listings/${listingId}/share-pack`, { params: { country_code: country } });
+            setSharePack(r.data);
+        } catch (e) { fail(e); }
+    };
+    const tradeIn = async () => {
+        setError("");
+        try {
+            await api.post(`/listings/${listingId}/trade-in`, { trade_in_value: 0, trade_in_title: t("طلبات الاستبدال"), country_code: country });
+            setNotice(t("طلبات الاستبدال"));
+        } catch (e) { fail(e); }
+    };
+    const showcase = async () => {
+        setError("");
+        try {
+            await api.post("/seller/showcase", { listing_ids: [listingId], idempotency_key: `showcase-${listingId}-${Date.now()}` });
+            setNotice(t("أدوات البائع والبحث"));
+        } catch (e) { fail(e); }
+    };
+    const scheduleRenew = async () => {
+        setError("");
+        try {
+            await api.post("/seller/scheduled-renew", { listing_id: listingId, run_at: new Date(Date.now() + 86400000).toISOString() });
+            setNotice(t("أدوات البائع والبحث"));
+        } catch (e) { fail(e); }
+    };
+    const loadEntity = async () => {
+        setError("");
+        try {
+            const slug = entityName.trim().replace(/\s+/g, "-");
+            const kind = "compound";
+            const r = await api.get(`/entities/${kind}/${slug}`, { params: { country_code: country } });
+            setEntity(r.data);
+            const preset = user ? await api.get(`/sellers/${user.id}/bundle-preset`, { params: { country_code: country } }).catch(() => null) : null;
+            if (preset?.data?.tiers) setTiers({ 2: preset.data.tiers["2"] || "", 3: preset.data.tiers["3"] || "", 5: preset.data.tiers["5"] || "" });
+        } catch (e) { fail(e); }
+    };
+
     return (
         <ScrollView style={s.wrap} contentContainerStyle={s.content}>
             {!!error && <Text style={s.error}>{error}</Text>}
+            {!!notice && <Text style={s.notice}>{notice}</Text>}
+            {user ? (
+                <View style={[s.section, shadow.card]} testID="bulk-import">
+                    <Text style={s.title}>{t("استيراد إعلانات جماعي للمعارض")}</Text>
+                    <Text style={s.muted}>{t("الصق CSV بعناوين: external_id,title,description,price,category,city — المعاينة قبل النشر، وكل صف يمر ببوابات الإشراف")}</Text>
+                    <TextInput accessibilityLabel={t("استيراد إعلانات جماعي للمعارض")} style={s.input} multiline value={csv} onChangeText={setCsv} />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={bulkPreview}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تنفيذ الاستيراد")} style={[s.btn, !preview && s.disabled]} disabled={!preview} onPress={bulkCommit}><Text style={s.btnText}>{t("تنفيذ الاستيراد")}</Text></TouchableOpacity>
+                    {preview ? <Text style={s.body}>{t("صفوف صالحة")}: {preview.valid} / {preview.total}{preview.invalid ? ` — ${t("غير صالحة")}: ${preview.invalid}` : ""}</Text> : null}
+                </View>
+            ) : null}
             <View style={[s.section, shadow.card]} testID="finance-calc">
                 <Text style={s.title}>{t("حاسبة تمويل توضيحية")}</Text>
                 <TextInput accessibilityLabel={t("السعر")} style={s.input} keyboardType="numeric"
@@ -116,6 +239,65 @@ export function ReauditGapsScreen() {
                     ))}
                 </View>
             ) : null}
+
+            {user ? (
+                <View style={[s.section, shadow.card]} testID="auto-reply">
+                    <Text style={s.title}>{t("رد آلي بموافقتك")}</Text>
+                    <TouchableOpacity accessibilityRole="switch" accessibilityState={{ checked: autoReply.enabled }}
+                        accessibilityLabel={t("تفعيل الرد الآلي على سؤال التوفر")}
+                        onPress={() => setAutoReply({ ...autoReply, enabled: !autoReply.enabled })}>
+                        <Text style={s.body}>{autoReply.enabled ? "✓ " : ""}{t("تفعيل الرد الآلي على سؤال التوفر")}</Text>
+                    </TouchableOpacity>
+                    <TextInput accessibilityLabel={t("رد آلي بموافقتك")} style={s.input} multiline value={autoReply.template}
+                        placeholder={t("نعم، {title} ما زال متاحًا بسعر {price} في {city}")}
+                        onChangeText={(v) => setAutoReply({ ...autoReply, template: v })} />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} style={s.btn} onPress={saveAutoReply}><Text style={s.btnText}>{t("حفظ")}</Text></TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={previewReply}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                </View>
+            ) : null}
+
+            {user ? (
+                <View style={[s.section, shadow.card]} testID="bundle-preset">
+                    <Text style={s.title}>{t("خصم حزمة معد مسبقًا")}</Text>
+                    {[2, 3, 5].map((n) => (
+                        <TextInput key={n} accessibilityLabel={`${n}+`} style={s.input} keyboardType="numeric"
+                            placeholder={`${n}+ %`} value={String(tiers[n])}
+                            onChangeText={(v) => setTiers({ ...tiers, [n]: v })} />
+                    ))}
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حفظ")} style={s.btn} onPress={saveTiers}><Text style={s.btnText}>{t("حفظ")}</Text></TouchableOpacity>
+                </View>
+            ) : null}
+
+            {user ? (
+                <View style={[s.section, shadow.card]} testID="collections-create">
+                    <Text style={s.title}>{t("مجموعات مشتركة")}</Text>
+                    <TextInput accessibilityLabel={t("مجموعات مشتركة")} style={s.input} value={collectionTitle}
+                        placeholder={t("اسم المجموعة")} onChangeText={setCollectionTitle} />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إنشاء")} style={s.btn} onPress={createCollection}><Text style={s.btnText}>{t("إنشاء")}</Text></TouchableOpacity>
+                </View>
+            ) : null}
+
+            <View style={[s.section, shadow.card]} testID="multi-location">
+                <Text style={s.title}>{t("أدوات البائع والبحث")}</Text>
+                <TextInput accessibilityLabel={t("أدوات البائع والبحث")} style={s.input} value={places}
+                    placeholder={t("ابحث عن مدينة...")} onChangeText={setPlaces} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={searchPlaces}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                {placeResults.map((i) => <Text key={i.id} style={s.body}>{i.title}</Text>)}
+                <MyListingPickerMobile value={listingId} onChange={setListingId} countryCode={country} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="QR" style={s.btn} onPress={loadSharePack}><Text style={s.btnText}>QR</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("طلبات الاستبدال")} style={s.btn} onPress={tradeIn}><Text style={s.btnText}>{t("طلبات الاستبدال")}</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Showcase" style={s.btn} onPress={showcase}><Text style={s.btnText}>Showcase</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={scheduleRenew}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                {sharePack ? <Text style={s.body}>{sharePack.qr_payload}</Text> : null}
+                <TextInput accessibilityLabel={t("مجموعات مشتركة")} style={s.input} value={entityName} onChangeText={setEntityName} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("معاينة")} style={s.btn} onPress={loadEntity}><Text style={s.btnText}>{t("معاينة")}</Text></TouchableOpacity>
+                {entity ? <Text style={s.body}>{entity.name}: {entity.capsule.listing_count}</Text> : null}
+                {collections.map((c) => (
+                    <TouchableOpacity key={c.id} accessibilityRole="button" accessibilityLabel={c.title} style={s.btn} onPress={() => joinCollection(c.id)}>
+                        <Text style={s.btnText}>{c.title}</Text>
+                    </TouchableOpacity>
+                ))}
+            </View>
         </ScrollView>
     );
 }
@@ -128,6 +310,8 @@ const s = StyleSheet.create({
     body: { fontSize: 14, color: colors.text },
     muted: { fontSize: 12, color: colors.textMuted },
     error: { fontSize: 14, color: "#DC2626" },
+    notice: { fontSize: 14, color: "#15803D" },
+    disabled: { opacity: 0.5 },
     input: {
         borderWidth: 1, borderColor: colors.border, borderRadius: 12,
         paddingHorizontal: 12, paddingVertical: 10, color: colors.text,

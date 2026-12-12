@@ -19,8 +19,10 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import ListingCard from "../components/ListingCard";
+import HighlightedText from "../highlight";
 import LocationPicker, { selectionIds, selectionPathLabel, leafNode } from "../components/LocationPicker";
 import TaxonomyFiltersMobile, { cfParams, activeFilterCount as cfActiveCount } from "../components/TaxonomyFiltersMobile";
+import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "../cursorPaging";
 const {
   width: SCREEN_W
 } = Dimensions.get("window");
@@ -64,9 +66,40 @@ export default function SearchScreen({
   const initialCat = route.params?.category || "";
   const [q, setQ] = useState(initialQ);
   const [suggestions, setSuggestions] = useState([]);
+  // Web parity: recent search history (TopBar /search/history).
+  const [history, setHistory] = useState([]);
+  const [trending, setTrending] = useState([]);
+  useEffect(() => {
+    api.get("/search/trending", { params: { limit: 8 } })
+      .then(({ data }) => setTrending(Array.isArray(data) ? data : data?.items || []))
+      .catch(() => setTrending([]));
+    api.get("/search/history", { params: { limit: 8 } })
+      .then(({ data }) => setHistory(Array.isArray(data) ? data : data?.items || []))
+      .catch(() => setHistory([]));
+  }, []);
+  const removeHistoryItem = async (item) => {
+    const id = item.id || item.query || item;
+    try { await api.delete("/search/history", { data: { query: id } }); } catch (_) {}
+    setHistory(h => h.filter(x => (x.id || x.query || x) !== id));
+  };
+  const clearHistory = async () => {
+    try { await api.delete("/search/history", { data: { all: true } }); } catch (_) {}
+    setHistory([]);
+  };
   const [showSugg, setShowSugg] = useState(false);
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  // Load-more paging: keyset next_cursor for newest/oldest, offset
+  // ?page= fallback for other sorts / older backends (cursorPaging).
+  const [page, setPage] = useState(1);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMoreInflightRef = useRef(false);
+  // Params of the search currently on screen; load-more must page
+  // that exact query, not half-typed filter state.
+  const lastSearchParamsRef = useRef(null);
+  const searchSeqRef = useRef(0);
   const [refreshing, setRefreshing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [categories, setCategories] = useState([]);
@@ -92,6 +125,7 @@ export default function SearchScreen({
     photoOnly: false
   });
   const debounceRef = useRef(null);
+  const suggSeqRef = useRef(0);
   const [voiceRec, setVoiceRec] = useState(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
@@ -187,7 +221,8 @@ export default function SearchScreen({
 
   // Suggestion fetching (debounced)
   useEffect(() => {
-    if (!q || q.length < 2) {
+    const seq = ++suggSeqRef.current;
+    if (!q || q.trim().length < 2) {
       setSuggestions([]);
       return;
     }
@@ -202,9 +237,9 @@ export default function SearchScreen({
             limit: 8
           }
         });
-        setSuggestions(data?.items || data || []);
+        if (seq === suggSeqRef.current) setSuggestions(data?.items || data || []);
       } catch (_) {
-        setSuggestions([]);
+        if (seq === suggSeqRef.current) setSuggestions([]);
       }
     }, 220);
     return () => debounceRef.current && clearTimeout(debounceRef.current);
@@ -212,8 +247,10 @@ export default function SearchScreen({
 
   // Build params from current state
   const buildParams = useCallback(() => {
+    // Backend caps /listings at 20/page; asking for the cap makes a
+    // full page recognisable for load-more.
     const p = {
-      limit: 30
+      limit: LISTINGS_PAGE_LIMIT
     };
     if (q) p.q = q;
     if (filters.category) p.category = filters.category;
@@ -235,6 +272,7 @@ export default function SearchScreen({
     const query = term ?? q;
     setLoading(true);
     setShowSugg(false);
+    const seq = ++searchSeqRef.current;
     try {
       const p = buildParams();
       if (term !== undefined) p.q = term;
@@ -243,7 +281,13 @@ export default function SearchScreen({
       } = await api.get("/listings", {
         params: p
       });
-      setResults(data?.items || []);
+      if (seq !== searchSeqRef.current) return;
+      const first = listingPageState(data);
+      lastSearchParamsRef.current = p;
+      setResults(first.items);
+      setPage(1);
+      setNextCursor(first.nextCursor);
+      setHasMore(first.hasMore);
       if (query) {
         try {
           await api.post("/search/log", {
@@ -252,6 +296,13 @@ export default function SearchScreen({
           });
         } catch (_) {}
         // Also save a re-engageable search event (smart notifications).
+        if ((query || "").trim().length >= 2
+            && (data?.items || []).length === 0) {
+          // Dialect dictionary learning from empty search.
+          api.post("/search/empty", {
+            term: (query || "").trim(), result_count: 0,
+          }).catch(() => {});
+        }
         if ((query || "").trim().length >= 2) {
           api.post("/users/me/search-event", {
             query: (query || "").trim(),
@@ -260,12 +311,57 @@ export default function SearchScreen({
         }
       }
     } catch (_) {
-      setResults([]);
+      if (seq === searchSeqRef.current) {
+        setResults([]);
+        setNextCursor(null);
+        setHasMore(false);
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [q, buildParams]);
+  const loadMoreResults = useCallback(async () => {
+    if (loading || loadingMore || !hasMore || loadMoreInflightRef.current) return;
+    const base = lastSearchParamsRef.current;
+    if (!base) return;
+    loadMoreInflightRef.current = true;
+    setLoadingMore(true);
+    const seq = searchSeqRef.current;
+    const usedCursor = nextCursor;
+    try {
+      const {
+        data
+      } = await api.get("/listings", {
+        params: {
+          ...base,
+          ...nextListingPageParams({
+            cursor: usedCursor,
+            page,
+            sort: base.sort
+          })
+        }
+      });
+      // A newer search replaced the results mid-flight: drop this page.
+      if (seq !== searchSeqRef.current) return;
+      const next = listingPageState(data, {
+        loaded: results.length
+      });
+      setResults(prev => appendUniqueById(prev, next.items));
+      setPage(p => p + 1);
+      setNextCursor(next.nextCursor);
+      setHasMore(next.hasMore);
+    } catch (_) {
+      // A rejected cursor (422) drops to the offset fallback for one
+      // retry; an offset failure ends paging (onEndReached refires).
+      if (seq === searchSeqRef.current) {
+        if (usedCursor) setNextCursor(null);else setHasMore(false);
+      }
+    } finally {
+      setLoadingMore(false);
+      loadMoreInflightRef.current = false;
+    }
+  }, [loading, loadingMore, hasMore, nextCursor, page, results.length]);
 
   // Initial search if we got a query/category param
   useEffect(() => {
@@ -369,6 +465,9 @@ export default function SearchScreen({
                     {q.length > 0 ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث")} onPress={() => {
           setQ("");
           setResults([]);
+          setNextCursor(null);
+          setHasMore(false);
+          lastSearchParamsRef.current = null;
           setSuggestions([]);
         }} hitSlop={6}>
                             <X size={16} color={colors.textMuted} />
@@ -427,13 +526,45 @@ export default function SearchScreen({
             {showSugg && suggestions.length > 0 && <View style={s.suggBox}>
                     {suggestions.map((sug, i) => {
         const text = typeof sug === "string" ? sug : sug.text || sug.query || "";
-        return <TouchableOpacity key={i} onPress={() => {
+        return <TouchableOpacity key={i} accessibilityRole="button" accessibilityLabel={text} onPress={() => {
           setQ(text);
           runSearch(text);
         }} style={s.suggRow}>
                                 <Search size={13} color={colors.textMuted} />
+                                <HighlightedText text={text} query={q} style={s.suggText} />
+                            </TouchableOpacity>;
+      })}
+                </View>}
+
+            {!q && trending.length > 0 && <View style={s.suggBox} testID="search-trending">
+                    <Text style={[s.suggText, { paddingHorizontal: 12, paddingVertical: 8 }]}>{t("الأكثر بحثاً")}</Text>
+                    {trending.map((h, i) => {
+        const text = typeof h === "string" ? h : h.query || h.text || h.term || "";
+        if (!text) return null;
+        return <TouchableOpacity key={i} onPress={() => { setQ(text); runSearch(text); }} style={s.suggRow}>
+                                <Search size={13} color={colors.textMuted} />
                                 <Text style={s.suggText}>{text}</Text>
                             </TouchableOpacity>;
+      })}
+                </View>}
+
+            {!q && history.length > 0 && <View style={s.suggBox} testID="search-history">
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 12, paddingVertical: 8 }}>
+                        <Text style={s.suggText}>{t("سجل البحث")}</Text>
+                        <TouchableOpacity onPress={clearHistory} testID="search-history-clear"><Text style={s.suggText}>{t("مسح الكل")}</Text></TouchableOpacity>
+                    </View>
+                    {history.map((h, i) => {
+        const text = typeof h === "string" ? h : h.query || h.text || "";
+        if (!text) return null;
+        return <View key={h.id || i} style={{ flexDirection: "row", alignItems: "center" }}>
+                            <TouchableOpacity onPress={() => { setQ(text); runSearch(text); }} style={[s.suggRow, { flex: 1 }]}>
+                                <Search size={13} color={colors.textMuted} />
+                                <Text style={s.suggText}>{text}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => removeHistoryItem(h)} testID={`search-history-remove-${i}`} accessibilityLabel={t("حذف")} style={{ padding: 10 }}>
+                                <Text style={s.suggText}>×</Text>
+                            </TouchableOpacity>
+                        </View>;
       })}
                 </View>}
 
@@ -459,7 +590,7 @@ export default function SearchScreen({
     }) => <View style={{
       width: CARD_W
     }}>
-                            <ListingCard listing={item} />
+                            <ListingCard listing={item} highlightQuery={q} />
                         </View>} ListHeaderComponent={results.length > 0 ? <View style={s.resultsHeader}>
                             <Text style={s.resultsCount}>{results.length} {t("نتيجة")}</Text>
                             <View style={{
@@ -477,7 +608,16 @@ export default function SearchScreen({
           }]}>{t("حفظ البحث")}</Text>
                                 </TouchableOpacity>
                             </View>
-                        </View> : null} />}
+                        </View> : null} onEndReached={loadMoreResults} onEndReachedThreshold={0.6} ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.primary} style={{
+      marginVertical: 16
+    }} /> : hasMore && results.length > 0 ? <TouchableOpacity onPress={loadMoreResults} testID="search-load-more" accessibilityRole="button" accessibilityLabel={t("عرض المزيد")} style={[s.headerActionBtn, s.headerActionPrimary, {
+      alignSelf: "center",
+      marginVertical: 16,
+      paddingHorizontal: 24,
+      paddingVertical: 10
+    }]}><Text style={[s.headerActionText, {
+        color: "#fff"
+      }]}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} />}
 
             {/* Filters Modal */}
             <FiltersModal visible={filtersOpen} onClose={() => setFiltersOpen(false)} filters={filters} setFilters={setFilters} categories={categories} country={country} onApply={() => {
@@ -697,8 +837,8 @@ const s = StyleSheet.create({
     fontWeight: "700",
   },
   headBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center"
@@ -879,8 +1019,8 @@ const s = StyleSheet.create({
     color: colors.text
   },
   modalCloseX: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     borderRadius: 999,
     backgroundColor: colors.surfaceElevated,
     alignItems: "center",

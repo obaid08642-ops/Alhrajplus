@@ -3,7 +3,7 @@
  * Tapped from the seller card on any listing detail.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, TextInput, Modal, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, TextInput, Modal, KeyboardAvoidingView, Platform, Image } from "react-native";
 import api from "../api";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
@@ -34,6 +34,7 @@ export default function SellerProfileScreen({
   const [ratings, setRatings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [following, setFollowing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [showRate, setShowRate] = useState(false);
   const [stars, setStars] = useState(5);
@@ -100,6 +101,18 @@ export default function SellerProfileScreen({
       Alert.alert(t("خطأ"), t("حدث خطأ. حاول مرة أخرى."));
     }
   };
+  const loadMoreListings = async () => {
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get(`/sellers/${sellerId}/listings`, {
+        params: { limit: 20, skip: listings.length },
+      });
+      const next = data?.items || [];
+      setListings((prev) => [...prev, ...next.filter(
+        (n) => !prev.some((x) => x.id === n.id))]);
+      setListingTotal(Number(data?.total || listingTotal));
+    } catch (_) {} finally { setLoadingMore(false); }
+  };
   const submitRating = async () => {
     try {
       await api.post(`/sellers/${sellerId}/ratings`, {
@@ -132,25 +145,27 @@ export default function SellerProfileScreen({
     </View>;
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]}>
             <View style={[s.header, { paddingTop: 18 }]}>
-                <View style={s.avatar}><Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text></View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color={theme.colors.primary} /> : null}</View>
+                <View style={s.avatar}>{(seller.store_logo || seller.avatar_url) ? <Image source={{ uri: seller.store_logo || seller.avatar_url }} style={{ width: 80, height: 80, borderRadius: 40 }} accessibilityLabel={seller.store_name || seller.name || ""} /> : <Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text>}</View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color="#059669" accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
                 {blocked && <Text style={[s.muted, { color: "#DC2626", fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
                 {(seller.store_description || seller.bio) ? <Text style={s.bio}>{seller.store_description || seller.bio}</Text> : null}
                 {seller.store_slug ? <Text style={s.muted}>{seller.store_slug}</Text> : null}
+                {(seller.city || seller.created_at) ? <Text style={s.muted}>{[seller.city, seller.created_at ? `${t("عضو منذ")} ${new Date(seller.created_at).getFullYear()}` : null].filter(Boolean).join(" · ")}</Text> : null}
+                {seller.verified ? <Text style={[s.muted, { color: "#059669", fontWeight: "800" }]}>{t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}</Text> : null}
                 <View style={s.stats}>
                     <View style={s.stat}><Text style={s.statNum}>{seller.rating_avg || "—"}</Text><View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}><Star size={11} color={theme.colors.textMuted} /><Text style={s.statLbl}>{t("التقييم")}</Text></View></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.rating_count || 0}</Text><Text style={s.statLbl}>{t("تقييمات")}</Text></View>
                     <View style={s.stat}><Text style={s.statNum}>{seller.followers || 0}</Text><Text style={s.statLbl}>{t("متابعون")}</Text></View>
                     <View style={s.stat}><Text style={s.statNum}>{listingTotal || listings.length}</Text><Text style={s.statLbl}>{t("إعلانات")}</Text></View>
                 </View>
-                {user && user.id !== sellerId && <View style={s.actionRow}>
+                {(!user || user.id !== sellerId) && <View style={s.actionRow}>
                         <TouchableOpacity onPress={toggleFollow} style={[s.actionBtn, following && s.actionBtnActive]} testID="mobile-follow-btn">
                             <Text style={[s.actionText, following && s.actionTextActive]}>{following ? t("متابَع") : t("متابعة")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => setShowRate(true)} style={[s.actionBtn, { flexDirection: "row", alignItems: "center", gap: 5 }]} testID="mobile-rate-btn">
+                        <TouchableOpacity onPress={() => !user ? navigation.navigate("Login") : setShowRate(true)} style={[s.actionBtn, { flexDirection: "row", alignItems: "center", gap: 5 }]} testID="mobile-rate-btn">
                             <Star size={15} color={theme.colors.text} /><Text style={s.actionText}>{t("تقييم")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مراسلة البائع")} onPress={() => navigation.navigate("Chat", {
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("مراسلة البائع")} onPress={() => !user ? navigation.navigate("Login") : navigation.navigate("Chat", {
           to: sellerId,
           seller_id: sellerId,
           seller_name: seller.name,
@@ -231,6 +246,7 @@ export default function SellerProfileScreen({
     }}>
                         <ListingCard listing={item} />
                     </View>} ListEmptyComponent={<Text style={s.muted}>{t("لا توجد بيانات")}</Text>} />
+            {listings.length < listingTotal && <TouchableOpacity onPress={loadMoreListings} disabled={loadingMore} testID="seller-listings-more" style={[s.actionBtn, { alignSelf: "center", marginTop: 8 }]}><Text style={s.actionText}>{loadingMore ? t("جاري التحميل...") : t("عرض المزيد")}</Text></TouchableOpacity>}
 
             <Text style={s.sectionTitle}>{t("التقييمات")}</Text>
             {ratings.length === 0 ? <Text style={s.muted}>{t("لا توجد تقييمات بعد")}</Text> : ratings.map(r => <View key={r.id} style={s.ratingItem}>

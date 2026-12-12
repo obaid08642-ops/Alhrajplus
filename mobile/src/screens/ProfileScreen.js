@@ -16,6 +16,7 @@ import api, { formatApiError } from "../api";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import CountrySwitcher from "../components/CountrySwitcher";
+import KycPanelMobile from "../components/KycPanelMobile";
 export default function ProfileScreen() {
   const { t } = useI18n();
   const { isDark, palette } = useThemeMode();
@@ -215,6 +216,8 @@ export default function ProfileScreen() {
                     </View>
                 </View>}
 
+            <KycPanelMobile />
+
             {/* Quick actions grid */}
             <View style={s.quickGrid}>
                 <QuickTile icon={ListIcon} label={t("إعلاناتي")} tint="#3B82F6" tintBg="#DBEAFE" onPress={() => nav.navigate("MyListings")} />
@@ -261,6 +264,14 @@ export default function ProfileScreen() {
                 <MenuRow icon={CalendarClock} label={t("الحزم والحجز والإيجار والمقايضة")} onPress={() => nav.navigate("Adjacent")} testID="menu-adjacent" />
                 <MenuRow icon={CalendarClock} label={t("مركز الثقة — التقييم الأعمى والجدية والتوثيق")} onPress={() => nav.navigate("Trust")} testID="menu-trust" />
                 <MenuRow icon={BookOpen} label={t("أدلة الشراء الآمن")} onPress={() => nav.navigate("Guides")} testID="menu-guides" />
+                <MenuRow icon={Settings} label={t("أدوات البائع والبحث")} onPress={() => nav.navigate("SellerTools")} testID="menu-seller-tools" />
+                <MenuRow icon={Flag} label={t("الإعلانات المخفية")} onPress={() => nav.navigate("HiddenListings")} testID="menu-hidden-listings" />
+                <MenuRow icon={Shield} label={t("التحقق من البائع")} onPress={() => nav.navigate("VerifySeller")} testID="menu-verify-seller" />
+                <MenuRow icon={BookOpen} label={t("مقارنة منصات الإعلانات المبوبة")} onPress={() => nav.navigate("Compare")} testID="menu-compare" />
+                <MenuRow icon={BookOpen} label={t("تقرير أسعار السوق")} onPress={() => nav.navigate("MarketReport")} testID="menu-market-report" />
+                <MenuRow icon={Flag} label={t("طلبات الشراء")} onPress={() => nav.navigate("BuyRequests")} testID="menu-buy-requests" />
+                <MenuRow icon={FileText} label={t("تقديماتي")} onPress={() => nav.navigate("MyApplications")} testID="menu-my-applications" />
+                <MenuRow icon={Settings} label={t("ملف سيارتي")} onPress={() => nav.navigate("MyCars")} testID="menu-my-cars" />
                 <MenuRow icon={Bell} label={t("الإشعارات")} onPress={() => nav.navigate("Notifications")} />
                 <MenuRow icon={Settings} label={t("الإعدادات")} onPress={() => nav.navigate("Settings")} />
                 {canAccessAdmin && <MenuRow icon={Shield} label={t("لوحة الإدارة")} onPress={() => nav.navigate("AdminDashboard")} testID="menu-admin-dashboard" />}

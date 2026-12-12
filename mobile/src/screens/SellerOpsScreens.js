@@ -24,6 +24,7 @@ import {
     AppealBlockMobile, ReconfirmPromptMobile, ReportTimelineMobile,
     useDateFmtMobile,
 } from "../components/SellerOpsBitsMobile";
+import SellerFeaturePanelsMobile from "../components/SellerFeaturePanelsMobile";
 import {
     DASHBOARD_BUCKET_LABELS, REPORT_CATEGORY_LABELS,
     REPORT_OUTCOME_LABELS, REPORT_SEVERITY_LABELS, REPORT_STATUS_LABELS,
@@ -236,6 +237,9 @@ export function SellerDashboardScreen({ navigation }) {
                             ))}
                         </Section>
                     )}
+
+                    <SellerFeaturePanelsMobile country={country}
+                        userId={user?.id} navigation={navigation} />
 
                     {due.length === 0 && !(lists.expiring_soon || []).length
                         && !(lists.rejected || []).length && (
