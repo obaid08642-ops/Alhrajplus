@@ -67,10 +67,22 @@ class _Listings:
         return None
 
 
+class _EmptyColl:
+    def find(self, *_a, **_k):
+        async def _gen():
+            if False:
+                yield None
+        return _gen()
+
+    async def find_one(self, *_a, **_k):
+        return None
+
+
 class _OfferDb:
     def __init__(self, offer):
         self.listing_offers = _Offers(offer)
         self.listings = _Listings()
+        self.blocks = _EmptyColl()
 
 
 def test_buyer_cannot_accept_pending_offer_but_can_accept_counter(monkeypatch):

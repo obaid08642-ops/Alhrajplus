@@ -16,7 +16,11 @@ import server
 import trust_lifecycle as trust
 from site_controls import moderation_needs_review
 
-NOW = datetime(2026, 12, 10, tzinfo=timezone.utc)
+# Wall-clock anchored: the auction fixture feeds
+# public_listing_filter, which compares auction_end_at against real
+# now — a fixed calendar NOW made every bid 404 once NOW+2d passed.
+# All assertions are relative to NOW.
+NOW = datetime.now(timezone.utc)
 
 
 # --------------------------------------------------------------- fake mongo

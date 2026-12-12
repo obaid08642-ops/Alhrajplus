@@ -95,7 +95,9 @@ def test_listing_detail_returns_only_a_fresh_requested_localization():
         assert french["description"] == "وصف عربي أصلي ودقيق"
         assert "seo_content_language" not in french
         assert french["seo_available_languages"] == ["ar", "en"]
-        assert len(fake_db.listings.view_updates) == 2
+        # Repeat detail hits inside the window dedupe (Smoke15-B
+        # anti-inflation): two language loads, one counted view.
+        assert len(fake_db.listings.view_updates) == 1
     finally:
         server.db = previous_db
 

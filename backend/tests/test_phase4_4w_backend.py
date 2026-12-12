@@ -57,7 +57,9 @@ def _match(doc, query):
                 if op == "$exists" and exists != bool(arg):
                     return False
                 if op == "$not":
-                    rx = arg.get("$regex")
+                    # arg may be a dict {"$regex": ...} or a bson Regex
+                    rx = arg.get("$regex") if isinstance(arg, dict) \
+                        else getattr(arg, "pattern", arg)
                     if rx and isinstance(val, str) and re.search(rx, val):
                         return False
                 if op == "$regex" and not (isinstance(val, str) and re.search(arg, val, re.I if cond.get("$options") == "i" else 0)):
@@ -517,9 +519,18 @@ def test_media_cleanup_scan_folder_and_delete_in_use(monkeypatch):
     url = "https://res.cloudinary.com/demo/image/upload/v1/listings/keep.jpg"
     fake = _DB(listings=[listing("l1", images=[url])])
     monkeypatch.setattr(server, "db", fake)
+    # Unknown folder is a 422; "avatars" is a valid folder since
+    # POST90, so with Cloudinary unconfigured it must answer an
+    # honest 503 (never a 500 leaking the SDK exception).
+    with pytest.raises(HTTPException) as e:
+        run(server.admin_media_cleanup_scan(folder="bogus"))
+    assert e.value.status_code == 422
+    for var in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY",
+                "CLOUDINARY_API_SECRET"):
+        monkeypatch.delenv(var, raising=False)
     with pytest.raises(HTTPException) as e:
         run(server.admin_media_cleanup_scan(folder="avatars"))
-    assert e.value.status_code == 422
+    assert e.value.status_code == 503
     destroyed = []
 
     class _Uploader:
@@ -530,7 +541,7 @@ def test_media_cleanup_scan_folder_and_delete_in_use(monkeypatch):
 
     monkeypatch.setattr(server.cloudinary, "uploader", _Uploader)
     res = run(server.admin_media_cleanup_delete(
-        {"items": [{"public_id": "listings/keep"},
+        {"confirm": "DELETE_MEDIA", "items": [{"public_id": "listings/keep"},
                    {"public_id": "listings/orphan"},
                    {"public_id": "x", "resource_type": "bogus"},
                    "junk"]},
@@ -583,7 +594,8 @@ def test_voice_history_projection_direction_and_scope(monkeypatch):
              "country_code": "SA", "status": "ended",
              "created_at": "2026-01-02T00:00:00+00:00"}]
     monkeypatch.setattr(server, "db", _DB(call_sessions=rows))
-    out = run(server.voice_call_history(50, dict(USER)))
+    from fastapi import Response as _Resp
+    out = run(server.voice_call_history(_Resp(), 50, dict(USER)))
     assert [r["id"] for r in out] == ["c1"]
     assert "pending_signals" not in out[0]
     assert out[0]["direction"] == "outgoing" and out[0]["peer_id"] == "u2"

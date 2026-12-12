@@ -446,8 +446,12 @@ def test_index_registry_closure_additions():
     assert ("ai_usage_events", (("created_at", -1),)) in reg
     assert ("ads", (("placement", 1), ("country_code", 1))) in reg
     assert ("buy_requests", (("expires_at", 1),)) in reg
-    for coll, keys in (("draft_listings", (("user_id", 1),)),
-                       ("search_events", (("user_id", 1),)),
+    # draft_listings retired (no writer after the legacy route
+    # went): the nudge index lives on listing_drafts instead.
+    assert ("listing_drafts", (("status", 1), ("kind", 1),
+            ("abandoned_reminded_at", 1), ("updated_at", 1))) in reg
+    assert not any(c == "draft_listings" for c, _ in reg)
+    for coll, keys in (("search_events", (("user_id", 1),)),
                        ("job_applications",
                         (("listing_id", 1), ("applicant_id", 1)))):
         kw = reg[(coll, keys)]

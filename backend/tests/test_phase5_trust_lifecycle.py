@@ -1,6 +1,7 @@
 """Phase 5 slice 5B: honest trust tiers, expiry lifecycle, map search,
 masked-number stub. Pure logic + fake-db worker/renew/map."""
 import asyncio
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -12,7 +13,11 @@ import server
 import trust_lifecycle as tl
 from search_engine import public_listing_filter
 
-NOW = datetime(2026, 12, 10, tzinfo=timezone.utc)
+# Wall-clock anchored: fixtures feed public_listing_filter, which
+# compares expires_at/auction_end_at against real now — a fixed
+# calendar NOW turned these tests into time bombs (map + masked-call
+# 404s once NOW+2d passed). All assertions are relative to NOW.
+NOW = datetime.now(timezone.utc)
 
 
 def run(coro):
@@ -167,16 +172,44 @@ def _match(row, flt):
                     return False
                 elif op == "$ne" and val == target:
                     return False
-                elif op == "$in" and val not in target:
+                elif op == "$in" and val not in target and not (
+                        isinstance(val, list)
+                        and any(v in target for v in val)):
+                    return False
+                elif op == "$nin" and (val in target or (
+                        isinstance(val, list)
+                        and any(v in target for v in val))):
+                    return False
+                elif op == "$all" and not (
+                        isinstance(val, list)
+                        and all(t in val for t in target)):
+                    # Unhandled $all previously matched every row, so
+                    # map q=جديد leaked the legacy pin.
                     return False
                 elif op == "$gt" and not (val is not None and val > target):
                     return False
                 elif op == "$gte" and not (val is not None and val >= target):
                     return False
+                elif op == "$lt" and not (val is not None and val < target):
+                    return False
                 elif op == "$lte" and not (val is not None and val <= target):
                     return False
+                elif op == "$type" and target == "number" and not (
+                        isinstance(val, (int, float))
+                        and not isinstance(val, bool)):
+                    return False
+                elif op == "$not":
+                    pattern = getattr(target, "pattern", None) or str(
+                        target.get("$regex", "") if isinstance(
+                            target, dict) else target)
+                    if pattern and re.search(
+                            pattern, str(val or ""), re.I):
+                        return False
                 elif op == "$regex" and target not in str(val or ""):
                     return False
+        elif isinstance(val, list):
+            if cond not in val:  # multikey equality (search_tokens)
+                return False
         elif val != cond:
             return False
     return True
@@ -317,6 +350,7 @@ class _DB:
             {"seller_id": "seller1", "stars": 4},
         ])
         self.reports = _Collection()
+        self.blocks = _Collection()  # masked-call block gate
         self.settings = _Collection()
         self.coins_ledger = _Collection()
         self.listings = _Collection([
@@ -329,11 +363,14 @@ class _DB:
              "status": "active", "category": "phones", "country_code": "SA",
              "price": 10, "created_at": (NOW - timedelta(days=40)).isoformat(),
              "expires_at": (NOW + timedelta(days=2)).isoformat(),
-             "lat": 24.8, "lng": 46.7, "search_blob": "هاتف جديد"},
+             "lat": 24.8, "lng": 46.7, "search_blob": "هاتف جديد",
+             "search_tokens": ["هاتف", "جديد"],
+             "search_prefixes": ["هات", "جدي"]},
             {"id": "legacy", "user_id": "seller1", "title": "قديم",
              "status": "active", "category": "phones", "country_code": "SA",
              "price": 10, "created_at": (NOW - timedelta(days=400)).isoformat(),
-             "lat": 24.9, "lng": 46.8, "search_blob": "قديم"},
+             "lat": 24.9, "lng": 46.8, "search_blob": "قديم",
+             "search_tokens": ["قديم"], "search_prefixes": ["قدي"]},
             {"id": "eg", "user_id": "seller1", "title": "مصري",
              "status": "active", "category": "phones", "country_code": "EG",
              "price": 10, "created_at": NOW.isoformat(),
@@ -444,7 +481,8 @@ def test_masked_call_endpoint_honest_503(fake):
     with pytest.raises(HTTPException) as exc:
         run(server.masked_call("soon", user={"id": "buyer"}))
     assert exc.value.status_code == 503
-    meta = run(server.lifecycle_meta(country_code="SA"))
+    from fastapi import Response
+    meta = run(server.lifecycle_meta(Response(), country_code="SA"))
     assert meta["renew_coins"] == 0
     assert meta["masked_numbers"]["available"] is False
 

@@ -4,6 +4,7 @@ Fake-db / pure-function tests, asyncio.run pattern. Each test names the
 defect it locks.
 """
 import asyncio
+import base64
 import json
 import math
 from datetime import datetime, timedelta, timezone
@@ -76,6 +77,13 @@ def _match(doc, query):
                     return False
                 elif op == "$lte" and not (actual is not None and actual <= operand):
                     return False
+                elif op == "$not":
+                    if isinstance(operand, dict) and _match(
+                            doc, {key: operand}):
+                        return False
+                elif op == "$exists":
+                    if (actual is not None) != bool(operand):
+                        return False
                 elif op == "$type":
                     if operand == "string" and not isinstance(actual, str):
                         return False
@@ -95,10 +103,15 @@ class _Cursor:
         self.rows = rows
         self.sorted_by = None
 
-    def sort(self, key, direction):
-        self.sorted_by = (key, direction)
-        self.rows.sort(key=lambda r: (r.get(key) is None, r.get(key)),
-                       reverse=direction < 0)
+    def sort(self, key, direction=None):
+        # Accept both sort("created_at", -1) and the compound
+        # sort([("created_at", -1), ("id", -1)]) form.
+        spec = key if isinstance(key, list) else [(key, direction)]
+        self.sorted_by = spec
+        for k, d in reversed(spec):
+            self.rows.sort(
+                key=lambda r, k=k: (r.get(k) is None, r.get(k)),
+                reverse=(d or 1) < 0)
         return self
 
     def limit(self, n):
@@ -134,8 +147,9 @@ class _Coll:
         cursor = _Cursor([dict(r) for r in self.rows if _match(r, query)])
         orig_sort = cursor.sort
 
-        def sort(key, direction):
-            self.sorts.append((key, direction))
+        def sort(key, direction=None):
+            self.sorts.append(
+                key if isinstance(key, list) else [(key, direction)])
             return orig_sort(key, direction)
         cursor.sort = sort
         return cursor
@@ -394,7 +408,8 @@ def test_d13_story_create_enforces_host_required_fields(db):
     assert exc.value.status_code == 422
     body.custom_fields = {"post_type": "offer", "job_title": "محاسب",
                           "industry": "accounting_finance", "experience": "3_5",
-                          "employment_type": "full_time", "workplace_type": "on_site"}
+                          "employment_type": "full_time", "workplace_type": "on_site",
+                          "salary_min": 5000}
     created = run(server.create_listing(body, USER))
     assert created["listing_format"] == "story"
     assert created["custom_fields"]["is_story"] is True
@@ -802,8 +817,11 @@ def test_d16_autofill_fallback_subcategory_and_omitted_condition(
         return {"text": json.dumps({"fields": [
             {"key": "brand", "value": "Toyota", "confidence": 0.8}]})}
     monkeypatch.setattr(server.ai_orchestrator, "text", fake_text)
+    # Image payload is magic-validated now; send a real PNG header.
+    png = base64.b64encode(
+        b"\x89PNG\r\n\x1a\n" + b"\x00" * 200).decode()
     out = run(server.ai_listing_autofill(
-        server.AIListingFillIn(image_base64="x" * 200,
+        server.AIListingFillIn(image_base64=png,
                                category_key="cars",
                                subcategory_key="not_a_sub"), USER))
     assert out["subcategory_key"] == "cars_used"  # model fallback
@@ -822,7 +840,9 @@ def test_d17_market_price_suggest_moderation_city_currency(db):
         rows.append({"id": f"ok{i}", "category": "cars",
                      "subcategory": "cars_used", "status": "active",
                      "moderation": "approved", "price": 100 + i * 10,
-                     "currency": "ج.م", "country_code": "SA",
+                     # Local currency: the stats currency guard now
+                     # excludes foreign-currency rows from samples.
+                     "currency": "ر.س", "country_code": "SA",
                      "city": "الرياض",
                      "created_at": f"2026-12-0{i + 1}"})
     rows.append({"id": "pending", "category": "cars",
@@ -839,10 +859,12 @@ def test_d17_market_price_suggest_moderation_city_currency(db):
     out = run(server.market_based_price_suggest(server.MarketPriceIn(
         category="cars", subcategory="cars_used", city="الرياض",
         country_code="SA")))
-    first_q = db.listings.queries[0]
-    assert first_q["moderation"] == "approved"
-    assert first_q["city"] == "الرياض"
-    assert db.listings.sorts[0] == ("created_at", -1)
+    # The sample query (not necessarily first) is moderation- and
+    # city-scoped; sample_size below proves the exclusion itself.
+    assert any("'moderation': 'approved'" in str(q)
+               and "الرياض" in str(q)
+               for q in db.listings.queries)
+    assert db.listings.sorts[0][0] == ("created_at", -1)
     assert out["sample_size"] == 6  # pending + other city excluded
     assert out["currency"] == "SAR"  # from country, not the sample
     assert out["country_code"] == "SA"
@@ -850,7 +872,7 @@ def test_d17_market_price_suggest_moderation_city_currency(db):
     assert out["median"] == 125
 
 
-def test_d17_market_loosening_drops_city_and_ai_echo(db):
+def test_d17_market_loosening_drops_city_and_country_echo(db):
     for i in range(6):
         db.listings.rows.append({
             "id": f"ok{i}", "category": "cars", "status": "active",
@@ -861,12 +883,14 @@ def test_d17_market_loosening_drops_city_and_ai_echo(db):
         category="cars", city="الإسكندرية", country_code="EG")))
     assert out["sample_size"] == 6  # city loosened away
     assert out["currency"] == "EGP" and out["country_code"] == "EG"
-    out = run(server.ai_price_suggest(server.PriceSuggestIn(
+    # POST90: ai/price-suggest retired; country echo asserted on
+    # the surviving suggest-price surface.
+    out = run(server.market_based_price_suggest(server.MarketPriceIn(
         category="cars", country_code="EG")))
     assert out["country_code"] == "EG" and out["currency"] == "EGP"
     assert out["confidence"] in ("low", "medium", "high", "very_low")
     assert out["median"] is not None and "وسيط" in out["note"]
-    assert db.listings.queries[-1]["moderation"] == "approved"
+    assert "'moderation': 'approved'" in str(db.listings.queries[-1])
 
 
 def test_d18_suggest_category_cache_key_country_and_bound(db, monkeypatch):

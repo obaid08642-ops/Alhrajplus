@@ -69,16 +69,19 @@ def test_contact_queue_lists_and_counts(fake_db):
 
 def test_contact_status_transition_and_errors(fake_db):
     out = asyncio.run(server.admin_contact_message_status(
-        "m1", server.ContactStatusIn(status="read")))
-    assert out == {"ok": True, "status": "read"}
+        "m1", server.ContactStatusIn(status="read"),
+        user={"id": "admin", "role": "admin"}))
+    assert out == {"ok": True, "status": "read", "changed": True}
     assert fake_db.contact_messages.rows[0]["status"] == "read"
     with pytest.raises(HTTPException) as e:
         asyncio.run(server.admin_contact_message_status(
-            "nope", server.ContactStatusIn(status="read")))
+            "nope", server.ContactStatusIn(status="read"),
+            user={"id": "admin", "role": "admin"}))
     assert e.value.status_code == 404
     with pytest.raises(HTTPException) as e:
         asyncio.run(server.admin_contact_message_status(
-            "m1", server.ContactStatusIn(status="bogus")))
+            "m1", server.ContactStatusIn(status="bogus"),
+            user={"id": "admin", "role": "admin"}))
     assert e.value.status_code == 422
 
 
