@@ -1,22 +1,30 @@
 import { useState, useEffect } from "react";
 import api from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
-import { Trash2, Plus, Globe, Eye, MousePointerClick } from "lucide-react";
+import { Trash2, Plus, Globe, Eye, MousePointerClick, Pencil } from "lucide-react";
 
 export default function AdsPanel() {
     const [ads, setAds] = useState([]);
     const [showForm, setShowForm] = useState(false);
     const initForm = { title: "", image_url: "", link_url: "", placement: "home_top", active: true, country_code: "", ad_type: "image", iframe_url: "", iframe_width: 300, iframe_height: 250 };
     const [form, setForm] = useState(initForm);
+    const [editingId, setEditingId] = useState(null);
     const reload = () => api.get("/admin/ads").then(({ data }) => setAds(Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []))).catch(() => setAds([]));
     useEffect(() => { reload(); }, []);
     const create = async (e) => {
         e.preventDefault();
         const payload = { ...form, country_code: form.country_code || null };
-        await api.post("/admin/ads", payload);
+        if (editingId) await api.put(`/admin/ads/${editingId}`, payload);
+        else await api.post("/admin/ads", payload);
         setForm(initForm);
+        setEditingId(null);
         setShowForm(false);
         reload();
+    };
+    const startEdit = (a) => {
+        setEditingId(a.id);
+        setForm({ ...initForm, ...a, country_code: a.country_code || "" });
+        setShowForm(true);
     };
     const useTripBanner = () => {
         setForm({ ...form, ad_type: "iframe", iframe_url: "https://www.trip.com/partners/ad/DB16696577?Allianceid=8199633&SID=309959147&trip_sub1=alhraj", iframe_width: 300, iframe_height: 250, title: form.title || "Trip.com - حجز طيران وفنادق" }); // i18n-data: stored ad title default
@@ -81,7 +89,10 @@ export default function AdsPanel() {
                                     <span className="font-bold text-[var(--primary)]">CTR {a.ctr || 0}%</span>
                                 </div>
                             </div>
-                            <button data-testid={`del-ad-${a.id}`} onClick={() => remove(a.id)} className="text-red-500"><Trash2 className="w-4 h-4" /></button>
+                            <span className="flex gap-1 shrink-0">
+                                <button data-testid={`edit-ad-${a.id}`} aria-label={tr("تعديل")} onClick={() => startEdit(a)} className="text-[var(--primary)] min-w-11 min-h-11 flex items-center justify-center"><Pencil className="w-4 h-4" /></button>
+                                <button data-testid={`del-ad-${a.id}`} aria-label={tr("حذف")} onClick={() => remove(a.id)} className="text-red-500 min-w-11 min-h-11 flex items-center justify-center"><Trash2 className="w-4 h-4" /></button>
+                            </span>
                         </div>
                     </div>
                 ))}

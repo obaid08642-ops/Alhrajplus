@@ -16,6 +16,7 @@ import { HideListingButton } from "@/components/listings/HideMuteButtons";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { ModeBadge } from "@/components/listings/AdjacentBits";
 import { PossessionBadge } from "@/components/listings/TrustSweepBits";
+import HighlightedText from "@/lib/highlight";
 
 /**
  * Listing card (Phase 4 slice 4D-3): static cover + photo count (no
@@ -26,7 +27,7 @@ import { PossessionBadge } from "@/components/listings/TrustSweepBits";
  * services and photo-less listings get a text cover instead of an
  * empty box.
  */
-export default function ListingCard({ listing, compact = true, showPriceAlert = false, eager = false, showHide = true }) {
+export default function ListingCard({ listing, compact = true, showPriceAlert = false, eager = false, showHide = true, highlightQuery = "" }) {
     const { user } = useAuth();
     const { lang } = useI18n();
     const [fav, setFav] = useState(false);
@@ -101,6 +102,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
     return (
         <Link
             to={`/listing/${listing.id}`}
+            onClick={() => { api.post(`/listings/${listing.id}/click`).catch(() => {}); }}
             data-testid={`listing-card-${listing.id}`}
             className="group bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] hover:-translate-y-1 hover:shadow-xl hover:shadow-[var(--primary)]/15 transition-all duration-300 cursor-pointer flex flex-col"
         >
@@ -111,7 +113,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                     <div data-testid={`text-cover-${listing.id}`} className="w-full h-full bg-gradient-to-br from-[var(--surface-elevated)] to-[var(--primary)]/10 flex flex-col items-center justify-center gap-1.5 p-4 text-center">
                         <span className="text-[var(--primary)]"><PremiumCategoryIcon categoryKey={listing.category} subcategoryKey={listing.subcategory} size={34} /></span>
                         {coverLabel && <span className="text-[11px] font-arabic font-black text-[var(--primary)]">{coverLabel}</span>}
-                        <span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-2">{listing.title}</span>
+                        <span className="text-xs font-arabic font-bold text-[var(--text)] line-clamp-2"><HighlightedText text={listing.title} query={highlightQuery} /></span>
                         {company && <span className="text-[10px] font-arabic-body text-[var(--text-muted)] line-clamp-1">{company}</span>}
                     </div>
                 )}
@@ -144,7 +146,7 @@ export default function ListingCard({ listing, compact = true, showPriceAlert = 
                 </div>
             </div>
             <div className="p-2.5 flex-1 flex flex-col justify-between">
-                <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 mb-1.5 group-hover:text-[var(--primary)] transition-colors min-h-[2.5em]">{listing.title}</h3>
+                <h3 className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 mb-1.5 group-hover:text-[var(--primary)] transition-colors min-h-[2.5em]"><HighlightedText text={listing.title} query={highlightQuery} /></h3>
                 <div>
                     <div className="mb-0.5"><PriceDisplay listing={listing} /></div>
                     <ConditionBadgeRow block={listing.condition_block} countryCode={listing.country_code} />

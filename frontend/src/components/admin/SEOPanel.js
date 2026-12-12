@@ -38,7 +38,108 @@ export default function SEOPanel() {
                 <button type="submit" disabled={busy} data-testid="seo-save-btn" className="bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-fg)] px-5 py-2 rounded-xl font-arabic font-bold text-sm">{busy ? tr("حفظ...") : tr("حفظ الإعدادات")}</button>
                 <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 rounded-xl font-arabic font-bold text-sm border border-[var(--border)]">{tr("عرض sitemap.xml")}</a>
             </div>
+            <KeywordEvidence />
+            <DealPostGenerator />
         </form>
+    );
+}
+
+// Phase1 audit: admin surfaces for the keyword-evidence report and the
+// manual deal-post generator (backend existed, panel UI did not).
+// Evidence rows are candidates only — a human maps them; nothing here
+// publishes. Deal posts are manual-share only, never auto-posted.
+function KeywordEvidence() {
+    const [rows, setRows] = useState(null);
+    const [cc, setCc] = useState("");
+    const load = async () => {
+        try {
+            const { data } = await api.get("/admin/reports/keyword-evidence", {
+                params: cc ? { country_code: cc, limit: 50 } : { limit: 50 },
+            });
+            setRows(data.terms || []);
+        } catch (_) { toast.error(tr("تعذر تحميل البيانات")); }
+    };
+    return (
+        <div data-testid="admin-keyword-evidence" className="border-t border-[var(--border)] pt-4 space-y-2">
+            <h4 className="font-arabic font-black text-sm text-[var(--text)]">{tr("أدلة كلمات البحث")}</h4>
+            <div className="flex gap-2">
+                <input aria-label={tr("الدولة")} value={cc} maxLength={2}
+                    onChange={(e) => setCc(e.target.value.toUpperCase())}
+                    placeholder="SA" dir="ltr"
+                    className="w-24 bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm" />
+                <button type="button" onClick={load} data-testid="keyword-evidence-load"
+                    className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 rounded-xl font-arabic font-bold text-sm border border-[var(--border)] min-h-11">
+                    {tr("تحديث")}
+                </button>
+            </div>
+            {rows?.length === 0 && (
+                <p className="text-sm font-arabic-body text-[var(--text-muted)]">{tr("لا بيانات كافية بعد")}</p>
+            )}
+            {(rows || []).map((r, i) => (
+                <div key={i} className="flex flex-wrap gap-2 text-sm font-arabic-body text-[var(--text)] border-b border-[var(--border)] pb-1">
+                    <span className="font-bold">{r.keyword_ar}</span>
+                    <span>{r.country || "—"}</span>
+                    <span dir="ltr">{r.count}</span>
+                    <span className="text-[var(--text-muted)]">{r.status}</span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+function DealPostGenerator() {
+    const [listingId, setListingId] = useState("");
+    const [channel, setChannel] = useState("whatsapp");
+    const [post, setPost] = useState(null);
+    const generate = async () => {
+        if (!listingId.trim()) return;
+        try {
+            const { data } = await api.get(
+                `/admin/seo/deal-post/${encodeURIComponent(listingId.trim())}`,
+                { params: { channel } });
+            setPost(data);
+        } catch (_) { toast.error(tr("الإعلان غير موجود")); setPost(null); }
+    };
+    return (
+        <div data-testid="admin-deal-post" className="border-t border-[var(--border)] pt-4 space-y-2">
+            <h4 className="font-arabic font-black text-sm text-[var(--text)]">{tr("منشور صفقة للمشاركة اليدوية")}</h4>
+            <div className="flex flex-wrap gap-2">
+                <input aria-label={tr("معرّف الإعلان")} value={listingId}
+                    onChange={(e) => setListingId(e.target.value)} dir="ltr"
+                    className="flex-1 min-w-[200px] bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm" />
+                <select aria-label={tr("مشاركة")} value={channel}
+                    onChange={(e) => setChannel(e.target.value)}
+                    className="bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm">
+                    {["whatsapp", "telegram", "x", "facebook"].map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                    ))}
+                </select>
+                <button type="button" onClick={generate} data-testid="deal-post-generate"
+                    className="bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2 rounded-xl font-arabic font-bold text-sm min-h-11">
+                    {tr("إنشاء المنشور")}
+                </button>
+            </div>
+            {post && (
+                <div className="space-y-2">
+                    <textarea aria-label={tr("منشور صفقة للمشاركة اليدوية")} readOnly rows={5}
+                        value={post.text || ""} data-testid="deal-post-text"
+                        className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl p-2.5 text-sm font-arabic-body" />
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" data-testid="deal-post-copy"
+                            onClick={() => navigator.clipboard?.writeText(post.text || "")}
+                            className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 rounded-xl font-arabic font-bold text-sm border border-[var(--border)] min-h-11">
+                            {tr("نسخ النص")}
+                        </button>
+                        {Object.entries(post.share_intents || {}).map(([name, url]) => (
+                            <a key={name} href={url} target="_blank" rel="noreferrer"
+                                className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 rounded-xl font-arabic font-bold text-sm border border-[var(--border)]">
+                                {name}
+                            </a>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </div>
     );
 }
 

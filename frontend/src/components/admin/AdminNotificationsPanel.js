@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Bell, Sparkles, CheckCircle2, Clock, Target, X } from "lucide-react";
 
 export default function AdminNotificationsPanel() {
-    const [form, setForm] = useState({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, url: "", image: "" });
+    const [form, setForm] = useState({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, user_id: "", url: "", image: "" });
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState(null);
     const [suggesting, setSuggesting] = useState(false);
@@ -13,6 +13,85 @@ export default function AdminNotificationsPanel() {
     const [schedules, setSchedules] = useState([]);
     const [schedAt, setSchedAt] = useState(""); // ISO local datetime
     const [schedBusy, setSchedBusy] = useState(false);
+    const [recurrence, setRecurrence] = useState("none");
+    const [templates, setTemplates] = useState([]);
+    const [templateName, setTemplateName] = useState("");
+    const [editingTemplateId, setEditingTemplateId] = useState(null);
+    const [editingScheduleId, setEditingScheduleId] = useState(null);
+    const [preview, setPreview] = useState(null);
+
+    // Clean payload: omit empty optionals so the backend's
+    // fail-closed audience validation sees exactly what was chosen.
+    const payload = () => {
+        const out = { title: form.title, body: form.body, target: form.target };
+        if (form.country_code) out.country_code = form.country_code;
+        if (form.target === "category" && form.category) out.category = form.category;
+        if (form.target === "inactive") out.inactive_days = form.inactive_days || 14;
+        if (form.target === "user" && form.user_id) out.user_id = form.user_id;
+        if (form.url) out.url = form.url;
+        if (form.image) out.image = form.image;
+        return out;
+    };
+    const resetForm = () => {
+        setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, user_id: "", url: "", image: "" });
+        setRecurrence("none"); setEditingScheduleId(null);
+        setEditingTemplateId(null); setTemplateName(""); setPreview(null);
+    };
+    const loadTemplates = async () => {
+        try {
+            const { data } = await api.get("/admin/notifications/templates");
+            setTemplates(data.templates || []);
+        } catch (_) { setTemplates([]); }
+    };
+    const applyTemplate = (t) => {
+        setForm({ title: t.title || "", body: t.body || "", target: t.target || "all",
+            country_code: t.country_code || "", category: t.category || "",
+            inactive_days: t.inactive_days || 14, user_id: t.user_id || "",
+            url: t.url || "", image: t.image || "" });
+        setRecurrence(t.recurrence || "none");
+        setTemplateName(t.builtin ? "" : (t.name || ""));
+        setEditingTemplateId(t.builtin ? null : t.id);
+        setEditingScheduleId(null); setPreview(null);
+        toast.success(tr("تم تطبيق القالب — راجع ثم أرسل أو جدوِل"));
+    };
+    const saveTemplate = async () => {
+        if (!form.title || !form.body) { toast.error(tr("املأ العنوان والنص")); return; }
+        const name = templateName.trim() || form.title.slice(0, 80);
+        try {
+            const body = { ...payload(), name, recurrence };
+            if (editingTemplateId) await api.put(`/admin/notifications/templates/${editingTemplateId}`, body);
+            else await api.post("/admin/notifications/templates", body);
+            await loadTemplates();
+            toast.success(tr("تم حفظ القالب ✅"));
+        } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر حفظ القالب")); }
+    };
+    const deleteTemplate = async (t) => {
+        if (!window.confirm(`${tr("حذف القالب؟")} ${t.name}`)) return;
+        try {
+            await api.delete(`/admin/notifications/templates/${t.id}`);
+            if (editingTemplateId === t.id) resetForm();
+            await loadTemplates();
+        } catch (e) { toast.error(e.response?.data?.detail || tr("تعذر حذف القالب")); }
+    };
+    const previewAudience = async () => {
+        try {
+            const { title, body, url, image, ...audience } = payload();
+            const { data } = await api.post("/admin/notifications/audience-preview", audience);
+            setPreview(data);
+        } catch (e) { toast.error(e.response?.data?.detail || tr("تعذرت معاينة الجمهور")); }
+    };
+    const editSchedule = (sch) => {
+        setForm({ title: sch.title || "", body: sch.body || "", target: sch.target || "all",
+            country_code: sch.country_code || "", category: sch.category || "",
+            inactive_days: sch.inactive_days || 14, user_id: sch.user_id || "",
+            url: sch.url || "", image: sch.image || "" });
+        setRecurrence(sch.recurrence || "none");
+        const d = new Date(sch.send_at);
+        const pad = (n) => String(n).padStart(2, "0");
+        setSchedAt(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`);
+        setEditingScheduleId(sch.id); setPreview(null);
+        toast.success(tr("عدّل ثم اضغط حفظ التعديل"));
+    };
 
     const loadSchedules = async () => {
         try {
@@ -20,7 +99,7 @@ export default function AdminNotificationsPanel() {
             setSchedules(data || []);
         } catch (_) { setSchedules([]); }
     };
-    useEffect(() => { loadSchedules(); }, []);
+    useEffect(() => { loadSchedules(); loadTemplates(); }, []);
 
     const scheduleSend = async () => {
         if (!form.title || !form.body) { toast.error(tr("املأ العنوان والنص")); return; }
@@ -31,14 +110,23 @@ export default function AdminNotificationsPanel() {
         }
         setSchedBusy(true);
         try {
-            await api.post("/admin/notifications/schedule", {
-                ...form,
-                send_at: sendDate.toISOString(),
-            });
+            if (editingScheduleId) {
+                await api.patch(`/admin/notifications/schedule/${editingScheduleId}`, {
+                    ...payload(), send_at: sendDate.toISOString(), recurrence,
+                });
+                toast.success(tr("تم حفظ تعديل الإشعار المجدول ✅"));
+            } else {
+                await api.post("/admin/notifications/schedule", {
+                    ...payload(),
+                    send_at: sendDate.toISOString(),
+                    recurrence,
+                    idempotency_key: `sched-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+                });
+                toast.success(tr("تم جدولة الإشعار ✅"));
+            }
             setSchedAt("");
-            setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, url: "", image: "" });
+            resetForm();
             await loadSchedules();
-            toast.success(tr("تم جدولة الإشعار ✅"));
         } catch (e) {
             toast.error(e.response?.data?.detail || tr("تعذرت الجدولة"));
         } finally { setSchedBusy(false); }
@@ -57,9 +145,9 @@ export default function AdminNotificationsPanel() {
         if (!window.confirm(`${tr("سيتم إرسال هذا الإشعار للمستخدمين")} (${form.target}). ${tr("متابعة؟")}`)) return;
         setBusy(true);
         try {
-            const { data } = await api.post("/admin/notifications/broadcast", { ...form, idempotency_key: `bcast-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` });
+            const { data } = await api.post("/admin/notifications/broadcast", { ...payload(), idempotency_key: `bcast-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` });
             setResult(data);
-            setForm({ title: "", body: "", target: "all", country_code: "", category: "", inactive_days: 14, url: "", image: "" });
+            resetForm();
         } catch (e) {
             toast.error(e.response?.data?.detail || tr("تعذر الإرسال"));
         } finally { setBusy(false); }
@@ -130,11 +218,12 @@ export default function AdminNotificationsPanel() {
                                 <option value="country">{tr("حسب الدولة")}</option>
                                 <option value="category">{tr("حسب التصنيف")}</option>
                                 <option value="inactive">{tr("غير النشطين")}</option>
+                                <option value="user">{tr("شخص واحد")}</option>
                             </select>
                         </div>
-                        {(form.target === "country" || form.target === "category") && (
+                        {(
                             <div>
-                                <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1">{tr("رمز الدولة")}</label>
+                                <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1">{(form.target === "country" || form.target === "category") ? tr("رمز الدولة") : tr("رمز الدولة (اختياري — لحصر الإرسال في دولة)")}</label>
                                 <input aria-label={tr("رمز الدولة")} value={form.country_code} onChange={(e) => setForm({ ...form, country_code: e.target.value.toUpperCase() })} maxLength={2} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] outline-none focus:border-[var(--primary)] text-[var(--text)]" placeholder="SA / AE / KW..." />
                             </div>
                         )}
@@ -148,6 +237,12 @@ export default function AdminNotificationsPanel() {
                             <div>
                                 <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1">{tr("غير نشطين منذ (أيام)")}</label>
                                 <input aria-label={tr("غير نشطين منذ (أيام)")} data-testid="notif-inactive-days" type="number" min="1" max="365" value={form.inactive_days || 14} onChange={(e) => setForm({ ...form, inactive_days: parseInt(e.target.value || "14", 10) })} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] outline-none focus:border-[var(--primary)] text-[var(--text)]" />
+                            </div>
+                        )}
+                        {form.target === "user" && (
+                            <div>
+                                <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1">{tr("معرّف المستخدم")}</label>
+                                <input aria-label={tr("معرّف المستخدم")} data-testid="notif-user-id" value={form.user_id || ""} onChange={(e) => setForm({ ...form, user_id: e.target.value })} maxLength={100} className="w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border border-[var(--border)] outline-none focus:border-[var(--primary)] text-[var(--text)]" placeholder="user_id" />
                             </div>
                         )}
                     </div>
@@ -169,8 +264,33 @@ export default function AdminNotificationsPanel() {
                                 onChange={(e) => setSchedAt(e.target.value)}
                                 className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-xs border border-[var(--border)] outline-none text-[var(--text)] font-arabic-body"
                             />
+                            <select aria-label={tr("التكرار")} data-testid="notif-recurrence" value={recurrence} onChange={(e) => setRecurrence(e.target.value)} className="bg-[var(--surface-elevated)] rounded-xl px-2 py-2 text-xs border border-[var(--border)] outline-none text-[var(--text)]">
+                                <option value="none">{tr("بدون تكرار")}</option>
+                                <option value="daily">{tr("يومي")}</option>
+                                <option value="weekly">{tr("أسبوعي")}</option>
+                            </select>
                             <button data-testid="notif-schedule-btn" onClick={scheduleSend} disabled={schedBusy} className="bg-amber-500 text-white px-4 py-2 rounded-full font-arabic font-bold text-xs flex items-center gap-1.5 disabled:opacity-50">
-                                <Clock className="w-3.5 h-3.5 inline-block align-[-2px]" /> {schedBusy ? tr("جاري...") : tr("جدولة")}
+                                <Clock className="w-3.5 h-3.5 inline-block align-[-2px]" /> {schedBusy ? tr("جاري...") : editingScheduleId ? tr("حفظ التعديل") : tr("جدولة")}
+                            </button>
+                            {editingScheduleId && (
+                                <button data-testid="notif-edit-cancel" onClick={() => { resetForm(); setSchedAt(""); }} className="px-3 py-2 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold text-[var(--text)]">{tr("إلغاء التعديل")}</button>
+                            )}
+                        </div>
+                    </div>
+                    <div className="flex gap-2 flex-wrap items-center">
+                        <button data-testid="notif-preview-btn" onClick={previewAudience} className="px-4 py-2 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold text-[var(--text)] flex items-center gap-1.5">
+                            <Target className="w-3.5 h-3.5" /> {tr("معاينة الجمهور")}
+                        </button>
+                        {preview && (
+                            <span data-testid="notif-preview-result" className="text-xs font-arabic-body text-[var(--text-muted)]">
+                                {tr("سيصل إلى")} {preview.will_receive} {tr("مستخدم")} • {tr("أجهزة الدفع")} {preview.push_devices}
+                                {preview.skipped_optout ? ` • ${tr("مستبعد لإيقاف الإشعارات")} ${preview.skipped_optout}` : ""}
+                            </span>
+                        )}
+                        <div className="flex items-center gap-2 ms-auto">
+                            <input aria-label={tr("اسم القالب")} data-testid="notif-template-name" value={templateName} onChange={(e) => setTemplateName(e.target.value)} maxLength={80} placeholder={tr("اسم القالب")} className="bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-xs border border-[var(--border)] outline-none text-[var(--text)]" />
+                            <button data-testid="notif-template-save" onClick={saveTemplate} className="px-4 py-2 rounded-full bg-[var(--surface-elevated)] border border-[var(--border)] text-xs font-bold text-[var(--text)]">
+                                {editingTemplateId ? tr("حفظ تعديل القالب") : tr("حفظ كقالب")}
                             </button>
                         </div>
                     </div>
@@ -194,6 +314,39 @@ export default function AdminNotificationsPanel() {
                 </div>
             )}
 
+            {/* Saved + builtin templates */}
+            <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]">
+                <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("قوالب الإشعارات")} <span className="text-xs text-[var(--text-muted)]">({templates.length})</span></h3>
+                    <button onClick={loadTemplates} className="text-xs text-[var(--primary)] font-arabic font-bold hover:underline">{tr("تحديث")}</button>
+                </div>
+                {templates.length === 0 ? (
+                    <p className="text-xs text-[var(--text-muted)] font-arabic-body text-center py-3">{tr("لا توجد قوالب محفوظة بعد.")}</p>
+                ) : (
+                    <div className="space-y-2">
+                        {templates.map((t) => (
+                            <div key={t.id} data-testid={`template-${t.id}`} className="bg-[var(--surface-elevated)] rounded-xl p-3 border border-[var(--border)] flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                    <div className="font-arabic font-bold text-sm text-[var(--text)] truncate">{t.name}</div>
+                                    <div className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 mt-0.5">{t.title} — {t.body}</div>
+                                    <div className="flex items-center gap-2 mt-2 flex-wrap text-[10px] font-arabic-body">
+                                        <span className="bg-[var(--primary)]/15 text-[var(--primary)] px-2 py-0.5 rounded-full font-bold">{t.target}{t.country_code ? ` • ${t.country_code}` : ""}</span>
+                                        {t.recurrence && t.recurrence !== "none" && <span className="bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">{t.recurrence === "daily" ? tr("يومي") : tr("أسبوعي")}</span>}
+                                        {t.builtin && <span className="bg-[var(--surface)] px-2 py-0.5 rounded-full font-bold text-[var(--text-muted)]">{tr("جاهز")}</span>}
+                                    </div>
+                                </div>
+                                <div className="flex gap-1 shrink-0">
+                                    <button data-testid={`template-apply-${t.id}`} onClick={() => applyTemplate(t)} className="bg-[var(--primary)] text-[var(--primary-fg)] px-3 py-1 rounded-full text-xs font-bold font-arabic">{tr("استخدم هذا")}</button>
+                                    {!t.builtin && (
+                                        <button data-testid={`template-delete-${t.id}`} onClick={() => deleteTemplate(t)} className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 p-1.5 rounded-lg" title={tr("حذف")}><X className="w-4 h-4" /></button>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+
             {/* Scheduled broadcasts list (queue) */}
             <div className="bg-[var(--surface)] rounded-2xl p-4 border border-[var(--border)]">
                 <div className="flex items-center justify-between mb-3">
@@ -213,10 +366,14 @@ export default function AdminNotificationsPanel() {
                                     <div className="text-xs text-[var(--text-muted)] font-arabic-body line-clamp-2 mt-0.5">{s.body}</div>
                                     <div className="flex items-center gap-2 mt-2 flex-wrap text-[10px] font-arabic-body">
                                         <span className="bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold"><Clock className="w-3 h-3 inline-block align-[-1px]" /> {new Date(s.send_at).toLocaleString("ar")}</span>
-                                        <span className="bg-[var(--primary)]/15 text-[var(--primary)] px-2 py-0.5 rounded-full font-bold"><Target className="w-3 h-3 inline-block align-[-1px]" /> {s.target}</span>
+                                        <span className="bg-[var(--primary)]/15 text-[var(--primary)] px-2 py-0.5 rounded-full font-bold"><Target className="w-3 h-3 inline-block align-[-1px]" /> {s.target}{s.country_code ? ` • ${s.country_code}` : ""}</span>
+                                        {s.recurrence && s.recurrence !== "none" && <span className="bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">{s.recurrence === "daily" ? tr("يومي") : tr("أسبوعي")}</span>}
                                     </div>
                                 </div>
-                                <button data-testid={`cancel-scheduled-${s.id}`} onClick={() => cancelSchedule(s.id)} className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 p-1.5 rounded-lg shrink-0" title={tr("إلغاء")}><X className="w-4 h-4" /></button>
+                                <div className="flex gap-1 shrink-0">
+                                    <button data-testid={`edit-scheduled-${s.id}`} onClick={() => editSchedule(s)} className="bg-[var(--surface)] border border-[var(--border)] px-3 py-1 rounded-full text-xs font-bold font-arabic text-[var(--text)]">{tr("تعديل")}</button>
+                                    <button data-testid={`cancel-scheduled-${s.id}`} onClick={() => cancelSchedule(s.id)} className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 p-1.5 rounded-lg" title={tr("إلغاء")}><X className="w-4 h-4" /></button>
+                                </div>
                             </div>
                         ))}
                     </div>

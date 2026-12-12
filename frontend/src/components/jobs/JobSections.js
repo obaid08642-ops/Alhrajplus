@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
+import { applicationPageParams, applicationPageState } from "@/lib/cursorPaging";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n } from "@/contexts/I18nContext";
 import { buildSpecRows } from "@/components/ListingSpecs";
@@ -68,6 +69,7 @@ export function JobDetailSections({ listing, category, onApply }) {
     const deadline = seeker ? null : deadlineInfo(cf, tr);
     const [employer, setEmployer] = useState(null);
     const [applicants, setApplicants] = useState(null);
+    const [applicantsHasMore, setApplicantsHasMore] = useState(false);
     const [questions, setQuestions] = useState(
         () => [...(listing.screening_questions || []), "", ""].slice(0, 2));
     const [savingQ, setSavingQ] = useState(false);
@@ -85,8 +87,14 @@ export function JobDetailSections({ listing, category, onApply }) {
     useEffect(() => {
         if (!isOwner || seeker) return undefined;
         let active = true;
-        api.get(`/listings/${listing.id}/applications`)
-            .then(({ data }) => { if (active) setApplicants(Array.isArray(data) ? data : []); })
+        api.get(`/listings/${listing.id}/applications`,
+            { params: applicationPageParams() })
+            .then(({ data }) => {
+                if (!active) return;
+                const state = applicationPageState(data);
+                setApplicants(state.items);
+                setApplicantsHasMore(state.hasMore);
+            })
             .catch(() => { if (active) setApplicants([]); });
         return () => { active = false; };
     }, [isOwner, seeker, listing.id]);
@@ -223,7 +231,7 @@ export function JobDetailSections({ listing, category, onApply }) {
                 <div data-testid="job-owner-panel" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
                     <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-3 flex items-center gap-2">
                         <Users className="w-4 h-4 text-[var(--primary)]" /> {tr("المتقدمون")}
-                        {applicants && <span className="text-xs rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 font-latin">{applicants.length}</span>}
+                        {applicants && <span className="text-xs rounded-full bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 font-latin">{applicants.length}{applicantsHasMore ? "+" : ""}</span>}
                     </h2>
                     <Link to="/my-applications?tab=inbox" className="inline-flex rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-4 py-2.5 font-arabic font-bold text-sm mb-5">
                         {tr("إدارة المتقدمين")}
@@ -273,20 +281,13 @@ export function ApplyModal({ listing, onClose }) {
 
     const uploadCv = async (f) => {
         if (f.size > 10 * 1024 * 1024) throw new Error(tr("السيرة الذاتية أكبر من 10 ميجابايت"));
-        const { data: sig } = await api.get("/cloudinary/signature",
-            { params: { resource_type: "raw", folder: "resumes" } });
         const fd = new FormData();
         fd.append("file", f);
-        fd.append("api_key", sig.api_key);
-        fd.append("timestamp", sig.timestamp);
-        fd.append("signature", sig.signature);
-        fd.append("folder", sig.folder);
-        const res = await fetch(
-            `https://api.cloudinary.com/v1_1/${sig.cloud_name}/raw/upload`,
-            { method: "POST", body: fd });
-        const out = await res.json();
-        if (!out.secure_url) throw new Error(tr("تعذر رفع السيرة الذاتية"));
-        return out.secure_url;
+        fd.append("folder", "resumes");
+        fd.append("resource_type", "raw");
+        const { data: out } = await api.post("/media/upload", fd);
+        if (!out.url) throw new Error(tr("تعذر رفع السيرة الذاتية"));
+        return out.url;
     };
 
     const submit = async (e) => {
