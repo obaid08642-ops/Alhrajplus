@@ -16,6 +16,46 @@
 #   1. --session-affinity is enabled (sticky sessions)
 #   2. --timeout >= 3600 (the absolute maximum is 3600s for HTTP/WS)
 #   3. Concurrency >= 80 (default; do not lower for chat workloads)
+#
+# SCALING (2026-12-12, docs/SCALING-DEEP-2026-12-12-AR.md):
+# The old config was a HARD fleet-wide cap: max-instances=10 x
+# concurrency=80 = 800 requests in flight TOTAL (WebSockets hold a
+# slot for their whole life), then Cloud Run queues briefly and
+# 429s -- no code quality changes that arithmetic. Defaults below
+# raise the ceiling to 50 x 80 = 4,000 in flight (autoscaler targets
+# ~60% of concurrency, so new instances start ~48/instance).
+# max-instances is a ceiling, not spend: idle cost is min-instances
+# only. Override per tier in the trigger substitutions:
+#   launch  _MAX_INSTANCES=50   _CPU=2 _MEMORY=2Gi _MIN_INSTANCES=1
+#   growth  _MAX_INSTANCES=200  (10k concurrent same-second:
+#           200 x concurrency 80 = 16,000 slots, autoscaler targets
+#           ~60% so ~9,600 in flight before the last instances spin;
+#           min-instances must cover the cold-start gap for a true
+#           same-second spike, CDN stale + load-shed cover the rest.
+#           Also raise Mongo tier and LOWER MONGO_MAX_POOL_SIZE:
+#           instances x workers x pool must stay under the Atlas
+#           node limit, e.g. 200 x 2 x 3 = 1,200 = M20/M30 limit;
+#           today 50 x 2 x 5 = 500 < M10 600. Enable
+#           MONGO_READ_PREFERENCE=secondaryPreferred at this tier
+#           (public browse/search off the primary) and split the
+#           WebSocket service before WS slots crowd out HTTP.)
+#   large   _MAX_INSTANCES=500+ (100k; split WS service, Redis HA,
+#           Mongo secondary reads -- see runbook in the doc)
+# Per-worker arithmetic (Load-4000): cpu=2 => WEB_CONCURRENCY=2
+# asyncio workers/instance. MAX_INFLIGHT_PER_WORKER=32 x2 = 64
+# admitted/instance (< concurrency 80; reads shed at 24/worker,
+# writes keep the 8/worker reserve). MONGO_MAX_POOL_SIZE=5/worker
+# => 50 instances x2x5 = 500 connections. WS_MAX_CONNS_GLOBAL is
+# per worker process: 32x2 = 64 sockets/instance max.
+# REDIS_URL: create the Secret Manager entry (managed Redis, TLS)
+# then add REDIS_URL=REDIS_URL:latest to --set-secrets below and set
+# JOB_QUEUE_MODE=redis. It is deliberately NOT in --set-secrets yet:
+# referencing a non-existent secret fails the whole deploy, and the
+# code degrades to in-memory cache/limits/queue without it (correct
+# on one instance, NOT shared across the fleet -- rate limits then
+# multiply by instance count and cross-instance chat fan-out is
+# local-only). Redis is required before running >1 instance for
+# real traffic, optional only for a single-instance launch.
 
 steps:
   # 0. Fail fast: never deploy with placeholder or empty public IDs.
@@ -59,20 +99,76 @@ steps:
       - '--platform=managed'
       - '--allow-unauthenticated'
       - '--port=8080'
-      - '--memory=1Gi'
-      - '--cpu=1'
-      - '--min-instances=0'
-      - '--max-instances=10'
-      - '--concurrency=80'
+      - '--memory=${_MEMORY}'
+      - '--cpu=${_CPU}'
+      - '--min-instances=${_MIN_INSTANCES}'
+      - '--max-instances=${_MAX_INSTANCES}'
+      - '--concurrency=${_CONCURRENCY}'
       # WebSocket / long-poll settings — DO NOT REDUCE
       - '--timeout=3600'
       - '--session-affinity'
       # Health check tolerance for cold starts
       - '--cpu-boost'
+      # Probes: /health is liveness (no DB) -- a Mongo outage must
+      # not restart-loop the fleet. Readiness (/api/health/ready,
+      # DB+Redis+index aware) is for deploy smoke / LB, not probes.
+      - '--startup-probe=httpGet.path=/health,httpGet.port=8080,initialDelaySeconds=5,periodSeconds=5,failureThreshold=24,timeoutSeconds=3'
+      - '--liveness-probe=httpGet.path=/health,httpGet.port=8080,periodSeconds=15,failureThreshold=3,timeoutSeconds=5'
       # Secrets (kept in Secret Manager, never in env)
       - '--set-secrets=MONGO_URL=MONGO_URL:latest,JWT_SECRET=JWT_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,CLOUDINARY_API_SECRET=CLOUDINARY_API_SECRET:latest,RESEND_API_KEY=RESEND_API_KEY:latest,X_CLIENT_SECRET=X_CLIENT_SECRET:latest,SNAPCHAT_CLIENT_SECRET=SNAPCHAT_CLIENT_SECRET:latest,CRON_SECRET=CRON_SECRET:latest,ADMIN_PASSWORD=ADMIN_PASSWORD:latest'
       # Plain env vars (non-sensitive)
-      - '--set-env-vars=DB_NAME=haraj_plus_db,SITE_URL=https://www.alhraj.online,CLOUDINARY_CLOUD_NAME=${_CLOUDINARY_CLOUD_NAME},CLOUDINARY_API_KEY=YOUR_KEY,X_CLIENT_ID=${_X_CLIENT_ID},SNAPCHAT_CLIENT_ID=${_SNAPCHAT_CLIENT_ID},ADMIN_EMAIL=admin@harajplus.com,RESEND_FROM=Haraj Plus <noreply@alhraj.online>,APP_ENV=production'
+      - '--set-env-vars=DB_NAME=haraj_plus_db,SITE_URL=https://www.alhraj.online,CLOUDINARY_CLOUD_NAME=${_CLOUDINARY_CLOUD_NAME},CLOUDINARY_API_KEY=YOUR_KEY,X_CLIENT_ID=${_X_CLIENT_ID},SNAPCHAT_CLIENT_ID=${_SNAPCHAT_CLIENT_ID},ADMIN_EMAIL=admin@harajplus.com,RESEND_FROM=Haraj Plus <noreply@alhraj.online>,APP_ENV=production,WEB_CONCURRENCY=${_WEB_CONCURRENCY},MAX_INFLIGHT_PER_WORKER=${_MAX_INFLIGHT_PER_WORKER},MAX_INFLIGHT_WRITE_RESERVE=${_MAX_INFLIGHT_WRITE_RESERVE},MONGO_MAX_POOL_SIZE=${_MONGO_MAX_POOL_SIZE},MONGO_MIN_POOL_SIZE=${_MONGO_MIN_POOL_SIZE},MONGO_READ_POOL_SIZE=${_MONGO_READ_POOL_SIZE},MONGO_READ_PREFERENCE=${_MONGO_READ_PREFERENCE},MONGO_WAIT_QUEUE_MS=10000,JOB_QUEUE_MODE=${_JOB_QUEUE_MODE},WS_SEPARATED=${_WS_SEPARATED},WS_MAX_CONNS_GLOBAL=${_WS_MAX_CONNS_GLOBAL},WS_BUS_SHARDS=${_WS_BUS_SHARDS},WS_PRESENCE_DIRECTED=1,SERVICE_ROLE=api,SCALE_TIER=${_SCALE_TIER},MIGRATION_MODE=${_MIGRATION_MODE},REDIS_MAX_CONNECTIONS=${_REDIS_MAX_CONNECTIONS},REDIS_CHAT_MAX_CONNECTIONS=${_REDIS_CHAT_MAX_CONNECTIONS},BACKGROUND_WORKER_MODE=auto'
+
+# Tier substitutions (backend/scale_foundation.py TIERS is the
+# source of truth; validate_tier() checks the arithmetic):
+#   launch  defaults below (max 50, sockets share API, queue off
+#           until REDIS_URL secret + cloudbuild-worker.yaml deploy,
+#           then JOB_QUEUE_MODE=redis in the env above)
+#   growth  _SCALE_TIER=growth _MAX_INSTANCES=200 _MIN_INSTANCES=5
+#           + env MONGO_MAX_POOL_SIZE=2,MONGO_READ_POOL_SIZE=1,
+#           MONGO_READ_PREFERENCE=secondaryPreferred,WS_SEPARATED=1,
+#           JOB_QUEUE_MODE=redis + cloudbuild-ws/worker.yaml
+#   large   _SCALE_TIER=large _MAX_INSTANCES=500 _MIN_INSTANCES=20
+#           _MEMORY=4Gi + env MONGO_MAX_POOL_SIZE=1 (read pool 1),
+#           WS_BUS_SHARDS=8; see docs/SCALING-10K-100K-FOUNDATION-AR.md
+substitutions:
+  # Defaults = launch tier (backend/scale_foundation.py TIERS is
+  # the source of truth; validate_tier checks the arithmetic).
+  # growth (10k): _SCALE_TIER=growth _MIN_INSTANCES=5
+  #   _MAX_INSTANCES=200 _MONGO_MAX_POOL_SIZE=2
+  #   _MONGO_MIN_POOL_SIZE=2 _MONGO_READ_POOL_SIZE=1
+  #   _MONGO_READ_PREFERENCE=secondaryPreferred
+  #   _JOB_QUEUE_MODE=redis _WS_SEPARATED=1 _MIGRATION_MODE=job
+  #   _REDIS_MAX_CONNECTIONS=10 _REDIS_CHAT_MAX_CONNECTIONS=5
+  #   + REDIS_URL secret in --set-secrets (owner) + ws/worker/
+  #   migrate deploys. Mongo M30 class assumed.
+  # large (100k): _SCALE_TIER=large _MIN_INSTANCES=20
+  #   _MAX_INSTANCES=500 _MEMORY=4Gi _MONGO_MAX_POOL_SIZE=1
+  #   _MONGO_MIN_POOL_SIZE=1 _MONGO_READ_POOL_SIZE=1
+  #   _MONGO_READ_PREFERENCE=secondaryPreferred
+  #   _JOB_QUEUE_MODE=redis _WS_SEPARATED=1 _MIGRATION_MODE=job
+  #   _REDIS_MAX_CONNECTIONS=3 _REDIS_CHAT_MAX_CONNECTIONS=3
+  #   _WS_BUS_SHARDS=8. Mongo M40-M50 + Redis HA assumed.
+  _SCALE_TIER: 'launch'
+  _CPU: '2'
+  _MEMORY: '2Gi'
+  _MIN_INSTANCES: '1'
+  _MAX_INSTANCES: '50'
+  _CONCURRENCY: '80'
+  _WEB_CONCURRENCY: '2'
+  _MAX_INFLIGHT_PER_WORKER: '32'
+  _MAX_INFLIGHT_WRITE_RESERVE: '8'
+  _MONGO_MAX_POOL_SIZE: '5'
+  _MONGO_MIN_POOL_SIZE: '2'
+  _MONGO_READ_POOL_SIZE: '0'
+  _MONGO_READ_PREFERENCE: ''
+  _JOB_QUEUE_MODE: 'off'
+  _WS_SEPARATED: '0'
+  _WS_MAX_CONNS_GLOBAL: '32'
+  _WS_BUS_SHARDS: '1'
+  _MIGRATION_MODE: 'inline'
+  _REDIS_MAX_CONNECTIONS: '20'
+  _REDIS_CHAT_MAX_CONNECTIONS: '10'
 
 images:
   - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_SERVICE_NAME}:${BUILD_ID}'
