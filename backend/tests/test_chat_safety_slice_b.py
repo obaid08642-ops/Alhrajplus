@@ -4,7 +4,10 @@ centre.
 Locks: server-side detection of the five scam patterns on message
 send (payment/delivery links, QR, OTP/code request, advance
 transfer, early WhatsApp move) as warning flags on the message and
-conversation payloads — the message is never blocked — benign text
+conversation payloads. Task B superseded warn-only for links /
+phone numbers / OTP codes (hard block, see
+test_task_b_safety_notifications_fraud.py); QR/advance/early
+off-platform mentions still warn without blocking. Benign text
 and late WhatsApp mentions stay unflagged, delete scrubs flags, and
 the safety centre is served as a static page (ar+en) + sitemap URL.
 """
@@ -110,20 +113,21 @@ async def seed(db):
 
 
 def test_send_flags_message_and_conversation_never_blocks(db):
+    # Task B: link/OTP in that text now hard-blocks (covered in the
+    # Task B suite); warn-only patterns still deliver with flags.
     mock, hub = db
 
     async def scenario():
         await seed(mock)
         msg = await server.send_message(server.ChatMessageIn(
             receiver_id="me",
-            text="ادفع عربون من رابط الدفع https://pay-x.com/checkout "
-                 "وارسل رمز التحقق"), user=OTHER)
+            text="حوّل لي عربون 500 قبل الاستلام وامسح رمز QR"), user=OTHER)
         # Message delivered intact, flags attached.
-        assert msg["text"].startswith("ادفع عربون")
+        assert msg["text"].startswith("حوّل لي عربون")
         assert msg["safety_warning_codes"] == [
-            "payment_link", "otp_code", "advance_payment"]
+            "qr_code", "advance_payment"]
         assert {w["code"] for w in msg["safety_warnings"]} == {
-            "payment_link", "otp_code", "advance_payment"}
+            "qr_code", "advance_payment"}
         stored = await mock.messages.find_one({"id": msg["id"]})
         assert stored["safety_warning_codes"] == \
             msg["safety_warning_codes"]
@@ -136,8 +140,8 @@ def test_send_flags_message_and_conversation_never_blocks(db):
         convos = await server.list_conversations(user=ME)
         assert len(convos) == 1
         assert convos[0]["safety_warning_codes"] == [
-            "payment_link", "otp_code", "advance_payment"]
-        assert convos[0]["safety_warning_count"] == 3
+            "qr_code", "advance_payment"]
+        assert convos[0]["safety_warning_count"] == 2
         assert convos[0]["last_safety_warning_at"]
         # History read carries them too.
         history = await server.get_messages(msg["convo_id"], user=ME)

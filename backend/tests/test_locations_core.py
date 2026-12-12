@@ -242,6 +242,59 @@ def test_import_idempotent_and_admin_edits_preserved():
     assert len(db.locations.docs) == len(load_seed_nodes("BH"))
 
 
+def test_import_survives_concurrent_worker_seed_race():
+    """Load-verify 2026-12-12: two workers auto-seed at boot; the
+    loser's bulk upsert hits DuplicateKey. That must retry/skip, not
+    abort import_seed before ensure_location_indexes."""
+    from pymongo.errors import BulkWriteError
+
+    db = _FakeDB()
+    real_bulk = db.locations.bulk_write
+    calls = {"n": 0}
+
+    async def racy_bulk(ops, ordered=True):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            # Other worker inserted everything first; our upserts dup.
+            await real_bulk(ops, ordered=ordered)
+            raise BulkWriteError({"writeErrors": [
+                {"index": i, "code": 11000} for i in range(len(ops))]})
+        return await real_bulk(ops, ordered=ordered)
+
+    db.locations.bulk_write = racy_bulk
+    counts = asyncio.run(core.import_seed(db, "BH"))
+    assert len(db.locations.docs) == len(load_seed_nodes("BH"))
+    assert counts["inserted"] == len(load_seed_nodes("BH"))
+
+    # A foreign-country doc owning the _id dup-keys twice: skipped,
+    # never overwritten, still no raise.
+    db2 = _FakeDB()
+    bh = load_seed_nodes("BH")
+    db2.locations.docs[bh[0]["_id"]] = {
+        "_id": bh[0]["_id"], "country": "SA", "name_ar": "أجنبي"}
+    # Hide it from the existing-scan so the op is attempted (race).
+    db2.locations.find = lambda *a, **k: _empty_cursor()
+
+    async def dup_bulk(ops, ordered=True):
+        raise BulkWriteError({"writeErrors": [
+            {"index": i, "code": 11000} for i in range(len(ops))]})
+
+    db2.locations.bulk_write = dup_bulk
+    counts2 = asyncio.run(core.import_nodes(db2, bh[:3]))
+    assert counts2["skipped_duplicate_race"] == 3
+    assert db2.locations.docs[bh[0]["_id"]]["name_ar"] == "أجنبي"
+
+
+def _empty_cursor():
+    class _C:
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            raise StopAsyncIteration
+    return _C()
+
+
 # --------------------------------------------------------------------------
 # Cascade API + admin CRUD (TestClient, fake DB, seed fallback)
 # --------------------------------------------------------------------------

@@ -221,10 +221,11 @@ class TestRegression:
         assert r.status_code == 200
         assert r.json().get("signature")
 
-    def test_ai_price_suggest_optional(self, user_session):
-        # Endpoint may or may not exist depending on integrations; tolerate 404
+    def test_suggest_price_optional(self, user_session):
+        # POST90: /ai/price-suggest retired; suggest-price is the
+        # surviving surface. Tolerate 404 on older deployments.
         r = requests.post(
-            f"{API}/ai/price-suggest",
+            f"{API}/listings/suggest-price",
             json={"category": "cars", "title": "تويوتا كامري 2020", "description": "سيارة بحالة جيدة"},
             headers={"Authorization": user_session.headers["Authorization"]},
         )

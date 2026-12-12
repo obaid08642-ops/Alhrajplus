@@ -16,6 +16,8 @@ def test_feature_flag_resolution_defaults_admin_value_and_environment_kill_switc
         "voice_search": True,
         "pwa_install": True,
         "premium_navigation": True,
+        # KYC badge built flag-off pending legal decision.
+        "kyc_identity_verification": False,
     }
 
     stored = server._resolved_feature_flags({"image_search": False, "voice_search": "off"})

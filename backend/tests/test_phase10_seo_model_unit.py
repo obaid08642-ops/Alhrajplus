@@ -139,7 +139,8 @@ def test_car_schema_uses_verified_custom_fields_and_correct_condition():
     schema = server._listing_seo_schema(listing, "https://www.alhraj.online", "https://www.alhraj.online/listing/toyota-camry-2024")
     assert schema["@type"] == "Vehicle"  # Phase 4 (4S) typed schema
     assert schema["brand"]["name"] == "تويوتا"
-    assert schema["vehicleIdentificationNumber"] == "ABC123456789"
+    # VIN never emitted in schema (masked identifier only).
+    assert "vehicleIdentificationNumber" not in schema
     values = {item["name"]: item["value"] for item in schema["additionalProperty"]}
     assert values["الموديل"] == "كامري"
     assert values["الكيلومترات"] == "22000"
