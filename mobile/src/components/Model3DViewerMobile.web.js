@@ -15,5 +15,5 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#111827", alignItems: "center", justifyContent: "center", padding: 28 },
   title: { color: "#FFFFFF", fontSize: 20, fontWeight: "800" },
   text: { color: "#CBD5E1", marginTop: 10, textAlign: "center" },
-  close: { position: "absolute", top: 48, right: 18, width: 42, height: 42, borderRadius: 22, backgroundColor: "rgba(0,0,0,.65)", alignItems: "center", justifyContent: "center" },
+  close: { position: "absolute", top: 48, right: 18, width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(0,0,0,.65)", alignItems: "center", justifyContent: "center" },
 });

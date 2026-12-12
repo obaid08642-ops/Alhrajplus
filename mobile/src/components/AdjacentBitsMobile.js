@@ -755,7 +755,7 @@ const s = StyleSheet.create({
     chip: {
         borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.full, paddingHorizontal: 12,
-        paddingVertical: 8, minHeight: 40, justifyContent: "center",
+        paddingVertical: 8, minHeight: 44, justifyContent: "center",
     },
     chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
     chipText: { fontSize: 13, fontWeight: "800", color: colors.text },
@@ -770,7 +770,7 @@ const s = StyleSheet.create({
         flexDirection: "row", alignItems: "center", gap: 4,
         borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.full, paddingHorizontal: 12,
-        paddingVertical: 8, minHeight: 40,
+        paddingVertical: 8, minHeight: 44,
     },
     smallBtnText: { fontSize: 12, fontWeight: "800", color: colors.text },
 });

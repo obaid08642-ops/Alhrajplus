@@ -14,6 +14,7 @@ import { HideListingButtonMobile } from "./HideMuteButtonsMobile";
 import { ConfirmedAvailableBadgeMobile } from "./SellerOpsBitsMobile";
 import { ModeBadgeMobile } from "./AdjacentBitsMobile";
 import { PossessionBadgeMobile } from "./TrustSweepBitsMobile";
+import HighlightedText from "../highlight";
 
 // Quiet relative publish time (slim payload carries created_at).
 export function relativeTime(iso, lang) {
@@ -41,7 +42,8 @@ export function SellerTypeBadgeMobile({ sellerType }) {
 }
 export default function ListingCard({
   listing,
-  wide = false
+  wide = false,
+  highlightQuery = ""
 }) {
   const { t, lang } = useI18n();
   
@@ -71,6 +73,10 @@ export default function ListingCard({
       mounted = false;
     };
   }, [user, listing?.id]);
+  const open = () => {
+    api.post(`/listings/${listing.id}/click`).catch(() => {});
+    nav.navigate("ListingDetail", { id: listing.id });
+  };
   const toggleFav = async e => {
     e?.stopPropagation?.();
     if (!user) {
@@ -97,12 +103,10 @@ export default function ListingCard({
     : listing.category === "services" ? t("خدمة") : (listing.title || "").trim().slice(0, 1);
   const textCover = <View style={[styles.imgPlaceholder, styles.textCover]} testID={`text-cover-${listing.id}`}>
                     <Text style={styles.textCoverLabel} numberOfLines={2}>{coverLabel}</Text>
-                    <Text style={styles.textCoverTitle} numberOfLines={2}>{listing.title}</Text>
+                    <HighlightedText text={listing.title} query={highlightQuery} style={styles.textCoverTitle} />
                 </View>;
   if (wide) {
-    return <TouchableOpacity activeOpacity={0.9} onPress={() => nav.navigate("ListingDetail", {
-      id: listing.id
-    })} style={[styles.wide, shadow.card]}>
+    return <TouchableOpacity activeOpacity={0.9} onPress={open} style={[styles.wide, shadow.card]}>
                 <View style={styles.wideImgBox}>
                     {img ? <Image source={{
           uri: img
@@ -114,7 +118,7 @@ export default function ListingCard({
                     <HideListingButtonMobile listing={listing} variant="card" onHidden={() => setHidden(true)} onUnhidden={() => setHidden(false)} />
                 </View>
                 <View style={styles.wideBody}>
-                    <Text style={styles.title} numberOfLines={2}>{listing.title}</Text>
+                    <HighlightedText text={listing.title} query={highlightQuery} style={styles.title} />
                 <ModeBadgeMobile listing={listing} />
                 <PossessionBadgeMobile listing={listing} />
                     {facts.length > 0 ? <Text style={styles.facts} numberOfLines={1} testID={`card-facts-${listing.id}`}>{facts.join(" · ")}</Text> : null}
@@ -133,9 +137,7 @@ export default function ListingCard({
                 </View>
             </TouchableOpacity>;
   }
-  return <TouchableOpacity activeOpacity={0.85} onPress={() => nav.navigate("ListingDetail", {
-    id: listing.id
-  })} style={[styles.card, shadow.card]}>
+  return <TouchableOpacity activeOpacity={0.85} onPress={open} style={[styles.card, shadow.card]}>
             <View style={styles.imgBox}>
                 {img ? <Image source={{
           uri: img
@@ -171,7 +173,7 @@ export default function ListingCard({
                     </View>}
             </View>
             <View style={styles.body}>
-                <Text style={styles.title} numberOfLines={2}>{listing.title}</Text>
+                <HighlightedText text={listing.title} query={highlightQuery} style={styles.title} />
                 <View style={styles.footer}>
                     <PriceDisplay listing={listing} />
                 </View>

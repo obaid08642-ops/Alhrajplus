@@ -15,6 +15,15 @@ import {
 
 const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
+// Mirrors backend chat_upgrade.classify_call_quality thresholds.
+function classifyCallQuality(lossPct, jitterMs, rttMs) {
+  const num = v => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const [loss, jitter, rtt] = [num(lossPct), num(jitterMs), num(rttMs)];
+  if ((loss !== null && loss >= 8) || (jitter !== null && jitter >= 80) || (rtt !== null && rtt >= 600)) return "poor";
+  if ((loss !== null && loss >= 3) || (jitter !== null && jitter >= 40) || (rtt !== null && rtt >= 300)) return "fair";
+  return "good";
+}
+
 function signalPayload(type, to, convoId, callId, data = {}) {
   return { type, to, convo_id: convoId, call_id: callId, data };
 }
@@ -53,6 +62,8 @@ export default function NativeVoiceCall({
   const [speakerEnabled, setSpeakerEnabled] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [relayConfigured, setRelayConfigured] = useState(null);
+  const [quality, setQuality] = useState("good");
+  const iceRestartsRef = useRef(0);
   const isIncomingPending = role === "receiver" && !incomingAccepted;
   const nativeCallLabels = useMemo(() => ({
     appName: "Haraj Plus",
@@ -108,7 +119,11 @@ export default function NativeVoiceCall({
 
   const acceptOffer = useCallback(async (offer) => {
     const peer = peerRef.current;
-    if (!peer || !offer || role !== "receiver" || peer.remoteDescription) return;
+    if (!peer || !offer || role !== "receiver") return;
+    // ICE-restart renegotiation arrives with a remoteDescription already
+    // set; only a stable-state duplicate offer is ignored.
+    if (peer.remoteDescription && peer.signalingState === "stable"
+        && peer.remoteDescription.sdp === offer.sdp) return;
     try {
       await peer.setRemoteDescription(new RTCSessionDescription(offer));
       await flushPendingIce();
@@ -129,7 +144,8 @@ export default function NativeVoiceCall({
       await acceptOffer(event.data);
       return true;
     }
-    if (event.type === "call_answer" && role === "caller" && !peer.remoteDescription) {
+    if (event.type === "call_answer" && role === "caller"
+        && (!peer.remoteDescription || peer.signalingState === "have-local-offer")) {
       try {
         await peer.setRemoteDescription(new RTCSessionDescription(event.data));
         await flushPendingIce();
@@ -204,14 +220,26 @@ export default function NativeVoiceCall({
           if (!candidate) return;
           emit("call_ice", typeof candidate.toJSON === "function" ? candidate.toJSON() : candidate);
         };
-        peer.onconnectionstatechange = () => {
+        peer.onconnectionstatechange = async () => {
           if (!active || !peerRef.current || peerRef.current !== peer) return;
           if (peer.connectionState === "connected") {
             markNativeCallConnected(callId);
+            iceRestartsRef.current = 0;
             setState("connected");
           }
-          else if (peer.connectionState === "failed") setState("failed");
-          else if (peer.connectionState === "disconnected") setState("reconnecting");
+          else if (peer.connectionState === "disconnected" || peer.connectionState === "failed") {
+            if (role === "caller" && iceRestartsRef.current < 3) {
+              iceRestartsRef.current += 1;
+              setState("reconnecting");
+              try {
+                peer.restartIce?.();
+                const offer = await peer.createOffer({ iceRestart: true, offerToReceiveAudio: true });
+                await peer.setLocalDescription(offer);
+                emit("call_offer", peer.localDescription);
+              } catch (_) { if (peer.connectionState === "failed") setState("failed"); }
+            } else if (peer.connectionState === "failed") setState("failed");
+            else setState("reconnecting");
+          }
         };
         const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
         if (!active) {
@@ -246,9 +274,38 @@ export default function NativeVoiceCall({
   }, [callId, emit, isIncomingPending, name, nativeCallLabels, resetAudioMode, role, stopMedia, visible]);
 
   useEffect(() => {
-    if (state !== "connected") return undefined;
+    if (state !== "connected" && state !== "reconnecting") return undefined;
     const timer = setInterval(() => setElapsedSeconds(seconds => seconds + 1), 1000);
     return () => clearInterval(timer);
+  }, [state]);
+
+  // Call-quality meter from getStats (loss/jitter/RTT), 3s cadence.
+  useEffect(() => {
+    if (state !== "connected" && state !== "reconnecting") return undefined;
+    let cancelled = false;
+    const sample = async () => {
+      const peer = peerRef.current;
+      if (!peer?.getStats) return;
+      try {
+        const stats = await peer.getStats();
+        let loss = null; let jitter = null; let rtt = null;
+        const rows = typeof stats.forEach === "function" ? [] : (stats || []);
+        if (typeof stats.forEach === "function") stats.forEach(r => rows.push(r));
+        rows.forEach(r => {
+          if (r.type === "inbound-rtp" && (r.kind === "audio" || r.mediaType === "audio")) {
+            const total = (r.packetsLost || 0) + (r.packetsReceived || 0);
+            if (total > 0) loss = ((r.packetsLost || 0) / total) * 100;
+            if (typeof r.jitter === "number") jitter = r.jitter * 1000;
+          }
+          if (r.type === "candidate-pair" && r.state === "succeeded"
+              && typeof r.currentRoundTripTime === "number") rtt = r.currentRoundTripTime * 1000;
+        });
+        if (!cancelled) setQuality(classifyCallQuality(loss, jitter, rtt));
+      } catch (_) {}
+    };
+    sample();
+    const timer = setInterval(sample, 3000);
+    return () => { cancelled = true; clearInterval(timer); };
   }, [state]);
 
   const toggleMute = () => {
@@ -275,7 +332,7 @@ export default function NativeVoiceCall({
     preparing: t("جاري تجهيز المكالمة"),
     ringing: t("جاري الاتصال"),
     connecting: t("جاري الاتصال"),
-    reconnecting: t("جارٍ إعادة الاتصال"),
+    reconnecting: `${t("جارٍ إعادة الاتصال")} · ${String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:${String(elapsedSeconds % 60).padStart(2, "0")}`,
     connected: `${t("متصل")} · ${String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:${String(elapsedSeconds % 60).padStart(2, "0")}`,
     failed: t("تعذر الاتصال"),
     ended: t("انتهت المكالمة"),
@@ -289,7 +346,7 @@ export default function NativeVoiceCall({
       </View>
       <Text style={styles.name} numberOfLines={2}>{name || t("مكالمة صوتية")}</Text>
       <Text style={styles.status}>{status}</Text>
-      {!isIncomingPending && state === "connected" && <View style={styles.badge}><View style={styles.dot} /><Text style={styles.badgeText}>{t("اتصال محمي")}</Text></View>}
+      {!isIncomingPending && (state === "connected" || state === "reconnecting") && <View style={styles.badge}><View style={[styles.dot, { backgroundColor: quality === "poor" ? "#F87171" : quality === "fair" ? "#FBBF24" : "#35E39E" }]} /><Text style={styles.badgeText}>{t("اتصال محمي")} · {quality === "poor" ? t("جودة الاتصال ضعيفة") : quality === "fair" ? t("جودة الاتصال متوسطة") : t("جودة الاتصال جيدة")}</Text></View>}
       {isIncomingPending ? <View style={styles.incomingControls}>
         <TouchableOpacity onPress={onAcceptIncoming} style={[styles.incomingControl, styles.acceptControl]} accessibilityRole="button" accessibilityLabel={t("قبول")}>
           <Phone size={28} color="#FFFFFF" /><Text style={styles.controlText}>{t("قبول")}</Text>
