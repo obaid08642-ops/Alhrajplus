@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import api from "@/lib/api";
 import { telLink, whatsappLink, normalizePhone } from "@/lib/phone";
-import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, Star, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Bell, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause, CalendarClock } from "lucide-react";
+import { Heart, Phone, MessageCircle, MapPin, Eye, Calendar, Share2, Flag, ChevronLeft, BadgeCheck, Rocket, ChevronRight, Sparkles, TrendingUp, ShieldAlert, Maximize2, Edit3, RefreshCw, CheckCircle2, Trash2, Tag, Box, Gavel, Reply, Send, Compass, Play, Pause, CalendarClock } from "lucide-react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "@/lib/leafletIcons";
@@ -34,6 +34,7 @@ import {
     OfferToInterestedAction, PossessionAction, TrustDetailBlocks,
 } from "@/components/listings/TrustSweepBits";
 import AdSlot from "@/components/listings/AdSlot";
+import { PriceDropLabel, PriceDropPanel } from "@/components/NovelBits";
 import ImageViewer from "@/components/ImageViewer";
 import Model3DViewer from "@/components/Model3DViewer";
 import { ListingSEO } from "@/components/SEO";
@@ -456,7 +457,7 @@ export default function ListingDetail() {
     // the same show-number + report actions as desktop; only testids and
     // heading size vary by variant.
     const renderSellerBlock = (variant) => (
-        <div data-testid={variant === "mobile" ? "seller-info-block" : "seller-info-block-desktop"} className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
+        <div data-testid="seller-info-block" className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
             <h2 className="font-arabic font-bold text-lg text-[var(--text)] mb-4">{isSeekerListing(listing) ? tr("معلومات الباحث عن عمل") : isJobListing(listing) ? tr("معلومات جهة التوظيف") : priceInfo.isService ? tr("معلومات المعلن") : t("seller_info")}</h2>
             <div className="flex items-center gap-3 mb-4 pb-4 border-b border-[var(--border)]">
                 {listing.seller?.avatar_url ? (
@@ -469,7 +470,7 @@ export default function ListingDetail() {
                 <div className="flex-1 min-w-0">
                     <div className="font-arabic font-bold text-sm text-[var(--text)] flex items-center gap-1 flex-wrap">
                         <Link to={`/seller/${listing.user_id}`} className="hover:text-[var(--primary)] hover:underline">{listing.custom_fields?.company_name || listing.seller?.name}</Link>
-                        {listing.seller?.verified && <Star className="w-3.5 h-3.5 fill-[var(--primary)] text-[var(--primary)]" />}
+                        {listing.seller?.verified && <BadgeCheck className="w-4 h-4 text-[var(--primary)]" aria-label={tr("بائع موثّق")} />}
                         <TrustBadge trust={sellerTrust} />
                         <SellerTypeBadge sellerType={listing.seller_type || listing.seller?.seller_type} />
                     </div>
@@ -480,23 +481,19 @@ export default function ListingDetail() {
                     <SellerResponseTimeLine data={sellerResponseTime} />
                 </div>
                 {!isOwner && user && (
-                    <button data-testid={`follow-seller-btn-${variant}`} onClick={toggleFollow} className={`shrink-0 text-[10px] font-arabic font-bold px-3 py-1.5 rounded-full transition-all ${following ? "bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border)]" : "bg-[var(--primary)] text-[var(--primary-fg)] hover:bg-[var(--primary-hover)]"}`}>
-                        {following ? tr("متابَع ✓") : tr("+ متابعة")}
+                    <button data-testid={`follow-seller-btn-${variant}`} onClick={toggleFollow} className={`shrink-0 text-xs font-arabic font-bold px-4 min-h-11 rounded-full transition-all ${following ? "bg-[var(--surface-elevated)] text-[var(--text)] border border-[var(--border)]" : "bg-[var(--primary)] text-[var(--primary-fg)] hover:bg-[var(--primary-hover)]"}`}>
+                        {following ? tr("متابَع") : tr("متابعة")}
                     </button>
                 )}
             </div>
-            {!isOwner && canPriceActions && <PriceAlertButton listing={listing} variant={variant} />}
-            {!isOwner && user && canPriceActions && (
-                <button data-testid={`watch-price-btn-${variant}`} onClick={toggleWatch} className={`w-full mb-2.5 rounded-xl py-2.5 px-4 font-bold text-xs flex items-center justify-center gap-2 font-arabic transition-all ${watching ? "bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-300/50" : "bg-[var(--surface-elevated)] hover:bg-[var(--primary)]/10 text-[var(--text)]"}`}>
-                    <Bell className="w-3.5 h-3.5" /> {watching ? tr("✓ تنبيه السعر مفعّل") : tr("نبّهني عند تخفيض السعر")}
-                </button>
-            )}
+            {!isOwner && canPriceActions && <PriceAlertButton listing={listing} variant={variant} watching={watching} onToggleWatch={user ? toggleWatch : null} />}
             {!isOwner && (
-                <>
+                <details data-testid={`seller-overflow-${variant}`} className="mb-2.5">
+                    <summary className="text-xs font-arabic font-bold text-[var(--text-muted)] cursor-pointer py-1">{tr("المزيد")}</summary>
                     <HideListingButton listing={listing} variant={variant} />
                     <MuteButton scope="listing" targetId={listing.id} variant={variant} label={tr("كتم إشعارات هذا الإعلان")} unlabel={tr("إلغاء كتم إشعارات هذا الإعلان")} />
                     <MuteButton scope="seller" targetId={listing.user_id} variant={variant} label={tr("كتم إشعارات هذا البائع")} unlabel={tr("إلغاء كتم إشعارات هذا البائع")} />
-                </>
+                </details>
             )}
             <div className="space-y-2.5">
                 {phone && (
@@ -575,9 +572,9 @@ export default function ListingDetail() {
                     <button data-testid="republish-btn" onClick={handleRepublish} className="bg-[var(--success)] hover:opacity-90 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1">
                         <RefreshCw className="w-3 h-3" /> تجديد النشر
                     </button>
-                    {!listing.is_boosted && <button data-testid="boost-listing-detail-btn" onClick={() => setBoostOpen(true)} className="bg-amber-500 hover:bg-amber-400 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3 h-3" />{tr("رَوِّج")}</button>}
+                    {!listing.is_boosted && <button data-testid="boost-listing-detail-btn" onClick={() => setBoostOpen(true)} className="bg-amber-500 hover:bg-amber-400 text-white rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Rocket className="w-3 h-3" />{tr("رَوِّج")}</button>}
                     {boostOpen && <Suspense fallback={null}><FeatureBoostDialog listingId={listing.id} products={boostProducts} onClose={() => setBoostOpen(false)} onDone={handleBoostDone} /></Suspense>}
-                    {listing.is_boosted && <span data-testid="listing-boosted-status" className="bg-amber-500/15 text-amber-700 dark:text-amber-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Sparkles className="w-3 h-3" />{tr("مُروَّج")}</span>}
+                    {listing.is_boosted && <span data-testid="listing-boosted-status" className="bg-amber-500/15 text-amber-700 dark:text-amber-300 rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1"><Rocket className="w-3 h-3" />{tr("مُروَّج")}</span>}
                     <button data-testid="pause-resume-btn" onClick={handlePauseToggle} className={`${listing.status === "paused" ? "bg-emerald-500 text-white" : "bg-amber-500/15 text-amber-700 hover:bg-amber-500/25"} rounded-full px-3 py-1.5 text-xs font-bold font-arabic flex items-center gap-1`}>
                         {listing.status === "paused" ? <><Play className="w-3 h-3" /> {tr("استئناف")}</> : <><Pause className="w-3 h-3" /> {tr("إيقاف مؤقت")}</>}
                     </button>
@@ -594,6 +591,9 @@ export default function ListingDetail() {
                 </div>
             )}
 
+            {isOwner && listing.status === "active" && !isJobListing(listing) && (
+                <div className="mb-4"><PriceDropPanel listing={listing} /></div>
+            )}
             {showViewing && (
                 <ViewingProposeDialog listing={listing}
                     countryCode={listing.country_code}
@@ -675,6 +675,7 @@ export default function ListingDetail() {
                             </div>
                         </div>
                         <div className="mb-4"><PriceDisplay listing={listing} size="detail" /></div>
+                        <div className="mb-4"><PriceDropLabel listing={listing} /></div>
                         {listing.price_percentile && (
                             <div className="mb-4">
                                 <PricePercentileBadge block={listing.price_percentile} />
@@ -694,7 +695,7 @@ export default function ListingDetail() {
                         <div className="flex flex-wrap gap-3 text-xs sm:text-sm text-[var(--text-muted)] font-arabic-body">
                             {listing.city && listing.category ? <Link data-testid="listing-city-link" to={`/category/${encodeURIComponent(listing.category)}?city=${encodeURIComponent(listing.city)}${listing.country_code ? `&country_code=${encodeURIComponent(listing.country_code)}` : ""}`} className="flex items-center gap-1 hover:text-[var(--primary)] hover:underline"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</Link> : <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {listing.city}{listing.district ? ` - ${listing.district}` : ""}</span>}
                             {publishedAgo && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {tr("نُشر")} {publishedAgo}</span>}
-                            {expiresDate && <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {tr("ينتهي في")} {expiresDate.toLocaleDateString(lang === "ar" ? "ar" : "en")}</span>}
+                            {expiresDate && <span className="flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" /> {tr("ينتهي في")} {expiresDate.toLocaleDateString(lang === "ar" ? "ar" : "en")}</span>}
                             <span className="flex items-center gap-1"><Eye className="w-3.5 h-3.5" /> {listing.views || 0} {tr("مشاهدة")}</span>
                             {listing.confirmed_available_at && <ConfirmedAvailableBadge at={listing.confirmed_available_at} />}
                         </div>
@@ -711,6 +712,16 @@ export default function ListingDetail() {
                     {isAuction && (
                         <AuctionRoomPanel listing={listing} user={user} isOwner={isOwner} onLogin={() => nav("/login")} />
                     )}
+                </div>
+
+                {/* Seller/contact rendered ONCE: in-flow right after
+                    price/facts on mobile-web, sticky sidebar on desktop
+                    (grid row-span). No ad slot adjacent to it. */}
+                <div className="lg:col-span-1 lg:row-span-2">
+                    <div className="lg:sticky lg:top-24">{renderSellerBlock("main")}</div>
+                </div>
+
+                <div className="lg:col-span-2 space-y-4">
                     <AdjacentDetailBlocks listing={listing} />
                     <TrustDetailBlocks listing={listing} />
 
@@ -778,7 +789,7 @@ export default function ListingDetail() {
                             <div className="flex items-center justify-between p-4 sm:p-6 pb-0">
                                 <h2 className="font-arabic font-bold text-lg text-[var(--text)] flex items-center gap-2"><MapPin className="w-4 h-4 text-[var(--primary)]" /> {t("location_on_map")}</h2>
                                 <a data-testid="open-in-maps" href={`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`} target="_blank" rel="noopener noreferrer" className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-full px-3 py-1.5 text-xs font-arabic font-bold flex items-center gap-1">
-                                    <Compass className="w-3.5 h-3.5" /> {tr("🧭 الاتجاهات")}
+                                    <Compass className="w-3.5 h-3.5" /> {tr("الاتجاهات")}
                                 </a>
                             </div>
                             <div className="h-72 mt-4">
@@ -797,12 +808,6 @@ export default function ListingDetail() {
                         </div>
                     )}
 
-                    <AdSlot placement="listing_top" />
-
-                    <div className="lg:hidden">{renderSellerBlock("mobile")}</div>
-
-                    <AdSlot placement="listing_bottom" />
-
                     {/* Similar listings — placed AFTER seller info as requested */}
                     {similar.length > 0 && (
                         <div className="bg-[var(--surface)] rounded-3xl p-4 sm:p-6 border border-[var(--border)]">
@@ -814,6 +819,8 @@ export default function ListingDetail() {
                             </div>
                         </div>
                     )}
+                    <AdSlot placement="listing_bottom" />
+
                     {/* Public Replies (moderated Q&A) before comments */}
                     <PublicReplies listing={listing} />
                     {/* Public comments */}
@@ -825,10 +832,6 @@ export default function ListingDetail() {
 
                 </div>
 
-                {/* Right/Sidebar - Seller (Desktop) */}
-                <div className="hidden lg:block lg:col-span-1 space-y-4">
-                    <div className="sticky top-24">{renderSellerBlock("desktop")}</div>
-                </div>
             </div>
 
             {showReport && (

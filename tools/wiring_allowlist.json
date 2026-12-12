@@ -86,6 +86,7 @@
     "GET /api/listings/{}/price-position": "public price-position API kept for API/agent clients; web detail renders the same position from the single /valuation payload (ValuationPanel bar), so no web client calls this route",
     "POST /api/cron/indexing-layers": "scheduler hook (Bing/Yandex/Google-jobs submission), invoked by cron with secret, not clients",
     "POST /api/cron/scheduled-renews": "scheduler hook (scheduled renew execution), invoked by cron with secret, not clients",
-    "GET /api/seo/indexing-layers": "ops/SEO readiness surface for admin tooling, not an app screen"
+    "GET /api/seo/indexing-layers": "ops/SEO readiness surface for admin tooling, not an app screen",
+    "GET /api/users/me/price-drop-schedules": "seller price-drop schedule list API; the per-listing panel on listing detail is the current surface, dashboard aggregation not built yet"
   }
 }

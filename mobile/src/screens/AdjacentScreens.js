@@ -15,6 +15,7 @@ import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
 import ListingCard from "../components/ListingCard";
+import { Novel2Hub } from "../components/Novel2Bits";
 import {
     BUNDLE_STATUS_LABELS, DEAL_STATUS_LABELS, MATCH_REASON_LABELS,
     RENTAL_STATUS_LABELS, RESERVATION_STATUS_LABELS, labelOf,
@@ -27,6 +28,7 @@ const TABS = [
     ["deals", "تأكيدات الأسعار"], // i18n-data: t() key
     ["vacation", "وضع الإجازة"], // i18n-data: t() key
     ["barter", "المقايضة"], // i18n-data: t() key
+    ["dealtools", "أدوات الصفقة الآمنة"], // i18n-data: t() key
 ];
 
 export function AdjacentScreen({ navigation, route }) {
@@ -265,6 +267,11 @@ export function AdjacentScreen({ navigation, route }) {
                     </TouchableOpacity>
                 ))}
             </ScrollView>
+
+            {tab === "dealtools" && (
+                <Novel2Hub user={user} countryCode={country?.code}
+                    initialListingId={route?.params?.listing || ""} />
+            )}
 
             {endpoint && (items === null ? (
                 <ActivityIndicator color={colors.primary} />

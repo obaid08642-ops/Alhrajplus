@@ -448,7 +448,11 @@ def expiring_summary(entries: list, cfg: dict,
 # Positive ledger rows that are NOT earning: admin grants (ops) and
 # refunds/reversals of a previous spend must not eat the earn cap.
 NON_EARN_PURPOSES = {"admin_grant", "refund", "coins_refund",
-                     "boost_refund", "listing_renew_refund"}
+                     "boost_refund", "listing_renew_refund",
+                     # Meetup-stake refund returns the staker's own
+                     # held coins; it is not earning and must not
+                     # eat the monthly earn cap.
+                     "meetup_stake_refund"}
 NON_EARN_TYPES = {"grant", "refund"}
 
 

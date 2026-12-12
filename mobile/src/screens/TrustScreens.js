@@ -15,6 +15,7 @@ import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
 import { SafetyTipsMobile } from "../components/TrustBitsMobile";
+import { StakePanelMobile } from "../components/NovelBitsMobile";
 import { VIEWING_STATUS_LABELS, labelOf } from "../trust";
 
 const FILTERS = [
@@ -215,6 +216,7 @@ export function ViewingsScreen({ navigation, route }) {
                                 </>
                             )}
                         </View>
+                        <StakePanelMobile viewing={v} onChanged={load} />
                     </View>
                 );
             })}
