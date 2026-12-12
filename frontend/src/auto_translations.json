@@ -701,10 +701,10 @@
   },
   "أحدث الإعلانات": {
     "en": "Latest listings",
-    "ur": "Latest listings",
-    "hi": "Latest listings",
-    "bn": "Latest listings",
-    "fr": "Latest listings"
+    "ur": "تازہ ترین اشتہارات",
+    "hi": "नवीनतम विज्ञापन",
+    "bn": "সর্বশেষ বিজ্ঞাপন",
+    "fr": "Annonces récentes"
   },
   "حجم الصورة كبير جداً (الحد الأقصى 8MB)": {
     "en": "Image size is too large (maximum 8MB)",
@@ -960,10 +960,10 @@
   },
   "أعتقد أن الحظر خطأ — طلب مراجعة": {
     "en": "I think this block is a mistake — request review",
-    "ur": "I think this block is a mistake — request review",
-    "hi": "I think this block is a mistake — request review",
-    "bn": "I think this block is a mistake — request review",
-    "fr": "I think this block is a mistake — request review"
+    "ur": "میرا خیال ہے بلاک غلط ہے — جائزہ طلب کریں",
+    "hi": "मुझे लगता है ब्लॉक गलत है — समीक्षा मांगें",
+    "bn": "আমি মনে করি ব্লকটি ভুল — পর্যালোচনা চাই",
+    "fr": "Je pense que ce blocage est une erreur — demander une révision"
   },
   "أضف صورة أولى واضحة": {
     "en": "Add a clear first photo",
@@ -1219,10 +1219,10 @@
   },
   "الدرجة": {
     "en": "Score",
-    "ur": "Score",
-    "hi": "Score",
-    "bn": "Score",
-    "fr": "Score"
+    "ur": "اسکور",
+    "hi": "स्कोर",
+    "bn": "স্কোর",
+    "fr": "Note"
   },
   "3 أيام": {
     "en": "3 days",
@@ -1478,10 +1478,10 @@
   },
   "بدون تحذيرات": {
     "en": "No warnings",
-    "ur": "No warnings",
-    "hi": "No warnings",
-    "bn": "No warnings",
-    "fr": "No warnings"
+    "ur": "کوئی انتباہ نہیں",
+    "hi": "कोई चेतावनी नहीं",
+    "bn": "কোনো সতর্কতা নেই",
+    "fr": "Aucun avertissement"
   },
   "إضافة سجل": {
     "en": "Add record",
@@ -1737,10 +1737,10 @@
   },
   "بيانات المحادثة الوصفية (دون نصوص)": {
     "en": "Conversation metadata (no message bodies)",
-    "ur": "Conversation metadata (no message bodies)",
-    "hi": "Conversation metadata (no message bodies)",
-    "bn": "Conversation metadata (no message bodies)",
-    "fr": "Conversation metadata (no message bodies)"
+    "ur": "گفتگو کا میٹا ڈیٹا (پیغام متن کے بغیر)",
+    "hi": "वार्तालाप मेटाडेटा (संदेश पाठ के बिना)",
+    "bn": "কথোপকথনের মেটাডেটা (বার্তার লেখা ছাড়া)",
+    "fr": "Métadonnées de conversation (sans le texte des messages)"
   },
   "أنشر إعلان بفيديو": {
     "en": "Post an ad with video",
@@ -1996,10 +1996,10 @@
   },
   "تتبّع المستخدم": {
     "en": "Trace user",
-    "ur": "Trace user",
-    "hi": "Trace user",
-    "bn": "Trace user",
-    "fr": "Trace user"
+    "ur": "صارف کو ٹریس کریں",
+    "hi": "उपयोगकर्ता ट्रेस करें",
+    "bn": "ব্যবহারকারী ট্রেস করুন",
+    "fr": "Tracer l'utilisateur"
   },
   "التقديم مجاني دائمًا — لا تدفع أي رسوم للتوظيف": {
     "en": "Applying is always free — never pay a hiring fee",
@@ -2255,10 +2255,10 @@
   },
   "تعذر إرسال طلب المراجعة": {
     "en": "Could not send review request",
-    "ur": "Could not send review request",
-    "hi": "Could not send review request",
-    "bn": "Could not send review request",
-    "fr": "Could not send review request"
+    "ur": "جائزہ درخواست نہیں بھیجی جا سکی",
+    "hi": "समीक्षा अनुरोध नहीं भेजा जा सका",
+    "bn": "পর্যালোচনার অনুরোধ পাঠানো যায়নি",
+    "fr": "Impossible d'envoyer la demande de révision"
   },
   "الحي / المنطقة": {
     "en": "Neighborhood / Area",
@@ -2514,10 +2514,10 @@
   },
   "تعذر تحميل تتبّع المستخدم": {
     "en": "Could not load user trace",
-    "ur": "Could not load user trace",
-    "hi": "Could not load user trace",
-    "bn": "Could not load user trace",
-    "fr": "Could not load user trace"
+    "ur": "صارف ٹریس لوڈ نہیں ہو سکا",
+    "hi": "उपयोगकर्ता ट्रेस लोड नहीं हो सका",
+    "bn": "ব্যবহারকারী ট্রেস লোড করা যায়নি",
+    "fr": "Impossible de charger le traçage utilisateur"
   },
   "تعذرت الترجمة": {
     "en": "Translation Failed",
@@ -2773,10 +2773,10 @@
   },
   "تعذر تحميل تنبيهات الاحتيال": {
     "en": "Could not load fraud alerts",
-    "ur": "Could not load fraud alerts",
-    "hi": "Could not load fraud alerts",
-    "bn": "Could not load fraud alerts",
-    "fr": "Could not load fraud alerts"
+    "ur": "فراڈ الرٹس لوڈ نہیں ہو سکے",
+    "hi": "धोखाधड़ी अलर्ट लोड नहीं हो सके",
+    "bn": "প্রতারণা সতর্কতা লোড করা যায়নি",
+    "fr": "Impossible de charger les alertes de fraude"
   },
   "تاريخ العودة": {
     "en": "Return Date",
@@ -3032,10 +3032,10 @@
   },
   "تعذر حسم طلب المراجعة": {
     "en": "Could not decide review request",
-    "ur": "Could not decide review request",
-    "hi": "Could not decide review request",
-    "bn": "Could not decide review request",
-    "fr": "Could not decide review request"
+    "ur": "جائزہ درخواست کا فیصلہ نہیں ہو سکا",
+    "hi": "समीक्षा अनुरोध का निर्णय नहीं हो सका",
+    "bn": "পর্যালোচনার অনুরোধের সিদ্ধান্ত হয়নি",
+    "fr": "Impossible de trancher la demande de révision"
   },
   "بحث بالصورة": {
     "en": "Search by Image",
@@ -3291,10 +3291,10 @@
   },
   "تم إرسال طلب المراجعة": {
     "en": "Review request sent",
-    "ur": "Review request sent",
-    "hi": "Review request sent",
-    "bn": "Review request sent",
-    "fr": "Review request sent"
+    "ur": "جائزہ درخواست بھیج دی گئی",
+    "hi": "समीक्षा अनुरोध भेजा गया",
+    "bn": "পর্যালোচনার অনুরোধ পাঠানো হয়েছে",
+    "fr": "Demande de révision envoyée"
   },
   "لا توجد أسئلة بعد": {
     "en": "No questions yet",
@@ -3550,10 +3550,10 @@
   },
   "تم إرسال طلب المراجعة — لم تُرسل الرسالة": {
     "en": "Review request sent — message was not sent",
-    "ur": "Review request sent — message was not sent",
-    "hi": "Review request sent — message was not sent",
-    "bn": "Review request sent — message was not sent",
-    "fr": "Review request sent — message was not sent"
+    "ur": "جائزہ درخواست بھیج دی گئی — پیغام نہیں بھیجا گیا",
+    "hi": "समीक्षा अनुरोध भेजा गया — संदेश नहीं भेजा गया",
+    "bn": "পর্যালোচনার অনুরোধ পাঠানো হয়েছে — বার্তা পাঠানো হয়নি",
+    "fr": "Demande de révision envoyée — le message n'a pas été envoyé"
   },
   "اختر الفئة الفرعية": {
     "en": "Choose a subcategory",
@@ -3809,10 +3809,10 @@
   },
   "تم حسم طلب المراجعة": {
     "en": "Review request decided",
-    "ur": "Review request decided",
-    "hi": "Review request decided",
-    "bn": "Review request decided",
-    "fr": "Review request decided"
+    "ur": "جائزہ درخواست کا فیصلہ ہو گیا",
+    "hi": "समीक्षा अनुरोध का निर्णय हो गया",
+    "bn": "পর্যালোচনার অনুরোধের সিদ্ধান্ত হয়েছে",
+    "fr": "Demande de révision tranchée"
   },
   "فرانكفورت": {
     "en": "Frankfurt",
@@ -4068,10 +4068,10 @@
   },
   "تنبيهات": {
     "en": "Alerts",
-    "ur": "Alerts",
-    "hi": "Alerts",
-    "bn": "Alerts",
-    "fr": "Alerts"
+    "ur": "الرٹس",
+    "hi": "अलर्ट",
+    "bn": "সতর্কতা",
+    "fr": "Alertes"
   },
   "بدي وكالة": {
     "en": "Factory paint",
@@ -4327,10 +4327,10 @@
   },
   "درجات مشبوهة مفسّرة بمعايير معلنة، وتتبّع ببيانات وصفية فقط دون نصوص الرسائل أو بيانات التواصل. كل وصول يتطلب سبباً ويُسجَّل في سجل التدقيق، ولا يوجد تصدير جماعي.": {
     "en": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export.",
-    "ur": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export.",
-    "hi": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export.",
-    "bn": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export.",
-    "fr": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export."
+    "ur": "مشتبہ اسکورز اعلان کردہ معیار سے سمجھائے گئے، اور ٹریسنگ صرف میٹا ڈیٹا سے، پیغام متن یا رابطہ تفصیلات کے بغیر۔ ہر رسائی کے لیے وجہ درکار ہے اور آڈٹ لاگ میں درج ہوتی ہے؛ کوئی بڑی برآمد نہیں۔",
+    "hi": "संदिग्ध स्कोर घोषित मानदंडों से समझाए गए, और ट्रेसिंग केवल मेटाडेटा से, संदेश पाठ या संपर्क विवरण के बिना। हर पहुँच के लिए कारण चाहिए और ऑडिट लॉग में दर्ज होता है; कोई सामूहिक निर्यात नहीं।",
+    "bn": "সন্দেহজনক স্কোর ঘোষিত মানদণ্ডে ব্যাখ্যা করা, এবং ট্রেসিং শুধু মেটাডেটা দিয়ে, বার্তার লেখা বা যোগাযোগের তথ্য ছাড়া। প্রতিটি প্রবেশে কারণ লাগে এবং অডিট লগে লেখা হয়; কোনো গণ রপ্তানি নেই।",
+    "fr": "Scores suspects expliqués par des critères publiés, traçage par métadonnées uniquement, sans texte des messages ni coordonnées. Tout accès exige un motif et est journalisé ; aucun export en masse."
   },
   "جارٍ تحليل الفيديو...": {
     "en": "Analyzing the video...",
@@ -4586,10 +4586,10 @@
   },
   "رسائل صادرة": {
     "en": "Outgoing messages",
-    "ur": "Outgoing messages",
-    "hi": "Outgoing messages",
-    "bn": "Outgoing messages",
-    "fr": "Outgoing messages"
+    "ur": "بھیجے گئے پیغامات",
+    "hi": "भेजे गए संदेश",
+    "bn": "পাঠানো বার্তা",
+    "fr": "Messages envoyés"
   },
   "إلغاء المتابعة": {
     "en": "Unfollow",
@@ -4845,10 +4845,10 @@
   },
   "رقم هاتف": {
     "en": "Phone number",
-    "ur": "Phone number",
-    "hi": "Phone number",
-    "bn": "Phone number",
-    "fr": "Phone number"
+    "ur": "فون نمبر",
+    "hi": "फ़ोन नंबर",
+    "bn": "ফোন নম্বর",
+    "fr": "Numéro de téléphone"
   },
   "استخدم نسخة الجهاز الآخر": {
     "en": "Use the other device's version",
@@ -5104,10 +5104,10 @@
   },
   "رمز تحقق": {
     "en": "Verification code",
-    "ur": "Verification code",
-    "hi": "Verification code",
-    "bn": "Verification code",
-    "fr": "Verification code"
+    "ur": "تصدیقی کوڈ",
+    "hi": "सत्यापन कोड",
+    "bn": "যাচাই কোড",
+    "fr": "Code de vérification"
   },
   "وصف المتجر": {
     "en": "Store description",
@@ -5363,10 +5363,10 @@
   },
   "سبب الوصول (مطلوب ويُسجَّل في التدقيق)": {
     "en": "Access reason (required, audit-logged)",
-    "ur": "Access reason (required, audit-logged)",
-    "hi": "Access reason (required, audit-logged)",
-    "bn": "Access reason (required, audit-logged)",
-    "fr": "Access reason (required, audit-logged)"
+    "ur": "رسائی کی وجہ (درکار، آڈٹ میں درج)",
+    "hi": "पहुँच का कारण (आवश्यक, ऑडिट में दर्ज)",
+    "bn": "প্রবেশের কারণ (আবশ্যক, অডিটে লেখা হয়)",
+    "fr": "Motif d'accès (requis, journalisé)"
   },
   "الصين": {
     "en": "China",
@@ -5622,10 +5622,10 @@
   },
   "سبب الوصول مطلوب (5 أحرف على الأقل) ويُسجَّل في التدقيق": {
     "en": "Access reason required (at least 5 characters), audit-logged",
-    "ur": "Access reason required (at least 5 characters), audit-logged",
-    "hi": "Access reason required (at least 5 characters), audit-logged",
-    "bn": "Access reason required (at least 5 characters), audit-logged",
-    "fr": "Access reason required (at least 5 characters), audit-logged"
+    "ur": "رسائی کی وجہ درکار ہے (کم از کم 5 حروف) اور آڈٹ میں درج ہوتی ہے",
+    "hi": "पहुँच का कारण आवश्यक है (कम से कम 5 अक्षर) और ऑडिट में दर्ज होता है",
+    "bn": "প্রবেশের কারণ আবশ্যক (কমপক্ষে ৫ অক্ষর) এবং অডিটে লেখা হয়",
+    "fr": "Le motif d'accès est requis (5 caractères minimum) et journalisé"
   },
   "سنوياً": {
     "en": "per year",
@@ -5881,10 +5881,10 @@
   },
   "شخص واحد": {
     "en": "One person",
-    "ur": "One person",
-    "hi": "One person",
-    "bn": "One person",
-    "fr": "One person"
+    "ur": "ایک شخص",
+    "hi": "एक व्यक्ति",
+    "bn": "একজন ব্যক্তি",
+    "fr": "Une personne"
   },
   "كوريا": {
     "en": "Korea",
@@ -6140,10 +6140,10 @@
   },
   "طلب مراجعة حظر محادثة": {
     "en": "Chat block review request",
-    "ur": "Chat block review request",
-    "hi": "Chat block review request",
-    "bn": "Chat block review request",
-    "fr": "Chat block review request"
+    "ur": "چیٹ بلاک جائزہ درخواست",
+    "hi": "चैट ब्लॉक समीक्षा अनुरोध",
+    "bn": "চ্যাট ব্লক পর্যালোচনার অনুরোধ",
+    "fr": "Demande de révision du blocage de discussion"
   },
   "الستوري يحتاج فيديو": {
     "en": "A story needs a video",
@@ -6399,10 +6399,10 @@
   },
   "عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.": {
     "en": "Edit the message in the input without the blocked content, then resend.",
-    "ur": "Edit the message in the input without the blocked content, then resend.",
-    "hi": "Edit the message in the input without the blocked content, then resend.",
-    "bn": "Edit the message in the input without the blocked content, then resend.",
-    "fr": "Edit the message in the input without the blocked content, then resend."
+    "ur": "پیغام کو لکھنے کے خانے میں ممنوع مواد کے بغیر بدلیں اور دوبارہ بھیجیں۔",
+    "hi": "संदेश को लिखने के बॉक्स में प्रतिबंधित सामग्री के बिना बदलें और फिर भेजें।",
+    "bn": "বার্তাটি লেখার বাক্সে নিষিদ্ধ বিষয় ছাড়া বদলে আবার পাঠান।",
+    "fr": "Modifiez le message dans la zone de saisie sans le contenu bloqué, puis renvoyez-le."
   },
   "دكا": {
     "en": "Dhaka",
@@ -6658,10 +6658,10 @@
   },
   "قائمة تنبيهات الاحتيال": {
     "en": "Fraud alerts list",
-    "ur": "Fraud alerts list",
-    "hi": "Fraud alerts list",
-    "bn": "Fraud alerts list",
-    "fr": "Fraud alerts list"
+    "ur": "فراڈ الرٹس کی فہرست",
+    "hi": "धोखाधड़ी अलर्ट सूची",
+    "bn": "প্রতারণা সতর্কতার তালিকা",
+    "fr": "Liste des alertes de fraude"
   },
   "بِع بالذكاء الاصطناعي": {
     "en": "Sell with AI",
@@ -6917,10 +6917,10 @@
   },
   "قبول (خطأ إيجابي)": {
     "en": "Accept (false positive)",
-    "ur": "Accept (false positive)",
-    "hi": "Accept (false positive)",
-    "bn": "Accept (false positive)",
-    "fr": "Accept (false positive)"
+    "ur": "قبول کریں (غلط مثبت)",
+    "hi": "स्वीकार करें (गलत सकारात्मक)",
+    "bn": "গ্রহণ করুন (ভুল ইতিবাচক)",
+    "fr": "Accepter (faux positif)"
   },
   "إجمالي العمولات": {
     "en": "Total Commissions",
@@ -7176,10 +7176,10 @@
   },
   "كشف الاحتيال": {
     "en": "Fraud detection",
-    "ur": "Fraud detection",
-    "hi": "Fraud detection",
-    "bn": "Fraud detection",
-    "fr": "Fraud detection"
+    "ur": "فراڈ کی نشاندہی",
+    "hi": "धोखाधड़ी पहचान",
+    "bn": "প্রতারণা শনাক্তকরণ",
+    "fr": "Détection de fraude"
   },
   "فيديو قصير": {
     "en": "Short video",
@@ -7435,10 +7435,10 @@
   },
   "لا تنبيهات فوق الحد الحالي": {
     "en": "No alerts above current threshold",
-    "ur": "No alerts above current threshold",
-    "hi": "No alerts above current threshold",
-    "bn": "No alerts above current threshold",
-    "fr": "No alerts above current threshold"
+    "ur": "موجودہ حد سے اوپر کوئی الرٹ نہیں",
+    "hi": "वर्तमान सीमा से ऊपर कोई अलर्ट नहीं",
+    "bn": "বর্তমান সীমার উপরে কোনো সতর্কতা নেই",
+    "fr": "Aucune alerte au-dessus du seuil actuel"
   },
   "حالة البدي والبوية": {
     "en": "Paint & body status",
@@ -7694,10 +7694,10 @@
   },
   "لم تُرسل الرسالة: محتوى محظور في المحادثة": {
     "en": "Message not sent: blocked chat content",
-    "ur": "Message not sent: blocked chat content",
-    "hi": "Message not sent: blocked chat content",
-    "bn": "Message not sent: blocked chat content",
-    "fr": "Message not sent: blocked chat content"
+    "ur": "پیغام نہیں بھیجا گیا: چیٹ میں ممنوع مواد",
+    "hi": "संदेश नहीं भेजा गया: चैट में प्रतिबंधित सामग्री",
+    "bn": "বার্তা পাঠানো হয়নি: চ্যাটে নিষিদ্ধ বিষয়",
+    "fr": "Message non envoyé : contenu bloqué dans la discussion"
   },
   "كل عمليات المنح والإزالة تُسجل في سجل إجراءات الإدارة، ولا يمكن إزالة آخر أدمن أو إزالة صلاحيتك بنفسك.": {
     "en": "Every grant and revocation is recorded in the admin action log; the last admin cannot be removed, and you cannot revoke your own access.",
@@ -7953,10 +7953,10 @@
   },
   "محاولات محظورة": {
     "en": "Blocked attempts",
-    "ur": "Blocked attempts",
-    "hi": "Blocked attempts",
-    "bn": "Blocked attempts",
-    "fr": "Blocked attempts"
+    "ur": "بلاک شدہ کوششیں",
+    "hi": "ब्लॉक किए गए प्रयास",
+    "bn": "ব্লক করা প্রচেষ্টা",
+    "fr": "Tentatives bloquées"
   },
   "إظهار المساعد الذكي": {
     "en": "Show AI Assistant",
@@ -8212,10 +8212,10 @@
   },
   "معرّف المستخدم": {
     "en": "User ID",
-    "ur": "User ID",
-    "hi": "User ID",
-    "bn": "User ID",
-    "fr": "User ID"
+    "ur": "صارف آئی ڈی",
+    "hi": "उपयोगकर्ता आईडी",
+    "bn": "ব্যবহারকারী আইডি",
+    "fr": "Identifiant utilisateur"
   },
   "سجل الدخول لطرح سؤال": {
     "en": "Sign in to ask a question",
@@ -22226,10 +22226,10 @@
   },
   "انطباعات": {
     "en": "Impressions",
-    "ur": "نقوش",
+    "ur": "تاثرات",
     "hi": "इंप्रेशन",
     "bn": "ইমপ্রেশন",
-    "fr": "Impressions"
+    "fr": "Affichages"
   },
   "مشاهدات": {
     "en": "Views",
@@ -23094,10 +23094,10 @@
   },
   "النسخة": {
     "en": "Version",
-    "ur": "نسخہ",
+    "ur": "ورژن",
     "hi": "संस्करण",
     "bn": "সংস্করণ",
-    "fr": "Version"
+    "fr": "Édition"
   },
   "الهاتف مفتوح وممسوح من حساب المالك": {
     "en": "Phone unlocked and removed from owner's account",
@@ -23461,7 +23461,7 @@
     "ur": "بہترین",
     "hi": "उत्कृष्ट",
     "bn": "চমৎকার",
-    "fr": "Excellent"
+    "fr": "Excellente"
   },
   "من البحوث المحفوظة وطلبات الشراء في آخر 30 يومًا، ولا يُعرض إلا بعد حد أدنى من المستخدمين": {
     "en": "From saved searches and wanted posts in the last 30 days, shown only after a minimum number of users",
@@ -24729,5 +24729,180 @@
     "hi": "सुरक्षा सूचना: किसी अजनबी को कभी बयाना या कोई राशि न भेजें, और भुगतान केवल सार्वजनिक स्थान पर मिलकर वस्तु की जाँच के बाद करें। प्लेटफ़ॉर्म केवल दोनों पक्षों को जोड़ने वाला मध्यस्थ है; यह बिक्री का पक्ष नहीं है, सौदे का पैसा नहीं लेता या रखता, और उपयोगकर्ताओं के बीच सौदों के लिए ज़िम्मेदार नहीं है।",
     "bn": "নিরাপত্তা বিজ্ঞপ্তি: অপরিচিত কাউকে কখনো বায়না বা কোনো অর্থ পাঠাবেন না, এবং পণ্য পরীক্ষা করে প্রকাশ্য স্থানে দেখা করেই অর্থ পরিশোধ করুন। প্ল্যাটফর্মটি শুধু দুই পক্ষকে সংযুক্ত করার মাধ্যম; এটি বিক্রির পক্ষ নয়, লেনদেনের অর্থ গ্রহণ বা ধরে রাখে না, এবং ব্যবহারকারীদের মধ্যে লেনদেনের জন্য দায়ী নয়।",
     "fr": "Avis de sécurité : ne transférez jamais d'acompte ni d'argent à un inconnu, et payez uniquement lors d'une rencontre dans un lieu public après inspection de l'article. La plateforme est seulement un intermédiaire reliant les deux parties ; elle n'est pas partie à la vente, ne reçoit ni ne conserve l'argent des transactions et n'est pas responsable des transactions entre utilisateurs."
+  },
+  "أدلة كلمات البحث": {
+    "en": "Search keyword evidence",
+    "ur": "تلاش کلیدی الفاظ کے شواہد",
+    "hi": "खोज कीवर्ड साक्ष्य",
+    "bn": "অনুসন্ধান কীওয়ার্ড প্রমাণ",
+    "fr": "Preuves de mots-clés de recherche"
+  },
+  "إجمالي تكاليف السجلات": {
+    "en": "Total recorded costs",
+    "ur": "ریکارڈ شدہ اخراجات کا مجموعہ",
+    "hi": "कुल दर्ज लागत",
+    "bn": "মোট রেকর্ড করা খরচ",
+    "fr": "Total des coûts enregistrés"
+  },
+  "إنشاء المنشور": {
+    "en": "Generate post",
+    "ur": "پوسٹ بنائیں",
+    "hi": "पोस्ट बनाएं",
+    "bn": "পোস্ট তৈরি করুন",
+    "fr": "Générer la publication"
+  },
+  "التفاصيل": {
+    "en": "Details",
+    "ur": "تفصیلات",
+    "hi": "विवरण",
+    "bn": "বিবরণ",
+    "fr": "Détails"
+  },
+  "انتهت المشاركة": {
+    "en": "Sharing ended",
+    "ur": "اشتراک ختم ہو گیا",
+    "hi": "साझाकरण समाप्त",
+    "bn": "শেয়ারিং শেষ",
+    "fr": "Partage terminé"
+  },
+  "درجة الجاهزية": {
+    "en": "Readiness score",
+    "ur": "تیاری کا اسکور",
+    "hi": "तैयारी स्कोर",
+    "bn": "প্রস্তুতির স্কোর",
+    "fr": "Score de préparation"
+  },
+  "رؤى سيارتي": {
+    "en": "My car insights",
+    "ur": "میری کار کی بصیرت",
+    "hi": "मेरी कार की जानकारी",
+    "bn": "আমার গাড়ির অন্তর্দৃষ্টি",
+    "fr": "Aperçus de ma voiture"
+  },
+  "سنة": {
+    "en": "year",
+    "ur": "سال",
+    "hi": "साल",
+    "bn": "বছর",
+    "fr": "an"
+  },
+  "عروض إعلان محدد": {
+    "en": "Offers on a specific listing",
+    "ur": "مخصوص اشتہار پر پیشکشیں",
+    "hi": "किसी विशेष विज्ञापन पर ऑफ़र",
+    "bn": "নির্দিষ্ট বিজ্ঞাপনে অফার",
+    "fr": "Offres sur une annonce précise"
+  },
+  "عمر السيارة": {
+    "en": "Car age",
+    "ur": "کار کی عمر",
+    "hi": "कार की उम्र",
+    "bn": "গাড়ির বয়স",
+    "fr": "Âge de la voiture"
+  },
+  "لا بيانات كافية بعد": {
+    "en": "Not enough data yet",
+    "ur": "ابھی کافی ڈیٹا نہیں",
+    "hi": "अभी पर्याप्त डेटा नहीं",
+    "bn": "এখনো যথেষ্ট তথ্য নেই",
+    "fr": "Pas encore assez de données"
+  },
+  "لا جدولة تخفيض نشطة أو متوقفة": {
+    "en": "No active or paused price-drop schedule",
+    "ur": "کوئی فعال یا رکی ہوئی قیمت کمی شیڈول نہیں",
+    "hi": "कोई सक्रिय या रुका मूल्य-गिरावट शेड्यूल नहीं",
+    "bn": "কোনো সক্রিয় বা থামানো মূল্য-হ্রাস সূচি নেই",
+    "fr": "Aucune baisse de prix programmée active ou en pause"
+  },
+  "لا عروض على هذا الإعلان بعد": {
+    "en": "No offers on this listing yet",
+    "ur": "اس اشتہار پر ابھی کوئی پیشکش نہیں",
+    "hi": "इस विज्ञापन पर अभी कोई ऑफ़र नहीं",
+    "bn": "এই বিজ্ঞাপনে এখনো কোনো অফার নেই",
+    "fr": "Aucune offre sur cette annonce pour le moment"
+  },
+  "لا مشاركات موقع": {
+    "en": "No location shares",
+    "ur": "مقام کا کوئی اشتراک نہیں",
+    "hi": "कोई स्थान साझाकरण नहीं",
+    "bn": "কোনো অবস্থান শেয়ার নেই",
+    "fr": "Aucun partage de position"
+  },
+  "متوسط الممشى السنوي": {
+    "en": "Average yearly mileage",
+    "ur": "اوسط سالانہ مائلیج",
+    "hi": "औसत वार्षिक माइलेज",
+    "bn": "গড় বার্ষিক মাইলেজ",
+    "fr": "Kilométrage annuel moyen"
+  },
+  "مشاركة نشطة": {
+    "en": "Active share",
+    "ur": "فعال اشتراک",
+    "hi": "सक्रिय साझाकरण",
+    "bn": "সক্রিয় শেয়ার",
+    "fr": "Partage actif"
+  },
+  "منشور صفقة للمشاركة اليدوية": {
+    "en": "Deal post for manual sharing",
+    "ur": "دستی اشتراک کے لیے سودا پوسٹ",
+    "hi": "मैन्युअल साझाकरण के लिए डील पोस्ट",
+    "bn": "ম্যানুয়াল শেয়ারের জন্য ডিল পোস্ট",
+    "fr": "Publication d'offre à partager manuellement"
+  },
+  "نسخ النص": {
+    "en": "Copy text",
+    "ur": "متن کاپی کریں",
+    "hi": "पाठ कॉपी करें",
+    "bn": "পাঠ্য কপি করুন",
+    "fr": "Copier le texte"
+  },
+  "نقاط تحتاج تحسينًا": {
+    "en": "Points to improve",
+    "ur": "بہتری کے نکات",
+    "hi": "सुधार के बिंदु",
+    "bn": "উন্নতির বিষয়",
+    "fr": "Points à améliorer"
+  },
+  "إعادة توجيه": {
+    "en": "Forward",
+    "ur": "آگے بھیجیں",
+    "hi": "अग्रेषित करें",
+    "bn": "ফরোয়ার্ড করুন",
+    "fr": "Transférer"
+  },
+  "إعادة توجيه إلى": {
+    "en": "Forward to",
+    "ur": "آگے بھیجیں بطرف",
+    "hi": "इसको अग्रेषित करें",
+    "bn": "ফরোয়ার্ড করুন",
+    "fr": "Transférer à"
+  },
+  "تعذرت إعادة التوجيه": {
+    "en": "Forwarding failed",
+    "ur": "آگے بھیجنا ناکام",
+    "hi": "अग्रेषण विफل",
+    "bn": "ফরোয়ার্ড করা ব্যর্থ",
+    "fr": "Échec du transfert"
+  },
+  "تمت إعادة التوجيه": {
+    "en": "Forwarded",
+    "ur": "آگے بھیج دیا گیا",
+    "hi": "अग्रेषित हुआ",
+    "bn": "ফরোয়ার্ড হয়েছে",
+    "fr": "Transféré"
+  },
+  "لا توجد محادثات": {
+    "en": "No conversations",
+    "ur": "کوئی گفتگو نہیں",
+    "hi": "कोई बातचीت نہیں ہے",
+    "bn": "কোনো কথোপকথন নেই",
+    "fr": "Aucune conversation"
+  },
+  "معاد توجيهها": {
+    "en": "Forwarded",
+    "ur": "آگے بھیجی گئی",
+    "hi": "अग्रेषित",
+    "bn": "ফরোয়ার্ড করা",
+    "fr": "Transféré"
   }
 }
