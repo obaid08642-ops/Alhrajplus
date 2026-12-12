@@ -24617,5 +24617,117 @@
     "hi": "खरीद अनुरोध हटा दिया गया",
     "bn": "কেনার অনুরোধ মুছে ফেলা হয়েছে",
     "fr": "Demande d'achat supprimée"
+  },
+  "الرسائل المميزة": {
+    "en": "Starred messages",
+    "ur": "ستار والے پیغامات",
+    "hi": "स्टार किए गए संदेश",
+    "bn": "স্টার করা বার্তা",
+    "fr": "Messages marqués d'une étoile"
+  },
+  "اختر من إعلاناتك": {
+    "en": "Choose from your listings",
+    "ur": "اپنے اشتہارات میں سے منتخب کریں",
+    "hi": "अपने विज्ञापनों में से चुनें",
+    "bn": "আপনার বিজ্ঞাপন থেকে বেছে নিন",
+    "fr": "Choisissez parmi vos annonces"
+  },
+  "توثيق الهوية": {
+    "en": "Identity verification",
+    "ur": "شناخت کی تصدیق",
+    "hi": "पहचान सत्यापन",
+    "bn": "পরিচয় যাচাই",
+    "fr": "Vérification d'identité"
+  },
+  "إلغاء التوثيق": {
+    "en": "Revoke verification",
+    "ur": "تصدیق منسوخ کریں",
+    "hi": "सत्यापन रद्द करें",
+    "bn": "যাচাই বাতিল করুন",
+    "fr": "Révoquer la vérification"
+  },
+  "قوالب الموسم": {
+    "en": "Season templates",
+    "ur": "موسم کے سانچے",
+    "hi": "मौसम टेम्पलेट",
+    "bn": "মৌসুমের টেমপ্লেট",
+    "fr": "Modèles de saison"
+  },
+  "إعادة تحدي الحيازة": {
+    "en": "Redo the possession challenge",
+    "ur": "قبضے کا چیلنج دوبارہ کریں",
+    "hi": "कब्ज़ा चुनौती फिर से करें",
+    "bn": "দখল চ্যালেঞ্জ আবার করুন",
+    "fr": "Refaire le défi de possession"
+  },
+  "امسح رمز QR": {
+    "en": "Scan QR code",
+    "ur": "QR کوڈ اسکین کریں",
+    "hi": "QR कोड स्कैन करें",
+    "bn": "QR কোড স্ক্যান করুন",
+    "fr": "Scanner le code QR"
+  },
+  "تعذر فتح الكاميرا — أدخل الرمز يدويًا": {
+    "en": "Could not open the camera — enter the code manually",
+    "ur": "کیمرا نہیں کھل سکا — کوڈ دستی طور پر درج کریں",
+    "hi": "कैमरा नहीं खुला — कोड मैन्युअल रूप से दर्ज करें",
+    "bn": "ক্যামেরা খোলা যায়নি — কোডটি ম্যানুয়ালি লিখুন",
+    "fr": "Impossible d'ouvrir la caméra — saisissez le code manuellement"
+  },
+  "متابعة تصنيف": {
+    "en": "Follow a category",
+    "ur": "زمرے کی پیروی کریں",
+    "hi": "श्रेणी फ़ॉलो करें",
+    "bn": "বিভাগ অনুসরণ করুন",
+    "fr": "Suivre une catégorie"
+  },
+  "مدة التوثيق (يوم)": {
+    "en": "Verification period (days)",
+    "ur": "تصدیق کی مدت (دن)",
+    "hi": "सत्यापन अवधि (दिन)",
+    "bn": "যাচাইয়ের মেয়াদ (দিন)",
+    "fr": "Durée de vérification (jours)"
+  },
+  "طريقة التوثيق": {
+    "en": "Verification method",
+    "ur": "تصدیق کا طریقہ",
+    "hi": "सत्यापन विधि",
+    "bn": "যাচাইয়ের পদ্ধতি",
+    "fr": "Méthode de vérification"
+  },
+  "الإعلان التالي": {
+    "en": "Next listing",
+    "ur": "اگلا اشتہار",
+    "hi": "अगला विज्ञापन",
+    "bn": "পরের বিজ্ঞাপন",
+    "fr": "Annonce suivante"
+  },
+  "الإعلان السابق": {
+    "en": "Previous listing",
+    "ur": "پچھلا اشتہار",
+    "hi": "पिछला विज्ञापन",
+    "bn": "আগের বিজ্ঞাপন",
+    "fr": "Annonce précédente"
+  },
+  "الدعم والمساعدة": {
+    "en": "Support and help",
+    "ur": "سپورٹ اور مدد",
+    "hi": "सहायता और मदद",
+    "bn": "সহায়তা ও সাহায্য",
+    "fr": "Assistance et aide"
+  },
+  "تلقائي حسب إعدادات الجهاز": {
+    "en": "Automatic (device settings)",
+    "ur": "خودکار (ڈیوائس کی ترتیبات)",
+    "hi": "स्वचालित (डिवाइस सेटिंग)",
+    "bn": "স্বয়ংক্রিয় (ডিভাইস সেটিংস)",
+    "fr": "Automatique (réglages de l'appareil)"
+  },
+  "تنبيه سلامة: لا تحوّل عربوناً أو أي مبلغ لشخص لا تعرفه أبداً، وادفع فقط عند المقابلة في مكان عام بعد معاينة السلعة. المنصة وسيط لربط الطرفين فقط، وليست طرفاً في البيع ولا تستلم أو تحتفظ بأموال الصفقات ولا تتحمّل مسؤولية الصفقات بين المستخدمين.": {
+    "en": "Safety notice: never transfer a deposit or any money to someone you do not know, and pay only when meeting in a public place after inspecting the item. The platform is only an intermediary connecting the two parties; it is not a party to the sale, does not receive or hold deal money, and is not responsible for deals between users.",
+    "ur": "حفاظتی نوٹس: کسی اجنبی کو کبھی پیشگی رقم یا کوئی رقم نہ بھیجیں، اور ادائیگی صرف عوامی جگہ پر ملاقات اور چیز کی جانچ کے بعد کریں۔ پلیٹ فارم صرف دونوں فریقوں کو جوڑنے والا واسطہ ہے؛ یہ فروخت کا فریق نہیں، سودے کی رقم وصول یا محفوظ نہیں کرتا، اور صارفین کے درمیان سودوں کا ذمہ دار نہیں۔",
+    "hi": "सुरक्षा सूचना: किसी अजनबी को कभी बयाना या कोई राशि न भेजें, और भुगतान केवल सार्वजनिक स्थान पर मिलकर वस्तु की जाँच के बाद करें। प्लेटफ़ॉर्म केवल दोनों पक्षों को जोड़ने वाला मध्यस्थ है; यह बिक्री का पक्ष नहीं है, सौदे का पैसा नहीं लेता या रखता, और उपयोगकर्ताओं के बीच सौदों के लिए ज़िम्मेदार नहीं है।",
+    "bn": "নিরাপত্তা বিজ্ঞপ্তি: অপরিচিত কাউকে কখনো বায়না বা কোনো অর্থ পাঠাবেন না, এবং পণ্য পরীক্ষা করে প্রকাশ্য স্থানে দেখা করেই অর্থ পরিশোধ করুন। প্ল্যাটফর্মটি শুধু দুই পক্ষকে সংযুক্ত করার মাধ্যম; এটি বিক্রির পক্ষ নয়, লেনদেনের অর্থ গ্রহণ বা ধরে রাখে না, এবং ব্যবহারকারীদের মধ্যে লেনদেনের জন্য দায়ী নয়।",
+    "fr": "Avis de sécurité : ne transférez jamais d'acompte ni d'argent à un inconnu, et payez uniquement lors d'une rencontre dans un lieu public après inspection de l'article. La plateforme est seulement un intermédiaire reliant les deux parties ; elle n'est pas partie à la vente, ne reçoit ni ne conserve l'argent des transactions et n'est pas responsable des transactions entre utilisateurs."
   }
 }
