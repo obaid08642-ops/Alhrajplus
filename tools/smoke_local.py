@@ -10363,6 +10363,49 @@ def main():
                   and adj_buyer_id in r_join.json().get(
                       "member_ids", []),
                   f"{r_col.status_code} {r_join.status_code}")
+            # Post-merge verification 2026-12-12: cover the 7 routes
+            # route_coverage reported uncovered on merged main.
+            r_feed_api = c.get("/api/feed.xml",
+                               params={"country_code": "SA"})
+            r_atom_root = c.get("/feed.atom",
+                                params={"country_code": "EG"})
+            check("postmerge feed api+xml and root atom",
+                  r_feed_api.status_code == 200
+                  and "<rss" in r_feed_api.text
+                  and r_atom_root.status_code == 200
+                  and "<feed" in r_atom_root.text,
+                  f"{r_feed_api.status_code} "
+                  f"{r_atom_root.status_code}")
+            r_ar_get = c.get("/api/seller/auto-reply",
+                             headers=h_adj)
+            r_ar_prev = c.post(
+                "/api/seller/auto-reply/preview",
+                json={"enabled": True,
+                      "template": "نعم، {title} متاح بسعر {price}"},
+                headers=h_adj)
+            check("postmerge auto-reply get+preview",
+                  r_ar_get.status_code == 200
+                  and r_ar_get.json().get("enabled") is True
+                  and r_ar_prev.status_code == 200
+                  and "50000" in r_ar_prev.json().get(
+                      "preview", ""),
+                  f"{r_ar_get.status_code} {r_ar_prev.status_code}")
+            r_mine = c.get("/api/collections/mine", headers=h_adj)
+            r_add_item = c.post(
+                f"/api/collections/{_col_id}/items",
+                json={"listing_id": _bulk_ids[1]},
+                headers=h_adj)
+            check("postmerge collections mine+add item",
+                  r_mine.status_code == 200
+                  and any(i.get("id") == _col_id
+                          for i in r_mine.json().get("items", []))
+                  and r_add_item.status_code == 200
+                  and r_add_item.json().get("id") == _col_id,
+                  f"{r_mine.status_code} {r_add_item.status_code}")
+            r_cron_renews = c.post("/api/cron/scheduled-renews")
+            check("postmerge scheduled-renews cron secret-gated",
+                  r_cron_renews.status_code == 403,
+                  f"{r_cron_renews.status_code}")
             async def _seed_entity():
                 _now = _dta.now(_tza.utc)
                 await server.db.listings.insert_many([{

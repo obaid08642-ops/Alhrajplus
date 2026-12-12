@@ -312,8 +312,8 @@ def test_point_in_rings():
 
 # ------------------------------------------------------------------- data
 def _load(cc):
-    with open(os.path.join(_LOC, f"{cc}.json"), encoding="utf-8") as fh:
-        return {n["_id"]: n for n in json.load(fh)["nodes"]}
+    from locations_core import load_seed_file_nodes
+    return {n["_id"]: n for n in load_seed_file_nodes(cc)}
 
 
 def test_osm_provenance_matches_committed_nodes():
