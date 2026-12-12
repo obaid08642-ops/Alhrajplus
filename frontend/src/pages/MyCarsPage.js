@@ -4,6 +4,7 @@ import api from "@/lib/api";
 import { useI18n } from "@/contexts/I18nContext";
 import { Car, Plus, BellRing, Share2, Tag, Trash2, Wrench } from "lucide-react";
 import { toast } from "sonner";
+import { carInsights } from "@/lib/carInsights";
 
 /**
  * Phase 5 slice 5A (web): «ملف سيارتي» — my cars, timeline records, // i18n-data: tr()/t() key, translated in dictionary
@@ -176,6 +177,16 @@ function CarCard({ car: summaryCar, onChanged }) {
                         }), "تم حفظ المستندات" /* i18n-data: tr() key */)}>
                         {tr("حفظ المستندات")}
                     </button>
+
+                    {(() => { const ins = carInsights(car); return (
+                    <div data-testid={`car-insights-${car.id}`} className="rounded-2xl bg-[var(--surface-elevated)] p-3 space-y-1">
+                        <h3 className="font-arabic font-black text-sm">{tr("رؤى سيارتي")}</h3>
+                        {ins.ageYears && <p className="text-xs font-arabic">{tr("عمر السيارة")}: {ins.ageYears} {tr("سنة")}</p>}
+                        {ins.avgKmPerYear && <p className="text-xs font-arabic">{tr("متوسط الممشى السنوي")}: {ins.avgKmPerYear.toLocaleString()} {tr("كم")}</p>}
+                        {ins.lastService && <p className="text-xs font-arabic">{tr("آخر صيانة")}: {ins.lastService}</p>}
+                        {ins.totalRecordedCost && <p className="text-xs font-arabic">{tr("إجمالي تكاليف السجلات")}: {ins.totalRecordedCost.toLocaleString()}</p>}
+                        {!ins.ageYears && !ins.lastService && <p className="text-xs font-arabic text-[var(--text-muted)]">{tr("لا بيانات كافية بعد")}</p>}
+                    </div>); })()}
 
                     <div className="space-y-2">
                         <h3 className="font-arabic font-black text-sm flex items-center gap-2">

@@ -348,7 +348,7 @@ export function RegisterPage() {
                         </select>
                     </div>
 
-                    <Field icon={Gift} placeholder={tr("كود الإحالة (اختياري)")} value={form.referral_code} onChange={(v) => setForm({ ...form, referral_code: v.toUpperCase() })} testid="reg-referral" />
+                    <Field icon={Gift} placeholder={tr("كود الإحالة (اختياري)")} value={form.referral_code} onChange={(v) => setForm({ ...form, referral_code: v.toUpperCase() })} testid="reg-referral" required={false} />
 
                     <button data-testid="reg-submit" disabled={busy} className="w-full bg-[var(--primary)] text-[var(--primary-fg)] py-3 rounded-xl font-bold text-sm hover:bg-[var(--primary-hover)] transition-all font-arabic disabled:opacity-50">
                         {busy ? t("loading") : t("register")}
@@ -495,11 +495,11 @@ export function ResetPasswordPage() {
     );
 }
 
-function Field({ icon: Icon, type = "text", placeholder, value, onChange, testid, minLength }) {
+function Field({ icon: Icon, type = "text", placeholder, value, onChange, testid, minLength, required = true }) {
     return (
         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
             <Icon className="w-4 h-4 text-[var(--text-muted)]" />
-            <input aria-label={placeholder} data-testid={testid} type={type} minLength={minLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+            <input aria-label={placeholder} data-testid={testid} type={type} required={required} minLength={minLength} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
                 className="flex-1 bg-transparent outline-none px-3 py-3 text-sm text-[var(--text)] font-arabic-body" />
         </div>
     );

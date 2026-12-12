@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import ListingCard from "@/components/listings/ListingCard";
@@ -10,6 +10,7 @@ import {
     factCapsule, landingGate, landingFromEndpoint, fillTemplate,
     catalogSlug, entryBySlug,
 } from "@/lib/intentFacts";
+import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "@/lib/cursorPaging";
 
 /**
  * S3 intent landing pages (plan §5.9) — the human twin of the bot
@@ -35,7 +36,7 @@ import {
  * the endpoint-resolved country scope. Lazy-loaded from App.js:
  * nothing here ships in the entry bundle.
  */
-const PAGE_SIZE = 48;
+const PAGE_SIZE = LISTINGS_PAGE_LIMIT; // backend hard-caps /listings at 20
 const LINK_CAP = 60;
 const enc = encodeURIComponent;
 const humanize = (key) => String(key || "").replace(/[-_]+/g, " ").trim();
@@ -64,6 +65,10 @@ export default function IntentLandingPage({ kind }) {
     const [listings, setListings] = useState([]);
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
+    const [nextCursor, setNextCursor] = useState(null);
+    const [hasMore, setHasMore] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const feedGenRef = useRef(0);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
     const [reloadTick, setReloadTick] = useState(0);
@@ -168,8 +173,8 @@ export default function IntentLandingPage({ kind }) {
         return () => { cancelled = true; };
     }, [linkCountry, lang]);
 
-    const listingParams = useCallback((pageNo) => {
-        const p = { limit: PAGE_SIZE, page: pageNo, sort: "newest" };
+    const listingParams = useCallback((paging = {}) => {
+        const p = { limit: PAGE_SIZE, sort: "newest", ...paging };
         if (categoryKey) p.category = categoryKey;
         if (effectiveCountry) p.country_code = effectiveCountry;
         if (hasCity && effectiveCityId) p.location_id = effectiveCityId;
@@ -190,11 +195,17 @@ export default function IntentLandingPage({ kind }) {
         setLoading(true);
         setLoadError(false);
         setPage(1);
-        api.get("/listings", { params: listingParams(1) })
+        setNextCursor(null);
+        setHasMore(false);
+        feedGenRef.current += 1;
+        api.get("/listings", { params: listingParams() })
             .then(({ data }) => {
                 if (cancelled) return;
-                setListings(data.items || []);
-                setTotal(Number(data.total) || (data.items || []).length);
+                const first = listingPageState(data, { limit: PAGE_SIZE });
+                setListings(first.items);
+                setNextCursor(first.nextCursor);
+                setHasMore(first.hasMore);
+                setTotal(Number(data.total) || first.items.length);
             })
             .catch(() => { if (!cancelled) setLoadError(true); })
             .finally(() => { if (!cancelled) setLoading(false); });
@@ -203,13 +214,27 @@ export default function IntentLandingPage({ kind }) {
         effectiveCountry, landing]);
 
     const loadMore = () => {
-        const next = page + 1;
-        api.get("/listings", { params: listingParams(next) })
+        if (loadingMore || !hasMore) return;
+        setLoadingMore(true);
+        const gen = feedGenRef.current;
+        const usedCursor = nextCursor;
+        const paging = nextListingPageParams(
+            { cursor: usedCursor, page, sort: "newest", limit: PAGE_SIZE });
+        api.get("/listings", { params: listingParams(paging) })
             .then(({ data }) => {
-                setListings((prev) => [...prev, ...(data.items || [])]);
-                setPage(next);
+                if (gen !== feedGenRef.current) return;
+                const next = listingPageState(data,
+                    { limit: PAGE_SIZE, loaded: listings.length });
+                setListings((prev) => appendUniqueById(prev, next.items));
+                setPage(page + 1);
+                setNextCursor(next.nextCursor);
+                setHasMore(next.hasMore);
             })
-            .catch(() => setLoadError(true));
+            .catch(() => {
+                if (usedCursor) setNextCursor(null); // offset fallback on retry
+                setLoadError(true);
+            })
+            .finally(() => setLoadingMore(false));
     };
 
     const category = categories.find((c) => c.key === categoryKey);
@@ -474,9 +499,9 @@ export default function IntentLandingPage({ kind }) {
                             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
                                 {listings.map((l, i) => <ListingCard key={l.id} listing={l} compact eager={i < 4} />)}
                             </div>
-                            {listings.length < total && (
+                            {hasMore && (
                                 <div className="mt-6 text-center">
-                                    <button data-testid="intent-load-more" onClick={loadMore}
+                                    <button data-testid="intent-load-more" onClick={loadMore} disabled={loadingMore}
                                         className="bg-[var(--surface)] border border-[var(--border)] px-6 py-2.5 rounded-full font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)]">
                                         {tr("عرض المزيد")}
                                     </button>

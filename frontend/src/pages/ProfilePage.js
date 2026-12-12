@@ -17,6 +17,7 @@ import {
 } from "@/lib/locationSelection";
 import { toast } from "sonner";
 const FeatureBoostDialog = lazy(() => import("@/components/FeatureBoostDialog"));
+const KycPanel = lazy(() => import("@/components/account/KycPanel"));
 import { PriceAlertsPanel, ReferralLeaderboard, VoiceCallHistoryPanel, StorefrontSettingsForm, ResendVerificationButton, AiAssistantHistoryPanel } from "@/components/account/AccountPanels";
 
 // Bold country card — primary entry point for changing country (per UX spec).
@@ -185,6 +186,15 @@ export default function ProfilePage() {
         setBoostMessage(tr("تم ترويج الإعلان بنجاح"));
     };
 
+    const unboostListing = async (l) => {
+        if (!window.confirm(tr("إلغاء الترويج"))) return;
+        try {
+            await api.delete(`/listings/${l.id}/boost`);
+            setMyListings((rows) => rows.map((x) => x.id === l.id ? { ...x, is_boosted: false } : x));
+            setBoostMessage(tr("تم إلغاء الترويج"));
+        } catch (_) { setBoostMessage(tr("تعذر تنفيذ الإجراء")); }
+    };
+
     const togglePhoneVisibility = async () => {
         try {
             const next = !(user.show_phone ?? true);
@@ -267,6 +277,8 @@ export default function ProfilePage() {
                 </div>
             )}
 
+            <Suspense fallback={null}><KycPanel /></Suspense>
+
             {/* Referral Card */}
             {referral && (
                 <div className="bg-gradient-to-br from-[var(--primary)]/10 to-[var(--accent)]/10 rounded-3xl p-5 border border-[var(--primary)]/30 mb-6">
@@ -338,6 +350,13 @@ export default function ProfilePage() {
                 <Link to="/saved-searches" data-testid="menu-saved-searches" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Bookmark className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الأبحاث المحفوظة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/hidden-listings" data-testid="menu-hidden-listings" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><EyeOff className="w-5 h-5 text-[var(--text-muted)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الإعلانات المخفية")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/my-cars" data-testid="menu-my-cars" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Car className="w-5 h-5 text-sky-500" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("ملف سيارتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
+                <Link to="/seller-tools" data-testid="menu-seller-tools" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Settings className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("أدوات البائع والبحث")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
+                <Link to="/buy-requests" data-testid="menu-buy-requests" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Tag className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("طلبات الشراء")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
+                <Link to="/my-applications" data-testid="menu-my-applications" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><FileText className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("تقديماتي")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
+                <Link to="/guides" data-testid="menu-guides" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Info className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("أدلة الشراء الآمن")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
+                <Link to="/verify-seller" data-testid="menu-verify-seller" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Shield className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("التحقق من البائع")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
+                <Link to="/compare" data-testid="menu-compare" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Info className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("مقارنة منصات الإعلانات المبوبة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
+                <Link to="/support" data-testid="menu-support" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors"><Mail className="w-5 h-5 text-[var(--primary)]" /><span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("الدعم والمساعدة")}</span><ChevronLeft className="w-4 h-4 text-[var(--text-muted)]" /></Link>
                 <Link to="/wallet" data-testid="menu-wallet" className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border)] hover:bg-[var(--surface-elevated)] transition-colors">
                     <Coins className="w-5 h-5 text-[var(--accent)]" />
                     <span className="flex-1 font-arabic font-bold text-sm text-[var(--text)]">{tr("محفظتي")}</span>
@@ -438,7 +457,7 @@ export default function ProfilePage() {
                                     <span className={`shrink-0 rounded-full px-1.5 py-0.5 font-bold ${l.status === "active" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : l.status === "sold" ? "bg-sky-500/10 text-sky-700 dark:text-sky-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}>{l.status_label || tr("قيد المراجعة")}</span>
                                 </div>
                                 <div className="absolute inset-x-2 bottom-6 z-10 flex gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                                    {l.is_boosted ? <span className="flex-1 bg-amber-500 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Star className="w-3 h-3 fill-current" />{tr("مُروَّج")}</span> : <button data-testid={`boost-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBoostListing(l); }} className="flex-1 bg-[var(--primary)] text-[var(--primary-fg)] px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{tr("رَوِّج")}</button>}
+                                    {l.is_boosted ? <button data-testid={`unboost-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); unboostListing(l); }} className="flex-1 bg-amber-500 text-white px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold text-center inline-flex items-center justify-center gap-1"><Star className="w-3 h-3 fill-current" />{tr("مُروَّج")} · {tr("إلغاء الترويج")}</button> : <button data-testid={`boost-listing-${l.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBoostListing(l); }} className="flex-1 bg-[var(--primary)] text-[var(--primary-fg)] px-2 py-1.5 rounded-lg text-[10px] font-arabic font-bold inline-flex items-center justify-center gap-1"><Sparkles className="w-3 h-3" />{tr("رَوِّج")}</button>}
                                 </div>
                                 <button data-testid={`del-listing-${l.id}`} onClick={() => removeListing(l.id)} className="absolute top-2 left-2 z-20 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                                     <Trash2 className="w-3.5 h-3.5" />

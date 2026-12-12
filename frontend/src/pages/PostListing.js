@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import imageCompression from "browser-image-compression";
-import api, { formatApiError } from "@/lib/api";
+import api, { formatApiError, API_BASE, tokenStore } from "@/lib/api";
 import TaxonomyFields, { missingRequiredFields, visibleFields } from "@/components/TaxonomyFields";
 import { trackEvent } from "@/lib/analytics";
 import {
@@ -11,7 +11,7 @@ import {
     priceModeOf, sellerTypeDefault, suggestedTitle as buildSuggestedTitle,
     validateAiFieldSuggestion,
 } from "@/lib/postingJourney";
-import { Upload, X, Image as ImageIcon, Video, ChevronRight, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Megaphone, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown, Box, TriangleAlert, Star, Pencil, Circle } from "lucide-react";
+import { Upload, X, Image as ImageIcon, Video, ChevronRight, Check, MapPin, ChevronLeft, Sparkles, Camera as CameraIcon, Sparkle, Locate, Gavel, Briefcase, Wrench, Film, Tag, Search, Eye, Trash2, History, Phone, ChevronDown, Box, TriangleAlert, Star, Pencil, Circle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useI18n, tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
@@ -20,6 +20,7 @@ import "leaflet/dist/leaflet.css";
 import LocationPicker from "@/components/LocationPicker";
 import { ExpectedDaysLine } from "@/components/listings/ValuationPanel";
 import QualityScorePanel from "@/components/listings/QualityScore";
+import SafetyNotice from "@/components/SafetyNotice";
 import {
     DisclosureField, IdentifierField, RiskPreviewPanel,
 } from "@/components/listings/TrustBits";
@@ -64,7 +65,9 @@ export default function PostListing() {
     };
     // Phase 3 (3D): two-stage journey state.
     const [catQuery, setCatQuery] = useState("");
-    const [browseCats, setBrowseCats] = useState(false);
+    const [subQuery, setSubQuery] = useState("");
+    const [priceMoreOpen, setPriceMoreOpen] = useState(false);
+    const [readinessMoreOpen, setReadinessMoreOpen] = useState(false);
     const [drafts, setDrafts] = useState([]);
     const [draftMeta, setDraftMeta] = useState(null); // {id, version}
     const [draftState, setDraftState] = useState(""); // saving|saved|conflict|error
@@ -525,14 +528,29 @@ export default function PostListing() {
     const MAX_MODEL_BYTES = 80 * 1024 * 1024;
     const [uploads, setUploads] = useState([]); // [{ id, name, type, progress, status, url, error }]
 
-    const xhrUpload = (url, formData, onProgress) =>
+    // Unified dual storage: one upload to our backend, which writes
+    // Cloudinary + R2 replicas (or overflows on quota) and returns
+    // the primary URL.  XHR keeps per-file progress.
+    const xhrUpload = (file, resourceType, onProgress) =>
         new Promise((resolve, reject) => {
+            const fd = new FormData();
+            fd.append("file", file);
+            fd.append("folder", "listings");
+            fd.append("resource_type", resourceType);
             const xhr = new XMLHttpRequest();
-            xhr.open("POST", url);
+            xhr.open("POST", `${API_BASE}/media/upload`);
+            const token = tokenStore.getAccess();
+            if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
             xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)); };
-            xhr.onload = () => { try { resolve(JSON.parse(xhr.responseText)); } catch (err) { reject(err); } };
+            xhr.onload = () => {
+                try {
+                    const out = JSON.parse(xhr.responseText);
+                    if (xhr.status >= 400 || !out.url) reject(new Error(out.detail || "upload_failed"));
+                    else resolve(out);
+                } catch (err) { reject(err); }
+            };
             xhr.onerror = () => reject(new Error("network"));
-            xhr.send(formData);
+            xhr.send(fd);
         });
 
     const uploadImage = async (file, onProgress) => {
@@ -552,38 +570,20 @@ export default function PostListing() {
             // Compression failed (e.g., HEIC on some browsers). Fall back to original.
             compressed = file;
         }
-        // 3. Get signed upload params from backend
-        const { data: sig } = await api.get("/cloudinary/signature", { params: { resource_type: "image", folder: "listings" } });
-        const fd = new FormData();
-        fd.append("file", compressed);
-        fd.append("api_key", sig.api_key);
-        fd.append("timestamp", sig.timestamp);
-        fd.append("signature", sig.signature);
-        fd.append("folder", sig.folder);
-        // 4. XHR upload with progress
-        const out = await xhrUpload(`https://api.cloudinary.com/v1_1/${sig.cloud_name}/image/upload`, fd, onProgress);
-        return out.secure_url;
+        const out = await xhrUpload(compressed, "image", onProgress);
+        return out.url;
     };
 
     const uploadVideo = async (file, onProgress) => {
         if (file.size > MAX_VIDEO_BYTES) throw new Error(tr("الفيديو أكبر من 60 ميجابايت"));
-        const { data: sig } = await api.get("/cloudinary/signature", { params: { resource_type: "video", folder: "listings" } });
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("api_key", sig.api_key);
-        fd.append("timestamp", sig.timestamp);
-        fd.append("signature", sig.signature);
-        fd.append("folder", sig.folder);
-        const out = await xhrUpload(`https://api.cloudinary.com/v1_1/${sig.cloud_name}/video/upload`, fd, onProgress);
-        return out.secure_url;
+        const out = await xhrUpload(file, "video", onProgress);
+        return out.url;
     };
 
     const uploadModel3D = async (file, onProgress) => {
         if (file.size > MAX_MODEL_BYTES) throw new Error(tr("ملف 3D أكبر من 80 ميجابايت"));
-        const { data: sig } = await api.get("/cloudinary/signature", { params: { resource_type: "raw", folder: "listings" } });
-        const fd = new FormData(); fd.append("file", file); fd.append("api_key", sig.api_key); fd.append("timestamp", sig.timestamp); fd.append("signature", sig.signature); fd.append("folder", sig.folder);
-        const out = await xhrUpload(`https://api.cloudinary.com/v1_1/${sig.cloud_name}/raw/upload`, fd, onProgress);
-        return out.secure_url;
+        const out = await xhrUpload(file, "raw", onProgress);
+        return out.url;
     };
 
     const onFiles = async (files, type = "image") => {
@@ -850,6 +850,12 @@ export default function PostListing() {
         // VIN/IMEI typed into a spec field into the draft.
         delete submitFields.vin;
         delete submitFields.imei;
+        if (f.category === "jobs") {
+            // One title: job_title mirrors the listing title; salary
+            // currency is the market currency, never asked.
+            if ((f.title || "").trim()) submitFields.job_title = f.title.trim();
+            if (country?.currency) submitFields.salary_currency = country.currency;
+        }
         delete submitFields.salary_range;
         delete submitFields.expected_salary;
         delete submitFields.requirements;
@@ -1514,6 +1520,10 @@ export default function PostListing() {
                     "negotiable",
                     ...(["jobs", "services"].includes(form.category)
                         ? ["post_type"] : []),
+                    // One title for jobs: the listing title IS the job
+                    // title (synced to custom_fields.job_title below).
+                    ...(form.category === "jobs"
+                        ? ["job_title", "salary_currency"] : []),
                     ...(isAuction ? ["starting_bid", "end_date", "min_increment"] : []),
                 ]}
                 icon={<PremiumCategoryIcon categoryKey={form.category} subcategoryKey={form.subcategory} size={16} className="text-[var(--primary)]" />}
@@ -1677,7 +1687,7 @@ export default function PostListing() {
 
     // Single media strip used in stage 1 and stage 2 (item 15):
     // add-more inside the strip, reorder, explicit cover, retry failed.
-    const mediaStrip = () => (
+    const mediaStrip = (include3d = true) => (
         <div data-testid="media-strip" className="space-y-2">
             <div className="flex flex-wrap gap-2">
                 <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-[var(--border)] hover:border-[var(--primary)] text-xs font-arabic font-bold text-[var(--text)]">
@@ -1692,10 +1702,10 @@ export default function PostListing() {
                     <Video className="w-4 h-4 text-[var(--accent)]" /> {tr("فيديو")}
                     <input data-testid="upload-videos" type="file" accept="video/*" className="hidden" onChange={(e) => onFiles(e.target.files, "video")} disabled={busy} />
                 </label>
-                <label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-cyan-500/40 hover:border-cyan-500 text-xs font-arabic font-bold text-[var(--text)]">
+                {include3d && (<label className="cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-dashed border-cyan-500/40 hover:border-cyan-500 text-xs font-arabic font-bold text-[var(--text)]">
                     <Box className="w-4 h-4 text-[var(--primary)]" /> {form.custom_fields?.model_3d_url ? tr("استبدال نموذج 3D") : tr("نموذج 3D")}
                     <input data-testid="upload-model-3d" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" className="hidden" onChange={(e) => onFiles(e.target.files, "model")} disabled={busy} />
-                </label>
+                </label>)}
                 {form.custom_fields?.model_3d_url && (
                     <button type="button" data-testid="remove-model-3d"
                         onClick={() => setForm((f) => ({ ...f, custom_fields: { ...f.custom_fields, model_3d_url: "" } }))}
@@ -1839,11 +1849,6 @@ export default function PostListing() {
                         </div>
                     )}
 
-                    <div className="mb-5">
-                        <div className="font-arabic font-black text-sm text-[var(--text)] mb-2">{tr("الصور والفيديو")}</div>
-                        {mediaStrip()}
-                    </div>
-
                     {/* Category search by word / dialect synonym */}
                     <div className="relative mb-3">
                         <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
@@ -1887,135 +1892,67 @@ export default function PostListing() {
                             {tr("آخر فئة استخدمتها:")} {pickName(safeCategories.find((c) => c.key === lastCategory.category))}
                         </button>
                     )}
-                    {browseCats && (
-                        <div data-testid="category-grid" className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-5">
+                    <h2 className="font-arabic font-black text-lg text-[var(--text)] mb-3 flex items-center gap-2"><Sparkles className="w-4 h-4 text-[var(--accent)]" /> {tr("ماذا تريد أن تنشر؟")}</h2>
+                    <div data-testid="category-grid" className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-5">
                             {safeCategories.filter((c) => !["all", "auctions"].includes(c.key)).map((c) => (
                                 <button
                                     key={c.key}
                                     type="button"
                                     data-testid={`cat-grid-${c.key}`}
                                     onClick={() => chooseCategory(c.key, "", {}, { stayStage1: true })}
-                                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-3 text-start font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] flex items-center gap-2"
+                                    className={`rounded-2xl border px-3 py-3 text-start font-arabic font-bold text-sm text-[var(--text)] hover:border-[var(--primary)] flex items-center gap-2 ${form.category === c.key ? "border-[var(--primary)] bg-[var(--primary)]/10" : "border-[var(--border)] bg-[var(--surface-elevated)]"}`}
                                 >
                                     <PremiumCategoryIcon categoryKey={c.key} size={20} className="text-[var(--primary)] shrink-0" />
                                     {pickName(c)}
                                 </button>
                             ))}
                         </div>
+                    {/* One compact start row: upload + AI photo + AI video
+                        (merged; was media strip + two hero AI cards). */}
+                    <div className="mb-5" data-testid="start-media-row">
+                        <div className="font-arabic font-black text-sm text-[var(--text)] mb-2">{tr("ابدأ بصورة أو فيديو")}</div>
+                        {mediaStrip(false)}
+                        <div className="flex flex-wrap gap-2 mt-2">
+                            <label data-testid="sell-with-ai-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--primary)] bg-[var(--primary)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
+                                <input type="file" accept="image/*" className="hidden" onChange={(e) => sellWithAI(e.target.files?.[0])} />
+                                <Sparkle className="w-4 h-4 text-[var(--primary)]" /> {aiBusy ? tr("جارٍ تحليل الصورة...") : tr("تعبئة ذكية من صورة")}
+                            </label>
+                            <label data-testid="sell-with-ai-video-btn" className={`cursor-pointer flex items-center gap-1.5 px-3 py-2 rounded-full border border-[var(--accent)] bg-[var(--accent)]/10 text-xs font-arabic font-bold text-[var(--text)] ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
+                                <input type="file" accept="video/*" className="hidden" onChange={(e) => sellWithAIVideo(e.target.files?.[0])} />
+                                <Video className="w-4 h-4 text-[var(--accent)]" /> {aiBusy ? tr("جارٍ تحليل الفيديو...") : tr("تعبئة ذكية من فيديو")}
+                            </label>
+                        </div>
+                    </div>
+
+                    {/* Format/intent shortcuts as one chip row under the
+                        grid (they are modifiers, not peer categories). */}
+                    <div className="flex flex-wrap gap-2" data-testid="format-chips">
+                        <button type="button" data-testid="entry-story" aria-pressed={!!form.custom_fields?.is_story}
+                            onClick={() => setForm((f) => ({ ...f, subcategory: "", custom_fields: { ...f.custom_fields, is_story: f.custom_fields?.is_story ? undefined : true, is_auction: undefined } }))}
+                            className={`px-3 py-2 rounded-full text-xs font-arabic font-bold border inline-flex items-center gap-1.5 ${form.custom_fields?.is_story ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                            <Film className="w-4 h-4" /> {tr("نشر ستوري")}
+                        </button>
+                        <button type="button" data-testid="entry-auction" aria-pressed={!!form.custom_fields?.is_auction}
+                            onClick={() => setForm((f) => ({ ...f, subcategory: "", custom_fields: { ...f.custom_fields, is_auction: f.custom_fields?.is_auction ? undefined : true, is_story: undefined } }))}
+                            className={`px-3 py-2 rounded-full text-xs font-arabic font-bold border inline-flex items-center gap-1.5 ${form.custom_fields?.is_auction ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                            <Gavel className="w-4 h-4" /> {tr("إنشاء مزاد")}
+                        </button>
+                        <button type="button" data-testid="quick-jobs" onClick={() => chooseCategory("jobs", "", {}, { stayStage1: true })}
+                            className={`px-3 py-2 rounded-full text-xs font-arabic font-bold border inline-flex items-center gap-1.5 ${form.category === "jobs" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                            <Briefcase className="w-4 h-4" /> {tr("وظائف")}
+                        </button>
+                        <button type="button" data-testid="quick-services" onClick={() => chooseCategory("services", "", {}, { stayStage1: true })}
+                            className={`px-3 py-2 rounded-full text-xs font-arabic font-bold border inline-flex items-center gap-1.5 ${form.category === "services" ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]" : "bg-[var(--surface-elevated)] text-[var(--text)] border-[var(--border)]"}`}>
+                            <Wrench className="w-4 h-4" /> {tr("خدمات")}
+                        </button>
+                    </div>
+                    {(form.custom_fields?.is_story || form.custom_fields?.is_auction) && (
+                        <p className="text-[11px] text-[var(--text-muted)] font-arabic-body mt-2">
+                            {form.custom_fields?.is_story
+                                ? tr("صيغة ستوري: اختر الفئة الحقيقية ثم ارفع فيديو قصيرًا في الخطوة التالية")
+                                : tr("صيغة مزاد: اختر الفئة الحقيقية ثم حدد سعر البداية والمدة")}
+                        </p>
                     )}
-                    {/* Sell with AI - hero CTA */}
-                    <label data-testid="sell-with-ai-btn" className={`block relative overflow-hidden rounded-2xl border-2 border-[var(--primary)] bg-gradient-to-br from-[var(--primary)]/15 to-[var(--accent)]/10 p-4 mb-5 cursor-pointer hover:shadow-lg hover:scale-[1.01] transition-all ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
-                        <input type="file" accept="image/*" className="hidden" onChange={(e) => sellWithAI(e.target.files?.[0])} />
-                        <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[var(--primary)] to-[var(--primary-hover)] flex items-center justify-center shrink-0 shadow-lg">
-                                {aiBusy ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <Sparkle className="w-6 h-6 text-white" />}
-                            </div>
-                            <div className="flex-1">
-                                <div className="font-arabic font-black text-base text-[var(--text)] flex items-center gap-1.5">
-                                    {tr("بِع بالذكاء الاصطناعي")} <span className="bg-[var(--accent)] text-white text-[9px] px-1.5 py-0.5 rounded-full font-bold">AI</span>
-                                </div>
-                                <div className="font-arabic-body text-xs text-[var(--text-muted)] mt-0.5">
-                                    {aiBusy ? tr("جارٍ تحليل الصورة...") : tr("ارفع صورة المنتج وسنُعبّئ العنوان والوصف والسعر تلقائياً")}
-                                </div>
-                            </div>
-                            <CameraIcon className="w-6 h-6 text-sky-700 dark:text-[var(--primary)] shrink-0" />
-                        </div>
-                    </label>
-
-                    <label data-testid="sell-with-ai-video-btn" className={`block relative overflow-hidden rounded-2xl border-2 border-[var(--accent)] bg-gradient-to-br from-[var(--accent)]/15 to-[var(--primary)]/10 p-4 mb-5 cursor-pointer hover:shadow-lg hover:scale-[1.01] transition-all ${aiBusy ? "pointer-events-none opacity-70" : ""}`}>
-                        <input type="file" accept="video/*" className="hidden" onChange={(e) => sellWithAIVideo(e.target.files?.[0])} />
-                        <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent)] flex items-center justify-center shrink-0 shadow-lg">
-                                {aiBusy ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <Video className="w-6 h-6 text-white" />}
-                            </div>
-                            <div className="flex-1">
-                                <div className="font-arabic font-black text-base text-[var(--text)] flex items-center gap-1.5">
-                                    {tr("بِع بفيديو قصير")} <span className="bg-[var(--accent)] text-white text-[9px] px-1.5 py-0.5 rounded-full font-bold">AI</span>
-                                </div>
-                                <div className="font-arabic-body text-xs text-[var(--text-muted)] mt-0.5">
-                                    {aiBusy ? tr("جارٍ تحليل الفيديو...") : tr("ارفع فيديو للمنتج وسنستخرج منه العنوان والوصف والسعر تلقائيًا")}
-                                </div>
-                            </div>
-                            <Video className="w-6 h-6 text-amber-700 dark:text-[var(--accent)] shrink-0" />
-                        </div>
-                    </label>
-
-                    {/* Main actions per user spec:
-                        1) Big "Add Listing" with "كل الفئات" subtitle  → goes to Step 2 to pick category
-                        2) Row of 2 big cards: نشر ستوري + إنشاء مزاد
-                        3) Row of 2 cards: وظائف + خدمات
-                    */}
-                    <h2 className="font-arabic font-black text-lg text-[var(--text)] mb-3 flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-[var(--accent)]" /> {tr("ماذا تريد أن تنشر؟")}
-                    </h2>
-
-                    {/* Primary CTA: Add Listing (full width) */}
-                    <button
-                        type="button"
-                        data-testid="entry-listing"
-                        onClick={() => setBrowseCats((v) => !v)}
-                        className="w-full mb-3 relative overflow-hidden rounded-2xl border-2 border-[var(--primary)]/60 bg-gradient-to-br from-blue-100 to-blue-50 dark:from-blue-900/30 dark:to-blue-900/10 p-5 text-start hover:scale-[1.01] hover:shadow-lg transition-all"
-                    >
-                        <div className="flex items-center gap-4">
-                            <div className="w-14 h-14 rounded-2xl bg-white/80 dark:bg-black/30 flex items-center justify-center shadow-sm shrink-0">
-                                <Megaphone className="w-7 h-7 text-blue-600" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                                <h3 className="font-arabic font-black text-lg text-blue-700 dark:text-blue-300">{tr("إضافة إعلان")}</h3>
-                                <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-0.5">{tr("كل الفئات — سيارات • عقارات • إلكترونيات • أثاث • أزياء ...")}</p>
-                            </div>
-                            <ChevronLeft className="w-5 h-5 text-blue-600 shrink-0" />
-                        </div>
-                    </button>
-
-                    {/* Row 1: Story + Auction */}
-                    <div className="grid grid-cols-2 gap-3 mb-3">
-                        <button
-                            type="button"
-                            data-testid="entry-story"
-                            onClick={() => { setForm((f) => ({ ...f, subcategory: "", custom_fields: { ...f.custom_fields, is_story: true, is_auction: undefined } })); setBrowseCats(true); }}
-                            className="relative overflow-hidden rounded-2xl border-2 border-pink-400/60 bg-gradient-to-br from-pink-100 to-rose-50 dark:from-pink-900/30 dark:to-rose-900/10 p-4 text-start aspect-[5/4] flex flex-col justify-between hover:scale-[1.02] hover:shadow-lg transition-all"
-                        >
-                            <div className="w-11 h-11 rounded-2xl bg-white/70 dark:bg-black/30 flex items-center justify-center shadow-sm">
-                                <Film className="w-6 h-6 text-pink-600" />
-                            </div>
-                            <div>
-                                <h3 className="font-arabic font-black text-base text-pink-600">{tr("نشر ستوري")}</h3>
-                                <p className="text-[11px] text-[var(--text-muted)] font-arabic-body line-clamp-1">{tr("فيديو قصير")}</p>
-                            </div>
-                        </button>
-
-                        <button
-                            type="button"
-                            data-testid="entry-auction"
-                            onClick={() => { setForm((f) => ({ ...f, subcategory: "", custom_fields: { ...f.custom_fields, is_auction: true, is_story: undefined } })); setBrowseCats(true); }}
-                            className="relative overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-gradient-to-br from-amber-100 to-yellow-50 dark:from-amber-900/30 dark:to-yellow-900/10 p-4 text-start aspect-[5/4] flex flex-col justify-between hover:scale-[1.02] hover:shadow-lg transition-all"
-                        >
-                            <div className="w-11 h-11 rounded-2xl bg-white/70 dark:bg-black/30 flex items-center justify-center shadow-sm">
-                                <Gavel className="w-6 h-6 text-amber-600" />
-                            </div>
-                            <div>
-                                <h3 className="font-arabic font-black text-base text-amber-600">{tr("إنشاء مزاد")}</h3>
-                                <p className="text-[11px] text-[var(--text-muted)] font-arabic-body line-clamp-1">{tr("ابدأ مزايدة حية")}</p>
-                            </div>
-                        </button>
-                    </div>
-
-                    {/* Row 2: Jobs + Services */}
-                    <div className="grid grid-cols-2 gap-3">
-                        <button data-testid="quick-jobs" type="button" onClick={() => chooseCategory("jobs", "", {}, { stayStage1: true })}
-                            className="relative overflow-hidden rounded-2xl p-4 border-2 border-[var(--border)] bg-gradient-to-br from-emerald-50 to-green-50 dark:from-emerald-900/20 dark:to-green-900/20 hover:border-emerald-400 text-start transition-all">
-                            <Briefcase className="w-7 h-7 text-emerald-600 mb-2" />
-                            <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("وظائف")}</h3>
-                            <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("عرض وظيفة • طلب عمل")}</p>
-                        </button>
-                        <button data-testid="quick-services" type="button" onClick={() => chooseCategory("services", "", {}, { stayStage1: true })}
-                            className="relative overflow-hidden rounded-2xl p-4 border-2 border-[var(--border)] bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-900/20 dark:to-amber-900/20 hover:border-orange-400 text-start transition-all">
-                            <Wrench className="w-7 h-7 text-orange-600 mb-2" />
-                            <h3 className="font-arabic font-black text-base text-[var(--text)]">{tr("خدمات")}</h3>
-                            <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("سباك • كهربائي • نظافة • نقل ...")}</p>
-                        </button>
-                    </div>
 
                     {/* Intent (jobs/services) + subcategory asked in stage 1 */}
                     {form.category && (
@@ -2052,8 +1989,17 @@ export default function PostListing() {
                                 <div data-testid="subcategory-panel" tabIndex={-1}
                                     className={`rounded-2xl border-2 p-3 ${fieldErrors.subcategory ? "border-red-400" : "border-[var(--border)]"}`}>
                                     <div className="text-sm font-arabic font-black text-[var(--text)] mb-2">{tr("الفئة الفرعية")} *</div>
+                                    {cat.subcategories.length > 8 && (
+                                        <input data-testid="subcategory-search" value={subQuery}
+                                            onChange={(e) => setSubQuery(e.target.value)}
+                                            placeholder={tr("ابحث في التصنيفات الفرعية...")}
+                                            aria-label={tr("ابحث في التصنيفات الفرعية...")}
+                                            className="w-full mb-2 bg-[var(--surface-elevated)] rounded-xl px-3 py-2 text-sm border border-[var(--border)] text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body" />
+                                    )}
                                     <div className="flex flex-wrap gap-1.5">
-                                        {cat.subcategories.map((sub) => (
+                                        {cat.subcategories.filter((sub) => !subQuery.trim()
+                                            || pickName(sub).includes(subQuery.trim())
+                                            || sub.key.includes(subQuery.trim().toLowerCase())).map((sub) => (
                                             <button key={sub.key} type="button" data-testid={`sub-chip-${sub.key}`}
                                                 onClick={() => {
                                                     const mirror = { services: "service_type", livestock: "animal_type", realestate: "property_type" }[form.category];
@@ -2180,10 +2126,10 @@ export default function PostListing() {
 
                     {/* Title after specs; suggestion updates live */}
                     <div>
-                        <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{t("title")} *</label>
-                        <input aria-label={tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
+                        <label className="block text-sm font-arabic font-bold text-[var(--text)] mb-1.5">{form.category === "jobs" ? tr("المسمى الوظيفي") : t("title")} *</label>
+                        <input aria-label={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} data-testid="post-title" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value, custom_fields: f.category === "jobs" ? { ...f.custom_fields, job_title: e.target.value } : f.custom_fields }))} onBlur={() => setFieldErrors((e) => ({ ...e, title: form.title.trim().length >= 4 ? undefined : tr("أدخل عنوانًا من 4 أحرف على الأقل") }))} maxLength={120} className={`w-full bg-[var(--surface-elevated)] rounded-xl px-3 py-2.5 text-sm border ${fieldErrors.title ? "border-red-400" : "border-[var(--border)]"} text-[var(--text)] outline-none focus:border-[var(--primary)] font-arabic-body`} placeholder={form.category === "jobs" ? tr("مثال: مندوب مبيعات") : tr("مثال: تويوتا كامري 2020 — وارد الخليج")} />
                         {fieldErrors.title && <p className="text-[11px] text-[var(--danger)] font-arabic-body mt-1">{fieldErrors.title}</p>}
-                        {titleSuggestion && form.title !== titleSuggestion && (
+                        {form.category !== "jobs" && titleSuggestion && form.title !== titleSuggestion && (
                             <button type="button" data-testid="title-suggestion" onClick={() => setForm({ ...form, title: titleSuggestion })} className="text-[11px] text-[var(--primary)] font-arabic-body mt-1 flex items-center gap-1 hover:underline">
                                 <Sparkles className="w-3 h-3" /> {tr("العنوان المقترح:")} {titleSuggestion}
                             </button>
@@ -2280,9 +2226,21 @@ export default function PostListing() {
             {/* Stage 2 media: same strip as stage 1, add-more inside it */}
             {step === 2 && (
                 <div data-testid="media-section" tabIndex={-1} className="bg-[var(--surface)] rounded-3xl p-5 border border-[var(--border)] space-y-4 mt-4">
+                    {(form.images || []).length + (form.videos || []).length > 0 && !form.custom_fields?.is_story ? (
+                        <details data-testid="media-summary-details">
+                            <summary className="font-arabic font-bold text-base text-[var(--text)] cursor-pointer">
+                                {t("upload_media")} — {(form.images || []).length} {tr("صورة")} · {(form.videos || []).length} {tr("فيديو")} · {tr("إضافة المزيد")}
+                            </summary>
+                            <div className="mt-3 space-y-4">
+                                {fieldErrors.media && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.media}</p>}
+                                {mediaStrip()}
+                            </div>
+                        </details>
+                    ) : (<>
                     <h2 className="font-arabic font-bold text-lg text-[var(--text)]">{t("upload_media")}</h2>
                     {fieldErrors.media && <p className="text-[11px] text-[var(--danger)] font-arabic-body">{fieldErrors.media}</p>}
                     {mediaStrip()}
+                    </>)}
                 </div>
             )}
 
@@ -2327,7 +2285,7 @@ export default function PostListing() {
                                 {geoMsg}
                             </div>
                         )}
-                        <LocationPicker
+                        <LocationPicker cityFirst
                             country={(editId && editCountry) || activeCountryCode || "SA"}
                             value={form.location || {}}
                             onChange={(next) => {
@@ -2347,8 +2305,10 @@ export default function PostListing() {
                         />
                     </div>
 
-                    <p className="text-xs text-[var(--text-muted)] font-arabic-body">{tr("الدبوس اختياري: اضغط على الخريطة أو استخدم زر الموقع الحالي")}</p>
-                    <div className="h-64 sm:h-80 rounded-2xl overflow-hidden border border-[var(--border)]">
+                    <details data-testid="location-pin-details">
+                        <summary className="text-xs font-arabic font-bold text-[var(--primary)] cursor-pointer">{tr("تحديد أدق على الخريطة (اختياري)")}</summary>
+                    <p className="text-xs text-[var(--text-muted)] font-arabic-body mt-2">{tr("الدبوس اختياري: اضغط على الخريطة أو استخدم زر الموقع الحالي")}</p>
+                    <div className="h-64 sm:h-80 rounded-2xl overflow-hidden border border-[var(--border)] mt-2">
                         <MapContainer center={[form.lat || 24.7136, form.lng || 46.6753]} zoom={form.lat ? 14 : 6} className="w-full h-full">
                             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; OpenStreetMap' />
                             <ClickHandler onClick={(latlng) => { pinManualRef.current = true; setForm((f) => ({ ...f, lat: latlng.lat, lng: latlng.lng })); }} />
@@ -2356,6 +2316,7 @@ export default function PostListing() {
                         </MapContainer>
                     </div>
                     {form.lat && <div className="text-xs text-[var(--success)] font-arabic-body">{tr("✓ تم تحديد الموقع")}</div>}
+                    </details>
                     </>)}
                     <button type="button" data-testid="contact-summary" onClick={() => setContactOpen((v) => !v)} className="w-full flex items-center justify-between gap-2 text-start pt-2 border-t border-[var(--border)]">
                         <span className="font-arabic font-bold text-base text-[var(--text)] flex items-center gap-2">
@@ -2475,8 +2436,18 @@ export default function PostListing() {
                         barter / rental + short-video flag. Server
                         revalidates combinations; jobs/services/
                         auctions stay standard. */}
-                    {!["jobs", "services", "auctions"].includes(form.category) && (
-                        <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
+                                        {!["jobs", "services", "auctions"].includes(form.category) && (
+                        <button type="button" data-testid="price-more-toggle"
+                            aria-expanded={priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount || !!form.short_video?.enabled}
+                            onClick={() => setPriceMoreOpen((v) => !v)}
+                            className="mt-4 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                            <ChevronDown className={`w-4 h-4 transition-transform ${(priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount || !!form.short_video?.enabled) ? "rotate-180" : ""}`} />
+                            {tr("خيارات إضافية")} — {tr("مقايضة / إيجار / حد أدنى للعروض / فيديو قصير")}
+                        </button>
+                    )}
+{!["jobs", "services", "auctions"].includes(form.category)
+                        && (priceMoreOpen || (form.listing_mode && form.listing_mode !== "standard") || !!form.min_offer_amount || !!form.short_video?.enabled) && (
+                        <div data-testid="price-more-panel" className="mt-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 font-arabic">
                             <label className="block text-sm font-black text-[var(--text)] mb-2">
                                 {tr("نوع الإعلان")}
                                 <select value={form.listing_mode || "standard"}
@@ -2615,7 +2586,7 @@ export default function PostListing() {
                     )}
                     <div data-testid="readiness-card" className="bg-[var(--surface-elevated)] rounded-xl p-4 mt-4">
                         <h3 className="font-arabic font-bold text-sm text-[var(--text)] mb-2">
-                            {tr("جاهزية النشر")} — {readiness.filter((r) => r.done && !r.optional).length}/{readiness.filter((r) => !r.optional).length} {tr("عناصر مطلوبة")}
+                            {tr("جاهزية الإعلان")} — {readiness.filter((r) => r.done && !r.optional).length}/{readiness.filter((r) => !r.optional).length} {tr("عناصر مطلوبة")}
                         </h3>
                         <ul className="text-sm font-arabic-body space-y-1">
                             {readiness.map((r) => (
@@ -2631,6 +2602,13 @@ export default function PostListing() {
                                 {Object.values(fieldErrors).filter(Boolean).map((msg, i) => <li key={i}>• {msg}</li>)}
                             </ul>
                         )}
+                        <button type="button" data-testid="readiness-more-toggle" aria-expanded={readinessMoreOpen}
+                            onClick={() => setReadinessMoreOpen((v) => !v)}
+                            className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
+                            <ChevronDown className={`w-4 h-4 transition-transform ${readinessMoreOpen ? "rotate-180" : ""}`} />
+                            {tr("تفاصيل الظهور والجودة والمخاطر")}
+                        </button>
+                        {readinessMoreOpen && (<>
                         <button type="button" data-testid="post-discovery-preview" disabled={discoveryBusy || busy} onClick={previewDiscovery} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline disabled:opacity-50">
                             {discoveryBusy ? tr("جاري التقييم...") : discovery ? tr("تحديث تقييم الظهور") : tr("تقييم ظهور الإعلان")}
                         </button>
@@ -2676,6 +2654,7 @@ export default function PostListing() {
                                 ? { vin: identifierValue.trim() } : {}),
                             ...(editId ? { listing_id: editId } : {}),
                         }} />
+                        </>)}
                         <button type="button" data-testid="preview-toggle" onClick={() => setShowPreview((v) => !v)} className="mt-3 flex items-center gap-1.5 text-xs font-arabic font-bold text-[var(--primary)] hover:underline">
                             <Eye className="w-3.5 h-3.5" /> {showPreview ? tr("إخفاء المعاينة") : tr("معاينة الإعلان قبل النشر")}
                         </button>
@@ -2709,6 +2688,7 @@ export default function PostListing() {
                 </div>
             )}
 
+            <div className="mt-6"><SafetyNotice testId="posting-safety-notice" /></div>
             {/* Sticky stage bar: readiness + publish (stage 2) */}
             <div className="flex justify-between items-center gap-2 mt-6 sticky bottom-20 sm:bottom-6 bg-[var(--bg)]/80 backdrop-blur p-2 -mx-3 sm:mx-0 z-10">
                 {step === 1 ? (

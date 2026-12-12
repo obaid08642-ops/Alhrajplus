@@ -7,6 +7,7 @@ import { tr } from "@/contexts/I18nContext";
 import { useCountry } from "@/contexts/CountryContext";
 import { toast } from "sonner";
 import PriceDisplay from "@/components/listings/PriceDisplay";
+import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "@/lib/cursorPaging";
 
 export default function ReelsPage() {
     const nav = useNavigate();
@@ -21,6 +22,11 @@ export default function ReelsPage() {
     const [paused, setPaused] = useState(false);
     const [progress, setProgress] = useState({});
     const refs = useRef([]);
+    // Short-videos keyset cursor: pages past the first 20 as the
+    // viewer nears the end (backend next_cursor, no offset).
+    const [nextCursor, setNextCursor] = useState(null);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const feedGenRef = useRef(0);
     const scrollerRef = useRef(null);
 
     const loadReels = useCallback(async (signal) => {
@@ -28,12 +34,15 @@ export default function ReelsPage() {
         setLoadError("");
         try {
             // Final sweep A: declared short-videos lead the feed.
+            feedGenRef.current += 1;
             let shortItems = [];
             try {
-                const { data: shortData } = await api.get("/listings/short-videos", { params: { limit: 20, country_code: country || "SA" }, signal });
-                shortItems = (shortData?.items || []).filter((i) => (i.videos || []).length);
-            } catch (_) { /* feed still loads below */ }
-            const { data } = await api.get("/listings", { params: { limit: 30, country_code: country || "SA" }, signal });
+                const { data: shortData } = await api.get("/listings/short-videos", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || "SA" }, signal });
+                const first = listingPageState(shortData);
+                shortItems = first.items.filter((i) => (i.videos || []).length);
+                setNextCursor(first.nextCursor);
+            } catch (_) { setNextCursor(null); /* feed still loads below */ }
+            const { data } = await api.get("/listings", { params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || "SA" }, signal });
             const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
             const withVideos = items.map((listing) => {
                 const videos = Array.isArray(listing?.videos) && listing.videos.length
@@ -67,9 +76,28 @@ export default function ReelsPage() {
         });
     }, [active, reels, paused]);
 
+    const loadMoreReels = useCallback(async () => {
+        if (!nextCursor || loadingMore) return;
+        setLoadingMore(true);
+        const gen = feedGenRef.current;
+        try {
+            const { data } = await api.get("/listings/short-videos", {
+                params: { limit: LISTINGS_PAGE_LIMIT, country_code: country || "SA", cursor: nextCursor } });
+            if (gen !== feedGenRef.current) return;
+            const next = listingPageState(data);
+            const fresh = next.items.filter((i) => (i.videos || []).length);
+            setReels((prev) => appendUniqueById(prev, fresh));
+            setNextCursor(next.nextCursor);
+        } catch (_) {
+            // Rejected/expired cursor: stop paging, keep the feed.
+            if (gen === feedGenRef.current) setNextCursor(null);
+        } finally { setLoadingMore(false); }
+    }, [nextCursor, loadingMore, country]);
+
     const onScroll = (e) => {
         const idx = Math.round(e.target.scrollTop / e.target.clientHeight);
         if (idx !== active) { setActive(idx); setPaused(false); }
+        if (idx >= reels.length - 3) loadMoreReels();
     };
     const goTo = (index) => {
         const next = Math.max(0, Math.min(reels.length - 1, index));
@@ -138,7 +166,7 @@ export default function ReelsPage() {
     );
 
     return (
-        <main data-testid="reels-viewer" className="fixed inset-0 z-[70] h-[100dvh] w-screen overflow-hidden bg-black text-white" role="main" aria-label={tr("فيديوهات الإعلانات")}>
+        <main data-testid="reels-viewer" className="fixed inset-0 z-[70] h-[100dvh] w-full overflow-hidden bg-black text-white" role="main" aria-label={tr("فيديوهات الإعلانات")}>
             {/* The viewer intentionally covers the app chrome. Controls use the device safe-area so they are never hidden behind a notch or browser UI. */}
             <button data-testid="reels-back-btn" onClick={goBack} aria-label={tr("رجوع")} style={{ top: "max(0.75rem, env(safe-area-inset-top))" }} className="absolute start-3 z-30 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur flex items-center justify-center text-white focus:outline-none focus:ring-2 focus:ring-white">
                 <ArrowLeft className="w-5 h-5" />

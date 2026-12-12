@@ -11,6 +11,7 @@ import AdSlot from "@/components/listings/AdSlot";
 import { StoryStrip, TrendingSection, RecommendedSection, RecentSection } from "@/components/discovery/HomeDiscovery";
 import { PremiumCategoryIcon } from "@/lib/categoryIcons";
 import { optimizeImage, buildSrcSet } from "@/lib/imageOptimizer";
+import { LISTINGS_PAGE_LIMIT, listingPageState, nextListingPageParams, appendUniqueById } from "@/lib/cursorPaging";
 
 export default function HomePage() {
     const { t, pickName, tr, lang } = useI18n();
@@ -22,6 +23,9 @@ export default function HomePage() {
     const [layout, setLayout] = useState(localStorage.getItem("hp_layout") || "grid");
     const [showAllCats, setShowAllCats] = useState(false);
     const [page, setPage] = useState(1);
+    // Keyset cursor from the last /listings page (next_cursor); null
+    // means load-more falls back to offset ?page= (see cursorPaging).
+    const [nextCursor, setNextCursor] = useState(null);
     const [hasMore, setHasMore] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const [loadError, setLoadError] = useState(false);
@@ -40,19 +44,22 @@ export default function HomePage() {
             setLoading(true);
             setLoadError(false);
             setPage(1);
+            setNextCursor(null);
             setHasMore(true);
             try {
-                const params = { limit: 20, page: 1 };
+                const params = { limit: LISTINGS_PAGE_LIMIT, page: 1 };
                 if (country) params.country_code = country;
                 const [cats, lists] = await Promise.all([
-                    api.get("/meta/categories", { params: { lang } }),
+                    api.get("/meta/categories", { params: { lang, view: "summary" } }),
                     api.get("/listings", { params })
                 ]);
                 // Misconfigured/offline backends can return an HTML fallback or an error object.
                 // Never let malformed categories crash the entire application tree.
                 setCategories(Array.isArray(cats.data) ? cats.data : []);
-                const items = Array.isArray(lists.data?.items) ? lists.data.items : [];
+                const first = listingPageState(lists.data);
+                const items = first.items;
                 setListings(items);
+                setNextCursor(first.nextCursor);
                 // Preload the first 2 listing images so LCP fires immediately.
                 // We inject <link rel="preload"> tags into <head> (one-shot, no React).
                 try {
@@ -68,7 +75,7 @@ export default function HomePage() {
                         document.head.appendChild(l);
                     });
                 } catch (_) {}
-                if (items.length < 20 || items.length >= (lists.data.total || 0)) setHasMore(false);
+                setHasMore(first.hasMore);
             } catch (e) {
                 // A failed first load is a user-visible state with retry —
                 // never a silent empty feed, and never data in the console.
@@ -88,21 +95,28 @@ export default function HomePage() {
         inflightRef.current = true;
         lastLoadTsRef.current = now;
         setLoadingMore(true);
+        // Cursor (keyset) when the last page issued one; offset ?page=
+        // fallback otherwise (older backend / cursor rejected below).
+        const usedCursor = nextCursor;
         try {
-            const params = { limit: 20, page: page + 1 };
+            const params = nextListingPageParams({ cursor: usedCursor, page, sort: "newest" });
             if (country) params.country_code = country;
             const { data } = await api.get("/listings", { params });
-            const next = data.items || [];
-            setListings((prev) => [...prev, ...next]);
+            const next = listingPageState(data, { loaded: listings.length });
+            setListings((prev) => appendUniqueById(prev, next.items));
             setPage(page + 1);
-            if (next.length < 20) setHasMore(false);
+            setNextCursor(next.nextCursor);
+            setHasMore(next.hasMore);
         } catch (_) {
             // Transient network error: keep hasMore so the next sentinel
             // intersection retries. Ending the feed here silently killed it
-            // for the whole session after a single dropped request.
+            // for the whole session after a single dropped request. A
+            // rejected cursor (422) drops to the offset fallback instead
+            // of retrying the same cursor forever.
+            if (usedCursor) setNextCursor(null);
         }
         finally { setLoadingMore(false); inflightRef.current = false; }
-    }, [country, page, hasMore, loadingMore, loading]);
+    }, [country, page, nextCursor, listings.length, hasMore, loadingMore, loading]);
 
     useEffect(() => {
         if (!sentinelRef.current || !hasMore) return;
@@ -148,10 +162,10 @@ function QuickActions() {
     ];
     return (
         <section className="max-w-7xl mx-auto px-3 sm:px-6">
-            <div className="grid grid-cols-5 gap-2 sm:gap-3">
+            <div className="grid grid-cols-5 gap-1.5 sm:gap-3">
                 {items.map((it) => (
-                    <Link key={it.label} to={it.to} data-testid={`quick-${it.label}`} className={`relative bg-gradient-to-br ${it.color} rounded-2xl p-3 sm:p-4 border border-[var(--border)] hover:border-[var(--primary)] hover:-translate-y-0.5 transition-all flex flex-col items-center gap-1.5`}>
-                        <span className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center"><it.Icon className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2.2} /></span>
+                    <Link key={it.label} to={it.to} data-testid={`quick-${it.label}`} className={`relative bg-gradient-to-br ${it.color} rounded-2xl p-1.5 sm:p-4 border border-[var(--border)] hover:border-[var(--primary)] hover:-translate-y-0.5 transition-all flex flex-col items-center gap-1.5`}>
+                        <span className="w-8 h-8 sm:w-12 sm:h-12 rounded-2xl bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center"><it.Icon className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2.2} /></span>
                         <span className="font-arabic font-bold text-[10px] sm:text-sm text-[var(--text)] text-center">{it.label}</span>
                     </Link>
                 ))}
@@ -167,7 +181,7 @@ function Hero({ t }) {
                 <div className="absolute top-0 right-0 w-72 h-72 bg-[var(--primary)]/20 rounded-full blur-3xl"></div>
                 <div className="absolute bottom-0 left-0 w-80 h-80 bg-[var(--accent)]/10 rounded-full blur-3xl"></div>
                 <div className="relative px-5 py-7 sm:px-12 sm:py-10 flex items-center gap-5">
-                    <img src="/logo-haraj.png" alt={tr("الحراج بلس")} width={128} height={128} fetchPriority="high" decoding="async" className="hidden sm:block w-24 h-24 lg:w-32 lg:h-32 object-contain drop-shadow-2xl shrink-0" />
+                    <picture className="hidden sm:block shrink-0"><source media="(min-width: 640px)" srcSet="/logo-haraj-320.png" /><img src="/logo-haraj-72.png" alt={tr("الحراج بلس")} width={128} height={128} fetchPriority="high" decoding="async" className="w-24 h-24 lg:w-32 lg:h-32 object-contain drop-shadow-2xl" /></picture>
                     <div className="flex-1">
                         <span className="inline-flex items-center gap-1.5 bg-[var(--primary)]/15 backdrop-blur-md border border-[var(--primary)]/30 text-[var(--primary)] rounded-full px-2.5 py-1 text-[10px] font-bold mb-2 font-arabic">
                             <Sparkles className="w-3 h-3" /> {tr("مدعوم بالذكاء الاصطناعي")}
