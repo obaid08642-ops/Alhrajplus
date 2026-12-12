@@ -164,9 +164,9 @@ export function PriceDropPanelMobile({ listing }) {
     };
     const numField = (key, label) => (
         <View style={s.numWrap}>
-            <Text style={s.hint}>{t(label)}</Text>
+            <Text style={s.hint}>{label}</Text>
             <TextInput value={form[key]} keyboardType="numeric"
-                accessibilityLabel={t(label)}
+                accessibilityLabel={label}
                 onChangeText={(v) => setForm({ ...form, [key]: v })}
                 placeholderTextColor={colors.textMuted} style={s.input} />
         </View>
@@ -188,9 +188,9 @@ export function PriceDropPanelMobile({ listing }) {
                 </Text>
             )}
             <View style={s.row}>
-                {numField("pct", "النسبة %")}
-                {numField("interval_days", "كل كم يوم")}
-                {numField("floor_price", "الحد الأدنى للسعر")}
+                {numField("pct", t("النسبة %"))}
+                {numField("interval_days", t("كل كم يوم"))}
+                {numField("floor_price", t("الحد الأدنى للسعر"))}
             </View>
             <View style={s.row}>
                 <TouchableOpacity disabled={busy} testID="price-drop-save"
