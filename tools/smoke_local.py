@@ -10473,6 +10473,407 @@ def main():
                   f"{r_bot_ur.status_code}")
 
 
+            # ========================================================
+            # Novel features: coin-stake meetup, price-drop schedule,
+            # wanted-ads matching. Burn goes to the community pool,
+            # never to the counterparty.
+            # ========================================================
+            _nv_phone = "".join(
+                str(int(ch, 16) % 10) for ch in suffix)
+            _, h_nvbuyer = register2(
+                "Smoke Novel Buyer", "smoke_novel_buyer",
+                f"56{_nv_phone[1:8]}", "SA")
+            nv_buyer_id = me_id(h_nvbuyer) if h_nvbuyer else None
+            r_nv = c.post(
+                "/api/listings",
+                json=car_payload(f"SMOKE novel كامري {suffix[:6]}",
+                                 10000),
+                headers=h_adj)
+            nv_lid = r_nv.json().get("id") \
+                if r_nv.status_code == 200 else None
+            check("novel setup listing+buyer",
+                  bool(nv_lid and nv_buyer_id),
+                  f"{r_nv.status_code} {r_nv.text[:120]}")
+            if nv_lid and nv_buyer_id:
+                async def _nv_seed_coins():
+                    for _uid in (adj_id, nv_buyer_id):
+                        await server.db.users.update_one(
+                            {"id": _uid},
+                            {"$set": {"coins_balance": 100,
+                                      "email_verified": True}})
+                asyncio.run(_nv_seed_coins())
+                r_cfg_nv = c.get("/api/viewings/stake-config",
+                                 headers=h_nvbuyer)
+                check("novel stake-config tiers+pool",
+                      r_cfg_nv.status_code == 200
+                      and r_cfg_nv.json().get("tiers") == [5, 10, 20]
+                      and r_cfg_nv.json().get("burn_destination")
+                      == "community_pool"
+                      and r_cfg_nv.json().get("balance") == 100,
+                      f"{r_cfg_nv.status_code} {r_cfg_nv.text[:140]}")
+                from datetime import datetime as _dtnv
+                from datetime import timedelta as _tdnv
+                from datetime import timezone as _tznv
+                _when_nv = (_dtnv.now(_tznv.utc)
+                            + _tdnv(days=1)).isoformat()
+                r_prop_nv = c.post("/api/viewings", json={
+                    "listing_id": nv_lid, "proposed_at": _when_nv,
+                    "place_name": "مواقف مول الرياض بارك"},
+                    headers=h_nvbuyer)
+                nv_vid = r_prop_nv.json().get("id") \
+                    if r_prop_nv.status_code == 200 else None
+                c.post(f"/api/viewings/{nv_vid}/respond",
+                       json={"action": "accept"}, headers=h_adj)
+                r_stake_b = c.post(
+                    f"/api/viewings/{nv_vid}/stake",
+                    json={"tier": 10}, headers=h_nvbuyer)
+                r_stake_mismatch = c.post(
+                    f"/api/viewings/{nv_vid}/stake",
+                    json={"tier": 20}, headers=h_adj)
+                r_stake_s = c.post(
+                    f"/api/viewings/{nv_vid}/stake",
+                    json={"tier": 10}, headers=h_adj)
+                r_code_nv = c.post(
+                    f"/api/viewings/{nv_vid}/stake/code",
+                    headers=h_adj)
+                _seller_code = r_code_nv.json().get("my_checkin_code") \
+                    if r_code_nv.status_code == 200 else None
+                check("novel stake both parties + tier match law",
+                      r_stake_b.status_code == 200
+                      and r_stake_b.json().get("stake", {})
+                      .get("balance") == 90
+                      and r_stake_mismatch.status_code == 422
+                      and r_stake_s.status_code == 200
+                      and bool(_seller_code),
+                      f"b={r_stake_b.status_code} "
+                      f"mismatch={r_stake_mismatch.status_code} "
+                      f"s={r_stake_s.status_code}")
+                async def _nv_move_viewing(vid, when):
+                    await server.db.viewing_appointments.update_one(
+                        {"id": vid},
+                        {"$set": {"proposed_at": when.isoformat()}})
+                asyncio.run(_nv_move_viewing(
+                    nv_vid, _dtnv.now(_tznv.utc)))
+                r_bad_code = c.post(
+                    f"/api/viewings/{nv_vid}/check-in",
+                    json={"code": "000000"}, headers=h_nvbuyer)
+                r_checkin = c.post(
+                    f"/api/viewings/{nv_vid}/check-in",
+                    json={"code": _seller_code}, headers=h_nvbuyer)
+                r_cfg_after = c.get("/api/viewings/stake-config",
+                                    headers=h_nvbuyer)
+                check("novel mutual check-in refunds both",
+                      r_bad_code.status_code == 422
+                      and r_checkin.status_code == 200
+                      and r_checkin.json().get("stake", {})
+                      .get("status") == "settled"
+                      and r_cfg_after.json().get("balance") == 100,
+                      f"bad={r_bad_code.status_code} "
+                      f"checkin={r_checkin.status_code} "
+                      f"bal={r_cfg_after.json().get('balance')}")
+                # No-show -> pending burn -> dispute -> admin refund.
+                r_prop_nv2 = c.post("/api/viewings", json={
+                    "listing_id": nv_lid, "proposed_at": _when_nv,
+                    "place_name": "مواقف الجامعة"},
+                    headers=h_nvbuyer)
+                nv_vid2 = r_prop_nv2.json().get("id") \
+                    if r_prop_nv2.status_code == 200 else None
+                c.post(f"/api/viewings/{nv_vid2}/respond",
+                       json={"action": "accept"}, headers=h_adj)
+                c.post(f"/api/viewings/{nv_vid2}/stake",
+                       json={"tier": 5}, headers=h_nvbuyer)
+                c.post(f"/api/viewings/{nv_vid2}/stake",
+                       json={"tier": 5}, headers=h_adj)
+                asyncio.run(_nv_move_viewing(
+                    nv_vid2,
+                    _dtnv.now(_tznv.utc) - _tdnv(minutes=30)))
+                c.post(f"/api/viewings/{nv_vid2}/check-in",
+                       json={}, headers=h_nvbuyer)
+                asyncio.run(server._process_stake_settlements(
+                    _dtnv.now(_tznv.utc) + _tdnv(minutes=31)))
+                r_dispute = c.post(
+                    f"/api/viewings/{nv_vid2}/stake/dispute",
+                    json={"reason": "حضرت لكن تأخرت عن الموعد"},
+                    headers=h_adj)
+                r_admin_disputes = c.get(
+                    "/api/admin/meetup-stake-disputes",
+                    headers=h_admin) if h_admin else None
+                r_admin_decide = c.put(
+                    f"/api/admin/meetup-stake-disputes/{nv_vid2}",
+                    json={"decision": "refund"},
+                    headers=h_admin) if h_admin else None
+                r_cfg_seller = c.get("/api/viewings/stake-config",
+                                     headers=h_adj)
+                check("novel no-show dispute + admin refund",
+                      r_dispute.status_code == 200
+                      and r_admin_disputes is not None
+                      and r_admin_disputes.status_code == 200
+                      and r_admin_decide is not None
+                      and r_admin_decide.status_code == 200
+                      and r_cfg_seller.json().get("balance") == 100,
+                      f"dispute={r_dispute.status_code} "
+                      f"admin={getattr(r_admin_decide, 'status_code', None)} "
+                      f"bal={r_cfg_seller.json().get('balance')}")
+                # Price-drop schedule: label hides floor, sweep drops.
+                r_drop_set = c.put(
+                    f"/api/listings/{nv_lid}/price-drop-schedule",
+                    json={"pct": 10, "interval_days": 7,
+                          "floor_price": 9000},
+                    headers=h_adj)
+                r_drop_public = c.get(
+                    f"/api/listings/{nv_lid}/price-drop-schedule",
+                    headers=h_nvbuyer)
+                r_drop_mine = c.get(
+                    "/api/users/me/price-drop-schedules",
+                    headers=h_adj)
+                r_drop_pause = c.post(
+                    f"/api/listings/{nv_lid}"
+                    "/price-drop-schedule/pause", headers=h_adj)
+                r_drop_resume = c.post(
+                    f"/api/listings/{nv_lid}"
+                    "/price-drop-schedule/resume", headers=h_adj)
+                check("novel price-drop set/label/pause/resume",
+                      r_drop_set.status_code == 200
+                      and r_drop_set.json().get("floor_price") == 9000
+                      and r_drop_public.json().get("schedule", {})
+                      .get("pct") == 10
+                      and "floor_price" not in
+                      r_drop_public.json().get("schedule", {})
+                      and len(r_drop_mine.json().get("items", [])) == 1
+                      and r_drop_pause.json().get("status") == "paused"
+                      and r_drop_resume.json().get("status") == "active",
+                      f"set={r_drop_set.status_code} "
+                      f"pub={r_drop_public.status_code} "
+                      f"mine={r_drop_mine.status_code}")
+                async def _nv_due_drop():
+                    await server.db.price_drop_schedules.update_one(
+                        {"listing_id": nv_lid},
+                        {"$set": {"next_drop_at":
+                                  _dtnv.now(_tznv.utc).isoformat()}})
+                asyncio.run(_nv_due_drop())
+                _drop_counts = asyncio.run(
+                    server._process_price_drop_schedules(
+                        _dtnv.now(_tznv.utc)))
+                r_nv_detail = c.get(f"/api/listings/{nv_lid}",
+                                    params={"country_code": "SA"})
+                r_drop_delete = c.delete(
+                    f"/api/listings/{nv_lid}/price-drop-schedule",
+                    headers=h_adj)
+                check("novel price-drop sweep to floor + delete",
+                      _drop_counts.get("dropped") == 1
+                      and r_nv_detail.json().get("price") == 9000
+                      and r_drop_delete.status_code == 200,
+                      f"counts={_drop_counts} "
+                      f"price={r_nv_detail.json().get('price')}")
+                # Wanted ads: structured post, backfill match, alerts
+                # toggle, close.
+                r_wanted = c.post("/api/buy-requests", json={
+                    "title": "مطلوب كامري", "category": "cars",
+                    "subcategory": "cars_used",
+                    "keywords": ["كامري"], "budget_max": 20000,
+                    "country_code": "SA", "description": "أبحث عن كامري"},
+                    headers=h_nvbuyer)
+                nv_wid = r_wanted.json().get("id") \
+                    if r_wanted.status_code == 200 else None
+                r_matches = c.get(
+                    f"/api/buy-requests/{nv_wid}/matches",
+                    headers=h_nvbuyer) if nv_wid else None
+                r_alerts = c.put(
+                    f"/api/buy-requests/{nv_wid}/alerts",
+                    json={"alerts_enabled": False},
+                    headers=h_nvbuyer) if nv_wid else None
+                r_close = c.post(
+                    f"/api/buy-requests/{nv_wid}/close",
+                    headers=h_nvbuyer) if nv_wid else None
+                check("novel wanted structured+matches+alerts+close",
+                      bool(nv_wid)
+                      and r_wanted.json().get("keywords") == ["كامري"]
+                      and r_matches is not None
+                      and nv_lid in {m.get("listing_id") for m in
+                                     r_matches.json().get("items", [])}
+                      and r_alerts is not None
+                      and r_alerts.json().get("alerts_enabled") is False
+                      and r_close is not None
+                      and r_close.json().get("status") == "closed",
+                      f"wanted={r_wanted.status_code} "
+                      f"matches={getattr(r_matches, 'status_code', None)}")
+
+                # Novel round 2: haggle, price vote, heat,
+                # inspection, QR receipt (last: it sells nv_lid).
+                r_haggle_set = c.put(
+                    f"/api/listings/{nv_lid}/haggle-rule",
+                    json={"max_discount_pct": 20,
+                          "auto_counter": True}, headers=h_adj)
+                r_haggle_buyer = c.get(
+                    f"/api/listings/{nv_lid}/haggle-rule",
+                    headers=h_nvbuyer)
+                r_haggle_offer = c.post(
+                    f"/api/listings/{nv_lid}/offers",
+                    json={"amount": 6000}, headers=h_nvbuyer)
+                _haggle_offer_id = r_haggle_offer.json().get("id") \
+                    if r_haggle_offer.status_code == 200 else None
+                if _haggle_offer_id:
+                    c.patch(
+                        f"/api/listing-offers/{_haggle_offer_id}",
+                        json={"action": "reject"},
+                        headers=h_nvbuyer)
+                check("novel2 haggle floor hidden + auto-counter",
+                      r_haggle_set.status_code == 200
+                      and r_haggle_set.json().get("floor_price")
+                      == 7200
+                      and "floor_price" not in r_haggle_buyer.json()
+                      and "max_discount_pct" not in
+                      r_haggle_buyer.json()
+                      and r_haggle_offer.json().get("status")
+                      == "countered"
+                      and r_haggle_offer.json().get(
+                          "counter_amount") == 7500,
+                      f"set={r_haggle_set.status_code} "
+                      f"offer={r_haggle_offer.status_code} "
+                      f"{r_haggle_offer.text[:140]}")
+                r_vote = c.post(
+                    f"/api/listings/{nv_lid}/price-vote",
+                    json={"vote": "fair"}, headers=h_nvbuyer)
+                r_vote_public = c.get(
+                    f"/api/listings/{nv_lid}/price-vote",
+                    params={"country_code": "SA"})
+                r_vote_del = c.delete(
+                    f"/api/listings/{nv_lid}/price-vote",
+                    headers=h_nvbuyer)
+                check("novel2 price vote gated aggregate",
+                      r_vote.status_code == 200
+                      and r_vote.json().get("my_vote") == "fair"
+                      and r_vote.json().get("available") is False
+                      and "fair_pct" not in r_vote_public.json()
+                      and r_vote_del.json().get("my_vote") is None,
+                      f"vote={r_vote.status_code} "
+                      f"pub={r_vote_public.status_code}")
+                async def _nv2_seed_heat():
+                    for _i in range(12):
+                        await server.db.saved_searches.insert_one({
+                            "id": f"smoke-heat-{suffix}-{_i}",
+                            "user_id": f"smoke-heat-user-{_i}",
+                            "country_code": "SA",
+                            "category": "cars", "city": "الرياض",
+                            "q": "كامري",
+                            "created_at": _dtnv.now(
+                                _tznv.utc).isoformat(),
+                            "updated_at": _dtnv.now(
+                                _tznv.utc).isoformat()})
+                asyncio.run(_nv2_seed_heat())
+                r_heat = c.get("/api/market/heat", params={
+                    "category": "cars", "city": "الرياض",
+                    "country_code": "SA"})
+                r_heat_top = c.get("/api/market/heat/top", params={
+                    "city": "الرياض", "country_code": "SA"})
+                r_heat_cold = c.get("/api/market/heat", params={
+                    "category": "books", "city": "الرياض",
+                    "country_code": "SA"})
+                check("novel2 heat index gated + top",
+                      r_heat.status_code == 200
+                      and r_heat.json().get("available") is True
+                      and r_heat.json().get("sample_band")
+                      in ("10-24", "25-49", "50-99", "100+")
+                      and "cars" in {i.get("category") for i in
+                                     r_heat_top.json().get(
+                                         "items", [])}
+                      and r_heat_cold.json().get("available")
+                      is False
+                      and "heat_index" not in r_heat_cold.json(),
+                      f"heat={r_heat.status_code} "
+                      f"{r_heat.text[:140]}")
+                r_tmpl = c.get(
+                    f"/api/listings/{nv_lid}/inspection-template",
+                    headers=h_nvbuyer)
+                _answers = {i["key"]: "pass" for i in
+                            r_tmpl.json().get("items", [])}
+                r_insp = c.post(
+                    f"/api/listings/{nv_lid}/inspections",
+                    json={"counterparty_id": adj_id,
+                          "answers": _answers, "notes": ""},
+                    headers=h_nvbuyer)
+                _insp = r_insp.json() \
+                    if r_insp.status_code == 200 else {}
+                r_insp_sign = c.post(
+                    f"/api/inspections/{_insp.get('id')}/respond",
+                    json={"action": "sign",
+                          "version": _insp.get("version"),
+                          "content_hash":
+                              _insp.get("content_hash")},
+                    headers=h_adj) if _insp.get("id") else None
+                r_insp_mine = c.get("/api/inspections/mine",
+                                    headers=h_adj)
+                check("novel2 inspection joint sign",
+                      r_tmpl.json().get("template") == "cars"
+                      and r_insp.status_code == 200
+                      and r_insp_sign is not None
+                      and r_insp_sign.json().get("status")
+                      == "completed"
+                      and len(r_insp_mine.json().get(
+                          "items", [])) >= 1,
+                      f"tmpl={r_tmpl.status_code} "
+                      f"insp={r_insp.status_code} "
+                      f"sign={getattr(r_insp_sign, 'status_code', None)}")
+                r_receipt = c.post(
+                    f"/api/listings/{nv_lid}/deal-receipt",
+                    json={"counterparty_id": nv_buyer_id,
+                          "final_price": 8800, "condition": "good",
+                          "consent_public": True}, headers=h_adj)
+                _receipt = r_receipt.json() \
+                    if r_receipt.status_code == 200 else {}
+                r_receipt_bad = c.post(
+                    f"/api/deal-receipts/{_receipt.get('id')}"
+                    "/confirm",
+                    json={"code": "WRONG123",
+                          "final_price": 8800,
+                          "condition": "good"},
+                    headers=h_nvbuyer) if _receipt.get("id") \
+                    else None
+                r_receipt_buyer = c.post(
+                    f"/api/deal-receipts/{_receipt.get('id')}"
+                    "/confirm",
+                    json={"code": _receipt.get("code"),
+                          "final_price": 8800, "condition": "good",
+                          "consent_public": True},
+                    headers=h_nvbuyer) if _receipt.get("id") \
+                    else None
+                r_receipt_seller = c.post(
+                    f"/api/deal-receipts/{_receipt.get('id')}"
+                    "/confirm",
+                    json={"final_price": 8800,
+                          "condition": "good",
+                          "consent_public": True},
+                    headers=h_adj) if _receipt.get("id") else None
+                r_receipt_mine = c.get("/api/deal-receipts/mine",
+                                       headers=h_adj)
+                check("novel2 QR receipt dual-confirm sells",
+                      r_receipt.status_code == 200
+                      and bool(_receipt.get("qr_payload"))
+                      and r_receipt_bad is not None
+                      and r_receipt_bad.status_code == 422
+                      and r_receipt_buyer.json().get("status")
+                      == "pending"
+                      and r_receipt_seller.json().get("status")
+                      == "confirmed"
+                      and bool(r_receipt_seller.json().get(
+                          "deal_confirmation_id"))
+                      and r_receipt_seller.json().get(
+                          "payment")
+                      == "offline_between_parties"
+                      and len(r_receipt_mine.json().get(
+                          "items", [])) >= 1,
+                      f"issue={r_receipt.status_code} "
+                      f"buyer={getattr(r_receipt_buyer, 'status_code', None)} "
+                      f"seller={getattr(r_receipt_seller, 'status_code', None)}")
+                r_haggle_del = c.delete(
+                    f"/api/listings/{nv_lid}/haggle-rule",
+                    headers=h_adj)
+                check("novel2 haggle rule delete",
+                      r_haggle_del.status_code == 200
+                      and r_haggle_del.json().get("enabled")
+                      is False,
+                      f"{r_haggle_del.status_code}")
+
             # Final sweep C: single domain plug-in — flipping SITE_URL
             # moves robots/sitemap/llms/canonical surfaces together.
             _prev_site = os.environ.get("SITE_URL")
