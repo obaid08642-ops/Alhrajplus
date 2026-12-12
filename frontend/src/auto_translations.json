@@ -699,6 +699,13 @@
   "bn": "Snapchat দিয়ে লগইন সম্পন্ন হচ্ছে...",
   "fr": "Connexion via Snapchat en cours..."
  },
+ "أحدث الإعلانات": {
+  "en": "Latest listings",
+  "ur": "Latest listings",
+  "hi": "Latest listings",
+  "bn": "Latest listings",
+  "fr": "Latest listings"
+ },
  "حجم الصورة كبير جداً (الحد الأقصى 8MB)": {
   "en": "Image size is too large (maximum 8MB)",
   "ur": "تصویر کا سائز بہت بڑا ہے (زیادہ سے زیادہ 8MB)",
@@ -950,6 +957,13 @@
   "hi": "आर्टिफिशियल इंटेलिजेंस द्वारा मूल्य सुझाव",
   "bn": "আর্টিফিশিয়াল ইন্টেলিজেন্স দ্বারা মূল্য প্রস্তাব",
   "fr": "Suggestion de prix par IA"
+ },
+ "أعتقد أن الحظر خطأ — طلب مراجعة": {
+  "en": "I think this block is a mistake — request review",
+  "ur": "I think this block is a mistake — request review",
+  "hi": "I think this block is a mistake — request review",
+  "bn": "I think this block is a mistake — request review",
+  "fr": "I think this block is a mistake — request review"
  },
  "أضف صورة أولى واضحة": {
   "en": "Add a clear first photo",
@@ -1203,6 +1217,13 @@
   "bn": "নতুন পাসওয়ার্ড সংরক্ষণ করুন",
   "fr": "Enregistrer le nouveau mot de passe"
  },
+ "الدرجة": {
+  "en": "Score",
+  "ur": "Score",
+  "hi": "Score",
+  "bn": "Score",
+  "fr": "Score"
+ },
  "3 أيام": {
   "en": "3 days",
   "ur": "3 دن",
@@ -1454,6 +1475,13 @@
   "hi": "{scope} में समान लिस्टिंग के {pct}% से सस्ता",
   "bn": "{scope}-এ অনুরূপ বিজ্ঞাপনের {pct}% এর চেয়ে সস্তা",
   "fr": "Moins cher que {pct} % des annonces similaires dans {scope}"
+ },
+ "بدون تحذيرات": {
+  "en": "No warnings",
+  "ur": "No warnings",
+  "hi": "No warnings",
+  "bn": "No warnings",
+  "fr": "No warnings"
  },
  "إضافة سجل": {
   "en": "Add record",
@@ -1707,6 +1735,13 @@
   "bn": "আমি একটি চাকরি খুঁজছি",
   "fr": "Je cherche un emploi"
  },
+ "بيانات المحادثة الوصفية (دون نصوص)": {
+  "en": "Conversation metadata (no message bodies)",
+  "ur": "Conversation metadata (no message bodies)",
+  "hi": "Conversation metadata (no message bodies)",
+  "bn": "Conversation metadata (no message bodies)",
+  "fr": "Conversation metadata (no message bodies)"
+ },
  "أنشر إعلان بفيديو": {
   "en": "Post an ad with video",
   "ur": "ویڈیو کے ساتھ اشتہار پوسٹ کریں",
@@ -1958,6 +1993,13 @@
   "hi": "बाज़ार की तुलना में कीमत",
   "bn": "বাজারের তুলনায় দাম",
   "fr": "Prix par rapport au marché"
+ },
+ "تتبّع المستخدم": {
+  "en": "Trace user",
+  "ur": "Trace user",
+  "hi": "Trace user",
+  "bn": "Trace user",
+  "fr": "Trace user"
  },
  "التقديم مجاني دائمًا — لا تدفع أي رسوم للتوظيف": {
   "en": "Applying is always free — never pay a hiring fee",
@@ -2211,6 +2253,13 @@
   "bn": "দিকনির্দেশ খুলুন",
   "fr": "Ouvrir les itinéraires"
  },
+ "تعذر إرسال طلب المراجعة": {
+  "en": "Could not send review request",
+  "ur": "Could not send review request",
+  "hi": "Could not send review request",
+  "bn": "Could not send review request",
+  "fr": "Could not send review request"
+ },
  "الحي / المنطقة": {
   "en": "Neighborhood / Area",
   "ur": "محلہ / علاقہ",
@@ -2462,6 +2511,13 @@
   "hi": "खुली रिपोर्टें",
   "bn": "খোলা রিপোর্ট",
   "fr": "Signalements ouverts"
+ },
+ "تعذر تحميل تتبّع المستخدم": {
+  "en": "Could not load user trace",
+  "ur": "Could not load user trace",
+  "hi": "Could not load user trace",
+  "bn": "Could not load user trace",
+  "fr": "Could not load user trace"
  },
  "تعذرت الترجمة": {
   "en": "Translation Failed",
@@ -2715,6 +2771,13 @@
   "bn": "প্রত্যাখ্যাত বিজ্ঞাপন",
   "fr": "Annonces rejetées"
  },
+ "تعذر تحميل تنبيهات الاحتيال": {
+  "en": "Could not load fraud alerts",
+  "ur": "Could not load fraud alerts",
+  "hi": "Could not load fraud alerts",
+  "bn": "Could not load fraud alerts",
+  "fr": "Could not load fraud alerts"
+ },
  "تاريخ العودة": {
   "en": "Return Date",
   "ur": "واپسی کی تاریخ",
@@ -2966,6 +3029,13 @@
   "hi": "पेरिस ओरली",
   "bn": "প্যারিস অরলি",
   "fr": "Paris Orly"
+ },
+ "تعذر حسم طلب المراجعة": {
+  "en": "Could not decide review request",
+  "ur": "Could not decide review request",
+  "hi": "Could not decide review request",
+  "bn": "Could not decide review request",
+  "fr": "Could not decide review request"
  },
  "بحث بالصورة": {
   "en": "Search by Image",
@@ -3219,6 +3289,13 @@
   "bn": "এআই ভাবছে...",
   "fr": "L'IA réfléchit..."
  },
+ "تم إرسال طلب المراجعة": {
+  "en": "Review request sent",
+  "ur": "Review request sent",
+  "hi": "Review request sent",
+  "bn": "Review request sent",
+  "fr": "Review request sent"
+ },
  "لا توجد أسئلة بعد": {
   "en": "No questions yet",
   "ur": "ابھی کوئی سوال نہیں",
@@ -3470,6 +3547,13 @@
   "hi": "कुआलालंपुर",
   "bn": "কুয়ালালামপুর",
   "fr": "Kuala Lumpur"
+ },
+ "تم إرسال طلب المراجعة — لم تُرسل الرسالة": {
+  "en": "Review request sent — message was not sent",
+  "ur": "Review request sent — message was not sent",
+  "hi": "Review request sent — message was not sent",
+  "bn": "Review request sent — message was not sent",
+  "fr": "Review request sent — message was not sent"
  },
  "اختر الفئة الفرعية": {
   "en": "Choose a subcategory",
@@ -3723,6 +3807,13 @@
   "bn": "দর কষাকষি",
   "fr": "Prix à débattre"
  },
+ "تم حسم طلب المراجعة": {
+  "en": "Review request decided",
+  "ur": "Review request decided",
+  "hi": "Review request decided",
+  "bn": "Review request decided",
+  "fr": "Review request decided"
+ },
  "فرانكفورت": {
   "en": "Frankfurt",
   "ur": "فرینکفرٹ",
@@ -3974,6 +4065,13 @@
   "hi": "ब्रिटेन",
   "bn": "ব্রিটেন",
   "fr": "Royaume-Uni"
+ },
+ "تنبيهات": {
+  "en": "Alerts",
+  "ur": "Alerts",
+  "hi": "Alerts",
+  "bn": "Alerts",
+  "fr": "Alerts"
  },
  "بدي وكالة": {
   "en": "Factory paint",
@@ -4227,6 +4325,13 @@
   "bn": "পণ্যের ভিডিও আপলোড করুন, শিরোনাম, বিবরণ ও দাম স্বয়ংক্রিয়ভাবে বের করা হবে",
   "fr": "Importez une vidéo du produit, le titre, la description et le prix seront extraits automatiquement"
  },
+ "درجات مشبوهة مفسّرة بمعايير معلنة، وتتبّع ببيانات وصفية فقط دون نصوص الرسائل أو بيانات التواصل. كل وصول يتطلب سبباً ويُسجَّل في سجل التدقيق، ولا يوجد تصدير جماعي.": {
+  "en": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export.",
+  "ur": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export.",
+  "hi": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export.",
+  "bn": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export.",
+  "fr": "Explainable suspicion scores with declared criteria, metadata-only tracing without message bodies or contact details. Every access requires a reason, is audit-logged, and there is no bulk export."
+ },
  "جارٍ تحليل الفيديو...": {
   "en": "Analyzing the video...",
   "ur": "ویڈیو کا تجزیہ ہو رہا ہے...",
@@ -4478,6 +4583,13 @@
   "hi": "समीक्षाधीन अपीलें",
   "bn": "পর্যালোচনাধীন আপিল",
   "fr": "Appels en cours d'examen"
+ },
+ "رسائل صادرة": {
+  "en": "Outgoing messages",
+  "ur": "Outgoing messages",
+  "hi": "Outgoing messages",
+  "bn": "Outgoing messages",
+  "fr": "Outgoing messages"
  },
  "إلغاء المتابعة": {
   "en": "Unfollow",
@@ -4731,6 +4843,13 @@
   "bn": "দাম বাজারের অনুরূপ বিজ্ঞাপনের চেয়ে কম",
   "fr": "Le prix est inférieur aux annonces similaires du marché"
  },
+ "رقم هاتف": {
+  "en": "Phone number",
+  "ur": "Phone number",
+  "hi": "Phone number",
+  "bn": "Phone number",
+  "fr": "Phone number"
+ },
  "استخدم نسخة الجهاز الآخر": {
   "en": "Use the other device's version",
   "ur": "دوسرے آلے کی نقل استعمال کریں",
@@ -4982,6 +5101,13 @@
   "hi": "त्रिपोली",
   "bn": "ত্রিপোলি",
   "fr": "Tripoli"
+ },
+ "رمز تحقق": {
+  "en": "Verification code",
+  "ur": "Verification code",
+  "hi": "Verification code",
+  "bn": "Verification code",
+  "fr": "Verification code"
  },
  "وصف المتجر": {
   "en": "Store description",
@@ -5235,6 +5361,13 @@
   "bn": "নাম",
   "fr": "Nom"
  },
+ "سبب الوصول (مطلوب ويُسجَّل في التدقيق)": {
+  "en": "Access reason (required, audit-logged)",
+  "ur": "Access reason (required, audit-logged)",
+  "hi": "Access reason (required, audit-logged)",
+  "bn": "Access reason (required, audit-logged)",
+  "fr": "Access reason (required, audit-logged)"
+ },
  "الصين": {
   "en": "China",
   "ur": "چین",
@@ -5486,6 +5619,13 @@
   "hi": "विक्रेता",
   "bn": "বিক্রেতা",
   "fr": "Vendeurs"
+ },
+ "سبب الوصول مطلوب (5 أحرف على الأقل) ويُسجَّل في التدقيق": {
+  "en": "Access reason required (at least 5 characters), audit-logged",
+  "ur": "Access reason required (at least 5 characters), audit-logged",
+  "hi": "Access reason required (at least 5 characters), audit-logged",
+  "bn": "Access reason required (at least 5 characters), audit-logged",
+  "fr": "Access reason required (at least 5 characters), audit-logged"
  },
  "سنوياً": {
   "en": "per year",
@@ -5739,6 +5879,13 @@
   "bn": "আপনি Google, Apple, X বা Snapchat দিয়ে সাইন-ইন বেছে নিলে প্রদানকারী — সেখানে আপনার সম্মতিতে — আপনার অ্যাকাউন্টের শনাক্তকারী, নাম ও ইমেল ঠিকানা যতটা उपलब्ध করে ততটা আমাদের সঙ্গে ভাগ করে, এবং আমরা সেগুলো আপনার অ্যাকাউন্ট তৈরি ও সাইন-ইনে ব্যবহার করি। প্রদানকারীর আপনার ডেটা পরিচালনা তার নিজের গোপনীয়তা নীতির অধীন।",
   "fr": "Si vous choisissez de vous connecter via Google, Apple, X ou Snapchat, le fournisseur nous partage — avec votre consentement chez lui — l'identifiant de votre compte, votre nom et votre adresse e-mail dans la mesure où il les rend disponibles, et nous les utilisons pour créer votre compte et vous connecter. Le traitement de vos données par le fournisseur est régi par sa propre politique de confidentialité."
  },
+ "شخص واحد": {
+  "en": "One person",
+  "ur": "One person",
+  "hi": "One person",
+  "bn": "One person",
+  "fr": "One person"
+ },
  "كوريا": {
   "en": "Korea",
   "ur": "کوریا",
@@ -5990,6 +6137,13 @@
   "hi": "तबुक",
   "bn": "তাবুক",
   "fr": "Tabuk"
+ },
+ "طلب مراجعة حظر محادثة": {
+  "en": "Chat block review request",
+  "ur": "Chat block review request",
+  "hi": "Chat block review request",
+  "bn": "Chat block review request",
+  "fr": "Chat block review request"
  },
  "الستوري يحتاج فيديو": {
   "en": "A story needs a video",
@@ -6243,6 +6397,13 @@
   "bn": "অনুমোদন বিজ্ঞাপনকে পর্যালোচনা সারিতে ফেরত পাঠায়; সরাসরি প্রকাশ করে না।",
   "fr": "L'approbation renvoie l'annonce dans la file d'examen ; elle ne la publie pas directement."
  },
+ "عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.": {
+  "en": "Edit the message in the input without the blocked content, then resend.",
+  "ur": "Edit the message in the input without the blocked content, then resend.",
+  "hi": "Edit the message in the input without the blocked content, then resend.",
+  "bn": "Edit the message in the input without the blocked content, then resend.",
+  "fr": "Edit the message in the input without the blocked content, then resend."
+ },
  "دكا": {
   "en": "Dhaka",
   "ur": "ڈھاکہ",
@@ -6494,6 +6655,13 @@
   "hi": "कीमत कम होने पर मुझे सूचित करें",
   "bn": "মূল্য হ্রাস পেলে আমাকে সতর্ক করুন",
   "fr": "Prévenez-moi en cas de réduction du prix."
+ },
+ "قائمة تنبيهات الاحتيال": {
+  "en": "Fraud alerts list",
+  "ur": "Fraud alerts list",
+  "hi": "Fraud alerts list",
+  "bn": "Fraud alerts list",
+  "fr": "Fraud alerts list"
  },
  "بِع بالذكاء الاصطناعي": {
   "en": "Sell with AI",
@@ -6747,6 +6915,13 @@
   "bn": "ব্যবহারকারীর ওয়ালেট",
   "fr": "Portefeuilles des utilisateurs."
  },
+ "قبول (خطأ إيجابي)": {
+  "en": "Accept (false positive)",
+  "ur": "Accept (false positive)",
+  "hi": "Accept (false positive)",
+  "bn": "Accept (false positive)",
+  "fr": "Accept (false positive)"
+ },
  "إجمالي العمولات": {
   "en": "Total Commissions",
   "ur": "کل کمیشن",
@@ -6998,6 +7173,13 @@
   "hi": "स्टोरी प्रकाशित करें",
   "bn": "স্টোরি প্রকাশ করুন",
   "fr": "Publier une story"
+ },
+ "كشف الاحتيال": {
+  "en": "Fraud detection",
+  "ur": "Fraud detection",
+  "hi": "Fraud detection",
+  "bn": "Fraud detection",
+  "fr": "Fraud detection"
  },
  "فيديو قصير": {
   "en": "Short video",
@@ -7251,6 +7433,13 @@
   "bn": "নিষ্ক্রিয় দেখান",
   "fr": "Afficher les inactifs"
  },
+ "لا تنبيهات فوق الحد الحالي": {
+  "en": "No alerts above current threshold",
+  "ur": "No alerts above current threshold",
+  "hi": "No alerts above current threshold",
+  "bn": "No alerts above current threshold",
+  "fr": "No alerts above current threshold"
+ },
  "حالة البدي والبوية": {
   "en": "Paint & body status",
   "ur": "پینٹ حالت",
@@ -7502,6 +7691,13 @@
   "hi": "पहुँच नहीं दी जा सकी",
   "bn": "অনুমতি দেওয়া যায়নি",
   "fr": "Impossible d'accorder l'accès"
+ },
+ "لم تُرسل الرسالة: محتوى محظور في المحادثة": {
+  "en": "Message not sent: blocked chat content",
+  "ur": "Message not sent: blocked chat content",
+  "hi": "Message not sent: blocked chat content",
+  "bn": "Message not sent: blocked chat content",
+  "fr": "Message not sent: blocked chat content"
  },
  "كل عمليات المنح والإزالة تُسجل في سجل إجراءات الإدارة، ولا يمكن إزالة آخر أدمن أو إزالة صلاحيتك بنفسك.": {
   "en": "Every grant and revocation is recorded in the admin action log; the last admin cannot be removed, and you cannot revoke your own access.",
@@ -7755,6 +7951,13 @@
   "bn": "বিক্রেতার সাথে যোগাযোগ করুন",
   "fr": "Contacter le vendeur"
  },
+ "محاولات محظورة": {
+  "en": "Blocked attempts",
+  "ur": "Blocked attempts",
+  "hi": "Blocked attempts",
+  "bn": "Blocked attempts",
+  "fr": "Blocked attempts"
+ },
  "إظهار المساعد الذكي": {
   "en": "Show AI Assistant",
   "ur": "AI اسسٹنٹ دکھائیں",
@@ -8006,6 +8209,13 @@
   "hi": "यह आपकी नीलामी है — बोलियाँ यहाँ लाइव देखें",
   "bn": "এটি আপনার নিলাম — এখানে লাইভ বিড দেখুন",
   "fr": "C'est votre enchère — suivez les offres ici en direct"
+ },
+ "معرّف المستخدم": {
+  "en": "User ID",
+  "ur": "User ID",
+  "hi": "User ID",
+  "bn": "User ID",
+  "fr": "User ID"
  },
  "سجل الدخول لطرح سؤال": {
   "en": "Sign in to ask a question",
@@ -23504,5 +23714,551 @@
   "hi": "कॉल गुणवत्ता अच्छी है",
   "bn": "কলের মান ভালো",
   "fr": "Bonne qualité d'appel"
+ },
+ "أدوات الجدية والثقة": {
+  "en": "Seriousness & trust tools",
+  "ur": "سنجیدگی اور اعتماد کے اوزار",
+  "hi": "गंभीरता और विश्वास उपकरण",
+  "bn": "গুরুত্ব ও আস্থার সরঞ্জাম",
+  "fr": "Outils de sérieux et de confiance"
+ },
+ "لا مدفوعات ولا حجز أموال عندنا — قابل في مكان عام وافحص وادفع بنفسك": {
+  "en": "No payments or money held here — meet in public, inspect and pay yourself",
+  "ur": "یہاں کوئی ادائیگی یا رقم نہیں رکھی جاتی — عوامی جگہ ملیں، جانچیں اور خود ادا کریں",
+  "hi": "यहाँ कोई भुगतान या धन नहीं रखा जाता — सार्वजनिक जगह मिलें, जाँचें और स्वयं भुगतान करें",
+  "bn": "এখানে কোনো পেমেন্ট বা অর্থ রাখা হয় না — প্রকাশ্য স্থানে দেখা করুন, যাচাই করে নিজে পরিশোধ করুন",
+  "fr": "Aucun paiement ni argent détenu ici — rencontrez-vous en public, inspectez et payez vous-même"
+ },
+ "موسم ذكي": {
+  "en": "Smart season",
+  "ur": "سمارٹ موسم",
+  "hi": "स्मार्ट सीज़न",
+  "bn": "স্মার্ট মৌসুম",
+  "fr": "Saison intelligente"
+ },
+ "سلاسل مقايضة ثلاثية": {
+  "en": "Triple swap chains",
+  "ur": "تین طرفہ تبادلہ سلسلے",
+  "hi": "त्रिपक्षीय अदला-बदली शृंखला",
+  "bn": "ত্রিপক্ষীয় অদলবদল শৃঙ্খল",
+  "fr": "Chaînes d'échange triple"
+ },
+ "وضع المغادرة والنقل": {
+  "en": "Leaving / moving mode",
+  "ur": "رخصتی / منتقلی موڈ",
+  "hi": "छोड़ने / स्थानांतरण मोड",
+  "bn": "ছেড়ে যাওয়া / স্থানান্তর মোড",
+  "fr": "Mode départ / déménagement"
+ },
+ "دائرة الثقة": {
+  "en": "Trust circle",
+  "ur": "اعتماد کا حلقہ",
+  "hi": "विश्वास मंडल",
+  "bn": "আস্থার বৃত্ত",
+  "fr": "Cercle de confiance"
+ },
+ "لماذا نحذّرك؟": {
+  "en": "Why we warn you",
+  "ur": "ہم آپ کو کیوں خبردار کرتے ہیں",
+  "hi": "हम आपको क्यों चेतावनी देते हैं",
+  "bn": "আমরা কেন সতর্ক করি",
+  "fr": "Pourquoi nous vous avertissons"
+ },
+ "وظيفة بلا رسوم أبدًا": {
+  "en": "Job with no fees, ever",
+  "ur": "بغیر فیس ملازمت، ہمیشہ",
+  "hi": "बिना शुल्क नौकरी, हमेशा",
+  "bn": "কখনো ফি ছাড়া চাকরি",
+  "fr": "Emploi sans frais, jamais"
+ },
+ "خط زمني العداد": {
+  "en": "Odometer timeline",
+  "ur": "اوڈومیٹر ٹائم لائن",
+  "hi": "ओडोमीटर समयरेखा",
+  "bn": "ওডোমিটার টাইমলাইন",
+  "fr": "Historique du compteur"
+ },
+ "ترجمة الإعلان": {
+  "en": "Translate listing",
+  "ur": "اشتہار کا ترجمہ",
+  "hi": "विज्ञापन अनुवाद",
+  "bn": "বিজ্ঞাপন অনুবাদ",
+  "fr": "Traduire l'annonce"
+ },
+ "تجديد الحيازة الدوري": {
+  "en": "Periodic possession renewal",
+  "ur": "دورانیہ قبضہ تجدید",
+  "hi": "आवधिक कब्ज़ा नवीनीकरण",
+  "bn": "পর্যায়ক্রমিক দখল নবায়ন",
+  "fr": "Renouvellement périodique de possession"
+ },
+ "صندوق وارد مصنّف بالنية": {
+  "en": "Intent-classified inbox",
+  "ur": "نیت کے مطابق ان باکس",
+  "hi": "इरादे के अनुसार इनबॉक्स",
+  "bn": "উদ্দেশ্য অনুযায়ী ইনবক্স",
+  "fr": "Boîte classée par intention"
+ },
+ "قصص صفقات موثقة": {
+  "en": "Verified deal stories",
+  "ur": "تصدیق شدہ سودوں کی کہانیاں",
+  "hi": "सत्यापित सौदों की कहानियाँ",
+  "bn": "যাচাইকৃত চুক্তির গল্প",
+  "fr": "Histoires de transactions vérifiées"
+ },
+ "وحدة واحدة بطاقة واحدة": {
+  "en": "One unit, one card",
+  "ur": "ایک یونٹ، ایک کارڈ",
+  "hi": "एक इकाई, एक कार्ड",
+  "bn": "এক ইউনিট, এক কার্ড",
+  "fr": "Une unité, une carte"
+ },
+ "حارس المحادثة": {
+  "en": "Chat guardian",
+  "ur": "چیٹ محافظ",
+  "hi": "चैट संरक्षक",
+  "bn": "চ্যাট অভিভাবক",
+  "fr": "Gardien de discussion"
+ },
+ "الصق رسالة للتحقق منها قبل الإرسال": {
+  "en": "Paste a message to check before sending",
+  "ur": "بھیجنے سے پہلے جانچ کے لیے پیغام چسپاں کریں",
+  "hi": "भेजने से पहले जाँच के लिए संदेश चिपकाएँ",
+  "bn": "পাঠানোর আগে যাচাই করতে বার্তা পেস্ট করুন",
+  "fr": "Collez un message à vérifier avant envoi"
+ },
+ "تحقق قبل الإرسال": {
+  "en": "Check before sending",
+  "ur": "بھیجنے سے پہلے جانچیں",
+  "hi": "भेजने से पहले जाँचें",
+  "bn": "পাঠানোর আগে যাচাই করুন",
+  "fr": "Vérifier avant l'envoi"
+ },
+ "أفهم، أكمل": {
+  "en": "I understand, continue",
+  "ur": "سمجھ گیا، جاری رکھیں",
+  "hi": "समझ गया, जारी रखें",
+  "bn": "বুঝেছি, চালিয়ে যান",
+  "fr": "Je comprends, continuer"
+ },
+ "لا نمط احتيال معروف في هذه الرسالة": {
+  "en": "No known scam pattern in this message",
+  "ur": "اس پیغام میں کوئی معروف دھوکہ نمونہ نہیں",
+  "hi": "इस संदेश में कोई ज्ञात धोखाधड़ी पैटर्न नहीं",
+  "bn": "এই বার্তায় পরিচিত প্রতারণার ধরন নেই",
+  "fr": "Aucun schéma d'arnaque connu dans ce message"
+ },
+ "قائمة انتظار السلعة النادرة": {
+  "en": "Rare-item waitlist",
+  "ur": "نایاب شے کی انتظار فہرست",
+  "hi": "दुर्लभ वस्तु प्रतीक्षा सूची",
+  "bn": "দুর্লভ পণ্যের অপেক্ষা তালিকা",
+  "fr": "Liste d'attente d'article rare"
+ },
+ "سقف السعر": {
+  "en": "Price ceiling",
+  "ur": "قیمت کی حد",
+  "hi": "मूल्य सीमा",
+  "bn": "দামের সীমা",
+  "fr": "Plafond de prix"
+ },
+ "سجّل انتظاري": {
+  "en": "Register my wait",
+  "ur": "میری انتظار درج کریں",
+  "hi": "मेरी प्रतीक्षा दर्ज करें",
+  "bn": "আমার অপেক্ষা নথিভুক্ত করুন",
+  "fr": "Enregistrer mon attente"
+ },
+ "مهام جودة بالكوينز": {
+  "en": "Quality missions for coins",
+  "ur": "کوائنز کے لیے معیار مشن",
+  "hi": "सिक्कों के लिए गुणवत्ता मिशन",
+  "bn": "কয়েনের জন্য মানের মিশন",
+  "fr": "Missions qualité contre coins"
+ },
+ "سجّل دخولك لاستخدام هذه الأدوات": {
+  "en": "Sign in to use these tools",
+  "ur": "ان اوزاروں کے لیے سائن ان کریں",
+  "hi": "इन उपकरणों के लिए साइन इन करें",
+  "bn": "এই সরঞ্জাম ব্যবহারে সাইন ইন করুন",
+  "fr": "Connectez-vous pour utiliser ces outils"
+ },
+ "تم تسجيل اختيارك": {
+  "en": "Your choice was recorded",
+  "ur": "آپ کا انتخاب درج ہو گیا",
+  "hi": "आपकी पसंद दर्ज हो गई",
+  "bn": "আপনার পছন্দ নথিভুক্ত হয়েছে",
+  "fr": "Votre choix a été enregistré"
+ },
+ "افصح عن عيب في إعلانك": {
+  "en": "Disclose a defect in your listing",
+  "ur": "اپنے اشتہار میں عیب ظاہر کریں",
+  "hi": "अपने विज्ञापन में दोष बताएँ",
+  "bn": "আপনার বিজ্ঞাপনে ত্রুটি প্রকাশ করুন",
+  "fr": "Divulguez un défaut dans votre annonce"
+ },
+ "رد على مشترٍ خلال ساعة": {
+  "en": "Reply to a buyer within an hour",
+  "ur": "ایک گھنٹے میں خریدار کو جواب دیں",
+  "hi": "एक घंटे में खरीदार को जवाब दें",
+  "bn": "এক ঘণ্টার মধ্যে ক্রেতাকে উত্তর দিন",
+  "fr": "Répondez à un acheteur sous une heure"
+ },
+ "أغلق إعلانًا مباعًا بصدق": {
+  "en": "Honestly close a sold listing",
+  "ur": "بکے ہوئے اشتہار کو ایمانداری سے بند کریں",
+  "hi": "बेचे गए विज्ञापन को ईमानदारी से बंद करें",
+  "bn": "বিক্রিত বিজ্ঞাপন সততার সাথে বন্ধ করুন",
+  "fr": "Fermez honnêtement une annonce vendue"
+ },
+ "حدّث سعر إعلان خامل": {
+  "en": "Refresh a stale listing price",
+  "ur": "پرانے اشتہار کی قیمت تازہ کریں",
+  "hi": "पुराने विज्ञापन की कीमत ताज़ा करें",
+  "bn": "পুরনো বিজ্ঞাপনের দাম হালনাগাদ করুন",
+  "fr": "Actualisez le prix d'une annonce inactive"
+ },
+ "أجب سؤال مشترٍ في فئتك": {
+  "en": "Answer a buyer question in your category",
+  "ur": "اپنی قسم میں خریدار کے سوال کا جواب دیں",
+  "hi": "अपनी श्रेणी में खरीदार के प्रश्न का उत्तर दें",
+  "bn": "আপনার বিভাগে ক্রেতার প্রশ্নের উত্তর দিন",
+  "fr": "Répondez à une question d'acheteur dans votre catégorie"
+ },
+ "عودة المدارس والجامعات": {
+  "en": "Back to school & university",
+  "ur": "اسکول اور یونیورسٹی واپسی",
+  "hi": "स्कूल और विश्वविद्यालय वापसी",
+  "bn": "স্কুল ও বিশ্ববিদ্যালয়ে ফেরা",
+  "fr": "Rentrée scolaire et universitaire"
+ },
+ "الصيف والمكيفات": {
+  "en": "Summer & air conditioners",
+  "ur": "گرمی اور ایئر کنڈیشنر",
+  "hi": "गर्मी और एयर कंडीशनर",
+  "bn": "গ্রীষ্ম ও এসি",
+  "fr": "Été et climatiseurs"
+ },
+ "الشتاء والتدفئة": {
+  "en": "Winter & heating",
+  "ur": "سردی اور حرارت",
+  "hi": "सर्दी और हीटिंग",
+  "bn": "শীত ও হিটিং",
+  "fr": "Hiver et chauffage"
+ },
+ "نهاية العام وتجديد الأجهزة": {
+  "en": "Year-end & device renewal",
+  "ur": "سال کا اختتام اور آلات کی تجدید",
+  "hi": "वर्षांत और उपकरण नवीनीकरण",
+  "bn": "বছর শেষ ও ডিভাইস নবায়ন",
+  "fr": "Fin d'année et renouvellement d'appareils"
+ },
+ "رمضان والعيد": {
+  "en": "Ramadan & Eid",
+  "ur": "رمضان اور عید",
+  "hi": "रमज़ान और ईद",
+  "bn": "রমজান ও ঈদ",
+  "fr": "Ramadan et Aïd"
+ },
+ "رابط خارجي في المحادثة هو النمط الأول لروابط التوصيل والدفع المزيفة": {
+  "en": "An external link in chat is the top pattern of fake delivery/payment links",
+  "ur": "چیٹ میں بیرونی لنک جعلی ڈیلیوری/ادائیگی لنکس کا اولین نمونہ ہے",
+  "hi": "चैट में बाहरी लिंक नकली डिलीवरी/भुगतान लिंक का प्रमुख पैटर्न है",
+  "bn": "চ্যাটে বাইরের লিঙ্ক ভুয়া ডেলিভারি/পেমেন্ট লিঙ্কের প্রধান ধরন",
+  "fr": "Un lien externe dans la discussion est le schéma principal des faux liens de livraison/paiement"
+ },
+ "لا أحد حقيقي يطلب رمز التحقق أبدًا — مشاركته تسلّم حسابك": {
+  "en": "No genuine person ever asks for your verification code — sharing it hands over your account",
+  "ur": "کوئی حقیقی شخص کبھی تصدیقی کوڈ نہیں مانگتا — بانٹنا اکاؤنٹ حوالے کرنا ہے",
+  "hi": "कोई वास्तविक व्यक्ति कभी सत्यापन कोड नहीं माँगता — साझा करना खाता सौंपना है",
+  "bn": "কোনো প্রকৃত ব্যক্তি কখনো যাচাই কোড চায় না — শেয়ার করা মানে অ্যাকাউন্ট হস্তান্তর",
+  "fr": "Personne de genuine ne demande jamais votre code de vérification — le partager livre votre compte"
+ },
+ "طلب بيانات بنكية أو بطاقة داخل المحادثة نمط احتيال معروف": {
+  "en": "Asking for bank/card details in chat is a known scam pattern",
+  "ur": "چیٹ میں بینک/کارڈ تفصیلات مانگنا معروف دھوکہ نمونہ ہے",
+  "hi": "चैट में बैंक/कार्ड विवरण माँगना ज्ञात धोखाधड़ी पैटर्न है",
+  "bn": "চ্যাটে ব্যাংক/কার্ডের তথ্য চাওয়া পরিচিত প্রতারণার ধরন",
+  "fr": "Demander des coordonnées bancaires/carte dans la discussion est un schéma d'arnaque connu"
+ },
+ "تحويل عربون قبل المعاينة — خصوصًا لشخص «مسافر» — هو احتيال العربون الكلاسيكي": {
+  "en": "Transferring a deposit before inspection — especially to someone 'travelling' — is the classic deposit scam",
+  "ur": "معائنے سے پہلے بیعانہ منتقل کرنا — خاص طور پر 'مسافر' کو — کلاسیکی بیعانہ دھوکہ ہے",
+  "hi": "निरीक्षण से पहले जमा भेजना — विशेषकर 'यात्रा पर' व्यक्ति को — क्लासिक जमा धोखाधड़ी है",
+  "bn": "পরিদর্শনের আগে জামানত পাঠানো — বিশেষ করে 'ভ্রমণরত' কাউকে — ক্লাসিক জামানত প্রতারণা",
+  "fr": "Transférer un acompte avant inspection — surtout à quelqu'un « en voyage » — est l'arnaque classique à l'acompte"
+ },
+ "لا يوجد توصيل أو شحن عبر روابط في المحادثة عندنا — اللقاء مباشر فقط": {
+  "en": "There is no delivery/shipping via chat links here — meeting is direct only",
+  "ur": "یہاں چیٹ لنکس سے ڈیلیوری/شپنگ نہیں — ملاقات صرف براہ راست ہے",
+  "hi": "यहाँ चैट लिंक से डिलीवरी/शिपिंग नहीं है — मुलाकात केवल सीधी है",
+  "bn": "এখানে চ্যাট লিঙ্কে ডেলিভারি/শিপিং নেই — দেখা সরাসরি",
+  "fr": "Aucune livraison/expédition via des liens de discussion ici — rencontre directe uniquement"
+ },
+ "توثيق الهوية بالمستند": {
+  "en": "Identity verification by document",
+  "ur": "دستاویز سے شناخت کی تصدیق",
+  "hi": "दस्तावेज़ से पहचान सत्यापन",
+  "bn": "নথি দিয়ে পরিচয় যাচাই",
+  "fr": "Vérification d'identité par document"
+ },
+ "مراجعة توثيق الهوية": {
+  "en": "Identity verification review",
+  "ur": "شناخت کی تصدیق کا جائزہ",
+  "hi": "पहचान सत्यापन समीक्षा",
+  "bn": "পরিচয় যাচাই পর্যালোচনা",
+  "fr": "Revue de vérification d'identité"
+ },
+ "الشارة الخضراء تعني أن فريق المنصة راجع مستند هوية يطابق اسم الحساب وقت المراجعة فقط، وليست ضمانًا للبائع أو لأي تعامل. تُحذف صور المستند بعد ٣٠ يومًا من القرار، ولا يُحفظ رقم المستند كاملًا.": {
+  "en": "The green badge means the platform team reviewed an identity document matching the account name at review time only; it is not a guarantee of the seller or any deal. Document images are deleted 30 days after the decision, and the full document number is never stored.",
+  "ur": "سبز بیج کا مطلب ہے کہ پلیٹ فارم ٹیم نے جائزے کے وقت اکاؤنٹ کے نام سے ملتی شناختی دستاویز دیکھی؛ یہ بیچنے والے یا کسی سودے کی ضمانت نہیں۔ دستاویز کی تصاویر فیصلے کے 30 دن بعد حذف کر دی جاتی ہیں اور مکمل دستاویز نمبر کبھی محفوظ نہیں کیا جاتا۔",
+  "hi": "हरा बैज मतलब है कि प्लेटफ़ॉर्म टीम ने समीक्षा के समय खाते के नाम से मेल खाता पहचान दस्तावेज़ देखा; यह विक्रेता या किसी सौदे की गारंटी नहीं है। दस्तावेज़ छवियाँ निर्णय के 30 दिन बाद हटा दी जाती हैं और पूरा दस्तावेज़ नंबर कभी संग्रहीत नहीं होता।",
+  "bn": "সবুজ ব্যাজ মানে প্ল্যাটফর্ম দল পর্যালোচনার সময় অ্যাকাউন্টের নামের সঙ্গে মেলা পরিচয় নথি দেখেছে; এটি বিক্রেতা বা কোনো লেনদেনের গ্যারান্টি নয়। সিদ্ধান্তের ৩০ দিন পর নথির ছবি মুছে ফেলা হয় এবং পূর্ণ নথি নম্বর কখনো সংরক্ষণ করা হয় না।",
+  "fr": "Le badge vert signifie que l'équipe a examiné un document d'identité correspondant au nom du compte au moment de la revue ; ce n'est pas une garantie du vendeur ni d'une transaction. Les images du document sont supprimées 30 jours après la décision et le numéro complet n'est jamais conservé."
+ },
+ "أوافق صراحةً على معالجة صورة مستند هويتي ورقمه لغرض مراجعة التوثيق فقط، وأعلم أنه يمكنني سحب الموافقة وحذف المستندات في أي وقت.": {
+  "en": "I explicitly consent to processing my identity document image and number solely to review verification, and I know I can withdraw consent and delete the documents at any time.",
+  "ur": "میں واضح طور پر رضامند ہوں کہ میری شناختی دستاویز کی تصویر اور نمبر صرف تصدیق کے جائزے کے لیے استعمال ہو، اور میں کسی بھی وقت رضامندی واپس لے کر دستاویزات حذف کر سکتا ہوں۔",
+  "hi": "मैं स्पष्ट रूप से सहमत हूँ कि मेरे पहचान दस्तावेज़ की छवि और नंबर केवल सत्यापन समीक्षा के लिए उपयोग हों, और मैं कभी भी सहमति वापस लेकर दस्तावेज़ हटा सकता हूँ।",
+  "bn": "আমি স্পষ্টভাবে সম্মতি দিচ্ছি যে আমার পরিচয় নথির ছবি ও নম্বর শুধু যাচাই পর্যালোচনার জন্য ব্যবহার হবে, এবং আমি যেকোনো সময় সম্মতি প্রত্যাহার করে নথি মুছে ফেলতে পারি।",
+  "fr": "Je consens explicitement au traitement de l'image et du numéro de mon document d'identité uniquement pour la revue de vérification, et je sais que je peux retirer mon consentement et supprimer les documents à tout moment."
+ },
+ "طلبك بانتظار المراجعة": {
+  "en": "Your request is awaiting review",
+  "ur": "آپ کی درخواست جائزے کی منتظر ہے",
+  "hi": "आपका अनुरोध समीक्षा की प्रतीक्षा में है",
+  "bn": "আপনার অনুরোধ পর্যালোচনার অপেক্ষায়",
+  "fr": "Votre demande est en attente de revue"
+ },
+ "لم يُعتمد المستند — يمكنك المحاولة مجددًا": {
+  "en": "Document not approved — you can try again",
+  "ur": "دستاویز منظور نہیں ہوئی — آپ دوبارہ کوشش کر سکتے ہیں",
+  "hi": "दस्तावेज़ स्वीकृत नहीं हुआ — आप फिर प्रयास कर सकते हैं",
+  "bn": "নথি অনুমোদিত হয়নি — আবার চেষ্টা করতে পারেন",
+  "fr": "Document non approuvé — vous pouvez réessayer"
+ },
+ "تم سحب الطلب وحذف المستندات": {
+  "en": "Request withdrawn and documents deleted",
+  "ur": "درخواست واپس لے لی گئی اور دستاویزات حذف کر دی گئیں",
+  "hi": "अनुरोध वापस लिया गया और दस्तावेज़ हटा दिए गए",
+  "bn": "অনুরোধ প্রত্যাহার ও নথি মুছে ফেলা হয়েছে",
+  "fr": "Demande retirée et documents supprimés"
+ },
+ "تم إلغاء شارة التوثيق": {
+  "en": "Verification badge removed",
+  "ur": "تصدیق بیج ہٹا دیا گیا",
+  "hi": "सत्यापन बैज हटाया गया",
+  "bn": "যাচাই ব্যাজ সরানো হয়েছে",
+  "fr": "Badge de vérification retiré"
+ },
+ "انتهت صلاحية الطلب — يمكنك التقديم مجددًا": {
+  "en": "Request expired — you can apply again",
+  "ur": "درخواست ختم ہو گئی — آپ دوبارہ درخواست دے سکتے ہیں",
+  "hi": "अनुरोध समाप्त — आप फिर आवेदन कर सकते हैं",
+  "bn": "অনুরোধের মেয়াদ শেষ — আবার আবেদন করতে পারেন",
+  "fr": "Demande expirée — vous pouvez réappliquer"
+ },
+ "نوع المستند": {
+  "en": "Document type",
+  "ur": "دستاویز کی قسم",
+  "hi": "दस्तावेज़ का प्रकार",
+  "bn": "নথির ধরন",
+  "fr": "Type de document"
+ },
+ "رقم المستند": {
+  "en": "Document number",
+  "ur": "دستاویز نمبر",
+  "hi": "दस्तावेज़ नंबर",
+  "bn": "নথি নম্বর",
+  "fr": "Numéro du document"
+ },
+ "تاريخ انتهاء المستند": {
+  "en": "Document expiry date",
+  "ur": "دستاویز ختم ہونے کی تاریخ",
+  "hi": "दस्तावेज़ समाप्ति तिथि",
+  "bn": "নথির মেয়াদ শেষের তারিখ",
+  "fr": "Date d'expiration du document"
+ },
+ "انتهاء المستند": {
+  "en": "Document expiry",
+  "ur": "دستاویز کی میعاد",
+  "hi": "दस्तावेज़ समाप्ति",
+  "bn": "নথির মেয়াদ",
+  "fr": "Expiration du document"
+ },
+ "صورة وجه المستند": {
+  "en": "Front of document photo",
+  "ur": "دستاویز کے سامنے کی تصویر",
+  "hi": "दस्तावेज़ के सामने की फ़ोटो",
+  "bn": "নথির সামনের ছবি",
+  "fr": "Photo du recto du document"
+ },
+ "صورة ظهر المستند (اختياري)": {
+  "en": "Back of document photo (optional)",
+  "ur": "دستاویز کے پیچھے کی تصویر (اختیاری)",
+  "hi": "दस्तावेज़ के पीछे की फ़ोटो (वैकल्पिक)",
+  "bn": "নথির পেছনের ছবি (ঐচ্ছিক)",
+  "fr": "Photo du verso du document (optionnel)"
+ },
+ "صورة مستند الهوية": {
+  "en": "Identity document photo",
+  "ur": "شناختی دستاویز کی تصویر",
+  "hi": "पहचान दस्तावेज़ फ़ोटो",
+  "bn": "পরিচয় নথির ছবি",
+  "fr": "Photo du document d'identité"
+ },
+ "إرسال للمراجعة": {
+  "en": "Submit for review",
+  "ur": "جائزے کے لیے بھیجیں",
+  "hi": "समीक्षा के लिए भेजें",
+  "bn": "পর্যালোচনার জন্য পাঠান",
+  "fr": "Envoyer pour revue"
+ },
+ "سحب الموافقة وحذف المستندات": {
+  "en": "Withdraw consent and delete documents",
+  "ur": "رضامندی واپس لیں اور دستاویزات حذف کریں",
+  "hi": "सहमति वापस लें और दस्तावेज़ हटाएँ",
+  "bn": "সম্মতি প্রত্যাহার ও নথি মুছুন",
+  "fr": "Retirer le consentement et supprimer les documents"
+ },
+ "سحب الموافقة يحذف مستنداتك ويلغي الشارة. متابعة؟": {
+  "en": "Withdrawing consent deletes your documents and removes the badge. Continue?",
+  "ur": "رضامندی واپس لینے سے آپ کی دستاویزات حذف اور بیج ختم ہو جائے گا۔ جاری رکھیں؟",
+  "hi": "सहमति वापस लेने से आपके दस्तावेज़ हटेंगे और बैज समाप्त होगा। जारी रखें?",
+  "bn": "সম্মতি প্রত্যাহারে আপনার নথি মুছে যাবে ও ব্যাজ সরবে। চালিয়ে যাবেন?",
+  "fr": "Retirer le consentement supprime vos documents et retire le badge. Continuer ?"
+ },
+ "تعذر إرسال طلب التوثيق": {
+  "en": "Could not submit verification request",
+  "ur": "تصدیق کی درخواست نہیں بھیجی جا سکی",
+  "hi": "सत्यापन अनुरोध नहीं भेजा जा सका",
+  "bn": "যাচাই অনুরোধ পাঠানো যায়নি",
+  "fr": "Impossible d'envoyer la demande de vérification"
+ },
+ "بطاقة هوية وطنية": {
+  "en": "National ID card",
+  "ur": "قومی شناختی کارڈ",
+  "hi": "राष्ट्रीय पहचान पत्र",
+  "bn": "জাতীয় পরিচয়পত্র",
+  "fr": "Carte d'identité nationale"
+ },
+ "إقامة": {
+  "en": "Iqama (residence permit)",
+  "ur": "اقامہ",
+  "hi": "इकामा (निवास अनुमति)",
+  "bn": "ইকামা (বসবাসের অনুমতি)",
+  "fr": "Iqama (permis de séjour)"
+ },
+ "هوية إماراتية": {
+  "en": "Emirates ID",
+  "ur": "اماراتی شناختی کارڈ",
+  "hi": "एमिरेट्स आईडी",
+  "bn": "এমিরেটস আইডি",
+  "fr": "Carte d'identité émiratie"
+ },
+ "بطاقة مدنية": {
+  "en": "Civil ID card",
+  "ur": "سول شناختی کارڈ",
+  "hi": "नागरिक पहचान पत्र",
+  "bn": "সিভিল আইডি কার্ড",
+  "fr": "Carte d'identité civile"
+ },
+ "بطاقة قطرية": {
+  "en": "Qatar ID card",
+  "ur": "قطر شناختی کارڈ",
+  "hi": "कतर पहचान पत्र",
+  "bn": "কাতার আইডি কার্ড",
+  "fr": "Carte d'identité qatarie"
+ },
+ "بطاقة هوية بحرينية": {
+  "en": "Bahrain ID card",
+  "ur": "بحرین شناختی کارڈ",
+  "hi": "बहरीन पहचान पत्र",
+  "bn": "বাহরাইন আইডি কার্ড",
+  "fr": "Carte d'identité bahreïnie"
+ },
+ "جواز سفر": {
+  "en": "Passport",
+  "ur": "پاسپورٹ",
+  "hi": "पासपोर्ट",
+  "bn": "পাসপোর্ট",
+  "fr": "Passeport"
+ },
+ "مستند مكرر محتمل": {
+  "en": "Possible duplicate document",
+  "ur": "ممکنہ مکرر دستاویز",
+  "hi": "संभावित डुप्लिकेट दस्तावेज़",
+  "bn": "সম্ভাব্য ডুপ্লিকেট নথি",
+  "fr": "Document en double possible"
+ },
+ "حُذفت صور المستند": {
+  "en": "Document images deleted",
+  "ur": "دستاویز کی تصاویر حذف کر دی گئیں",
+  "hi": "दस्तावेज़ छवियाँ हटा दी गईं",
+  "bn": "নথির ছবি মুছে ফেলা হয়েছে",
+  "fr": "Images du document supprimées"
+ },
+ "تحقق أن صورة المستند واضحة وسارية وأن الاسم يطابق اسم الحساب. الاعتماد يعني مراجعة المستند فقط، وليس ضمانًا للبائع.": {
+  "en": "Check the document image is clear and valid and the name matches the account name. Approval means document review only, not a guarantee of the seller.",
+  "ur": "تصدیق کریں کہ دستاویز واضح اور درست ہے اور نام اکاؤنٹ کے نام سے ملتا ہے۔ منظوری کا مطلب صرف دستاویز کا جائزہ ہے، بیچنے والے کی ضمانت نہیں۔",
+  "hi": "जाँचें कि दस्तावेज़ स्पष्ट व वैध है और नाम खाते के नाम से मेल खाता है। स्वीकृति का अर्थ केवल दस्तावेज़ समीक्षा है, विक्रेता की गारंटी नहीं।",
+  "bn": "নথি স্পষ্ট ও বৈধ এবং নাম অ্যাকাউন্টের নামের সঙ্গে মেলে কিনা যাচাই করুন। অনুমোদন মানে শুধু নথি পর্যালোচনা, বিক্রেতার গ্যারান্টি নয়।",
+  "fr": "Vérifiez que le document est lisible et valide et que le nom correspond au compte. L'approbation signifie revue du document uniquement, pas une garantie du vendeur."
+ },
+ "عرض وجه المستند": {
+  "en": "View document front",
+  "ur": "دستاویز کا سامنا دیکھیں",
+  "hi": "दस्तावेज़ का सामने देखें",
+  "bn": "নথির সামনে দেখুন",
+  "fr": "Voir le recto"
+ },
+ "عرض ظهر المستند": {
+  "en": "View document back",
+  "ur": "دستاویز کا پیچھا دیکھیں",
+  "hi": "दस्तावेज़ का पीछे देखें",
+  "bn": "নথির পেছনে দেখুন",
+  "fr": "Voir le verso"
+ },
+ "إلغاء شارة التوثيق": {
+  "en": "Remove verification badge",
+  "ur": "تصدیق بیج ہٹائیں",
+  "hi": "सत्यापन बैज हटाएँ",
+  "bn": "যাচাই ব্যাজ সরান",
+  "fr": "Retirer le badge de vérification"
+ },
+ "ميزة توثيق الهوية بالمستند مغلقة حاليًا بانتظار الاعتماد القانوني من المالك.": {
+  "en": "Document identity verification is currently off pending the owner's legal approval.",
+  "ur": "دستاویز سے شناخت کی تصدیق فی الحال مالک کی قانونی منظوری کے انتظار میں بند ہے۔",
+  "hi": "दस्तावेज़ पहचान सत्यापन मालिक की कानूनी स्वीकृति की प्रतीक्षा में बंद है।",
+  "bn": "নথি পরিচয় যাচাই মালিকের আইনি অনুমোদনের অপেক্ষায় বন্ধ আছে।",
+  "fr": "La vérification d'identité par document est désactivée en attendant l'approbation juridique du propriétaire."
+ },
+ "لا توجد طلبات": {
+  "en": "No requests",
+  "ur": "کوئی درخواست نہیں",
+  "hi": "कोई अनुरोध नहीं",
+  "bn": "কোনো অনুরোধ নেই",
+  "fr": "Aucune demande"
+ },
+ "تعذر تحميل المستند": {
+  "en": "Could not load document",
+  "ur": "دستاویز لوڈ نہیں ہو سکی",
+  "hi": "दस्तावेज़ लोड नहीं हो सका",
+  "bn": "নথি লোড করা যায়নি",
+  "fr": "Impossible de charger le document"
+ },
+ "تم اختيار صورة المستند": {
+  "en": "Document photo selected",
+  "ur": "دستاویز کی تصویر منتخب ہو گئی",
+  "hi": "दस्तावेज़ फ़ोटो चुनी गई",
+  "bn": "নথির ছবি নির্বাচিত",
+  "fr": "Photo du document sélectionnée"
+ },
+ "سارٍ حتى": {
+  "en": "Valid until",
+  "ur": "درست تا",
+  "hi": "तक वैध",
+  "bn": "পর্যন্ত বৈধ",
+  "fr": "Valable jusqu'au"
  }
 }
