@@ -122,21 +122,26 @@ def test_call_signal_conditional_transitions(db):
         await seed_users(db, ("a1",), ("b1",))
         invite = await server._authorize_call_signal(
             "a1", "b1", "a1_b1", "call1234", "call_invite")
-        # answer before offer is allowed (ringing), offer after
-        # connect must not rewind.
+        # answer before offer is allowed (ringing). Axis-5: offer
+        # after connect from the CALLER is ICE-restart renegotiation
+        # (status stays connected, accepted_at not rewound); from the
+        # callee it is still refused.
         answer = await server._authorize_call_signal(
             "b1", "a1", "a1_b1", "call1234", "call_answer")
         late_offer = await server._authorize_call_signal(
             "a1", "b1", "a1_b1", "call1234", "call_offer")
+        callee_offer = await server._authorize_call_signal(
+            "b1", "a1", "a1_b1", "call1234", "call_offer")
         hangup = await server._authorize_call_signal(
             "a1", "b1", "a1_b1", "call1234", "call_hangup")
         revive = await server._authorize_call_signal(
             "a1", "b1", "a1_b1", "call1234", "call_invite")
-        return invite, answer, late_offer, hangup, revive
-    invite, answer, late_offer, hangup, revive = run(scenario())
+        return invite, answer, late_offer, hangup, revive, callee_offer
+    invite, answer, late_offer, hangup, revive, callee_offer = run(scenario())
     assert invite["status"] == "ringing"
     assert answer["status"] == "connected"
-    assert late_offer is None
+    assert late_offer["status"] == "connected"
+    assert callee_offer is None
     assert hangup["status"] == "ended"
     assert revive is None
 

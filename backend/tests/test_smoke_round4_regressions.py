@@ -95,8 +95,9 @@ def test_submit_report_validation_dedupe_and_country(mock_db):
             _report("listing", "l1"), user=reporter)
         dup = await server.submit_report(
             _report("listing", "l1"), user=reporter)
-        assert dup == {"id": first["id"], "success": True,
-                       "duplicate": True}
+        # Duplicate response also carries the original stamp.
+        assert dup["id"] == first["id"] and dup["success"] is True
+        assert dup["duplicate"] is True
         row = await mock_db.reports.find_one({"id": first["id"]})
         assert row["country_code"] == "SA"
         assert row["reported_user_id"] == "seller"

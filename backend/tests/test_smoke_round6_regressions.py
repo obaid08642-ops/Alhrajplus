@@ -22,8 +22,9 @@ def test_favorites_and_saved_run_card_projection():
 
 
 def test_leaderboard_qualified_only():
-    assert '"email_verified": True' in SRC
-    assert '{"referred_by": code, "email_verified": True' in SRC
+    # Board counts QUALIFIED invites only (verified + approved
+    # listing + 7d), never raw/unverified signups.
+    assert '"status": {"$in": ["qualified", "rewarded",' in SRC
 
 
 def test_cloudinary_folder_exact():
@@ -32,7 +33,10 @@ def test_cloudinary_folder_exact():
 
 
 def test_search_fallback_rebuilds_filter():
-    assert "fallback_query = public_listing_filter_for_country(" in SRC
+    # Standalone /search (and its $text fallback) retired POST90;
+    # q-search rides list_listings' public filter instead.
+    assert "fallback_query" not in SRC
+    assert "async def list_listings(" in SRC
 
 
 def test_ai_rate_bucket():

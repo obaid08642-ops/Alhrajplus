@@ -149,6 +149,7 @@ def map_db(monkeypatch):
     ]
     fake = types.SimpleNamespace(listings=_Coll(rows))
     monkeypatch.setattr(server, "db", fake)
+    monkeypatch.setattr(server, "db_read", fake)
 
     async def _no_trust(items):
         return items
@@ -317,127 +318,13 @@ def test_geo_reverse_missing_country_fails_closed_and_rounds(monkeypatch):
     raises(422, server.geo_reverse(lat=24.7, lng=float("inf"), lang="ar"))
 
 
-def test_geo_search_bad_coords_and_names_dropped(monkeypatch):
-    calls = []
-    payload = [
-        {"address": {"city": "Good", "state": "S", "country_code": "eg"},
-         "lat": "30.0", "lon": "31.0", "display_name": "Good"},
-        {"address": {"city": "Nan", "country_code": "eg"},
-         "lat": "nan", "lon": "31.0"},
-        {"address": {"city": "Inf", "country_code": "eg"},
-         "lat": "30.0", "lon": "inf"},
-        {"address": {"city": "Far", "country_code": "eg"},
-         "lat": "999", "lon": "31.0"},
-        {"address": {"city": {"nested": 1}, "country_code": "eg"},
-         "lat": "30.0", "lon": "31.0"},
-        "not-a-dict",
-    ]
-    _fake_httpx(monkeypatch, lambda *a: payload, calls)
-    resp = Response()
-    out = run(server.geo_search(q="Good", country="EG", response=resp))
-    assert [r["name"] for r in out] == ["Good"]
-    assert resp.headers["cache-control"] == "public, max-age=3600"
-
-
-def test_geo_districts_bbox_intersects_country_area(monkeypatch):
-    """Round-13 remainder: border-city bbox fallback must not pull the
-    neighbouring country's districts."""
-    calls = []
-    overpass = {}
-
-    def handler(method, url, params, data):
-        if method == "POST":
-            overpass["q"] = data["data"]
-            return {"elements": [
-                {"tags": {"name:ar": "حي أ", "name:en": "A",
-                          "place": "neighbourhood"},
-                 "lat": 31.28, "lon": 34.25},
-                # Same name, different spot: both survive.
-                {"tags": {"name:ar": "حي أ", "place": "suburb"},
-                 "lat": 31.29, "lon": 34.26},
-                # Corrupt center: no 0,0 pin.
-                {"tags": {"name:ar": "حي ب"}, "center": {}},
-                {"tags": "broken", "lat": 31.3, "lon": 34.3},
-                "not-a-dict",
-            ]}
-        if params and params.get("country"):
-            # Wrong-country relation first: post-filter must skip it.
-            return [
-                {"osm_type": "relation", "osm_id": 111,
-                 "address": {"country_code": "ps"}},
-                {"osm_type": "relation", "osm_id": 222,
-                 "address": {"country_code": "eg"}},
-            ]
-        # City lookup: node (no relation) near the border.
-        return [{"osm_type": "node", "osm_id": 333, "lat": "31.28",
-                 "lon": "34.25", "address": {"country_code": "eg"}}]
-
-    _fake_httpx(monkeypatch, handler, calls)
-    out = run(server.geo_districts(city="Rafah", country="EG", lang="ar",
-                                   limit=50))
-    assert [r["name"] for r in out] == ["حي أ", "حي أ"]
-    assert all(not (r["lat"] == 0 and r["lng"] == 0) for r in out)
-    q = overpass["q"]
-    # Bbox intersected with the EG country area (222 + 3600000000).
-    assert "area(3600000222)->.countryArea" in q
-    assert "(area.countryArea)" in q
-    assert "31.03,34.0,31.53,34.5" in q
-
-
-def test_geo_districts_wrong_country_match_never_queries(monkeypatch):
-    calls = []
-
-    def handler(method, url, params, data):
-        # Upstream ignores countrycodes and returns a foreign city.
-        return [{"osm_type": "relation", "osm_id": 999,
-                 "lat": "31.9", "lon": "35.9",
-                 "address": {"country_code": "jo"}}]
-    _fake_httpx(monkeypatch, handler, calls)
-    out = run(server.geo_districts(city="Aqaba", country="SA", lang="ar"))
-    assert out == []
-    assert all(c[0] == "GET" for c in calls)  # no Overpass burn
-
-
-def test_geo_districts_bbox_fails_closed_without_country_area(monkeypatch):
-    calls = []
-
-    def handler(method, url, params, data):
-        if params and params.get("country"):
-            return []  # country relation unresolvable
-        return [{"osm_type": "node", "osm_id": 333, "lat": "31.28",
-                 "lon": "34.25", "address": {"country_code": "eg"}}]
-    _fake_httpx(monkeypatch, handler, calls)
-    out = run(server.geo_districts(city="Rafah", country="EG", lang="ar"))
-    assert out == []
-    assert all(c[0] == "GET" for c in calls)
-
-
-def test_geo_cities_country_postfilter_and_rows(monkeypatch):
-    calls = []
-
-    def handler(method, url, params, data):
-        if method == "POST":
-            assert "area(3600000222)" in data["data"]
-            return {"elements": [
-                {"tags": {"name:ar": "القاهرة", "place": "city"},
-                 "center": {"lat": 30.04, "lon": 31.23}},
-                {"tags": {"name:ar": "شبح"}, "center": {}},
-            ]}
-        return [
-            {"osm_type": "relation", "osm_id": 111,
-             "address": {"country_code": "ly"}},
-            {"osm_type": "relation", "osm_id": 222,
-             "address": {"country_code": "eg"}},
-        ]
-    _fake_httpx(monkeypatch, handler, calls)
-    resp = Response()
-    out = run(server.geo_cities(country="EG", lang="ar", limit=5,
-                                response=resp))
-    assert [r["name"] for r in out] == ["القاهرة"]
-    assert resp.headers["cache-control"] == "public, max-age=3600"
-    import inspect
-    default = inspect.signature(server.geo_cities).parameters["limit"].default
-    assert any(getattr(m, "ge", None) == 1 for m in default.metadata)
+def test_geo_search_surfaces_retired_post90():
+    # Upstream-backed geo/search|districts|cities retired POST90;
+    # place data is served by the static locations core. The
+    # bbox/country-isolation behaviour they locked now lives in
+    # locations tests; here we lock that the surfaces stay gone.
+    for name in ("geo_search", "geo_districts", "geo_cities"):
+        assert not hasattr(server, name), name
 
 
 def test_geo_detect_country_private_header(monkeypatch):

@@ -229,8 +229,9 @@ def test_batch4_dialect_owner_example_and_gulf_extension():
             "الممشى", cc
         assert _field(_cat(cats, "cars"), "body_type")["label"] == \
             "البدي", cc
-        assert _field(_cat(cats, "cars"), "vin")["label"] == \
-            "رقم الشاصي", cc
+        # UX closure: duplicate taxonomy VIN deleted; the identifier
+        # field is the single VIN ask, so no dialect label remains.
+        assert "vin" not in {f["key"] for f in _cat(cats, "cars")["fields"]}
     eg = localize_categories(CATEGORIES, "ar", "EG")
     assert _sub(_cat(eg, "sports"), "bicycles")["name"] == "دراجة (عجلة)"
     assert _sub(_cat(eg, "kids"), "kids_bikes")["name"] == \
