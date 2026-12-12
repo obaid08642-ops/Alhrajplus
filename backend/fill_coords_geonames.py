@@ -99,6 +99,8 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
+from locations_core import (load_overlay, load_seed_file_nodes,  # noqa: E402
+                            render_overlay_parts, write_parts)
 from search_engine import normalize_arabic  # noqa: E402
 
 _HERE = os.path.dirname(__file__)
@@ -270,9 +272,7 @@ def main() -> int:
                          f"(expected geonames_{cc}.txt or {cc}.txt; "
                          f"download https://download.geonames.org/export/"
                          f"dump/{cc}.zip)")
-    nodes_path = os.path.join(_HERE, "locations_data", f"{cc}.json")
-    overlay_path = os.path.join(_HERE, "locations_data", f"{cc}_overlay.json")
-    nodes = json.load(open(nodes_path, encoding="utf-8"))["nodes"]
+    nodes = load_seed_file_nodes(cc)
     by_id = {n["_id"]: n for n in nodes}
     rows = load_geonames(dump, cc)
     if args.alternate_names:
@@ -551,7 +551,7 @@ def main() -> int:
     if not args.apply:
         print(f"dry-run only; pass --apply to write {cc}_overlay.json")
         return 0
-    overlay = json.load(open(overlay_path, encoding="utf-8"))
+    overlay = load_overlay(cc) or {"add": [], "update": {}, "deactivate": []}
     update = overlay.setdefault("update", {})
     for node_id, (row, conf, _matched) in claims.items():
         entry = update.setdefault(node_id, {})
@@ -561,9 +561,8 @@ def main() -> int:
         entry["lat"] = row["lat"]
         entry["lng"] = row["lng"]
     overlay["update"] = {k: update[k] for k in sorted(update)}
-    with open(overlay_path, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(overlay, ensure_ascii=False, indent=1,
-                            sort_keys=True) + "\n")
+    write_parts(os.path.join(_HERE, "locations_data"), cc, "overlay",
+                render_overlay_parts(cc, overlay))
     print(f"wrote {len(claims)} updates to {cc}_overlay.json; "
           "now run build_locations_data.py")
     if claims:

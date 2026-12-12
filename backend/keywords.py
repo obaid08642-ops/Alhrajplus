@@ -517,17 +517,11 @@ def verified_city_ids(country):
     country = str(country or "").upper()
     if country not in _CITY_IDS_CACHE:
         ids = set()
-        base = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "locations_data")
         try:
-            with open(os.path.join(base, f"{country}.json"),
-                      encoding="utf-8") as fh:
-                nodes = json.load(fh).get("nodes") or []
-            overlay = {}
-            overlay_path = os.path.join(base, f"{country}_overlay.json")
-            if os.path.exists(overlay_path):
-                with open(overlay_path, encoding="utf-8") as fh:
-                    overlay = json.load(fh)
+            # Seed/overlay may be split into parts; merge via the loader.
+            from locations_core import load_overlay, load_seed_file_nodes
+            nodes = load_seed_file_nodes(country)
+            overlay = load_overlay(country) or {}
             nodes = nodes + list(overlay.get("add") or [])
             deactivated = set(overlay.get("deactivate") or [])
             updates = overlay.get("update") or {}
@@ -541,7 +535,7 @@ def verified_city_ids(country):
                     continue
                 ids.add(str(node_id))
         except (OSError, ValueError):
-            ids = set()
+            return set()  # never cache a load failure as "no cities"
         _CITY_IDS_CACHE[country] = ids
     return _CITY_IDS_CACHE[country]
 

@@ -110,9 +110,9 @@ def _label(node, country, lang="ar"):
 
 
 def _cities(country):
-    path = os.path.join(ROOT, "backend", "locations_data", f"{country}.json")
-    with open(path, encoding="utf-8") as fh:
-        nodes = {n["id"]: n for n in json.load(fh)["nodes"]}
+    sys.path.insert(0, os.path.join(ROOT, "backend"))
+    from locations_core import load_seed_file_nodes
+    nodes = {n["id"]: n for n in load_seed_file_nodes(country)}
     cities = []
     for city_id in PREFERRED_CITIES[country]:
         node = nodes.get(city_id)

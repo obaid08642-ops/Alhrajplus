@@ -6,7 +6,8 @@ Usage (manual, from inside backend/):
     python seed_locations.py EG data/EG.txt # GeoNames dump -> canonical nodes
 
 Idempotent upsert by slug id; admin-edited nodes preserved; nothing wiped.
-Seed files live in locations_data/<CC>.json (regenerate with
+Seed files live in locations_data/<CC>.json (+ <CC>_partN.json parts
+for large countries, merged by locations_core; regenerate with
 build_locations_data.py).
 """
 import asyncio
