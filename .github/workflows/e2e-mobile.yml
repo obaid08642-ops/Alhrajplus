@@ -1,0 +1,263 @@
+name: e2e-mobile (Maestro emulator/simulator)
+
+# Axis B 2026-12-12 — Maestro drives an Android EMULATOR (ubuntu-latest,
+# KVM) and an iOS SIMULATOR (macos-15); no physical devices, no device
+# cloud, no Maestro Cloud account. See docs/MAESTRO-E2E-RESEARCH-AR.md.
+#
+# OWNER ENABLES (nothing runs until then — every job is gated):
+#   1. Repo Settings -> Actions -> General -> Allow all actions.
+#   2. Settings -> Secrets and variables -> Actions -> Variables:
+#        E2E_MOBILE_ENABLED = true
+#        E2E_BACKEND_URL    = https://<staging-backend>   (never prod
+#                             for the full suite; guest flows only read)
+#   3. Optional Secrets for the full (authed) suite, disposable staging
+#      account only: E2E_EMAIL, E2E_PASSWORD, E2E_LISTING_ID,
+#      E2E_SELLER_ID. Without them only guest flows 01+02 run.
+#   4. Run manually: Actions -> e2e-mobile -> Run workflow
+#      (platform: android | ios | both; suite: guest | full).
+#      Pull requests touching mobile/** also trigger it once enabled.
+#
+# COST (GitHub standard runners): public repo = free/unlimited.
+# Private repo: included compute $12/mo on Free (~2,000 Linux min or
+# ~193 macOS min); past that Linux $0.006/min, macOS $0.062/min.
+# Android job here is Linux (cheap); iOS job is macOS (~10x) — default
+# manual platform is android for that reason.
+
+"on":
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Platform to test"
+        type: choice
+        options: [android, ios, both]
+        default: android
+      suite:
+        description: "guest = flows 01+02 (no secrets); full = all flows (needs E2E_* secrets)"
+        type: choice
+        options: [guest, full]
+        default: guest
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/e2e-mobile.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MAESTRO_VERSION: "2.13.0"
+  # Staging backend baked into the JS bundle at build time. Owner sets
+  # the E2E_BACKEND_URL variable; empty falls back to the eas.json
+  # preview URL so a first guest run works before staging exists.
+  EXPO_PUBLIC_BACKEND_URL: ${{ vars.E2E_BACKEND_URL || 'https://alhrajplus.onrender.com' }}
+
+jobs:
+  # Cheap gate first: flow syntax needs no emulator and fails in ~1 min.
+  syntax:
+    if: vars.E2E_MOBILE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Maestro CLI (pinned)
+        run: |
+          export MAESTRO_VERSION="${{ env.MAESTRO_VERSION }}"
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Check flow syntax
+        run: maestro check-syntax mobile/.maestro/flows/*.yaml mobile/.maestro/subflows/*.yaml
+
+  android:
+    if: >-
+      vars.E2E_MOBILE_ENABLED == 'true' &&
+      (github.event_name == 'pull_request' ||
+       inputs.platform == 'android' || inputs.platform == 'both')
+    needs: syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      E2E_LISTING_ID: ${{ secrets.E2E_LISTING_ID }}
+      E2E_SELLER_ID: ${{ secrets.E2E_SELLER_ID }}
+      SUITE: ${{ inputs.suite || 'guest' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM (hardware acceleration for the emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: yarn
+          cache-dependency-path: mobile/yarn.lock
+
+      - name: Install Maestro CLI (pinned)
+        run: |
+          export MAESTRO_VERSION="${{ env.MAESTRO_VERSION }}"
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Install mobile deps + Expo prebuild (android/)
+        working-directory: mobile
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          npx expo prebuild --platform android --no-install
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            mobile/android/.gradle
+          key: gradle-${{ hashFiles('mobile/yarn.lock') }}
+          restore-keys: gradle-
+
+      # Release variant = standalone JS bundle (no Metro dev server).
+      # The Expo/RN template signs release with the debug keystore,
+      # which is fine for an emulator-only test build — never ship it.
+      - name: Build release APK (emulator test build)
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease -x lint --console=plain
+
+      - name: Boot emulator, install APK, run Maestro flows
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 2
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
+            mkdir -p maestro-output
+            if [ "$SUITE" = "full" ] && [ -n "$E2E_EMAIL" ]; then
+              maestro test --debug-output maestro-output \
+                -e E2E_EMAIL="$E2E_EMAIL" -e E2E_PASSWORD="$E2E_PASSWORD" \
+                -e E2E_LISTING_ID="$E2E_LISTING_ID" -e E2E_SELLER_ID="$E2E_SELLER_ID" \
+                mobile/.maestro/flows
+            else
+              maestro test --debug-output maestro-output \
+                mobile/.maestro/flows/01-home-browse.yaml \
+                mobile/.maestro/flows/02-search-category.yaml
+            fi
+
+      - name: Upload Maestro screenshots/debug output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-android-${{ github.run_id }}
+          path: |
+            maestro-output
+            ~/.maestro/tests
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ios:
+    # macOS minutes cost ~10x Linux on private repos: manual dispatch
+    # only, never on pull_request.
+    if: >-
+      vars.E2E_MOBILE_ENABLED == 'true' &&
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.platform == 'ios' || inputs.platform == 'both')
+    needs: syntax
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      E2E_LISTING_ID: ${{ secrets.E2E_LISTING_ID }}
+      E2E_SELLER_ID: ${{ secrets.E2E_SELLER_ID }}
+      SUITE: ${{ inputs.suite || 'guest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: yarn
+          cache-dependency-path: mobile/yarn.lock
+
+      - name: Install Maestro CLI (pinned)
+        run: |
+          export MAESTRO_VERSION="${{ env.MAESTRO_VERSION }}"
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Install mobile deps + Expo prebuild (ios/)
+        working-directory: mobile
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+
+      - name: Build simulator app (unsigned)
+        working-directory: mobile/ios
+        run: |
+          WORKSPACE=$(ls -d *.xcworkspace | head -1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          echo "workspace=$WORKSPACE scheme=$SCHEME"
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" \
+            -configuration Release -sdk iphonesimulator \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Boot simulator, install app, run Maestro flows
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone' | head -1 \
+            | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          echo "simulator=$DEVICE"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          APP=$(find "$RUNNER_TEMP/DerivedData/Build/Products" -maxdepth 2 -name '*.app' | head -1)
+          echo "app=$APP"
+          xcrun simctl install "$DEVICE" "$APP"
+          mkdir -p maestro-output
+          if [ "$SUITE" = "full" ] && [ -n "$E2E_EMAIL" ]; then
+            maestro test --debug-output maestro-output --device "$DEVICE" \
+              -e E2E_EMAIL="$E2E_EMAIL" -e E2E_PASSWORD="$E2E_PASSWORD" \
+              -e E2E_LISTING_ID="$E2E_LISTING_ID" -e E2E_SELLER_ID="$E2E_SELLER_ID" \
+              mobile/.maestro/flows
+          else
+            maestro test --debug-output maestro-output --device "$DEVICE" \
+              mobile/.maestro/flows/01-home-browse.yaml \
+              mobile/.maestro/flows/02-search-category.yaml
+          fi
+
+      - name: Upload Maestro screenshots/debug output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-ios-${{ github.run_id }}
+          path: |
+            maestro-output
+            ~/.maestro/tests
+          if-no-files-found: ignore
+          retention-days: 14
