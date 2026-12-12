@@ -169,7 +169,7 @@ export async function resolveLegacySelection({ country, lang, city, district }) 
   return {};
 }
 
-export default function LocationPicker({ country = "SA", value, onChange }) {
+export default function LocationPicker({ country = "SA", value, onChange, cityFirst = false }) {
   const { t, lang } = useI18n();
   const { palette } = useThemeMode();
   const levels = levelsFor(country);
@@ -178,6 +178,11 @@ export default function LocationPicker({ country = "SA", value, onChange }) {
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [fetchError, setFetchError] = useState("");
+  const [cityQ, setCityQ] = useState("");
+  const [cityOptions, setCityOptions] = useState([]);
+  const [cityLoading, setCityLoading] = useState(false);
+  const [cascadeOpen, setCascadeOpen] = useState(false);
+  const cityDebounceRef = useRef(null);
   const debounceRef = useRef(null);
   const requestRef = useRef(0);
 
@@ -243,6 +248,39 @@ export default function LocationPicker({ country = "SA", value, onChange }) {
     }, 300);
   };
 
+  const handleCityPick = async (item) => {
+    setCityQ("");
+    setCityOptions([]);
+    try {
+      const sel2 = await fetchSelectionById(item.id, country, lang);
+      if (Object.keys(sel2).length) { onChange?.(sel2); return; }
+    } catch (_) { /* fall through to local pick */ }
+    handlePick(item.level || "adm2", item);
+  };
+
+  const onCityQueryChange = (text) => {
+    setCityQ(text);
+    if (cityDebounceRef.current) clearTimeout(cityDebounceRef.current);
+    if (text.trim().length < 2) { setCityOptions([]); return; }
+    cityDebounceRef.current = setTimeout(async () => {
+      setCityLoading(true);
+      try {
+        const { data } = await api.get("/locations/children", {
+          params: {
+            lang: lang || "ar", country, limit: 30,
+            level: country === "EG" ? "adm2,adm3,city" : "adm2,adm3",
+            q: text.trim(),
+          },
+        });
+        setCityOptions(Array.isArray(data) ? data : []);
+      } catch (_) {
+        setCityOptions([]);
+      } finally {
+        setCityLoading(false);
+      }
+    }, 300);
+  };
+
   const handlePick = (lvl, item) => {
     // Keep ancestors, set this level, clear descendants. A widened row
     // may carry a deeper level than the row it was picked from — store
@@ -264,9 +302,45 @@ export default function LocationPicker({ country = "SA", value, onChange }) {
   };
 
   const styles = makeStyles(palette);
+  const showCascade = !cityFirst || cascadeOpen || !sel.adm2;
   return (
     <View>
-      {levels.map((lvl, i) => {
+      {cityFirst && (
+        <View style={styles.row}>
+          <Text style={styles.label}>{t("ابحث عن المدينة أو الحي")}</Text>
+          <View style={styles.search}>
+            <SearchIcon size={16} color={palette.textMuted} />
+            <TextInput value={cityQ} onChangeText={onCityQueryChange}
+              placeholder={t("اكتب اسم المدينة أو الحي…")}
+              placeholderTextColor={palette.textSubtle}
+              style={styles.searchInput} testID="location-city-search" />
+            {cityLoading ? <ActivityIndicator size="small" color={palette.primary} /> : null}
+          </View>
+          {cityQ.trim().length >= 2 && (
+            <View testID="location-city-results">
+              {cityOptions.length === 0 && !cityLoading ? (
+                <Text style={styles.empty}>{t("لا توجد نتائج")}</Text>
+              ) : cityOptions.map((item) => (
+                <TouchableOpacity key={item.id} onPress={() => handleCityPick(item)}
+                  style={styles.option} testID={`location-city-opt-${item.id}`}>
+                  <Text style={styles.optionText}>{item.name}</Text>
+                  <Text style={{ fontSize: 11, color: palette.textMuted }}>
+                    {labelFor(t, country, item.level || "adm2")}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          <TouchableOpacity onPress={() => setCascadeOpen(v => !v)}
+            testID="location-cascade-toggle"
+            accessibilityState={{ expanded: showCascade }}>
+            <Text style={{ fontSize: 12, fontWeight: "800", color: palette.primary, paddingVertical: 6 }}>
+              {t("تصحيح يدوي حسب المنطقة والمدينة والحي")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {showCascade && levels.map((lvl, i) => {
         const prevSelected = i === 0 || sel[levels[i - 1]];
         const node = sel[lvl];
         return (

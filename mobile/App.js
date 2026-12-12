@@ -68,12 +68,14 @@ import { SellerDashboardScreen, MyReportsScreen } from "./src/screens/SellerOpsS
 import { ViewingsScreen, GuidesScreen } from "./src/screens/TrustScreens";
 import { AdjacentScreen } from "./src/screens/AdjacentScreens";
 import { ReauditGapsScreen } from "./src/screens/ReauditGapsScreen";
+import { HiddenListingsScreen, VerifySellerScreen, CompareScreen, MarketReportScreen, CarReportScreen } from "./src/screens/ParityScreens";
 import { TrustSweepScreen } from "./src/screens/TrustSweepScreens";
 import { PriceAlertsScreen, SessionsScreen, SupportTicketDetailScreen, ReferralLeaderboardScreen, CallHistoryScreen, StorefrontSettingsScreen } from "./src/screens/JourneyScreens";
 import { theme, colors } from "./src/theme";
 import { registerForNotifications, setNotificationNavigationRef } from "./src/notifications";
 import { useI18n } from "./src/I18nContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { noteAppSession } from "./src/ratingPrompt";
 import { trackEvent, startAnalyticsSession, endAnalyticsSession } from "./src/analytics";
 
 // Apply RTL at module load from a saved language when available; otherwise
@@ -203,6 +205,17 @@ function Navigation() {
                 Adjacent: "adjacent",
                 Trust: "trust",
                 Guides: "guides",
+                SellerTools: "seller-tools",
+                HiddenListings: "hidden-listings",
+                VerifySeller: "verify-seller",
+                Compare: "compare",
+                MarketReport: "market-report",
+                CarReport: "car-report/:carId",
+                Watchlist: "watchlist",
+                Offers: "offers",
+                BuyRequests: "buy-requests",
+                Support: "support",
+                MyCars: "my-cars",
                 Favorites: "favorites",
                 Post: "post",
                 AIAssistant: "ai",
@@ -298,6 +311,11 @@ function Navigation() {
                 <Stack.Screen name="MyApplications" component={MyApplicationsScreen} options={{ title: t("تقديماتي") }} />
                 <Stack.Screen name="MyCars" component={MyCarsScreen} options={{ title: t("ملف سيارتي") }} />
                 <Stack.Screen name="Company" component={CompanyScreen} options={{ title: t("جهة التوظيف") }} />
+                <Stack.Screen name="HiddenListings" component={HiddenListingsScreen} options={{ title: t("الإعلانات المخفية") }} />
+                <Stack.Screen name="VerifySeller" component={VerifySellerScreen} options={{ title: t("التحقق من البائع") }} />
+                <Stack.Screen name="Compare" component={CompareScreen} options={{ title: t("مقارنة منصات الإعلانات المبوبة") }} />
+                <Stack.Screen name="MarketReport" component={MarketReportScreen} options={{ title: t("تقرير أسعار السوق") }} />
+                <Stack.Screen name="CarReport" component={CarReportScreen} options={{ title: t("تقرير تاريخ السيارة") }} />
                 {/* Auth screens — always available so guests can sign up */}
                 <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="Register" component={RegisterScreen} options={{ title: t("إنشاء حساب") }} />
@@ -324,6 +342,7 @@ function DirectionGate({ children }) {
     const [gateBg, setGateBg] = useState(() =>
         Appearance.getColorScheme() === "dark" ? GATE_BG.dark : GATE_BG.light);
     useEffect(() => {
+        noteAppSession();
         let alive = true;
         (async () => {
             try {

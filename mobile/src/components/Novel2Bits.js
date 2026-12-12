@@ -12,6 +12,8 @@ import {
 import api, { formatApiError } from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
+import MyListingPickerMobile from "./MyListingPickerMobile";
+import QrScanModalMobile from "./QrScanModalMobile";
 
 const CONDITION_LABELS = {
     new: "جديد", // i18n-data: t() key
@@ -68,6 +70,8 @@ export function Novel2Hub({ user, countryCode, initialListingId }) {
                 <Text style={s.body}>
                     {t("أدخل معرّف الإعلان لاستخدام إيصال QR وقائمة الفحص وتصويت السعر وحرارة الطلب والتفاوض المنظم")}
                 </Text>
+                <MyListingPickerMobile value={listingId} countryCode={countryCode}
+                    onChange={(id) => { setListingId(id); if (id) loadListing(id); }} />
                 <TextInput style={s.input} value={listingId}
                     accessibilityLabel={t("معرّف الإعلان")}
                     placeholder={t("معرّف الإعلان")}
@@ -328,6 +332,7 @@ function DealReceiptPanel({ listing, user }) {
     const [condition, setCondition] = useState("good");
     const [consent, setConsent] = useState(false);
     const [codes, setCodes] = useState({});
+    const [scanFor, setScanFor] = useState(null);
     const load = useCallback(() => {
         api.get("/deal-receipts/mine")
             .then(({ data }) => setItems(data?.items || []))
@@ -428,6 +433,11 @@ function DealReceiptPanel({ listing, user }) {
                                         ...codes,
                                         [item.id]: v })} />
                             )}
+                            {item.initiator_id !== user?.id && (
+                                <Btn testID={`deal-receipt-scan-${item.id}`}
+                                    label={t("امسح رمز QR")}
+                                    onPress={() => setScanFor(item.id)} />
+                            )}
                             <View style={s.actionsRow}>
                                 <Btn primary
                                     label={t("أؤكد السعر والحالة")}
@@ -441,6 +451,12 @@ function DealReceiptPanel({ listing, user }) {
                     )}
                 </View>
             ))}
+            <QrScanModalMobile visible={!!scanFor}
+                onClose={() => setScanFor(null)}
+                onCode={(code) => {
+                    if (scanFor) setCodes({ ...codes, [scanFor]: code });
+                    setScanFor(null);
+                }} />
         </View>
     );
 }

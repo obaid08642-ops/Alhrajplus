@@ -134,3 +134,80 @@ const styles = StyleSheet.create({
   reportText: { color: "#fff", fontSize: 12, fontWeight: "800" },
   link: { color: "#B45309", fontSize: 12, fontWeight: "800", textDecorationLine: "underline" },
 });
+
+// Task B: hard-block verdict + appeal-safe notice (mobile mirror).
+export function parseChatBlocked(error) {
+  const detail = error?.response?.data?.detail;
+  if (!detail || typeof detail !== "object"
+      || detail.code !== "chat_message_blocked") return null;
+  return detail;
+}
+
+const BLOCK_LABELS = {
+  external_link: (t) => t("رابط خارجي"),
+  phone_number: (t) => t("رقم هاتف"),
+  otp_code: (t) => t("رمز تحقق"),
+};
+
+export function ChatBlockedNoticeMobile({ blocked, draftText, receiverId, onDismiss }) {
+  const { t } = useI18n();
+  const nav = useNavigation();
+  const [appealState, setAppealState] = useState(null);
+  if (!blocked) return null;
+  const appeal = async () => {
+    if (appealState === "busy" || appealState === "sent") return;
+    setAppealState("busy");
+    try {
+      await api.post("/chat/safety/appeal", {
+        text: draftText || "",
+        receiver_id: receiverId || null,
+      });
+      setAppealState("sent");
+      Alert.alert(t("تم إرسال طلب المراجعة — لم تُرسل الرسالة"));
+    } catch (_) {
+      setAppealState("error");
+      Alert.alert(t("تعذر إرسال طلب المراجعة"));
+    }
+  };
+  return (
+    <View style={[styles.banner, { borderColor: "rgba(220,38,38,0.45)", backgroundColor: "rgba(220,38,38,0.10)" }]}
+      testID="chat-blocked-notice">
+      <ShieldAlert size={20} color="#DC2626" />
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.title, { color: "#991B1B" }]}>
+          {t("لم تُرسل الرسالة: محتوى محظور في المحادثة")}
+        </Text>
+        <Text style={styles.body}>
+          {t("عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.")}
+        </Text>
+        <View style={styles.chips}>
+          {(blocked.blocked_codes || []).map((code) => (
+            <Text key={code} style={styles.chip} testID={`chat-blocked-code-${code}`}>
+              {BLOCK_LABELS[code] ? BLOCK_LABELS[code](t) : code}
+            </Text>
+          ))}
+        </View>
+        <View style={styles.actions}>
+          <TouchableOpacity onPress={appeal}
+            disabled={appealState === "busy" || appealState === "sent"}
+            style={[styles.reportBtn, (appealState === "busy" || appealState === "sent") && { opacity: 0.5 }]}
+            testID="chat-blocked-appeal-btn">
+            <Text style={styles.reportText}>
+              {appealState === "sent" ? t("تم إرسال طلب المراجعة") : t("أعتقد أن الحظر خطأ — طلب مراجعة")}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => nav.navigate("StaticPage", { slug: "safety" })}
+            testID="chat-blocked-centre-link">
+            <Text style={styles.link}>{t("اقرأ إرشادات السلامة")}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+      <TouchableOpacity onPress={onDismiss}
+        accessibilityLabel={t("إخفاء التحذير")}
+        testID="chat-blocked-dismiss-btn" hitSlop={8}>
+        <X size={16} color="#78716C" />
+      </TouchableOpacity>
+    </View>
+  );
+}

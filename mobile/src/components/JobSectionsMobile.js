@@ -7,6 +7,7 @@ import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { buildSpecRows } from "./ListingSpecsMobile";
 import PriceDisplay from "./PriceDisplay";
+import { applicationPageParams, applicationPageState } from "../cursorPaging";
 
 /**
  * Phase 4 slices 4J-2/4J-3 (mobile): job/seeker detail sections +
@@ -53,6 +54,7 @@ export function JobDetailSectionsMobile({ listing, category, navigation, onApply
     const benefits = chipsFrom(rows, "benefits");
     const [employer, setEmployer] = useState(null);
     const [applicants, setApplicants] = useState(null);
+    const [applicantsHasMore, setApplicantsHasMore] = useState(false);
     const [questions, setQuestions] = useState(
         () => [...(listing.screening_questions || []), "", ""].slice(0, 2));
     const [savingQ, setSavingQ] = useState(false);
@@ -70,8 +72,14 @@ export function JobDetailSectionsMobile({ listing, category, navigation, onApply
     useEffect(() => {
         if (!isOwner || seeker) return undefined;
         let active = true;
-        api.get(`/listings/${listing.id}/applications`)
-            .then(({ data }) => { if (active) setApplicants(Array.isArray(data) ? data : []); })
+        api.get(`/listings/${listing.id}/applications`,
+            { params: applicationPageParams() })
+            .then(({ data }) => {
+                if (!active) return;
+                const state = applicationPageState(data);
+                setApplicants(state.items);
+                setApplicantsHasMore(state.hasMore);
+            })
             .catch(() => { if (active) setApplicants([]); });
         return () => { active = false; };
     }, [isOwner, seeker, listing.id]);
@@ -246,7 +254,7 @@ export function JobDetailSectionsMobile({ listing, category, navigation, onApply
             {isOwner && !seeker && (
                 <View testID="job-owner-panel">
                     <Text style={styles.sectionTitle}>
-                        {t("المتقدمون")}{applicants ? ` (${applicants.length})` : ""}
+                        {t("المتقدمون")}{applicants ? ` (${applicants.length}${applicantsHasMore ? "+" : ""})` : ""}
                     </Text>
                     <TouchableOpacity style={styles.applyBtn}
                         onPress={() => navigation.navigate("MyApplications", { tab: "inbox" })}>
@@ -311,23 +319,17 @@ export function ApplyModalMobile({ listing, visible, onClose, navigation }) {
         if (f.size && f.size > 10 * 1024 * 1024) {
             throw new Error(t("السيرة الذاتية أكبر من 10 ميجابايت"));
         }
-        const { data: sig } = await api.get("/cloudinary/signature",
-            { params: { resource_type: "raw", folder: "resumes" } });
         const fd = new FormData();
         fd.append("file", {
             uri: f.uri, name: f.name || "resume.pdf",
             type: f.mimeType || "application/pdf",
         });
-        fd.append("api_key", sig.api_key);
-        fd.append("timestamp", String(sig.timestamp));
-        fd.append("signature", sig.signature);
-        fd.append("folder", sig.folder);
-        const res = await fetch(
-            `https://api.cloudinary.com/v1_1/${sig.cloud_name}/raw/upload`,
-            { method: "POST", body: fd });
-        const out = await res.json();
-        if (!out.secure_url) throw new Error(t("تعذر رفع السيرة الذاتية"));
-        return out.secure_url;
+        fd.append("folder", "resumes");
+        fd.append("resource_type", "raw");
+        const { data: out } = await api.post("/media/upload", fd,
+            { timeout: 120000 });
+        if (!out.url) throw new Error(t("تعذر رفع السيرة الذاتية"));
+        return out.url;
     };
 
     const submit = async () => {
