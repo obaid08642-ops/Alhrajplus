@@ -1,0 +1,51 @@
+# One-shot migration job (Phase 2 scale): indexes + backfills.
+#
+# Same image as the API service, run as a Cloud Run JOB once per
+# deploy -- before or alongside the new revision -- instead of
+# every API/WS/worker instance running ~200 create_index calls and
+# backfill scans at boot (thundering Mongo at a 200-500 instance
+# ceiling). Services at growth/large tiers run MIGRATION_MODE=job
+# and skip that work; this job owns it and exits non-zero on
+# index failures so the deploy pipeline stops.
+#
+# Required substitutions: _SERVICE_NAME (e.g. haraj-migrate),
+# _REGION, _ARTIFACT_REPO, _IMAGE_TAG (same tag as the API).
+# The execute step waits for completion (--wait) and fails the
+# build on a non-zero job exit.
+
+steps:
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: 'gcloud'
+    args:
+      - 'run'
+      - 'jobs'
+      - 'deploy'
+      - '${_SERVICE_NAME}'
+      - '--image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_ARTIFACT_REPO}/${_API_SERVICE_NAME}:${_IMAGE_TAG}'
+      - '--region=${_REGION}'
+      - '--command=python'
+      - '--args=scale_migrate.py'
+      - '--cpu=1'
+      - '--memory=1Gi'
+      - '--task-timeout=3600'
+      - '--max-retries=1'
+      - '--set-secrets=MONGO_URL=MONGO_URL:latest,JWT_SECRET=JWT_SECRET:latest,ADMIN_PASSWORD=ADMIN_PASSWORD:latest'
+      - '--set-env-vars=DB_NAME=haraj_plus_db,APP_ENV=production,MIGRATION_MODE=job,SERVICE_ROLE=worker,BACKGROUND_WORKER_MODE=off,WEB_CONCURRENCY=1,MONGO_MAX_POOL_SIZE=5,MONGO_MIN_POOL_SIZE=1'
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: 'gcloud'
+    args:
+      - 'run'
+      - 'jobs'
+      - 'execute'
+      - '${_SERVICE_NAME}'
+      - '--region=${_REGION}'
+      - '--wait'
+
+substitutions:
+  _API_SERVICE_NAME: 'haraj-api'
+  _IMAGE_TAG: 'latest'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 4200s
