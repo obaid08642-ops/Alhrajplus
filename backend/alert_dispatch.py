@@ -230,7 +230,19 @@ def saved_search_matches(saved: dict, listing: dict,
     if q_norm:
         haystack = blob if blob is not None else (
             listing.get("search_blob") or build_search_blob(listing))
-        if q_norm not in haystack:
+        if q_norm in haystack:
+            return True
+        # Dialect synonyms (competitor partial completion): a
+        # saved «سياكل» alert must fire for a «دراجة» listing and
+        # vice versa, token by token, like live search expansion.
+        try:
+            from search_engine import expand_query_token
+            for token in q_norm.split():
+                if not any(normalize_arabic(eq) in haystack
+                           for eq in expand_query_token(token)):
+                    return False
+            return True
+        except Exception:
             return False
     return True
 

@@ -97,6 +97,8 @@ REQUIRED_SATISFIED_BY = {
     # from experience only, never client-writable (closure audit D19).
     "end_date": ("end_time", "auction_end_at"),
     "min_increment": ("bid_increment",),
+    # A disclosed salary ceiling alone satisfies salary disclosure.
+    "salary_min": ("salary_max",),
 }
 
 # Keys current web/mobile clients send that are not taxonomy fields and
@@ -109,6 +111,10 @@ KNOWN_LEGACY_FIELD_KEYS = {
     "edu_subject", "game_type", "kind", "location", "ownership_document",
     "pet_type", "property_type", "salary_currency", "salary_range",
     "seal_status", "service_type", "usage_hours",
+    # Legacy identifier sources: _identifier_updates validates and
+    # masks cf.vin/cf.imei; rejecting them here as unknown broke
+    # that documented path with a 422 before masking could run.
+    "vin", "imei",
 } | set(tx.LEGACY_VALUE_ALIASES)
 
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
@@ -619,11 +625,12 @@ def validate_custom_fields(category_key, subcategory_key, custom_fields,
         sector_industry = tx.JOB_SECTOR_TO_INDUSTRY.get(subcategory_key or "")
         if sector_industry and subcategory_key != "general_jobs":
             out["industry"] = sector_industry
-        # "Set after interview" with numbers attached is contradictory
-        # display data: the mode wins, numbers are dropped.
-        if out.get("salary_mode") == "after_interview":
-            out.pop("salary_min", None)
-            out.pop("salary_max", None)
+        # No-fee job rule (axis 1/5): salary disclosure is
+        # mandatory for offers, so disclosed numbers win over a
+        # legacy "after interview" mode instead of being dropped.
+        if out.get("salary_mode") == "after_interview" and (
+                out.get("salary_min") or out.get("salary_max")):
+            out["salary_mode"] = "disclosed"
         # Skills cap (competitor anti-bloat): catalog + free tags <= 8.
         skill_count = len(out.get("skills") or []) + len(
             parse_skill_tags(out.get("skills_other"))[1])

@@ -22,6 +22,8 @@ contract without a live Mongo:
 """
 from __future__ import annotations
 
+import base64
+import json
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -298,14 +300,73 @@ def _page(limit, offset, cap=500):
     return max(1, min(limit, cap)), max(0, min(offset, 10000))
 
 
-async def _find_page(coll, query, limit, offset):
-    cursor = coll.find(query, {"_id": 0}).sort("created_at", -1)
-    if hasattr(cursor, "skip"):
-        return await cursor.skip(offset).limit(limit).to_list(
-            length=limit)
-    rows = await cursor.limit(offset + limit).to_list(
+# POST90 audit 2أ-7: cursor (keyset) paging for application lists.
+# Sort is (created_at desc, id desc) — id is the tiebreak the old
+# created_at-only sort lacked, so equal timestamps cannot skip or
+# repeat rows between pages. Opt-in wire shape: passing cursor
+# ("" for the first page) returns {"items", "next_cursor"}; the
+# legacy offset call still returns a bare list.
+def encode_application_cursor(row: dict) -> str:
+    raw = json.dumps([str(row.get("created_at") or ""),
+                      str(row.get("id") or "")]).encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def decode_application_cursor(cursor) -> Optional[tuple]:
+    if not cursor or not isinstance(cursor, str) or len(cursor) > 512:
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+        val = json.loads(raw)
+        if isinstance(val, list) and len(val) == 2:
+            return str(val[0]), str(val[1])
+    except Exception:
+        pass
+    return None
+
+
+def _sort_applications(cursor_q):
+    try:
+        return cursor_q.sort([("created_at", -1), ("id", -1)])
+    except TypeError:
+        # Lightweight fakes with sort(key, direction) only.
+        return cursor_q.sort("created_at", -1)
+
+
+async def _find_page(coll, query, limit, offset, cursor=None):
+    """(rows, next_cursor). cursor=None is the legacy offset path
+    (next_cursor always None); a string cursor ("" = first page)
+    pages by keyset with a limit+1 has-next probe, no skip/count."""
+    if cursor is not None:
+        decoded = decode_application_cursor(cursor) if cursor else None
+        if cursor and decoded is None:
+            raise HTTPException(422, "invalid cursor")
+        if decoded is not None:
+            created_at, app_id = decoded
+            query = {**query, "$or": [
+                {"created_at": {"$lt": created_at}},
+                {"created_at": created_at, "id": {"$lt": app_id}},
+            ]}
+        rows = await _sort_applications(
+            coll.find(query, {"_id": 0})).limit(limit + 1).to_list(
+            length=limit + 1)
+        has_next = len(rows) > limit
+        rows = rows[:limit]
+        return rows, (encode_application_cursor(rows[-1])
+                      if has_next and rows else None)
+    cursor_q = _sort_applications(coll.find(query, {"_id": 0}))
+    if hasattr(cursor_q, "skip"):
+        return await cursor_q.skip(offset).limit(limit).to_list(
+            length=limit), None
+    rows = await cursor_q.limit(offset + limit).to_list(
         length=offset + limit)
-    return rows[offset:offset + limit]
+    return rows[offset:offset + limit], None
+
+
+def _page_result(rows, next_cursor, cursor):
+    if cursor is None:
+        return rows
+    return {"items": rows, "next_cursor": next_cursor}
 
 
 async def _listing_summaries(db, listing_ids: list) -> dict:
@@ -321,12 +382,12 @@ async def _listing_summaries(db, listing_ids: list) -> dict:
             if isinstance(r, dict) and r.get("id")}
 
 
-async def my_applications(db, user: dict, limit=100, offset=0) -> list:
+async def my_applications(db, user: dict, limit=100, offset=0, cursor=None):
     limit, offset = _page(limit, offset, cap=200)
-    rows = await _find_page(
+    rows, next_cursor = await _find_page(
         db.job_applications,
         {"applicant_id": user["id"], "country_code": _active_cc(user)},
-        limit, offset)
+        limit, offset, cursor=cursor)
     listings = await _listing_summaries(
         db, list({r.get("listing_id") for r in rows
                   if isinstance(r, dict)}))
@@ -346,7 +407,7 @@ async def my_applications(db, user: dict, limit=100, offset=0) -> list:
             "company_name": cf.get("company_name"),
             "status": listing.get("status"),
         }
-    return rows
+    return _page_result(rows, next_cursor, cursor)
 
 
 async def _applicant_cards(db, rows: list, owner_id=None) -> list:
@@ -407,7 +468,7 @@ async def _applicant_cards(db, rows: list, owner_id=None) -> list:
 
 
 async def listing_applicants(db, listing_id: str, user: dict,
-                             limit=100, offset=0) -> list:
+                             limit=100, offset=0, cursor=None):
     listing = await db.listings.find_one(
         {"id": listing_id},
         {"_id": 0, "user_id": 1, "country_code": 1})
@@ -416,19 +477,20 @@ async def listing_applicants(db, listing_id: str, user: dict,
         raise HTTPException(
             403, "Only the listing owner can view applications")
     limit, offset = _page(limit, offset)
-    rows = await _find_page(
+    rows, next_cursor = await _find_page(
         db.job_applications,
         {"listing_id": listing_id, "country_code": _active_cc(user)},
-        limit, offset)
-    return await _applicant_cards(db, rows, owner_id=user["id"])
+        limit, offset, cursor=cursor)
+    cards = await _applicant_cards(db, rows, owner_id=user["id"])
+    return _page_result(cards, next_cursor, cursor)
 
 
-async def employer_inbox(db, user: dict, limit=100, offset=0) -> list:
+async def employer_inbox(db, user: dict, limit=100, offset=0, cursor=None):
     limit, offset = _page(limit, offset)
-    rows = await _find_page(
+    rows, next_cursor = await _find_page(
         db.job_applications,
         {"owner_id": user["id"], "country_code": _active_cc(user)},
-        limit, offset)
+        limit, offset, cursor=cursor)
     listings = await _listing_summaries(
         db, list({r.get("listing_id") for r in rows
                   if isinstance(r, dict)}))
@@ -436,7 +498,8 @@ async def employer_inbox(db, user: dict, limit=100, offset=0) -> list:
         listing = listings.get(row.get("listing_id")) or {}
         row["listing"] = {"id": row.get("listing_id"),
                           "title": listing.get("title")}
-    return await _applicant_cards(db, rows, owner_id=user["id"])
+    cards = await _applicant_cards(db, rows, owner_id=user["id"])
+    return _page_result(cards, next_cursor, cursor)
 
 
 async def update_application_status(db, application_id: str, status: str,

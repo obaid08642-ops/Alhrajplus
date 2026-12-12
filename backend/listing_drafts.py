@@ -276,7 +276,7 @@ def sanitize_payload(payload: dict) -> dict:
 def serialize(doc: dict) -> dict:
     out = {k: v for k, v in doc.items() if k != "_id"}
     for field in ("created_at", "updated_at", "expires_at",
-                  "publishing_started_at"):
+                  "publishing_started_at", "abandoned_reminded_at"):
         value = out.get(field)
         if isinstance(value, datetime):
             # Naive storage values are UTC; emit the offset so clients
@@ -422,6 +422,12 @@ async def create_draft(coll, user_id: str, country: str, payload: dict,
         "base_listing_updated_at": base_listing_updated_at
         if kind == "edit" else None,
         "last_publish_error": None,
+        # Abandoned-draft nudge (server._process_abandoned_drafts
+        # reads THIS collection since the legacy draft_listings
+        # snapshot retired): stamped when the one nudge for the
+        # current idle spell fires, re-armed (None) by autosave /
+        # failed publish so a later abandonment nudges again.
+        "abandoned_reminded_at": None,
         **fields,
         "created_at": now,
         "updated_at": now,
@@ -491,6 +497,7 @@ async def autosave_draft(coll, user_id: str, draft_id: str, country: str,
     fields = sanitize_payload(payload)
     now = _now()
     update = {**fields, "updated_at": now,
+              "abandoned_reminded_at": None,  # re-arm the nudge
               "expires_at": now + timedelta(days=EXPIRY_DAYS)}
     result = await coll.update_one(
         {"id": draft_id, "user_id": user_id, "status": "active",
@@ -591,6 +598,7 @@ async def fail_publish(coll, draft_id: str, error: str) -> None:
         {"id": draft_id, "status": "publishing"},
         {"$set": {"status": "active", "last_publish_error": error[:500],
                   "publishing_started_at": None,
+                  "abandoned_reminded_at": None,  # re-arm the nudge
                   "updated_at": _now()}})
 
 
@@ -667,6 +675,26 @@ async def unreferenced_media(db, doc: dict) -> dict:
         "videos": [u for u in media["videos"] if u not in referenced],
         "models": [u for u in media["models"] if u not in referenced],
     }
+
+
+def is_meaningful(doc: dict) -> bool:
+    """Mirror of the clients' isMeaningfulDraft (web/mobile
+    postingJourney): a draft the user actually started. The
+    abandoned-draft nudge must never fire for an empty shell
+    (e.g. a sell-from-car prefill never touched is meaningful
+    via category/title; a bare create with no fields is not)."""
+    if not isinstance(doc, dict):
+        return False
+    cf = doc.get("custom_fields")
+    return bool(
+        doc.get("category")
+        or str(doc.get("title") or "").strip()
+        or str(doc.get("description") or "").strip()
+        or doc.get("price")
+        or doc.get("city") or doc.get("city_id")
+        or doc.get("images") or doc.get("videos")
+        or (isinstance(cf, dict) and any(
+            v not in ("", None, False) for v in cf.values())))
 
 
 async def sweep_expired_drafts(

@@ -1378,8 +1378,40 @@ async def import_nodes(db, nodes: List[Dict]) -> Dict[str, int]:
         counts["updated" if current is not None else "inserted"] += 1
         ops.append(ReplaceOne({"_id": node["_id"], "country": cc},
                               node, upsert=True))
+    # Load-verify 2026-12-12: every worker auto-seeds at boot, so two
+    # workers scan an empty collection and bulk-upsert the same _ids
+    # concurrently. The loser got DuplicateKey on ~1k ops, bulk_write
+    # raised, import_seed aborted BEFORE ensure_location_indexes, and
+    # the log line carried the full writeErrors payload (~70KB). A
+    # duplicate key here only means "the other seeder won this _id":
+    # retry those ops once (the filter now matches the inserted doc,
+    # so the replace lands); a second duplicate means a foreign-country
+    # doc owns the _id, which must be skipped, never overwritten.
+    # Any non-duplicate write error still raises.
+    from pymongo.errors import BulkWriteError
+
+    async def _write_chunk(chunk):
+        pending = list(chunk)
+        for attempt in (1, 2):
+            try:
+                await db.locations.bulk_write(pending, ordered=False)
+                return
+            except BulkWriteError as exc:
+                errors = (exc.details or {}).get("writeErrors") or []
+                if not errors or any(e.get("code") != 11000
+                                      for e in errors):
+                    raise
+                failed = [pending[e["index"]] for e in errors
+                          if isinstance(e.get("index"), int)
+                          and e["index"] < len(pending)]
+                if attempt == 2 or not failed:
+                    for _ in failed:
+                        _skip("skipped_duplicate_race")
+                    return
+                pending = failed
+
     for i in range(0, len(ops), 1000):
-        await db.locations.bulk_write(ops[i:i + 1000], ordered=False)
+        await _write_chunk(ops[i:i + 1000])
     _index_cache.clear()
     return counts
 

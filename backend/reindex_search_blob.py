@@ -22,7 +22,8 @@ Safety contract (same shape as migrate_taxonomy.py):
     already written stay written and are skipped as unchanged.
   - Batched bulk writes (`--batch-size`, default 500), scan ordered
     by `_id`; `--limit N` caps the scan for a canary pass.
-  - Only `search_blob` is written. Nothing is deleted; a listing with
+  - Only `search_blob` + `search_tokens` + `search_prefixes` (the
+    token/prefix index) are written. Nothing is deleted; a listing with
     no searchable fields and no blob is left alone (counted
     unchanged), and a doc without `_id` is skipped and counted,
     never guessed at by another field.
@@ -42,13 +43,15 @@ import asyncio
 import json
 import os
 
-from search_engine import build_search_blob
+from search_engine import build_search_blob, build_search_index
 
 # Exactly the fields build_search_blob reads, plus the stored blob.
 PROJECTION = {
     "_id": 1, "title": 1, "description": 1, "category": 1,
     "subcategory": 1, "city": 1, "district": 1, "region": 1,
     "location_path": 1, "custom_fields": 1, "search_blob": 1,
+    "search_tokens": 1, "search_prefixes": 1, "listing_mode": 1,
+    "barter": 1, "short_video": 1,
 }
 DEFAULT_BATCH_SIZE = 500
 
@@ -91,9 +94,8 @@ async def reindex_listings(db, apply=False, batch_size=DEFAULT_BATCH_SIZE,
         if not pending:
             return
         result = await db.listings.bulk_write(
-            [update_one({"_id": doc_id},
-                        {"$set": {"search_blob": blob}})
-             for doc_id, blob in pending],
+            [update_one({"_id": doc_id}, {"$set": index_fields})
+             for doc_id, index_fields in pending],
             ordered=False)
         report["batches"] += 1
         report["matched"] += int(getattr(result, "matched_count", 0) or 0)
@@ -105,8 +107,16 @@ async def reindex_listings(db, apply=False, batch_size=DEFAULT_BATCH_SIZE,
             break
         report["scanned"] += 1
         new_blob = blob_builder(doc)
+        new_index = build_search_index(doc, blob=new_blob)
         old_blob = doc.get("search_blob")
-        if old_blob == new_blob or (not old_blob and not new_blob):
+        index_current = (
+            (doc.get("search_tokens") or []) == new_index["search_tokens"]
+            and (doc.get("search_prefixes") or [])
+            == new_index["search_prefixes"]
+            # A doc with a blob but no token index is NOT current:
+            and bool(doc.get("search_tokens")) == bool(new_index["search_tokens"]))
+        if (old_blob == new_blob or (not old_blob and not new_blob)) \
+                and index_current:
             report["unchanged"] += 1
             continue
         if not old_blob:
@@ -119,7 +129,7 @@ async def reindex_listings(db, apply=False, batch_size=DEFAULT_BATCH_SIZE,
         if doc.get("_id") is None:
             report["skipped_no_id"] += 1
             continue
-        pending.append((doc["_id"], new_blob))
+        pending.append((doc["_id"], new_index))
         if len(pending) >= batch_size:
             await flush()
     await flush()

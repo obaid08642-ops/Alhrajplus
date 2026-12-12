@@ -574,7 +574,11 @@ def safety_tips_payload(country_code: str) -> dict:
         ("inspect_before_paying",
          "عاين السلعة وجرّبها جيدًا قبل دفع أي مبلغ"),
         ("no_advance_transfer",
-         "لا تحوّل أي مبلغ مقدمًا لشخص لا تعرفه، مهما كان السبب"),
+         "لا تحوّل عربونًا أو أي مبلغ لشخص لا تعرفه أبدًا، مهما كان السبب"),
+        ("pay_at_public_meeting",
+         "ادفع فقط عند المقابلة في مكان عام بعد معاينة السلعة"),
+        ("platform_intermediary",
+         "المنصة وسيط لربط الطرفين فقط وليست طرفًا في البيع ولا تستلم أموال الصفقات ولا تتحمّل مسؤولية الصفقات بين المستخدمين"),
         ("keep_chat_in_app",
          "أبقِ التواصل داخل المنصة حتى تتم المعاينة"),
         ("verify_documents",
@@ -584,11 +588,17 @@ def safety_tips_payload(country_code: str) -> dict:
         ("trust_your_instinct",
          "إذا شعرت بعدم الارتياح، ألغِ المقابلة وبلّغ من المنصة"),
     ]
+    import safety_copy as _safety_copy
     return {
         "country_code": country_code,
         "safety_url": "/safety",
         "tips": [{"code": code, "text_ar": text}
                  for code, text in tips],
+        # Task B: canonical intermediary / no-deposit / public-
+        # meeting legal notice on every safety-tips surface.
+        "notice": _safety_copy.notice_payload("ar"),
+        "legal_ar": _safety_copy.LEGAL["ar"],
+        "legal_en": _safety_copy.LEGAL["en"],
     }
 
 

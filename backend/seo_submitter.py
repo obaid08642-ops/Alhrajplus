@@ -127,12 +127,53 @@ async def queue_urls(db, urls: List[str], host: str, trigger: str) -> Optional[s
     return event_id
 
 
+# Load-beyond50: every publish/edit spawned its own background
+# task doing an outbox insert + claim + key lookup + external
+# IndexNow POST (289 outbox rows / 291 delivery attempts in one
+# local ladder). Coalesce per (host, trigger) over a short window
+# into ONE outbox row + ONE delivery; 2s is invisible to crawlers
+# next to the sitemap, and queue_urls/flush semantics are unchanged
+# for direct callers. A crash inside the window loses the batch
+# signal only -- the sitemap remains canonical (same loss class as
+# a crash before the old per-post task ran).
+import os as _os
+_BATCH_S = float(_os.environ.get("INDEXNOW_BATCH_S", "2"))
+_BATCH_MAX_URLS = 500
+_pending: dict = {}
+_flush_task = None
+
+
 def enqueue_in_background(db, urls: List[str], host: str, trigger: str = "listing_change") -> None:
     """Queue delivery asynchronously so publication and edits never wait on a crawler."""
+    global _flush_task
     try:
-        asyncio.create_task(queue_urls(db, urls, host, trigger))
+        asyncio.get_running_loop()
     except RuntimeError:
         logger.warning("[IndexNow] no active event loop; event was not queued")
+        return
+    key = (host, trigger)
+    bucket = _pending.setdefault(key, {"db": db, "urls": []})
+    for url in urls or []:
+        if url not in bucket["urls"]:
+            bucket["urls"].append(url)
+    if len(bucket["urls"]) >= _BATCH_MAX_URLS:
+        _drain_pending(key)
+    elif _flush_task is None or _flush_task.done():
+        _flush_task = asyncio.create_task(_flush_after_window())
+
+
+def _drain_pending(key=None) -> None:
+    keys = [key] if key is not None else list(_pending)
+    for k in keys:
+        bucket = _pending.pop(k, None)
+        if bucket and bucket["urls"]:
+            asyncio.create_task(
+                queue_urls(bucket["db"], bucket["urls"], k[0], k[1]))
+
+
+async def _flush_after_window() -> None:
+    await asyncio.sleep(max(0.0, _BATCH_S))
+    _drain_pending()
 
 
 async def flush_pending(db, limit: int = 20) -> dict[str, int]:

@@ -404,8 +404,133 @@ _ROWS = [
 ]
 
 
+# POST90 audit 2أ-10: bot/agent HTML for the remaining UI languages
+# (ur/hi/bn/fr; ar/en existed). Every string below is a translation of
+# the same dated facts — no new claims per language, so hreflang
+# alternates between the six renderings stay honest. Platform names
+# stay in their Latin brand form outside ar.
+COMPARE_LANGUAGES = ("ar", "en", "ur", "hi", "bn", "fr")
+_COMPARE_I18N = {
+    "ur": {
+        "yes": "دستیاب", "not_stated": "جانچے گئے صفحے پر مذکور نہیں",
+        "title": "کلاسیفائیڈ اشتہارات کے پلیٹ فارمز کا موازنہ",
+        "intro": "الحراج پلس اور معروف کلاسیفائیڈ اشتہارات کے پلیٹ فارمز کا تاریخ شدہ، حقائق پر مبنی موازنہ، جو صرف اسی پر مبنی ہے جو ہر پلیٹ فارم اپنے عوامی صفحے پر بیان کرتا ہے۔ «جانچے گئے صفحے پر مذکور نہیں» کا مطلب ہے کہ ہم نے جائزے کی تاریخ کو دیکھے گئے صفحے پر یہ خصوصیت نہیں دیکھی؛ یہ اس کے نہ ہونے کا دعویٰ نہیں ہے۔ خصوصیات بدلتی رہتی ہیں؛ فیصلے سے پہلے ہر پلیٹ فارم کی ویب سائٹ دیکھیں۔",
+        "disclaimer": "دوسرے پلیٹ فارمز کے نام اور نشانات ان کے مالکان کی ملکیت ہیں؛ یہاں ان کا ذکر صرف ادارتی موازنے کے لیے ہے، کسی وابستگی یا تائید کے بغیر۔",
+        "reviewed": "ماخذ کے جائزے کی تاریخ", "updated": "آخری تازہ کاری",
+        "sources": "ماخذ", "brand": "الحراج پلس",
+        "features": [
+            "کلاسیفائیڈ اشتہارات (گاڑیاں، جائیداد، الیکٹرانکس، فرنیچر…)",
+            "اسی پلیٹ فارم کے اندر ملازمتیں",
+            "بیچنے والے کے ساتھ پلیٹ فارم کے اندر چیٹ",
+            "محفوظ کردہ تلاش دوبارہ چلانا",
+            "بیچنے والے کی دکان کا صفحہ",
+            "پلیٹ فارم کے اندر نیلامیاں",
+            "اشتہارات دکھانے کے لیے مختصر ویڈیو (ریلز)",
+            "مصنوعی ذہانت کی مدد سے تلاش",
+            "ملکوں کے درمیان مکمل علیحدگی (ہر مارکیٹ اپنے اشتہارات اور کرنسی کے ساتھ الگ)",
+            "ذہین ایجنٹوں کے لیے عوامی تلاش API / MCP",
+            "پلیٹ فارم کے اندر بکنگ",
+        ],
+        "note": "الحراج پلس خریداروں کی رقم اپنے پاس نہیں رکھتا؛ فریقین براہ راست معاملہ کرتے ہیں۔",
+    },
+    "hi": {
+        "yes": "उपलब्ध", "not_stated": "जाँचे गए पृष्ठ पर उल्लेख नहीं",
+        "title": "क्लासीफाइड प्लेटफ़ॉर्म की तुलना",
+        "intro": "अलहराज प्लस और जाने-माने क्लासीफाइड प्लेटफ़ॉर्म की तारीख़ सहित तथ्यात्मक तुलना, जो केवल उसी पर आधारित है जो हर प्लेटफ़ॉर्म अपने सार्वजनिक पृष्ठ पर बताता है। «जाँचे गए पृष्ठ पर उल्लेख नहीं» का मतलब है कि समीक्षा की तारीख़ को देखे गए पृष्ठ पर हमें वह सुविधा नहीं दिखी; यह उसके न होने का दावा नहीं है। सुविधाएँ बदलती रहती हैं; निर्णय से पहले हर प्लेटफ़ॉर्म की वेबसाइट देखें।",
+        "disclaimer": "अन्य प्लेटफ़ॉर्म के नाम और चिह्न उनके मालिकों के हैं; यहाँ उनका उल्लेख केवल संपादकीय तुलना के लिए है, किसी संबंध या समर्थन के बिना।",
+        "reviewed": "स्रोत समीक्षा की तारीख़", "updated": "अंतिम अद्यतन",
+        "sources": "स्रोत", "brand": "Alhraj Plus",
+        "features": [
+            "क्लासीफाइड विज्ञापन (कारें, संपत्ति, इलेक्ट्रॉनिक्स, फ़र्नीचर…)",
+            "उसी प्लेटफ़ॉर्म के अंदर नौकरियाँ",
+            "विक्रेता के साथ प्लेटफ़ॉर्म के अंदर चैट",
+            "सहेजी गई खोज फिर से चलाना",
+            "विक्रेता की दुकान का पृष्ठ",
+            "प्लेटफ़ॉर्म के अंदर नीलामी",
+            "विज्ञापन दिखाने के लिए छोटा वीडियो (रील्स)",
+            "AI-सहायता प्राप्त खोज",
+            "देशों के बीच पूर्ण अलगाव (हर बाज़ार अपने विज्ञापनों और मुद्रा के साथ अलग)",
+            "AI एजेंटों के लिए सार्वजनिक खोज API / MCP",
+            "प्लेटफ़ॉर्म के अंदर बुकिंग",
+        ],
+        "note": "अलहराज प्लस खरीदारों का पैसा अपने पास नहीं रखता; पक्ष सीधे लेन-देन करते हैं।",
+    },
+    "bn": {
+        "yes": "উপলব্ধ", "not_stated": "যাচাই করা পৃষ্ঠায় উল্লেখ নেই",
+        "title": "ক্লাসিফায়েড প্ল্যাটফর্মের তুলনা",
+        "intro": "আলহারাজ প্লাস ও পরিচিত ক্লাসিফায়েড প্ল্যাটফর্মের তারিখসহ তথ্যভিত্তিক তুলনা, যা শুধুমাত্র প্রতিটি প্ল্যাটফর্ম তার প্রকাশ্য পৃষ্ঠায় যা বলে তার উপর ভিত্তি করে। «যাচাই করা পৃষ্ঠায় উল্লেখ নেই» মানে পর্যালোচনার তারিখে দেখা পৃষ্ঠায় আমরা সেই সুবিধাটি দেখিনি; এটি তার অনুপস্থিতির দাবি নয়। সুবিধা বদলাতে থাকে; সিদ্ধান্তের আগে প্রতিটি প্ল্যাটফর্মের ওয়েবসাইট দেখুন।",
+        "disclaimer": "অন্যান্য প্ল্যাটফর্মের নাম ও চিহ্ন তাদের মালিকদের; এখানে সেগুলোর উল্লেখ শুধুমাত্র সম্পাদকীয় তুলনার জন্য, কোনো সম্পর্ক বা সমর্থন ছাড়াই।",
+        "reviewed": "উৎস পর্যালোচনার তারিখ", "updated": "সর্বশেষ হালনাগাদ",
+        "sources": "উৎস", "brand": "Alhraj Plus",
+        "features": [
+            "ক্লাসিফায়েড বিজ্ঞাপন (গাড়ি, সম্পত্তি, ইলেকট্রনিক্স, আসবাব…)",
+            "একই প্ল্যাটফর্মের ভিতরে চাকরি",
+            "বিক্রেতার সঙ্গে প্ল্যাটফর্মের ভিতরে চ্যাট",
+            "সংরক্ষিত অনুসন্ধান আবার চালানো",
+            "বিক্রেতার দোকানের পৃষ্ঠা",
+            "প্ল্যাটফর্মের ভিতরে নিলাম",
+            "বিজ্ঞাপন দেখানোর জন্য ছোট ভিডিও (রিলস)",
+            "AI-সহায়ক অনুসন্ধান",
+            "দেশগুলোর মধ্যে সম্পূর্ণ বিচ্ছিন্নতা (প্রতিটি বাজার তার বিজ্ঞাপন ও মুদ্রাসহ আলাদা)",
+            "AI এজেন্টদের জন্য প্রকাশ্য অনুসন্ধান API / MCP",
+            "প্ল্যাটফর্মের ভিতরে বুকিং",
+        ],
+        "note": "আলহারাজ প্লাস ক্রেতাদের অর্থ নিজের কাছে রাখে না; পক্ষগুলো সরাসরি লেনদেন করে।",
+    },
+    "fr": {
+        "yes": "Disponible",
+        "not_stated": "Non mentionné sur la page auditée",
+        "title": "Comparaison des plateformes de petites annonces",
+        "intro": "Une comparaison datée et factuelle d'Alhraj Plus avec des plateformes de petites annonces connues, fondée uniquement sur ce que chaque plateforme indique sur sa page publique. « Non mentionné sur la page auditée » signifie que nous n'avons pas observé la fonction sur la page examinée à la date de révision ; ce n'est pas une affirmation de son absence. Les fonctions évoluent ; vérifiez le site de chaque plateforme avant de décider.",
+        "disclaimer": "Les noms et marques des autres plateformes appartiennent à leurs propriétaires ; ils sont cités ici uniquement pour une comparaison éditoriale, sans affiliation ni approbation.",
+        "reviewed": "Sources révisées le", "updated": "Dernière mise à jour",
+        "sources": "Sources", "brand": "Alhraj Plus",
+        "features": [
+            "Petites annonces (voitures, immobilier, électronique, mobilier…)",
+            "Emplois au sein de la même plateforme",
+            "Discussion avec le vendeur dans la plateforme",
+            "Recherches enregistrées relançables",
+            "Page boutique du vendeur",
+            "Enchères au sein de la plateforme",
+            "Vidéo courte (reels) pour présenter les annonces",
+            "Recherche assistée par IA",
+            "Isolation complète entre pays (chaque marché séparé, avec ses annonces et sa devise)",
+            "API / MCP de recherche publique pour agents IA",
+            "Réservation au sein de la plateforme",
+        ],
+        "note": "Alhraj Plus ne détient jamais l'argent des acheteurs ; les parties traitent directement.",
+    },
+}
+
+
+def _compare_lang(lang) -> str:
+    code = str(lang or "ar").strip().lower()[:2]
+    return code if code in COMPARE_LANGUAGES else "ar"
+
+
 def comparison_payload(lang="ar") -> dict:
-    lang = "en" if str(lang).lower().startswith("en") else "ar"
+    lang = _compare_lang(lang)
+    i18n = _COMPARE_I18N.get(lang)
+    if i18n:
+        return {
+            "lang": lang,
+            "path": f"/compare?lang={lang}",
+            "reviewed_at": COMPARISON_REVIEWED_AT,
+            "updated_at": COMPARISON_UPDATED_AT,
+            "title": i18n["title"],
+            "intro": i18n["intro"],
+            "platforms": [
+                {"key": p["key"], "name": p["name_en"],
+                 "source": p["source"]} for p in _PLATFORMS],
+            "rows": [
+                {"feature": i18n["features"][i],
+                 "values": {k: (i18n["yes"] if v == "yes"
+                                else i18n["not_stated"])
+                            for k, v in row["values"].items()},
+                 "note": i18n["note"] if row.get("note_en") else None}
+                for i, row in enumerate(_ROWS)],
+            "disclaimer": i18n["disclaimer"],
+        }
     yes = "متوفر" if lang == "ar" else "Available"
     not_stated = ("غير مذكور في الصفحة المدققة" if lang == "ar"
                   else "Not stated on the audited page")
@@ -459,8 +584,12 @@ def comparison_html(site, lang="ar") -> str:
     data = comparison_payload(lang)
     site = str(site or "").rstrip("/")
     canonical = site + data["path"]
-    ar_url, en_url = site + "/compare", site + "/compare?lang=en"
+    ar_url = site + "/compare"
     esc = lambda v: _html.escape(str(v or ""), quote=True)
+    alternate_tags = "\n".join(
+        f'<link rel="alternate" hreflang="{code}" href="'
+        f'{esc(ar_url if code == "ar" else ar_url + "?lang=" + code)}" />'
+        for code in COMPARE_LANGUAGES)
     head_cells = "".join(
         f'<th scope="col">{esc(p["name"])}</th>' for p in data["platforms"])
     body_rows = ""
@@ -483,21 +612,28 @@ def comparison_html(site, lang="ar") -> str:
     }
     schema_json = json.dumps(schema, ensure_ascii=False).replace(
         "<", "\\u003c")
-    rtl = data["lang"] == "ar"
-    reviewed_label = "تاريخ مراجعة المصادر" if rtl else "Sources reviewed"
-    updated_label = "آخر تحديث" if rtl else "Last updated"
-    sources_label = "المصادر" if rtl else "Sources"
+    rtl = data["lang"] in ("ar", "ur")
+    i18n = _COMPARE_I18N.get(data["lang"]) or {}
+    reviewed_label = i18n.get(
+        "reviewed",
+        "تاريخ مراجعة المصادر" if data["lang"] == "ar"
+        else "Sources reviewed")
+    updated_label = i18n.get(
+        "updated", "آخر تحديث" if data["lang"] == "ar" else "Last updated")
+    sources_label = i18n.get(
+        "sources", "المصادر" if data["lang"] == "ar" else "Sources")
+    brand = i18n.get(
+        "brand", "الحراج بلس" if data["lang"] == "ar" else "Alhraj Plus")
     return f'''<!doctype html>
 <html lang="{data["lang"]}" dir="{"rtl" if rtl else "ltr"}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="index, follow, max-snippet:-1" />
-<title>{esc(data["title"])} | {"الحراج بلس" if rtl else "Alhraj Plus"}</title>
+<title>{esc(data["title"])} | {esc(brand)}</title>
 <meta name="description" content="{esc(data["intro"])}" />
 <link rel="canonical" href="{esc(canonical)}" />
-<link rel="alternate" hreflang="ar" href="{esc(ar_url)}" />
-<link rel="alternate" hreflang="en" href="{esc(en_url)}" />
+{alternate_tags}
 <link rel="alternate" hreflang="x-default" href="{esc(ar_url)}" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="{esc(data["title"])}" />
@@ -505,7 +641,7 @@ def comparison_html(site, lang="ar") -> str:
 <meta property="og:url" content="{esc(canonical)}" />
 <meta property="og:image" content="{esc(site)}/og-image.png" />
 <meta property="og:image:alt" content="{esc(data["title"])}" />
-<meta property="og:site_name" content="{"الحراج بلس" if rtl else "Alhraj Plus"}" />
+<meta property="og:site_name" content="{esc(brand)}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="{esc(data["title"])}" />
 <meta name="twitter:description" content="{esc(data["intro"])}" />
@@ -534,10 +670,14 @@ def comparison_markdown(site, lang="ar") -> str:
     data = comparison_payload(lang)
     site = str(site or "").rstrip("/")
     canonical = site + data["path"]
-    reviewed = ("تاريخ مراجعة المصادر" if data["lang"] == "ar"
-                else "Sources reviewed")
-    updated = "آخر تحديث" if data["lang"] == "ar" else "Last updated"
-    sources = "المصادر" if data["lang"] == "ar" else "Sources"
+    i18n = _COMPARE_I18N.get(data["lang"]) or {}
+    reviewed = i18n.get(
+        "reviewed", "تاريخ مراجعة المصادر" if data["lang"] == "ar"
+        else "Sources reviewed")
+    updated = i18n.get(
+        "updated", "آخر تحديث" if data["lang"] == "ar" else "Last updated")
+    sources = i18n.get(
+        "sources", "المصادر" if data["lang"] == "ar" else "Sources")
     lines = [
         "---",
         f"title: {json.dumps(data['title'], ensure_ascii=False)}",
