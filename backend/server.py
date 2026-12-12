@@ -72,6 +72,7 @@ from i18n_data import localize_categories, t_option, t_category
 import listing_drafts as _drafts
 import car_files as _car_files
 import job_applications as _jobs
+import listing_archive as _archive  # POST90 expired-listing archive
 import ai_suggestions as _ai_sugg
 import listing_format as _lfmt
 from price_position import compute_price_position
@@ -82,11 +83,22 @@ import adjacent_features as _adj
 import trust_sweep as _tsweep
 import live_infra as _live_infra
 import media_probe as _media_probe
+import media_storage as _mstore
+import scale_layer as _scale  # Redis-optional cache/queue/rate-limit/bus
+import edge_cache as _edge  # Phase B: CDN edge policy + CF purge
+import counter_batch as _counters_mod  # Phase B: batched counters
+import seller_events_batch as _seller_events_mod  # POST90 coalesced seller analytics
+import scale_foundation as _scalef  # tiers/leader lease/role split/audit
 import possession_ocr as _possession_ocr
 from search_engine import (
     normalize_arabic,
     build_search_blob,
+    build_search_index,
+    apply_search_index,
+    token_clause as _search_token_clause,
+    fetch_similar as _fetch_similar_engine,
     search_listings as _search_listings_engine,
+    search_listings_page as _search_listings_page_engine,
     suggest as _search_suggest_engine,
     public_listing_filter,
     public_listing_filter_for_country,
@@ -117,15 +129,23 @@ import seo_guides as _guides
 import seo_s5 as _seo_s5
 import keywords as _keywords
 import notification_i18n as _notif_i18n
+import observability as _obs
 import alert_dispatch as _alerts
 import trust_lifecycle as _trust
 import masked_numbers as _masked
 import public_replies as _qa
 import chat_safety as _chat_safety
+import chat_blocking as _chat_block
+import safety_copy as _safety_copy
+import fraud_detection as _fraud
+import notification_engine as _notif_engine
+import chat_upgrade as _chat_up
+import kyc_verification as _kyc
 import seller_filters as _seller_filters
 import coins_economy as _coins_eco
 import novel_features as _novel
 import novel2 as _novel2
+import novel3 as _novel3
 import reaudit_gaps as _rg
 from security_ops import (
     background_workers_enabled as _background_workers_enabled,
@@ -210,6 +230,11 @@ async def _unique_slug(base: str, listing_id: str) -> str:
     return candidate
 
 logger = logging.getLogger("haraj_plus")
+# Task C: structured (JSON in prod) + secret-redacting logs for the
+# whole process; LOG_FORMAT=text|json overrides. See observability.py.
+_obs.configure_logging()
+_REQUEST_ID: contextvars.ContextVar = contextvars.ContextVar(
+    "request_id", default="")
 
 _COUNTRY_POLICY_ERRORS = {
     "unsupported_country": "يرجى اختيار دولة مدعومة",
@@ -390,8 +415,57 @@ client = AsyncIOMotorClient(
     connectTimeoutMS=10000,
     socketTimeoutMS=20000,
     retryWrites=True,
+    # Load-ladder (2026-12-12): explicit pool per worker. Defaults
+    # (max 100, min 0, unbounded wait queue) let overload queue
+    # silently for minutes behind dead clients; a bounded wait
+    # sheds load with a fast error instead. Size via env per host:
+    # total connections = workers x MONGO_MAX_POOL_SIZE.
+    maxPoolSize=int(os.environ.get("MONGO_MAX_POOL_SIZE", "100")),
+    minPoolSize=int(os.environ.get("MONGO_MIN_POOL_SIZE", "5")),
+    maxIdleTimeMS=60000,
+    waitQueueTimeoutMS=int(os.environ.get("MONGO_WAIT_QUEUE_MS", "10000")),
+    # Scale: wire compression (MONGO_COMPRESSORS=zstd,snappy,zlib)
+    # once the image carries the codec libs; empty = off. Pool
+    # sizing across a fleet: see scale_layer.mongo_pool_per_worker
+    # (100/worker x 100 instances would demand 10k connections).
+    **({"compressors": os.environ["MONGO_COMPRESSORS"]}
+       if os.environ.get("MONGO_COMPRESSORS") else {}),
 )
 db = client[DB_NAME]
+# Load-4000 (2026-12-12): optional read-replica client for PUBLIC
+# browse/search only (secondaryPreferred; replication lag is fine for
+# a 30-60s-cached public page, never for read-after-write paths like
+# chat/coins/account, which stay on `db`). Off unless explicitly
+# configured: MONGO_READ_PREFERENCE=secondaryPreferred (replica set
+# required) or a separate MONGO_READ_URL. Default = same handle, so
+# single-node/local behaviour is byte-identical.
+_MONGO_READ_PREF = os.environ.get("MONGO_READ_PREFERENCE", "").strip()
+_MONGO_READ_URL = os.environ.get("MONGO_READ_URL", "").strip()
+if _MONGO_READ_URL or _MONGO_READ_PREF:
+    from pymongo.read_preferences import ReadPreference as _RP
+    _read_pool = max(1, int(os.environ.get(
+        "MONGO_READ_POOL_SIZE",
+        os.environ.get("MONGO_MAX_POOL_SIZE", "100")) or 1))
+    _read_client = AsyncIOMotorClient(
+        _MONGO_READ_URL or MONGO_URL,
+        serverSelectionTimeoutMS=8000, connectTimeoutMS=10000,
+        socketTimeoutMS=20000, retryWrites=False,
+        maxPoolSize=_read_pool,
+        # min must never exceed max (growth tier: read pool 1,
+        # MONGO_MIN_POOL_SIZE=2 would crash client construction).
+        minPoolSize=min(
+            int(os.environ.get("MONGO_MIN_POOL_SIZE", "5")),
+            _read_pool),
+        maxIdleTimeMS=60000,
+        waitQueueTimeoutMS=int(os.environ.get("MONGO_WAIT_QUEUE_MS", "10000")),
+        read_preference=getattr(
+            _RP, _MONGO_READ_PREF.upper().replace(
+                "SECONDARYPREFERRED", "SECONDARY_PREFERRED"),
+            _RP.SECONDARY_PREFERRED),
+    )
+    db_read = _read_client[DB_NAME]
+else:
+    db_read = db
 ai_orchestrator = AIOrchestrator(db)
 
 # Startup banner — masks credentials but shows DB selection so deployment
@@ -460,11 +534,10 @@ async def health_api():
     if _APP_START_TIME is None:
         _APP_START_TIME = _t.time()
     await _mongo_ping_cached(5.0)
-    return JSONResponse(
-        {"status": "ok",
-         "db": "connected" if _HEALTH_PING_CACHE["ok"] else "down",
-         "uptime": int(_t.time() - _APP_START_TIME)},
-        headers={"Cache-Control": "no-store"})
+    payload = _obs.health_payload(
+        "ok", uptime_s=_t.time() - _APP_START_TIME)
+    payload["db"] = "connected" if _HEALTH_PING_CACHE["ok"] else "down"
+    return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
 # Default CORS origins derive from the single domain plug-in
 # (SITE_URL, backend/site_config.py) plus documented legacy/preview
@@ -482,7 +555,11 @@ _CORS_REGEX = os.environ.get(
 # (/meta/categories alone is ~655KB). Gzip >1KB responses; a fronting
 # proxy may also compress, double-compression is prevented by the
 # middleware honouring existing Content-Encoding.
-app.add_middleware(GZipMiddleware, minimum_size=1024)
+# Load-4000: Starlette defaults to compresslevel=9, the most
+# CPU-expensive setting, paid on every uncached >1KB response on the
+# event loop. Level 6 is ~the same size for JSON at a fraction of
+# the CPU (cache hits already serve pre-gzipped bytes).
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins if "*" not in cors_origins else ["*"],
@@ -508,6 +585,12 @@ _METRICS = {
     "slow_total": 0,  # > SLOW_REQUEST_MS
     "durations_ms": [],  # rolling window, max 500 entries
     "by_path": {},  # { path: {"n": int, "errs": int, "sum_ms": float, "max_ms": float} }
+    # Task C: status/method/latency-shape/in-flight were invisible --
+    # a 429 storm or a latency tail shift looked like "no traffic".
+    "status_classes": {},
+    "methods": {},
+    "in_flight": 0,
+    "latency_histogram_ms": _obs.empty_latency_histogram(),
     "started_at": __import__("time").time(),
     "max_paths": 2000,  # hard cap prevents unbounded growth from ID-bearing URLs
 }
@@ -528,8 +611,19 @@ def _metric_path(path: str) -> str:
     return "/".join(parts) or "/"
 
 
-def _track_metric(path: str, status: int, dur_ms: float):
+def _track_metric(path: str, status: int, dur_ms: float,
+                  method: str = "GET"):
     _METRICS["requests_total"] += 1
+    _sc = _METRICS.setdefault("status_classes", {})
+    _cls = _obs.status_class(status)
+    _sc[_cls] = _sc.get(_cls, 0) + 1
+    _mm = _METRICS.setdefault("methods", {})
+    _verb = str(method or "GET").upper()[:10]
+    _mm[_verb] = _mm.get(_verb, 0) + 1
+    _hist = _METRICS.setdefault(
+        "latency_histogram_ms", _obs.empty_latency_histogram())
+    _bucket = _obs.latency_bucket(dur_ms)
+    _hist[_bucket] = _hist.get(_bucket, 0) + 1
     if status >= 500:
         _METRICS["errors_total"] += 1
     if dur_ms > SLOW_REQUEST_MS:
@@ -568,33 +662,25 @@ async def _global_exception_handler(request, exc):
         status_code=500)
 
 
-@app.middleware("http")
-async def _seo_trailing_slash_301(request, call_next):
+def _seo_trailing_slash_target(path: str, method: str,
+                               query: str = ""):
     """Canonical SEO URLs have no trailing slash. FastAPI's default
     redirect_slashes answers 307 (temporary), which does not consolidate
-    ranking signals; answer 301 for the public SEO surfaces instead."""
-    path = request.url.path
-    if (request.method in ("GET", "HEAD") and len(path) > 1
+    ranking signals; answer 301 for the public SEO surfaces instead.
+    Pure predicate for _HeaderPolicyMiddleware (Phase 2 scale:
+    five BaseHTTPMiddleware layers collapsed into one pure-ASGI
+    header pass -- each BaseHTTPMiddleware spawns a task group and
+    buffers the response stream, a per-request tax paid even on
+    cache hits)."""
+    if (method in ("GET", "HEAD") and len(path) > 1
             and path.endswith("/")
             and path.startswith(("/city/", "/model/", "/jobs/",
                                  "/category/", "/listing/"))):
         target = path.rstrip("/") or "/"
-        if request.url.query:
-            target = f"{target}?{request.url.query}"
-        return RedirectResponse(target, status_code=301)
-    return await call_next(request)
+        return f"{target}?{query}" if query else target
+    return None
 
 
-@app.middleware("http")
-async def _utf8_json_charset(request, call_next):
-    response = await call_next(request)
-    ct = response.headers.get("content-type", "")
-    if ct.startswith("application/json") and "charset" not in ct.lower():
-        response.headers["content-type"] = "application/json; charset=utf-8"
-    return response
-
-
-@app.middleware("http")
 async def _baseline_security_headers(request, call_next):
     """Set API-safe defense-in-depth headers without overriding route caching."""
     response = await call_next(request)
@@ -609,24 +695,22 @@ async def _baseline_security_headers(request, call_next):
     return response
 
 
-@app.middleware("http")
-async def _sensitive_no_store(request, call_next):
+def _is_sensitive_no_store_path(path: str) -> bool:
     """Smoke16-A: token/state-bearing responses are never cacheable,
     on SUCCESS and ERROR alike. Route-level _private_no_store only
-    covers the happy path — an HTTPException/redirect error built
+    covers the happy path -- an HTTPException/redirect error built
     elsewhere (OAuth callback errors, legacy-google 410, recovery
     codes, MFA disable, cron digest) previously went out with no
     Cache-Control at all, so a shared cache could pin a token
     redirect or an error for other clients. The whole /api/auth/
     surface, cron, push-unregister and the /api/ root are forced
-    private, no-store here, whatever the handler set."""
-    response = await call_next(request)
-    path = request.url.path
-    if (path in ("/api", "/api/", "/api/push/unregister",
-                 "/api/push/web/unsubscribe", "/api/buy-requests",
-                 "/api/buy-requests/mine", "/api/listings/recent",
-                 "/api/following", "/api/seller/dashboard",
-                 "/api/reports/mine", "/api/listings/reconfirm-due")
+    private, no-store by _HeaderPolicyMiddleware, whatever the
+    handler set."""
+    return (path in ("/api", "/api/", "/api/push/unregister",
+                     "/api/push/web/unsubscribe", "/api/buy-requests",
+                     "/api/buy-requests/mine", "/api/listings/recent",
+                     "/api/following", "/api/seller/dashboard",
+                     "/api/reports/mine", "/api/listings/reconfirm-due")
             or path.startswith(("/api/auth/", "/api/cron/",
                                 "/api/chat/", "/api/support/",
                                 "/api/users/me/",
@@ -635,10 +719,7 @@ async def _sensitive_no_store(request, call_next):
             or (path.startswith("/api/listings/")
                 and path.endswith(("/discovery-profile",
                                    "/applications",
-                                   "/screening-questions")))):
-        response.headers["Cache-Control"] = "private, no-store"
-    return response
-
+                                   "/screening-questions"))))
 
 def _public_site_url() -> str:
     """Canonical crawlable origin from the single domain plug-in
@@ -792,27 +873,95 @@ def _listing_agent_markdown(listing: dict, fallback_ref: str = "", language: str
     return "\n".join(lines).strip() + "\n"
 
 
-@app.middleware("http")
-async def _perf_logger(request, call_next):
-    import time as _t
-    start = _t.perf_counter()
-    status = 500
-    try:
-        response = await call_next(request)
-        status = response.status_code
-    except Exception as e:
-        dur_ms = (_t.perf_counter() - start) * 1000
-        _track_metric(request.url.path, 500, dur_ms)
-        logger.error(f"[perf] {request.method} {request.url.path} 500 {dur_ms:.0f}ms err={e}")
-        raise
-    dur_ms = (_t.perf_counter() - start) * 1000
-    _track_metric(request.url.path, status, dur_ms)
-    # Only log slow (>SLOW_REQUEST_MS) or error responses to keep stdout clean
-    if dur_ms > SLOW_REQUEST_MS or response.status_code >= 500:
-        logger.warning(f"[perf] {request.method} {request.url.path} {response.status_code} {dur_ms:.0f}ms")
-    # Add Server-Timing so the browser DevTools shows duration
-    response.headers["Server-Timing"] = f"app;dur={dur_ms:.0f}"
-    return response
+class _PerfMiddleware:
+    """Phase 2 scale: pure-ASGI perf/metrics (was BaseHTTPMiddleware).
+    Duration is measured to http.response.start -- time-to-first-byte,
+    which is what Server-Timing app;dur means to a browser; the old
+    layer measured to body-complete because it buffered the stream.
+    Metrics/logging semantics otherwise unchanged."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        import time as _t
+        start = _t.perf_counter()
+        path = scope.get("path", "")
+        method = scope.get("method", "GET")
+        recorded = [False]
+        # Task C: correlation id on every response + structured log.
+        # Incoming ids are validated (attacker-controlled header);
+        # anything odd is replaced, never echoed into logs/headers.
+        _incoming = _scope_headers(scope).get("x-request-id", "") \
+            if "_scope_headers" in globals() else ""
+        request_id = _obs.resolve_request_id(_incoming)
+        _rid_token = _REQUEST_ID.set(request_id)
+        scope = {**scope, "headers": [
+            (k, v) for k, v in scope.get("headers", [])
+            if k.lower() != b"x-request-id"] + [
+            (b"x-request-id", request_id.encode())]}
+        _METRICS["in_flight"] = _METRICS.get("in_flight", 0) + 1
+
+        async def send_with_timing(message):
+            if (message.get("type") == "http.response.start"
+                    and not recorded[0]):
+                recorded[0] = True
+                dur_ms = (_t.perf_counter() - start) * 1000
+                status = message.get("status", 500)
+                _track_metric(path, status, dur_ms, method)
+                if dur_ms > SLOW_REQUEST_MS or status >= 500:
+                    # Sanitized route shape only: the raw path can
+                    # carry tokens/keys (see _metric_path).
+                    logger.warning(
+                        "[perf] %s %s %s %.0fms", method,
+                        _metric_path(path), status, dur_ms,
+                        extra={"event": "http_request",
+                               "request_id": request_id,
+                               "method": method,
+                               "path": _metric_path(path),
+                               "status": status,
+                               "duration_ms": round(dur_ms, 1)})
+                headers = [(k, v) for k, v in
+                           message.get("headers", [])
+                           if k.lower() not in (b"server-timing",
+                                                b"x-request-id")]
+                headers.append(
+                    (b"server-timing",
+                     f"app;dur={dur_ms:.0f}".encode()))
+                headers.append(
+                    (b"x-request-id", request_id.encode()))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_timing)
+        except Exception as e:
+            if not recorded[0]:
+                dur_ms = (_t.perf_counter() - start) * 1000
+                _track_metric(path, 500, dur_ms, method)
+                # Error TYPE only: exception text can embed DSNs,
+                # provider bodies or PII (formatter redacts as a
+                # second line of defence, not the only one).
+                logger.error(
+                    "[perf] %s %s 500 %.0fms err=%s", method,
+                    _metric_path(path), dur_ms, type(e).__name__,
+                    extra={"event": "http_request",
+                           "request_id": request_id,
+                           "method": method,
+                           "path": _metric_path(path),
+                           "status": 500,
+                           "duration_ms": round(dur_ms, 1),
+                           "error_type": type(e).__name__})
+            raise
+        finally:
+            _METRICS["in_flight"] = max(
+                0, _METRICS.get("in_flight", 1) - 1)
+            _REQUEST_ID.reset(_rid_token)
+
+
 
 
 # ============================================================
@@ -928,6 +1077,34 @@ def _client_ip(req) -> str:
     return candidate
 
 
+def _scope_headers(scope) -> dict:
+    return {k.lower().decode("latin-1"): v.decode("latin-1")
+            for k, v in scope.get("headers", [])}
+
+
+def _client_ip_scope(scope) -> str:
+    """_client_ip for pure-ASGI middleware (no Request object).
+    Same trusted-proxy-hops rule; scope["client"] is the peer."""
+    peer = ""
+    client = scope.get("client")
+    if client:
+        peer = client[0] or ""
+    peer = peer or "unknown"
+    hops = _trusted_proxy_hops()
+    if hops <= 0:
+        return peer
+    xff = _scope_headers(scope).get("x-forwarded-for", "")
+    parts = [x.strip() for x in xff.split(",") if x.strip()]
+    if len(parts) < hops:
+        return peer
+    candidate = parts[-hops]
+    try:
+        ipaddress.ip_address(candidate)
+    except ValueError:
+        return peer
+    return candidate
+
+
 # Request-scoped client IP for audit rows (_admin_log has no Request).
 _REQUEST_IP: contextvars.ContextVar = contextvars.ContextVar(
     "request_ip", default="")
@@ -954,6 +1131,22 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
             method == "GET" and path.startswith("/api/listings/")
             and path.endswith("/price-vote")):
         return "public_read"
+    if path.startswith(("/api/barter/swap-chains",
+                        "/api/trust-circle", "/api/chat/guardian",
+                        "/api/chat/agreement-summary",
+                        "/api/waitlist", "/api/search/empty",
+                        "/api/inbox/intents", "/api/deal-stories",
+                        "/api/real-estate/unit-groups",
+                        "/api/missions", "/api/market/season",
+                        "/api/users/me/possession-renewals")) or (
+            path.startswith("/api/deal-confirmations/")
+            and path.endswith("/story")) or (
+            path.startswith("/api/listings/")
+            and path.endswith(("/moving-mode", "/trust-circle",
+                               "/no-fee-job", "/car-timeline",
+                               "/follower-offer", "/why-we-warn",
+                               "/translate"))):
+        return "private_read" if method == "GET" else "novel2"
     if path.startswith(("/api/deal-receipts", "/api/inspections")) or (
             path.startswith("/api/listings/") and path.endswith((
                 "/deal-receipt", "/inspection-template",
@@ -1023,8 +1216,7 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
     # aggregates over public listings, no paid provider, guest
     # compose flow uses them) but are rate-limited + input-bounded;
     # they were previously in NO bucket at all.
-    if method == "POST" and path in ("/api/ai/price-suggest",
-                                     "/api/listings/suggest-price",
+    if method == "POST" and path in ("/api/listings/suggest-price",
                                      "/api/valuation"):
         return "price_stats"
     if method == "GET" and (path.startswith("/api/ai/price-badge/")
@@ -1135,7 +1327,6 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
             or path.startswith("/api/price-alerts/")
             or path.startswith("/api/buy-requests/")
             or path.startswith("/api/chat/")
-            or path == "/api/users/me/draft-listing"
             or path.startswith("/api/users/me/listing-drafts/")):
         return "user_delete"
     if method == "POST" and path.startswith("/api/chat/messages/") \
@@ -1165,7 +1356,7 @@ def _rl_kind(path: str, method: str = "GET") -> Optional[str]:
                 "/api/coins/", "/api/wallet/", "/api/offers/",
                 "/api/search/history", "/api/search/saved",
                 "/api/search/save", "/api/ai/assistant/history",
-                "/api/cloudinary/", "/api/referral/me",
+                "/api/cloudinary/", "/api/media/", "/api/referral/me",
                 "/api/listings/me/", "/api/support/")
     if path.startswith(_private) or path in (
             "/api/users/me", "/api/search/save"):
@@ -1184,90 +1375,172 @@ def _origin_allowed(origin: str, request) -> bool:
     if _CORS_REGEX and re.fullmatch(_CORS_REGEX, origin):
         return True
     # Same-origin (SPA served behind the same host/rewrite).
-    host = request.headers.get("host", "")
+    # `request` may be a bare host string from ASGI middleware.
+    host = request if isinstance(request, str) else \
+        request.headers.get("host", "")
     return bool(host) and origin in (f"https://{host}", f"http://{host}")
 
 
-@app.middleware("http")
-async def _csrf_origin_guard(request, call_next):
+async def _send_json_asgi(send, status: int, payload: dict,
+                          extra_headers=()):
+    body = json.dumps(payload, ensure_ascii=False).encode()
+    headers = [(b"content-type", b"application/json; charset=utf-8"),
+               (b"content-length", str(len(body)).encode()),
+               *extra_headers]
+    await send({"type": "http.response.start", "status": status,
+                "headers": headers})
+    await send({"type": "http.response.body", "body": body})
+
+
+class _CsrfOriginMiddleware:
     """Round 9 CSRF: auth cookies are SameSite=None (cross-site web
     app), so a body-less cross-site form POST would ride the admin's
     cookie. Cookie-authenticated mutations must carry an Origin (or
-    Referer) from an allowed origin — the web client always sends
+    Referer) from an allowed origin -- the web client always sends
     Origin on fetch. Re-review: NO header exemption. A Bearer or
-    x-cron-secret header must not exempt a cookie-bearing request —
+    x-cron-secret header must not exempt a cookie-bearing request --
     /auth/refresh and /auth/logout resolve the cookie credential, so
-    any Bearer value (garbage or the attacker's own) riding the
-    victim's cookie bypassed the guard and rotated/revoked the
-    victim session. Bearer-only clients (mobile) send no auth cookie
-    and are unaffected; cron callers send no cookie either.
-    """
-    _REQUEST_IP.set(_client_ip(request))
-    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-        has_cookie = bool(request.cookies.get("access_token")
-                          or request.cookies.get("refresh_token"))
-        if has_cookie:
-            origin = request.headers.get("origin", "")
-            if not origin:
-                referer = request.headers.get("referer", "")
-                m = re.match(r"^(https?://[^/]+)", referer or "")
-                origin = m.group(1) if m else ""
-            if not _origin_allowed(origin, request):
-                return JSONResponse(
-                    status_code=403,
-                    content={"detail": "CSRF origin check failed"})
-    return await call_next(request)
+    any Bearer (garbage or the attacker's own) riding the victim's
+    cookie bypassed the guard and rotated/revoked the victim
+    session. Bearer-only clients (mobile) send no auth cookie and
+    are unaffected; cron callers send no cookie either.
+    Phase 2 scale: pure ASGI (was BaseHTTPMiddleware)."""
 
-@app.middleware("http")
-async def _rate_limit(request, call_next):
-    import time as _t
-    # Abuse protection: cap request body size on writes (10 MB hard limit).
-    # Reject early — protects DB, JSON parser, and memory from hostile clients.
-    if request.method in ("POST", "PUT", "PATCH"):
-        cl = request.headers.get("content-length")
-        try:
-            if cl and int(cl) > 10 * 1024 * 1024:
-                return JSONResponse(status_code=413, content={"detail": "Payload too large (max 10MB)"})
-        except Exception:
-            pass
-    kind = _rl_kind(request.url.path, request.method)
-    if not kind:
-        return await call_next(request)
-    limit = _RL_LIMITS[kind]
-    ip = _client_ip(request)
-    key = f"{kind}:{ip}"
-    now = _t.time()
-    ws, cnt = _RL_BUCKETS.get(key, (now, 0))
-    if now - ws >= _RL_WINDOW_S:
-        ws, cnt = now, 0
-    cnt += 1
-    _RL_BUCKETS[key] = (ws, cnt)
-    # Periodic GC: every ~200 calls, drop expired buckets so memory stays bounded.
-    if _METRICS["requests_total"] % 200 == 0:
-        cutoff = now - _RL_WINDOW_S
-        expired = [k for k, v in list(_RL_BUCKETS.items()) if v[0] < cutoff]
-        for k in expired:
-            _RL_BUCKETS.pop(k, None)
-    remaining = max(0, limit - cnt)
-    retry = max(1, int(_RL_WINDOW_S - (now - ws)))
-    if cnt > limit:
-        return JSONResponse(
-            status_code=429,
-            content={"detail": "Too Many Requests"},
-            headers={
-                "Retry-After": str(retry),
-                "X-RateLimit-Limit": str(limit),
-                "X-RateLimit-Remaining": "0",
-                "X-RateLimit-Reset": str(retry),
-                # A cached 429 would pin one client's limit on others.
-                "Cache-Control": "private, no-store",
-            },
-        )
-    response = await call_next(request)
-    # Surface remaining quota on every successful rate-limited response.
-    response.headers["X-RateLimit-Limit"] = str(limit)
-    response.headers["X-RateLimit-Remaining"] = str(remaining)
-    return response
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        _REQUEST_IP.set(_client_ip_scope(scope))
+        if scope.get("method") in ("POST", "PUT", "PATCH", "DELETE"):
+            headers = _scope_headers(scope)
+            cookie_names = {
+                part.split("=", 1)[0].strip()
+                for part in headers.get("cookie", "").split(";")
+                if "=" in part}
+            has_cookie = bool(cookie_names
+                              & {"access_token", "refresh_token"})
+            if has_cookie:
+                origin = headers.get("origin", "")
+                if not origin:
+                    m = re.match(r"^(https?://[^/]+)",
+                                 headers.get("referer", "") or "")
+                    origin = m.group(1) if m else ""
+                if not _origin_allowed(origin,
+                                       headers.get("host", "")):
+                    await _send_json_asgi(
+                        send, 403,
+                        {"detail": "CSRF origin check failed"})
+                    return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(_CsrfOriginMiddleware)
+
+
+class _RateLimitMiddleware:
+    """Fixed-window limiter + 10MB body cap. Phase 2 scale: pure
+    ASGI (was BaseHTTPMiddleware); bucket/Redis semantics unchanged.
+    With Redis configured (production) limits are shared across the
+    fleet via scale_layer; in-process buckets multiply every limit
+    by instance count. Tests keep local buckets unless
+    SCALE_RATE_LIMIT=redis is explicit."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        import time as _t
+        method = scope.get("method", "GET")
+        path = scope.get("path", "")
+        headers = _scope_headers(scope)
+        # Abuse protection: cap request body size on writes (10 MB).
+        # Reject early -- protects DB, JSON parser, and memory.
+        if method in ("POST", "PUT", "PATCH"):
+            cl = headers.get("content-length")
+            try:
+                if cl and int(cl) > 10 * 1024 * 1024:
+                    await _send_json_asgi(
+                        send, 413,
+                        {"detail": "Payload too large (max 10MB)"})
+                    return
+            except (TypeError, ValueError):
+                pass
+        kind = _rl_kind(path, method)
+        if not kind:
+            await self.app(scope, receive, send)
+            return
+        limit = _RL_LIMITS[kind]
+        ip = _client_ip_scope(scope)
+        if os.environ.get("SCALE_RATE_LIMIT") == "redis" or (
+                os.environ.get("REDIS_URL")
+                and os.environ.get("APP_ENV") != "test"):
+            decision = await _scale.get_rate_limiter().check(
+                kind, ip, limit, _RL_WINDOW_S)
+            if not decision.allowed:
+                await _send_json_asgi(send, 429, {
+                    "detail": "Too Many Requests"}, extra_headers=[
+                    (b"retry-after",
+                     str(decision.retry_after_s).encode()),
+                    (b"x-ratelimit-limit", str(limit).encode()),
+                    (b"x-ratelimit-remaining", b"0"),
+                    (b"x-ratelimit-reset",
+                     str(decision.retry_after_s).encode()),
+                    # A cached 429 would pin one client's limit
+                    # on others.
+                    (b"cache-control", b"private, no-store")])
+                return
+            remaining = decision.remaining
+        else:
+            key = f"{kind}:{ip}"
+            now = _t.time()
+            ws, cnt = _RL_BUCKETS.get(key, (now, 0))
+            if now - ws >= _RL_WINDOW_S:
+                ws, cnt = now, 0
+            cnt += 1
+            _RL_BUCKETS[key] = (ws, cnt)
+            # Periodic GC: every ~200 calls, drop expired buckets
+            # so memory stays bounded.
+            if _METRICS["requests_total"] % 200 == 0:
+                cutoff = now - _RL_WINDOW_S
+                expired = [k for k, v in list(_RL_BUCKETS.items())
+                           if v[0] < cutoff]
+                for k in expired:
+                    _RL_BUCKETS.pop(k, None)
+            remaining = max(0, limit - cnt)
+            retry = max(1, int(_RL_WINDOW_S - (now - ws)))
+            if cnt > limit:
+                await _send_json_asgi(send, 429, {
+                    "detail": "Too Many Requests"}, extra_headers=[
+                    (b"retry-after", str(retry).encode()),
+                    (b"x-ratelimit-limit", str(limit).encode()),
+                    (b"x-ratelimit-remaining", b"0"),
+                    (b"x-ratelimit-reset", str(retry).encode()),
+                    (b"cache-control", b"private, no-store")])
+                return
+
+        async def send_with_quota(message):
+            if message.get("type") == "http.response.start":
+                hdrs = [(k, v) for k, v in
+                        message.get("headers", [])
+                        if k.lower() not in (b"x-ratelimit-limit",
+                                             b"x-ratelimit-remaining")]
+                hdrs.append((b"x-ratelimit-limit",
+                             str(limit).encode()))
+                hdrs.append((b"x-ratelimit-remaining",
+                             str(remaining).encode()))
+                message = {**message, "headers": hdrs}
+            await send(message)
+
+        await self.app(scope, receive, send_with_quota)
+
+
+app.add_middleware(_RateLimitMiddleware)
 
 
 # Smoke16-C: private/admin responses must never be shared-cached.
@@ -1288,7 +1561,7 @@ _PRIVATE_CACHE_PREFIXES = (
     "/api/deal-receipts", "/api/inspections",
     "/api/deal-confirmations", "/api/bundle-offers",
     "/api/reservations", "/api/rental-requests",
-    "/api/ai/assistant/history", "/api/cloudinary/",
+    "/api/ai/assistant/history", "/api/cloudinary/", "/api/media/",
     "/api/listings/me/", "/api/following", "/api/_metrics",
     "/api/debug/", "/api/cron/", "/api/seo/indexnow/",
 )
@@ -1298,17 +1571,272 @@ _SEO_404_PREFIXES = (
 )
 
 
-@app.middleware("http")
-async def _private_cache_control(request, call_next):
-    response = await call_next(request)
-    path = request.url.path
-    if path.startswith(_PRIVATE_CACHE_PREFIXES):
-        response.headers["Cache-Control"] = "private, no-store"
-    elif response.status_code == 404 and path.startswith(
-            _SEO_404_PREFIXES):
-        response.headers["Cache-Control"] = "no-store"
-        response.headers.setdefault("X-Robots-Tag", "noindex")
-    return response
+class _HeaderPolicyMiddleware:
+    """Phase 2 scale: ONE pure-ASGI pass for every header policy
+    that used to be five BaseHTTPMiddleware layers (SEO 301, UTF-8
+    charset, baseline security, sensitive no-store, private/CDN
+    cache split). BaseHTTPMiddleware runs the downstream app in a
+    task group and re-streams the body; at tens of thousands of
+    concurrent users that tax is paid on every cache hit too.
+    This intercepts only http.response.start and rewrites the
+    header list in place -- no task group, no body buffering,
+    streaming/SSE/file responses pass through untouched.
+
+    Order inside the pass mirrors the old stack's net effect:
+    sensitive/private forcing wins over any handler Cache-Control
+    (and now also strips a handler-set CDN-Cache-Control, which
+    the old stack left behind on private responses); the CDN
+    s-maxage split applies only to anonymous 200 GET/HEAD that
+    are not forced private; security headers are setdefault so
+    route policy is never overridden. Registered where the old
+    private-cache layer sat: inside load-shed/role admission,
+    outside rate-limit/CSRF/perf, so 429/403 responses also carry
+    security + no-store headers (the old stack missed CSRF 403s).
+    The SEO 301 short-circuits before rate-limit/perf: it is a
+    fixed cheap redirect, still capped by load-shed admission."""
+
+    _SECURITY = (
+        (b"x-content-type-options", b"nosniff"),
+        (b"x-frame-options", b"DENY"),
+        (b"referrer-policy", b"strict-origin-when-cross-origin"),
+        (b"permissions-policy",
+         b"camera=(self), microphone=(self), geolocation=(self), "
+         b"payment=(), usb=()"),
+        (b"x-permitted-cross-domain-policies", b"none"),
+    )
+    _HSTS = (b"strict-transport-security",
+             b"max-age=31536000; includeSubDomains")
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        method = scope.get("method", "GET")
+        target = _seo_trailing_slash_target(
+            path, method,
+            (scope.get("query_string") or b"").decode("latin-1"))
+        if target is not None:
+            body = b""
+            await send({"type": "http.response.start", "status": 301,
+                        "headers": [
+                            (b"location", target.encode("latin-1")),
+                            (b"content-length", b"0"),
+                            (b"cache-control", b"public, max-age=3600"),
+                            *self._SECURITY]})
+            await send({"type": "http.response.body", "body": body})
+            return
+        req_headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        forced_private = (
+            _is_sensitive_no_store_path(path)
+            or path.startswith(_PRIVATE_CACHE_PREFIXES))
+        https = (scope.get("scheme") == "https"
+                 or req_headers.get(b"x-forwarded-proto", b"")
+                 .lower() == b"https")
+
+        async def send_with_policy(message):
+            if message.get("type") == "http.response.start":
+                headers = [(k.lower(), v) for k, v in
+                           message.get("headers", [])]
+                present = {k for k, _v in headers}
+                status = message.get("status", 200)
+                # UTF-8 charset for JSON (Arabic/RTL correctness).
+                headers = [
+                    (k, b"application/json; charset=utf-8")
+                    if k == b"content-type"
+                    and v.lower().startswith(b"application/json")
+                    and b"charset" not in v.lower() else (k, v)
+                    for k, v in headers]
+                if forced_private:
+                    headers = [(k, v) for k, v in headers
+                               if k not in (b"cache-control",
+                                            b"cdn-cache-control",
+                                            b"cache-tag")]
+                    headers.append((b"cache-control",
+                                    b"private, no-store"))
+                elif status == 404 and path.startswith(
+                        _SEO_404_PREFIXES):
+                    headers = [(k, v) for k, v in headers
+                               if k not in (b"cache-control",
+                                            b"cdn-cache-control",
+                                            b"cache-tag")]
+                    headers.append((b"cache-control", b"no-store"))
+                    if b"x-robots-tag" not in present:
+                        headers.append((b"x-robots-tag", b"noindex"))
+                elif method in ("GET", "HEAD") and status == 200:
+                    # Phase B edge policy (edge_cache.edge_policy):
+                    # anonymous public reads get browser
+                    # Cache-Control + edge CDN-Cache-Control +
+                    # country-scoped Cache-Tag. s-maxage alone
+                    # implies proxy-revalidate on Cloudflare and
+                    # disables stale serving, hence the split.
+                    # Authenticated (Authorization OR auth cookie),
+                    # Set-Cookie, and header-language-only variants
+                    # are downgraded to private/no-cache: country
+                    # and language must be in the query string (the
+                    # cache key), never only in a header/cookie --
+                    # see docs/EDGE-CACHE-REDIS-COUNTERS-AR.md.
+                    policy = _edge.edge_policy(
+                        method=method, path=path,
+                        query_string=(scope.get("query_string")
+                                      or b"").decode("latin-1"),
+                        status=status,
+                        request_headers={
+                            k.decode("latin-1"):
+                            v.decode("latin-1")
+                            for k, v in req_headers.items()},
+                        response_headers={
+                            k.decode("latin-1"):
+                            v.decode("latin-1")
+                            for k, v in headers})
+                    if policy:
+                        drop = {k.lower().encode()
+                                for k in policy}
+                        headers = [(k, v) for k, v in headers
+                                   if k not in drop]
+                        for k, v in policy.items():
+                            if v is not None:
+                                headers.append(
+                                    (k.lower().encode(),
+                                     v.encode("latin-1")))
+                present = {k for k, _v in headers}
+                for k, v in self._SECURITY:
+                    if k not in present:
+                        headers.append((k, v))
+                if https and self._HSTS[0] not in present:
+                    headers.append(self._HSTS)
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_policy)
+
+
+app.add_middleware(_HeaderPolicyMiddleware)
+
+class _ConcurrencyLimitMiddleware:
+    """Load-ladder (2026-12-12): pure-ASGI load shedding.
+
+    Without a bound, overload queued unboundedly: at 500 VU the
+    server kept working minutes on requests whose clients had
+    already timed out (a cache-hit browse took 50.9s AFTER the
+    stage ended). Cap in-flight HTTP per worker; excess gets a
+    fast 503 + Retry-After so admitted requests keep usable
+    latency and clients/CDN can back off. WebSockets and health
+    are exempt. MAX_INFLIGHT_PER_WORKER=0 disables (tests)."""
+
+    # Load-4000: priority shedding (Amazon-style graceful
+    # degradation). A same-second burst is mostly cacheable reads;
+    # shedding FIFO starved chat/post/delete behind browse floods
+    # (baseline 4000 burst: writes succeeded at the same ~5% rate as
+    # reads). Reads are shed once in-flight reaches
+    # limit-reserve; user-intent writes may use the whole limit.
+    # CDN/stale serving absorbs shed reads; a shed write is a lost
+    # user action, so it is shed last.
+    _WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+    def __init__(self, app):
+        self.app = app
+        self.limit = int(os.environ.get(
+            "MAX_INFLIGHT_PER_WORKER",
+            "0" if os.environ.get("APP_ENV") == "test" else "128"))
+        _reserve_env = os.environ.get("MAX_INFLIGHT_WRITE_RESERVE", "")
+        self.write_reserve = (
+            int(_reserve_env) if _reserve_env.strip().isdigit()
+            else max(1, self.limit // 4) if self.limit > 0 else 0)
+        self.write_reserve = min(self.write_reserve,
+                                 max(0, self.limit - 1))
+        self.inflight = 0
+        self.shed_total = 0
+
+    async def __call__(self, scope, receive, send):
+        if (scope.get("type") != "http" or self.limit <= 0
+                or scope.get("path") in ("/health", "/api/health",
+                                         "/api/health/ready")):
+            await self.app(scope, receive, send)
+            return
+        _is_write = scope.get("method") in self._WRITE_METHODS
+        _cap = self.limit if _is_write else (
+            self.limit - self.write_reserve)
+        if self.inflight >= _cap:
+            self.shed_total += 1
+            body = (b'{"detail":"\xd8\xa7\xd9\x84\xd8\xae\xd8\xa7\xd8\xaf'
+                    b'\xd9\x85 \xd9\x85\xd8\xb4\xd8\xba\xd9\x88\xd9\x84'
+                    b'\xd8\x8c \xd8\xad\xd8\xa7\xd9\x88\xd9\x84 '
+                    b'\xd8\xa8\xd8\xb9\xd8\xaf \xd9\x82\xd9\x84\xd9'
+                    b'\x8a\xd9\x84"}')
+            await send({"type": "http.response.start", "status": 503,
+                        "headers": [
+                            (b"content-type",
+                             b"application/json; charset=utf-8"),
+                            # Jittered 1-3s: a fixed Retry-After
+                            # re-synchronises the shed burst into a
+                            # second same-second wave.
+                            (b"retry-after",
+                             str(1 + self.shed_total % 3).encode()),
+                            (b"cache-control", b"no-store"),
+                            (b"content-length",
+                             str(len(body)).encode())]})
+            await send({"type": "http.response.body", "body": body})
+            return
+        self.inflight += 1
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.inflight -= 1
+
+
+app.add_middleware(_ConcurrencyLimitMiddleware)
+
+
+class _ServiceRoleMiddleware:
+    """Scale foundation: SERVICE_ROLE admission (api|ws|worker|all).
+
+    Same image, three deployable shapes. Default "all" is today's
+    combined service (no-op). At growth tier the WS gateway is its
+    own Cloud Run service (high concurrency, session affinity,
+    timeout 3600) and the API service runs WS_SEPARATED=1 so a
+    socket can never hold an HTTP concurrency slot; the ws service
+    in turn refuses the REST surface. See
+    docs/SCALING-10K-100K-FOUNDATION-AR.md."""
+
+    def __init__(self, app):
+        self.app = app
+        self.role = _scalef.service_role()
+        self.ws_separated = os.environ.get("WS_SEPARATED") == "1"
+
+    async def __call__(self, scope, receive, send):
+        if self.role == "all" or scope.get("type") not in (
+                "http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+        if _scalef.role_allows(self.role, scope.get("type", ""),
+                               scope.get("path", ""),
+                               self.ws_separated):
+            await self.app(scope, receive, send)
+            return
+        if scope.get("type") == "websocket":
+            # 1013 = try again later: client reconnect logic backs
+            # off and (once pointed at the WS origin) lands right.
+            await send({"type": "websocket.close", "code": 1013})
+            return
+        body = b'{"detail":"wrong service role"}'
+        await send({"type": "http.response.start", "status": 503,
+                    "headers": [(b"content-type", b"application/json"),
+                                (b"cache-control", b"no-store"),
+                                (b"retry-after", b"5"),
+                                (b"content-length",
+                                 str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
+
+
+app.add_middleware(_ServiceRoleMiddleware)
+# Task C: perf/correlation OUTERMOST (last added = first run) so
+# 429/503/CSRF rejections from inner middleware are counted in
+# metrics and carry X-Request-ID, not invisible.
+app.add_middleware(_PerfMiddleware)
 
 
 # ============================================================
@@ -1320,8 +1848,11 @@ async def _private_cache_control(request, call_next):
 @app.get("/health", include_in_schema=False)
 @app.head("/health", include_in_schema=False)
 async def health_root():
-    return JSONResponse({"status": "ok", "service": "haraj-plus-backend"},
-                        headers={"Cache-Control": "no-store"})
+    import time as _t
+    return JSONResponse(
+        _obs.health_payload(
+            "ok", uptime_s=(_t.time() - _METRICS["started_at"])),
+        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/", include_in_schema=False)
@@ -1395,7 +1926,7 @@ async def _debug_db_check(_: dict = Depends(_debug_admin_dependency)):
 # Debug-only: raw listings (no status/moderation filter). Use to confirm whether
 # the issue is "no data in DB" vs "filters hiding visible data".
 _DEBUG_SECRET_KEY_RE = re.compile(
-    r"(password|token|secret|reserve|search_blob|client_draft)", re.I)
+    r"(password|token|secret|reserve|search_blob|search_tokens|search_prefixes|client_draft)", re.I)
 
 
 def _debug_redact(value):
@@ -1611,19 +2142,33 @@ async def readiness_probe():
     # become Mongo-ping floods, while a real outage still surfaces
     # within the cache window.
     mongo_ok = await _mongo_ping_cached(2.0)
-    redis_status = _redis_status() if "_redis_status" in globals() else "off"
+    # Cached (2s) async ping: fresh enough for readiness, never a
+    # sync ping on the event loop (Phase 2 scale).
+    redis_status = await _redis_status_fresh() \
+        if "_redis_status_fresh" in globals() else "off"
     production = not IS_DEV_ENV  # Phase 7: unset APP_ENV = production
     # Phase 7 closure: failed security-index builds surface here instead
     # of silently degrading (unique guards missing = races reopen).
     _ix = _last_index_status()
     _ix_failed = int((_ix or {}).get("failed") or 0)
+    _scale_findings = _scalef.audit_stateless()
     checks = {"mongo": "ok" if mongo_ok else "down", "redis": redis_status,
+              "scale_critical": sum(1 for f in _scale_findings
+                                    if f["severity"] == "critical"),
+              "scale_finding_codes": [f["code"] for f in _scale_findings],
               "security_indexes": ("unknown" if _ix is None else
                                    "failed" if _ix_failed else "ok"),
-              "security_indexes_failed": _ix_failed}
+              "security_indexes_failed": _ix_failed,
+              "migration_mode": _MIGRATION_STATE.get("mode"),
+              "migration_indexes_failed":
+                  _MIGRATION_STATE.get("indexes_failed")}
     ready = mongo_ok and (not production or redis_status == "on") \
         and not _ix_failed
-    return JSONResponse({"status": "ready" if ready else "not_ready", "checks": checks}, status_code=200 if ready else 503, headers={"Cache-Control": "no-store"})
+    return JSONResponse(
+        _obs.health_payload("ready" if ready else "not_ready",
+                            checks=checks),
+        status_code=200 if ready else 503,
+        headers={"Cache-Control": "no-store"})
 
 
 # Lightweight metrics endpoint — no Prometheus, just enough to grep latency/errors
@@ -1673,12 +2218,22 @@ async def _metrics_endpoint():
     uptime_s = round(_t.time() - _METRICS.get("started_at", _t.time()), 1)
     rpm = round(_METRICS["requests_total"] / max(0.01, uptime_s) * 60, 1)
     return {
+        "version": _obs.build_version(),
+        "started_at": datetime.fromtimestamp(
+            _METRICS.get("started_at", _t.time()),
+            timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "in_flight": _METRICS.get("in_flight", 0),
+        "status_classes": dict(_METRICS.get("status_classes", {})),
+        "methods": dict(_METRICS.get("methods", {})),
+        "latency_histogram_ms": dict(
+            _METRICS.get("latency_histogram_ms", {})),
         "uptime_s": uptime_s,
         "memory_mb": mem_mb,
         "requests_total": _METRICS["requests_total"],
         "requests_per_min": rpm,
         "errors_total": _METRICS["errors_total"],
-        "slow_total_gt_500ms": _METRICS["slow_total"],
+        "slow_total": _METRICS["slow_total"],
+        "slow_total_gt_500ms": _METRICS["slow_total"],  # legacy alias
         "slow_threshold_ms": SLOW_REQUEST_MS,
         "error_rate": round(_METRICS["errors_total"] / max(1, _METRICS["requests_total"]), 4),
         "avg_ms": round(sum(dl) / max(1, n), 1),
@@ -1696,6 +2251,15 @@ async def _metrics_endpoint():
             "hits": hits,
             "misses": misses,
             "hit_rate": round(hits / max(1, cache_total), 4),
+            # Phase B: async-cache, edge purge and counter stats.
+            "async_cache": _scale.get_cache().stats_snapshot(),
+            "edge_purge": {**_edge.get_purger().stats,
+                           "configured":
+                           _edge.get_purger().configured},
+            "counters": (_COUNTER_BATCHER.stats
+                         if _COUNTER_BATCHER is not None else {}),
+            "dedupe": (_DEDUPE_GATE.stats
+                       if _DEDUPE_GATE is not None else {}),
         },
         "rate_limit": {
             "active_buckets": len(_RL_BUCKETS) if "_RL_BUCKETS" in globals() else 0,
@@ -1783,12 +2347,15 @@ async def send_daily_digest_to(user_id: str, *,
     """Build and send a daily digest email to a single seller. Returns True if sent."""
     if not RESEND_API_KEY:
         return False
-    user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "id": 1, "language": 1, "banned": 1, "email_verified": 1})
+    user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "id": 1, "language": 1, "banned": 1, "email_verified": 1, "country_code": 1, "notifications_enabled": 1, "notification_prefs": 1})
     # Smoke16-A eligibility: never mail placeholder (*.local OAuth)
     # addresses, banned accounts, or unverified emails (the cron
     # runner pre-filters and counts these as skipped, not failed;
     # this is the defense-in-depth guard for direct callers).
     if user and (user.get("banned")
+                 # Task B: digest respects opt-out like every
+                 # other promotional notification.
+                 or _notif_engine.opted_out(user)
                  or _is_placeholder_email(user.get("email"))
                  or (require_verified
                      and not user.get("email_verified"))):
@@ -1804,7 +2371,7 @@ async def send_daily_digest_to(user_id: str, *,
     since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
 
     # Aggregate metrics
-    my_listings = await db.listings.find({"user_id": user_id, "status": "active"}, {"_id": 0, "id": 1, "title": 1, "views": 1, "favorites": 1, "price": 1, "currency": 1}).to_list(length=200)
+    my_listings = await db.listings.find({"user_id": user_id, "status": "active", "country_code": country_code_or_default((user or {}).get("country_code"), "SA")}, {"_id": 0, "id": 1, "title": 1, "views": 1, "favorites": 1, "price": 1, "currency": 1}).to_list(length=200)
     if not my_listings:
         return False  # nothing to report
 
@@ -1816,7 +2383,7 @@ async def send_daily_digest_to(user_id: str, *,
             and v == v and abs(v) != float("inf") else 0
     total_views = int(sum(_views(l) for l in my_listings))
     favs_count = await db.favorites.count_documents({"listing_id": {"$in": listing_ids}, "created_at": {"$gte": since}})
-    unread_msgs = await db.messages.count_documents({"to_user": user_id, "read": False})
+    unread_msgs = await db.messages.count_documents({"receiver_id": user_id, "read": False, "country_code": country_code_or_default((user or {}).get("country_code"), "SA")})
     new_followers = await db.follows.count_documents({"seller_id": user_id, "created_at": {"$gte": since}})
     # Top listing of the day
     top = sorted(my_listings, key=_views, reverse=True)[:3]
@@ -2749,18 +3316,27 @@ async def get_current_user(request: Request) -> dict:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         if payload.get("type") != "access":
             raise HTTPException(401, "Invalid token type")
-        user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0, "mfa_secret": 0, "mfa_recovery_hashes": 0, "mfa_last_totp_counter": 0})
+        session_id = payload.get("sid")
+        # Load-beyond50: user row and session row both key off the
+        # JWT claims (sub/sid), never off each other -- fetch them
+        # concurrently instead of two sequential round-trips on
+        # every authenticated request. Error precedence below is
+        # unchanged (user-not-found, then session, then banned).
+        _user_q = db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0, "mfa_secret": 0, "mfa_recovery_hashes": 0, "mfa_last_totp_counter": 0})
+        if session_id:
+            user, active_session = await asyncio.gather(
+                _user_q,
+                db.auth_sessions.find_one({"id": session_id, "user_id": payload["sub"], "revoked_at": None, "expires_at": {"$gt": datetime.now(timezone.utc)}}, {"_id": 0, "id": 1}))
+        else:
+            user, active_session = await _user_q, None
         if not user:
             raise HTTPException(401, "User not found")
-        session_id = payload.get("sid")
         if not session_id:
             # Round 8: session-less tokens (pre-fix OAuth mints) are
             # unrevocable; refuse them so logout/reset/ban always work.
             raise HTTPException(401, "Session revoked or expired")
-        if session_id:
-            active_session = await db.auth_sessions.find_one({"id": session_id, "user_id": user["id"], "revoked_at": None, "expires_at": {"$gt": datetime.now(timezone.utc)}}, {"_id": 0, "id": 1})
-            if not active_session:
-                raise HTTPException(401, "Session revoked or expired")
+        if not active_session:
+            raise HTTPException(401, "Session revoked or expired")
         if user.get("banned"):
             raise HTTPException(403, "Account banned")
         user["mfa_session_verified"] = bool(payload.get("mfa", False))
@@ -3133,6 +3709,9 @@ ROLLOUT_FEATURE_FLAG_DEFAULTS = {
     "voice_search": True,
     "pwa_install": True,
     "premium_navigation": True,
+    # KYC identity-document badge: OFF pending owner legal sign-off
+    # (docs/KYC-VERIFIED-BADGE-LEGAL-AR.md). Never default this on.
+    "kyc_identity_verification": False,
 }
 
 
@@ -3307,6 +3886,13 @@ async def update_admin_site_control(key: str, body: dict, user: dict = Depends(r
         )
     except Exception:
         raise HTTPException(503, "Site control storage is unavailable")
+    # Load-4000: admin saves land immediately in this process.
+    globals().get("_SITE_CONTROL_CACHE", {}).pop(key, None)
+    if key == "catalog":
+        # Admin catalog edits must land immediately, not after the
+        # 15s status-cache window (smoke catalog override).
+        globals().get("_CATALOG_STATUS_CACHE", {}).update({"at": 0.0})
+        globals().get("_CATEGORIES_CACHE", {}).clear()
     await _admin_log(user.get("id"), "site_control_update", key, {"fields": sorted(value.keys())})
     return {"key": key, "value": value, "updated_at": updated_at}
 
@@ -3333,6 +3919,18 @@ async def _site_control_value_status(key: str) -> tuple:
     return (value if isinstance(value, dict) else {}), True
 
 
+# Load-4000: every listing create read 4 site-control documents
+# (countries/catalog/moderation/lifecycle) sequentially from Mongo,
+# and other hot paths read more. Short TTL cache (admin saves clear
+# it in-process; other instances converge within the TTL, inside the
+# existing 15s catalog-status window). 0 in tests so suites that
+# seed settings directly see exact state.
+_SITE_CONTROL_CACHE: dict = {}
+_SITE_CONTROL_CACHE_S = float(os.environ.get(
+    "SITE_CONTROL_CACHE_S",
+    "0" if os.environ.get("APP_ENV") == "test" else "5"))
+
+
 async def _site_control_value(key: str) -> dict:
     """Stored admin control document; {} when unset/unavailable.
 
@@ -3340,20 +3938,75 @@ async def _site_control_value(key: str) -> dict:
     reads: a settings outage must not take posting down platform-wide.
     (The admin read endpoint stays fail-closed so a save cannot clobber.)
     """
+    import time as _t
+    if _SITE_CONTROL_CACHE_S > 0:
+        _hit = _SITE_CONTROL_CACHE.get(key)
+        if _hit and _t.time() - _hit[0] < _SITE_CONTROL_CACHE_S:
+            return _hit[1]
     try:
         doc = await db.settings.find_one(
             {"_key": _site_control_doc_key(key)}, {"_id": 0, "value": 1})
     except Exception:
         return {}
     value = (doc or {}).get("value")
-    return value if isinstance(value, dict) else {}
+    value = value if isinstance(value, dict) else {}
+    if _SITE_CONTROL_CACHE_S > 0:
+        _SITE_CONTROL_CACHE[key] = (_t.time(), value)
+    return value
 
 
-_CATEGORIES_CACHE = {}  # (lang, cc) -> (expires_ts, serialized_bytes)
+_CATEGORIES_CACHE = {}  # (lang, cc, view, category) -> (expires, raw, gz, etag)
+# Catalog-override status is read before every categories cache hit;
+# cache it 15s so a hit costs zero DB queries (admin edits still
+# land within 15s, inside the payload's own 300s cache window).
+_CATALOG_STATUS_CACHE = {"at": 0.0, "value": ({}, True)}
+
+
+async def _catalog_status_cached():
+    import time as _t
+    if _t.time() - _CATALOG_STATUS_CACHE["at"] < 15:
+        return _CATALOG_STATUS_CACHE["value"]
+    value = await _site_control_value_status("catalog")
+    _CATALOG_STATUS_CACHE.update({"at": _t.time(), "value": value})
+    return value
+
+
+def _slim_categories(localized: list, view: str = "full",
+                     category_key: str = ""):
+    """Phase 2 scale: category payload slimming.
+
+    The full payload is ~747KB raw / ~142KB gzip (measured ar/SA):
+    every category's form `fields` (~660KB of it), all six
+    languages' `labels`, every country's dialect labels and search
+    synonyms -- shipped to the home page, which renders only
+    key/name/icon. Two opt-in shapes, default unchanged for
+    posting/search/detail clients that need fields:
+    * view=summary -- navigation shape: no fields, no labels dict,
+      no dialect map, no synonyms (subcategories kept, slimmed).
+    * category=<key> -- one category only (full or summary), for
+      detail/filter surfaces that need a single form definition.
+    Returns None for an unknown category_key (caller 404s)."""
+    out = localized
+    if category_key:
+        out = [c for c in out if c.get("key") == category_key]
+        if not out:
+            return None
+    if view != "summary":
+        return out
+    drop = {"fields", "labels", "label_ar_by_country",
+            "search_synonyms_ar", "countries"}
+    slimmed = []
+    for cat in out:
+        entry = {k: v for k, v in cat.items() if k not in drop}
+        entry["subcategories"] = [
+            {k: v for k, v in sub.items() if k not in drop}
+            for sub in cat.get("subcategories") or []]
+        slimmed.append(entry)
+    return slimmed
 
 
 @api.get("/meta/categories")
-async def get_categories(response: Response, lang: str = Query(default="ar", max_length=8), country_code: Optional[str] = Query(default=None, max_length=8)):
+async def get_categories(request: Request, response: Response, lang: str = Query(default="ar", max_length=8), country_code: Optional[str] = Query(default=None, max_length=8), view: str = Query(default="full", max_length=16), category: str = Query(default="", max_length=80)):
     _meta_cache(response, 300)
     lang = (lang or "ar").lower().strip()
     if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
@@ -3368,16 +4021,32 @@ async def get_categories(response: Response, lang: str = Query(default="ar", max
     if cc and cc not in supported_country_codes():
         raise HTTPException(400, "Unsupported country_code")
     cc = cc or None
+    view = (view or "full").lower().strip()
+    if view not in ("full", "summary"):
+        raise HTTPException(400, "Unsupported view")
+    category = (category or "").strip()
     # Load-test finding: localize+serialize of the ~655KB taxonomy ran
     # per request. Cache serialized bytes per (lang, cc) for 300s;
     # admin overrides below bypass/replace the cached payload.
     import time as _time
-    _ck = (lang, cc)
+    _ck = (lang, cc, view, category)
     _hit = _CATEGORIES_CACHE.get(_ck)
-    overrides, storage_ok = await _site_control_value_status("catalog")
+    overrides, storage_ok = await _catalog_status_cached()
     if _hit and _hit[0] > _time.time() and not overrides and storage_ok:
+        # Pre-serialized + pre-gzipped bytes: a hit must not re-run
+        # JSON serialization or GZipMiddleware over ~750KB (the
+        # single biggest per-request CPU cost in the load ladder).
+        _etag = _hit[3]
+        _hdrs = {"Cache-Control": "public, max-age=300",
+                 "ETag": f'"{_etag}"',
+                 "Vary": "Accept-Encoding"}
+        if (request.headers.get("if-none-match") or "").strip('"') == _etag:
+            return Response(status_code=304, headers=_hdrs)
+        if "gzip" in (request.headers.get("accept-encoding") or ""):
+            return Response(content=_hit[2], media_type="application/json",
+                            headers={**_hdrs, "Content-Encoding": "gzip"})
         return Response(content=_hit[1], media_type="application/json",
-                        headers={"Cache-Control": "public, max-age=300"})
+                        headers=_hdrs)
     localized = localize_categories(CATEGORIES, lang, cc)
     # Phase 4 (4S): admin catalog overrides are enforced, not just stored —
     # disabled categories disappear, custom ones appear, order applies.
@@ -3389,25 +4058,29 @@ async def get_categories(response: Response, lang: str = Query(default="ar", max
         localized = _apply_catalog_overrides(localized, overrides)
         for entry in localized:
             entry.setdefault("name", entry.get("name_ar") or entry.get("key"))
-        return localized
+        slimmed = _slim_categories(localized, view, category)
+        if slimmed is None:
+            raise HTTPException(404, "category not found")
+        return slimmed
+    slimmed = _slim_categories(localized, view, category)
+    if slimmed is None:
+        raise HTTPException(404, "category not found")
     if storage_ok:
+        import gzip as _gz
+        import hashlib as _hl
         import json as _json
-        _CATEGORIES_CACHE[_ck] = (_time.time() + 300,
-                                  _json.dumps(localized, ensure_ascii=False).encode())
-    return localized
+        _raw = _json.dumps(slimmed, ensure_ascii=False).encode()
+        _CATEGORIES_CACHE[_ck] = (
+            _time.time() + 300, _raw,
+            _gz.compress(_raw, compresslevel=6),
+            _hl.md5(_raw).hexdigest())
+    return slimmed
 
 
 # ============================================================
 # Cascading catalogs (cars + phones) — single source of truth, shared by
 # web and mobile so options never drift.
 # ============================================================
-@api.get("/meta/car-brands")
-async def meta_car_brands(response: Response):
-    from catalogs import car_brands, years_window
-    _meta_cache(response, 300)
-    return {"brands": car_brands(), "years": years_window(30)}
-
-
 @api.get("/meta/car-models")
 async def meta_car_models(brand: str = Query(..., max_length=80), response: Response = None):
     from catalogs import car_models
@@ -3420,13 +4093,6 @@ async def meta_car_trims(brand: str = Query(..., max_length=80), model: str = Qu
     from catalogs import car_trims
     _meta_cache(response, 300)
     return {"brand": brand, "model": model, "trims": car_trims(brand, model)}
-
-
-@api.get("/meta/phone-brands")
-async def meta_phone_brands(response: Response):
-    from catalogs import phone_brands
-    _meta_cache(response, 300)
-    return {"brands": phone_brands()}
 
 
 @api.get("/meta/phone-models")
@@ -3932,6 +4598,10 @@ async def update_me(body: MeUpdateIn, request: Request,
         # Round16-D: unique email/phone index raced the clash
         # precheck — that is a 409 conflict, never a 500.
         raise HTTPException(409, "البريد أو رقم الجوال مسجل لحساب آخر")
+    if "avatar_url" in update:
+        _replace_media_asset_bg(user.get("avatar_url"),
+                                update["avatar_url"],
+                                user["id"], "avatar_url")
     if _email_changed_to:
         # Round16-D: outstanding verify links were minted for the
         # OLD address — kill them (verify also binds the email, see
@@ -5367,8 +6037,15 @@ async def expo_send_push(tokens: list, title: str, body: str, data: Optional[dic
     """
     if not tokens:
         return {"sent": 0}
+    _lane = _notif_engine.classify_lane(
+        (data or {}).get("type") or "",
+        explicit=(data or {}).get("lane"))
+    _policy = _notif_engine.lane_policy(_lane)
     messages = [
-        {"to": t, "sound": "default", "title": title, "body": body, "data": data or {}, "priority": "high", "channelId": "default"}
+        {"to": t, "sound": "default", "title": title, "body": body,
+         "data": {**(data or {}), "lane": _lane},
+         "priority": _policy["expo_priority"],
+         "ttl": _policy["ttl_seconds"], "channelId": "default"}
         for t in tokens
     ]
     try:
@@ -6156,7 +6833,7 @@ async def apple_oauth_callback(request: Request):
 def _price_stats_query(country_code, category=None, subcategory=None,
                        exclude_id=None, city=None):
     """Smoke15-B: ONE comparable-sample law for every price statistic
-    (ai/price-suggest, listings/suggest-price, price-badge,
+    (listings/suggest-price, price-badge,
     price-position). Previously each hand-rolled
     {status:active, moderation:approved} — expired/demo/test-title/
     banned-seller rows moved the market, foreign-currency figures
@@ -6230,57 +6907,6 @@ def _validated_stats_category(raw) -> str:
             str(item.get("key") or "") == category for item in CATEGORIES):
         raise HTTPException(422, "التصنيف غير صالح")
     return category
-
-
-# ============================================================
-class PriceSuggestIn(BaseModel):
-    category: str = Field(min_length=1, max_length=80)
-    custom_fields: dict = Field(default_factory=dict)
-    title: str = Field(default="", max_length=200)
-    country_code: Optional[str] = Field(default=None, max_length=8)
-
-@api.post("/ai/price-suggest")
-async def ai_price_suggest(body: PriceSuggestIn):
-    # D17: same law as /listings/suggest-price — approved moderation
-    # only, one country, deterministic recent-first sample, currency
-    # from the country, country/currency/confidence echoed.
-    if len(body.custom_fields or {}) > 20:
-        raise HTTPException(422, "custom_fields too large")
-    _category = _validated_stats_category(body.category)
-    # Price statistics are never global: mixing currencies/markets produces a
-    # meaningless average. Missing/invalid selection follows the platform
-    # default, exactly like public discovery.
-    q, _cc, _currency_code = _price_stats_query(body.country_code, _category)
-    cursor = db.listings.find(q, {"_id": 0, "price": 1}).sort(
-        [("created_at", -1), ("id", -1)]).limit(100)
-    items = await cursor.to_list(length=100)
-    if len(items) < 2:
-        return {"suggested_min": None, "suggested_max": None, "average": None,
-                "median": None, "samples": len(items),
-                "confidence": "none", "country_code": _cc,
-                "currency": _currency_code, "currency_code": _currency_code,
-                "note": "لا توجد بيانات كافية بعد. كن أول من ينشر!"}
-    prices = _finite_prices(items)
-    if len(prices) < 2:
-        return {"suggested_min": None, "suggested_max": None, "average": None,
-                "median": None, "samples": len(prices),
-                "confidence": "none", "country_code": _cc,
-                "currency": _currency_code, "currency_code": _currency_code,
-                "note": "لا توجد بيانات كافية بعد. كن أول من ينشر!"}
-    avg = sum(prices) / len(prices)
-    p25 = prices[len(prices) // 4]
-    p75 = prices[(3 * len(prices)) // 4]
-    _mid = len(prices) // 2
-    median = prices[_mid] if len(prices) % 2 else (prices[_mid - 1] + prices[_mid]) / 2
-    confidence = ("high" if len(prices) >= 30 else
-                  "medium" if len(prices) >= 10 else
-                  "low" if len(prices) >= 5 else "very_low")
-    return {"suggested_min": round(p25, 2), "suggested_max": round(p75, 2),
-            "average": round(avg, 2), "median": round(median, 2),
-            "samples": len(prices), "confidence": confidence,
-            "country_code": _cc,
-            "currency": _currency_code, "currency_code": _currency_code,
-            "note": f"وسيط السوق بناءً على {len(prices)} إعلان مماثل معتمد"}
 
 
 # ============================================================
@@ -6761,22 +7387,237 @@ async def referral_leaderboard(request: Request, country_code: Optional[str] = N
 
 
 # ============================================================
-# Cloudinary upload signing
+# Unified media storage (Cloudinary + Cloudflare R2 dual-write)
 # ============================================================
+# Clients upload ONCE to POST /api/media/upload; the server writes
+# every planned replica (dual by default when both providers are
+# configured), records them in db.media_assets, and returns the
+# primary URL.  Quota overflow is decided before bytes move
+# (media_storage.plan_route) against db.media_storage_usage counters
+# reserved atomically below, so a full provider is skipped — never
+# written to and then discovered full.  The legacy signed direct
+# upload stays for old app versions while Cloudinary has quota.
+async def _media_usage_snapshot(cfg) -> dict:
+    usage = {}
+    for provider in _mstore.PROVIDERS:
+        used = cfg.baseline_used.get(provider, 0)
+        try:
+            doc = await db.media_storage_usage.find_one({"_id": provider})
+            if doc is not None:
+                used = int(doc.get("bytes_used") or 0)
+        except Exception as exc:
+            logger.warning(f"[media-storage] usage read {provider}: {exc}")
+        usage[provider] = max(0, used)
+    return usage
+
+
+async def _media_reserve(cfg, providers, size: int) -> bool:
+    """Atomically reserve ``size`` bytes on each provider.
+
+    Conditional increment (used + size <= quota) is the race guard:
+    concurrent uploads cannot both reserve the last bytes.  On any
+    failure earlier reservations are released and False is returned
+    so the caller re-plans (overflow/degrade) with fresh usage.
+    """
+    reserved = []
+    for provider in providers:
+        quota = cfg.quotas.get(provider, 0)
+        try:
+            await db.media_storage_usage.update_one(
+                {"_id": provider},
+                {"$setOnInsert": {
+                    "bytes_used": cfg.baseline_used.get(provider, 0),
+                    "objects": 0}},
+                upsert=True)
+            query = {"_id": provider}
+            if quota:
+                query["bytes_used"] = {"$lte": quota - size}
+            res = await db.media_storage_usage.update_one(
+                query, {"$inc": {"bytes_used": size, "objects": 1}})
+            if not getattr(res, "matched_count", 0):
+                await _media_release(reserved, size)
+                return False
+            reserved.append(provider)
+        except Exception as exc:
+            logger.warning(f"[media-storage] reserve {provider}: {exc}")
+            await _media_release(reserved, size)
+            return False
+    return True
+
+
+async def _media_release(providers, size: int) -> None:
+    for provider in providers or []:
+        try:
+            await db.media_storage_usage.update_one(
+                {"_id": provider},
+                {"$inc": {"bytes_used": -int(size), "objects": -1}})
+        except Exception as exc:
+            logger.warning(f"[media-storage] release {provider}: {exc}")
+
+
+def _replace_media_asset_bg(old, new, owner_id, field) -> None:
+    """POST90: after a profile/storefront/resume row has been saved
+    with its new media URL (or cleared), delete the asset it used
+    to point at (all replicas, refcount-guarded, quota-once,
+    failures queued for the retry worker). Background + best
+    effort like listing-media cleanup: a slow provider must not
+    stall the save, and the orphan sweep is the backstop.
+    External URLs (OAuth avatars) and another user's asset are
+    never touched (media_storage.replace_asset enforces both)."""
+    if not old or str(old).strip() == str(new or "").strip():
+        return
+
+    async def _run():
+        try:
+            outcome = await _mstore.replace_asset(
+                db, _mstore.load_config(), old, new,
+                owner_id=owner_id, field=field)
+            if outcome.get("status") not in (
+                    "deleted", "no_asset", "same_asset",
+                    "external_skipped", "already_deleted"):
+                logger.info(
+                    f"[media-replace] {field} owner={owner_id} "
+                    f"{outcome.get('status')}")
+        except Exception as exc:
+            logger.warning(f"[media-replace] {field}: {exc}")
+
+    try:
+        asyncio.create_task(_run())
+    except RuntimeError:
+        pass  # no loop: orphan sweep remains the backstop
+
+
+@api.post("/media/upload")
+async def media_upload(file: UploadFile = File(...),
+                       folder: str = Form("listings"),
+                       resource_type: str = Form("image"),
+                       user: dict = Depends(get_current_user)):
+    """Unified upload: dual-write / single / quota-overflow routing."""
+    raw = file.file
+    try:
+        raw.seek(0, 2)
+        size = raw.tell()
+        raw.seek(0)
+        head = raw.read(16)
+        raw.seek(0)
+    except Exception:
+        raise HTTPException(422, "تعذر قراءة الملف المرفوع")
+    try:
+        ext = _mstore.validate_media(
+            folder=folder, resource_type=resource_type,
+            filename=file.filename or "", content_type=file.content_type or "",
+            size=size, head=head)
+    except _mstore.InvalidMedia as exc:
+        raise HTTPException(422, str(exc))
+    cfg = _mstore.load_config()
+    key = _mstore.new_asset_key(folder, user["id"], ext)
+    plan = None
+    for _attempt in range(3):
+        usage = await _media_usage_snapshot(cfg)
+        try:
+            plan = _mstore.plan_route(cfg, folder=folder, size=size,
+                                      usage=usage)
+        except _mstore.MediaStorageError as exc:
+            raise HTTPException(exc.status, str(exc))
+        if await _media_reserve(cfg, plan.providers, size):
+            break
+        plan = None  # lost a quota race: re-plan with fresh usage
+    if plan is None:
+        raise HTTPException(
+            507, "media storage quota exceeded on every configured provider")
+    try:
+        result = await asyncio.to_thread(
+            _mstore.upload_to_plan, cfg, plan, raw, key=key,
+            resource_type=resource_type,
+            content_type=file.content_type or "application/octet-stream",
+            size=size)
+    except Exception as exc:
+        await _media_release(plan.providers, size)
+        logger.warning(f"[media-storage] upload failed key={key}: {exc}")
+        raise HTTPException(502, "فشل رفع الوسائط — حاول مرة أخرى")
+    asset_id = str(uuid.uuid4())
+    replicas = [{**r, "reserved_bytes": size} for r in result["replicas"]]
+    try:
+        await db.media_assets.insert_one({
+            "id": asset_id, "owner_id": user["id"], "folder": folder,
+            "resource_type": resource_type, "key": key,
+            "primary_provider": result["primary_provider"],
+            "primary_url": result["url"], "replicas": replicas,
+            "bytes": size, "degraded": result["degraded"],
+            "route_reason": result["route_reason"], "status": "active",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+    except Exception as exc:
+        # Never leave an unregistered dual asset behind: roll both
+        # replicas back and release the quota reservations.
+        logger.warning(f"[media-storage] registry insert {key}: {exc}")
+        for replica in replicas:
+            try:
+                await asyncio.to_thread(
+                    _mstore.get_provider(cfg, replica["provider"]).delete,
+                    replica["key"], resource_type)
+            except Exception:
+                pass
+        await _media_release(plan.providers, size)
+        raise HTTPException(502, "فشل رفع الوسائط — حاول مرة أخرى")
+    return {
+        "url": result["url"], "secure_url": result["url"],
+        "asset_id": asset_id, "folder": folder,
+        "resource_type": resource_type, "bytes": size,
+        "primary_provider": result["primary_provider"],
+        "replicas": [{"provider": r["provider"], "url": r["url"]}
+                     for r in replicas],
+        "degraded": result["degraded"],
+        "route_reason": result["route_reason"],
+    }
+
+
+@api.get("/media/storage/status")
+async def media_storage_status(user: dict = Depends(get_current_user)):
+    """Secret-free storage mode/quota status (owner diagnostics)."""
+    cfg = _mstore.load_config()
+    usage = await _media_usage_snapshot(cfg)
+    status = cfg.public_status()
+    for provider, info in status["providers"].items():
+        info["used_bytes"] = usage.get(provider, 0)
+        quota = info.get("quota_bytes")
+        info["remaining_bytes"] = (max(0, quota - usage.get(provider, 0))
+                                   if quota else None)
+    return status
+
+
 @api.get("/cloudinary/signature")
 async def cloudinary_signature(
     resource_type: str = Query("image"),
     folder: str = Query("listings"),
     user: dict = Depends(get_current_user),
 ):
+    """Legacy direct-to-Cloudinary signing for old app versions.
+
+    Refused (409, use /api/media/upload) when routing would not send
+    this folder to Cloudinary — r2 mode, or Cloudinary quota already
+    exhausted — so legacy clients can never silently breach quota or
+    bypass the dual-write registry.
+    """
     if resource_type not in ("image", "video", "raw"):
         raise HTTPException(400, "Invalid resource_type")
     # Exact folder only: a prefix check signed listings_evil/<id> and
     # listings/../../<other> traversals (smoke round 6).
     if folder not in ("listings", "stories", "avatars", "ads", "chat", "resumes"):
         raise HTTPException(400, "Invalid folder")
+    cfg = _mstore.load_config()
+    if not cfg.cloudinary_configured:
+        raise HTTPException(503, "Cloudinary is not configured")
+    if cfg.mode == "r2":
+        raise HTTPException(409, "use /api/media/upload (storage mode: r2)")
+    quota = cfg.quotas.get("cloudinary", 0)
+    if quota:
+        usage = await _media_usage_snapshot(cfg)
+        if usage.get("cloudinary", 0) >= quota:
+            raise HTTPException(
+                409, "use /api/media/upload (cloudinary quota exhausted; "
+                     "uploads overflow to the other provider)")
     folder_with_user = f"{folder}/{user['id']}"
-
     timestamp = int(time.time())
     params = {"timestamp": timestamp, "folder": folder_with_user}
     sig = cloudinary.utils.api_sign_request(params, os.environ["CLOUDINARY_API_SECRET"])
@@ -6787,6 +7628,8 @@ async def cloudinary_signature(
         "api_key": os.environ["CLOUDINARY_API_KEY"],
         "folder": folder_with_user,
         "resource_type": resource_type,
+        "storage_mode": cfg.mode,
+        "primary_provider": cfg.primary,
     }
 
 
@@ -6897,11 +7740,12 @@ def _re_license_block(item: dict):
 def _validate_listing_media_for_user(user: dict, images: Optional[list], videos: Optional[list], custom_fields: Optional[dict]) -> None:
     """Validate listing-media cardinality and signed-upload ownership.
 
-    The clients obtain Cloudinary signatures for `listings/<user-id>`. Once a
-    Cloudinary account is configured, accepting another host, a different
-    resource type, or a URL from another user's folder would permit attachment
-    substitution. Legacy local/test environments with no configured cloud name
-    keep the structural checks but do not require a production host.
+    Media may live on Cloudinary, on R2, or on both (dual-write; the
+    stored URL is the primary replica).  Once any provider is
+    configured, accepting another host, a different resource type, or
+    a URL from another user's folder would permit attachment
+    substitution.  Legacy local/test environments with no configured
+    provider keep the structural checks only.
     """
     image_urls = list(images or [])
     video_urls = list(videos or [])
@@ -6911,27 +7755,27 @@ def _validate_listing_media_for_user(user: dict, images: Optional[list], videos:
     candidates = [(url, "image") for url in image_urls] + [(url, "video") for url in video_urls]
     if model_url:
         candidates.append((model_url, "raw"))
-    cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME", "").strip()
-    expected_folder = f"/listings/{user.get('id', '')}/"
+    cfg = _mstore.load_config()
     from urllib.parse import urlparse
     for url, resource_type in candidates:
         if not isinstance(url, str) or len(url) > 2048:
             raise HTTPException(422, "رابط الوسائط غير صالح")
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or not parsed.netloc:
+        parsed_url = urlparse(url)
+        if parsed_url.scheme != "https" or not parsed_url.netloc:
             raise HTTPException(422, "يجب استخدام رابط وسائط HTTPS")
-        if not cloud_name:
+        # Enforce on partial config too (cloud name / R2 public base
+        # alone identifies our media hosts, even before upload keys).
+        if not (cfg.cloudinary_cloud or cfg.r2_public_base):
             continue
-        # Anchored exact shape: substring checks let
-        # upload/listings/<me>/v1/listings/<victim>/x pass validation
-        # while cleanup extracted listings/<victim>/x and destroyed it.
-        import re as _re2
-        _pat = (r"^/" + _re2.escape(cloud_name) + r"/" + resource_type +
-                r"/upload/(v\d+/)?listings/" +
-                _re2.escape(str(user.get("id", ""))) + r"/[^/]+$")
-        if parsed.netloc != "res.cloudinary.com" or not _re2.match(_pat, parsed.path):
+        parsed = _mstore.parse_media_url(url, cfg)
+        # Anchored exact shape listings/<me>/<file>: substring checks
+        # let upload/listings/<me>/v1/listings/<victim>/x pass while
+        # cleanup extracted listings/<victim>/x and destroyed it.
+        if (not parsed or parsed["resource_type"] != resource_type
+                or len(parsed["key"].split("/")) != 3
+                or not parsed["key"].startswith("listings/")
+                or not _mstore.url_owned_by(parsed, user.get("id", ""))):
             raise HTTPException(403, "الوسائط يجب أن تكون مرفوعة ضمن مساحة حسابك")
-
 
 # ============================================================
 # Batch3 slice A: seller dashboard + quality score + appeal +
@@ -7233,6 +8077,17 @@ def _validate_permit_fields(category, custom_fields) -> None:
 # exact same media URL reused by another seller is detected without
 # ever fetching an attacker-chosen address (SSRF law).
 _MEDIA_FETCH_HOSTS = {"res.cloudinary.com"}
+
+
+def _media_fetch_hosts() -> set:
+    hosts = set(_MEDIA_FETCH_HOSTS)
+    base = _mstore.load_config().r2_public_base
+    if base:
+        from urllib.parse import urlparse as _up
+        host = _up(base).netloc.lower()
+        if host:
+            hosts.add(host)
+    return hosts
 _MEDIA_FETCH_MAX_BYTES = 3 * 1024 * 1024
 _MEDIA_HASH_MAX_IMAGES = 10
 
@@ -7241,7 +8096,7 @@ async def _fetch_image_bytes(url: str):
     from urllib.parse import urlparse
     parsed = urlparse(url or "")
     if parsed.scheme != "https" or \
-            parsed.netloc.lower() not in _MEDIA_FETCH_HOSTS:
+            parsed.netloc.lower() not in _media_fetch_hosts():
         return None
     try:
         async with httpx.AsyncClient(
@@ -7449,67 +8304,88 @@ async def _compute_listing_risk(*, user, country_code, category,
     if fingerprints is None:
         fingerprints = await _media_fingerprints(
             images, max_images=max_images)
-    duplicate_of, same_seller_reuse = await _duplicate_photo_signal(
-        fingerprints, country_code=country_code,
-        seller_id=user["id"], exclude_listing_id=exclude_listing_id,
-        subject_created_at=subject_created_at)
-    dup_identifier = await _duplicate_identifier_signal(
-        identifiers, country_code=country_code, seller_id=user["id"],
-        exclude_listing_id=exclude_listing_id,
-        subject_created_at=subject_created_at)
-
-    percentile = None
-    price_ratio = None
+    # Load-beyond50: the five risk signals below are independent
+    # reads (duplicate photo / identifier / comparable prices /
+    # prior-approved count / own-title scan) that ran sequentially
+    # on every publish -- post was the slowest kind at saturation.
+    # Concurrent fetch, identical signal assembly afterwards.
     subject = {"price": price, "currency_code": None,
                "currency": None, "custom_fields": {},
                "listing_format": "standard"}
-    if _subject_price_comparable(subject, country_code):
-        prices, scope = await _comparable_prices(
+    _comparable = _subject_price_comparable(subject, country_code)
+    _new_account = False
+    if category in _trust_core.HIGH_VALUE_CATEGORIES:
+        _created = _trust_core.parse_dt(user.get("created_at"))
+        _new_account = bool(_created and datetime.now(timezone.utc)
+                            - _created < timedelta(
+                                days=_trust_core.NEW_ACCOUNT_DAYS))
+    norm_title = " ".join(str(title or "").strip().lower().split())
+
+    async def _prices():
+        if not _comparable:
+            return [], None
+        return await _comparable_prices(
             country_code, category, subcategory, city,
             exclude_id=exclude_listing_id)
-        if prices:
-            percentile = _trust_core.price_percentile_block(
-                price, prices, scope,
-                computed_at=datetime.now(timezone.utc).isoformat())
-            if percentile and percentile.get("median"):
-                price_ratio = float(price) / percentile["median"]
 
-    # Brand-new account in a high-value category.
-    new_high_value = False
-    if category in _trust_core.HIGH_VALUE_CATEGORIES:
-        created = _trust_core.parse_dt(user.get("created_at"))
-        now = datetime.now(timezone.utc)
-        if created and now - created < timedelta(
-                days=_trust_core.NEW_ACCOUNT_DAYS):
-            new_high_value = True
-        else:
-            prior = await db.listings.count_documents({
-                "user_id": user["id"], "country_code": country_code,
-                "$or": [{"moderation": "approved"},
-                        {"moderation": {"$exists": False}},
-                        {"moderation": None}]})
-            new_high_value = prior == 0
+    async def _prior():
+        if category not in _trust_core.HIGH_VALUE_CATEGORIES \
+                or _new_account:
+            return None
+        return await db.listings.count_documents({
+            "user_id": user["id"], "country_code": country_code,
+            "$or": [{"moderation": "approved"},
+                    {"moderation": {"$exists": False}},
+                    {"moderation": None}]})
 
-    # Repeated near-identical own listings (same normalized title,
-    # same market, still live-ish). The listing being edited is
-    # excluded so an edit never counts itself.
-    repeated = 0
-    norm_title = " ".join(str(title or "").strip().lower().split())
-    if norm_title:
+    async def _own_rows():
+        if not norm_title:
+            return []
         own_query = {
             "user_id": user["id"], "country_code": country_code,
             "status": {"$in": ["active", "paused"]},
         }
         if exclude_listing_id:
             own_query["id"] = {"$ne": exclude_listing_id}
-        own_rows = await db.listings.find(
+        return await db.listings.find(
             own_query, {"_id": 0, "title": 1, "price": 1}).sort(
             [("created_at", -1)]).limit(100).to_list(length=100)
-        for row in own_rows:
-            other_title = " ".join(
-                str(row.get("title") or "").strip().lower().split())
-            if other_title == norm_title:
-                repeated += 1
+
+    ((duplicate_of, same_seller_reuse), dup_identifier,
+     (prices, scope), prior, own_rows) = await asyncio.gather(
+        _duplicate_photo_signal(
+            fingerprints, country_code=country_code,
+            seller_id=user["id"],
+            exclude_listing_id=exclude_listing_id,
+            subject_created_at=subject_created_at),
+        _duplicate_identifier_signal(
+            identifiers, country_code=country_code,
+            seller_id=user["id"],
+            exclude_listing_id=exclude_listing_id,
+            subject_created_at=subject_created_at),
+        _prices(), _prior(), _own_rows())
+
+    percentile = None
+    price_ratio = None
+    if prices:
+        percentile = _trust_core.price_percentile_block(
+            price, prices, scope,
+            computed_at=datetime.now(timezone.utc).isoformat())
+        if percentile and percentile.get("median"):
+            price_ratio = float(price) / percentile["median"]
+
+    # Brand-new account in a high-value category.
+    new_high_value = _new_account or prior == 0
+
+    # Repeated near-identical own listings (same normalized title,
+    # same market, still live-ish). The listing being edited is
+    # excluded so an edit never counts itself.
+    repeated = 0
+    for row in own_rows:
+        other_title = " ".join(
+            str(row.get("title") or "").strip().lower().split())
+        if other_title == norm_title:
+            repeated += 1
 
     url_hashes = [f["url_hash"] for f in fingerprints]
     dhashes = [f["dhash"] for f in fingerprints if f.get("dhash")]
@@ -7610,6 +8486,7 @@ def _owner_listing_response(item: dict) -> dict:
     out = dict(item or {})
     for key in ("media_hashes", "media_hash_bands",
                 "duplicate_photo_of", "search_blob",
+                "search_tokens", "search_prefixes",
                 "price_percentile_snapshot", "possession_challenge",
                 "seller_type_declared_trader"):
         out.pop(key, None)
@@ -8929,9 +9806,14 @@ async def rental_return(rental_id: str, body: RentalPhotosIn,
 async def short_video_feed(request: Request,
                            country_code: Optional[str] = None,
                            category: Optional[str] = None,
-                           limit: int = Query(20, ge=1, le=20)):
+                           limit: int = Query(20, ge=1, le=20),
+                           cursor: Optional[str] = Query(
+                               default=None, max_length=240)):
     """Short-video listings (declared ≤90s) inside one market, over
-    the existing video pipeline. Block/hidden parity with stories."""
+    the existing video pipeline. Block/hidden parity with stories.
+    Keyset cursor on (created_at, id) — same composite/encoding as
+    the discovery feed — so Reels pages past the first 20 without
+    skip(); a malformed cursor is a 400, never a silent restart."""
     extra = {"short_video.enabled": True,
              "videos.0": {"$exists": True}}
     if category:
@@ -8944,15 +9826,33 @@ async def short_video_feed(request: Request,
         viewer["id"], country_code) if viewer else []
     if hidden:
         extra.setdefault("$and", []).append({"id": {"$nin": hidden}})
+    # isinstance guard: direct (non-HTTP) callers see the Query(...)
+    # default object, which is truthy — never treat it as a cursor.
+    cursor = cursor if isinstance(cursor, str) and cursor else None
+    clause = _feed_cursor_clause(cursor) if cursor else None
+    if cursor and clause is None:
+        raise HTTPException(
+            400, "cursor must be a next_cursor value from a "
+                 "previous response")
+    if clause:
+        extra.setdefault("$and", []).append(clause)
     query = public_listing_filter_for_country(country_code, extra)
+    # limit+1 probe: has_more/next_cursor without a count query.
     items = await db.listings.find(query, CARD_PROJECTION).sort(
-        [("created_at", -1), ("id", -1)]).limit(limit).to_list(
-        length=limit)
+        [("created_at", -1), ("id", -1)]).limit(limit + 1).to_list(
+        length=limit + 1)
+    has_more = len(items) > limit
+    items = items[:limit]
     await _attach_card_extras(items, _card_lang(request))
     for item in items:
         _strip_auction_secrets(item)
         _public_feed_scrub(item)
-    return {"items": items, "total": len(items),
+    return {"items": items,
+            # Exact only when the chain is exhausted; null while a
+            # next page exists (never a page-size "total").
+            "total": None if has_more else len(items),
+            "next_cursor": (_encode_feed_cursor(items[-1])
+                            if has_more and items else None),
             "country_code": country_code_or_default(country_code)}
 
 
@@ -9422,9 +10322,33 @@ async def _attach_adjacent_detail(item: dict) -> dict:
     public scrub in their public shapes."""
     seller = item.get("seller") or {}
     cc = country_code_or_default(item.get("country_code"), "SA")
-    record = None
-    if seller.get("id"):
-        record = await _vacation_record(seller["id"], cc)
+    # Load-beyond50: vacation record, verification row and the
+    # sold-deal row are independent reads keyed off ids already in
+    # hand; they ran as three sequential round-trips on every
+    # detail hit. Fetch concurrently, assemble identically.
+    async def _vac():
+        return await _vacation_record(seller["id"], cc) \
+            if seller.get("id") else None
+    async def _verif():
+        if not seller.get("id"):
+            return None
+        return await db.users.find_one(
+            {"id": seller["id"]},
+            {"_id": 0, "verified": 1, "phone_verified": 1,
+             "email_verified": 1, "identity_verified_at": 1,
+             "identity_expires_at": 1, "identity_method": 1,
+             "phone_verified_at": 1, "email_verified_at": 1,
+             "licence_declared": 1, "licence_verified_at": 1,
+             "licence_expires_at": 1}) or {}
+    async def _deal():
+        if item.get("status") != "sold":
+            return None
+        return await db.deal_confirmations.find_one(
+            {"listing_id": item["id"], "country_code": cc,
+             "status": "confirmed"},
+            {"_id": 0, "final_price": 1, "currency_code": 1,
+             "confirmed_at": 1, "consent_public": 1})
+    record, _vrow, deal = await asyncio.gather(_vac(), _verif(), _deal())
     if _adj.vacation_active(record):
         item["seller_vacation"] = {
             "ends_at": record.get("ends_at"),
@@ -9434,15 +10358,7 @@ async def _attach_adjacent_detail(item: dict) -> dict:
     # Final sweep B: seller verification levels on detail (declared
     # vs verified honestly; licence masked, hash never leaves).
     item["seller_verification"] = None
-    if seller.get("id"):
-        _vrow = await db.users.find_one(
-            {"id": seller["id"]},
-            {"_id": 0, "verified": 1, "phone_verified": 1,
-             "email_verified": 1, "identity_verified_at": 1,
-             "identity_expires_at": 1, "identity_method": 1,
-             "phone_verified_at": 1, "email_verified_at": 1,
-             "licence_declared": 1, "licence_verified_at": 1,
-             "licence_expires_at": 1}) or {}
+    if _vrow is not None:
         if isinstance(_vrow.get("licence_declared"), dict):
             _vrow["licence_declared"] = {
                 k: v for k, v in _vrow["licence_declared"].items()
@@ -9450,19 +10366,13 @@ async def _attach_adjacent_detail(item: dict) -> dict:
         item["seller_verification"] = _trust.verification_block(
             _vrow)
     item["confirmed_sold_price"] = None
-    if item.get("status") == "sold":
-        deal = await db.deal_confirmations.find_one(
-            {"listing_id": item["id"], "country_code": cc,
-             "status": "confirmed"},
-            {"_id": 0, "final_price": 1, "currency_code": 1,
-             "confirmed_at": 1, "consent_public": 1})
-        consent = (deal or {}).get("consent_public") or {}
-        if deal and len(consent) == 2 and all(consent.values()):
-            item["confirmed_sold_price"] = {
-                "price": deal["final_price"],
-                "currency_code": deal.get("currency_code"),
-                "confirmed_at": deal.get("confirmed_at"),
-                "basis": "both_parties_confirmed"}
+    consent = (deal or {}).get("consent_public") or {}
+    if deal and len(consent) == 2 and all(consent.values()):
+        item["confirmed_sold_price"] = {
+            "price": deal["final_price"],
+            "currency_code": deal.get("currency_code"),
+            "confirmed_at": deal.get("confirmed_at"),
+            "basis": "both_parties_confirmed"}
     return item
 
 
@@ -12687,6 +13597,32 @@ async def seller_dashboard(response: Response,
     }
 
 
+def _enforce_no_fee_job(category, custom_fields, title,
+                        description, price, city):
+    """Axis 1/5 closure: the no-fee job rule is enforced at
+    posting, not just reported by GET /no-fee-job. Employer
+    offers must disclose a salary figure and must never ask
+    the seeker for money (title/description scan). Seekers
+    are exempt from the salary disclosure."""
+    if category != "jobs":
+        return
+    cf = custom_fields or {}
+    if _novel3.job_fee_request(f"{title or ''} {description or ''}"):
+        raise HTTPException(
+            422, "وظيفة بلا رسوم أبدًا: ممنوع طلب أي مال أو رسوم "
+                 "من الباحث عن العمل")
+    if str(cf.get("post_type") or "") == "offer":
+        salary = cf.get("salary_min") or cf.get("salary_max") or price
+        if not salary:
+            raise HTTPException(
+                422, "salary_min: عرض الوظيفة يجب أن يفصح عن "
+                     "الراتب (وظيفة بلا رسوم أبدًا)")
+        if not (city or cf.get("work_location")
+                or cf.get("location")):
+            raise HTTPException(
+                422, "city: عرض الوظيفة يجب أن يفصح عن مكان العمل")
+
+
 @api.post("/listings")
 async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)):
     if not body.category:
@@ -12781,6 +13717,9 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         listing_format=_listing_format)
     if _cf_errors:
         raise HTTPException(422, "؛ ".join(_cf_errors))
+    _enforce_no_fee_job(body.category, custom_fields, body.title,
+                        body.description, body.price,
+                        body.city or body.city_id)
     _validate_re_license(body.category, effective_cc, custom_fields)
     # Batch4: declared permit formats, mandatory defect disclosure
     # (vehicles/phones/electronics offers cannot publish without
@@ -13007,10 +13946,10 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         is_banned = True
     # Final sweep A: posting during vacation mode in this market
     # starts paused (auto-resumes with the rest on return).
-    _vac_row = await db.users.find_one(
-        {"id": user["id"]}, {"_id": 0, "vacation_modes": 1})
-    _vac = ((_vac_row or {}).get("vacation_modes") or {}).get(
-        effective_cc)
+    # Load-beyond50: get_current_user already loaded the full user
+    # row this request; re-fetching it for vacation_modes was a
+    # redundant round-trip on the publish path.
+    _vac = (user.get("vacation_modes") or {}).get(effective_cc)
     if _adj.vacation_active(_vac, _now_dt):
         doc["status"] = "paused"
         doc["vacation_paused"] = True
@@ -13018,7 +13957,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         doc["paused_at"] = _now_dt.isoformat()
     doc["seller_type_declared_trader"] = \
         _seller_filters.declared_trader_materialized(doc)
-    doc["search_blob"] = build_search_blob(doc)
+    apply_search_index(doc)
     # Generate SEO-friendly slug. Always include short suffix for uniqueness so
     # parallel creates with similar titles never collide.
     base_slug = _slugify(body.title)
@@ -13030,18 +13969,25 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     # response-only, the stored fields are risk_score/level/reasons.
     doc["risk_summary"] = _risk_public_summary(_risk_result)
     doc["price_percentile"] = _risk_result["price_percentile"]
-    _cache_invalidate()
-    await _analytics_event("listing_created", user_id=user["id"],
-                           country_code=effective_cc, listing_id=listing_id)
-    if doc.get("moderation") == "approved":
-        await _analytics_event("listing_published", user_id=user["id"],
-                               country_code=effective_cc,
-                               listing_id=listing_id)
+    _cache_invalidate_country(effective_cc)
+    # Load-4000: analytics inserts + coins earn are independent
+    # post-insert writes; they were 3 sequential round-trips on the
+    # publish response path. Same writes, concurrently.
+    async def _earn():
         # Slice B publish earn (pending 48h). Never blocks publish.
         try:
             await _coins_on_listing_approved(doc)
         except Exception as _ce:
             logger.warning(f"[coins] publish earn {listing_id}: {_ce}")
+    _post_writes = [_analytics_event(
+        "listing_created", user_id=user["id"],
+        country_code=effective_cc, listing_id=listing_id)]
+    if doc.get("moderation") == "approved":
+        _post_writes.append(_analytics_event(
+            "listing_published", user_id=user["id"],
+            country_code=effective_cc, listing_id=listing_id))
+        _post_writes.append(_earn())
+    await asyncio.gather(*_post_writes)
 
     # If a banned word or suspicious pattern triggered moderation, ping all admins
     # with the specific flag codes so the queue at /admin/listings/pending is actionable.
@@ -13049,8 +13995,8 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         try:
             admins = await db.users.find({"role": "admin"}, {"_id": 0, "id": 1}).limit(10).to_list(length=10)
             flags_summary = ", ".join(mod_flags[:3]) or "محتوى مشبوه"
-            for adm in admins:
-                await _send_user_notification(
+            await asyncio.gather(*[
+                _send_user_notification(
                     user_id=adm["id"],
                     template="moderation_flagged",
                     params={"title": (body.title or '')[:50], "flags": flags_summary},
@@ -13058,7 +14004,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
                     url=f"/admin/listings/{listing_id}",
                     extra_data={"listing_id": listing_id, "flags": mod_flags},
                     pref_key="broadcasts",
-                )
+                ) for adm in admins])
         except Exception as e:
             logger.warning(f"[mod] admin notify failed: {e}")
 
@@ -13069,14 +14015,32 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         asyncio.create_task(_generate_listing_seo_localizations(doc))
 
     # Smart notification: tell users who recently viewed the same category.
-    if doc.get("moderation") == "approved":
+    if doc.get("moderation") == "approved" and \
+            os.environ.get("JOB_QUEUE_MODE") in ("redis", "memory"):
+        # Scale: durable fan-out via Redis Streams (scale_layer)
+        # instead of fire-and-forget create_task, which loses work
+        # on restart and is unbounded under a publish burst. A
+        # worker (backend/scale_worker.py or JOB_QUEUE_INLINE_WORKER=1)
+        # runs the same dispatchers; dedupe makes overlap harmless.
+        _ensure_inline_queue_worker()
+        # POST90: same priority-queue singleton the inline worker
+        # drains (memory mode breaks if producer/worker differ);
+        # tenant = market, the platform isolation unit, for the
+        # per-tenant fairness cap. Deploy order: worker first
+        # (see _ensure_inline_queue_worker).
+        asyncio.create_task(_scalef.get_priority_queue().enqueue(
+            "listing_fanout", {"listing_id": doc.get("id")},
+            dedupe_key=f"listing_fanout:{doc.get('id')}",
+            tenant=str(doc.get("country_code") or "")))
+    elif doc.get("moderation") == "approved":
         asyncio.create_task(_notify_category_watchers(doc))
         # Saved-search alerts (remaining-items A): alerts_enabled was
         # stored/shown but never dispatched. Publish hook here +
         # admin-approve; the worker sweep is the fallback. Pending
         # moderation never alerts (dispatch re-checks public state).
-        asyncio.create_task(_dispatch_saved_search_alerts_bg(doc))
-        asyncio.create_task(_dispatch_wanted_matches_bg(doc))
+        if os.environ.get("JOB_QUEUE_MODE") not in ("redis", "memory"):
+            asyncio.create_task(_dispatch_saved_search_alerts_bg(doc))
+            asyncio.create_task(_dispatch_wanted_matches_bg(doc))
 
     # Async AI moderation pass (Gemini classifier). Re-flags risky listings.
     # CRITICAL: must NOT block the HTTP response. We use asyncio.ensure_future
@@ -13495,10 +14459,19 @@ async def list_listing_offers(listing_id: str, country_code: Optional[str] = Non
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     if str(country_code or active_cc).upper().strip() != active_cc:
         raise HTTPException(409, "الدولة المختارة لا تطابق دولة الحساب")
-    listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": listing_id}), {"_id": 0, "user_id": 1})
+    # Phase1 audit: owner surface — offers on an expired/paused/sold
+    # listing are still the owner's to review; the public filter made
+    # them unreachable (403). Country isolation stays hard.
+    listing = await db.listings.find_one(
+        {"id": listing_id, "country_code": active_cc},
+        {"_id": 0, "user_id": 1})
     if not listing or listing.get("user_id") != user["id"]:
         raise HTTPException(403, "غير مصرح")
-    return await db.listing_offers.find({"listing_id": listing_id}, {"_id": 0}).sort("updated_at", -1).to_list(length=200)
+    # Offers inherit the listing's country (checked above); legacy
+    # rows may lack country_code, so no second filter here.
+    return await db.listing_offers.find(
+        {"listing_id": listing_id},
+        {"_id": 0}).sort("updated_at", -1).to_list(length=200)
 
 @api.get("/offers/mine")
 async def my_listing_offers(role: str = "all", country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
@@ -13645,9 +14618,19 @@ CARD_PROJECTION = {
 
 
 def _card_lang(request) -> str:
+    # Phase B: ?lang= wins over the header. The query string is in
+    # the CDN cache key, the header is not -- clients send both,
+    # and the edge-cached variant must be the one the URL names.
     lang = ""
     if request is not None:
-        lang = str(request.headers.get("x-haraj-language") or "").lower()
+        params = getattr(request, "query_params", None) or {}
+        try:
+            lang = str(params.get("lang") or "").lower()
+        except Exception:
+            lang = ""
+        if lang not in ("ar", "en", "ur", "hi", "bn", "fr"):
+            lang = str(request.headers.get(
+                "x-haraj-language") or "").lower()
     return lang if lang in ("ar", "en", "ur", "hi", "bn", "fr") else "ar"
 
 
@@ -13672,6 +14655,18 @@ def _attach_card_facts(items, lang="ar", prune=True):
     return items
 
 
+# Load-ladder (2026-12-12): seller signals were 5 sequential Mongo
+# queries on EVERY card page / detail (the "8 queries per browse").
+# Cache per seller for a short TTL (badge/type may lag <=TTL; the
+# listings payload cache already lags 60s) and fetch misses with
+# the 5 queries in parallel. TTL=0 under APP_ENV=test unless set
+# explicitly, so tests always see exact post-mutation state.
+_SELLER_SIGNALS_CACHE: dict = {}
+_SELLER_SIGNALS_TTL = float(os.environ.get(
+    "SELLER_SIGNALS_TTL",
+    "0" if os.environ.get("APP_ENV") == "test" else "30"))
+
+
 async def _seller_signals_map(seller_ids) -> dict:
     """Batch seller signals for a page of cards: honest trust tier
     (5B) + the Slice C individual/trader inputs (storefront/account
@@ -13683,11 +14678,24 @@ async def _seller_signals_map(seller_ids) -> dict:
     "active_by_country": {cc: count}}}; a missing user row stays None
     so callers never present an unchecked "individual" as fact.
     """
-    ids = sorted({str(i) for i in (seller_ids or []) if i})
-    if not ids:
+    import time as _t
+    all_ids = sorted({str(i) for i in (seller_ids or []) if i})
+    if not all_ids:
         return {}
-    try:
-        users = {}
+    cached = {}
+    ids = []
+    now = _t.time()
+    for sid in all_ids:
+        hit = _SELLER_SIGNALS_CACHE.get(sid) if _SELLER_SIGNALS_TTL > 0 else None
+        if hit and hit[0] > now:
+            cached[sid] = hit[1]
+        else:
+            ids.append(sid)
+    if not ids:
+        return cached
+
+    async def _users():
+        out = {}
         async for u in db.users.find(
                 {"id": {"$in": ids}},
                 {"_id": 0, "id": 1, "verified": 1, "email_verified": 1,
@@ -13696,14 +14704,15 @@ async def _seller_signals_map(seller_ids) -> dict:
                  "identity_method": 1, "phone_verified_at": 1,
                  "email_verified_at": 1, "licence_declared": 1,
                  "licence_verified_at": 1, "licence_expires_at": 1,
-                 # Slice C trader derivation inputs (public storefront
-                 # fields + legacy account type; see seller_filters).
                  "store_name": 1, "store_description": 1,
                  "store_logo": 1, "store_cover": 1,
                  "business_hours": 1, "account_type": 1,
                  "seller_type": 1, "type": 1}):
-            users[u["id"]] = u
-        ratings = {}
+            out[u["id"]] = u
+        return out
+
+    async def _ratings(users):
+        out = {}
         async for row in db.ratings.aggregate([
                 {"$match": {"seller_id": {"$in": ids}}},
                 {"$group": {"_id": {"seller_id": "$seller_id",
@@ -13714,38 +14723,40 @@ async def _seller_signals_map(seller_ids) -> dict:
             _rcc = row["_id"].get("country_code")
             _seller_cc = (users.get(_sid) or {}).get("country_code")
             # Snapshot rule: count the seller's current-country rows;
-            # legacy rows without a country count until backfilled
-            # (backend/backfill_rating_country.py), other-country
-            # rows never carry over.
+            # legacy rows without a country count until backfilled,
+            # other-country rows never carry over.
             if _rcc and _seller_cc and _rcc != _seller_cc:
                 continue
-            _cur = ratings.setdefault(_sid, {"avg": 0, "count": 0,
-                                             "_sum": 0})
+            _cur = out.setdefault(_sid, {"avg": 0, "count": 0, "_sum": 0})
             _cur["_sum"] += (row["avg"] or 0) * row["count"]
             _cur["count"] += row["count"]
             _cur["avg"] = _cur["_sum"] / _cur["count"] if _cur["count"] else 0
-        sold = {}
+        return out
+
+    async def _sold():
+        out = {}
         async for row in db.listings.aggregate([
                 {"$match": {"user_id": {"$in": ids}, "status": "sold"}},
                 {"$group": {"_id": "$user_id", "count": {"$sum": 1}}}]):
-            sold[row["_id"]] = row["count"]
-        active_by_country = {}
-        _active_match = public_listing_filter(
-            {"user_id": {"$in": ids}})
+            out[row["_id"]] = row["count"]
+        return out
+
+    async def _active():
+        out = {}
+        _match = public_listing_filter({"user_id": {"$in": ids}})
         async for row in db.listings.aggregate([
-                {"$match": _active_match},
+                {"$match": _match},
                 {"$group": {"_id": {"user_id": "$user_id",
                                     "country_code": "$country_code"},
                             "count": {"$sum": 1}}}]):
             _sid = row["_id"].get("user_id")
             _cc = str(row["_id"].get("country_code") or "").upper()
             if _sid in ids and _cc:
-                active_by_country.setdefault(_sid, {})[_cc] = row["count"]
-        reports = {}
-        # Reports against the seller count, not only target_type=user:
-        # a listing report carries reported_user_id (smoke round 4 —
-        # listing reports previously had zero trust effect). $or in one
-        # $match counts a row once even when both clauses match.
+                out.setdefault(_sid, {})[_cc] = row["count"]
+        return out
+
+    async def _reports():
+        out = {}
         async for row in db.reports.aggregate([
                 {"$match": {"status": {"$ne": "closed"},
                             "$or": [
@@ -13756,11 +14767,17 @@ async def _seller_signals_map(seller_ids) -> dict:
                                                 "$target_id"]},
                             "count": {"$sum": 1}}}]):
             if row["_id"] in ids:
-                reports[row["_id"]] = row["count"]
+                out[row["_id"]] = row["count"]
+        return out
+
+    try:
+        users = await _users()
+        ratings, sold, active_by_country, reports = await asyncio.gather(
+            _ratings(users), _sold(), _active(), _reports())
     except Exception as exc:
         logger.warning(f"[trust] signals unavailable: {exc}")
-        return {}
-    out = {}
+        return cached
+    out = dict(cached)
     for sid in ids:
         u = users.get(sid) or {}
         r = ratings.get(sid) or {}
@@ -13775,11 +14792,16 @@ async def _seller_signals_map(seller_ids) -> dict:
             "rating_count": r.get("count") or 0,
             "open_reports": reports.get(sid, 0),
         })
-        out[sid] = {
+        row = {
             "trust": trust,
             "user": users.get(sid),
             "active_by_country": active_by_country.get(sid, {}),
         }
+        out[sid] = row
+        if _SELLER_SIGNALS_TTL > 0:
+            if len(_SELLER_SIGNALS_CACHE) > 5000:
+                _SELLER_SIGNALS_CACHE.clear()
+            _SELLER_SIGNALS_CACHE[sid] = (now + _SELLER_SIGNALS_TTL, row)
     return out
 
 
@@ -13802,6 +14824,7 @@ async def _attach_seller_trust(items):
     items = [i for i in (items or []) if isinstance(i, dict)]
     signals = await _seller_signals_map(
         [i.get("user_id") for i in items])
+    _heal = []
     for item in items:
         row = signals.get(str(item.get("user_id") or ""))
         trust = (row or {}).get("trust")
@@ -13836,18 +14859,30 @@ async def _attach_seller_trust(items):
         _mat = _seller_filters.declared_trader_materialized(item)
         if item.pop("seller_type_declared_trader", None) is not _mat \
                 and item.get("id"):
-            try:
-                await db.listings.update_one(
-                    {"id": item["id"]},
-                    {"$set": {"seller_type_declared_trader": _mat}})
-            except Exception:
-                pass
+            # Load-ladder: was one awaited update_one PER CARD (up to
+            # 20 sequential writes inside a read request). Collect
+            # and heal in one fire-and-forget bulk_write after loop.
+            _heal.append((item["id"], _mat))
         # Licence numbers are detail-page specs, not card payload;
         # they already fed the classification above.
         cf = item.get("custom_fields")
         if isinstance(cf, dict):
             cf.pop("agent_license", None)
             cf.pop("trakheesi_permit", None)
+    if _heal:
+        async def _heal_write(rows=_heal):
+            try:
+                from pymongo import UpdateOne as _UO
+                await db.listings.bulk_write(
+                    [_UO({"id": _id},
+                         {"$set": {"seller_type_declared_trader": _m}})
+                     for _id, _m in rows], ordered=False)
+            except Exception:
+                pass
+        try:
+            asyncio.create_task(_heal_write())
+        except RuntimeError:
+            pass
     return items
 
 
@@ -14160,6 +15195,8 @@ def _strip_auction_secrets(item):
         # 2026-12-11). build_search_blob no longer indexes it, but
         # stored rows keep the old blob until reindexed/edited.
         item.pop("search_blob", None)
+        item.pop("search_tokens", None)
+        item.pop("search_prefixes", None)
         # Top-bidder identity is not public (Phase 7 closure): the
         # amount is public via auction_state, who bid is not.
         # Smoke15-B: AI-moderation internals (score/categories/
@@ -14471,27 +15508,57 @@ async def list_listings(
     # Block visibility is per-viewer, so a viewer with blocks must
     # never read or fill the shared public cache.
     _viewer = await _get_user_from_cookie(request) if request else None
+    if q and str(q).strip():
+        # Funnel "search" step: server-confirmed, query text never
+        # stored (privacy-minimised event), fire-and-forget.
+        asyncio.create_task(_analytics_event(
+            "search", user_id=(_viewer or {}).get("id"),
+            country_code=country_code_or_default(country_code)))
     _blocked_ids = await _blocked_user_ids(_viewer["id"]) if _viewer else []
     _hidden_ids = await _hidden_listing_ids(
         _viewer["id"], country_code) if _viewer else []
     cache_key = f"{request.url.path}?{request.url.query}|lang={card_lang}" if request else None
     if _blocked_ids or _hidden_ids:
         cache_key = None
-    if cache_key and not (q and q.strip()):
-        cached = _cache_get(cache_key)
+    # Load-ladder: search (q) was excluded from cache, so the most
+    # repeated queries (popular terms) hit Mongo+signals every
+    # time. Cache it too at 30s; create/update/delete already call
+    # _cache_invalidate(), and blocked/hidden viewers never share.
+    if cache_key:
+        cached = await _cache_get_async(cache_key)
+        # Nearest/farthest results are never cached, so leasing them
+        # would only stall waiters; they compute directly as before.
+        if (not cached and sort not in ("nearest", "farthest")
+                and not _cache_lease_acquire(cache_key)):
+            # Load-4000 singleflight: another request is already
+            # recomputing this exact page after an invalidation;
+            # wait for its fill instead of stampeding Mongo with a
+            # duplicate computation.
+            cached = await _cache_wait_filled(cache_key)
+            if not cached:
+                _cache_lease_acquire(cache_key)  # co-filler on timeout
         if cached:
             _METRICS["cache_hits"] = _METRICS.get("cache_hits", 0) + 1
-            payload_cached, etag_cached = cached
+            payload_cached, etag_cached = cached[0], cached[1]
             inm_c = request.headers.get("if-none-match") if request else None
             hdrs = {
                 "ETag": f'"{etag_cached}"',
                 "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
                 "Vary": "Accept-Encoding, X-Haraj-Language",
                 "X-Cache-Ready": "true",
+                "X-Cache": "HIT",
             }
             if inm_c and inm_c.strip('"') == etag_cached:
                 return Response(status_code=304, headers=hdrs)
-            return JSONResponse(content=payload_cached, headers={**hdrs, "X-Cache": "HIT"})
+            if len(cached) > 3:  # pre-serialized bytes (memory tier)
+                if "gzip" in (request.headers.get("accept-encoding") or ""):
+                    return Response(content=cached[3],
+                                    media_type="application/json",
+                                    headers={**hdrs,
+                                             "Content-Encoding": "gzip"})
+                return Response(content=cached[2],
+                                media_type="application/json", headers=hdrs)
+            return JSONResponse(content=payload_cached, headers=hdrs)
         else:
             _METRICS["cache_misses"] = _METRICS.get("cache_misses", 0) + 1
 
@@ -14567,7 +15634,9 @@ async def list_listings(
     # by created_at < cursor instead of using skip(). This stays O(log n) even
     # at page 10,000 — critical for Haraj/OLX scale.
     using_cursor = bool(cursor)
-    if using_cursor and sort in ("newest", "oldest"):
+    # POST90 2أ-7: text search pages by keyset inside the engine;
+    # pre-injecting the clause here would double-apply it.
+    if using_cursor and sort in ("newest", "oldest") and not (q and q.strip()):
         decoded = _decode_listing_cursor(cursor)
         if decoded is None:
             # Legacy plain-ISO cursor from older clients.
@@ -14625,14 +15694,44 @@ async def list_listings(
         **CARD_PROJECTION, "description": 1,
         "images": 1, "videos": 1, "lat": 1, "lng": 1}
 
+    # Load-4000: public (shareable-cache) reads may go to a read
+    # replica; per-viewer blocked/hidden reads stay on the primary.
+    _rdb = db_read if cache_key else db
     if q and q.strip():
-        items, total, fuzzy_used = await _search_listings_engine(
-            db, q.strip(), query, sort_field, limit=limit, skip=skip
-        )
+        try:
+            _page = await _search_listings_page_engine(
+                _rdb, q.strip(), query, sort_field, limit=limit,
+                cursor=cursor or None, skip=skip)
+        except ValueError:
+            raise HTTPException(422, "invalid cursor")
+        items = _page["items"]
         await _attach_card_extras(items, card_lang, prune=True)
         for _it in items:
             _strip_auction_secrets(_it)
-        return {"total": total, "items": items, "fuzzy": fuzzy_used, "page": page or (skip // limit + 1), "limit": limit}
+        _body = {"total": _page["total"],
+                 "total_approx": _page["total_approx"],
+                 "items": items, "fuzzy": _page["fuzzy"],
+                 "next_cursor": _page["next_cursor"],
+                 "page": page or (skip // limit + 1), "limit": limit}
+        if cache_key:
+            # Load-beyond50: one serialization serves etag, cache
+            # bytes and response (was md5(str(dict)) + cache dumps
+            # + JSONResponse dumps = three traversals per miss).
+            import hashlib as _hl2
+            _enc = jsonable_encoder(_body)
+            _raw = json.dumps(_enc, ensure_ascii=False,
+                              separators=(",", ":")).encode()
+            await _cache_set_async(
+                cache_key,
+                (_enc, _hl2.md5(_raw).hexdigest()),
+                ttl=30, raw=_raw)
+            return Response(content=_raw,
+                            media_type="application/json", headers={
+                "Cache-Control": "public, s-maxage=60, "
+                                 "stale-while-revalidate=300",
+                "Vary": "Accept-Encoding, X-Haraj-Language",
+                "X-Cache-Ready": "true"})
+        return _body
 
     if sort in ("nearest", "farthest"):
         # Smoke14-B: a half-supplied or non-finite/out-of-range center
@@ -14643,7 +15742,7 @@ async def list_listings(
                 or not math.isfinite(lat) or not math.isfinite(lng)
                 or abs(lat) > 90 or abs(lng) > 180):
             raise HTTPException(422, "lat/lng must be valid coordinates")
-        pool = await db.listings.find(query, projection).limit(500).to_list(length=500)
+        pool = await _rdb.listings.find(query, projection).limit(500).to_list(length=500)
         def _dist(it):
             la, ln = it.get("lat"), it.get("lng")
             if isinstance(la, bool) or isinstance(ln, bool):
@@ -14666,10 +15765,16 @@ async def list_listings(
 
     # Skip the expensive count when paginating by cursor — Mongo can't short-circuit
     # count() on large filtered collections, so it dominates request time.
-    total = None if using_cursor else await db.listings.count_documents(query)
     effective_skip = 0 if using_cursor else skip
-    cursor_q = db.listings.find(query, projection).sort(sort_field).skip(effective_skip).limit(limit)
-    items = await cursor_q.to_list(length=limit)
+    cursor_q = _rdb.listings.find(query, projection).sort(sort_field).skip(effective_skip).limit(limit)
+    if using_cursor:
+        total = None
+        items = await cursor_q.to_list(length=limit)
+    else:
+        # count + page in parallel (was sequential round-trips).
+        total, items = await asyncio.gather(
+            _rdb.listings.count_documents(query),
+            cursor_q.to_list(length=limit))
     # Always emit next_cursor on a full page so clients can switch
     # from offset to stable cursor paging mid-feed.
     next_cursor = _encode_listing_cursor(items[-1]) if (items and len(items) == limit and sort in ("newest", "oldest")) else None
@@ -14681,7 +15786,10 @@ async def list_listings(
     # Edge-cacheable for 120s with 300s stale-while-revalidate.
     import hashlib as _hl
     payload_str = jsonable_encoder(body)
-    etag = _hl.md5(str(payload_str).encode("utf-8")).hexdigest()
+    # Load-beyond50: serialize once for etag/cache/response.
+    _raw_body = json.dumps(payload_str, ensure_ascii=False,
+                           separators=(",", ":")).encode()
+    etag = _hl.md5(_raw_body).hexdigest()
     inm = request.headers.get("if-none-match") if request else None
     final_hdrs = {
         "ETag": f'"{etag}"',
@@ -14695,209 +15803,317 @@ async def list_listings(
         return Response(status_code=304, headers=final_hdrs)
     # Stash in memory for the next 60s so repeated identical requests skip the DB
     if cache_key:
-        _cache_set(cache_key, (payload_str, etag))
-    return JSONResponse(content=payload_str, headers=final_hdrs)
+        await _cache_set_async(cache_key, (payload_str, etag),
+                               raw=_raw_body)
+    return Response(content=_raw_body,
+                    media_type="application/json", headers=final_hdrs)
 
 
 # ============================================================
-# Two-tier cache for listings: Redis (if REDIS_URL set) → in-memory fallback.
-# - Invalidated on create/update/delete via _cache_invalidate().
-# - All operations are sync to keep call sites trivial; Redis client is sync.
+# Two-tier cache for listings: async Redis (scale_layer.AsyncCache,
+# generation-scoped) + pre-serialized in-memory tier.
+# - Invalidated on create/update/delete via _cache_invalidate():
+#   O(1) generation bump per country scope, no SCAN+DEL.
+# - Phase 2 scale: the legacy SYNC Redis client ran on the event
+#   loop (0.5s stall per call while Redis was down, breaker-
+#   bounded) and invalidation SCANned in a thread. All Redis I/O
+#   is async now, on the shared scale_layer pool/breaker.
 # ============================================================
 _LISTINGS_CACHE: dict = {}
-_LISTINGS_CACHE_TTL = 60   # listings list — 60s
-_DETAIL_CACHE_TTL = 120    # listing detail — 120s
-_CATEGORIES_CACHE_TTL = 300  # categories/search — 300s
-
-# Optional Redis. Imported lazily so the app still boots when redis-py is absent.
-_REDIS = None
+_LISTINGS_CACHE_TTL = 60   # listings list -- 60s
+_DETAIL_CACHE_TTL = 120    # listing detail -- 120s
+_CATEGORIES_CACHE_TTL = 300  # categories/search -- 300s
 _REDIS_URL = os.environ.get("REDIS_URL", "").strip()
 if not _REDIS_URL:
-    logger.error("[cache] REDIS REQUIRED FOR PRODUCTION — set REDIS_URL to a managed Redis (Upstash/Redis Cloud/ElastiCache). Falling back to in-memory cache (NOT multi-instance safe).")
-if _REDIS_URL:
-    # Production-safety guard: warn loudly when someone points at a local Redis.
-    # External managed Redis (Upstash / Redis Cloud / ElastiCache) is required.
-    if "localhost" in _REDIS_URL or "127.0.0.1" in _REDIS_URL or "::1" in _REDIS_URL:
-        logger.warning("[cache] REDIS_URL points at localhost — NOT PRODUCTION SAFE. Use a managed Redis (Upstash/Redis Cloud/ElastiCache).")
-    try:
-        import redis as _redis_pkg  # type: ignore
-        _REDIS = _redis_pkg.Redis.from_url(_REDIS_URL, socket_timeout=0.5, socket_connect_timeout=0.5, decode_responses=True)
-        # Probe once so we know it's reachable; fall back silently otherwise.
-        _REDIS.ping()
-        logger.info("[cache] Redis connected: %s", _REDIS_URL.split("@")[-1])
-    except Exception as _e:
-        logger.warning("[cache] Redis unavailable, using in-memory only: %s", _e)
-        _REDIS = None
+    logger.error("[cache] REDIS REQUIRED FOR PRODUCTION -- set REDIS_URL to a managed Redis (Upstash/Redis Cloud/ElastiCache). Falling back to in-memory cache (NOT multi-instance safe).")
+elif "localhost" in _REDIS_URL or "127.0.0.1" in _REDIS_URL or "::1" in _REDIS_URL:
+    logger.warning("[cache] REDIS_URL points at localhost -- NOT PRODUCTION SAFE. Use a managed Redis (Upstash/Redis Cloud/ElastiCache).")
+
 
 def _redis_status() -> str:
+    """Last-known Redis health, no ping on the event loop.
+    Readiness uses the cached async ping below for freshness."""
+    return _scale.redis_status()
+
+
+async def _redis_status_fresh() -> str:
     if not _REDIS_URL:
-        return "missing"  # critical for production
-    if _REDIS is None:
-        return "fallback"
-    try:
-        _REDIS.ping()
-        return "on"
-    except Exception:
-        return "fallback"
+        return "missing"
+    return "on" if await _scale.redis_ping() else "fallback"
+
+
+def _cache_scope(key: str) -> str:
+    """Country scope for generation invalidation. Keys without an
+    explicit country_code are the SA default market (browse
+    default), so they invalidate with SA and only SA."""
+    m = re.search(r"country_code=([A-Za-z]{2})", key or "")
+    return f"listings:{m.group(1).upper() if m else 'SA'}"
+
 
 def _cache_get(key: str):
-    import time as _t, json as _json, gzip as _gz, base64 as _b64
-    # Try Redis first when available
-    if _REDIS is not None:
-        try:
-            raw = _REDIS.get(f"hp:v1:{key}")
-            if raw:
-                # Gzipped payloads are stored as `gz:<base64>`; decompress transparently.
-                if raw.startswith("gz:"):
-                    raw = _gz.decompress(_b64.b64decode(raw[3:])).decode("utf-8")
-                obj = _json.loads(raw)
-                return (obj["payload"], obj["etag"])
-        except Exception:
-            pass  # fall through to memory
+    """Memory tier only (sync, pre-serialized bytes)."""
+    import time as _t
     item = _LISTINGS_CACHE.get(key)
     if not item:
         return None
-    if _t.time() - item[1] > _LISTINGS_CACHE_TTL:
+    if _t.time() - item[1] > (item[2] if len(item) > 2
+                              else _LISTINGS_CACHE_TTL):
         _LISTINGS_CACHE.pop(key, None)
         return None
     return item[0]
 
-def _cache_set(key: str, value, ttl: Optional[int] = None):
-    import time as _t, json as _json, gzip as _gz, base64 as _b64
+
+async def _cache_get_async(key: str):
+    """Memory, then async Redis. A Redis hit is promoted into the
+    memory tier with pre-serialized bytes so the next hit on this
+    instance skips JSON rendering and gzip recompression."""
+    hit = _cache_get(key)
+    if hit:
+        return hit
+    obj = await _scale.get_cache().get(_cache_scope(key), key)
+    if isinstance(obj, dict) and "payload" in obj:
+        value = (obj["payload"], obj.get("etag", ""))
+        _cache_set_memory(key, value)
+        return _cache_get(key) or value
+    return None
+
+
+def _cache_set_memory(key: str, value,
+                      ttl: Optional[int] = None,
+                      raw: Optional[bytes] = None) -> None:
+    import time as _t, json as _json, gzip as _gz
     payload, etag = value
     effective_ttl = ttl or _LISTINGS_CACHE_TTL
-    if _REDIS is not None:
-        try:
-            raw = _json.dumps({"payload": payload, "etag": etag})
-            # Gzip when payload exceeds ~4KB — saves ~70% on listing pages.
-            if len(raw) > 4096:
-                raw = "gz:" + _b64.b64encode(_gz.compress(raw.encode("utf-8"))).decode("ascii")
-            _REDIS.setex(f"hp:v1:{key}", effective_ttl, raw)
-        except Exception:
-            pass  # silent fallback to memory
-    # Cap cache at 200 entries (LRU-ish — oldest gets evicted)
-    if len(_LISTINGS_CACHE) > 200:
-        try:
-            oldest = min(_LISTINGS_CACHE.items(), key=lambda kv: kv[1][1])[0]
-            _LISTINGS_CACHE.pop(oldest, None)
-        except Exception:
-            _LISTINGS_CACHE.clear()
-    _LISTINGS_CACHE[key] = (value, _t.time())
+    # Pre-serialize raw+gzipped bytes once so a cache hit skips
+    # JSON rendering AND GZipMiddleware recompression. Cap 1000
+    # entries, FIFO eviction via dict order. Load-beyond50: the
+    # miss path already serialized the body for its own response;
+    # it passes those bytes in instead of paying a second dumps.
+    try:
+        _raw_b = raw if raw is not None else _json.dumps(
+            payload, ensure_ascii=False,
+            separators=(",", ":")).encode()
+        value = (payload, etag, _raw_b, _gz.compress(_raw_b, 6))
+    except Exception:
+        pass
+    while len(_LISTINGS_CACHE) >= 1000:
+        _LISTINGS_CACHE.pop(next(iter(_LISTINGS_CACHE)), None)
+    _LISTINGS_CACHE[key] = (value, _t.time(), effective_ttl)
+    _CACHE_FILL_LEASES.pop(key, None)
+
+
+def _cache_set(key: str, value, ttl: Optional[int] = None):
+    """Sync memory-only set (compat); async callers use
+    _cache_set_async to also publish to Redis."""
+    _cache_set_memory(key, value, ttl)
+
+
+async def _cache_set_async(key: str, value,
+                           ttl: Optional[int] = None,
+                           raw: Optional[bytes] = None) -> None:
+    _cache_set_memory(key, value, ttl, raw=raw)
+    payload, etag = value
+    await _scale.get_cache().set(
+        _cache_scope(key), key,
+        {"payload": payload, "etag": etag},
+        ttl=ttl or _LISTINGS_CACHE_TTL)
+
+
+# Load-4000 singleflight (Meta lease pattern): every post/delete
+# invalidates its country's listings cache, so in a mixed burst the
+# next ~100 identical browse/search requests ALL missed and ALL
+# recomputed against Mongo (thundering herd). One filler per key
+# holds a lease; concurrent missers poll briefly for the filled
+# entry instead of recomputing. The lease self-expires, so a filler
+# that dies/errors never blocks the key; waiters that time out
+# become co-fillers (bounded duplicate work, never a hang).
+_CACHE_FILL_LEASES: dict = {}
+_CACHE_LEASE_S = float(os.environ.get("CACHE_FILL_LEASE_S", "10"))
+_CACHE_WAIT_S = float(os.environ.get(
+    "CACHE_FILL_WAIT_S",
+    "0" if os.environ.get("APP_ENV") == "test" else "3"))
+
+
+def _cache_lease_acquire(key: str) -> bool:
+    """True if caller is the designated filler for this key."""
+    import time as _t
+    now = _t.time()
+    held = _CACHE_FILL_LEASES.get(key)
+    if held and now - held < _CACHE_LEASE_S:
+        return False
+    _CACHE_FILL_LEASES[key] = now
+    if len(_CACHE_FILL_LEASES) > 2000:  # bound: drop expired leases
+        for k in [k for k, ts in _CACHE_FILL_LEASES.items()
+                  if now - ts >= _CACHE_LEASE_S]:
+            _CACHE_FILL_LEASES.pop(k, None)
+    return True
+
+
+async def _cache_wait_filled(key: str):
+    """Poll for another filler's result; None on timeout.
+
+    Load-beyond50: waiters polled _cache_get_async every 50ms --
+    on a memory miss that is a Redis GET per waiter per poll, so
+    a herd of 100 waiters added ~2,000 Redis ops/s while holding
+    admission slots. Back off (50ms -> 400ms) and check the free
+    memory tier between Redis polls: same-worker fills land in
+    memory first, cross-worker fills are caught by the sparser
+    Redis checks. Worst added latency ~one backoff step."""
+    if _CACHE_WAIT_S <= 0:
+        return None
+    import time as _t
+    deadline = _t.time() + _CACHE_WAIT_S
+    delay = 0.05
+    polls = 0
+    while _t.time() < deadline:
+        await asyncio.sleep(delay)
+        delay = min(delay * 2, 0.4)
+        polls += 1
+        got = _cache_get(key)
+        if got:
+            return got
+        if polls % 3 == 0:
+            got = await _cache_get_async(key)
+            if got:
+                return got
+        if key not in _CACHE_FILL_LEASES:
+            return await _cache_get_async(key)
+    return None
+
 
 def _cache_invalidate():
-    _LISTINGS_CACHE.clear()
-    if _REDIS is not None:
-        try:
-            # SCAN+DEL is non-blocking; cap iterations to stay safe.
-            for k in _REDIS.scan_iter(match="hp:v1:*", count=200):
-                _REDIS.delete(k)
-        except Exception:
-            pass
-    # Also force sitemap rebuild so newly created/updated/deleted listings
-    # appear in /sitemap.xml within seconds (was capped to 1h TTL before).
+    _cache_invalidate_country(None)
+
+
+def _cache_invalidate_country(country_code: Optional[str] = None):
+    # Country-scoped eviction: explicit country_code=<cc>, or no
+    # country_code when cc is the SA default. Other countries'
+    # payloads are country-isolated and cannot change. Redis side
+    # is an O(1) generation bump per scope (Phase 2): the local
+    # generation moves synchronously so this process never reads
+    # the stale generation again, the Redis INCR is scheduled;
+    # other instances converge within the 2s generation-cache TTL.
+    cc = str(country_code or "").upper().strip()
+    if cc:
+        for key in list(_LISTINGS_CACHE):
+            if f"country_code={cc}" in key or (
+                    cc == "SA" and "country_code=" not in key):
+                _LISTINGS_CACHE.pop(key, None)
+        scopes = [f"listings:{cc}"]
+    else:
+        _LISTINGS_CACHE.clear()
+        # Every market scope this process has touched, plus SA
+        # (the default-market scope) unconditionally.
+        scopes = sorted({f"listings:{c}" for c in
+                         supported_country_codes()})
+    cache = _scale.get_cache()
+    for scope in scopes:
+        cache.invalidate_scope_local(scope)
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    if loop is not None:
+        async def _bump():
+            for scope in scopes:
+                await cache.invalidate_scope(scope)
+        loop.create_task(_bump())
+    # Also force sitemap rebuild so newly created/updated/deleted
+    # listings appear in /sitemap.xml within seconds (was capped
+    # to 1h TTL before).
     try:
         _sitemap_cache_invalidate()
     except Exception:
         pass
-
-
-# ============================================================
-# Lightweight search + trending. Uses Mongo's built-in text index
-# (already created on title+description) + plain count_documents.
-# No ElasticSearch, no fancy ranking — keeps infra cost flat.
-# ============================================================
-@api.get("/search")
-async def search_listings(request: Request, q: str = "", limit: int = 20, country_code: Optional[str] = None,
-                          seller_type: Optional[str] = None,
-                          verified_only: Optional[bool] = None,
-                          min_trust: Optional[str] = None,
-                          has_real_price: Optional[bool] = None,
-                          photo_only: Optional[bool] = None):
-    """Full-text search over active listings. Ranked by score=views*0.7 + recency*0.3. Hard cap 20.
-
-    Slice C trust filters (seller_type / verified_only / min_trust /
-    has_real_price / photo_only) share /listings semantics.
-    """
-    _seller_filter = _parse_seller_filters_or_422(
-        seller_type, verified_only, min_trust, has_real_price,
-        photo_only)
-    limit = max(1, min(limit, 20))
-    if not q or not q.strip():
-        return {"items": [], "total": 0, "q": ""}
-    _search_viewer = await _get_user_from_cookie(request)
-    _search_hidden = await _hidden_listing_ids(
-        _search_viewer["id"], country_code) if _search_viewer else []
-    _search_blocked = await _blocked_user_ids(
-        _search_viewer["id"]) if _search_viewer else []
-    query: dict = public_listing_filter_for_country(country_code, {"$text": {"$search": q.strip()}})
-    _exclude_hidden(query, _search_hidden)
-    if _search_blocked:
-        query.setdefault("$and", []).append(
-            {"user_id": {"$nin": _search_blocked}})
-    # Candidate sellers from the country-public superset (the $text
-    # clause must not feed the seller-resolution aggregate).
-    _and_before = len(query.get("$and") or [])
-    await _apply_seller_filters(
-        query, country_code, _seller_filter,
-        candidate_query=public_listing_filter_for_country(country_code))
-    _seller_clauses = (query.get("$and") or [])[_and_before:]
-    SLIM = CARD_PROJECTION
-    # Pull a slightly bigger candidate set, then score in Python (cheap, ≤ 60 docs).
-    # Total is a real count of the filtered query, not len(page):
-    # with trust filters a page-size "total" lied about how many
-    # listings actually matched (re-review).
+    # Phase B: edge invalidation rides the same country scope as
+    # the Redis generation bump -- purging EG never evicts SA.
+    # Coalesced + best-effort inside the purger; unconfigured
+    # (no CF zone/token yet) is a no-op bounded by edge TTLs.
     try:
-        _search_total = await db.listings.count_documents(query)
-        pool = await db.listings.find(query, SLIM).sort([("created_at", -1)]).limit(60).to_list(length=60)
+        purger = _edge.get_purger()
+        if cc:
+            purger.schedule_country(cc)
+        else:
+            for _c in supported_country_codes():
+                purger.schedule_country(_c)
     except Exception:
-        # Text index not yet ready — fall back to a case-insensitive regex
-        # so the endpoint always returns something usable.
-        import re as _re
-        rx = {"$regex": _re.escape(q.strip()), "$options": "i"}
-        # $text lives inside the public filter's $and, so stripping the
-        # top level kept it and the fallback 500ed too (round 6). Rebuild
-        # the whole public+country filter around the regex clause.
-        fallback_query = public_listing_filter_for_country(
-            country_code, {"$or": [{"title": rx}, {"description": rx}]})
-        _exclude_hidden(fallback_query, _search_hidden)
-        if _search_blocked:
-            fallback_query.setdefault("$and", []).append(
-                {"user_id": {"$nin": _search_blocked}})
-        if _seller_clauses:
-            fallback_query.setdefault("$and", []).extend(
-                _seller_clauses)
-        _search_total = await db.listings.count_documents(
-            fallback_query)
-        pool = await db.listings.find(fallback_query, SLIM).sort([("created_at", -1)]).limit(60).to_list(length=60)
-    # Score: views*0.7 + recency*0.3 (recency = fraction of last 30 days remaining).
-    now_ts = datetime.now(timezone.utc).timestamp()
-    max_views = max((it.get("views") or 0) for it in pool) if pool else 1
-    max_views = max(1, max_views)
-    def _score(it):
-        v_norm = (it.get("views") or 0) / max_views
+        pass
+
+
+# Phase B batched counters + fleet dedupe. The batcher resolves
+# collections through a proxy so tests swapping server.db (and any
+# future db rebind) never leave it writing to a stale handle.
+class _DbProxy:
+    def __getattr__(self, name):
+        return getattr(db, name)
+
+
+_COUNTER_BATCHER = None
+_SELLER_EVENT_BATCHER = None
+_DEDUPE_GATE = None
+_COUNTERS_RECOVERED = False
+
+
+def _counter_batcher():
+    global _COUNTER_BATCHER, _COUNTERS_RECOVERED
+    if _COUNTER_BATCHER is None:
+        _COUNTER_BATCHER = _counters_mod.CounterBatcher.from_env(
+            _DbProxy(), holder=_scale.shared_holder())
+    if not _COUNTERS_RECOVERED:
+        _COUNTERS_RECOVERED = True
         try:
-            age_days = max(0.0, (now_ts - datetime.fromisoformat(it["created_at"].replace("Z","+00:00")).timestamp()) / 86400)
-        except Exception:
-            age_days = 999
-        recency = max(0.0, 1.0 - min(1.0, age_days / 30.0))
-        return v_norm * 0.7 + recency * 0.3
-    pool.sort(key=_score, reverse=True)
-    _search_user = _search_viewer
-    items = pool[:limit]
-    await _analytics_event(
-        "search", user_id=(_search_user or {}).get("id"),
-        country_code=country_code_or_default(country_code))
-    await _attach_card_extras(items, _card_lang(request))
-    return JSONResponse(
-        content=jsonable_encoder({"items": items, "total": _search_total, "q": q.strip()}),
-        headers={
-            "Cache-Control": ("private, no-cache"
-                              if (_search_hidden or _search_blocked) else
-                              "public, s-maxage=120, stale-while-revalidate=300"),
-            "Vary": "Accept-Encoding, X-Haraj-Language",
-            "X-Cache-Ready": "true",
-        },
-    )
+            asyncio.get_running_loop().create_task(
+                _COUNTER_BATCHER.recover())
+        except RuntimeError:
+            _COUNTERS_RECOVERED = False
+    return _COUNTER_BATCHER
+
+
+def _seller_event_batcher():
+    """POST90: coalescing seller-analytics writer (replaces the
+    ad-hoc _IMPRESSION_BUFFER). Same _DbProxy law as the counter
+    batcher: tests swapping server.db never leave it writing to a
+    stale handle. Readers sum ``count`` (see seller_analytics
+    projection + reaudit_gaps.daily_series)."""
+    global _SELLER_EVENT_BATCHER
+    if _SELLER_EVENT_BATCHER is None:
+        _SELLER_EVENT_BATCHER = \
+            _seller_events_mod.SellerEventBatcher.from_env(_DbProxy())
+    return _SELLER_EVENT_BATCHER
+
+
+def _dedupe_gate():
+    global _DEDUPE_GATE
+    if _DEDUPE_GATE is None:
+        _DEDUPE_GATE = _counters_mod.DedupeGate(
+            holder=_scale.shared_holder())
+    return _DEDUPE_GATE
+
+
+async def _listing_event_fresh_async(kind, listing_id, request,
+                                     viewer_id=None) -> bool:
+    """Fleet-wide dedupe (Redis SET NX EX); memory fallback keeps
+    the old per-instance semantics. Same windows as the sync
+    _listing_event_fresh it replaces at call sites."""
+    window = 60 if kind == "click" else 300
+    who = viewer_id or (_client_ip(request) if request
+                        else "unknown")
+    return await _dedupe_gate().fresh(
+        kind, str(listing_id), str(who), window)
+
+
+async def _comment_count_for(item) -> int:
+    """Stored counter when present (maintained batched on
+    comment create/delete, reconciled from rows by cron);
+    legacy listings without it count live, as before."""
+    stored = (item or {}).get("comment_count")
+    if stored is not None:
+        try:
+            return max(0, int(stored))
+        except (TypeError, ValueError):
+            pass
+    return await db.listing_comments.count_documents(
+        {"listing_id": item["id"], "deleted": {"$ne": True}})
 
 
 @api.get("/listings/recommended")
@@ -14996,14 +16212,13 @@ async def track_click(listing_id: str, request: Request,
     viewer = await _get_user_from_cookie(request)
     if viewer and viewer.get("id") == listing.get("user_id"):
         return {"ok": True, "tracked": False}
-    if not _listing_event_fresh("click", listing_id, request,
-                                (viewer or {}).get("id")):
+    if not await _listing_event_fresh_async(
+            "click", listing_id, request, (viewer or {}).get("id")):
         return {"ok": True, "tracked": False}
-    result = await db.listings.update_one(
-        public_listing_filter_for_country(country_code, {"id": listing_id}),
-        {"$inc": {"clicks": 1}},
-    )
-    return {"ok": True, "tracked": bool(result.modified_count)}
+    # Phase B: batched counter (existence/country already verified
+    # above, so tracked = accepted; flush lag <= COUNTER_BATCH_MS).
+    await _counter_batcher().add("listings", listing_id, "clicks", 1)
+    return {"ok": True, "tracked": True}
 
 
 # ============================================================
@@ -15033,7 +16248,8 @@ async def track_view(listing_id: str, request: Request, country_code: Optional[s
         # Anonymous views are counted by the detail endpoint itself;
         # the owner never pollutes their own recently-viewed rail.
         return {"ok": True, "tracked": False}
-    if not _listing_event_fresh("view", listing_id, request, user["id"]):
+    if not await _listing_event_fresh_async(
+            "view", listing_id, request, user["id"]):
         return {"ok": True, "tracked": False}
     now_iso = datetime.now(timezone.utc).isoformat()
     # Upsert into Mongo so we survive Redis flushes / multi-instance restarts.
@@ -15228,7 +16444,9 @@ async def run_saved_search(sid: str, country_code: Optional[str] = None, limit: 
         base.setdefault("$and", []).extend(cf_clauses)
     q_norm = normalize_arabic(saved.get("q") or "")
     if q_norm:
-        base.setdefault("$and", []).append({"search_blob": {"$regex": re.escape(q_norm), "$options": "i"}})
+        base.setdefault("$and", []).extend(
+            _search_token_clause(t) for t in q_norm.split()
+            if len(t) >= 2)
     _exclude_hidden(base, await _hidden_listing_ids(
         user["id"], active_cc))
     count = await db.listings.count_documents(base)
@@ -15699,14 +16917,22 @@ async def _notify_category_watchers(listing: dict):
     try:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()
         values = category_match_values(cat)
-        cat_listing_ids = await db.listings.distinct(
-            "id", {"category": {"$in": values}, "country_code": cc})
+        # Scale fix: distinct("id") over a whole category+country
+        # materialises every listing id (millions at scale) only
+        # to slice 500. Bounded newest-first query instead; the
+        # recently_viewed distinct is capped the same way.
+        cat_listing_ids = [d["id"] async for d in db.listings.find(
+            {"category": {"$in": values}, "country_code": cc},
+            {"_id": 0, "id": 1}).sort(
+            [("created_at", -1)]).limit(500)]
         watchers = set()
         if cat_listing_ids:
-            watchers.update(await db.recently_viewed.distinct(
-                "user_id",
-                {"listing_id": {"$in": cat_listing_ids[:500]},
-                 "ts": {"$gte": cutoff}}))
+            watchers.update([d["user_id"] async for d in
+                             db.recently_viewed.find(
+                                 {"listing_id": {"$in": cat_listing_ids},
+                                  "ts": {"$gte": cutoff}},
+                                 {"_id": 0, "user_id": 1}).limit(1000)
+                             if d.get("user_id")])
         watchers.update(await db.category_follows.distinct(
             "user_id", {"category": {"$in": values}, "country_code": cc}))
         owner = listing.get("user_id")
@@ -15902,7 +17128,7 @@ async def discovery_listings(
             return JSONResponse(
                 {"detail": "q must contain a searchable term"},
                 status_code=400)
-        _and += [{"search_blob": {"$regex": re.escape(token), "$options": "i"}} for token in tokens]
+        _and += [_search_token_clause(token) for token in tokens]
     if _and:
         extra["$and"] = _and
     projection = {
@@ -16063,10 +17289,8 @@ async def _agent_search(country: str, *, q: str = "",
                   and any(ch.isalnum() for ch in token)][:8]
         if not tokens:
             raise ValueError("q must contain a searchable term")
-        and_clauses += [
-            {"search_blob": {"$regex": re.escape(token),
-                             "$options": "i"}}
-            for token in tokens]
+        and_clauses += [_search_token_clause(token)
+                        for token in tokens]
     if and_clauses:
         extra["$and"] = and_clauses
     query = public_listing_filter_for_country(country, extra)
@@ -16222,7 +17446,6 @@ async def trending_listings(request: Request, limit: int = 20, country_code: Opt
 
 
 @api.get("/listings/stories")
-@api.get("/stories")
 async def story_feed(request: Request, country_code: Optional[str] = None,
                      category: Optional[str] = None, limit: int = 20):
     """Story-format feed (Phase 3 D13 wiring point).
@@ -16297,20 +17520,20 @@ async def _count_detail_view(item: dict, request, viewer) -> None:
         return
     if viewer and viewer.get("id") == item.get("user_id"):
         return
-    if not _listing_event_fresh("view", item["id"], request,
-                                (viewer or {}).get("id")):
+    if not await _listing_event_fresh_async(
+            "view", item["id"], request, (viewer or {}).get("id")):
         return
-    result = await db.listings.update_one(
-        {"id": item["id"], "status": "active"},
-        {"$inc": {"views": 1}})
-    if getattr(result, "modified_count", 0):
-        await _seller_event(item.get("user_id"), item["id"], "views",
-                            item.get("country_code"))
-    if getattr(result, "modified_count", 0):
-        try:
-            item["views"] = int(item.get("views") or 0) + 1
-        except (TypeError, ValueError):
-            pass
+    # Phase B: batched counter with the same status guard the
+    # direct $inc carried; seller analytics already coalesce.
+    await _counter_batcher().add(
+        "listings", item["id"], "views", 1,
+        guard={"status": "active"})
+    await _seller_event(item.get("user_id"), item["id"], "views",
+                        item.get("country_code"))
+    try:
+        item["views"] = int(item.get("views") or 0) + 1
+    except (TypeError, ValueError):
+        pass
 
 @api.get("/listings/by-slug/{slug}")
 async def get_listing_by_slug(slug: str, request: Request, country_code: Optional[str] = None, lang: Optional[str] = None):
@@ -16332,7 +17555,12 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
         item["title"] = localized["title"]
         item["description"] = localized["description"]
         item["seo_content_language"] = (lang or "ar").lower()
-    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "avatar_url": 1, "created_at": 1})
+    # Load-beyond50: seller row, car-file block and comment count
+    # are independent reads; concurrent instead of sequential.
+    seller, _car_file, _comment_count = await asyncio.gather(
+        db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "avatar_url": 1, "created_at": 1}),
+        _car_files.trust_summary_for_listing(db.user_cars, item),
+        _comment_count_for(item))
     if seller:
         _public_verified(seller)
     # Phase 9 parity with id detail: seeker contact privacy applies on
@@ -16366,11 +17594,10 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
                 _classified["seller_type_basis"]
     item["seller"] = seller
     # Phase 5 closure: slug detail carries the same owner-reported
-    # car-file trust block as id detail (parity).
-    item["car_file"] = await _car_files.trust_summary_for_listing(
-        db.user_cars, item)
+    # car-file trust block as id detail (parity; fetched above).
+    item["car_file"] = _car_file
     item["re_license"] = _re_license_block(item)
-    item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
+    item["comment_count"] = _comment_count
     # Batch4: capture trust internals BEFORE the public scrubs in
     # _attach_auction_state/_public_feed_scrub pop them; the public
     # blocks are re-attached after scrubbing.
@@ -16393,7 +17620,15 @@ async def get_listing_by_slug(slug: str, request: Request, country_code: Optiona
         item["min_offer_amount"], item["min_offer_visibility"] = \
             _owner_floor
     # Phase 9 cache honesty: detail carries seller phone — never shared-cache it.
-    return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
+    # Load-beyond50: encode+serialize once; JSONResponse(content=)
+    # re-dumped the already-encoded payload (second full traversal).
+    return Response(
+        content=json.dumps(jsonable_encoder(item),
+                           ensure_ascii=False,
+                           separators=(",", ":")).encode(),
+        media_type="application/json",
+        headers={"Cache-Control": "private, no-cache",
+                 "Vary": "Accept-Encoding"})
 
 
 @api.get("/listings/{listing_id}/neighbors")
@@ -16474,7 +17709,12 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
         item["title"] = localized["title"]
         item["description"] = localized["description"]
         item["seo_content_language"] = (lang or "ar").lower()
-    seller = await db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "avatar_url": 1, "created_at": 1})
+    # Load-beyond50: seller row, car-file block and comment count
+    # are independent reads; concurrent instead of sequential.
+    seller, _car_file, _comment_count = await asyncio.gather(
+        db.users.find_one({"id": item["user_id"]}, {"_id": 0, "id": 1, "name": 1, "phone": 1, "phone_full": 1, "country_code": 1, "verified": 1, "identity_expires_at": 1, "avatar_url": 1, "created_at": 1}),
+        _car_files.trust_summary_for_listing(db.user_cars, item),
+        _comment_count_for(item))
     if seller:
         _public_verified(seller)
     # 4J-3 seeker privacy: job seekers are reached via in-app chat;
@@ -16508,11 +17748,11 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
                 _classified["seller_type_basis"]
     item["seller"] = seller
     # Phase 5 (5A): owner-reported car-file trust block, only when the
-    # listing owner owns the linked file in the listing's country.
-    item["car_file"] = await _car_files.trust_summary_for_listing(
-        db.user_cars, item)
+    # listing owner owns the linked file in the listing's country
+    # (fetched concurrently with the seller row above).
+    item["car_file"] = _car_file
     item["re_license"] = _re_license_block(item)
-    item["comment_count"] = await db.listing_comments.count_documents({"listing_id": item["id"], "deleted": {"$ne": True}})
+    item["comment_count"] = _comment_count
     # Batch4: capture trust internals BEFORE the public scrubs in
     # _attach_auction_state/_public_feed_scrub pop them; the public
     # blocks are re-attached after scrubbing.
@@ -16534,7 +17774,15 @@ async def get_listing(listing_id: str, request: Request, country_code: Optional[
     if _viewer and _viewer.get("id") == item.get("user_id"):
         item["min_offer_amount"], item["min_offer_visibility"] = \
             _owner_floor
-    return JSONResponse(content=jsonable_encoder(item), headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"})
+    # Load-beyond50: encode+serialize once; JSONResponse(content=)
+    # re-dumped the already-encoded payload (second full traversal).
+    return Response(
+        content=json.dumps(jsonable_encoder(item),
+                           ensure_ascii=False,
+                           separators=(",", ":")).encode(),
+        media_type="application/json",
+        headers={"Cache-Control": "private, no-cache",
+                 "Vary": "Accept-Encoding"})
 
 @api.get("/listings/{listing_id}/comments")
 async def list_listing_comments(listing_id: str, request: Request = None, country_code: Optional[str] = None, limit: int = 50, before: Optional[str] = None):
@@ -16624,6 +17872,18 @@ async def create_listing_comment(listing_id: str, body: ListingCommentIn, countr
         comment["client_comment_id"] = None
         await db.listing_comments.insert_one(comment)
     comment.pop("moderation_flags", None)
+    # Phase B: stored comment_count maintained batched (the
+    # duplicate-retry return above does not reach here, so a
+    # retried create never double-counts); detail reads it
+    # instead of count_documents per hit. Edge: evict this
+    # listing's public comment read.
+    await _counter_batcher().add(
+        "listings", listing_id, "comment_count", 1)
+    try:
+        _edge.get_purger().schedule_tags(
+            [f"listing:{listing_id}"])
+    except Exception:
+        pass
     # Round 11 P0: insert_one mutates the dict with Mongo's _id
     # ObjectId; returning it raw made EVERY comment create 500 in
     # the response encoder (row inserted, notification sent, client
@@ -16692,6 +17952,14 @@ async def delete_listing_comment(comment_id: str, user: dict = Depends(get_curre
             _cc = _lst.get("country_code")
         _require_active_country(user, _cc, action="حذف التعليق")
     _r = await db.listing_comments.update_one({"id": comment_id, "deleted": {"$ne": True}}, {"$set": {"deleted": True, "deleted_at": datetime.now(timezone.utc).isoformat(), "deleted_by": user["id"]}})
+    if _r.modified_count and comment.get("listing_id"):
+        await _counter_batcher().add(
+            "listings", comment["listing_id"], "comment_count", -1)
+        try:
+            _edge.get_purger().schedule_tags(
+                [f"listing:{comment['listing_id']}"])
+        except Exception:
+            pass
     if _r.modified_count and user.get("role") == "admin" \
             and comment.get("user_id") != user["id"]:
         await _admin_log(user["id"], "listing_comment_delete", comment_id)
@@ -17136,108 +18404,27 @@ async def report_listing_question(question_id: str, body: QuestionReportIn,
 
 @api.get("/listings/{listing_id}/similar")
 async def similar_listings(request: Request, listing_id: str, limit: int = 12, country_code: Optional[str] = None):
+    """Similar rail: same model+year first, widening year ±1/±2, same
+    model any year, same make, subcategory, category — nearest area
+    (district→city→region→country) first inside each tier. Strictly the
+    listing's own country; self/hidden/blocked/banned never appear."""
     limit = max(1, min(int(limit or 12), 20))
     base = await db.listings.find_one(
         _detail_listing_filter(country_code, {"id": listing_id}),
-        {"_id": 0, "id": 1, "title": 1, "description": 1, "city": 1,
-         "category": 1, "user_id": 1},
+        {"_id": 0, "search_blob": 0, "search_tokens": 0,
+         "search_prefixes": 0},
     )
     _blocked = await _viewer_blocked_ids(request)
     if not base or base.get("user_id") in _blocked:
         raise HTTPException(404)
-    _hidden = await _viewer_hidden_ids(request, country_code)
-    _sim_excl = {"id": {"$nin": [listing_id, *_hidden]}}
+    _hidden = await _viewer_hidden_ids(
+        request, base.get("country_code") or country_code)
+    ranked = await _fetch_similar_engine(
+        db, base, limit=limit, exclude_ids=_hidden,
+        blocked_user_ids=_blocked)
+    return [_strip_auction_secrets(x) for x in await _attach_card_extras(
+        ranked, _card_lang(request), prune=True)]
 
-    base_title = (base.get("title") or "").strip()
-    base_desc = (base.get("description") or "").strip()
-    base_city = base.get("city")
-    base_category = base.get("category")
-
-    # Tokenize title (Arabic-aware): split on whitespace, keep words ≥ 2 chars,
-    # strip Arabic diacritics for fair matching.
-    import re
-    AR_DIACRITICS = re.compile(r"[\u064B-\u065F\u0670]")
-    def normalize(s):
-        return AR_DIACRITICS.sub("", (s or "").lower()).strip()
-    def tokenize(s):
-        return [w for w in re.split(r"\s+", normalize(s)) if len(w) >= 2 and w not in {"the","and","or","في","من","الى","إلى","على","عن"}]
-
-    base_tokens = tokenize(base_title)
-    if not base_tokens:
-        # Fallback: original behavior (category + city)
-        same_city = await db.listings.find(
-            public_listing_filter_for_country(country_code, {"category": base_category, "city": base_city, **_sim_excl, **({"user_id": {"$nin": _blocked}} if _blocked else {})}),
-            {**CARD_PROJECTION, "description": 1}
-        ).limit(limit).to_list(length=limit)
-        if len(same_city) < limit:
-            more = await db.listings.find(
-                public_listing_filter_for_country(country_code, {"category": base_category, "city": {"$ne": base_city}, **_sim_excl, **({"user_id": {"$nin": _blocked}} if _blocked else {})}),
-                {**CARD_PROJECTION, "description": 1}
-            ).limit(limit - len(same_city)).to_list(length=limit)
-            same_city.extend(more)
-        return [_strip_auction_secrets(x) for x in await _attach_card_extras(same_city, _card_lang(request), prune=True)]
-
-    # Build OR query: any candidate listing whose title contains any base token,
-    # OR whose description contains any base token, plus same category as a soft filter.
-    title_re = "|".join(re.escape(t) for t in base_tokens)
-    candidates = await db.listings.find(
-        public_listing_filter_for_country(country_code, {
-            **_sim_excl,
-            "$or": [
-                {"title": {"$regex": title_re, "$options": "i"}},
-                {"description": {"$regex": title_re, "$options": "i"}},
-                {"category": base_category},
-            ],
-            **({"user_id": {"$nin": _blocked}} if _blocked else {}),
-        }),
-        {**CARD_PROJECTION, "description": 1}
-    ).limit(200).to_list(length=200)
-
-    base_token_set = set(base_tokens)
-    base_desc_tokens = set(tokenize(base_desc))
-
-    def score(c):
-        # Higher = better match. Components:
-        #   - title token overlap (most weight)
-        #   - description token overlap
-        #   - same city (city bonus)
-        #   - same category (small bonus)
-        #   - seller verified small boost
-        c_title_tokens = set(tokenize(c.get("title")))
-        c_desc_tokens = set(tokenize(c.get("description")))
-        title_overlap = len(base_token_set & c_title_tokens)
-        desc_overlap = len(base_desc_tokens & c_desc_tokens) + len(base_token_set & c_desc_tokens) * 0.5
-        # Phrase match: how many CONSECUTIVE base tokens appear in title
-        c_norm_title = normalize(c.get("title"))
-        phrase_score = 0
-        for size in range(min(len(base_tokens), 5), 1, -1):
-            phrase = " ".join(base_tokens[:size])
-            if phrase and phrase in c_norm_title:
-                phrase_score = size * 3
-                break
-        s = title_overlap * 5 + desc_overlap + phrase_score
-        if base_city and c.get("city") == base_city:
-            s += 4  # city bonus
-        if c.get("category") == base_category:
-            s += 1
-        # No raw-verified ranking boost (Phase 7 closure): the listing
-        # row's stale flag must not reward an expired identity.
-        # tie-breaker: newer listings preferred
-        return s
-
-    # Sort by (score desc, created_at desc — newer first as tiebreaker)
-    ranked = sorted(candidates, key=lambda c: (-score(c), c.get("created_at") or ""), reverse=False)
-    # The reverse=False with -score handles score order; for created_at we need newer first.
-    # Re-sort by negated score then by negative timestamp string trick:
-    def _ts(c):
-        try:
-            return datetime.fromisoformat((c.get("created_at") or "1970-01-01T00:00:00+00:00").replace("Z", "+00:00")).timestamp()
-        except Exception:
-            return 0
-    ranked = sorted(candidates, key=lambda c: (-score(c), -_ts(c)))
-    # Filter out completely-irrelevant items (zero score)
-    ranked = [c for c in ranked if score(c) > 0]
-    return [_strip_auction_secrets(x) for x in await _attach_card_extras(ranked[:limit], _card_lang(request), prune=True)]
 
 @api.delete("/listings/{listing_id}")
 async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)):
@@ -17315,13 +18502,18 @@ async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)
         await _admin_log(user["id"], "listing_delete", listing_id)
     if _lfmt.is_auction_listing(item):
         await _broadcast_auction_terminal(listing_id, "deleted", "deleted")
-    related_deleted = await _delete_listing_related_records(listing_id)
-    try:
-        await _coins_clawback_listing(listing_id, "deleted")
-    except Exception as _ce:
-        logger.warning(f"[coins] clawback {listing_id}: {_ce}")
-    _cache_invalidate()
-    # Fire-and-forget Cloudinary cleanup so the API response stays fast.
+    # Load-4000: cascade + coins clawback are independent; and
+    # invalidation is country-scoped like create (delete used to
+    # flush EVERY country's cache, amplifying the stampede).
+    async def _clawback():
+        try:
+            await _coins_clawback_listing(listing_id, "deleted")
+        except Exception as _ce:
+            logger.warning(f"[coins] clawback {listing_id}: {_ce}")
+    related_deleted, _ = await asyncio.gather(
+        _delete_listing_related_records(listing_id), _clawback())
+    _cache_invalidate_country(item.get("country_code"))
+    # Fire-and-forget dual-replica media cleanup (fast response).
     asyncio.create_task(_cleanup_listing_media(listing_id, media_to_clean))
     # Remove the canonical listing URL from the next sitemap and queue a
     # best-effort deindex signal. The user-facing deletion never waits for it.
@@ -17413,7 +18605,12 @@ async def _media_still_referenced(public_id: str,
         if await db.users.find_one(
                 {"$or": [{"avatar_url": pattern},
                          {"store_logo": pattern},
-                         {"store_cover": pattern}]}, {"_id": 1}):
+                         {"store_cover": pattern},
+                         {"resume_url": pattern},
+                         {"resume.url": pattern}]}, {"_id": 1}):
+            return True
+        if await db.settings.find_one(
+                {"value": pattern}, {"_id": 1}):
             return True
         # Round 9: chat media + ad creatives reference assets too.
         if await db.messages.find_one(
@@ -17444,87 +18641,179 @@ async def _media_still_referenced(public_id: str,
     return False
 
 
+async def _media_asset_for_url(url: str):
+    """Registry row for any replica URL (dual assets delete as one)."""
+    try:
+        return await db.media_assets.find_one(
+            {"$or": [{"primary_url": url}, {"replicas.url": url}]},
+            {"_id": 0})
+    except Exception as exc:
+        logger.warning(f"[media-cleanup] registry lookup failed: {exc}")
+        return None
+
+
+async def _delete_media_replica(provider: str, key: str,
+                                resource_type: str) -> str:
+    """Delete one replica; returns provider status ('ok'/'not found')."""
+    if provider == "r2":
+        cfg = _mstore.load_config()
+        if not cfg.r2_configured:
+            raise RuntimeError("r2 not configured")
+        return await asyncio.to_thread(
+            _mstore.R2Provider(cfg).delete, key, resource_type)
+    res = await asyncio.to_thread(
+        cloudinary.uploader.destroy, key,
+        resource_type=resource_type, invalidate=True)
+    return str((res or {}).get("result") or "unknown")
+
+
+def _replica_stem(replica: dict) -> str:
+    key = str(replica.get("key") or "")
+    if replica.get("resource_type") == "raw":
+        return key.rsplit(".", 1)[0] if "." in key.rsplit("/", 1)[-1] else key
+    return key.rsplit(".", 1)[0] if "." in key.rsplit("/", 1)[-1] else key
+
+
 async def _cleanup_listing_media(listing_id: str, media: dict) -> dict:
-    """Delete Cloudinary images + videos associated with a deleted listing.
-    Records the outcome in db.media_cleanup_log so an admin can audit.
-    Has retry logic: each public_id is attempted up to 3 times with backoff;
-    permanently-failed items are stored in db.media_cleanup_failed for the
-    background retry worker to pick up later.
+    """Delete every replica (Cloudinary + R2) of a listing's media.
+
+    Called on listing delete, image/video/model replacement on edit,
+    draft discard and admin deletes — one lifecycle for both
+    providers.  Registry assets delete all replicas together;
+    legacy single-provider URLs delete just that object.  Refcount
+    guard first (same asset reused elsewhere survives), 3 retries
+    per replica, permanent failures queued in
+    db.media_cleanup_failed for the retry worker, quota released
+    per replica exactly once (registry flag), audit log persisted.
     """
-    summary = {        "images_deleted": 0, "videos_deleted": 0, "models_deleted": 0, "failed": 0, "details": []}
-    images = media.get("images") or []
-    videos = media.get("videos") or []
-    models = media.get("models") or []
-    for url in images + videos + models:
-        info = _cloudinary_extract_public_id(url)
-        if not info:
-            continue
-        public_id, rtype = info
-        if await _media_still_referenced(public_id, listing_id):
-            summary["details"].append(
-                {"public_id": public_id, "resource_type": rtype,
-                 "status": "referenced", "url": url[:200]})
-            summary["skipped_referenced"] = \
-                summary.get("skipped_referenced", 0) + 1
-            continue
-        # Retry up to 3 times with linear backoff (0.5s, 1s, 2s).
-        last_status = None
-        last_error = None
-        for attempt in range(3):
-            try:
-                res = await asyncio.to_thread(cloudinary.uploader.destroy, public_id, resource_type=rtype, invalidate=True)
-                last_status = (res or {}).get("result", "unknown")
-                if last_status == "ok" or last_status == "not found":
-                    break
-            except Exception as e:
-                last_error = str(e)[:140]
-                await asyncio.sleep(0.5 * (attempt + 1))
+    summary = {"images_deleted": 0, "videos_deleted": 0,
+               "models_deleted": 0, "failed": 0, "details": []}
+    cfg = _mstore.load_config()
+    buckets = [("images", media.get("images") or []),
+               ("videos", media.get("videos") or []),
+               ("models", media.get("models") or [])]
+    seen_assets = set()
+    for bucket, urls in buckets:
+        for url in dict.fromkeys(u for u in urls if isinstance(u, str)):
+            asset = await _media_asset_for_url(url)
+            if asset and asset.get("id") in seen_assets:
                 continue
-            if last_status == "ok":
-                break
-            # Transient retry on unexpected response
-            await asyncio.sleep(0.5 * (attempt + 1))
-        entry = {"public_id": public_id, "resource_type": rtype, "status": last_status, "url": url[:200]}
-        if last_error:
-            entry["error"] = last_error
-        summary["details"].append(entry)
-        if last_status == "ok":
-            if rtype == "video":
-                summary["videos_deleted"] += 1
-            elif url in models:
-                summary["models_deleted"] += 1
+            if asset:
+                seen_assets.add(asset.get("id"))
+                replicas = [dict(r) for r in (asset.get("replicas") or [])]
             else:
-                summary["images_deleted"] += 1
-        elif last_status == "not found":
-            # Already gone — treat as success for counting purposes.
-            pass
-        else:
-            summary["failed"] += 1
-            # Persist into the failed-queue so a background retry can attempt
-            # it later (handles outages of Cloudinary control plane).
-            try:
-                await db.media_cleanup_failed.update_one(
-                    {"public_id": public_id, "resource_type": rtype},
-                    {"$set": {
-                        "public_id": public_id,
-                        "resource_type": rtype,
-                        "listing_id": listing_id,
-                        "url": url[:300],
-                        "last_status": last_status,
-                        "last_error": last_error,
-                        "attempts": 3,
-                        "next_retry_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    }, "$setOnInsert": {"id": str(uuid.uuid4()), "created_at": datetime.now(timezone.utc).isoformat()}},
-                    upsert=True,
-                )
-            except Exception as _fe:
-                logger.warning(f"[media-cleanup] failed-queue insert error: {_fe}")
-    # Persist audit log
+                parsed = _mstore.parse_media_url(url, cfg) or \
+                    _mstore.parse_cloudinary_url(url, "")
+                if not parsed:
+                    continue  # external/legacy URL: not ours to delete
+                replicas = [{"provider": parsed["provider"],
+                             "key": parsed["key"], "url": url,
+                             "resource_type": parsed["resource_type"]}]
+            if not replicas:
+                continue
+            # Refcount: any replica stem still referenced anywhere
+            # (other listing/draft/avatar/chat/…) keeps ALL replicas.
+            referenced = False
+            for replica in replicas:
+                if await _media_still_referenced(
+                        _replica_stem(replica), listing_id):
+                    referenced = True
+                    break
+            if referenced:
+                summary["details"].append(
+                    {"public_id": replicas[0].get("key"),
+                     "providers": [r.get("provider") for r in replicas],
+                     "status": "referenced", "url": url[:200]})
+                summary["skipped_referenced"] = \
+                    summary.get("skipped_referenced", 0) + 1
+                continue
+            asset_ok = True
+            for replica in replicas:
+                provider = replica.get("provider") or "cloudinary"
+                key = replica.get("key") or ""
+                rtype = replica.get("resource_type") or "image"
+                last_status, last_error = None, None
+                for attempt in range(3):
+                    try:
+                        last_status = await _delete_media_replica(
+                            provider, key, rtype)
+                        if last_status in ("ok", "not found"):
+                            break
+                    except Exception as e:
+                        last_error = str(e)[:140]
+                    if attempt < 2:
+                        await asyncio.sleep(0.5 * (attempt + 1))
+                entry = {"public_id": key, "provider": provider,
+                         "resource_type": rtype, "status": last_status,
+                         "url": str(replica.get("url") or url)[:200]}
+                if last_error:
+                    entry["error"] = last_error
+                summary["details"].append(entry)
+                if last_status in ("ok", "not found"):
+                    reserved = int(replica.get("reserved_bytes") or 0)
+                    if asset and reserved and not replica.get(
+                            "quota_released"):
+                        # Atomic per-replica claim: a concurrent
+                        # replace/sweep/retry delete of the same
+                        # replica must not release quota twice.
+                        # Mark the local copy either way so the
+                        # registry write below cannot re-arm it.
+                        if await _mstore.claim_quota_release(
+                                db, asset.get("id"), key):
+                            await _media_release([provider], reserved)
+                        replica["quota_released"] = True
+                else:
+                    asset_ok = False
+                    summary["failed"] += 1
+                    try:
+                        await db.media_cleanup_failed.update_one(
+                            {"provider": provider, "public_id": key,
+                             "resource_type": rtype},
+                            {"$set": {
+                                "provider": provider, "public_id": key,
+                                "key": key, "resource_type": rtype,
+                                "listing_id": listing_id,
+                                "asset_id": (asset or {}).get("id"),
+                                "bytes": int(replica.get(
+                                    "reserved_bytes") or 0),
+                                "url": str(replica.get("url")
+                                           or url)[:300],
+                                "last_status": last_status,
+                                "last_error": last_error, "attempts": 3,
+                                "next_retry_at": (datetime.now(timezone.utc)
+                                    + timedelta(minutes=10)).isoformat(),
+                                "updated_at": datetime.now(
+                                    timezone.utc).isoformat(),
+                            }, "$setOnInsert": {
+                                "id": str(uuid.uuid4()),
+                                "created_at": datetime.now(
+                                    timezone.utc).isoformat()}},
+                            upsert=True)
+                    except Exception as _fe:
+                        logger.warning(
+                            f"[media-cleanup] failed-queue insert: {_fe}")
+            if asset_ok:
+                if bucket == "videos":
+                    summary["videos_deleted"] += 1
+                elif bucket == "models":
+                    summary["models_deleted"] += 1
+                else:
+                    summary["images_deleted"] += 1
+            if asset:
+                try:
+                    await db.media_assets.update_one(
+                        {"id": asset.get("id")},
+                        {"$set": {
+                            "replicas": replicas,
+                            "status": "deleted" if asset_ok
+                                      else "delete_pending",
+                            "deleted_at": datetime.now(
+                                timezone.utc).isoformat()}})
+                except Exception as _ae:
+                    logger.warning(f"[media-cleanup] registry update: {_ae}")
     try:
         await db.media_cleanup_log.insert_one({
-            "id": str(uuid.uuid4()),
-            "listing_id": listing_id,
+            "id": str(uuid.uuid4()), "listing_id": listing_id,
             "summary": {k: v for k, v in summary.items() if k != "details"},
             "details": summary["details"][:50],
             "at": datetime.now(timezone.utc).isoformat(),
@@ -17537,7 +18826,7 @@ async def _cleanup_listing_media(listing_id: str, media: dict) -> dict:
 
 async def _delete_listing_related_records(listing_id: str) -> dict:
     """Remove dependent marketplace records after a listing is deleted.
-    Media is handled separately by the Cloudinary cleanup queue.
+    Media is handled separately by the dual-replica cleanup queue.
     """
     deleted = {}
     targets = {
@@ -17573,63 +18862,152 @@ async def _delete_listing_related_records(listing_id: str) -> dict:
         # they are the other party's conversation/evidence, governed
         # by the chat delete-for-me / delete-for-everyone semantics.
     }
-    errors = []
-    for collection_name, query in targets.items():
+    # Load-4000: 16 sequential delete_many round-trips made delete
+    # the slowest write in the burst mix. The targets are
+    # independent collections; run them concurrently (bounded by
+    # the Mongo pool) with identical per-collection error surfacing.
+    async def _cascade_one(collection_name, query):
         try:
             result = await getattr(db, collection_name).delete_many(query)
-            deleted[collection_name] = int(result.deleted_count or 0)
+            return collection_name, int(result.deleted_count or 0), None
         except Exception as exc:
+            return collection_name, 0, exc
+
+    errors = []
+    for collection_name, count, exc in await asyncio.gather(*[
+            _cascade_one(name, q) for name, q in targets.items()]):
+        deleted[collection_name] = count
+        if exc is not None:
             # Smoke16-B: a failed cascade was indistinguishable
             # from "0 rows" — surface the collection names so the
             # caller/response (and audit) can see orphans remain.
             logger.warning(f"[listing-delete] dependent cleanup failed collection={collection_name}: {exc}")
-            deleted[collection_name] = 0
             errors.append(collection_name)
     if errors:
         deleted["cascade_errors"] = errors
     return deleted
 
 
-async def _media_cleanup_retry_worker():
-    """Background loop that retries permanently-failed media deletions every
-    10 minutes. Picks items whose `next_retry_at` has passed."""
-    while True:
-        try:
-            await asyncio.sleep(600)  # 10 min
-            now_iso = datetime.now(timezone.utc).isoformat()
-            cursor = db.media_cleanup_failed.find({"next_retry_at": {"$lte": now_iso}}).limit(50)
-            async for item in cursor:
-                pid = item.get("public_id")
-                rtype = item.get("resource_type", "image")
-                if await _media_still_referenced(
-                        pid, item.get("listing_id") or ""):
+async def _media_cleanup_retry_once() -> int:
+    """One retry pass over due failed replica deletions."""
+    processed = 0
+    try:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        cursor = db.media_cleanup_failed.find(
+            {"next_retry_at": {"$lte": now_iso}}).limit(50)
+        async for item in cursor:
+            processed += 1
+            provider = item.get("provider") or "cloudinary"
+            pid = item.get("key") or item.get("public_id")
+            rtype = item.get("resource_type", "image")
+            stem = _replica_stem({"key": pid or "",
+                                  "resource_type": rtype})
+            if pid and await _media_still_referenced(
+                    stem, item.get("listing_id") or ""):
+                await db.media_cleanup_failed.delete_one(
+                    {"public_id": item.get("public_id"),
+                     "resource_type": rtype})
+                continue
+            try:
+                status = await _delete_media_replica(
+                    provider, pid, rtype)
+                if status in ("ok", "not found"):
                     await db.media_cleanup_failed.delete_one(
-                        {"public_id": pid, "resource_type": rtype})
-                    continue
-                try:
-                    res = await asyncio.to_thread(cloudinary.uploader.destroy, pid, resource_type=rtype, invalidate=True)
-                    status = (res or {}).get("result")
-                    if status in ("ok", "not found"):
-                        await db.media_cleanup_failed.delete_one({"public_id": pid, "resource_type": rtype})
-                        logger.info(f"[media-cleanup.retry] cleared public_id={pid}")
-                    else:
-                        await db.media_cleanup_failed.update_one(
-                            {"public_id": pid, "resource_type": rtype},
-                            {"$inc": {"attempts": 1}, "$set": {
-                                "last_status": status,
-                                "next_retry_at": (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat(),
-                            }},
-                        )
-                except Exception as e:
+                        {"public_id": item.get("public_id"),
+                         "resource_type": rtype})
+                    reserved = int(item.get("bytes") or 0)
+                    if item.get("asset_id"):
+                        # POST90 exactly-once: only the caller that
+                        # wins the atomic quota_released flip may
+                        # decrement usage. A replace/sweep/admin
+                        # delete that already released this replica
+                        # makes the claim lose — releasing again
+                        # would drive usage negative. Claim failure
+                        # on a DB error keeps quota counted (safe
+                        # direction), never double-released.
+                        if reserved and await \
+                                _mstore.claim_quota_release(
+                                    db, item["asset_id"], pid):
+                            await _media_release([provider], reserved)
+                        try:
+                            await db.media_assets.update_one(
+                                {"id": item["asset_id"],
+                                 "replicas.key": pid},
+                                {"$set": {"status": "deleted"}})
+                        except Exception:
+                            pass
+                    elif reserved:
+                        # Legacy queue row with no registry asset:
+                        # nothing else can have released it.
+                        await _media_release([provider], reserved)
+                    logger.info(
+                        f"[media-cleanup.retry] cleared {provider}:{pid}")
+                else:
                     await db.media_cleanup_failed.update_one(
-                        {"public_id": pid, "resource_type": rtype},
+                        {"public_id": item.get("public_id"),
+                         "resource_type": rtype},
                         {"$inc": {"attempts": 1}, "$set": {
-                            "last_error": str(e)[:140],
-                            "next_retry_at": (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat(),
-                        }},
-                    )
+                            "last_status": status,
+                            "next_retry_at": (datetime.now(timezone.utc)
+                                + timedelta(minutes=30)).isoformat(),
+                        }})
+            except Exception as e:
+                await db.media_cleanup_failed.update_one(
+                    {"public_id": item.get("public_id"),
+                     "resource_type": rtype},
+                    {"$inc": {"attempts": 1}, "$set": {
+                        "last_error": str(e)[:140],
+                        "next_retry_at": (datetime.now(timezone.utc)
+                            + timedelta(minutes=30)).isoformat(),
+                    }})
+    except Exception as e:
+        logger.warning(f"[media-cleanup.retry] worker error: {e}")
+    return processed
+
+
+async def _media_orphan_sweep_once() -> dict:
+    """POST90 registry orphan sweep beside the retry worker:
+    active media_assets rows past the grace period that nothing
+    references, across ALL folders (avatars/ads/chat/resumes —
+    the provider scan only ever covered listings/stories keys).
+
+    Dry-run is the default: the periodic pass only logs what it
+    would delete until the owner sets MEDIA_ORPHAN_SWEEP=1
+    (MEDIA_ORPHAN_GRACE_HOURS / MEDIA_ORPHAN_SWEEP_BATCH tune it).
+    Admins can run/inspect it on demand via the media-cleanup
+    scan endpoint's registry_sweep parameter, also dry-run by
+    default. Leader-gated with the retry worker (global workers),
+    so it runs once fleet-wide."""
+    dry_run = os.environ.get("MEDIA_ORPHAN_SWEEP") != "1"
+    try:
+        batch = int(os.environ.get("MEDIA_ORPHAN_SWEEP_BATCH")
+                    or 50)
+    except ValueError:
+        batch = 50
+    summary = await _mstore.sweep_orphan_media_assets(
+        db, _mstore.load_config(), dry_run=dry_run, batch=batch)
+    if summary.get("orphans_count") or summary.get("failed"):
+        logger.info(
+            f"[media-sweep] dry_run={dry_run} "
+            f"scanned={summary.get('scanned')} "
+            f"orphans={summary.get('orphans_count')} "
+            f"deleted={summary.get('deleted')} "
+            f"failed={summary.get('failed')}")
+    return summary
+
+
+async def _media_cleanup_retry_worker():
+    """Retry permanently-failed replica deletions (both providers)
+    every 10 minutes; picks items whose next_retry_at has passed.
+    The registry orphan sweep rides the same leader-gated loop
+    (dry-run unless MEDIA_ORPHAN_SWEEP=1)."""
+    while True:
+        await asyncio.sleep(600)  # 10 min
+        await _media_cleanup_retry_once()
+        try:
+            await _media_orphan_sweep_once()
         except Exception as e:
-            logger.warning(f"[media-cleanup.retry] worker error: {e}")
+            logger.warning(f"[media-sweep] worker error: {e}")
 
 
 _OWNER_LISTING_CARD_PROJECTION = {
@@ -17800,7 +19178,23 @@ async def my_listings(country_code: Optional[str] = None,
         query, _OWNER_LISTING_CARD_PROJECTION).sort(
         [("created_at", -1), ("id", -1)]).skip(offset).limit(
         limit).to_list(length=limit)
-    return [_owner_listing_card(item) for item in items]
+    if offset == 0:
+        # POST90 2أ-8: archived expired listings stay owner-visible
+        # (flagged) so renew remains reachable after archiving.
+        archived = await _archive.archived_listings_for_owner(
+            db, user["id"], country_code=active_cc, limit=limit)
+        seen = {item.get("id") for item in items}
+        items = sorted(
+            items + [row for row in archived
+                     if row.get("id") not in seen],
+            key=lambda row: (str(row.get("created_at") or ""),
+                             str(row.get("id") or "")),
+            reverse=True)[:limit]
+    cards = [_owner_listing_card(item) for item in items]
+    for card, item in zip(cards, items):
+        if item.get("archived"):
+            card["archived"] = True
+    return cards
 
 
 # ============================================================
@@ -17909,8 +19303,12 @@ async def auction_bids(listing_id: str, country_code: Optional[str] = None, limi
 
 # ============================================================
 # Auctions live WebSocket — fan-out new bids to all watchers of a listing.
-# In-memory pub/sub (single-instance). For multi-instance we'd swap this with
-# Redis pub/sub — the public API stays the same.
+# Socket registry is per-instance by design; events are ALSO published
+# on the scale EventBus (Redis Pub/Sub) so watchers on other instances
+# see bids (scale foundation: this was local-only, so at >1 instance
+# most watchers silently missed live bids). Loss is acceptable here
+# (snapshot on reconnect is truth), unlike job fan-out which uses
+# Streams. Public API unchanged.
 # ============================================================
 _AUCTION_WATCHERS: dict = {}  # listing_id -> set of WebSocket
 _AUCTION_WS_IP: dict = {}  # WebSocket -> client ip (per-IP cap)
@@ -18024,7 +19422,31 @@ def _auction_snapshot(listing: dict, top, count: int, seq: int) -> dict:
     }
 
 
-async def _broadcast_auction_event(listing_id: str, event: dict) -> None:
+_AUCTION_BUS_WIRED = [False]
+
+
+def _wire_auction_bus() -> None:
+    """Subscribe this instance to cross-instance auction events
+    exactly once; start the bus listener (reconnecting)."""
+    if _AUCTION_BUS_WIRED[0]:
+        return
+    _AUCTION_BUS_WIRED[0] = True
+    bus = _scale.get_bus()
+
+    async def _on_remote(envelope: dict) -> None:
+        if envelope.get("kind") != "auction":
+            return
+        lid = envelope.get("listing_id")
+        ev = envelope.get("event") or {}
+        if lid and ev:
+            await _broadcast_auction_event(lid, ev, _remote=True)
+
+    bus.on_message(_on_remote)
+    asyncio.ensure_future(bus.start())
+
+
+async def _broadcast_auction_event(listing_id: str, event: dict,
+                                   _remote: bool = False) -> None:
     """Parallel fan-out with per-send timeout + monotonic seq.
 
     Watchers still loading their snapshot buffer the event (flushed in
@@ -18033,6 +19455,15 @@ async def _broadcast_auction_event(listing_id: str, event: dict) -> None:
     """
     seq = _auction_seq_bump(listing_id)
     event = {**event, "seq": seq}
+    if not _remote:
+        # Cross-instance fan-out. _local=True makes the bus skip
+        # local re-delivery when Redis is down (we deliver below);
+        # other instances ignore the flag and deliver to theirs.
+        # Fire-and-forget: a slow Redis must not stall the bidder.
+        _wire_auction_bus()
+        asyncio.ensure_future(_scale.get_bus().publish(
+            listing_id, {"kind": "auction", "listing_id": listing_id,
+                         "event": event, "_local": True}))
     conns = list(_AUCTION_WATCHERS.get(listing_id) or ())
     if not conns:
         return
@@ -18084,8 +19515,11 @@ async def _broadcast_auction_event(listing_id: str, event: dict) -> None:
 async def _broadcast_auction_terminal(listing_id: str, status: str,
                                       reason: str) -> None:
     """Broadcast the final state and evict all watchers of a listing."""
-    if not _AUCTION_WATCHERS.get(listing_id):
+    if not _AUCTION_WATCHERS.get(listing_id) and \
+            not os.environ.get("REDIS_URL"):
         # Still advance seq so a later snapshot cannot look older.
+        # (With Redis, remote watchers may exist: fall through and
+        # let _broadcast_auction_event publish cross-instance.)
         _auction_seq_bump(listing_id)
         return
     top = await db.bids.find_one({"listing_id": listing_id}, {"_id": 0},
@@ -18843,7 +20277,10 @@ async def listings_map(
     if subcategory:
         extra["subcategory"] = subcategory
     if q and q.strip():
-        extra["search_blob"] = {"$regex": _re_slug.escape(normalize_arabic(q.strip()))}
+        query.setdefault("$and", []).extend(
+            _search_token_clause(t)
+            for t in normalize_arabic(q.strip()).split()
+            if len(t) >= 2)
     if min_lat is not None:
         extra["lat"] = {**_numeric, "$gte": min_lat, "$lte": max_lat}
     if min_lng is not None:
@@ -18910,14 +20347,18 @@ async def toggle_favorite(listing_id: str, country_code: Optional[str] = None, u
     existing = await db.favorites.find_one({"user_id": user["id"], "listing_id": listing_id})
     if existing:
         await db.favorites.delete_one({"user_id": user["id"], "listing_id": listing_id})
-        await db.listings.update_one({"id": listing_id, "favorites": {"$gt": 0}}, {"$inc": {"favorites": -1}})
+        # Phase B: row is truth (immediate); counter batched and
+        # clamped at zero on flush, reconciled from rows by cron.
+        await _counter_batcher().add(
+            "listings", listing_id, "favorites", -1)
         return {"favorited": False}
     await _enforce_row_cap("favorites", {"user_id": user["id"]}, "المفضلة")
     await db.favorites.insert_one({
         "user_id": user["id"], "listing_id": listing_id,
         "created_at": datetime.now(timezone.utc).isoformat()
     })
-    await db.listings.update_one({"id": listing_id}, {"$inc": {"favorites": 1}})
+    await _counter_batcher().add(
+        "listings", listing_id, "favorites", 1)
     await _analytics_event("favorite_added", user_id=user["id"],
                            country_code=active_cc, listing_id=listing_id)
     return {"favorited": True}
@@ -18930,7 +20371,8 @@ async def delete_favorite(listing_id: str, country_code: Optional[str] = None, u
     # Delete own row even if listing expired/was deleted (zombie rows).
     res = await db.favorites.delete_one({"user_id": user["id"], "listing_id": listing_id})
     if res.deleted_count:
-        await db.listings.update_one({"id": listing_id, "favorites": {"$gt": 0}}, {"$inc": {"favorites": -1}})
+        await _counter_batcher().add(
+            "listings", listing_id, "favorites", -1)
     return {"favorited": False}
 
 @api.get("/favorites/{listing_id}/check")
@@ -19755,8 +21197,12 @@ async def _presence_partner_ids(user_id: str) -> list:
     """Smoke16-B presence audience: conversation partners only, in
     the same market, neither banned nor in a block relationship."""
     me = await db.users.find_one(
-        {"id": user_id}, {"_id": 0, "country_code": 1, "banned": 1})
+        {"id": user_id},
+        {"_id": 0, "country_code": 1, "banned": 1, "chat_privacy": 1})
     if not me or me.get("banned"):
+        return []
+    # Axis-5: owner hid online/last-seen -> no presence fan-out at all.
+    if not _chat_up.presence_broadcast_allowed(me.get("chat_privacy")):
         return []
     my_cc = country_code_or_default(me.get("country_code"), "SA")
     partners = set()
@@ -19829,6 +21275,7 @@ _CALL_SIGNAL_MAX_BYTES = 64 * 1024
 _CALL_EXPIRY_TASK = None
 _PRESENCE_EXPIRY_TASK = None
 _DIGEST_TASK = None
+_LEADER_SUPERVISOR_TASK = None
 
 
 def _call_duration_seconds(session: dict) -> int:
@@ -20067,9 +21514,12 @@ async def _authorize_call_signal(sender_id: str, target_id: str, convo_id: str, 
     # reject only while ringing/offered, ICE only pre-terminal
     # live states. A late offer after connect (or answer after
     # hangup raced past the terminal check) must not rewind state.
+    # Axis-5: offer/answer also from "connected" = ICE-restart
+    # renegotiation after a network blip (caller offers, callee
+    # answers; role checks below still bind direction).
     _allowed_from = {
-        "call_offer": {"ringing"},
-        "call_answer": {"ringing", "offered"},
+        "call_offer": {"ringing", "connected"},
+        "call_answer": {"ringing", "offered", "connected"},
         "call_reject": {"ringing", "offered"},
         "call_ice": {"ringing", "offered", "connected"},
         "call_hangup": {"ringing", "offered", "connected"},
@@ -20083,9 +21533,12 @@ async def _authorize_call_signal(sender_id: str, target_id: str, convo_id: str, 
 
     updates = {"updated_at": now_iso}
     if event_type == "call_offer":
-        updates["status"] = "offered"
+        if session.get("status") != "connected":
+            updates["status"] = "offered"
     elif event_type == "call_answer":
-        updates.update({"status": "connected", "accepted_at": now_iso})
+        updates["status"] = "connected"
+        if not session.get("accepted_at"):
+            updates["accepted_at"] = now_iso
     elif event_type == "call_reject":
         updates.update({"status": "rejected", "ended_at": now_iso, "end_reason": "rejected"})
     elif event_type == "call_hangup":
@@ -20293,12 +21746,19 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
                         == {user_id, to}
                         and not await _block_between(user_id, to))
                 if _typing_ok:
-                    await _chat_hub.send_to_user(to, {
-                        "type": "typing",
-                        "from": user_id,
-                        "convo_id": convo_id if isinstance(convo_id, str) else None,
-                        "is_typing": bool(event.get("is_typing")),
-                    })
+                    # Axis-5: sender may hide activity; kind distinguishes
+                    # typing vs voice-recording (WhatsApp parity).
+                    _me = await db.users.find_one(
+                        {"id": user_id}, {"_id": 0, "chat_privacy": 1}) or {}
+                    if _chat_up.typing_visible(_me.get("chat_privacy")):
+                        _kind = event.get("kind")
+                        await _chat_hub.send_to_user(to, {
+                            "type": "typing",
+                            "from": user_id,
+                            "convo_id": convo_id if isinstance(convo_id, str) else None,
+                            "is_typing": bool(event.get("is_typing")),
+                            "kind": _kind if _kind in ("typing", "recording") else "typing",
+                        })
                 continue
             if etype in _CALL_SIGNAL_TYPES:
                 # WebRTC signaling only: media never passes through this API.
@@ -20344,6 +21804,30 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
                     route = f"/chat?to={user_id}&convo={convo_id}&call_id={call_id}"
                     await _send_user_notification(to, ntype="incoming_call", url=route, template="incoming_call", extra_data={"entity": "conversation", "entity_id": convo_id, "conversation_id": convo_id, "convo_id": convo_id, "caller_id": user_id, "caller_name": caller_name, "call_id": call_id, "country_code": session.get("country_code")}, pref_key="messages")
                 continue
+            if etype in ("send_message", "message", "chat_send"):
+                # Task B: WS is not a send channel (REST /chat/send
+                # is), and it must never become a block bypass. A
+                # blocked payload gets the same verdict as REST;
+                # anything else is directed to REST explicitly.
+                _ws_text = str(event.get("text") or "")[:4000]
+                _block = _chat_block_verdict(_ws_text)
+                if _block["blocked"]:
+                    _me = await db.users.find_one(
+                        {"id": user_id},
+                        {"_id": 0, "country_code": 1}) or {}
+                    await _record_chat_block(
+                        user_id, event.get("to"),
+                        _me.get("country_code"), _block)
+                    await websocket.send_text(json.dumps({
+                        "type": "message_blocked",
+                        **_chat_block.block_error_detail(_block)}))
+                else:
+                    await websocket.send_text(json.dumps({
+                        "type": "error",
+                        "code": "use_rest_send",
+                        "message_en": "Send chat messages via POST /api/chat/send",
+                        "message_ar": "أرسل رسائل المحادثة عبر POST /api/chat/send"}))
+                continue
             if etype == "read":
                 convo_id = event.get("convo_id")
                 _convo = None
@@ -20365,7 +21849,7 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
                     # Notify the other participant
                     other = next((p for p in (_convo.get("participants") or [])
                                   if p != user_id), None)
-                    if other:
+                    if other and await _receipts_visible_between(user_id, other):
                         await _chat_hub.send_to_user(other, {
                             "type": "read",
                             "convo_id": convo_id,
@@ -20379,6 +21863,21 @@ async def chat_websocket(websocket: WebSocket, token: str = Query("")):
         logger.warning(f"[ws/chat] {e}")
     finally:
         await _chat_hub.disconnect(user_id, websocket, db)
+
+
+async def _chat_privacy_of(user_id: str) -> dict:
+    row = await db.users.find_one(
+        {"id": user_id}, {"_id": 0, "chat_privacy": 1}) or {}
+    return _chat_up.normalize_privacy(row.get("chat_privacy"))
+
+
+async def _receipts_visible_between(reader_id: str, viewer_id: str) -> bool:
+    rows = {}
+    async for row in db.users.find(
+            {"id": {"$in": [reader_id, viewer_id]}},
+            {"_id": 0, "id": 1, "chat_privacy": 1}):
+        rows[row["id"]] = row.get("chat_privacy")
+    return _chat_up.receipts_visible(rows.get(reader_id), rows.get(viewer_id))
 
 
 @api.get("/chat/presence/{user_id}")
@@ -20400,13 +21899,20 @@ async def get_presence(user_id: str, viewer: dict = Depends(get_current_user)):
         _partner = bool(await db.conversations.find_one(
             {"participants": {"$all": [viewer["id"], user_id]}},
             {"_id": 0, "id": 1}))
-    if _chat_hub.is_online(user_id):
+    # Axis-5: owner-controlled last-seen/online privacy on top of the
+    # partner/day-bucket rule above.
+    _view = _chat_up.presence_view(
+        await _chat_privacy_of(user_id),
+        is_self=user_id == viewer["id"], is_partner=_partner)
+    if _view["online"] and _chat_hub.is_online(user_id):
         return {"user_id": user_id, "online": True}
     u = await db.users.find_one({"id": user_id}, {"_id": 0, "last_seen": 1})
     _last = (u or {}).get("last_seen")
-    if not _partner and isinstance(_last, str) and len(_last) >= 10:
+    if _view["last_seen"] == "none":
+        _last = None
+    elif _view["last_seen"] == "day" and isinstance(_last, str) and len(_last) >= 10:
         _last = _last[:10]  # day bucket for non-partners
-    elif not _partner:
+    elif _view["last_seen"] == "day":
         _last = None
     return {"user_id": user_id, "online": False, "last_seen": _last}
 
@@ -20419,6 +21925,84 @@ async def _chat_receiver_for_active_country(sender: dict, receiver_id: str) -> t
     if country_code_or_default(receiver.get("country_code"), "SA") != active_cc:
         raise HTTPException(409, "لا يمكن بدء محادثة بين سوقين مختلفين")
     return receiver, active_cc
+
+
+# Task B: hard chat block (links / phone numbers / OTP codes).
+# Enforcement is server-side on REST send + edit and on any WS
+# send attempt; warn-only patterns (QR/advance/early off-platform)
+# keep their banners. Blocked attempts store metadata only
+# (codes + text hash, never the raw text) for fraud scoring.
+def _chat_block_verdict(text):
+    return _chat_block.check_chat_block(
+        text, allowed_hosts=_site_cfg.host_variants())
+
+
+async def _record_chat_block(user_id, receiver_id, country_code,
+                             verdict):
+    try:
+        await db.chat_block_events.insert_one({
+            "id": str(uuid.uuid4()), "sender_id": user_id,
+            "receiver_id": receiver_id, "country_code": country_code,
+            "codes": verdict["codes"],
+            "text_hash": verdict["text_hash"],
+            "ts": datetime.now(timezone.utc).isoformat()})
+    except Exception:
+        logger.warning("[chat-block] event store failed", exc_info=True)
+
+
+async def _chat_block_appeal_approved(user_id, verdict) -> bool:
+    """An admin-approved false-positive appeal allowlists that exact
+    text (hash) for that user for 7 days — nothing broader."""
+    try:
+        row = await db.chat_block_allowlist.find_one(
+            {"user_id": user_id, "text_hash": verdict["text_hash"],
+             "expires_at": {"$gt": datetime.now(timezone.utc).isoformat()}},
+            {"_id": 0, "id": 1})
+        return bool(row)
+    except Exception:
+        return False
+
+
+class ChatBlockAppealIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    note: Optional[str] = Field(default=None, max_length=500)
+    receiver_id: Optional[str] = Field(default=None, max_length=100)
+
+
+@api.post("/chat/safety/appeal")
+async def chat_block_appeal(body: ChatBlockAppealIn,
+                            user: dict = Depends(get_current_user)):
+    """False-positive path for a blocked chat message. Records the
+    appeal for admin review; the message is NOT sent as-is and the
+    raw text is stored only on the appeal row the user submitted
+    for review (bounded, own-market, rate-capped per day)."""
+    verdict = _chat_block_verdict(body.text)
+    if not verdict["blocked"]:
+        return {"appeal_needed": False, "blocked": False,
+                "message_ar": "الرسالة لا تحتوي محتوى محظورًا ويمكن إرسالها",
+                "message_en": "This message contains nothing blocked and can be sent"}
+    day = datetime.now(timezone.utc).date().isoformat()
+    today = await db.chat_block_appeals.count_documents(
+        {"user_id": user["id"], "day": day})
+    if today >= 5:
+        raise HTTPException(429, "وصلت لحد طلبات المراجعة اليوم")
+    appeal = {
+        "id": str(uuid.uuid4()), "user_id": user["id"],
+        "receiver_id": body.receiver_id,
+        "country_code": country_code_or_default(
+            user.get("country_code"), "SA"),
+        "codes": verdict["codes"], "text": body.text.strip(),
+        "text_hash": verdict["text_hash"],
+        "note": (body.note or "").strip()[:500],
+        "status": "open", "day": day,
+        "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.chat_block_appeals.insert_one(appeal)
+    return {"appeal_needed": True, "blocked": True,
+            "appeal_id": appeal["id"], "status": "open",
+            "blocked_codes": verdict["codes"],
+            "message_ar": "استلمنا طلب المراجعة — لم تُرسل الرسالة، ويمكنك تعديلها وإعادة إرسالها دون المحتوى المحظور",
+            "message_en": "Review requested — the message was not sent; you can edit it and resend without the blocked content"}
+
 
 @api.post("/chat/send")
 async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_user)):
@@ -20449,18 +22033,39 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         raise HTTPException(400, "Message content required")
     if len(text) > 4000:
         raise HTTPException(413, "Message is too long")
-    blocked = await db.blocks.find_one({"$or": [
-        {"blocker_id": user["id"], "blocked_id": body.receiver_id},
-        {"blocker_id": body.receiver_id, "blocked_id": user["id"]},
-    ]}, {"_id": 0, "blocker_id": 1})
+    # Load-4000: block check and receiver resolution are
+    # independent reads; run them concurrently. Error precedence
+    # preserved exactly (blocked 403 before receiver errors).
+    blocked, _receiver_res = await asyncio.gather(
+        db.blocks.find_one({"$or": [
+            {"blocker_id": user["id"], "blocked_id": body.receiver_id},
+            {"blocker_id": body.receiver_id, "blocked_id": user["id"]},
+        ]}, {"_id": 0, "blocker_id": 1}),
+        _chat_receiver_for_active_country(user, body.receiver_id),
+        return_exceptions=True)
+    if isinstance(blocked, BaseException):
+        raise blocked
     if blocked:
         raise HTTPException(403, "Messaging is unavailable for this user")
-    receiver, active_cc = await _chat_receiver_for_active_country(user, body.receiver_id)
+    if isinstance(_receiver_res, BaseException):
+        raise _receiver_res
+    receiver, active_cc = _receiver_res
     if body.listing_id:
         linked_listing = await db.listings.find_one(public_listing_filter_for_country(active_cc, {"id": body.listing_id}), {"_id": 0, "id": 1})
         if not linked_listing:
             raise HTTPException(404, "الإعلان المرتبط غير موجود في الدولة المختارة")
     convo_id = "_".join(sorted([user["id"], body.receiver_id]))
+    # Task B hard block: external links / phone numbers / OTP codes
+    # never persist or fan out. 422 carries codes + ar/en reason +
+    # appeal path; the client keeps the draft for edit & resend.
+    if text:
+        _block = _chat_block_verdict(text)
+        if _block["blocked"] and not await \
+                _chat_block_appeal_approved(user["id"], _block):
+            await _record_chat_block(
+                user["id"], body.receiver_id, active_cc, _block)
+            raise HTTPException(
+                422, _chat_block.block_error_detail(_block))
     _first_listing_contact = False
     if body.listing_id:
         _first_listing_contact = not await db.messages.find_one(
@@ -20473,6 +22078,37 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         if not original:
             raise HTTPException(404, "الرسالة المراد الرد عليها غير متاحة")
         reply_to = {"id": original["id"], "text": original.get("text"), "image": original.get("image"), "voice": original.get("voice"), "location": original.get("location"), "sender_id": original.get("sender_id"), "sender_name": user.get("name") if original.get("sender_id") == user["id"] else receiver.get("name")}
+    if reply_to and reply_to.get("text") and \
+            _chat_block_verdict(reply_to["text"])["blocked"]:
+        reply_to = {**reply_to, "text": None}  # pre-block quote scrub
+    # Phase 3 parity/privacy: forwarded_from was stored verbatim from
+    # the client — a forged origin name / arbitrary dict could be
+    # persisted and broadcast. Normalize server-side like reply_to:
+    # the source message must exist, be visible to the forwarder
+    # (participant, not deleted, not hidden-for-me), and the shown
+    # name is derived from the original sender, never the client.
+    forwarded_from = None
+    _fwd_id = (body.forwarded_from or {}).get("message_id") \
+        if isinstance(body.forwarded_from, dict) else None
+    if _fwd_id:
+        _orig = await db.messages.find_one(
+            {"id": _fwd_id, "deleted": {"$ne": True},
+             "$or": [{"sender_id": user["id"]},
+                     {"receiver_id": user["id"]}]},
+            {"_id": 0, "id": 1, "sender_id": 1, "hidden_for": 1})
+        if not _orig or user["id"] in (_orig.get("hidden_for") or []):
+            raise HTTPException(404, "الرسالة المراد إعادة توجيهها غير متاحة")
+        if _orig.get("sender_id") == user["id"]:
+            _fwd_name = user.get("name") or ""
+        elif _orig.get("sender_id") == body.receiver_id:
+            _fwd_name = receiver.get("name") or ""
+        else:
+            _src_user = await db.users.find_one(
+                {"id": _orig.get("sender_id")},
+                {"_id": 0, "name": 1}) or {}
+            _fwd_name = _src_user.get("name") or ""
+        forwarded_from = {"name": str(_fwd_name)[:120],
+                          "message_id": _orig["id"]}
     # Slice B: scam-warning detection (payment/delivery links, QR,
     # OTP/code request, advance transfer, early WhatsApp move).
     # Flags only — the message is NEVER blocked or altered.
@@ -20504,7 +22140,7 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         "voice_duration_ms": body.voice_duration_ms,
         "location": body.location,
         "reply_to": reply_to,
-        "forwarded_from": body.forwarded_from,
+        "forwarded_from": forwarded_from,
         "client_message_id": body.client_message_id,
         "safety_warnings": _safety_warnings,
         "safety_warning_codes": _chat_safety.warning_codes(
@@ -20594,6 +22230,8 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         })
     # In-app notification + push (respects user's `messages` pref) — only if
     # receiver is NOT actively connected (saves on no-op push).
+    # Load-4000: the mute lookup only gates that background notify,
+    # so it runs inside the background task, off the send path.
     if delivered == 0:
         preview = (body.text or "[وسائط]")[:80]
         route = f"/chat?to={user['id']}&convo={convo_id}" + (f"&listing={body.listing_id}" if body.listing_id else "")
@@ -20602,6 +22240,11 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         # write into an HTTP error visible as a failed message to the sender.
         async def notify_receiver_in_background():
             try:
+                _convo_mute = await db.conversations.find_one(
+                    {"id": convo_id},
+                    {"_id": 0, "muted_for": 1, "muted_until": 1}) or {}
+                if _chat_up.is_muted(_convo_mute, body.receiver_id):
+                    return
                 await _send_user_notification(
                     body.receiver_id,
                     ntype="new_message",
@@ -20617,9 +22260,14 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
     return msg_payload
 
 @api.get("/chat/conversations")
-async def list_conversations(user: dict = Depends(get_current_user)):
+async def list_conversations(archived: int = 0, user: dict = Depends(get_current_user)):
     active_cc = country_code_or_default(user.get("country_code"), "SA")
     convos = await db.conversations.find({"participants": user["id"], "hidden_for": {"$ne": user["id"]}, "$or": [{"country_code": active_cc}, {"country_code": {"$exists": False}}]}, {"_id": 0}).sort("last_ts", -1).to_list(length=200)
+    # Axis-5: archived threads leave the main list (WhatsApp); ?archived=1
+    # returns only them. Pinned float to the top.
+    convos = [c for c in convos
+              if (user["id"] in (c.get("archived_for") or [])) == bool(archived)]
+    convos = _chat_up.sort_conversations(convos, user["id"])
     # enrich with other participant info — return BOTH the nested `other`
     # object AND flat `other_*` keys (mobile UI uses the flat form).
     # Batch the other-participant lookup (7B N+1): one $in query for the
@@ -20641,8 +22289,11 @@ async def list_conversations(user: dict = Depends(get_current_user)):
             _public_verified(_u)
             _others[_u["id"]] = _u
     for c in convos:
+        c.update(_chat_up.convo_state_for(c, user["id"]))
         for _k in list(c):
-            if _k.startswith("deleted_before_") or (
+            if _k.startswith("deleted_before_") or _k in (
+                    "pinned_for", "archived_for", "muted_for",
+                    "muted_until") or (
                     _k.startswith("unread_")
                     and _k != f"unread_{user['id']}"):
                 c.pop(_k, None)
@@ -20729,6 +22380,12 @@ async def get_messages(convo_id: str, before: Optional[str] = None, limit: int =
         msgs = await db.messages.find(q, {"_id": 0}).sort("ts", -1).limit(limit).to_list(length=limit)
         msgs.reverse()
         await _scrub_expired_live_locations(msgs)
+        _other = next((x for x in parts if x != user["id"]), None)
+        if _other and not await _receipts_visible_between(user["id"], _other):
+            for _m in msgs:
+                if _m.get("sender_id") == user["id"]:
+                    _m["read"] = False
+                    _m["read_at"] = None
         return {
             "messages": msgs,
             "has_more": len(msgs) == limit,
@@ -20745,12 +22402,18 @@ async def get_messages(convo_id: str, before: Optional[str] = None, limit: int =
     await db.conversations.update_one({"id": convo_id}, {"$set": {f"unread_{user['id']}": 0}})
     parts = convo_id.split("_")
     other = next((part for part in parts if part != user["id"]), None)
-    if other:
+    _receipts = bool(other) and await _receipts_visible_between(user["id"], other)
+    if other and _receipts:
         await _chat_hub.send_to_user(other, {"type": "read", "convo_id": convo_id, "by": user["id"], "ts": now})
     for message in msgs:
         if message.get("receiver_id") == user["id"] and not message.get("read"):
             message["read"] = True
             message["read_at"] = now
+        # Axis-5: receipts off (either side) -> sender never sees read
+        # state on own messages, in history either.
+        if not _receipts and message.get("sender_id") == user["id"]:
+            message["read"] = False
+            message["read_at"] = None
     return msgs
 
 
@@ -20847,7 +22510,7 @@ async def delete_chat_message(message_id: str, user: dict = Depends(get_current_
     now = datetime.now(timezone.utc).isoformat()
     await db.messages.update_one(
         {"id": message_id, "sender_id": user["id"]},
-        {"$set": {"deleted": True, "deleted_at": now, "text": None, "image": None, "voice": None, "location": None, "reply_to": None, "reactions": {}, "safety_warnings": [], "safety_warning_codes": []}},
+        {"$set": {"deleted": True, "deleted_at": now, "text": None, "image": None, "voice": None, "location": None, "reply_to": None, "reactions": {}, "starred_by": [], "safety_warnings": [], "safety_warning_codes": []}},
     )
     # Smoke14-A: reply snapshots embedded copies of the deleted
     # text/image/voice/location in OTHER messages, and the convo
@@ -20921,6 +22584,173 @@ async def react_to_message(message_id: str, body: ReactionIn, user: dict = Depen
     except Exception:
         pass
     return {"success": True, "reactions": reactions}
+
+# ---------------------------------------------------------------------------
+# Axis-5 chat upgrade: edit / star / search / convo state / privacy.
+# Policy lives in chat_upgrade.py (pure, unit-tested); here: auth,
+# persistence, WS fan-out. Group chat deliberately NOT built: the
+# marketplace model is buyer<->seller 1:1 (see CHAT-CALLS-UPGRADE-AR.md).
+# ---------------------------------------------------------------------------
+class ChatEditIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ChatPrivacyIn(BaseModel):
+    last_seen: Optional[str] = Field(
+        default=None, pattern="^(everyone|partners|nobody)$")
+    online: Optional[bool] = None
+    read_receipts: Optional[bool] = None
+    typing: Optional[bool] = None
+
+
+class ConvoStateIn(BaseModel):
+    pinned: Optional[bool] = None
+    archived: Optional[bool] = None
+    muted: Optional[bool] = None
+    mute_hours: Optional[float] = Field(default=None, gt=0, le=24 * 365)
+
+
+def _chat_participants(msg: dict) -> set:
+    parts = {msg.get("sender_id"), msg.get("receiver_id")} - {None}
+    if not parts:
+        parts = set((msg.get("convo_id") or "").split("_")) - {""}
+    return parts
+
+
+@api.patch("/chat/messages/{message_id}")
+async def edit_chat_message(message_id: str, body: ChatEditIn,
+                            user: dict = Depends(get_current_user)):
+    msg = await db.messages.find_one({"id": message_id}, {"_id": 0})
+    if not msg:
+        raise HTTPException(404, "الرسالة غير موجودة")
+    ok, reason = _chat_up.edit_allowed(msg, user["id"])
+    if not ok:
+        raise HTTPException(
+            403 if reason == "not_sender" else 409,
+            "انتهت مهلة تعديل الرسالة" if reason == "window_expired"
+            else "لا يمكن تعديل هذه الرسالة")
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(400, "Message content required")
+    if text == (msg.get("text") or ""):
+        return {**msg, "unchanged": True}
+    _block = _chat_block_verdict(text)
+    if _block["blocked"] and not await \
+            _chat_block_appeal_approved(user["id"], _block):
+        await _record_chat_block(
+            user["id"], msg.get("receiver_id"),
+            msg.get("country_code"), _block)
+        raise HTTPException(
+            422, _chat_block.block_error_detail(_block))
+    now = datetime.now(timezone.utc).isoformat()
+    # Re-run scam detection on the new text (established-thread rule:
+    # an edit cannot resurrect the "early" WhatsApp-move flag).
+    warnings = _chat_safety.detect_chat_safety_warnings(
+        text, prior_message_count=_chat_safety.EARLY_MESSAGE_LIMIT + 1)
+    await db.messages.update_one(
+        {"id": message_id, "sender_id": user["id"],
+         "deleted": {"$ne": True}},
+        {"$set": {"text": text, "edited_at": now,
+                  "safety_warnings": warnings,
+                  "safety_warning_codes": _chat_safety.warning_codes(warnings)},
+         "$inc": {"edit_count": 1}})
+    # Reply snapshots + convo preview must not keep the old text.
+    await db.messages.update_many(
+        {"reply_to.id": message_id},
+        {"$set": {"reply_to.text": text, "reply_to.edited": True}})
+    if msg.get("convo_id") and msg.get("ts"):
+        await db.conversations.update_one(
+            {"id": msg["convo_id"], "last_ts": msg["ts"]},
+            {"$set": {"last_message": text}})
+    updated = await db.messages.find_one({"id": message_id}, {"_id": 0})
+    for pid in _chat_participants(msg):
+        await _chat_hub.send_to_user(pid, {
+            "type": "message_edited", "convo_id": msg.get("convo_id"),
+            "message_id": message_id, "text": text, "edited_at": now})
+    return updated
+
+
+@api.post("/chat/messages/{message_id}/star")
+async def star_chat_message(message_id: str,
+                            user: dict = Depends(get_current_user)):
+    msg = await db.messages.find_one(
+        {"id": message_id},
+        {"_id": 0, "sender_id": 1, "receiver_id": 1, "convo_id": 1,
+         "deleted": 1, "starred_by": 1})
+    if not msg:
+        raise HTTPException(404, "الرسالة غير موجودة")
+    if user["id"] not in _chat_participants(msg):
+        raise HTTPException(403, "غير مصرح")
+    if msg.get("deleted"):
+        raise HTTPException(409, "لا يمكن تمييز رسالة محذوفة")
+    starred_by, starred = _chat_up.toggle_star(
+        msg.get("starred_by"), user["id"])
+    await db.messages.update_one(
+        {"id": message_id}, {"$set": {"starred_by": starred_by}})
+    return {"success": True, "message_id": message_id, "starred": starred}
+
+
+@api.get("/chat/starred")
+async def list_starred_messages(user: dict = Depends(get_current_user)):
+    msgs = await db.messages.find(
+        {"starred_by": user["id"], "deleted": {"$ne": True},
+         "hidden_for": {"$ne": user["id"]}},
+        {"_id": 0}).sort("ts", -1).to_list(length=200)
+    for m in msgs:  # never ship the other party's star state
+        m["starred_by"] = [user["id"]]
+    return msgs
+
+
+@api.get("/chat/conversations/{convo_id}/search")
+async def search_chat_messages(convo_id: str, q: str = "",
+                               user: dict = Depends(get_current_user)):
+    convo = await db.conversations.find_one(
+        {"id": convo_id, "participants": user["id"]}, {"_id": 0, "id": 1})
+    if not convo:
+        raise HTTPException(404, "المحادثة غير موجودة")
+    pattern = _chat_up.search_pattern(q)
+    if pattern is None:
+        raise HTTPException(422, "عبارة البحث قصيرة جدًا")
+    msgs = await db.messages.find(
+        {"convo_id": convo_id, "deleted": {"$ne": True},
+         "hidden_for": {"$ne": user["id"]},
+         "text": {"$regex": pattern, "$options": "i"}},
+        {"_id": 0}).sort("ts", -1).to_list(length=100)
+    return {"query": q.strip(), "count": len(msgs), "messages": msgs}
+
+
+@api.put("/chat/conversations/{convo_id}/state")
+async def set_convo_state(convo_id: str, body: ConvoStateIn,
+                          user: dict = Depends(get_current_user)):
+    convo = await db.conversations.find_one(
+        {"id": convo_id, "participants": user["id"]}, {"_id": 0})
+    if not convo:
+        raise HTTPException(404, "المحادثة غير موجودة")
+    patch = body.model_dump(exclude_none=True)
+    updates = _chat_up.apply_convo_state(convo, user["id"], patch)
+    if updates:
+        await db.conversations.update_one(
+            {"id": convo_id}, {"$set": updates})
+        convo.update(updates)
+    return {"success": True, "convo_id": convo_id,
+            **_chat_up.convo_state_for(convo, user["id"])}
+
+
+@api.get("/chat/privacy")
+async def get_chat_privacy(user: dict = Depends(get_current_user)):
+    return await _chat_privacy_of(user["id"])
+
+
+@api.put("/chat/privacy")
+async def set_chat_privacy(body: ChatPrivacyIn,
+                           user: dict = Depends(get_current_user)):
+    current = await _chat_privacy_of(user["id"])
+    current.update(body.model_dump(exclude_none=True))
+    normalized = _chat_up.normalize_privacy(current)
+    await db.users.update_one(
+        {"id": user["id"]}, {"$set": {"chat_privacy": normalized}})
+    return normalized
+
 
 
 
@@ -21391,6 +23221,40 @@ async def _dispatch_wanted_matches_bg(listing: dict):
         logger.warning(f"[wanted] dispatch failed: {_e}")
 
 
+_INLINE_QUEUE_WORKER_STARTED = [False]
+
+
+def _ensure_inline_queue_worker():
+    """JOB_QUEUE_INLINE_WORKER=1: consume the fan-out queue inside
+    this process (memory mode / single instance). At fleet scale
+    run backend/scale_worker.py as separate stateless workers."""
+    if _INLINE_QUEUE_WORKER_STARTED[0] or not (
+            os.environ.get("JOB_QUEUE_INLINE_WORKER") == "1"
+            or _scalef.service_role() == "worker"):
+        return
+    _INLINE_QUEUE_WORKER_STARTED[0] = True
+
+    async def _listing_fanout(payload: dict):
+        listing = await db.listings.find_one(
+            {"id": payload.get("listing_id")}, {"_id": 0})
+        if not listing or listing.get("moderation") != "approved":
+            return
+        await _notify_category_watchers(listing)
+        await _dispatch_saved_search_alerts_bg(listing)
+        await _dispatch_wanted_matches_bg(listing)
+
+    # POST90 priority lanes (critical/normal/bulk + per-tenant
+    # fairness + backpressure). DEPLOY ORDER: worker first —
+    # roll scale_worker.py / inline priority workers before any
+    # producer enqueues critical/bulk job types, so no lane sits
+    # undrained. listing_fanout is normal-lane and the normal
+    # lane keeps the legacy stream name, so it drains under
+    # either worker during the roll.
+    asyncio.create_task(_scalef.get_priority_queue().run_worker(
+        {"listing_fanout": _listing_fanout},
+        concurrency=int(os.environ.get("JOB_WORKER_CONCURRENCY", "8"))))
+
+
 async def _wanted_backfill(wanted: dict) -> int:
     """Silent match against recent public inventory on creation."""
     cc = wanted.get("country_code")
@@ -21497,7 +23361,13 @@ async def save_resume(body: ResumeIn, user: dict = Depends(get_current_user)):
     body.resume_url = _jobs.validate_resume_url(body.resume_url)
     now = datetime.now(timezone.utc).isoformat()
     resume = {"url": body.resume_url, "file_name": body.file_name.strip(), "mime_type": body.mime_type.strip(), "updated_at": now}
+    _old_resume = user.get("resume")
+    _old_resume_url = (_old_resume.get("url")
+                       if isinstance(_old_resume, dict)
+                       else user.get("resume_url"))
     await db.users.update_one({"id": user["id"]}, {"$set": {"resume": resume, "updated_at": now}})
+    _replace_media_asset_bg(_old_resume_url, resume["url"],
+                            user["id"], "resume.url")
     return {"success": True, "resume": resume}
 
 @api.get("/users/me/resume")
@@ -22565,6 +24435,879 @@ async def delete_haggle_rule(listing_id: str, response: Response,
     return {"listing_id": listing_id, "enabled": False}
 
 
+
+# ============================================================
+# Novel completion (novel3.py): round-1 remaining five +
+# round-2 top-10 + competitor partials (follower private
+# offer, why-we-warn, listing translation). Owner model:
+# NO payments/escrow/shipping/guarantee — warn + record
+# seriousness only; meet, inspect and pay in public.
+# ============================================================
+
+class MovingModeIn(BaseModel):
+    deadline: str = Field(min_length=10, max_length=64)
+    max_discount_pct: float = Field(ge=5, le=50)
+    country_code: Optional[str] = None
+
+
+class VouchIn(BaseModel):
+    user_id: str = Field(min_length=1, max_length=120)
+    country_code: Optional[str] = None
+
+
+class GuardianIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    action: Optional[str] = Field(
+        default=None, pattern="^(report|i_understand_continue)$")
+    country_code: Optional[str] = None
+
+
+class AgreementConfirmIn(BaseModel):
+    other_user_id: str = Field(min_length=1, max_length=120)
+    listing_id: Optional[str] = None
+    country_code: Optional[str] = None
+
+
+class WaitlistIn(BaseModel):
+    category: str = Field(min_length=2, max_length=60)
+    max_price: float = Field(gt=0, le=1_000_000_000_000)
+    city: Optional[str] = Field(default=None, max_length=80)
+    keywords: List[str] = Field(default_factory=list, max_length=8)
+    country_code: Optional[str] = None
+
+
+class EmptySearchIn(BaseModel):
+    term: str = Field(min_length=2, max_length=60)
+    result_count: int = Field(default=0, ge=0)
+    country_code: Optional[str] = None
+
+
+class CarTimelineIn(BaseModel):
+    entries: List[dict] = Field(min_length=1, max_length=50)
+    country_code: Optional[str] = None
+
+
+class DealStoryIn(BaseModel):
+    note: str = Field(default="", max_length=280)
+    consent_public: bool = True
+    country_code: Optional[str] = None
+
+
+class MissionClaimIn(BaseModel):
+    evidence_ref: str = Field(min_length=1, max_length=160)
+    country_code: Optional[str] = None
+
+
+class FollowerOfferIn(BaseModel):
+    discount_pct: float = Field(ge=1, le=50)
+    hours: int = Field(default=24, ge=1, le=168)
+    country_code: Optional[str] = None
+
+
+class ListingTranslateIn(BaseModel):
+    target_lang: str = Field(min_length=2, max_length=8)
+    country_code: Optional[str] = None
+
+
+async def _n3_listing(active_cc, listing_id, *, owner_id=None):
+    query = {"id": listing_id, "country_code": active_cc}
+    if owner_id:
+        query["user_id"] = owner_id
+    row = await db.listings.find_one(query, {"_id": 0})
+    if not row or row.get("moderation") not in (None, "approved") \
+            or row.get("is_demo") or row.get("seller_banned"):
+        raise HTTPException(404, "الإعلان غير موجود في دولتك")
+    return row
+
+
+@api.get("/barter/swap-chains")
+async def swap_chains(listing_id: str, response: Response,
+                      country_code: Optional[str] = None,
+                      user: dict = Depends(get_current_user)):
+    """Triple swap A->B->C->A over barter listings (direct
+    2-swaps stay on /barter/matches)."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض سلاسل المقايضة")
+    own = await _n3_listing(active_cc, listing_id,
+                            owner_id=user["id"])
+    want = (own.get("barter") or {}).get("want_category")
+    if own.get("listing_mode") != "barter" or not want:
+        raise HTTPException(422, "هذا ليس إعلان مقايضة مكتملًا")
+    blocked = await _blocked_user_ids(user["id"])
+    rows = await db.listings.find(
+        public_listing_filter_for_country(active_cc, {
+            "listing_mode": "barter",
+            "user_id": {"$nin": [user["id"]] + list(blocked)}}),
+        {"_id": 0, "id": 1, "user_id": 1, "title": 1,
+         "category": 1, "city": 1, "barter": 1}).limit(500).to_list(
+        length=500)
+    chains = _novel3.find_swap_chains(
+        rows, my_id=user["id"], have_category=own["category"],
+        want_category=want)
+    by_id = {r["id"]: r for r in rows}
+    for chain in chains:
+        chain["listings"] = [
+            {k: by_id[i].get(k)
+             for k in ("id", "title", "category", "city")}
+            for i in chain["listing_ids"]]
+    return {"chains": chains, "country_code": active_cc}
+
+
+@api.put("/listings/{listing_id}/moving-mode")
+async def set_moving_mode(listing_id: str, body: MovingModeIn,
+                          response: Response,
+                          user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="وضع المغادرة")
+    listing = await _n3_listing(active_cc, listing_id,
+                                owner_id=user["id"])
+    if (listing.get("listing_mode") or "standard") != "standard":
+        raise HTTPException(409, "وضع المغادرة للإعلانات العادية")
+    try:
+        terms = _novel3.validate_moving(
+            body.deadline, body.max_discount_pct)
+    except ValueError:
+        raise HTTPException(422, "موعد نهائي أو خصم غير صالح")
+    row = {"id": listing_id, "listing_id": listing_id,
+           "seller_id": user["id"], "country_code": active_cc,
+           **terms}
+    await db.moving_modes.update_one(
+        {"listing_id": listing_id}, {"$set": row}, upsert=True)
+    return {"listing_id": listing_id,
+            "label": _novel3.moving_public_label(
+                row, listing.get("price"))}
+
+
+@api.get("/listings/{listing_id}/moving-mode")
+async def get_moving_mode(listing_id: str, response: Response,
+                          country_code: Optional[str] = None,
+                          user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="عرض وضع المغادرة")
+    listing = await _n3_listing(active_cc, listing_id)
+    row = await db.moving_modes.find_one(
+        {"listing_id": listing_id, "country_code": active_cc},
+        {"_id": 0})
+    label = _novel3.moving_public_label(
+        row, listing.get("price")) if row else None
+    return {"listing_id": listing_id, "label": label}
+
+
+@api.delete("/listings/{listing_id}/moving-mode")
+async def delete_moving_mode(listing_id: str, response: Response,
+                             country_code: Optional[str] = None,
+                             user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="إلغاء وضع المغادرة")
+    result = await db.moving_modes.delete_one(
+        {"listing_id": listing_id, "seller_id": user["id"],
+         "country_code": active_cc})
+    if not getattr(result, "deleted_count", 0):
+        raise HTTPException(404, "لا وضع مغادرة لهذا الإعلان")
+    return {"listing_id": listing_id, "label": None}
+
+
+@api.post("/trust-circle/vouch")
+async def trust_vouch(body: VouchIn, response: Response,
+                      user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="دائرة الثقة")
+    if body.user_id == user["id"]:
+        raise HTTPException(422, "لا توصية لنفسك")
+    other = await db.users.find_one(
+        {"id": body.user_id},
+        {"_id": 0, "id": 1, "country_code": 1, "banned": 1})
+    if not other or other.get("banned") or \
+            country_code_or_default(
+                other.get("country_code"), "SA") != active_cc:
+        raise HTTPException(404, "المستخدم غير موجود في دولتك")
+    if await _block_between(user["id"], body.user_id):
+        raise HTTPException(403, "التواصل غير متاح مع هذا المستخدم")
+    await db.trust_vouches.update_one(
+        {"voucher_id": user["id"], "vouched_id": body.user_id,
+         "country_code": active_cc},
+        {"$setOnInsert": {
+            "id": str(uuid.uuid4()), "voucher_id": user["id"],
+            "vouched_id": body.user_id, "country_code": active_cc,
+            "created_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True)
+    return {"vouched": True, "user_id": body.user_id}
+
+
+@api.delete("/trust-circle/vouch/{vouched_id}")
+async def trust_unvouch(vouched_id: str, response: Response,
+                        country_code: Optional[str] = None,
+                        user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="دائرة الثقة")
+    await db.trust_vouches.delete_one(
+        {"voucher_id": user["id"], "vouched_id": vouched_id,
+         "country_code": active_cc})
+    return {"vouched": False, "user_id": vouched_id}
+
+
+@api.get("/listings/{listing_id}/trust-circle")
+async def listing_trust_circle(listing_id: str, response: Response,
+                               country_code: Optional[str] = None,
+                               user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="دائرة الثقة")
+    listing = await _n3_listing(active_cc, listing_id)
+    seller_id = listing["user_id"]
+    mine = await db.trust_vouches.distinct(
+        "vouched_id", {"voucher_id": user["id"],
+                       "country_code": active_cc})
+    theirs = await db.trust_vouches.distinct(
+        "voucher_id", {"vouched_id": seller_id,
+                       "country_code": active_cc})
+    # Mutual = people I vouch for who also vouch for the seller.
+    seller_vouchers = set(theirs)
+    summary = _novel3.trust_circle_summary(
+        mine, seller_vouchers)
+    summary["seller_id"] = seller_id
+    return summary
+
+
+@api.get("/users/me/possession-renewals")
+async def possession_renewals(response: Response,
+                              country_code: Optional[str] = None,
+                              user: dict = Depends(get_current_user)):
+    """Periodic possession renewal: my listings whose live
+    badge expired or expires within the window; re-challenge
+    via the existing possession-challenge endpoint."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="تجديد الحيازة")
+    rows = await db.listings.find(
+        {"user_id": user["id"], "country_code": active_cc,
+         "status": "active"},
+        {"_id": 0, "id": 1, "title": 1, "possession": 1}).limit(
+        200).to_list(length=200)
+    items = []
+    for row in rows:
+        state = _novel3.possession_renewal_state(row)
+        if state["renewal_due"]:
+            items.append({"listing_id": row["id"],
+                          "title": row.get("title"), **state})
+    return {"items": items,
+            "renew_via": "/listings/{id}/possession-challenge"}
+
+
+@api.get("/market/season")
+async def market_season(response: Response,
+                        country_code: Optional[str] = None,
+                        user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="الموسم الذكي")
+    extra = []
+    cfg = await db.site_config.find_one(
+        {"id": "season_windows"}, {"_id": 0, "windows": 1})
+    if cfg:
+        extra = cfg.get("windows") or []
+    return {"country_code": active_cc,
+            **_novel3.season_for_date(extra=extra)}
+
+
+@api.post("/chat/guardian/check")
+async def chat_guardian(body: GuardianIn, response: Response,
+                        user: dict = Depends(get_current_user)):
+    """Pre-send guardian: client holds sending hold_seconds,
+    shows the pattern card; the chosen action is logged.
+    Server chat law stays flags-only (never blocks a message);
+    the hold + informed continue is the intervention."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="حارس المحادثة")
+    result = _novel3.guardian_check(body.text)
+    if result["risk"] and body.action:
+        await db.guardian_acks.insert_one({
+            "id": str(uuid.uuid4()), "user_id": user["id"],
+            "country_code": active_cc, "action": body.action,
+            "codes": [p["code"] for p in result["patterns"]],
+            "created_at": datetime.now(timezone.utc).isoformat()})
+        result["logged"] = True
+    return result
+
+
+@api.get("/listings/{listing_id}/no-fee-job")
+async def no_fee_job(listing_id: str, response: Response,
+                     country_code: Optional[str] = None,
+                     user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="وظيفة بلا رسوم")
+    listing = await _n3_listing(active_cc, listing_id)
+    return {"listing_id": listing_id,
+            **_novel3.validate_no_fee_job(listing)}
+
+
+@api.get("/chat/agreement-summary")
+async def agreement_summary(other_user_id: str, response: Response,
+                            listing_id: Optional[str] = None,
+                            country_code: Optional[str] = None,
+                            user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="ملخص الاتفاق")
+    if await _block_between(user["id"], other_user_id):
+        raise HTTPException(403, "التواصل غير متاح مع هذا المستخدم")
+    convo_id = "_".join(sorted([user["id"], other_user_id]))
+    query = {"convo_id": convo_id, "country_code": active_cc,
+             "deleted": {"$ne": True}}
+    if listing_id:
+        query["listing_id"] = listing_id
+    msgs = await db.messages.find(
+        query, {"_id": 0, "text": 1, "sender_id": 1}).sort(
+        "ts", 1).limit(200).to_list(length=200)
+    summary = _novel3.agreement_summary(msgs)
+    card = await db.agreement_cards.find_one(
+        {"convo_id": convo_id, "country_code": active_cc,
+         "listing_id": listing_id}, {"_id": 0})
+    summary["confirmed_by"] = sorted(
+        (card or {}).get("confirmations") or {})
+    summary["both_confirmed"] = len(
+        summary["confirmed_by"]) >= 2
+    return summary
+
+
+@api.post("/chat/agreement-summary/confirm")
+async def agreement_confirm(body: AgreementConfirmIn,
+                            response: Response,
+                            user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="تأكيد ملخص الاتفاق")
+    convo_id = "_".join(sorted([user["id"], body.other_user_id]))
+    now = datetime.now(timezone.utc).isoformat()
+    await db.agreement_cards.update_one(
+        {"convo_id": convo_id, "country_code": active_cc,
+         "listing_id": body.listing_id},
+        {"$set": {f"confirmations.{user['id']}": now,
+                  "updated_at": now},
+         "$setOnInsert": {"id": str(uuid.uuid4()),
+                          "convo_id": convo_id,
+                          "country_code": active_cc,
+                          "listing_id": body.listing_id,
+                          "created_at": now}},
+        upsert=True)
+    card = await db.agreement_cards.find_one(
+        {"convo_id": convo_id, "country_code": active_cc,
+         "listing_id": body.listing_id}, {"_id": 0})
+    confirmed = sorted((card or {}).get("confirmations") or {})
+    return {"confirmed_by": confirmed,
+            "both_confirmed": len(confirmed) >= 2,
+            "is_contract": False}
+
+
+@api.post("/waitlist")
+async def waitlist_create(body: WaitlistIn, response: Response,
+                          user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="قائمة الانتظار")
+    try:
+        terms = _novel3.validate_waitlist(
+            body.category, body.max_price, body.city,
+            body.keywords)
+    except ValueError:
+        raise HTTPException(422, "بيانات انتظار غير صالحة")
+    count = await db.waitlist.count_documents(
+        {"user_id": user["id"], "country_code": active_cc,
+         "status": "open"})
+    if count >= _novel3.WAITLIST_MAX_PER_USER:
+        raise HTTPException(409, "بلغت حد قوائم الانتظار")
+    row = {"id": str(uuid.uuid4()), "user_id": user["id"],
+           "country_code": active_cc, "status": "open", **terms,
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.waitlist.insert_one(dict(row))
+    return {k: v for k, v in row.items() if k != "_id"}
+
+
+@api.get("/waitlist")
+async def waitlist_list(response: Response,
+                        country_code: Optional[str] = None,
+                        user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="قائمة الانتظار")
+    rows = await db.waitlist.find(
+        {"user_id": user["id"], "country_code": active_cc},
+        {"_id": 0}).sort("created_at", -1).limit(50).to_list(
+        length=50)
+    return {"items": rows}
+
+
+@api.delete("/waitlist/{waitlist_id}")
+async def waitlist_delete(waitlist_id: str, response: Response,
+                          country_code: Optional[str] = None,
+                          user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="قائمة الانتظار")
+    result = await db.waitlist.delete_one(
+        {"id": waitlist_id, "user_id": user["id"],
+         "country_code": active_cc})
+    if not getattr(result, "deleted_count", 0):
+        raise HTTPException(404, "قائمة الانتظار غير موجودة")
+    return {"deleted": True}
+
+
+@api.get("/waitlist/demand")
+async def waitlist_demand(category: str, response: Response,
+                          city: Optional[str] = None,
+                          country_code: Optional[str] = None,
+                          user: dict = Depends(get_current_user)):
+    """Pre-publish demand for a seller; small counts banded."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="طلب قائمة الانتظار")
+    query = {"country_code": active_cc, "status": "open",
+             "category": category}
+    if city:
+        query["city"] = city
+    waiters = await db.waitlist.distinct("user_id", query)
+    caps = await db.waitlist.find(
+        query, {"_id": 0, "max_price": 1}).limit(500).to_list(
+        length=500)
+    median_cap = None
+    if len(caps) >= 5:
+        vals = sorted(float(c["max_price"]) for c in caps)
+        median_cap = vals[len(vals) // 2]
+    return {"category": category, "city": city,
+            **_novel3.demand_band(len(waiters)),
+            "median_max_price": median_cap}
+
+
+@api.post("/search/empty")
+async def empty_search(body: EmptySearchIn, response: Response,
+                       user: dict = Depends(get_current_user)):
+    """Dialect dictionary learning: record zero-result terms
+    for light human review; suggest known equivalents now."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="قاموس اللهجة")
+    candidate = _novel3.dialect_candidate(
+        body.term, active_cc, body.result_count)
+    recorded = False
+    if candidate:
+        await db.dialect_candidates.update_one(
+            {"term": candidate["term"],
+             "country_code": active_cc},
+            {"$inc": {"empty_searches": 1},
+             "$setOnInsert": {**candidate,
+                              "id": str(uuid.uuid4())}},
+            upsert=True)
+        recorded = True
+    try:
+        import taxonomy as _tx
+        groups = _tx.synonym_groups()
+    except Exception:
+        groups = {}
+    return {"recorded_for_review": recorded,
+            "suggestions": _novel3.dialect_suggestion(
+                body.term, groups)}
+
+
+@api.get("/inbox/intents")
+async def inbox_intents(response: Response,
+                        country_code: Optional[str] = None,
+                        user: dict = Depends(get_current_user)):
+    """Seller inbox classified by buyer intent, ready-to-meet
+    first. Classification is keyword-based and labelled so."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="صندوق الوارد")
+    convos = await db.conversations.find(
+        {"participants": user["id"], "country_code": active_cc},
+        {"_id": 0}).sort("last_ts", -1).limit(100).to_list(
+        length=100)
+    items = []
+    for convo in convos:
+        last_in = await db.messages.find_one(
+            {"convo_id": convo["id"],
+             "receiver_id": user["id"],
+             "country_code": active_cc},
+            {"_id": 0, "text": 1, "ts": 1},
+            sort=[("ts", -1)])
+        text = (last_in or {}).get("text") or ""
+        items.append({
+            "convo_id": convo["id"],
+            "listing_id": convo.get("listing_id"),
+            "intent": _novel3.classify_intent(text),
+            "unread": convo.get(f"unread_{user['id']}") or 0,
+            "last_ts": convo.get("last_ts")})
+    items.sort(key=_novel3.inbox_sort_key)
+    return {"items": items, "basis": "keyword_classification"}
+
+
+@api.put("/listings/{listing_id}/car-timeline")
+async def car_timeline_put(listing_id: str, body: CarTimelineIn,
+                           response: Response,
+                           user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="خط زمني السيارة")
+    listing = await _n3_listing(active_cc, listing_id,
+                                owner_id=user["id"])
+    clean = []
+    for entry in body.entries:
+        if not isinstance(entry, dict):
+            continue
+        clean.append({
+            "date": str(entry.get("date") or "")[:32],
+            "odometer_km": entry.get("odometer_km"),
+            "kind": str(entry.get("kind") or "service")[:32]})
+    _existing = await db.car_timelines.find_one(
+        {"listing_id": listing_id, "country_code": active_cc},
+        {"_id": 0, "entries": 1}) or {}
+    _seen = {(e.get("date"), e.get("odometer_km"))
+             for e in _existing.get("entries") or []}
+    clean = list(_existing.get("entries") or []) + [
+        e for e in clean
+        if (e.get("date"), e.get("odometer_km")) not in _seen]
+    await db.car_timelines.update_one(
+        {"listing_id": listing_id},
+        {"$set": {"listing_id": listing_id,
+                  "seller_id": user["id"],
+                  "country_code": active_cc, "entries": clean,
+                  "fingerprint": _novel3.car_fingerprint(listing),
+                  "updated_at": datetime.now(
+                      timezone.utc).isoformat()}},
+        upsert=True)
+    return _novel3.odometer_anomalies(clean)
+
+
+@api.get("/listings/{listing_id}/car-timeline")
+async def car_timeline_get(listing_id: str, response: Response,
+                           country_code: Optional[str] = None,
+                           user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="خط زمني السيارة")
+    listing = await _n3_listing(active_cc, listing_id)
+    row = await db.car_timelines.find_one(
+        {"listing_id": listing_id, "country_code": active_cc},
+        {"_id": 0}) or {}
+    result = _novel3.odometer_anomalies(row.get("entries") or [])
+    fingerprint = _novel3.car_fingerprint(listing)
+    history = []
+    if fingerprint:
+        siblings = await db.listings.find(
+            {"country_code": active_cc,
+             "category": listing.get("category")},
+            {"_id": 0, "id": 1, "created_at": 1, "price": 1,
+             "status": 1, "city": 1, "custom_fields": 1}).limit(
+            500).to_list(length=500)
+        history = _novel3.relist_history(siblings, fingerprint)
+    result["relist_history"] = history
+    result["history_basis"] = "this_platform_only"
+    return result
+
+
+@api.post("/deal-confirmations/{deal_id}/story")
+async def deal_story_create(deal_id: str, body: DealStoryIn,
+                            response: Response,
+                            user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="قصة صفقة موثقة")
+    deal = await db.deal_confirmations.find_one(
+        {"id": deal_id, "country_code": active_cc}, {"_id": 0})
+    if not deal or user["id"] not in (
+            deal.get("seller_id"), deal.get("buyer_id")):
+        raise HTTPException(404, "الصفقة غير موجودة في دولتك")
+    if deal.get("status") != "confirmed":
+        raise HTTPException(409, "القصة بعد تأكيد الطرفين فقط")
+    consent = dict(deal.get("consent_public") or {})
+    consent[user["id"]] = bool(body.consent_public)
+    await db.deal_confirmations.update_one(
+        {"id": deal_id},
+        {"$set": {"consent_public": consent}})
+    both = len(consent) >= 2 and all(consent.values())
+    listing = await db.listings.find_one(
+        {"id": deal["listing_id"], "country_code": active_cc},
+        {"_id": 0}) or {}
+    story = _novel3.deal_story(
+        deal, listing, consent_both=both, note=body.note)
+    if story:
+        story = {**story, "id": deal_id,
+                 "country_code": active_cc,
+                 "created_at": datetime.now(
+                     timezone.utc).isoformat()}
+        await db.deal_stories.update_one(
+            {"id": deal_id}, {"$set": story}, upsert=True)
+    return {"published": bool(story), "story": story,
+            "waiting_for_other_consent": not both}
+
+
+@api.get("/deal-stories")
+async def deal_stories_list(response: Response,
+                            category: Optional[str] = None,
+                            city: Optional[str] = None,
+                            country_code: Optional[str] = None,
+                            user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="قصص الصفقات")
+    query = {"country_code": active_cc}
+    if category:
+        query["category"] = category
+    if city:
+        query["city"] = city
+    rows = await db.deal_stories.find(
+        query, {"_id": 0}).sort("created_at", -1).limit(50).to_list(
+        length=50)
+    return {"items": rows}
+
+
+@api.get("/real-estate/unit-groups")
+async def unit_groups(response: Response,
+                      city: Optional[str] = None,
+                      country_code: Optional[str] = None,
+                      user: dict = Depends(get_current_user)):
+    """One unit = one card: duplicate broker listings of the
+    same unit grouped, each broker with price/commission."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="بطاقة الوحدة الواحدة")
+    query = public_listing_filter_for_country(
+        active_cc, {"category": {"$in": ["real_estate",
+                                         "properties",
+                                         "عقارات"]}})
+    if city:
+        query["city"] = city
+    rows = await db.listings.find(query, {"_id": 0}).limit(
+        500).to_list(length=500)
+    if not rows:  # category key differs per taxonomy version
+        rows = await db.listings.find(
+            public_listing_filter_for_country(active_cc, {}),
+            {"_id": 0}).limit(500).to_list(length=500)
+        rows = [r for r in rows
+                if _novel3.unit_key(r)]
+        if city:
+            rows = [r for r in rows if r.get("city") == city]
+    return {"groups": _novel3.group_units(rows),
+            "country_code": active_cc}
+
+
+@api.get("/missions")
+async def missions_list(response: Response,
+                        country_code: Optional[str] = None,
+                        user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="مهام الجودة")
+    week_ago = (datetime.now(timezone.utc)
+                - timedelta(days=7)).isoformat()
+    items = []
+    for mission in _novel3.MISSIONS:
+        done = await db.mission_claims.count_documents(
+            {"user_id": user["id"], "key": mission["key"],
+             "country_code": active_cc,
+             "created_at": {"$gte": week_ago}})
+        items.append({**mission, "done_this_week": done,
+                      "available": done < mission["weekly_cap"]})
+    return {"items": items, "coins": "earned_only_never_money"}
+
+
+@api.post("/missions/{key}/claim")
+async def mission_claim(key: str, body: MissionClaimIn,
+                        response: Response,
+                        user: dict = Depends(get_current_user)):
+    """Quality missions pay earned coins only, capped weekly,
+    and only against verifiable evidence on this platform."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="مهام الجودة")
+    if key not in _novel3.MISSION_BY_KEY:
+        raise HTTPException(404, "المهمة غير موجودة")
+    ref = body.evidence_ref
+    verified = False
+    if key in ("close_sold", "disclose_defect",
+               "refresh_stale_price"):
+        listing = await db.listings.find_one(
+            {"id": ref, "user_id": user["id"],
+             "country_code": active_cc}, {"_id": 0})
+        if listing:
+            if key == "close_sold":
+                verified = listing.get("status") == "sold"
+            elif key == "disclose_defect":
+                cf = listing.get("custom_fields") or {}
+                verified = bool(
+                    listing.get("defect_disclosure")
+                    or cf.get("defects")
+                    or cf.get("defect_disclosure"))
+            else:
+                verified = bool(
+                    listing.get("price_updated_at")
+                    or listing.get("updated_at"))
+    elif key == "fast_reply":
+        verified = bool(await db.messages.find_one(
+            {"id": ref, "sender_id": user["id"],
+             "country_code": active_cc}, {"_id": 1}))
+    elif key == "answer_expert_question":
+        verified = bool(await db.public_replies.find_one(
+            {"id": ref, "user_id": user["id"]}, {"_id": 1})) \
+            if hasattr(db, "public_replies") else False
+    if not verified:
+        raise HTTPException(
+            422, "دليل المهمة غير قابل للتحقق على المنصة")
+    week_ago = (datetime.now(timezone.utc)
+                - timedelta(days=7)).isoformat()
+    done = await db.mission_claims.count_documents(
+        {"user_id": user["id"], "key": key,
+         "country_code": active_cc,
+         "created_at": {"$gte": week_ago}})
+    award = _novel3.mission_award(key, done)
+    if not award:
+        raise HTTPException(409, "بلغت سقف هذه المهمة هذا الأسبوع")
+    idem = f"mission:{key}:{ref}"
+    already = await db.mission_claims.find_one(
+        {"user_id": user["id"], "idempotency_key": idem},
+        {"_id": 1})
+    if already:
+        raise HTTPException(409, "هذه المهمة مُطالب بها من قبل")
+    await db.mission_claims.insert_one({
+        "id": str(uuid.uuid4()), "user_id": user["id"],
+        "country_code": active_cc, "key": key,
+        "evidence_ref": ref, "coins": award,
+        "idempotency_key": idem,
+        "created_at": datetime.now(timezone.utc).isoformat()})
+    await _coin_mutation(
+        user["id"], award, "earn", f"quality_mission:{key}",
+        ref, idem, {"mission": key})
+    return {"key": key, "coins_awarded": award,
+            "balance": await _coins_balance(user["id"])}
+
+
+@api.post("/listings/{listing_id}/follower-offer")
+async def follower_offer(listing_id: str, body: FollowerOfferIn,
+                         response: Response,
+                         user: dict = Depends(get_current_user)):
+    """Private offer to the seller's followers (competitor
+    partial): a time-boxed discount notice, no payment."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="عرض خاص للمتابعين")
+    listing = await _n3_listing(active_cc, listing_id,
+                                owner_id=user["id"])
+    try:
+        terms = _novel3.validate_follower_offer(
+            body.discount_pct, body.hours)
+    except ValueError:
+        raise HTTPException(422, "عرض غير صالح")
+    expires = (datetime.now(timezone.utc)
+               + timedelta(hours=terms["hours"])).isoformat()
+    row = {"id": str(uuid.uuid4()), "listing_id": listing_id,
+           "seller_id": user["id"], "country_code": active_cc,
+           **terms, "expires_at": expires,
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.follower_offers.insert_one(dict(row))
+    followers = await db.follows.distinct(
+        "follower_id", {"seller_id": user["id"],
+                        "country_code": active_cc})
+    sent = 0
+    for follower_id in list(followers)[:200]:
+        if await _block_between(user["id"], follower_id):
+            continue
+        try:
+            await _send_user_notification(
+                follower_id, ntype="follower_offer",
+                url=f"/listing/{listing_id}",
+                extra_data={"listing_id": listing_id,
+                            "discount_pct": terms["discount_pct"],
+                            "expires_at": expires})
+            sent += 1
+        except Exception:
+            pass
+    return {"offer": {k: v for k, v in row.items()
+                      if k != "_id"},
+            "followers_notified": sent}
+
+
+@api.get("/listings/{listing_id}/why-we-warn")
+async def why_we_warn(listing_id: str, response: Response,
+                      country_code: Optional[str] = None,
+                      user: dict = Depends(get_current_user)):
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, country_code, action="لماذا نحذّرك")
+    listing = await _n3_listing(active_cc, listing_id)
+    seller = await db.users.find_one(
+        {"id": listing["user_id"]},
+        {"_id": 0, "created_at": 1, "phone_verified": 1,
+         "email_verified": 1}) or {}
+    peers = await db.listings.find(
+        public_listing_filter_for_country(active_cc, {
+            "category": listing.get("category"),
+            "city": listing.get("city")}),
+        {"_id": 0, "price": 1}).limit(500).to_list(length=500)
+    prices = sorted(float(p["price"]) for p in peers
+                    if p.get("price"))
+    median = prices[len(prices) // 2] if len(prices) >= 5 else None
+    return {"listing_id": listing_id,
+            **_novel3.why_we_warn(listing, seller, median)}
+
+
+@api.post("/listings/{listing_id}/translate")
+async def translate_listing(listing_id: str,
+                            body: ListingTranslateIn,
+                            response: Response,
+                            user: dict = Depends(get_current_user)):
+    """Listing translation ar<->en etc. (competitor partial),
+    cached like chat translation; honest 503 with no provider."""
+    _private_no_store(response)
+    active_cc = _require_active_country(
+        user, body.country_code, action="ترجمة الإعلان")
+    listing = await _n3_listing(active_cc, listing_id)
+    target = body.target_lang.lower()
+    if target not in LANG_NAMES:
+        raise HTTPException(400, "لغة غير مدعومة")
+    text = f"{listing.get('title') or ''}\n\n" \
+           f"{listing.get('description') or ''}".strip()
+    import hashlib as _hashlib
+    cache_key = _hashlib.sha1(
+        f"listing:{target}:{text}".encode()).hexdigest()
+    cached = await db.translation_cache.find_one(
+        {"key": cache_key}, {"_id": 0})
+    if cached:
+        return {"text": cached["translated"], "cached": True,
+                "target_lang": target}
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(503, "خدمة الترجمة غير مفعلة")
+    try:
+        from llm_shim import LlmChat, UserMessage
+    except Exception:
+        raise HTTPException(500, "خدمة الترجمة غير متوفرة")
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"listing-translate-{uuid.uuid4().hex[:8]}",
+        system_message=(
+            "Translate this classified listing to "
+            f"{LANG_NAMES[target]}. Output ONLY the translation. "
+            "Preserve numbers, prices and proper nouns."),
+    ).with_model("gemini", "gemini-2.5-flash")
+    try:
+        translated = await chat.send_message(
+            UserMessage(text=text))
+    except Exception:
+        raise HTTPException(500, "تعذر الترجمة")
+    out = (translated or "").strip().strip('"').strip("'")
+    await db.translation_cache.insert_one({
+        "key": cache_key, "target": target, "source": text,
+        "translated": out,
+        "ts": datetime.now(timezone.utc).isoformat()})
+    return {"text": out, "cached": False, "target_lang": target}
+
+
 @api.post("/listings/{listing_id}/applications")
 async def apply_to_job(listing_id: str, body: JobApplicationIn, user: dict = Depends(get_current_user)):
     # Round 8: body country_code cannot move the application into
@@ -22589,16 +25332,16 @@ async def apply_to_job(listing_id: str, body: JobApplicationIn, user: dict = Dep
     return result
 
 @api.get("/listings/{listing_id}/applications")
-async def list_job_applications(listing_id: str, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0, le=10000), user: dict = Depends(get_current_user)):
-    return await _jobs.listing_applicants(db, listing_id, user, limit, offset)
+async def list_job_applications(listing_id: str, limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0, le=10000), cursor: Optional[str] = None, user: dict = Depends(get_current_user)):
+    return await _jobs.listing_applicants(db, listing_id, user, limit, offset, cursor=cursor)
 
 @api.get("/users/me/job-applications")
-async def my_job_applications(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0, le=10000), user: dict = Depends(get_current_user)):
-    return await _jobs.my_applications(db, user, limit, offset)
+async def my_job_applications(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0, le=10000), cursor: Optional[str] = None, user: dict = Depends(get_current_user)):
+    return await _jobs.my_applications(db, user, limit, offset, cursor=cursor)
 
 @api.get("/users/me/job-applicants")
-async def my_job_applicants(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0, le=10000), user: dict = Depends(get_current_user)):
-    return await _jobs.employer_inbox(db, user, limit, offset)
+async def my_job_applicants(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0, le=10000), cursor: Optional[str] = None, user: dict = Depends(get_current_user)):
+    return await _jobs.employer_inbox(db, user, limit, offset, cursor=cursor)
 
 @api.put("/listings/{listing_id}/screening-questions")
 async def set_screening_questions(listing_id: str, body: ScreeningQuestionsIn, user: dict = Depends(get_current_user)):
@@ -22798,22 +25541,23 @@ async def _ad_event(aid: str, field: str, request: Request) -> dict:
     unboundedly for inactive/nonexistent ads — click fraud was a
     bare loop. Response stays {"ok": True} either way so the
     endpoint is not an ad-existence oracle."""
-    import time as _t
     if not aid or len(aid) > 80:
         return {"ok": True, "counted": False}
-    now = _t.time()
-    key = (field, aid, _client_ip(request))
-    if now - _AD_EVENT_SEEN.get(key, 0.0) < _AD_EVENT_DEDUPE_S:
+    # Phase B: fleet-wide dedupe (was per-process: the window
+    # multiplied by instance count) + batched counter with the
+    # active guard preserved in the flush filter. Inline mode
+    # (tests) reports the real matched count; batched mode
+    # reports accepted -- ad ids are public via /api/ads, so this
+    # is not an existence oracle beyond what listing already is.
+    if not await _dedupe_gate().fresh(
+            f"ad_{field}", aid, _client_ip(request),
+            int(_AD_EVENT_DEDUPE_S)):
         return {"ok": True, "counted": False}
-    _AD_EVENT_SEEN[key] = now
-    if len(_AD_EVENT_SEEN) > 20000:
-        for k in [k for k, v in _AD_EVENT_SEEN.items()
-                  if now - v >= _AD_EVENT_DEDUPE_S]:
-            _AD_EVENT_SEEN.pop(k, None)
-    result = await db.ads.update_one(
-        {"id": aid, "active": True}, {"$inc": {field: 1}})
-    return {"ok": True,
-            "counted": bool(getattr(result, "matched_count", 0))}
+    result = await _counter_batcher().add(
+        "ads", aid, field, 1, guard={"active": True})
+    counted = True if result.get("queued") else bool(
+        result.get("matched"))
+    return {"ok": True, "counted": counted}
 
 
 @api.post("/ads/{aid}/impression")
@@ -23027,7 +25771,7 @@ async def market_based_price_suggest(body: MarketPriceIn):
                 (isinstance(v, str) and len(v) > 200)
                 for v in body.custom_fields.values())):
         raise HTTPException(422, "custom_fields too large")
-    # Never global (see ai_price_suggest): default to the platform country.
+    # Never global: default to the platform country.
     # The narrowing clauses ride in the public filter's extra dict so
     # the stepwise loosening below can drop them one by one.
     _extra: dict = {}
@@ -23922,6 +26666,15 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     if _identifiers_changed:
         update_data["identifiers"] = _identifiers
     _validate_model_3d(merged_custom_fields)
+    if any(k in _raw_update for k in (
+            "category", "subcategory", "title", "description",
+            "custom_fields", "post_type", "price", "city")):
+        _enforce_no_fee_job(
+            _edit_cat, merged_custom_fields,
+            update_data.get("title", item.get("title")),
+            update_data.get("description", item.get("description")),
+            update_data.get("price", item.get("price")),
+            update_data.get("city", item.get("city")))
     merged_images = update_data.get("images", old_images)
     merged_videos = update_data.get("videos", old_videos)
     _validate_listing_media_for_user(user, merged_images, merged_videos, merged_custom_fields)
@@ -24136,7 +26889,7 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     # Refresh searchable blob if any text-bearing field changed
     if any(k in update_data for k in ("title", "description", "category", "subcategory", "city", "district", "custom_fields", "listing_mode", "barter", "rental_terms", "short_video")):
         merged = {**item, **update_data}
-        update_data["search_blob"] = build_search_blob(merged)
+        update_data.update(build_search_index(merged))
     # Refresh slug when title changes (preserves SEO short suffix for uniqueness)
     if "title" in update_data:
         base_slug = _slugify(update_data["title"])
@@ -24212,6 +26965,7 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
                     price=f"{new_price:,.0f}")
                 await db.notifications.insert_one({
                     "id": str(uuid.uuid4()), "user_id": watcher_id, "type": "price_drop",
+                    "country_code": item.get("country_code"),
                     "title": drop_title, "body": drop_body,
                     "url": route, "data": notification_data, "schema_version": notification_data["schema_version"], "entity_type": notification_data["entity_type"], "entity_id": listing_id,
                     "read": False, "created_at": now_iso,
@@ -25485,6 +28239,8 @@ def _admin_listing_view(item: dict) -> dict:
             item[nested] = dict(item[nested])
     item.pop("reserve_price", None)
     item.pop("search_blob", None)
+    item.pop("search_tokens", None)
+    item.pop("search_prefixes", None)
     item.pop("seller_type_declared_trader", None)
     for nested in ("custom_fields", "auction_meta"):
         if isinstance(item.get(nested), dict):
@@ -25636,7 +28392,7 @@ async def admin_approve(lid: str, user: dict = Depends(require_admin)):
             _refresh_listings_discovery([item])
         if item and item.get("user_id"):
             title = item.get("title", "إعلانك")
-            await _send_user_notification(item["user_id"], ntype="listing_approved", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid}, pref_key="listing_status", template="listing_approved", params={"title": title})
+            await _send_user_notification(item["user_id"], ntype="listing_approved", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid, "country_code": item.get("country_code")}, pref_key="listing_status", template="listing_approved", params={"title": title})
             # Approval is the publish moment for a held listing:
             # saved-search alerts fire now (dispatch no-ops unless the
             # listing is active+approved; dedupe covers re-approval).
@@ -25710,7 +28466,7 @@ async def admin_reject(lid: str, user: dict = Depends(require_admin),
         item = await db.listings.find_one({"id": lid}, {"_id": 0, "user_id": 1, "title": 1})
         if item and item.get("user_id"):
             title = item.get("title", "إعلانك")
-            await _send_user_notification(item["user_id"], ntype="listing_rejected", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid, "reason_code": body.reason_code}, pref_key="listing_status", template="listing_rejected", params={"title": title, "reason": body.reason_code})
+            await _send_user_notification(item["user_id"], ntype="listing_rejected", url=f"/listing/{lid}", extra_data={"entity": "listing", "entity_id": lid, "listing_id": lid, "reason_code": body.reason_code, "country_code": item.get("country_code")}, pref_key="listing_status", template="listing_rejected", params={"title": title, "reason": body.reason_code})
         try:
             await _coins_clawback_listing(lid, "rejected")
         except Exception as _ce:
@@ -26634,18 +29390,26 @@ async def admin_media_cleanup_log(limit: int = 50, offset: int = 0):
 
 
 async def _all_referenced_media_ids() -> set:
-    """Round 9: every Cloudinary public_id referenced anywhere —
+    """Round 9: every media key/stem (Cloudinary + R2) referenced anywhere —
     listings (incl. story-format + custom_fields), drafts, avatars/
     storefronts, chat media, ad creatives, settings (banner/theme).
     The old listings-only set flagged live story/avatar/chat media
     as orphans and the delete endpoint would destroy them."""
     referenced: set = set()
 
+    _cfg = _mstore.load_config()
+
     def _collect(value):
         if isinstance(value, str):
-            info = _cloudinary_extract_public_id(value)
-            if info:
-                referenced.add(info[0])
+            parsed = _mstore.parse_media_url(value, _cfg) or \
+                _mstore.parse_cloudinary_url(value, "")
+            if parsed:
+                referenced.add(parsed["key"])
+                referenced.add(parsed["stem"])
+            else:
+                info = _cloudinary_extract_public_id(value)
+                if info:
+                    referenced.add(info[0])
         elif isinstance(value, (list, tuple)):
             for v in value:
                 _collect(v)
@@ -26665,9 +29429,11 @@ async def _all_referenced_media_ids() -> set:
                   d.get("custom_fields")])
     async for d in db.users.find(
             {}, {"_id": 0, "avatar_url": 1, "store_logo": 1,
-                 "store_cover": 1, "resume_url": 1}):
+                 "store_cover": 1, "resume_url": 1, "resume": 1}):
         _collect([d.get("avatar_url"), d.get("store_logo"),
-                  d.get("store_cover"), d.get("resume_url")])
+                  d.get("store_cover"), d.get("resume_url"),
+                  (d.get("resume") or {}).get("url")
+                  if isinstance(d.get("resume"), dict) else None])
     async for d in db.notifications.find({}, {"_id": 0, "image": 1}):
         _collect(d.get("image"))
     async for d in db.scheduled_broadcasts.find(
@@ -26694,50 +29460,73 @@ async def _all_referenced_media_ids() -> set:
 @admin_router.post("/media-cleanup/scan")
 async def admin_media_cleanup_scan(folder: str = "listings", max_resources: int = 200,
                                    resource_type: str = "image",
-                                   next_cursor: Optional[str] = None):
-    """Scan Cloudinary for orphan media — public_ids whose listing no longer exists.
-    Does NOT delete anything; returns a list the admin can choose to clean.
-    Only listing/story folders are scannable; the referenced set
-    covers listings+stories+drafts+avatars+chat+ads+settings, so a
-    live asset in any of them is never flagged (round 9).
-    """
+                                   next_cursor: Optional[str] = None,
+                                   provider: str = "cloudinary",
+                                   registry_sweep: bool = False,
+                                   sweep_dry_run: bool = True,
+                                   sweep_batch: int = 50):
+    """Scan a provider (Cloudinary or R2) for orphan media — keys no
+    listing/draft/avatar/chat/ad/settings row references any more.
+    Does NOT delete anything; returns a list the admin can choose to
+    clean.  POST90: every upload folder is scannable (avatars/ads/
+    chat/resumes included) under the same admin auth — the
+    referenced set + delete-time refcount recheck cover those
+    fields (avatar/storefront/resume/chat/ad/settings), so a live
+    asset is reported in_use, never destroyed.  With
+    registry_sweep=1, runs the registry orphan sweep instead
+    (dry-run by default; sweep_dry_run=0 deletes, bounded by
+    sweep_batch) and returns its summary."""
+    if registry_sweep:
+        summary = await _mstore.sweep_orphan_media_assets(
+            db, _mstore.load_config(), dry_run=bool(sweep_dry_run),
+            batch=max(1, min(int(sweep_batch or 50),
+                             _mstore.MAX_SWEEP_BATCH)))
+        return {"registry_sweep": summary}
     folder = str(folder or "listings").strip().strip("/")
     max_resources = max(1, min(int(max_resources or 200), 500))
-    if folder not in {"listings", "stories"}:
-        raise HTTPException(422, "folder must be listings or stories")
-    # Smoke15-C: videos/raw lived in the same folders but the scan
-    # only ever listed images (Cloudinary default), so orphan videos
-    # were invisible; an unknown type is a 422, never a silent image
-    # scan labelled as the requested type.
+    if folder not in _mstore.FOLDERS:
+        raise HTTPException(
+            422, "folder must be one of " + ", ".join(_mstore.FOLDERS))
     resource_type = str(resource_type or "image").strip().lower()
     if resource_type not in {"image", "video", "raw"}:
         raise HTTPException(422, "resource_type must be image, video or raw")
+    provider = str(provider or "cloudinary").strip().lower()
+    if provider not in _mstore.PROVIDERS:
+        raise HTTPException(422, "provider must be cloudinary or r2")
     cursor = str(next_cursor or "").strip() or None
     if cursor and len(cursor) > 512:
         raise HTTPException(422, "next_cursor too long")
+    cfg = _mstore.load_config()
+    if not cfg.configured(provider):
+        # Honest 503 for either provider (Cloudinary previously fell
+        # through to a 500 leaking the SDK exception text).
+        raise HTTPException(503, f"{provider} is not configured")
     try:
-        kwargs = {"type": "upload", "prefix": folder + "/",
-                  "max_results": max_resources,
-                  "resource_type": resource_type}
-        if cursor:
-            kwargs["next_cursor"] = cursor
-        res = await asyncio.to_thread(cloudinary.api.resources, **kwargs)
-    except Exception as e:
-        raise HTTPException(500, f"Cloudinary list failed: {e}")
-    if not isinstance(res, dict):
-        res = {}
-    resources = [r for r in (res.get("resources", []) or [])
-                 if isinstance(r, dict)
-                 and str(r.get("public_id") or "").startswith(folder + "/")]
+        res = await asyncio.to_thread(
+            _mstore.get_provider(cfg, provider).list_keys,
+            folder + "/", resource_type, max_resources, cursor)
+    except _mstore.MediaStorageError as e:
+        raise HTTPException(e.status, f"{provider} list failed")
+    except Exception:
+        raise HTTPException(502, f"{provider} list failed")
+    resources = [r for r in (res.get("items") or [])
+                 if str(r.get("key") or "").startswith(folder + "/")]
     referenced = await _all_referenced_media_ids()
-    orphans = [r for r in resources if r.get("public_id") not in referenced]
+    def _is_referenced(key):
+        stem = key.rsplit(".", 1)[0] if "." in key.rsplit("/", 1)[-1] else key
+        return key in referenced or stem in referenced
+    orphans = [r for r in resources if not _is_referenced(r["key"])]
     return {
+        "provider": provider,
         "scanned": len(resources),
         "resource_type": resource_type,
         "orphans_count": len(orphans),
-        "orphans": [{"public_id": r.get("public_id"), "resource_type": r.get("resource_type") or resource_type, "bytes": r.get("bytes"), "created_at": r.get("created_at")} for r in orphans[:100]],
+        "orphans": [{"provider": provider, "key": r["key"],
+                     "public_id": r["key"], "resource_type": resource_type,
+                     "bytes": r.get("bytes"),
+                     "created_at": r.get("created_at")}
+                    for r in orphans[:100]],
         "orphans_truncated": len(orphans) > 100,
-        # Pagination: pass back verbatim for the next page; None = end.
         "next_cursor": res.get("next_cursor") or None,
         "has_more": bool(res.get("next_cursor")),
     }
@@ -26745,27 +29534,21 @@ async def admin_media_cleanup_scan(folder: str = "listings", max_resources: int 
 
 @admin_router.post("/media-cleanup/delete")
 async def admin_media_cleanup_delete(body: dict, user: dict = Depends(require_admin)):
-    """Delete a specific list of public_ids from Cloudinary.
-    Body: {"items": [{"public_id": "...", "resource_type": "image|video"}, ...]}
-    """
+    """Delete specific media objects from Cloudinary and/or R2.
+    Body: {"confirm": "DELETE_MEDIA", "items": [{"provider":
+    "cloudinary|r2", "key"|"public_id": "...", "resource_type":
+    "image|video|raw"}, ...]}  A registry (dual) asset deletes ALL
+    its replicas together, whichever replica was named."""
     body = body if isinstance(body, dict) else {}
     items = body.get("items") or []
     if not isinstance(items, list):
         raise HTTPException(422, "items must be a list")
     if len(items) > 100:
-        # Was: silently truncated to 100 while reporting success for
-        # the whole request.
         raise HTTPException(422, "items must contain at most 100 entries")
     if not items:
         return {"deleted": 0, "failed": 0, "details": []}
-    # Smoke15-C: irreversible destroy needs the same explicit confirm
-    # as bulk listing delete; a bare {items:[...]} post must not wipe
-    # media (scan -> review -> confirm is the intended flow).
     if str(body.get("confirm") or "") != "DELETE_MEDIA":
         raise HTTPException(400, "يلزم تأكيد DELETE_MEDIA للحذف الفعلي")
-    # Never delete referenced media, and never touch folders this
-    # tool does not own (avatars/chat/ads/resumes): only listing and
-    # story prefixes are deletable here (round 9).
     referenced = await _all_referenced_media_ids()
     deleted = 0
     failed = 0
@@ -26774,16 +29557,26 @@ async def admin_media_cleanup_delete(body: dict, user: dict = Depends(require_ad
         if not isinstance(it, dict):
             failed += 1
             continue
-        pid = it.get("public_id")
+        pid = it.get("key") or it.get("public_id")
+        provider = str(it.get("provider") or "cloudinary").strip().lower()
         rtype = it.get("resource_type", "image")
         if not pid or not isinstance(pid, str):
             failed += 1
+            continue
+        if provider not in _mstore.PROVIDERS:
+            failed += 1
+            details.append({"public_id": pid, "status": "invalid_provider"})
             continue
         if rtype not in {"image", "video", "raw"}:
             failed += 1
             details.append({"public_id": pid, "status": "invalid_resource_type"})
             continue
-        if not (pid.startswith("listings/") or pid.startswith("stories/")):
+        # POST90: all upload folders deletable under the same
+        # admin auth + DELETE_MEDIA confirm + in_use recheck
+        # below (referenced set covers avatar/storefront/resume/
+        # chat/ad/settings fields).
+        if not any(pid.startswith(f + "/")
+                   for f in _mstore.FOLDERS):
             failed += 1
             details.append({"public_id": pid, "status": "folder_not_allowed"})
             continue
@@ -26793,35 +29586,77 @@ async def admin_media_cleanup_delete(body: dict, user: dict = Depends(require_ad
             failed += 1
             details.append({"public_id": pid, "status": "invalid_public_id"})
             continue
-        if pid in referenced:
+        stem = pid.rsplit(".", 1)[0] if "." in pid.rsplit("/", 1)[-1] else pid
+        if pid in referenced or stem in referenced:
             failed += 1
             details.append({"public_id": pid, "status": "in_use"})
             continue
-        # Smoke15-C recheck: the referenced set was computed before
-        # the loop; an asset referenced since (new listing/car file
-        # reusing it) must not be destroyed on stale evidence.
-        if await _media_still_referenced(pid):
-            failed += 1
-            details.append({"public_id": pid, "status": "in_use"})
-            continue
+        # Dual asset? Delete every replica, not just the named one.
+        asset = None
         try:
-            res = await asyncio.to_thread(cloudinary.uploader.destroy, pid, resource_type=rtype, invalidate=True)
-            ok = (res or {}).get("result") == "ok"
-            if ok:
-                deleted += 1
-            else:
-                failed += 1
-            details.append({"public_id": pid, "status": (res or {}).get("result")})
-        except Exception as e:
+            asset = await db.media_assets.find_one(
+                {"replicas.key": pid}, {"_id": 0})
+        except Exception:
+            asset = None
+        replicas = ([dict(r) for r in (asset.get("replicas") or [])]
+                    if asset else
+                    [{"provider": provider, "key": pid,
+                      "resource_type": rtype}])
+        # Recheck on fresh evidence: referenced since the scan (or a
+        # sibling replica referenced) must not be destroyed.
+        in_use = False
+        for replica in replicas:
+            if await _media_still_referenced(_replica_stem(replica)):
+                in_use = True
+                break
+        if in_use:
             failed += 1
-            details.append({"public_id": pid, "error": str(e)[:80]})
+            details.append({"public_id": pid, "status": "in_use"})
+            continue
+        item_ok = True
+        for replica in replicas:
+            r_provider = replica.get("provider") or provider
+            r_key = replica.get("key") or pid
+            r_type = replica.get("resource_type") or rtype
+            try:
+                status = await _delete_media_replica(r_provider, r_key, r_type)
+                ok = status in ("ok", "not found")
+                details.append({"public_id": r_key, "provider": r_provider,
+                                "status": status})
+                if ok:
+                    reserved = int(replica.get("reserved_bytes") or 0)
+                    if asset and reserved and not replica.get(
+                            "quota_released"):
+                        if await _mstore.claim_quota_release(
+                                db, asset.get("id"), r_key):
+                            await _media_release([r_provider], reserved)
+                        replica["quota_released"] = True
+                else:
+                    item_ok = False
+            except Exception as e:
+                item_ok = False
+                details.append({"public_id": r_key, "provider": r_provider,
+                                "error": str(e)[:80]})
+        if item_ok:
+            deleted += 1
+            if asset:
+                try:
+                    await db.media_assets.update_one(
+                        {"id": asset.get("id")},
+                        {"$set": {"replicas": replicas,
+                                  "status": "deleted",
+                                  "deleted_at": datetime.now(
+                                      timezone.utc).isoformat()}})
+                except Exception:
+                    pass
+        else:
+            failed += 1
     await _admin_log(user["id"], "media_cleanup_delete",
                      f"count={len(items)}",
                      {"deleted": deleted, "failed": failed,
                       "public_ids": [d.get("public_id") for d in details][:100]})
     return {"deleted": deleted, "failed": failed, "details": details,
             "truncated": False}
-
 
 # Theme settings
 # Country/location data integrity is intentionally conservative: a listing is
@@ -27011,7 +29846,7 @@ async def admin_data_integrity_repair(body: dict, user: dict = Depends(require_a
         if not full:
             continue
         # Any patch (currency too) can stale the blob.
-        patch["search_blob"] = build_search_blob({**full, **patch})
+        patch.update(build_search_index({**full, **patch}))
         before = {
             key: {"present": key in full, "value": full.get(key)}
             for key in patch.keys()
@@ -27496,15 +30331,101 @@ async def admin_update_ad(aid: str, body: AdPatchIn,
 
 
 # ============================================================
+# Admin: Fraud detection (Task B) — alerts queue + trace.
+# admin_router already enforces role+MFA (require_admin). Every
+# access needs a written reason and is audit-logged FAIL-CLOSED
+# (no audit row -> no data). Trace is metadata-only; there is no
+# bulk-export endpoint by design.
+# ============================================================
+def _fraud_reason(reason) -> str:
+    text = str(reason or "").strip()
+    if len(text) < 5 or len(text) > 500:
+        raise HTTPException(
+            422, "سبب الوصول مطلوب (5-500 حرف) — access reason required")
+    return text
+
+
+@admin_router.get("/fraud/alerts")
+async def admin_fraud_alerts(reason: str = "",
+                             country_code: Optional[str] = None,
+                             min_score: int = 25, limit: int = 50,
+                             user: dict = Depends(require_admin)):
+    reason = _fraud_reason(reason)
+    cc = str(country_code or "").strip().upper() or None
+    if cc and cc not in supported_country_codes():
+        raise HTTPException(422, "country_code غير مدعوم")
+    if not await _admin_log(user["id"], "fraud_alerts_view", cc or "all",
+                            {"reason": reason, "min_score": min_score}):
+        raise HTTPException(503, "تعذر تسجيل التدقيق — أعد المحاولة")
+    return await _fraud.alerts_queue(
+        db, country_code=cc, min_score=min_score, limit=limit)
+
+
+@admin_router.get("/fraud/users/{uid}/trace")
+async def admin_fraud_trace(uid: str, reason: str = "",
+                            user: dict = Depends(require_admin)):
+    reason = _fraud_reason(reason)
+    if not uid or len(uid) > 100:
+        raise HTTPException(422, "معرّف مستخدم غير صالح")
+    if not await _admin_log(user["id"], "fraud_trace_view", uid,
+                            {"reason": reason}):
+        raise HTTPException(503, "تعذر تسجيل التدقيق — أعد المحاولة")
+    trace = await _fraud.trace_user(db, uid)
+    if trace is None:
+        raise HTTPException(404, "المستخدم غير موجود")
+    return trace
+
+
+class FraudAppealDecideIn(BaseModel):
+    decision: str = Field(pattern="^(approved|rejected)$")
+    reason: str = Field(min_length=5, max_length=500)
+
+
+@admin_router.post("/fraud/appeals/{appeal_id}/decide")
+async def admin_fraud_appeal_decide(
+        appeal_id: str, body: FraudAppealDecideIn,
+        user: dict = Depends(require_admin)):
+    appeal = await db.chat_block_appeals.find_one(
+        {"id": appeal_id, "status": "open"}, {"_id": 0})
+    if not appeal:
+        raise HTTPException(404, "طلب المراجعة غير موجود أو محسوم")
+    now = datetime.now(timezone.utc)
+    if not await _admin_log(
+            user["id"], f"fraud_appeal_{body.decision}", appeal_id,
+            {"reason": body.reason.strip(),
+             "appeal_user": appeal.get("user_id")}):
+        raise HTTPException(503, "تعذر تسجيل التدقيق — أعد المحاولة")
+    await db.chat_block_appeals.update_one(
+        {"id": appeal_id, "status": "open"},
+        {"$set": {"status": body.decision,
+                  "decided_by": user["id"],
+                  "decision_reason": body.reason.strip(),
+                  "decided_at": now.isoformat()}})
+    if body.decision == "approved":
+        # Exact-text allowlist for that user only, 7 days.
+        await db.chat_block_allowlist.update_one(
+            {"user_id": appeal["user_id"],
+             "text_hash": appeal["text_hash"]},
+            {"$set": {"id": str(uuid.uuid4()),
+                      "user_id": appeal["user_id"],
+                      "text_hash": appeal["text_hash"],
+                      "appeal_id": appeal_id,
+                      "expires_at": (now + timedelta(days=7)).isoformat()}},
+            upsert=True)
+    return {"appeal_id": appeal_id, "status": body.decision}
+
+
+# ============================================================
 # Admin: Notifications (broadcast + AI suggestions)
 # ============================================================
 class BroadcastIn(BaseModel):
     title: str = Field(min_length=2, max_length=100)
     body: str = Field(min_length=2, max_length=500)
-    target: str = Field(default="all", pattern="^(all|verified|unverified|country|category|inactive)$")
+    target: str = Field(default="all", pattern="^(all|verified|unverified|country|category|inactive|user)$")
     country_code: Optional[str] = None
     category: Optional[str] = None  # used when target=category
     inactive_days: Optional[int] = None  # used when target=inactive (default 14)
+    user_id: Optional[str] = Field(default=None, max_length=100)  # target=user (one person)
     # NEW: optional deep-link URL the notification should open (e.g. /listing/<id>,
     # /chat, /auctions, or an absolute https URL). Mobile uses Linking, web uses
     # window.location. Empty string → default to "/".
@@ -27632,7 +30553,7 @@ def _validate_https_url(url, *, field="image") -> Optional[str]:
 
 
 def _validate_broadcast_spec(target, country_code, category,
-                             inactive_days=None):
+                             inactive_days=None, user_id=None):
     """Round 9 P0 fail-closed: target=country/category without its
     value previously fell through to ALL users. Returns the
     normalized (country_code, category); raises 422 on any
@@ -27640,6 +30561,12 @@ def _validate_broadcast_spec(target, country_code, category,
     country-scoped (total country isolation)."""
     cc = str(country_code or "").strip().upper() or None
     cat = str(category or "").strip() or None
+    uid = str(user_id or "").strip() or None
+    if target == "user":
+        if not uid or len(uid) > 100:
+            raise HTTPException(422, "user_id مطلوب لهدف شخص واحد")
+    elif uid is not None:
+        raise HTTPException(422, "user_id يتطلب target=user")
     if target == "country":
         if not cc or cc not in supported_country_codes():
             raise HTTPException(422, "country_code مطلوب ومدعوم لهدف الدولة")
@@ -27690,13 +30617,26 @@ async def _insert_notifications(docs: list) -> list:
         return [d for i, d in enumerate(docs) if i not in failed]
 
 
-async def _broadcast_audience(target, country_code, category,
-                              inactive_days=None) -> list:
-    """Validated audience for live + scheduled broadcasts (one code
-    path so the worker cannot fail open where the endpoint cannot)."""
+async def _broadcast_audience_rows(target, country_code, category,
+                                   inactive_days=None,
+                                   user_id=None) -> list:
+    """Validated audience rows [{id, country_code}] for live +
+    scheduled broadcasts (one code path so the worker cannot fail
+    open where the endpoint cannot). Axis-2: each recipient's own
+    market travels with the row so the in-app copy is stamped with
+    it — an unstamped broadcast was visible in every market."""
     cc, cat = _validate_broadcast_spec(
-        target, country_code, category, inactive_days)
+        target, country_code, category, inactive_days, user_id)
     q: dict = {"banned": {"$ne": True}}
+    if target == "user":
+        # One person, still country-isolated when a country is named.
+        q["id"] = str(user_id).strip()
+        if cc:
+            q["country_code"] = cc
+        return [{"id": u["id"],
+                 "country_code": u.get("country_code")}
+                async for u in db.users.find(
+                    q, {"_id": 0, "id": 1, "country_code": 1})]
     if target == "verified":
         q.update(_trust.identity_verified_query())
         if cc:
@@ -27730,7 +30670,46 @@ async def _broadcast_audience(target, country_code, category,
             q["country_code"] = cc
     elif cc:
         q["country_code"] = cc
-    return [u["id"] async for u in db.users.find(q, {"_id": 0, "id": 1})]
+    return [{"id": u["id"], "country_code": u.get("country_code")}
+            async for u in db.users.find(
+                q, {"_id": 0, "id": 1, "country_code": 1})]
+
+
+async def _broadcast_audience(target, country_code, category,
+                              inactive_days=None, user_id=None) -> list:
+    return [r["id"] for r in await _broadcast_audience_rows(
+        target, country_code, category, inactive_days, user_id)]
+
+
+def _broadcast_docs(rows, *, title, text, ntype, route, image,
+                    dedupe_prefix):
+    """One in-app doc per recipient, stamped with the recipient's
+    own market (country isolation for the bell list)."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    docs = []
+    for row in rows:
+        uid = row["id"]
+        cc = str(row.get("country_code") or "").upper()
+        if cc not in supported_country_codes():
+            cc = country_code_or_default(cc, "SA")
+        data = _notification_payload(
+            ntype, route,
+            {"entity": "broadcast", "entity_id": route,
+             "image": image, "country_code": cc})
+        docs.append({
+            "id": str(uuid.uuid4()), "user_id": uid,
+            "country_code": cc, "title": title, "body": text,
+            "type": ntype, "read": False, "ts": now_iso,
+            "created_at": now_iso, "url": route, "image": image,
+            "data": data,
+            "dedupe_key": (f"{dedupe_prefix}:{uid}"
+                           if dedupe_prefix else None),
+            "schema_version": data["schema_version"],
+            "entity_type": data["entity_type"],
+            "entity_id": data["entity_id"],
+            "lane": data["lane"]})
+    return docs
+
 
 @admin_router.post("/notifications/broadcast")
 async def broadcast_notification(body: BroadcastIn,
@@ -27743,8 +30722,15 @@ async def broadcast_notification(body: BroadcastIn,
         raise HTTPException(422, "title/body must not be blank")
     deep_url = _validate_deep_url(body.url)
     image = _validate_https_url(body.image)
-    user_ids = await _broadcast_audience(
-        body.target, body.country_code, body.category, body.inactive_days)
+    _rows = await _broadcast_audience_rows(
+        body.target, body.country_code, body.category,
+        body.inactive_days, body.user_id)
+    # Task B: opted-out users get neither in-app nor push broadcast.
+    _kept, _skipped_optout = await _notif_engine.filter_opted_out(
+        db, [r["id"] for r in _rows])
+    _kept_set = set(_kept)
+    _rows = [r for r in _rows if r["id"] in _kept_set]
+    user_ids = [r["id"] for r in _rows]
     idem = str(body.idempotency_key or "").strip() or None
     # Smoke13-C: scope the dedupe key to the sending admin — a key
     # collision with another admin's unrelated send used to report
@@ -27757,14 +30743,10 @@ async def broadcast_notification(body: BroadcastIn,
             return {"sent": 0, "duplicate": True, "target": body.target,
                     "push_devices": 0}
     broadcast_data = _notification_payload("admin_broadcast", deep_url, {"entity": "broadcast", "entity_id": deep_url, "image": image})
-    docs = [
-        {"id": str(uuid.uuid4()), "user_id": uid, "title": title, "body": text,
-         "type": "admin_broadcast", "read": False, "ts": datetime.now(timezone.utc).isoformat(),
-         "url": deep_url, "image": image, "data": dict(broadcast_data),
-         "dedupe_key": f"broadcast:{idem_scope}:{uid}" if idem else None,
-         "schema_version": broadcast_data["schema_version"], "entity_type": broadcast_data["entity_type"], "entity_id": broadcast_data["entity_id"]}
-        for uid in user_ids
-    ]
+    docs = _broadcast_docs(
+        _rows, title=title, text=text, ntype="admin_broadcast",
+        route=deep_url, image=image,
+        dedupe_prefix=f"broadcast:{idem_scope}" if idem else None)
     inserted = await _insert_notifications(docs)
     push_ids = [d["user_id"] for d in inserted]
     if push_ids:
@@ -27780,8 +30762,11 @@ async def broadcast_notification(body: BroadcastIn,
     await _admin_log(user["id"], "broadcast_send", body.target, {
         "sent": len(inserted), "country_code": body.country_code,
         "category": body.category, "url": deep_url,
+        "user_id": body.user_id, "skipped_optout": _skipped_optout,
         "idempotency_key": idem})
-    return {"sent": len(inserted), "target": body.target, "url": deep_url, "image": image,
+    return {"sent": len(inserted), "target": body.target,
+            "skipped_optout": _skipped_optout,
+            "url": deep_url, "image": image,
             "push_devices": await db.push_tokens.count_documents({"user_id": {"$in": push_ids}}) if push_ids else 0}
 
 
@@ -27794,9 +30779,10 @@ async def admin_notification_test(user: dict = Depends(require_admin)):
     body = "إذا وصلك هذا الإشعار، فإن نظام الإشعارات يعمل بشكل سليم ✅"
     now = datetime.now(timezone.utc).isoformat()
     route = "/admin"
-    data = _notification_payload("admin_test", route, {"entity": "admin", "entity_id": user["id"], "user_id": user["id"]})
+    _admin_cc = country_code_or_default(user.get("country_code"), "SA")
+    data = _notification_payload("admin_test", route, {"entity": "admin", "entity_id": user["id"], "user_id": user["id"], "country_code": _admin_cc})
     doc = {
-        "id": str(uuid.uuid4()), "user_id": user["id"], "title": title, "body": body, "type": "admin_test",
+        "id": str(uuid.uuid4()), "user_id": user["id"], "country_code": _admin_cc, "title": title, "body": body, "type": "admin_test",
         "url": route, "data": data, "schema_version": data["schema_version"], "entity_type": data["entity_type"], "entity_id": data["entity_id"],
         "read": False, "ts": now, "created_at": now,
     }
@@ -27988,72 +30974,9 @@ async def notifications_unread_count(user: dict = Depends(get_current_user)):
 # + scheduled admin broadcasts. Background worker runs every minute.
 # ============================================================
 
-class DraftListingIn(BaseModel):
-    """Snapshot of an in-progress new listing.
-    Frontend POSTs this whenever the user enters Step 2 (or makes meaningful
-    edits) so we can nudge them later if they don't actually publish.
-    Smoke16-C bounds: every field is capped (an unbounded title/city/
-    price/images_count was stored verbatim and echoed in nudges).
-    """
-    title: Optional[str] = Field(default="", max_length=120)
-    category: Optional[str] = Field(default="", max_length=80)
-    city: Optional[str] = Field(default="", max_length=200)
-    price: Optional[float] = Field(default=None, ge=0, le=1_000_000_000)
-    images_count: Optional[int] = Field(default=0, ge=0, le=30)
-    country_code: Optional[str] = Field(default=None, max_length=8)
-
-
-@api.post("/users/me/draft-listing")
-async def save_draft_listing(body: DraftListingIn, user: dict = Depends(get_current_user)):
-    """Upsert the user's current in-progress listing draft.
-
-    Smoke16-C: country is server-stamped from the active account
-    (foreign echo rejected); `reminded` resets only on a material
-    change — an autosave heartbeat re-posting the same snapshot
-    used to re-arm the nudge forever."""
-    country = _require_active_country(user, body.country_code,
-                                      action="حفظ المسودة")
-    if body.price is not None and body.price != body.price:
-        raise HTTPException(422, "السعر غير صالح")
-    snapshot = {
-        "title": (body.title or "").strip()[:120],
-        "category": (body.category or "").strip()[:80],
-        "city": (body.city or "").strip()[:200],
-        "price": body.price,
-        "images_count": int(body.images_count or 0),
-    }
-    existing = await db.draft_listings.find_one(
-        {"user_id": user["id"]}, {"_id": 0}) or {}
-    material = any(existing.get(k) != v for k, v in snapshot.items()) \
-        or existing.get("country_code") != country
-    now = datetime.now(timezone.utc).isoformat()
-    update = {"user_id": user["id"], "country_code": country,
-              **snapshot, "updated_at": now}
-    if material:
-        update["reminded"] = False
-    await db.draft_listings.update_one(
-        {"user_id": user["id"]},
-        {"$set": update,
-         "$setOnInsert": {"created_at": now, "reminded": False}},
-        upsert=True,
-    )
-    return {"ok": True, "country_code": country, "material": material}
-
-
-@api.delete("/users/me/draft-listing")
-async def clear_draft_listing(user: dict = Depends(get_current_user),
-                              country_code: Optional[str] = None):
-    """Called after a successful publish — removes the draft so we don't nudge."""
-    _require_active_country(user, country_code, action="حذف المسودة")
-    r = await db.draft_listings.delete_one({"user_id": user["id"]})
-    return {"ok": True,
-            "deleted": int(getattr(r, "deleted_count", 0) or 0)}
-
-
-# ============================================================
 # Phase 3 (3C): full resumable listing drafts.
-# The legacy snapshot above stays only as the abandoned-draft nudge
-# source until the 3D/3E clients move to this contract.
+# (Legacy draft-listing snapshot retired post-90; web/mobile use
+# this contract.)
 # ============================================================
 class ListingDraftIn(BaseModel):
     kind: str = Field(default="create", pattern="^(create|edit)$")
@@ -28281,8 +31204,9 @@ async def publish_listing_draft(draft_id: str,
         # recovery/discard). Never fail the publish retroactively.
         logger.warning(
             f"[drafts] complete_publish did not tombstone {draft_id}")
-    # The legacy nudge snapshot must not fire for a published draft.
-    await db.draft_listings.delete_one({"user_id": user["id"]})
+    # No legacy-snapshot cleanup: the abandoned-draft nudge reads
+    # listing_drafts itself, and this draft is now a published
+    # tombstone the nudge query excludes by status.
     return {"ok": True, "already_published": False,
             "listing_id": listing_id, "listing": result}
 
@@ -28479,15 +31403,20 @@ class ScheduleBroadcastIn(BaseModel):
     title: str = Field(min_length=2, max_length=100)
     body: str = Field(min_length=2, max_length=500)
     send_at: str = Field(max_length=64)  # ISO-8601 UTC timestamp
-    target: str = Field(default="all", pattern="^(all|verified|unverified|country|category|inactive)$")
+    target: str = Field(default="all", pattern="^(all|verified|unverified|country|category|inactive|user)$")
     country_code: Optional[str] = None
     category: Optional[str] = None
     inactive_days: Optional[int] = None
+    user_id: Optional[str] = Field(default=None, max_length=100)
     url: Optional[str] = Field(default="/", max_length=500)
     image: Optional[str] = Field(default=None, max_length=500)
     # Smoke15-C: double-tap/retry must not schedule the same fan-out
     # twice (live broadcast already had this; schedule did not).
     idempotency_key: Optional[str] = Field(default=None, max_length=160)
+    # Axis-2: automatic daily/weekly admin notifications. After a
+    # recurring schedule fires, the worker queues the next occurrence.
+    recurrence: str = Field(default="none",
+                            pattern="^(none|daily|weekly)$")
 
 
 @admin_router.post("/notifications/schedule")
@@ -28517,7 +31446,8 @@ async def create_scheduled_broadcast(body: ScheduleBroadcastIn,
     # an underspecified schedule must be rejected now, not fan out
     # to everyone when the worker fires.
     cc, cat = _validate_broadcast_spec(
-        body.target, body.country_code, body.category, body.inactive_days)
+        body.target, body.country_code, body.category,
+        body.inactive_days, body.user_id)
     idem = str(body.idempotency_key or "").strip() or None
     idem_scope = f"{user['id']}:{idem}" if idem else None
     if idem_scope:
@@ -28534,9 +31464,11 @@ async def create_scheduled_broadcast(body: ScheduleBroadcastIn,
         "country_code": cc,
         "category": cat,
         "inactive_days": body.inactive_days,
+        "user_id": body.user_id,
         "url": _validate_deep_url(body.url),
         "image": _validate_https_url(body.image),
         "status": "pending",
+        "recurrence": body.recurrence,
         "created_by": user["id"],
         "created_at": datetime.now(timezone.utc).isoformat(),
         "idempotency_scope": idem_scope,
@@ -28632,6 +31564,7 @@ async def list_scheduled_broadcasts(status: str = "pending",
         q, {"_id": 0, "id": 1, "title": 1, "body": 1, "send_at": 1,
             "target": 1, "country_code": 1, "category": 1,
             "inactive_days": 1, "url": 1, "image": 1, "status": 1,
+            "user_id": 1, "recurrence": 1, "parent_id": 1,
             "created_by": 1, "created_at": 1, "sent_at": 1,
             "cancelled_at": 1, "recipients": 1,
             "lease_until": 1, "attempts": 1}).sort(
@@ -28660,6 +31593,230 @@ async def cancel_scheduled_broadcast(sid: str,
     return {"ok": True, "status": "cancelled"}
 
 
+# ============================================================
+# Axis-2 admin notification control: audience preview, saved
+# templates (list/create/edit/delete), edit a pending schedule.
+# Same fail-closed audience validation + opt-out filter as the
+# live send, so preview counts are the counts a send would hit.
+# ============================================================
+class AudiencePreviewIn(BaseModel):
+    target: str = Field(default="all", pattern="^(all|verified|unverified|country|category|inactive|user)$")
+    country_code: Optional[str] = None
+    category: Optional[str] = None
+    inactive_days: Optional[int] = None
+    user_id: Optional[str] = Field(default=None, max_length=100)
+
+
+@admin_router.post("/notifications/audience-preview")
+async def admin_audience_preview(body: AudiencePreviewIn):
+    rows = await _broadcast_audience_rows(
+        body.target, body.country_code, body.category,
+        body.inactive_days, body.user_id)
+    kept, skipped = await _notif_engine.filter_opted_out(
+        db, [r["id"] for r in rows])
+    by_country: dict = {}
+    kept_set = set(kept)
+    for r in rows:
+        if r["id"] in kept_set:
+            cc = str(r.get("country_code") or "?").upper()
+            by_country[cc] = by_country.get(cc, 0) + 1
+    return {"audience": len(rows), "will_receive": len(kept),
+            "skipped_optout": skipped, "by_country": by_country,
+            "push_devices": await db.push_tokens.count_documents(
+                {"user_id": {"$in": kept}}) if kept else 0}
+
+
+class NotificationTemplateIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    title: str = Field(min_length=2, max_length=100)
+    body: str = Field(min_length=2, max_length=500)
+    target: str = Field(default="all", pattern="^(all|verified|unverified|country|category|inactive|user)$")
+    country_code: Optional[str] = None
+    category: Optional[str] = None
+    inactive_days: Optional[int] = None
+    user_id: Optional[str] = Field(default=None, max_length=100)
+    url: Optional[str] = Field(default=None, max_length=500)
+    image: Optional[str] = Field(default=None, max_length=500)
+    recurrence: str = Field(default="none",
+                            pattern="^(none|daily|weekly)$")
+
+
+_BUILTIN_TEMPLATES = [
+    {"id": "builtin:new-listings", "builtin": True,
+     "name": "إعلانات جديدة في بلدك",
+     "title": "🆕 إعلانات جديدة بانتظارك",
+     "body": "تصفح أحدث الإعلانات في بلدك واعثر على صفقتك القادمة",
+     "target": "country", "country_code": None, "category": None,
+     "inactive_days": None, "user_id": None, "url": "/",
+     "image": None, "recurrence": "none"},
+    {"id": "builtin:publish", "builtin": True,
+     "name": "دعوة نشر إعلان",
+     "title": "📣 انشر إعلانك مجاناً",
+     "body": "عندك شيء للبيع؟ انشره الآن مجاناً ليصل لمشترين في بلدك",
+     "target": "all", "country_code": None, "category": None,
+     "inactive_days": None, "user_id": None, "url": "/post",
+     "image": None, "recurrence": "none"},
+    {"id": "builtin:deals", "builtin": True,
+     "name": "صفقات اليوم",
+     "title": "🔥 صفقات اليوم",
+     "body": "اكتشف أفضل عروض اليوم قبل أن تنتهي",
+     "target": "all", "country_code": None, "category": None,
+     "inactive_days": None, "user_id": None, "url": "/deals",
+     "image": None, "recurrence": "daily"},
+]
+
+
+def _template_doc(body: NotificationTemplateIn) -> dict:
+    name, title, text = body.name.strip(), body.title.strip(), \
+        body.body.strip()
+    if len(name) < 2 or len(title) < 2 or len(text) < 2:
+        raise HTTPException(422, "name/title/body must not be blank")
+    cc, cat = _validate_broadcast_spec(
+        body.target, body.country_code, body.category,
+        body.inactive_days, body.user_id)
+    return {"name": name, "title": title, "body": text,
+            "target": body.target, "country_code": cc,
+            "category": cat, "inactive_days": body.inactive_days,
+            "user_id": (str(body.user_id).strip()
+                        if body.user_id else None),
+            "url": _validate_deep_url(body.url),
+            "image": _validate_https_url(body.image),
+            "recurrence": body.recurrence}
+
+
+@admin_router.get("/notifications/templates")
+async def list_notification_templates():
+    rows = await db.notification_templates.find(
+        {}, {"_id": 0}).sort("name", 1).to_list(length=200)
+    return {"templates": _BUILTIN_TEMPLATES + rows}
+
+
+@admin_router.post("/notifications/templates")
+async def create_notification_template(
+        body: NotificationTemplateIn,
+        user: dict = Depends(require_admin)):
+    if await db.notification_templates.count_documents({}) >= 100:
+        raise HTTPException(409, "بلغت حد القوالب المحفوظة (100)")
+    doc = {"id": str(uuid.uuid4()), "builtin": False,
+           **_template_doc(body), "created_by": user["id"],
+           "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.notification_templates.insert_one(doc)
+    doc.pop("_id", None)
+    await _admin_log(user["id"], "notif_template_create", doc["id"],
+                     {"name": doc["name"]})
+    return doc
+
+
+@admin_router.put("/notifications/templates/{tid}")
+async def update_notification_template(
+        tid: str, body: NotificationTemplateIn,
+        user: dict = Depends(require_admin)):
+    if tid.startswith("builtin:"):
+        raise HTTPException(409, "القوالب الجاهزة لا تُعدَّل — احفظ نسخة")
+    fields = _template_doc(body)
+    fields["updated_at"] = datetime.now(timezone.utc).isoformat()
+    res = await db.notification_templates.update_one(
+        {"id": tid}, {"$set": fields})
+    if not getattr(res, "matched_count", 0):
+        raise HTTPException(404, "template not found")
+    await _admin_log(user["id"], "notif_template_update", tid,
+                     {"name": fields["name"]})
+    return {"id": tid, "builtin": False, **fields}
+
+
+@admin_router.delete("/notifications/templates/{tid}")
+async def delete_notification_template(
+        tid: str, user: dict = Depends(require_admin)):
+    if tid.startswith("builtin:"):
+        raise HTTPException(409, "القوالب الجاهزة لا تُحذف")
+    res = await db.notification_templates.delete_one({"id": tid})
+    if not getattr(res, "deleted_count", 0):
+        raise HTTPException(404, "template not found")
+    await _admin_log(user["id"], "notif_template_delete", tid)
+    return {"ok": True}
+
+
+class SchedulePatchIn(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=100)
+    body: Optional[str] = Field(default=None, max_length=500)
+    send_at: Optional[str] = Field(default=None, max_length=64)
+    target: Optional[str] = Field(
+        default=None,
+        pattern="^(all|verified|unverified|country|category|inactive|user)$")
+    country_code: Optional[str] = None
+    category: Optional[str] = None
+    inactive_days: Optional[int] = None
+    user_id: Optional[str] = Field(default=None, max_length=100)
+    url: Optional[str] = Field(default=None, max_length=500)
+    image: Optional[str] = Field(default=None, max_length=500)
+    recurrence: Optional[str] = Field(
+        default=None, pattern="^(none|daily|weekly)$")
+
+
+@admin_router.patch("/notifications/schedule/{sid}")
+async def edit_scheduled_broadcast(
+        sid: str, body: SchedulePatchIn,
+        user: dict = Depends(require_admin)):
+    """Edit a PENDING scheduled notification (title/body/audience/
+    time/recurrence). Processing/sent/cancelled rows are immutable
+    history — 409, never a silent rewrite of what was sent."""
+    existing = await db.scheduled_broadcasts.find_one(
+        {"id": sid}, {"_id": 0})
+    if not existing:
+        raise HTTPException(404, "scheduled broadcast not found")
+    if existing.get("status") != "pending":
+        raise HTTPException(
+            409, f"cannot edit a {existing.get('status')} broadcast")
+    merged = {**existing,
+              **body.model_dump(exclude_unset=True)}
+    title = str(merged.get("title") or "").strip()
+    text = str(merged.get("body") or "").strip()
+    if len(title) < 2 or len(text) < 2:
+        raise HTTPException(422, "title/body must not be blank")
+    try:
+        send_at_dt = datetime.fromisoformat(
+            str(merged.get("send_at") or "").replace("Z", "+00:00"))
+    except Exception:
+        raise HTTPException(400, "send_at must be ISO-8601 datetime")
+    if send_at_dt.tzinfo is None:
+        raise HTTPException(400, "send_at must include a timezone offset")
+    send_at_dt = send_at_dt.astimezone(timezone.utc)
+    now = datetime.now(timezone.utc)
+    if send_at_dt <= now:
+        raise HTTPException(400, "send_at must be in the future")
+    if send_at_dt > now + timedelta(days=366):
+        raise HTTPException(400, "send_at is too far in the future")
+    cc, cat = _validate_broadcast_spec(
+        merged.get("target") or "all", merged.get("country_code"),
+        merged.get("category"), merged.get("inactive_days"),
+        merged.get("user_id"))
+    fields = {
+        "title": title, "body": text,
+        "send_at": send_at_dt.isoformat(),
+        "target": merged.get("target") or "all",
+        "country_code": cc, "category": cat,
+        "inactive_days": merged.get("inactive_days"),
+        "user_id": (str(merged["user_id"]).strip()
+                    if merged.get("user_id") else None),
+        "url": _validate_deep_url(merged.get("url")),
+        "image": _validate_https_url(merged.get("image")),
+        "recurrence": merged.get("recurrence") or "none",
+        "updated_at": now.isoformat(), "updated_by": user["id"],
+    }
+    # Conditional on still-pending: an edit racing the worker claim
+    # must lose, not rewrite a fan-out already in flight.
+    res = await db.scheduled_broadcasts.update_one(
+        {"id": sid, "status": "pending"}, {"$set": fields})
+    if not getattr(res, "matched_count", 0):
+        raise HTTPException(409, "broadcast no longer pending")
+    await _admin_log(user["id"], "broadcast_schedule_edit", sid,
+                     {"target": fields["target"],
+                      "send_at": fields["send_at"],
+                      "recurrence": fields["recurrence"]})
+    return {"id": sid, "status": "pending", **fields}
+
+
+
 NOTIFICATION_SCHEMA_VERSION = 1
 
 def _notification_payload(ntype: str, url: str, extra_data: Optional[dict] = None) -> dict:
@@ -28673,6 +31830,16 @@ def _notification_payload(ntype: str, url: str, extra_data: Optional[dict] = Non
     data.setdefault("schema_version", NOTIFICATION_SCHEMA_VERSION)
     data.setdefault("type", ntype)
     data.setdefault("route", url)
+    # Priority lane (critical/normal/bulk): stamped centrally so
+    # the in-app row, the push payload and quota accounting all
+    # agree; an explicit caller lane is validated, never trusted
+    # blindly. Collapse key lets a newer same-entity notice
+    # replace an undelivered older one at the push service.
+    data["lane"] = _notif_engine.classify_lane(
+        ntype, explicit=data.get("lane"))
+    _collapse = _notif_engine.collapse_key(ntype, data)
+    if _collapse:
+        data.setdefault("collapse_key", _collapse)
     data.setdefault("entity", data.get("entity_type") or ntype)
     data.setdefault("entity_type", data["entity"])
     for canonical, aliases in {
@@ -28738,6 +31905,7 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
         title, body = _notif_i18n.render(template, language, **render_params)
     now = datetime.now(timezone.utc).isoformat()
     data = _notification_payload(ntype, url, extra_data)
+    data.setdefault("language", language)
     dedupe_key = data.get("dedupe_key")
     _notif_cc = str(data.get("country_code") or "").upper().strip()
     if _notif_cc not in supported_country_codes():
@@ -28753,6 +31921,12 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
     # it apart from a dedupe collision (False).
     if await _notification_muted(user_id, data, ntype):
         return "muted"
+    # Task B marketing gate: promotional nudges respect opt-out
+    # (in-app AND push) and daily/weekly caps. Event notices
+    # (messages/calls/comments/ad accepted) are not marketing.
+    _gate = await _notif_engine.marketing_gate(db, user_id, ntype)
+    if _gate:
+        return _gate
     # Final sweep A vacation gate: non-essential notifications pause
     # in the market the seller is away from; security/moderation
     # always pass (adjacent_features.VACATION_ESSENTIAL_MARKERS).
@@ -28770,6 +31944,7 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
         "schema_version": data["schema_version"], "entity_type": data["entity_type"], "entity_id": data.get("entity_id"),
         "read": False, "ts": now, "created_at": now,
         "language": language, "template": template,
+        "lane": data["lane"],
     }
     try:
         await db.notifications.insert_one(doc)
@@ -28779,35 +31954,71 @@ async def _send_user_notification(user_id: str, title: str = "", body: str = "",
         await _send_push(
             db, [user_id], title=title, body=body, url=url,
             data={"type": ntype, **data},
-            pref_key=pref_key,
+            pref_key=pref_key, lane=data["lane"],
         )
     except Exception as e:
         logger.warning(f"[smart-notif] push failed for {user_id}: {e}")
 
 
 async def _process_abandoned_drafts(now_iso: str, cutoff_iso: str) -> int:
-    """Find users who started a listing but didn't publish within ~10 minutes,
-    and nudge them ONCE. We mark them as reminded so we don't spam.
+    """Nudge users who started a listing draft and went idle.
+
+    Source is the real ``listing_drafts`` collection (POST90 open
+    flag): the legacy ``draft_listings`` snapshot lost its only
+    writer when the draft-listing route retired, so this sweep
+    read a table nothing wrote and never fired. Only active
+    *create* drafts count — an edit draft's listing is already
+    live, a publishing draft is in flight, a published tombstone
+    is done — and only meaningful ones (clients' isMeaningfulDraft
+    mirror), unexpired, idle past the cutoff, not yet reminded
+    for this idle spell. ``abandoned_reminded_at`` is re-armed
+    (None) by autosave/failed publish, so returning and
+    abandoning again nudges again; the claim below is atomic on
+    the observed updated_at/version so two workers (or an
+    autosave racing the sweep) cannot double-nudge, and a
+    cap/pause/mute suppression rolls the claim back for retry
+    after the gate lifts. Draft timestamps are datetimes (not
+    the legacy snapshot's ISO strings), so the cutoff is parsed.
     """
+    def _dt(value):
+        if isinstance(value, datetime):
+            return value if value.tzinfo else value.replace(
+                tzinfo=timezone.utc)
+        try:
+            parsed = datetime.fromisoformat(
+                str(value).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return datetime.now(timezone.utc)
+        return parsed if parsed.tzinfo else parsed.replace(
+            tzinfo=timezone.utc)
+
+    now_dt, cutoff_dt = _dt(now_iso), _dt(cutoff_iso)
     sent = 0
-    cursor = db.draft_listings.find({
-        "reminded": False,
-        "updated_at": {"$lt": cutoff_iso},
-    })
+    cursor = db.listing_drafts.find({
+        "status": "active",
+        "kind": "create",
+        "abandoned_reminded_at": None,
+        "updated_at": {"$lt": cutoff_dt},
+        "expires_at": {"$gt": now_dt},
+    }).sort("updated_at", 1).limit(50)
     async for d in cursor:
         uid = d.get("user_id")
-        if not uid:
+        if not uid or not _drafts.is_meaningful(d):
             continue
-        # If a real listing was published since, skip + clear draft.
-        recent = await db.listings.count_documents({
-            "user_id": uid,
-            "created_at": {"$gte": d.get("created_at") or d.get("updated_at")},
-        })
-        if recent > 0:
-            await db.draft_listings.delete_one({"_id": d["_id"]})
+        # Atomic claim for this idle spell: only the exact
+        # updated_at/version we read may be stamped, so a user
+        # who just resumed (autosave bumped both) is never
+        # nudged for a draft they are actively editing.
+        claim = await db.listing_drafts.update_one(
+            {"id": d["id"], "status": "active", "kind": "create",
+             "abandoned_reminded_at": None,
+             "updated_at": d.get("updated_at"),
+             "version": d.get("version")},
+            {"$set": {"abandoned_reminded_at": now_dt}})
+        if not getattr(claim, "matched_count", 0):
             continue
-        title_hint = (d.get("title") or "").strip()
-        await _send_user_notification(
+        title_hint = str(d.get("title") or "").strip()
+        _res = await _send_user_notification(
             user_id=uid,
             template="abandoned_draft",
             params={"body": _notif_i18n.render(
@@ -28817,14 +32028,27 @@ async def _process_abandoned_drafts(now_iso: str, cutoff_iso: str) -> int:
                 title=title_hint)[1]},
             ntype="abandoned_draft",
             url="/post",
-            extra_data={"deep_link": "post", "draft_title": title_hint, "dedupe_key": f"abandoned_draft:{uid}:{d.get('_id')}"},
+            extra_data={
+                "deep_link": "post", "draft_id": d["id"],
+                "entity": "listing_draft", "entity_id": d["id"],
+                "draft_title": title_hint,
+                "country_code": d.get("country_code"),
+                # Version-scoped: a re-armed later idle spell is a
+                # new nudge, not a dedupe collision with this one.
+                "dedupe_key": (f"abandoned_draft:{uid}:{d['id']}"
+                               f":v{d.get('version')}")},
             pref_key="broadcasts",
         )
-        await db.draft_listings.update_one(
-            {"_id": d["_id"]},
-            {"$set": {"reminded": True, "reminded_at": now_iso}},
-        )
-        sent += 1
+        if _res in ("daily_cap", "weekly_cap", "vacation_paused",
+                    "muted"):
+            # Retry after the cap/pause lifts: roll back only our
+            # own stamp (a racing autosave already re-armed it).
+            await db.listing_drafts.update_one(
+                {"id": d["id"], "abandoned_reminded_at": now_dt},
+                {"$set": {"abandoned_reminded_at": None}})
+            continue
+        if _res not in (False, "opted_out", "no_user"):
+            sent += 1
     return sent
 
 
@@ -28837,7 +32061,7 @@ async def _process_abandoned_searches(now_iso: str, cutoff_iso: str) -> int:
     cursor = db.search_events.find({
         "reminded": False,
         "updated_at": {"$lt": cutoff_iso},
-    })
+    }).limit(50)
     async for s in cursor:
         uid = s.get("user_id")
         if not uid:
@@ -28860,17 +32084,21 @@ async def _process_abandoned_searches(now_iso: str, cutoff_iso: str) -> int:
         else:
             await db.search_events.update_one({"_id": s["_id"]}, {"$set": {"reminded": True}})
             continue
-        await _send_user_notification(
+        _res = await _send_user_notification(
             user_id=uid, template=template, params=params,
             ntype="abandoned_search", url=deep_url,
             extra_data={"deep_link": "search", "query": q, "category": cat, "country_code": s.get("country_code") or "SA", "dedupe_key": f"abandoned_search:{uid}:{s.get('_id')}"},
             pref_key="broadcasts",
         )
+        if _res in ("daily_cap", "weekly_cap", "vacation_paused",
+                    "muted"):
+            continue
         await db.search_events.update_one(
             {"_id": s["_id"]},
             {"$set": {"reminded": True, "reminded_at": now_iso}},
         )
-        sent += 1
+        if _res not in (False, "opted_out", "no_user"):
+            sent += 1
     return sent
 
 
@@ -28918,9 +32146,16 @@ async def _process_due_schedules(now_iso: str) -> int:
         # schedule fails closed (marked failed, zero fan-out) instead
         # of widening to every user.
         try:
-            user_ids = await _broadcast_audience(
+            _rows = await _broadcast_audience_rows(
                 sch.get("target") or "all", sch.get("country_code"),
-                sch.get("category"), sch.get("inactive_days"))
+                sch.get("category"), sch.get("inactive_days"),
+                sch.get("user_id"))
+            _kept, _skipped = await \
+                _notif_engine.filter_opted_out(
+                    db, [r["id"] for r in _rows])
+            _kept_set = set(_kept)
+            _rows = [r for r in _rows if r["id"] in _kept_set]
+            user_ids = [r["id"] for r in _rows]
             route = _validate_deep_url(sch.get("url"))
         except HTTPException as _spec_err:
             await db.scheduled_broadcasts.update_one(
@@ -28933,13 +32168,16 @@ async def _process_due_schedules(now_iso: str) -> int:
             continue
         _sched_image = sch.get("image") or None
         scheduled_data = _notification_payload("admin_scheduled", route, {"entity": "scheduled_broadcast", "entity_id": sch["id"], "schedule_id": sch["id"], "image": _sched_image})
-        docs = [{
-            "id": str(uuid.uuid4()), "user_id": uid,
-            "title": sch["title"], "body": sch["body"], "type": "admin_scheduled", "url": route,
-            "dedupe_key": f"sched:{sch['id']}:{uid}", "image": _sched_image,
-            "data": dict(scheduled_data), "schema_version": scheduled_data["schema_version"], "entity_type": scheduled_data["entity_type"], "entity_id": scheduled_data["entity_id"],
-            "read": False, "ts": now_iso, "created_at": now_iso,
-        } for uid in user_ids]
+        docs = _broadcast_docs(
+            _rows, title=sch["title"], text=sch["body"],
+            ntype="admin_scheduled", route=route, image=_sched_image,
+            dedupe_prefix=f"sched:{sch['id']}")
+        for _d in docs:  # keep schedule linkage in payload
+            _d["data"].update({"entity": "scheduled_broadcast",
+                               "entity_id": sch["id"],
+                               "schedule_id": sch["id"]})
+            _d["entity_type"] = "scheduled_broadcast"
+            _d["entity_id"] = sch["id"]
         inserted = await _insert_notifications(docs)
         user_ids = [d["user_id"] for d in inserted]
         if user_ids:
@@ -28952,12 +32190,43 @@ async def _process_due_schedules(now_iso: str) -> int:
                 )
             except Exception as e:
                 logger.warning(f"[smart-notif] scheduled push failed: {e}")
-        await db.scheduled_broadcasts.update_one(
+        _final = await db.scheduled_broadcasts.update_one(
             {"_id": sch["_id"], "status": "processing",
              "claim_token": claim_token},
             {"$set": {"status": "sent", "sent_at": now_iso, "recipients": len(user_ids)},
              "$unset": {"lease_until": "", "claim_token": ""}},
         )
+        # Axis-2 recurrence: queue the next daily/weekly occurrence
+        # as a NEW pending row (fresh id => fresh per-recipient
+        # dedupe keys; the sent row stays immutable history). Only
+        # the worker that finalized this occurrence spawns it, and
+        # the next time is anchored to the scheduled time, skipping
+        # any occurrences missed while the worker was down.
+        _recur = sch.get("recurrence") or "none"
+        if _recur in ("daily", "weekly") and getattr(
+                _final, "matched_count", 0):
+            _step = timedelta(days=1 if _recur == "daily" else 7)
+            try:
+                _next = datetime.fromisoformat(
+                    str(sch.get("send_at")).replace("Z", "+00:00"))
+            except Exception:
+                _next = _now_dt
+            if _next.tzinfo is None:
+                _next = _next.replace(tzinfo=timezone.utc)
+            while _next <= _now_dt:
+                _next += _step
+            await db.scheduled_broadcasts.insert_one({
+                "id": str(uuid.uuid4()), "title": sch["title"],
+                "body": sch["body"], "send_at": _next.isoformat(),
+                "target": sch.get("target") or "all",
+                "country_code": sch.get("country_code"),
+                "category": sch.get("category"),
+                "inactive_days": sch.get("inactive_days"),
+                "user_id": sch.get("user_id"), "url": route,
+                "image": _sched_image, "status": "pending",
+                "recurrence": _recur, "parent_id": sch["id"],
+                "created_by": sch.get("created_by"),
+                "created_at": now_iso, "idempotency_scope": None})
         sent += len(user_ids)
     return sent
 
@@ -29013,21 +32282,34 @@ async def _process_viewed_no_action(now_iso: str, cutoff_iso: str) -> int:
             if already:
                 await db.recently_viewed.update_one({"_id": rv["_id"]}, {"$set": {"reminded": True}})
                 continue
-            listing = await db.listings.find_one({"id": lid, "status": "active"}, {"_id": 0, "title": 1, "price": 1, "currency": 1})
+            listing = await db.listings.find_one({"id": lid, "status": "active"}, {"_id": 0, "title": 1, "price": 1, "currency": 1, "country_code": 1})
             if not listing:
                 await db.recently_viewed.update_one({"_id": rv["_id"]}, {"$set": {"reminded": True}})
                 continue
-            await _send_user_notification(
+            # Country isolation: never follow up across markets.
+            _viewer = await db.users.find_one(
+                {"id": uid}, {"_id": 0, "country_code": 1}) or {}
+            if country_code_or_default(
+                    listing.get("country_code"), "SA") != \
+                    country_code_or_default(
+                        _viewer.get("country_code"), "SA"):
+                await db.recently_viewed.update_one({"_id": rv["_id"]}, {"$set": {"reminded": True}})
+                continue
+            _res = await _send_user_notification(
                 user_id=uid,
-                template="viewed_no_action",
+                template="viewed_bought_found",
                 params={"title": (listing.get('title') or '')[:50]},
-                ntype="viewed_no_action",
+                ntype="viewed_bought_found",
                 url=f"/listing/{lid}",
-                extra_data={"deep_link": f"listing/{lid}", "listing_id": lid, "dedupe_key": f"viewed_no_action:{uid}:{lid}"},
+                extra_data={"deep_link": f"listing/{lid}", "listing_id": lid, "country_code": listing.get("country_code"), "dedupe_key": f"viewed_bought_found:{uid}:{lid}"},
                 pref_key="broadcasts",
             )
+            if _res in ("daily_cap", "weekly_cap",
+                        "vacation_paused", "muted"):
+                continue
             await db.recently_viewed.update_one({"_id": rv["_id"]}, {"$set": {"reminded": True}})
-            sent += 1
+            if _res not in (False, "opted_out", "no_user"):
+                sent += 1
         except Exception as e:
             logger.warning(f"[smart-notif] viewed-no-action skip: {e}")
     return sent
@@ -29036,24 +32318,34 @@ async def _process_viewed_no_action(now_iso: str, cutoff_iso: str) -> int:
 async def _process_inactive_users(now_iso: str, cutoff_iso: str) -> int:
     """Users whose last activity is >14 days ago — we re-engage them once."""
     sent = 0
+    _cooldown = (datetime.fromisoformat(now_iso)
+                 - timedelta(days=_notif_engine.REENGAGE_COOLDOWN_DAYS)
+                 ).isoformat()
     cursor = db.users.find({
         "last_seen": {"$lte": cutoff_iso},
-        "reengaged_at": {"$exists": False},
+        "$or": [{"reengaged_at": {"$exists": False}},
+                {"reengaged_at": None},
+                {"reengaged_at": {"$lte": _cooldown}}],
         "notifications_enabled": {"$ne": False},
-    }, {"_id": 0, "id": 1, "name": 1}).limit(30)
+        "banned": {"$ne": True},
+    }, {"_id": 0, "id": 1, "name": 1, "country_code": 1}).limit(30)
     async for u in cursor:
         try:
             uid = u["id"]
-            await _send_user_notification(
+            _res = await _send_user_notification(
                 user_id=uid,
                 template="reengage",
                 ntype="reengage",
                 url="/",
-                extra_data={"deep_link": "", "dedupe_key": f"reengage:{uid}:{now_iso[:10]}"},
+                extra_data={"deep_link": "", "country_code": u.get("country_code"), "dedupe_key": f"reengage:{uid}:{now_iso[:10]}"},
                 pref_key="broadcasts",
             )
+            if _res in ("daily_cap", "weekly_cap",
+                        "vacation_paused", "muted"):
+                continue  # retry after cap window; do not burn cooldown
             await db.users.update_one({"id": uid}, {"$set": {"reengaged_at": now_iso}})
-            sent += 1
+            if _res not in (False, "opted_out", "no_user"):
+                sent += 1
         except Exception as e:
             logger.warning(f"[smart-notif] inactive-user skip: {e}")
     return sent
@@ -29377,6 +32669,15 @@ async def _smart_notifications_worker():
                 if alert_sweep.get("sent") or alert_sweep.get("listings"):
                     logger.info(f"[saved-search-alert] sweep {alert_sweep}")
             if now.minute == 0:
+                # Task B: publish prompts + periodic in-app digest
+                # (marketing gate inside _send_user_notification
+                # enforces opt-out/caps; dedupe keys bound cadence).
+                _pp = await _notif_engine.process_publish_prompts(
+                    db, _send_user_notification, now=now)
+                _pd = await _notif_engine.process_periodic_digest(
+                    db, _send_user_notification, now=now)
+                if _pp or _pd:
+                    logger.info(f"[smart-notif] publish_prompt={_pp} digest={_pd}")
                 # Car-document expiry reminders (استمارة/فحص/تأمين),
                 # hourly; dedupe per (car, document, expiry, threshold).
                 car_sweep = await _alerts.sweep_car_document_reminders(
@@ -29748,6 +33049,31 @@ async def get_seller_profile(seller_id: str, request: Request = None):
         s["seriousness"] = _summary
     except Exception:
         s["seriousness"] = None
+    # Task D privacy: the public profile must never leak contact info.
+    # bio is free text set via profile update (no contact filter there)
+    # and business_hours is an arbitrary stored dict — mask/sanitize at
+    # this public boundary regardless of how the values were written.
+    for _f in ("bio", "store_description"):
+        if isinstance(s.get(_f), str) and s[_f]:
+            s[_f] = _qa.mask_contact_info(s[_f])[0]
+    _hours = s.get("business_hours")
+    if isinstance(_hours, dict):
+        _clean_hours = {}
+        for _day, _val in list(_hours.items())[:7]:
+            if not isinstance(_val, dict):
+                continue
+            _entry = {}
+            for _k in ("open", "close"):
+                _v = str(_val.get(_k) or "")
+                if _re_slug.fullmatch(r"\d{1,2}:\d{2}", _v):
+                    _entry[_k] = _v
+            if isinstance(_val.get("closed"), bool):
+                _entry["closed"] = _val["closed"]
+            if _entry:
+                _clean_hours[str(_day)[:20]] = _entry
+        s["business_hours"] = _clean_hours or None
+    else:
+        s["business_hours"] = None
     return s
 
 
@@ -29796,6 +33122,10 @@ async def update_my_storefront(body: StorefrontUpdateIn, user: dict = Depends(ge
             raise HTTPException(422, "business_hours is too large")
         update["business_hours"] = hours
     await db.users.update_one({"id": user["id"]}, {"$set": update})
+    for _mf in ("store_logo", "store_cover"):
+        if _mf in update:
+            _replace_media_asset_bg(user.get(_mf), update[_mf],
+                                    user["id"], _mf)
     current = await db.users.find_one(
         {"id": user["id"]},
         {"_id": 0, "store_name": 1, "store_slug": 1, "store_description": 1,
@@ -30021,6 +33351,14 @@ async def renew_listing(listing_id: str, body: Optional[dict] = None,
     Renewing is ALWAYS free (owner model); lifecycle_config forces
     renew_coins=0 whatever legacy admin config stored."""
     item = await db.listings.find_one({"id": listing_id}, {"_id": 0})
+    if not item:
+        # POST90 2أ-8: an archived expired listing renews by first
+        # restoring it to the hot collection (owner-only).
+        try:
+            item = await _archive.restore_archived_listing(
+                db, listing_id, user_id=user["id"])
+        except PermissionError:
+            raise HTTPException(403, "غير مصرح")
     if not item:
         raise HTTPException(404, "الإعلان غير موجود")
     if item.get("user_id") != user["id"]:
@@ -30413,17 +33751,20 @@ async def _get_user_from_cookie(request: Request):
         # only, live session required, banned users are anonymous.
         if payload.get("type") != "access" or not payload.get("sid"):
             return None
-        u = await db.users.find_one(
-            {"id": payload.get("sub")},
-            {"_id": 0, "password_hash": 0, "mfa_secret": 0,
-             "mfa_recovery_hashes": 0, "mfa_last_totp_counter": 0})
+        # Load-beyond50: same claims-keyed pair as get_current_user;
+        # concurrent fetch, identical accept/reject semantics.
+        u, session = await asyncio.gather(
+            db.users.find_one(
+                {"id": payload.get("sub")},
+                {"_id": 0, "password_hash": 0, "mfa_secret": 0,
+                 "mfa_recovery_hashes": 0, "mfa_last_totp_counter": 0}),
+            db.auth_sessions.find_one(
+                {"id": payload["sid"], "user_id": payload.get("sub"),
+                 "revoked_at": None,
+                 "expires_at": {"$gt": datetime.now(timezone.utc)}},
+                {"_id": 0, "id": 1}))
         if not u or u.get("banned"):
             return None
-        session = await db.auth_sessions.find_one(
-            {"id": payload["sid"], "user_id": u["id"],
-             "revoked_at": None,
-             "expires_at": {"$gt": datetime.now(timezone.utc)}},
-            {"_id": 0, "id": 1})
         return u if session else None
     except Exception:
         return None
@@ -30474,7 +33815,10 @@ async def _monitoring_last_run_age_seconds(source: str = "cron"):
         _q = {"$or": [{"source": "cron"},
                       {"source": {"$exists": False}},
                       {"source": None}]}
-    latest = await db.monitoring_runs.find_one(
+    coll = getattr(db, "monitoring_runs", None)
+    if coll is None:
+        return None, None
+    latest = await coll.find_one(
         _q, {"_id": 0, "checked_at": 1, "id": 1},
         sort=[("checked_at", -1)])
     if not latest:
@@ -30583,6 +33927,26 @@ async def cron_platform_monitoring(request: Request):
 # Mount routers (MUST be after ALL endpoint definitions)
 # ============================================================
 api.include_router(admin_router)
+
+
+# KYC verified badge (Task D): logic lives in kyc_verification.py;
+# here only wiring. notify/coins are late-bound (defined below).
+async def _kyc_flag_enabled() -> bool:
+    try:
+        doc = await db.settings.find_one(
+            {"_key": "feature_flags"}, {"_id": 0, "value": 1})
+    except Exception:
+        return False  # fail closed: a DB outage never enables KYC
+    return bool(_resolved_feature_flags(
+        doc.get("value") if doc else None).get(_kyc.FEATURE_FLAG))
+
+
+api.include_router(_kyc.build_kyc_router(
+    db=db, get_current_user=get_current_user, require_admin=require_admin,
+    admin_log=lambda *a, **k: _admin_log(*a, **k),
+    notify=lambda *a, **k: _send_user_notification(*a, **k),
+    coins_on_verified=lambda uid: _coins_on_verified(uid),
+    flag_enabled=_kyc_flag_enabled))
 
 
 # Admin digest test endpoint (placed after admin_router to access require_admin)
@@ -32787,39 +36151,20 @@ async def _find_active_listing_for_seo(ref: str) -> Optional[dict]:
 
 
 async def _similar_public_listings(listing: dict, limit: int = 8) -> list:
-    """Active similar listings: same category, same country, public
-    filter only (moderation/demo/test excluded), excluding itself."""
-    category = str(listing.get("category") or "").strip()
-    if not category:
-        return []
-    extra = {"category": {"$in": category_match_values(category)},
-             "id": {"$ne": listing.get("id")}}
-    country = str(listing.get("country_code") or "").upper()
-    if country not in _seo.SUPPORTED_COUNTRIES:
-        # Total country isolation: an unknown-market listing gets no
-        # similar rail rather than a mixed-country one.
-        return []
-    query = public_listing_filter_for_country(country, extra)
+    """Active similar listings for SEO/agent surfaces: same tiered
+    ladder as the detail rail (model+year widening, nearest area
+    first), strictly the listing's own country."""
     try:
-        cursor = db.listings.find(
-            query,
-            {"_id": 0, "id": 1, "slug": 1, "title": 1, "price": 1,
-             "currency": 1, "currency_code": 1, "category": 1,
-             "country_code": 1, "custom_fields": 1, "city": 1,
-             "status": 1, "expires_at": 1, "auction_end_at": 1,
-             "listing_format": 1, "updated_at": 1},
-        ).sort("updated_at", -1).limit(limit * 3)
-        rows = await cursor.to_list(length=limit * 3)
+        rows = await _fetch_similar_engine(db, listing, limit=limit)
     except Exception:
         return []
-    # The public filter cannot see auction closing times: a time-ended
-    # auction still status=active must not be recommended as live.
     live = [row for row in rows
             if _seo.listing_lifecycle_state(row) == "active"]
     return [_strip_auction_secrets(row) for row in live[:limit]]
 
 
-def _listing_gone_html(listing: dict, similar: Optional[list] = None) -> str:
+def _listing_gone_html(listing: dict, similar: Optional[list] = None,
+                       lang: str = "ar") -> str:
     """Structured 410 document for a listing past its ended grace."""
     return _seo.listing_gone_html(
         _public_site_url(), listing, similar or [],
@@ -32828,7 +36173,8 @@ def _listing_gone_html(listing: dict, similar: Optional[list] = None) -> str:
                                       listing.get("country_code")),
         category_url=_category_hub_url(listing),
         city_label=str(listing.get("city") or ""),
-        city_url=_city_landing_url(listing))
+        city_url=_city_landing_url(listing),
+        lang=_seo.bot_lang(lang))
 
 
 def _listing_seo_schema(listing: dict, site: str, canonical: str, localization: Optional[dict] = None, language: str = "ar") -> dict:
@@ -33227,7 +36573,7 @@ async def seo_listing_html(listing_id: str, request: Request, lang: Optional[str
     similar = await _similar_public_listings(listing)
     if state == "ended_gone":
         return HTMLResponse(
-            _listing_gone_html(listing, similar), status_code=410,
+            _listing_gone_html(listing, similar, lang=language), status_code=410,
             headers={"Vary": "User-Agent, Accept",
                      "X-Robots-Tag": "noindex"})
     questions = await _approved_listing_questions(listing)
@@ -33275,7 +36621,7 @@ async def primary_listing_page(listing_ref: str, request: Request):
     if state == "ended_gone" and (accepts_markdown or is_bot):
         similar = await _similar_public_listings(listing)
         return HTMLResponse(
-            _listing_gone_html(listing, similar), status_code=410,
+            _listing_gone_html(listing, similar, lang=requested_language), status_code=410,
             headers={"Vary": "User-Agent, Accept",
                      "X-Robots-Tag": "noindex"})
     if accepts_markdown:
@@ -33314,7 +36660,7 @@ async def primary_listing_page(listing_ref: str, request: Request):
     similar = await _similar_public_listings(listing)
     if state == "ended_gone":
         headers["X-Robots-Tag"] = "noindex"
-        return HTMLResponse(_listing_gone_html(listing, similar),
+        return HTMLResponse(_listing_gone_html(listing, similar, lang=requested_language),
                             headers=headers)
     if state == "ended_grace":
         headers["X-Robots-Tag"] = "noindex, follow"
@@ -33347,10 +36693,17 @@ def _landing_facet_groups(sample: list, country: str,
     from collections import Counter as _Counter
     groups = []
 
-    def add(heading, values):
+    def add(heading, values, labels_by_value=None):
         counts = _Counter(v for v in values if v)
         if len(counts) >= 2:
-            groups.append((heading, counts.most_common(8)))
+            entries = counts.most_common(8)
+            labels_i18n = None
+            if labels_by_value:
+                labels_i18n = {
+                    lang: [(labels_by_value.get(label) or {}).get(lang)
+                           for label, _n in entries]
+                    for lang in _seo.BOT_LANGUAGES[1:]}
+            groups.append((heading, entries, labels_i18n))
 
     add("الأحياء الأكثر ظهورًا",
         [str(item.get("district") or "").strip() for item in sample])
@@ -33367,18 +36720,28 @@ def _landing_facet_groups(sample: list, country: str,
                 models.append(f"{resolved[0]} {resolved[1]}")
         add("الموديلات الأكثر ظهورًا", models)
     if category == "jobs":
-        add("القطاعات الأكثر ظهورًا", [
-            _seo.sector_label_ar(sector, country)
-            for item in sample
-            for sector in [_seo.resolve_sector(
-                str(item.get("subcategory")
-                    or (item.get("custom_fields") or {}).get("industry")
-                    or ""))] if sector])
+        sector_keys = [sector for item in sample
+                       for sector in [_seo.resolve_sector(
+                           str(item.get("subcategory")
+                               or (item.get("custom_fields") or {})
+                               .get("industry") or ""))] if sector]
+        add("القطاعات الأكثر ظهورًا",
+            [_seo.sector_label_ar(sector, country)
+             for sector in sector_keys],
+            {_seo.sector_label_ar(sector, country): {
+                lang: _seo.sector_label(sector, country, lang)
+                for lang in _seo.BOT_LANGUAGES[1:]}
+             for sector in set(sector_keys)})
     elif category:
+        sub_keys = [item.get("subcategory") for item in sample
+                    if item.get("subcategory")]
         add("التصنيفات الفرعية الأكثر ظهورًا", [
-            subcategory_label(category, item.get("subcategory"),
-                              "ar", country)
-            for item in sample if item.get("subcategory")])
+            subcategory_label(category, key, "ar", country)
+            for key in sub_keys],
+            {subcategory_label(category, key, "ar", country): {
+                lang: subcategory_label(category, key, lang, country)
+                for lang in _seo.BOT_LANGUAGES[1:]}
+             for key in set(sub_keys)})
     return groups
 
 
@@ -33612,7 +36975,9 @@ async def _serve_landing(request: Request, *, page_type: str,
                          about: Optional[dict] = None,
                          top_listings_fn=None,
                          intro_fn=None,
-                         listings_heading: str = "أحدث الإعلانات"):
+                         listings_heading: Optional[str] = None,
+                         heading_by_lang: Optional[dict] = None,
+                         place_by_lang: Optional[dict] = None):
     """Shared model/sector landing response.
 
     Zero inventory: bots/agents 404+noindex, humans the SPA empty
@@ -33641,7 +37006,10 @@ async def _serve_landing(request: Request, *, page_type: str,
     # viewed) from the same live sample; landings keep newest-first.
     listings = (top_listings_fn(stats["sample"])
                 if top_listings_fn else stats["sample"][:20])
-    intro = intro_fn(stats, listings) if intro_fn else None
+    bot_lang = _seo.bot_lang(request.query_params.get("lang"))
+    if heading_by_lang:
+        heading = heading_by_lang.get(bot_lang, heading)
+    intro = intro_fn(stats, listings, bot_lang) if intro_fn else None
     thin = not stats["gate"]["indexable"]
     site = _sitemap_site_url()
     if alternates is None and alternates_fn is not None:
@@ -33653,6 +37021,16 @@ async def _serve_landing(request: Request, *, page_type: str,
             "make-model", "jobs-segment", "country-category") else "ar"
         alternates = [(hreflang, site + canonical_path)]
     link_blocks = await link_blocks_fn(stats) if link_blocks_fn else []
+    # Heading/capsule/chrome in the requested language; an indexable
+    # localised landing earns per-language canonical + hreflang.
+    if breadcrumb and heading_by_lang:
+        breadcrumb = [(_seo.bot_strings(bot_lang)["brand"],
+                       breadcrumb[0][1]), *breadcrumb[1:-1],
+                      (heading, breadcrumb[-1][1])] \
+            if len(breadcrumb) > 1 else breadcrumb
+    capsule_place = (place_by_lang or {}).get(bot_lang)
+    if listings_heading == "أحدث الإعلانات":
+        listings_heading = None  # let the builder localise the default
     if wants_markdown:
         markdown = _seo.landing_agent_markdown(
             site, heading=heading, canonical_path=canonical_path,
@@ -33660,7 +37038,8 @@ async def _serve_landing(request: Request, *, page_type: str,
             listing_url_of=_listing_canonical_url,
             capsule=stats["capsule"], intro=intro,
             listings_heading=listings_heading,
-            link_blocks=link_blocks)
+            link_blocks=link_blocks, lang=bot_lang,
+            capsule_place=capsule_place)
         headers = _landing_cache_headers(
             _agent_markdown_headers(markdown, vary="User-Agent"),
             request,
@@ -33677,7 +37056,9 @@ async def _serve_landing(request: Request, *, page_type: str,
             capsule=stats["capsule"], distinct_sellers=stats["sellers"],
             alternates=alternates, link_blocks=link_blocks,
             breadcrumb=breadcrumb, about=about, intro=intro,
-            listings_heading=listings_heading)
+            listings_heading=listings_heading, lang=bot_lang,
+            localized=bool(heading_by_lang),
+            capsule_place=capsule_place)
         headers = _landing_cache_headers(
             _agent_public_headers(vary="User-Agent, Accept"),
             request,
@@ -33694,7 +37075,9 @@ async def _serve_landing(request: Request, *, page_type: str,
         capsule=stats["capsule"], distinct_sellers=stats["sellers"],
         alternates=alternates, link_blocks=link_blocks,
         breadcrumb=breadcrumb, about=about, intro=intro,
-        listings_heading=listings_heading)
+        listings_heading=listings_heading, lang=bot_lang,
+        localized=bool(heading_by_lang),
+        capsule_place=capsule_place)
     headers = _agent_public_headers(vary="User-Agent, Accept")
     headers["Cache-Control"] = "no-store"
     return HTMLResponse(html, headers=headers)
@@ -33725,7 +37108,8 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
                        indexable_countries: Optional[list] = None,
                        capsule: Optional[dict] = None,
                        distinct_sellers: Optional[int] = None,
-                       link_blocks: Optional[list] = None) -> str:
+                       link_blocks: Optional[list] = None,
+                       lang: str = "ar") -> str:
     """Render a fact-based, single-market category hub for crawlers.
 
     S3: gated by landing_gate (country-category), dialect heading,
@@ -33735,13 +37119,17 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
     signal. Default: only this hub, if it clears the gate.
     """
     site = _sitemap_site_url()
+    lang = _seo.bot_lang(lang)
+    t = _seo.bot_strings(lang)
     category_key = str(category.get("key") or "").strip().lower()
     hub_country = (country_code or _seo.DEFAULT_HUB_COUNTRY).upper()
     # Dialect title for the hub market (جوالات SA / موبايلات EG).
-    category_name = category_label(category_key, "ar", hub_country) \
+    category_name = category_label(category_key, lang, hub_country) \
         or str(category.get("name_ar") or category_key).strip()
-    country_name = _seo.COUNTRY_NAMES_AR.get(hub_country, "")
-    heading = f"إعلانات {category_name} في {country_name}"
+    country_name = _seo.country_name_i18n(hub_country, lang)
+    heading = (f"إعلانات {category_name} في {country_name}"
+               if lang == "ar" else t["cat_in_city"].format(
+                   category=category_name, city=country_name))
     canonical_path = (f"/category/{quote(category_key, safe='-._~')}"
                       f"?country_code={hub_country}")
     gate = _seo.landing_gate("country-category", count,
@@ -33763,7 +37151,10 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
     # Body links follow the hreflang rule: only indexable country
     # hubs are linked (thin/empty hubs 404/noindex for bots).
     country_links = [
-        (f"{category_name} في {_seo.COUNTRY_NAMES_AR[cc]}",
+        ((f"{category_name} في {_seo.COUNTRY_NAMES_AR[cc]}"
+          if lang == "ar" else t["cat_in_city"].format(
+              category=category_name,
+              city=_seo.country_name_i18n(cc, lang))),
          f"{site}/category/{quote(category_key, safe='-._~')}"
          f"?country_code={cc}")
         for cc in _seo.SUPPORTED_COUNTRIES
@@ -33774,34 +37165,43 @@ def _category_seo_html(category: dict, count: int, listings: list[dict],
     if not capsule:
         description = (
             f"تصفح أحدث إعلانات {category_name} في {country_name} على "
-            f"الحراج بلس. عدد الإعلانات المتاحة حاليًا: {count}.")
+            f"الحراج بلس. عدد الإعلانات المتاحة حاليًا: {count}."
+            if lang == "ar" else t["desc"].format(
+                heading=heading, count=count))
     return _seo.landing_seo_html(
         site, page_type="country-category", heading=heading,
         canonical_path=canonical_path, country=hub_country, count=count,
         listings=listings, listing_url_of=_listing_canonical_url,
         capsule=capsule, distinct_sellers=distinct_sellers,
         alternates=alternates, link_blocks=blocks,
-        breadcrumb=[("الحراج بلس", f"{site}/"),
+        breadcrumb=[(t["brand"], f"{site}/"),
                     (heading, site + canonical_path)],
-        description=description)
+        description=description, lang=lang, localized=True,
+        capsule_place=country_name)
 
 
 def _category_agent_markdown(category: dict, count: int, listings: list[dict],
                              country_code: Optional[str] = None,
-                             capsule: Optional[dict] = None) -> str:
+                             capsule: Optional[dict] = None,
+                             lang: str = "ar") -> str:
     site = _sitemap_site_url()
+    lang = _seo.bot_lang(lang)
+    t = _seo.bot_strings(lang)
     category_key = str(category.get("key") or "").strip().lower()
     hub_country = (country_code or _seo.DEFAULT_HUB_COUNTRY).upper()
-    category_name = category_label(category_key, "ar", hub_country) \
+    category_name = category_label(category_key, lang, hub_country) \
         or str(category.get("name_ar") or category_key).strip()
-    heading = (f"إعلانات {category_name} في "
-               f"{_seo.COUNTRY_NAMES_AR.get(hub_country, hub_country)}")
+    country_name = _seo.country_name_i18n(hub_country, lang)
+    heading = (f"إعلانات {category_name} في {country_name}"
+               if lang == "ar" else t["cat_in_city"].format(
+                   category=category_name, city=country_name))
     return _seo.landing_agent_markdown(
         site, heading=heading,
         canonical_path=f"/category/{quote(category_key, safe='-._~')}"
                        f"?country_code={hub_country}",
         count=count, listings=listings,
-        listing_url_of=_listing_canonical_url, capsule=capsule)
+        listing_url_of=_listing_canonical_url, capsule=capsule,
+        lang=lang, capsule_place=country_name)
 
 
 async def _empty_hub_response(request: Request, title: str):
@@ -33892,7 +37292,8 @@ async def primary_category_page(category_key: str, request: Request):
     if accepts_markdown:
         markdown = _category_agent_markdown(
             category, count, listings, hub_country,
-            capsule=stats["capsule"])
+            capsule=stats["capsule"],
+            lang=_seo.bot_lang(request.query_params.get("lang")))
         headers = _landing_cache_headers(
             _agent_markdown_headers(markdown, vary="User-Agent"),
             request, pinned=_supplied_cc is not None)
@@ -33927,7 +37328,9 @@ async def primary_category_page(category_key: str, request: Request):
             await _category_indexable_countries(category_key),
             capsule=stats["capsule"],
             distinct_sellers=stats["sellers"],
-            link_blocks=link_blocks), headers=headers)
+            link_blocks=link_blocks,
+            lang=_seo.bot_lang(request.query_params.get("lang"))),
+            headers=headers)
     shell = await _frontend_shell_for_listing()
     if shell:
         headers = _agent_public_headers(vary="User-Agent, Accept")
@@ -33938,7 +37341,8 @@ async def primary_category_page(category_key: str, request: Request):
     return HTMLResponse(_category_seo_html(
         category, count, listings, hub_country,
         await _hub_city_links(category_key, hub_country),
-        capsule=stats["capsule"], distinct_sellers=stats["sellers"]),
+        capsule=stats["capsule"], distinct_sellers=stats["sellers"],
+        lang=_seo.bot_lang(request.query_params.get("lang"))),
         headers=headers)
 
 
@@ -34205,7 +37609,8 @@ async def _serve_city_page(slug: str, request: Request,
         markdown = _seo.city_agent_markdown(
             site, node, count, listings, _listing_canonical_url, category,
             capsule=stats["capsule"],
-            link_blocks=await link_blocks())
+            link_blocks=await link_blocks(),
+            lang=_seo.bot_lang(request.query_params.get("lang")))
         headers = _agent_markdown_headers(markdown, vary="User-Agent")
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
@@ -34217,7 +37622,8 @@ async def _serve_city_page(slug: str, request: Request,
             category_links=None if category else await _city_category_links(node),
             sibling_links=await _city_sibling_links(node),
             capsule=stats["capsule"], distinct_sellers=stats["sellers"],
-            link_blocks=await link_blocks())
+            link_blocks=await link_blocks(),
+            lang=_seo.bot_lang(request.query_params.get("lang")))
         headers = _agent_public_headers(vary="User-Agent, Accept")
         if thin:
             headers["X-Robots-Tag"] = "noindex, follow"
@@ -34232,7 +37638,8 @@ async def _serve_city_page(slug: str, request: Request,
         category_links=None if category else await _city_category_links(node),
         sibling_links=await _city_sibling_links(node),
         capsule=stats["capsule"], distinct_sellers=stats["sellers"],
-        link_blocks=await link_blocks())
+        link_blocks=await link_blocks(),
+        lang=_seo.bot_lang(request.query_params.get("lang")))
     headers = _agent_public_headers(vary="User-Agent, Accept")
     headers["Cache-Control"] = "no-store"
     return HTMLResponse(html, headers=headers)
@@ -34405,6 +37812,11 @@ async def _serve_model_landing(request: Request, category: str,
             blocks.append(("أدلة شراء ذات صلة", guide_links))
         return blocks
 
+    def _place(lang):
+        if node:
+            return (place if lang == "ar" else
+                    str(node.get("name_en") or place))
+        return _seo.country_name_i18n(country, lang)
     return await _serve_landing(
         request, page_type=page_type, heading=heading,
         canonical_path=canonical_path, country=country, place_name=place,
@@ -34413,6 +37825,12 @@ async def _serve_model_landing(request: Request, category: str,
         alternates=None,
         alternates_fn=(None if node else
                        lambda: _landing_alternates(canonical_path)),
+        heading_by_lang={lang: _seo.model_heading(
+            category, make, model, country,
+            city_name=_place(lang) if node else None, lang=lang)
+            for lang in _seo.BOT_LANGUAGES},
+        place_by_lang={lang: _place(lang)
+                       for lang in _seo.BOT_LANGUAGES},
         breadcrumb=breadcrumb,
         about={"@type": "Product",
                "name": f"{make} {model}",
@@ -34507,6 +37925,11 @@ async def _serve_sector_landing(request: Request, sector_key: str,
                 blocks.append(("قطاعات أخرى", siblings))
         return blocks
 
+    def _place(lang):
+        if node:
+            return (place if lang == "ar" else
+                    str(node.get("name_en") or place))
+        return _seo.country_name_i18n(country, lang)
     return await _serve_landing(
         request, page_type=page_type, heading=heading,
         canonical_path=canonical_path, country=country, place_name=place,
@@ -34515,6 +37938,12 @@ async def _serve_sector_landing(request: Request, sector_key: str,
         alternates=None,
         alternates_fn=(None if node else
                        lambda: _landing_alternates(canonical_path)),
+        heading_by_lang={lang: _seo.sector_heading(
+            sector, country,
+            city_name=_place(lang) if node else None, lang=lang)
+            for lang in _seo.BOT_LANGUAGES},
+        place_by_lang={lang: _place(lang)
+                       for lang in _seo.BOT_LANGUAGES},
         breadcrumb=breadcrumb)
 
 
@@ -34663,8 +38092,21 @@ async def _serve_answer_page(request: Request, kind: str, slug: str,
                     (heading, site + canonical_path)],
         top_listings_fn=lambda sample: _answer_top_listings(
             kind, sample, country),
-        intro_fn=lambda stats, top: _seo.answer_intro_ar(
-            kind, label, place, stats["capsule"], top, country),
+        heading_by_lang={lang: _seo.answer_heading(
+            kind,
+            category_label(resolved, lang, country) or resolved,
+            place if lang == "ar" else str(
+                node.get("name_en") or place), lang)
+            for lang in _seo.BOT_LANGUAGES},
+        place_by_lang={lang: (place if lang == "ar" else str(
+            node.get("name_en") or place))
+            for lang in _seo.BOT_LANGUAGES},
+        intro_fn=lambda stats, top, lang: _seo.answer_intro(
+            kind,
+            category_label(resolved, lang, country) or resolved,
+            place if lang == "ar" else str(
+                node.get("name_en") or place),
+            stats["capsule"], top, country, lang),
         listings_heading=("الأقل سعرًا" if kind == "cheapest"
                           else "الأكثر مشاهدة"))
 
@@ -37446,9 +40888,9 @@ STATIC_PAGES = {
     },
     'safety': {
         'title': 'مركز السلامة',
-        'body': 'دليلك لتجنّب الاحتيال عند البيع والشراء: تعرّف على أنماط الاحتيال الشائعة، وقواعد الدفع والمقابلة الآمنة، وكيف تبلّغ عن أي محاولة مشبوهة.\n\nآخر تحديث: 2026-12-10\n\nأنماط الاحتيال الشائعة\nاحذر: رابط دفع أو توصيل خارج المنصة، طلب مسح رمز QR، طلب رمز التحقق الذي وصلك، طلب عربون أو تحويل قبل رؤية السلعة، الإصرار على الانتقال إلى واتساب من أول رسالة، وسعر أقل بكثير من السوق مع استعجال للدفع.\n\nلا ترسل مالاً مقدماً أبداً\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به ولا تحجزه، ولا توجد خدمة دفع أو توصيل عبر روابط في المحادثة. لا تحوّل عربوناً أو رسوم شحن أو أي مبلغ قبل معاينة السلعة واستلامها، مهما بدا العرض مغرياً.\n\nلا تشارك رمز التحقق أبداً\nلن تطلب منك المنصة أو أي بائع أو مشترٍ حقيقي رمز التحقق (OTP) أو كلمة المرور أو الرقم السري أو رمز CVV. من يطلب الرمز الذي وصلك يحاول سرقة حسابك أو مالك؛ أوقف المحادثة وبلّغ فوراً.\n\nالروابط ورموز QR\nلا تفتح روابط دفع أو شحن أو تأكيد حساب تصل في المحادثة، ولا تمسح رمز QR يرسله الطرف الآخر، ولا تُدخل بياناتك البنكية في صفحة وصلتك من محادثة. الدفع الآمن يكون بعد المعاينة والاستلام مباشرة بين الطرفين.\n\nالمقابلة الآمنة\nقابل الطرف الآخر في مكان عام مضاء وفي وقت مناسب، واصطحب شخصاً معك عند الصفقات الكبيرة، وافحص السلعة ومستندات ملكيتها قبل الدفع، ولا تشارك عنوان منزلك أو موقعك الدقيق قبل الاتفاق.\n\nكيف تبلّغ عن محاولة احتيال\nاستخدم زر الإبلاغ في المحادثة أو الإعلان أو ملف المستخدم، واحظر الطرف الآخر، ولا تحذف المحادثة قبل الإبلاغ حتى تصلنا الرسائل كما هي. يمكنك أيضاً مراسلتنا من صفحة التواصل معنا مع ذكر الإعلان وتاريخ المحادثة.\n\nإذا أرسلت مالاً أو شاركت رمزاً\nتواصل مع بنكك فوراً لطلب إيقاف التحويل أو البطاقة، وغيّر كلمات مرور حساباتك، وبلّغ الجهات المختصة في بلدك، ثم أبلغنا عبر زر الإبلاغ وصفحة التواصل حتى نراجع الحساب الآخر ونقيّده عند ثبوت الاحتيال.\n\nملاحظات حسب الدولة\nالسعودية: تحقق من ترخيص الإعلان العقاري حيث ينطبق ووثّق نقل ملكية المركبات والعقارات عبر القنوات الرسمية. الإمارات والكويت وقطر والبحرين وعُمان: تحقق من ترخيص النشاط التجاري أو العقاري حيث ينطبق ووثّق نقل الملكية رسمياً. مصر: قابل في مكان عام وافحص مستندات الملكية والتوكيلات بعناية قبل أي دفع. في كل الدول: بلّغ بنكك والجهات المختصة فوراً عند أي احتيال.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
+        'body': 'دليلك لتجنّب الاحتيال عند البيع والشراء: تعرّف على أنماط الاحتيال الشائعة، وقواعد الدفع والمقابلة الآمنة، وكيف تبلّغ عن أي محاولة مشبوهة.\n\nآخر تحديث: 2026-12-10\n\nأنماط الاحتيال الشائعة\nاحذر: رابط دفع أو توصيل خارج المنصة، طلب مسح رمز QR، طلب رمز التحقق الذي وصلك، طلب عربون أو تحويل قبل رؤية السلعة، الإصرار على الانتقال إلى واتساب من أول رسالة، وسعر أقل بكثير من السوق مع استعجال للدفع.\n\nلا ترسل مالاً مقدماً أبداً\nالمنصة لا تستلم ثمن السلع ولا تحتفظ به ولا تحجزه، ولا توجد خدمة دفع أو توصيل عبر روابط في المحادثة. لا تحوّل عربوناً أو رسوم شحن أو أي مبلغ قبل معاينة السلعة واستلامها، مهما بدا العرض مغرياً.\n\nلا تشارك رمز التحقق أبداً\nلن تطلب منك المنصة أو أي بائع أو مشترٍ حقيقي رمز التحقق (OTP) أو كلمة المرور أو الرقم السري أو رمز CVV. من يطلب الرمز الذي وصلك يحاول سرقة حسابك أو مالك؛ أوقف المحادثة وبلّغ فوراً.\n\nالروابط ورموز QR\nلا تفتح روابط دفع أو شحن أو تأكيد حساب تصل في المحادثة، ولا تمسح رمز QR يرسله الطرف الآخر، ولا تُدخل بياناتك البنكية في صفحة وصلتك من محادثة. الدفع الآمن يكون بعد المعاينة والاستلام مباشرة بين الطرفين.\n\nالمقابلة الآمنة\nقابل الطرف الآخر في مكان عام مضاء وفي وقت مناسب، واصطحب شخصاً معك عند الصفقات الكبيرة، وافحص السلعة ومستندات ملكيتها قبل الدفع، ولا تشارك عنوان منزلك أو موقعك الدقيق قبل الاتفاق.\n\nكيف تبلّغ عن محاولة احتيال\nاستخدم زر الإبلاغ في المحادثة أو الإعلان أو ملف المستخدم، واحظر الطرف الآخر، ولا تحذف المحادثة قبل الإبلاغ حتى تصلنا الرسائل كما هي. يمكنك أيضاً مراسلتنا من صفحة التواصل معنا مع ذكر الإعلان وتاريخ المحادثة.\n\nإذا أرسلت مالاً أو شاركت رمزاً\nتواصل مع بنكك فوراً لطلب إيقاف التحويل أو البطاقة، وغيّر كلمات مرور حساباتك، وبلّغ الجهات المختصة في بلدك، ثم أبلغنا عبر زر الإبلاغ وصفحة التواصل حتى نراجع الحساب الآخر ونقيّده عند ثبوت الاحتيال.\n\nملاحظات حسب الدولة\nالسعودية: تحقق من ترخيص الإعلان العقاري حيث ينطبق ووثّق نقل ملكية المركبات والعقارات عبر القنوات الرسمية. الإمارات والكويت وقطر والبحرين وعُمان: تحقق من ترخيص النشاط التجاري أو العقاري حيث ينطبق ووثّق نقل الملكية رسمياً. مصر: قابل في مكان عام وافحص مستندات الملكية والتوكيلات بعناية قبل أي دفع. في كل الدول: بلّغ بنكك والجهات المختصة فوراً عند أي احتيال.\n\nدور المنصة وحدود مسؤوليتها: المنصة وسيط إلكتروني لعرض الإعلانات وربط البائعين بالمشترين فقط، وليست طرفاً في أي عملية بيع أو شراء، ولا تستلم ثمن أي سلعة ولا تحتفظ به ولا تحوّله، ولا تقدّم خدمة دفع أو حجز أموال أو ضماناً للصفقات. تتم الصفقة والدفع والتسليم مباشرة بين الطرفين وعلى مسؤوليتهما وحدهما، ولا تتحمّل المنصة مسؤولية أي مبلغ يُحوَّل خارجها أو أي اتفاق يتم بين المستخدمين. لا تحوّل عربوناً أو رسوم شحن أو أي مبلغ لشخص لا تعرفه قبل معاينة السلعة واستلامها، وقابل الطرف الآخر في مكان عام وادفع عند المقابلة فقط.\n\nللاستفسار عن هذه السياسة راسلنا على: contact@alhraj.online',
         'title_en': 'Safety Centre',
-        'body_en': 'Your guide to avoiding scams when buying and selling: learn the common scam patterns, the rules for safe payment and meeting, and how to report any suspicious attempt.\n\nLast updated: 2026-12-10\n\nCommon scam patterns\nBeware of: a payment or delivery link outside the platform, a request to scan a QR code, a request for the verification code sent to you, a deposit or transfer before seeing the item, insistence on moving to WhatsApp from the first message, and a price far below market with pressure to pay quickly.\n\nNever send money in advance\nThe platform does not receive, hold, or reserve the price of items, and there is no payment or delivery service through links in chat. Never transfer a deposit, shipping fees, or any amount before inspecting and receiving the item, however tempting the offer looks.\n\nNever share your verification code\nThe platform, and any genuine buyer or seller, will never ask for your verification code (OTP), password, PIN, or CVV. Anyone asking for the code sent to you is trying to steal your account or money; stop the conversation and report immediately.\n\nLinks and QR codes\nDo not open payment, shipping, or account-confirmation links sent in chat, do not scan a QR code sent by the other party, and do not enter your bank details on a page that reached you through a conversation. Safe payment happens after inspection and handover, directly between the two parties.\n\nMeeting safely\nMeet the other party in a public, well-lit place at a suitable time, bring someone with you for large deals, inspect the item and its ownership documents before paying, and do not share your home address or precise location before agreeing the deal.\n\nHow to report a scam attempt\nUse the report button in the conversation, listing, or user profile, block the other party, and do not delete the conversation before reporting so the messages reach us as they are. You can also write to us from the Contact page, mentioning the listing and the conversation date.\n\nIf you sent money or shared a code\nContact your bank immediately to stop the transfer or card, change your account passwords, report to the competent authorities in your country, then notify us via the report button and Contact page so we can review the other account and restrict it if fraud is proven.\n\nNotes by country\nSaudi Arabia: verify the real-estate advertising licence where it applies and document vehicle and property ownership transfers through official channels. UAE, Kuwait, Qatar, Bahrain and Oman: verify the commercial or real-estate activity licence where it applies and document ownership transfers officially. Egypt: meet in a public place and carefully check ownership documents and powers of attorney before any payment. In every country: notify your bank and the competent authorities immediately in case of any fraud.\n\nFor questions about this policy, write to us at: contact@alhraj.online',
+        'body_en': 'Your guide to avoiding scams when buying and selling: learn the common scam patterns, the rules for safe payment and meeting, and how to report any suspicious attempt.\n\nLast updated: 2026-12-10\n\nCommon scam patterns\nBeware of: a payment or delivery link outside the platform, a request to scan a QR code, a request for the verification code sent to you, a deposit or transfer before seeing the item, insistence on moving to WhatsApp from the first message, and a price far below market with pressure to pay quickly.\n\nNever send money in advance\nThe platform does not receive, hold, or reserve the price of items, and there is no payment or delivery service through links in chat. Never transfer a deposit, shipping fees, or any amount before inspecting and receiving the item, however tempting the offer looks.\n\nNever share your verification code\nThe platform, and any genuine buyer or seller, will never ask for your verification code (OTP), password, PIN, or CVV. Anyone asking for the code sent to you is trying to steal your account or money; stop the conversation and report immediately.\n\nLinks and QR codes\nDo not open payment, shipping, or account-confirmation links sent in chat, do not scan a QR code sent by the other party, and do not enter your bank details on a page that reached you through a conversation. Safe payment happens after inspection and handover, directly between the two parties.\n\nMeeting safely\nMeet the other party in a public, well-lit place at a suitable time, bring someone with you for large deals, inspect the item and its ownership documents before paying, and do not share your home address or precise location before agreeing the deal.\n\nHow to report a scam attempt\nUse the report button in the conversation, listing, or user profile, block the other party, and do not delete the conversation before reporting so the messages reach us as they are. You can also write to us from the Contact page, mentioning the listing and the conversation date.\n\nIf you sent money or shared a code\nContact your bank immediately to stop the transfer or card, change your account passwords, report to the competent authorities in your country, then notify us via the report button and Contact page so we can review the other account and restrict it if fraud is proven.\n\nNotes by country\nSaudi Arabia: verify the real-estate advertising licence where it applies and document vehicle and property ownership transfers through official channels. UAE, Kuwait, Qatar, Bahrain and Oman: verify the commercial or real-estate activity licence where it applies and document ownership transfers officially. Egypt: meet in a public place and carefully check ownership documents and powers of attorney before any payment. In every country: notify your bank and the competent authorities immediately in case of any fraud.\n\nRole of the platform and limits of its responsibility: the platform is an electronic intermediary that displays listings and connects sellers with buyers only. It is not a party to any sale or purchase, does not receive, hold, or transfer the price of any item, and provides no payment, escrow, or transaction-guarantee service. The deal, payment, and handover take place directly between the parties and at their sole responsibility; the platform is not responsible for any amount transferred outside it or any agreement made between users. Never transfer a deposit, shipping fees, or any amount to a stranger before inspecting and receiving the item; meet in a public place and pay only at the meeting.\n\nFor questions about this policy, write to us at: contact@alhraj.online',
     },
     'about': {
         'title': 'عن الحراج بلس',
@@ -37790,10 +41232,9 @@ async def ai_transcribe(audio: UploadFile = File(...), lang: Optional[str] = For
 
 
 # ============================================================
-# Geographic autocomplete — OpenStreetMap Nominatim proxy.
-# Lets us cover EVERY city and district in every country we serve
-# without maintaining a static list.
-# Cached for 24h to respect Nominatim's 1 req/sec policy.
+# Geo helpers — IP country detection + reverse geocode (Nominatim).
+# Legacy geo autocomplete (search/cities/districts) retired post-90:
+# clients use /api/locations. Cached to respect Nominatim policy.
 # ============================================================
 # Geo autocomplete uses httpx (already imported at top of file as `httpx`)
 # Restricted to countries we serve: GCC + Egypt
@@ -37804,9 +41245,9 @@ _GEO_CACHE_MAX = 5000
 
 
 def _geo_cache_put(key, value) -> None:
-    """Smoke13-C: every geo path shares one bounded cache. Only
-    geo/search capped it before, so detect-country (per-IP keys)
-    and reverse (per-coordinate keys) grew without bound."""
+    """Smoke13-C: every geo path shares one bounded cache, so
+    detect-country (per-IP keys) and reverse (per-coordinate keys)
+    cannot grow without bound."""
     _GEO_CACHE.pop(key, None)
     _GEO_CACHE[key] = (time.time(), value)
     while len(_GEO_CACHE) > _GEO_CACHE_MAX:
@@ -37831,52 +41272,9 @@ def _geo_coord(value, bound):
     return num if num is not None and abs(num) <= bound else None
 
 
-_GEO_COUNTRY_NAMES = {
-    "sa": "Saudi Arabia", "ae": "United Arab Emirates", "kw": "Kuwait",
-    "qa": "Qatar", "bh": "Bahrain", "om": "Oman", "eg": "Egypt",
-}
-
-
 def _geo_private(response, value="private, no-store"):
     if response is not None:
         response.headers["Cache-Control"] = value
-
-
-def _geo_overpass_rows(elements, lang, limit, default_place):
-    """Normalize Overpass elements (districts/cities).
-
-    Smoke14-B: a missing/corrupt center used to become a 0,0 pin in
-    the Gulf of Guinea, non-dict tags/elements 500ed, non-string names
-    crashed the alphabetical sort, and dedupe by name alone dropped a
-    same-named district elsewhere in the city/country."""
-    out, seen = [], set()
-    for el in elements or []:
-        if not isinstance(el, dict):
-            continue
-        tags = el.get("tags") if isinstance(el.get("tags"), dict) else {}
-        center = el.get("center") if isinstance(el.get("center"), dict) else {}
-        lat = _geo_coord(center.get("lat", el.get("lat")), 90)
-        lng = _geo_coord(center.get("lon", el.get("lon")), 180)
-        if lat is None or lng is None or (lat == 0 and lng == 0):
-            continue
-        name = tags.get(f"name:{lang}") or tags.get("name:ar") or tags.get("name")
-        if not isinstance(name, str) or not name.strip():
-            continue
-        name = name.strip()
-        key = (name, round(lat, 4), round(lng, 4))
-        if key in seen:
-            continue
-        seen.add(key)
-        name_en = tags.get("name:en") or tags.get("name") or name
-        place = tags.get("place") or default_place
-        out.append({"name": name,
-                    "name_en": name_en if isinstance(name_en, str) else name,
-                    "lat": lat, "lng": lng,
-                    "place": place if isinstance(place, str) else ""})
-        if len(out) >= limit:
-            break
-    out.sort(key=lambda x: x["name"])
-    return out
 
 
 @api.get("/geo/detect-country")
@@ -38023,443 +41421,6 @@ async def geo_reverse(
     return result
 
 
-@api.get("/geo/search")
-async def geo_search(
-    q: str = Query(..., min_length=2, max_length=80),
-    country: str = Query("", max_length=2),
-    type: str = Query("city", regex="^(city|district|any)$"),
-    lang: str = Query("ar", pattern="^(ar|en)$"),
-    limit: int = Query(10, ge=1, le=20),
-    response: Response = None,
-):
-    """Search cities/districts using OpenStreetMap Nominatim.
-    type=city → returns cities/towns/villages (administrative places)
-    type=district → returns neighbourhoods/suburbs/quarters
-    """
-    # Reject countries outside our service area (GCC + Egypt only) — checked BEFORE cache
-    cc = country.lower().strip()
-    if cc and cc not in _ALLOWED_GEO_COUNTRIES:
-        return []
-    # Smoke13-C: whitespace-only q passed min_length and burned an
-    # upstream Nominatim call; normalize before cache/upstream.
-    q = q.strip()
-    if len(q) < 2:
-        return []
-    # If no country given, restrict search to the 7 countries we serve
-    countries_filter = cc if cc else ",".join(sorted(_ALLOWED_GEO_COUNTRIES))
-
-    key = f"{q.lower()}|{cc}|{type}|{lang}|{limit}"
-    now = time.time()
-    if key in _GEO_CACHE:
-        ts, cached = _GEO_CACHE[key]
-        if now - ts < _GEO_TTL:
-            if response is not None and cached:
-                response.headers["Cache-Control"] = "public, max-age=3600"
-            return cached
-
-    # Build Nominatim params
-    feature_classes = {
-        "city": "P",   # populated places
-        "district": "P",
-        "any": "",
-    }
-    feature_codes_filter = None
-    if type == "city":
-        # Match cities/towns/villages by featuretype
-        params = {
-            "q": q,
-            "format": "json",
-            "addressdetails": "1",
-            "limit": str(limit),
-            "accept-language": lang,
-            "featuretype": "city",
-        }
-    elif type == "district":
-        params = {
-            "q": q,
-            "format": "json",
-            "addressdetails": "1",
-            "limit": str(limit),
-            "accept-language": lang,
-        }
-    else:
-        params = {
-            "q": q,
-            "format": "json",
-            "addressdetails": "1",
-            "limit": str(limit),
-            "accept-language": lang,
-        }
-    # Normalized cc (raw `country` could carry case/space variants).
-    params["countrycodes"] = countries_filter
-
-    try:
-        async with httpx.AsyncClient(timeout=8.0) as cli:
-            r = await cli.get(
-                "https://nominatim.openstreetmap.org/search",
-                params=params,
-                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
-            )
-            r.raise_for_status()
-            data = r.json() or []
-            if not isinstance(data, list):
-                data = []
-    except Exception as e:
-        logger.warning(f"[geo/search] Nominatim error: {e}")
-        _geo_private(response)
-        return []
-
-    # Normalize results
-    out = []
-    seen = set()
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        addr = item.get("address") if isinstance(item.get("address"), dict) else {}
-        # Smoke13-C: post-filter to the serviced/requested country —
-        # never trust the upstream countrycodes filter alone, and
-        # dedupe by (name, country, parent) so a same-named city in
-        # another market is not silently dropped (isolation).
-        item_cc = str(addr.get("country_code") or "").lower()
-        if item_cc not in _ALLOWED_GEO_COUNTRIES:
-            continue
-        if cc and item_cc != cc:
-            continue
-        # Pick best label
-        if type == "district":
-            name = (
-                addr.get("neighbourhood") or addr.get("suburb")
-                or addr.get("quarter") or addr.get("city_district")
-                or addr.get("residential") or item.get("name")
-            )
-            parent = addr.get("city") or addr.get("town") or addr.get("village") or addr.get("state")
-        else:
-            name = (
-                addr.get("city") or addr.get("town") or addr.get("village")
-                or addr.get("municipality") or item.get("name")
-            )
-            parent = addr.get("state") or addr.get("region") or addr.get("country")
-
-        # Smoke14-B: non-string name/parent from a malformed upstream
-        # row crashed the dedupe set (unhashable) / leaked raw objects;
-        # NaN/inf/out-of-range coordinates passed _geo_float before.
-        if not isinstance(name, str) or not name.strip():
-            continue
-        name = name.strip()
-        parent = parent if isinstance(parent, str) else ""
-        dedupe_key = (name, item_cc, parent)
-        if dedupe_key in seen:
-            continue
-        lat = _geo_coord(item.get("lat"), 90)
-        lng = _geo_coord(item.get("lon"), 180)
-        if lat is None or lng is None:
-            continue
-        seen.add(dedupe_key)
-        display = item.get("display_name")
-        out.append({
-            "name": name,
-            "parent": parent,
-            "country": item_cc.upper(),
-            "lat": lat,
-            "lng": lng,
-            "display_name": display if isinstance(display, str) and display else name,
-        })
-
-    _geo_cache_put(key, out)
-    if response is not None:
-        response.headers["Cache-Control"] = (
-            "public, max-age=3600" if out else "no-store")
-    return out
-
-
-async def _geo_country_area_id(cc):
-    """Overpass area id for a serviced country, or None.
-
-    Smoke14-B (round-13 remainder): the districts bbox fallback had NO
-    country boundary, so a border city (Rafah, Aqaba-facing, Khafji…)
-    returned the NEIGHBOURING country's neighbourhoods. The bbox query
-    now intersects the country area; when the area cannot be resolved
-    the caller fails closed instead of leaking across the border.
-    The Nominatim match is post-filtered by address country_code —
-    the upstream `country=` search alone is never trusted."""
-    key = f"COUNTRY_AREA|{cc}"
-    now = time.time()
-    if key in _GEO_CACHE:
-        ts, cached = _GEO_CACHE[key]
-        if now - ts < _GEO_TTL:
-            return cached
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as cli:
-            r = await cli.get(
-                "https://nominatim.openstreetmap.org/search",
-                params={"country": _GEO_COUNTRY_NAMES.get(cc, cc),
-                        "format": "json", "limit": "3",
-                        "addressdetails": "1"},
-                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
-            )
-            r.raise_for_status()
-            found = r.json() or []
-    except Exception as e:
-        logger.warning(f"[geo] country area lookup failed: {e}")
-        return None
-    if not isinstance(found, list):
-        return None
-    for item in found:
-        if not isinstance(item, dict):
-            continue
-        addr = item.get("address") if isinstance(item.get("address"), dict) else {}
-        if str(addr.get("country_code") or "").lower() != cc:
-            continue
-        if (item.get("osm_type") or "").lower() != "relation":
-            continue
-        if not str(item.get("osm_id") or "").isdigit():
-            continue
-        area_id = int(item["osm_id"]) + 3600000000
-        _geo_cache_put(key, area_id)
-        return area_id
-    return None
-
-
-@api.get("/geo/districts")
-async def geo_districts(
-    city: str = Query(..., min_length=2, max_length=80),
-    country: str = Query("", max_length=2),
-    lang: str = Query("ar", pattern="^(ar|en)$"),
-    limit: int = Query(50, ge=1, le=100),
-    response: Response = None,
-):
-    """List all neighbourhoods/suburbs inside a given city using Overpass API (OSM).
-    Returns up to `limit` districts for the matched city.
-    Cached for 24h.
-    """
-    # Smoke13-C: validate/normalize BEFORE the cache lookup (the
-    # raw-country key split SA/sa entries and checked cache first),
-    # and never send a whitespace-only city upstream.
-    cc = country.lower().strip()
-    if cc and cc not in _ALLOWED_GEO_COUNTRIES:
-        return []
-    city = city.strip()
-    if len(city) < 2:
-        return []
-    key = f"DISTRICTS|{city.lower()}|{cc}|{lang}|{limit}"
-    now = time.time()
-    if key in _GEO_CACHE:
-        ts, cached = _GEO_CACHE[key]
-        if now - ts < _GEO_TTL:
-            if response is not None and cached:
-                response.headers["Cache-Control"] = "public, max-age=3600"
-            return cached
-
-    # Step 1: Find the city's OSM relation/area (prefer relation for Overpass `area()`)
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as cli:
-            params = {
-                "q": city,
-                "format": "json",
-                "limit": "5",  # ask more so we can prefer relations
-                "accept-language": lang,
-                "featuretype": "city",
-                "extratags": "1",
-                # Smoke14-B: needed to post-filter the match by country
-                # (a same-named city across the border must not win).
-                "addressdetails": "1",
-                "countrycodes": cc or ",".join(sorted(_ALLOWED_GEO_COUNTRIES)),
-            }
-            r = await cli.get(
-                "https://nominatim.openstreetmap.org/search",
-                params=params,
-                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
-            )
-            r.raise_for_status()
-            found = r.json() or []
-            if not isinstance(found, list):
-                found = []
-    except Exception as e:
-        logger.warning(f"[geo/districts] Nominatim lookup failed: {e}")
-        _geo_private(response)
-        return []
-
-    # Smoke14-B: post-filter to the serviced/requested country — never
-    # trust the upstream countrycodes filter alone. A match without a
-    # country_code is dropped (fail closed), and the matched country
-    # is what bounds the bbox fallback below.
-    matched = []
-    for item in found:
-        if not isinstance(item, dict):
-            continue
-        addr = item.get("address") if isinstance(item.get("address"), dict) else {}
-        item_cc = str(addr.get("country_code") or "").lower()
-        if item_cc not in _ALLOWED_GEO_COUNTRIES:
-            continue
-        if cc and item_cc != cc:
-            continue
-        matched.append((item_cc, item))
-    if not matched:
-        # Smoke15-C: an empty upstream match may be transient —
-        # caching it pinned "no districts" for the 24h TTL.
-        _geo_private(response)
-        return []
-
-    # Prefer relations (Overpass `area()` requires it). Fallback to first.
-    matched_cc, osm = next(
-        ((c, r) for c, r in matched
-         if (r.get("osm_type") or "").lower() == "relation"),
-        matched[0])
-    osm_id = osm.get("osm_id")
-    osm_type = (osm.get("osm_type") or "").lower()
-    # Smoke13-C: a non-numeric upstream osm_id 500ed int() below.
-    if not str(osm_id or "").isdigit():
-        return []
-
-    # If we don't have a relation, query by bounding box instead —
-    # intersected with the matched country's area so the box can
-    # never pull districts across a border (round-13 remainder).
-    if osm_type != "relation":
-        lat = _geo_coord(osm.get("lat"), 90)
-        lon = _geo_coord(osm.get("lon"), 180)
-        if lat is None or lon is None:
-            return []
-        country_area = await _geo_country_area_id(matched_cc)
-        if country_area is None:
-            _geo_private(response)
-            return []
-        # ~0.25 degree box around the city center (~25km), clamped.
-        bbox = (f"{max(-90.0, lat-0.25)},{max(-180.0, lon-0.25)},"
-                f"{min(90.0, lat+0.25)},{min(180.0, lon+0.25)}")
-        overpass_q = f"""
-        [out:json][timeout:25];
-        area({country_area})->.countryArea;
-        (
-          node["place"~"^(neighbourhood|suburb|quarter|district)$"]({bbox})(area.countryArea);
-          way["place"~"^(neighbourhood|suburb|quarter|district)$"]({bbox})(area.countryArea);
-        );
-        out tags center {min(limit * 3, 300)};
-        """
-    else:
-        area_id = int(osm_id) + 3600000000
-        # Smoke15-C: intersect the matched country's area like the
-        # bbox path — a city relation spilling over a border must not
-        # pull the neighbour's districts; fail closed if unresolved.
-        country_area = await _geo_country_area_id(matched_cc)
-        if country_area is None:
-            _geo_private(response)
-            return []
-        overpass_q = f"""
-        [out:json][timeout:25];
-        area({area_id})->.searchArea;
-        area({country_area})->.countryArea;
-        (
-          node["place"~"^(neighbourhood|suburb|quarter|district)$"](area.searchArea)(area.countryArea);
-          way["place"~"^(neighbourhood|suburb|quarter|district)$"](area.searchArea)(area.countryArea);
-        );
-        out tags center {min(limit * 3, 300)};
-        """
-
-    try:
-        async with httpx.AsyncClient(timeout=20.0) as cli:
-            r = await cli.post(
-                "https://overpass-api.de/api/interpreter",
-                data={"data": overpass_q},
-                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
-            )
-            r.raise_for_status()
-            data = r.json() or {}
-            if not isinstance(data, dict):
-                data = {}
-    except Exception as e:
-        logger.warning(f"[geo/districts] Overpass failed: {e}")
-        _geo_private(response)
-        return []
-
-    # Overfetch then dedupe/sort/truncate: `out {limit}` upstream
-    # truncated BEFORE dedupe, returning an arbitrary subset.
-    out = _geo_overpass_rows(data.get("elements"), lang, limit, "")
-    for row in out:
-        row["country"] = matched_cc.upper()
-    # An empty Overpass answer may be transient; don't pin it for 24h.
-    if out:
-        _geo_cache_put(key, out)
-    if response is not None:
-        response.headers["Cache-Control"] = (
-            "public, max-age=3600" if out else "no-store")
-    return out
-
-
-@api.get("/geo/cities")
-async def geo_cities(
-    country: str = Query(..., min_length=2, max_length=2),
-    lang: str = Query("ar", pattern="^(ar|en)$"),
-    # Smoke14-B: ge=10 made limit=5 a 422 for no reason; clamp range
-    # now matches the other geo endpoints (1..200).
-    limit: int = Query(80, ge=1, le=200),
-    response: Response = None,
-):
-    """List ALL major cities + governorates within a country (no search needed).
-    Returns up to `limit` populated places (P-class) inside the country boundary.
-    """
-    cc = country.lower().strip()
-    if cc not in _ALLOWED_GEO_COUNTRIES:
-        return []
-    key = f"CITIES|{cc}|{lang}|{limit}"
-    now = time.time()
-    if key in _GEO_CACHE:
-        ts, cached = _GEO_CACHE[key]
-        if now - ts < _GEO_TTL:
-            if response is not None and cached:
-                response.headers["Cache-Control"] = "public, max-age=3600"
-            return cached
-
-    # 1. Country area, post-filtered by address country_code
-    # (Smoke14-B: the first relation for country=NAME was trusted
-    # blindly — a wrong-country relation would list its cities here).
-    area_id = await _geo_country_area_id(cc)
-    if area_id is None:
-        _geo_private(response)
-        return []
-
-    # 2. Query Overpass for cities + towns + administrative centres
-    overpass_q = f"""
-    [out:json][timeout:30];
-    area({area_id})->.country;
-    (
-      node["place"~"^(city|town)$"](area.country);
-      relation["place"~"^(city|town)$"]["admin_level"~"^(4|5|6|7)$"](area.country);
-    );
-    out tags center {min(limit * 3, 600)};
-    """
-    try:
-        async with httpx.AsyncClient(timeout=25.0) as cli:
-            r = await cli.post(
-                "https://overpass-api.de/api/interpreter",
-                data={"data": overpass_q},
-                headers={"User-Agent": f"HarajPlus/1.0 ({_public_site_url()})"},
-            )
-            r.raise_for_status()
-            data = r.json() or {}
-            if not isinstance(data, dict):
-                data = {}
-    except Exception as e:
-        logger.warning(f"[geo/cities] overpass failed: {e}")
-        _geo_private(response)
-        return []
-
-    # Smoke15-C: admin_centre nodes (any place type, incl. villages)
-    # were labelled "city" by default; only real city/town places
-    # are listed, each stamped with its country.
-    out = [r for r in _geo_overpass_rows(
-        data.get("elements"), lang, limit, "")
-        if r.get("place") in ("city", "town")]
-    for row in out:
-        row["country"] = cc.upper()
-    if out:
-        _geo_cache_put(key, out)
-    if response is not None:
-        response.headers["Cache-Control"] = (
-            "public, max-age=3600" if out else "no-store")
-    return out
-
-
-
 # ============================================================
 # Reaudit 2026-12-12 gaps (docs/REAUDIT-GAPS-CLOSURE-AR.md)
 # Pure logic: backend/reaudit_gaps.py. Owner model: no payments /
@@ -38481,35 +41442,44 @@ def _rg_user_cc(user) -> str:
 async def _seller_event(seller_id, listing_id, kind, country_code):
     """Seller analytics event (impression/view/contact). Best-effort:
     analytics must never break a user action. Recording starts now —
-    the series is never backfilled with estimates."""
+    the series is never backfilled with estimates.
+
+    Load-beyond50: views/contacts were one awaited insert_one per
+    detail hit / first chat contact, on the response path, while
+    impressions already coalesced. Same buffer/flush law now
+    (<=2s analytics lag, crash loses at most one buffer)."""
     try:
-        await db.seller_events.insert_one({
+        _enqueue_seller_event_rows([{
             "id": str(uuid.uuid4()), "seller_id": seller_id,
             "listing_id": listing_id, "kind": kind,
             "country_code": country_code,
-            "created_at": datetime.now(timezone.utc).isoformat()})
+            "created_at": datetime.now(timezone.utc).isoformat()}])
     except Exception:
         pass
 
 
+# POST90: impressions/views/contacts coalesce through
+# seller_events_batch.SellerEventBatcher (bounded buffer, dedupe,
+# retry-requeue, stats, shutdown flush, TTL on created_at_dt) —
+# the ad-hoc _IMPRESSION_BUFFER it replaces was unbounded and
+# silently dropped the batch on any Mongo error. Same flush law
+# (500 events / 2s, analytics lag <=2s); identical events in one
+# window merge into one row carrying ``count``, which readers
+# must sum (seller_analytics + reaudit_gaps.daily_series do).
 def _record_impressions(items, country_code):
-    rows = [{"id": str(uuid.uuid4()), "seller_id": i.get("user_id"),
-             "listing_id": i.get("id"), "kind": "impressions",
-             "country_code": country_code,
-             "created_at": datetime.now(timezone.utc).isoformat()}
-            for i in (items or []) if i.get("id") and i.get("user_id")]
+    try:
+        _seller_event_batcher().record_impressions(items, country_code)
+    except Exception:
+        pass  # analytics must never break browse
+
+
+def _enqueue_seller_event_rows(rows):
     if not rows:
         return
-
-    async def _write():
-        try:
-            await db.seller_events.insert_many(rows)
-        except Exception:
-            pass
     try:
-        asyncio.create_task(_write())
-    except RuntimeError:
-        pass
+        _seller_event_batcher().enqueue_rows(rows)
+    except Exception:
+        pass  # analytics must never break the user action
 
 
 # --- A3: RSS / Atom feed (country x category, public rows only) ---
@@ -38769,7 +41739,7 @@ async def bulk_import_commit(body: BulkImportIn,
                     "description": row["description"],
                     "price": row["price"],
                     "updated_at": datetime.now(timezone.utc).isoformat(),
-                    "search_blob": build_search_blob(
+                    **build_search_index(
                         {**existing, "title": row["title"],
                          "description": row["description"]}),
                 }
@@ -38836,11 +41806,12 @@ async def multi_location_search(locations: str = "",
     query = public_listing_filter_for_country(cc, extra)
     if q:
         query["$and"] = query.get("$and", []) + [
-            {"search_blob": {"$regex": re.escape(
-                normalize_arabic(q)[:80])}}]
+            _search_token_clause(t)
+            for t in normalize_arabic(q)[:80].split() if len(t) >= 2]
     limit = max(1, min(limit, 20))
     rows = await db.listings.find(
-        query, {"_id": 0, "search_blob": 0, "seo_localizations": 0},
+        query, {"_id": 0, "search_blob": 0, "search_tokens": 0,
+                "search_prefixes": 0, "seo_localizations": 0},
     ).sort([("is_boosted", -1), ("created_at", -1)]).limit(
         limit).to_list(length=limit)
     _record_impressions(rows, cc)
@@ -39187,7 +42158,8 @@ async def seller_analytics(days: int = 30,
     events = await db.seller_events.find(
         {"seller_id": user["id"], "country_code": cc,
          "created_at": {"$gte": since}},
-        {"_id": 0, "kind": 1, "created_at": 1, "listing_id": 1},
+        {"_id": 0, "kind": 1, "created_at": 1, "listing_id": 1,
+         "count": 1},  # POST90 coalesced rows: daily_series sums count
     ).limit(50000).to_list(length=50000)
     series = _rg.daily_series(events, days=days)
     totals = {k: sum(d[k] for d in series)
@@ -39281,6 +42253,23 @@ async def schedule_renew(body: ScheduledRenewIn,
             "note": "التجديد مجاني دائمًا — الجدولة أتمتة مجانية له"}
 
 
+@api.post("/cron/counters")
+async def cron_counters(request: Request):
+    """Phase B: flush batched counters, replay orphaned Redis
+    counter batches, reconcile stored favorites/comment_count
+    from their source rows, and drain pending edge purges.
+    Bounded per call; schedule every few minutes."""
+    _require_cron_secret(request)
+    batcher = _counter_batcher()
+    recovered = await batcher.recover()
+    flushed = await batcher.flush()
+    reconciled = await _counters_mod.reconcile(db, limit=1000)
+    purged = await _edge.get_purger().flush()
+    return {"ok": True, "recovered": recovered,
+            "flushed": flushed, "reconciled": reconciled,
+            "purged": purged}
+
+
 @api.post("/cron/scheduled-renews")
 async def cron_scheduled_renews(request: Request):
     _require_cron_secret(request)
@@ -39333,68 +42322,46 @@ except Exception as _e:
 
 
 
-@app.on_event("startup")
-async def startup():
-    """
-    Best-effort startup: index creation and seeding errors are logged but do NOT
-    prevent the server from binding the port. Cloud Run's startup probe expects
-    the container to be listening within ~240s; blocking on Mongo here would
-    surface as 'failed to start and listen on the port'.
-    """
-    # ----- ENV validation (fail-closed secret defaults). -----
-    # Repository-known JWT/admin defaults are refused unless APP_ENV or
-    # ENVIRONMENT explicitly declares dev/development/test/local, so a
-    # deploy that forgets to mark itself production cannot silently run
-    # with credentials readable in this repository.
-    _assert_no_known_secret_defaults()
+# ============================================================
+# Phase 2 scale: one-shot migration job (indexes + backfills).
+# ~200 create_index calls + backfills used to run on EVERY
+# instance boot: idempotent, but at a 200-500 instance ceiling
+# every scale-out/cold-start thundered Mongo with the same index
+# builds and full-collection backfill scans. MIGRATION_MODE:
+#   inline (default, launch) -- startup runs them as before.
+#   job (growth/large tiers) -- services skip them entirely;
+#     `python scale_migrate.py` (Cloud Run Job, cloudbuild-
+#     migrate.yaml) runs them ONCE per deploy, before/with the
+#     new revision, and exits non-zero on index failures so a
+#     broken migration fails the deploy pipeline, not silently.
+# Admin/theme seeding stays in startup (two cheap upserts, and a
+# fresh DB must be usable even before the first job run).
+# ============================================================
+_MIGRATION_STATE: dict = {"mode": "inline", "ran": False,
+                          "indexes_failed": None}
 
-    for _domain_error in _site_cfg.env_errors(
-            production=str(os.environ.get("APP_ENV") or "").strip() == "production"):
-        logger.error(f"[env] DOMAIN: {_domain_error}")
-    _env_advice = {
-        "SITE_URL": "Single domain plug-in — canonical/sitemap/robots/llms/IndexNow/OG/deep links derive from it.",
-        "JWT_SECRET": "JWT signing secret — set to a 32+ random string in production.",
-        "MONGO_URL": "MongoDB connection string.",
-        "EMERGENT_LLM_KEY": "Unlocks Gemini/Claude/OpenAI AI features. Get it from Profile → Universal Key.",
-        "RESEND_API_KEY": "Required to send real emails (verification, password reset, digest). Optional in dev.",
-        "BACKEND_PUBLIC_URL": "Public HTTPS URL of this backend — used by mobile OAuth callbacks and Apple Sign-In.",
-        "EXPO_PROJECT_ID": "Expo project id — required to send push to the mobile app via Expo Push.",
-        "EXPO_ACCESS_TOKEN": "Optional, only needed for Expo Push v2 enhanced rate limits.",
-        "VAPID_PUBLIC_KEY": "Web Push public key — required for browser push subscriptions.",
-        "VAPID_PRIVATE_KEY": "Web Push private key — required to actually deliver browser push.",
-        "MFA_ENCRYPTION_KEY": "Dedicated Fernet key for encrypting TOTP secrets at rest; JWT-derived fallback is used only until configured.",
-        "CLOUDINARY_CLOUD_NAME": "Cloudinary cloud name — required for image/video uploads.",
-        "CLOUDINARY_API_KEY": "Cloudinary API key — required for signed uploads.",
-        "CLOUDINARY_API_SECRET": "Cloudinary API secret — required for signed uploads.",
-    }
-    for k, advice in _env_advice.items():
-        if not os.environ.get(k, "").strip():
-            logger.warning(f"[env] ⚠️  {k} is NOT set — {advice}")
-        else:
-            logger.info(f"[env] ✅ {k} configured")
 
-    try:
-        # Probe Mongo with a short timeout — if it fails we still come up so
-        # the platform can show a useful error in the response body.
-        await asyncio.wait_for(client.admin.command("ping"), timeout=8.0)
-        # Print collections + key counts so deployment mistakes (wrong DB, fresh
-        # cluster, dropped collection) are obvious in container logs.
-        try:
-            cols = await db.list_collection_names()
-            logger.info("[db] Collections (%d): %s", len(cols), ", ".join(sorted(cols)[:30]))
-            for name in ("listings", "users", "messages", "ads"):
-                logger.info("[db] %s count = %d", name, await db[name].count_documents({}))
-        except Exception as _e:
-            logger.warning("[db] count probe failed: %s", _e)
-    except Exception as e:
-        logger.error(f"[startup] Mongo ping failed (continuing anyway): {e}")
-        return
+def _migration_mode() -> str:
+    mode = (os.environ.get("MIGRATION_MODE") or "inline") \
+        .strip().lower()
+    return mode if mode in ("inline", "job") else "inline"
 
+
+async def _run_index_migrations() -> dict:
+    """All index builds + early denormalization backfills.
+    Best-effort per index (one failure never blocks the rest),
+    counted so the migration job can exit non-zero."""
+    result = {"indexes_attempted": 0, "indexes_failed": 0,
+              "failures": []}
     async def _safe_index(coll, *args, **kwargs):
+        result["indexes_attempted"] += 1
         try:
             await coll.create_index(*args, **kwargs)
         except Exception as e:
-            logger.warning(f"[startup] index failed on {coll.name}: {e}")
+            result["indexes_failed"] += 1
+            result["failures"].append(
+                f"{coll.name}: {type(e).__name__}")
+            logger.warning(f"[migration] index failed on {coll.name}: {e}")
 
     async def _drop_legacy_index(coll, name: str):
         try:
@@ -39421,19 +42388,19 @@ async def startup():
             [{"$set": {"image_count": {
                 "$size": {"$ifNull": ["$images", []]}}}}])
     except Exception as _e:
-        logger.warning(f"[startup] image_count backfill failed: {_e}")
+        logger.warning(f"[migration] image_count backfill failed: {_e}")
     try:
         await db.listings.update_many(
             {"is_boosted": {"$exists": False}}, {"$set": {"is_boosted": False}})
     except Exception as _e:
-        logger.warning(f"[startup] is_boosted backfill failed: {_e}")
+        logger.warning(f"[migration] is_boosted backfill failed: {_e}")
     # Banned-seller denormalization backfill (see _backfill_seller_banned):
     # pre-existing bans must leave public/SEO discovery without a re-ban.
     try:
-        logger.info("[startup] seller_banned backfill: %s",
+        logger.info("[migration] seller_banned backfill: %s",
                     await _backfill_seller_banned())
     except Exception as _e:
-        logger.warning(f"[startup] seller_banned backfill failed: {_e}")
+        logger.warning(f"[migration] seller_banned backfill failed: {_e}")
     await _safe_index(db.listings, "slug")  # NEW: fast lookup by SEO slug
     await _safe_index(db.listings, "is_demo")  # NEW: fast demo filter / bulk delete
     await _safe_index(db.listings, [("created_at", -1)])  # NEW: list-newest pagination
@@ -39453,6 +42420,56 @@ async def startup():
                                     ("is_demo", 1), ("seller_banned", 1),
                                     ("is_boosted", -1), ("created_at", -1)],
                       name="discover_public_filter")
+    # Load-ladder: seller-signals aggregates + impressions had no
+    # covering indexes (seller_events was _id-only at 38k rows in
+    # the load DB; dashboard reads scan it per seller).
+    # POST90: dashboard compound index (unchanged) + TTL on the
+    # real-datetime created_at_dt (legacy ISO-string created_at
+    # cannot carry a TTL). ensure_indexes reports per-index
+    # errors instead of raising; fold them into the migration
+    # result so the one-shot job still exits non-zero on failure.
+    try:
+        _se_retention = int(os.environ.get(
+            "SELLER_EVENTS_RETENTION_DAYS")
+            or _seller_events_mod.DEFAULT_RETENTION_DAYS)
+    except ValueError:
+        _se_retention = _seller_events_mod.DEFAULT_RETENTION_DAYS
+    _se_indexes = await _seller_events_mod.ensure_indexes(
+        db, retention_days=_se_retention)
+    result["indexes_attempted"] += len(_se_indexes)
+    for _se_name, _se_status in _se_indexes.items():
+        if _se_status != "ok":
+            result["indexes_failed"] += 1
+            result["failures"].append(
+                f"seller_events: {_se_name}: {_se_status}")
+    await _safe_index(db.listings, [("user_id", 1), ("status", 1)],
+                      name="listings_user_status")
+    # POST90 2أ-8 archive sweep + owner archive list.
+    await _safe_index(db.listings, [("status", 1), ("expires_at", 1)],
+                      name="listings_status_expires")
+    await _safe_index(db.listings, [("status", 1), ("ended_at", 1)],
+                      name="listings_status_ended")
+    await _safe_index(db.listings_archive, "id", unique=True)
+    await _safe_index(db.listings_archive,
+                      [("user_id", 1), ("created_at", -1)],
+                      name="archive_user_created")
+    await _safe_index(db.ratings,
+                      [("seller_id", 1), ("country_code", 1)],
+                      name="ratings_seller_country")
+    await _safe_index(db.reports,
+                      [("reported_user_id", 1), ("status", 1)],
+                      name="reports_reported_status")
+    await _safe_index(db.reports,
+                      [("target_type", 1), ("target_id", 1),
+                       ("status", 1)],
+                      name="reports_target_status")
+    await _safe_index(db.listing_comments,
+                      [("listing_id", 1), ("deleted", 1),
+                       ("created_at", -1)],
+                      name="comments_listing_deleted_created")
+    await _safe_index(db.conversations,
+                      [("participants", 1), ("updated_at", -1)],
+                      name="conversations_participants_updated")
     # Smoke14-B: map bbox pins — country+status then lat/lng range,
     # instead of scanning the country's active feed per viewport.
     await _safe_index(db.listings, [("country_code", 1), ("status", 1),
@@ -39534,6 +42551,9 @@ async def startup():
     # and expired corpses are excluded so a fresh edit draft can start.
     await _safe_index(db.listing_drafts, [("user_id", 1), ("kind", 1), ("listing_id", 1)], unique=True, partialFilterExpression={"kind": "edit", "listing_id": {"$type": "string"}, "status": {"$in": ["active", "publishing"]}})
     await _safe_index(db.listing_drafts, "expires_at")
+    # Abandoned-draft nudge scan: active create drafts idle past
+    # the cutoff, not yet reminded for this idle spell.
+    await _safe_index(db.listing_drafts, [("status", 1), ("kind", 1), ("abandoned_reminded_at", 1), ("updated_at", 1)])
     await _safe_index(db.listings, [("status", 1), ("expires_at", 1)])
     # Phase 5 (5A): «ملف سيارتي» owner files, per-country list.
     await _safe_index(db.user_cars, "id", unique=True)
@@ -39591,6 +42611,9 @@ async def startup():
     await db.push_tokens.create_index("expo_token", unique=True, partialFilterExpression={"expo_token": {"$type": "string"}})
     await db.push_tokens.create_index("web_subscription.endpoint", unique=True, partialFilterExpression={"web_subscription.endpoint": {"$type": "string"}})
     await db.push_tokens.create_index("user_id")
+    await _safe_index(db.notification_templates, "id", unique=True)
+    await _safe_index(db.scheduled_broadcasts,
+                      [("status", 1), ("send_at", 1)])
     await db.login_attempts.create_index("ts", expireAfterSeconds=900)
     await _safe_index(db.auth_sessions, "id", unique=True)
     await _safe_index(db.auth_sessions, [("user_id", 1), ("revoked_at", 1), ("last_seen_at", -1)])
@@ -39840,6 +42863,29 @@ async def startup():
                        ("short_video.enabled", 1),
                        ("created_at", -1)],
                       name="listings_short_video")
+    # Strong search: normalized token/prefix multikey indexes make
+    # search + autocomplete indexed equality, never a regex scan.
+    await _safe_index(db.listings,
+                      [("country_code", 1), ("search_tokens", 1)],
+                      name="listings_search_tokens")
+    await _safe_index(db.listings,
+                      [("country_code", 1), ("search_prefixes", 1)],
+                      name="listings_search_prefixes")
+    # Similar-listings pools (model/make/subcategory widening).
+    await _safe_index(db.listings,
+                      [("country_code", 1),
+                       ("custom_fields.model", 1),
+                       ("created_at", -1)],
+                      name="listings_similar_model")
+    await _safe_index(db.listings,
+                      [("country_code", 1),
+                       ("custom_fields.brand", 1),
+                       ("created_at", -1)],
+                      name="listings_similar_brand")
+    await _safe_index(db.listings,
+                      [("country_code", 1), ("subcategory", 1),
+                       ("created_at", -1)],
+                      name="listings_similar_subcategory")
     await _safe_index(db.listings,
                       [("user_id", 1), ("vacation_paused", 1)],
                       name="listings_vacation")
@@ -39873,12 +42919,46 @@ async def startup():
     await db.watches.create_index([("listing_id", 1)])
     await db.follows.create_index([("follower_id", 1)])
     await db.follows.create_index([("seller_id", 1)])
+    # Dual media storage registry + cleanup queue (Cloudinary + R2).
+    await _safe_index(db.media_assets, [("replicas.url", 1)])
+    await _safe_index(db.media_assets, [("replicas.key", 1)])
+    await _safe_index(db.media_assets, [("primary_url", 1)])
+    await _safe_index(db.media_assets,
+                      [("owner_id", 1), ("created_at", -1)])
+    await _safe_index(db.media_assets, [("status", 1), ("created_at", -1)])
+    await _safe_index(db.media_cleanup_failed,
+                      [("provider", 1), ("public_id", 1),
+                       ("resource_type", 1)])
+    await _safe_index(db.media_cleanup_failed, [("next_retry_at", 1)])
     await _safe_index(db.ratings, [("seller_id", 1), ("created_at", -1)])
     # Price alerts — fast lookup by user + listing
     await _safe_index(db.price_alerts, [("user_id", 1), ("listing_id", 1)], unique=True)
     await _safe_index(db.price_alerts, "listing_id")
     # Block user
     await _safe_index(db.blocks, [("blocker_id", 1), ("blocked_id", 1)], unique=True)
+    # Load-4000: delete-cascade + chat hot-path indexes. The cascade
+    # deletes by listing_id alone in 16 collections; several only
+    # had (user_id, listing_id) compounds, which cannot serve a
+    # listing-only delete (full collection scan per delete at scale).
+    for _coll in (db.listing_likes, db.favorites, db.hidden_listings,
+                  db.recently_viewed, db.buy_request_matches):
+        await _safe_index(_coll, [("listing_id", 1)],
+                          name="cascade_listing_id")
+    await _safe_index(db.notification_mutes,
+                      [("scope", 1), ("target_id", 1)],
+                      name="cascade_scope_target")
+    await _safe_index(db.reports,
+                      [("target_type", 1), ("target_id", 1)],
+                      name="cascade_target")
+    await _safe_index(db.reports, [("listing_id", 1)],
+                      name="cascade_listing_id")
+    # Chat send: first-contact probe + safety window by convo.
+    await _safe_index(db.messages,
+                      [("convo_id", 1), ("listing_id", 1),
+                       ("sender_id", 1)],
+                      name="chat_first_contact")
+    await _safe_index(db.blocks, [("blocked_id", 1), ("blocker_id", 1)],
+                      name="blocks_reverse")
     # Slice A: hidden listings + notification mutes (per user+market)
     await _safe_index(db.hidden_listings,
                       [("user_id", 1), ("country_code", 1),
@@ -39946,70 +43026,252 @@ async def startup():
     # startup continues (first-deploy log review owed).
     logger.info("[error-tracking] %s", _init_error_tracking())
     _ix_counts = await _ensure_security_indexes(db, logger)
-    logger.info("[startup] security indexes: %s", _ix_counts)
+    logger.info("[migration] security indexes: %s", _ix_counts)
+    result["security_indexes"] = _ix_counts
+    result["indexes_failed"] += int(
+        (_ix_counts or {}).get("failed") or 0)
+    # Scale foundation: price/popular sort + unread-count compounds.
+    _hot = await _scalef.ensure_hot_indexes(db)
+    logger.info("[migration] hot indexes: %s", _hot)
+    result["hot_indexes"] = _hot
+    result["indexes_failed"] += len(_hot.get("failed") or [])
 
-    # Backfill SEO slugs for any listings that don't have one yet. Runs in the
-    # background so startup isn't blocked. Idempotent — each listing's slug gets
-    # set exactly once.
-    async def _backfill_slugs():
-        try:
-            cursor = db.listings.find({"$or": [{"slug": {"$exists": False}}, {"slug": None}, {"slug": ""}]}, {"_id": 0, "id": 1, "title": 1}).limit(5000)
-            async for l in cursor:
+    return result
+
+
+async def _run_backfill_migrations() -> dict:
+    """Idempotent data backfills: SEO slugs (batched until drained,
+    not one 5000-row pass), location seed import, referral codes,
+    search_blob. Each step isolated; counts returned for the job
+    log/exit code."""
+    result = {"slugs": 0, "referral_codes": 0, "search_blobs": 0,
+              "locations": None, "errors": []}
+    try:
+        while True:
+            batch = await db.listings.find(
+                {"$or": [{"slug": {"$exists": False}},
+                         {"slug": None}, {"slug": ""}]},
+                {"_id": 0, "id": 1, "title": 1}).limit(5000) \
+                .to_list(length=5000)
+            if not batch:
+                break
+            for l in batch:
                 base = _slugify(l.get("title") or "")
-                slug = f"{base}-{l['id'].replace('-', '')[:6]}" if base else f"listing-{l['id'].replace('-', '')[:8]}"
-                await db.listings.update_one({"id": l["id"]}, {"$set": {"slug": slug}})
-        except Exception as e:
-            logger.warning(f"[startup] slug backfill failed: {e}")
-    asyncio.create_task(_backfill_slugs())
+                slug = (f"{base}-{l['id'].replace('-', '')[:6]}"
+                        if base else
+                        f"listing-{l['id'].replace('-', '')[:8]}")
+                await db.listings.update_one(
+                    {"id": l["id"]}, {"$set": {"slug": slug}})
+                result["slugs"] += 1
+            if len(batch) < 5000:
+                break
+    except Exception as e:
+        result["errors"].append(f"slugs: {type(e).__name__}")
+        logger.warning(f"[migration] slug backfill failed: {e}")
+    try:
+        from locations_core import import_seed as _import_seed
+        result["locations"] = await _import_seed(db)
+        logger.info("[migration] locations seed: %s",
+                    result["locations"])
+    except Exception as e:
+        result["errors"].append(f"locations: {type(e).__name__}")
+        logger.warning(f"[migration] locations seed failed: {e}")
+    try:
+        async for u in db.users.find(
+                {"referral_code": {"$exists": False}},
+                {"_id": 0, "id": 1, "name": 1}):
+            await db.users.update_one(
+                {"id": u["id"]},
+                {"$set": {"referral_code": gen_referral_code(
+                    u.get("name", "USER"))}})
+            result["referral_codes"] += 1
+    except Exception as e:
+        result["errors"].append(f"referral: {type(e).__name__}")
+        logger.warning(f"[migration] referral backfill failed: {e}")
+    try:
+        async for l in db.listings.find(
+                {"search_tokens": {"$exists": False}}, {"_id": 0}):
+            await db.listings.update_one(
+                {"id": l["id"]},
+                {"$set": build_search_index(l)})
+            result["search_blobs"] += 1
+    except Exception as e:
+        result["errors"].append(f"search_blob: {type(e).__name__}")
+        logger.warning(f"[migration] search_blob backfill failed: {e}")
+    return result
 
+
+async def run_migrations() -> dict:
+    """Migration-job entrypoint (scale_migrate.py)."""
+    indexes = await _run_index_migrations()
+    backfills = await _run_backfill_migrations()
+    _MIGRATION_STATE.update({
+        "mode": _migration_mode(), "ran": True,
+        "indexes_failed": indexes["indexes_failed"]})
+    return {"indexes": indexes, "backfills": backfills,
+            "ok": indexes["indexes_failed"] == 0
+            and not backfills["errors"]}
+
+
+@app.on_event("startup")
+async def startup():
+    """
+    Best-effort startup: index creation and seeding errors are logged but do NOT
+    prevent the server from binding the port. Cloud Run's startup probe expects
+    the container to be listening within ~240s; blocking on Mongo here would
+    surface as 'failed to start and listen on the port'.
+    """
+    # ----- ENV validation (fail-closed secret defaults). -----
+    # Repository-known JWT/admin defaults are refused unless APP_ENV or
+    # ENVIRONMENT explicitly declares dev/development/test/local, so a
+    # deploy that forgets to mark itself production cannot silently run
+    # with credentials readable in this repository.
+    _assert_no_known_secret_defaults()
+
+    for _domain_error in _site_cfg.env_errors(
+            production=str(os.environ.get("APP_ENV") or "").strip() == "production"):
+        logger.error(f"[env] DOMAIN: {_domain_error}")
+    _env_advice = {
+        "SITE_URL": "Single domain plug-in — canonical/sitemap/robots/llms/IndexNow/OG/deep links derive from it.",
+        "JWT_SECRET": "JWT signing secret — set to a 32+ random string in production.",
+        "MONGO_URL": "MongoDB connection string.",
+        "EMERGENT_LLM_KEY": "Unlocks Gemini/Claude/OpenAI AI features. Get it from Profile → Universal Key.",
+        "RESEND_API_KEY": "Required to send real emails (verification, password reset, digest). Optional in dev.",
+        "BACKEND_PUBLIC_URL": "Public HTTPS URL of this backend — used by mobile OAuth callbacks and Apple Sign-In.",
+        "EXPO_PROJECT_ID": "Expo project id — required to send push to the mobile app via Expo Push.",
+        "EXPO_ACCESS_TOKEN": "Optional, only needed for Expo Push v2 enhanced rate limits.",
+        "VAPID_PUBLIC_KEY": "Web Push public key — required for browser push subscriptions.",
+        "VAPID_PRIVATE_KEY": "Web Push private key — required to actually deliver browser push.",
+        "MFA_ENCRYPTION_KEY": "Dedicated Fernet key for encrypting TOTP secrets at rest; JWT-derived fallback is used only until configured.",
+        "CLOUDINARY_CLOUD_NAME": "Cloudinary cloud name — required for image/video uploads.",
+        "CLOUDINARY_API_KEY": "Cloudinary API key — required for signed uploads.",
+        "CLOUDINARY_API_SECRET": "Cloudinary API secret — required for signed uploads.",
+        "R2_ACCOUNT_ID": "Cloudflare R2 account id — with R2 keys/bucket/public base, enables dual media storage.",
+        "R2_ACCESS_KEY_ID": "Cloudflare R2 S3 access key id (dual media storage).",
+        "R2_SECRET_ACCESS_KEY": "Cloudflare R2 S3 secret access key (dual media storage).",
+        "R2_BUCKET": "Cloudflare R2 bucket name for media replicas.",
+        "R2_PUBLIC_BASE_URL": "Public HTTPS base URL serving the R2 bucket (custom domain or r2.dev).",
+    }
+    for k, advice in _env_advice.items():
+        if not os.environ.get(k, "").strip():
+            logger.warning(f"[env] ⚠️  {k} is NOT set — {advice}")
+        else:
+            logger.info(f"[env] ✅ {k} configured")
+
+    try:
+        # Probe Mongo with a short timeout — if it fails we still come up so
+        # the platform can show a useful error in the response body.
+        await asyncio.wait_for(client.admin.command("ping"), timeout=8.0)
+        # Print collections + key counts so deployment mistakes (wrong DB, fresh
+        # cluster, dropped collection) are obvious in container logs.
+        try:
+            cols = await db.list_collection_names()
+            logger.info("[db] Collections (%d): %s", len(cols), ", ".join(sorted(cols)[:30]))
+            for name in ("listings", "users", "messages", "ads"):
+                logger.info("[db] %s count = %d", name, await db[name].count_documents({}))
+        except Exception as _e:
+            logger.warning("[db] count probe failed: %s", _e)
+    except Exception as e:
+        logger.error(f"[startup] Mongo ping failed (continuing anyway): {e}")
+        return
+
+    _MIGRATION_STATE["mode"] = _migration_mode()
+    if _migration_mode() == "job":
+        logger.info("[migration] MIGRATION_MODE=job: index/backfill "
+                    "work skipped on this service (one-shot "
+                    "migration job owns it)")
+    else:
+        _mig = await _run_index_migrations()
+        _MIGRATION_STATE.update({
+            "ran": True,
+            "indexes_failed": _mig["indexes_failed"]})
+        # Backfills in background so startup isn't blocked
+        # (slug/location/referral/search_blob, all idempotent).
+        asyncio.create_task(_run_backfill_migrations())
     # Hot-reload banned words from db so admin-curated set takes effect immediately.
     try:
         await _reload_banned_words()
     except Exception as _bwe:
         logger.warning(f"[startup] banned_words reload failed: {_bwe}")
 
-    # Phase 7: in-process workers assume ONE worker process. With
-    # WEB_CONCURRENCY/UVICORN_WORKERS > 1 they stay off here unless this
-    # process is explicitly the leader (BACKGROUND_WORKER_MODE=leader),
-    # instead of every worker duplicating notifications/digests.
-    _workers_on, _workers_reason = _background_workers_enabled()
-    logger.info("[workers] background workers %s (%s)",
-                "on" if _workers_on else "OFF", _workers_reason)
+    # Scale foundation: split background work by scope.
+    # * Presence expiry sweeps THIS process's sockets: it must run
+    #   on every socket-holding instance (api/ws/all), never
+    #   leader-gated -- gating it was why stale presence survived
+    #   whenever WEB_CONCURRENCY>1 switched workers off fleet-wide.
+    # * Global workers (smart notifications, call expiry, media
+    #   cleanup, daily digest) must run exactly once fleet-wide:
+    #   BACKGROUND_WORKER_MODE=auto (default) elects one leader via
+    #   a Redis lease with failover; manual leader / single-process
+    #   keeps the Phase-7 gating; auto without Redis in a fleet
+    #   shape fails closed (memory election would elect everyone).
     global _SMART_NOTIF_TASK, _CALL_EXPIRY_TASK, _PRESENCE_EXPIRY_TASK
-    global _MEDIA_CLEANUP_TASK, _DIGEST_TASK
-    if _workers_on and (_SMART_NOTIF_TASK is None or _SMART_NOTIF_TASK.done()):
-        _SMART_NOTIF_TASK = asyncio.create_task(_smart_notifications_worker())
-    # Finalize unanswered calls as durable missed-call rows. The work is
-    # deterministic, low-cost, and runs inside the already persistent API
-    # process so it remains available even when neither participant opens chat.
-    if _workers_on and (_CALL_EXPIRY_TASK is None or _CALL_EXPIRY_TASK.done()):
-        _CALL_EXPIRY_TASK = asyncio.create_task(_call_expiry_worker())
-    if _workers_on and (_PRESENCE_EXPIRY_TASK is None or _PRESENCE_EXPIRY_TASK.done()):
-        _PRESENCE_EXPIRY_TASK = asyncio.create_task(_presence_expiry_worker())
+    global _MEDIA_CLEANUP_TASK, _DIGEST_TASK, _LEADER_SUPERVISOR_TASK
+    if _scalef.service_role() != "worker" and (
+            _PRESENCE_EXPIRY_TASK is None
+            or _PRESENCE_EXPIRY_TASK.done()):
+        _PRESENCE_EXPIRY_TASK = asyncio.create_task(
+            _presence_expiry_worker())
 
-    # Start the media-cleanup retry worker (background — retries every 10 min)
-    if _workers_on and (_MEDIA_CLEANUP_TASK is None or _MEDIA_CLEANUP_TASK.done()):
-        _MEDIA_CLEANUP_TASK = asyncio.create_task(_media_cleanup_retry_worker())
-    # Daily digest scheduler (17:00 UTC = 20:00 Riyadh); the HTTP cron
-    # endpoint remains as claimed fallback, never a second send.
-    if _workers_on and (_DIGEST_TASK is None or _DIGEST_TASK.done()):
-        _DIGEST_TASK = asyncio.create_task(
-            _daily_digest_scheduler(db, _run_daily_digest, hour_utc=17))
+    def _start_global_workers():
+        global _SMART_NOTIF_TASK, _CALL_EXPIRY_TASK
+        global _MEDIA_CLEANUP_TASK, _DIGEST_TASK
+        if _SMART_NOTIF_TASK is None or _SMART_NOTIF_TASK.done():
+            _SMART_NOTIF_TASK = asyncio.create_task(
+                _smart_notifications_worker())
+        # Finalize unanswered calls as durable missed-call rows,
+        # even when neither participant opens chat.
+        if _CALL_EXPIRY_TASK is None or _CALL_EXPIRY_TASK.done():
+            _CALL_EXPIRY_TASK = asyncio.create_task(
+                _call_expiry_worker())
+        if _MEDIA_CLEANUP_TASK is None or _MEDIA_CLEANUP_TASK.done():
+            _MEDIA_CLEANUP_TASK = asyncio.create_task(
+                _media_cleanup_retry_worker())
+        # Daily digest 17:00 UTC; HTTP cron is claimed fallback.
+        if _DIGEST_TASK is None or _DIGEST_TASK.done():
+            _DIGEST_TASK = asyncio.create_task(
+                _daily_digest_scheduler(db, _run_daily_digest,
+                                        hour_utc=17))
 
-    # ───────────────────────────────────────────────────────────────────
-    # Phase 2 (2A): idempotent import of canonical location seed files
-    # (backend/locations_data/*.json) into `locations`. Upsert by slug
-    # id; admin-edited nodes are never overwritten; nothing is wiped.
-    # ───────────────────────────────────────────────────────────────────
-    async def _auto_seed_locations():
-        try:
-            from locations_core import import_seed as _import_location_seed
-            counts = await _import_location_seed(db)
-            logger.info("[locations] seed import: %s", counts)
-        except Exception as e:
-            logger.warning("[locations] seed import failed: %s", e)
+    async def _stop_global_workers():
+        _tasks = [t for t in (_SMART_NOTIF_TASK, _CALL_EXPIRY_TASK,
+                              _MEDIA_CLEANUP_TASK, _DIGEST_TASK)
+                  if t is not None and not t.done()]
+        for _t in _tasks:
+            _t.cancel()
+        if _tasks:
+            await asyncio.gather(*_tasks, return_exceptions=True)
 
-    asyncio.create_task(_auto_seed_locations())
+    _bg_mode = (os.environ.get("BACKGROUND_WORKER_MODE")
+                or "auto").strip().lower()
+    if _scalef.service_role() == "worker":
+        logger.info("[workers] global workers off (worker role; "
+                    "queue consumption is this service's job)")
+    elif _bg_mode == "auto":
+        _safe, _reason = _scalef.leader_election_safe()
+        logger.info("[workers] global workers auto (%s)", _reason)
+        if _safe and (_LEADER_SUPERVISOR_TASK is None
+                      or _LEADER_SUPERVISOR_TASK.done()):
+            async def _start_leader_workers():
+                _start_global_workers()
+            _LEADER_SUPERVISOR_TASK = asyncio.create_task(
+                _scalef.run_leader_supervisor(
+                    _scalef.LeaderElector(),
+                    _start_leader_workers, _stop_global_workers))
+    else:
+        _workers_on, _workers_reason = _background_workers_enabled()
+        logger.info("[workers] background workers %s (%s)",
+                    "on" if _workers_on else "OFF", _workers_reason)
+        if _workers_on:
+            _start_global_workers()
+
+    if _scalef.service_role() == "worker":
+        _ensure_inline_queue_worker()
+    # Cross-instance auction fan-out subscription (idempotent).
+    _wire_auction_bus()
+    for _f in _scalef.audit_stateless():
+        if _f["severity"] == "critical":
+            logger.error("[scale] %s: %s", _f["code"], _f["message"])
 
     # Seed admin (idempotent, multi-worker safe: atomic upsert so two
     # workers booting together cannot DuplicateKey-kill each other)
@@ -40040,12 +43302,6 @@ async def startup():
     # Seed default theme
     await db.settings.update_one(
         {"_key": "theme"}, {"$setOnInsert": {"value": DEFAULT_THEME}}, upsert=True)
-    # Backfill referral codes for users without one
-    async for u in db.users.find({"referral_code": {"$exists": False}}, {"_id": 0, "id": 1, "name": 1}):
-        await db.users.update_one({"id": u["id"]}, {"$set": {"referral_code": gen_referral_code(u.get("name", "USER"))}})
-    # Backfill search_blob on existing listings (one-time, idempotent)
-    async for l in db.listings.find({"search_blob": {"$exists": False}}, {"_id": 0}):
-        await db.listings.update_one({"id": l["id"]}, {"$set": {"search_blob": build_search_blob(l)}})
     # Advertising records are created and managed by Admin or an approved
     # campaign integration. Do not seed sample or affiliate ads at startup:
     # an empty ads collection must render an honest empty state, not fake data.
@@ -40058,12 +43314,33 @@ async def shutdown():
     # and the digest scheduler were left to die with the loop).
     _tasks = [t for t in (_SMART_NOTIF_TASK, _CALL_EXPIRY_TASK,
                           _PRESENCE_EXPIRY_TASK, _MEDIA_CLEANUP_TASK,
-                          _DIGEST_TASK)
+                          _DIGEST_TASK, _LEADER_SUPERVISOR_TASK)
               if t is not None and not t.done()]
     for _t in _tasks:
         _t.cancel()
     if _tasks:
         await asyncio.gather(*_tasks, return_exceptions=True)
+    try:
+        await _scale.get_bus().stop()
+    except Exception:
+        pass
+    # Phase B: flush batched counters + pending edge purges so a
+    # graceful deploy loses neither (Redis-backed counters would
+    # survive anyway; memory mode relies on this).
+    try:
+        if _COUNTER_BATCHER is not None:
+            await _COUNTER_BATCHER.stop()
+    except Exception:
+        pass
+    try:
+        if _SELLER_EVENT_BATCHER is not None:
+            await _SELLER_EVENT_BATCHER.stop()
+    except Exception:
+        pass
+    try:
+        await _edge.get_purger().stop()
+    except Exception:
+        pass
     client.close()
 
 
