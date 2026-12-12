@@ -609,7 +609,7 @@ const s = StyleSheet.create({
     borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 10,
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: "center",
     color: colors.text,
     fontSize: 13,
