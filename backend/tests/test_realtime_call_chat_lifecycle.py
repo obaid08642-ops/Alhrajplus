@@ -96,6 +96,20 @@ class _MessageCollection:
     async def update_one(self, query, update, upsert=False):
         return _Result()
 
+    def find(self, query, projection=None):
+        # Axis-5: send path scans prior messages for scam detection;
+        # the fake lacked find() (pre-existing red).
+        docs = list(self.docs)
+
+        class _Cursor:
+            def limit(self, _n):
+                return self
+
+            async def to_list(self, length=None):
+                return docs[:length] if length else docs
+
+        return _Cursor()
+
 
 class _OfflineSendDb:
     def __init__(self):

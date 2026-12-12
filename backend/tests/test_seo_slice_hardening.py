@@ -148,6 +148,15 @@ class _FakeCursor:
     def __init__(self, rows):
         self._rows = rows
 
+    def sort(self, *_a, **_k):
+        return self
+
+    def limit(self, *_a, **_k):
+        return self
+
+    def skip(self, *_a, **_k):
+        return self
+
     async def to_list(self, length=None):
         return list(self._rows)
 
@@ -166,6 +175,9 @@ class _FakeListings:
         self.updates.append((query, update))
         changed = 0
         for row in self.rows:
+            if isinstance(query.get("id"), dict) and \
+                    row.get("id") not in query["id"].get("$in", []):
+                continue
             if "user_id" in query and isinstance(
                     query["user_id"], dict):
                 ids = query["user_id"].get("$in")
@@ -185,7 +197,8 @@ class _FakeListings:
                 continue
             row.update(update["$set"])
             changed += 1
-        return SimpleNamespace(modified_count=changed)
+        return SimpleNamespace(modified_count=changed,
+                               matched_count=changed)
 
 
 class _FakeUsers:

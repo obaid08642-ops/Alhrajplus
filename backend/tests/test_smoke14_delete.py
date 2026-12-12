@@ -173,6 +173,7 @@ _COLLS = ["listings", "bids", "listing_offers", "listing_comments",
           "recently_viewed", "reports", "price_alerts",
           "job_applications", "buy_request_matches", "listing_shares",
           "listing_drafts", "messages", "conversations", "buy_requests",
+          "wanted_listing_matches",
           "admin_logs", "blocks", "users", "notifications"]
 
 
@@ -386,7 +387,8 @@ def test_delete_rate_bucket():
                  "/api/favorites/l1", "/api/price-alerts/l1",
                  "/api/buy-requests/br1", "/api/chat/messages/m1",
                  "/api/chat/conversations/c1",
-                 "/api/users/me/draft-listing",
+                 # POST90: /users/me/draft-listing retired (404);
+                 # listing-drafts is the surviving draft surface.
                  "/api/users/me/listing-drafts/d1"):
         assert server._rl_kind(path, "DELETE") == "user_delete", path
     assert server._rl_kind(

@@ -78,9 +78,14 @@ def test_detail_promotion_controls_exist_in_web_and_mobile_and_use_backend_endpo
     mobile_my_listings = (root / "mobile" / "src" / "screens" / "OtherScreens.js").read_text(encoding="utf-8")
 
     assert 'data-testid="boost-listing-detail-btn"' in web
-    assert 'api.post(`/listings/${listing.id}/boost`' in web
+    # Boost POST lives in the shared dialog/feature modules now.
+    web_dialog = (root / "frontend" / "src" / "components"
+                  / "FeatureBoostDialog.js").read_text(encoding="utf-8")
+    assert 'api.post(`/listings/${listingId}/boost`' in web_dialog
     assert 'testID="owner-boost-btn"' in mobile
-    assert 'api.post(`/listings/${listing.id}/boost`' in mobile
+    mobile_boost = (root / "mobile" / "src" / "featureBoost.js"
+                    ).read_text(encoding="utf-8")
+    assert 'api.post(`/listings/${listingId}/boost`' in mobile_boost
     assert '@api.post("/listings/{listing_id}/boost")' in server
     assert '"coins_balance": {"$gte": cost}' in server
     assert "_OWNER_LISTING_CARD_PROJECTION" in server

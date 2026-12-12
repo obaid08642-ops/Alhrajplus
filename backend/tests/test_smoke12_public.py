@@ -328,7 +328,7 @@ def test_debug_redacts_secrets_and_no_store(monkeypatch):
     client = _client(monkeypatch, listings=listings)
     r = client.get("/api/debug/listings-raw")
     assert r.status_code == 200
-    assert r.headers["cache-control"] == "no-store"
+    assert r.headers["cache-control"] == "private, no-store"
     item = r.json()["items"][0]
     assert item["custom_fields"]["reserve_price"] == "[redacted]"
     assert item["password_hash"] == "[redacted]"
@@ -341,7 +341,7 @@ def test_cron_monitoring_secret_and_no_store(monkeypatch):
     async def fake_run():
         return {"status": "healthy"}
 
-    async def fake_record(result, notify=True):
+    async def fake_record(result, notify=True, source=None):
         return result
     monkeypatch.setattr(server, "_run_platform_monitoring", fake_run)
     monkeypatch.setattr(server, "_record_monitoring_result", fake_record)
@@ -354,7 +354,7 @@ def test_cron_monitoring_secret_and_no_store(monkeypatch):
     r = client.post("/api/cron/monitoring",
                     headers={"X-Cron-Secret": "s3cret-value"})
     assert r.status_code == 200
-    assert r.headers["cache-control"] == "no-store"
+    assert r.headers["cache-control"] == "private, no-store"
 
 
 def test_indexnow_resubmit_cooldown(monkeypatch):
@@ -365,7 +365,7 @@ def test_indexnow_resubmit_cooldown(monkeypatch):
                      listings=_Coll())
     r = client.post("/api/seo/indexnow/resubmit-all")
     assert r.status_code == 429
-    assert r.headers["cache-control"] == "no-store"
+    assert r.headers["cache-control"] == "private, no-store"
 
 
 # ---- MCP ----------------------------------------------------------------

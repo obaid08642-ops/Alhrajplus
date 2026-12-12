@@ -22,7 +22,8 @@ def test_public_policy_hides_demo_records():
 
 def test_public_policy_hides_seeded_test_titles():
     title_clause = next(c["title"] for c in _clauses() if "title" in c)
-    pattern = title_clause["$not"]["$regex"]
+    # BSON Regex object now, not a {$regex: ...} dict.
+    pattern = title_clause["$not"].pattern
     assert re.search(pattern, "TEST mark sold no auth", re.I)
     assert re.search(pattern, "TEST_SEARCH car", re.I)
     assert not re.search(pattern, "Toyota Camry 2024", re.I)

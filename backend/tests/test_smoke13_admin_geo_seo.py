@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
+from fastapi.responses import Response
 
 import server
 
@@ -363,16 +364,17 @@ def test_admin_reports_projection_country_and_close_stamp(fake_db):
         {"id": "r2", "status": "open", "country_code": "SA",
          "reason": "spam", "created_at": "2026-01-01T00:00:00"},
     ]
-    rows = run(server.admin_reports(country_code="EG"))
+    rows = run(server.admin_reports(Response(), country_code="EG"))
     assert [r["id"] for r in rows] == ["r1"]
     assert "secret_future" not in rows[0]
-    raises(422, server.admin_reports(country_code="XX"))
+    raises(422, server.admin_reports(Response(), country_code="XX"))
     out = run(server.admin_close_report("r1", ADMIN))
     assert out["updated"] == 1
     assert fake_db.reports.rows[0]["closed_by"] == "admin-1"
     assert fake_db.reports.rows[0]["closed_at"]
     again = run(server.admin_close_report("r1", ADMIN))
-    assert again == {"updated": 0, "already_closed": True}
+    assert again == {"updated": 0, "already_closed": True,
+                     "status": "closed"}
     assert len(fake_db.admin_logs.rows) == 1  # no duplicate audit
     raises(404, server.admin_close_report("nope", ADMIN))
 
@@ -518,7 +520,7 @@ def test_ai_suggest_sanitizes_model_output(fake_db, monkeypatch):
     fake_module.LlmChat = _Chat
     fake_module.UserMessage = lambda text: text
     monkeypatch.setitem(sys.modules, "llm_shim", fake_module)
-    out = run(server.ai_suggest_notifications())
+    out = run(server.ai_suggest_notifications(user=ADMIN))
     assert out["suggestions"] == [
         {"title": "T" * 60, "body": "B" * 120},
         {"title": "Second", "body": "Body"},
@@ -552,8 +554,9 @@ def test_geo_cache_bounded_and_lang_patterns():
     assert "k0" not in server._GEO_CACHE
     server._GEO_CACHE.clear()
     import inspect
-    for fn in (server.geo_reverse, server.geo_search,
-               server.geo_districts, server.geo_cities):
+    # geo/search|districts|cities retired POST90 (static locations
+    # core serves place search); only geo_reverse keeps lang.
+    for fn in (server.geo_reverse,):
         default = inspect.signature(fn).parameters["lang"].default
         patterns = [getattr(m, "pattern", None)
                     for m in default.metadata]
@@ -597,40 +600,17 @@ def _fake_httpx(monkeypatch, payload, calls):
     monkeypatch.setattr(server.httpx, "AsyncClient", _Client)
 
 
-def test_geo_search_whitespace_filter_dedupe_and_bad_coords(monkeypatch):
-    server._GEO_CACHE.clear()
-    calls = []
-    _fake_httpx(monkeypatch, [], calls)
-    assert run(server.geo_search(q="   ", country="EG")) == []
-    assert calls == []  # no upstream burn
-    payload = [
-        {"address": {"city": "Same", "state": "A", "country_code": "eg"},
-         "lat": "30.0", "lon": "31.0", "display_name": "Same, EG"},
-        {"address": {"city": "Same", "state": "B", "country_code": "sa"},
-         "lat": "24.0", "lon": "46.0", "display_name": "Same, SA"},
-        {"address": {"city": "Foreign", "country_code": "fr"},
-         "lat": "48.0", "lon": "2.0", "display_name": "Foreign"},
-        {"address": {"city": "Broken", "country_code": "eg"},
-         "lat": "not-a-float", "lon": "31.0", "display_name": "Broken"},
-    ]
-    _fake_httpx(monkeypatch, payload, calls)
-    out = run(server.geo_search(q="Same", country=""))
-    # Same name in two markets both survive; foreign + malformed drop.
-    assert [(r["name"], r["country"]) for r in out] == [
-        ("Same", "EG"), ("Same", "SA")]
-    server._GEO_CACHE.clear()
-    out = run(server.geo_search(q="Same", country="EG"))
-    assert [r["country"] for r in out] == ["EG"]
-    server._GEO_CACHE.clear()
-
-
-def test_geo_districts_validation_before_upstream(monkeypatch):
-    server._GEO_CACHE.clear()
-    calls = []
-    _fake_httpx(monkeypatch, [], calls)
-    assert run(server.geo_districts(city="Cairo", country="FR")) == []
-    assert run(server.geo_districts(city="   ", country="EG")) == []
-    assert calls == []
+def test_geo_search_surfaces_retired_post90():
+    # Place search/districts/cities moved to the static locations
+    # core; the upstream-backed handlers must stay gone so no
+    # client silently depends on Nominatim/Overpass again.
+    for name in ("geo_search", "geo_districts", "geo_cities",
+                 "_geo_overpass_rows"):
+        assert not hasattr(server, name), name
+    paths = {r.path for r in server.app.routes}
+    assert "/api/geo/search" not in paths
+    assert "/api/geo/districts" not in paths
+    assert "/api/geo/cities" not in paths
 
 
 def test_geo_detect_failure_not_cached(monkeypatch):
@@ -655,7 +635,7 @@ def test_seo_rate_buckets():
     assert server._rl_kind("/api/seo/indexnow/key") == "internal"
     assert server._rl_kind("/api/admin/seo/deal-post/x") == "admin"
     assert server._rl_kind("/api/admin/notifications/ai-suggest") == "ai"
-    assert server._rl_kind("/api/geo/search") == "geo"
+    assert server._rl_kind("/api/geo/reverse") == "geo"  # geo/search retired POST90
 
 
 def test_seo_data_param_guards(fake_db):

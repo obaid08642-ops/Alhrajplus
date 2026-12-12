@@ -456,7 +456,7 @@ def test_monitoring_projection_and_run_guard(fake_db, monkeypatch):
         return {"checked_at": "2026-01-02", "status": "degraded",
                 "failed_count": 1, "warning_count": 0, "checks": []}
 
-    async def _record(result, notify=True):
+    async def _record(result, notify=True, source=None):
         return {**result, "id": "m2", "alert_sent": False,
                 "recovery_sent": False, "internal": "leak"}
 
