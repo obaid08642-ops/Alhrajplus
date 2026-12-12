@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { BadgeCheck, MapPin, Star, Users, ArrowLeft, MessageCircle, Grid3X3 } from "lucide-react";
-import api from "@/lib/api";
+import api, { formatApiError } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { tr } from "@/contexts/I18nContext";
 import PriceDisplay from "@/components/listings/PriceDisplay";
 import TrustBadge, { TrustEarnedChips } from "@/components/listings/TrustBadge";
@@ -15,24 +16,61 @@ import {
 
 export default function SellerStorefrontPage() {
     const { sellerId } = useParams();
+    const { user } = useAuth();
+    const [ratings, setRatings] = useState([]);
+    const [stars, setStars] = useState(5);
+    const [comment, setComment] = useState("");
+    const [rateBusy, setRateBusy] = useState(false);
+    const [rateMsg, setRateMsg] = useState("");
     const [seller, setSeller] = useState(null);
     const [items, setItems] = useState([]);
+    const [total, setTotal] = useState(0);
+    const [loadingMore, setLoadingMore] = useState(false);
     const [loading, setLoading] = useState(true);
     // D8: a 404 (no such seller) is distinct from a load failure (retryable).
     const [loadError, setLoadError] = useState(null); // null | "not_found" | "error"
     const load = useCallback(() => {
         let active = true;
         setLoading(true); setLoadError(null);
-        Promise.all([api.get(`/sellers/${sellerId}`), api.get(`/sellers/${sellerId}/listings`, { params: { limit: 24 } }),
-                     api.get(`/sellers/${sellerId}/seriousness`).catch(() => null)])
-            .then(([s, l, ser]) => { if (active) {
+        Promise.all([api.get(`/sellers/${sellerId}`), api.get(`/sellers/${sellerId}/listings`, { params: { limit: 20 } }),
+                     api.get(`/sellers/${sellerId}/seriousness`).catch(() => null),
+                     api.get(`/sellers/${sellerId}/ratings`, { params: { limit: 20 } }).catch(() => null)])
+            .then(([s, l, ser, r]) => { if (active) {
+                setRatings(Array.isArray(r?.data) ? r.data : []);
                 setSeller(ser?.data ? { ...s.data, seriousness: ser.data } : s.data);
-                setItems(l.data?.items || []); } })
+                setItems(l.data?.items || []);
+                setTotal(Number(l.data?.total || 0)); } })
             .catch((e) => { if (active) { setSeller(null); setLoadError(e?.response?.status === 404 ? "not_found" : "error"); } })
             .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
     }, [sellerId]);
     useEffect(() => load(), [load]);
+    // Task D: other ads must be reachable beyond the first page —
+    // backend caps a page at 20, so page with skip until total.
+    const loadMore = async () => {
+        setLoadingMore(true);
+        try {
+            const { data } = await api.get(`/sellers/${sellerId}/listings`,
+                { params: { limit: 20, skip: items.length } });
+            const next = data?.items || [];
+            setItems((prev) => [...prev, ...next.filter(
+                (n) => !prev.some((p) => p.id === n.id))]);
+            setTotal(Number(data?.total || total));
+        } catch (_) {} finally { setLoadingMore(false); }
+    };
+    const submitRating = async () => {
+        setRateBusy(true); setRateMsg("");
+        try {
+            await api.post(`/sellers/${sellerId}/ratings`, { stars, comment });
+            setRateMsg(tr("شكراً لك!")); setComment("");
+            const r = await api.get(`/sellers/${sellerId}/ratings`, { params: { limit: 20 } });
+            setRatings(Array.isArray(r.data) ? r.data : []);
+            const s = await api.get(`/sellers/${sellerId}`);
+            setSeller((prev) => ({ ...prev, rating_avg: s.data.rating_avg, rating_count: s.data.rating_count }));
+        } catch (e) {
+            setRateMsg(formatApiError(e.response?.data?.detail) || tr("تعذر تنفيذ الإجراء"));
+        } finally { setRateBusy(false); }
+    };
     if (loading) return <div className="min-h-[60vh] flex items-center justify-center font-arabic">{tr("جاري التحميل...")}</div>;
     if (!seller && loadError === "error") return (
         <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 font-arabic" role="alert" data-testid="seller-storefront-error">
@@ -53,7 +91,7 @@ export default function SellerStorefrontPage() {
                         <div className="w-24 h-24 rounded-3xl bg-[var(--surface)] border-4 border-[var(--surface)] shadow-lg overflow-hidden flex items-center justify-center text-3xl font-black text-[var(--primary)]">
                             {seller.store_logo || seller.avatar_url ? <img src={seller.store_logo || seller.avatar_url} alt={title || ""} width={96} height={96} decoding="async" className="w-full h-full object-cover" /> : (seller.name || "U")[0]}
                         </div>
-                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <BadgeCheck className="w-5 h-5 text-[var(--primary)]" />}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers || 0} {tr("متابع")}</span><span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{seller.rating_avg || 0} ({seller.rating_count || 0})</span></div></div>
+                        <div className="flex-1 min-w-[220px] pt-8"><h1 className="font-arabic font-black text-2xl text-[var(--text)] flex items-center gap-2">{title}{seller.verified && <span data-testid="seller-verified-badge" role="img" aria-label={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} title={tr("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")}><BadgeCheck className="w-5 h-5 text-emerald-600" /></span>}<TrustBadge trust={seller.seller_trust} /><SellerTypeBadge sellerType={seller.seller_type} /></h1><div className="flex flex-wrap gap-3 mt-2 text-xs text-[var(--text-muted)] font-arabic-body"><span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{[seller.city, seller.country_code].filter(Boolean).join("، ") || tr("الموقع غير محدد")}</span><span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" />{seller.followers || 0} {tr("متابع")}</span>{seller.created_at && <span>{tr("عضو منذ")} {new Date(seller.created_at).getFullYear()}</span>}<span className="flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />{seller.rating_avg || 0} ({seller.rating_count || 0})</span></div></div>
                         <Link to={`/chat?to=${seller.id}`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] font-arabic font-bold text-sm"><MessageCircle className="w-4 h-4" />{tr("تواصل مع المتجر")}</Link><BlockToggleButton userId={seller.id} />
                     </div>
                     {seller.seller_trust?.badge && <div className="mt-4"><TrustEarnedChips trust={seller.seller_trust} /></div>}
@@ -79,8 +117,35 @@ export default function SellerStorefrontPage() {
                 </div>
             </div>
             <BlockStatusBanner userId={seller.id} />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers || 0} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg || 0} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
-            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{items.length} {tr("إعلان")}</span></div><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${item.id}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={optimizeImage(item.images[0], { w: 480 })} srcSet={buildSrcSet(item.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={item.title || ""} width={480} height={360} className="w-full h-full object-cover" loading="lazy" decoding="async" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات نشطة")}</div>}</section>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3"><StoreStat label={tr("الإعلانات النشطة")} value={total || items.length} icon={<Grid3X3 className="w-4 h-4" />} /><StoreStat label={tr("المتابعون")} value={seller.followers || 0} icon={<Users className="w-4 h-4" />} /><StoreStat label={tr("التقييم")} value={seller.rating_avg || 0} icon={<Star className="w-4 h-4" />} /><StoreStat label={tr("التوثيق")} value={seller.verified ? tr("موثّق") : tr("حساب عادي")} icon={<BadgeCheck className="w-4 h-4" />} /></div>
+            <section data-testid="seller-ratings" className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+                <h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("التقييمات")}</h2>
+                {ratings.length === 0
+                    ? <p className="text-sm text-[var(--text-muted)] font-arabic-body">{tr("لا توجد تقييمات بعد")}</p>
+                    : ratings.map((r) => (
+                        <div key={r.id} className="border-b border-[var(--border)] pb-2">
+                            <p className="font-arabic font-bold text-sm text-[var(--text)]">{r.author?.name} <span className="text-amber-500" aria-label={`${r.stars}/5`}>{"★".repeat(r.stars)}</span></p>
+                            {r.comment && <p className="text-sm text-[var(--text-muted)] font-arabic-body">{r.comment}</p>}
+                        </div>))}
+                {!!user && user.id !== seller.id && (
+                    <div className="space-y-2">
+                        <p className="font-arabic font-bold text-sm text-[var(--text)]">{tr("قيّم البائع")}</p>
+                        <div className="flex gap-1" role="radiogroup" aria-label={tr("قيّم البائع")}>
+                            {[1, 2, 3, 4, 5].map((n) => (
+                                <button key={n} type="button" role="radio" aria-checked={stars === n}
+                                    data-testid={`rate-star-${n}`} onClick={() => setStars(n)}
+                                    className={`text-2xl leading-none ${n <= stars ? "text-amber-500" : "text-[var(--text-muted)]"}`}>★</button>))}
+                        </div>
+                        <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={500}
+                            placeholder={tr("اكتب تعليقك (اختياري)")} aria-label={tr("اكتب تعليقك (اختياري)")}
+                            data-testid="rating-comment"
+                            className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-sm font-arabic-body text-[var(--text)]" />
+                        <button type="button" disabled={rateBusy} onClick={submitRating} data-testid="rating-submit"
+                            className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-5 py-2 font-arabic font-bold text-sm disabled:opacity-50">{tr("إرسال")}</button>
+                        {rateMsg && <p role="status" className="text-xs font-arabic-body text-[var(--text-muted)]">{rateMsg}</p>}
+                    </div>)}
+            </section>
+            <section><div className="flex items-center justify-between mb-3"><h2 className="font-arabic font-black text-xl text-[var(--text)]">{tr("كتالوج المتجر")}</h2><span className="text-xs text-[var(--text-muted)] font-arabic-body">{total || items.length} {tr("إعلان")}</span></div><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">{items.map((item) => <Link key={item.id} to={`/listing/${item.id}`} className="bg-[var(--surface)] rounded-2xl overflow-hidden border border-[var(--border)] hover:-translate-y-0.5 hover:shadow-lg transition-all"><div className="aspect-[4/3] bg-[var(--surface-elevated)]">{item.images?.[0] && <img src={optimizeImage(item.images[0], { w: 480 })} srcSet={buildSrcSet(item.images[0], [240, 320, 480, 640])} sizes="(max-width: 640px) 50vw, 320px" alt={item.title || ""} width={480} height={360} className="w-full h-full object-cover" loading="lazy" decoding="async" />}</div><div className="p-3"><div className="font-arabic font-bold text-sm text-[var(--text)] line-clamp-2 min-h-10">{item.title}</div><div className="mt-2 flex justify-between gap-2 text-xs"><PriceDisplay listing={item} /><span className="text-[var(--text-muted)]">{item.views || 0} {tr("مشاهدة")}</span></div></div></Link>)}</div>{items.length === 0 && <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-10 text-center text-[var(--text-muted)] font-arabic-body">{tr("لا توجد إعلانات نشطة")}</div>}{items.length < total && <div className="mt-4 text-center"><button onClick={loadMore} disabled={loadingMore} data-testid="seller-listings-more" className="rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] px-6 py-2.5 font-arabic font-bold text-sm disabled:opacity-50">{loadingMore ? tr("جاري التحميل...") : tr("عرض المزيد")}</button></div>}</section>
         </main>
     );
 }
