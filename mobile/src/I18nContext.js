@@ -3214,6 +3214,7 @@ const SHARED_UI_STRINGS = {
     "سنويًا": {"en": "per year", "ur": "سالانہ", "hi": "प्रति वर्ष", "bn": "প্রতি বছর", "fr": "par an"},
     "الممشى عند السجل": {"en": "Mileage at record", "ur": "ریکارڈ پر مائلیج", "hi": "रिकॉर्ड पर माइलेज", "bn": "রেকর্ডে মাইলেজ", "fr": "Kilométrage à l'enregistrement"},
     "إعلانات مشابهة": {"en": "Similar listings", "ur": "ملتے جلتے اشتہارات", "hi": "समान लिस्टिंग", "bn": "একই ধরনের বিজ্ঞাপন", "fr": "Annonces similaires"},
+    "الأقرب إليك أولاً": {"en": "Nearest to you first", "ur": "سب سے قریب پہلے", "hi": "सबसे नज़दीकी पहले", "bn": "সবচেয়ে কাছেরটি প্রথমে", "fr": "Les plus proches d'abord"},
     "المزيد": {"en": "More", "ur": "مزید", "hi": "अधिक", "bn": "আরও", "fr": "Plus"},
     "نُشر": {"en": "Posted", "ur": "شائع ہوا", "hi": "प्रकाशित", "bn": "প্রকাশিত", "fr": "Publié"},
     "ينتهي في": {"en": "Ends on", "ur": "ختم ہوگا", "hi": "समाप्त होगा", "bn": "শেষ হবে", "fr": "Se termine le"},
