@@ -61,6 +61,7 @@
     "expo-store-review": "~9.0.8"
   },
   "private": true,
+  "packageManager": "yarn@1.22.22",
   "expo": {
     "doctor": {
       "reactNativeDirectoryCheck": {
