@@ -8,7 +8,16 @@ import { next } from "@vercel/functions";
  * Routing Middleware runs before the filesystem/cache and is intentionally
  * limited to `/` requests that explicitly prefer `text/markdown`.
  */
-const BACKEND_ORIGIN = "https://alhrajplus.onrender.com";
+// POST90 2أ-10: align with the SITE_URL plug — when the owner sets
+// BACKEND_ORIGIN (or SITE_URL) in Vercel env, the proxy follows it
+// without a code change; the current origin stays the fallback.
+// vercel.json rewrite destinations cannot read env, so those stay
+// literal until the deferred name/domain decision lands.
+const BACKEND_ORIGIN = (
+  process.env.BACKEND_ORIGIN ||
+  process.env.SITE_URL ||
+  "https://alhrajplus.onrender.com"
+).replace(/\/+$/, "");
 const MARKDOWN_ACCEPT = /(?:^|[,\s])text\/markdown(?:\s*;|[,\s]|$)/i;
 
 export const config = {

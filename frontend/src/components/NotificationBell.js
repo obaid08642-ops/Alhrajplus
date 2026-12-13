@@ -59,9 +59,14 @@ export default function NotificationBell() {
         if (!user || user === false) { setItems([]); setUnread(0); return; }
         setLoading(true);
         try {
-            const { data } = await api.get("/notifications", { params: { limit: 20 } });
+            const [{ data }, countRes] = await Promise.all([
+                api.get("/notifications", { params: { limit: 20 } }),
+                api.get("/notifications/unread-count").catch(() => ({ data: null })),
+            ]);
             const list = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : []);
-            const nextUnread = list.filter((n) => !n.read).length;
+            const nextUnread = Number.isFinite(countRes?.data?.count)
+                ? countRes.data.count
+                : list.filter((n) => !n.read).length;
             // Ping the user when unread count goes UP — never on initial load
             // or when the user just marked some read.
             if (lastUnreadRef.current != null && nextUnread > lastUnreadRef.current) {

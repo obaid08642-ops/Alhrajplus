@@ -27,6 +27,9 @@ const PREF_KEYS = [
     { key: "comments", label: "التعليقات والردود" },
     { key: "listing_questions", label: "أسئلة وأجوبة" }, // i18n-data: source key rendered via tr(p.label) below
     { key: "broadcasts", label: "إعلانات الإدارة والعروض" },
+    { key: "price_alerts", label: "تنبيهات الأسعار" }, // i18n-data: source key rendered via tr(p.label) below
+    { key: "category_alerts", label: "تنبيهات التصنيفات" }, // i18n-data: source key rendered via tr(p.label) below
+    { key: "jobs", label: "تحديثات الوظائف" }, // i18n-data: source key rendered via tr(p.label) below
 ];
 
 export default function NotificationsPanel() {
@@ -70,9 +73,11 @@ export default function NotificationsPanel() {
     };
 
     const togglePref = async (key) => {
+        const prev = prefs;
         const next = { ...prefs, [key]: !prefs[key] };
         setPrefs(next);
-        try { await api.put("/push/preferences", { [key]: next[key] }); } catch (_) {}
+        try { await api.put("/push/preferences", { [key]: next[key] }); }
+        catch (_) { setPrefs(prev); setMsg(tr("تعذر حفظ التفضيل — حاول مجدداً")); }
     };
 
     return (

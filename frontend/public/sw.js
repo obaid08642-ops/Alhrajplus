@@ -14,21 +14,24 @@ self.addEventListener("push", (event) => {
     }
     const title = payload.title || "الحراج بلس";
     const richImage = payload.image || payload.data?.image || null;
+    const lang = payload.data?.language || payload.language || "ar";
+    const rtl = ["ar", "ur"].includes(lang);
+    // Tag per conversation/entity: a type-only tag made every new
+    // message/comment replace the previous notification unseen.
+    const tagKey = payload.data?.conversation_id || payload.data?.convo_id
+        || payload.data?.entity_id || payload.data?.listing_id || "";
     const options = {
         body: payload.body || "",
         icon: "/favicon-192.png",
         badge: "/favicon-192.png",
-        dir: "rtl",
-        lang: "ar",
-        data: { url: payload.url || "/", image: richImage, ...(payload.data || {}) },
+        dir: rtl ? "rtl" : "ltr",
+        lang,
+        data: { ...(payload.data || {}), url: payload.url || payload.data?.url || "/", image: richImage },
         // Native vibration pattern — Android only (iOS Safari ignores).
         vibrate: payload.data?.type === "new_message" ? [80, 40, 80] : [40, 20, 40],
-        tag: payload.data?.type || "haraj-plus",
+        tag: `${payload.data?.type || "haraj-plus"}:${tagKey}`,
         renotify: true,
-        // sound: only honoured on a few Chromium platforms; native channels
-        // (Android channel "default") drive sound on most installs.
-        sound: "/notif.mp3",
-        requireInteraction: false,
+        requireInteraction: payload.data?.type === "incoming_call",
     };
     // Rich notification image (Chrome desktop + Android). iOS / Safari ignore.
     if (richImage) options.image = richImage;
@@ -37,7 +40,10 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
     event.notification.close();
-    const url = (event.notification.data && event.notification.data.url) || "/";
+    let url = (event.notification.data && event.notification.data.url) || "/";
+    // Only same-origin paths or https links may open — never
+    // javascript:/data:/protocol-relative payloads.
+    if (!/^\/(?![/\\])/.test(url) && !/^https:\/\//i.test(url)) url = "/";
     event.waitUntil((async () => {
         const allClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
         // If a tab is already open on our origin, focus it and navigate.
