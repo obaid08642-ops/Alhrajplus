@@ -5,6 +5,15 @@ import api from "@/lib/api";
 
 const DEFAULT_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
 
+// Mirrors backend chat_upgrade.classify_call_quality thresholds.
+export function classifyCallQuality(lossPct, jitterMs, rttMs) {
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    const [loss, jitter, rtt] = [num(lossPct), num(jitterMs), num(rttMs)];
+    if ((loss !== null && loss >= 8) || (jitter !== null && jitter >= 80) || (rtt !== null && rtt >= 600)) return "poor";
+    if ((loss !== null && loss >= 3) || (jitter !== null && jitter >= 40) || (rtt !== null && rtt >= 300)) return "fair";
+    return "good";
+}
+
 function makeCallId() {
     return `call_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -30,6 +39,11 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     const [elapsed, setElapsed] = useState(0);
     const [minimized, setMinimized] = useState(false);
     const [speakerEnabled, setSpeakerEnabled] = useState(true);
+    const [quality, setQuality] = useState("good");
+    const roleRef = useRef(null); // "caller" drives ICE restart
+    const iceRestartsRef = useRef(0);
+    const callRef = useRef(null);
+    const startedAtRef = useRef(null);
     const pcRef = useRef(null);
     const streamRef = useRef(null);
     const audioRef = useRef(null);
@@ -93,6 +107,11 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
         setElapsed(0);
         setMinimized(false);
         setSpeakerEnabled(true);
+        setQuality("good");
+        roleRef.current = null;
+        iceRestartsRef.current = 0;
+        callRef.current = null;
+        startedAtRef.current = null;
         stopRing();
         onActiveChange?.(false);
     }, [call, onActiveChange, socket, stopRing]);
@@ -103,12 +122,44 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     }, [startRing, status, stopRing]);
 
     useEffect(() => {
-        if (status !== "connected") { setElapsed(0); return undefined; }
-        const startedAt = Date.now();
-        const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+        if (status !== "connected" && status !== "reconnecting") {
+            if (status !== "connecting") { setElapsed(0); startedAtRef.current = null; }
+            return undefined;
+        }
+        if (!startedAtRef.current) startedAtRef.current = Date.now();
+        const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)));
         tick();
         const timer = setInterval(tick, 1000);
         return () => clearInterval(timer);
+    }, [status]);
+
+    // Call-quality meter from getStats (loss/jitter/RTT), 3s cadence.
+    useEffect(() => {
+        if (status !== "connected" && status !== "reconnecting") return undefined;
+        let cancelled = false;
+        const sample = async () => {
+            const pc = pcRef.current;
+            if (!pc?.getStats) return;
+            try {
+                const stats = await pc.getStats();
+                let loss = null; let jitter = null; let rtt = null;
+                stats.forEach((r) => {
+                    if (r.type === "inbound-rtp" && r.kind === "audio") {
+                        const total = (r.packetsLost || 0) + (r.packetsReceived || 0);
+                        if (total > 0) loss = ((r.packetsLost || 0) / total) * 100;
+                        if (typeof r.jitter === "number") jitter = r.jitter * 1000;
+                    }
+                    if (r.type === "candidate-pair" && r.state === "succeeded"
+                        && typeof r.currentRoundTripTime === "number") {
+                        rtt = r.currentRoundTripTime * 1000;
+                    }
+                });
+                if (!cancelled) setQuality(classifyCallQuality(loss, jitter, rtt));
+            } catch (_) {}
+        };
+        sample();
+        const timer = setInterval(sample, 3000);
+        return () => { cancelled = true; clearInterval(timer); };
     }, [status]);
 
     const buildPeer = useCallback(async (callInfo) => {
@@ -136,10 +187,27 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
                 call_id: callInfo.call_id, data: event.candidate,
             });
         };
-        pc.onconnectionstatechange = () => {
-            if (pc.connectionState === "connected") { setStatus("connected"); setError(""); }
-            if (pc.connectionState === "failed") { setStatus("failed"); setError(tr("تعذر إكمال المكالمة. تحقق من اتصال الإنترنت وحاول مرة أخرى.")); }
-            if (["disconnected", "closed"].includes(pc.connectionState)) setStatus("ended");
+        pc.onconnectionstatechange = async () => {
+            if (pc.connectionState === "connected") { setStatus("connected"); setError(""); iceRestartsRef.current = 0; }
+            if (pc.connectionState === "disconnected") setStatus("reconnecting");
+            if (pc.connectionState === "closed") setStatus("ended");
+            if (["disconnected", "failed"].includes(pc.connectionState)
+                && roleRef.current === "caller" && callRef.current
+                && iceRestartsRef.current < 3) {
+                // WhatsApp/FaceTime-style recovery: ICE restart offer
+                // instead of dropping the call on a network blip.
+                iceRestartsRef.current += 1;
+                setStatus("reconnecting");
+                try {
+                    pc.restartIce?.();
+                    const offer = await pc.createOffer({ iceRestart: true, offerToReceiveAudio: true });
+                    await pc.setLocalDescription(offer);
+                    socket?.send({ type: "call_offer", to: callRef.current.peer_id, convo_id: callRef.current.convo_id, call_id: callRef.current.call_id, data: offer });
+                } catch (_) {}
+            } else if (pc.connectionState === "failed") {
+                setStatus("failed");
+                setError(tr("تعذر إكمال المكالمة. تحقق من اتصال الإنترنت وحاول مرة أخرى."));
+            }
         };
         pcRef.current = pc;
         for (const candidate of pendingIceRef.current.splice(0)) {
@@ -151,6 +219,8 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     const startOutgoing = useCallback(async () => {
         if (!other?.id || !convoId || !user?.id) return;
         const callInfo = { call_id: makeCallId(), convo_id: convoId, peer_id: other.id, peer_name: other.name };
+        roleRef.current = "caller";
+        callRef.current = callInfo;
         setCall(callInfo);
         setStatus("calling");
         setError("");
@@ -181,12 +251,23 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             if (!event || event.from === user.id || (convoId && event.convo_id !== convoId)) return;
             const info = { call_id: event.call_id, convo_id: event.convo_id, peer_id: event.from, peer_name: other?.name || tr("مكالمة واردة") };
             if (event.type === "call_invite") {
+                roleRef.current = "receiver";
+                callRef.current = info;
                 setCall(info);
                 setStatus("incoming");
                 setMinimized(false);
                 onActiveChange?.(true);
             } else if (event.type === "call_offer") {
-                pendingOfferRef.current = event;
+                if (pcRef.current && call?.call_id === event.call_id) {
+                    // ICE-restart renegotiation from the caller.
+                    roleRef.current = "receiver";
+                    pcRef.current.setRemoteDescription(event.data)
+                        .then(() => pcRef.current.createAnswer())
+                        .then(async (answer) => {
+                            await pcRef.current.setLocalDescription(answer);
+                            socket?.send({ type: "call_answer", to: event.from, convo_id: event.convo_id, call_id: event.call_id, data: answer });
+                        }).catch(() => {});
+                } else pendingOfferRef.current = event;
             } else if (event.type === "call_ice") {
                 const candidate = event.data;
                 if (pcRef.current) pcRef.current.addIceCandidate(candidate).catch(() => {});
@@ -259,6 +340,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
     }, [speakerEnabled]);
 
     const label = status === "incoming" ? tr("مكالمة واردة")
+        : status === "reconnecting" ? tr("جارٍ إعادة الاتصال")
         : status === "connected" ? tr("متصل")
             : status === "failed" ? tr("فشلت المكالمة")
                 : status === "ended" ? tr("انتهت المكالمة")
@@ -273,7 +355,7 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
             <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setMinimized(false)} className="min-w-0 flex-1 text-start px-2 py-1" aria-label={tr("العودة إلى المكالمة")}>
                     <span className="block truncate text-sm font-bold">{other?.name || call.peer_name || tr("مكالمة صوتية")}</span>
-                    <span className="block text-xs text-[#8bd9f4]">{label}{status === "connected" ? ` · ${duration}` : ""}</span>
+                    <span className="block text-xs text-[#8bd9f4]">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</span>
                 </button>
                 <button type="button" onClick={toggleMute} className={`h-10 w-10 rounded-xl grid place-items-center ${muted ? "bg-[#8bd9f4] text-[#07152f]" : "bg-white/10 text-white"}`} aria-label={muted ? tr("تشغيل الميكروفون") : tr("كتم الميكروفون")}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
                 <button type="button" onClick={() => cleanup(true)} className="h-10 w-10 rounded-xl bg-red-500 text-white grid place-items-center" aria-label={tr("إنهاء المكالمة")}><PhoneOff className="w-4 h-4" /></button>
@@ -290,8 +372,14 @@ export default function VoiceCallModal({ socket, convoId, other, user, start = f
                 <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs text-slate-200"><ShieldCheck className="w-4 h-4 text-[#8bd9f4]" />{tr("مكالمة صوتية آمنة")}</div>
                 <div className={`w-32 h-32 rounded-full mx-auto my-8 grid place-items-center bg-white/10 ring-1 ring-[#8bd9f4]/55 shadow-[0_0_0_18px_rgba(79,182,230,.09),0_0_40px_rgba(79,182,230,.22)] ${status === "calling" || status === "incoming" ? "animate-pulse" : ""}`}><UserRound className="w-14 h-14 text-[#8bd9f4]" /></div>
                 <h2 className="text-2xl font-bold tracking-tight">{other?.name || call?.peer_name || tr("مكالمة صوتية")}</h2>
-                <p className="text-sm text-slate-300 mt-2">{label}{status === "connected" ? ` · ${duration}` : ""}</p>
-                {status === "connected" && <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#2edca2]/35 bg-[#2edca2]/10 px-3 py-1.5 text-xs text-[#8cf0c6]"><span className="h-2 w-2 rounded-full bg-[#35e39e]" />{tr("اتصال محمي")}</div>}
+                <p className="text-sm text-slate-300 mt-2">{label}{(status === "connected" || status === "reconnecting") ? ` · ${duration}` : ""}</p>
+                {(status === "connected" || status === "reconnecting") && <div className="mt-4 flex items-center justify-center gap-2">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-[#2edca2]/35 bg-[#2edca2]/10 px-3 py-1.5 text-xs text-[#8cf0c6]"><span className="h-2 w-2 rounded-full bg-[#35e39e]" />{tr("اتصال محمي")}</span>
+                    <span data-testid="call-quality" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${quality === "poor" ? "border-red-400/40 bg-red-500/10 text-red-200" : quality === "fair" ? "border-amber-400/40 bg-amber-500/10 text-amber-200" : "border-white/15 bg-white/5 text-slate-200"}`}>
+                        <span className={`h-2 w-2 rounded-full ${quality === "poor" ? "bg-red-400" : quality === "fair" ? "bg-amber-400" : "bg-[#35e39e]"}`} />
+                        {quality === "poor" ? tr("جودة الاتصال ضعيفة") : quality === "fair" ? tr("جودة الاتصال متوسطة") : tr("جودة الاتصال جيدة")}
+                    </span>
+                </div>}
                 {error && <p className="text-xs text-red-200 mt-4">{error}</p>}
                 {status === "incoming" ? <div className="grid grid-cols-2 gap-4 mt-10 max-w-[300px] mx-auto">
                     <CallControl label={tr("قبول")} onClick={acceptIncoming} tone="accept"><Phone className="w-6 h-6" /></CallControl>

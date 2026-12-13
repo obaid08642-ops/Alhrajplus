@@ -122,3 +122,98 @@ export default function ChatSafetyBanner({ messages, currentUserId }) {
         </div>
     );
 }
+
+// Task B: hard-block verdict (422 from /chat/send or message_edited).
+// Appeal-safe UX: clear reason, the draft stays in the input for
+// edit & resend, and a false-positive review request that never
+// sends the message as-is.
+export function parseChatBlocked(error) {
+    const detail = error?.response?.data?.detail;
+    if (!detail || typeof detail !== "object"
+        || detail.code !== "chat_message_blocked") return null;
+    return detail;
+}
+
+const BLOCK_LABELS = {
+    external_link: () => tr("رابط خارجي"),
+    phone_number: () => tr("رقم هاتف"),
+    otp_code: () => tr("رمز تحقق"),
+};
+
+export function ChatBlockedNotice({ blocked, draftText, receiverId, onDismiss }) {
+    const [appealState, setAppealState] = useState(null);
+    if (!blocked) return null;
+    const appeal = async () => {
+        if (appealState === "busy" || appealState === "sent") return;
+        setAppealState("busy");
+        try {
+            await api.post("/chat/safety/appeal", {
+                text: draftText || "",
+                receiver_id: receiverId || null,
+            });
+            setAppealState("sent");
+            toast.success(tr("تم إرسال طلب المراجعة — لم تُرسل الرسالة"));
+        } catch (_) {
+            setAppealState("error");
+            toast.error(tr("تعذر إرسال طلب المراجعة"));
+        }
+    };
+    return (
+        <div
+            role="alert"
+            data-testid="chat-blocked-notice"
+            className="mx-3 mt-3 rounded-2xl border border-red-500/40 bg-red-500/10 p-3 text-[var(--text)]"
+        >
+            <div className="flex items-start gap-2">
+                <ShieldAlert className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0">
+                    <div className="font-arabic font-bold text-sm">
+                        {tr("لم تُرسل الرسالة: محتوى محظور في المحادثة")}
+                    </div>
+                    <p className="text-xs font-arabic-body text-[var(--text-muted)] mt-0.5">
+                        {tr("عدّل الرسالة في خانة الكتابة دون المحتوى المحظور ثم أعد الإرسال.")}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                        {(blocked.blocked_codes || []).map((code) => (
+                            <span
+                                key={code}
+                                data-testid={`chat-blocked-code-${code}`}
+                                className="text-[11px] font-arabic font-bold rounded-full bg-red-500/15 text-red-700 dark:text-red-300 px-2 py-0.5"
+                            >
+                                {BLOCK_LABELS[code] ? BLOCK_LABELS[code]() : code}
+                            </span>
+                        ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                        <button
+                            type="button"
+                            onClick={appeal}
+                            disabled={appealState === "busy" || appealState === "sent"}
+                            data-testid="chat-blocked-appeal-btn"
+                            className="rounded-full bg-[var(--surface-elevated)] border border-red-500/40 text-xs font-arabic font-bold px-3 py-1.5 disabled:opacity-50"
+                        >
+                            {appealState === "sent"
+                                ? tr("تم إرسال طلب المراجعة")
+                                : tr("أعتقد أن الحظر خطأ — طلب مراجعة")}
+                        </button>
+                        <Link
+                            to="/safety"
+                            className="text-xs font-arabic font-bold text-[var(--primary)] underline underline-offset-2"
+                        >
+                            {tr("اقرأ إرشادات السلامة")}
+                        </Link>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    onClick={onDismiss}
+                    aria-label={tr("إخفاء التحذير")}
+                    data-testid="chat-blocked-dismiss-btn"
+                    className="text-[var(--text-muted)] shrink-0"
+                >
+                    <X className="w-4 h-4" />
+                </button>
+            </div>
+        </div>
+    );
+}

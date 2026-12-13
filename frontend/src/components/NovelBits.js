@@ -264,7 +264,7 @@ export function PriceDropPanel({ listing }) {
     );
 }
 
-export function WantedMatches({ request }) {
+export function WantedMatches({ request, onChanged }) {
     const [items, setItems] = useState(null);
     const [busy, setBusy] = useState(false);
     const load = useCallback(() => {
@@ -281,6 +281,16 @@ export function WantedMatches({ request }) {
             });
             toast.success(tr("تم حفظ إعداد التنبيهات"));
             load();
+        } catch (e) { fail(e); }
+        finally { setBusy(false); }
+    };
+    const remove = async () => {
+        if (!window.confirm(tr("حذف الطلب"))) return;
+        setBusy(true);
+        try {
+            await api.delete(`/buy-requests/${request.id}`);
+            toast.success(tr("تم حذف طلب الشراء"));
+            onChanged?.();
         } catch (e) { fail(e); }
         finally { setBusy(false); }
     };
@@ -335,6 +345,11 @@ export function WantedMatches({ request }) {
                         {tr("وجدته — إغلاق الطلب")}
                     </button>
                 )}
+                <button type="button" disabled={busy} className={dangerBtn}
+                    data-testid={`buy-request-delete-${request.id}`}
+                    onClick={remove}>
+                    {tr("حذف الطلب")}
+                </button>
             </div>
         </div>
     );

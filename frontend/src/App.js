@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { HelmetProvider } from "react-helmet-async";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { I18nProvider, useI18n } from "@/contexts/I18nContext";
+import { I18nProvider, useI18n, tr } from "@/contexts/I18nContext";
 import { trackEvent, trackSessionHeartbeat } from "@/lib/analytics";
 import { registerPublicWebMcp } from "@/lib/webMcp";
 import { adminMfaEnrollmentRequired, canAccessAdmin } from "@/lib/accessControl";
@@ -20,7 +20,12 @@ import SiteBanner from "@/components/SiteBanner";
 import AuthCallback from "@/components/AuthCallback";
 import CountryPicker from "@/components/CountryPicker";
 import HomePage from "@/pages/HomePage";
-import { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage } from "@/pages/Auth";
+// Auth screens lazy: entry visitors (home/SEO landings) should not pay for them.
+const AuthModule = () => import("@/pages/Auth");
+const LoginPage = lazy(() => AuthModule().then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => AuthModule().then((m) => ({ default: m.RegisterPage })));
+const ForgotPasswordPage = lazy(() => AuthModule().then((m) => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => AuthModule().then((m) => ({ default: m.ResetPasswordPage })));
 import { NoIndexSEO } from "@/components/SEO";
 
 // Heavy pages — lazy loaded for faster initial bundle (saves ~300KB from main chunk)
@@ -258,6 +263,7 @@ function AppRouter() {
             <Route path="/about" element={<Layout><AboutPage /></Layout>} />
             <Route path="/contact" element={<Layout><ContactPage /></Layout>} />
             <Route path="/safety" element={<Layout><SafetyPage /></Layout>} />
+            <Route path="*" element={<><NoIndexSEO /><Layout><main className="mx-auto max-w-xl px-4 py-20 text-center" data-testid="not-found"><p className="text-5xl font-black text-[var(--text)]">404</p><h1 className="mt-3 text-xl font-bold text-[var(--text)]">{tr("الصفحة غير موجودة")}</h1><a href="/" className="mt-6 inline-block rounded-xl bg-[var(--primary)] px-5 py-3 text-sm font-bold text-[var(--primary-fg)]">{tr("العودة للرئيسية")}</a></main></Layout></>} />
         </Routes>
         </Suspense>
     );

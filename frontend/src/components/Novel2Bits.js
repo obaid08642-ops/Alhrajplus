@@ -6,6 +6,7 @@ import {
 import { toast } from "sonner";
 import api, { formatApiError } from "@/lib/api";
 import { tr } from "@/contexts/I18nContext";
+import MyListingPicker from "@/components/MyListingPicker";
 
 // Novel features round 2 UI: QR deal receipt (dual-confirm),
 // joint inspection checklist, community price vote, neighborhood
@@ -638,6 +639,8 @@ export function Novel2Hub({ user, countryCode, initialListingId }) {
                 <p className={muted}>
                     {tr("أدخل معرّف الإعلان لاستخدام إيصال QR وقائمة الفحص وتصويت السعر وحرارة الطلب والتفاوض المنظم")}
                 </p>
+                <MyListingPicker value={listingId} countryCode={countryCode}
+                    onChange={(id) => { setListingId(id); if (id) load(id); }} />
                 <div className="flex gap-2">
                     <input className={field} value={listingId}
                         aria-label={tr("معرّف الإعلان")}
