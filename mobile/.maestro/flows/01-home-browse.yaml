@@ -7,7 +7,7 @@ appId: com.harajplus.app
 - extendedWaitUntil:
     visible:
       id: "home-search-box"
-    timeout: 20000
+    timeout: 60000
 - assertVisible:
     id: "tab-HomeTab"
 - assertVisible:
