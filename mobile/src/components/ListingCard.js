@@ -106,7 +106,7 @@ export default function ListingCard({
                     <HighlightedText text={listing.title} query={highlightQuery} style={styles.textCoverTitle} />
                 </View>;
   if (wide) {
-    return <TouchableOpacity activeOpacity={0.9} onPress={open} style={[styles.wide, shadow.card]}>
+    return <TouchableOpacity activeOpacity={0.9} onPress={open} style={[styles.wide, shadow.card]} testID="listing-card">
                 <View style={styles.wideImgBox}>
                     {img ? <Image source={{
           uri: img
@@ -137,7 +137,7 @@ export default function ListingCard({
                 </View>
             </TouchableOpacity>;
   }
-  return <TouchableOpacity activeOpacity={0.85} onPress={open} style={[styles.card, shadow.card]}>
+  return <TouchableOpacity activeOpacity={0.85} onPress={open} style={[styles.card, shadow.card]} testID="listing-card">
             <View style={styles.imgBox}>
                 {img ? <Image source={{
           uri: img

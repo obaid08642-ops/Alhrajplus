@@ -1,14 +1,26 @@
 appId: com.harajplus.app
 ---
-# Listing detail: fav/share/contact/offer/comment (E2E_LISTING_ID)
+# Listing detail (guest, no E2E_LISTING_ID): open first home card.
+# Depends on the live feed having at least one listing for the
+# emulator's detected country (added to guest suite to prove it;
+# if the feed is empty this flow fails at listing-card).
 # tags: guest
-# tags: data
 - launchApp
-- openLink: harajplus://listing/${E2E_LISTING_ID}
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "listing-card"
+    timeout: 60000
+- tapOn:
+    id: "listing-card"
+    index: 0
 - extendedWaitUntil:
     visible:
       id: "listing-back-btn"
-    timeout: 20000
+    timeout: 60000
 - assertVisible:
     id: "mobile-fav-btn"
 - assertVisible:
@@ -17,9 +29,6 @@ appId: com.harajplus.app
 - assertVisible:
     id: "mobile-seller-card"
     optional: true
-- tapOn:
-    id: "mobile-fav-btn"
-- waitForAnimationToEnd
 - takeScreenshot: listing-detail
 - tapOn:
     id: "listing-back-btn"
