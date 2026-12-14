@@ -7,6 +7,13 @@ appId: com.harajplus.app
 # tags: guest
 - launchApp:
     clearState: true
+# Wait for home first: openLink during cold start (auth loading gate,
+# NavigationContainer not yet mounted) loses the deep link — that is
+# how run 49416215425 failed flow 04 (mobile-login-email never visible).
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 - openLink: harajplus://login
 - extendedWaitUntil:
     visible:
