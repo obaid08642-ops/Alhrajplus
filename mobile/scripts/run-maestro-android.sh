@@ -14,21 +14,41 @@
 #   script: bash mobile/scripts/run-maestro-android.sh
 set -u
 mkdir -p maestro-output
-adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk || exit 1
+if ! adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk > maestro-output/adb-install.txt 2>&1; then
+  cat maestro-output/adb-install.txt
+  echo "::error title=Maestro APK install failed::$(tail -n 5 maestro-output/adb-install.txt | tr '\n' ' ')"
+  exit 1
+fi
+cat maestro-output/adb-install.txt
 if [ "${SUITE:-guest}" = "full" ] && [ -n "${E2E_EMAIL:-}" ]; then
   maestro test --debug-output maestro-output \
     -e E2E_EMAIL="$E2E_EMAIL" -e E2E_PASSWORD="${E2E_PASSWORD:-}" \
     -e E2E_LISTING_ID="${E2E_LISTING_ID:-}" -e E2E_SELLER_ID="${E2E_SELLER_ID:-}" \
-    mobile/.maestro/flows
+    mobile/.maestro/flows 2>&1 | tee maestro-output/maestro-console.txt
+  status=${PIPESTATUS[0]}
 else
   maestro test --debug-output maestro-output \
     mobile/.maestro/flows/01-home-browse.yaml \
-    mobile/.maestro/flows/02-search-category.yaml
+    mobile/.maestro/flows/02-search-category.yaml 2>&1 | tee maestro-output/maestro-console.txt
+  status=${PIPESTATUS[0]}
 fi
-status=$?
 if [ "$status" -ne 0 ]; then
-  # Diagnose from the uploaded artifact, not the admin-only job log.
+  # Surface the failing flow/step in the public check annotation so the
+  # failure is diagnosable without admin-only job logs or artifact auth
+  # (first real Maestro run 49239873363 failed exit 1 with only
+  # "process '/usr/bin/sh' failed" visible publicly).
+  summary=$(grep -aiE 'FAILED|Assertion|assertVisible|extendedWaitUntil|tapOn|launchApp|openLink|Element|not found|timed out|Timeout' maestro-output/maestro-console.txt 2>/dev/null | tail -n 8 | tr '\n' ' ' | cut -c1-900)
+  [ -z "$summary" ] && summary=$(tail -n 8 maestro-output/maestro-console.txt 2>/dev/null | tr '\n' ' ' | cut -c1-900)
+  # Capture logcat BEFORE annotating: if the app crashed on launch
+  # (home-search-box never appears), the FATAL/AndroidRuntime lines are
+  # the root cause and must be in the public annotation too — the full
+  # logcat artifact needs auth. Runs 49239873363 + 49245025441 both
+  # failed this step in ~4m15s with nothing diagnosable publicly.
   adb logcat -d > maestro-output/logcat.txt 2>/dev/null || true
+  crash=$(grep -aE 'FATAL EXCEPTION|AndroidRuntime|ReactNativeJS.*(Error|error)|Process: com\.harajplus' maestro-output/logcat.txt 2>/dev/null | tail -n 6 | tr '\n' ' ' | cut -c1-700)
+  [ -n "$crash" ] && summary="$summary | LOGCAT: $crash"
+  echo "::error title=Maestro flows failed (exit $status)::$summary"
+  # Diagnose from the uploaded artifact, not the admin-only job log.
   adb exec-out screencap -p > maestro-output/failure-screen.png 2>/dev/null || true
   adb shell dumpsys activity top > maestro-output/activity-top.txt 2>/dev/null || true
 fi
