@@ -23,6 +23,7 @@ module.exports = ({ config }) => ({
       microphonePermission: "يستخدم التطبيق الميكروفون لإجراء المكالمات الصوتية والرسائل الصوتية"
     }]],
     ["./plugins/withCallKeepBranding"],
+    ["./plugins/withE2eAndroidArch"],
     ["@config-plugins/react-native-callkeep"],
     ["@maplibre/maplibre-react-native"]
   ),
