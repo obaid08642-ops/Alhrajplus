@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows, run INSIDE the emulator step.
+# Maestro Android guest/full flows (guest = 01+02+08+09+13, no secrets/data;
+# 03/11 need E2E_LISTING_ID/E2E_SELLER_ID, the rest need login), run INSIDE the emulator step.
 #
 # Why this file exists: reactivecircus/android-emulator-runner splits
 # its `script:` input by newlines and runs each line as a separate
@@ -29,7 +30,10 @@ if [ "${SUITE:-guest}" = "full" ] && [ -n "${E2E_EMAIL:-}" ]; then
 else
   maestro test --debug-output maestro-output \
     mobile/.maestro/flows/01-home-browse.yaml \
-    mobile/.maestro/flows/02-search-category.yaml 2>&1 | tee maestro-output/maestro-console.txt
+    mobile/.maestro/flows/02-search-category.yaml \
+    mobile/.maestro/flows/08-auction-deals-flights.yaml \
+    mobile/.maestro/flows/09-reels-story.yaml \
+    mobile/.maestro/flows/13-static-ai.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -ne 0 ]; then
