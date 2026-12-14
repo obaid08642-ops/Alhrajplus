@@ -151,19 +151,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
-            mkdir -p maestro-output
-            if [ "$SUITE" = "full" ] && [ -n "$E2E_EMAIL" ]; then
-              maestro test --debug-output maestro-output \
-                -e E2E_EMAIL="$E2E_EMAIL" -e E2E_PASSWORD="$E2E_PASSWORD" \
-                -e E2E_LISTING_ID="$E2E_LISTING_ID" -e E2E_SELLER_ID="$E2E_SELLER_ID" \
-                mobile/.maestro/flows
-            else
-              maestro test --debug-output maestro-output \
-                mobile/.maestro/flows/01-home-browse.yaml \
-                mobile/.maestro/flows/02-search-category.yaml
-            fi
+          script: bash mobile/scripts/run-maestro-android.sh
 
       - name: Upload Maestro screenshots/debug output
         if: always()
