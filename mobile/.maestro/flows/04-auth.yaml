@@ -1,12 +1,17 @@
 appId: com.harajplus.app
 ---
-# Auth: login validation, social buttons, register, forgot
+# Auth (guest-safe): login validation, social buttons, register, forgot.
+# No credential submit: a wrong-password attempt against the production
+# backend on every CI run risks auth rate-limit/lockout noise and depends
+# on backend wake-up; empty-submit validation covers the guest path.
 # tags: guest
 - launchApp:
     clearState: true
 - openLink: harajplus://login
-- assertVisible:
-    id: "mobile-login-email"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
 - assertVisible:
     id: "mobile-google-btn"
 - assertVisible:
@@ -16,18 +21,6 @@ appId: com.harajplus.app
     id: "mobile-login-submit"
 - waitForAnimationToEnd
 # Empty submit must stay on login (field validation), never crash/sign in.
-- assertVisible:
-    id: "mobile-login-email"
-- tapOn:
-    id: "mobile-login-email"
-- inputText: "e2e@example.com"
-- tapOn:
-    id: "mobile-login-password"
-- inputText: "wrong-password"
-- hideKeyboard
-- tapOn:
-    id: "mobile-login-submit"
-- waitForAnimationToEnd
 - assertVisible:
     id: "mobile-login-email"
 - tapOn:

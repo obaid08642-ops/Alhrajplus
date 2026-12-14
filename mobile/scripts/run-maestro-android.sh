@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 01+02+08+09+13, no secrets/data;
+# Maestro Android guest/full flows (guest = 01+02+04+08+09+13, no secrets/data;
 # 03/11 need E2E_LISTING_ID/E2E_SELLER_ID, the rest need login), run INSIDE the emulator step.
 #
 # Why this file exists: reactivecircus/android-emulator-runner splits
@@ -31,6 +31,7 @@ else
   maestro test --debug-output maestro-output \
     mobile/.maestro/flows/01-home-browse.yaml \
     mobile/.maestro/flows/02-search-category.yaml \
+    mobile/.maestro/flows/04-auth.yaml \
     mobile/.maestro/flows/08-auction-deals-flights.yaml \
     mobile/.maestro/flows/09-reels-story.yaml \
     mobile/.maestro/flows/13-static-ai.yaml 2>&1 | tee maestro-output/maestro-console.txt
