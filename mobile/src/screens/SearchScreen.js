@@ -461,7 +461,7 @@ export default function SearchScreen({
                     <TextInput value={q} onChangeText={v => {
           setQ(v);
           setShowSugg(true);
-        }} onSubmitEditing={() => runSearch()} placeholder={t("ابحث عن أي شيء...")} placeholderTextColor={colors.textMuted} style={s.searchInput} autoFocus={!initialQ} returnKeyType="search" />
+        }} onSubmitEditing={() => runSearch()} testID="search-input" placeholder={t("ابحث عن أي شيء...")} placeholderTextColor={colors.textMuted} style={s.searchInput} autoFocus={!initialQ} returnKeyType="search" />
                     {q.length > 0 ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("حذف البحث")} onPress={() => {
           setQ("");
           setResults([]);

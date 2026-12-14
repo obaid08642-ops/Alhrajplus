@@ -9,8 +9,11 @@ appId: com.harajplus.app
     timeout: 60000
 - tapOn:
     id: "home-search-box"
+# Language-independent: emulator/device language may be English, so wait
+# for the search input testID instead of Arabic placeholder text.
 - extendedWaitUntil:
-    visible: ".*بحث.*"
+    visible:
+      id: "search-input"
     timeout: 10000
 - inputText: "سيارة"
 - pressKey: Enter
