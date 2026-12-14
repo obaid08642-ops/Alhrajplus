@@ -23,8 +23,8 @@
     "tailwindcss-animate": "^1.0.7"
   },
   "scripts": {
-    "start": "craco start",
-    "build": "craco build",
+    "start": "node scripts/generate-logo-variants.js && craco start",
+    "build": "node scripts/generate-logo-variants.js && craco build",
     "test": "craco test"
   },
   "browserslist": {

@@ -21,3 +21,7 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# generated at build time by scripts/generate-logo-variants.js
+/public/logo-haraj-72.png
+/public/logo-haraj-320.png
