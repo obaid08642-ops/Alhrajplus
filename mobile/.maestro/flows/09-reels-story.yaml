@@ -3,6 +3,10 @@ appId: com.harajplus.app
 # Reels/story tab: swipe, exit
 # tags: guest
 - launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 - tapOn:
     id: "tab-ReelsTab"
 - waitForAnimationToEnd

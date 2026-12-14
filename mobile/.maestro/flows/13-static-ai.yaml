@@ -3,6 +3,10 @@ appId: com.harajplus.app
 # Static pages + AI assistant deep links
 # tags: guest
 - launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 - openLink: harajplus://page/terms
 - waitForAnimationToEnd
 - openLink: harajplus://page/privacy

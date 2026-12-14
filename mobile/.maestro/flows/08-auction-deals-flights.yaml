@@ -3,6 +3,10 @@ appId: com.harajplus.app
 # Auctions + deals + flights surfaces
 # tags: guest
 - launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 - openLink: harajplus://auctions
 - waitForAnimationToEnd
 - takeScreenshot: auctions
