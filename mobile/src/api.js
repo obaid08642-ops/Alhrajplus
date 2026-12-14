@@ -290,6 +290,19 @@ export async function clearToken() {
     await delStored(TOKEN_KEY);
     await delStored(REFRESH_KEY);
 }
+// True when any session credential is stored. Lets cold start skip the
+// /auth/me round-trip for guests: Navigation gates the whole UI on auth
+// loading, and a guest call against a sleeping backend (401 -> refresh
+// attempt -> second request) held the splash spinner past Maestro's
+// home wait in e2e runs 49077702640 / 49100590264.
+export async function hasStoredSession() {
+    try {
+        if (await getStored(TOKEN_KEY)) return true;
+        return !!(await getStored(REFRESH_KEY));
+    } catch (_) {
+        return false;
+    }
+}
 
 // D1: keep the server profile language (notification/email language) in sync
 // with the language picked on this device. Fire-and-forget: a failed sync

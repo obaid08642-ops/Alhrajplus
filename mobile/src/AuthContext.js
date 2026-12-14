@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import * as Linking from "expo-linking";
-import api, { saveToken, clearToken, syncProfileLanguage } from "./api";
+import api, { saveToken, clearToken, syncProfileLanguage, hasStoredSession } from "./api";
 import { currentLang } from "./I18nContext";
 import { unregisterForNotifications } from "./notifications";
 import { consumeOAuthPending } from "./oauthPending";
@@ -24,6 +24,12 @@ export function AuthProvider({ children }) {
 
     const fetchMe = useCallback(async () => {
         try {
+            // Guest fast path: no stored credential => no session to
+            // restore, so never block first frame on the network.
+            if (!(await hasStoredSession())) {
+                setUser(false);
+                return;
+            }
             const { data } = await api.get("/auth/me");
             setUser(data);
             syncLanguageIfNeeded(data);
