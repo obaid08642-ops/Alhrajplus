@@ -112,14 +112,14 @@ export default function MapScreen() {
   }, [nav]);
 
   if (loading) {
-    return <View style={styles.center}>
+    return <View style={styles.center} testID="map-screen">
       <ActivityIndicator size="large" color={theme.colors.primary} />
       <Text style={styles.loadingText}>{t("جاري تحميل الخريطة...")}</Text>
     </View>;
   }
 
   const chips = [["", t("الكل")], ["cars", t("سيارات")], ["realestate", t("عقارات")], ["phones", t("جوالات")], ["jobs", t("وظائف")], ["services", t("خدمات")]];
-  return <SafeAreaView style={styles.wrap}>
+  return <SafeAreaView style={styles.wrap} testID="map-screen">
     <View style={styles.header}>
       <Text style={styles.title}>{t("خريطة الإعلانات")}</Text>
       <Text style={styles.sub}>{visibleItems.length} {t("إعلان بالقرب منك")}</Text>
