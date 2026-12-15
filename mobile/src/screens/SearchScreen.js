@@ -478,7 +478,7 @@ export default function SearchScreen({
                         {imageBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Camera size={16} color={colors.primary} />}
                     </TouchableOpacity>}
                 </View>
-                <TouchableOpacity onPress={() => setFiltersOpen(true)} style={[s.filterBtn, activeFiltersCount > 0 && s.filterBtnActive]}>
+                <TouchableOpacity onPress={() => setFiltersOpen(true)} style={[s.filterBtn, activeFiltersCount > 0 && s.filterBtnActive]} testID="search-filters-btn">
                     <SlidersHorizontal size={18} color={activeFiltersCount > 0 ? "#fff" : colors.text} />
                     {activeFiltersCount > 0 && <View style={s.filterBadge}><Text style={s.filterBadgeText}>{activeFiltersCount}</Text></View>}
                 </TouchableOpacity>
@@ -664,7 +664,7 @@ function FiltersModal({
                 <View style={s.modalSheet}>
                     <View style={s.modalHead}>
                         <Text style={s.modalTitle}>{t("الفلاتر")}</Text>
-                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX}><X size={18} color={colors.text} /></TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={s.modalCloseX} testID="filters-modal-close"><X size={18} color={colors.text} /></TouchableOpacity>
                     </View>
                     <ScrollView style={{
           maxHeight: "75%"
