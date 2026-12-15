@@ -4,6 +4,7 @@ import api from "../api";
 import { SITE_URL } from "../siteConfig";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
+import { useAuth } from "../AuthContext";
 import { carInsights } from "../carInsights";
 
 /**
@@ -49,6 +50,7 @@ export function CarFileTrustBlockMobile({ carFile }) {
 
 export function MyCarsScreen({ navigation }) {
     const { t } = useI18n();
+    const { user } = useAuth();
     const [cars, setCars] = useState([]);
     const [error, setError] = useState("");
     const [form, setForm] = useState({ brand: "", model: "", year: "", mileage_km: "", plate: "" });
@@ -67,7 +69,7 @@ export function MyCarsScreen({ navigation }) {
             setError(e.response?.data?.detail || t("تعذر تحميل البيانات"));
         }
     }, [t]);
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => { if (user) load(); }, [load, user]);
 
     const loadDetail = useCallback(async (carId) => {
         try {
@@ -112,8 +114,15 @@ export function MyCarsScreen({ navigation }) {
     const unshare = (car) => call(() =>
         api.put(`/users/me/cars/${car.id}/share`, { enabled: false }), car.id);
 
+    if (!user) return (<View testID="my-cars-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+        <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+        <TouchableOpacity testID="my-cars-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+            <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+        </TouchableOpacity>
+    </View>);
+
     return (
-        <ScrollView style={styles.root} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingTop: 16 }]}>
+        <ScrollView testID="my-cars-screen" style={styles.root} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingTop: 16 }]}>
             <Text style={styles.title}>{t("ملف سيارتي")}</Text>
             <Text style={styles.muted}>
                 {t("سجل صيانة ومستندات سيارتك في مكان واحد، وتنبيه قبل انتهاء الاستمارة والفحص والتأمين، وبيع بضغطة واحدة بسجل يثق فيه المشتري")}

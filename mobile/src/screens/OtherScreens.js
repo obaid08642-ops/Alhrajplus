@@ -7,6 +7,7 @@ import { useCountry } from "../CountryContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
 import { useI18n } from "../I18nContext";
+import { useAuth } from "../AuthContext";
 import { promptFeatureBoost } from "../featureBoost";
 import { AppealBlockMobile, QualitySummaryMobile, ReconfirmPromptMobile } from "../components/SellerOpsBitsMobile";
 
@@ -74,8 +75,9 @@ export function FavoritesScreen() {
 }
 
 // ---------- WATCHLIST ----------
-export function WatchlistScreen() {
+export function WatchlistScreen({ navigation }) {
   const { t } = useI18n();
+  const { user } = useAuth();
   const { palette } = useThemeMode();
   const { dataVersion } = useCountry();
   const [items, setItems] = useState([]);
@@ -88,13 +90,19 @@ export function WatchlistScreen() {
     catch (_) { setItems([]); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);
-  useEffect(() => { load(); }, [load, dataVersion]);
+  useEffect(() => { if (user) load(); }, [load, dataVersion, user]);
   const remove = async (listingId) => {
     setBusy(listingId);
     try { await api.delete(`/watches/${listingId}`); setItems(rows => rows.filter(row => (row.listing_id || row.listing?.id) !== listingId)); }
     finally { setBusy(""); }
   };
-  return <SafeAreaView style={[styles.wrap, { backgroundColor: palette.bg }]}>
+  if (!user) return (<View testID="watchlist-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="watchlist-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
+  return <SafeAreaView testID="watchlist-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingTop: 8 }}><Bell size={21} color={theme.colors.primary} /><Text style={[styles.title, { color: palette.text, paddingHorizontal: 0 }]}>{t("قائمة المتابعة")}</Text></View>
     {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={({ item }) => { const listing = item.listing || item; const id = item.listing_id || listing?.id; return <View style={{ flex: 1, margin: 4 }}><ListingCard listing={listing} /><TouchableOpacity testID={`watch-remove-${id}`} disabled={busy === id} onPress={() => remove(id)} style={{ marginTop: 4, padding: 8, borderRadius: 9, backgroundColor: "#FEF2F2", flexDirection: "row", justifyContent: "center", gap: 5, alignItems: "center" }}><Trash2 size={14} color="#DC2626" /><Text style={{ color: "#B91C1C", fontWeight: "800", fontSize: 11 }}>{t("إلغاء المتابعة")}</Text></TouchableOpacity></View>; }} contentContainerStyle={{ padding: 8, paddingBottom: 130 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(false); }} />} ListEmptyComponent={<EmptyBlock text={t("لا توجد إعلانات في قائمة المتابعة")} />} {...FLAT_PERF} />}
   </SafeAreaView>;

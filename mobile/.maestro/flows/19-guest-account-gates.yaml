@@ -1,0 +1,40 @@
+appId: com.harajplus.app
+---
+# Guest gates for account-only deep links that previously rendered an
+# empty/error state for guests: watchlist, hidden-listings, my-cars
+# must show their login gate (never authed content, never a crash).
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://watchlist
+- extendedWaitUntil:
+    visible:
+      id: "watchlist-guest"
+    timeout: 60000
+- assertVisible:
+    id: "watchlist-guest-login-btn"
+- openLink: harajplus://hidden-listings
+- extendedWaitUntil:
+    visible:
+      id: "hidden-listings-guest"
+    timeout: 60000
+- assertVisible:
+    id: "hidden-listings-guest-login-btn"
+- openLink: harajplus://my-cars
+- extendedWaitUntil:
+    visible:
+      id: "my-cars-guest"
+    timeout: 60000
+- assertVisible:
+    id: "my-cars-guest-login-btn"
+- takeScreenshot: guest-account-gates
+- tapOn:
+    id: "my-cars-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
