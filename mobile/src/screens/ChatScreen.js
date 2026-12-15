@@ -291,7 +291,7 @@ export default function ChatScreen() {
                 </View>
                 <Text style={s.guestTitle}>{t("الرسائل")}</Text>
                 <Text style={s.guestSub}>{t("سجّل دخولك للتواصل مع البائعين والمشترين")}</Text>
-                <TouchableOpacity onPress={() => nav.navigate("Login")} style={s.guestBtn}>
+                <TouchableOpacity onPress={() => nav.navigate("Login")} style={s.guestBtn} testID="chat-guest-login-btn">
                     <Text style={s.guestBtnText}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
             </View>;

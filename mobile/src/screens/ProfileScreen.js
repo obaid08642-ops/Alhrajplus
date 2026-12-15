@@ -76,10 +76,10 @@ export default function ProfileScreen() {
           gap: 10,
           marginTop: 16
         }}>
-                        <TouchableOpacity onPress={() => nav.navigate("Login")} style={s.guestPrimaryBtn}>
+                        <TouchableOpacity onPress={() => nav.navigate("Login")} style={s.guestPrimaryBtn} testID="profile-guest-login-btn">
                             <Text style={s.guestPrimaryText}>{t("تسجيل الدخول")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => nav.navigate("Register")} style={s.guestSecondaryBtn}>
+                        <TouchableOpacity onPress={() => nav.navigate("Register")} style={s.guestSecondaryBtn} testID="profile-guest-register-btn">
                             <Text style={s.guestSecondaryText}>{t("حساب جديد")}</Text>
                         </TouchableOpacity>
                     </View>
