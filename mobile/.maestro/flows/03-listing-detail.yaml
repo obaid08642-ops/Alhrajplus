@@ -10,9 +10,12 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- extendedWaitUntil:
-    visible:
+# First card may sit below home header sections: scroll it into view
+# instead of asserting visibility at the top of the feed.
+- scrollUntilVisible:
+    element:
       id: "listing-card"
+    direction: DOWN
     timeout: 60000
 - tapOn:
     id: "listing-card"

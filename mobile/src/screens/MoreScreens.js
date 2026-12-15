@@ -64,9 +64,9 @@ export function CategoriesScreen({
             <Text style={s.catName}>{item.name || item.name_ar}</Text>
             {item.subcategories?.length > 0 && <Text style={s.catSubs}>{item.subcategories.length} {t("تصنيف فرعي")}</Text>}
         </TouchableOpacity>, [navigation, t]);
-  return <FlatList testID="categories-screen" data={cats} keyExtractor={c => String(c.key)} numColumns={2} contentContainerStyle={{
+  return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><FlatList data={cats} keyExtractor={c => String(c.key)} numColumns={2} contentContainerStyle={{
     padding: 10
-  }} renderItem={renderCat} {...FLAT_PERF} />;
+  }} renderItem={renderCat} {...FLAT_PERF} /></View>;
 }
 export function CategoryListingsScreen({
   route,

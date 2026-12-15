@@ -7,20 +7,38 @@ appId: com.harajplus.app
 - extendedWaitUntil:
     visible:
       id: "coins-balance"
-    timeout: 20000
+    timeout: 60000
 - assertVisible:
     id: "coins-wallet-card"
 - scroll
 - takeScreenshot: wallet
 - openLink: harajplus://seller-dashboard
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "seller-dashboard"
+    timeout: 60000
 - openLink: harajplus://my-reports
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "my-reports"
+    timeout: 60000
 - openLink: harajplus://viewings
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "viewings-screen"
+    timeout: 60000
 - openLink: harajplus://adjacent
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 60000
 - openLink: harajplus://trust
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "trust-sweep-screen"
+    timeout: 60000
 - openLink: harajplus://guides
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "guides-screen"
+    timeout: 60000
