@@ -1,0 +1,52 @@
+appId: com.harajplus.app
+---
+# Guest interactions round 3: home discovery scroll, country switcher
+# open/close (no country change), flights trip-type toggle (no booking),
+# AI history open + explicit close. testIDs verified on main af2e672, flow raised after #145 merged (main 53f71d2)
+# (CountrySwitcher.js, FlightsScreen.js, AIAssistantScreen.js) 2026-12-15.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scroll
+- scroll
+- takeScreenshot: home-scrolled
+- tapOn:
+    id: "country-switcher-btn"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: country-switcher
+- tapOn:
+    id: "country-switcher-close"
+    optional: true
+- waitForAnimationToEnd
+- openLink: harajplus://flights
+- extendedWaitUntil:
+    visible:
+      id: "flights-screen"
+    timeout: 60000
+- tapOn:
+    id: "flights-oneway"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "flights-round"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: flights-toggle
+- openLink: harajplus://ai
+- extendedWaitUntil:
+    visible:
+      id: "ai-history-btn"
+    timeout: 60000
+- tapOn:
+    id: "ai-history-btn"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "ai-history-close"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ai-history-closed
