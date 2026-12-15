@@ -1,0 +1,35 @@
+appId: com.harajplus.app
+---
+# Guest deep links: screens reachable by URL without login must render
+# their real screen (or guest gate), never crash or hang. No submits.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://offers
+- extendedWaitUntil:
+    visible:
+      id: "offers-screen"
+    timeout: 60000
+- takeScreenshot: guest-offers
+- openLink: harajplus://viewings
+- extendedWaitUntil:
+    visible:
+      id: "viewings-screen"
+    timeout: 60000
+- takeScreenshot: guest-viewings
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- takeScreenshot: guest-settings
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- takeScreenshot: guest-search-deeplink
