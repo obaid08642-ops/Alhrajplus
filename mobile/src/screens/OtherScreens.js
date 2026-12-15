@@ -64,7 +64,7 @@ export function FavoritesScreen() {
   const renderItem = useCallback(({
     item
   }) => <ListingCard listing={item} />, []);
-  return <SafeAreaView style={[styles.wrap, { backgroundColor: palette.bg }]}>
+  return <SafeAreaView testID="favorites-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
             <Text style={[styles.title, { color: palette.text }]}>{t("المفضلة")}</Text>
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
       padding: 8,
@@ -196,7 +196,7 @@ export function MyListingsScreen({
               {!!reconfirmDue[item.id] && <ReconfirmPromptMobile item={reconfirmDue[item.id]} onDone={() => load(false)} />}
             </View>}
         </View>, [toggleBoost, reconfirmDue, load, listingAction, busyId, palette, t]);
-  return <SafeAreaView style={[styles.wrap, { backgroundColor: palette.bg }]}>
+  return <SafeAreaView testID="my-listings-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
             <View style={styles.titleRow}>
                 <Text style={[styles.title, { color: palette.text }]}>{t("إعلاناتي")}</Text>
                 <TouchableOpacity onPress={() => navigation?.navigate?.("Post")} style={styles.addBtn} testID="mylistings-add-btn">

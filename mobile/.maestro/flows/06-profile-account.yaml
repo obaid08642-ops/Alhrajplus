@@ -1,6 +1,6 @@
 appId: com.harajplus.app
 ---
-# Profile + account menus (favorites/watchlist/my-listings/offers/following/saved)
+# Profile + account menus (favorites/my-listings/saved/following/notifications)
 # tags: auth
 - runFlow: ../subflows/login.yaml
 - tapOn:
@@ -12,14 +12,32 @@ appId: com.harajplus.app
 - scroll
 - takeScreenshot: profile
 - openLink: harajplus://favorites
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "favorites-screen"
+    timeout: 60000
 - openLink: harajplus://my-listings
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "my-listings-screen"
+    timeout: 60000
 - openLink: harajplus://saved-searches
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "saved-searches-screen"
+    timeout: 60000
 - openLink: harajplus://following
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "following-screen"
+    timeout: 60000
 - openLink: harajplus://notifications
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "notifications-screen"
+    timeout: 60000
 - openLink: harajplus://settings
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
