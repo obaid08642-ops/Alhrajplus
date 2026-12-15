@@ -1,0 +1,91 @@
+appId: com.harajplus.app
+---
+# Guest interactions: home lang toggle, AI entry visible, search extras,
+# listing-detail action buttons + more-menu open/close. Never submits,
+# never taps share/call/whatsapp (system sheets / external apps) and
+# never taps fav/offer/report (guest gates covered by deep-link flows).
+# All testIDs verified on main 64cc4e5 (HomeScreen/SearchScreen/
+# ListingDetailScreen via connector, 2026-12-15).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- assertVisible:
+    id: "home-lang-btn"
+- assertVisible:
+    id: "home-ai-assistant"
+    optional: true
+# Language toggle twice = back to the starting language; home must stay.
+- tapOn:
+    id: "home-lang-btn"
+- waitForAnimationToEnd
+- tapOn:
+    id: "home-lang-btn"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "home-search-box"
+# Search screen extras (trending/history are data-dependent: optional).
+- tapOn:
+    id: "home-search-box"
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 10000
+- assertVisible:
+    id: "search-trending"
+    optional: true
+- assertVisible:
+    id: "search-history"
+    optional: true
+- inputText: "iphone"
+- pressKey: Enter
+- waitForAnimationToEnd
+- takeScreenshot: search-interactions
+- pressKey: Back
+- waitForAnimationToEnd
+- tapOn:
+    id: "tab-HomeTab"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+# Listing detail actions (needs >=1 live listing, same as flow 03).
+- extendedWaitUntil:
+    visible:
+      id: "listing-card"
+    timeout: 60000
+- tapOn:
+    id: "listing-card"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+- assertVisible:
+    id: "listing-quick-facts"
+    optional: true
+- assertVisible:
+    id: "mobile-more-btn"
+    optional: true
+- tapOn:
+    id: "mobile-more-btn"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: listing-more-menu
+- pressKey: Back
+- waitForAnimationToEnd
+- assertVisible:
+    id: "listing-back-btn"
+- scroll
+- assertVisible:
+    id: "mobile-detail-safety-notice"
+    optional: true
+- assertVisible:
+    id: "mobile-report-btn"
+    optional: true
+- tapOn:
+    id: "listing-back-btn"

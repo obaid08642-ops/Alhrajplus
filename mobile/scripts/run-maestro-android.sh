@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23, no secrets;
+# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25, no secrets;
 # 03 opens the first home card so it needs >=1 live listing in the feed,
 # 11/14 need E2E_SELLER_ID, the rest need login), run INSIDE the emulator step.
 #
@@ -45,7 +45,9 @@ else
     mobile/.maestro/flows/20-guest-auth-map.yaml \
     mobile/.maestro/flows/21-guest-post-profile.yaml \
     mobile/.maestro/flows/22-guest-compare-market-verify.yaml \
-    mobile/.maestro/flows/23-guest-buy-support-carreport.yaml 2>&1 | tee maestro-output/maestro-console.txt
+    mobile/.maestro/flows/23-guest-buy-support-carreport.yaml \
+    mobile/.maestro/flows/24-guest-interactions.yaml \
+    mobile/.maestro/flows/25-guest-ai-market-interactions.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -ne 0 ]; then
