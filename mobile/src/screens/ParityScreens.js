@@ -11,13 +11,15 @@ import api, { formatApiError } from "../api";
 import { colors, shadow } from "../theme";
 import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
+import { useAuth } from "../AuthContext";
 import ListingCard from "../components/ListingCard";
 
 const rowsOf = (d) => (Array.isArray(d) ? d : d?.items || []);
 
 // ---------- HIDDEN LISTINGS (web AccountCollectionPage kind=hidden) ----------
-export function HiddenListingsScreen() {
+export function HiddenListingsScreen({ navigation }) {
     const { t } = useI18n();
+    const { user } = useAuth();
     const { country, dataVersion } = useCountry();
     const [items, setItems] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -32,7 +34,7 @@ export function HiddenListingsScreen() {
             setError(formatApiError(e.response?.data?.detail) || t("تعذر تحميل البيانات"));
         } finally { setLoading(false); }
     }, [country, t]);
-    useEffect(() => { load(); }, [load, dataVersion]);
+    useEffect(() => { if (user) load(); }, [load, dataVersion, user]);
     const unhide = async (id) => {
         setBusy(id);
         try {
@@ -42,9 +44,15 @@ export function HiddenListingsScreen() {
             setError(formatApiError(e.response?.data?.detail) || t("تعذر تنفيذ الإجراء"));
         } finally { setBusy(""); }
     };
+    if (!user) return (<View testID="hidden-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+      <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+      <TouchableOpacity testID="hidden-listings-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+        <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+      </TouchableOpacity>
+    </View>);
     if (loading) return <View style={s.center}><ActivityIndicator color={colors.primary} size="large" /></View>;
     return (
-        <View style={s.wrap}>
+        <View style={s.wrap} testID="hidden-listings-screen">
             {!!error && <Text style={s.error}>{error}</Text>}
             <FlatList
                 data={items} numColumns={2}
