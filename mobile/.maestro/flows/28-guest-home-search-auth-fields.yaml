@@ -1,0 +1,55 @@
+appId: com.harajplus.app
+---
+# Guest interactions round 5: home image-search entry + recommended/
+# recent sections (data-dependent, optional, picker NOT opened),
+# search screen filter/save entries (assert only, no save as guest),
+# login/register fields visible (no submit, no credentials).
+# testIDs verified on main 85a3cb7 (HomeScreen.js, HomeDiscovery.js,
+# SearchScreen.js, AuthScreens.js) 2026-12-15.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- assertVisible:
+    id: "home-image-search-btn"
+    optional: true
+- scroll
+- assertVisible:
+    id: "home-recommended"
+    optional: true
+- assertVisible:
+    id: "home-recent"
+    optional: true
+- takeScreenshot: home-recommended-recent
+- openLink: harajplus://search
+- waitForAnimationToEnd
+- assertVisible:
+    id: "mobile-image-search-btn"
+    optional: true
+- assertVisible:
+    id: "search-clear-filters"
+    optional: true
+- assertVisible:
+    id: "search-save-btn"
+    optional: true
+- takeScreenshot: guest-search-entries
+- openLink: harajplus://login
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- assertVisible:
+    id: "auth-header"
+    optional: true
+- assertVisible:
+    id: "mobile-login-password"
+    optional: true
+- takeScreenshot: guest-login-fields
+- openLink: harajplus://register
+- waitForAnimationToEnd
+- assertVisible:
+    id: "register-referral-input"
+    optional: true
+- takeScreenshot: guest-register-referral
