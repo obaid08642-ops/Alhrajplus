@@ -1,0 +1,30 @@
+appId: com.harajplus.app
+---
+# Guest deep links not covered by flows 01-17: reset-password form and
+# seller-tools (finance calculator renders for guests; bulk-import is
+# auth-only and must NOT appear). Assert only, never submit.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://reset-password
+- extendedWaitUntil:
+    visible:
+      id: "mobile-reset-token"
+    timeout: 60000
+- assertVisible:
+    id: "mobile-reset-password"
+- assertVisible:
+    id: "mobile-reset-submit"
+- takeScreenshot: guest-reset-password
+- openLink: harajplus://seller-tools
+- extendedWaitUntil:
+    visible:
+      id: "finance-calc"
+    timeout: 60000
+- assertNotVisible:
+    id: "bulk-import"
+- takeScreenshot: guest-seller-tools
