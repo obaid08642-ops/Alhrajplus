@@ -183,7 +183,7 @@ export function NotificationsScreen({
   if (!user) return <View style={s.center}><Text style={s.muted}>{t("يجب تسجيل الدخول أولاً")}</Text></View>;
   const markAll = async () => { try { await api.post("/notifications/read-all"); setItems(xs => xs.map(n => ({ ...n, read: true }))); } catch (e) { setError(e?.response?.data?.detail || t("تعذر تحديث الإشعارات")); } };
   if (loading) return <View style={s.center}><ActivityIndicator color={theme.colors.primary} /></View>;
-  return <View style={{ flex: 1, backgroundColor: palette.bg }}>
+  return <View testID="notifications-screen" style={{ flex: 1, backgroundColor: palette.bg }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 }}><Text style={s.pageTitle}>{t("الإشعارات")}</Text>{items.some(n => !n.read) && <TouchableOpacity onPress={markAll} style={{ flexDirection: "row", gap: 5, alignItems: "center", padding: 8 }}><CheckCheck size={18} color={theme.colors.primary} /><Text style={{ color: theme.colors.primary, fontWeight: "700" }}>{t("تعليم الكل كمقروء")}</Text></TouchableOpacity>}</View>
             {error ? <View style={{ marginHorizontal: 12, marginBottom: 10, padding: 10, borderRadius: 10, backgroundColor: "#FEE2E2", flexDirection: "row", justifyContent: "space-between", gap: 10 }}><Text style={{ color: "#B91C1C", flex: 1 }}>{error}</Text><TouchableOpacity onPress={load}><Text style={{ color: "#B91C1C", fontWeight: "700" }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}
             <FlatList
@@ -766,7 +766,7 @@ export function SavedSearchesScreen({
   return <View style={{
     flex: 1,
     backgroundColor: palette.bg
-  }}>
+  }} testID="saved-searches-screen"
             <Text style={{
       padding: 16,
       fontSize: 18,
@@ -853,7 +853,7 @@ export function FollowingScreen({
   return <ScrollView style={{
     flex: 1,
     backgroundColor: palette.bg
-  }}>
+  }} testID="following-screen"
             <Text style={{
       padding: 16,
       fontSize: 18,
