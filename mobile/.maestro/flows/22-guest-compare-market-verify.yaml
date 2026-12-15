@@ -1,0 +1,29 @@
+appId: com.harajplus.app
+---
+# Guest deep links no flow asserted yet: compare, market-report and
+# verify-seller. All three are public screens; each must render its
+# root testID for a guest (verify-seller-check is the check button,
+# never tapped/submitted here).
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://compare
+- extendedWaitUntil:
+    visible:
+      id: "compare-screen"
+    timeout: 60000
+- openLink: harajplus://market-report
+- extendedWaitUntil:
+    visible:
+      id: "market-report-screen"
+    timeout: 60000
+- openLink: harajplus://verify-seller
+- extendedWaitUntil:
+    visible:
+      id: "verify-seller-check"
+    timeout: 60000
+- takeScreenshot: guest-compare-market-verify

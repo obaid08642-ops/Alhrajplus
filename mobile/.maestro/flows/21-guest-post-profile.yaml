@@ -1,0 +1,35 @@
+appId: com.harajplus.app
+---
+# Guest gates no flow asserted yet: post (harajplus://post) and the
+# profile tab (harajplus://profile). Both must show their guest gate
+# with a login button; tapping post's login lands on the login form.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://post
+- extendedWaitUntil:
+    visible:
+      id: "post-guest"
+    timeout: 60000
+- assertVisible:
+    id: "post-guest-login-btn"
+- tapOn:
+    id: "post-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- openLink: harajplus://profile
+- extendedWaitUntil:
+    visible:
+      id: "profile-guest"
+    timeout: 60000
+- assertVisible:
+    id: "profile-guest-login-btn"
+- assertVisible:
+    id: "profile-guest-register-btn"
+- takeScreenshot: guest-post-profile

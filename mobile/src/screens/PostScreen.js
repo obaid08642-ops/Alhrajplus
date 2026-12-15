@@ -464,7 +464,7 @@ export default function PostScreen({
 
   const cat = useMemo(() => categories.find(c => c.key === form.category), [categories, form.category]);
   if (!user) {
-    return <View style={s.guestWrap}>
+    return <View style={s.guestWrap} testID="post-guest">
                 <Text style={s.guestTitle}>{t("سجّل دخولك للنشر")}</Text>
                 <TouchableOpacity onPress={() => navigation.navigate("Login")} style={s.guestBtn} testID="post-guest-login-btn">
                     <Text style={s.guestBtnText}>{t("تسجيل الدخول")}</Text>

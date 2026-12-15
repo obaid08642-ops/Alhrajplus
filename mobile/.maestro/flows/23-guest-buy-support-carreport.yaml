@@ -1,0 +1,29 @@
+appId: com.harajplus.app
+---
+# Guest deep links no flow asserted yet: buy-requests, support and
+# car-report/:carId. Root testIDs verified on current main
+# (WorkflowScreens.js buy-requests-screen/support-screen,
+# ParityScreens.js car-report-screen). Nothing is submitted here.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://buy-requests
+- extendedWaitUntil:
+    visible:
+      id: "buy-requests-screen"
+    timeout: 60000
+- openLink: harajplus://support
+- extendedWaitUntil:
+    visible:
+      id: "support-screen"
+    timeout: 60000
+- openLink: harajplus://car-report/1
+- extendedWaitUntil:
+    visible:
+      id: "car-report-screen"
+    timeout: 60000
+- takeScreenshot: guest-buy-support-carreport

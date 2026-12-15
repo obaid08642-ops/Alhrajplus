@@ -62,7 +62,7 @@ export default function ProfileScreen() {
       backgroundColor: palette.bg
     }}>
                 <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={palette.bg} />
-                <View style={[s.guestWrap, {
+                <View testID="profile-guest" style={[s.guestWrap, {
         paddingTop: insets.top + 60
       }]}>
                     <View style={s.guestAvatar}>
