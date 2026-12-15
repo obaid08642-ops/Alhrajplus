@@ -9,16 +9,37 @@ appId: com.harajplus.app
       id: "settings-screen"
     timeout: 60000
 - openLink: harajplus://settings/mfa
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "mfa-security-screen"
+    timeout: 60000
 - openLink: harajplus://settings/sessions
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "sessions"
+    timeout: 60000
 - openLink: harajplus://settings/notifications
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "notif-settings-screen"
+    timeout: 60000
 - openLink: harajplus://price-alerts
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "price-alerts"
+    timeout: 60000
 - openLink: harajplus://calls
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "call-history"
+    timeout: 60000
 - openLink: harajplus://settings/storefront
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "storefront-save"
+    timeout: 60000
 - openLink: harajplus://referral/leaderboard
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "referral-leaderboard-screen"
+    timeout: 60000

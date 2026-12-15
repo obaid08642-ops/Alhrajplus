@@ -397,7 +397,7 @@ export function MfaSecurityScreen({ navigation }) {
   };
   const shownCodes = setup?.recovery_codes || newRecoveryCodes;
   return (
-    <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={{ padding: 18 }}>
+    <ScrollView testID="mfa-security-screen" style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={{ padding: 18 }}>
       <Text style={s.pageTitle}>{t("التحقق بخطوتين")}</Text>
       <Text style={s.staticBody}>{status?.enabled ? t("الحماية مفعّلة لحسابك.") : t("أضف تطبيق مصادقة لحماية تسجيل الدخول.")}</Text>
       {status?.enabled ? <Text style={s.staticBody} testID="mobile-mfa-recovery-remaining">{t("رموز الاسترداد المتبقية")}: {status.recovery_codes_remaining ?? 0}</Text> : null}
@@ -986,7 +986,7 @@ export function NotifSettingsScreen() {
       fontWeight: "900",
       padding: 16
     }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
-  return <ScrollView style={{
+  return <ScrollView testID="notif-settings-screen" style={{
     flex: 1,
     backgroundColor: palette.bg
   }}>
