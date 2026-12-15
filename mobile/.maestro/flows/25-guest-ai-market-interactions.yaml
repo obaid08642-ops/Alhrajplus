@@ -1,0 +1,44 @@
+appId: com.harajplus.app
+---
+# Guest interactions round 2: AI assistant history open/close, auctions/
+# deals/flights scroll + Back. Never sends a message, never bids/books.
+# All testIDs verified on main d7060bd via flows 08/13 (2026-12-15).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://ai
+- extendedWaitUntil:
+    visible:
+      id: "ai-history-btn"
+    timeout: 60000
+- tapOn:
+    id: "ai-history-btn"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: ai-history
+- pressKey: Back
+- waitForAnimationToEnd
+- openLink: harajplus://auctions
+- extendedWaitUntil:
+    visible:
+      id: "auctions-screen"
+    timeout: 60000
+- scroll
+- scroll
+- takeScreenshot: auctions-scrolled
+- openLink: harajplus://deals
+- extendedWaitUntil:
+    visible:
+      id: "deals-screen"
+    timeout: 60000
+- scroll
+- openLink: harajplus://flights
+- extendedWaitUntil:
+    visible:
+      id: "flights-screen"
+    timeout: 60000
+- scroll
+- takeScreenshot: flights-scrolled
