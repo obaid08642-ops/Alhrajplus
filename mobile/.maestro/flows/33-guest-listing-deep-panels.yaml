@@ -1,0 +1,69 @@
+appId: com.harajplus.app
+---
+# Guest listing-detail deep panels: open first home card (same entry
+# as flow 03/29/31), assert carousel/type badge render, then scroll
+# through specs/valuation/condition/decision/public-replies/safety
+# panels. All panel asserts optional: which panels exist depends on
+# the listing's category/data. Read-only, no taps inside the listing.
+# testIDs verified on main 763e3bc 2026-12-16 (ListingDetailScreen.js
+# mobile-image-carousel/listing-type-badge, ListingSpecsMobile.js
+# listing-specs, ValuationPanelMobile.js valuation-*, ConditionBlock-
+# Mobile.js condition-block/disclaimer, DecisionNumbersMobile.js
+# decision-flags, PublicRepliesMobile.js mobile-public-replies,
+# TrustBitsMobile.js safety-tips/price-percentile-badge).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: "listing-card"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+- assertVisible:
+    id: "mobile-image-carousel"
+    optional: true
+- assertVisible:
+    id: "listing-type-badge"
+    optional: true
+- scroll
+- assertVisible:
+    id: "listing-specs"
+    optional: true
+- assertVisible:
+    id: "valuation-panel"
+    optional: true
+- assertVisible:
+    id: "valuation-position"
+    optional: true
+- scroll
+- assertVisible:
+    id: "condition-block"
+    optional: true
+- assertVisible:
+    id: "condition-disclaimer"
+    optional: true
+- assertVisible:
+    id: "decision-flags"
+    optional: true
+- scroll
+- assertVisible:
+    id: "price-percentile-badge"
+    optional: true
+- assertVisible:
+    id: "mobile-public-replies"
+    optional: true
+- scroll
+- assertVisible:
+    id: "safety-tips"
+    optional: true
+- takeScreenshot: listing-deep-panels
