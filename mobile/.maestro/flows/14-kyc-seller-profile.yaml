@@ -8,8 +8,19 @@ appId: com.harajplus.app
 # tags: guest
 # tags: data
 - launchApp
+# Wait for home first: openLink during cold start loses the deep link
+# (same failure class as flow 04 run 49416215425).
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 - openLink: harajplus://seller/${E2E_SELLER_ID}
-- waitForAnimationToEnd
+# Was optional-assert only; seller-profile-screen root testID landed in
+# #133, so the profile render is now a real assertion.
+- extendedWaitUntil:
+    visible:
+      id: "seller-profile-screen"
+    timeout: 60000
 - assertVisible:
     id: "seller-listings-more"
     optional: true
@@ -19,4 +30,7 @@ appId: com.harajplus.app
     id: "mobile-follow-btn"
     optional: true
 - waitForAnimationToEnd
+- assertVisible:
+    id: "mobile-login-email"
+    optional: true
 - takeScreenshot: seller-profile-guest-action
