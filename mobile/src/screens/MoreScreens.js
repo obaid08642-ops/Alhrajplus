@@ -54,7 +54,7 @@ export function CategoriesScreen({
     };
   }, [lang, country?.code]); // dialect labels follow country
   if (loading) return <SkeletonCategoryGrid count={10} />;
-  if (!cats.length) return <View style={s.center}><Text style={s.muted}>{t("لا توجد تصنيفات")}</Text></View>;
+  if (!cats.length) return <View style={s.center} testID="categories-screen"><Text style={s.muted}>{t("لا توجد تصنيفات")}</Text></View>;
   const renderCat = useCallback(({
     item
   }) => <TouchableOpacity onPress={() => navigation?.navigate?.("CategoryListings", {
@@ -64,7 +64,7 @@ export function CategoriesScreen({
             <Text style={s.catName}>{item.name || item.name_ar}</Text>
             {item.subcategories?.length > 0 && <Text style={s.catSubs}>{item.subcategories.length} {t("تصنيف فرعي")}</Text>}
         </TouchableOpacity>, [navigation, t]);
-  return <FlatList data={cats} keyExtractor={c => String(c.key)} numColumns={2} contentContainerStyle={{
+  return <FlatList testID="categories-screen" data={cats} keyExtractor={c => String(c.key)} numColumns={2} contentContainerStyle={{
     padding: 10
   }} renderItem={renderCat} {...FLAT_PERF} />;
 }
@@ -124,7 +124,7 @@ export function CategoryListingsScreen({
       id: item.id
     })} />
         </View>, [navigation]);
-  return <View style={[s.wrap, { backgroundColor: palette.bg }]}>
+  return <View style={[s.wrap, { backgroundColor: palette.bg }]} testID="category-listings-screen">
             <Text style={s.pageTitle}>{name || t("التصنيف")}</Text>
             {loading ? <View style={s.center}><ActivityIndicator color={theme.colors.primary} size="large" /></View> : <FlatList data={items} keyExtractor={item => String(item?.id)} numColumns={2} contentContainerStyle={{
       padding: 8,
