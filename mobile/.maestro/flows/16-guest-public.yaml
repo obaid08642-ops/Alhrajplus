@@ -1,0 +1,88 @@
+appId: com.harajplus.app
+---
+# Guest public surfaces + guest gates, staging-free: every screen a
+# guest can open without login/secrets/data, plus the auth-required
+# screens that must show their guest gate instead of crashing.
+# No submits: forms are asserted, never sent to the backend.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+# Public: guides, trust centre, adjacent (bundles/rental/barter)
+- openLink: harajplus://guides
+- extendedWaitUntil:
+    visible:
+      id: "guides-screen"
+    timeout: 60000
+- takeScreenshot: guest-guides
+- openLink: harajplus://trust
+- extendedWaitUntil:
+    visible:
+      id: "trust-sweep-screen"
+    timeout: 60000
+- takeScreenshot: guest-trust
+- openLink: harajplus://adjacent
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 60000
+- takeScreenshot: guest-adjacent
+# Public: compare, market report, verify seller, referral leaderboard
+- openLink: harajplus://compare
+- extendedWaitUntil:
+    visible:
+      id: "compare-screen"
+    timeout: 60000
+- openLink: harajplus://market-report
+- extendedWaitUntil:
+    visible:
+      id: "market-report-screen"
+    timeout: 60000
+- assertVisible:
+    id: "market-report-run"
+- openLink: harajplus://verify-seller
+- extendedWaitUntil:
+    visible:
+      id: "verify-seller-check"
+    timeout: 60000
+- openLink: harajplus://referral/leaderboard
+- extendedWaitUntil:
+    visible:
+      id: "referral-leaderboard-screen"
+    timeout: 60000
+# Public forms render for guests (assert only, never submit)
+- openLink: harajplus://support
+- extendedWaitUntil:
+    visible:
+      id: "support-screen"
+    timeout: 60000
+- openLink: harajplus://buy-requests
+- extendedWaitUntil:
+    visible:
+      id: "buy-requests-screen"
+    timeout: 60000
+# Guest gates: auth-required screens must gate, not crash
+- openLink: harajplus://price-alerts
+- extendedWaitUntil:
+    visible:
+      id: "price-alerts-guest"
+    timeout: 60000
+- openLink: harajplus://settings/sessions
+- extendedWaitUntil:
+    visible:
+      id: "sessions-guest"
+    timeout: 60000
+- openLink: harajplus://calls
+- extendedWaitUntil:
+    visible:
+      id: "call-history-guest"
+    timeout: 60000
+- openLink: harajplus://settings/storefront
+- extendedWaitUntil:
+    visible:
+      id: "storefront-guest"
+    timeout: 60000
+- takeScreenshot: guest-gates-16

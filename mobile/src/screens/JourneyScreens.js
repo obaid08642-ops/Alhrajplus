@@ -373,7 +373,7 @@ export function ReferralLeaderboardScreen() {
     return data;
   }, []);
   return (
-    <View style={[s.root, { backgroundColor: palette.bg }]}>
+    <View style={[s.root, { backgroundColor: palette.bg }]} testID="referral-leaderboard-screen">
       <View style={s.headRow}><Trophy size={21} color={colors.accent} /><Text style={[s.title, { color: palette.text }]}>{t("لوحة صدارة الإحالات")}</Text></View>
       <FlatList
         data={rows}
