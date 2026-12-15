@@ -27,6 +27,13 @@ const {
  * node exited 1 with diskFreeGB=74.7 and MemAvailable 10.9GB — the
  * system was fine, Metro hit Node's own default heap limit. So the
  * bundle node gets --max-old-space-size=6144 via react.nodeExecutableAndArgs.
+ * Run 49657261181 (#148) still failed the same task with MemAvailable
+ * ~11.1GB, so either that arg never reached the bundle process or Metro
+ * died for another reason its stdout would name. Now also: NODE_OPTIONS
+ * heap + CI=true on the bundle Exec tasks themselves, Metro capped to a
+ * single transform worker (extraPackagerArgs --max-workers 1, each extra
+ * worker is another heap), and bundle stdout/stderr tee'd to
+ * app/build/e2e-bundle.log whose tail the failure annotation prints.
  * Slower but survivable;
  * a finished build beats a fast dead one.
  *
@@ -70,6 +77,24 @@ module.exports = function withE2eAndroidArch(config) {
       "// 49648681793). Raise only the bundle node's old-space cap.",
       "react {",
       '    nodeExecutableAndArgs = ["node", "--max-old-space-size=6144"]',
+      '    extraPackagerArgs = ["--max-workers", "1"]',
+      "}",
+      "// Run 49657261181 still died in createBundleReleaseJsAndAssets with",
+      "// ~11.1GB MemAvailable, so set the heap on the Exec task env too",
+      "// (covers the case nodeExecutableAndArgs never reaches the process)",
+      "// and tee bundle output to a log the failure annotation can quote.",
+      "tasks.configureEach { t ->",
+      "    if (t.name.contains('createBundle')) {",
+      "        t.environment 'NODE_OPTIONS', '--max-old-space-size=6144'",
+      "        t.environment 'CI', 'true'",
+      "        t.doFirst {",
+      "            def logFile = new File(t.project.layout.buildDirectory.get().asFile, 'e2e-bundle.log')",
+      "            logFile.parentFile.mkdirs()",
+      "            def stream = new java.io.FileOutputStream(logFile)",
+      "            t.standardOutput = stream",
+      "            t.errorOutput = stream",
+      "        }",
+      "    }",
       "}",
       "",
     ].join("\n");
@@ -96,7 +121,9 @@ module.exports = function withE2eAndroidArch(config) {
         "        def diskGb = new File('/').usableSpace / 1073741824",
         "        def mem = ''",
         "        try { mem = new File('/proc/meminfo').readLines().find { it.startsWith('MemAvailable') } ?: '' } catch (Exception ignored) {}",
-        "        println '::error title=Gradle build failure::' + (chain.join(' | cause: ') + ' | diskFreeGB=' + diskGb.round(1) + ' | ' + mem).take(950)",
+        "        def bundleTail = ''",
+        "        try { def bf = new File(rootDir, 'app/build/e2e-bundle.log'); if (bf.exists()) { def lines = bf.readLines().findAll { it.trim() }; bundleTail = ' | bundleTail: ' + lines.takeRight(6).join(' ;; ').replaceAll(/\\s+/, ' ') } } catch (Exception ignored) {}",
+        "        println '::error title=Gradle build failure::' + (chain.join(' | cause: ') + ' | diskFreeGB=' + diskGb.round(1) + ' | ' + mem + bundleTail).take(1900)",
         "    }",
         "}",
         "",

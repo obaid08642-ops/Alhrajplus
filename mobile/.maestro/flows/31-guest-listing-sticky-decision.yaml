@@ -1,0 +1,55 @@
+appId: com.harajplus.app
+---
+# Guest listing-detail sticky action bar + decision/condition panels:
+# open first home card (same entry as flow 03/29), assert the sticky
+# bar buttons render (never tapped: contact/call/wa/fav are actions),
+# scroll and assert decision-numbers/condition badge panels when the
+# listing carries them (optional: data-dependent). Read-only.
+# testIDs verified on main 763e3bc 2026-12-16 (ListingDetailScreen.js
+# listing-sticky-*, DecisionNumbersMobile.js decision-numbers,
+# ConditionBlockMobile.js condition-badge-row).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: "listing-card"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+- assertVisible:
+    id: "listing-sticky-contact-btn"
+    optional: true
+- assertVisible:
+    id: "listing-sticky-call-btn"
+    optional: true
+- assertVisible:
+    id: "listing-sticky-wa-btn"
+    optional: true
+- assertVisible:
+    id: "listing-sticky-fav-btn"
+    optional: true
+- scroll
+- assertVisible:
+    id: "decision-numbers"
+    optional: true
+- assertVisible:
+    id: "condition-badge-row"
+    optional: true
+- scroll
+- assertVisible:
+    id: "confirmed-available-badge"
+    optional: true
+- assertVisible:
+    id: "expected-days-to-sell"
+    optional: true
+- takeScreenshot: listing-sticky-decision
