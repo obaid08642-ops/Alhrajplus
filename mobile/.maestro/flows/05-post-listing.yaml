@@ -5,10 +5,11 @@ appId: com.harajplus.app
 - runFlow: ../subflows/login.yaml
 - tapOn:
     id: "tab-fab-post"
+# 60s like every other flow: cold backend wake-up exceeds 20s regularly.
 - extendedWaitUntil:
     visible:
       id: "post-category-search"
-    timeout: 20000
+    timeout: 60000
 - tapOn:
     id: "post-category-search"
 - inputText: "سيارات"

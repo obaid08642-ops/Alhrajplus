@@ -35,7 +35,17 @@ appId: com.harajplus.app
     optional: true
 - waitForAnimationToEnd
 - openLink: harajplus://register
-- waitForAnimationToEnd
+# Register was screenshot-only; assert the phone field really rendered.
+- extendedWaitUntil:
+    visible:
+      id: "register-phone-input"
+    timeout: 60000
 - takeScreenshot: register
 - openLink: harajplus://forgot-password
-- waitForAnimationToEnd
+# Forgot was wait-only; assert the email field really rendered.
+- extendedWaitUntil:
+    visible:
+      id: "mobile-forgot-email"
+    timeout: 60000
+- assertVisible:
+    id: "mobile-forgot-submit"
