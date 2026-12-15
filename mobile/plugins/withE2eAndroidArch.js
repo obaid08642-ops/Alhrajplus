@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const {
+  withAppBuildGradle,
   withDangerousMod,
   withGradleProperties,
 } = require("@expo/config-plugins");
@@ -22,7 +23,11 @@ const {
  * node process — so heap is cut further (Gradle 2GB, Kotlin 512MB) to
  * leave room for Metro, and the annotation now walks the full cause
  * chain plus free disk / MemAvailable (the first annotation only showed
- * the wrapper exception). Slower but survivable;
+ * the wrapper exception). Run 49648681793 then proved the point: bundle
+ * node exited 1 with diskFreeGB=74.7 and MemAvailable 10.9GB — the
+ * system was fine, Metro hit Node's own default heap limit. So the
+ * bundle node gets --max-old-space-size=6144 via react.nodeExecutableAndArgs.
+ * Slower but survivable;
  * a finished build beats a fast dead one.
  *
  * Gated on GITHUB_ACTIONS, which GitHub sets and EAS/local builds do not:
@@ -54,6 +59,20 @@ module.exports = function withE2eAndroidArch(config) {
         gradleConfig.modResults.push({ type: "property", key, value });
       }
     }
+    return gradleConfig;
+  });
+  config = withAppBuildGradle(config, (gradleConfig) => {
+    gradleConfig.modResults.contents += [
+      "",
+      "// e2e Metro heap (GHA only, appended by withE2eAndroidArch):",
+      "// createBundleReleaseJsAndAssets node died at Node's default heap",
+      "// limit while the runner still had ~10.9GB MemAvailable (run",
+      "// 49648681793). Raise only the bundle node's old-space cap.",
+      "react {",
+      '    nodeExecutableAndArgs = ["node", "--max-old-space-size=6144"]',
+      "}",
+      "",
+    ].join("\n");
     return gradleConfig;
   });
   config = withDangerousMod(config, [

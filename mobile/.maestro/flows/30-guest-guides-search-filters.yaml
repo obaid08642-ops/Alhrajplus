@@ -1,0 +1,46 @@
+appId: com.harajplus.app
+---
+# Guest guides price hub + search filter chrome: guides screen
+# price-guides hub renders (data-dependent, optional), then search
+# screen: type a query, results chrome (save/clear/load-more when
+# present) asserted, never saved. Read-only guest search.
+# testIDs verified on main 85a3cb7 (TrustScreens.js price-guides-hub,
+# SearchScreen.js search-save-btn/search-clear-filters/search-load-more)
+# 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://guides
+- extendedWaitUntil:
+    visible:
+      id: "guides-screen"
+    timeout: 60000
+- scroll
+- assertVisible:
+    id: "price-guides-hub"
+    optional: true
+- takeScreenshot: guides-price-hub
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-input"
+- inputText: "iphone"
+- pressKey: Enter
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-save-btn"
+    optional: true
+- assertVisible:
+    id: "search-clear-filters"
+    optional: true
+- scroll
+- assertVisible:
+    id: "search-load-more"
+    optional: true
+- takeScreenshot: search-filters-chrome
