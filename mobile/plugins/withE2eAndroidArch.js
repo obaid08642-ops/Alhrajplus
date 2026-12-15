@@ -17,7 +17,12 @@ const {
  * fine intermittently that morning — the signature of the Gradle/Kotlin
  * daemons being OOM-killed under parallel native+Kotlin compilation,
  * not a code error. So: smaller heap, capped workers, no parallel
- * project execution, bounded Kotlin daemon. Slower but survivable;
+ * project execution, bounded Kotlin daemon. Run 49637013402 (2026-12-15)
+ * then failed in :app:createBundleReleaseJsAndAssets itself — the Metro
+ * node process — so heap is cut further (Gradle 2GB, Kotlin 512MB) to
+ * leave room for Metro, and the annotation now walks the full cause
+ * chain plus free disk / MemAvailable (the first annotation only showed
+ * the wrapper exception). Slower but survivable;
  * a finished build beats a fast dead one.
  *
  * Gated on GITHUB_ACTIONS, which GitHub sets and EAS/local builds do not:
@@ -30,10 +35,10 @@ module.exports = function withE2eAndroidArch(config) {
   config = withGradleProperties(config, (gradleConfig) => {
     const overrides = {
       reactNativeArchitectures: "x86_64",
-      "org.gradle.jvmargs": "-Xmx3072m -XX:MaxMetaspaceSize=512m",
+      "org.gradle.jvmargs": "-Xmx2048m -XX:MaxMetaspaceSize=384m",
       "org.gradle.workers.max": "1",
       "org.gradle.parallel": "false",
-      "kotlin.daemon.jvmargs": "-Xmx768m",
+      "kotlin.daemon.jvmargs": "-Xmx512m",
       "org.gradle.caching": "false",
       "android.enablePngCrunchInReleaseBuilds": "false",
       "android.enableMinifyInReleaseBuilds": "false",
@@ -66,9 +71,13 @@ module.exports = function withE2eAndroidArch(config) {
         "// is readable via the public check-runs annotations API.",
         "gradle.buildFinished { result ->",
         "    if (result.failure != null) {",
-        "        def msg = result.failure.toString().replaceAll(/\\s+/, ' ')",
-        "        def cause = result.failure.cause?.toString()?.replaceAll(/\\s+/, ' ') ?: ''",
-        "        println '::error title=Gradle build failure::' + (msg + ' | cause: ' + cause).take(900)",
+        "        def chain = []",
+        "        def cur = result.failure",
+        "        while (cur != null && chain.size() < 6) { chain << cur.toString().replaceAll(/\\s+/, ' '); cur = cur.cause }",
+        "        def diskGb = new File('/').usableSpace / 1073741824",
+        "        def mem = ''",
+        "        try { mem = new File('/proc/meminfo').readLines().find { it.startsWith('MemAvailable') } ?: '' } catch (Exception ignored) {}",
+        "        println '::error title=Gradle build failure::' + (chain.join(' | cause: ') + ' | diskFreeGB=' + diskGb.round(1) + ' | ' + mem).take(950)",
         "    }",
         "}",
         "",

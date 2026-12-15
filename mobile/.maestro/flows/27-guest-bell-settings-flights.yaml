@@ -1,0 +1,72 @@
+appId: com.harajplus.app
+---
+# Guest interactions round 4: home discovery sections (data-dependent,
+# optional), notification bell routes guests to Login (no submit),
+# settings dark-mode toggle twice + system theme, flights from/to
+# fields visible (picker not opened, no booking). testIDs verified on
+# main 85a3cb7 (HomeDiscovery.js, NotificationBell.js, MoreScreens.js
+# settings, FlightsScreen.js) 2026-12-15.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- assertVisible:
+    id: "home-discovery"
+    optional: true
+- assertVisible:
+    id: "home-stories"
+    optional: true
+- scroll
+- assertVisible:
+    id: "home-trending"
+    optional: true
+- takeScreenshot: home-discovery
+- scrollUntilVisible:
+    element:
+      id: "notification-bell-btn"
+    direction: UP
+    optional: true
+- tapOn:
+    id: "notification-bell-btn"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "mobile-login-email"
+    optional: true
+- takeScreenshot: guest-bell-login-gate
+- pressKey: Back
+- waitForAnimationToEnd
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- tapOn:
+    id: "settings-dark-toggle"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "settings-dark-toggle"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "settings-system-theme"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "settings-screen"
+- takeScreenshot: guest-settings-theme
+- openLink: harajplus://flights
+- extendedWaitUntil:
+    visible:
+      id: "flights-screen"
+    timeout: 60000
+- assertVisible:
+    id: "flights-from"
+    optional: true
+- assertVisible:
+    id: "flights-to"
+    optional: true
+- takeScreenshot: flights-fields
