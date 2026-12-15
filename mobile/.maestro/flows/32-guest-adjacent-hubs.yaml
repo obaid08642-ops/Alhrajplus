@@ -1,0 +1,45 @@
+appId: com.harajplus.app
+---
+# Guest adjacent-screen deal/trust hubs: open harajplus://adjacent,
+# switch to the dealtools tab (Novel2Hub) and the novel3 tab
+# (Novel3Hub) and assert each hub renders. Tab chips scroll
+# horizontally, so scrollUntilVisible RIGHT before tapping.
+# No submit/create taps — read-only guest browsing.
+# testIDs verified on main 763e3bc 2026-12-16 (AdjacentScreens.js
+# adjacent-tab-dealtools/adjacent-tab-novel3, Novel2Bits.js
+# novel2-hub, Novel3Bits.js novel3-hub).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://adjacent
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "adjacent-tab-dealtools"
+    direction: RIGHT
+    timeout: 60000
+- tapOn:
+    id: "adjacent-tab-dealtools"
+- extendedWaitUntil:
+    visible:
+      id: "novel2-hub"
+    timeout: 60000
+- takeScreenshot: adjacent-dealtools-hub
+- scrollUntilVisible:
+    element:
+      id: "adjacent-tab-novel3"
+    direction: RIGHT
+    timeout: 60000
+- tapOn:
+    id: "adjacent-tab-novel3"
+- extendedWaitUntil:
+    visible:
+      id: "novel3-hub"
+    timeout: 60000
+- takeScreenshot: adjacent-novel3-hub

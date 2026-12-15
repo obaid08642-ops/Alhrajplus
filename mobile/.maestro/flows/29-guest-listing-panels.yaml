@@ -1,0 +1,65 @@
+appId: com.harajplus.app
+---
+# Guest listing-detail deep panels: open first home card (same entry
+# as flow 03), scroll the detail page and assert the trust/price
+# panels render when the listing carries them (all optional: panels
+# are data-dependent). No contact/offer/bid taps — read-only.
+# testIDs verified on main 85a3cb7 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: "listing-card"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+- assertVisible:
+    id: "mobile-image-carousel"
+    optional: true
+- assertVisible:
+    id: "listing-type-badge"
+    optional: true
+- scroll
+- assertVisible:
+    id: "listing-specs"
+    optional: true
+- assertVisible:
+    id: "condition-block"
+    optional: true
+- scroll
+- assertVisible:
+    id: "identifiers-block"
+    optional: true
+- assertVisible:
+    id: "disclosure-block"
+    optional: true
+- scroll
+- assertVisible:
+    id: "price-trend"
+    optional: true
+- assertVisible:
+    id: "valuation-panel"
+    optional: true
+- scroll
+- assertVisible:
+    id: "quality-score-panel"
+    optional: true
+- assertVisible:
+    id: "heat-panel"
+    optional: true
+- assertVisible:
+    id: "safety-tips"
+    optional: true
+- takeScreenshot: listing-panels
+- tapOn:
+    id: "listing-back-btn"
