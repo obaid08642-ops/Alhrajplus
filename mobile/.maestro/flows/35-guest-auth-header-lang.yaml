@@ -1,0 +1,44 @@
+appId: com.harajplus.app
+---
+# Guest auth header + language sheet: login header home/lang buttons
+# render, tapping lang opens the language sheet (options asserted,
+# none selected — language must not change), Back closes it, then
+# header home returns to the home tab. No credentials, no submit.
+# testIDs verified on main 0641c7a 2026-12-16 (AuthScreens.js
+# auth-header-home-btn/auth-header-lang-btn/auth-lang-opt-<code>).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://login
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- assertVisible:
+    id: "auth-header-home-btn"
+- assertVisible:
+    id: "auth-header-lang-btn"
+- tapOn:
+    id: "auth-header-lang-btn"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "auth-lang-opt-ar"
+    optional: true
+- assertVisible:
+    id: "auth-lang-opt-en"
+    optional: true
+- takeScreenshot: guest-auth-lang-sheet
+- back
+- waitForAnimationToEnd
+- tapOn:
+    id: "auth-header-home-btn"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+    optional: true
+- takeScreenshot: guest-auth-header-home

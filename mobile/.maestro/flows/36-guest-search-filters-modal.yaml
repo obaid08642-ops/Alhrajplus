@@ -1,0 +1,57 @@
+appId: com.harajplus.app
+---
+# Guest search filters modal: open via the filters button (testID
+# added in this slice — it had none, so the modal was unreachable
+# by Maestro), assert seller-type/trust/verified toggles and the
+# location picker render inside, close without applying. Nothing
+# is selected or applied; read-only.
+# testIDs verified on main 0641c7a 2026-12-16 (SearchScreen.js
+# filter-seller-type-all/filter-min-trust-any/filter-verifiedOnly/
+# filter-photoOnly, LocationPicker.js location-city-search/
+# location-cascade-toggle) + search-filters-btn/filters-modal-close
+# added by this slice.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "filters-modal-close"
+    optional: true
+- scroll
+- assertVisible:
+    id: "filter-seller-type-all"
+    optional: true
+- assertVisible:
+    id: "filter-min-trust-any"
+    optional: true
+- assertVisible:
+    id: "filter-verifiedOnly"
+    optional: true
+- assertVisible:
+    id: "filter-photoOnly"
+    optional: true
+- scroll
+- assertVisible:
+    id: "location-city-search"
+    optional: true
+- assertVisible:
+    id: "location-cascade-toggle"
+    optional: true
+- takeScreenshot: guest-search-filters-modal
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

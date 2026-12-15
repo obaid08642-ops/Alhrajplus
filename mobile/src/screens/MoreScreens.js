@@ -766,7 +766,7 @@ export function SavedSearchesScreen({
   return <View style={{
     flex: 1,
     backgroundColor: palette.bg
-  }} testID="saved-searches-screen"
+  }} testID="saved-searches-screen">
             <Text style={{
       padding: 16,
       fontSize: 18,
@@ -853,7 +853,7 @@ export function FollowingScreen({
   return <ScrollView style={{
     flex: 1,
     backgroundColor: palette.bg
-  }} testID="following-screen"
+  }} testID="following-screen">
             <Text style={{
       padding: 16,
       fontSize: 18,
