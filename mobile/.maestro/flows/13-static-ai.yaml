@@ -11,9 +11,18 @@ appId: com.harajplus.app
       id: "home-search-box"
     timeout: 60000
 - openLink: harajplus://page/terms
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "static-page-title"
+    timeout: 60000
 - openLink: harajplus://page/privacy
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "static-page-title"
+    timeout: 60000
 - openLink: harajplus://ai
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "ai-history-btn"
+    timeout: 60000
 - takeScreenshot: ai-assistant

@@ -251,7 +251,7 @@ export function DealsScreen() {
                     <Text style={styles.dealBadgeText}>-{item.discount_pct}%</Text>
                 </View>}
         </View>, []);
-  return <SafeAreaView style={[styles.wrap, { backgroundColor: palette.bg }]}>
+  return <SafeAreaView testID="deals-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
             <View style={styles.hero}>
                 <Flame size={32} color="#EF4444" />
                 <View style={{

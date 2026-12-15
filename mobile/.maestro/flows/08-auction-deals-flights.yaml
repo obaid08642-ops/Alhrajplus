@@ -11,10 +11,19 @@ appId: com.harajplus.app
       id: "home-search-box"
     timeout: 60000
 - openLink: harajplus://auctions
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "auctions-screen"
+    timeout: 60000
 - takeScreenshot: auctions
 - scroll
 - openLink: harajplus://deals
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "deals-screen"
+    timeout: 60000
 - openLink: harajplus://flights
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "flights-screen"
+    timeout: 60000
