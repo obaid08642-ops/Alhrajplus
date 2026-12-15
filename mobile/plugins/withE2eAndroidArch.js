@@ -29,11 +29,11 @@ const {
  * bundle node gets --max-old-space-size=6144 via react.nodeExecutableAndArgs.
  * Run 49657261181 (#148) still failed the same task with MemAvailable
  * ~11.1GB, so either that arg never reached the bundle process or Metro
- * died for another reason its stdout would name. Now also: NODE_OPTIONS
- * heap + CI=true on the bundle Exec tasks themselves, Metro capped to a
+ * died for another reason its stdout would name. Metro is capped to a
  * single transform worker (extraPackagerArgs --max-workers 1, each extra
- * worker is another heap), and bundle stdout/stderr tee'd to
- * app/build/e2e-bundle.log whose tail the failure annotation prints.
+ * worker is another heap). The NODE_OPTIONS/CI/tee configureEach block
+ * tried in #150 was removed: createBundleReleaseJsAndAssets is a
+ * BundleHermesCTask with no environment() method (run 49663814613).
  * Slower but survivable;
  * a finished build beats a fast dead one.
  *
@@ -79,23 +79,17 @@ module.exports = function withE2eAndroidArch(config) {
       '    nodeExecutableAndArgs = ["node", "--max-old-space-size=6144"]',
       '    extraPackagerArgs = ["--max-workers", "1"]',
       "}",
-      "// Run 49657261181 still died in createBundleReleaseJsAndAssets with",
-      "// ~11.1GB MemAvailable, so set the heap on the Exec task env too",
-      "// (covers the case nodeExecutableAndArgs never reaches the process)",
-      "// and tee bundle output to a log the failure annotation can quote.",
-      "tasks.configureEach { t ->",
-      "    if (t.name.contains('createBundle')) {",
-      "        t.environment 'NODE_OPTIONS', '--max-old-space-size=6144'",
-      "        t.environment 'CI', 'true'",
-      "        t.doFirst {",
-      "            def logFile = new File(t.project.layout.buildDirectory.get().asFile, 'e2e-bundle.log')",
-      "            logFile.parentFile.mkdirs()",
-      "            def stream = new java.io.FileOutputStream(logFile)",
-      "            t.standardOutput = stream",
-      "            t.errorOutput = stream",
-      "        }",
-      "    }",
-      "}",
+      "// Run 49663814613 (#150) proved createBundleReleaseJsAndAssets is",
+      "// com.facebook.react.tasks.BundleHermesCTask, NOT an Exec task: it",
+      "// has no environment(String,String) method, so the NODE_OPTIONS /",
+      "// CI / standardOutput configureEach block added there killed the",
+      "// build at task-creation time (MissingMethodExecutionFailed,",
+      "// app/build.gradle line 198) before Metro even started. Removed.",
+      "// The heap therefore rides nodeExecutableAndArgs above (the",
+      "// documented RNGP knob) and Metro stays single-worker via",
+      "// extraPackagerArgs; this run is the first to actually test that",
+      "// combination. Bundle output tee is gone with the Exec block; the",
+      "// buildFinished annotation still prints the full cause chain.",
       "",
     ].join("\n");
     return gradleConfig;
