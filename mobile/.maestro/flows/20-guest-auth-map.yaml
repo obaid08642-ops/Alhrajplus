@@ -1,0 +1,30 @@
+appId: com.harajplus.app
+---
+# Guest deep links no flow asserted yet: forgot-password (form renders,
+# never submits), register (phone field renders, never submits), map
+# (search input renders — flow 02 only waitForAnimationToEnd on map).
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://forgot-password
+- extendedWaitUntil:
+    visible:
+      id: "mobile-forgot-email"
+    timeout: 60000
+- assertVisible:
+    id: "mobile-forgot-submit"
+- openLink: harajplus://register
+- extendedWaitUntil:
+    visible:
+      id: "register-phone-input"
+    timeout: 60000
+- openLink: harajplus://map
+- extendedWaitUntil:
+    visible:
+      id: "map-search-input"
+    timeout: 60000
+- takeScreenshot: guest-auth-map
