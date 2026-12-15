@@ -163,10 +163,10 @@ export default function ReelsScreen() {
     },
   })).current;
   if (loading) {
-    return <View style={styles.center}><ActivityIndicator color="#fff" /></View>;
+    return <View style={styles.center} testID="reels-screen"><ActivityIndicator color="#fff" /></View>;
   }
   if (loadError) {
-    return <View style={styles.center}>
+    return <View style={styles.center} testID="reels-screen">
                 <Film size={48} color="rgba(255,255,255,0.6)" />
                 <Text style={styles.emptyText}>{loadError}</Text>
                 <TouchableOpacity onPress={loadItems} style={styles.postCta} testID="reels-retry-btn">
@@ -175,7 +175,7 @@ export default function ReelsScreen() {
             </View>;
   }
   if (items.length === 0) {
-    return <View style={styles.center}>
+    return <View style={styles.center} testID="reels-screen">
                 <Film size={48} color="rgba(255,255,255,0.6)" />
                 <Text style={styles.emptyText}>{t("لا توجد قصص بعد")}</Text>
                 <TouchableOpacity onPress={() => nav.navigate("Post")} style={styles.postCta} testID="reels-empty-post-btn">
@@ -184,7 +184,7 @@ export default function ReelsScreen() {
             </View>;
   }
 
-  return <View style={styles.wrap} {...exitPan.panHandlers}>
+  return <View style={styles.wrap} testID="reels-screen" {...exitPan.panHandlers}>
             <StatusBar barStyle="light-content" backgroundColor="#000" />
             {/* Floating exit button — top-right, mirrors YT-Shorts × */}
             <TouchableOpacity

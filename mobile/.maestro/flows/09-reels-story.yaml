@@ -9,7 +9,10 @@ appId: com.harajplus.app
     timeout: 60000
 - tapOn:
     id: "tab-ReelsTab"
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "reels-screen"
+    timeout: 60000
 - takeScreenshot: reels
 - swipe:
     direction: UP
