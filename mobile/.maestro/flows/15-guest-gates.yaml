@@ -1,0 +1,55 @@
+appId: com.harajplus.app
+---
+# Guest gates: Chat tab, Profile tab and the post FAB must show their
+# guest login gate (never a crash, never authed content), and the gate
+# button must land on the real login screen.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+# Chat tab guest gate
+- tapOn:
+    id: "tab-ChatTab"
+- extendedWaitUntil:
+    visible:
+      id: "chat-guest-login-btn"
+    timeout: 60000
+- takeScreenshot: guest-chat-gate
+- tapOn:
+    id: "chat-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "tab-ProfileTab"
+    timeout: 60000
+# Profile tab guest gate (login + register entry points)
+- tapOn:
+    id: "tab-ProfileTab"
+- extendedWaitUntil:
+    visible:
+      id: "profile-guest-login-btn"
+    timeout: 60000
+- assertVisible:
+    id: "profile-guest-register-btn"
+- takeScreenshot: guest-profile-gate
+# Post FAB guest gate
+- tapOn:
+    id: "tab-fab-post"
+- extendedWaitUntil:
+    visible:
+      id: "post-guest-login-btn"
+    timeout: 60000
+- takeScreenshot: guest-post-gate
+- tapOn:
+    id: "post-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000

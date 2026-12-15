@@ -466,7 +466,7 @@ export default function PostScreen({
   if (!user) {
     return <View style={s.guestWrap}>
                 <Text style={s.guestTitle}>{t("سجّل دخولك للنشر")}</Text>
-                <TouchableOpacity onPress={() => navigation.navigate("Login")} style={s.guestBtn}>
+                <TouchableOpacity onPress={() => navigation.navigate("Login")} style={s.guestBtn} testID="post-guest-login-btn">
                     <Text style={s.guestBtnText}>{t("تسجيل الدخول")}</Text>
                 </TouchableOpacity>
             </View>;
