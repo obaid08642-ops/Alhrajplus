@@ -28,13 +28,21 @@ const {
  * system was fine, Metro hit Node's own default heap limit. So the
  * bundle node gets --max-old-space-size=6144 via react.nodeExecutableAndArgs.
  * Run 49657261181 (#148) still failed the same task with MemAvailable
- * ~11.1GB, so either that arg never reached the bundle process or Metro
- * died for another reason its stdout would name. Now also: NODE_OPTIONS
- * heap + CI=true on the bundle Exec tasks themselves, Metro capped to a
- * single transform worker (extraPackagerArgs --max-workers 1, each extra
- * worker is another heap), and bundle stdout/stderr tee'd to
- * app/build/e2e-bundle.log whose tail the failure annotation prints.
- * Slower but survivable;
+ * ~11.1GB. Reading BundleHermesCTask.kt shows nodeExecutableAndArgs IS
+ * the command prefix, so the heap arg reached the bundle node itself —
+ * but Metro's transform workers are child node processes that do not
+ * inherit a CLI --max-old-space-size; NODE_OPTIONS in the environment
+ * does propagate to them. #150 tried setting that via
+ * task.environment(), but createBundleReleaseJsAndAssets is a
+ * BundleHermesCTask (DefaultTask, not Exec) with no environment()
+ * method, so run 49663814613 died at Gradle configuration in 6m24s
+ * before bundling. Fix: nodeExecutableAndArgs now points at a wrapper
+ * script (android/e2e-node.sh, written by the dangerous mod below)
+ * that exports NODE_OPTIONS + CI=true, execs node with the heap flag,
+ * and tees output to app/build/e2e-bundle.log whose tail the failure
+ * annotation prints. Metro stays capped to a single transform worker
+ * (extraPackagerArgs --max-workers 1, each extra worker is another
+ * heap). Slower but survivable;
  * a finished build beats a fast dead one.
  *
  * Gated on GITHUB_ACTIONS, which GitHub sets and EAS/local builds do not:
@@ -74,27 +82,17 @@ module.exports = function withE2eAndroidArch(config) {
       "// e2e Metro heap (GHA only, appended by withE2eAndroidArch):",
       "// createBundleReleaseJsAndAssets node died at Node's default heap",
       "// limit while the runner still had ~10.9GB MemAvailable (run",
-      "// 49648681793). Raise only the bundle node's old-space cap.",
+      "// 49648681793), and again in run 49657261181 with the CLI heap",
+      "// flag set — Metro workers are child processes that only inherit",
+      "// NODE_OPTIONS from the environment. The bundle task is a",
+      "// BundleHermesCTask (DefaultTask, no environment() method; run",
+      "// 49663814613 died at configuration trying), so route node",
+      "// through android/e2e-node.sh, which exports NODE_OPTIONS +",
+      "// CI=true, adds the heap flag, and tees output to",
+      "// app/build/e2e-bundle.log for the failure annotation.",
       "react {",
-      '    nodeExecutableAndArgs = ["node", "--max-old-space-size=6144"]',
+      '    nodeExecutableAndArgs = ["bash", new File(rootDir, "e2e-node.sh").absolutePath]',
       '    extraPackagerArgs = ["--max-workers", "1"]',
-      "}",
-      "// Run 49657261181 still died in createBundleReleaseJsAndAssets with",
-      "// ~11.1GB MemAvailable, so set the heap on the Exec task env too",
-      "// (covers the case nodeExecutableAndArgs never reaches the process)",
-      "// and tee bundle output to a log the failure annotation can quote.",
-      "tasks.configureEach { t ->",
-      "    if (t.name.contains('createBundle')) {",
-      "        t.environment 'NODE_OPTIONS', '--max-old-space-size=6144'",
-      "        t.environment 'CI', 'true'",
-      "        t.doFirst {",
-      "            def logFile = new File(t.project.layout.buildDirectory.get().asFile, 'e2e-bundle.log')",
-      "            logFile.parentFile.mkdirs()",
-      "            def stream = new java.io.FileOutputStream(logFile)",
-      "            t.standardOutput = stream",
-      "            t.errorOutput = stream",
-      "        }",
-      "    }",
       "}",
       "",
     ].join("\n");
@@ -129,6 +127,26 @@ module.exports = function withE2eAndroidArch(config) {
         "",
       ].join("\n");
       fs.appendFileSync(buildGradle, hook);
+      // Node wrapper referenced by react.nodeExecutableAndArgs above:
+      // exports NODE_OPTIONS (inherited by Metro worker child
+      // processes, unlike a CLI heap flag) and tees bundle output to
+      // the log the failure annotation quotes.
+      const wrapper = [
+        "#!/usr/bin/env bash",
+        "# Written by withE2eAndroidArch (GHA e2e only). See plugin header.",
+        'export NODE_OPTIONS="--max-old-space-size=6144 ${NODE_OPTIONS:-}"',
+        "export CI=true",
+        'log="$(cd "$(dirname "$0")" && pwd)/app/build/e2e-bundle.log"',
+        'mkdir -p "$(dirname "$log")"',
+        'node --max-old-space-size=6144 "$@" 2>&1 | tee -a "$log"',
+        'exit "${PIPESTATUS[0]}"',
+        "",
+      ].join("\n");
+      fs.writeFileSync(
+        path.join(modConfig.modRequest.projectRoot, "android", "e2e-node.sh"),
+        wrapper,
+        { mode: 0o755 }
+      );
       return modConfig;
     },
   ]);
