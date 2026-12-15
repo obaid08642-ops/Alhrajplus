@@ -1,13 +1,29 @@
 appId: com.harajplus.app
 ---
-# Seller profile, company, my-applications (E2E_SELLER_ID)
+# Seller profile, company, my-applications (needs E2E_SELLER_ID of a real
+# seller/employer; my-applications renders its screen root for guests too,
+# the API call itself 401s into the error state)
 # tags: guest
 # tags: data
 - launchApp
+# Wait for home first: openLink during cold start loses the deep link.
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 - openLink: harajplus://seller/${E2E_SELLER_ID}
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "seller-profile-screen"
+    timeout: 60000
 - takeScreenshot: seller-profile
 - openLink: harajplus://company/${E2E_SELLER_ID}
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "company-page"
+    timeout: 60000
 - openLink: harajplus://my-applications
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "my-applications-screen"
+    timeout: 60000

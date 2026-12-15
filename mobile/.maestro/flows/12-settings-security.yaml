@@ -4,7 +4,10 @@ appId: com.harajplus.app
 # tags: auth
 - runFlow: ../subflows/login.yaml
 - openLink: harajplus://settings
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
 - openLink: harajplus://settings/mfa
 - waitForAnimationToEnd
 - openLink: harajplus://settings/sessions

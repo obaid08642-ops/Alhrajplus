@@ -256,7 +256,7 @@ export function SettingsScreen({
     bn: "বাংলা",
     fr: "Français"
   };
-  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]}>
+  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} testID="settings-screen">
             <Text style={s.pageTitle}>{t("الإعدادات")}</Text>
             <View style={s.menu}>
                 <TouchableOpacity style={s.menuItem} onPress={toggleDark} testID="settings-dark-toggle">

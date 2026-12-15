@@ -82,7 +82,7 @@ export function MyApplicationsScreen({ route, navigation }) {
     };
 
     return (
-        <ScrollView style={styles.wrap}
+        <ScrollView style={styles.wrap} testID="my-applications-screen"
             contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
             refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
             <View style={styles.tabRow}>

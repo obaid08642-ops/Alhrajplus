@@ -143,7 +143,7 @@ export default function SellerProfileScreen({
         <Text style={s.actionText}>{t("إعادة المحاولة")}</Text>
       </TouchableOpacity>
     </View>;
-  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]}>
+  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} testID="seller-profile-screen">
             <View style={[s.header, { paddingTop: 18 }]}>
                 <View style={s.avatar}>{(seller.store_logo || seller.avatar_url) ? <Image source={{ uri: seller.store_logo || seller.avatar_url }} style={{ width: 80, height: 80, borderRadius: 40 }} accessibilityLabel={seller.store_name || seller.name || ""} /> : <Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text>}</View>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color="#059669" accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
