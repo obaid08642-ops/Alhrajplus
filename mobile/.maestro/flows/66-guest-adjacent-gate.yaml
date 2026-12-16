@@ -1,0 +1,31 @@
+appId: com.harajplus.app
+---
+# Guest adjacent account tabs: bundles default shows login
+# gate (no authed load, no empty-list confusion), vacation
+# tab gate too, login button routes to auth.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://adjacent
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-guest"
+    timeout: 60000
+- assertVisible:
+    id: "adjacent-guest-login-btn"
+- tapOn:
+    id: "adjacent-tab-vacation"
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-guest"
+    timeout: 60000
+- tapOn:
+    id: "adjacent-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- takeScreenshot: guest-adjacent-gate

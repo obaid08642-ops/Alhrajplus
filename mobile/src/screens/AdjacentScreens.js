@@ -66,10 +66,15 @@ export function AdjacentScreen({ navigation, route }) {
     }[tab];
 
     const load = useCallback(() => {
-        if (!user) { setItems([]); return Promise.resolve(); }
+        // Guests: barter browse + deal-price history categories are
+        // public; bundles/reservations/rentals/deals/vacation are
+        // account-only and must not fire authed loads (401).
+        if (!user && tab !== "barter" && tab !== "deals") {
+            setItems([]); return Promise.resolve();
+        }
         const seq = ++seqRef.current;
         const jobs = [];
-        if (endpoint) {
+        if (endpoint && user) {
             setItems(null);
             jobs.push(api.get(endpoint).then(({ data }) => {
                 if (seqRef.current === seq) {
@@ -79,7 +84,7 @@ export function AdjacentScreen({ navigation, route }) {
                 if (seqRef.current === seq) setItems([]);
             }));
         }
-        if (tab === "vacation") {
+        if (tab === "vacation" && user) {
             jobs.push(api.get("/users/me/vacation")
                 .then(({ data }) => {
                     if (seqRef.current !== seq) return;
@@ -276,7 +281,20 @@ export function AdjacentScreen({ navigation, route }) {
             )}
             {tab === "novel3" && <Novel3Hub user={user} />}
 
-            {endpoint && (items === null ? (
+            {!user && ["bundles", "reservations", "rentals", "vacation"].includes(tab) && (
+                <View testID="adjacent-guest" style={s.card}>
+                    <Text style={s.body}>{t("يجب تسجيل الدخول أولاً")}</Text>
+                    <View style={s.actionsRow}>
+                        <TouchableOpacity testID="adjacent-guest-login-btn"
+                            onPress={() => navigation.navigate("Login")}
+                            style={s.primaryBtn}>
+                            <Text style={s.primaryBtnText}>{t("تسجيل الدخول")}</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            )}
+
+            {endpoint && user && (items === null ? (
                 <ActivityIndicator color={colors.primary} />
             ) : items.length === 0 ? (
                 <Text style={s.body}>{t("لا عناصر هنا بعد")}</Text>
@@ -487,7 +505,7 @@ export function AdjacentScreen({ navigation, route }) {
                 </View>
             )}
 
-            {tab === "vacation" && (
+            {tab === "vacation" && user && (
                 <View style={s.card}>
                     <View style={s.titleRow}>
                         <Palmtree size={18} color={colors.primary} />

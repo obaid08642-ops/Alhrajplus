@@ -1,0 +1,26 @@
+appId: com.harajplus.app
+---
+# Guest profile: login and register entries render,
+# register routes to auth form.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://profile
+- extendedWaitUntil:
+    visible:
+      id: "profile-guest"
+    timeout: 60000
+- assertVisible:
+    id: "profile-guest-login-btn"
+- assertVisible:
+    id: "profile-guest-register-btn"
+- tapOn:
+    id: "profile-guest-register-btn"
+- extendedWaitUntil:
+    visible:
+      id: "register-phone-input"
+    timeout: 60000
+- takeScreenshot: guest-profile-register

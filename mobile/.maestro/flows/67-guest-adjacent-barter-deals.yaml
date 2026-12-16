@@ -1,0 +1,24 @@
+appId: com.harajplus.app
+---
+# Guest adjacent public tabs: barter browse and deal-price
+# history render without login gate.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://adjacent
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 60000
+- tapOn:
+    id: "adjacent-tab-barter"
+- assertNotVisible:
+    id: "adjacent-guest"
+- tapOn:
+    id: "adjacent-tab-deals"
+- assertNotVisible:
+    id: "adjacent-guest"
+- takeScreenshot: guest-adjacent-barter-deals
