@@ -103,7 +103,10 @@ else
     mobile/.maestro/flows/78-guest-chat-deeplink-gate.yaml \
     mobile/.maestro/flows/79-guest-ai-empty-history.yaml \
     mobile/.maestro/flows/80-guest-login-fields.yaml \
-    mobile/.maestro/flows/81-guest-register-referral.yaml 2>&1 | tee maestro-output/maestro-console.txt
+    mobile/.maestro/flows/81-guest-register-referral.yaml \
+    mobile/.maestro/flows/82-guest-phone-verification-gate.yaml \
+    mobile/.maestro/flows/83-guest-forgot-fields.yaml \
+    mobile/.maestro/flows/84-guest-reset-fields.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -ne 0 ]; then

@@ -54,6 +54,14 @@ export default function PhoneVerificationScreen() {
     } finally { setBusy(false); }
   };
 
+  if (!user) {
+    return <View testID="phone-verification-guest" style={[s.wrap, { backgroundColor: palette.bg, alignItems: "center", justifyContent: "center" }]}>
+      <ShieldCheck size={40} color={colors.primary} />
+      <Text style={[s.title, { color: palette.text, marginTop: 16 }]}>{t("توثيق رقم الهاتف")}</Text>
+      <TouchableOpacity testID="phone-verification-guest-login-btn" onPress={() => nav.navigate("Login")} style={[s.submit, { backgroundColor: colors.primary, paddingHorizontal: 28, marginTop: 18 }]}><Text style={s.submitText}>{t("تسجيل الدخول")}</Text></TouchableOpacity>
+    </View>;
+  }
+
   return <ScrollView contentContainerStyle={[s.wrap, { backgroundColor: palette.bg }]} keyboardShouldPersistTaps="handled">
     <View style={[s.icon, { backgroundColor: `${colors.primary}18` }]}><ShieldCheck size={31} color={colors.primary} /></View>
     <Text style={[s.title, { color: palette.text }]}>{heading}</Text>
