@@ -1,0 +1,58 @@
+appId: com.harajplus.app
+---
+# Guest home language sheet + quick-action row. Read-only: the
+# language sheet is opened and its options asserted but NO option
+# is tapped (no language change), closed with Back (Modal
+# onRequestClose, HomeScreen.js TopBar). Quick actions are the 5
+# deterministic home-quick-<route> buttons (HomeScreen.js
+# QuickActions: Deals/Auctions/ReelsTab/Flights/Map); Deals is
+# tapped through to deals-screen (OtherScreens.js) and back.
+# supported langs incl. auto/ar/en: I18nContext.js SUPPORTED.
+# testIDs verified on main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- tapOn:
+    id: "home-lang-btn"
+- extendedWaitUntil:
+    visible:
+      id: "home-lang-opt-ar"
+    timeout: 60000
+- assertVisible:
+    id: "home-lang-opt-auto"
+- assertVisible:
+    id: "home-lang-opt-en"
+- takeScreenshot: guest-home-lang-sheet
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "home-quick-Deals"
+    direction: DOWN
+- assertVisible:
+    id: "home-quick-Auctions"
+- assertVisible:
+    id: "home-quick-ReelsTab"
+- assertVisible:
+    id: "home-quick-Flights"
+- assertVisible:
+    id: "home-quick-Map"
+- takeScreenshot: guest-home-quick-actions
+- tapOn:
+    id: "home-quick-Deals"
+- extendedWaitUntil:
+    visible:
+      id: "deals-screen"
+    timeout: 60000
+- takeScreenshot: guest-home-quick-deals
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000

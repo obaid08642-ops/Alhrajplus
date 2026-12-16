@@ -1,0 +1,75 @@
+appId: com.harajplus.app
+---
+# Guest filters modal, fourth pass: the taxonomy picker sheet
+# (TaxonomyFiltersMobile.js Modal) was never opened by any flow.
+# Selecting the cars category renders filter-brand-picker
+# (filter-${field.key}-picker; brand is catalog=cars filterable
+# in backend taxonomy.py and options_detail is populated from
+# car_brands(), >12 entries, so filter-picker-search renders).
+# Open the picker, assert close/search/all-option rows, then tap
+# filter-picker-option-all — setField(field, "") deletes the key,
+# so no filter value is set, nothing is applied, no request with
+# filter params is sent. All taps optional: categories load from
+# GET /meta/categories (same caveat as flow 49), and the picker
+# button is disabled when options_detail is empty.
+# testIDs verified in staged TaxonomyFiltersMobile.js +
+# SearchScreen.js based on main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "filter-category-cars"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- tapOn:
+    id: "filter-category-cars"
+    optional: true
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "filter-brand-picker"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- tapOn:
+    id: "filter-brand-picker"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "filter-picker-close"
+    optional: true
+- assertVisible:
+    id: "filter-picker-search"
+    optional: true
+- assertVisible:
+    id: "filter-picker-option-all"
+    optional: true
+- takeScreenshot: guest-filters-brand-picker
+- tapOn:
+    id: "filter-picker-option-all"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-clear-btn"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

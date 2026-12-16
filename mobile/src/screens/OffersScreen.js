@@ -36,7 +36,12 @@ export default function OffersScreen() {
   };
   const openCounter = (offer) => { setCounter(offer); setCounterAmount(String(offer.amount || "")); };
 
-  if (!user) return <View style={[s.center, { backgroundColor: palette.bg }]}><Text style={{ color: palette.text }}>{t("سجل الدخول لإدارة عروضك")}</Text></View>;
+  if (!user) return (<View testID="offers-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("سجل الدخول لإدارة عروضك")}</Text>
+    <TouchableOpacity testID="offers-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
   return <ScrollView testID="offers-screen" style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={[s.content, { paddingTop: 18 }]}>
     <Text style={[s.title, { color: palette.text }]}>{t("العروض والمفاوضات")}</Text>
     <Text style={[s.sub, { color: palette.textMuted }]}>{t("العروض الواردة والصادرة مع الصلاحية والعروض المضادة")}</Text>

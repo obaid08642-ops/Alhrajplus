@@ -541,7 +541,7 @@ export default function SearchScreen({
                     {trending.map((h, i) => {
         const text = typeof h === "string" ? h : h.query || h.text || h.term || "";
         if (!text) return null;
-        return <TouchableOpacity key={i} onPress={() => { setQ(text); runSearch(text); }} style={s.suggRow}>
+        return <TouchableOpacity key={i} onPress={() => { setQ(text); runSearch(text); }} style={s.suggRow} testID={`search-trending-item-${i}`}>
                                 <Search size={13} color={colors.textMuted} />
                                 <Text style={s.suggText}>{text}</Text>
                             </TouchableOpacity>;
@@ -557,7 +557,7 @@ export default function SearchScreen({
         const text = typeof h === "string" ? h : h.query || h.text || "";
         if (!text) return null;
         return <View key={h.id || i} style={{ flexDirection: "row", alignItems: "center" }}>
-                            <TouchableOpacity onPress={() => { setQ(text); runSearch(text); }} style={[s.suggRow, { flex: 1 }]}>
+                            <TouchableOpacity onPress={() => { setQ(text); runSearch(text); }} style={[s.suggRow, { flex: 1 }]} testID={`search-history-item-${i}`}>
                                 <Search size={13} color={colors.textMuted} />
                                 <Text style={s.suggText}>{text}</Text>
                             </TouchableOpacity>
@@ -674,7 +674,7 @@ function FiltersModal({
                         {/* Sort */}
                         <Text style={s.sectionLabel}>{t("الترتيب")}</Text>
                         <View style={s.tagsRow}>
-                            {SORT_OPTIONS.map(opt => <TouchableOpacity key={opt.key} onPress={() => setLocal({
+                            {SORT_OPTIONS.map(opt => <TouchableOpacity key={opt.key} testID={`filter-sort-${opt.key}`} onPress={() => setLocal({
               ...local,
               sort: opt.key
             })} style={[s.tag, local.sort === opt.key && s.tagActive]}>
@@ -691,12 +691,12 @@ function FiltersModal({
                             <TextInput value={local.priceMin} onChangeText={v => setLocal({
               ...local,
               priceMin: v.replace(/[^0-9.]/g, "")
-            })} placeholder={t("من")} placeholderTextColor={colors.textMuted} keyboardType="numeric" style={s.priceInput} />
+            })} placeholder={t("من")} placeholderTextColor={colors.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-min" />
                             <Text style={s.priceDash}>—</Text>
                             <TextInput value={local.priceMax} onChangeText={v => setLocal({
               ...local,
               priceMax: v.replace(/[^0-9.]/g, "")
-            })} placeholder={t("إلى")} placeholderTextColor={colors.textMuted} keyboardType="numeric" style={s.priceInput} />
+            })} placeholder={t("إلى")} placeholderTextColor={colors.textMuted} keyboardType="numeric" style={s.priceInput} testID="filter-price-max" />
                         </View>
 
                         {/* Slice C trust filters */}
@@ -736,7 +736,7 @@ function FiltersModal({
                             }}
                         />
                         {(local.locationId || local.city) ? (
-                            <TouchableOpacity onPress={() => setLocal({ ...local, location: {}, locationId: null, locationLabel: "", city: "" })} style={{ alignSelf: "flex-start", marginTop: 6 }}>
+                            <TouchableOpacity testID="filter-location-clear" onPress={() => setLocal({ ...local, location: {}, locationId: null, locationLabel: "", city: "" })} style={{ alignSelf: "flex-start", marginTop: 6 }}>
                                 <Text style={{ color: colors.danger || "#ef4444", fontSize: 11, fontWeight: "700" }}>{t("مسح فلتر الموقع")}</Text>
                             </TouchableOpacity>
                         ) : null}
@@ -744,7 +744,7 @@ function FiltersModal({
                         {/* Category */}
                         <Text style={s.sectionLabel}>{t("التصنيف")}</Text>
                         <View style={s.tagsRow}>
-                            {categories.filter(c => c.key !== "all").map(c => <TouchableOpacity key={c.key} onPress={() => setLocal({
+                            {categories.filter(c => c.key !== "all").map(c => <TouchableOpacity key={c.key} testID={`filter-category-${c.key}`} onPress={() => setLocal({
               ...local,
               category: local.category === c.key ? "" : c.key,
               subcategory: "",
@@ -758,7 +758,7 @@ function FiltersModal({
                         {local.category ? <>
                             <Text style={s.sectionLabel}>{t("التصنيف الفرعي")}</Text>
                             <View style={s.tagsRow}>
-                                {(categories.find(c => c.key === local.category)?.subcategories || []).map(sub => <TouchableOpacity key={sub.key} onPress={() => setLocal({
+                                {(categories.find(c => c.key === local.category)?.subcategories || []).map(sub => <TouchableOpacity key={sub.key} testID={`filter-subcategory-${sub.key}`} onPress={() => setLocal({
               ...local,
               subcategory: local.subcategory === sub.key ? "" : sub.key
             })} style={[s.tag, local.subcategory === sub.key && s.tagActive]}>
@@ -796,10 +796,10 @@ function FiltersModal({
               hasRealPrice: false,
               photoOnly: false
             });
-          }} style={s.clearBtn}>
+          }} style={s.clearBtn} testID="filters-clear-btn">
                             <Text style={s.clearText}>{t("مسح")}</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={apply} style={s.applyBtn}>
+                        <TouchableOpacity onPress={apply} style={s.applyBtn} testID="filters-apply-btn">
                             <Check size={16} color="#fff" />
                             <Text style={s.applyText}>{t("تطبيق")}</Text>
                         </TouchableOpacity>

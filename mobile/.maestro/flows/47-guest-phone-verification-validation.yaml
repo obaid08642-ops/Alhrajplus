@@ -1,0 +1,39 @@
+appId: com.harajplus.app
+---
+# Guest phone-verification validation: PhoneVerification was the
+# only user screen in the Stack with no deep-link entry in
+# mobile/App.js linking (57 stack screens audited 2026-12-16;
+# the other unlinked ones are Main, SavedSearchResults which
+# needs a params object, and AdminDashboard which stays
+# unlinked deliberately). This slice adds
+# PhoneVerification: "phone-verification".
+# Flow types a 2-digit number and taps submit: start() rejects
+# fewer than 6 digits client-side (PhoneVerificationScreen.js)
+# and renders phone-verification-error with NO network call
+# and NO SMS sent, so this is deterministic and safe for a
+# guest. The confirm-stage code field is never reached.
+# testIDs verified on main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://phone-verification
+- extendedWaitUntil:
+    visible:
+      id: "phone-verification-phone"
+    timeout: 60000
+- assertVisible:
+    id: "phone-verification-submit"
+- tapOn:
+    id: "phone-verification-phone"
+- inputText: "12"
+- hideKeyboard
+- tapOn:
+    id: "phone-verification-submit"
+- extendedWaitUntil:
+    visible:
+      id: "phone-verification-error"
+    timeout: 10000
+- takeScreenshot: guest-phone-verification-validation

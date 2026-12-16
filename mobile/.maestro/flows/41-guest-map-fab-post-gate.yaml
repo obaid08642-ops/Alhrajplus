@@ -1,0 +1,34 @@
+appId: com.harajplus.app
+---
+# Guest map standalone tab-bar FAB journey: open map, wait for the
+# post-load header (map-search-input only renders after loading ends,
+# MapScreen.native.js:122-128), assert the standalone FAB
+# (StandaloneFloatingTabBar.js:84, rendered at MapScreen.native.js:147),
+# tap it (goToPost navigates to Post) and land on the guest post gate
+# (PostScreen.js:467 post-guest). No login submit, no listing created.
+# Route verified in mobile/App.js linking config: Map: "map".
+# testIDs verified on main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://map
+- extendedWaitUntil:
+    visible:
+      id: "map-search-input"
+    timeout: 60000
+- assertVisible:
+    id: "standalone-tab-fab"
+- takeScreenshot: guest-map-standalone-fab
+- tapOn:
+    id: "standalone-tab-fab"
+- extendedWaitUntil:
+    visible:
+      id: "post-guest"
+    timeout: 60000
+- assertVisible:
+    id: "post-guest-login-btn"
+    optional: true
+- takeScreenshot: guest-map-fab-post-gate

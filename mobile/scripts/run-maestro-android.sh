@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25+26+27+28+29+30+31+32+33+34+35+36, no secrets;
+# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25+26+27+28+29+30+31+32+33+34+35+36+37+38+39+40+41+42+43+44+45+46+47+48+49+50+51+52+53+54+55+56+57+58+59, no secrets;
 # 03 opens the first home card so it needs >=1 live listing in the feed,
 # 11/14 need E2E_SELLER_ID, the rest need login), run INSIDE the emulator step.
 #
@@ -58,7 +58,30 @@ else
     mobile/.maestro/flows/33-guest-listing-deep-panels.yaml \
     mobile/.maestro/flows/34-guest-listing-actions-render.yaml \
     mobile/.maestro/flows/35-guest-auth-header-lang.yaml \
-    mobile/.maestro/flows/36-guest-search-filters-modal.yaml 2>&1 | tee maestro-output/maestro-console.txt
+    mobile/.maestro/flows/36-guest-search-filters-modal.yaml \
+    mobile/.maestro/flows/37-guest-ai-fab-hide-restore.yaml \
+    mobile/.maestro/flows/38-guest-location-picker-sheet.yaml \
+    mobile/.maestro/flows/39-guest-static-body-ai-history-settings-switchers.yaml \
+    mobile/.maestro/flows/40-guest-support-detail-following-leaderboard.yaml \
+    mobile/.maestro/flows/41-guest-map-fab-post-gate.yaml \
+    mobile/.maestro/flows/42-guest-auctions-create-viewings-empty.yaml \
+    mobile/.maestro/flows/43-guest-verify-seller-phone.yaml \
+    mobile/.maestro/flows/44-guest-home-lang-quick.yaml \
+    mobile/.maestro/flows/45-guest-location-city-results.yaml \
+    mobile/.maestro/flows/46-guest-reels-empty-guides-empty.yaml \
+    mobile/.maestro/flows/47-guest-phone-verification-validation.yaml \
+    mobile/.maestro/flows/48-guest-social-buttons.yaml \
+    mobile/.maestro/flows/49-guest-filters-category-clear.yaml \
+    mobile/.maestro/flows/50-guest-search-trending-history.yaml \
+    mobile/.maestro/flows/51-guest-trust-tabs.yaml \
+    mobile/.maestro/flows/52-guest-settings-theme.yaml \
+    mobile/.maestro/flows/53-guest-filters-trust-chips.yaml \
+    mobile/.maestro/flows/54-guest-filters-brand-picker.yaml \
+    mobile/.maestro/flows/55-guest-filters-active-chip-clear-all.yaml \
+    mobile/.maestro/flows/56-guest-seller-tools-sections.yaml \
+    mobile/.maestro/flows/57-guest-wallet-gate.yaml \
+    mobile/.maestro/flows/58-guest-favorites-mylistings-gates.yaml \
+    mobile/.maestro/flows/59-guest-applications-savedsearches-gates.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -ne 0 ]; then

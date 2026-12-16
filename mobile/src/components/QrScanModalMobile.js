@@ -9,7 +9,11 @@ import { useI18n } from "../I18nContext";
 export function extractReceiptCode(raw) {
     const text = String(raw || "").trim();
     const match = text.match(/[?&]code=([^&\s]+)/);
-    return match ? decodeURIComponent(match[1]) : text;
+    if (!match) return text;
+    // A scanned QR is untrusted input: a malformed % escape makes
+    // decodeURIComponent throw URIError and crash the scanner.
+    // Fall back to the raw captured value; the server validates it.
+    try { return decodeURIComponent(match[1]); } catch (_) { return match[1]; }
 }
 
 function ScannerInner({ CameraView, useCameraPermissions, onCode, onClose }) {
@@ -17,27 +21,27 @@ function ScannerInner({ CameraView, useCameraPermissions, onCode, onClose }) {
     const [permission, requestPermission] = useCameraPermissions();
     if (!permission?.granted) {
         return (
-            <View style={s.center}>
+            <View style={s.center} testID="qr-scan-permission">
                 <Text style={s.body}>{t("امسح رمز QR")}</Text>
-                <TouchableOpacity style={s.btn} accessibilityRole="button"
+                <TouchableOpacity style={s.btn} accessibilityRole="button" testID="qr-scan-permission-btn"
                     accessibilityLabel={t("امسح رمز QR")}
                     onPress={requestPermission}>
                     <Text style={s.btnText}>{t("امسح رمز QR")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.btn} accessibilityRole="button"
-                    accessibilityLabel={t("إلغاء")} onPress={onClose}>
+                    accessibilityLabel={t("إلغاء")} onPress={onClose} testID="qr-scan-cancel-btn">
                     <Text style={s.btnText}>{t("إلغاء")}</Text>
                 </TouchableOpacity>
             </View>
         );
     }
     return (
-        <View style={s.fill}>
+        <View style={s.fill} testID="qr-scan-camera">
             <CameraView style={s.fill} facing="back"
                 barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
                 onBarcodeScanned={({ data }) => onCode(extractReceiptCode(data))} />
             <TouchableOpacity style={[s.btn, s.close]} accessibilityRole="button"
-                accessibilityLabel={t("إلغاء")} onPress={onClose}>
+                accessibilityLabel={t("إلغاء")} onPress={onClose} testID="qr-scan-cancel-btn">
                 <Text style={s.btnText}>{t("إلغاء")}</Text>
             </TouchableOpacity>
         </View>
@@ -59,12 +63,12 @@ export default function QrScanModalMobile({ visible, onCode, onClose }) {
                     useCameraPermissions={camera.useCameraPermissions}
                     onCode={onCode} onClose={onClose} />
             ) : (
-                <View style={s.center}>
+                <View style={s.center} testID="qr-scan-unavailable">
                     <Text style={s.body}>
                         {t("تعذر فتح الكاميرا — أدخل الرمز يدويًا")}
                     </Text>
                     <TouchableOpacity style={s.btn} accessibilityRole="button"
-                        accessibilityLabel={t("إلغاء")} onPress={onClose}>
+                        accessibilityLabel={t("إلغاء")} onPress={onClose} testID="qr-scan-cancel-btn">
                         <Text style={s.btnText}>{t("إلغاء")}</Text>
                     </TouchableOpacity>
                 </View>

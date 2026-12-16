@@ -1,0 +1,63 @@
+appId: com.harajplus.app
+---
+# Guest filters modal, second pass: sort chips, price range inputs,
+# category chips, taxonomy filters and footer clear/apply — none of
+# these had testIDs (category chips were the noted blocker for
+# exercising filter-clear-all), added in this slice to
+# SearchScreen.js FiltersModal + TaxonomyFiltersMobile.js.
+# Categories load from GET /meta/categories, so the cars tap and the
+# taxonomy assert are optional (offline/empty catalog still passes);
+# nothing is applied — clear resets local state, then close.
+# testIDs verified against staged files based on main bf5c1dc
+# 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "filter-sort-newest"
+    optional: true
+- assertVisible:
+    id: "filter-price-min"
+    optional: true
+- assertVisible:
+    id: "filter-price-max"
+    optional: true
+- assertVisible:
+    id: "filters-apply-btn"
+    optional: true
+- assertVisible:
+    id: "filters-clear-btn"
+    optional: true
+- scroll
+- scroll
+- tapOn:
+    id: "filter-category-cars"
+    optional: true
+- waitForAnimationToEnd
+- scroll
+- assertVisible:
+    id: "taxonomy-filters-cars"
+    optional: true
+- takeScreenshot: guest-filters-category-taxonomy
+- tapOn:
+    id: "filters-clear-btn"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

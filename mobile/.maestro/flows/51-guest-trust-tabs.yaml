@@ -1,0 +1,58 @@
+appId: com.harajplus.app
+---
+# Guest trust hub tabs: all five trust-tab-{key} chips
+# (ratings/seriousness/verification/seller-offers/transparency,
+# TrustSweepScreens.js TABS) had no flow coverage — flows 07/16 only
+# asserted trust-sweep-screen renders. Tapping a tab is read-only:
+# guest sees the login gate on every tab except transparency, which
+# loads public per-country counts (GET /trust/transparency). No
+# submit/act buttons are tapped.
+# testIDs verified against main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://trust
+- extendedWaitUntil:
+    visible:
+      id: "trust-sweep-screen"
+    timeout: 60000
+- assertVisible:
+    id: "trust-tab-ratings"
+- assertVisible:
+    id: "trust-tab-seriousness"
+- assertVisible:
+    id: "trust-tab-verification"
+- assertVisible:
+    id: "trust-tab-seller-offers"
+- assertVisible:
+    id: "trust-tab-transparency"
+- takeScreenshot: guest-trust-tabs
+- tapOn:
+    id: "trust-tab-seriousness"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "trust-sweep-screen"
+- tapOn:
+    id: "trust-tab-verification"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "trust-sweep-screen"
+- tapOn:
+    id: "trust-tab-seller-offers"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "trust-sweep-screen"
+- tapOn:
+    id: "trust-tab-transparency"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "trust-sweep-screen"
+- takeScreenshot: guest-trust-transparency
+- tapOn:
+    id: "trust-tab-ratings"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "trust-sweep-screen"

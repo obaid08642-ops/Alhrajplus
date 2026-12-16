@@ -1,8 +1,8 @@
 appId: com.harajplus.app
 ---
 # Seller profile, company, my-applications (needs E2E_SELLER_ID of a real
-# seller/employer; my-applications renders its screen root for guests too,
-# the API call itself 401s into the error state)
+# seller/employer; my-applications shows its guest gate
+# (my-applications-guest) for guests since 2026-12-16, no 401 call)
 # tags: guest
 # tags: data
 - launchApp
@@ -25,5 +25,5 @@ appId: com.harajplus.app
 - openLink: harajplus://my-applications
 - extendedWaitUntil:
     visible:
-      id: "my-applications-screen"
+      id: "my-applications-guest"
     timeout: 60000

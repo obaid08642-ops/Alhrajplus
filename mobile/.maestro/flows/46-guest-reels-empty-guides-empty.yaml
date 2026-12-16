@@ -1,0 +1,44 @@
+appId: com.harajplus.app
+---
+# Guest reels empty/error states + guides empty price state:
+# reels-screen renders in every state (loading/error/empty/list,
+# ReelsScreen.js); reels-empty-post-btn only when items.length===0
+# and reels-retry-btn only on load error, so both asserted
+# optionally and never tapped (post would open the guest post
+# gate, retry would refetch). Guides: price-guides-empty only
+# when all three guide lists are empty (TrustScreens.js:355-361),
+# asserted optionally after scroll. Read-only, data-dependent
+# states honestly optional — navigation itself is deterministic.
+# Route verified in mobile/App.js linking: ReelsTab: "reels",
+# Guides screen reached via harajplus://guides (flow 30).
+# testIDs verified on main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://reels
+- extendedWaitUntil:
+    visible:
+      id: "reels-screen"
+    timeout: 60000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "reels-empty-post-btn"
+    optional: true
+- assertVisible:
+    id: "reels-retry-btn"
+    optional: true
+- takeScreenshot: guest-reels-state
+- openLink: harajplus://guides
+- extendedWaitUntil:
+    visible:
+      id: "guides-screen"
+    timeout: 60000
+- scroll
+- scroll
+- assertVisible:
+    id: "price-guides-empty"
+    optional: true
+- takeScreenshot: guest-guides-empty-state

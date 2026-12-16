@@ -735,11 +735,13 @@ export function SavedSearchesScreen({
 }) {
   const { t } = useI18n();
   const { palette } = useThemeMode();
+  const { user } = useAuth();
   
   const [items, setItems] = useState([]);
   const [mutedSearches, setMutedSearches] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const load = () => {
+    if (!user) { setLoading(false); return; }
     setLoading(true);
     api.get("/search/saved").then(({
       data
@@ -759,6 +761,12 @@ export function SavedSearchesScreen({
       load();
     } catch (_) {}
   };
+  if (!user) return (<View testID="saved-searches-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="saved-searches-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
   if (loading) return <View style={{
     flex: 1,
     justifyContent: "center"

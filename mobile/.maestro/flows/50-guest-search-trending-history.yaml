@@ -1,0 +1,46 @@
+appId: com.harajplus.app
+---
+# Guest search landing: trending searches (GET /search/trending) and
+# recent-search history (GET /search/history) boxes. Trending/history
+# rows had no testIDs — added in this slice to SearchScreen.js
+# (search-trending-item-{i}, search-history-item-{i}; box, clear and
+# per-item remove testIDs already existed).
+# Both boxes are data-dependent (empty/offline catalog renders
+# neither), so every assert/tap is optional. Tapping a trending row
+# only fills the query and runs a read-only search; history clear /
+# remove are NOT tapped (destructive if a session ever persisted).
+# testIDs verified against staged files based on main bf5c1dc
+# 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-trending"
+    optional: true
+- assertVisible:
+    id: "search-trending-item-0"
+    optional: true
+- assertVisible:
+    id: "search-history"
+    optional: true
+- assertVisible:
+    id: "search-history-clear"
+    optional: true
+- takeScreenshot: guest-search-trending-history
+- tapOn:
+    id: "search-trending-item-0"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true
+- takeScreenshot: guest-search-trending-tapped
