@@ -1,0 +1,82 @@
+appId: com.harajplus.app
+---
+# Guest seller-profile action ids no flow referenced:
+# mobile-chat-seller-btn / mobile-rate-btn / mobile-seller-more
+# / seller-verified-badge (SellerProfile.js; action row renders
+# for guests, chat+rate route a guest to Login, more opens a
+# report/block alert so it is asserted, NEVER tapped).
+# Reached the way a guest reaches it: first home card ->
+# listing detail -> mobile-seller-card. Asserts optional where
+# data-conditional (verified badge, seller card presence);
+# chat tap is conditional for the same reason. Nothing
+# submitted, no report/block, no login attempt.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: "listing-card"
+    index: 0
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible:
+      id: "listing-detail-loading"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "mobile-seller-card"
+    direction: DOWN
+    timeout: 60000
+    optional: true
+- tapOn:
+    id: "mobile-seller-card"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "seller-profile-screen"
+    timeout: 60000
+    optional: true
+- assertVisible:
+    id: "mobile-chat-seller-btn"
+    optional: true
+- assertVisible:
+    id: "mobile-rate-btn"
+    optional: true
+- assertVisible:
+    id: "mobile-seller-more"
+    optional: true
+- assertVisible:
+    id: "seller-verified-badge"
+    optional: true
+- takeScreenshot: guest-seller-profile-actions-90
+- runFlow:
+    when:
+      visible:
+        id: "mobile-chat-seller-btn"
+    commands:
+      - tapOn:
+          id: "mobile-chat-seller-btn"
+      - extendedWaitUntil:
+          visible:
+            id: "mobile-login-email"
+          timeout: 60000

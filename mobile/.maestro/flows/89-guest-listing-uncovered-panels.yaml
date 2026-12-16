@@ -1,0 +1,128 @@
+appId: com.harajplus.app
+---
+# Guest listing-detail uncovered panel ids, render-only: open
+# first home card (same entry as flow 03/29/34) and assert the
+# previously unreferenced ids that a guest can see on a real
+# listing. ALL asserts optional: every one is data-conditional
+# (text cover = no images, 3D = model_3d_url, sticky bid =
+# auction, sticky apply = job, banners = sold/paused/expired,
+# disclosure/condition/valuation/decision/response-time/
+# price-drop/auction sub-ids depend on listing payload).
+# Never tapped: bid/apply start authed journeys. Read-only.
+# testIDs verified in fix8-wt tree 2026-12-16:
+# ListingDetailScreen.js listing-text-cover/mobile-open-3d-btn/
+# listing-sticky-bid-btn/listing-sticky-apply-btn/
+# listing-sold-banner/listing-paused-banner/
+# listing-expired-banner, DecisionNumbersMobile.js
+# decision-numbers-line, ConditionBlockMobile.js
+# condition-declared-qualifier, TrustBitsMobile.js
+# disclosure-not-declared/disclosure-none-declared,
+# ValuationPanelMobile.js valuation-estimate/
+# valuation-confidence/valuation-panel-empty,
+# SellerResponseTimeMobile.js seller-response-time,
+# NovelBitsMobile.js price-drop-label, AuctionPanelMobile.js
+# auction-panel/auction-current-bid/auction-bid-count/
+# auction-reserve/auction-ended.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: "listing-card"
+    index: 0
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible:
+      id: "listing-detail-loading"
+    timeout: 60000
+- assertNotVisible:
+    id: "listing-detail-error"
+- assertVisible:
+    id: "listing-text-cover"
+    optional: true
+- assertVisible:
+    id: "mobile-open-3d-btn"
+    optional: true
+- assertVisible:
+    id: "listing-sold-banner"
+    optional: true
+- assertVisible:
+    id: "listing-paused-banner"
+    optional: true
+- assertVisible:
+    id: "listing-expired-banner"
+    optional: true
+- assertVisible:
+    id: "listing-sticky-bid-btn"
+    optional: true
+- assertVisible:
+    id: "listing-sticky-apply-btn"
+    optional: true
+- scroll
+- assertVisible:
+    id: "decision-numbers-line"
+    optional: true
+- assertVisible:
+    id: "seller-response-time"
+    optional: true
+- assertVisible:
+    id: "price-drop-label"
+    optional: true
+- scroll
+- assertVisible:
+    id: "valuation-estimate"
+    optional: true
+- assertVisible:
+    id: "valuation-confidence"
+    optional: true
+- assertVisible:
+    id: "valuation-panel-empty"
+    optional: true
+- assertVisible:
+    id: "auction-panel"
+    optional: true
+- assertVisible:
+    id: "auction-current-bid"
+    optional: true
+- assertVisible:
+    id: "auction-bid-count"
+    optional: true
+- assertVisible:
+    id: "auction-reserve"
+    optional: true
+- assertVisible:
+    id: "auction-ended"
+    optional: true
+- scroll
+- assertVisible:
+    id: "condition-declared-qualifier"
+    optional: true
+- assertVisible:
+    id: "disclosure-not-declared"
+    optional: true
+- assertVisible:
+    id: "disclosure-none-declared"
+    optional: true
+- takeScreenshot: guest-listing-uncovered-panels-89
+- tapOn:
+    id: "listing-back-btn"

@@ -1,0 +1,67 @@
+appId: com.harajplus.app
+---
+# Guest offer / price-alert gate: mobile-make-offer and
+# mobile-price-alert render for guests (flow 34 asserts render
+# only) but their onPress routes a guest to Login instead of
+# opening the offer/alert modals (ListingDetailScreen.js:
+# user ? setOfferOpen(true) : navigate("Login"), same for
+# price alert) — so mobile-offer-input/mobile-offer-confirm/
+# mobile-price-alert-input/mobile-price-alert-confirm stay
+# authed-only and are NOT asserted here. This flow taps
+# whichever gate button the first listing offers and proves
+# the login landing; conditional because job/auction/owner
+# listings swap the action set. No offer/alert submitted, no
+# login attempt.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: "listing-card"
+    index: 0
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible:
+      id: "listing-detail-loading"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "mobile-make-offer"
+    direction: DOWN
+    timeout: 60000
+    optional: true
+- assertVisible:
+    id: "mobile-price-alert"
+    optional: true
+- takeScreenshot: guest-offer-gate-91
+- runFlow:
+    when:
+      visible:
+        id: "mobile-make-offer"
+    commands:
+      - tapOn:
+          id: "mobile-make-offer"
+      - extendedWaitUntil:
+          visible:
+            id: "mobile-login-email"
+          timeout: 60000

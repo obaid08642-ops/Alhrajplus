@@ -1,0 +1,31 @@
+appId: com.harajplus.app
+---
+# Guest deterministic uncovered ids (1): static-page-screen
+# (MoreScreens.js StaticPageScreen root, added for loading+main
+# states; flow 13 asserts static-page-title only) and
+# novel3-guest (Novel3Bits.js guest branch of Novel3Hub; flow 32
+# asserts novel3-hub only). Both render for a guest with no data
+# dependency. Routes: StaticPage "page/:slug", Adjacent
+# "adjacent" ?tab=novel3 in mobile/App.js linking.
+# Nothing submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://page/terms
+- extendedWaitUntil:
+    visible:
+      id: "static-page-screen"
+    timeout: 60000
+- assertVisible:
+    id: "static-page-title"
+- openLink: harajplus://adjacent?tab=novel3
+- extendedWaitUntil:
+    visible:
+      id: "novel3-hub"
+    timeout: 60000
+- assertVisible:
+    id: "novel3-guest"
+- takeScreenshot: guest-static-novel3-87

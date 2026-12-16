@@ -108,6 +108,11 @@ else
     mobile/.maestro/flows/83-guest-forgot-fields.yaml \
     mobile/.maestro/flows/84-guest-reset-fields.yaml \
     mobile/.maestro/flows/85-guest-journey-gates-login-btn.yaml \
+    mobile/.maestro/flows/87-guest-static-screen-novel3-guest.yaml \
+    mobile/.maestro/flows/88-guest-seller-notfound-carreport-error.yaml \
+    mobile/.maestro/flows/89-guest-listing-uncovered-panels.yaml \
+    mobile/.maestro/flows/90-guest-seller-profile-actions.yaml \
+    mobile/.maestro/flows/91-guest-offer-pricealert-gate.yaml \
     mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
