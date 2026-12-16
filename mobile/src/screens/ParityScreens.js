@@ -50,7 +50,7 @@ export function HiddenListingsScreen({ navigation }) {
         <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>);
-    if (loading) return <View style={s.center}><ActivityIndicator color={colors.primary} size="large" /></View>;
+    if (loading) return <View style={s.center} testID="hidden-listings-screen"><ActivityIndicator color={colors.primary} size="large" /></View>;
     return (
         <View style={s.wrap} testID="hidden-listings-screen">
             {!!error && <Text style={s.error}>{error}</Text>}

@@ -133,7 +133,7 @@ export default function SellerProfileScreen({
       Alert.alert(t("خطأ"), e.response?.data?.detail || t("حدث خطأ. حاول مرة أخرى."));
     }
   };
-  if (loading && !seller) return <View style={s.center}><ActivityIndicator color={theme.colors.primary} /></View>;
+  if (loading && !seller) return <View style={s.center} testID="seller-profile-screen"><ActivityIndicator color={theme.colors.primary} /></View>;
   if (!seller && loadState === "not_found") return <View style={s.center} testID="seller-not-found"><Text style={{
       color: theme.colors.text
     }}>{t("البائع غير موجود")}</Text></View>;
