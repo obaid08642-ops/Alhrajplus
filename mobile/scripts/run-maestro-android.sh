@@ -108,7 +108,17 @@ if [ "$status" -ne 0 ]; then
   # failure is diagnosable without admin-only job logs or artifact auth
   # (first real Maestro run 49239873363 failed exit 1 with only
   # "process '/usr/bin/sh' failed" visible publicly).
-  summary=$(grep -aiE 'FAILED|Assertion|assertVisible|extendedWaitUntil|tapOn|launchApp|openLink|Element|not found|timed out|Timeout' maestro-output/maestro-console.txt 2>/dev/null | tail -n 8 | tr '\n' ' ' | cut -c1-900)
+  # Emit EVERY [Failed] line in chunked annotations: the old single
+  # tail-8/900-char summary truncated #160's 14 failures to 6 named
+  # flows, leaving 8 unidentifiable from the public annotation.
+  grep -a '\[Failed\]' maestro-output/maestro-console.txt 2>/dev/null | sed 's/^[[:space:]]*//' > maestro-output/failed-flows.txt || true
+  if [ -s maestro-output/failed-flows.txt ]; then
+    split -l 3 maestro-output/failed-flows.txt maestro-output/failed-chunk- 2>/dev/null || cp maestro-output/failed-flows.txt maestro-output/failed-chunk-aa
+    for chunk in maestro-output/failed-chunk-*; do
+      echo "::error title=Maestro failed flows::$(tr '\n' ' ' < "$chunk" | cut -c1-900)"
+    done
+  fi
+  summary=$(grep -aiE 'Flows Failed|FAILED|Assertion|Element|not found|timed out|Timeout' maestro-output/maestro-console.txt 2>/dev/null | tail -n 4 | tr '\n' ' ' | cut -c1-900)
   [ -z "$summary" ] && summary=$(tail -n 8 maestro-output/maestro-console.txt 2>/dev/null | tr '\n' ' ' | cut -c1-900)
   # Capture logcat BEFORE annotating: if the app crashed on launch
   # (home-search-box never appears), the FATAL/AndroidRuntime lines are

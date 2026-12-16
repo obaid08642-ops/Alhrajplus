@@ -25,7 +25,9 @@ appId: com.harajplus.app
 - tapOn:
     id: "verify-seller-phone"
 - inputText: "+966500000000"
-- hideKeyboard
+# hideKeyboard fails on custom inputs (#160 flow 45): optional so it cannot fail the flow
+- hideKeyboard:
+    optional: true
 - assertVisible:
     id: "verify-seller-check"
 - tapOn:
