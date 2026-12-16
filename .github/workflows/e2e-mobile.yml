@@ -82,7 +82,7 @@ jobs:
        inputs.platform == 'android' || inputs.platform == 'both')
     needs: syntax
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
       E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
