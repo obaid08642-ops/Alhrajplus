@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 96 flows listed in
+# Maestro Android guest/full flows (guest = 99 flows listed in
 # GUEST_FLOWS below, no secrets; 03 opens the first home card so it
 # needs >=1 live listing in the feed, 11/14 need E2E_SELLER_ID, the
 # rest need login), run INSIDE the emulator step.
@@ -119,6 +119,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/101-guest-categories-card-tap.yaml
   mobile/.maestro/flows/102-guest-settings-language-sheet.yaml
   mobile/.maestro/flows/103-guest-static-about-contact-refunds.yaml
+  mobile/.maestro/flows/104-guest-static-safety-unknown.yaml
+  mobile/.maestro/flows/105-guest-invalid-category-city.yaml
+  mobile/.maestro/flows/106-guest-home-quick-ai.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 
