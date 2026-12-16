@@ -4,7 +4,7 @@
  * - Closable via a small × button (top-end of FAB).
  * - Tap opens the AIAssistant screen.
  * - Hidden-flag + last position persisted to AsyncStorage.
- * - When hidden, a tiny "إظهار المساعد" restore pill stays on screen
+ * - When hidden, a tiny restore pill stays on screen
  *   (except on routes where the FAB itself is hidden) so hiding is
  *   never one-way; tapping it restores the FAB.
  */
