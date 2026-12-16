@@ -55,7 +55,7 @@ module.exports = function withE2eAndroidArch(config) {
   config = withGradleProperties(config, (gradleConfig) => {
     const overrides = {
       reactNativeArchitectures: "x86_64",
-      "org.gradle.jvmargs": "-Xmx2048m -XX:MaxMetaspaceSize=384m",
+      "org.gradle.jvmargs": "-Xmx2048m -XX:MaxMetaspaceSize=768m",
       "org.gradle.workers.max": "1",
       "org.gradle.parallel": "false",
       "kotlin.daemon.jvmargs": "-Xmx512m",
@@ -111,6 +111,10 @@ module.exports = function withE2eAndroidArch(config) {
         "// e2e failure surfacing (GHA only, appended by withE2eAndroidArch):",
         "// print the Gradle failure as a workflow-command annotation so it",
         "// is readable via the public check-runs annotations API.",
+        "// e2e APK only: lintVitalAnalyzeRelease OOMed on Metaspace",
+        "// (run 49743649949, expo-constants) and lint adds nothing to",
+        "// an emulator test build, so disable lintVital* everywhere.",
+        "allprojects { tasks.matching { it.name.startsWith('lintVital') }.configureEach { enabled = false } }",
         "gradle.buildFinished { result ->",
         "    if (result.failure != null) {",
         "        def chain = []",

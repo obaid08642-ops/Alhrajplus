@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25+26+27+28+29+30+31+32+33+34+35+36+37+38+39+40+41+42+43+44+45+46+47+48+49+50+51+52+53+54+55+56+57+58+59+60+61+62+63+64+65+66+67+68, no secrets;
+# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25+26+27+28+29+30+31+32+33+34+35+36+37+38+39+40+41+42+43+44+45+46+47+48+49+50+51+52+53+54+55+56+57+58+59+60+61+62+63+64+65+66+67+68+69+70, no secrets;
 # 03 opens the first home card so it needs >=1 live listing in the feed,
 # 11/14 need E2E_SELLER_ID, the rest need login), run INSIDE the emulator step.
 #
@@ -90,7 +90,9 @@ else
     mobile/.maestro/flows/65-guest-settings-menu-safety.yaml \
     mobile/.maestro/flows/66-guest-adjacent-gate.yaml \
     mobile/.maestro/flows/67-guest-adjacent-barter-deals.yaml \
-    mobile/.maestro/flows/68-guest-profile-register.yaml 2>&1 | tee maestro-output/maestro-console.txt
+    mobile/.maestro/flows/68-guest-profile-register.yaml \
+    mobile/.maestro/flows/69-guest-buy-requests-gate.yaml \
+    mobile/.maestro/flows/70-guest-support-gate.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -ne 0 ]; then

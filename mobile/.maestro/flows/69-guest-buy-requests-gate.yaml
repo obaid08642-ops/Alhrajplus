@@ -1,0 +1,26 @@
+appId: com.harajplus.app
+---
+# Guest buy-requests: authed /buy-requests/mine must not load for
+# guests; login gate renders and routes to auth. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://buy-requests
+- extendedWaitUntil:
+    visible:
+      id: "buy-requests-guest"
+    timeout: 60000
+- assertVisible:
+    id: "buy-requests-guest-login-btn"
+- assertNotVisible:
+    id: "workflow-retry"
+- tapOn:
+    id: "buy-requests-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- takeScreenshot: guest-buy-requests-gate
