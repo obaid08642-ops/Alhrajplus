@@ -1,0 +1,25 @@
+appId: com.harajplus.app
+---
+# Guest unknown deep-link path: harajplus://no-such-route-111
+# matches no screen in the App.js linking config, so the app
+# must stay on (or return to) a usable home surface instead
+# of a blank screen or crash. A listing link with an empty
+# id likewise matches no route. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://no-such-route-111
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- takeScreenshot: guest-unknown-deeplink-111
+- openLink: harajplus://listing/
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- takeScreenshot: guest-empty-listing-id-111

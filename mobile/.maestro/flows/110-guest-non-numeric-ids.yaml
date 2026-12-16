@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# Guest deep links with non-numeric ids: listing/:id,
+# seller/:sellerId and company/:employerId (App.js linking)
+# with a text id instead of a number must settle on the same
+# error / not-found states as a nonexistent numeric id
+# (flows 88/93/94), never an endless spinner or a crash.
+# Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://listing/not-a-number-110
+- extendedWaitUntil:
+    visible:
+      id: "listing-detail-error"
+    timeout: 60000
+- assertVisible:
+    id: "listing-detail-retry"
+- takeScreenshot: guest-listing-non-numeric-110
+- openLink: harajplus://seller/not-a-number-110
+- extendedWaitUntil:
+    visible:
+      id: "seller-not-found"
+    timeout: 60000
+- assertNotVisible:
+    id: "seller-load-error"
+- takeScreenshot: guest-seller-non-numeric-110
+- openLink: harajplus://company/not-a-number-110
+- extendedWaitUntil:
+    visible:
+      id: "company-page"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: guest-company-non-numeric-110
