@@ -61,7 +61,7 @@ function GuestGate({ testID }) {
   return (
     <View style={[s.center, { backgroundColor: palette.bg }]} testID={testID}>
       <Text style={[s.stateText, { color: palette.textMuted }]}>{t("يجب تسجيل الدخول أولاً")}</Text>
-      <TouchableOpacity onPress={() => nav.navigate("Login")} style={s.primaryBtn}>
+      <TouchableOpacity onPress={() => nav.navigate("Login")} style={s.primaryBtn} testID={`${testID}-login-btn`}>
         <Text style={s.primaryBtnText}>{t("تسجيل الدخول")}</Text>
       </TouchableOpacity>
     </View>

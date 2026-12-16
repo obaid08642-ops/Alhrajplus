@@ -1,0 +1,45 @@
+appId: com.harajplus.app
+---
+# Guest JourneyScreens gates (2/2): call-history + storefront
+# + support-ticket detail. Same GuestGate login-button gap as
+# flow 79: flows 16/40 assert these gates render only; the
+# login button had no testID, so its render and its landing
+# on the login screen were never proven for guests.
+# Routes: CallHistory "calls", StorefrontSettings
+# "settings/storefront", SupportTicketDetail "support/:ticketId"
+# in mobile/App.js linking. Re-verified vs main 14d3f016 (post-#166)
+# 2026-12-16. Nothing submitted, no reply sent.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://calls
+- extendedWaitUntil:
+    visible:
+      id: "call-history-guest"
+    timeout: 60000
+- assertVisible:
+    id: "call-history-guest-login-btn"
+- openLink: harajplus://settings/storefront
+- extendedWaitUntil:
+    visible:
+      id: "storefront-guest"
+    timeout: 60000
+- assertVisible:
+    id: "storefront-guest-login-btn"
+- openLink: harajplus://support/guest-probe
+- extendedWaitUntil:
+    visible:
+      id: "support-detail-guest"
+    timeout: 60000
+- assertVisible:
+    id: "support-detail-guest-login-btn"
+- takeScreenshot: guest-journey-gates-80
+- tapOn:
+    id: "support-detail-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
