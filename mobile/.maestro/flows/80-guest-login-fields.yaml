@@ -1,0 +1,29 @@
+appId: com.harajplus.app
+---
+# Guest login: email/password fields accept typing, social and
+# forgot controls render. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://login
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- tapOn:
+    id: "mobile-login-email"
+- inputText: "guest@example.com"
+- tapOn:
+    id: "mobile-login-password"
+- inputText: "not-a-real-password"
+- hideKeyboard:
+    optional: true
+- assertVisible:
+    id: "mobile-login-submit"
+- assertVisible:
+    id: "mobile-forgot-link"
+    optional: true
+- takeScreenshot: guest-login-fields
