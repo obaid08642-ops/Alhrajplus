@@ -54,8 +54,11 @@ export function CategoriesScreen({
       alive = false;
     };
   }, [lang, country?.code]); // dialect labels follow country
-  if (loading) return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><SkeletonCategoryGrid count={10} /></View>;
-  if (!cats.length) return <View style={s.center} testID="categories-screen"><Text style={s.muted}>{t("لا توجد تصنيفات")}</Text></View>;
+  // Hooks must run before any conditional return: this useCallback used
+  // to sit below the loading/empty returns, so the render that received
+  // categories called one more hook than the loading render and React
+  // threw "Rendered more hooks than during the previous render",
+  // replacing the whole app with the root ErrorBoundary (flow 02).
   const renderCat = useCallback(({
     item
   }) => <TouchableOpacity onPress={() => navigation?.navigate?.("CategoryListings", {
@@ -65,6 +68,8 @@ export function CategoriesScreen({
             <Text style={s.catName}>{item.name || item.name_ar}</Text>
             {item.subcategories?.length > 0 && <Text style={s.catSubs}>{item.subcategories.length} {t("تصنيف فرعي")}</Text>}
         </TouchableOpacity>, [navigation, t]);
+  if (loading) return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><SkeletonCategoryGrid count={10} /></View>;
+  if (!cats.length) return <View style={s.center} testID="categories-screen"><Text style={s.muted}>{t("لا توجد تصنيفات")}</Text></View>;
   return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><FlatList data={cats} keyExtractor={c => String(c.key)} numColumns={2} contentContainerStyle={{
     padding: 10
   }} renderItem={renderCat} {...FLAT_PERF} /></View>;

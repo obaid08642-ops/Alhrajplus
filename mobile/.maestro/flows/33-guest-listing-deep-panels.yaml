@@ -39,6 +39,14 @@ appId: com.harajplus.app
     visible:
       id: "listing-back-btn"
     timeout: 60000
+# Back button also renders during loading/error (never trap the user),
+# so prove the listing itself loaded: loading gone, no error state.
+- extendedWaitUntil:
+    notVisible:
+      id: "listing-detail-loading"
+    timeout: 60000
+- assertNotVisible:
+    id: "listing-detail-error"
 - assertVisible:
     id: "mobile-image-carousel"
     optional: true
