@@ -69,10 +69,10 @@ export default function WalletScreen() {
   };
 
   if (!user) {
-    return <View style={[styles.centerWrap, { backgroundColor: palette.bg }]}>
+    return <View testID="wallet-guest" style={[styles.centerWrap, { backgroundColor: palette.bg }]}>
       <Wallet size={48} color={colors.textMuted} />
       <Text style={styles.guestText}>{t("سجّل دخولك لعرض محفظتك")}</Text>
-      <TouchableOpacity onPress={() => nav.navigate("Login")} style={styles.signInBtn}><Text style={styles.signInText}>{t("تسجيل الدخول")}</Text></TouchableOpacity>
+      <TouchableOpacity testID="wallet-guest-login-btn" onPress={() => nav.navigate("Login")} style={styles.signInBtn}><Text style={styles.signInText}>{t("تسجيل الدخول")}</Text></TouchableOpacity>
     </View>;
   }
 

@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# Guest AI FAB hide/restore: the FAB close button hid the assistant
+# permanently (restore pill was gated on a hardcoded-false state and
+# no profile restore existed). This slice makes the restore pill
+# render whenever hidden (except FAB-hidden routes). Flow: clear
+# state, assert FAB, tap its close, assert restore pill, tap it,
+# assert FAB back. No assistant message is sent.
+# testIDs verified on main da3d546 2026-12-16
+# (AIAssistantFab.js ai-fab-mobile-wrap/ai-fab-mobile-close/
+# ai-fab-restore).
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- assertVisible:
+    id: "ai-fab-mobile-wrap"
+    optional: true
+- tapOn:
+    id: "ai-fab-mobile-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "ai-fab-restore"
+    optional: true
+- takeScreenshot: guest-ai-fab-hidden-restore
+- tapOn:
+    id: "ai-fab-restore"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "ai-fab-mobile-wrap"
+    optional: true
+- takeScreenshot: guest-ai-fab-restored

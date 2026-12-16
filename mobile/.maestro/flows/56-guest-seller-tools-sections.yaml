@@ -1,0 +1,51 @@
+appId: com.harajplus.app
+---
+# Guest seller-tools sections: ReauditGapsScreen renders
+# finance-calc, price-trend, collections and multi-location
+# unconditionally (guest included), while bulk-import,
+# auto-reply, bundle-preset and collections-create are
+# user-only. Flow 18 asserts finance-calc + bulk-import
+# absence only; the three always-rendered sections below
+# the fold were never exercised. Assert/scroll only,
+# nothing submitted. Route: SellerTools "seller-tools"
+# in mobile/App.js linking. testIDs verified on main
+# bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://seller-tools
+- extendedWaitUntil:
+    visible:
+      id: "finance-calc"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "price-trend"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "price-trend"
+- scrollUntilVisible:
+    element:
+      id: "collections"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "collections"
+- assertNotVisible:
+    id: "collections-create"
+- scrollUntilVisible:
+    element:
+      id: "multi-location"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "multi-location"
+- assertNotVisible:
+    id: "auto-reply"
+- assertNotVisible:
+    id: "bundle-preset"
+- takeScreenshot: guest-seller-tools-sections

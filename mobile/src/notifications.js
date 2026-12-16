@@ -9,6 +9,13 @@ import { colors } from "./theme";
 
 const PUSH_TOKEN_KEY = "hp_expo_push_token";
 
+// Notification URLs are untrusted input: a malformed % escape makes
+// decodeURIComponent throw URIError and kills routing. Fall back to the
+// raw captured value (the target screen/server validates it).
+function safeDecode(value) {
+    try { return decodeURIComponent(value); } catch (_) { return value; }
+}
+
 // SDK 53+ exposes new banner/list iOS keys. Set them ALL so the OS shows
 // the alert and plays sound both in the foreground AND when the app is
 // fully closed (cold start).
@@ -141,13 +148,13 @@ export function routeFromUrl(url) {
     // Search (abandoned-search reminder) — supports /search?q=... or /c/{category}
     m = url.match(/^\/search(?:\?q=([^&]+))?/);
     if (m && _navigationRef?.navigate) {
-        const q = m[1] ? decodeURIComponent(m[1]) : "";
+        const q = m[1] ? safeDecode(m[1]) : "";
         _navigationRef.navigate("Search", q ? { q } : {});
         return;
     }
     m = url.match(/^\/c\/([^/?#]+)/);
     if (m && _navigationRef?.navigate) {
-        _navigationRef.navigate("Search", { category: decodeURIComponent(m[1]) });
+        _navigationRef.navigate("Search", { category: safeDecode(m[1]) });
         return;
     }
     // Account/digest destinations (periodic digest, listing

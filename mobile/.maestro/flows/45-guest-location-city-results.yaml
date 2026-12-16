@@ -1,0 +1,48 @@
+appId: com.harajplus.app
+---
+# Guest location city search: inside the search filters modal,
+# typing 2+ chars into location-city-search renders the
+# location-city-results container deterministically (LocationPicker.js:
+# cityQ.trim().length >= 2; empty state or options inside, backend
+# result not asserted). Nothing is picked, no filter applied;
+# text erased and modal closed. Read-only.
+# testIDs verified on main bf5c1dc 2026-12-16 (LocationPicker.js
+# location-city-search/location-city-results, SearchScreen.js
+# search-filters-btn/filters-modal-close).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "location-city-search"
+    direction: DOWN
+    optional: true
+- tapOn:
+    id: "location-city-search"
+    optional: true
+- inputText: "Ri"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "location-city-results"
+    optional: true
+- takeScreenshot: guest-location-city-results
+- eraseText: 2
+- hideKeyboard
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

@@ -1,0 +1,33 @@
+appId: com.harajplus.app
+---
+# Guest wallet gate: WalletScreen renders a sign-in prompt for
+# guests (points-only coins wallet, earned only), but that view
+# and its login button had NO testIDs, so the gate was
+# unreachable by Maestro (flow 07 is the authenticated wallet,
+# not in the guest suite). This slice adds wallet-guest +
+# wallet-guest-login-btn to WalletScreen.js. Flow asserts the
+# gate, taps login, asserts the login form; nothing submitted.
+# Route: Wallet "wallet" in mobile/App.js linking.
+# mobile-login-email verified on main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://wallet
+- extendedWaitUntil:
+    visible:
+      id: "wallet-guest"
+    timeout: 60000
+- assertVisible:
+    id: "wallet-guest-login-btn"
+- assertNotVisible:
+    id: "coins-balance"
+- takeScreenshot: guest-wallet-gate
+- tapOn:
+    id: "wallet-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000

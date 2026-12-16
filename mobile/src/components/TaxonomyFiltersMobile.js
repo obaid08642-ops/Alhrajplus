@@ -141,6 +141,7 @@ export default function TaxonomyFiltersMobile({ category, subcategory, value, on
               return (
                 <TouchableOpacity
                   key={String(d.key)}
+                  testID={`filter-${field.key}-option-${d.key}`}
                   onPress={() => setField(field, isActive
                     ? selected.filter(x => String(x) !== String(d.key))
                     : [...selected, d.key])}
@@ -192,6 +193,7 @@ export default function TaxonomyFiltersMobile({ category, subcategory, value, on
             onChangeText={text => setField(field, text)}
             placeholderTextColor={colors.textMuted}
             style={s.input}
+            testID={`filter-${field.key}-input`}
           />
         </View>
       );
@@ -204,6 +206,7 @@ export default function TaxonomyFiltersMobile({ category, subcategory, value, on
       <View key={field.key} style={[s.cell, disabled && { opacity: 0.6 }]} testID={`filter-${field.key}`}>
         <Text style={s.label}>{label}</Text>
         <TouchableOpacity
+          testID={`filter-${field.key}-picker`}
           disabled={disabled || !detail.length}
           onPress={() => { setPickerQuery(""); setPicker({ field, options: detail }); }}
           style={s.pickerBtn}
@@ -244,7 +247,7 @@ export default function TaxonomyFiltersMobile({ category, subcategory, value, on
               <Text style={s.modalTitle}>
                 {picker?.field.label || picker?.field.label_ar || picker?.field.key}
               </Text>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setPicker(null)} style={s.modalCloseX}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={() => setPicker(null)} style={s.modalCloseX} testID="filter-picker-close">
                 <X size={18} color={colors.text} />
               </TouchableOpacity>
             </View>
@@ -255,6 +258,7 @@ export default function TaxonomyFiltersMobile({ category, subcategory, value, on
                 placeholder={t("ابحث...")}
                 placeholderTextColor={colors.textMuted}
                 style={[s.input, { margin: 14, marginBottom: 4 }]}
+                testID="filter-picker-search"
               />
             )}
             <FlatList
@@ -262,6 +266,7 @@ export default function TaxonomyFiltersMobile({ category, subcategory, value, on
               keyExtractor={(item, i) => `${item.key}-${i}`}
               renderItem={({ item }) => (
                 <TouchableOpacity
+                  testID={`filter-picker-option-${item.key || "all"}`}
                   style={s.pickerRow}
                   onPress={() => { setField(picker.field, item.key); setPicker(null); }}
                 >

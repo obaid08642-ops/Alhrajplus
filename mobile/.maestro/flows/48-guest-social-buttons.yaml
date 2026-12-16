@@ -1,0 +1,48 @@
+appId: com.harajplus.app
+---
+# Guest social-login buttons: SocialButtons (AuthScreens.js) renders
+# on both Login and Register, fail-open (providers state starts all
+# true, then GET /auth/providers may hide unconfigured providers),
+# so every button assert is optional and NOTHING is tapped — tapping
+# would start a real OAuth flow. mobile-x-btn / mobile-snap-btn were
+# the only social buttons with no flow reference (google/apple are
+# in flow 04). Apple is display:none on Android, visible on iOS;
+# optional covers both. No credentials, no submit.
+# testIDs verified on main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://login
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- assertVisible:
+    id: "mobile-google-btn"
+    optional: true
+- assertVisible:
+    id: "mobile-apple-btn"
+    optional: true
+- assertVisible:
+    id: "mobile-x-btn"
+    optional: true
+- assertVisible:
+    id: "mobile-snap-btn"
+    optional: true
+- takeScreenshot: guest-login-social-buttons
+- openLink: harajplus://register
+- extendedWaitUntil:
+    visible:
+      id: "register-phone-input"
+    timeout: 60000
+    optional: true
+- assertVisible:
+    id: "mobile-x-btn"
+    optional: true
+- assertVisible:
+    id: "mobile-snap-btn"
+    optional: true
+- takeScreenshot: guest-register-social-buttons

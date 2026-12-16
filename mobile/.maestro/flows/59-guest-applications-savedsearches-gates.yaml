@@ -1,0 +1,46 @@
+appId: com.harajplus.app
+---
+# Guest my-applications + saved-searches gates: both screens had
+# NO guest gate (MyApplicationsScreen had no useAuth at all and
+# fired /users/me/job-applications|job-applicants; SavedSearches
+# fired /search/saved + /notification-mutes) — guest deep links
+# rendered the authed screen and 401'd into error/empty states.
+# This slice adds my-applications-guest / saved-searches-guest
+# gates + login buttons and skips the authed loads for guests,
+# same pattern as favorites/my-listings (flow 58). Offers gate
+# testIDs added too; flow 17 fixed to assert offers-guest.
+# Auth flow 06 still asserts saved-searches-screen after login.
+# Routes: MyApplications "my-applications", SavedSearches
+# "saved-searches" in mobile/App.js linking. Verified vs main
+# bf5c1dc 2026-12-16. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://my-applications
+- extendedWaitUntil:
+    visible:
+      id: "my-applications-guest"
+    timeout: 60000
+- assertVisible:
+    id: "my-applications-guest-login-btn"
+- assertNotVisible:
+    id: "my-applications-screen"
+- openLink: harajplus://saved-searches
+- extendedWaitUntil:
+    visible:
+      id: "saved-searches-guest"
+    timeout: 60000
+- assertVisible:
+    id: "saved-searches-guest-login-btn"
+- assertNotVisible:
+    id: "saved-searches-screen"
+- takeScreenshot: guest-applications-savedsearches-gates
+- tapOn:
+    id: "saved-searches-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000

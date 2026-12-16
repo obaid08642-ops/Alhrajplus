@@ -10,10 +10,17 @@ appId: com.harajplus.app
       id: "home-search-box"
     timeout: 60000
 - openLink: harajplus://offers
+# OffersScreen guest gate (offers-guest + login btn); the authed
+# offers-screen never renders for guests, so asserting it here
+# timed out. Fixed 2026-12-16 with the gate testIDs.
 - extendedWaitUntil:
     visible:
-      id: "offers-screen"
+      id: "offers-guest"
     timeout: 60000
+- assertVisible:
+    id: "offers-guest-login-btn"
+- assertNotVisible:
+    id: "offers-screen"
 - takeScreenshot: guest-offers
 - openLink: harajplus://viewings
 - extendedWaitUntil:

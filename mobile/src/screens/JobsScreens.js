@@ -4,6 +4,7 @@ import api from "../api";
 import { theme } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
+import { useAuth } from "../AuthContext";
 import { APPLICATION_STATUS } from "../components/JobSectionsMobile";
 import PriceDisplay from "../components/PriceDisplay";
 import { applicationPageParams, applicationPageState, appendUniqueById } from "../cursorPaging";
@@ -23,6 +24,7 @@ const NEXT_STATUSES = {
 
 export function MyApplicationsScreen({ route, navigation }) {
     const { t, lang } = useI18n();
+    const { user } = useAuth();
     const [tab, setTab] = useState(route.params?.tab === "inbox" ? "inbox" : "mine");
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -34,6 +36,7 @@ export function MyApplicationsScreen({ route, navigation }) {
         ? "/users/me/job-applicants" : "/users/me/job-applications";
 
     const load = useCallback(async () => {
+        if (!user) { setLoading(false); return; }
         setLoading(true); setError("");
         try {
             const { data } = await api.get(path,
@@ -46,7 +49,7 @@ export function MyApplicationsScreen({ route, navigation }) {
             setRows([]); setNextCursor(null); setHasMore(false);
             setError(e.response?.data?.detail || t("تعذر تحميل البيانات"));
         } finally { setLoading(false); }
-    }, [path, t]);
+    }, [path, t, user]);
 
     const loadMore = async () => {
         if (loadingMore || !hasMore) return;
@@ -81,6 +84,12 @@ export function MyApplicationsScreen({ route, navigation }) {
         }
     };
 
+    if (!user) return (<View testID="my-applications-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="my-applications-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
     return (
         <ScrollView style={styles.wrap} testID="my-applications-screen"
             contentContainerStyle={{ padding: 16, paddingBottom: 40 }}

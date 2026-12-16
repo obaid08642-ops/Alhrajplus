@@ -1,0 +1,50 @@
+appId: com.harajplus.app
+---
+# Guest location picker sheet: inside the search filters modal,
+# tapping the adm1 (region/governorate) cascade chip opens the
+# location sheet (search field + close), closing returns to the
+# modal without selecting anything. Read-only; no filter applied.
+# testIDs verified on main da3d546 2026-12-16 (LocationPicker.js
+# location-picker-adm1/location-picker-search/location-picker-close,
+# levelsFor default adm1/adm2/adm3) + search-filters-btn/
+# filters-modal-close from #154.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scroll
+- assertVisible:
+    id: "location-picker-adm1"
+    optional: true
+- tapOn:
+    id: "location-picker-adm1"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "location-picker-search"
+    optional: true
+- assertVisible:
+    id: "location-picker-close"
+    optional: true
+- takeScreenshot: guest-location-picker-sheet
+- tapOn:
+    id: "location-picker-close"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

@@ -1,0 +1,44 @@
+appId: com.harajplus.app
+---
+# Guest settings theme rows: settings-dark-toggle and
+# settings-system-theme (MoreScreens.js settings menu top rows)
+# had no flow coverage — flow 39 only asserted the language and
+# country switcher rows below them. Both are local, reversible
+# theme preferences: dark is toggled on then back off, then the
+# system-theme row is selected. No account or server state.
+# testIDs verified in MoreScreens.js; settings deep link and
+# settings-screen already exercised by flow 39.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- assertVisible:
+    id: "settings-dark-toggle"
+- assertVisible:
+    id: "settings-system-theme"
+- takeScreenshot: guest-settings-theme
+- tapOn:
+    id: "settings-dark-toggle"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "settings-dark-toggle"
+- takeScreenshot: guest-settings-dark
+- tapOn:
+    id: "settings-dark-toggle"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "settings-screen"
+- tapOn:
+    id: "settings-system-theme"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "settings-system-theme"
+- assertVisible:
+    id: "settings-screen"

@@ -1,0 +1,40 @@
+appId: com.harajplus.app
+---
+# Guest auctions-create + viewings-empty journey: open auctions,
+# assert the create button (AuctionsScreen.js:101 auctions-create,
+# onPress navigates to Post), tap it and land on the guest post gate
+# (PostScreen.js post-guest) — no auction/listing created. Then open
+# viewings as guest: load() short-circuits with items=[] when !user
+# (TrustScreens.js:40), so viewings-empty (:118) is deterministic.
+# Routes verified in mobile/App.js linking: Auctions: "auctions" (:198),
+# Viewings: "viewings/:id?" (:204).
+# testIDs verified on main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://auctions
+- extendedWaitUntil:
+    visible:
+      id: "auctions-screen"
+    timeout: 60000
+- assertVisible:
+    id: "auctions-create"
+- takeScreenshot: guest-auctions-create
+- tapOn:
+    id: "auctions-create"
+- extendedWaitUntil:
+    visible:
+      id: "post-guest"
+    timeout: 60000
+- takeScreenshot: guest-auctions-create-post-gate
+- openLink: harajplus://viewings
+- extendedWaitUntil:
+    visible:
+      id: "viewings-screen"
+    timeout: 60000
+- assertVisible:
+    id: "viewings-empty"
+- takeScreenshot: guest-viewings-empty

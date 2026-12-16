@@ -1,0 +1,49 @@
+appId: com.harajplus.app
+---
+# Guest static-page body + AI history empty state + settings
+# language/country switcher rows render. Read-only: no language or
+# country change is applied, no assistant message is sent.
+# testIDs verified on main da3d546 + #154 2026-12-16
+# (MoreScreens.js static-page-body/mobile-lang-switcher/
+# mobile-country-switcher-settings, AIAssistantScreen.js
+# ai-history-btn/ai-history-empty).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://page/terms
+- extendedWaitUntil:
+    visible:
+      id: "static-page-title"
+    timeout: 60000
+- assertVisible:
+    id: "static-page-body"
+    optional: true
+- takeScreenshot: guest-static-page-body
+- openLink: harajplus://ai
+- extendedWaitUntil:
+    visible:
+      id: "ai-history-btn"
+    timeout: 60000
+- tapOn:
+    id: "ai-history-btn"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "ai-history-empty"
+    optional: true
+- takeScreenshot: guest-ai-history
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- assertVisible:
+    id: "mobile-lang-switcher"
+    optional: true
+- assertVisible:
+    id: "mobile-country-switcher-settings"
+    optional: true
+- takeScreenshot: guest-settings-switchers

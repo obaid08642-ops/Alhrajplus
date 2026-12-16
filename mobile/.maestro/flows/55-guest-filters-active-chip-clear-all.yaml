@@ -1,0 +1,79 @@
+appId: com.harajplus.app
+---
+# Guest filters modal, fifth pass: the active-filter chip row
+# (filter-chip-<key> + filter-clear-all in TaxonomyFiltersMobile.js)
+# renders only when a taxonomy value is set and was never exercised.
+# Selecting the cars category renders filter-year-min (year is a
+# filterable number field for cars in backend taxonomy.py); typing
+# 2020 sets local modal state only, which makes filter-chip-year and
+# filter-clear-all appear above the grid. Tap filter-clear-all
+# (onChange({}) wipes the taxonomy values), then footer clear and
+# close — nothing is ever applied, no filtered request is sent.
+# All taps optional: categories load from GET /meta/categories
+# (same caveat as flows 49/54), so an offline/empty catalog still
+# passes. testIDs verified in staged TaxonomyFiltersMobile.js +
+# SearchScreen.js based on main bf5c1dc 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "filter-category-cars"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- tapOn:
+    id: "filter-category-cars"
+    optional: true
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "filter-year-min"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- tapOn:
+    id: "filter-year-min"
+    optional: true
+- inputText: "2020"
+- hideKeyboard
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "filter-clear-all"
+    direction: UP
+    timeout: 15000
+    optional: true
+- assertVisible:
+    id: "filter-chip-year"
+    optional: true
+- assertVisible:
+    id: "filter-clear-all"
+    optional: true
+- takeScreenshot: guest-filters-active-chip-clear-all
+- tapOn:
+    id: "filter-clear-all"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-clear-btn"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

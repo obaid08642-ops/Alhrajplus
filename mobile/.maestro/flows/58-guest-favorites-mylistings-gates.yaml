@@ -1,0 +1,46 @@
+appId: com.harajplus.app
+---
+# Guest favorites + my-listings gates: unlike watchlist,
+# hidden-listings, my-cars (flow 19) and wallet (flow 57),
+# FavoritesScreen and MyListingsScreen had NO guest gate —
+# a guest deep link rendered the authed screen (empty list,
+# mylistings-add-btn visible) and fired authed API calls
+# (/favorites, /listings/me/mine) that 401. This slice adds
+# favorites-guest / my-listings-guest gates + login buttons
+# in OtherScreens.js and skips the authed loads for guests.
+# Auth flow 06 still asserts favorites-screen /
+# my-listings-screen after login. Nothing submitted.
+# Routes: Favorites "favorites", MyListings "my-listings"
+# in mobile/App.js linking. Verified vs main bf5c1dc
+# 2026-12-16.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://favorites
+- extendedWaitUntil:
+    visible:
+      id: "favorites-guest"
+    timeout: 60000
+- assertVisible:
+    id: "favorites-guest-login-btn"
+- assertNotVisible:
+    id: "favorites-screen"
+- openLink: harajplus://my-listings
+- extendedWaitUntil:
+    visible:
+      id: "my-listings-guest"
+    timeout: 60000
+- assertVisible:
+    id: "my-listings-guest-login-btn"
+- assertNotVisible:
+    id: "mylistings-add-btn"
+- takeScreenshot: guest-favorites-mylistings-gates
+- tapOn:
+    id: "my-listings-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000

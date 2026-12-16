@@ -4,8 +4,9 @@
  * - Closable via a small × button (top-end of FAB).
  * - Tap opens the AIAssistant screen.
  * - Hidden-flag + last position persisted to AsyncStorage.
- * - When hidden, a tiny "إظهار المساعد" pill appears on Profile screen
- *   (handled by the profile screen itself — out of scope here).
+ * - When hidden, a tiny "إظهار المساعد" restore pill stays on screen
+ *   (except on routes where the FAB itself is hidden) so hiding is
+ *   never one-way; tapping it restores the FAB.
  */
 import { useEffect, useRef, useState } from "react";
 import { Animated, Dimensions, PanResponder, StyleSheet, TouchableOpacity, View, Text } from "react-native";
@@ -58,7 +59,6 @@ export default function AIAssistantFab({ navRef }) {
     const hideOnRoute = routeName === "AIAssistant" || routeName === "ReelsTab" || routeName === "Login" || routeName === "Register" || routeName === "Chat";
 
     const [hidden, setHidden] = useState(false);
-    const [restorePillVisible] = useState(false); // Reserved for future profile-page restore
     const pan = useRef(new Animated.ValueXY({ x: W - FAB_SIZE - 16, y: H - 200 })).current;
 
     // Restore persisted state on mount.
@@ -103,16 +103,14 @@ export default function AIAssistantFab({ navRef }) {
         })
     ).current;
 
-    if (hidden || hideOnRoute) {
-        if (restorePillVisible) {
-            return (
-                <TouchableOpacity onPress={async () => { setHidden(false); try { await AsyncStorage.removeItem(HIDDEN_KEY); } catch (_) {} }} style={styles.restorePill} testID="ai-fab-restore">
+    if (hideOnRoute) return null;
+    if (hidden) {
+        return (
+            <TouchableOpacity onPress={async () => { setHidden(false); try { await AsyncStorage.removeItem(HIDDEN_KEY); } catch (_) {} }} style={styles.restorePill} testID="ai-fab-restore">
                     <Sparkles size={14} color="#fff" />
                     <Text style={styles.restorePillText}>{t("إظهار المساعد الذكي")}</Text>
-                </TouchableOpacity>
-            );
-        }
-        return null;
+            </TouchableOpacity>
+        );
     }
 
     return (

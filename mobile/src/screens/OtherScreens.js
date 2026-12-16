@@ -30,7 +30,8 @@ function EmptyBlock({
 }
 
 // ---------- FAVORITES ----------
-export function FavoritesScreen() {
+export function FavoritesScreen({ navigation }) {
+  const { user } = useAuth();
   const {
     t
   } = useI18n();
@@ -56,8 +57,8 @@ export function FavoritesScreen() {
     }
   }, []);
   useEffect(() => {
-    load();
-  }, [load, dataVersion]);
+    if (user) load();
+  }, [load, dataVersion, user]);
   const onRefresh = () => {
     setRefreshing(true);
     load(false);
@@ -65,6 +66,12 @@ export function FavoritesScreen() {
   const renderItem = useCallback(({
     item
   }) => <ListingCard listing={item} />, []);
+  if (!user) return (<View testID="favorites-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="favorites-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
   return <SafeAreaView testID="favorites-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
             <Text style={[styles.title, { color: palette.text }]}>{t("المفضلة")}</Text>
             {loading ? <LoadingBlock /> : <FlatList data={items} numColumns={2} keyExtractor={keyExtractor} renderItem={renderItem} contentContainerStyle={{
@@ -113,6 +120,7 @@ export function MyListingsScreen({
   navigation
 }) {
   const { t } = useI18n();
+  const { user } = useAuth();
   const { palette } = useThemeMode();
   
   const [items, setItems] = useState([]);
@@ -143,9 +151,10 @@ export function MyListingsScreen({
     }
   }, []);
   useEffect(() => {
+    if (!user) return;
     load();
     api.get("/economy/config").then(({ data }) => setProducts(Array.isArray(data?.boost_products) ? data.boost_products : [])).catch(() => setProducts([]));
-  }, [load]);
+  }, [load, user]);
   const onRefresh = () => {
     setRefreshing(true);
     load(false);
@@ -204,6 +213,12 @@ export function MyListingsScreen({
               {!!reconfirmDue[item.id] && <ReconfirmPromptMobile item={reconfirmDue[item.id]} onDone={() => load(false)} />}
             </View>}
         </View>, [toggleBoost, reconfirmDue, load, listingAction, busyId, palette, t]);
+  if (!user) return (<View testID="my-listings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="my-listings-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
   return <SafeAreaView testID="my-listings-screen" style={[styles.wrap, { backgroundColor: palette.bg }]}>
             <View style={styles.titleRow}>
                 <Text style={[styles.title, { color: palette.text }]}>{t("إعلاناتي")}</Text>

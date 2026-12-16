@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# Guest verify-seller phone journey: the phone TextInput had no
+# testID (ParityScreens.js VerifySellerScreen), so the field was
+# unreachable by Maestro; this slice adds verify-seller-phone.
+# Type an unallocated-looking number, tap check (read-only
+# GET /verify/phone, ParityScreens.js check()), and assert the
+# missing-result panel optionally — optional because a backend
+# error renders the error text instead of a result panel.
+# Route verified in mobile/App.js linking: VerifySeller:
+# "verify-seller". testIDs verified on main bf5c1dc 2026-12-16
+# (verify-seller-check/verify-result-missing) + verify-seller-phone
+# added by this slice.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://verify-seller
+- extendedWaitUntil:
+    visible:
+      id: "verify-seller-phone"
+    timeout: 60000
+- tapOn:
+    id: "verify-seller-phone"
+- inputText: "+966500000000"
+- hideKeyboard
+- assertVisible:
+    id: "verify-seller-check"
+- tapOn:
+    id: "verify-seller-check"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "verify-result-missing"
+    optional: true
+- takeScreenshot: guest-verify-seller-phone

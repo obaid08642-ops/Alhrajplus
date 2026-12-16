@@ -213,6 +213,7 @@ function Navigation() {
                 CarReport: "car-report/:carId",
                 Watchlist: "watchlist",
                 Offers: "offers",
+                PhoneVerification: "phone-verification",
                 BuyRequests: "buy-requests",
                 Support: "support",
                 MyCars: "my-cars",

@@ -1,0 +1,63 @@
+appId: com.harajplus.app
+---
+# Guest filters modal, third pass: flow 36 only asserted the
+# trust-filter chips render; flow 49 tapped sort/category/clear.
+# The seller-type, min-trust and boolean trust chips themselves
+# were never tapped. All are local FiltersModal state in
+# SearchScreen.js (setLocal only): select trader, select
+# trusted, toggle hasRealPrice on then back off, then clear —
+# nothing is applied and no request is sent. Taps are optional
+# because the chips sit below the price range in a scrollable
+# modal (same visibility caveat as flows 36/49).
+# testIDs verified in staged SearchScreen.js based on main
+# bf5c1dc 2026-12-16: filter-seller-type-trader,
+# filter-min-trust-trusted, filter-hasRealPrice (dynamic
+# filter-${key} for verifiedOnly/photoOnly/hasRealPrice).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "filter-seller-type-trader"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- tapOn:
+    id: "filter-seller-type-trader"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filter-min-trust-trusted"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filter-hasRealPrice"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: guest-filters-trust-chips
+- tapOn:
+    id: "filter-hasRealPrice"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-clear-btn"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true
