@@ -201,6 +201,7 @@ function Navigation() {
                 MyListings: "my-listings",
                 SellerDashboard: "seller-dashboard",
                 MyReports: "my-reports",
+                AdminDashboard: "admin-dashboard",
                 Viewings: "viewings/:id?",
                 Adjacent: "adjacent",
                 Trust: "trust",
