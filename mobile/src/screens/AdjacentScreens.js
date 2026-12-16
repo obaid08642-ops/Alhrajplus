@@ -40,6 +40,12 @@ export function AdjacentScreen({ navigation, route }) {
     const [tab, setTab] = useState(
         TABS.some(([k]) => k === route?.params?.tab)
             ? route.params.tab : "bundles");
+    // Deep link harajplus://adjacent?tab=<key> must switch the tab even
+    // when this screen is already mounted (useState initial value only
+    // runs once). Horizontal chip strip is off-screen for later tabs.
+    useEffect(() => {
+        if (TABS.some(([k]) => k === route?.params?.tab)) setTab(route.params.tab);
+    }, [route?.params?.tab]);
     const [items, setItems] = useState(null);
     const [busyId, setBusyId] = useState("");
     const [refreshing, setRefreshing] = useState(false);

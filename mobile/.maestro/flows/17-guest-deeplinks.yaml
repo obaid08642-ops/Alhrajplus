@@ -2,6 +2,8 @@ appId: com.harajplus.app
 ---
 # Guest deep links: screens reachable by URL without login must render
 # their real screen (or guest gate), never crash or hang. No submits.
+# Viewings is a guest gate since #162 (TrustScreens.js viewings-guest);
+# asserting viewings-screen here timed out on #169 android.
 # tags: guest
 - launchApp:
     clearState: true
@@ -10,9 +12,6 @@ appId: com.harajplus.app
       id: "home-search-box"
     timeout: 60000
 - openLink: harajplus://offers
-# OffersScreen guest gate (offers-guest + login btn); the authed
-# offers-screen never renders for guests, so asserting it here
-# timed out. Fixed 2026-12-16 with the gate testIDs.
 - extendedWaitUntil:
     visible:
       id: "offers-guest"
@@ -25,8 +24,12 @@ appId: com.harajplus.app
 - openLink: harajplus://viewings
 - extendedWaitUntil:
     visible:
-      id: "viewings-screen"
+      id: "viewings-guest"
     timeout: 60000
+- assertVisible:
+    id: "viewings-guest-login-btn"
+- assertNotVisible:
+    id: "viewings-screen"
 - takeScreenshot: guest-viewings
 - openLink: harajplus://settings
 - extendedWaitUntil:

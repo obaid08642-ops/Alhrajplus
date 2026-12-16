@@ -1,11 +1,9 @@
 appId: com.harajplus.app
 ---
-# Guest seller-dashboard + my-reports: both screens redirect
-# guests to Login (useEffect navigate) and skip authed loads;
-# no guest flow asserted that redirect before. Flow asserts
-# the login form appears and the authed screens never render.
-# Routes: SellerDashboard "seller-dashboard", MyReports
-# "my-reports" in mobile/App.js linking. Nothing submitted.
+# Guest seller-dashboard + my-reports: since #161 both render login
+# gates in place (seller-dashboard-guest / my-reports-guest in
+# SellerOpsScreens.js), they no longer redirect to Login; asserting
+# mobile-login-email timed out on #169 android. Nothing submitted.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
@@ -15,15 +13,25 @@ appId: com.harajplus.app
 - openLink: harajplus://seller-dashboard
 - extendedWaitUntil:
     visible:
-      id: "mobile-login-email"
+      id: "seller-dashboard-guest"
     timeout: 60000
+- assertVisible:
+    id: "seller-dashboard-guest-login-btn"
 - assertNotVisible:
     id: "seller-dashboard"
 - openLink: harajplus://my-reports
 - extendedWaitUntil:
     visible:
-      id: "mobile-login-email"
+      id: "my-reports-guest"
     timeout: 60000
+- assertVisible:
+    id: "my-reports-guest-login-btn"
 - assertNotVisible:
     id: "my-reports"
-- takeScreenshot: guest-sellerdashboard-myreports-redirect
+- tapOn:
+    id: "my-reports-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- takeScreenshot: guest-sellerdashboard-myreports-gate

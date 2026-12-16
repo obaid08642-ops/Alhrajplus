@@ -109,7 +109,7 @@ export default function ListingDetailScreen({
   useEffect(() => {
     (async () => {
       try {
-        const [l, s, b] = await Promise.all([api.get(`/listings/${id}`, { params: { lang } }), api.get(`/listings/${id}/similar`), api.get(`/ai/price-badge/${id}`).catch(() => ({
+        const [l, s, b] = await Promise.all([api.get(`/listings/${id}`, { params: { lang } }), api.get(`/listings/${id}/similar`).catch(() => ({ data: [] })), api.get(`/ai/price-badge/${id}`).catch(() => ({
           data: null
         }))]);
         setListing(l.data);
@@ -213,7 +213,7 @@ export default function ListingDetailScreen({
       .catch(() => { if (active) setSellerResponseTime(null); });
     return () => { active = false; };
   }, [listing?.seller?.id, listing?.user_id]);
-  if (!listing) return <View style={styles.center}><Text>{t("جاري التحميل...")}</Text></View>;
+  if (!listing) return <View style={styles.center} testID="listing-detail-loading"><Text>{t("جاري التحميل...")}</Text></View>;
   const isOwner = user && user.id === listing.user_id;
 
   // Phase 2 safety: ensure phone_full is a dial-coded international number
