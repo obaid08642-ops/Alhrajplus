@@ -1,0 +1,29 @@
+appId: com.harajplus.app
+---
+# Guest parameterised account routes: chat-thread with no
+# seller id and viewings/<id> both land on their guest gates
+# (ChatScreen chat-guest, TrustScreens viewings-guest) with
+# a login button, never an authed thread/viewing. Login
+# buttons asserted, never tapped. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://chat-thread
+- extendedWaitUntil:
+    visible:
+      id: "chat-guest"
+    timeout: 60000
+- assertVisible:
+    id: "chat-guest-login-btn"
+- takeScreenshot: guest-chat-thread-gate-108
+- openLink: harajplus://viewings/999999999
+- extendedWaitUntil:
+    visible:
+      id: "viewings-guest"
+    timeout: 60000
+- assertVisible:
+    id: "viewings-guest-login-btn"
+- takeScreenshot: guest-viewing-id-gate-108

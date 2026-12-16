@@ -117,6 +117,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/104-guest-static-safety-unknown.yaml
   mobile/.maestro/flows/105-guest-invalid-category-city.yaml
   mobile/.maestro/flows/106-guest-home-quick-ai.yaml
+  mobile/.maestro/flows/107-guest-invalid-tab-fallback.yaml
+  mobile/.maestro/flows/108-guest-chat-thread-viewing-id-gates.yaml
+  mobile/.maestro/flows/109-guest-search-query-params.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 

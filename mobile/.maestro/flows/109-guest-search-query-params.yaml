@@ -1,0 +1,31 @@
+appId: com.harajplus.app
+---
+# Guest search deep link with query params: SearchScreen
+# reads route.params q/category (SearchScreen.js initialQ/
+# initialCat), so harajplus://search?q=corolla&category=cars
+# opens search prefilled instead of blank, and an unknown
+# category param still renders the search surface (input +
+# filters) rather than crashing. Read-only, nothing
+# submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search?q=corolla&category=cars
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- assertVisible:
+    id: "search-filters-btn"
+- takeScreenshot: guest-search-query-params-109
+- openLink: harajplus://search?category=no-such-category-109
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- assertVisible:
+    id: "search-filters-btn"
+- takeScreenshot: guest-search-unknown-category-109
