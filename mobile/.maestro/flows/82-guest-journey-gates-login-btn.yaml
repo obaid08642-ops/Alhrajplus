@@ -1,0 +1,39 @@
+appId: com.harajplus.app
+---
+# Guest JourneyScreens gates (1/2): price-alerts + sessions.
+# Flow 16 asserts these gates render, but the shared GuestGate
+# login button in JourneyScreens.js had NO testID (the only
+# guest gate in the app without a *-guest-login-btn), so the
+# button could never be asserted or tapped by Maestro.
+# This slice adds testID={`${testID}-login-btn`} to GuestGate
+# and proves the button renders + lands on the login screen.
+# Routes: PriceAlerts "price-alerts", Sessions
+# "settings/sessions" in mobile/App.js linking.
+# Re-verified vs main 14d3f016 (post-#166) 2026-12-16. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://price-alerts
+- extendedWaitUntil:
+    visible:
+      id: "price-alerts-guest"
+    timeout: 60000
+- assertVisible:
+    id: "price-alerts-guest-login-btn"
+- openLink: harajplus://settings/sessions
+- extendedWaitUntil:
+    visible:
+      id: "sessions-guest"
+    timeout: 60000
+- assertVisible:
+    id: "sessions-guest-login-btn"
+- takeScreenshot: guest-journey-gates-82
+- tapOn:
+    id: "sessions-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
