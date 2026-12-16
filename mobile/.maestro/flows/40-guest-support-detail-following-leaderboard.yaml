@@ -1,13 +1,14 @@
 appId: com.harajplus.app
 ---
-# Guest support-ticket detail gate + following category picker render
+# Guest support-ticket detail gate + following guest gate render
 # + referral leaderboard empty state. Read-only: no follow tap (that
 # would POST /follow/category), no ticket reply, no login submit.
 # testIDs verified on main bf5c1dc 2026-12-16
 # (JourneyScreens.js support-detail-guest GuestGate at :282,
 # referral-leaderboard empty StateBlock at :384;
-# MoreScreens.js following-screen/category-follow-picker at :809/:871,
-# FollowingScreen has no guest gate so the picker renders for guests).
+# MoreScreens.js following-guest/following-guest-login-btn guest gate;
+# flow 40 failed on #160 android (following-screen not visible for
+# guests after the gate landed) - assert the gate, not the screen).
 # Routes verified in mobile/App.js linking config:
 # support/:ticketId, following, referral/leaderboard.
 # tags: guest
@@ -25,12 +26,11 @@ appId: com.harajplus.app
 - openLink: harajplus://following
 - extendedWaitUntil:
     visible:
-      id: "following-screen"
+      id: "following-guest"
     timeout: 60000
 - assertVisible:
-    id: "category-follow-picker"
-    optional: true
-- takeScreenshot: guest-following-picker
+    id: "following-guest-login-btn"
+- takeScreenshot: guest-following-gate
 - openLink: harajplus://referral/leaderboard
 - extendedWaitUntil:
     visible:

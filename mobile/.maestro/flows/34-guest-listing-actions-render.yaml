@@ -12,6 +12,9 @@ appId: com.harajplus.app
 # mobile-price-alert/mobile-propose-viewing-btn/mobile-open-in-maps/
 # mobile-detail-safety-link, HideMuteButtonsMobile.js
 # mobile-hide-listing-btn).
+# Flow 34 failed on #160 android (listing-back-btn not visible after
+# card tap): settle animation before tapping and re-tap once if the
+# detail did not open (conditional runFlow), same entry as flow 03.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
@@ -23,9 +26,19 @@ appId: com.harajplus.app
       id: "listing-card"
     direction: DOWN
     timeout: 60000
+- waitForAnimationToEnd
 - tapOn:
     id: "listing-card"
     index: 0
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
 - extendedWaitUntil:
     visible:
       id: "listing-back-btn"
