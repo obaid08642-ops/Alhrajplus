@@ -42,9 +42,9 @@ export function ReauditGapsScreen() {
     const load = useCallback(async () => {
         const [tr2, a, col, ti, ar] = await Promise.all([
             api.get("/market/price-trend", { params: { country_code: country, months: 12 } }).catch(() => null),
-            api.get("/seller/analytics", { params: { days: 30 } }).catch(() => null),
-            api.get("/collections/mine").catch(() => null),
-            api.get("/seller/trade-ins").catch(() => null),
+            user ? api.get("/seller/analytics", { params: { days: 30 } }).catch(() => null) : null,
+            user ? api.get("/collections/mine").catch(() => null) : null,
+            user ? api.get("/seller/trade-ins").catch(() => null) : null,
             user ? api.get("/seller/auto-reply").catch(() => null) : null,
         ]);
         if (tr2) setTrend(tr2.data);
