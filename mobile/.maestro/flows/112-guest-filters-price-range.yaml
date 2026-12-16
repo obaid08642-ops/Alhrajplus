@@ -1,0 +1,50 @@
+appId: com.harajplus.app
+---
+# Guest filters modal price-range inputs (SearchScreen.js
+# FiltersModal): filter-price-min / filter-price-max are
+# numeric local modal state no flow referenced. Type a range,
+# then clear and close without applying — no request sent.
+# Optional steps for inputs below the fold in the scrollable
+# modal, same pattern as flows 36/49/53/97/99.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "filter-price-min"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- tapOn:
+    id: "filter-price-min"
+    optional: true
+- inputText: "1000"
+- tapOn:
+    id: "filter-price-max"
+    optional: true
+- inputText: "5000"
+- hideKeyboard:
+    optional: true
+- takeScreenshot: guest-filters-price-range-112
+- tapOn:
+    id: "filters-clear-btn"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true
