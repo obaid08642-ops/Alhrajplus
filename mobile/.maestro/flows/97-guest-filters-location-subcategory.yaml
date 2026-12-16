@@ -1,0 +1,63 @@
+appId: com.harajplus.app
+---
+# Guest filters modal uncovered ids: filter-location-clear and
+# filter-subcategory-<key> (SearchScreen.js FiltersModal).
+# City deep link harajplus://city/riyadh (App.js CitySearch ->
+# SearchScreen, slug seeds filters.locationId) makes the
+# location-clear button render deterministically with no API
+# dependency; it is tapped (local modal state only, nothing
+# applied). Subcategory chips need GET /meta/categories, so the
+# cars tap + filter-subcategory-cars_used assert are optional
+# (same pattern as flow 49). Nothing applied/submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://city/riyadh
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "filter-location-clear"
+    direction: DOWN
+    timeout: 60000
+    optional: true
+- assertVisible:
+    id: "filter-location-clear"
+    optional: true
+- tapOn:
+    id: "filter-location-clear"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: guest-filters-location-clear-97
+- scroll
+- tapOn:
+    id: "filter-category-cars"
+    optional: true
+- waitForAnimationToEnd
+- scroll
+- assertVisible:
+    id: "filter-subcategory-cars_used"
+    optional: true
+- assertVisible:
+    id: "filter-subcategory-cars_new"
+    optional: true
+- takeScreenshot: guest-filters-subcategory-97
+- tapOn:
+    id: "filters-clear-btn"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

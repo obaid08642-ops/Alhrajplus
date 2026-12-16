@@ -1,0 +1,19 @@
+appId: com.harajplus.app
+---
+# Guest company page for a nonexistent employer (App.js
+# Company "company/:employerId"): JobsScreens renders
+# company-page in loading, not-found and loaded states, so
+# assert it settles past loading. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://company/999999999
+- extendedWaitUntil:
+    visible:
+      id: "company-page"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: guest-company-notfound-93

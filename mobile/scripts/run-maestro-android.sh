@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25+26+27+28+29+30+31+32+33+34+35+36+37+38+39+40+41+42+43+44+45+46+47+48+49+50+51+52+53+54+55+56+57+58+59+60+61+62+63+64+65+66+67+68+69+70+71+72+73+74+75+76+77+78+79+80+81+82+83+84+85+86, no secrets;
-# 03 opens the first home card so it needs >=1 live listing in the feed,
-# 11/14 need E2E_SELLER_ID, the rest need login), run INSIDE the emulator step.
+# Maestro Android guest/full flows (guest = 96 flows listed in
+# GUEST_FLOWS below, no secrets; 03 opens the first home card so it
+# needs >=1 live listing in the feed, 11/14 need E2E_SELLER_ID, the
+# rest need login), run INSIDE the emulator step.
 #
 # Why this file exists: reactivecircus/android-emulator-runner splits
 # its `script:` input by newlines and runs each line as a separate
@@ -22,6 +23,183 @@ if ! adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
   exit 1
 fi
 cat maestro-output/adb-install.txt
+GUEST_FLOWS=(
+  mobile/.maestro/flows/01-home-browse.yaml
+  mobile/.maestro/flows/02-search-category.yaml
+  mobile/.maestro/flows/03-listing-detail.yaml
+  mobile/.maestro/flows/04-auth.yaml
+  mobile/.maestro/flows/08-auction-deals-flights.yaml
+  mobile/.maestro/flows/09-reels-story.yaml
+  mobile/.maestro/flows/13-static-ai.yaml
+  mobile/.maestro/flows/15-guest-gates.yaml
+  mobile/.maestro/flows/16-guest-public.yaml
+  mobile/.maestro/flows/17-guest-deeplinks.yaml
+  mobile/.maestro/flows/18-guest-reset-sellertools.yaml
+  mobile/.maestro/flows/19-guest-account-gates.yaml
+  mobile/.maestro/flows/20-guest-auth-map.yaml
+  mobile/.maestro/flows/21-guest-post-profile.yaml
+  mobile/.maestro/flows/22-guest-compare-market-verify.yaml
+  mobile/.maestro/flows/23-guest-buy-support-carreport.yaml
+  mobile/.maestro/flows/24-guest-interactions.yaml
+  mobile/.maestro/flows/25-guest-ai-market-interactions.yaml
+  mobile/.maestro/flows/26-guest-home-flights-ai.yaml
+  mobile/.maestro/flows/27-guest-bell-settings-flights.yaml
+  mobile/.maestro/flows/28-guest-home-search-auth-fields.yaml
+  mobile/.maestro/flows/29-guest-listing-panels.yaml
+  mobile/.maestro/flows/30-guest-guides-search-filters.yaml
+  mobile/.maestro/flows/31-guest-listing-sticky-decision.yaml
+  mobile/.maestro/flows/32-guest-adjacent-hubs.yaml
+  mobile/.maestro/flows/33-guest-listing-deep-panels.yaml
+  mobile/.maestro/flows/34-guest-listing-actions-render.yaml
+  mobile/.maestro/flows/35-guest-auth-header-lang.yaml
+  mobile/.maestro/flows/36-guest-search-filters-modal.yaml
+  mobile/.maestro/flows/37-guest-ai-fab-hide-restore.yaml
+  mobile/.maestro/flows/38-guest-location-picker-sheet.yaml
+  mobile/.maestro/flows/39-guest-static-body-ai-history-settings-switchers.yaml
+  mobile/.maestro/flows/40-guest-support-detail-following-leaderboard.yaml
+  mobile/.maestro/flows/41-guest-map-fab-post-gate.yaml
+  mobile/.maestro/flows/42-guest-auctions-create-viewings-empty.yaml
+  mobile/.maestro/flows/43-guest-verify-seller-phone.yaml
+  mobile/.maestro/flows/44-guest-home-lang-quick.yaml
+  mobile/.maestro/flows/45-guest-location-city-results.yaml
+  mobile/.maestro/flows/46-guest-reels-empty-guides-empty.yaml
+  mobile/.maestro/flows/47-guest-phone-verification-validation.yaml
+  mobile/.maestro/flows/48-guest-social-buttons.yaml
+  mobile/.maestro/flows/49-guest-filters-category-clear.yaml
+  mobile/.maestro/flows/50-guest-search-trending-history.yaml
+  mobile/.maestro/flows/51-guest-trust-tabs.yaml
+  mobile/.maestro/flows/52-guest-settings-theme.yaml
+  mobile/.maestro/flows/53-guest-filters-trust-chips.yaml
+  mobile/.maestro/flows/54-guest-filters-brand-picker.yaml
+  mobile/.maestro/flows/55-guest-filters-active-chip-clear-all.yaml
+  mobile/.maestro/flows/56-guest-seller-tools-sections.yaml
+  mobile/.maestro/flows/57-guest-wallet-gate.yaml
+  mobile/.maestro/flows/58-guest-favorites-mylistings-gates.yaml
+  mobile/.maestro/flows/59-guest-applications-savedsearches-gates.yaml
+  mobile/.maestro/flows/60-guest-notifications-mfa-gates.yaml
+  mobile/.maestro/flows/61-guest-following-notifsettings-gates.yaml
+  mobile/.maestro/flows/62-guest-sellerdashboard-myreports-redirect.yaml
+  mobile/.maestro/flows/63-guest-seller-tools-no-authed-sections.yaml
+  mobile/.maestro/flows/64-guest-search-no-history.yaml
+  mobile/.maestro/flows/65-guest-settings-menu-safety.yaml
+  mobile/.maestro/flows/66-guest-adjacent-gate.yaml
+  mobile/.maestro/flows/67-guest-adjacent-barter-deals.yaml
+  mobile/.maestro/flows/68-guest-profile-register.yaml
+  mobile/.maestro/flows/69-guest-buy-requests-gate.yaml
+  mobile/.maestro/flows/70-guest-support-gate.yaml
+  mobile/.maestro/flows/71-guest-seller-tools-no-picker.yaml
+  mobile/.maestro/flows/72-guest-profile-support-no-authed.yaml
+  mobile/.maestro/flows/73-guest-seller-dashboard-reports-gates.yaml
+  mobile/.maestro/flows/74-guest-trust-gate.yaml
+  mobile/.maestro/flows/75-guest-viewings-gate.yaml
+  mobile/.maestro/flows/76-guest-admin-gate.yaml
+  mobile/.maestro/flows/77-guest-ai-input-suggestions.yaml
+  mobile/.maestro/flows/78-guest-chat-deeplink-gate.yaml
+  mobile/.maestro/flows/79-guest-ai-empty-history.yaml
+  mobile/.maestro/flows/80-guest-login-fields.yaml
+  mobile/.maestro/flows/81-guest-register-referral.yaml
+  mobile/.maestro/flows/82-guest-phone-verification-gate.yaml
+  mobile/.maestro/flows/83-guest-forgot-fields.yaml
+  mobile/.maestro/flows/84-guest-reset-fields.yaml
+  mobile/.maestro/flows/85-guest-journey-gates-login-btn.yaml
+  mobile/.maestro/flows/87-guest-static-screen-novel3-guest.yaml
+  mobile/.maestro/flows/88-guest-seller-notfound-carreport-error.yaml
+  mobile/.maestro/flows/89-guest-listing-uncovered-panels.yaml
+  mobile/.maestro/flows/90-guest-seller-profile-actions.yaml
+  mobile/.maestro/flows/91-guest-offer-pricealert-gate.yaml
+  mobile/.maestro/flows/92-guest-city-category-deeplink.yaml
+  mobile/.maestro/flows/93-guest-company-notfound.yaml
+  mobile/.maestro/flows/94-guest-listing-notfound-retry.yaml
+  mobile/.maestro/flows/95-guest-flights-providers.yaml
+  mobile/.maestro/flows/96-guest-adjacent-tabs-gates.yaml
+  mobile/.maestro/flows/97-guest-filters-location-subcategory.yaml
+  mobile/.maestro/flows/98-guest-settings-menu-rows.yaml
+  mobile/.maestro/flows/99-guest-filters-sort-trust-chips.yaml
+  mobile/.maestro/flows/100-guest-map-standalone-tabs.yaml
+  mobile/.maestro/flows/101-guest-categories-card-tap.yaml
+  mobile/.maestro/flows/102-guest-settings-language-sheet.yaml
+  mobile/.maestro/flows/103-guest-static-about-contact-refunds.yaml
+  mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
+)
+
+# Failure surfacing, shared by the preflight abort and the main run.
+# ORDER MATTERS: GitHub shows at most 10 error annotations per step, so
+# the SUMMARY (total failed + logcat crash lines) is emitted FIRST and
+# the per-flow [Failed] chunks after it, capped so summary + chunks +
+# overflow note stay within the cap. The old order (chunks first,
+# summary last) is exactly why #174/#175 showed only the first
+# 30 failed flows (10 chunks x 3 lines) and the logcat summary
+# annotation never appeared publicly at all.
+annotate_failure() {
+  local fail_status="$1" console_file="$2" context="$3"
+  grep -a '\[Failed\]' "$console_file" 2>/dev/null | sed 's/^[[:space:]]*//' > maestro-output/failed-flows.txt || true
+  local failed_count=0
+  [ -s maestro-output/failed-flows.txt ] && failed_count=$(wc -l < maestro-output/failed-flows.txt | tr -d ' ')
+  local summary
+  summary=$(grep -aiE 'Flows Failed|FAILED|Assertion|Element|not found|timed out|Timeout' "$console_file" 2>/dev/null | tail -n 4 | tr '\n' ' ' | cut -c1-600)
+  [ -z "$summary" ] && summary=$(tail -n 8 "$console_file" 2>/dev/null | tr '\n' ' ' | cut -c1-600)
+  # Capture logcat BEFORE annotating: if the app crashed on launch
+  # (home-search-box never appears), the FATAL/AndroidRuntime lines are
+  # the root cause and must be in the public annotation too — the full
+  # logcat artifact needs auth.
+  adb logcat -d > maestro-output/logcat.txt 2>/dev/null || true
+  local crash
+  crash=$(grep -aE 'FATAL EXCEPTION|AndroidRuntime|APP_RUNTIME_ERROR|ErrorBoundary|ReactNativeJS.*(Error|error)|Process: com\.harajplus' maestro-output/logcat.txt 2>/dev/null | tail -n 6 | tr '\n' ' ' | cut -c1-700)
+  [ -z "$crash" ] && crash="no FATAL/AndroidRuntime/APP_RUNTIME_ERROR lines in logcat"
+  local pid
+  pid=$(adb shell pidof com.harajplus.app 2>/dev/null | tr -d '\r')
+  [ -z "$pid" ] && pid="NOT RUNNING (crashed or never launched)" || pid="running pid=$pid"
+  echo "::error title=Maestro $context failed (exit $fail_status)::failed_flows=$failed_count app_process=$pid | $summary | LOGCAT: $crash" | sed 's/%/%25/g'
+  if [ -s maestro-output/failed-flows.txt ]; then
+    rm -f maestro-output/failed-chunk-*
+    split -l 3 maestro-output/failed-flows.txt maestro-output/failed-chunk- 2>/dev/null || cp maestro-output/failed-flows.txt maestro-output/failed-chunk-aa
+    local shown=0
+    for chunk in maestro-output/failed-chunk-*; do
+      [ "$shown" -ge 8 ] && break
+      echo "::error title=Maestro failed flows::$(tr '\n' ' ' < "$chunk" | cut -c1-900)" | sed 's/%/%25/g'
+      shown=$((shown + 1))
+    done
+    if [ "$failed_count" -gt 24 ]; then
+      echo "::error title=Maestro failed flows (overflow)::$((failed_count - 24)) more failed flows not annotated (10-annotation cap); full list in maestro-output/failed-flows.txt artifact"
+    fi
+  fi
+  # Diagnose from the uploaded artifact, not the admin-only job log.
+  adb exec-out screencap -p > maestro-output/failure-screen.png 2>/dev/null || true
+  adb shell dumpsys activity top > maestro-output/activity-top.txt 2>/dev/null || true
+}
+
+# Fail-fast preflight (guest suite): prove the app launches and home
+# renders BEFORE burning ~62 s x 96 flows (~90 min emulator time on
+# #174/#175) on the identical 'home-search-box is visible' timeout.
+# A tiny dedicated flow (not flow 01) so a flow-01-only defect (dark
+# toggle, scroll) cannot abort the whole suite; when preflight passes
+# the guest list below runs unchanged, flow 01 included, exactly once.
+run_preflight() {
+  echo "Preflight: launch + home-search-box (60 s budget) before ${#GUEST_FLOWS[@]} guest flows"
+  mkdir -p maestro-output/preflight
+  maestro test --debug-output maestro-output/preflight \
+    mobile/.maestro/subflows/preflight-home.yaml 2>&1 | tee maestro-output/preflight-console.txt
+  # (expansion must ride on the `local` line itself: a separate
+  # `local` statement first would reset PIPESTATUS to 0)
+  local preflight_status=${PIPESTATUS[0]}
+  if [ "$preflight_status" -ne 0 ]; then
+    # What is actually on screen? Maestro hierarchy first, raw
+    # uiautomator dump as fallback; full dumps go to the artifact,
+    # the visible ids excerpt goes into the annotation below.
+    maestro hierarchy > maestro-output/preflight-hierarchy.txt 2>&1 || true
+    adb shell uiautomator dump /sdcard/window_dump.xml > /dev/null 2>&1 || true
+    adb exec-out cat /sdcard/window_dump.xml > maestro-output/preflight-window-dump.xml 2>/dev/null || true
+    local visible_ids
+    visible_ids=$(grep -aoE 'resource-id="[^"]+"' maestro-output/preflight-window-dump.xml 2>/dev/null | sort -u | head -n 20 | tr '\n' ' ' | cut -c1-700)
+    [ -z "$visible_ids" ] && visible_ids=$(grep -aoiE '(identifier|testID|resource-id)[^,"]{0,60}' maestro-output/preflight-hierarchy.txt 2>/dev/null | head -n 20 | tr '\n' ' ' | cut -c1-700)
+    [ -z "$visible_ids" ] && visible_ids="hierarchy dump empty/unavailable (see preflight-hierarchy.txt artifact)"
+    echo "::error title=Maestro preflight abort::home-search-box not visible within 60 s; skipping remaining ${#GUEST_FLOWS[@]} guest flows instead of timing out on each. Visible ids: $visible_ids" | sed 's/%/%25/g'
+    annotate_failure "$preflight_status" maestro-output/preflight-console.txt "preflight"
+    exit "$preflight_status"
+  fi
+  echo "Preflight passed: home renders, running full guest list"
+}
+
 if [ "${SUITE:-guest}" = "full" ] && [ -n "${E2E_EMAIL:-}" ]; then
   maestro test --debug-output maestro-output \
     -e E2E_EMAIL="$E2E_EMAIL" -e E2E_PASSWORD="${E2E_PASSWORD:-}" \
@@ -29,121 +207,12 @@ if [ "${SUITE:-guest}" = "full" ] && [ -n "${E2E_EMAIL:-}" ]; then
     mobile/.maestro/flows 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 else
+  run_preflight
   maestro test --debug-output maestro-output \
-    mobile/.maestro/flows/01-home-browse.yaml \
-    mobile/.maestro/flows/02-search-category.yaml \
-    mobile/.maestro/flows/03-listing-detail.yaml \
-    mobile/.maestro/flows/04-auth.yaml \
-    mobile/.maestro/flows/08-auction-deals-flights.yaml \
-    mobile/.maestro/flows/09-reels-story.yaml \
-    mobile/.maestro/flows/13-static-ai.yaml \
-    mobile/.maestro/flows/15-guest-gates.yaml \
-    mobile/.maestro/flows/16-guest-public.yaml \
-    mobile/.maestro/flows/17-guest-deeplinks.yaml \
-    mobile/.maestro/flows/18-guest-reset-sellertools.yaml \
-    mobile/.maestro/flows/19-guest-account-gates.yaml \
-    mobile/.maestro/flows/20-guest-auth-map.yaml \
-    mobile/.maestro/flows/21-guest-post-profile.yaml \
-    mobile/.maestro/flows/22-guest-compare-market-verify.yaml \
-    mobile/.maestro/flows/23-guest-buy-support-carreport.yaml \
-    mobile/.maestro/flows/24-guest-interactions.yaml \
-    mobile/.maestro/flows/25-guest-ai-market-interactions.yaml \
-    mobile/.maestro/flows/26-guest-home-flights-ai.yaml \
-    mobile/.maestro/flows/27-guest-bell-settings-flights.yaml \
-    mobile/.maestro/flows/28-guest-home-search-auth-fields.yaml \
-    mobile/.maestro/flows/29-guest-listing-panels.yaml \
-    mobile/.maestro/flows/30-guest-guides-search-filters.yaml \
-    mobile/.maestro/flows/31-guest-listing-sticky-decision.yaml \
-    mobile/.maestro/flows/32-guest-adjacent-hubs.yaml \
-    mobile/.maestro/flows/33-guest-listing-deep-panels.yaml \
-    mobile/.maestro/flows/34-guest-listing-actions-render.yaml \
-    mobile/.maestro/flows/35-guest-auth-header-lang.yaml \
-    mobile/.maestro/flows/36-guest-search-filters-modal.yaml \
-    mobile/.maestro/flows/37-guest-ai-fab-hide-restore.yaml \
-    mobile/.maestro/flows/38-guest-location-picker-sheet.yaml \
-    mobile/.maestro/flows/39-guest-static-body-ai-history-settings-switchers.yaml \
-    mobile/.maestro/flows/40-guest-support-detail-following-leaderboard.yaml \
-    mobile/.maestro/flows/41-guest-map-fab-post-gate.yaml \
-    mobile/.maestro/flows/42-guest-auctions-create-viewings-empty.yaml \
-    mobile/.maestro/flows/43-guest-verify-seller-phone.yaml \
-    mobile/.maestro/flows/44-guest-home-lang-quick.yaml \
-    mobile/.maestro/flows/45-guest-location-city-results.yaml \
-    mobile/.maestro/flows/46-guest-reels-empty-guides-empty.yaml \
-    mobile/.maestro/flows/47-guest-phone-verification-validation.yaml \
-    mobile/.maestro/flows/48-guest-social-buttons.yaml \
-    mobile/.maestro/flows/49-guest-filters-category-clear.yaml \
-    mobile/.maestro/flows/50-guest-search-trending-history.yaml \
-    mobile/.maestro/flows/51-guest-trust-tabs.yaml \
-    mobile/.maestro/flows/52-guest-settings-theme.yaml \
-    mobile/.maestro/flows/53-guest-filters-trust-chips.yaml \
-    mobile/.maestro/flows/54-guest-filters-brand-picker.yaml \
-    mobile/.maestro/flows/55-guest-filters-active-chip-clear-all.yaml \
-    mobile/.maestro/flows/56-guest-seller-tools-sections.yaml \
-    mobile/.maestro/flows/57-guest-wallet-gate.yaml \
-    mobile/.maestro/flows/58-guest-favorites-mylistings-gates.yaml \
-    mobile/.maestro/flows/59-guest-applications-savedsearches-gates.yaml \
-    mobile/.maestro/flows/60-guest-notifications-mfa-gates.yaml \
-    mobile/.maestro/flows/61-guest-following-notifsettings-gates.yaml \
-    mobile/.maestro/flows/62-guest-sellerdashboard-myreports-redirect.yaml \
-    mobile/.maestro/flows/63-guest-seller-tools-no-authed-sections.yaml \
-    mobile/.maestro/flows/64-guest-search-no-history.yaml \
-    mobile/.maestro/flows/65-guest-settings-menu-safety.yaml \
-    mobile/.maestro/flows/66-guest-adjacent-gate.yaml \
-    mobile/.maestro/flows/67-guest-adjacent-barter-deals.yaml \
-    mobile/.maestro/flows/68-guest-profile-register.yaml \
-    mobile/.maestro/flows/69-guest-buy-requests-gate.yaml \
-    mobile/.maestro/flows/70-guest-support-gate.yaml \
-    mobile/.maestro/flows/71-guest-seller-tools-no-picker.yaml \
-    mobile/.maestro/flows/72-guest-profile-support-no-authed.yaml \
-    mobile/.maestro/flows/73-guest-seller-dashboard-reports-gates.yaml \
-    mobile/.maestro/flows/74-guest-trust-gate.yaml \
-    mobile/.maestro/flows/75-guest-viewings-gate.yaml \
-    mobile/.maestro/flows/76-guest-admin-gate.yaml \
-    mobile/.maestro/flows/77-guest-ai-input-suggestions.yaml \
-    mobile/.maestro/flows/78-guest-chat-deeplink-gate.yaml \
-    mobile/.maestro/flows/79-guest-ai-empty-history.yaml \
-    mobile/.maestro/flows/80-guest-login-fields.yaml \
-    mobile/.maestro/flows/81-guest-register-referral.yaml \
-    mobile/.maestro/flows/82-guest-phone-verification-gate.yaml \
-    mobile/.maestro/flows/83-guest-forgot-fields.yaml \
-    mobile/.maestro/flows/84-guest-reset-fields.yaml \
-    mobile/.maestro/flows/85-guest-journey-gates-login-btn.yaml \
-    mobile/.maestro/flows/87-guest-static-screen-novel3-guest.yaml \
-    mobile/.maestro/flows/88-guest-seller-notfound-carreport-error.yaml \
-    mobile/.maestro/flows/89-guest-listing-uncovered-panels.yaml \
-    mobile/.maestro/flows/90-guest-seller-profile-actions.yaml \
-    mobile/.maestro/flows/91-guest-offer-pricealert-gate.yaml \
-    mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml 2>&1 | tee maestro-output/maestro-console.txt
+    "${GUEST_FLOWS[@]}" 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -ne 0 ]; then
-  # Surface the failing flow/step in the public check annotation so the
-  # failure is diagnosable without admin-only job logs or artifact auth
-  # (first real Maestro run 49239873363 failed exit 1 with only
-  # "process '/usr/bin/sh' failed" visible publicly).
-  # Emit EVERY [Failed] line in chunked annotations: the old single
-  # tail-8/900-char summary truncated #160's 14 failures to 6 named
-  # flows, leaving 8 unidentifiable from the public annotation.
-  grep -a '\[Failed\]' maestro-output/maestro-console.txt 2>/dev/null | sed 's/^[[:space:]]*//' > maestro-output/failed-flows.txt || true
-  if [ -s maestro-output/failed-flows.txt ]; then
-    split -l 3 maestro-output/failed-flows.txt maestro-output/failed-chunk- 2>/dev/null || cp maestro-output/failed-flows.txt maestro-output/failed-chunk-aa
-    for chunk in maestro-output/failed-chunk-*; do
-      echo "::error title=Maestro failed flows::$(tr '\n' ' ' < "$chunk" | cut -c1-900)"
-    done
-  fi
-  summary=$(grep -aiE 'Flows Failed|FAILED|Assertion|Element|not found|timed out|Timeout' maestro-output/maestro-console.txt 2>/dev/null | tail -n 4 | tr '\n' ' ' | cut -c1-900)
-  [ -z "$summary" ] && summary=$(tail -n 8 maestro-output/maestro-console.txt 2>/dev/null | tr '\n' ' ' | cut -c1-900)
-  # Capture logcat BEFORE annotating: if the app crashed on launch
-  # (home-search-box never appears), the FATAL/AndroidRuntime lines are
-  # the root cause and must be in the public annotation too — the full
-  # logcat artifact needs auth. Runs 49239873363 + 49245025441 both
-  # failed this step in ~4m15s with nothing diagnosable publicly.
-  adb logcat -d > maestro-output/logcat.txt 2>/dev/null || true
-  crash=$(grep -aE 'FATAL EXCEPTION|AndroidRuntime|ReactNativeJS.*(Error|error)|Process: com\.harajplus' maestro-output/logcat.txt 2>/dev/null | tail -n 6 | tr '\n' ' ' | cut -c1-700)
-  [ -n "$crash" ] && summary="$summary | LOGCAT: $crash"
-  echo "::error title=Maestro flows failed (exit $status)::$summary"
-  # Diagnose from the uploaded artifact, not the admin-only job log.
-  adb exec-out screencap -p > maestro-output/failure-screen.png 2>/dev/null || true
-  adb shell dumpsys activity top > maestro-output/activity-top.txt 2>/dev/null || true
+  annotate_failure "$status" maestro-output/maestro-console.txt "flows"
 fi
 exit "$status"

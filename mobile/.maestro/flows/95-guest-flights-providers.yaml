@@ -1,0 +1,36 @@
+appId: com.harajplus.app
+---
+# Guest flights provider buttons (FlightsScreen.js PROVIDERS is a
+# static 5-item list rendered unconditionally in the providers
+# grid; flow 08/26 assert flights-screen + trip toggle only).
+# Buttons are asserted, NEVER tapped: onPress opens an external
+# provider URL. Route: Flights "flights" in mobile/App.js
+# linking. Read-only, nothing submitted, no booking.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://flights
+- extendedWaitUntil:
+    visible:
+      id: "flights-screen"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "flights-provider-trip"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "flights-provider-skyscanner"
+- assertVisible:
+    id: "flights-provider-wego"
+- scroll
+- assertVisible:
+    id: "flights-provider-kayak"
+    optional: true
+- assertVisible:
+    id: "flights-provider-googleFlights"
+    optional: true
+- takeScreenshot: guest-flights-providers-95

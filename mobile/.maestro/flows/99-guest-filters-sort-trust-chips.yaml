@@ -1,0 +1,76 @@
+appId: com.harajplus.app
+---
+# Guest filters modal remaining static chips (SearchScreen.js
+# FiltersModal): filter-sort-<key> for oldest/price_asc/
+# price_desc/popular (SORT_KEYS static list; flow 49 asserted
+# newest only), filter-seller-type-individual (flow 36 asserted
+# all, flow 53 tapped trader) and filter-min-trust-
+# contact_verified / filter-min-trust-established (flow 36
+# asserted any, flow 53 tapped trusted). All chips are local
+# modal state (setLocal only): select price_asc, individual and
+# established, then clear and close — nothing applied, no
+# request sent. Optional taps/asserts for chips below the fold
+# in the scrollable modal, same pattern as flows 36/49/53/97.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "filter-sort-oldest"
+    optional: true
+- assertVisible:
+    id: "filter-sort-price_asc"
+    optional: true
+- assertVisible:
+    id: "filter-sort-price_desc"
+    optional: true
+- assertVisible:
+    id: "filter-sort-popular"
+    optional: true
+- tapOn:
+    id: "filter-sort-price_asc"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: guest-filters-sort-chips-99
+- scrollUntilVisible:
+    element:
+      id: "filter-seller-type-individual"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- tapOn:
+    id: "filter-seller-type-individual"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "filter-min-trust-contact_verified"
+    optional: true
+- assertVisible:
+    id: "filter-min-trust-established"
+    optional: true
+- tapOn:
+    id: "filter-min-trust-established"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: guest-filters-trust-chips-99
+- tapOn:
+    id: "filters-clear-btn"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

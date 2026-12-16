@@ -1,0 +1,35 @@
+appId: com.harajplus.app
+---
+# Guest categories card tap (MoreScreens.js CategoriesScreen):
+# flow 02 only asserted categories-screen, then deep-linked
+# category/cars directly; the mobile-cat-<key> cards themselves
+# were never asserted or tapped by any flow 01-100. Open the
+# categories grid, tap the cars card (key "cars", same key the
+# category/cars deep link and filter-category-cars use), and
+# land on category-listings-screen. Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://categories
+- extendedWaitUntil:
+    visible:
+      id: "categories-screen"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "mobile-cat-cars"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-cat-cars"
+- takeScreenshot: guest-categories-grid-101
+- tapOn:
+    id: "mobile-cat-cars"
+- extendedWaitUntil:
+    visible:
+      id: "category-listings-screen"
+    timeout: 60000
+- takeScreenshot: guest-categories-cars-listings-101

@@ -1,0 +1,17 @@
+appId: com.harajplus.app
+---
+# Guest city+category deep link (App.js CityCategory
+# "city/:slug/:categoryKey"): flow 02 covers city alone and
+# category alone, never the combined SEO route. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://city/riyadh/cars
+- extendedWaitUntil:
+    visible:
+      id: "category-listings-screen"
+    timeout: 60000
+- takeScreenshot: guest-city-category-92

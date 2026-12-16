@@ -1,0 +1,17 @@
+appId: com.harajplus.app
+---
+# Preflight (run by mobile/scripts/run-maestro-{android,ios}.sh before
+# the guest list): the app must launch as a guest and render home.
+# Deliberately NOT flow 01 — a flow-01-only defect (dark toggle,
+# scroll) must not abort the whole suite, and a launch/home failure
+# must abort in ~60 s instead of timing out identically on every one
+# of the 96 guest flows (~90 min emulator time on #174/#175, where
+# every annotated flow failed 'home-search-box is visible' after
+# ~62 s). Lives in subflows/ so the full suite's flows/ directory run
+# does not pick it up; the workflow syntax gate still checks it.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
