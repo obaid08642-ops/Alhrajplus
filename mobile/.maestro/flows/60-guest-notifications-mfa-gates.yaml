@@ -1,0 +1,39 @@
+appId: com.harajplus.app
+---
+# Guest notifications + MFA gates: NotificationsScreen gate was
+# text-only (no testID/login button); MfaSecurityScreen had NO
+# guest gate and fired GET /auth/mfa/status (401) for guests.
+# This slice adds notifications-guest / mfa-security-guest
+# gates + login buttons and skips the MFA load for guests.
+# Routes: Notifications "notifications", MfaSecurity
+# "settings/mfa" in mobile/App.js linking. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://notifications
+- extendedWaitUntil:
+    visible:
+      id: "notifications-guest"
+    timeout: 60000
+- assertVisible:
+    id: "notifications-guest-login-btn"
+- assertNotVisible:
+    id: "notifications-screen"
+- openLink: harajplus://settings/mfa
+- extendedWaitUntil:
+    visible:
+      id: "mfa-security-guest"
+    timeout: 60000
+- assertVisible:
+    id: "mfa-security-guest-login-btn"
+- assertNotVisible:
+    id: "mfa-security-screen"
+- tapOn:
+    id: "mfa-security-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000

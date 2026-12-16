@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25+26+27+28+29+30+31+32+33+34+35+36+37+38+39+40+41+42+43+44+45+46+47+48+49+50+51+52+53+54+55+56+57+58+59, no secrets;
+# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25+26+27+28+29+30+31+32+33+34+35+36+37+38+39+40+41+42+43+44+45+46+47+48+49+50+51+52+53+54+55+56+57+58+59+60+61+62, no secrets;
 # 03 opens the first home card so it needs >=1 live listing in the feed,
 # 11/14 need E2E_SELLER_ID, the rest need login), run INSIDE the emulator step.
 #
@@ -81,7 +81,10 @@ else
     mobile/.maestro/flows/56-guest-seller-tools-sections.yaml \
     mobile/.maestro/flows/57-guest-wallet-gate.yaml \
     mobile/.maestro/flows/58-guest-favorites-mylistings-gates.yaml \
-    mobile/.maestro/flows/59-guest-applications-savedsearches-gates.yaml 2>&1 | tee maestro-output/maestro-console.txt
+    mobile/.maestro/flows/59-guest-applications-savedsearches-gates.yaml \
+    mobile/.maestro/flows/60-guest-notifications-mfa-gates.yaml \
+    mobile/.maestro/flows/61-guest-following-notifsettings-gates.yaml \
+    mobile/.maestro/flows/62-guest-sellerdashboard-myreports-redirect.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -ne 0 ]; then
