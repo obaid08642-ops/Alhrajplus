@@ -1,7 +1,9 @@
 appId: com.harajplus.app
 ---
 # Guest adjacent public tabs: barter browse and deal-price
-# history render without login gate.
+# history render without login gate. Tabs are in a horizontal
+# ScrollView, barter starts off-screen (flow 67 failed #160 android:
+# element not found) - scroll RIGHT to barter, LEFT back to deals.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
@@ -13,10 +15,20 @@ appId: com.harajplus.app
     visible:
       id: "adjacent-screen"
     timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "adjacent-tab-barter"
+    direction: RIGHT
+    timeout: 60000
 - tapOn:
     id: "adjacent-tab-barter"
 - assertNotVisible:
     id: "adjacent-guest"
+- scrollUntilVisible:
+    element:
+      id: "adjacent-tab-deals"
+    direction: LEFT
+    timeout: 60000
 - tapOn:
     id: "adjacent-tab-deals"
 - assertNotVisible:

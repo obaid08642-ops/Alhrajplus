@@ -5,7 +5,9 @@ appId: com.harajplus.app
 # location-city-results container deterministically (LocationPicker.js:
 # cityQ.trim().length >= 2; empty state or options inside, backend
 # result not asserted). Nothing is picked, no filter applied;
-# text erased and modal closed. Read-only.
+# text erased and modal closed. Read-only. hideKeyboard failed on
+# #160 android (custom input, no standard dismiss) - Android Back
+# dismisses the keyboard first without leaving the modal.
 # testIDs verified on main bf5c1dc 2026-12-16 (LocationPicker.js
 # location-city-search/location-city-results, SearchScreen.js
 # search-filters-btn/filters-modal-close).
@@ -38,7 +40,7 @@ appId: com.harajplus.app
     optional: true
 - takeScreenshot: guest-location-city-results
 - eraseText: 2
-- hideKeyboard
+- pressKey: Back
 - tapOn:
     id: "filters-modal-close"
     optional: true
