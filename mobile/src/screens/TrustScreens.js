@@ -84,6 +84,13 @@ export function ViewingsScreen({ navigation, route }) {
         } finally { setBusyId(""); }
     };
 
+    if (!user) return (<View testID="viewings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+        <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+        <TouchableOpacity testID="viewings-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+            <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+        </TouchableOpacity>
+    </View>);
+
     return (
         <ScrollView style={s.screen} testID="viewings-screen"
             contentContainerStyle={{ padding: 16, gap: 12 }}

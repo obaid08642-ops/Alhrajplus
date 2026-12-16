@@ -1,0 +1,19 @@
+appId: com.harajplus.app
+---
+# Guest gate: login prompt renders instead of an empty
+# authed list / permission error with a retry loop.
+# Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://admin-dashboard
+- extendedWaitUntil:
+    visible:
+      id: "admin-guest"
+    timeout: 60000
+- assertVisible:
+    id: "admin-guest-login-btn"
+- takeScreenshot: guest-admin-gate

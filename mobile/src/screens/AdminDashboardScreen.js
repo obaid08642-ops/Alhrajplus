@@ -10,7 +10,7 @@ import AdminMonitoringPanel from "../components/AdminMonitoringPanel";
 
 const EMPTY = { users: 0, listings: 0, active_listings: 0, pending_moderation: 0, open_reports: 0, messages_24h: 0, total_views: 0, total_clicks: 0 };
 
-export default function AdminDashboardScreen() {
+export default function AdminDashboardScreen({ navigation }) {
   const { user } = useAuth();
   const { t } = useI18n();
   const { palette } = useThemeMode();
@@ -45,6 +45,11 @@ export default function AdminDashboardScreen() {
 
   useEffect(() => { load(); }, [load]);
 
+  if (!user) return (<View testID="admin-guest" style={[styles.center, { backgroundColor: palette.bg }]}>
+    <Shield size={42} color={colors.primary} />
+    <Text style={styles.error}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="admin-guest-login-btn" onPress={() => navigation.navigate("Login")} style={styles.retry}><Text style={styles.retryText}>{t("تسجيل الدخول")}</Text></TouchableOpacity>
+  </View>);
   if (loading) return <View style={[styles.center, { backgroundColor: palette.bg }]}><ActivityIndicator size="large" color={colors.primary} /><Text style={styles.muted}>{t("جاري تحميل لوحة الإدارة...")}</Text></View>;
   if (error) return <View style={[styles.center, { backgroundColor: palette.bg }]}><Shield size={42} color={colors.danger || "#DC2626"} /><Text style={styles.error}>{error}</Text><TouchableOpacity onPress={load} style={styles.retry}><RefreshCw size={16} color="#fff" /><Text style={styles.retryText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
 
