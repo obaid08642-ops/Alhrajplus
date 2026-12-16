@@ -1,0 +1,25 @@
+appId: com.harajplus.app
+---
+# Guest reset password fields accept typing. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://reset-password
+- extendedWaitUntil:
+    visible:
+      id: "mobile-reset-token"
+    timeout: 60000
+- tapOn:
+    id: "mobile-reset-token"
+- inputText: "TESTTOKEN"
+- tapOn:
+    id: "mobile-reset-password"
+- inputText: "not-a-real-password"
+- hideKeyboard:
+    optional: true
+- assertVisible:
+    id: "mobile-reset-submit"
+- takeScreenshot: guest-reset-fields

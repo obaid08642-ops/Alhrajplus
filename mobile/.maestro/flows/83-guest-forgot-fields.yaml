@@ -1,0 +1,22 @@
+appId: com.harajplus.app
+---
+# Guest forgot password field accepts typing. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://forgot-password
+- extendedWaitUntil:
+    visible:
+      id: "mobile-forgot-email"
+    timeout: 60000
+- tapOn:
+    id: "mobile-forgot-email"
+- inputText: "guest@example.com"
+- hideKeyboard:
+    optional: true
+- assertVisible:
+    id: "mobile-forgot-submit"
+- takeScreenshot: guest-forgot-fields

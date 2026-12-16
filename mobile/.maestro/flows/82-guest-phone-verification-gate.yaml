@@ -1,0 +1,23 @@
+appId: com.harajplus.app
+---
+# Guest phone verification shows login gate, no SMS API.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://phone-verification
+- extendedWaitUntil:
+    visible:
+      id: "phone-verification-guest"
+    timeout: 60000
+- assertVisible:
+    id: "phone-verification-guest-login-btn"
+- tapOn:
+    id: "phone-verification-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 30000
+- takeScreenshot: guest-phone-verification-gate
