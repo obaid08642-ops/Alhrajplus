@@ -23,6 +23,21 @@ if ! adb install -r mobile/android/app/build/outputs/apk/release/app-release.apk
   exit 1
 fi
 cat maestro-output/adb-install.txt
+# Suppress Android error dialogs (ANR "isn't responding" / crash) for
+# this CI emulator only. Evidence (#177 android, check-run
+# 153801460751): preflight hierarchy contained ONLY
+# android:id/aerr_close + aerr_wait + alertTitle while the app
+# process was still running (pid=5100) — a cold-start ANR dialog on
+# the 2-core / 4096M swiftshader emulator. That dialog never
+# auto-dismisses, so it covers the hierarchy for the full 60 s
+# preflight budget even if the app recovers behind it, and every
+# clearState flow re-triggers it. Hiding the dialog does NOT hide a
+# real hang: preflight still requires home-search-box visible
+# within 60 s, and a crash still fails the pid/logcat checks in
+# annotate_failure below. Read the value back so the log proves the
+# setting actually landed on this image.
+adb shell settings put global hide_error_dialogs 1 > /dev/null 2>&1 || true
+echo "hide_error_dialogs=$(adb shell settings get global hide_error_dialogs 2>/dev/null | tr -d '\r')"
 GUEST_FLOWS=(
   mobile/.maestro/flows/01-home-browse.yaml
   mobile/.maestro/flows/02-search-category.yaml
@@ -128,6 +143,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/110-guest-non-numeric-ids.yaml
   mobile/.maestro/flows/111-guest-unknown-deeplink-path.yaml
   mobile/.maestro/flows/112-guest-filters-price-range.yaml
+  mobile/.maestro/flows/113-guest-search-special-query.yaml
+  mobile/.maestro/flows/114-guest-city-unknown-category.yaml
+  mobile/.maestro/flows/115-guest-register-ref-param.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 
@@ -155,10 +173,22 @@ annotate_failure() {
   local crash
   crash=$(grep -aE 'FATAL EXCEPTION|AndroidRuntime|APP_RUNTIME_ERROR|ErrorBoundary|ReactNativeJS.*(Error|error)|Process: com\.harajplus' maestro-output/logcat.txt 2>/dev/null | tail -n 6 | tr '\n' ' ' | cut -c1-700)
   [ -z "$crash" ] && crash="no FATAL/AndroidRuntime/APP_RUNTIME_ERROR lines in logcat"
+  # ANR evidence (#177: aerr_wait/aerr_close dialog, process alive):
+  # the ActivityManager ANR block names the reason (input dispatch /
+  # broadcast / service) and the CPU usage window — that is what
+  # distinguishes a main-thread hang from emulator starvation, and
+  # it was absent from every annotation before this. Full dumps go
+  # to the artifact; only the ANR headline rides the annotation.
+  local anr
+  anr=$(grep -aE 'ANR in com\.harajplus|Reason: (Input dispatching|Broadcast of Intent|executing service|ContentProvider)|CPU usage from' maestro-output/logcat.txt 2>/dev/null | tail -n 4 | tr '\n' ' ' | cut -c1-500)
+  [ -z "$anr" ] && anr="no ANR lines in logcat"
+  adb shell dumpsys activity processes > maestro-output/activity-processes.txt 2>/dev/null || true
+  adb shell dumpsys meminfo com.harajplus.app > maestro-output/meminfo.txt 2>/dev/null || true
+  adb shell dumpsys cpuinfo > maestro-output/cpuinfo.txt 2>/dev/null || true
   local pid
   pid=$(adb shell pidof com.harajplus.app 2>/dev/null | tr -d '\r')
   [ -z "$pid" ] && pid="NOT RUNNING (crashed or never launched)" || pid="running pid=$pid"
-  echo "::error title=Maestro $context failed (exit $fail_status)::failed_flows=$failed_count app_process=$pid | $summary | LOGCAT: $crash" | sed 's/%/%25/g'
+  echo "::error title=Maestro $context failed (exit $fail_status)::failed_flows=$failed_count app_process=$pid | $summary | ANR: $anr | LOGCAT: $crash" | sed 's/%/%25/g'
   if [ -s maestro-output/failed-flows.txt ]; then
     rm -f maestro-output/failed-chunk-*
     split -l 3 maestro-output/failed-flows.txt maestro-output/failed-chunk- 2>/dev/null || cp maestro-output/failed-flows.txt maestro-output/failed-chunk-aa
@@ -183,26 +213,63 @@ annotate_failure() {
 # A tiny dedicated flow (not flow 01) so a flow-01-only defect (dark
 # toggle, scroll) cannot abort the whole suite; when preflight passes
 # the guest list below runs unchanged, flow 01 included, exactly once.
-run_preflight() {
-  echo "Preflight: launch + home-search-box (60 s budget) before ${#GUEST_FLOWS[@]} guest flows"
+# One preflight attempt; returns Maestro's exit status.
+preflight_attempt() {
   mkdir -p maestro-output/preflight
   maestro test --debug-output maestro-output/preflight \
     mobile/.maestro/subflows/preflight-home.yaml 2>&1 | tee maestro-output/preflight-console.txt
-  # (expansion must ride on the `local` line itself: a separate
-  # `local` statement first would reset PIPESTATUS to 0)
-  local preflight_status=${PIPESTATUS[0]}
+  return "${PIPESTATUS[0]}"
+}
+
+# If an ANR dialog is covering the screen (aerr_wait in the window
+# dump — seen on #177 despite the app process staying alive), tap
+# its "Wait" button at the centre of its bounds so a recovered app
+# can render. Returns 0 only when a tap was actually sent. This is
+# the fallback for images that ignore hide_error_dialogs above;
+# it cannot mask a real hang, because the retried preflight still
+# requires home-search-box within the same 60 s budget.
+dismiss_anr_dialog() {
+  adb shell uiautomator dump /sdcard/window_dump.xml > /dev/null 2>&1 || true
+  adb exec-out cat /sdcard/window_dump.xml > maestro-output/preflight-window-dump.xml 2>/dev/null || true
+  local bounds
+  bounds=$(grep -ao 'resource-id="android:id/aerr_wait"[^>]*' maestro-output/preflight-window-dump.xml 2>/dev/null \
+    | grep -ao 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -n 1 \
+    | sed 's/bounds="//; s/"$//')
+  [ -z "$bounds" ] && return 1
+  local x1 y1 x2 y2
+  x1=$(echo "$bounds" | sed 's/^\[\([0-9]*\),.*/\1/')
+  y1=$(echo "$bounds" | sed 's/^\[[0-9]*,\([0-9]*\)\].*/\1/')
+  x2=$(echo "$bounds" | sed 's/.*\]\[\([0-9]*\),.*/\1/')
+  y2=$(echo "$bounds" | sed 's/.*,\([0-9]*\)\]$/\1/')
+  case "$x1$y1$x2$y2" in *[!0-9]*|"") return 1 ;; esac
+  echo "ANR dialog detected (aerr_wait bounds=$bounds): tapping Wait and retrying preflight once"
+  adb shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 )) > /dev/null 2>&1 || return 1
+  sleep 5
+  return 0
+}
+
+run_preflight() {
+  echo "Preflight: launch + home-search-box (60 s budget) before ${#GUEST_FLOWS[@]} guest flows"
+  preflight_attempt
+  local preflight_status=$?
+  if [ "$preflight_status" -ne 0 ] && dismiss_anr_dialog; then
+    preflight_attempt
+    preflight_status=$?
+  fi
   if [ "$preflight_status" -ne 0 ]; then
     # What is actually on screen? Maestro hierarchy first, raw
     # uiautomator dump as fallback; full dumps go to the artifact,
-    # the visible ids excerpt goes into the annotation below.
+    # the visible ids + text excerpt goes into the annotation below.
     maestro hierarchy > maestro-output/preflight-hierarchy.txt 2>&1 || true
     adb shell uiautomator dump /sdcard/window_dump.xml > /dev/null 2>&1 || true
     adb exec-out cat /sdcard/window_dump.xml > maestro-output/preflight-window-dump.xml 2>/dev/null || true
-    local visible_ids
-    visible_ids=$(grep -aoE 'resource-id="[^"]+"' maestro-output/preflight-window-dump.xml 2>/dev/null | sort -u | head -n 20 | tr '\n' ' ' | cut -c1-700)
-    [ -z "$visible_ids" ] && visible_ids=$(grep -aoiE '(identifier|testID|resource-id)[^,"]{0,60}' maestro-output/preflight-hierarchy.txt 2>/dev/null | head -n 20 | tr '\n' ' ' | cut -c1-700)
+    local visible_ids visible_text
+    visible_ids=$(grep -aoE 'resource-id="[^"]+"' maestro-output/preflight-window-dump.xml 2>/dev/null | sort -u | head -n 20 | tr '\n' ' ' | cut -c1-500)
+    [ -z "$visible_ids" ] && visible_ids=$(grep -aoiE '(identifier|testID|resource-id)[^,"]{0,60}' maestro-output/preflight-hierarchy.txt 2>/dev/null | head -n 20 | tr '\n' ' ' | cut -c1-500)
     [ -z "$visible_ids" ] && visible_ids="hierarchy dump empty/unavailable (see preflight-hierarchy.txt artifact)"
-    echo "::error title=Maestro preflight abort::home-search-box not visible within 60 s; skipping remaining ${#GUEST_FLOWS[@]} guest flows instead of timing out on each. Visible ids: $visible_ids" | sed 's/%/%25/g'
+    visible_text=$(grep -aoE 'text="[^"]+"' maestro-output/preflight-window-dump.xml 2>/dev/null | sort -u | head -n 10 | tr '\n' ' ' | cut -c1-300)
+    [ -z "$visible_text" ] && visible_text="no visible text in window dump"
+    echo "::error title=Maestro preflight abort::home-search-box not visible within 60 s; skipping remaining ${#GUEST_FLOWS[@]} guest flows instead of timing out on each. Visible ids: $visible_ids | Visible text: $visible_text" | sed 's/%/%25/g'
     annotate_failure "$preflight_status" maestro-output/preflight-console.txt "preflight"
     exit "$preflight_status"
   fi

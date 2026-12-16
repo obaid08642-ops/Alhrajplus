@@ -123,6 +123,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/110-guest-non-numeric-ids.yaml
   mobile/.maestro/flows/111-guest-unknown-deeplink-path.yaml
   mobile/.maestro/flows/112-guest-filters-price-range.yaml
+  mobile/.maestro/flows/113-guest-search-special-query.yaml
+  mobile/.maestro/flows/114-guest-city-unknown-category.yaml
+  mobile/.maestro/flows/115-guest-register-ref-param.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 

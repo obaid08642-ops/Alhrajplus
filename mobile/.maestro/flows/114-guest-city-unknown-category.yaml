@@ -1,0 +1,24 @@
+appId: com.harajplus.app
+---
+# Guest city+category deep link where the city is valid but
+# the category key is unknown (flow 92: both valid, flow 105:
+# each invalid alone). Must land on the category-listings
+# screen empty state, never a crash or blank. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://city/riyadh/no-such-category-114
+- extendedWaitUntil:
+    visible:
+      id: "category-listings-screen"
+    timeout: 60000
+- takeScreenshot: guest-city-unknown-category-114
+- openLink: harajplus://city/no-such-city-114/cars
+- extendedWaitUntil:
+    visible:
+      id: "category-listings-screen"
+    timeout: 60000
+- takeScreenshot: guest-unknown-city-category-114

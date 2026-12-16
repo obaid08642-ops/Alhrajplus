@@ -1,0 +1,26 @@
+appId: com.harajplus.app
+---
+# Guest search deep link with URL-encoded special characters
+# and a long query: the search screen must render (not crash
+# on decoding) and stay usable. Read-only, nothing submitted
+# beyond the search the deep link itself triggers.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search?q=%25%26%3D%2Btest
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- assertVisible:
+    id: "search-filters-btn"
+- takeScreenshot: guest-search-special-query-113
+- openLink: harajplus://search?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- takeScreenshot: guest-search-long-query-113
