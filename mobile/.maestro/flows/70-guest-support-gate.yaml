@@ -1,0 +1,26 @@
+appId: com.harajplus.app
+---
+# Guest support: authed /support/tickets must not load for guests;
+# login gate renders and routes to auth. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://support
+- extendedWaitUntil:
+    visible:
+      id: "support-guest"
+    timeout: 60000
+- assertVisible:
+    id: "support-guest-login-btn"
+- assertNotVisible:
+    id: "workflow-retry"
+- tapOn:
+    id: "support-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- takeScreenshot: guest-support-gate
