@@ -180,7 +180,12 @@ export function NotificationsScreen({
       default: return { Icon: Sparkles, tint: theme.colors.primary };
     }
   };
-  if (!user) return <View style={s.center}><Text style={s.muted}>{t("يجب تسجيل الدخول أولاً")}</Text></View>;
+  if (!user) return (<View testID="notifications-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="notifications-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
   const markAll = async () => { try { await api.post("/notifications/read-all"); setItems(xs => xs.map(n => ({ ...n, read: true }))); } catch (e) { setError(e?.response?.data?.detail || t("تعذر تحديث الإشعارات")); } };
   if (loading) return <View style={s.center}><ActivityIndicator color={theme.colors.primary} /></View>;
   return <View testID="notifications-screen" style={{ flex: 1, backgroundColor: palette.bg }}>
@@ -363,6 +368,7 @@ export function SettingsScreen({
 
 export function MfaSecurityScreen({ navigation }) {
   const { t } = useI18n();
+  const { user } = useAuth();
   const { palette } = useThemeMode();
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState("");
@@ -373,10 +379,11 @@ export function MfaSecurityScreen({ navigation }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
+    if (!user) return;
     setStatusError("");
     try { const { data } = await api.get("/auth/mfa/status"); setStatus(data); }
     catch (e) { setStatus(null); setStatusError(e.response?.data?.detail || t("تعذر تحميل البيانات")); }
-  }, [t]);
+  }, [t, user]);
   useEffect(() => { load(); }, [load]);
   const enroll = async () => { setBusy(true); setNotice(""); try { const { data } = await api.post("/auth/mfa/enroll"); setSetup(data); } catch (e) { setNotice(e.response?.data?.detail || t("تعذر بدء التحقق الثنائي")); } finally { setBusy(false); } };
   const verify = async () => { setBusy(true); setNotice(""); try { const { data } = await api.post("/auth/mfa/enroll/verify", { code }); setSetup({ ...setup, recovery_codes: data.recovery_codes }); setCode(""); await load(); } catch (e) { setNotice(e.response?.data?.detail || t("رمز التحقق غير صحيح")); } finally { setBusy(false); } };
@@ -396,6 +403,12 @@ export function MfaSecurityScreen({ navigation }) {
     } finally { setBusy(false); }
   };
   const shownCodes = setup?.recovery_codes || newRecoveryCodes;
+  if (!user) return (<View testID="mfa-security-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="mfa-security-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
   return (
     <ScrollView testID="mfa-security-screen" style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={{ padding: 18 }}>
       <Text style={s.pageTitle}>{t("التحقق بخطوتين")}</Text>
@@ -818,6 +831,7 @@ export function FollowingScreen({
   navigation
 }) {
   const { t } = useI18n();
+  const { user } = useAuth();
   const { palette } = useThemeMode();
   
   const [data, setData] = useState({
@@ -828,6 +842,7 @@ export function FollowingScreen({
   const [allCats, setAllCats] = useState([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
+    if (!user) { setLoading(false); return; }
     api.get("/meta/categories").then(({ data: rows }) => {
       setAllCats((Array.isArray(rows) ? rows : []).filter(c => c.key && c.key !== "all"));
     }).catch(() => {});
@@ -853,7 +868,13 @@ export function FollowingScreen({
         setSellerMap(map);
       }
     }).finally(() => setLoading(false));
-  }, []);
+  }, [user]);
+  if (!user) return (<View testID="following-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="following-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
   if (loading) return <View style={{
     flex: 1,
     justifyContent: "center"
@@ -933,14 +954,16 @@ export function FollowingScreen({
 
 // ---------- NOTIFICATION SETTINGS ----------
 import { Switch } from "react-native";
-export function NotifSettingsScreen() {
+export function NotifSettingsScreen({ navigation }) {
   const { t } = useI18n();
+  const { user } = useAuth();
   const { palette } = useThemeMode();
   
   const [prefs, setPrefs] = useState({});
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const load = useCallback(() => {
+    if (!user) { setLoaded(true); return; }
     setLoaded(false);
     setLoadError(false);
     api.get("/users/me/notifications/settings").then(({
@@ -955,7 +978,7 @@ export function NotifSettingsScreen() {
       setLoadError(true);
       setLoaded(true);
     });
-  }, []);
+  }, [user]);
   useEffect(() => {
     load();
   }, [load]);
@@ -980,6 +1003,12 @@ export function NotifSettingsScreen() {
     }
   };
   const ROWS = [["price_alerts", Bell, t("تنبيهات الأسعار")], ["category_alerts", FolderOpen, t("تنبيهات التصنيفات")], ["messages", MessageCircle, t("رسائل المحادثة")], ["listing_status", ClipboardList, t("حالة الإعلانات")], ["watchlist", Eye, t("قائمة المتابعة")], ["comments", MessageSquare, t("التعليقات والردود")], ["listing_questions", HelpCircle, t("أسئلة وأجوبة")], ["broadcasts", Megaphone, t("الإعلانات العامة")], ["deals", Sparkles, t("صفقات اليوم والمزادات")], ["jobs", FileText, t("تحديثات الوظائف")]];
+  if (!user) return (<View testID="notif-settings-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+    <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+    <TouchableOpacity testID="notif-settings-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+      <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+    </TouchableOpacity>
+  </View>);
   if (!loaded) return <View style={{
     flex: 1,
     justifyContent: "center"

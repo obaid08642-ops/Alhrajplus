@@ -1,0 +1,40 @@
+appId: com.harajplus.app
+---
+# Guest following + notification-settings gates: both screens
+# had NO guest gate and fired authed API calls for guests
+# (GET /following, GET /users/me/notifications/settings -> 401
+# error/empty states). This slice adds following-guest /
+# notif-settings-guest gates + login buttons and skips the
+# authed loads for guests. Routes: Following "following",
+# NotifSettings "settings/notifications" in App.js linking.
+# Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://following
+- extendedWaitUntil:
+    visible:
+      id: "following-guest"
+    timeout: 60000
+- assertVisible:
+    id: "following-guest-login-btn"
+- assertNotVisible:
+    id: "following-screen"
+- openLink: harajplus://settings/notifications
+- extendedWaitUntil:
+    visible:
+      id: "notif-settings-guest"
+    timeout: 60000
+- assertVisible:
+    id: "notif-settings-guest-login-btn"
+- assertNotVisible:
+    id: "notif-settings-screen"
+- tapOn:
+    id: "notif-settings-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
