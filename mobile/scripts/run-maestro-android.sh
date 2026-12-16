@@ -94,7 +94,9 @@ else
     mobile/.maestro/flows/69-guest-buy-requests-gate.yaml \
     mobile/.maestro/flows/70-guest-support-gate.yaml \
     mobile/.maestro/flows/71-guest-seller-tools-no-picker.yaml \
-    mobile/.maestro/flows/72-guest-profile-support-no-authed.yaml 2>&1 | tee maestro-output/maestro-console.txt
+    mobile/.maestro/flows/72-guest-profile-support-no-authed.yaml \
+    mobile/.maestro/flows/73-guest-seller-dashboard-reports-gates.yaml \
+    mobile/.maestro/flows/74-guest-trust-gate.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -ne 0 ]; then
