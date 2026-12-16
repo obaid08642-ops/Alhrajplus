@@ -1,0 +1,27 @@
+appId: com.harajplus.app
+---
+# Guest listing detail for a nonexistent id (App.js
+# ListingDetail "listing/:id"): proves the load-error state
+# with its retry button (listing-detail-retry, previously
+# unasserted) instead of an endless spinner. Retry is NOT
+# tapped repeatedly; one tap re-proves the error state.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://listing/999999999
+- extendedWaitUntil:
+    visible:
+      id: "listing-detail-error"
+    timeout: 60000
+- assertVisible:
+    id: "listing-detail-retry"
+- takeScreenshot: guest-listing-notfound-94
+- tapOn:
+    id: "listing-detail-retry"
+- extendedWaitUntil:
+    visible:
+      id: "listing-detail-error"
+    timeout: 60000

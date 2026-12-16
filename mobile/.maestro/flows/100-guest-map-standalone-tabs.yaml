@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# Guest map standalone tab bar tabs (StandaloneFloatingTabBar.js
+# static TABS list rendered by MapScreen.native.js): flow 41
+# asserted/tapped standalone-tab-fab only; the 4 tab buttons
+# standalone-tab-HomeTab/ReelsTab/ChatTab/ProfileTab and their
+# standalone-tab-icon-<key> halos were never referenced. Asserted
+# only, NEVER tapped (chat/profile guest gates and reels are
+# covered/excluded elsewhere). Route: Map "map" in mobile/App.js
+# linking; map-search-input only renders after map loading ends
+# (same wait as flow 41). Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://map
+- extendedWaitUntil:
+    visible:
+      id: "map-search-input"
+    timeout: 60000
+- assertVisible:
+    id: "standalone-tab-HomeTab"
+- assertVisible:
+    id: "standalone-tab-ReelsTab"
+- assertVisible:
+    id: "standalone-tab-ChatTab"
+- assertVisible:
+    id: "standalone-tab-ProfileTab"
+- assertVisible:
+    id: "standalone-tab-icon-HomeTab"
+    optional: true
+- assertVisible:
+    id: "standalone-tab-icon-ProfileTab"
+    optional: true
+- takeScreenshot: guest-map-standalone-tabs-100

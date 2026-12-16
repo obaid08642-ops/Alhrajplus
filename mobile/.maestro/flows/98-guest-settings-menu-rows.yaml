@@ -1,0 +1,74 @@
+appId: com.harajplus.app
+---
+# Guest settings menu middle rows (MoreScreens.js SettingsScreen):
+# mobile-mfa-settings / mobile-sessions-settings /
+# mobile-price-alerts-settings / mobile-my-cars /
+# mobile-storefront-settings / mobile-call-history-settings /
+# mobile-support-settings render unconditionally for guests
+# (only resend-verification/delete-account are user-gated, flow
+# 65 covers those + safety/refunds rows at the bottom). No flow
+# referenced these 7 rows. Asserted only, NEVER tapped: each row
+# navigates to an account screen whose guest gate is already
+# covered elsewhere. Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "mobile-mfa-settings"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-mfa-settings"
+- scrollUntilVisible:
+    element:
+      id: "mobile-sessions-settings"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-sessions-settings"
+- scrollUntilVisible:
+    element:
+      id: "mobile-price-alerts-settings"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-price-alerts-settings"
+- scrollUntilVisible:
+    element:
+      id: "mobile-my-cars"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-my-cars"
+- takeScreenshot: guest-settings-menu-rows-98
+- scrollUntilVisible:
+    element:
+      id: "mobile-storefront-settings"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-storefront-settings"
+- scrollUntilVisible:
+    element:
+      id: "mobile-call-history-settings"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-call-history-settings"
+- scrollUntilVisible:
+    element:
+      id: "mobile-support-settings"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-support-settings"
+- takeScreenshot: guest-settings-menu-rows-bottom-98

@@ -1,0 +1,45 @@
+appId: com.harajplus.app
+---
+# Guest adjacent tab chips + remaining account-tab gates:
+# adjacent-tab-<key> chips (AdjacentScreens.js static TABS list;
+# no flow referenced them — later chips start off-screen in the
+# horizontal strip, so only the first chips are asserted, the
+# rest optional) and the reservations/rentals guest gates via
+# ?tab= deep links (flow 66 covers bundles + vacation gates;
+# AdjacentScreens.js gates bundles/reservations/rentals/vacation
+# for guests). Login button asserted, never tapped.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://adjacent
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 60000
+- assertVisible:
+    id: "adjacent-tab-bundles"
+- assertVisible:
+    id: "adjacent-tab-reservations"
+    optional: true
+- assertVisible:
+    id: "adjacent-tab-rentals"
+    optional: true
+- takeScreenshot: guest-adjacent-tabs-96
+- openLink: harajplus://adjacent?tab=reservations
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-guest"
+    timeout: 60000
+- assertVisible:
+    id: "adjacent-guest-login-btn"
+- openLink: harajplus://adjacent?tab=rentals
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-guest"
+    timeout: 60000
+- assertVisible:
+    id: "adjacent-guest-login-btn"
+- takeScreenshot: guest-adjacent-rentals-gate-96

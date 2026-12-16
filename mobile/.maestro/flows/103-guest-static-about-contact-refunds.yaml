@@ -1,0 +1,42 @@
+appId: com.harajplus.app
+---
+# Guest static pages about/contact/refunds (MoreScreens.js
+# StaticPageScreen, route page/:slug): flows 13/39/87 opened
+# terms+privacy only, flow 65 tapped the safety settings row;
+# the about, contact and refunds slugs were never opened by
+# any flow 01-100. Each has a local STATIC_FALLBACK, so title
+# and body render even if the static-pages API fails. Refunds
+# page is Coins policy information only; nothing is submitted
+# and no payment action exists here. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://page/about
+- extendedWaitUntil:
+    visible:
+      id: "static-page-title"
+    timeout: 60000
+- assertVisible:
+    id: "static-page-screen"
+- assertVisible:
+    id: "static-page-body"
+- takeScreenshot: guest-static-about-103
+- openLink: harajplus://page/contact
+- extendedWaitUntil:
+    visible:
+      id: "static-page-title"
+    timeout: 60000
+- assertVisible:
+    id: "static-page-body"
+- takeScreenshot: guest-static-contact-103
+- openLink: harajplus://page/refunds
+- extendedWaitUntil:
+    visible:
+      id: "static-page-title"
+    timeout: 60000
+- assertVisible:
+    id: "static-page-body"
+- takeScreenshot: guest-static-refunds-103

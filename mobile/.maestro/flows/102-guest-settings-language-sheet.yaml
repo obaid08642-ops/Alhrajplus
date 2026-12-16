@@ -1,0 +1,45 @@
+appId: com.harajplus.app
+---
+# Guest settings language sheet (MoreScreens.js SettingsScreen):
+# flow 39 asserted the mobile-lang-switcher row only; the sheet
+# it opens and its lang-opt-<code> rows were never referenced
+# (home/auth sheets use home-lang-opt-*/auth-lang-opt-* ids).
+# Supported codes are deterministic: I18nContext.js SUPPORTED =
+# auto/ar/en/hi/ur/bn/fr (7 options). Asserted only, NO option
+# tapped (no language change), closed with Back (Modal
+# onRequestClose, same pattern as flow 44). Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- tapOn:
+    id: "mobile-lang-switcher"
+- extendedWaitUntil:
+    visible:
+      id: "lang-opt-ar"
+    timeout: 60000
+- assertVisible:
+    id: "lang-opt-auto"
+- assertVisible:
+    id: "lang-opt-en"
+- assertVisible:
+    id: "lang-opt-hi"
+- assertVisible:
+    id: "lang-opt-ur"
+- assertVisible:
+    id: "lang-opt-bn"
+- assertVisible:
+    id: "lang-opt-fr"
+- takeScreenshot: guest-settings-language-sheet-102
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
