@@ -1,0 +1,36 @@
+appId: com.harajplus.app
+---
+# Guest error states no flow asserted yet: seller-not-found
+# (SellerProfile.js: load() maps HTTP 404 to loadState
+# "not_found"; a non-404 failure renders seller-load-error +
+# seller-retry instead, so this also proves the 404 mapping)
+# and car-report-error (ParityScreens.js CarReportScreen error
+# text; flow 23 asserts car-report-screen only, which also
+# renders while loading). car-report-error is optional: if a
+# report ever exists for the probe id the screen renders the
+# report instead of the error. Routes: SellerProfile
+# "seller/:sellerId", CarReport "car-report/:carId" in
+# mobile/App.js linking. Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://seller/999999999
+- extendedWaitUntil:
+    visible:
+      id: "seller-not-found"
+    timeout: 60000
+- assertNotVisible:
+    id: "seller-load-error"
+- takeScreenshot: guest-seller-notfound-88
+- openLink: harajplus://car-report/999999999
+- extendedWaitUntil:
+    visible:
+      id: "car-report-screen"
+    timeout: 60000
+- assertVisible:
+    id: "car-report-error"
+    optional: true
+- takeScreenshot: guest-carreport-error-88
