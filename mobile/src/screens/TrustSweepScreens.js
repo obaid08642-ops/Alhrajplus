@@ -109,7 +109,7 @@ export function TrustSweepScreen({ navigation, route }) {
     };
 
     const card = (key, children) => (
-        <View key={key} style={s.card}>{children}</View>
+        <View key={key} style={s.card} testID={key === "login" ? "trust-guest" : undefined}>{children}</View>
     );
 
     let body = null;
@@ -118,7 +118,7 @@ export function TrustSweepScreen({ navigation, route }) {
             style={{ marginTop: 32 }} />;
     } else if (!user && tab !== "transparency") {
         body = card("login", (
-            <TouchableOpacity style={s.primaryBtn}
+            <TouchableOpacity style={s.primaryBtn} testID="trust-guest-login-btn"
                 onPress={() => navigation.navigate("Login")}>
                 <Text style={s.primaryBtnText}>
                     {t("سجّل الدخول لعرض مركز الثقة")}</Text>

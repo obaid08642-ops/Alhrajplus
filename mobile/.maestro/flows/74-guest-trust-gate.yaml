@@ -1,0 +1,19 @@
+appId: com.harajplus.app
+---
+# Guest trust centre: authed tabs show the login gate
+# (no authed loads); transparency stays public.
+# Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://trust
+- extendedWaitUntil:
+    visible:
+      id: "trust-guest"
+    timeout: 60000
+- assertVisible:
+    id: "trust-guest-login-btn"
+- takeScreenshot: guest-trust-gate

@@ -91,10 +91,6 @@ export function SellerDashboardScreen({ navigation }) {
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
 
-    useEffect(() => {
-        if (!loading && !user) navigation.navigate("Login");
-    }, [loading, user, navigation]);
-
     const load = useCallback(async () => {
         if (!user) return;
         setBusy(true); setError("");
@@ -114,6 +110,12 @@ export function SellerDashboardScreen({ navigation }) {
     }, [user, country, t]);
     useEffect(() => { load(); }, [load, dataVersion]);
 
+    if (!loading && !user) return (<View testID="seller-dashboard-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: palette.bg }}>
+      <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: palette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+      <TouchableOpacity testID="seller-dashboard-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+        <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+      </TouchableOpacity>
+    </View>);
     const listings = data?.listings || {};
     const quality = listings.quality || {};
     const offers = data?.offers || {};
@@ -272,10 +274,6 @@ export function MyReportsScreen({ navigation }) {
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState("");
 
-    useEffect(() => {
-        if (!loading && !user) navigation.navigate("Login");
-    }, [loading, user, navigation]);
-
     const seqRef = useRef(0);
     const load = useCallback(async (offset = 0) => {
         if (!user) return;
@@ -300,6 +298,12 @@ export function MyReportsScreen({ navigation }) {
     }, [user, country, t]);
     useEffect(() => { load(0); }, [load, dataVersion]);
 
+    if (!loading && !user) return (<View testID="my-reports-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14, backgroundColor: palette.bg }}>
+      <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center", color: palette.text }}>{t("يجب تسجيل الدخول أولاً")}</Text>
+      <TouchableOpacity testID="my-reports-guest-login-btn" onPress={() => navigation.navigate("Login")} style={{ paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}>
+        <Text style={{ color: "#fff", fontWeight: "800" }}>{t("تسجيل الدخول")}</Text>
+      </TouchableOpacity>
+    </View>);
     return (
         <ScrollView testID="my-reports"
             style={{ flex: 1, backgroundColor: palette.bg }}
