@@ -1,0 +1,33 @@
+appId: com.harajplus.app
+---
+# Guest invalid ?tab= fallback: AdjacentScreen only accepts
+# known TABS keys (AdjacentScreens.js) and defaults to the
+# bundles tab (guest gate) for an unknown tab; Trust sweep
+# likewise renders its screen/chips for an unknown tab
+# instead of a blank screen. Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://adjacent?tab=no-such-tab-107
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 60000
+- assertVisible:
+    id: "adjacent-tab-bundles"
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-guest"
+    timeout: 60000
+- assertVisible:
+    id: "adjacent-guest-login-btn"
+- takeScreenshot: guest-adjacent-invalid-tab-107
+- openLink: harajplus://trust?tab=no-such-tab-107
+- extendedWaitUntil:
+    visible:
+      id: "trust-sweep-screen"
+    timeout: 60000
+- takeScreenshot: guest-trust-invalid-tab-107
