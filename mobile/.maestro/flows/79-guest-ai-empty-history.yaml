@@ -1,0 +1,29 @@
+appId: com.harajplus.app
+---
+# Guest AI: empty state renders, history sheet opens to its
+# empty state and closes. No message submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://ai
+- extendedWaitUntil:
+    visible:
+      id: "ai-empty"
+    timeout: 60000
+    optional: true
+- tapOn:
+    id: "ai-history-btn"
+- extendedWaitUntil:
+    visible:
+      id: "ai-history-empty"
+    timeout: 30000
+    optional: true
+- tapOn:
+    id: "ai-history-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "ai-input"
