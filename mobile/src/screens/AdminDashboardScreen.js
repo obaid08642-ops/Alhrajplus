@@ -50,8 +50,8 @@ export default function AdminDashboardScreen({ navigation }) {
     <Text style={styles.error}>{t("يجب تسجيل الدخول أولاً")}</Text>
     <TouchableOpacity testID="admin-guest-login-btn" onPress={() => navigation.navigate("Login")} style={styles.retry}><Text style={styles.retryText}>{t("تسجيل الدخول")}</Text></TouchableOpacity>
   </View>);
-  if (loading) return <View style={[styles.center, { backgroundColor: palette.bg }]}><ActivityIndicator size="large" color={colors.primary} /><Text style={styles.muted}>{t("جاري تحميل لوحة الإدارة...")}</Text></View>;
-  if (error) return <View style={[styles.center, { backgroundColor: palette.bg }]}><Shield size={42} color={colors.danger || "#DC2626"} /><Text style={styles.error}>{error}</Text><TouchableOpacity onPress={load} style={styles.retry}><RefreshCw size={16} color="#fff" /><Text style={styles.retryText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
+  if (loading) return <View style={[styles.center, { backgroundColor: palette.bg }]} testID="admin-dashboard-screen"><ActivityIndicator size="large" color={colors.primary} /><Text style={styles.muted}>{t("جاري تحميل لوحة الإدارة...")}</Text></View>;
+  if (error) return <View style={[styles.center, { backgroundColor: palette.bg }]} testID="admin-dashboard-screen"><Shield size={42} color={colors.danger || "#DC2626"} /><Text style={styles.error}>{error}</Text><TouchableOpacity onPress={load} style={styles.retry}><RefreshCw size={16} color="#fff" /><Text style={styles.retryText}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
 
   const rows = [
     { key: "users", label: t("المستخدمون"), value: stats.users, Icon: Users, color: "#2563EB", bg: "#DBEAFE" },
@@ -64,7 +64,7 @@ export default function AdminDashboardScreen({ navigation }) {
     { key: "clicks", label: t("إجمالي النقرات"), value: stats.total_clicks, Icon: MousePointerClick, color: "#BE185D", bg: "#FCE7F3" },
   ];
 
-  return <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}>
+  return <ScrollView style={{ flex: 1, backgroundColor: palette.bg }} testID="admin-dashboard-screen" contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}>
     <View style={[styles.hero, shadow.card]}><Shield size={26} color="#fff" /><View style={{ flex: 1 }}><Text style={styles.heroTitle}>{t("لوحة الإدارة")}</Text><Text style={styles.heroSub}>{t("ملخص تشغيلي مباشر من بيانات المنصة")}</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("تحديث")} onPress={load} style={styles.heroRefresh}><RefreshCw size={16} color="#fff" /></TouchableOpacity></View>
     <View style={styles.grid}>{rows.map(({ key, label, value, Icon, color, bg }) => <View key={key} style={[styles.card, shadow.card]} testID={`admin-stat-${key}`}><View style={[styles.icon, { backgroundColor: bg }]}><Icon size={18} color={color} /></View><Text style={styles.value}>{Number(value || 0).toLocaleString("en-US")}</Text><Text style={styles.label}>{label}</Text></View>)}</View>
     <AdminMonitoringPanel />

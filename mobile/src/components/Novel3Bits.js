@@ -59,8 +59,19 @@ export function Novel3Hub({ user }) {
     }, [hold > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
     if (!user) {
-        return <Text style={s.body}>
-            {t("سجّل دخولك لاستخدام هذه الأدوات")}</Text>;
+        // Keep the hub testID in the guest state (Novel2Hub renders its
+        // hub for guests too): without it the guest deep link
+        // adjacent?tab=novel3 landed on an unidentifiable text node and
+        // flow 32 could never see novel3-hub.
+        return (
+            <View testID="novel3-hub">
+                <View style={s.card}>
+                    <Text style={s.cardTitle}>{t("أدوات الجدية والثقة")}</Text>
+                    <Text style={s.body} testID="novel3-guest">
+                        {t("سجّل دخولك لاستخدام هذه الأدوات")}</Text>
+                </View>
+            </View>
+        );
     }
     const lid = listingId.trim();
     const show = (promise) => promise

@@ -236,10 +236,10 @@ export function CompanyScreen({ route, navigation }) {
     }, [employerId, country, lang]);
 
     if (loading) {
-        return <View style={styles.center}><Text style={styles.meta}>{t("جاري التحميل...")}</Text></View>;
+        return <View style={styles.center} testID="company-page"><Text style={styles.meta}>{t("جاري التحميل...")}</Text></View>;
     }
     if (!company) {
-        return <View style={styles.center}><Text style={styles.meta}>{t("جهة التوظيف غير موجودة")}</Text></View>;
+        return <View style={styles.center} testID="company-page"><Text style={styles.meta}>{t("جهة التوظيف غير موجودة")}</Text></View>;
     }
     const jobsCat = categories.find((c) => c.key === "jobs");
     const sectorLabel = (key) => (jobsCat?.subcategories || [])

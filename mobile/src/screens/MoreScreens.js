@@ -54,8 +54,11 @@ export function CategoriesScreen({
       alive = false;
     };
   }, [lang, country?.code]); // dialect labels follow country
-  if (loading) return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><SkeletonCategoryGrid count={10} /></View>;
-  if (!cats.length) return <View style={s.center} testID="categories-screen"><Text style={s.muted}>{t("لا توجد تصنيفات")}</Text></View>;
+  // Hooks must run before any conditional return: this useCallback used
+  // to sit below the loading/empty returns, so the render that received
+  // categories called one more hook than the loading render and React
+  // threw "Rendered more hooks than during the previous render",
+  // replacing the whole app with the root ErrorBoundary (flow 02).
   const renderCat = useCallback(({
     item
   }) => <TouchableOpacity onPress={() => navigation?.navigate?.("CategoryListings", {
@@ -65,6 +68,8 @@ export function CategoriesScreen({
             <Text style={s.catName}>{item.name || item.name_ar}</Text>
             {item.subcategories?.length > 0 && <Text style={s.catSubs}>{item.subcategories.length} {t("تصنيف فرعي")}</Text>}
         </TouchableOpacity>, [navigation, t]);
+  if (loading) return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><SkeletonCategoryGrid count={10} /></View>;
+  if (!cats.length) return <View style={s.center} testID="categories-screen"><Text style={s.muted}>{t("لا توجد تصنيفات")}</Text></View>;
   return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><FlatList data={cats} keyExtractor={c => String(c.key)} numColumns={2} contentContainerStyle={{
     padding: 10
   }} renderItem={renderCat} {...FLAT_PERF} /></View>;
@@ -188,7 +193,7 @@ export function NotificationsScreen({
     </TouchableOpacity>
   </View>);
   const markAll = async () => { try { await api.post("/notifications/read-all"); setItems(xs => xs.map(n => ({ ...n, read: true }))); } catch (e) { setError(e?.response?.data?.detail || t("تعذر تحديث الإشعارات")); } };
-  if (loading) return <View style={s.center}><ActivityIndicator color={theme.colors.primary} /></View>;
+  if (loading) return <View style={s.center} testID="notifications-screen"><ActivityIndicator color={theme.colors.primary} /></View>;
   return <View testID="notifications-screen" style={{ flex: 1, backgroundColor: palette.bg }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 }}><Text style={s.pageTitle}>{t("الإشعارات")}</Text>{items.some(n => !n.read) && <TouchableOpacity onPress={markAll} style={{ flexDirection: "row", gap: 5, alignItems: "center", padding: 8 }}><CheckCheck size={18} color={theme.colors.primary} /><Text style={{ color: theme.colors.primary, fontWeight: "700" }}>{t("تعليم الكل كمقروء")}</Text></TouchableOpacity>}</View>
             {error ? <View style={{ marginHorizontal: 12, marginBottom: 10, padding: 10, borderRadius: 10, backgroundColor: "#FEE2E2", flexDirection: "row", justifyContent: "space-between", gap: 10 }}><Text style={{ color: "#B91C1C", flex: 1 }}>{error}</Text><TouchableOpacity onPress={load}><Text style={{ color: "#B91C1C", fontWeight: "700" }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}
@@ -521,8 +526,8 @@ export function StaticPageScreen({
   if (loading) return <View style={{
     flex: 1,
     justifyContent: "center"
-  }}><ActivityIndicator color={theme.colors.primary} /></View>;
-  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} contentContainerStyle={{
+  }} testID="static-page-screen"><ActivityIndicator color={theme.colors.primary} /></View>;
+  return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} testID="static-page-screen" contentContainerStyle={{
     padding: 18
   }}>
             <Text style={s.pageTitle} testID="static-page-title">{page?.title}</Text>
@@ -759,7 +764,7 @@ export function SavedSearchesScreen({
     setLoading(true);
     api.get("/search/saved").then(({
       data
-    }) => setItems(data || [])).finally(() => setLoading(false));
+    }) => setItems(data || [])).catch(() => setItems([])).finally(() => setLoading(false));
     // Slice A: one mutes fetch drives every row's mute toggle.
     api.get("/notification-mutes").then(({ data }) => {
       const rows = Array.isArray(data?.items) ? data.items : [];
@@ -784,7 +789,7 @@ export function SavedSearchesScreen({
   if (loading) return <View style={{
     flex: 1,
     justifyContent: "center"
-  }}><ActivityIndicator color={theme.colors.primary} /></View>;
+  }} testID="saved-searches-screen"><ActivityIndicator color={theme.colors.primary} /></View>;
   return <View style={{
     flex: 1,
     backgroundColor: palette.bg
@@ -868,7 +873,7 @@ export function FollowingScreen({
         }
         setSellerMap(map);
       }
-    }).finally(() => setLoading(false));
+    }).catch(() => {}).finally(() => setLoading(false));
   }, [user]);
   if (!user) return (<View testID="following-guest" style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
     <Text style={{ fontSize: 15, fontWeight: "700", textAlign: "center" }}>{t("يجب تسجيل الدخول أولاً")}</Text>
@@ -879,7 +884,7 @@ export function FollowingScreen({
   if (loading) return <View style={{
     flex: 1,
     justifyContent: "center"
-  }}><ActivityIndicator color={theme.colors.primary} /></View>;
+  }} testID="following-screen"><ActivityIndicator color={theme.colors.primary} /></View>;
   return <ScrollView style={{
     flex: 1,
     backgroundColor: palette.bg
@@ -920,11 +925,13 @@ export function FollowingScreen({
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><FolderOpen size={17} color={theme.colors.primary} /><Text style={s.menuLabel}>{c.category}</Text></View>
                         </TouchableOpacity>
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إلغاء المتابعة")} onPress={async () => {
-        await api.delete(`/follow/category/${c.category}`);
-        setData(d => ({
-          ...d,
-          categories: d.categories.filter(x => x.category !== c.category)
-        }));
+        try {
+          await api.delete(`/follow/category/${c.category}`);
+          setData(d => ({
+            ...d,
+            categories: d.categories.filter(x => x.category !== c.category)
+          }));
+        } catch (_) {}
       }}>
                             <Trash2 size={18} color={theme.colors.danger} style={{ margin: 6 }} />
                         </TouchableOpacity>
@@ -1013,7 +1020,7 @@ export function NotifSettingsScreen({ navigation }) {
   if (!loaded) return <View style={{
     flex: 1,
     justifyContent: "center"
-  }}><ActivityIndicator color={theme.colors.primary} /></View>;
+  }} testID="notif-settings-screen"><ActivityIndicator color={theme.colors.primary} /></View>;
   if (loadError) return <View style={{
     flex: 1,
     justifyContent: "center",

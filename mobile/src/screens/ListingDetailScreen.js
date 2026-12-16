@@ -99,6 +99,8 @@ export default function ListingDetailScreen({
   const [boostProducts, setBoostProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [sellerResponseTime, setSellerResponseTime] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const carouselRef = useRef(null);
   const scrollRef = useRef(null);
   const auctionPanelY = useRef(0);
@@ -109,9 +111,13 @@ export default function ListingDetailScreen({
   useEffect(() => {
     (async () => {
       try {
-        const [l, s, b] = await Promise.all([api.get(`/listings/${id}`, { params: { lang } }), api.get(`/listings/${id}/similar`).catch(() => ({ data: [] })), api.get(`/ai/price-badge/${id}`).catch(() => ({
-          data: null
-        }))]);
+        // The primary listing renders as soon as it arrives. Similar
+        // listings and the price badge are auxiliary panels: awaiting
+        // them in one Promise.all kept the whole detail screen (and its
+        // back button) behind the slowest auxiliary request, up to the
+        // 20-second API timeout per leg.
+        const l = await api.get(`/listings/${id}`, { params: { lang } });
+        setLoadError(false);
         setListing(l.data);
         // Language changes reload only the localized copy; they are not new
         // listing views and must not inflate analytics or view counters.
@@ -120,18 +126,19 @@ export default function ListingDetailScreen({
           viewedListingId.current = l.data.id;
           trackEvent("listing_view", { listing_id: l.data.id, category: l.data.category, country_code: l.data.country_code });
         }
-        setSimilar(s.data);
-        setBadge(b.data);
+        api.get(`/listings/${id}/similar`).then(({ data }) => setSimilar(Array.isArray(data) ? data : [])).catch(() => setSimilar([]));
+        api.get(`/ai/price-badge/${id}`).then(({ data }) => setBadge(data)).catch(() => setBadge(null));
         api.get(`/listings/${id}/comments`).then(({ data }) => setComments(Array.isArray(data) ? data : (data?.items || []))).catch(() => setCommentError(t("تعذر تحميل التعليقات")));
         // Fire-and-forget only on the first load; switching language must not
         // generate an additional recent-view event.
         if (firstLocalizedLoad) api.post(`/listings/${id}/view`).catch(() => {});
       } catch {
-        Alert.alert(t("خطأ"), t("تعذر تحميل الإعلان"));
-        navigation.goBack();
+        // Stay on screen with a retry instead of alert-and-goBack: the
+        // user keeps context and can retry or leave via the back button.
+        setLoadError(true);
       }
     })();
-  }, [id, lang]);
+  }, [id, lang, reloadKey]);
 
   useEffect(() => {
     if (!listing?.id) return;
@@ -213,7 +220,39 @@ export default function ListingDetailScreen({
       .catch(() => { if (active) setSellerResponseTime(null); });
     return () => { active = false; };
   }, [listing?.seller?.id, listing?.user_id]);
-  if (!listing) return <View style={styles.center} testID="listing-detail-loading"><Text>{t("جاري التحميل...")}</Text></View>;
+  // Hooks must run before any conditional return: this useRef used to sit
+  // below the `if (!listing)` return (near the main render), so the
+  // render that received the listing called one more hook than the
+  // loading render and React threw "Rendered more hooks than during the
+  // previous render", replacing the whole app with the root
+  // ErrorBoundary — listing-back-btn never appeared (flows 03/29/31/
+  // 33/34). The responder is created once, so it reads neighbours via a
+  // ref; closing over the state directly froze the first-render null
+  // and swipe navigation could never fire.
+  const neighborsRef = useRef(null);
+  neighborsRef.current = neighbors;
+  const listingSwipeResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 1.35,
+    onPanResponderRelease: (_, g) => {
+      const nb = neighborsRef.current;
+      if (Math.abs(g.dx) < 72 || !nb) return;
+      const target = g.dx < 0 ? nb.next : nb.previous;
+      if (target?.id) navigation.replace("ListingDetail", { id: target.slug || target.id, from: "swipe" });
+    },
+  })).current;
+  // Back button renders in loading/error states too: a slow or failed
+  // load must never trap the user on a screen with no way out.
+  const backButton = <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")}
+    onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Main")}
+    style={[styles.backBtn, { top: 10 }]}
+    testID="listing-back-btn"
+    hitSlop={8}
+    activeOpacity={0.85}
+  >
+    <ChevronRight size={22} color="#fff" strokeWidth={2.6} />
+  </TouchableOpacity>;
+  if (!listing && loadError) return <View style={[styles.center, { backgroundColor: palette.bg }]} testID="listing-detail-error">{backButton}<Text>{t("تعذر تحميل الإعلان")}</Text><TouchableOpacity accessibilityRole="button" onPress={() => { setLoadError(false); setReloadKey(k => k + 1); }} testID="listing-detail-retry" style={{ marginTop: 16, paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, backgroundColor: "#0B5FFF" }}><Text style={{ color: "#fff", fontWeight: "800" }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View>;
+  if (!listing) return <View style={[styles.center, { backgroundColor: palette.bg }]} testID="listing-detail-loading">{backButton}<Text>{t("جاري التحميل...")}</Text></View>;
   const isOwner = user && user.id === listing.user_id;
 
   // Phase 2 safety: ensure phone_full is a dial-coded international number
@@ -471,26 +510,11 @@ export default function ListingDetailScreen({
     { text: t("مكرر"), onPress: () => submitReport("duplicate") },
     { text: t("إلغاء"), style: "cancel" },
   ]);
-  const listingSwipeResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 1.35,
-    onPanResponderRelease: (_, g) => {
-      if (Math.abs(g.dx) < 72 || !neighbors) return;
-      const target = g.dx < 0 ? neighbors.next : neighbors.previous;
-      if (target?.id) navigation.replace("ListingDetail", { id: target.slug || target.id, from: "swipe" });
-    },
-  })).current;
   return <View style={[styles.wrap, { backgroundColor: palette.bg }]} {...listingSwipeResponder.panHandlers}>
         {/* Floating back button — top-end (RTL: right). High-contrast pill so
-            it works against any image background. */}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")}
-          onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Main")}
-          style={[styles.backBtn, { top: 10 }]}
-          testID="listing-back-btn"
-          hitSlop={8}
-          activeOpacity={0.85}
-        >
-          <ChevronRight size={22} color="#fff" strokeWidth={2.6} />
-        </TouchableOpacity>
+            it works against any image background. Same element as the
+            loading/error states (defined above the conditional returns). */}
+        {backButton}
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: isAuction ? 120 : 90 }}>
             <View style={styles.imageWrap}>
                 {listing.images?.length ? <FlatList ref={carouselRef} data={listing.images} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyExtractor={(_, i) => `img-${i}`} getItemLayout={(_, i) => ({
