@@ -10,6 +10,7 @@ import * as ImagePicker from "expo-image-picker";
 import { BadgeCheck, ShieldCheck } from "lucide-react-native";
 import api, { formatApiError } from "../api";
 import { useI18n } from "../I18nContext";
+import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 
@@ -25,6 +26,7 @@ const DOC_LABELS = {
 
 export default function KycPanelMobile() {
   const { t } = useI18n();
+  const { user } = useAuth();
   const { palette } = useThemeMode();
   const [status, setStatus] = useState(null);
   const [docType, setDocType] = useState("");
@@ -34,11 +36,12 @@ export default function KycPanelMobile() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
+    if (!user) { setStatus(null); return; }
     api.get("/users/me/kyc").then(({ data }) => {
       setStatus(data);
       if (data?.document_types?.length) setDocType((prev) => prev || data.document_types[0]);
     }).catch(() => setStatus(null));
-  }, []);
+  }, [user]);
   useEffect(() => { load(); }, [load]);
 
   if (!status) return null;

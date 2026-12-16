@@ -267,6 +267,7 @@ export function SupportTicketDetailScreen({ route }) {
   const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
+    if (!user) { setLoading(false); return; }
     if (!ticketId) { setLoading(false); setError(t("تعذر تحميل البيانات")); return; }
     setLoading(true); setError("");
     try {
@@ -276,7 +277,7 @@ export function SupportTicketDetailScreen({ route }) {
       setTicket(null);
       setError(formatApiError(e));
     } finally { setLoading(false); }
-  }, [ticketId, t]);
+  }, [ticketId, t, user]);
   useEffect(() => { load(); }, [load]);
 
   if (!user) return <GuestGate testID="support-detail-guest" />;

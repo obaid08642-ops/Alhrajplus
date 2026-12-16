@@ -1,0 +1,23 @@
+appId: com.harajplus.app
+---
+# Guest seller-tools: my-listing picker and seller feature
+# panels are authed-only; their loads must not fire for
+# guests (401 before this slice). Assert/scroll only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://seller-tools
+- extendedWaitUntil:
+    visible:
+      id: "finance-calc"
+    timeout: 60000
+- assertNotVisible:
+    id: "my-listing-picker"
+- assertNotVisible:
+    id: "dashboard-price-drops"
+- assertNotVisible:
+    id: "dashboard-location-shares"
+- takeScreenshot: guest-seller-tools-no-picker
