@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25+26+27+28+29+30+31+32+33+34+35+36+37+38+39+40+41+42+43+44+45+46+47+48+49+50+51+52+53+54+55+56+57+58+59+60+61+62+63+64+65+66+67+68+69+70+71+72+73+74+75+76+77+78+82+83, no secrets;
+# Maestro Android guest/full flows (guest = 01+02+03+04+08+09+13+15+16+17+18+19+20+21+22+23+24+25+26+27+28+29+30+31+32+33+34+35+36+37+38+39+40+41+42+43+44+45+46+47+48+49+50+51+52+53+54+55+56+57+58+59+60+61+62+63+64+65+66+67+68+69+70+71+72+73+74+75+76+77+78+79+80+81+82+83, no secrets;
 # 03 opens the first home card so it needs >=1 live listing in the feed,
 # 11/14 need E2E_SELLER_ID, the rest need login), run INSIDE the emulator step.
 #
@@ -101,6 +101,9 @@ else
     mobile/.maestro/flows/76-guest-admin-gate.yaml \
     mobile/.maestro/flows/77-guest-ai-input-suggestions.yaml \
     mobile/.maestro/flows/78-guest-chat-deeplink-gate.yaml \
+    mobile/.maestro/flows/79-guest-ai-empty-history.yaml \
+    mobile/.maestro/flows/80-guest-login-fields.yaml \
+    mobile/.maestro/flows/81-guest-register-referral.yaml \
     mobile/.maestro/flows/82-guest-journey-gates-login-btn.yaml \
     mobile/.maestro/flows/83-guest-journey-gates-login-btn-2.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
