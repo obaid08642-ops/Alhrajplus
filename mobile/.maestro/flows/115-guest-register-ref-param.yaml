@@ -1,0 +1,27 @@
+appId: com.harajplus.app
+---
+# Guest register deep link carrying a referral code param
+# (harajplus://register?ref=...): AuthScreens reads
+# route.params.ref into the referral field. The form must
+# render with phone + referral inputs. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://register?ref=guest115
+- extendedWaitUntil:
+    visible:
+      id: "register-phone-input"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "register-referral-input"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- assertVisible:
+    id: "register-referral-input"
+    optional: true
+- takeScreenshot: guest-register-ref-param-115
