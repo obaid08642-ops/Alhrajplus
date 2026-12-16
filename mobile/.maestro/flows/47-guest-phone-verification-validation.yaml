@@ -1,18 +1,11 @@
 appId: com.harajplus.app
 ---
-# Guest phone-verification validation: PhoneVerification was the
-# only user screen in the Stack with no deep-link entry in
-# mobile/App.js linking (57 stack screens audited 2026-12-16;
-# the other unlinked ones are Main, SavedSearchResults which
-# needs a params object, and AdminDashboard which stays
-# unlinked deliberately). This slice adds
-# PhoneVerification: "phone-verification".
-# Flow types a 2-digit number and taps submit: start() rejects
-# fewer than 6 digits client-side (PhoneVerificationScreen.js)
-# and renders phone-verification-error with NO network call
-# and NO SMS sent, so this is deterministic and safe for a
-# guest. The confirm-stage code field is never reached.
-# testIDs verified on main bf5c1dc 2026-12-16.
+# Guest phone-verification: since #169 the screen renders the login
+# gate for guests (PhoneVerificationScreen.js phone-verification-guest),
+# so the phone field/validation is unreachable without login and
+# asserting phone-verification-phone timed out on #169 android.
+# Authed validation remains uncovered (needs a logged-in fixture).
+# No SMS is sent. Login button must route to the login form.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
@@ -22,20 +15,16 @@ appId: com.harajplus.app
 - openLink: harajplus://phone-verification
 - extendedWaitUntil:
     visible:
-      id: "phone-verification-phone"
+      id: "phone-verification-guest"
     timeout: 60000
 - assertVisible:
-    id: "phone-verification-submit"
-- tapOn:
+    id: "phone-verification-guest-login-btn"
+- assertNotVisible:
     id: "phone-verification-phone"
-- inputText: "12"
-# hideKeyboard fails on custom inputs (#160 flow 45): optional so it cannot fail the flow
-- hideKeyboard:
-    optional: true
 - tapOn:
-    id: "phone-verification-submit"
+    id: "phone-verification-guest-login-btn"
 - extendedWaitUntil:
     visible:
-      id: "phone-verification-error"
-    timeout: 10000
-- takeScreenshot: guest-phone-verification-validation
+      id: "mobile-login-email"
+    timeout: 60000
+- takeScreenshot: guest-phone-verification-gate

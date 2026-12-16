@@ -17,16 +17,23 @@ appId: com.harajplus.app
 - assertVisible:
     id: "home-ai-assistant"
     optional: true
-# Language toggle twice = back to the starting language; home must stay.
+# Language button opens a modal sheet (HomeScreen.js setLangOpen),
+# it does not toggle: assert options render, close with Back (same
+# pattern as flow 44). Tapping the button again behind the modal
+# left the sheet open and home-search-box never reappeared (#169).
 - tapOn:
     id: "home-lang-btn"
-- waitForAnimationToEnd
-- tapOn:
-    id: "home-lang-btn"
-    optional: true
-- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: "home-lang-opt-ar"
+    timeout: 60000
 - assertVisible:
-    id: "home-search-box"
+    id: "home-lang-opt-en"
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 # Search screen extras (trending/history are data-dependent: optional).
 - tapOn:
     id: "home-search-box"

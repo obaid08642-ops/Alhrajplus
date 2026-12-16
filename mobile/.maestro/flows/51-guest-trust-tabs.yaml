@@ -1,16 +1,12 @@
 appId: com.harajplus.app
 ---
-# Guest trust hub tabs: all five trust-tab-{key} chips
-# (ratings/seriousness/verification/seller-offers/transparency,
-# TrustSweepScreens.js TABS) had no flow coverage — flows 07/16 only
-# asserted trust-sweep-screen renders. Tapping a tab is read-only:
-# guest sees the login gate on every tab except transparency, which
-# loads public per-country counts (GET /trust/transparency). No
-# submit/act buttons are tapped.
-# testIDs verified against main bf5c1dc 2026-12-16. Tabs sit in a
-# horizontal ScrollView: seller-offers/transparency start off-screen
-# (flow 51 failed on #160 android) - scrollUntilVisible RIGHT first
-# (same pattern as flow 32), LEFT to return to ratings.
+# Guest trust hub tabs via tab deep links: harajplus://trust?tab=<key>
+# for all five tabs (ratings/seriousness/verification/seller-offers/
+# transparency, TrustSweepScreens.js TABS). Later chips start
+# off-screen in the horizontal strip and scrollUntilVisible RIGHT
+# never revealed seller-offers on #160/#169 android. Guest sees the
+# login gate (trust-guest) on every tab except transparency, which
+# loads public per-country counts. No submit/act buttons tapped.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
@@ -28,64 +24,38 @@ appId: com.harajplus.app
     id: "trust-tab-seriousness"
 - assertVisible:
     id: "trust-tab-verification"
-- scrollUntilVisible:
-    element:
-      id: "trust-tab-seller-offers"
-    direction: RIGHT
+- extendedWaitUntil:
+    visible:
+      id: "trust-guest"
     timeout: 60000
-- assertVisible:
-    id: "trust-tab-seller-offers"
-- scrollUntilVisible:
-    element:
-      id: "trust-tab-transparency"
-    direction: RIGHT
+- takeScreenshot: guest-trust-ratings-gate
+- openLink: harajplus://trust?tab=seriousness
+- extendedWaitUntil:
+    visible:
+      id: "trust-guest"
     timeout: 60000
-- assertVisible:
-    id: "trust-tab-transparency"
-- takeScreenshot: guest-trust-tabs
-- scrollUntilVisible:
-    element:
-      id: "trust-tab-ratings"
-    direction: LEFT
+- openLink: harajplus://trust?tab=verification
+- extendedWaitUntil:
+    visible:
+      id: "trust-guest"
     timeout: 60000
-- tapOn:
-    id: "trust-tab-seriousness"
-- waitForAnimationToEnd
-- assertVisible:
-    id: "trust-sweep-screen"
-- tapOn:
-    id: "trust-tab-verification"
-- waitForAnimationToEnd
-- assertVisible:
-    id: "trust-sweep-screen"
-- scrollUntilVisible:
-    element:
-      id: "trust-tab-seller-offers"
-    direction: RIGHT
+- openLink: harajplus://trust?tab=seller-offers
+- extendedWaitUntil:
+    visible:
+      id: "trust-guest"
     timeout: 60000
-- tapOn:
-    id: "trust-tab-seller-offers"
-- waitForAnimationToEnd
-- assertVisible:
-    id: "trust-sweep-screen"
-- scrollUntilVisible:
-    element:
-      id: "trust-tab-transparency"
-    direction: RIGHT
+- takeScreenshot: guest-trust-seller-offers-gate
+- openLink: harajplus://trust?tab=transparency
+- extendedWaitUntil:
+    visible:
+      id: "trust-sweep-screen"
     timeout: 60000
-- tapOn:
-    id: "trust-tab-transparency"
-- waitForAnimationToEnd
-- assertVisible:
-    id: "trust-sweep-screen"
+- assertNotVisible:
+    id: "trust-guest"
 - takeScreenshot: guest-trust-transparency
-- scrollUntilVisible:
-    element:
-      id: "trust-tab-ratings"
-    direction: LEFT
+- openLink: harajplus://trust?tab=ratings
+- extendedWaitUntil:
+    visible:
+      id: "trust-guest"
     timeout: 60000
-- tapOn:
-    id: "trust-tab-ratings"
-- waitForAnimationToEnd
-- assertVisible:
-    id: "trust-sweep-screen"
+- takeScreenshot: guest-trust-tabs

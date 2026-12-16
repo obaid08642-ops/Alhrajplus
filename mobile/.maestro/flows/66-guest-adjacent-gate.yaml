@@ -1,10 +1,10 @@
 appId: com.harajplus.app
 ---
-# Guest adjacent account tabs: bundles default shows login
-# gate (no authed load, no empty-list confusion), vacation
-# tab gate too, login button routes to auth. Tabs are in a horizontal
-# ScrollView, vacation starts off-screen (flow 66 failed #160
-# android: element not found) - scrollUntilVisible RIGHT first.
+# Guest adjacent account tabs: bundles default shows login gate,
+# vacation tab gate too (via ?tab=vacation deep link - the chip
+# starts off-screen in the horizontal strip and scrollUntilVisible
+# RIGHT never revealed it on #160/#169 android), login button
+# routes to auth.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
@@ -18,17 +18,14 @@ appId: com.harajplus.app
     timeout: 60000
 - assertVisible:
     id: "adjacent-guest-login-btn"
-- scrollUntilVisible:
-    element:
-      id: "adjacent-tab-vacation"
-    direction: RIGHT
-    timeout: 60000
-- tapOn:
-    id: "adjacent-tab-vacation"
+- openLink: harajplus://adjacent?tab=vacation
 - extendedWaitUntil:
     visible:
       id: "adjacent-guest"
     timeout: 60000
+- assertVisible:
+    id: "adjacent-guest-login-btn"
+- takeScreenshot: guest-adjacent-vacation-gate
 - tapOn:
     id: "adjacent-guest-login-btn"
 - extendedWaitUntil:

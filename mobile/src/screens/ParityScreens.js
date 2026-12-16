@@ -244,8 +244,8 @@ export function CarReportScreen({ route }) {
             .catch(() => { if (!cancelled) setError(t("تقرير السيارة غير متاح")); });
         return () => { cancelled = true; };
     }, [carId, token, t]);
-    if (error) return <View style={s.center}><Text style={s.error}>{error}</Text></View>;
-    if (!report) return <View style={s.center}><ActivityIndicator color={colors.primary} size="large" /></View>;
+    if (error) return <View style={s.center} testID="car-report-screen"><Text style={s.error} testID="car-report-error">{error}</Text></View>;
+    if (!report) return <View style={s.center} testID="car-report-screen"><ActivityIndicator color={colors.primary} size="large" /></View>;
     return (
         <ScrollView style={s.wrap} contentContainerStyle={s.content} testID="car-report-screen">
             <Text style={s.title}>{report.brand} {report.model} {report.trim || ""} {report.year}</Text>

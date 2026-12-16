@@ -30,6 +30,7 @@ export function CategoriesScreen({
   navigation
 }) {
   const { t, lang } = useI18n();
+  const { palette } = useThemeMode();
   const { current: country } = useCountry();
   const [cats, setCats] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -53,7 +54,7 @@ export function CategoriesScreen({
       alive = false;
     };
   }, [lang, country?.code]); // dialect labels follow country
-  if (loading) return <SkeletonCategoryGrid count={10} />;
+  if (loading) return <View testID="categories-screen" style={{ flex: 1, backgroundColor: palette.bg }}><SkeletonCategoryGrid count={10} /></View>;
   if (!cats.length) return <View style={s.center} testID="categories-screen"><Text style={s.muted}>{t("لا توجد تصنيفات")}</Text></View>;
   const renderCat = useCallback(({
     item
