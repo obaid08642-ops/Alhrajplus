@@ -1,0 +1,24 @@
+appId: com.harajplus.app
+---
+# Guest chat deep link: login gate renders, button lands on login.
+# Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://chat
+- extendedWaitUntil:
+    visible:
+      id: "chat-guest"
+    timeout: 60000
+- assertVisible:
+    id: "chat-guest-login-btn"
+- tapOn:
+    id: "chat-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- takeScreenshot: guest-chat-deeplink-gate

@@ -98,7 +98,9 @@ else
     mobile/.maestro/flows/73-guest-seller-dashboard-reports-gates.yaml \
     mobile/.maestro/flows/74-guest-trust-gate.yaml \
     mobile/.maestro/flows/75-guest-viewings-gate.yaml \
-    mobile/.maestro/flows/76-guest-admin-gate.yaml 2>&1 | tee maestro-output/maestro-console.txt
+    mobile/.maestro/flows/76-guest-admin-gate.yaml \
+    mobile/.maestro/flows/77-guest-ai-input-suggestions.yaml \
+    mobile/.maestro/flows/78-guest-chat-deeplink-gate.yaml 2>&1 | tee maestro-output/maestro-console.txt
   status=${PIPESTATUS[0]}
 fi
 if [ "$status" -ne 0 ]; then

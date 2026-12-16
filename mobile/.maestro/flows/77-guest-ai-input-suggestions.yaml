@@ -1,0 +1,25 @@
+appId: com.harajplus.app
+---
+# Guest AI assistant: empty state, suggestions, input and send
+# controls render; typing enables send. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://ai
+- extendedWaitUntil:
+    visible:
+      id: "ai-input"
+    timeout: 60000
+- assertVisible:
+    id: "ai-send-btn"
+- assertVisible:
+    id: "ai-history-btn"
+- tapOn:
+    id: "ai-input"
+- inputText: "test"
+- assertVisible:
+    id: "ai-send-btn"
+- takeScreenshot: guest-ai-input

@@ -150,19 +150,19 @@ export default function AIAssistantScreen() {
                     <TouchableOpacity onPress={() => { setHistoryOpen(true); loadServerHistory(); }} style={styles.resetBtn} testID="ai-history-btn" accessibilityLabel={t("سجل محادثات المساعد")}>
                             <History size={14} color="#fff" />
                         </TouchableOpacity>
-                    {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("محادثة جديدة")} onPress={reset} style={styles.resetBtn}>
+                    {messages.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("محادثة جديدة")} onPress={reset} style={styles.resetBtn} testID="ai-reset-btn">
                             <RotateCcw size={14} color="#fff" />
                         </TouchableOpacity>}
                 </View>
             </View>
 
             {/* Messages */}
-            {messages.length === 0 ? <View style={styles.empty}>
+            {messages.length === 0 ? <View style={styles.empty} testID="ai-empty">
                     <Sparkles size={40} color={colors.primary} style={{
         opacity: 0.5
       }} />
                     <Text style={styles.emptyTitle}>{t("اقتراحات سريعة:")}</Text>
-                    {SUGGESTIONS.map((s, i) => <TouchableOpacity key={i} onPress={() => send(s)} style={styles.suggBtn}>
+                    {SUGGESTIONS.map((s, i) => <TouchableOpacity key={i} onPress={() => send(s)} style={styles.suggBtn} testID={`ai-suggestion-${i}`}>
                             <Text style={styles.suggText}>{s}</Text>
                         </TouchableOpacity>)}
                 </View> : <FlatList ref={listRef} data={messages} keyExtractor={(_, i) => String(i)} contentContainerStyle={{
@@ -230,8 +230,8 @@ export default function AIAssistantScreen() {
 
             {/* Input bar */}
             <View style={styles.inputBar}>
-                <TextInput value={input} onChangeText={setInput} placeholder={t("اكتب رسالتك...")} placeholderTextColor={colors.textMuted} style={styles.input} editable={!busy} multiline maxLength={2000} />
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={() => send()} disabled={busy || !input.trim()} style={[styles.sendBtn, (busy || !input.trim()) && {
+                <TextInput value={input} onChangeText={setInput} placeholder={t("اكتب رسالتك...")} placeholderTextColor={colors.textMuted} style={styles.input} testID="ai-input" editable={!busy} multiline maxLength={2000} />
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إرسال")} onPress={() => send()} testID="ai-send-btn" disabled={busy || !input.trim()} style={[styles.sendBtn, (busy || !input.trim()) && {
         opacity: 0.5
       }]}>
                     {busy ? <ActivityIndicator color="#fff" size="small" /> : <Send size={16} color="#fff" />}

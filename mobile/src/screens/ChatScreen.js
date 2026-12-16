@@ -285,7 +285,7 @@ export default function ChatScreen() {
   // before useCallback/useEffect/useMemo were called, causing the dreaded
   // "rendered fewer hooks than expected" red-screen error on logout.
   if (!user) {
-    return <View style={s.guestWrap}>
+    return <View style={s.guestWrap} testID="chat-guest">
                 <View style={s.guestIcon}>
                     <Send size={32} color={colors.primary} />
                 </View>
