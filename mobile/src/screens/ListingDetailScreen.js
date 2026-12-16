@@ -213,7 +213,7 @@ export default function ListingDetailScreen({
       .catch(() => { if (active) setSellerResponseTime(null); });
     return () => { active = false; };
   }, [listing?.seller?.id, listing?.user_id]);
-  if (!listing) return <View style={styles.center} testID="listing-detail-loading"><Text>{t("جاري التحميل...")}</Text></View>;
+  if (!listing) return <View style={styles.center} testID="listing-detail-loading"><TouchableOpacity accessibilityRole="button" accessibilityLabel={t("العودة")} onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Main")} style={[styles.backBtn, { top: 10 }]} testID="listing-back-btn" hitSlop={8}><ChevronRight size={22} color="#fff" strokeWidth={2.6} /></TouchableOpacity><Text>{t("جاري التحميل...")}</Text></View>;
   const isOwner = user && user.id === listing.user_id;
 
   // Phase 2 safety: ensure phone_full is a dial-coded international number

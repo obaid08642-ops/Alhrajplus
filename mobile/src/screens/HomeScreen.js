@@ -63,7 +63,7 @@ export default function HomeScreen() {
           lang,
           view: "summary"
         }
-      }), api.get("/listings", {
+      }).catch(() => ({ data: [] })), api.get("/listings", {
         params: {
           limit: LISTINGS_PAGE_LIMIT,
           page: 1
