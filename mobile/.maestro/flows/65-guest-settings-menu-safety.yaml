@@ -1,0 +1,42 @@
+appId: com.harajplus.app
+---
+# Guest settings menu bottom: safety centre and refunds
+# entries render for guests, account-only entries
+# (resend verification, delete account) must not.
+# Tapping safety opens the static safety page.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "mobile-safety-settings"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-safety-settings"
+- scrollUntilVisible:
+    element:
+      id: "mobile-refunds-settings"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "mobile-refunds-settings"
+- assertNotVisible:
+    id: "mobile-delete-account"
+- assertNotVisible:
+    id: "mobile-resend-verification"
+- tapOn:
+    id: "mobile-safety-settings"
+- extendedWaitUntil:
+    visible:
+      id: "static-page-title"
+    timeout: 60000
+- takeScreenshot: guest-settings-safety

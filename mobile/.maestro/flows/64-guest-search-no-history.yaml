@@ -1,0 +1,26 @@
+appId: com.harajplus.app
+---
+# Guest search: recent-search history is authed-only.
+# Its load was unguarded (401 for guests) until this
+# slice, so the history box must never render for a
+# guest. Trending stays public and optional.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "search-history"
+- assertNotVisible:
+    id: "search-history-clear"
+- assertVisible:
+    id: "search-trending"
+    optional: true
+- takeScreenshot: guest-search-no-history

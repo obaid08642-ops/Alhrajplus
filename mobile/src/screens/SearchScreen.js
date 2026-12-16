@@ -16,6 +16,7 @@ import api from "../api";
 import { useFeatureFlags } from "../featureFlags";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
+import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import ListingCard from "../components/ListingCard";
@@ -62,6 +63,7 @@ export default function SearchScreen({
     current: country,
     dataVersion
   } = useCountry();
+  const { user } = useAuth();
   const initialQ = route.params?.q || "";
   const initialCat = route.params?.category || "";
   const [q, setQ] = useState(initialQ);
@@ -73,10 +75,12 @@ export default function SearchScreen({
     api.get("/search/trending", { params: { limit: 8 } })
       .then(({ data }) => setTrending(Array.isArray(data) ? data : data?.items || []))
       .catch(() => setTrending([]));
-    api.get("/search/history", { params: { limit: 8 } })
-      .then(({ data }) => setHistory(Array.isArray(data) ? data : data?.items || []))
-      .catch(() => setHistory([]));
-  }, []);
+    if (user) {
+      api.get("/search/history", { params: { limit: 8 } })
+        .then(({ data }) => setHistory(Array.isArray(data) ? data : data?.items || []))
+        .catch(() => setHistory([]));
+    }
+  }, [user]);
   const removeHistoryItem = async (item) => {
     const id = item.id || item.query || item;
     try { await api.delete("/search/history", { data: { query: id } }); } catch (_) {}

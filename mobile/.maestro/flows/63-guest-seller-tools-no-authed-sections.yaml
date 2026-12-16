@@ -1,0 +1,29 @@
+appId: com.harajplus.app
+---
+# Guest seller-tools: authed sections (seller analytics,
+# trade-ins) must not render for guests. Their loads were
+# unguarded (401 for guests) until this slice; auto-reply
+# was already guarded. Assert/scroll only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://seller-tools
+- extendedWaitUntil:
+    visible:
+      id: "finance-calc"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "collections"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "collections"
+- assertNotVisible:
+    id: "seller-analytics"
+- assertNotVisible:
+    id: "trade-ins"
+- takeScreenshot: guest-seller-tools-no-authed
