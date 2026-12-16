@@ -114,6 +114,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/101-guest-categories-card-tap.yaml
   mobile/.maestro/flows/102-guest-settings-language-sheet.yaml
   mobile/.maestro/flows/103-guest-static-about-contact-refunds.yaml
+  mobile/.maestro/flows/104-guest-static-safety-unknown.yaml
+  mobile/.maestro/flows/105-guest-invalid-category-city.yaml
+  mobile/.maestro/flows/106-guest-home-quick-ai.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 

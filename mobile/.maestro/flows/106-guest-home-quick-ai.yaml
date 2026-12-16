@@ -1,0 +1,26 @@
+appId: com.harajplus.app
+---
+# Guest home quick-action row + AI pill render: home-quick-*
+# items and home-ai-assistant render unconditionally on Home
+# for guests; asserted visible only, never tapped here (each
+# destination's guest surface is covered by its own flow).
+# The row sits below the search box, so scroll to it first.
+# Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- assertVisible:
+    id: "home-ai-assistant"
+- assertVisible:
+    id: "notification-bell-btn"
+- scrollUntilVisible:
+    element:
+      id: "home-quick-Auctions"
+    direction: DOWN
+    timeout: 60000
+- assertVisible:
+    id: "home-quick-Auctions"
+- takeScreenshot: guest-home-quick-ai-106

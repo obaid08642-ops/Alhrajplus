@@ -1,0 +1,28 @@
+appId: com.harajplus.app
+---
+# Guest invalid category key + invalid city slug deep links:
+# flow 92 opened city/riyadh/cars (valid), flow 02 a valid
+# category. A stale/shared link with an unknown category key
+# must still land on the category-listings screen (empty
+# state), never a crash or blank; an unknown city slug lands
+# on Search pre-filtered (search-input visible). Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://category/no-such-category-105
+- extendedWaitUntil:
+    visible:
+      id: "category-listings-screen"
+    timeout: 60000
+- takeScreenshot: guest-invalid-category-105
+- openLink: harajplus://city/no-such-city-105
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- assertVisible:
+    id: "search-filters-btn"
+- takeScreenshot: guest-invalid-city-search-105
