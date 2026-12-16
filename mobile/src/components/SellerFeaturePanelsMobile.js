@@ -17,12 +17,14 @@ export default function SellerFeaturePanelsMobile({ country, userId, navigation 
     const [profile, setProfile] = useState(null);
 
     const loadShares = useCallback(() => {
+        if (!userId) { setShares([]); return; }
         api.get("/chat/location-share")
             .then(({ data }) => setShares(Array.isArray(data) ? data : []))
             .catch(() => setShares([]));
-    }, []);
+    }, [userId]);
 
     useEffect(() => {
+        if (!userId) { setDrops([]); setShares([]); return undefined; }
         let alive = true;
         api.get("/users/me/price-drop-schedules",
             { params: { country_code: country } })
@@ -30,7 +32,7 @@ export default function SellerFeaturePanelsMobile({ country, userId, navigation 
             .catch(() => { if (alive) setDrops([]); });
         loadShares();
         return () => { alive = false; };
-    }, [country, loadShares]);
+    }, [country, loadShares, userId]);
 
     useEffect(() => {
         if (!listingId) { setOffers(null); setProfile(null); return; }

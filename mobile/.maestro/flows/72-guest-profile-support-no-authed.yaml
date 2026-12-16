@@ -1,0 +1,26 @@
+appId: com.harajplus.app
+---
+# Guest profile/support-detail: KYC panel must not render
+# and support ticket detail must show the login gate
+# without an authed ticket load. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://profile
+- extendedWaitUntil:
+    visible:
+      id: "profile-guest"
+    timeout: 60000
+- assertNotVisible:
+    id: "kyc-panel"
+- openLink: harajplus://support/guest-probe
+- extendedWaitUntil:
+    visible:
+      id: "support-detail-guest"
+    timeout: 60000
+- assertNotVisible:
+    id: "support-detail-retry"
+- takeScreenshot: guest-profile-support-no-authed

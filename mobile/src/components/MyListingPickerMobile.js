@@ -3,13 +3,16 @@ import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import api from "../api";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
+import { useAuth } from "../AuthContext";
 
 // Mobile mirror of web MyListingPicker: choose from my listings
 // instead of typing a listing_id.
 export default function MyListingPickerMobile({ value, onChange, countryCode }) {
     const { t } = useI18n();
+    const { user } = useAuth();
     const [mine, setMine] = useState([]);
     useEffect(() => {
+        if (!user) { setMine([]); return undefined; }
         let alive = true;
         api.get("/listings/me/mine", {
             params: countryCode ? { country_code: countryCode } : {},
@@ -20,7 +23,7 @@ export default function MyListingPickerMobile({ value, onChange, countryCode }) 
             setMine(rows.map((r) => r.listing || r).filter((r) => r?.id));
         }).catch(() => { if (alive) setMine([]); });
         return () => { alive = false; };
-    }, [countryCode]);
+    }, [countryCode, user]);
     if (!mine.length) return null;
     return (
         <View testID="my-listing-picker">
