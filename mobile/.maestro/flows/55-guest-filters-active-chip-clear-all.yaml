@@ -47,7 +47,9 @@ appId: com.harajplus.app
     id: "filter-year-min"
     optional: true
 - inputText: "2020"
-- hideKeyboard
+# hideKeyboard fails on custom inputs (#160 flow 45): optional so it cannot fail the flow
+- hideKeyboard:
+    optional: true
 - waitForAnimationToEnd
 - scrollUntilVisible:
     element:

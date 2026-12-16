@@ -29,7 +29,9 @@ appId: com.harajplus.app
 - tapOn:
     id: "phone-verification-phone"
 - inputText: "12"
-- hideKeyboard
+# hideKeyboard fails on custom inputs (#160 flow 45): optional so it cannot fail the flow
+- hideKeyboard:
+    optional: true
 - tapOn:
     id: "phone-verification-submit"
 - extendedWaitUntil:
