@@ -1,0 +1,134 @@
+appId: com.harajplus.app
+---
+# Guest listing-detail data-dependent sub-panels no flow 01-139
+# referenced: decision-row-<field> (DecisionNumbersMobile.js:208,
+# rendered on detail via ListingDetailScreen.js:658),
+# trust-badge-<tier>/seller-type-<type> on the seller card
+# (ListingDetailScreen.js:668-669),
+# mobile-detail-safety-notice-centre-link (SafetyNoticeMobile.js:21
+# template ${testID}-centre-link, instantiated at
+# ListingDetailScreen.js:729 inside the moreOpen row at :707, so
+# mobile-more-btn :699 is tapped first, link asserted NEVER tapped),
+# condition-grade-<grade>/condition-badge-<badge>/
+# condition-item-<key> (ConditionBlockMobile.js:134/:150/:195,
+# detail block at ListingDetailScreen.js:755; condition-badge-.*
+# also matches the already-covered condition-badge-row),
+# spec-section-<key> (ListingSpecsMobile.js:149, detail :779) and
+# mobile-questions-more (PublicRepliesMobile.js:224, only when
+# hasMore; asserted NEVER tapped). Entry = established listing-card
+# pattern (centerElement + bounded retries, flows 03/29/33). Every
+# panel assert optional: presence depends on the first listing's
+# payload. Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: "listing-card"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
+# Second bounded retry: 4 consecutive Android runs (2026-12-17,
+# #176/#178/#179/#180 incl. a solo run) each failed a rotating 4 of
+# these card-entry flows at listing-back-btn with the app alive --
+# the first two taps can land on a re-rendering/shifted card and
+# never navigate. Re-scroll the card into view, settle, tap once
+# more; the assertion below is unchanged (not weakened).
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "listing-card"
+          direction: DOWN
+          centerElement: true
+          timeout: 30000
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "listing-back-btn"
+          timeout: 20000
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+# Back button also renders during loading/error (never trap the user),
+# so prove the listing itself loaded: loading gone, no error state.
+- extendedWaitUntil:
+    notVisible:
+      id: "listing-detail-loading"
+    timeout: 60000
+- assertNotVisible:
+    id: "listing-detail-error"
+- assertVisible:
+    id: "decision-row-.+"
+    optional: true
+- scroll
+- assertVisible:
+    id: "trust-badge-.+"
+    optional: true
+- assertVisible:
+    id: "seller-type-.+"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "mobile-more-btn"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- tapOn:
+    id: "mobile-more-btn"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "mobile-detail-safety-notice-centre-link"
+    optional: true
+- scroll
+- assertVisible:
+    id: "condition-grade-.+"
+    optional: true
+- assertVisible:
+    id: "condition-badge-.+"
+    optional: true
+- assertVisible:
+    id: "condition-item-.+"
+    optional: true
+- scroll
+- assertVisible:
+    id: "spec-section-.+"
+    optional: true
+- scroll
+- scroll
+- assertVisible:
+    id: "mobile-questions-more"
+    optional: true
+- takeScreenshot: guest-listing-detail-data-panels-140

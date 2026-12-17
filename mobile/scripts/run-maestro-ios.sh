@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Maestro iOS guest/full flows — parity mirror of run-maestro-android.sh.
-# Guest list below is the same 114 flows, same order, as the
+# Guest list below is the same 134 flows, same order, as the
 # Android runner's GUEST_FLOWS; keep the two lists in sync whenever
 # the Android guest list changes. Full suite = all flows in
 # mobile/.maestro/flows and needs E2E_* secrets (disposable staging
@@ -140,6 +140,18 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/127-guest-login-language-sheet.yaml
   mobile/.maestro/flows/128-guest-market-report-city-field.yaml
   mobile/.maestro/flows/129-guest-register-header-home.yaml
+  mobile/.maestro/flows/130-guest-location-picker-sheet-search.yaml
+  mobile/.maestro/flows/131-guest-trust-viewings-login-btn.yaml
+  mobile/.maestro/flows/132-guest-notifications-following-login-btn.yaml
+  mobile/.maestro/flows/133-guest-favorites-watchlist-login-btn.yaml
+  mobile/.maestro/flows/134-guest-offers-hidden-listings-login-btn.yaml
+  mobile/.maestro/flows/135-guest-seller-dashboard-admin-login-btn.yaml
+  mobile/.maestro/flows/136-guest-my-applications-login-btn.yaml
+  mobile/.maestro/flows/137-guest-home-tab-icons-discovery-states.yaml
+  mobile/.maestro/flows/138-guest-guides-leaderboard-cards.yaml
+  mobile/.maestro/flows/139-guest-location-picker-pick-clear.yaml
+  mobile/.maestro/flows/140-guest-listing-detail-data-panels.yaml
+  mobile/.maestro/flows/141-guest-listing-job-auction-price-vote.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 

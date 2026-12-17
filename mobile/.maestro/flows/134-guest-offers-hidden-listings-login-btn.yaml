@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# Guest offers + hidden-listings gate login buttons:
+# offers-guest-login-btn (OffersScreen.js:41) and
+# hidden-listings-guest-login-btn (ParityScreens.js:49) render
+# for guests but were never TAPPED by flows 01-130 (gates only
+# asserted in flows 17/19/59). Assert both, tap the
+# hidden-listings one, land on Login. Routes: Offers "offers",
+# HiddenListings "hidden-listings" (App.js linking).
+# Nothing typed or submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://offers
+- extendedWaitUntil:
+    visible:
+      id: "offers-guest"
+    timeout: 60000
+- assertVisible:
+    id: "offers-guest-login-btn"
+- openLink: harajplus://hidden-listings
+- extendedWaitUntil:
+    visible:
+      id: "hidden-listings-guest"
+    timeout: 60000
+- assertVisible:
+    id: "hidden-listings-guest-login-btn"
+- takeScreenshot: guest-offers-hidden-listings-login-btn-134
+- tapOn:
+    id: "hidden-listings-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000

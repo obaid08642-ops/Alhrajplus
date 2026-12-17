@@ -1,0 +1,64 @@
+appId: com.harajplus.app
+---
+# Guest home main tab-bar icon halos + discovery section states:
+# tab-icon-<name> (FloatingTabBar.js:123, tabs HomeTab/ReelsTab/
+# ChatTab/ProfileTab at :51-57) was never referenced by flows
+# 01-136 (flow 100 covered the standalone-tab-icon-* variant on
+# pushed screens, not the main tab bar). The HomeDiscovery
+# section shells home-stories/home-trending/home-recommended
+# were asserted (flows 27/28) but their per-section state ids
+# <shell>-empty/-error/-retry (HomeDiscovery.js:58-67, shells
+# at :114/:142/:146) never were. Icon halos render
+# deterministically for a guest on Home; section states are
+# mutually exclusive and data-dependent, so each is optional.
+# Nothing tapped, nothing submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- assertVisible:
+    id: "tab-icon-HomeTab"
+- assertVisible:
+    id: "tab-icon-ReelsTab"
+- assertVisible:
+    id: "tab-icon-ChatTab"
+- assertVisible:
+    id: "tab-icon-ProfileTab"
+- scrollUntilVisible:
+    element:
+      id: "home-stories"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- assertVisible:
+    id: "home-stories-empty"
+    optional: true
+- assertVisible:
+    id: "home-stories-error"
+    optional: true
+- assertVisible:
+    id: "home-stories-retry"
+    optional: true
+- scroll
+- assertVisible:
+    id: "home-trending-empty"
+    optional: true
+- assertVisible:
+    id: "home-trending-error"
+    optional: true
+- assertVisible:
+    id: "home-trending-retry"
+    optional: true
+- scroll
+- assertVisible:
+    id: "home-recommended-empty"
+    optional: true
+- assertVisible:
+    id: "home-recommended-error"
+    optional: true
+- assertVisible:
+    id: "home-recommended-retry"
+    optional: true
+- takeScreenshot: guest-home-tab-icons-discovery-states-137

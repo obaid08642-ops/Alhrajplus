@@ -1,0 +1,30 @@
+appId: com.harajplus.app
+---
+# Guest my-applications gate login button:
+# my-applications-guest-login-btn (JobsScreens.js:89) renders
+# for guests but was never TAPPED by flows 01-130 (gate only
+# asserted in flows 11/59). Last of the 11 untapped
+# *-guest-login-btn buttons from the flows131 audit. Assert
+# it, tap it, land on Login. Route: MyApplications
+# "my-applications" (App.js linking).
+# Nothing typed or submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://my-applications
+- extendedWaitUntil:
+    visible:
+      id: "my-applications-guest"
+    timeout: 60000
+- assertVisible:
+    id: "my-applications-guest-login-btn"
+- takeScreenshot: guest-my-applications-login-btn-136
+- tapOn:
+    id: "my-applications-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
