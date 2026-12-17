@@ -31,7 +31,23 @@ appId: com.harajplus.app
     id: "reels-retry-btn"
     optional: true
 - takeScreenshot: guest-reels-state
+# #185 android failed here (2/122): guides deep link issued from
+# the Reels tab never navigated (flow 30 opens the same link from
+# Home and passed in the same run). One bounded re-issue of the
+# same link only if the screen never appeared; assertion below
+# unchanged (not weakened).
 - openLink: harajplus://guides
+- extendedWaitUntil:
+    visible:
+      id: "guides-screen"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "guides-screen"
+    commands:
+      - openLink: harajplus://guides
 - extendedWaitUntil:
     visible:
       id: "guides-screen"

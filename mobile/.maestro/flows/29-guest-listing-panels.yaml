@@ -15,6 +15,7 @@ appId: com.harajplus.app
     element:
       id: "listing-card"
     direction: DOWN
+    centerElement: true
     timeout: 60000
 - waitForAnimationToEnd
 - tapOn:
@@ -49,6 +50,7 @@ appId: com.harajplus.app
           element:
             id: "listing-card"
           direction: DOWN
+          centerElement: true
           timeout: 30000
           optional: true
       - waitForAnimationToEnd

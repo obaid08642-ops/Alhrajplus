@@ -1,0 +1,39 @@
+appId: com.harajplus.app
+---
+# Guest market-report city field: market-report-city
+# (ParityScreens.js MarketReportScreen) was the only one of the
+# four report inputs never referenced by flows 01-127 (117 typed
+# brand/model and tapped run; category was asserted there).
+# Type into the city field and erase it; the run button is
+# asserted only, NEVER tapped, so no report request is sent.
+# Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://market-report
+- extendedWaitUntil:
+    visible:
+      id: "market-report-screen"
+    timeout: 60000
+- assertVisible:
+    id: "market-report-category"
+- assertVisible:
+    id: "market-report-brand"
+- assertVisible:
+    id: "market-report-model"
+- assertVisible:
+    id: "market-report-city"
+- assertVisible:
+    id: "market-report-run"
+- tapOn:
+    id: "market-report-city"
+- inputText: "riyadh"
+- takeScreenshot: guest-market-report-city-field-128
+- eraseText: 6
+- hideKeyboard:
+    optional: true
+- assertVisible:
+    id: "market-report-screen"
