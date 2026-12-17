@@ -1,0 +1,32 @@
+appId: com.harajplus.app
+---
+# Guest trust centre tabs: trust-tab-<key> chips render and the
+# public transparency tab opens for guests (other tabs are
+# auth-gated in the body, chips still render). No submit. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://trust
+- extendedWaitUntil:
+    visible:
+      id: "trust-sweep-screen"
+    timeout: 60000
+- assertVisible:
+    id: "trust-tab-ratings"
+- assertVisible:
+    id: "trust-tab-seriousness"
+- scrollUntilVisible:
+    element:
+      id: "trust-tab-transparency"
+    direction: RIGHT
+    timeout: 60000
+- tapOn:
+    id: "trust-tab-transparency"
+- extendedWaitUntil:
+    visible:
+      id: "trust-sweep-screen"
+    timeout: 60000
+- takeScreenshot: guest-trust-transparency-tab-126

@@ -155,6 +155,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/122-guest-settings-country-sheet.yaml
   mobile/.maestro/flows/123-guest-ai-suggestions.yaml
   mobile/.maestro/flows/124-guest-profile-auth-nav.yaml
+  mobile/.maestro/flows/125-guest-settings-language-sheet.yaml
+  mobile/.maestro/flows/126-guest-trust-transparency-tab.yaml
+  mobile/.maestro/flows/127-guest-login-language-sheet.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 

@@ -1,0 +1,32 @@
+appId: com.harajplus.app
+---
+# Guest login language sheet: auth-lang-opt-<code> rows render on
+# the login screen. Asserted only, NO option tapped (no language
+# change), nothing typed or submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://login
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- tapOn:
+    id: "auth-header-lang-btn"
+- extendedWaitUntil:
+    visible:
+      id: "auth-lang-opt-auto"
+    timeout: 60000
+- assertVisible:
+    id: "auth-lang-opt-ar"
+- assertVisible:
+    id: "auth-lang-opt-en"
+- takeScreenshot: guest-login-language-sheet-127
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
