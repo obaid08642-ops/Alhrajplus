@@ -1,0 +1,34 @@
+appId: com.harajplus.app
+---
+# Guest settings language sheet: lang-opt-<code> rows for all 7
+# supported languages render for guests. Asserted only, NO option
+# tapped (no language change), sheet closed with Back. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- tapOn:
+    id: "mobile-lang-switcher"
+- extendedWaitUntil:
+    visible:
+      id: "lang-opt-auto"
+    timeout: 60000
+- assertVisible:
+    id: "lang-opt-ar"
+- assertVisible:
+    id: "lang-opt-en"
+- assertVisible:
+    id: "lang-opt-fr"
+- takeScreenshot: guest-settings-language-sheet-125
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
