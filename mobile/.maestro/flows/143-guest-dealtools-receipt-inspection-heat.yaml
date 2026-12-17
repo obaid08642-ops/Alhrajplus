@@ -1,0 +1,50 @@
+appId: com.harajplus.app
+---
+# Guest dealtools panels no flow 01-142 referenced (flow 141
+# covered price-vote-panel only): deal-receipt-panel
+# (Novel2Bits.js:373, rendered Novel2Bits.js:97-98 with NO user
+# guard, so a guest sees the panel once a listing loads),
+# inspection-panel (Novel2Bits.js:518, rendered :99, also no user
+# guard) and heat-top-panel (Novel2Bits.js:219, rendered :100,
+# data-optional: returns null unless items load, :218). The
+# issue/submit buttons deal-receipt-issue (:403) and
+# inspection-submit (:554) are asserted optional-only, NEVER
+# tapped -- nothing is issued or submitted. haggle-panel (:270)
+# is auth-only (if (!user) return null, :248): asserted NOT
+# visible for a guest. Listing loads only via the deep-link
+# param (AdjacentScreens.js:285-286), never by typing; with
+# E2E_LISTING_ID unset the panels are absent and the optional
+# asserts pass vacuously. Direct classifieds only: the receipt
+# panel itself states payment stays off-platform; no payment,
+# escrow, shipping or guarantee step exists here.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+- extendedWaitUntil:
+    visible:
+      id: "novel2-hub"
+    timeout: 60000
+- assertVisible:
+    id: "deal-receipt-panel"
+    optional: true
+- assertVisible:
+    id: "deal-receipt-issue"
+    optional: true
+- scroll
+- assertVisible:
+    id: "inspection-panel"
+    optional: true
+- assertVisible:
+    id: "inspection-submit"
+    optional: true
+- scroll
+- assertVisible:
+    id: "heat-top-panel"
+    optional: true
+- assertNotVisible:
+    id: "haggle-panel"
+- takeScreenshot: guest-dealtools-panels-143

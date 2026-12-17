@@ -1,0 +1,102 @@
+appId: com.harajplus.app
+---
+# Guest location-picker second cascade level: flow 139 picked and
+# cleared adm1 only, so location-picker-adm2 (LocationPicker.js:354
+# template location-picker-<lvl>; adm2 is level 2 in every country
+# hierarchy, :45-52; the chip is disabled until adm1 is selected,
+# :346-353) and the post-pick location-clear-adm2 chip (:366)
+# were never exercised by flows 01-142. Picking only sets the
+# filters modal's LOCAL state (SearchScreen.js:728-737 onChange
+# -> setLocal; handlePick/handleClear LocationPicker.js:284-303);
+# the filter is not applied unless the apply button is tapped,
+# which this flow never does. Pick adm1, open adm2, pick its first
+# option if populated, clear adm2 then adm1, close the modal
+# without applying. Nothing submitted, nothing typed.
+# Optional/conditional steps follow flows 38/130/139: cascade
+# chips sit below the fold in the scrollable filters modal and
+# options load from the API.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "location-picker-adm1"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- tapOn:
+    id: "location-picker-adm1"
+    optional: true
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: "location-picker-search"
+    commands:
+      - tapOn:
+          id: "location-opt-.+"
+          index: 0
+          optional: true
+      - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            id: "location-picker-adm2"
+          direction: DOWN
+          timeout: 30000
+          optional: true
+      - assertVisible:
+          id: "location-picker-adm2"
+          optional: true
+      - tapOn:
+          id: "location-picker-adm2"
+          optional: true
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible:
+              id: "location-picker-search"
+          commands:
+            - assertVisible:
+                id: "location-opt-.+"
+                optional: true
+            - tapOn:
+                id: "location-opt-.+"
+                index: 0
+                optional: true
+            - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            id: "location-clear-adm2"
+          direction: DOWN
+          timeout: 30000
+          optional: true
+      - assertVisible:
+          id: "location-clear-adm2"
+          optional: true
+      - takeScreenshot: guest-location-picker-adm2-145
+      - tapOn:
+          id: "location-clear-adm2"
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "location-clear-adm1"
+          optional: true
+      - waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true
