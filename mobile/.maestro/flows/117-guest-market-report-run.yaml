@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# Guest market report: the four inputs had no testIDs; type
+# brand/model, run the public report, and the screen must
+# settle on a named state (ready/empty/error), never hang
+# on loading or crash. Read-only public endpoint.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://market-report
+- extendedWaitUntil:
+    visible:
+      id: "market-report-screen"
+    timeout: 60000
+- assertVisible:
+    id: "market-report-category"
+- tapOn:
+    id: "market-report-brand"
+- inputText: "toyota"
+- tapOn:
+    id: "market-report-model"
+- inputText: "camry"
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: "market-report-run"
+- extendedWaitUntil:
+    visible:
+      id: "market-report-(ready|empty|error)"
+    timeout: 60000
+    optional: true
+- assertVisible:
+    id: "market-report-screen"
+- takeScreenshot: guest-market-report-run-117

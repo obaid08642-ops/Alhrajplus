@@ -1,0 +1,35 @@
+appId: com.harajplus.app
+---
+# Guest AI assistant with cleared state: history modal must
+# settle on its empty state (no session id, no server call),
+# close cleanly, and the input accepts then erases text
+# without sending anything.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://ai
+- extendedWaitUntil:
+    visible:
+      id: "ai-history-btn"
+    timeout: 60000
+- tapOn:
+    id: "ai-history-btn"
+- extendedWaitUntil:
+    visible:
+      id: "ai-history-empty"
+    timeout: 60000
+- tapOn:
+    id: "ai-history-close"
+- tapOn:
+    id: "ai-input"
+- inputText: "guest probe 116"
+- assertVisible:
+    id: "ai-send-btn"
+- eraseText
+- hideKeyboard:
+    optional: true
+- takeScreenshot: guest-ai-history-empty-input-116

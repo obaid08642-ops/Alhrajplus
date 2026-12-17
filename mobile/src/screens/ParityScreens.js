@@ -206,19 +206,19 @@ export function MarketReportScreen({ route }) {
     return (
         <ScrollView style={s.wrap} contentContainerStyle={s.content} testID="market-report-screen">
             <Text style={s.title}>{t("تقرير أسعار السوق")}</Text>
-            <TextInput accessibilityLabel={t("الفئة")} style={s.input} value={category} onChangeText={setCategory} placeholder={t("الفئة")} />
-            <TextInput accessibilityLabel={t("العلامة")} style={s.input} value={brand} onChangeText={setBrand} placeholder={t("العلامة")} />
-            <TextInput accessibilityLabel={t("الموديل")} style={s.input} value={model} onChangeText={setModel} placeholder={t("الموديل")} />
-            <TextInput accessibilityLabel={t("المدينة")} style={s.input} value={cityId} onChangeText={setCityId} placeholder={t("المدينة")} />
+            <TextInput testID="market-report-category" accessibilityLabel={t("الفئة")} style={s.input} value={category} onChangeText={setCategory} placeholder={t("الفئة")} />
+            <TextInput testID="market-report-brand" accessibilityLabel={t("العلامة")} style={s.input} value={brand} onChangeText={setBrand} placeholder={t("العلامة")} />
+            <TextInput testID="market-report-model" accessibilityLabel={t("الموديل")} style={s.input} value={model} onChangeText={setModel} placeholder={t("الموديل")} />
+            <TextInput testID="market-report-city" accessibilityLabel={t("المدينة")} style={s.input} value={cityId} onChangeText={setCityId} placeholder={t("المدينة")} />
             <TouchableOpacity testID="market-report-run" style={s.btn} onPress={run}
                 accessibilityRole="button" accessibilityLabel={t("معاينة")}>
                 <Text style={s.btnText}>{t("معاينة")}</Text>
             </TouchableOpacity>
             {state === "loading" && <Text style={s.muted}>{t("جاري التحميل…")}</Text>}
-            {(state === "empty" || state === "notfound") && <Text style={s.muted}>{t("لا توجد بيانات كافية بعد لنشر هذا التقرير.")}</Text>}
-            {state === "error" && <Text style={s.error}>{t("تعذر تحميل البيانات")}</Text>}
+            {(state === "empty" || state === "notfound") && <Text style={s.muted} testID="market-report-empty">{t("لا توجد بيانات كافية بعد لنشر هذا التقرير.")}</Text>}
+            {state === "error" && <Text style={s.error} testID="market-report-error">{t("تعذر تحميل البيانات")}</Text>}
             {state === "ready" && data && (
-                <View style={[s.section, shadow.card]}>
+                <View style={[s.section, shadow.card]} testID="market-report-ready">
                     {!!data.heading && <Text style={s.cardTitle}>{data.heading}</Text>}
                     <Text style={s.body}>{data.summary_ar || t("لا توجد بيانات كافية بعد لنشر هذا التقرير.")}</Text>
                     {statRows.map(([label, value]) => (
