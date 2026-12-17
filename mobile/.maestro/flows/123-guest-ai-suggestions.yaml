@@ -1,0 +1,22 @@
+appId: com.harajplus.app
+---
+# Guest AI assistant suggestion chips (ai-suggestion-<i>) render
+# in the empty state. Asserted only, NEVER tapped: tapping a
+# chip submits it to the backend. Read-only.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://ai
+- extendedWaitUntil:
+    visible:
+      id: "ai-suggestion-0"
+    timeout: 60000
+- assertVisible:
+    id: "ai-suggestion-1"
+- assertVisible:
+    id: "ai-input"
+- takeScreenshot: guest-ai-suggestions-123
