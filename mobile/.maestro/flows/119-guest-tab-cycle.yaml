@@ -1,0 +1,32 @@
+appId: com.harajplus.app
+---
+# Guest bottom-tab cycle: Home -> Chat (guest gate) -> Profile
+# (guest gate) -> Home, using the real tab bar testIDs. No login
+# submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- tapOn:
+    id: "tab-ChatTab"
+- extendedWaitUntil:
+    visible:
+      id: "chat-guest"
+    timeout: 60000
+- assertVisible:
+    id: "chat-guest-login-btn"
+- tapOn:
+    id: "tab-ProfileTab"
+- extendedWaitUntil:
+    visible:
+      id: "profile-guest"
+    timeout: 60000
+- tapOn:
+    id: "tab-HomeTab"
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- takeScreenshot: guest-tab-cycle-119

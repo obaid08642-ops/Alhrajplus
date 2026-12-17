@@ -1,0 +1,27 @@
+appId: com.harajplus.app
+---
+# Guest search typing + erase: type a query, erase it fully,
+# leave search back to a usable home. Nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- tapOn:
+    id: "home-search-box"
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-input"
+- inputText: "iphone"
+- eraseText: 6
+- hideKeyboard
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- takeScreenshot: guest-search-type-erase-120
