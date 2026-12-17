@@ -1,0 +1,125 @@
+appId: com.harajplus.app
+---
+# Guest listing-detail mute chips + auction bid controls no flow
+# 01-142 referenced (flow 141 asserted auction-countdown only):
+# mobile-mute-listing-btn / mobile-mute-seller-btn
+# (HideMuteButtonsMobile.js:138 template mobile-mute-<scope>-btn,
+# instantiated ListingDetailScreen.js:724-725 inside the moreOpen
+# row :707, so mobile-more-btn :699 is tapped first; guest tap
+# would route to Login, HideMuteButtonsMobile.js:116 -- asserted
+# NEVER tapped; seller chip needs listing.seller.id) and
+# auction-bid-amount / auction-bid-submit / auction-buy-now
+# (AuctionPanelMobile.js:156/:162/:173, rendered for a guest when
+# the listing is a live auction and not ended/owner,
+# AuctionPanelMobile.js:133-145 branch, panel mounted
+# ListingDetailScreen.js:737; buy-now also needs buyNow > top bid
+# :168). Bid controls asserted optional-only, NEVER tapped and
+# NEVER typed into -- no bid or buy-now is submitted. Auth-only
+# composers asserted NOT visible for a guest:
+# mobile-question-input (PublicRepliesMobile.js:129, user branch
+# :124) and mobile-comment-submit (ListingDetailScreen.js:807,
+# user ternary). Entry = established listing-card pattern
+# (centerElement + bounded retries, flows 03/29/33/140/141).
+# Every panel assert optional: presence depends on the first
+# listing's payload. Read-only, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: "listing-card"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
+# Second bounded retry: 4 consecutive Android runs (2026-12-17,
+# #176/#178/#179/#180 incl. a solo run) each failed a rotating 4 of
+# these card-entry flows at listing-back-btn with the app alive --
+# the first two taps can land on a re-rendering/shifted card and
+# never navigate. Re-scroll the card into view, settle, tap once
+# more; the assertion below is unchanged (not weakened).
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "listing-card"
+          direction: DOWN
+          centerElement: true
+          timeout: 30000
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "listing-back-btn"
+          timeout: 20000
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+# Back button also renders during loading/error (never trap the user),
+# so prove the listing itself loaded: loading gone, no error state.
+- extendedWaitUntil:
+    notVisible:
+      id: "listing-detail-loading"
+    timeout: 60000
+- assertNotVisible:
+    id: "listing-detail-error"
+- scrollUntilVisible:
+    element:
+      id: "mobile-more-btn"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- tapOn:
+    id: "mobile-more-btn"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "mobile-mute-listing-btn"
+    optional: true
+- assertVisible:
+    id: "mobile-mute-seller-btn"
+    optional: true
+- scroll
+- assertVisible:
+    id: "auction-bid-amount"
+    optional: true
+- assertVisible:
+    id: "auction-bid-submit"
+    optional: true
+- assertVisible:
+    id: "auction-buy-now"
+    optional: true
+- assertNotVisible:
+    id: "mobile-question-input"
+- assertNotVisible:
+    id: "mobile-comment-submit"
+- takeScreenshot: guest-listing-mute-auction-144

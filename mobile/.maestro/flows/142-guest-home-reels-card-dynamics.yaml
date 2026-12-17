@@ -1,0 +1,109 @@
+appId: com.harajplus.app
+---
+# Guest home/reels/search data-dependent card dynamics no flow
+# 01-139 referenced. Home: home-story-<id> (HomeDiscovery.js:124,
+# shell home-stories :114) and ListingCard dynamics
+# fav-btn-<id> (:115/:146, asserted NEVER tapped -- guest tap
+# routes to Login, toggleFav :80-83), image-count-<id>
+# (:114/:145, only when imageCount>1), card-facts-<id>
+# (:124/:183), text-cover-<id> (:104, no-image listings),
+# seller-type-<type> (:38), trust-badge-<tier> (:187),
+# badge-sold/ended/expired-<id> (:161/:166/:171; badge-paused
+# excluded, owner-only :156) and decision-flags-compact
+# (DecisionNumbersMobile.js:127, card line via ListingCard.js
+# :126/:181 -- not a detail-screen id). Reels (route "reels",
+# App.js linking): reel-<id>/reel-mute-<id>/reel-like-<id>/
+# reel-share-<id>/reel-open-<id>/reel-contact-<id>
+# (ReelsScreen.js:308/:322/:332/:336/:357/:373), all asserted
+# NEVER tapped (like/contact route guests to Login). Search:
+# search-highlight (highlight.js:70 via ListingCard.js:121/:176,
+# query from deep-link param, SearchScreen.js:597) -- no typing.
+# Every data assert optional; skeleton-* excluded (transient
+# loading only, Skeleton.js:38/:49/:58). Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "home-stories"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- assertVisible:
+    id: "home-story-.+"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+    optional: true
+- assertVisible:
+    id: "fav-btn-.+"
+    optional: true
+- assertVisible:
+    id: "image-count-.+"
+    optional: true
+- assertVisible:
+    id: "card-facts-.+"
+    optional: true
+- assertVisible:
+    id: "text-cover-.+"
+    optional: true
+- assertVisible:
+    id: "decision-flags-compact"
+    optional: true
+- scroll
+- assertVisible:
+    id: "seller-type-.+"
+    optional: true
+- assertVisible:
+    id: "trust-badge-.+"
+    optional: true
+- assertVisible:
+    id: "badge-sold-.+"
+    optional: true
+- assertVisible:
+    id: "badge-ended-.+"
+    optional: true
+- assertVisible:
+    id: "badge-expired-.+"
+    optional: true
+- takeScreenshot: guest-home-card-dynamics-142
+- openLink: harajplus://reels
+- extendedWaitUntil:
+    visible:
+      id: "reels-screen"
+    timeout: 60000
+- assertVisible:
+    id: "reel-[0-9]+"
+    optional: true
+- assertVisible:
+    id: "reel-mute-.+"
+    optional: true
+- assertVisible:
+    id: "reel-like-.+"
+    optional: true
+- assertVisible:
+    id: "reel-share-.+"
+    optional: true
+- assertVisible:
+    id: "reel-open-.+"
+    optional: true
+- assertVisible:
+    id: "reel-contact-.+"
+    optional: true
+- takeScreenshot: guest-reels-card-dynamics-142
+- openLink: harajplus://search?q=corolla&category=cars
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- assertVisible:
+    id: "search-highlight"
+    optional: true
+- takeScreenshot: guest-search-highlight-142
