@@ -1,0 +1,67 @@
+appId: com.harajplus.app
+---
+# Guest negative asserts + later tab chips no flow 01-145
+# referenced. Home: hide-btn-<id> is the card-variant hide button
+# (HideMuteButtonsMobile.js, variant="card" returns null when
+# there is no user, so it must NEVER render for a guest) and
+# notification-bell-badge (NotificationBell.js, renders only when
+# the unread count is > 0, which a guest never has). Adjacent:
+# adjacent-tab-deals / -vacation / -barter / -dealtools / -novel3
+# chips (AdjacentScreens.js TABS; flow 96 asserted only
+# bundles/reservations/rentals -- later chips start off-screen in
+# the horizontal strip, so every chip assert here is optional).
+# Trust: trust-tab-seller-offers / trust-tab-transparency chips
+# (TrustSweepScreens.js TABS; flow 51 deep-linked every tab but
+# asserted only the first three chips). Chips asserted only,
+# NEVER tapped; navigation stays on deep links. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+    optional: true
+- assertNotVisible:
+    id: "hide-btn-.+"
+- assertNotVisible:
+    id: "notification-bell-badge"
+- takeScreenshot: guest-home-negatives-149
+- openLink: harajplus://adjacent
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 60000
+- assertVisible:
+    id: "adjacent-tab-deals"
+    optional: true
+- assertVisible:
+    id: "adjacent-tab-vacation"
+    optional: true
+- assertVisible:
+    id: "adjacent-tab-barter"
+    optional: true
+- assertVisible:
+    id: "adjacent-tab-dealtools"
+    optional: true
+- assertVisible:
+    id: "adjacent-tab-novel3"
+    optional: true
+- takeScreenshot: guest-adjacent-later-chips-149
+- openLink: harajplus://trust
+- extendedWaitUntil:
+    visible:
+      id: "trust-sweep-screen"
+    timeout: 60000
+- assertVisible:
+    id: "trust-tab-seller-offers"
+    optional: true
+- assertVisible:
+    id: "trust-tab-transparency"
+    optional: true
+- takeScreenshot: guest-trust-later-chips-149

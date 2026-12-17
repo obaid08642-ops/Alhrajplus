@@ -1,0 +1,109 @@
+appId: com.harajplus.app
+---
+# Guest listing-detail ids no flow 01-145 referenced:
+# price-percentile-warning (TrustBitsMobile.js
+# PricePercentileBadgeMobile, rendered only when the listing
+# payload carries price_percentile with warning set, mounted
+# ListingDetailScreen.js price_percentile branch -- asserted
+# optional, NEVER tapped; the badge tap would only open the
+# safety static page) and the auth-only composers asserted NOT
+# visible for a guest: mobile-question-submit
+# (PublicRepliesMobile.js, user branch only; guests get the
+# login prompt instead) and auction-notice
+# (AuctionPanelMobile.js, set only after a successful bid or
+# buy-now, both of which route a guest to Login first).
+# Entry = established listing-card pattern (centerElement +
+# bounded retries, flows 03/29/33/140/141/144). Read-only,
+# nothing submitted, no login attempt.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "listing-card"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: "listing-card"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
+# Second bounded retry: 4 consecutive Android runs (2026-12-17,
+# #176/#178/#179/#180 incl. a solo run) each failed a rotating 4 of
+# these card-entry flows at listing-back-btn with the app alive --
+# the first two taps can land on a re-rendering/shifted card and
+# never navigate. Re-scroll the card into view, settle, tap once
+# more; the assertion below is unchanged (not weakened).
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "listing-card"
+          direction: DOWN
+          centerElement: true
+          timeout: 30000
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            id: "listing-back-btn"
+          timeout: 20000
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible:
+      id: "listing-detail-loading"
+    timeout: 60000
+- assertNotVisible:
+    id: "listing-detail-error"
+- scrollUntilVisible:
+    element:
+      id: "price-percentile-badge"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- assertVisible:
+    id: "price-percentile-badge"
+    optional: true
+- assertVisible:
+    id: "price-percentile-warning"
+    optional: true
+- takeScreenshot: guest-listing-percentile-148
+- scrollUntilVisible:
+    element:
+      id: "mobile-public-replies"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- assertNotVisible:
+    id: "mobile-question-submit"
+- assertNotVisible:
+    id: "auction-notice"
+- takeScreenshot: guest-listing-question-gate-148

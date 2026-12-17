@@ -24,6 +24,12 @@ appId: com.harajplus.app
       id: "home-search-box"
     timeout: 60000
 - openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+# Same hardening as flow 141's #186 fix: wait for the adjacent
+# screen itself (flow 32 pattern) before asserting the hub.
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 60000
 - extendedWaitUntil:
     visible:
       id: "novel2-hub"
