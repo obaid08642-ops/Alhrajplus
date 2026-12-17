@@ -29,6 +29,28 @@ appId: com.harajplus.app
           id: "listing-card"
           index: 0
           optional: true
+# Second bounded retry: 4 consecutive Android runs (2026-12-17,
+# #176/#178/#179/#180 incl. a solo run) each failed a rotating 4 of
+# these card-entry flows at listing-back-btn with the app alive --
+# the first two taps can land on a re-rendering/shifted card and
+# never navigate. Re-scroll the card into view, settle, tap once
+# more; the assertion below is unchanged (not weakened).
+- runFlow:
+    when:
+      notVisible:
+        id: "listing-back-btn"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "listing-card"
+          direction: DOWN
+          timeout: 30000
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "listing-card"
+          index: 0
+          optional: true
 - extendedWaitUntil:
     visible:
       id: "listing-back-btn"

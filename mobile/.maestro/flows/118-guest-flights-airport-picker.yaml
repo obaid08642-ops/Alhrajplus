@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# Guest flights airport picker: the modal, its search input
+# and close button had no testIDs. Open from-field picker,
+# type an airport code, close without picking; the flights
+# screen must remain usable. No provider search submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://flights
+- extendedWaitUntil:
+    visible:
+      id: "flights-screen"
+    timeout: 60000
+- tapOn:
+    id: "flights-oneway"
+- tapOn:
+    id: "flights-from"
+- extendedWaitUntil:
+    visible:
+      id: "airport-picker"
+    timeout: 60000
+- tapOn:
+    id: "airport-picker-search"
+- inputText: "RUH"
+- assertVisible:
+    id: "airport-picker-close"
+- tapOn:
+    id: "airport-picker-close"
+- extendedWaitUntil:
+    visible:
+      id: "flights-screen"
+    timeout: 60000
+- takeScreenshot: guest-flights-airport-picker-118

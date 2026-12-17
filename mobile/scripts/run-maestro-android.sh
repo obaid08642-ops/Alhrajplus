@@ -146,6 +146,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/113-guest-search-special-query.yaml
   mobile/.maestro/flows/114-guest-city-unknown-category.yaml
   mobile/.maestro/flows/115-guest-register-ref-param.yaml
+  mobile/.maestro/flows/116-guest-ai-history-empty-input.yaml
+  mobile/.maestro/flows/117-guest-market-report-run.yaml
+  mobile/.maestro/flows/118-guest-flights-airport-picker.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 
