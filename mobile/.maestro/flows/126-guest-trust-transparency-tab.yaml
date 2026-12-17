@@ -3,6 +3,13 @@ appId: com.harajplus.app
 # Guest trust centre tabs: trust-tab-<key> chips render and the
 # public transparency tab opens for guests (other tabs are
 # auth-gated in the body, chips still render). No submit. Read-only.
+# FIX 2026-12-17: transparency is the 5th chip (TrustSweepScreens.js
+# TABS) and starts off-screen in the horizontal strip;
+# scrollUntilVisible RIGHT never revealed later chips on android
+# (flows 32/51, #160/#169) and flow 126 failed run 50067184319 with
+# "No visible element found: id: trust-tab-transparency".
+# Navigate by tab deep link instead (route tab param honoured by
+# TrustSweepScreens.js incl. already-mounted), same as flow 51.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
@@ -18,15 +25,13 @@ appId: com.harajplus.app
     id: "trust-tab-ratings"
 - assertVisible:
     id: "trust-tab-seriousness"
-- scrollUntilVisible:
-    element:
-      id: "trust-tab-transparency"
-    direction: RIGHT
-    timeout: 60000
-- tapOn:
-    id: "trust-tab-transparency"
+- assertVisible:
+    id: "trust-tab-verification"
+- openLink: harajplus://trust?tab=transparency
 - extendedWaitUntil:
     visible:
       id: "trust-sweep-screen"
     timeout: 60000
+- assertNotVisible:
+    id: "trust-guest"
 - takeScreenshot: guest-trust-transparency-tab-126

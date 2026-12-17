@@ -138,6 +138,8 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/125-guest-settings-language-sheet.yaml
   mobile/.maestro/flows/126-guest-trust-transparency-tab.yaml
   mobile/.maestro/flows/127-guest-login-language-sheet.yaml
+  mobile/.maestro/flows/128-guest-market-report-city-field.yaml
+  mobile/.maestro/flows/129-guest-register-header-home.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 

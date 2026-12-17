@@ -1,0 +1,36 @@
+appId: com.harajplus.app
+---
+# Guest register header home navigation: AuthHeader
+# (auth-header / auth-header-home-btn / auth-header-lang-btn,
+# AuthScreens.js) also renders on RegisterScreen, but flows
+# 35/127 only exercised it on Login. Assert the header on the
+# register screen, then tap its home button and land back on
+# the home tab. Nothing typed, nothing submitted.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://register
+- extendedWaitUntil:
+    visible:
+      id: "register-phone-input"
+    timeout: 60000
+- assertVisible:
+    id: "auth-header"
+- assertVisible:
+    id: "auth-header-home-btn"
+- assertVisible:
+    id: "auth-header-lang-btn"
+- assertVisible:
+    id: "register-referral-input"
+    optional: true
+- takeScreenshot: guest-register-header-129
+- tapOn:
+    id: "auth-header-home-btn"
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- takeScreenshot: guest-register-header-home-129
