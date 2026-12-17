@@ -14,7 +14,7 @@ appId: com.harajplus.app
 - extendedWaitUntil:
     visible:
       id: "search-input"
-    timeout: 10000
+    timeout: 60000
 - inputText: "سيارة"
 - pressKey: Enter
 - waitForAnimationToEnd

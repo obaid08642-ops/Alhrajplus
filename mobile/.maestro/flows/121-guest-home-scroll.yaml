@@ -1,0 +1,28 @@
+appId: com.harajplus.app
+---
+# Guest home feed scroll: scroll the home feed down and back
+# up; the search box must remain reachable. Read-only, no
+# listing opened (card opening is flow 03's cell).
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- swipe:
+    direction: UP
+    duration: 600
+- swipe:
+    direction: UP
+    duration: 600
+- swipe:
+    direction: DOWN
+    duration: 600
+- swipe:
+    direction: DOWN
+    duration: 600
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- takeScreenshot: guest-home-scroll-121

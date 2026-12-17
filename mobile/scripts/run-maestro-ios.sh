@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Maestro iOS guest/full flows — parity mirror of run-maestro-android.sh.
-# Guest list below is the same 96 flows, same order, as the
+# Guest list below is the same 114 flows, same order, as the
 # Android runner's GUEST_FLOWS; keep the two lists in sync whenever
 # the Android guest list changes. Full suite = all flows in
 # mobile/.maestro/flows and needs E2E_* secrets (disposable staging
@@ -129,6 +129,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/116-guest-ai-history-empty-input.yaml
   mobile/.maestro/flows/117-guest-market-report-run.yaml
   mobile/.maestro/flows/118-guest-flights-airport-picker.yaml
+  mobile/.maestro/flows/119-guest-tab-cycle.yaml
+  mobile/.maestro/flows/120-guest-search-type-erase.yaml
+  mobile/.maestro/flows/121-guest-home-scroll.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 
