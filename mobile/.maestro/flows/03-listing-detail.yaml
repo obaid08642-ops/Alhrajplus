@@ -71,13 +71,61 @@ appId: com.harajplus.app
 # Share lives behind the "more" toggle (moreOpen state in
 # ListingDetailScreen); scroll it into view and open it first.
 # #181 android failed here asserting share without opening more.
+# #185 android failed here (2/122): scrollUntilVisible stopped with
+# mobile-more-btn at the bottom edge, so the share row rendered
+# below the fold and never became visible. Centre the more button
+# (same fix as listing-card above), then scroll the share row
+# itself into view; one bounded re-tap only if it never rendered
+# (tap missed), assertion below unchanged (not weakened).
 - scrollUntilVisible:
     element:
       id: "mobile-more-btn"
     direction: DOWN
+    centerElement: true
     timeout: 60000
+- waitForAnimationToEnd
 - tapOn:
     id: "mobile-more-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-share-btn"
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "mobile-share-btn"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "mobile-share-btn"
+          direction: DOWN
+          centerElement: true
+          timeout: 15000
+          optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "mobile-share-btn"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "mobile-more-btn"
+          direction: DOWN
+          centerElement: true
+          timeout: 30000
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "mobile-more-btn"
+          optional: true
+      - scrollUntilVisible:
+          element:
+            id: "mobile-share-btn"
+          direction: DOWN
+          centerElement: true
+          timeout: 30000
+          optional: true
 - extendedWaitUntil:
     visible:
       id: "mobile-share-btn"
