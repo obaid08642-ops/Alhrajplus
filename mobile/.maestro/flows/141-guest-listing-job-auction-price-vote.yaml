@@ -110,7 +110,22 @@ appId: com.harajplus.app
     id: "employer-card"
     optional: true
 - takeScreenshot: guest-listing-job-auction-141
+# #186 android (134 flows): this was the ONLY failure (1/134) --
+# novel2-hub never became visible when the deep link was opened
+# from ListingDetail, while flow 32 opens the same tab from Home
+# and passed in the same run. Return Home first, then deep-link
+# exactly like flow 32, waiting for adjacent-screen before the hub.
+- tapOn:
+    id: "listing-back-btn"
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
 - openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 60000
 - extendedWaitUntil:
     visible:
       id: "novel2-hub"

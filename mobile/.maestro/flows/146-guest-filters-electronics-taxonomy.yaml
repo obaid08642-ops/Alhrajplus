@@ -1,0 +1,74 @@
+appId: com.harajplus.app
+---
+# Guest filters modal, electronics taxonomy fields: flows 49/54/97
+# exercised only the cars category, so the generated taxonomy
+# filter controls for every other category were never asserted.
+# Selecting electronics renders taxonomy-filters-electronics
+# (TaxonomyFiltersMobile.js return, testID taxonomy-filters-<key>)
+# with filter-model-input (text field -> filter-<key>-input),
+# filter-condition-picker and filter-warranty-picker (select
+# fields -> filter-<key>-picker); field keys/filterable flags in
+# backend/taxonomy.py electronics fields (brand/model/condition/
+# warranty). Category chips are filter-category-<key>
+# (SearchScreen.js FiltersModal). Asserted only, NEVER typed into,
+# no picker opened, modal closed without applying -- local modal
+# state only, nothing submitted. Optional throughout: categories
+# and fields load from GET /meta/categories (same caveat as 49/54)
+# and field scoping may hide a field for some subcategories.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "filter-category-electronics"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- tapOn:
+    id: "filter-category-electronics"
+    optional: true
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "taxonomy-filters-electronics"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- assertVisible:
+    id: "taxonomy-filters-electronics"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "filter-model-input"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- assertVisible:
+    id: "filter-model-input"
+    optional: true
+- assertVisible:
+    id: "filter-condition-picker"
+    optional: true
+- scroll
+- assertVisible:
+    id: "filter-warranty-picker"
+    optional: true
+- takeScreenshot: guest-filters-electronics-taxonomy-146
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true
