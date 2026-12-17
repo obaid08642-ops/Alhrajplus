@@ -132,6 +132,9 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/119-guest-tab-cycle.yaml
   mobile/.maestro/flows/120-guest-search-type-erase.yaml
   mobile/.maestro/flows/121-guest-home-scroll.yaml
+  mobile/.maestro/flows/122-guest-settings-country-sheet.yaml
+  mobile/.maestro/flows/123-guest-ai-suggestions.yaml
+  mobile/.maestro/flows/124-guest-profile-auth-nav.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 

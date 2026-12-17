@@ -66,8 +66,20 @@ appId: com.harajplus.app
     id: "listing-detail-error"
 - assertVisible:
     id: "mobile-fav-btn"
-- assertVisible:
-    id: "mobile-share-btn"
+# Share lives behind the "more" toggle (moreOpen state in
+# ListingDetailScreen); scroll it into view and open it first.
+# #181 android failed here asserting share without opening more.
+- scrollUntilVisible:
+    element:
+      id: "mobile-more-btn"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: "mobile-more-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-share-btn"
+    timeout: 60000
 - scroll
 - assertVisible:
     id: "mobile-seller-card"

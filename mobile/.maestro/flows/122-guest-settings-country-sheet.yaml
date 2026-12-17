@@ -1,0 +1,39 @@
+appId: com.harajplus.app
+---
+# Guest settings country sheet + theme rows: the country picker
+# (country-opt-<code>, 7 countries) and the dark/system theme
+# rows render for guests. Asserted only, NO option tapped (no
+# country/theme change), sheet closed with Back. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- assertVisible:
+    id: "settings-dark-toggle"
+- assertVisible:
+    id: "settings-system-theme"
+- tapOn:
+    id: "mobile-country-switcher-settings"
+- extendedWaitUntil:
+    visible:
+      id: "country-opt-SA"
+    timeout: 60000
+- assertVisible:
+    id: "country-opt-EG"
+- assertVisible:
+    id: "country-opt-AE"
+- assertVisible:
+    id: "country-opt-KW"
+- takeScreenshot: guest-settings-country-sheet-122
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000

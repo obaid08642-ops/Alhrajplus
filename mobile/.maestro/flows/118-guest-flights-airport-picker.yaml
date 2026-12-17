@@ -28,6 +28,10 @@ appId: com.harajplus.app
 - inputText: "RUH"
 - assertVisible:
     id: "airport-picker-close"
+# Keyboard from typing RUH can cover the close tap / keep the
+# modal up (#181 failed flights-screen after close). Dismiss it.
+- hideKeyboard:
+    optional: true
 - tapOn:
     id: "airport-picker-close"
 - extendedWaitUntil:

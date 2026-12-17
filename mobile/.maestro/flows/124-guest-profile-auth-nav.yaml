@@ -1,0 +1,42 @@
+appId: com.harajplus.app
+---
+# Guest profile auth navigation: profile guest gate buttons
+# open Login and Register screens (fields render), Back returns
+# to the gate each time. Nothing typed or submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- tapOn:
+    id: "tab-ProfileTab"
+- extendedWaitUntil:
+    visible:
+      id: "profile-guest"
+    timeout: 60000
+- tapOn:
+    id: "profile-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- assertVisible:
+    id: "mobile-login-password"
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "profile-guest"
+    timeout: 60000
+- tapOn:
+    id: "profile-guest-register-btn"
+- extendedWaitUntil:
+    visible:
+      id: "register-phone-input"
+    timeout: 60000
+- takeScreenshot: guest-profile-auth-nav-124
+- pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: "profile-guest"
+    timeout: 60000
