@@ -1,0 +1,73 @@
+appId: com.harajplus.app
+---
+# Guest location-picker option pick + clear: flows 38/130 opened
+# the adm1 sheet inside the search filters modal but explicitly
+# never picked an option, so location-opt-<id>
+# (LocationPicker.js:407) and the post-pick location-clear-adm1
+# chip (:366) were never exercised by flows 01-136. Picking
+# only sets the filters modal's LOCAL state (SearchScreen.js
+# :728-737 onChange -> setLocal); the filter is not applied
+# unless the apply button is tapped, which this flow never
+# does. Pick the first region option if the sheet populated,
+# clear it again, close the modal without applying. Nothing
+# submitted. Optional/conditional steps follow flows 38/130:
+# the cascade chip sits below the fold in the scrollable
+# filters modal and options load from the API.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "location-picker-adm1"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- tapOn:
+    id: "location-picker-adm1"
+    optional: true
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: "location-picker-search"
+    commands:
+      - assertVisible:
+          id: "location-opt-.+"
+          optional: true
+      - tapOn:
+          id: "location-opt-.+"
+          index: 0
+          optional: true
+      - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            id: "location-clear-adm1"
+          direction: DOWN
+          timeout: 30000
+          optional: true
+      - assertVisible:
+          id: "location-clear-adm1"
+          optional: true
+      - takeScreenshot: guest-location-picker-pick-clear-139
+      - tapOn:
+          id: "location-clear-adm1"
+          optional: true
+      - waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

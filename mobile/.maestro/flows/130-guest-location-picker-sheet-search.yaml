@@ -1,0 +1,62 @@
+appId: com.harajplus.app
+---
+# Guest location-picker sheet search typing: flow 38 opened the
+# adm1 cascade sheet and asserted location-picker-search /
+# location-picker-close (LocationPicker.js) but never typed in
+# the sheet search field (45 typed in location-city-search,
+# 118 in airport-picker-search). Type a query in the sheet
+# search, erase it, close the sheet and the filters modal
+# without picking any option; no filter is applied and nothing
+# is submitted. Optional/conditional steps follow flows
+# 38/45/97: the cascade chip sits below the fold in the
+# scrollable filters modal.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- tapOn:
+    id: "search-filters-btn"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "location-picker-adm1"
+    direction: DOWN
+    timeout: 30000
+    optional: true
+- tapOn:
+    id: "location-picker-adm1"
+    optional: true
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: "location-picker-search"
+    commands:
+      - tapOn:
+          id: "location-picker-search"
+      - inputText: "Ri"
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: "location-picker-close"
+      - takeScreenshot: guest-location-picker-sheet-search-130
+      - eraseText: 2
+      - hideKeyboard:
+          optional: true
+      - tapOn:
+          id: "location-picker-close"
+          optional: true
+      - waitForAnimationToEnd
+- tapOn:
+    id: "filters-modal-close"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: "search-input"
+    optional: true

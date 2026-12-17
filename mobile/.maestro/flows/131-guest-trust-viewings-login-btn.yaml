@@ -1,0 +1,36 @@
+appId: com.harajplus.app
+---
+# Guest trust + viewings gate login buttons: flows 51/74/75 assert
+# these gates render, but trust-guest-login-btn
+# (TrustSweepScreens.js:127) and viewings-guest-login-btn
+# (TrustScreens.js:89) were never TAPPED by flows 01-130.
+# Assert both render, tap the viewings one, land on Login.
+# Routes: Trust "trust", Viewings "viewings/:id?" (App.js linking).
+# Nothing typed or submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://trust
+- extendedWaitUntil:
+    visible:
+      id: "trust-guest"
+    timeout: 60000
+- assertVisible:
+    id: "trust-guest-login-btn"
+- openLink: harajplus://viewings
+- extendedWaitUntil:
+    visible:
+      id: "viewings-guest"
+    timeout: 60000
+- assertVisible:
+    id: "viewings-guest-login-btn"
+- takeScreenshot: guest-trust-viewings-login-btn-131
+- tapOn:
+    id: "viewings-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000

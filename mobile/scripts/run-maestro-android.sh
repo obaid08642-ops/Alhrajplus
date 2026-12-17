@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Maestro Android guest/full flows (guest = 122 flows listed in
+# Maestro Android guest/full flows (guest = 134 flows listed in
 # GUEST_FLOWS below, no secrets; 03 opens the first home card so it
 # needs >=1 live listing in the feed, 11/14 need E2E_SELLER_ID, the
 # rest need login), run INSIDE the emulator step.
@@ -160,6 +160,18 @@ GUEST_FLOWS=(
   mobile/.maestro/flows/127-guest-login-language-sheet.yaml
   mobile/.maestro/flows/128-guest-market-report-city-field.yaml
   mobile/.maestro/flows/129-guest-register-header-home.yaml
+  mobile/.maestro/flows/130-guest-location-picker-sheet-search.yaml
+  mobile/.maestro/flows/131-guest-trust-viewings-login-btn.yaml
+  mobile/.maestro/flows/132-guest-notifications-following-login-btn.yaml
+  mobile/.maestro/flows/133-guest-favorites-watchlist-login-btn.yaml
+  mobile/.maestro/flows/134-guest-offers-hidden-listings-login-btn.yaml
+  mobile/.maestro/flows/135-guest-seller-dashboard-admin-login-btn.yaml
+  mobile/.maestro/flows/136-guest-my-applications-login-btn.yaml
+  mobile/.maestro/flows/137-guest-home-tab-icons-discovery-states.yaml
+  mobile/.maestro/flows/138-guest-guides-leaderboard-cards.yaml
+  mobile/.maestro/flows/139-guest-location-picker-pick-clear.yaml
+  mobile/.maestro/flows/140-guest-listing-detail-data-panels.yaml
+  mobile/.maestro/flows/141-guest-listing-job-auction-price-vote.yaml
   mobile/.maestro/flows/86-guest-journey-gates-login-btn-2.yaml
 )
 

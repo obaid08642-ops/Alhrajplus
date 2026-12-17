@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# Guest notifications + following gate login buttons:
+# notifications-guest-login-btn (MoreScreens.js:191) and
+# following-guest-login-btn (MoreScreens.js:880) render for
+# guests but were never TAPPED by flows 01-130 (gates only
+# asserted in flows 60/61). Assert both, tap the following
+# one, land on Login. Routes: Notifications "notifications",
+# Following "following" (App.js linking).
+# Nothing typed or submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://notifications
+- extendedWaitUntil:
+    visible:
+      id: "notifications-guest"
+    timeout: 60000
+- assertVisible:
+    id: "notifications-guest-login-btn"
+- openLink: harajplus://following
+- extendedWaitUntil:
+    visible:
+      id: "following-guest"
+    timeout: 60000
+- assertVisible:
+    id: "following-guest-login-btn"
+- takeScreenshot: guest-notifications-following-login-btn-132
+- tapOn:
+    id: "following-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000

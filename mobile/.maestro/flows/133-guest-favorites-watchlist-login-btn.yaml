@@ -1,0 +1,37 @@
+appId: com.harajplus.app
+---
+# Guest favorites + watchlist gate login buttons:
+# favorites-guest-login-btn (OtherScreens.js:71) and
+# watchlist-guest-login-btn (OtherScreens.js:108) render for
+# guests but were never TAPPED by flows 01-130 (gates only
+# asserted in flows 19/58). Assert both, tap the watchlist
+# one, land on Login. Routes: Favorites "favorites",
+# Watchlist "watchlist" (App.js linking).
+# Nothing typed or submitted. Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://favorites
+- extendedWaitUntil:
+    visible:
+      id: "favorites-guest"
+    timeout: 60000
+- assertVisible:
+    id: "favorites-guest-login-btn"
+- openLink: harajplus://watchlist
+- extendedWaitUntil:
+    visible:
+      id: "watchlist-guest"
+    timeout: 60000
+- assertVisible:
+    id: "watchlist-guest-login-btn"
+- takeScreenshot: guest-favorites-watchlist-login-btn-133
+- tapOn:
+    id: "watchlist-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000

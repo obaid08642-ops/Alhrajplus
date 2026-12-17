@@ -1,0 +1,43 @@
+appId: com.harajplus.app
+---
+# Guest guides cards + referral leaderboard rows: guide-<slug>
+# (TrustScreens.js:310) and price-guide-<path> (:285) cards and
+# leaderboard-<index> rows (JourneyScreens.js:387) were never
+# referenced by flows 01-136 (flows 30/46 asserted only the
+# price-guides hub/empty ids; flows 16/40 only the leaderboard
+# screen/empty ids). Both screens are public for guests
+# (GuidesScreen has no auth gate, TrustScreens.js:248;
+# ReferralLeaderboardScreen comment "public, top 10",
+# JourneyScreens.js:367-369). Cards/rows are data-dependent,
+# so asserted optional by id pattern and NEVER tapped:
+# price-guide cards open an external URL, guide cards fetch
+# editorial content. Routes: Guides "guides", ReferralLeaderboard
+# "referral/leaderboard" (App.js linking). Read-only.
+# tags: guest
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://guides
+- extendedWaitUntil:
+    visible:
+      id: "guides-screen"
+    timeout: 60000
+- assertVisible:
+    id: "guide-.+"
+    optional: true
+- scroll
+- assertVisible:
+    id: "price-guide-.+"
+    optional: true
+- takeScreenshot: guest-guides-cards-138
+- openLink: harajplus://referral/leaderboard
+- extendedWaitUntil:
+    visible:
+      id: "referral-leaderboard-screen"
+    timeout: 60000
+- assertVisible:
+    id: "leaderboard-0"
+    optional: true
+- takeScreenshot: guest-leaderboard-cards-138
