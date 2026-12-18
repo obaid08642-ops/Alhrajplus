@@ -194,6 +194,7 @@ function TopBar({
           {
             text: t("الكاميرا"),
             onPress: async () => {
+              try {
               const perm = await ImagePicker.requestCameraPermissionsAsync();
               if (!perm.granted) { Alert.alert(t("تنبيه"), t("يلزم إذن الكاميرا")); return; }
               const res = await ImagePicker.launchCameraAsync({
@@ -202,17 +203,20 @@ function TopBar({
                 base64: true,
               });
               await processImageSearch(res);
+              } catch (_) {}
             },
           },
           {
             text: t("المعرض"),
             onPress: async () => {
+              try {
               const res = await ImagePicker.launchImageLibraryAsync({
                 mediaTypes: ImagePicker.MediaTypeOptions.Images,
                 quality: 0.7,
                 base64: true,
               });
               await processImageSearch(res);
+              } catch (_) {}
             },
           },
           { text: t("إلغاء"), style: "cancel" },

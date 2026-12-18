@@ -48,6 +48,7 @@ export default function KycPanelMobile() {
   if (!status.enabled && status.status === "none" && !status.badge_active) return null;
 
   const pickFront = async () => {
+    try {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -59,6 +60,7 @@ export default function KycPanelMobile() {
       const mime = asset.mimeType || "image/jpeg";
       setFront(`data:${mime};base64,${asset.base64}`);
     }
+    } catch (_) {}
   };
 
   const submit = async () => {
