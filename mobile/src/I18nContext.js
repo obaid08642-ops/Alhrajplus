@@ -4322,14 +4322,28 @@ let _currentLang = "ar";
 const STATUS_EMOJI = /[\u{1F000}-\u{1FAFF}\u25A0-\u27BF\u2B00-\u2BFF\u2300-\u23FF\u203C\u2049\u2122\u2139\u2194-\u21AA\u2934\u2935\u3030\u303D\u3297\u3299\uFE0F\u20E3]/gu;
 const STATUS_EMOJI_LEAD = new RegExp(`^(\\s*)(?:${STATUS_EMOJI.source})+\\s?`, "u");
 const STATUS_EMOJI_TAIL = new RegExp(`\\s?(?:${STATUS_EMOJI.source})+(\\s*)$`, "u");
+// Pure function called by every t()/tr() on every render — memoize short
+// UI strings (bounded cache, cleared when full) instead of running five
+// regex passes per call. Output is byte-identical to the uncached path.
+const _stripCache = new Map();
 export function stripStatusEmoji(text) {
     if (typeof text !== "string" || !text) return text;
-    return text
+    const cacheable = text.length <= 200;
+    if (cacheable) {
+        const hit = _stripCache.get(text);
+        if (hit !== undefined) return hit;
+    }
+    const out = text
         .replace(STATUS_EMOJI_LEAD, "$1")
         .replace(STATUS_EMOJI_TAIL, "$1")
         .replace(STATUS_EMOJI, "")
         .replace(/[ \t]{2,}/g, " ")
         .replace(/ ([،,.!؟?؛;:])/g, "$1");
+    if (cacheable) {
+        if (_stripCache.size >= 3000) _stripCache.clear();
+        _stripCache.set(text, out);
+    }
+    return out;
 }
 
 export function currentLang() { return _currentLang; }
