@@ -12,6 +12,14 @@ import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
 import { ChevronUp, ChevronDown } from "lucide-react-native";
+// FlatList perf defaults — defined once at module scope.
+const FLAT_PERF = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 8,
+  windowSize: 7,
+  removeClippedSubviews: true
+};
+
 
 // Legacy custom_fields keys that may hold a taxonomy field's value on
 // listings posted by the old hardcoded Boxes (read fallback + cleared on
@@ -573,6 +581,7 @@ function PickerCell({ value, selectedKey, options, onChange, disabled }) {
                   </Text>
                 </TouchableOpacity>
               )}
+              {...FLAT_PERF}
             />
           </View>
         </TouchableOpacity>

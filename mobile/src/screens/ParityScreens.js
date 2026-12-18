@@ -13,6 +13,15 @@ import { useCountry } from "../CountryContext";
 import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import ListingCard from "../components/ListingCard";
+import { setHiddenCached } from "../listingFlags";
+// FlatList perf defaults — defined once at module scope.
+const FLAT_PERF = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 8,
+  windowSize: 7,
+  removeClippedSubviews: true
+};
+
 
 const rowsOf = (d) => (Array.isArray(d) ? d : d?.items || []);
 
@@ -39,6 +48,7 @@ export function HiddenListingsScreen({ navigation }) {
         setBusy(id);
         try {
             await api.delete(`/hidden-listings/${id}`);
+            setHiddenCached(user?.id, id, false);
             setItems((rows) => rows.filter((r) => (r.listing?.id || r.listing_id || r.id) !== id));
         } catch (e) {
             setError(formatApiError(e.response?.data?.detail) || t("تعذر تنفيذ الإجراء"));
@@ -73,6 +83,7 @@ export function HiddenListingsScreen({ navigation }) {
                     );
                 }}
                 ListEmptyComponent={<Text style={s.muted}>{t("لا توجد بيانات بعد")}</Text>}
+                {...FLAT_PERF}
             />
         </View>
     );
@@ -159,13 +170,13 @@ export function CompareScreen() {
                     ))}
                     <Text style={s.cardTitle}>{t("المصادر")}</Text>
                     {(data.platforms || []).filter((p) => p.source).map((p) => (
-                        <TouchableOpacity key={p.key} onPress={() => Linking.openURL(p.source)}>
+                        <TouchableOpacity key={p.key} onPress={() => Linking.openURL(p.source).catch(() => {})}>
                             <Text style={s.link}>{p.name}: {p.source}</Text>
                         </TouchableOpacity>
                     ))}
                     <Text style={s.muted}>{data.disclaimer}</Text>
                     <TouchableOpacity style={s.btn} accessibilityRole="button" accessibilityLabel={t("مشاركة")}
-                        onPress={() => Share.share({ title, message: title })}>
+                        onPress={() => Share.share({ title, message: title }).catch(() => {})}>
                         <Text style={s.btnText}>{t("مشاركة")}</Text>
                     </TouchableOpacity>
                 </>

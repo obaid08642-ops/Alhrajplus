@@ -13,6 +13,14 @@ import api from "../api";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
 import { colors } from "../theme";
+
+// FlatList perf defaults — defined once at module scope.
+const FLAT_PERF = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 8,
+  windowSize: 7,
+  removeClippedSubviews: true
+};
 import { isFieldVisible } from "./TaxonomyFieldsMobile";
 
 export function cfParams(value) {
@@ -273,6 +281,7 @@ export default function TaxonomyFiltersMobile({ category, subcategory, value, on
                   <Text style={s.pickerRowText}>{item.label || item.label_ar || item.key}</Text>
                 </TouchableOpacity>
               )}
+              {...FLAT_PERF}
             />
           </View>
         </View>
