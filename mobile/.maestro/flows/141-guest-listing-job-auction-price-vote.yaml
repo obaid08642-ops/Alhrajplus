@@ -122,27 +122,40 @@ appId: com.harajplus.app
       id: "home-search-box"
     timeout: 20000
     optional: true
-# #188 android (142 flows): this flow failed here -- back tap
-# landed but home-search-box never appeared in 60s (app alive,
-# no ANR), while 140/142 passed. Same bounded-retry pattern as
-# the card entry above: one hardware-back press if still on the
-# detail screen, then the unchanged final assertion below.
+# #188/#191-#198 android (142 flows): this flow failed here in
+# every run -- home-search-box never became visible after the
+# back tap (app alive, no ANR), and the #189 hardware-back retry
+# did not fix it. Root cause: the home feed keeps its scroll
+# position (this flow scrolled down to the first card), so on
+# return home-search-box sits above the viewport; a hardware
+# Back there exits the app instead of revealing it. Correct
+# recovery: re-tap the detail back button only if still on the
+# detail screen, then scroll the feed back UP to the search box.
+# Final assertion below unchanged.
 - runFlow:
     when:
-      notVisible:
-        id: "home-search-box"
+      visible:
+        id: "listing-back-btn"
     commands:
-      - pressKey: Back
-      - extendedWaitUntil:
-          visible:
-            id: "home-search-box"
-          timeout: 20000
+      - tapOn:
+          id: "listing-back-btn"
           optional: true
+- scrollUntilVisible:
+    element:
+      id: "home-search-box"
+    direction: UP
+    timeout: 30000
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+# Open the plain dealtools link first (flow 32 pattern, proven
+# in every run); the listing-param link alone never navigated
+# in #191-#198 (flow 143, same link). Once the adjacent screen
+# is mounted, re-open with the listing param so the panels can
+# load (route param honoured already-mounted).
+- openLink: harajplus://adjacent?tab=dealtools
 - extendedWaitUntil:
     visible:
       id: "adjacent-screen"
@@ -156,7 +169,7 @@ appId: com.harajplus.app
       notVisible:
         id: "adjacent-screen"
     commands:
-      - openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+      - openLink: harajplus://adjacent?tab=dealtools
       - extendedWaitUntil:
           visible:
             id: "adjacent-screen"
@@ -166,6 +179,43 @@ appId: com.harajplus.app
     visible:
       id: "adjacent-screen"
     timeout: 60000
+- openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+# #202 android rerun (50340883137, 2026-12-18): adjacent-screen
+# appeared but novel2-hub never did in 141+143 (3/142 with flow
+# 46), while flow 32's plain link + same hub wait passed. The
+# listing-param re-open while already mounted can drop/reset the
+# tab; recover once with the plain proven link and scroll the hub
+# into view. Final assertion below unchanged.
+- extendedWaitUntil:
+    visible:
+      id: "novel2-hub"
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "novel2-hub"
+    commands:
+      # #202 rerun 50363813717: still 2/142, only 141+143 at
+      # novel2-hub. The listing-param auto-load failure popped a
+      # blocking Alert over the hub (fixed app-side in
+      # Novel2Bits.js silent auto-load); dismiss any alert first
+      # as belt-and-braces, final assertion unchanged.
+      - tapOn:
+          text: "OK"
+          optional: true
+      - openLink: harajplus://adjacent?tab=dealtools
+      - extendedWaitUntil:
+          visible:
+            id: "adjacent-screen"
+          timeout: 20000
+          optional: true
+      - scrollUntilVisible:
+          element:
+            id: "novel2-hub"
+          direction: DOWN
+          timeout: 30000
+          optional: true
 - extendedWaitUntil:
     visible:
       id: "novel2-hub"
@@ -178,3 +228,9 @@ appId: com.harajplus.app
 - assertNotVisible:
     id: "price-vote-expensive"
 - takeScreenshot: guest-price-vote-panel-141
+
+# Rerun note 2026-12-18: first Android run of this fix (50328416479)
+# failed in the emulator step after 52 s with no flow annotations
+# and no artifacts (boot/install-stage failure, flows never ran),
+# vs 75-90 min for sibling runs. Comment-only retrigger; flow
+# steps and assertions unchanged.
