@@ -1,0 +1,114 @@
+appId: com.harajplus.app
+---
+# Auth posting step 1 + wallet/coins cards (PostScreen.js,
+# WalletScreen.js) that no flow 01-149 referenced. Assert-only:
+# NO category/format/media tap and NO typing, because picking a
+# category makes the draft "meaningful" and PostScreen server-
+# autosaves it after 800ms (a write). Step-2 fields therefore stay
+# unasserted here and post-publish-btn must NOT be visible. Wallet:
+# coins are earned-only display; claim/CTA buttons asserted, never
+# tapped. Data-dependent cards are optional:true. Needs staging
+# secrets E2E_EMAIL/E2E_PASSWORD.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://post
+- extendedWaitUntil:
+    visible:
+      id: "post-category-search"
+    timeout: 60000
+# Category cards come from the backend taxonomy; optional regex.
+- assertVisible:
+    id: "post-category-.+"
+    optional: true
+- assertVisible:
+    id: "post-draft-list"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "post-start-media-row"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- assertVisible:
+    id: "post-ai-entry"
+- assertVisible:
+    id: "post-ai-video-entry"
+- scrollUntilVisible:
+    element:
+      id: "post-stage1-camera"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- assertVisible:
+    id: "post-stage1-gallery"
+- assertVisible:
+    id: "post-stage1-video"
+- assertVisible:
+    id: "post-last-category"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "post-format-chips"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- assertVisible:
+    id: "post-quick-jobs"
+- assertVisible:
+    id: "post-quick-services"
+- scrollUntilVisible:
+    element:
+      id: "post-stage1-continue"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+# Still on step 1: no step-2 field and no publish affordance.
+- assertNotVisible:
+    id: "post-title-input"
+- assertNotVisible:
+    id: "post-publish-btn"
+- takeScreenshot: auth-post-step1-151
+- openLink: harajplus://wallet
+- extendedWaitUntil:
+    visible:
+      id: "coins-balance"
+    timeout: 60000
+# Cards below render once the coins payload loads; optional.
+- assertVisible:
+    id: "coins-level-badge"
+    optional: true
+- assertVisible:
+    id: "coins-expiring-soon"
+    optional: true
+- assertVisible:
+    id: "coins-spend-locked"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "coins-how-to-earn"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- assertVisible:
+    id: "coins-level-card"
+    optional: true
+- assertVisible:
+    id: "coins-concurrent"
+    optional: true
+- assertVisible:
+    id: "coins-concurrent-full"
+    optional: true
+- assertVisible:
+    id: "coins-pending-card"
+    optional: true
+- assertVisible:
+    id: "coins-monthly-cap-card"
+    optional: true
+- assertVisible:
+    id: "wallet-post-cta"
+- assertVisible:
+    id: "wallet-invite-cta"
+- assertVisible:
+    id: "welcome-coins-card"
+    optional: true
+- takeScreenshot: auth-wallet-coins-151

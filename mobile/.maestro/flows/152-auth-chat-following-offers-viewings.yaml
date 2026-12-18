@@ -1,0 +1,149 @@
+appId: com.harajplus.app
+---
+# Auth chat chrome + following/offers/viewings/my-listings/my-cars/
+# watchlist/hidden-listings chrome (ChatScreen.js, MoreScreens.js,
+# OffersScreen.js, TrustScreens.js, OtherScreens.js, MyCarsScreen.js,
+# ParityScreens.js) that no flow 01-149 referenced. Assert-only:
+# the only taps are the chat tab and the starred toggle (a read-only
+# GET /chat/starred, tapped twice to restore the inbox). Nothing is
+# sent, followed, accepted, countered or removed; data-row actions
+# are optional regex asserts. Needs staging secrets E2E_EMAIL/
+# E2E_PASSWORD/E2E_SELLER_ID.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- tapOn:
+    id: "tab-ChatTab"
+- extendedWaitUntil:
+    visible:
+      id: "chat-starred-toggle"
+    timeout: 60000
+- assertVisible:
+    id: "chat-archived-toggle"
+- tapOn:
+    id: "chat-starred-toggle"
+- extendedWaitUntil:
+    visible:
+      id: "chat-starred-list"
+    timeout: 60000
+- tapOn:
+    id: "chat-starred-toggle"
+- takeScreenshot: auth-chat-inbox-152
+- openLink: harajplus://chat-thread/${E2E_SELLER_ID}
+- extendedWaitUntil:
+    visible:
+      id: "chat-thread-search"
+    timeout: 60000
+- assertVisible:
+    id: "chat-call-btn"
+- assertVisible:
+    id: "chat-more-btn"
+- assertVisible:
+    id: "chat-safety-notice"
+# Listing pill / viewing proposal need a thread with a listing;
+# safety-banner actions need a flagged incoming message. Optional.
+- assertVisible:
+    id: "chat-listing-pill"
+    optional: true
+- assertVisible:
+    id: "chat-propose-viewing-btn"
+    optional: true
+- assertVisible:
+    id: "chat-safety-report-btn"
+    optional: true
+- assertVisible:
+    id: "chat-safety-centre-link"
+    optional: true
+- assertVisible:
+    id: "chat-safety-dismiss-btn"
+    optional: true
+- assertVisible:
+    id: "chat-blocked-banner"
+    optional: true
+- assertVisible:
+    id: "chat-guardian-hold"
+    optional: true
+# No text typed, so no send affordance and no message action sheet.
+- assertNotVisible:
+    id: "chat-send-btn"
+- assertNotVisible:
+    id: "msg-action-delete-all"
+- takeScreenshot: auth-chat-thread-152
+- openLink: harajplus://following
+- extendedWaitUntil:
+    visible:
+      id: "following-screen"
+    timeout: 60000
+- assertVisible:
+    id: "category-follow-picker"
+- assertVisible:
+    id: "follow-category-.+"
+    optional: true
+- assertVisible:
+    id: "following-seller-.+"
+    optional: true
+- openLink: harajplus://offers
+- extendedWaitUntil:
+    visible:
+      id: "offers-screen"
+    timeout: 60000
+# Offer actions exist only on pending offers for the seller.
+- assertVisible:
+    id: "offer-accept-.+"
+    optional: true
+- assertVisible:
+    id: "offer-counter-.+"
+    optional: true
+- openLink: harajplus://viewings
+- extendedWaitUntil:
+    visible:
+      id: "viewings-screen"
+    timeout: 60000
+- assertVisible:
+    id: "viewings-filter-all"
+- assertVisible:
+    id: "viewings-filter-proposed"
+- assertVisible:
+    id: "viewings-filter-accepted"
+- assertVisible:
+    id: "viewings-filter-completed"
+- assertVisible:
+    id: "viewings-empty"
+    optional: true
+- assertVisible:
+    id: "viewing-accept-.+"
+    optional: true
+- openLink: harajplus://my-listings
+- extendedWaitUntil:
+    visible:
+      id: "my-listings-screen"
+    timeout: 60000
+- assertVisible:
+    id: "mylistings-add-btn"
+- assertVisible:
+    id: "renew-.+"
+    optional: true
+- assertVisible:
+    id: "boost-.+"
+    optional: true
+- openLink: harajplus://my-cars
+- extendedWaitUntil:
+    visible:
+      id: "my-cars-screen"
+    timeout: 60000
+- openLink: harajplus://watchlist
+- extendedWaitUntil:
+    visible:
+      id: "watchlist-screen"
+    timeout: 60000
+- assertVisible:
+    id: "watch-remove-.+"
+    optional: true
+- openLink: harajplus://hidden-listings
+- extendedWaitUntil:
+    visible:
+      id: "hidden-listings-screen"
+    timeout: 60000
+- assertVisible:
+    id: "unhide-.+"
+    optional: true
+- takeScreenshot: auth-lists-chrome-152
