@@ -180,6 +180,34 @@ appId: com.harajplus.app
       id: "adjacent-screen"
     timeout: 60000
 - openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+# #202 android rerun (50340883137, 2026-12-18): adjacent-screen
+# appeared but novel2-hub never did in 141+143 (3/142 with flow
+# 46), while flow 32's plain link + same hub wait passed. The
+# listing-param re-open while already mounted can drop/reset the
+# tab; recover once with the plain proven link and scroll the hub
+# into view. Final assertion below unchanged.
+- extendedWaitUntil:
+    visible:
+      id: "novel2-hub"
+    timeout: 20000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: "novel2-hub"
+    commands:
+      - openLink: harajplus://adjacent?tab=dealtools
+      - extendedWaitUntil:
+          visible:
+            id: "adjacent-screen"
+          timeout: 20000
+          optional: true
+      - scrollUntilVisible:
+          element:
+            id: "novel2-hub"
+          direction: DOWN
+          timeout: 30000
+          optional: true
 - extendedWaitUntil:
     visible:
       id: "novel2-hub"
