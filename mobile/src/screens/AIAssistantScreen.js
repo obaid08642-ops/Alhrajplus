@@ -13,7 +13,7 @@ const HIST_KEY = "hp_ai_history";
 async function getSessionId() {
   // Server-issued ids only (round 9): stored id or null; send()
   // persists the id the server returns.
-  return (await AsyncStorage.getItem(SESSION_KEY)) || null;
+  return (await AsyncStorage.getItem(SESSION_KEY).catch(() => null)) || null;
 }
 const SUGGESTION_KEYS = ["كيف أنشر إعلاناً جديداً؟", "ما متوسط سعر سيارة كامري 2020؟", "هل البيع آمن؟ نصائح للحماية من الاحتيال"];
 export default function AIAssistantScreen() {
@@ -53,7 +53,15 @@ export default function AIAssistantScreen() {
     (async () => {
       const raw = await AsyncStorage.getItem(HIST_KEY).catch(() => null);
       if (raw) {
-        try { setMessages(JSON.parse(raw)); } catch (_) {}
+        try {
+          const parsed = JSON.parse(raw);
+          // Shape-check like loadServerHistory: a corrupt/legacy stored
+          // value that parses to a non-array (or bad rows) would crash
+          // messages.slice/map on render.
+          if (Array.isArray(parsed)) {
+            setMessages(parsed.filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string"));
+          }
+        } catch (_) {}
       }
       loadServerHistory();
     })();
@@ -85,7 +93,7 @@ export default function AIAssistantScreen() {
         session_id: sid || undefined,
         lang
       });
-      if (data.session_id) await AsyncStorage.setItem(SESSION_KEY, data.session_id);
+      if (data.session_id) await AsyncStorage.setItem(SESSION_KEY, data.session_id).catch(() => {});
       setMessages([...next, {
         role: "assistant",
         text: data.reply || ""
@@ -101,8 +109,8 @@ export default function AIAssistantScreen() {
     }
   };
   const reset = async () => {
-    await AsyncStorage.removeItem(SESSION_KEY);
-    await AsyncStorage.removeItem(HIST_KEY);
+    await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
+    await AsyncStorage.removeItem(HIST_KEY).catch(() => {});
     setMessages([]);
   };
   // DELETE /ai/assistant/history?session_id= erases the server rows for
