@@ -57,7 +57,7 @@ export default function StandaloneFloatingTabBar({ activeKey = null }) {
   const TABS = I18nManager.isRTL ? [...TABS_LTR].reverse() : TABS_LTR;
 
   const goToPost = () => {
-    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (_) {}
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)?.catch(() => {}); } catch (_) {}
     Animated.sequence([
       Animated.spring(fabPress, { toValue: 0.86, useNativeDriver: true, speed: 50, bounciness: 0 }),
       Animated.spring(fabPress, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 10 }),
