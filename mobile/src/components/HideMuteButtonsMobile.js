@@ -6,6 +6,7 @@ import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { theme } from "../theme";
+import { checkHidden, setHiddenCached } from "../listingFlags";
 
 // Slice A (competitor gap): not-interested/hide listing +
 // notification mutes per listing/seller/saved search — mobile
@@ -31,9 +32,11 @@ export function HideListingButtonMobile({ listing, variant = "detail", onHidden,
     if (variant !== "detail" || !user || !listing?.id || isOwner) {
       return undefined;
     }
-    api.get(`/hidden-listings/${listing.id}/check`).then(({ data }) => {
-      if (!cancelled) setHidden(!!data?.hidden);
-    }).catch(() => { if (!cancelled) setHidden(false); });
+    // Batched/cached via listingFlags.js (error resolves false,
+    // same as the old per-button check's catch).
+    checkHidden(user.id, listing.id).then((value) => {
+      if (!cancelled) setHidden(value);
+    });
     return () => { cancelled = true; };
   }, [variant, user, listing?.id, isOwner]);
 
@@ -43,6 +46,7 @@ export function HideListingButtonMobile({ listing, variant = "detail", onHidden,
   const unhide = async () => {
     await api.delete(`/hidden-listings/${listing.id}`);
     setHidden(false);
+    setHiddenCached(user?.id, listing.id, false);
     onUnhidden?.();
   };
 
@@ -57,6 +61,7 @@ export function HideListingButtonMobile({ listing, variant = "detail", onHidden,
       } else {
         await api.post(`/hidden-listings/${listing.id}`);
         setHidden(true);
+        setHiddenCached(user.id, listing.id, true);
         onHidden?.();
         Alert.alert(t("تم إخفاء الإعلان"),
           t("لن يظهر هذا الإعلان في نتائجك بعد الآن"), [
