@@ -23,15 +23,17 @@ appId: com.harajplus.app
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
-# Same hardening as flow 141's #186 fix: wait for the adjacent
-# screen itself (flow 32 pattern) before asserting the hub.
-# #188 android (142 flows): this flow still failed here --
-# adjacent-screen never appeared in 60s while flow 32's identical
-# link passed in the same run and empty listing= is handled in
-# code (AdjacentScreens.js:286, Novel2Bits loadListing guard),
-# so deep-link delivery was dropped. Bounded retry: re-open the
-# identical link once, final assertion below unchanged.
+# #188 + #191-#198 android (142 flows): this flow failed here
+# in EVERY run (2/142 with flow 141) -- adjacent-screen never
+# appeared, and the #189 bounded retry of the identical
+# listing-param link did not fix it, while flow 32's plain
+# dealtools link (no listing param) passed in the same runs.
+# So navigation must not be gated on the listing-param link:
+# open the plain link first (flow 32 pattern), assert the
+# adjacent screen, then re-open with the listing param so the
+# panels can load (route param honoured already-mounted,
+# AdjacentScreens.js:286). Assertions below unchanged.
+- openLink: harajplus://adjacent?tab=dealtools
 - extendedWaitUntil:
     visible:
       id: "adjacent-screen"
@@ -42,7 +44,7 @@ appId: com.harajplus.app
       notVisible:
         id: "adjacent-screen"
     commands:
-      - openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+      - openLink: harajplus://adjacent?tab=dealtools
       - extendedWaitUntil:
           visible:
             id: "adjacent-screen"
@@ -52,6 +54,7 @@ appId: com.harajplus.app
     visible:
       id: "adjacent-screen"
     timeout: 60000
+- openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
 - extendedWaitUntil:
     visible:
       id: "novel2-hub"

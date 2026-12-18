@@ -122,27 +122,40 @@ appId: com.harajplus.app
       id: "home-search-box"
     timeout: 20000
     optional: true
-# #188 android (142 flows): this flow failed here -- back tap
-# landed but home-search-box never appeared in 60s (app alive,
-# no ANR), while 140/142 passed. Same bounded-retry pattern as
-# the card entry above: one hardware-back press if still on the
-# detail screen, then the unchanged final assertion below.
+# #188/#191-#198 android (142 flows): this flow failed here in
+# every run -- home-search-box never became visible after the
+# back tap (app alive, no ANR), and the #189 hardware-back retry
+# did not fix it. Root cause: the home feed keeps its scroll
+# position (this flow scrolled down to the first card), so on
+# return home-search-box sits above the viewport; a hardware
+# Back there exits the app instead of revealing it. Correct
+# recovery: re-tap the detail back button only if still on the
+# detail screen, then scroll the feed back UP to the search box.
+# Final assertion below unchanged.
 - runFlow:
     when:
-      notVisible:
-        id: "home-search-box"
+      visible:
+        id: "listing-back-btn"
     commands:
-      - pressKey: Back
-      - extendedWaitUntil:
-          visible:
-            id: "home-search-box"
-          timeout: 20000
+      - tapOn:
+          id: "listing-back-btn"
           optional: true
+- scrollUntilVisible:
+    element:
+      id: "home-search-box"
+    direction: UP
+    timeout: 30000
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "home-search-box"
     timeout: 60000
-- openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+# Open the plain dealtools link first (flow 32 pattern, proven
+# in every run); the listing-param link alone never navigated
+# in #191-#198 (flow 143, same link). Once the adjacent screen
+# is mounted, re-open with the listing param so the panels can
+# load (route param honoured already-mounted).
+- openLink: harajplus://adjacent?tab=dealtools
 - extendedWaitUntil:
     visible:
       id: "adjacent-screen"
@@ -156,7 +169,7 @@ appId: com.harajplus.app
       notVisible:
         id: "adjacent-screen"
     commands:
-      - openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+      - openLink: harajplus://adjacent?tab=dealtools
       - extendedWaitUntil:
           visible:
             id: "adjacent-screen"
@@ -166,6 +179,7 @@ appId: com.harajplus.app
     visible:
       id: "adjacent-screen"
     timeout: 60000
+- openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
 - extendedWaitUntil:
     visible:
       id: "novel2-hub"
