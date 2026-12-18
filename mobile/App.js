@@ -348,11 +348,15 @@ function DirectionGate({ children }) {
         let alive = true;
         (async () => {
             try {
-                const savedTheme = await AsyncStorage.getItem("hp_dark_mode");
+                // Independent reads — fetch in parallel instead of serially
+                // blocking the first frame on two storage round-trips.
+                const [savedTheme, saved] = await Promise.all([
+                    AsyncStorage.getItem("hp_dark_mode").catch(() => null),
+                    AsyncStorage.getItem("hp_lang").catch(() => null),
+                ]);
                 if (alive && (savedTheme === "1" || savedTheme === "0")) {
                     setGateBg(savedTheme === "1" ? GATE_BG.dark : GATE_BG.light);
                 }
-                const saved = await AsyncStorage.getItem("hp_lang");
                 const wantRTL = saved === "ar" || saved === "ur" || (!saved && deviceLanguageIsRTL());
                 if (I18nManager.isRTL !== wantRTL) {
                     I18nManager.allowRTL(wantRTL);

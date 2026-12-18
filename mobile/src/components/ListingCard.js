@@ -3,7 +3,7 @@ import { View, Text, Image, TouchableOpacity, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Heart, MapPin, BadgeCheck, Flame, Camera, Store, User } from "lucide-react-native";
 import { colors, radius, shadow } from "../theme";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import api from "../api";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
@@ -15,15 +15,26 @@ import { ConfirmedAvailableBadgeMobile } from "./SellerOpsBitsMobile";
 import { ModeBadgeMobile } from "./AdjacentBitsMobile";
 import { PossessionBadgeMobile } from "./TrustSweepBitsMobile";
 import HighlightedText from "../highlight";
+import { checkFavorite, setFavoriteCached } from "../listingFlags";
+import { thumbUrl } from "../imageUrl";
 
 // Quiet relative publish time (slim payload carries created_at).
+// Cache one formatter per language: constructing Intl.RelativeTimeFormat
+// per card per render is comparatively expensive, output is identical.
+const _rtfCache = new Map();
+function _rtf(lang) {
+  const key = lang || "ar";
+  let f = _rtfCache.get(key);
+  if (!f) { f = new Intl.RelativeTimeFormat(key, { numeric: "auto" }); _rtfCache.set(key, f); }
+  return f;
+}
 export function relativeTime(iso, lang) {
   const then = iso ? new Date(iso).getTime() : NaN;
   if (!Number.isFinite(then)) return "";
   const diff = Math.max(0, Date.now() - then);
   const units = [[31536e6, "year"], [2592e6, "month"], [6048e5, "week"], [864e5, "day"], [36e5, "hour"], [6e4, "minute"]];
   try {
-    const rtf = new Intl.RelativeTimeFormat(lang || "ar", { numeric: "auto" });
+    const rtf = _rtf(lang);
     for (const [ms, unit] of units) if (diff >= ms) return rtf.format(-Math.floor(diff / ms), unit);
     return rtf.format(0, "minute");
   } catch (_) { return new Date(iso).toLocaleDateString(); }
@@ -40,7 +51,7 @@ export function SellerTypeBadgeMobile({ sellerType }) {
             <Text style={{ color: trader ? "#B45309" : colors.textMuted, fontSize: 8, fontWeight: "900" }}>{t(trader ? "تاجر" : "فرد")}</Text>
         </View>;
 }
-export default function ListingCard({
+function ListingCard({
   listing,
   wide = false,
   highlightQuery = ""
@@ -63,11 +74,11 @@ export default function ListingCard({
   useEffect(() => {
     let mounted = true;
     if (user && listing?.id) {
-      api.get(`/favorites/${listing.id}/check`).then(({
-        data
-      }) => {
-        if (mounted) setFav(!!data?.favorited);
-      }).catch(() => {});
+      // Batched: all cards mounting together share one
+      // /favorites/check-batch request (see listingFlags.js).
+      checkFavorite(user.id, listing.id).then((value) => {
+        if (mounted) setFav(value);
+      });
     }
     return () => {
       mounted = false;
@@ -87,9 +98,11 @@ export default function ListingCard({
       if (fav) {
         await api.delete(`/favorites/${listing.id}`);
         setFav(false);
+        setFavoriteCached(user.id, listing.id, false);
       } else {
         await api.post(`/favorites/${listing.id}`);
         setFav(true);
+        setFavoriteCached(user.id, listing.id, true);
       }
     } catch (_) {}
   };
@@ -109,7 +122,7 @@ export default function ListingCard({
     return <TouchableOpacity activeOpacity={0.9} onPress={open} style={[styles.wide, shadow.card]} testID="listing-card">
                 <View style={styles.wideImgBox}>
                     {img ? <Image source={{
-          uri: img
+          uri: thumbUrl(img, 600)
         }} style={styles.wideImg} /> : textCover}
                     {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
                     <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
@@ -140,7 +153,7 @@ export default function ListingCard({
   return <TouchableOpacity activeOpacity={0.85} onPress={open} style={[styles.card, shadow.card]} testID="listing-card">
             <View style={styles.imgBox}>
                 {img ? <Image source={{
-          uri: img
+          uri: thumbUrl(img, 600)
         }} style={styles.img} /> : textCover}
                 {imageCount > 1 && <View style={styles.imageCount} pointerEvents="none" testID={`image-count-${listing.id}`}><Camera size={10} color="#fff" /><Text style={styles.imageCountText}>{imageCount}</Text></View>}
                 <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: fav }} accessibilityLabel={fav ? t("إزالة من المفضلة") : t("إضافة إلى المفضلة")} onPress={toggleFav} style={styles.favBtn} hitSlop={8} testID={`fav-btn-${listing.id}`}>
@@ -375,3 +388,8 @@ const styles = StyleSheet.create({
     marginTop: 6
   }
 });
+
+// Memoized: most call sites pass only listing={item} (stable identity
+// while list data is unchanged); context updates (i18n/auth) still
+// re-render. Search highlightQuery changes re-render as intended.
+export default memo(ListingCard);
