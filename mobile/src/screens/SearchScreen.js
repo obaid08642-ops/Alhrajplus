@@ -28,6 +28,14 @@ const {
   width: SCREEN_W
 } = Dimensions.get("window");
 const CARD_W = (SCREEN_W - 16 * 2 - 10) / 2;
+// Same FlatList perf defaults already used by Home/Other/More screens —
+// defined once at module scope so renders don't re-allocate the object.
+const FLAT_PERF = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 8,
+  windowSize: 7,
+  removeClippedSubviews: true
+};
 const SORT_KEYS = [{
   key: "newest",
   labelKey: "الأحدث"
@@ -621,7 +629,7 @@ export default function SearchScreen({
       paddingVertical: 10
     }]}><Text style={[s.headerActionText, {
         color: "#fff"
-      }]}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} />}
+      }]}>{t("عرض المزيد")}</Text></TouchableOpacity> : null} {...FLAT_PERF} />}
 
             {/* Filters Modal */}
             <FiltersModal visible={filtersOpen} onClose={() => setFiltersOpen(false)} filters={filters} setFilters={setFilters} categories={categories} country={country} onApply={() => {
