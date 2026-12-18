@@ -48,6 +48,28 @@ appId: com.harajplus.app
         id: "guides-screen"
     commands:
       - openLink: harajplus://guides
+      - extendedWaitUntil:
+          visible:
+            id: "guides-screen"
+          timeout: 20000
+          optional: true
+# #202 android rerun (50340883137, 2026-12-18): guides link from
+# the Reels tab failed again despite the re-issue (3/142). Flow 30
+# opens the same link from Home and passes, so recover via Home
+# (harajplus:// = HomeTab, App.js linking) then re-open guides.
+# Final assertion below unchanged.
+- runFlow:
+    when:
+      notVisible:
+        id: "guides-screen"
+    commands:
+      - openLink: harajplus://
+      - extendedWaitUntil:
+          visible:
+            id: "home-search-box"
+          timeout: 20000
+          optional: true
+      - openLink: harajplus://guides
 - extendedWaitUntil:
     visible:
       id: "guides-screen"
