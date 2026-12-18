@@ -120,8 +120,48 @@ appId: com.harajplus.app
 - extendedWaitUntil:
     visible:
       id: "home-search-box"
+    timeout: 20000
+    optional: true
+# #188 android (142 flows): this flow failed here -- back tap
+# landed but home-search-box never appeared in 60s (app alive,
+# no ANR), while 140/142 passed. Same bounded-retry pattern as
+# the card entry above: one hardware-back press if still on the
+# detail screen, then the unchanged final assertion below.
+- runFlow:
+    when:
+      notVisible:
+        id: "home-search-box"
+    commands:
+      - pressKey: Back
+      - extendedWaitUntil:
+          visible:
+            id: "home-search-box"
+          timeout: 20000
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
     timeout: 60000
 - openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+- extendedWaitUntil:
+    visible:
+      id: "adjacent-screen"
+    timeout: 20000
+    optional: true
+# Deep-link delivery is intermittently dropped (143 failed the
+# same run at adjacent-screen; flow 32 same link passed):
+# re-open the identical link once, final assertion unchanged.
+- runFlow:
+    when:
+      notVisible:
+        id: "adjacent-screen"
+    commands:
+      - openLink: harajplus://adjacent?tab=dealtools&listing=${E2E_LISTING_ID}
+      - extendedWaitUntil:
+          visible:
+            id: "adjacent-screen"
+          timeout: 20000
+          optional: true
 - extendedWaitUntil:
     visible:
       id: "adjacent-screen"

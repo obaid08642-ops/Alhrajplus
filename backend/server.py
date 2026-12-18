@@ -3468,9 +3468,13 @@ class ChatMessageIn(BaseModel):
     listing_id: Optional[str] = None
     receiver_id: str
     text: Optional[str] = None
-    image: Optional[str] = None
-    voice: Optional[str] = None
-    voice_duration_ms: Optional[int] = None  # for voice messages — UX waveform/duration label
+    # Media URLs only (clients upload via /media/upload first): cap
+    # like listing media (2048) so a multi-MB data URI cannot be
+    # stored/broadcast verbatim through the chat row.
+    image: Optional[str] = Field(default=None, max_length=2048)
+    voice: Optional[str] = Field(default=None, max_length=2048)
+    voice_duration_ms: Optional[int] = Field(
+        default=None, ge=0, le=3_600_000)  # voice-note duration label
     location: Optional[dict] = None  # {lat, lng}
     reply_to: Optional[dict] = None  # snapshot {id, text, image, sender_name}
     forwarded_from: Optional[dict] = None  # {name, message_id} — origin info shown above the bubble
@@ -4636,11 +4640,24 @@ async def get_me_stats(user: dict = Depends(get_current_user),
     _private_no_store(response)
     """User-facing profile stats: total listings, active, sold, join date."""
     uid = user["id"]
+    # Rating aggregate mirrors get_seller_profile (country-scoped):
+    # the mobile profile read user.rating, a field no serializer ever
+    # sent, so every user saw a fabricated "5.0".
+    _agg = await db.ratings.aggregate([
+        {"$match": {"seller_id": uid,
+                    "$or": [{"country_code": user.get("country_code")},
+                            {"country_code": {"$exists": False}},
+                            {"country_code": None}]}},
+        {"$group": {"_id": "$seller_id", "avg": {"$avg": "$stars"},
+                    "count": {"$sum": 1}}},
+    ]).to_list(length=1)
     return {
         "total_listings": await db.listings.count_documents({"user_id": uid}),
         "active_listings": await db.listings.count_documents({"user_id": uid, "status": "active"}),
         "sold_listings": await db.listings.count_documents({"user_id": uid, "status": "sold"}),
         "favorites_count": await db.favorites.count_documents({"user_id": uid}),
+        "rating_avg": round(_agg[0]["avg"], 1) if _agg else 0,
+        "rating_count": _agg[0]["count"] if _agg else 0,
         "joined_at": user.get("created_at"),
     }
 
@@ -5213,7 +5230,11 @@ async def reset_password(body: ResetIn):
         raise HTTPException(400, "رابط غير صالح أو مستخدم")
     expires_at = rec.get("expires_at")
     if isinstance(expires_at, str):
-        expires_at = datetime.fromisoformat(expires_at)
+        try:
+            expires_at = datetime.fromisoformat(
+                expires_at.replace("Z", "+00:00"))
+        except ValueError:
+            expires_at = None
     if expires_at and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if not expires_at or expires_at < now:
@@ -11147,7 +11168,7 @@ async def admin_licence_queue(status: str = "pending",
     if status not in ("pending", "approved", "rejected", "all"):
         raise HTTPException(422, "status: قيمة غير صالحة")
     limit = max(1, min(int(limit or 50), 100))
-    skip = max(0, int(skip or 0))
+    skip = max(0, min(int(skip or 0), 100000))
     query = {"licence_declared": {"$ne": None}}
     if country_code and str(country_code).upper() != "ALL":
         cc = str(country_code).upper().strip()
@@ -15494,13 +15515,21 @@ async def list_listings(
     _seller_filter = _parse_seller_filters_or_422(
         seller_type, verified_only, min_trust, has_real_price,
         photo_only)
+    # q was the only unbounded search text on a public endpoint (map
+    # search already 422s past 200): the engine builds a clause per
+    # token and its fuzzy fallback scores every token against up to
+    # 4,000 candidates, so a multi-KB q is a CPU lever.
+    if q and len(q.strip()) > 200:
+        raise HTTPException(422, "q is too long")
     # Production hard cap: never return more than 20 per request — keeps payload
     # under ~10KB even on slow networks, scalable to millions of listings.
     limit = max(1, min(limit, 20))
     # Allow ?page=2 in addition to ?skip=N. page is 1-indexed.
     if page and page > 0:
         skip = (page - 1) * limit
-    skip = max(0, skip)
+    # Cap page depth like every other list endpoint (Smoke13-C):
+    # unbounded skip on the public feed is a scan-cost lever.
+    skip = max(0, min(skip, 100000))
 
     # Check in-memory cache before hitting Mongo. Honors If-None-Match.
     # Card facts are localized, so language is part of the cache identity.
@@ -15593,6 +15622,12 @@ async def list_listings(
             else:
                 query.update(_clause)
     if min_price is not None or max_price is not None:
+        # FastAPI float() accepts inf/nan query values; a non-finite
+        # bound silently matches nothing/everything instead of 422.
+        if ((min_price is not None and not math.isfinite(min_price))
+                or (max_price is not None
+                    and not math.isfinite(max_price))):
+            raise HTTPException(422, "min_price/max_price must be finite")
         pq: dict = {}
         if min_price is not None:
             pq["$gte"] = min_price
@@ -15600,7 +15635,10 @@ async def list_listings(
             pq["$lte"] = max_price
         query["price"] = pq
     if days is not None and days > 0:
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        # Clamp like every other days param: timedelta(days=10**12)
+        # raised OverflowError (500) on this public endpoint.
+        cutoff = (datetime.now(timezone.utc)
+                  - timedelta(days=min(days, 3650))).isoformat()
         query["created_at"] = {"$gte": cutoff}
 
     # Phase 1 slice 1G: generated taxonomy filters cf[field]=value /
@@ -16313,8 +16351,13 @@ class SavedSearchIn(BaseModel):
     location_id: Optional[str] = None
     city: Optional[str] = None
     country_code: Optional[str] = None
-    min_price: Optional[float] = Field(default=None, ge=0)
-    max_price: Optional[float] = Field(default=None, ge=0)
+    # Bounded like every other price field: ge=0 alone admitted
+    # Infinity (JSON token), which then persisted into Mongo and
+    # poisoned the saved-search identity/alert comparisons.
+    min_price: Optional[float] = Field(
+        default=None, ge=0, le=1_000_000_000_000, allow_inf_nan=False)
+    max_price: Optional[float] = Field(
+        default=None, ge=0, le=1_000_000_000_000, allow_inf_nan=False)
     alerts_enabled: bool = True
     custom_fields: Optional[dict] = None
 
@@ -20381,6 +20424,42 @@ async def check_favorite(listing_id: str, country_code: Optional[str] = None, us
     existing = await db.favorites.find_one({"user_id": user["id"], "listing_id": listing_id})
     return {"favorited": bool(existing)}
 
+
+# Batch flag checks for card grids: one request for every card on
+# screen instead of one /check per card. GET (not POST) so the
+# path can never collide with POST /favorites/{listing_id}
+# (toggle) or POST /hidden-listings/{listing_id} (hide), and so
+# the client retry policy treats it as an idempotent read.
+# Semantics mirror the single checks exactly, including country
+# handling: favorites rows carry no country_code, hidden rows are
+# scoped to the caller's active market.
+_CHECK_BATCH_MAX_IDS = 100
+
+
+def _parse_check_batch_ids(ids: Optional[str]) -> list:
+    seen = []
+    for raw in (ids or "").split(","):
+        listing_id = raw.strip()
+        if listing_id and listing_id not in seen:
+            seen.append(listing_id)
+    if len(seen) > _CHECK_BATCH_MAX_IDS:
+        raise HTTPException(
+            422, f"ids: at most {_CHECK_BATCH_MAX_IDS} listing ids")
+    return seen
+
+
+@api.get("/favorites/check-batch")
+async def check_favorites_batch(ids: Optional[str] = None, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    _require_active_country(user, country_code, action="عرض المفضلة")
+    listing_ids = _parse_check_batch_ids(ids)
+    if not listing_ids:
+        return {"favorited_ids": []}
+    rows = await db.favorites.find(
+        {"user_id": user["id"], "listing_id": {"$in": listing_ids}},
+        {"_id": 0, "listing_id": 1}).to_list(length=len(listing_ids))
+    found = {r["listing_id"] for r in rows}
+    return {"favorited_ids": [i for i in listing_ids if i in found]}
+
 @api.get("/favorites")
 async def list_favorites(country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
     active_cc = _require_active_country(user, country_code, action="عرض المفضلة")
@@ -20582,6 +20661,22 @@ async def check_hidden_listing(listing_id: str, country_code: Optional[str] = No
         {"user_id": user["id"], "listing_id": listing_id,
          "country_code": active_cc}, {"_id": 1})
     return {"hidden": bool(existing), "listing_id": listing_id}
+
+
+
+@api.get("/hidden-listings/check-batch")
+async def check_hidden_listings_batch(ids: Optional[str] = None, country_code: Optional[str] = None, user: dict = Depends(get_current_user)):
+    active_cc = _require_active_country(
+        user, country_code, action="عرض الإعلانات المخفية")
+    listing_ids = _parse_check_batch_ids(ids)
+    if not listing_ids:
+        return {"hidden_ids": []}
+    rows = await db.hidden_listings.find(
+        {"user_id": user["id"], "listing_id": {"$in": listing_ids},
+         "country_code": active_cc},
+        {"_id": 0, "listing_id": 1}).to_list(length=len(listing_ids))
+    found = {r["listing_id"] for r in rows}
+    return {"hidden_ids": [i for i in listing_ids if i in found]}
 
 
 @api.get("/hidden-listings")
@@ -32735,7 +32830,11 @@ async def verify_email(token: Annotated[str, Query(max_length=512)], request: Re
         raise HTTPException(400, "رابط غير صالح")
     expires_at = rec.get("expires_at")
     if isinstance(expires_at, str):
-        expires_at = datetime.fromisoformat(expires_at)
+        try:
+            expires_at = datetime.fromisoformat(
+                expires_at.replace("Z", "+00:00"))
+        except ValueError:
+            expires_at = None
     if expires_at and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if not expires_at or expires_at < datetime.now(timezone.utc):
@@ -41610,10 +41709,14 @@ async def cron_indexing_layers(request: Request):
 
 class FinanceCalcIn(BaseModel):
     price: float = Field(gt=0, le=1_000_000_000_000)
-    down_payment: float = Field(default=0, ge=0)
+    # ge=0 alone admitted Infinity into the calculator (inf result
+    # is not JSON-serializable); bound like price.
+    down_payment: float = Field(
+        default=0, ge=0, le=1_000_000_000_000, allow_inf_nan=False)
     months: int = Field(default=12, ge=1, le=360)
     annual_rate_pct: float = Field(default=0, ge=0, le=100)
-    fees: float = Field(default=0, ge=0)
+    fees: float = Field(
+        default=0, ge=0, le=1_000_000_000_000, allow_inf_nan=False)
 
 
 @api.post("/tools/finance-calculator")
