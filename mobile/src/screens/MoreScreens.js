@@ -199,7 +199,8 @@ export function NotificationsScreen({
             {error ? <View style={{ marginHorizontal: 12, marginBottom: 10, padding: 10, borderRadius: 10, backgroundColor: "#FEE2E2", flexDirection: "row", justifyContent: "space-between", gap: 10 }}><Text style={{ color: "#B91C1C", flex: 1 }}>{error}</Text><TouchableOpacity onPress={load}><Text style={{ color: "#B91C1C", fontWeight: "700" }}>{t("إعادة المحاولة")}</Text></TouchableOpacity></View> : null}
             <FlatList
               data={items}
-              keyExtractor={n => n.id || String(Math.random())}
+              keyExtractor={(n, i) => String(n.id ?? `notif-${i}`)}
+              {...FLAT_PERF}
               contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 130 }}
               renderItem={({ item }) => {
                 const { Icon, tint } = iconFor(item.type);
@@ -823,14 +824,14 @@ export function SavedSearchesScreen({
       alignItems: "center"
     }}><Text style={{
         color: theme.colors.textMuted
-      }}>{t("لا توجد أبحاث محفوظة")}</Text></View>} />
+      }}>{t("لا توجد أبحاث محفوظة")}</Text></View>} {...FLAT_PERF} />
         </View>;
 }
 export function SavedSearchResultsScreen({ route }) {
   const { t } = useI18n();
   const { palette } = useThemeMode();
   const items = Array.isArray(route.params?.items) ? route.params.items : [];
-  return <View style={{ flex: 1, backgroundColor: palette.bg }}><Text style={{ padding: 16, fontSize: 18, fontWeight: "900", color: palette.text, textAlign: "right" }}>{route.params?.title || t("نتائج البحث")}</Text><Text style={{ paddingHorizontal: 16, paddingBottom: 8, color: theme.colors.textMuted, textAlign: "right", fontSize: 12 }}>{route.params?.total || items.length} {t("نتيجة")}</Text><FlatList data={items} keyExtractor={item => String(item.id)} renderItem={({ item }) => <ListingCard listing={item} />} numColumns={2} contentContainerStyle={{ padding: 8, paddingBottom: 100 }} ListEmptyComponent={<View style={{ padding: 48, alignItems: "center" }}><Text style={{ color: theme.colors.textMuted }}>{t("لا توجد نتائج مطابقة")}</Text></View>} /></View>;
+  return <View style={{ flex: 1, backgroundColor: palette.bg }}><Text style={{ padding: 16, fontSize: 18, fontWeight: "900", color: palette.text, textAlign: "right" }}>{route.params?.title || t("نتائج البحث")}</Text><Text style={{ paddingHorizontal: 16, paddingBottom: 8, color: theme.colors.textMuted, textAlign: "right", fontSize: 12 }}>{route.params?.total || items.length} {t("نتيجة")}</Text><FlatList data={items} keyExtractor={item => String(item.id)} renderItem={({ item }) => <ListingCard listing={item} />} numColumns={2} contentContainerStyle={{ padding: 8, paddingBottom: 100 }} ListEmptyComponent={<View style={{ padding: 48, alignItems: "center" }}><Text style={{ color: theme.colors.textMuted }}>{t("لا توجد نتائج مطابقة")}</Text></View>} {...FLAT_PERF} /></View>;
 }
 
 export function FollowingScreen({

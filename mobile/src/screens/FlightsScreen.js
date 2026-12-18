@@ -8,6 +8,15 @@ import { colors, radius, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 
+// FlatList perf defaults — defined once at module scope (same values as
+// MoreScreens/OtherScreens FLAT_PERF).
+const FLAT_PERF = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 8,
+  windowSize: 7,
+  removeClippedSubviews: true
+};
+
 // Top 60 airports — Arabic + IATA codes
 const AIRPORTS = [{
   code: "RUH",
@@ -306,7 +315,7 @@ function AirportPickerModal({
                         <TextInput value={q} onChangeText={setQ} placeholder={t("ابحث عن مدينة أو رمز (مثل RUH, DXB)")} placeholderTextColor={colors.textMuted} style={pStyles.input} autoFocus testID="airport-picker-search" />
                         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("إغلاق")} onPress={onClose} style={pStyles.closeBtn} testID="airport-picker-close"><X size={16} color={colors.textMuted} /></TouchableOpacity>
                     </View>
-                    <FlatList data={filtered} keyExtractor={a => a.code} renderItem={({
+                    <FlatList data={filtered} keyExtractor={a => a.code} {...FLAT_PERF} renderItem={({
           item
         }) => <TouchableOpacity onPress={() => {
           onPick(item.code);
