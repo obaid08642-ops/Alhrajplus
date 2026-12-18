@@ -9,6 +9,8 @@ import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { promptFeatureBoost } from "../featureBoost";
+import { checkFavorite, setFavoriteCached } from "../listingFlags";
+import { thumbUrl } from "../imageUrl";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard, { relativeTime } from "../components/ListingCard";
 import { HideListingButtonMobile, MuteButtonMobile } from "../components/HideMuteButtonsMobile";
@@ -51,7 +53,7 @@ export default function ListingDetailScreen({
   const styles = makeStyles(palette);
   const {
     id
-  } = route.params;
+  } = route.params || {};
   const {
     user
   } = useAuth();
@@ -206,7 +208,10 @@ export default function ListingDetailScreen({
   }, [user, listing?.seller?.id, id]);
   useEffect(() => {
     if (!user || !listing?.id) return;
-    api.get(`/favorites/${listing.id}/check`).then(({ data }) => setFav(!!data?.favorited)).catch(() => {});
+    // Shared batched/cached check (listingFlags): opening detail
+    // right after the card checked costs no extra request, and
+    // the toggle below keeps the card cache in sync.
+    checkFavorite(user.id, listing.id).then((value) => setFav(value));
   }, [user, listing?.id]);
 
   // Seller response time (batch 2): median first-reply bucket from
@@ -276,8 +281,8 @@ export default function ListingDetailScreen({
     const cc = (listing.seller?.country_code || listing.country_code || "SA").toUpperCase();
     return `${_DIAL[cc] || "+966"}${raw.replace(/^0+/, "")}`;
   })();
-  const call = () => _normalizedPhone && Linking.openURL(`tel:${_normalizedPhone}`);
-  const wa = () => _normalizedPhone && Linking.openURL(`https://wa.me/${_normalizedPhone.replace("+", "")}?text=${encodeURIComponent(`${t("مرحباً بخصوص:")} ${listing.title}`)}`);
+  const call = () => _normalizedPhone && Linking.openURL(`tel:${_normalizedPhone}`).catch(() => {});
+  const wa = () => _normalizedPhone && Linking.openURL(`https://wa.me/${_normalizedPhone.replace("+", "")}?text=${encodeURIComponent(`${t("مرحباً بخصوص:")} ${listing.title}`)}`).catch(() => {});
   const shareAd = async () => {
     try {
       let url = `${SITE_URL}/listing/${listing.slug || listing.id}`;
@@ -302,6 +307,7 @@ export default function ListingDetailScreen({
     try {
       if (previous) await api.delete(`/favorites/${listing.id}`);
       else await api.post(`/favorites/${listing.id}`);
+      setFavoriteCached(user.id, listing.id, !previous);
     } catch (_) { setFav(previous); }
   };
   const refreshComments = async () => {
@@ -458,7 +464,7 @@ export default function ListingDetailScreen({
       Alert.alert(t("غير متاح"), t("لا توجد إحداثيات لهذا الإعلان"));
       return;
     }
-    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`);
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`).catch(() => {});
   };
   const isAuction = listing && (listing.listing_format === "auction" || listing.category === "auctions" || !!listing.auction_meta || !!listing.is_auction || !!listing.custom_fields?.is_auction);
   const cf = listing.custom_fields || {};
@@ -660,7 +666,7 @@ export default function ListingDetailScreen({
                 <TouchableOpacity onPress={() => listing.seller?.id && navigation.navigate("SellerProfile", {
         sellerId: listing.seller.id
       })} style={styles.sellerCard} testID="mobile-seller-card">
-                    {listing.seller?.avatar_url ? <Image source={{ uri: listing.seller.avatar_url }} style={styles.avatar} /> : <View style={styles.avatar}><Text style={styles.avatarText}>{listing.seller?.name?.[0] || "U"}</Text></View>}
+                    {listing.seller?.avatar_url ? <Image source={{ uri: thumbUrl(listing.seller.avatar_url, 200) }} style={styles.avatar} /> : <View style={styles.avatar}><Text style={styles.avatarText}>{listing.seller?.name?.[0] || "U"}</Text></View>}
                     <View style={{
           flex: 1
         }}>
