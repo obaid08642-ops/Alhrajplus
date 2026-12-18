@@ -48,18 +48,24 @@ export function Novel2Hub({ user, countryCode, initialListingId }) {
     const [listingId, setListingId] = useState(
         initialListingId || "");
     const [listing, setListing] = useState(null);
-    const loadListing = useCallback(async (id) => {
+    const loadListing = useCallback(async (id, silent) => {
         if (!id) return;
         try {
             const { data } = await api.get(`/listings/${id}`, {
                 params: { country_code: countryCode },
             });
             setListing(data);
-        } catch (e) { fail(e); setListing(null); }
+        } catch (e) {
+            // Deep-link auto-load must never pop a blocking Alert
+            // over the hub (stale/foreign listing id): fail inline
+            // by leaving the hub empty. Manual open keeps the Alert.
+            if (!silent) fail(e);
+            setListing(null);
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [countryCode]);
     useEffect(() => {
-        if (initialListingId) loadListing(initialListingId);
+        if (initialListingId) loadListing(initialListingId, true);
     }, [initialListingId, loadListing]);
     return (
         <View testID="novel2-hub">
