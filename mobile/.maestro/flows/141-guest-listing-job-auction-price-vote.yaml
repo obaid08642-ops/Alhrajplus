@@ -192,3 +192,9 @@ appId: com.harajplus.app
 - assertNotVisible:
     id: "price-vote-expensive"
 - takeScreenshot: guest-price-vote-panel-141
+
+# Rerun note 2026-12-18: first Android run of this fix (50328416479)
+# failed in the emulator step after 52 s with no flow annotations
+# and no artifacts (boot/install-stage failure, flows never ran),
+# vs 75-90 min for sibling runs. Comment-only retrigger; flow
+# steps and assertions unchanged.
