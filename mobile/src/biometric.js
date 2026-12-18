@@ -41,11 +41,14 @@ export async function enableBiometric(email, password) {
         return false;
     }
     // Authenticate once to confirm user's identity BEFORE we store creds
-    const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: tr("أثبت هويتك لتفعيل الدخول بالبصمة"),
-        fallbackLabel: tr("استخدم كلمة المرور"),
-        disableDeviceFallback: false,
-    });
+    let result;
+    try {
+        result = await LocalAuthentication.authenticateAsync({
+            promptMessage: tr("أثبت هويتك لتفعيل الدخول بالبصمة"),
+            fallbackLabel: tr("استخدم كلمة المرور"),
+            disableDeviceFallback: false,
+        });
+    } catch (_) { return false; }
     if (!result.success) return false;
     try {
         await SecureStore.setItemAsync(CRED_KEY, JSON.stringify({ email, password }), {
@@ -75,11 +78,14 @@ export async function tryBiometricLogin() {
     if (!enabled) return null;
     const { available } = await isBiometricAvailable();
     if (!available) return null;
-    const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: tr("الدخول إلى الحراج بلس"),
-        fallbackLabel: tr("كلمة المرور"),
-        disableDeviceFallback: false,
-    });
+    let result;
+    try {
+        result = await LocalAuthentication.authenticateAsync({
+            promptMessage: tr("الدخول إلى الحراج بلس"),
+            fallbackLabel: tr("كلمة المرور"),
+            disableDeviceFallback: false,
+        });
+    } catch (_) { return null; }
     if (!result.success) return null;
     try {
         const raw = await SecureStore.getItemAsync(CRED_KEY);
