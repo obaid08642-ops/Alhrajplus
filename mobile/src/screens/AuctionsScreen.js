@@ -10,6 +10,7 @@ import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import { useI18n } from "../I18nContext";
+import { thumbUrl } from "../imageUrl";
 export default function AuctionsScreen({ route }) {
   const {
     t
@@ -131,7 +132,7 @@ function AuctionCard({
     })} activeOpacity={0.9}>
                 <View style={styles.cardImgBox}>
                     {listing.images?.[0] ? <Image source={{
-          uri: listing.images[0]
+          uri: thumbUrl(listing.images[0], 800)
         }} style={{
           width: "100%",
           height: "100%"

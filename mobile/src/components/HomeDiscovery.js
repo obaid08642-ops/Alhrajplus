@@ -22,6 +22,7 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors } from "../theme";
 import ListingCard from "./ListingCard";
+import { thumbUrl } from "../imageUrl";
 
 function useSection(loader, deps) {
   const [items, setItems] = useState([]);
@@ -125,7 +126,7 @@ export default function HomeDiscovery() {
               >
                 <View style={s.storyRing}>
                   {cover ? (
-                    <Image source={{ uri: cover }} style={s.storyImg} />
+                    <Image source={{ uri: thumbUrl(cover, 200) }} style={s.storyImg} />
                   ) : (
                     <View style={[s.storyImg, s.storyPlaceholder]}>
                       <Film size={22} color="#EC4899" />
