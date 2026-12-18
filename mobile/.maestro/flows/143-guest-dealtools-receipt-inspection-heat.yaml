@@ -71,6 +71,14 @@ appId: com.harajplus.app
       notVisible:
         id: "novel2-hub"
     commands:
+      # #202 rerun 50363813717: still 2/142, only 141+143 at
+      # novel2-hub. The listing-param auto-load failure popped a
+      # blocking Alert over the hub (fixed app-side in
+      # Novel2Bits.js silent auto-load); dismiss any alert first
+      # as belt-and-braces, final assertion unchanged.
+      - tapOn:
+          text: "OK"
+          optional: true
       - openLink: harajplus://adjacent?tab=dealtools
       - extendedWaitUntil:
           visible:
