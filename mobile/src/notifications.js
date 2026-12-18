@@ -69,7 +69,9 @@ function notificationUrlFromData(raw) {
 }
 
 export function routeFromUrl(url) {
-    if (!url) return;
+    // Push/notification payload fields are untyped backend JSON; a
+    // non-string route/url would throw on url.startsWith below.
+    if (typeof url !== "string" || !url) return;
     // Backend normally sends a relative path; tolerate absolute frontend URLs too.
     try {
         if (/^https?:\/\//i.test(url)) url = new URL(url).pathname + new URL(url).search;
@@ -180,7 +182,7 @@ export function routeFromUrl(url) {
         return;
     }
     // Fallback — try built-in deep linking
-    try { Linking.openURL(`harajplus://${url.startsWith("/") ? url.slice(1) : url}`); } catch (_) {}
+    Linking.openURL(`harajplus://${url.startsWith("/") ? url.slice(1) : url}`).catch(() => {});
 }
 
 let _listenersAttached = false;
@@ -222,7 +224,7 @@ function attachListenersOnce() {
             });
             routeFromUrl(`/chat?${query.toString()}`);
         } else if (url) routeFromUrl(url);
-    });
+    }).catch(() => {});
 }
 
 // The committed app.json carries a REPLACE_WITH_* placeholder until
