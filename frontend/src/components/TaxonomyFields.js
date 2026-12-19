@@ -21,10 +21,19 @@ import { ChevronUp, ChevronDown } from "lucide-react";
 
 const catalogCache = new Map();
 
+/** Stored country code, or "" when storage is blocked/unavailable.
+ *  `typeof localStorage !== "undefined"` is not enough: with site data
+ *  blocked, merely reading localStorage (or getItem) throws a
+ *  SecurityError, which crashed the posting form and search filters
+ *  during render. Callers already treat "" as "no stored country". */
+export function storedCountry() {
+    try { return localStorage.getItem("hp_country") || ""; } catch (_) { return ""; }
+}
+
 export function fetchCatalog(name, lang, params = {}) {
     // Dialect labels are country-scoped: cache must key on country too
     // (the api interceptor attaches the same hp_country to the request).
-    const cc = (typeof localStorage !== "undefined" && localStorage.getItem("hp_country")) || "";
+    const cc = storedCountry();
     const cacheKey = [name, lang, cc, params.brand || "", params.model || ""].join("|");
     if (!catalogCache.has(cacheKey)) {
         catalogCache.set(
@@ -183,7 +192,7 @@ export default function TaxonomyFields({
 
     useEffect(() => {
         let cancelled = false;
-        const cc = (typeof localStorage !== "undefined" && localStorage.getItem("hp_country")) || "";
+        const cc = storedCountry();
         catalogNames.forEach((name) => {
             const cacheKey = `${name}|${lang}|${cc}`;
             if (catalogs[cacheKey]) return;
@@ -314,7 +323,7 @@ export default function TaxonomyFields({
     const catalogOptions = (field) => {
         if (field.key === "model" && cascadeCatalog) return cascade.models;
         if (field.key === "trim" && cascadeCatalog === "cars") return cascade.trims;
-        const cc = (typeof localStorage !== "undefined" && localStorage.getItem("hp_country")) || "";
+        const cc = storedCountry();
         const data = catalogs[`${field.catalog}|${lang}|${cc}`];
         if (!data) return field.options_detail || [];
         if (data.groups) {

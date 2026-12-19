@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { applicableFields, fetchCatalog, isFieldVisible } from "@/components/TaxonomyFields";
+import { applicableFields, fetchCatalog, isFieldVisible, storedCountry } from "@/components/TaxonomyFields";
 
 /**
  * Generated search filters (Phase 1 slice 1G).
@@ -71,7 +71,7 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
     );
     useEffect(() => {
         let cancelled = false;
-        const cc = (typeof localStorage !== "undefined" && localStorage.getItem("hp_country")) || "";
+        const cc = storedCountry();
         catalogNames.forEach((name) => {
             const cacheKey = `${name}|${lang}|${cc}`;
             if (catalogs[cacheKey]) return;
@@ -113,7 +113,7 @@ export default function TaxonomyFilters({ category, subcategory, value, onChange
 
     const catalogOptions = (field) => {
         if (field.key === "model" && cascadeCatalog) return models;
-        const cc = (typeof localStorage !== "undefined" && localStorage.getItem("hp_country")) || "";
+        const cc = storedCountry();
         const data = catalogs[`${field.catalog}|${lang}|${cc}`];
         if (!data) return field.options_detail || [];
         if (data.groups) {
