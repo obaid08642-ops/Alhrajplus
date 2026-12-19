@@ -29,4 +29,7 @@ test("shareIntents encode text and url for manual sharing", () => {
     expect(intents.x).toContain("twitter.com/intent/tweet");
     expect(intents.facebook).toContain("facebook.com/sharer");
     expect(intents.whatsapp).not.toContain(" ");
+    // WhatsApp/X must carry the shared link, not the title alone.
+    expect(decodeURIComponent(intents.whatsapp)).toContain("https://example.test/listing/a b");
+    expect(new URL(intents.x).searchParams.get("url")).toBe("https://example.test/listing/a b");
 });
