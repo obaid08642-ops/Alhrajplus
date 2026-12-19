@@ -6,7 +6,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from ai_suggestions import (  # noqa: E402
-    field_spec_for_prompt, sanitize_subcategory, sanitize_suggestions,
+    field_spec_for_prompt, sanitize_condition_and_price,
+    sanitize_subcategory, sanitize_suggestions,
 )
 
 
@@ -65,3 +66,15 @@ def test_prompt_spec_lists_option_keys_only_for_category():
     assert '"transmission"' in spec and '"automatic"' in spec
     assert "negotiable" not in spec
     assert field_spec_for_prompt("nope") == "{}"
+
+
+def test_unhashable_model_condition_dropped_not_crash():
+    for cond in ({"x": 1}, ["new"]):
+        out = sanitize_condition_and_price(
+            {"condition": cond, "suggested_price_min": 100,
+             "suggested_price_max": 200, "currency": "SAR"}, {"SAR"})
+        assert out == (None, 100.0, 200.0, "SAR")
+    assert sanitize_condition_and_price(
+        {"condition": "new", "suggested_price_min": 100,
+         "suggested_price_max": 200, "currency": "SAR"},
+        {"SAR"})[0] == "new"
