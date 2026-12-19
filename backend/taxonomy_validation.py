@@ -35,6 +35,7 @@ from __future__ import annotations
 import math
 import re
 from datetime import date, datetime
+from urllib.parse import urlparse
 
 import taxonomy as tx
 
@@ -425,9 +426,31 @@ def normalize_value(field, value):
             return False, value, f"{key}: تاريخ/وقت غير صالح"
         return True, value.strip(), None
     if ftype == "url":
-        if not isinstance(value, str) or not re.match(r"^https?://", value.strip()):
+        # URL fields (portfolio_url, virtual_tour_url,
+        # inspection_report_url) are rendered to other users as
+        # href/Linking targets, so a bare ^https?:// prefix is not
+        # enough: it admits userinfo phishing shapes
+        # (https://trusted@evil), hostless "https://", and
+        # whitespace/control smuggling. Mirror
+        # job_applications.validate_resume_url.
+        if not isinstance(value, str):
             return False, value, f"{key}: رابط غير صالح"
-        return True, value.strip(), None
+        url = value.strip()
+        if not url or len(url) > 2000 or any(
+                ord(c) <= 32 or ord(c) == 127 for c in url):
+            return False, value, f"{key}: رابط غير صالح"
+        try:
+            parsed = urlparse(url)
+            # .port raises ValueError on an out-of-range port;
+            # urlparse itself raises on a malformed IPv6 literal.
+            _ = parsed.port
+        except ValueError:
+            return False, value, f"{key}: رابط غير صالح"
+        if parsed.scheme not in ("https", "http") \
+                or not parsed.hostname \
+                or parsed.username or parsed.password:
+            return False, value, f"{key}: رابط غير صالح"
+        return True, url, None
     # text
     if not isinstance(value, str):
         return False, value, f"{key}: يجب أن يكون نصًا"
