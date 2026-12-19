@@ -42,6 +42,16 @@ FLAG_ORDER = ("payment_link", "qr_code", "otp_code",
               "advance_payment", "off_platform_early")
 
 _DIACRITICS = re.compile(r"[ً-ٰٟـ]")
+# Invisible format characters (zero-width, bidi controls, soft
+# hyphen, word joiner, BOM, Arabic letter mark): one inserted
+# inside a keyword ("o<ZWSP>tp", "رم<ZWSP>ز التحقق") renders
+# identically to the reader but broke every pattern below —
+# including the hard OTP block in chat_blocking, which delegates
+# the ask-detection to this module on the raw text. Stripped for
+# matching only; the stored/displayed message is untouched.
+_INVISIBLE = re.compile(
+    "[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e"
+    "\u2060-\u2064\u2066-\u206f\ufeff]")
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹",
                                "01234567890123456789")
 
@@ -49,6 +59,7 @@ _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹",
 def normalize(text: str) -> str:
     """Lowercase + fold Arabic letter variants for pattern matching."""
     s = unicodedata.normalize("NFKC", str(text or ""))
+    s = _INVISIBLE.sub("", s)
     s = _DIACRITICS.sub("", s)
     s = s.translate(_ARABIC_DIGITS)
     s = (s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")

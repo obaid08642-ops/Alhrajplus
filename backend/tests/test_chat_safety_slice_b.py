@@ -54,6 +54,21 @@ def test_obfuscated_links_and_combined_flags():
     assert both == ["qr_code", "otp_code"]
 
 
+def test_invisible_characters_do_not_evade_detection():
+    # One zero-width / bidi / format character inside a keyword
+    # renders identically to the reader; it must not evade the
+    # warning (the hard OTP block delegates ask-detection here).
+    for ch in ("\u200b", "\u200c", "\u200d", "\u200e", "\u202e",
+               "\u2060", "\u00ad", "\u061c", "\ufeff"):
+        assert codes(f"send me the o{ch}tp code") == ["otp_code"]
+    assert codes("ارسل رم\u200bز التحق\u200bق") == ["otp_code"]
+    assert codes("ادفع عرب\u200bون قبل الاستلام") \
+        == ["advance_payment"]
+    # Anti-scam advice and benign text stay unflagged.
+    assert codes("لا تشارك رمز التحقق مع أحد") == []
+    assert codes("السعر 5000 ريال، نقابل بكره؟") == []
+
+
 def test_benign_text_not_flagged():
     assert codes("السعر 500 وقابل للتفاوض، نقابل بكره؟") == []
     assert codes("كم السعر النهائي مع التوصيل؟") == []
