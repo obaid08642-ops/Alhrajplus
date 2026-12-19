@@ -416,6 +416,16 @@ export default function FlightsScreen() {
       Alert.alert(t("تنبيه"), t("لا يمكن أن يكون المغادرة والوصول متشابهين"));
       return;
     }
+    // Same date contract as web (#218): a round trip without a
+    // return date, a return before departure (departure moved
+    // after the return was picked), or a past departure must not
+    // reach provider URLs. Local today, not UTC.
+    const nowLocal = new Date();
+    const localToday = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, "0")}-${String(nowLocal.getDate()).padStart(2, "0")}`;
+    if (date < localToday || (tripType === "round" && (!returnDate || returnDate < date))) {
+      Alert.alert(t("تنبيه"), t("الرجاء اختيار المطار والتاريخ"));
+      return;
+    }
     const dDay = fmtYYMMDD(date);
     const rDay = fmtYYMMDD(returnDate);
     let url = "";
@@ -426,7 +436,10 @@ export default function FlightsScreen() {
     const which = showDate;
     setShowDate(null);
     if (event.type === "dismissed" || !selected) return;
-    const iso = selected.toISOString().slice(0, 10);
+    // Local calendar day the user picked: toISOString() is UTC,
+    // so a pick made 00:00–02:59 Riyadh (UTC+3) stored the day
+    // BEFORE the picked date.
+    const iso = `${selected.getFullYear()}-${String(selected.getMonth() + 1).padStart(2, "0")}-${String(selected.getDate()).padStart(2, "0")}`;
     if (which === "go") setDate(iso);else if (which === "back") setReturnDate(iso);
   };
   return <ScrollView testID="flights-screen" style={{
