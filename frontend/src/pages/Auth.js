@@ -277,15 +277,21 @@ export function RegisterPage() {
         const code = String(refFromUrl || "").trim().toUpperCase();
         if (!code) return;
         const makeId = (key) => {
-            let value = localStorage.getItem(key);
-            if (!value) { value = `${key}_${crypto.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`; localStorage.setItem(key, value); }
+            let value = null;
+            try { value = localStorage.getItem(key); } catch (_) { /* blocked storage: ephemeral id below */ }
+            if (!value) {
+                value = `${key}_${crypto.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`}`;
+                try { localStorage.setItem(key, value); } catch (_) { /* referral still records with ephemeral id */ }
+            }
             return value;
         };
         const visitorId = makeId("alhraj_visitor");
         const sessionId = makeId("alhraj_session");
         const dedupeKey = `referral_open:${code}:${sessionId}`;
-        if (sessionStorage.getItem(dedupeKey)) return;
-        sessionStorage.setItem(dedupeKey, "1");
+        try {
+            if (sessionStorage.getItem(dedupeKey)) return;
+            sessionStorage.setItem(dedupeKey, "1");
+        } catch (_) { /* blocked storage: server dedupes the referral open */ }
         api.post("/referral/open", { code, visitor_id: visitorId, session_id: sessionId, platform: "web" }).catch(() => {});
     }, [refFromUrl]);
 
