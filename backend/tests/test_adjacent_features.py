@@ -167,6 +167,25 @@ def test_mode_combination_and_short_video():
             {"enabled": True, "duration_seconds": 30}, videos=[])
 
 
+def test_short_video_poster_url_rejects_smuggled_hosts():
+    for poster in ["//evil.example/x.jpg", "/\\evil.example/x.jpg",
+                   "https://[::1/x.jpg",
+                   "https://user:pass@evil.example/x.jpg",
+                   "https://evil.example:99999/x.jpg",
+                   "https://evil.example:0/x.jpg", "https:///x.jpg"]:
+        with pytest.raises(ValueError):
+            adj.validate_short_video(
+                {"enabled": True, "duration_seconds": 10,
+                 "poster_url": poster}, videos=["https://x/v.mp4"])
+    for poster in ["/uploads/x.jpg",
+                   "https://res.cloudinary.com/demo/x.jpg",
+                   "https://cdn.example.com:8443/x.jpg"]:
+        out = adj.validate_short_video(
+            {"enabled": True, "duration_seconds": 10,
+             "poster_url": poster}, videos=["https://x/v.mp4"])
+        assert out["poster_url"] == poster
+
+
 # --- auction room -----------------------------------------------------
 
 def test_room_block_is_honest_about_streaming():
