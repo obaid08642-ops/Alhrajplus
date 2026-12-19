@@ -31,7 +31,15 @@ export default function AIAssistantWidget() {
     const location = useLocation();
     const [open, setOpen] = useState(false);
     const [messages, setMessages] = useState(() => {
-        try { return JSON.parse(localStorage.getItem(HIST_KEY) || "[]"); } catch { return []; }
+        try {
+            const parsed = JSON.parse(localStorage.getItem(HIST_KEY) || "[]");
+            // Shape-check like the mobile screen: a corrupt/legacy stored
+            // value that parses to a non-array (or bad rows) would crash
+            // messages.slice/map on render.
+            return Array.isArray(parsed)
+                ? parsed.filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
+                : [];
+        } catch { return []; }
     });
     const [input, setInput] = useState("");
     const [busy, setBusy] = useState(false);
