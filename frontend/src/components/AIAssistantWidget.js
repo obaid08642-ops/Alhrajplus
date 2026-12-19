@@ -12,7 +12,7 @@ const HIDDEN_KEY = "hp_ai_fab_hidden";    // "1" => user dismissed FAB
 function getSessionId() {
     // Server-issued ids only (round 9): return the stored id or
     // null; the server issues one and send() persists it.
-    return localStorage.getItem(SESSION_KEY) || null;
+    try { return localStorage.getItem(SESSION_KEY) || null; } catch { return null; }
 }
 
 // Read initial FAB position. Defaults to bottom-end corner.
@@ -56,7 +56,7 @@ export default function AIAssistantWidget() {
 
     // Hidden flag: user clicked ×. Restored on next visit unless they unhide it
     // from the profile page (only place the FAB can re-appear after dismiss).
-    const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN_KEY) === "1");
+    const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(HIDDEN_KEY) === "1"; } catch { return false; } });
     useEffect(() => {
         try { localStorage.setItem(HIDDEN_KEY, hidden ? "1" : "0"); } catch { /* noop */ }
     }, [hidden]);
@@ -161,9 +161,10 @@ export default function AIAssistantWidget() {
         setMessages(nextMsgs);
         setBusy(true);
         try {
-            const lang = (typeof localStorage !== "undefined" && localStorage.getItem("hp_lang")) || "ar";
+            let lang = "ar";
+            try { lang = localStorage.getItem("hp_lang") || "ar"; } catch { /* blocked storage: keep Arabic default */ }
             const { data } = await api.post("/ai/assistant", { message: text, session_id: getSessionId() || undefined, lang });
-            if (data.session_id) localStorage.setItem(SESSION_KEY, data.session_id);
+            if (data.session_id) { try { localStorage.setItem(SESSION_KEY, data.session_id); } catch { /* reply still shows */ } }
             setMessages([...nextMsgs, { role: "assistant", text: data.reply || "" }]);
         } catch (e) {
             const errText = formatApiError(e.response?.data?.detail) || tr("تعذر الوصول للمساعد");
@@ -172,8 +173,8 @@ export default function AIAssistantWidget() {
     };
 
     const reset = () => {
-        localStorage.removeItem(SESSION_KEY);
-        localStorage.removeItem(HIST_KEY);
+        try { localStorage.removeItem(SESSION_KEY); } catch { /* noop */ }
+        try { localStorage.removeItem(HIST_KEY); } catch { /* noop */ }
         setMessages([]);
     };
 
