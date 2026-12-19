@@ -10,6 +10,7 @@ import { signInWithGoogle, signInWithApple, signInWithX, signInWithSnapchat } fr
 import { isBiometricAvailable, isBiometricEnabled, enableBiometric, tryBiometricLogin } from "../biometric";
 import { useI18n } from "../I18nContext";
 import { validatePhone, phoneExampleFor } from "../phoneValidator";
+import { toLatinDigits } from "../latinDigits";
 import { trackEvent } from "../analytics";
 
 // Helper: navigate to the main tabs in a way that clears the auth stack so
@@ -380,7 +381,7 @@ export function RegisterScreen({
         })} secureTextEntry style={styles.input} />
                     <TextInput placeholder={t("رقم الجوال") + ` (${phoneExampleFor(form.country_code)})`} placeholderTextColor={theme.colors.textMuted} value={form.phone} onChangeText={v => setForm({
           ...form,
-          phone: v.replace(/\D/g, "")
+          phone: toLatinDigits(v).replace(/\D/g, "")
         })} keyboardType="phone-pad" style={styles.input} testID="register-phone-input" />
 
                     <TextInput placeholder={t("كود الإحالة (اختياري)")} placeholderTextColor={theme.colors.textMuted} value={form.referral_code} onChangeText={v => setForm({
