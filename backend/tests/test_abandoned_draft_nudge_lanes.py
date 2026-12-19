@@ -324,3 +324,17 @@ def test_meaningful_mirror_and_create_stamp():
         assert created["abandoned_reminded_at"] is None
 
     run(scenario())
+
+
+def test_web_push_endpoint_malformed_port_is_invalid_not_crash():
+    # Legacy/hostile rows: .port raises ValueError for :abc/:99999 —
+    # the guard must return False, never crash the send lane.
+    for bad in ("https://fcm.googleapis.com:abc/x",
+                "https://fcm.googleapis.com:99999/x",
+                "https://fcm.googleapis.com:0/x",
+                "https://[::1/x"):
+        assert push_service._valid_web_push_endpoint(bad) is False
+    assert push_service._valid_web_push_endpoint(
+        "https://fcm.googleapis.com/fcm/send/x") is True
+    assert push_service._valid_web_push_endpoint(
+        "https://fcm.googleapis.com:443/fcm/send/x") is True

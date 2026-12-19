@@ -138,12 +138,17 @@ def _valid_web_push_endpoint(endpoint) -> bool:
     try:
         from urllib.parse import urlparse
         parsed = urlparse(str(endpoint or ""))
+        # .port/.hostname raise ValueError on malformed legacy rows
+        # (e.g. :abc / :99999); they must read as invalid, not crash
+        # the send lane before its own try/except.
+        host = (parsed.hostname or "").lower()
+        port = parsed.port
+        userinfo = parsed.username or parsed.password
     except Exception:
         return False
-    host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or parsed.username or parsed.password:
+    if parsed.scheme != "https" or userinfo:
         return False
-    if parsed.port not in (None, 443):
+    if port not in (None, 443):
         return False
     return (host in _WEB_PUSH_HOSTS
             or host.endswith(".push.services.mozilla.com")
