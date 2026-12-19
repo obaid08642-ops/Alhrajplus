@@ -319,7 +319,13 @@ def _coerce_number(value):
         return None
     if isinstance(value, (int, float)):
         # NaN/Inf are never valid field values (closure audit D10).
-        return value if math.isfinite(value) else None
+        # math.isfinite() raises OverflowError on a huge JSON int
+        # (e.g. 10**400) instead of returning False — that must be a
+        # validation error (422), not an uncaught crash (500).
+        try:
+            return value if math.isfinite(value) else None
+        except OverflowError:
+            return None
     if isinstance(value, str):
         text = value.strip().translate(_ARABIC_DIGITS).replace(",", "")
         if not text:
