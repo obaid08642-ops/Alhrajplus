@@ -14,7 +14,10 @@ export function ThemeProvider({ children }) {
     // is persisted and takes precedence until the user changes it again.
     const [themeMode, setThemeModeState] = useState(() => {
         if (typeof window === "undefined") return "system";
-        return localStorage.getItem("hp_theme") || "system";
+        // Blocked/full storage throws on access; theme must fall back
+        // to system instead of crashing the whole app at boot.
+        try { return localStorage.getItem("hp_theme") || "system"; }
+        catch (_) { return "system"; }
     });
     const [systemDark, setSystemDark] = useState(systemPrefersDark);
     const [theme, setTheme] = useState(null);
@@ -38,7 +41,7 @@ export function ThemeProvider({ children }) {
         html.dataset.themeMode = themeMode;
         // Preserve the explicit `system` value instead of freezing the first
         // device result, so OS theme changes continue to be reflected.
-        localStorage.setItem("hp_theme", themeMode);
+        try { localStorage.setItem("hp_theme", themeMode); } catch (_) {}
     }, [isDark, themeMode]);
 
     useEffect(() => {
