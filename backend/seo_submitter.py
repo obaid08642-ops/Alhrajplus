@@ -44,8 +44,18 @@ def _normalise_urls(urls: List[str], host: str) -> list[str]:
     seen: set[str] = set()
     for raw in urls:
         url = str(raw or "").strip()
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != host or not parsed.path:
+        try:
+            parsed = urlparse(url)
+            # .port/.hostname validate lazily: malformed bracketed
+            # hosts and invalid ports raise ValueError here, and a
+            # filter must skip such rows, not crash the whole batch.
+            hostname = parsed.hostname
+            port = parsed.port
+            userinfo = parsed.username or parsed.password
+        except ValueError:
+            continue
+        if (parsed.scheme != "https" or hostname != host
+                or not parsed.path or userinfo or port == 0):
             continue
         if url not in seen:
             result.append(url)
