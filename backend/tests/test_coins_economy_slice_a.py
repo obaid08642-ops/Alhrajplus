@@ -373,3 +373,20 @@ def test_no_purchase_surfaces(db):
     cfg = run(server.economy_config())
     assert not any(k in cfg for k in
                    ("currency", "packages", "prices", "payment_provider"))
+
+
+def test_nonfinite_economy_numbers_do_not_crash():
+    # JSON 1e999 parses to float('inf'); int(inf) raises OverflowError,
+    # which the int() guards must treat like any other invalid number
+    # (admin economy save / stored config), never a 500.
+    inf = float("inf")
+    assert eco.normalize_products(
+        [{"id": "feature_1h", "cost": inf, "duration_hours": 1}]) is None
+    cfg = eco.normalize_economy_config(
+        {"welcome_coins": inf, "economy_version": inf}, 30)
+    assert cfg["welcome_coins"] == 30
+    assert eco.concurrent_limit(cfg, inf) == 1
+    assert eco.level_discount_pct(cfg, inf) == 0
+    assert eco.milestones_due({"5": inf}, 10) == []
+    assert eco.is_earn_entry({"amount": inf, "purpose": "publish_reward"}) is False
+    assert eco.remaining_lots([{"amount": inf, "id": "x"}]) == []

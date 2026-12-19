@@ -144,7 +144,7 @@ def _clamp_int(value, default: int, lo: int, hi: int) -> int:
         return default
     try:
         return max(lo, min(hi, int(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -155,7 +155,7 @@ def normalize_level_limits(raw, fallback_limit: int) -> dict:
         for key, value in raw.items():
             try:
                 level = int(key)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 continue
             if 1 <= level <= 10:
                 out[str(level)] = _clamp_int(value, fallback_limit, 1, 50)
@@ -170,7 +170,7 @@ def normalize_milestones(raw, default_key: str) -> dict:
         for key, value in raw.items():
             try:
                 threshold = int(key)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 continue
             if 1 <= threshold <= 1_000_000:
                 cleaned[str(threshold)] = _clamp_int(
@@ -187,7 +187,7 @@ def normalize_level_discounts(raw) -> dict:
         for key, value in raw.items():
             try:
                 level = int(key)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 continue
             if 1 <= level <= 10:
                 out[str(level)] = _clamp_int(value, 0, 0, 90)
@@ -212,7 +212,7 @@ def normalize_products(raw) -> Optional[list]:
             cost = int(item.get("cost"))
             hours = int(item.get("duration_hours"))
             strength = int(item.get("strength", 1))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
         if (not pid or pid in seen or pid in REMOVED_PRODUCT_IDS
                 or not (1 <= cost <= 1_000_000)
@@ -276,7 +276,7 @@ def concurrent_limit(cfg: dict, level) -> int:
     """Featured-at-once limit for a user level (default level 1)."""
     try:
         level = int(level)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         level = 1
     limits = cfg.get("level_concurrent_limits") or {}
     if str(level) in limits:
@@ -304,7 +304,7 @@ def inventory_allowed(total: int, cfg: dict) -> int:
 def level_discount_pct(cfg: dict, level) -> int:
     try:
         level = int(level)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         level = 1
     discounts = cfg.get("level_discounts") or {}
     if str(level) in discounts:
@@ -315,7 +315,7 @@ def level_discount_pct(cfg: dict, level) -> int:
     for key, value in discounts.items():
         try:
             tiers.append((int(key), _clamp_int(value, 0, 0, 90)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
     eligible = [pct for tier, pct in tiers if level >= tier]
     return max(eligible) if eligible else 0
@@ -396,7 +396,7 @@ def remaining_lots(entries: list) -> list:
                         key=lambda e: str(e.get("created_at") or "")):
         try:
             amount = int(entry.get("amount") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
         if amount > 0:
             meta = entry.get("metadata") or {}
@@ -460,7 +460,7 @@ def is_earn_entry(entry: dict) -> bool:
     try:
         if int(entry.get("amount") or 0) <= 0:
             return False
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
     return (str(entry.get("purpose") or "") not in NON_EARN_PURPOSES
             and str(entry.get("type") or "") not in NON_EARN_TYPES)
@@ -482,7 +482,7 @@ def milestones_due(milestones: dict, count: int) -> list:
     for key, coins in (milestones or {}).items():
         try:
             threshold, amount = int(key), int(coins)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
         if count >= threshold and amount > 0:
             due.append((threshold, amount))
