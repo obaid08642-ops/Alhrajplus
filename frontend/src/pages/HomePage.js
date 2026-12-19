@@ -20,7 +20,7 @@ export default function HomePage() {
     const [categories, setCategories] = useState([]);
     const [listings, setListings] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [layout, setLayout] = useState(localStorage.getItem("hp_layout") || "grid");
+    const [layout, setLayout] = useState(() => { try { return localStorage.getItem("hp_layout") === "wide" ? "wide" : "grid"; } catch { return "grid"; } });
     const [showAllCats, setShowAllCats] = useState(false);
     const [page, setPage] = useState(1);
     // Keyset cursor from the last /listings page (next_cursor); null
@@ -36,7 +36,7 @@ export default function HomePage() {
     const inflightRef = useRef(false);
     const lastLoadTsRef = useRef(0);
 
-    useEffect(() => { localStorage.setItem("hp_layout", layout); }, [layout]);
+    useEffect(() => { try { localStorage.setItem("hp_layout", layout); } catch { /* blocked storage: layout just does not persist */ } }, [layout]);
 
     // Initial load — categories + page 1 of listings
     useEffect(() => {
