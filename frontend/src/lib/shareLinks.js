@@ -35,10 +35,14 @@ export function buildUtmUrl(url, { source, medium = "social",
 export function shareIntents(text, url) {
     const encText = encodeURIComponent(text);
     const encUrl = encodeURIComponent(url);
+    // WhatsApp has no separate url param and X only attaches the link
+    // via &url= — without these the recipient gets the title alone
+    // and no link back to the page being shared.
+    const encTextWithUrl = encodeURIComponent(url ? `${text} ${url}` : text);
     return {
-        whatsapp: `https://wa.me/?text=${encText}`,
+        whatsapp: `https://wa.me/?text=${encTextWithUrl}`,
         telegram: `https://t.me/share/url?url=${encUrl}&text=${encText}`,
-        x: `https://twitter.com/intent/tweet?text=${encText}`,
+        x: `https://twitter.com/intent/tweet?text=${encText}&url=${encUrl}`,
         facebook: `https://www.facebook.com/sharer/sharer.php?u=${encUrl}`,
     };
 }
