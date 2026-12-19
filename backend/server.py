@@ -22099,8 +22099,33 @@ async def chat_block_appeal(body: ChatBlockAppealIn,
             "message_en": "Review requested — the message was not sent; you can edit it and resend without the blocked content"}
 
 
+def _normalize_chat_location(raw):
+    """Static location only, rebuilt server-side like reply_to /
+    forwarded_from. ChatMessageIn.location was a free dict stored
+    and broadcast verbatim: a multi-MB junk payload (body cap is
+    the only bound), out-of-range/string coords interpolated into
+    the receiver's maps URL, and a forged live_share_id /
+    never-expiring expires_at all persisted. Live shares are
+    created by /chat/location-share, which inserts its own
+    message; no client legitimately sends live fields here, so
+    only finite in-range numeric lat/lng survive."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise HTTPException(422, "location: موقع غير صالح")
+    lat, lng = raw.get("lat"), raw.get("lng")
+    if (isinstance(lat, bool) or isinstance(lng, bool)
+            or not isinstance(lat, (int, float))
+            or not isinstance(lng, (int, float))
+            or not math.isfinite(lat) or not math.isfinite(lng)
+            or not (-90 <= lat <= 90) or not (-180 <= lng <= 180)):
+        raise HTTPException(422, "location: موقع غير صالح")
+    return {"lat": float(lat), "lng": float(lng)}
+
+
 @api.post("/chat/send")
 async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_user)):
+    location = _normalize_chat_location(body.location)
     if body.receiver_id == user["id"]:
         raise HTTPException(400, "Cannot message yourself")
     # Idempotency for mobile/web offline retries: if the client already
@@ -22124,7 +22149,7 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
                     409, "مفتاح إعادة المحاولة مستخدم لرسالة مختلفة")
             return existing
     text = (body.text or "").strip()
-    if not text and not any([body.image, body.voice, body.location]):
+    if not text and not any([body.image, body.voice, location]):
         raise HTTPException(400, "Message content required")
     if len(text) > 4000:
         raise HTTPException(413, "Message is too long")
@@ -22233,7 +22258,7 @@ async def send_message(body: ChatMessageIn, user: dict = Depends(get_current_use
         "image": body.image,
         "voice": body.voice,
         "voice_duration_ms": body.voice_duration_ms,
-        "location": body.location,
+        "location": location,
         "reply_to": reply_to,
         "forwarded_from": forwarded_from,
         "client_message_id": body.client_message_id,
