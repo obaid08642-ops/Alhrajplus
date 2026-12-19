@@ -13,6 +13,14 @@ import { VideoView, useVideoPlayer } from "expo-video";
 import * as Location from "expo-location";
 import { CategoryIcon } from "../categoryIcons";
 import api, { formatApiError } from "../api";
+
+// FlatList perf defaults — defined once at module scope.
+const FLAT_PERF = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 8,
+  windowSize: 7,
+  removeClippedSubviews: true
+};
 import { maybeRequestRatingAfterSuccess } from "../ratingPrompt";
 import { useI18n } from "../I18nContext";
 import { useCountry } from "../CountryContext";
@@ -643,6 +651,7 @@ export default function PostScreen({
   };
   const uploadAssets = async assets => queueMedia(assets, "image");
   const pickImage = async () => {
+    try {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       Alert.alert(t("إذن"), t("نحتاج صلاحية الصور"));
@@ -654,8 +663,10 @@ export default function PostScreen({
       allowsMultipleSelection: true
     });
     if (!result.canceled) await uploadAssets(result.assets);
+    } catch (_) {}
   };
   const takePhoto = async () => {
+    try {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
       Alert.alert(t("إذن"), t("نحتاج صلاحية الكاميرا"));
@@ -667,28 +678,34 @@ export default function PostScreen({
       {
         text: t("صورة"),
         onPress: async () => {
+          try {
           const result = await ImagePicker.launchCameraAsync({
             mediaTypes: ImagePicker.MediaTypeOptions.Images,
             quality: 0.8,
           });
           if (!result.canceled) await uploadAssets(result.assets);
+          } catch (_) {}
         },
       },
       {
         text: t("فيديو"),
         onPress: async () => {
+          try {
           const result = await ImagePicker.launchCameraAsync({
             mediaTypes: ImagePicker.MediaTypeOptions.Videos,
             quality: 0.8,
             videoMaxDuration: 60,
           });
           if (!result.canceled && result.assets?.[0]) await uploadVideoAsset(result.assets[0]);
+          } catch (_) {}
         },
       },
       { text: t("إلغاء"), style: "cancel" },
     ]);
+    } catch (_) {}
   };
   const pickModel3D = async () => {
+    try {
     const result = await DocumentPicker.getDocumentAsync({ type: ["model/gltf-binary", "application/octet-stream"], copyToCacheDirectory: true });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
@@ -706,8 +723,10 @@ export default function PostScreen({
       setForm(f => ({ ...f, custom_fields: { ...f.custom_fields, model_3d_url: out.url } }));
     } catch (_) { Alert.alert(t("خطأ"), t("فشل رفع نموذج 3D")); }
     finally { setUploadingModel(false); }
+    } catch (_) {}
   };
   const pickVideo = async () => {
+    try {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       Alert.alert(t("إذن"), t("نحتاج صلاحية الوسائط"));
@@ -720,6 +739,7 @@ export default function PostScreen({
     });
     if (result.canceled || !result.assets?.[0]) return;
     await uploadVideoAsset(result.assets[0]);
+    } catch (_) {}
   };
   // Shared video uploader so both `pickVideo` (gallery) and `takePhoto`
   // (camera-video branch) push via the unified media upload.
@@ -729,12 +749,12 @@ export default function PostScreen({
     videos: (f.videos || []).filter((_, k) => k !== idx)
   }));
   const useMyLocation = async () => {
+    try {
     const perm = await Location.requestForegroundPermissionsAsync();
     if (!perm.granted) {
       Alert.alert(t("إذن"), t("نحتاج صلاحية الموقع"));
       return;
     }
-    try {
       const loc = await Location.getCurrentPositionAsync({});
       const lat = loc.coords.latitude;
       const lng = loc.coords.longitude;
@@ -2350,7 +2370,7 @@ function SelectInput({
                                     {item.value === value && <Check size={16} color={colors.primary} />}
                                 </TouchableOpacity>} style={{
             maxHeight: "70%"
-          }} />
+          }} {...FLAT_PERF} />
                         <TouchableOpacity onPress={() => setOpen(false)} style={s.modalCloseBtn}>
                             <Text style={s.modalCloseText}>{value ? t("إغلاق") : t("إلغاء")}</Text>
                         </TouchableOpacity>
@@ -2396,7 +2416,7 @@ function PickerModal({
                                 </TouchableOpacity>;
         }} style={{
           maxHeight: 400
-        }} />
+        }} {...FLAT_PERF} />
                     <TouchableOpacity onPress={onClose} style={s.modalCloseBtn}>
                         <Text style={s.modalCloseText}>{t("إلغاء")}</Text>
                     </TouchableOpacity>
