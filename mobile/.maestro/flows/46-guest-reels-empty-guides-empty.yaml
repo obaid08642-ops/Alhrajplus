@@ -1,23 +1,38 @@
 appId: com.harajplus.app
 ---
-# Guest reels empty/error states + guides empty price state:
-# reels-screen renders in every state (loading/error/empty/list,
-# ReelsScreen.js); reels-empty-post-btn only when items.length===0
-# and reels-retry-btn only on load error, so both asserted
-# optionally and never tapped (post would open the guest post
-# gate, retry would refetch). Guides: price-guides-empty only
-# when all three guide lists are empty (TrustScreens.js:355-361),
-# asserted optionally after scroll. Read-only, data-dependent
-# states honestly optional — navigation itself is deterministic.
-# Route verified in mobile/App.js linking: ReelsTab: "reels",
-# Guides screen reached via harajplus://guides (flow 30).
-# testIDs verified on main bf5c1dc 2026-12-16.
+# Guest guides empty price state + reels empty/error states.
+# Guides first, from Home: harajplus://guides issued from the
+# Reels tab repeatedly never navigated in CI (#185 2/122, #202
+# rerun 3/142, #209 1/142 — guides-screen never visible despite
+# bounded re-issue and Home recovery), while the same link from
+# Home passes deterministically (flow 30, same runs). ReelsScreen
+# has no Linking/BackHandler interceptor; the intent delivery
+# races the reels list/video work. Order swapped 2026-12-19,
+# every assertion below unchanged (none weakened): guides-screen
+# still hard-asserted, price-guides-empty optional (only when all
+# three guide lists are empty, TrustScreens.js), reels-screen
+# hard-asserted, reels-empty-post-btn / reels-retry-btn optional
+# and never tapped (post opens the guest post gate, retry
+# refetches). Read-only guest flow.
+# Route verified in mobile/App.js linking: Guides: "guides",
+# ReelsTab: "reels". testIDs verified on main 96e159eb 2026-12-19.
 # tags: guest
 - launchApp
 - extendedWaitUntil:
     visible:
       id: "home-search-box"
     timeout: 60000
+- openLink: harajplus://guides
+- extendedWaitUntil:
+    visible:
+      id: "guides-screen"
+    timeout: 60000
+- scroll
+- scroll
+- assertVisible:
+    id: "price-guides-empty"
+    optional: true
+- takeScreenshot: guest-guides-empty-state
 - openLink: harajplus://reels
 - extendedWaitUntil:
     visible:
@@ -31,52 +46,3 @@ appId: com.harajplus.app
     id: "reels-retry-btn"
     optional: true
 - takeScreenshot: guest-reels-state
-# #185 android failed here (2/122): guides deep link issued from
-# the Reels tab never navigated (flow 30 opens the same link from
-# Home and passed in the same run). One bounded re-issue of the
-# same link only if the screen never appeared; assertion below
-# unchanged (not weakened).
-- openLink: harajplus://guides
-- extendedWaitUntil:
-    visible:
-      id: "guides-screen"
-    timeout: 30000
-    optional: true
-- runFlow:
-    when:
-      notVisible:
-        id: "guides-screen"
-    commands:
-      - openLink: harajplus://guides
-      - extendedWaitUntil:
-          visible:
-            id: "guides-screen"
-          timeout: 20000
-          optional: true
-# #202 android rerun (50340883137, 2026-12-18): guides link from
-# the Reels tab failed again despite the re-issue (3/142). Flow 30
-# opens the same link from Home and passes, so recover via Home
-# (harajplus:// = HomeTab, App.js linking) then re-open guides.
-# Final assertion below unchanged.
-- runFlow:
-    when:
-      notVisible:
-        id: "guides-screen"
-    commands:
-      - openLink: harajplus://
-      - extendedWaitUntil:
-          visible:
-            id: "home-search-box"
-          timeout: 20000
-          optional: true
-      - openLink: harajplus://guides
-- extendedWaitUntil:
-    visible:
-      id: "guides-screen"
-    timeout: 60000
-- scroll
-- scroll
-- assertVisible:
-    id: "price-guides-empty"
-    optional: true
-- takeScreenshot: guest-guides-empty-state
