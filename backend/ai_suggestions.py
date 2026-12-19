@@ -238,7 +238,9 @@ def sanitize_condition_and_price(data, acceptable_currencies):
     fabricated or foreign-currency price."""
     data = data or {}
     cond = data.get("condition")
-    cond = cond if cond in CONDITION_VALUES else None
+    # Model output is untrusted JSON: a dict/list condition is
+    # unhashable and would crash the set lookup instead of dropping.
+    cond = cond if isinstance(cond, str) and cond in CONDITION_VALUES else None
     currency = str(data.get("currency") or "").strip()
     acceptable = {str(c).strip().upper() for c in acceptable_currencies if c}
     acceptable |= {str(c).strip() for c in acceptable_currencies if c}
