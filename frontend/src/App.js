@@ -277,12 +277,18 @@ function App() {
         window.location.hash?.includes("access_token=") ||
         window.location.hash?.includes("session_id=")
     );
-    const [showSplash, setShowSplash] = useState(() => !skipSplash && !sessionStorage.getItem("hp_splash_shown"));
+    const [showSplash, setShowSplash] = useState(() => {
+        if (skipSplash) return false;
+        // Blocked storage throws on access; splash state must never
+        // crash the whole app at boot.
+        try { return !sessionStorage.getItem("hp_splash_shown"); }
+        catch (_) { return false; }
+    });
     useEffect(() => {
         if (showSplash) {
             const t = setTimeout(() => {
                 setShowSplash(false);
-                sessionStorage.setItem("hp_splash_shown", "1");
+                try { sessionStorage.setItem("hp_splash_shown", "1"); } catch (_) {}
             }, 450);
             return () => clearTimeout(t);
         }
