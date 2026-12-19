@@ -180,7 +180,11 @@ async function getStored(key) {
             if (v) return v;
         }
     } catch (_) {}
-    return AsyncStorage.getItem(key);
+    try {
+        return await AsyncStorage.getItem(key);
+    } catch (_) {
+        return null;
+    }
 }
 async function setStored(key, value) {
     if (value == null) return;
@@ -189,7 +193,9 @@ async function setStored(key, value) {
             await SecureStore.setItemAsync(key, value);
         }
     } catch (_) {}
-    return AsyncStorage.setItem(key, value);
+    try {
+        await AsyncStorage.setItem(key, value);
+    } catch (_) {}
 }
 async function delStored(key) {
     try {
@@ -197,7 +203,9 @@ async function delStored(key) {
             await SecureStore.deleteItemAsync(key);
         }
     } catch (_) {}
-    return AsyncStorage.removeItem(key);
+    try {
+        await AsyncStorage.removeItem(key);
+    } catch (_) {}
 }
 
 // Attach bearer token + selected country on every request. The country query
