@@ -126,7 +126,12 @@ function DealPostGenerator() {
                         className="w-full bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl p-2.5 text-sm font-arabic-body" />
                     <div className="flex flex-wrap gap-2">
                         <button type="button" data-testid="deal-post-copy"
-                            onClick={() => navigator.clipboard?.writeText(post.text || "")}
+                            onClick={async () => {
+                                try {
+                                    if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+                                    await navigator.clipboard.writeText(post.text || "");
+                                } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
+                            }}
                             className="bg-[var(--surface-elevated)] text-[var(--text)] px-4 py-2 rounded-xl font-arabic font-bold text-sm border border-[var(--border)] min-h-11">
                             {tr("نسخ النص")}
                         </button>

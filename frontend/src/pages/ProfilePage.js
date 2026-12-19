@@ -293,10 +293,13 @@ export default function ProfilePage() {
                             <span className="font-mono font-black text-sm text-[var(--primary)]">{referral.code}</span>
                             <span className="text-xs text-[var(--text-muted)] font-arabic-body">{referral.invited_count} مدعو</span>
                         </div>
-                        <button data-testid="copy-referral-btn" onClick={() => {
+                        <button data-testid="copy-referral-btn" onClick={async () => {
                             const link = `${window.location.origin}/register?ref=${referral.code}`;
-                            navigator.clipboard.writeText(link);
-                            toast.success(tr("تم نسخ رابط الدعوة ✅"));
+                            try {
+                                if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+                                await navigator.clipboard.writeText(link);
+                                toast.success(tr("تم نسخ رابط الدعوة ✅"));
+                            } catch (_) { toast.error(tr("تعذر تنفيذ الإجراء")); }
                         }} className="bg-[var(--primary)] text-[var(--primary-fg)] rounded-xl px-4 py-2 font-arabic font-bold text-xs flex items-center gap-1">
                             <Copy className="w-3.5 h-3.5" /> {t("copy_link")}
                         </button>
