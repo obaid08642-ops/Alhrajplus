@@ -4361,8 +4361,14 @@ export function I18nProvider({ children }) {
 
     useEffect(() => {
         (async () => {
-            const saved = await AsyncStorage.getItem(KEY);
-            const manual = (await AsyncStorage.getItem(MANUAL_KEY)) === "1";
+            // Storage failure must not kill language init: fall back to the
+            // device language (same guard style as ThemeContext/ratingPrompt).
+            let saved = null;
+            let manual = false;
+            try {
+                saved = await AsyncStorage.getItem(KEY);
+                manual = (await AsyncStorage.getItem(MANUAL_KEY)) === "1";
+            } catch (_) {}
             const initial = manual && saved && SUPPORTED.includes(saved) ? saved : detectDeviceLanguage();
             setLangState(initial);
             _currentLang = initial;
@@ -4386,10 +4392,10 @@ export function I18nProvider({ children }) {
         const next = l === "auto" ? detectDeviceLanguage() : l;
         if (!SUPPORTED.includes(next) || next === "auto") return;
         if (l === "auto") await AsyncStorage.removeItem(MANUAL_KEY).catch(() => {});
-        else await AsyncStorage.setItem(MANUAL_KEY, "1");
+        else await AsyncStorage.setItem(MANUAL_KEY, "1").catch(() => {});
         setLangState(next);
         _currentLang = next;
-        await AsyncStorage.setItem(KEY, next);
+        await AsyncStorage.setItem(KEY, next).catch(() => {});
         // D1: sync the pick to the server profile (notification language)
         // when logged in. Lazy require avoids an import cycle (api.js imports
         // tr() from this module); fire-and-forget so the RTL reload below and
