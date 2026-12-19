@@ -71,8 +71,8 @@ export function AuthProvider({ children }) {
                 fetchMe();
             }
         };
-        const sub = Linking.addEventListener("url", (e) => handle(e.url));
-        Linking.getInitialURL().then(handle);
+        const sub = Linking.addEventListener("url", (e) => { handle(e.url).catch(() => {}); });
+        Linking.getInitialURL().then(handle).catch(() => {});
         return () => sub.remove();
     }, [fetchMe]);
 
