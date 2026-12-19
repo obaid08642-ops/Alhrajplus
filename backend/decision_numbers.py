@@ -193,7 +193,12 @@ def _number(raw):
     if isinstance(raw, bool) or raw is None:
         return None
     if isinstance(raw, (int, float)):
-        value = float(raw)
+        try:
+            value = float(raw)
+        except OverflowError:
+            # A stored huge JSON int (legacy/imported rows) is not a
+            # usable number, not a detail-page crash.
+            return None
     elif isinstance(raw, str):
         text = raw.strip().replace(",", "").translate(
             str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹",

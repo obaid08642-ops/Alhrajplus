@@ -762,3 +762,16 @@ def test_response_time_banned_seller_404(db):
             await server.seller_response_time("banned-seller")
         return exc.value
     assert getattr(run(scenario()), "status_code", None) == 404
+
+
+def test_huge_stored_int_is_not_a_number_not_a_crash():
+    # Legacy/imported rows can carry a huge JSON int in a numeric
+    # custom_field or price; float(10**400) raises OverflowError,
+    # which must read as "no usable number", never crash the
+    # listing detail embed.
+    assert dn._number(10 ** 400) is None
+    out = dn.decision_numbers(car({"installment_months": 10 ** 400}))
+    assert "invalid_installment_months" in out["inconsistencies"]
+    out = dn.decision_numbers(car({}, price=10 ** 400))
+    assert "price" not in out
+    assert dn._number(2020) == 2020.0
