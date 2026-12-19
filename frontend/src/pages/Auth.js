@@ -7,6 +7,25 @@ import { useI18n, tr } from "@/contexts/I18nContext";
 import api, { API_BASE, formatApiError } from "@/lib/api";
 import { markOAuthPending, storeOAuthBinder } from "@/lib/oauthPending";
 import { toast } from "sonner";
+import { toLatinDigits } from "@/lib/latinDigits";
+
+// Register phone input: Arabic/Persian digits must survive (\D alone
+// strips them), and a pasted international form (+966…, 00966…)
+// for the selected country is the same subscriber number — strip the
+// dial code instead of letting maxLength truncate it into a wrong
+// number. A leading trunk 0 on an over-length national number goes too.
+function normalizePhoneInput(value, dialCode, phoneLength) {
+    let digits = toLatinDigits(value || "").replace(/\D/g, "");
+    const dial = String(dialCode || "").replace(/\D/g, "");
+    const len = phoneLength || 9;
+    if (digits.startsWith("00")) digits = digits.slice(2);
+    if (dial && digits.length > len && digits.startsWith(dial)
+        && digits.length - dial.length <= len) {
+        digits = digits.slice(dial.length);
+    }
+    if (digits.length === len + 1 && digits.startsWith("0")) digits = digits.slice(1);
+    return digits.slice(0, len);
+}
 
 // Floating language switcher for the unauthenticated screens. Placed at the top-
 // left of every Auth card so visitors can pick their language before signing in.
@@ -334,7 +353,7 @@ export function RegisterPage() {
                         <div className="flex items-center bg-[var(--surface-elevated)] rounded-xl border border-[var(--border)] focus-within:border-[var(--primary)] px-3">
                             <Phone className="w-4 h-4 text-[var(--text-muted)]" />
                             <span className="text-sm text-[var(--text-muted)] font-arabic-body px-2">{cur?.phone_code}</span>
-                            <input aria-label={tr("رقم الجوال")} data-testid="reg-phone" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })} placeholder={tr("رقم الجوال")} maxLength={cur?.phone_length || 9}
+                            <input aria-label={tr("رقم الجوال")} data-testid="reg-phone" required value={form.phone} onChange={(e) => setForm({ ...form, phone: normalizePhoneInput(e.target.value, cur?.phone_code, cur?.phone_length) })} placeholder={tr("رقم الجوال")} maxLength={(cur?.phone_length || 9) + 8}
                                 className="flex-1 bg-transparent outline-none px-2 py-3 text-sm text-[var(--text)] font-arabic-body" />
                         </div>
                         <p className="text-[10px] text-[var(--text-muted)] mt-1 font-arabic-body">{phoneHint}</p>
