@@ -17,6 +17,7 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import CountrySwitcher from "../components/CountrySwitcher";
 import KycPanelMobile from "../components/KycPanelMobile";
+import { thumbUrl } from "../imageUrl";
 export default function ProfileScreen() {
   const { t } = useI18n();
   const { isDark, palette } = useThemeMode();
@@ -177,7 +178,7 @@ export default function ProfileScreen() {
                     </View>
                     <View style={s.avatarBox}>
                         {user.avatar ? <Image source={{
-            uri: user.avatar
+            uri: thumbUrl(user.avatar, 300)
           }} style={s.avatarImg} /> : <LinearGradient colors={[colors.primary, "#7CCAEC"]} style={s.avatarImg}>
                                 <Text style={s.avatarTxt}>{(user.name || "U").slice(0, 1).toUpperCase()}</Text>
                             </LinearGradient>}
@@ -188,11 +189,11 @@ export default function ProfileScreen() {
 
                     {/* Stats */}
                     <View style={s.statsRow}>
-                        <Stat label={t("إعلانات")} value={stats?.listings_count ?? "—"} />
+                        <Stat label={t("إعلانات")} value={stats?.total_listings ?? "—"} />
                         <View style={s.statDivider} />
                         <Stat label={t("مفضلة")} value={stats?.favorites_count ?? "—"} />
                         <View style={s.statDivider} />
-                        <Stat label={t("تقييم")} value={user.rating ? user.rating.toFixed(1) : "5.0"} />
+                        <Stat label={t("تقييم")} value={stats?.rating_count ? Number(stats.rating_avg).toFixed(1) : "—"} />
                     </View>
                 </View>
             </View>

@@ -6,6 +6,7 @@ import { theme } from "../theme";
 import { useAuth } from "../AuthContext";
 import { useI18n } from "../I18nContext";
 import { buildSpecRows } from "./ListingSpecsMobile";
+import { thumbUrl } from "../imageUrl";
 import PriceDisplay from "./PriceDisplay";
 import { applicationPageParams, applicationPageState } from "../cursorPaging";
 
@@ -181,7 +182,7 @@ export function JobDetailSectionsMobile({ listing, category, navigation, onApply
                 </>
             )}
             {seeker && !!cf.portfolio_url && (
-                <TouchableOpacity onPress={() => Linking.openURL(cf.portfolio_url)}>
+                <TouchableOpacity onPress={() => Linking.openURL(cf.portfolio_url).catch(() => {})}>
                     <Text style={styles.portfolioLink}>{t("معرض الأعمال")}</Text>
                 </TouchableOpacity>
             )}
@@ -216,7 +217,7 @@ export function JobDetailSectionsMobile({ listing, category, navigation, onApply
                         onPress={() => navigation.navigate("Company",
                             { employerId: listing.user_id })}>
                         {employer.avatar_url
-                            ? <Image source={{ uri: employer.avatar_url }} style={styles.employerAvatar} />
+                            ? <Image source={{ uri: thumbUrl(employer.avatar_url, 200) }} style={styles.employerAvatar} />
                             : <View style={styles.employerAvatarFallback}>
                                 <Text style={styles.employerAvatarText}>{(employer.name || "U")[0]}</Text>
                             </View>}
@@ -307,12 +308,14 @@ export function ApplyModalMobile({ listing, visible, onClose, navigation }) {
     }, [visible, user]);
 
     const pickCv = async () => {
+        try {
         const result = await DocumentPicker.getDocumentAsync({
             type: ["application/pdf", "application/msword",
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
             copyToCacheDirectory: true,
         });
         if (!result.canceled && result.assets?.[0]) setFile(result.assets[0]);
+        } catch (_) {}
     };
 
     const uploadCv = async (f) => {

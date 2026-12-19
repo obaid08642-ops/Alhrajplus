@@ -7,6 +7,7 @@ import { useCountry } from "../CountryContext";
 import { useAuth } from "../AuthContext";
 import { APPLICATION_STATUS } from "../components/JobSectionsMobile";
 import PriceDisplay from "../components/PriceDisplay";
+import { thumbUrl } from "../imageUrl";
 import { applicationPageParams, applicationPageState, appendUniqueById } from "../cursorPaging";
 
 /**
@@ -176,7 +177,7 @@ export function MyApplicationsScreen({ route, navigation }) {
                     <View style={styles.actionRow}>
                         {!!row.resume_url && (
                             <TouchableOpacity style={styles.actionBtn}
-                                onPress={() => Linking.openURL(row.resume_url)}>
+                                onPress={() => Linking.openURL(row.resume_url).catch(() => {})}>
                                 <Text style={styles.actionText}>
                                     {t("السيرة الذاتية")}
                                 </Text>
@@ -209,7 +210,7 @@ export function MyApplicationsScreen({ route, navigation }) {
 }
 
 export function CompanyScreen({ route, navigation }) {
-    const { employerId } = route.params;
+    const { employerId } = route.params || {};
     const { t, lang } = useI18n();
     const { country } = useCountry();
     const [company, setCompany] = useState(null);
@@ -257,7 +258,7 @@ export function CompanyScreen({ route, navigation }) {
             <View style={styles.companyCard} testID="company-page">
                 <View style={styles.companyHeader}>
                     {company.avatar_url
-                        ? <Image source={{ uri: company.avatar_url }} style={styles.companyAvatar} />
+                        ? <Image source={{ uri: thumbUrl(company.avatar_url, 200) }} style={styles.companyAvatar} />
                         : <View style={styles.companyAvatarFallback}>
                             <Text style={styles.companyAvatarText}>
                                 {(company.name || "U")[0]}

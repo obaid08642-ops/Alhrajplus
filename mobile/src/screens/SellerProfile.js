@@ -10,6 +10,7 @@ import { useI18n } from "../I18nContext";
 import { useAuth } from "../AuthContext";
 import { useThemeMode } from "../ThemeContext";
 import ListingCard from "../components/ListingCard";
+import { thumbUrl } from "../imageUrl";
 import {
   SERIOUSNESS_LEVEL_LABELS, VERIFICATION_LEVEL_LABELS,
   VERIFICATION_STATUS_LABELS, labelOf,
@@ -145,7 +146,7 @@ export default function SellerProfileScreen({
     </View>;
   return <ScrollView style={[s.wrap, { backgroundColor: palette.bg }]} testID="seller-profile-screen">
             <View style={[s.header, { paddingTop: 18 }]}>
-                <View style={s.avatar}>{(seller.store_logo || seller.avatar_url) ? <Image source={{ uri: seller.store_logo || seller.avatar_url }} style={{ width: 80, height: 80, borderRadius: 40 }} accessibilityLabel={seller.store_name || seller.name || ""} /> : <Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text>}</View>
+                <View style={s.avatar}>{(seller.store_logo || seller.avatar_url) ? <Image source={{ uri: thumbUrl(seller.store_logo || seller.avatar_url, 300) }} style={{ width: 80, height: 80, borderRadius: 40 }} accessibilityLabel={seller.store_name || seller.name || ""} /> : <Text style={s.avatarText}>{seller.name?.[0] || "U"}</Text>}</View>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Text style={s.name}>{seller.store_name || seller.name}</Text>{seller.verified ? <BadgeCheck size={18} color="#059669" accessibilityLabel={t("حساب موثّق الهوية — لا يعني ضمانًا من المنصة")} testID="seller-verified-badge" /> : null}</View>
                 {blocked && <Text style={[s.muted, { color: "#DC2626", fontWeight: "800" }]} testID="seller-blocked-status">{t("هذا المستخدم محظور")}</Text>}
                 {(seller.store_description || seller.bio) ? <Text style={s.bio}>{seller.store_description || seller.bio}</Text> : null}
