@@ -137,7 +137,10 @@ def _num(value) -> Optional[float]:
         return None
     try:
         num = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # OverflowError: a huge int from JSON (e.g. 10**400 in
+        # custom_fields) is finite as an int but too large for float;
+        # it must read as an invalid number (422), not crash (500).
         return None
     return num if math.isfinite(num) else None
 
