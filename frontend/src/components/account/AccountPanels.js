@@ -275,7 +275,8 @@ export function AiAssistantHistoryPanel() {
     const [error, setError] = useState("");
     const load = useCallback(async () => {
         setError("");
-        const sid = localStorage.getItem("hp_ai_session_id");
+        let sid = null;
+        try { sid = localStorage.getItem("hp_ai_session_id"); } catch (_) { /* blocked storage: no local session */ }
         if (!sid) { setRows([]); return; }
         try {
             const { data } = await api.get("/ai/assistant/history", { params: { session_id: sid, limit: 50 } });
@@ -285,12 +286,13 @@ export function AiAssistantHistoryPanel() {
     useEffect(() => { load(); }, [load]);
     const [clearing, setClearing] = useState(false);
     const clear = async () => {
-        const sid = localStorage.getItem("hp_ai_session_id");
+        let sid = null;
+        try { sid = localStorage.getItem("hp_ai_session_id"); } catch (_) { /* blocked storage: clear UI only */ }
         setClearing(true);
         try {
             if (sid) await api.delete("/ai/assistant/history", { params: { session_id: sid } });
-            localStorage.removeItem("hp_ai_session_id");
-            localStorage.removeItem("hp_ai_history");
+            try { localStorage.removeItem("hp_ai_session_id"); } catch (_) {}
+            try { localStorage.removeItem("hp_ai_history"); } catch (_) {}
             setRows([]);
             toast.success(tr("تم مسح سجل المساعد"));
         } catch (e) { toast.error(errText(e, tr("تعذر مسح سجل المساعد"))); }
