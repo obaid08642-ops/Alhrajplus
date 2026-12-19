@@ -506,7 +506,9 @@ function ChatThread({
 
   const queueForRetry = useCallback(async (item) => {
     try {
-      const existing = JSON.parse(await AsyncStorage.getItem(outboxKey) || "[]");
+      const parsed = JSON.parse(await AsyncStorage.getItem(outboxKey) || "[]");
+      const existing = Array.isArray(parsed)
+        ? parsed.filter(x => x && typeof x === "object") : [];
       const next = [...existing.filter(x => x.client_message_id !== item.client_message_id), item].slice(-50);
       await AsyncStorage.setItem(outboxKey, JSON.stringify(next));
     } catch (_) {}
@@ -517,7 +519,11 @@ function ChatThread({
     // only while the socket is connected left an entire conversation stuck
     // whenever a network/proxy blocked WS upgrades but HTTPS still worked.
     let queued = [];
-    try { queued = JSON.parse(await AsyncStorage.getItem(outboxKey) || "[]"); } catch (_) { queued = []; }
+    try {
+      const parsed = JSON.parse(await AsyncStorage.getItem(outboxKey) || "[]");
+      queued = Array.isArray(parsed)
+        ? parsed.filter(x => x && typeof x === "object") : [];
+    } catch (_) { queued = []; }
     if (!queued.length) return;
     const remaining = [];
     for (const item of queued) {
