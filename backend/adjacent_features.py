@@ -38,6 +38,7 @@ import math
 import re
 import statistics
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 # ------------------------------------------------------------------ utils
 
@@ -182,6 +183,28 @@ def validate_rental_terms(raw, *, price, image_count):
 SHORT_VIDEO_MAX_SECONDS = 90
 
 
+def _valid_poster_url(poster: str) -> bool:
+    """Site-relative path or absolute http(s) URL only. A bare
+    startswith("/") also admitted "//evil.example/x.jpg" (and the
+    backslash form browsers normalise to it) — a protocol-relative
+    off-site poster stored on the listing — plus malformed hosts,
+    invalid ports and userinfo credentials in absolute URLs."""
+    if len(poster) > 2048 or "\\" in poster \
+            or any(ord(c) <= 0x20 for c in poster):
+        return False
+    if poster.startswith("/"):
+        return not poster.startswith("//")
+    if not poster.startswith(("https://", "http://")):
+        return False
+    try:
+        parts = urlparse(poster)
+        return bool(parts.hostname) and not parts.username \
+            and not parts.password \
+            and (parts.port is None or 1 <= parts.port <= 65535)
+    except ValueError:
+        return False
+
+
 def validate_short_video(raw, *, videos):
     """Short-video flag over the existing video pipeline. Duration is
     client-declared (no transcoding probe exists locally); the bound
@@ -203,8 +226,7 @@ def validate_short_video(raw, *, videos):
             "short_video.duration_seconds: الفيديو القصير حتى "
             f"{SHORT_VIDEO_MAX_SECONDS} ثانية")
     poster = str(raw.get("poster_url") or "").strip() or None
-    if poster and (len(poster) > 2048
-                   or not poster.startswith(("https://", "http://", "/"))):
+    if poster and not _valid_poster_url(poster):
         raise ValueError("short_video.poster_url: رابط غير صالح")
     return {"enabled": True,
             "duration_seconds": round(float(duration), 1),
