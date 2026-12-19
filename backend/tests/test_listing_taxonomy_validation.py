@@ -84,6 +84,16 @@ def test_boolean_and_multi_normalize():
     assert out["elevator"] is True
 
 
+def test_boolean_unhashable_value_rejected_not_crash():
+    # A dict/list boolean (hostile or buggy client) must be a 422-style
+    # validation error, not a TypeError from the alias dict lookup.
+    for bad in ({"x": 1}, [1]):
+        _, errors = validate_custom_fields(
+            "realestate", "apartment",
+            {"deal_type": "rent", "area_m2": 90, "elevator": bad})
+        assert any("elevator" in e for e in errors), (bad, errors)
+
+
 def test_required_enforced_on_create_not_edit():
     _, errors = validate_custom_fields(
         "cars", "cars_used", {"brand": "Toyota"}, enforce_required=True)
