@@ -107,3 +107,19 @@ async def _cooldowns_roundtrip():
 
     await orch._persist_cooldown("gemini", None)
     assert "gemini" not in (state.doc.get("until") or {})
+
+
+def test_normalise_urls_skips_malformed_host_and_port_not_crash():
+    urls = [
+        "https://[::1/listing/x",
+        "https://example.com:abc/listing/x",
+        "https://example.com:99999/listing/x",
+        "https://example.com:0/listing/x",
+        "https://user:pass@example.com/listing/x",
+        "https://example.com/listing/ok",
+        "https://example.com:8443/listing/ok-port",
+    ]
+    assert seo_submitter._normalise_urls(urls, "example.com") == [
+        "https://example.com/listing/ok",
+        "https://example.com:8443/listing/ok-port",
+    ]
