@@ -22,6 +22,15 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import { colors, shadow } from "../theme";
 
+// FlatList perf defaults — defined once at module scope (same values as
+// MoreScreens/OtherScreens FLAT_PERF).
+const FLAT_PERF = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 8,
+  windowSize: 7,
+  removeClippedSubviews: true
+};
+
 function fmtWhen(value, lang) {
   if (!value) return "";
   const d = new Date(value);
@@ -131,6 +140,7 @@ export function PriceAlertsScreen({ navigation }) {
       <FlatList
         data={rows}
         keyExtractor={(x) => String(x.id || x.listing_id)}
+        {...FLAT_PERF}
         contentContainerStyle={s.content}
         refreshing={loading}
         onRefresh={load}
@@ -219,6 +229,7 @@ export function SessionsScreen({ navigation }) {
       <FlatList
         data={rows}
         keyExtractor={(x) => String(x.id)}
+        {...FLAT_PERF}
         contentContainerStyle={s.content}
         refreshing={loading}
         onRefresh={load}
@@ -316,6 +327,7 @@ export function SupportTicketDetailScreen({ route }) {
           <FlatList
             data={messages}
             keyExtractor={(x, i) => String(x.id || i)}
+        {...FLAT_PERF}
             contentContainerStyle={s.content}
             refreshing={loading}
             onRefresh={load}
@@ -379,6 +391,7 @@ export function ReferralLeaderboardScreen() {
       <FlatList
         data={rows}
         keyExtractor={(x, i) => `${x.name || "user"}-${i}`}
+        {...FLAT_PERF}
         contentContainerStyle={s.content}
         refreshing={loading}
         onRefresh={load}
@@ -440,6 +453,7 @@ export function CallHistoryScreen({ navigation }) {
       <FlatList
         data={rows}
         keyExtractor={(x) => String(x.id)}
+        {...FLAT_PERF}
         contentContainerStyle={s.content}
         refreshing={loading}
         onRefresh={load}

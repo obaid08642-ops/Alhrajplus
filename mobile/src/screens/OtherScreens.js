@@ -19,7 +19,7 @@ const FLAT_PERF = {
   windowSize: 7,
   removeClippedSubviews: true
 };
-const keyExtractor = x => String(x?.id || x?._tempKey || Math.random());
+const keyExtractor = (x, i) => String(x?.id || x?._tempKey || `row-${i}`);
 function LoadingBlock() {
   return <View style={styles.center}><ActivityIndicator color={theme.colors.primary} size="large" /></View>;
 }

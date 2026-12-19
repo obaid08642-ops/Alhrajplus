@@ -4,6 +4,15 @@ import { useEffect, useRef, useState, useCallback, useMemo, useLayoutEffect } fr
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useI18n } from "../I18nContext";
 import { View, Text, FlatList, TextInput, TouchableOpacity, Image, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, StatusBar, StyleSheet, RefreshControl, Modal, Linking, PanResponder, Animated } from "react-native";
+
+// FlatList perf defaults — defined once at module scope (same values as
+// MoreScreens/OtherScreens FLAT_PERF).
+const FLAT_PERF = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 8,
+  windowSize: 7,
+  removeClippedSubviews: true
+};
 import { LinearGradient } from "expo-linear-gradient";
 import { SvgXml } from "react-native-svg";
 import { CHAT_BG_SVG } from "../components/chatBgSvg";
@@ -28,6 +37,7 @@ import { useThemeMode } from "../ThemeContext";
 import { colors, radius, shadow } from "../theme";
 import NativeVoiceCall from "../components/NativeVoiceCall";
 import PriceDisplay, { priceLabel } from "../components/PriceDisplay";
+import { thumbUrl } from "../imageUrl";
 import ChatSafetyBannerMobile, { ChatBlockedNoticeMobile, parseChatBlocked } from "../components/ChatSafetyBannerMobile";
 import SafetyNoticeMobile from "../components/SafetyNoticeMobile";
 import { ViewingProposeModal } from "../components/TrustBitsMobile";
@@ -322,13 +332,13 @@ export default function ChatScreen() {
                     <TextInput value={search} onChangeText={setSearch} placeholder={t("ابحث عن محادثة...")} placeholderTextColor={colors.textMuted} style={s.searchInput} />
                 </TouchableOpacity>
             </View>
-            {starred !== null ? <FlatList data={starred} keyExtractor={m => m.id} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text style={{ padding: 24, textAlign: "center", color: colors.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified })} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: colors.border, opacity: c ? 1 : 0.6 }}><Star size={16} color="#F59E0B" fill="#F59E0B" /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: colors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: colors.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos ? <ActivityIndicator color={colors.primary} style={{
+            {starred !== null ? <FlatList data={starred} keyExtractor={m => m.id} {...FLAT_PERF} testID="chat-starred-list" contentContainerStyle={{ paddingBottom: 130 }} ListEmptyComponent={<Text style={{ padding: 24, textAlign: "center", color: colors.textMuted }}>{t("لا توجد بيانات بعد")}</Text>} renderItem={({ item: m }) => { const c = convos.find(x => x.id === m.convo_id); return <TouchableOpacity disabled={!c} testID={`starred-msg-${m.id}`} onPress={() => c && openThread({ id: c.other_id, name: c.other_name, avatar: c.other_avatar, verified: c.other_verified })} style={{ flexDirection: "row", gap: 8, padding: 14, minHeight: 44, borderBottomWidth: 1, borderBottomColor: colors.border, opacity: c ? 1 : 0.6 }}><Star size={16} color="#F59E0B" fill="#F59E0B" /><View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={{ color: colors.text, fontSize: 14 }}>{m.text || t("محادثة")}</Text><Text style={{ color: colors.textMuted, fontSize: 11 }}>{c?.other_name || ""} {(m.ts || m.created_at || "").slice(0, 16).replace("T", " ")}</Text></View></TouchableOpacity>; }} /> : loadingConvos ? <ActivityIndicator color={colors.primary} style={{
       marginTop: 30
     }} /> : filtered.length === 0 ? <View style={s.empty}>
                     <View style={s.emptyIcon}><Send size={32} color={colors.primary} /></View>
                     <Text style={s.emptyTitle}>{search ? t("لا نتائج") : t("لا توجد محادثات بعد")}</Text>
                     <Text style={s.emptySub}>{t("تواصل مع البائعين من صفحة الإعلان")}</Text>
-                </View> : <FlatList data={filtered} keyExtractor={c => c.id} contentContainerStyle={{
+                </View> : <FlatList data={filtered} keyExtractor={c => c.id} {...FLAT_PERF} contentContainerStyle={{
       paddingBottom: 130
     }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
       setRefreshing(true);
@@ -356,7 +366,7 @@ function ConvoRow({
   return <TouchableOpacity onPress={onPress} onLongPress={onLongPress} activeOpacity={0.7} style={s.convoRow} testID={`convo-row-${convo.id}`}>
             <View style={s.avatarWrap}>
                 {convo.other_avatar ? <Image source={{
-        uri: convo.other_avatar
+        uri: thumbUrl(convo.other_avatar, 200)
       }} style={s.avatar} /> : <LinearGradient colors={[colors.primary, "#7CCAEC"]} style={s.avatarGrad}>
                         <Text style={s.avatarText}>{(convo.other_name || "?").slice(0, 1)}</Text>
                     </LinearGradient>}
@@ -1146,7 +1156,7 @@ function ChatThread({
                 </TouchableOpacity>
                 <View style={s.threadAvatar}>
                     {other.avatar ? <Image source={{
-          uri: other.avatar
+          uri: thumbUrl(other.avatar, 200)
         }} style={{
           width: 38,
           height: 38,
@@ -1233,7 +1243,7 @@ function ChatThread({
       id: listing.id
     })} activeOpacity={0.85} style={s.listingPill} testID="chat-listing-pill">
                     {listing.images?.[0] && <Image source={{
-        uri: listing.images[0]
+        uri: thumbUrl(listing.images[0], 200)
       }} style={s.listingThumb} />}
                     <View style={{
         flex: 1
@@ -1514,7 +1524,7 @@ function ForwardPicker({ src, onClose, currentUser, onForwarded }) {
                 <Text style={s.fwdTitle}>{t("إعادة توجيه إلى")}</Text>
                 {loading ? <ActivityIndicator color={colors.primary} style={{ padding: 20 }} /> :
                   list.length === 0 ? <Text style={s.fwdEmpty}>{t("لا توجد محادثات")}</Text> :
-                  <FlatList data={list} keyExtractor={c => c.id} renderItem={({ item }) => (
+                  <FlatList data={list} keyExtractor={c => c.id} {...FLAT_PERF} renderItem={({ item }) => (
                     <TouchableOpacity onPress={() => send({ id: item.other_id, name: item.other_name })} style={s.fwdRow} testID={`fwd-to-${item.other_id}`}>
                         <Text style={s.fwdName}>{item.other_name || t("مستخدم")}</Text>
                         <Text style={s.fwdSub} numberOfLines={1}>{item.last_message || ""}</Text>
@@ -1694,13 +1704,13 @@ function MessageBubble({
                     </View>}
                 {isImage && url ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t("عرض الصورة")} onPress={() => onImagePress?.(url)} activeOpacity={0.9}>
                         <Image source={{
-          uri: url
+          uri: thumbUrl(url, 660)
         }} style={s.bubbleImg} resizeMode="cover" />
                     </TouchableOpacity> : isVoice && url ? <VoicePlayer url={url} isMine={isMine} duration_ms={m.voice_duration_ms} /> : isLocation && url ? (() => {
                         const expiresAt = m.location?.expires_at ? new Date(m.location.expires_at) : null;
                         const expired = shareStopped || (expiresAt && !Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() <= Date.now());
                         return <View>
-                        <TouchableOpacity onPress={() => Linking.openURL(url)} style={s.locationBubble} testID={liveShareId ? `live-location-${liveShareId}` : undefined}>
+                        <TouchableOpacity onPress={() => Linking.openURL(url).catch(() => {})} style={s.locationBubble} testID={liveShareId ? `live-location-${liveShareId}` : undefined}>
                         <MapPin size={14} color={isMine ? "#fff" : colors.primary} />
                         <Text style={[s.bubbleText, isMine && {
           color: "#fff"
@@ -1802,8 +1812,10 @@ function VoicePlayer({
     }
   };
   useEffect(() => {
-    if (!player) return;
+    if (!player || !playing) return undefined;
     // Fast tick (120ms) for smooth waveform animation while playing.
+    // Paused bubbles need no tick: toggle() keeps `playing` in sync with
+    // the player, and the tick itself flips it off at clip end.
     const interval = setInterval(() => {
       if (player.playing !== playing) setPlaying(player.playing);
       const dur = player.duration || (duration_ms ? duration_ms / 1000 : 0);
@@ -1874,11 +1886,11 @@ function Dot({
 }) {
   const [bright, setBright] = useState(false);
   useEffect(() => {
+    let id = null;
     const start = setTimeout(() => {
-      const id = setInterval(() => setBright(b => !b), 500);
-      return () => clearInterval(id);
+      id = setInterval(() => setBright(b => !b), 500);
     }, delay);
-    return () => clearTimeout(start);
+    return () => { clearTimeout(start); if (id) clearInterval(id); };
   }, [delay]);
   return <View style={{
     width: 6,

@@ -31,6 +31,15 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 import api from "../api";
 
+// FlatList perf defaults — defined once at module scope (same values as
+// MoreScreens/OtherScreens FLAT_PERF).
+const FLAT_PERF = {
+  initialNumToRender: 8,
+  maxToRenderPerBatch: 8,
+  windowSize: 7,
+  removeClippedSubviews: true
+};
+
 // Country-specific level hierarchies (2A kinds in parentheses).
 //   EG: adm1 governorate → adm2 city/markaz → adm3 district → city village
 //   SA: adm1 region → adm2 city → adm3 district
@@ -185,6 +194,15 @@ export default function LocationPicker({ country = "SA", value, onChange, cityFi
   const cityDebounceRef = useRef(null);
   const debounceRef = useRef(null);
   const requestRef = useRef(0);
+
+  // Unmount: cancel pending debounced searches and invalidate any
+  // in-flight children request so nothing fetches or setStates after
+  // the picker is gone.
+  useEffect(() => () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (cityDebounceRef.current) clearTimeout(cityDebounceRef.current);
+    requestRef.current += 1;
+  }, []);
 
   // Country switch resets: nodes from another country never display.
   const sel = useMemo(() => {
@@ -398,6 +416,7 @@ export default function LocationPicker({ country = "SA", value, onChange, cityFi
             <FlatList
               data={options}
               keyExtractor={(it) => String(it.id)}
+              {...FLAT_PERF}
               renderItem={({ item }) => {
                 const isCur = sel[item.level || openLevel]?.id === item.id;
                 return (
