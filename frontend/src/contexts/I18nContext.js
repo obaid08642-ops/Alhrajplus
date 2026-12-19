@@ -328,8 +328,14 @@ function detectDeviceLanguage() {
     return "ar";
 }
 
-const _storedLang = typeof window !== "undefined" ? localStorage.getItem("hp_lang") : null;
-const _manualLang = typeof window !== "undefined" ? localStorage.getItem("hp_lang_manual") === "1" : false;
+// Blocked storage (privacy/iframe contexts) throws on access; language
+// seeding must fall back to device detection instead of crashing boot.
+function _safeGet(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }
+function _safeSet(key, value) { try { localStorage.setItem(key, value); } catch (_) {} }
+function _safeRemove(key) { try { localStorage.removeItem(key); } catch (_) {} }
+
+const _storedLang = typeof window !== "undefined" ? _safeGet("hp_lang") : null;
+const _manualLang = typeof window !== "undefined" ? _safeGet("hp_lang_manual") === "1" : false;
 // Only a supported language may seed module state; anything else in
 // localStorage (corrupt/tampered/legacy) falls back to device detection.
 let _currentLang = (_manualLang && Object.prototype.hasOwnProperty.call(TRANSLATIONS, _storedLang) && _storedLang) || detectDeviceLanguage();
@@ -356,10 +362,10 @@ export function tr(text) {
 }
 
 export function I18nProvider({ children }) {
-    const [manualLanguage, setManualLanguage] = useState(() => localStorage.getItem("hp_lang_manual") === "1");
+    const [manualLanguage, setManualLanguage] = useState(() => _safeGet("hp_lang_manual") === "1");
     const [lang, setLang] = useState(() => {
-        const manual = localStorage.getItem("hp_lang_manual") === "1";
-        const stored = localStorage.getItem("hp_lang");
+        const manual = _safeGet("hp_lang_manual") === "1";
+        const stored = _safeGet("hp_lang");
         return manual && Object.prototype.hasOwnProperty.call(TRANSLATIONS, stored)
             ? stored
             : detectDeviceLanguage();
@@ -382,12 +388,12 @@ export function I18nProvider({ children }) {
     useEffect(() => {
         document.documentElement.lang = lang;
         document.documentElement.dir = RTL_LANGS.includes(lang) ? "rtl" : "ltr";
-        localStorage.setItem("hp_lang", lang);
+        _safeSet("hp_lang", lang);
         _currentLang = lang;
     }, [lang]);
     useEffect(() => {
         const syncDeviceLanguage = () => {
-            if (localStorage.getItem("hp_lang_manual") === "1") return;
+            if (_safeGet("hp_lang_manual") === "1") return;
             const next = detectDeviceLanguage();
             setLang((current) => current === next ? current : next);
         };
@@ -422,7 +428,7 @@ export function I18nProvider({ children }) {
     };
     const chooseLanguage = (next) => {
         if (next === "auto") {
-            localStorage.removeItem("hp_lang_manual");
+            _safeRemove("hp_lang_manual");
             setManualLanguage(false);
             const detected = detectDeviceLanguage();
             setLang(detected);
@@ -430,7 +436,7 @@ export function I18nProvider({ children }) {
             return;
         }
         if (!next || !Object.prototype.hasOwnProperty.call(TRANSLATIONS, next)) return;
-        localStorage.setItem("hp_lang_manual", "1");
+        _safeSet("hp_lang_manual", "1");
         setManualLanguage(true);
         setLang(next);
         syncProfileLanguage(next);
