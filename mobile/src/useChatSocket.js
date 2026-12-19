@@ -28,7 +28,13 @@ async function readToken() {
             if (t) return t;
         }
     } catch (_) {}
-    return AsyncStorage.getItem(TOKEN_KEY);
+    // Guard the AsyncStorage fallback like the SecureStore branch above:
+    // an unguarded rejection here propagated out of connect() (called
+    // fire-and-forget from useEffect/scheduleRetry), surfacing as an
+    // unhandled rejection and leaving the socket disconnected with no
+    // retry scheduled. undefined (vs null = no token / guest) signals a
+    // transient storage failure so connect() can schedule a retry.
+    return AsyncStorage.getItem(TOKEN_KEY).catch(() => undefined);
 }
 
 export function useChatSocket() {
@@ -47,6 +53,7 @@ export function useChatSocket() {
 
     const connect = useCallback(async () => {
         const token = await readToken();
+        if (token === undefined) { scheduleRetry(); return; }
         if (!token || !BACKEND_URL) return;
         const url = `${BACKEND_URL.replace(/^http/i, "ws")}/api/ws/chat?token=${encodeURIComponent(token)}`;
         let ws;
