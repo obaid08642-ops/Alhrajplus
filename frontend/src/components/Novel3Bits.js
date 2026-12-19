@@ -19,6 +19,15 @@ const card = "bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 
 const titleCls = "font-arabic font-bold text-[var(--text)]";
 const muted = "text-xs text-[var(--text-muted)]";
 
+// Local (not UTC) today as YYYY-MM-DD: toISOString() is UTC, so in
+// UTC+2/+3 markets an odometer entry added after local midnight was
+// dated the previous day.
+function localToday() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 function fail(e) {
     toast.error(formatApiError(e.response?.data?.detail)
         || tr("تعذر تنفيذ الإجراء"));
@@ -344,10 +353,10 @@ export function Novel3Hub({ user, countryCode }) {
                         onChange={(e) => setKm(e.target.value)}
                         placeholder={tr("قراءة العداد")} />
                     <button type="button" className={btn}
-                        disabled={!lid || !km}
+                        disabled={!lid || !km.trim() || !Number.isFinite(Number(km)) || Number(km) < 0 || Number(km) > 2000000}
                         onClick={() => show("car-add", api.put(
                             `/listings/${lid}/car-timeline`,
-                            { entries: [{ date: new Date().toISOString().slice(0, 10),
+                            { entries: [{ date: localToday(),
                                           odometer_km: Number(km) }] }))}>
                         {tr("إضافة قراءة عداد")}
                     </button>

@@ -13,6 +13,15 @@ import { useI18n } from "../I18nContext";
 import MyListingPickerMobile from "./MyListingPickerMobile";
 import { useNavigation } from "@react-navigation/native";
 
+// Local (not UTC) today as YYYY-MM-DD: toISOString() is UTC, so in
+// UTC+2/+3 markets an odometer entry added after local midnight was
+// dated the previous day.
+function localToday() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 export function Novel3Hub({ user }) {
     const { t } = useI18n();
     const navigation = useNavigation();
@@ -315,9 +324,10 @@ export function Novel3Hub({ user }) {
                         ["إضافة قراءة عداد", () => show(api.put( // i18n-data: t()/tr() key or canonical copy
                             `/listings/${lid}/car-timeline`,
                             { entries: [{
-                                date: new Date().toISOString().slice(0, 10),
+                                date: localToday(),
                                 odometer_km: Number(km) }] })),
-                         lid && km],
+                         lid && km.trim() && Number.isFinite(Number(km))
+                             && Number(km) >= 0 && Number(km) <= 2000000],
                         ["نشر قصة الصفقة", () => show(api.post( // i18n-data: t()/tr() key or canonical copy
                             `/deal-confirmations/${dealId.trim()}/story`,
                             { note: "", consent_public: true })),
