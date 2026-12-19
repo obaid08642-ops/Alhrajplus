@@ -25,7 +25,8 @@ export default function SmartAppBanner() {
         // Hide inside the actual native app (Expo ships a UA token).
         if (/HarajPlusApp|Expo/i.test(ua)) return;
         setPlatform(detectPlatform());
-        const dismissedAt = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10);
+        let dismissedAt = 0;
+        try { dismissedAt = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10); } catch (_) { /* blocked storage: show banner */ }
         const stillSnoozed = dismissedAt && Date.now() - dismissedAt < SNOOZE_DAYS * 86400000;
         if (stillSnoozed) return;
         setVisible(true);
@@ -33,7 +34,7 @@ export default function SmartAppBanner() {
 
     const dismiss = (e) => {
         e?.stopPropagation();
-        localStorage.setItem(STORAGE_KEY, String(Date.now()));
+        try { localStorage.setItem(STORAGE_KEY, String(Date.now())); } catch (_) { /* still hide below */ }
         setVisible(false);
     };
 
@@ -54,7 +55,7 @@ export default function SmartAppBanner() {
             if (document.visibilityState === "visible" && storeUrl) {
                 window.location.href = storeUrl;
             }
-            localStorage.setItem(STORAGE_KEY, String(start));
+            try { localStorage.setItem(STORAGE_KEY, String(start)); } catch (_) { /* snooze is best-effort */ }
         }, 1200);
     };
 
