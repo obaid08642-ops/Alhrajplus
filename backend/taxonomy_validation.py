@@ -392,7 +392,10 @@ def normalize_value(field, value):
     if ftype == "boolean":
         if isinstance(value, bool):
             return True, value, None
-        target = tx.LEGACY_VALUE_ALIASES.get(key, {}).get(value)
+        # Alias keys are strings; a dict/list value must fall through to
+        # the 422 below, not crash the lookup as unhashable (500).
+        target = tx.LEGACY_VALUE_ALIASES.get(key, {}).get(value) \
+            if isinstance(value, str) else None
         if isinstance(target, bool):
             return True, target, None
         if isinstance(value, str) and value.strip().lower() in ("true", "false"):
