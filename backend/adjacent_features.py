@@ -55,10 +55,21 @@ def parse_dt(value):
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def _finite_number(value) -> bool:
+    """True for a finite int/float (never bool). A huge JSON int
+    (10**400) makes float() raise OverflowError, not ValueError, so
+    an unguarded isfinite(float(value)) escapes the endpoints'
+    ValueError -> 422 mapping as a 500; treat it as not finite."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
 def _finite_positive(value) -> bool:
-    return (isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and math.isfinite(float(value)) and float(value) > 0)
+    return _finite_number(value) and float(value) > 0
 
 
 def _clean_text(value, lo, hi, field):
@@ -149,7 +160,7 @@ def validate_rental_terms(raw, *, price, image_count):
     if deposit is not None:
         if isinstance(deposit, bool) \
                 or not isinstance(deposit, (int, float)) \
-                or not math.isfinite(float(deposit)) \
+                or not _finite_number(deposit) \
                 or not (0 <= float(deposit) <= 1e12):
             raise ValueError("rental_terms.deposit_amount: قيمة غير صالحة")
         deposit = round(float(deposit), 2)
@@ -220,7 +231,7 @@ def validate_short_video(raw, *, videos):
     duration = raw.get("duration_seconds")
     if isinstance(duration, bool) \
             or not isinstance(duration, (int, float)) \
-            or not math.isfinite(float(duration)) \
+            or not _finite_number(duration) \
             or not (1 <= float(duration) <= SHORT_VIDEO_MAX_SECONDS):
         raise ValueError(
             "short_video.duration_seconds: الفيديو القصير حتى "
@@ -274,7 +285,7 @@ def bundle_totals(prices, discount_percent):
             "listing_ids: كل إعلان في الحزمة يحتاج سعرًا حقيقيًا")
     pct = discount_percent
     if isinstance(pct, bool) or not isinstance(pct, (int, float)) \
-            or not math.isfinite(float(pct)) \
+            or not _finite_number(pct) \
             or not (BUNDLE_MIN_DISCOUNT <= float(pct)
                     <= BUNDLE_MAX_DISCOUNT):
         raise ValueError("discount_percent: نسبة غير صالحة (١–٩٠٪)")

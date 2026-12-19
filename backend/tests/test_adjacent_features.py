@@ -281,3 +281,24 @@ def test_rereview_contracts():
     assert "_adj.vacation_active(_vac)" in src
     # Rental condition photos obey signed-upload ownership.
     assert "_validate_listing_media_for_user(user, photos, [], None)" in src
+
+
+def test_huge_json_int_is_value_error_not_overflow():
+    """10**400 in a raw-dict field: float() raises OverflowError,
+    which escapes the endpoints' ValueError -> 422 mapping as a
+    500. Every numeric entry point must reject it as ValueError."""
+    huge = 10 ** 400
+    with pytest.raises(ValueError):
+        adj.validate_barter(
+            {"want_category": "cars", "want_text": "سيارة بديلة",
+             "estimated_value": huge},
+            category="phones", title="هاتف")
+    with pytest.raises(ValueError):
+        adj.validate_rental_terms({"deposit_amount": huge},
+                                  price=100, image_count=3)
+    with pytest.raises(ValueError):
+        adj.validate_short_video(
+            {"enabled": True, "duration_seconds": huge},
+            videos=["https://x/v.mp4"])
+    with pytest.raises(ValueError):
+        adj.bundle_totals([100, 200], huge)
