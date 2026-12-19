@@ -1,0 +1,133 @@
+appId: com.harajplus.app
+---
+# Auth MFA / notification-settings / sessions / storefront / seller
+# dashboard / my-applications chrome (MoreScreens.js,
+# JourneyScreens.js, SellerOpsScreens.js, JobsScreens.js) that no
+# flow 01-149 referenced. Assert-only: NO toggle flipped, NO code
+# typed, NO enroll/disable/regenerate/save/logout tap. MFA branch
+# ids are mutually exclusive (enabled vs not), so all are
+# optional:true except the sessions row. Needs staging secrets
+# E2E_EMAIL/E2E_PASSWORD.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- openLink: harajplus://settings/mfa
+- extendedWaitUntil:
+    visible:
+      id: "mfa-security-screen"
+    timeout: 60000
+- assertVisible:
+    id: "mobile-mfa-sessions"
+- assertVisible:
+    id: "mobile-mfa-enroll"
+    optional: true
+- assertVisible:
+    id: "mobile-mfa-recovery-remaining"
+    optional: true
+- assertVisible:
+    id: "mobile-mfa-recovery-code"
+    optional: true
+- assertVisible:
+    id: "mobile-mfa-recovery-regenerate"
+    optional: true
+- assertVisible:
+    id: "mobile-mfa-disable-code"
+    optional: true
+- assertVisible:
+    id: "mobile-mfa-enroll-code"
+    optional: true
+- assertVisible:
+    id: "mobile-mfa-enroll-verify"
+    optional: true
+- assertVisible:
+    id: "mobile-mfa-recovery-codes"
+    optional: true
+- takeScreenshot: auth-mfa-153
+- openLink: harajplus://settings/notifications
+- extendedWaitUntil:
+    visible:
+      id: "notif-settings-screen"
+    timeout: 60000
+# Switches render after prefs load; asserted, never flipped.
+- scrollUntilVisible:
+    element:
+      id: "notif-toggle-price_alerts"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+    optional: true
+- assertVisible:
+    id: "notif-toggle-category_alerts"
+    optional: true
+- assertVisible:
+    id: "notif-toggle-messages"
+    optional: true
+- assertVisible:
+    id: "notif-toggle-listing_status"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "notif-toggle-jobs"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+    optional: true
+- assertVisible:
+    id: "notif-toggle-deals"
+    optional: true
+- openLink: harajplus://settings/sessions
+- extendedWaitUntil:
+    visible:
+      id: "sessions"
+    timeout: 60000
+- assertVisible:
+    id: "sessions-logout-all"
+    optional: true
+- assertVisible:
+    id: "session-.+"
+    optional: true
+- openLink: harajplus://settings/storefront
+- extendedWaitUntil:
+    visible:
+      id: "storefront-save"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "storefront-preview"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- openLink: harajplus://seller-dashboard
+- extendedWaitUntil:
+    visible:
+      id: "seller-dashboard"
+    timeout: 60000
+- assertVisible:
+    id: "seller-ops-refresh"
+# Dashboard sections render only with matching listing data.
+- assertVisible:
+    id: "dashboard-reconfirm"
+    optional: true
+- assertVisible:
+    id: "dashboard-expiring"
+    optional: true
+- assertVisible:
+    id: "dashboard-rejected"
+    optional: true
+- assertVisible:
+    id: "dashboard-listing-offers"
+    optional: true
+- assertVisible:
+    id: "dashboard-discovery-profile"
+    optional: true
+- openLink: harajplus://my-applications
+- extendedWaitUntil:
+    visible:
+      id: "my-applications-screen"
+    timeout: 60000
+- assertVisible:
+    id: "application-row"
+    optional: true
+- assertVisible:
+    id: "applications-load-more"
+    optional: true
+- takeScreenshot: auth-settings-dashboard-153

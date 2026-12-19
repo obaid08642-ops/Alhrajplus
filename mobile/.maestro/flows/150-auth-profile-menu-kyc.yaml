@@ -1,0 +1,233 @@
+appId: com.harajplus.app
+---
+# Auth profile: hero switcher, verification/referral cards, KYC panel
+# chrome and every unconditional authed menu row (ProfileScreen.js)
+# that no flow 01-149 referenced. Assert-only: NO row is tapped, so
+# nothing navigates, toggles, resends or logs out. Conditional ids
+# (verification data, referral code, unverified email, admin role,
+# KYC flag) are optional:true. KYC fields are asserted, never filled
+# or submitted. Needs staging secrets E2E_EMAIL/E2E_PASSWORD.
+# tags: auth
+- runFlow: ../subflows/login.yaml
+- tapOn:
+    id: "tab-ProfileTab"
+- extendedWaitUntil:
+    visible:
+      id: "profile-country-switcher"
+    timeout: 60000
+- assertVisible:
+    id: "profile-verification-card"
+    optional: true
+# KYC panel renders only when the owner flag/status enables it
+# (KycPanelMobile.js returns null otherwise); all optional.
+- assertVisible:
+    id: "kyc-panel"
+    optional: true
+- assertVisible:
+    id: "kyc-doc-number"
+    optional: true
+- assertVisible:
+    id: "kyc-pick-front"
+    optional: true
+- assertVisible:
+    id: "kyc-consent"
+    optional: true
+- assertVisible:
+    id: "kyc-submit"
+    optional: true
+- assertVisible:
+    id: "kyc-status"
+    optional: true
+- assertVisible:
+    id: "kyc-badge-active"
+    optional: true
+- assertVisible:
+    id: "kyc-withdraw"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "menu-seller-dashboard"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- assertVisible:
+    id: "profile-copy-referral"
+    optional: true
+- assertVisible:
+    id: "profile-referral-leaderboard"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "menu-my-reports"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-viewings"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-adjacent"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-trust"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-guides"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-seller-tools"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-hidden-listings"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-verify-seller"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-compare"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-market-report"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-buy-requests"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-my-applications"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "menu-my-cars"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+# Admin rows render only for admin accounts; optional.
+- assertVisible:
+    id: "menu-admin-dashboard"
+    optional: true
+- assertVisible:
+    id: "menu-admin-mfa-required"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "profile-watchlist"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-price-alerts"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-sessions"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-mfa"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-call-history"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-leaderboard"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-storefront"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-support"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+# Resend row renders only while the email is unverified; optional,
+# and never tapped (tapping would send mail).
+- assertVisible:
+    id: "profile-resend-verification"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "profile-phone-verification"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-toggle-phone"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-safety"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-refunds"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-download-card"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "profile-version"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- takeScreenshot: auth-profile-menu-150
