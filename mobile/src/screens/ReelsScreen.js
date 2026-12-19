@@ -13,6 +13,7 @@ import { useAuth } from "../AuthContext";
 import { useCountry } from "../CountryContext";
 import PriceDisplay from "../components/PriceDisplay";
 import { LISTINGS_PAGE_LIMIT, listingPageState, appendUniqueById } from "../cursorPaging";
+import { setFavoriteCached } from "../listingFlags";
 const {
   height: SCREEN_H,
   width: SCREEN_W
@@ -200,6 +201,9 @@ export default function ReelsScreen() {
               data={items}
               keyExtractor={x => x.id}
               pagingEnabled
+              initialNumToRender={2}
+              maxToRenderPerBatch={2}
+              windowSize={3}
               showsVerticalScrollIndicator={false}
               snapToInterval={REEL_H}
               snapToAlignment="start"
@@ -296,6 +300,7 @@ function ReelItem({
       const now = !!data?.favorited;
       setLikes(n => Math.max(0, n + (now === liked ? 0 : now ? 1 : -1)));
       setLiked(now);
+      setFavoriteCached(user.id, item.id, now);
     } catch (_) {}
   };
   const onShare = async () => {
