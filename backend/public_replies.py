@@ -39,6 +39,13 @@ ANSWER_EDIT_LIMIT = 5
 REPORT_RATE_LIMIT = 10
 RATE_WINDOW_MINUTES = 10
 
+# IDNA label separators browsers accept in a host: U+3002 (。),
+# U+FF61 (｡), U+FF0E (．) and U+2024 (․) resolve exactly like "."
+# when a reader copies evil。com into a browser, so they count as
+# the dot everywhere a link/e-mail is recognised below. Without
+# this, evil。com/pay and ahmed@gmail。com passed masking with no
+# flag at all (the chat block already treats them as dots).
+_DOT = r"[.。｡．․]"
 # Bare domains: generic TLDs + the ccTLDs of the markets served (a
 # Saudi/Egyptian seller's example.sa / example.com.eg is the common
 # case, not an edge case). Subdomain labels and :port/path are part of
@@ -48,17 +55,20 @@ _TLDS = (
     "app|xyz|top|link|live|club|vip|pro|name|website|tech|ai|dev|gg|tv|"
     "fm|us|uk|de|fr|ee|page|click|zip|mov|"
     "sa|eg|ae|kw|qa|om|bh|jo|lb|sy|iq|ye|ps|ma|dz|tn|ly|sd|"
-    "com\\.sa|com\\.eg|com\\.ae|com\\.kw|com\\.qa|com\\.om|com\\.bh|"
-    "com\\.jo|com\\.lb|co\\.uk"
+    f"com{_DOT}sa|com{_DOT}eg|com{_DOT}ae|com{_DOT}kw|com{_DOT}qa|"
+    f"com{_DOT}om|com{_DOT}bh|com{_DOT}jo|com{_DOT}lb|co{_DOT}uk"
 )
 _LINK_RE = re.compile(
-    r"(?i)\b(?:https?://|www\.)[^\s<>()\[\]]+"
-    r"|\b[\w.+-]+@[\w-]+\.[\w.-]+\b"
-    r"|\b(?:[\w-]+\.)+(?:" + _TLDS + r")\b(?::\d+)?(?:/[^\s<>()\[\]]*)?"
+    rf"(?i)\b(?:https?://|www{_DOT})[^\s<>()\[\]]+"
+    rf"|\b[\w.。｡．․+-]+@[\w-]+{_DOT}[\w.。｡．․-]+\b"
+    r"|\b(?:[\w-]+" + _DOT + r")+(?:" + _TLDS
+    + r")\b(?::\d+)?(?:/[^\s<>()\[\]]*)?"
     # Spaced/obfuscated forms: "example . com", "example dot com",
     # "ahmed at gmail dot com".
-    r"|\b[\w-]+\s*(?:\.|\bdot\b)\s*(?:" + _TLDS + r")\b(?:\s*/\s*[^\s<>()\[\]]*)?"
-    r"|\b[\w.+-]+\s+(?:at|@)\s+[\w-]+\s+(?:dot|\.)\s+(?:" + _TLDS + r")\b"
+    r"|\b[\w-]+\s*(?:" + _DOT + r"|\bdot\b)\s*(?:" + _TLDS
+    + r")\b(?:\s*/\s*[^\s<>()\[\]]*)?"
+    r"|\b[\w.。｡．․+-]+\s+(?:at|@)\s+[\w-]+\s+(?:dot|" + _DOT
+    + r")\s+(?:" + _TLDS + r")\b"
 )
 # Phone-like: 8+ digits (ASCII, Arabic-Indic, Persian or fullwidth)
 # allowing the usual separators incl. zero-width joiners used to break
