@@ -426,3 +426,38 @@ def test_quote_and_inventory_nonfinite_or_huge_do_not_crash():
     assert eco.inventory_allowed(10.9, cfg) == 2
     q = eco.feature_quote(15, 100, 16, cfg)
     assert q["final_cost"] == 23 and q["featured_share_pct"] == 16.0
+
+
+def test_bool_and_fractional_economy_config_do_not_mint_products():
+    # bool is an int subclass: cost/duration/strength True read as a
+    # real 1-coin/1h product, and 1.9 truncated to the same cheap
+    # product. Malformed admin/stored shapes are unusable (None),
+    # never a minted ladder; healthy products are unchanged.
+    for bad in (True, 1.9):
+        assert eco.normalize_products(
+            [{"id": "x", "cost": bad, "duration_hours": 1}]) is None
+        assert eco.normalize_products(
+            [{"id": "x", "cost": 15, "duration_hours": bad}]) is None
+        assert eco.normalize_products(
+            [{"id": "x", "cost": 15, "duration_hours": 1,
+              "strength": bad}]) is None
+    assert eco.normalize_products(
+        [{"id": "feature_1h", "cost": 15, "duration_hours": 1,
+          "strength": 1}]) == [{"id": "feature_1h", "cost": 15,
+                                "duration_hours": 1, "strength": 1}]
+    # Same bool/fractional law for milestone coins, and malformed
+    # stored config containers fail closed instead of crashing.
+    assert eco.milestones_due({True: True}, True) == []
+    assert eco.milestones_due({"5": 25.9}, 10) == []
+    assert eco.milestones_due([("5", 25)], 10) == []
+    assert eco.milestones_due({"5": 25}, 10) == [(5, 25)]
+    assert eco.resolve_product({"boost_products": "abc"}, "x") is None
+    assert eco.concurrent_limit(
+        {"level_concurrent_limits": [1, 2]}, 5) == 1
+    assert eco.level_discount_pct({"level_discounts": [1]}, 5) == 0
+    assert eco.compute_level(verified=True, approved_listings=0,
+                             qualified_invites=[25]) == 1
+    assert eco.listing_fingerprint(["x"]) == eco.listing_fingerprint({})
+    assert eco.listing_fingerprint(
+        {"title": "a", "images": "abc"}) == eco.listing_fingerprint(
+            {"title": "a", "images": []})
