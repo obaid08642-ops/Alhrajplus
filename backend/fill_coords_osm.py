@@ -164,6 +164,55 @@ _ALT_TAGS = ("alt_name", "alt_name:ar", "alt_name:en", "short_name",
 # old_name* deliberately excluded: historic names are not current evidence.
 
 
+def _finite_number(value):
+    return (isinstance(value, (int, float))
+            and not isinstance(value, bool) and math.isfinite(value))
+
+
+def _clean_feature(feat):
+    """One --features entry, or None when it is not usable evidence.
+
+    The features JSON is an operator-supplied intermediate (own
+    --extract output, possibly truncated or hand-filtered): a single
+    malformed entry must be refused, not crash the whole match and
+    lose every fill. Valid entries pass through unchanged; an entry
+    whose area_km2 is present but unreadable is refused outright (it
+    could otherwise bypass the huge-boundary-centroid guard), and
+    unreadable rings are dropped (containment simply unavailable,
+    the conservative direction)."""
+    if not isinstance(feat, dict):
+        return None
+    if feat.get("type") not in ("node", "way", "relation"):
+        return None
+    if not isinstance(feat.get("id"), int) \
+            or isinstance(feat.get("id"), bool):
+        return None
+    if not _finite_number(feat.get("lat")) \
+            or not _finite_number(feat.get("lng")):
+        return None
+    if not isinstance(feat.get("tags"), dict):
+        return None
+    if "area_km2" in feat and not _finite_number(feat["area_km2"]):
+        return None
+    if "rings" in feat:
+        rings = feat["rings"]
+        if not isinstance(rings, list) or not all(
+                isinstance(ring, list) and len(ring) >= 4 and all(
+                    isinstance(pt, (list, tuple)) and len(pt) == 2
+                    and _finite_number(pt[0]) and _finite_number(pt[1])
+                    for pt in ring)
+                for ring in rings):
+            feat = {k: v for k, v in feat.items() if k != "rings"}
+    return feat
+
+
+def _clean_features(features):
+    if not isinstance(features, (list, tuple)):
+        return []
+    return [clean for clean in (_clean_feature(f) for f in features)
+            if clean is not None]
+
+
 def haversine_km(lat1, lng1, lat2, lng2):
     p = math.pi / 180
     a = (math.sin((lat2 - lat1) * p / 2) ** 2
@@ -225,7 +274,7 @@ def _feature_rank(feat):
     type_rank = {"node": 0, "way": 1, "relation": 2}[feat["type"]]
     try:
         pop = -int(tags.get("population") or 0)
-    except ValueError:
+    except (TypeError, ValueError):
         pop = 0
     return (is_boundary, type_rank, pop, feat["id"])
 
@@ -265,13 +314,13 @@ def governorate_rings(nodes, features):
     """
     adm1 = [n for n in nodes if n["level"] == "adm1"]
     best = {}  # node id -> (admin_level, rings)
-    for feat in features:
+    for feat in _clean_features(features):
         tags = feat["tags"]
         if tags.get("boundary") != "administrative" or not feat.get("rings"):
             continue
         try:
             level = int(tags.get("admin_level", 99))
-        except ValueError:
+        except (TypeError, ValueError):
             continue
         if level > 6:
             continue
@@ -292,6 +341,7 @@ def match_country(nodes, features, cc):
     """Return (claims, stats). claims: node_id -> claim dict."""
     gulf = cc != "EG"
     bbox = _BBOX[cc]
+    features = _clean_features(features)
     by_id = {n["_id"]: n for n in nodes}
 
     def ancestors(node):
