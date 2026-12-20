@@ -2,6 +2,7 @@
 crash provider ordering / status / text() before any provider is tried."""
 import asyncio
 import os
+import time
 import sys
 import types
 
@@ -76,3 +77,21 @@ def test_malformed_text_overrides_and_valid_config_unchanged():
     assert out["text"] == "ok" and out["provider"] == "gemini"
     specs = _ordered({"providers": {"gemini": {"weight": 5, "daily_limit": 10}}})
     assert specs[0].weight == 5 and specs[0].daily_limit == 10
+
+
+def test_poisoned_persisted_cooldowns_do_not_pin_or_wipe_healthy():
+    now = time.time()
+    orch = m.AIOrchestrator(_DB({}))
+    orch.db.ai_provider_state = _Coll({"until": {
+        "bad": "abc", "huge": 10**400, "forever": float("inf"),
+        "far": now + 10 * 365 * 86400, "nan": float("nan"),
+        "bool": True, "gemini": now + 600}})
+    asyncio.run(orch._load_persisted_cooldowns())
+    # Only the healthy cooldown survives: poisoned entries neither
+    # abort the load nor pin a provider in cooldown forever.
+    assert set(orch._cooldown_until) == {"gemini"}
+    assert now < orch._cooldown_until["gemini"] <= now + 86400
+    orch.db.ai_provider_state = _Coll({"until": ["gemini"]})
+    orch._cooldown_until.clear()
+    asyncio.run(orch._load_persisted_cooldowns())
+    assert orch._cooldown_until == {}
