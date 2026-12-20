@@ -477,3 +477,27 @@ def test_config_defaults_slice_b(db):
     assert cfg["publish_hold_hours"] == 48
     assert cfg["referral_monthly_cap"] == 200
     assert cfg["level_discounts"] == {"3": 10, "4": 15}
+
+
+def test_poisoned_ledger_rows_do_not_crash_lot_replay():
+    # One non-dict row / non-dict metadata / bool amount among healthy
+    # rows must not crash the replay or invent a 1-coin lot.
+    entries = [
+        {"id": "a", "amount": 10, "created_at": "2026-01-01",
+         "metadata": {"expires_at": "2027-06-01T00:00:00+00:00"}},
+        "poison",
+        {"id": "b", "amount": 5, "created_at": "2026-01-02",
+         "metadata": "poison"},
+        {"id": "c", "amount": True, "created_at": "2026-01-03"},
+        {"id": "d", "amount": -3, "created_at": "2026-01-04"},
+    ]
+    lots = eco.remaining_lots(entries)
+    assert [(lot["lot_id"], lot["remaining"]) for lot in lots] == [
+        ("a", 7), ("b", 5)]
+    assert eco.remaining_lots("poison") == []
+    assert eco.is_earn_entry("poison") is False
+    assert eco.is_earn_entry({"amount": True}) is False
+    assert eco.is_earn_entry({"amount": 5, "purpose": "publish"}) is True
+    summary = eco.expiring_summary(entries, "poison")
+    assert summary["warning_days"] == 14
+    assert summary["expiring_soon_amount"] == 0
