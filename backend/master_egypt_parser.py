@@ -54,6 +54,20 @@ def _strip_contamination(raw: str) -> str:
     return "\n".join(out)
 
 
+def _s(v) -> str:
+    """Only a real string counts; anything else (number/null/list from a
+    hand-compiled entry) reads as absent instead of crashing .strip()/.get
+    chains or stringifying into a phantom id/name."""
+    return v if isinstance(v, str) else ""
+
+
+def _entries(v) -> List[Dict]:
+    """Only a real list of dicts counts; a bare string/null/number entry or
+    a non-list container is skipped, never iterated character-by-character
+    or crashed on."""
+    return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
+
+
 def _id_for(string_id: str) -> int:
     """Stable 32-bit integer id derived from the human-readable string id.
     Same input → same _id forever (so re-seeds don't fragment indexes)."""
@@ -156,6 +170,8 @@ def _normalise_keys(gov: Dict) -> Dict:
 
     # Flatten { "governorate": {name_ar, name_en, ...}, "cities_centers": [...] }
     # so the top dict has the names at root.
+    if not isinstance(gov, dict):
+        return gov
     inner = gov.get("governorate")
     if isinstance(inner, dict):
         for k in ("id", "name_ar", "name_en", "name", "capital_ar", "capital_en"):
@@ -195,14 +211,14 @@ def _to_records(governorates: List[Dict]) -> List[Dict]:
         seen_ids.add(doc["_id"])
         rows.append(doc)
 
-    for gov in governorates:
-        gov_sid = gov.get("id") or gov.get("name_en") or gov.get("name_ar")
+    for gov in _entries(governorates):
+        gov_sid = _s(gov.get("id")) or _s(gov.get("name_en")) or _s(gov.get("name_ar"))
         if not gov_sid:
             continue
         gov_id = _id_for(f"gov:{gov_sid}")
         # Avoid double "محافظة" prefix when the raw name already starts with it.
-        raw_ar = (gov.get("name_ar") or "").strip()
-        raw_en = (gov.get("name_en") or "").strip()
+        raw_ar = _s(gov.get("name_ar")).strip()
+        raw_en = _s(gov.get("name_en")).strip()
         ar_name = raw_ar if raw_ar.startswith("محافظة") else ("محافظة " + raw_ar)
         en_name = raw_en if (raw_en.lower().endswith("governorate") or not raw_en) else (raw_en + " Governorate")
         push({
@@ -223,16 +239,18 @@ def _to_records(governorates: List[Dict]) -> List[Dict]:
             "feature_code": "ADM1",
             "source": "master",
         })
-        for city in gov.get("cities_centers", []) or []:
-            city_sid = city.get("id") or f"{gov_sid}/{city.get('name_en') or city.get('name_ar')}"
+        for city in _entries(gov.get("cities_centers")):
+            if not (_s(city.get("id")) or _s(city.get("name_en")) or _s(city.get("name_ar"))):
+                continue  # nameless entry: no phantom ".../None" row
+            city_sid = _s(city.get("id")) or f"{gov_sid}/{_s(city.get('name_en')) or _s(city.get('name_ar'))}"
             city_id = _id_for(f"city:{city_sid}")
             push({
                 "_id": city_id,
                 "country": "EG",
                 "level": "adm2",
                 "parent_id": gov_id,
-                "name": city.get("name_en") or city.get("name_ar"),
-                "names": _names(city.get("name_ar", ""), city.get("name_en", "")),
+                "name": _s(city.get("name_en")) or _s(city.get("name_ar")),
+                "names": _names(_s(city.get("name_ar")), _s(city.get("name_en"))),
                 "lat": 0.0,
                 "lng": 0.0,
                 "population": 0,
@@ -244,16 +262,18 @@ def _to_records(governorates: List[Dict]) -> List[Dict]:
                 "feature_code": "ADM2",
                 "source": "master",
             })
-            for district in city.get("districts_sections", []) or []:
-                d_sid = district.get("id") or f"{city_sid}/{district.get('name_en') or district.get('name_ar')}"
+            for district in _entries(city.get("districts_sections")):
+                if not (_s(district.get("id")) or _s(district.get("name_en")) or _s(district.get("name_ar"))):
+                    continue
+                d_sid = _s(district.get("id")) or f"{city_sid}/{_s(district.get('name_en')) or _s(district.get('name_ar'))}"
                 d_id = _id_for(f"district:{d_sid}")
                 push({
                     "_id": d_id,
                     "country": "EG",
                     "level": "adm3",
                     "parent_id": city_id,
-                    "name": district.get("name_en") or district.get("name_ar"),
-                    "names": _names(district.get("name_ar", ""), district.get("name_en", "")),
+                    "name": _s(district.get("name_en")) or _s(district.get("name_ar")),
+                    "names": _names(_s(district.get("name_ar")), _s(district.get("name_en"))),
                     "lat": 0.0,
                     "lng": 0.0,
                     "population": 0,
@@ -265,16 +285,18 @@ def _to_records(governorates: List[Dict]) -> List[Dict]:
                     "feature_code": "ADM3",
                     "source": "master",
                 })
-                for area in district.get("areas_villages", []) or []:
-                    a_sid = area.get("id") or f"{d_sid}/{area.get('name_en') or area.get('name_ar')}"
+                for area in _entries(district.get("areas_villages")):
+                    if not (_s(area.get("id")) or _s(area.get("name_en")) or _s(area.get("name_ar"))):
+                        continue
+                    a_sid = _s(area.get("id")) or f"{d_sid}/{_s(area.get('name_en')) or _s(area.get('name_ar'))}"
                     a_id = _id_for(f"area:{a_sid}")
                     push({
                         "_id": a_id,
                         "country": "EG",
                         "level": "city",
                         "parent_id": d_id,
-                        "name": area.get("name_en") or area.get("name_ar"),
-                        "names": _names(area.get("name_ar", ""), area.get("name_en", "")),
+                        "name": _s(area.get("name_en")) or _s(area.get("name_ar")),
+                        "names": _names(_s(area.get("name_ar")), _s(area.get("name_en"))),
                         "lat": 0.0,
                         "lng": 0.0,
                         "population": 0,
@@ -333,13 +355,13 @@ def parse_master_file(path: str) -> Tuple[List[Dict], Dict[str, int]]:
     extracted = _extract_dicts(cleaned)
     # Normalise EVERYTHING first so dedupe keys are reliable (Red-Sea-style
     # nested-`governorate` dicts have their name_en buried until normalised).
-    govs = [_normalise_keys(g) for g in govs]
-    extracted = [_normalise_keys(g) for g in extracted]
+    govs = [_normalise_keys(g) for g in govs if isinstance(g, dict)]
+    extracted = [_normalise_keys(g) for g in extracted if isinstance(g, dict)]
 
     def _canon(g):
         """Canonical Arabic name (strip "محافظة " prefix + whitespace)
         used to detect duplicates across the two halves of the file."""
-        n = (g.get("name_ar") or "").strip()
+        n = _s(g.get("name_ar")).strip()
         if n.startswith("محافظة"):
             n = n[len("محافظة"):].strip()
         return n
@@ -353,8 +375,8 @@ def parse_master_file(path: str) -> Tuple[List[Dict], Dict[str, int]]:
             by_name[key] = g
         else:
             # Prefer the variant with more cities (richer data).
-            old_cnt = len(by_name[key].get("cities_centers", []) or [])
-            new_cnt = len(g.get("cities_centers", []) or [])
+            old_cnt = len(_entries(by_name[key].get("cities_centers")))
+            new_cnt = len(_entries(g.get("cities_centers")))
             if new_cnt > old_cnt:
                 by_name[key] = g
     govs_final = list(by_name.values())
