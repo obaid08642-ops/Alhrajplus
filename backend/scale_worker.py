@@ -22,11 +22,36 @@ notification dispatchers), which at-least-once delivery requires.
 """
 import asyncio
 import logging
+import math
 import os
 import signal
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("haraj_plus.scale_worker")
+
+
+def _bounded_int(value, default, lo, hi):
+    """Operator/env/payload numbers must never crash or un-bound the
+    worker: malformed/bool/non-finite reads as ``default``, real
+    values clamp to [lo, hi]. Ordinary config is unchanged."""
+    if isinstance(value, bool):
+        return default
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        try:
+            as_float = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return default
+        if not math.isfinite(as_float):
+            return default
+        number = int(as_float)
+    return max(lo, min(number, hi))
+
+
+def _env_int(name, default, lo, hi):
+    raw = os.environ.get(name)
+    return default if raw is None else _bounded_int(raw, default, lo, hi)
 
 
 def build_handlers(server):
@@ -49,8 +74,8 @@ def build_handlers(server):
         import listing_archive
         counts = await listing_archive.archive_expired_listings(
             server.db,
-            batch=int(payload.get("batch") or 500),
-            days=(int(payload["grace_days"])
+            batch=_bounded_int(payload.get("batch") or 500, 500, 1, 5000),
+            days=(_bounded_int(payload["grace_days"], 0, 0, 3650)
                   if payload.get("grace_days") is not None else None),
             dry_run=bool(payload.get("dry_run")))
         if counts["archived"] or counts["skipped_race"]:
@@ -68,7 +93,7 @@ async def _pressure_logger(queue, stop: asyncio.Event) -> None:
     """Periodic backpressure signal in the worker log: lane depth /
     cap / level, so a filling bulk lane is visible before shedding
     starts. JOB_QUEUE_PRESSURE_LOG_S=0 disables."""
-    interval = int(os.environ.get("JOB_QUEUE_PRESSURE_LOG_S", "60"))
+    interval = _env_int("JOB_QUEUE_PRESSURE_LOG_S", 60, 0, 86400)
     if interval <= 0:
         return
     while not stop.is_set():
@@ -96,7 +121,7 @@ async def _archive_periodic(server, stop: asyncio.Event) -> None:
     duplicates only split the batch. LISTING_ARCHIVE_INTERVAL_S=0
     disables; default hourly, first sweep one interval after boot
     (deploy-time migration job owns the immediate pass)."""
-    interval = int(os.environ.get("LISTING_ARCHIVE_INTERVAL_S", "3600"))
+    interval = _env_int("LISTING_ARCHIVE_INTERVAL_S", 3600, 0, 604800)
     if interval <= 0:
         return
     import listing_archive
@@ -121,7 +146,7 @@ async def main() -> None:
     import server  # heavy import: full app wiring, DB handles
 
     queue = scale_foundation.get_priority_queue()
-    concurrency = int(os.environ.get("JOB_WORKER_CONCURRENCY", "8"))
+    concurrency = _env_int("JOB_WORKER_CONCURRENCY", 8, 1, 256)
     logger.info("[worker] backend=%s streams=%s partition=%s",
                 queue.backend, queue.lane_streams,
                 scale_foundation.lane_concurrency(concurrency))
