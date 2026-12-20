@@ -51,18 +51,30 @@ logger = logging.getLogger("haraj_plus.scale")
 NS = "hp:v2"
 
 
-def _env_int(name: str, default: int) -> int:
+def _env_int(name: str, default: int, lo: int = 1,
+             hi: int = 10_000_000) -> int:
+    # Clamp, never trust the raw value: a negative cache cap made
+    # _mem_set pop from an empty dict (KeyError on every set), and
+    # queue_memory_cap <= 0 silently un-bounds asyncio.Queue
+    # (maxsize <= 0 means unbounded), defeating load-shedding.
     try:
-        return int(os.environ.get(name, "") or default)
+        value = int(os.environ.get(name, "") or default)
     except (TypeError, ValueError):
         return default
+    return max(lo, min(hi, value))
 
 
-def _env_float(name: str, default: float) -> float:
+def _env_float(name: str, default: float, lo: float = 0.0,
+               hi: float = 3600.0) -> float:
+    # inf/nan cooldown wedged the circuit breaker shut forever
+    # (monotonic() >= inf/nan is always False -> Redis never retried).
     try:
-        return float(os.environ.get(name, "") or default)
+        value = float(os.environ.get(name, "") or default)
     except (TypeError, ValueError):
         return default
+    if not math.isfinite(value):
+        return default
+    return max(lo, min(hi, value))
 
 
 @dataclass
@@ -84,14 +96,19 @@ class ScaleConfig:
     def from_env(cls) -> "ScaleConfig":
         return cls(
             redis_url=os.environ.get("REDIS_URL", "").strip(),
-            cache_max_entries=_env_int("SCALE_CACHE_MAX_ENTRIES", 5000),
-            cache_default_ttl=_env_int("SCALE_CACHE_TTL", 60),
+            cache_max_entries=_env_int("SCALE_CACHE_MAX_ENTRIES", 5000,
+                                       hi=1_000_000),
+            cache_default_ttl=_env_int("SCALE_CACHE_TTL", 60,
+                                       hi=86_400),
             breaker_cooldown_s=_env_float("SCALE_REDIS_COOLDOWN_S", 30.0),
             queue_maxlen=_env_int("JOB_QUEUE_MAXLEN", 200_000),
-            queue_memory_cap=_env_int("JOB_QUEUE_MEMORY_CAP", 10_000),
-            queue_max_attempts=_env_int("JOB_QUEUE_MAX_ATTEMPTS", 5),
-            bus_shards=max(1, _env_int("WS_BUS_SHARDS", 1)),
-            presence_ttl_s=_env_int("WS_PRESENCE_TTL_S", 90),
+            queue_memory_cap=_env_int("JOB_QUEUE_MEMORY_CAP", 10_000,
+                                      hi=1_000_000),
+            queue_max_attempts=_env_int("JOB_QUEUE_MAX_ATTEMPTS", 5,
+                                        hi=100),
+            bus_shards=_env_int("WS_BUS_SHARDS", 1, hi=1024),
+            presence_ttl_s=_env_int("WS_PRESENCE_TTL_S", 90,
+                                    hi=86_400),
         )
 
 
@@ -104,7 +121,14 @@ class CircuitBreaker:
 
     def __init__(self, failures: int = 3, cooldown_s: float = 30.0):
         self.failures = max(1, failures)
-        self.cooldown_s = cooldown_s
+        # inf/nan would wedge the breaker shut forever; a negative
+        # cooldown would never open it. Fall back to the default.
+        try:
+            cooldown = float(cooldown_s)
+        except (TypeError, ValueError):
+            cooldown = 30.0
+        self.cooldown_s = (cooldown if math.isfinite(cooldown)
+                           and cooldown >= 0 else 30.0)
         self._streak = 0
         self._open_until = 0.0
 
@@ -380,7 +404,8 @@ class AsyncCache:
         self._mem[full] = (value, now + ttl, now + ttl + swr_s,
                            negative)
         self._mem.move_to_end(full)
-        while len(self._mem) > self.cfg.cache_max_entries:
+        while self._mem and len(self._mem) > max(
+                1, self.cfg.cache_max_entries):
             self._mem.popitem(last=False)
 
     async def _get_entry(self, scope: str, key: str,
