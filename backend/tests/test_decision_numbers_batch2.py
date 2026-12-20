@@ -775,3 +775,24 @@ def test_huge_stored_int_is_not_a_number_not_a_crash():
     out = dn.decision_numbers(car({}, price=10 ** 400))
     assert "price" not in out
     assert dn._number(2020) == 2020.0
+
+
+def test_malformed_stats_inputs_never_mint_samples_or_crash():
+    # A bare string/dict is one malformed value, not a sample list:
+    # "12345678" used to pass the >=8 honesty gate as digit-prices.
+    assert dn.valuation_estimate("12345678", "x") is None
+    assert dn.valuation_estimate({str(i): 1 for i in range(1, 10)}, "x") is None
+    assert dn.expected_days_to_sell("12345678", "x") is None
+    assert dn.response_time_summary("123") is None
+    assert dn.has_decision_numbers("inconsistencies") is False
+    assert dn.has_decision_numbers(["x"]) is False
+    msgs = [
+        {"convo_id": "c", "sender_id": "b", "receiver_id": "seller1",
+         "ts": "2026-01-01T00:00:00Z", "hidden_for": "seller1"},
+        {"convo_id": "c", "sender_id": "seller1", "receiver_id": "b",
+         "ts": "2026-01-01T01:00:00Z"},
+    ]
+    assert dn.first_response_minutes(msgs, "seller1", participants=[]) == [60.0]
+    # Healthy inputs unchanged.
+    assert dn.valuation_estimate([100] * 8, "city")["median"] == 100
+    assert dn.has_decision_numbers({"inconsistencies": ["x"]}) is True
