@@ -44,17 +44,23 @@ def _id_for(string_id: str) -> int:
     return int(h[:8], 16)
 
 
+def _s(value) -> str:
+    """Only a real string counts; anything else in the hand-compiled
+    file (number, bool, list, null) reads as absent, never crashes."""
+    return value if isinstance(value, str) else ""
+
+
 def _names(name_ar: str, name_en: str) -> Dict[str, str]:
-    en = (name_en or name_ar or "").strip()
-    ar = (name_ar or en).strip()
+    en = (_s(name_en) or _s(name_ar)).strip()
+    ar = (_s(name_ar) or en).strip()
     return {lang: (ar if lang == "ar" else en) for lang in SUPPORTED_LANGS}
 
 
 def _strip_admin_prefix_ar(s: str) -> str:
     """Light Arabic clean-up: drop a leading 'حي ' duplicate, 'مدينة مدينة'
     duplicate, etc.  Keeps a single occurrence of the admin word."""
-    if not s:
-        return s
+    if not isinstance(s, str) or not s:
+        return "" if not isinstance(s, str) else s
     s = s.strip()
     # Collapse "حي حي X" → "حي X" / "مدينة مدينة X" → "مدينة X" / "منطقة منطقة"
     s = re.sub(r"^(حي|مدينة|منطقة|محافظة|ولاية|بلدية|إمارة|مركز)\s+\1\s+", r"\1 ", s)
@@ -138,12 +144,14 @@ def _sa_records(regions: List[Dict]) -> List[Dict]:
         rows.append(doc)
 
     for reg in regions:
-        reg_sid = reg.get("id") or reg.get("name_en") or reg.get("name_ar")
+        if not isinstance(reg, dict):
+            continue
+        reg_sid = _s(reg.get("id")) or _s(reg.get("name_en")) or _s(reg.get("name_ar"))
         if not reg_sid:
             continue
         reg_id = _id_for(f"sa-region:{reg_sid}")
-        ar = _strip_admin_prefix_ar(reg.get("name_ar") or "")
-        en = (reg.get("name_en") or "").strip()
+        ar = _strip_admin_prefix_ar(_s(reg.get("name_ar")))
+        en = _s(reg.get("name_en")).strip()
         push({
             "_id": reg_id, "country": "SA", "level": "adm1", "parent_id": None,
             "name": en or ar, "names": _names(ar, en),
@@ -151,11 +159,16 @@ def _sa_records(regions: List[Dict]) -> List[Dict]:
             "admin1": reg_sid, "admin2": "", "admin3": "", "admin4": "",
             "feature_class": "A", "feature_code": "ADM1", "source": "master",
         })
-        for city in reg.get("cities", []) or []:
-            city_sid = city.get("id") or f"{reg_sid}/{city.get('name_en') or city.get('name_ar')}"
+        cities = reg.get("cities")
+        for city in cities if isinstance(cities, list) else []:
+            if not isinstance(city, dict):
+                continue
+            if not (_s(city.get("id")) or _s(city.get("name_en")) or _s(city.get("name_ar"))):
+                continue  # nameless entry: no phantom ".../None" row
+            city_sid = _s(city.get("id")) or f"{reg_sid}/{_s(city.get('name_en')) or _s(city.get('name_ar'))}"
             city_id = _id_for(f"sa-city:{city_sid}")
-            c_ar = _strip_admin_prefix_ar(city.get("name_ar") or "")
-            c_en = (city.get("name_en") or "").strip()
+            c_ar = _strip_admin_prefix_ar(_s(city.get("name_ar")))
+            c_en = _s(city.get("name_en")).strip()
             push({
                 "_id": city_id, "country": "SA", "level": "adm2", "parent_id": reg_id,
                 "name": c_en or c_ar, "names": _names(c_ar, c_en),
@@ -163,11 +176,16 @@ def _sa_records(regions: List[Dict]) -> List[Dict]:
                 "admin1": reg_sid, "admin2": city_sid, "admin3": "", "admin4": "",
                 "feature_class": "A", "feature_code": "ADM2", "source": "master",
             })
-            for d in city.get("districts", []) or []:
-                d_sid = d.get("id") or f"{city_sid}/{d.get('name_en') or d.get('name_ar')}"
+            districts = city.get("districts")
+            for d in districts if isinstance(districts, list) else []:
+                if not isinstance(d, dict):
+                    continue
+                if not (_s(d.get("id")) or _s(d.get("name_en")) or _s(d.get("name_ar"))):
+                    continue
+                d_sid = _s(d.get("id")) or f"{city_sid}/{_s(d.get('name_en')) or _s(d.get('name_ar'))}"
                 d_id = _id_for(f"sa-district:{d_sid}")
-                d_ar = _strip_admin_prefix_ar(d.get("name_ar") or "")
-                d_en = (d.get("name_en") or "").strip()
+                d_ar = _strip_admin_prefix_ar(_s(d.get("name_ar")))
+                d_en = _s(d.get("name_en")).strip()
                 push({
                     "_id": d_id, "country": "SA", "level": "adm3", "parent_id": city_id,
                     "name": d_en or d_ar, "names": _names(d_ar, d_en),
@@ -190,14 +208,21 @@ def _gcc_records(countries: List[Dict]) -> List[Dict]:
         rows.append(doc)
 
     for c in countries:
-        cc = (c.get("id") or "").upper()
+        if not isinstance(c, dict):
+            continue
+        cc = _s(c.get("id")).upper()
         if cc not in _GCC_COUNTRIES:
             continue
-        for st in c.get("states_or_emirates", []) or []:
-            st_sid = st.get("id") or f"{cc}/{st.get('name_en') or st.get('name_ar')}"
+        states = c.get("states_or_emirates")
+        for st in states if isinstance(states, list) else []:
+            if not isinstance(st, dict):
+                continue
+            if not (_s(st.get("id")) or _s(st.get("name_en")) or _s(st.get("name_ar"))):
+                continue
+            st_sid = _s(st.get("id")) or f"{cc}/{_s(st.get('name_en')) or _s(st.get('name_ar'))}"
             st_id = _id_for(f"gcc-state:{st_sid}")
-            ar = _strip_admin_prefix_ar(st.get("name_ar") or "")
-            en = (st.get("name_en") or "").strip()
+            ar = _strip_admin_prefix_ar(_s(st.get("name_ar")))
+            en = _s(st.get("name_en")).strip()
             push({
                 "_id": st_id, "country": cc, "level": "adm1", "parent_id": None,
                 "name": en or ar, "names": _names(ar, en),
@@ -205,11 +230,16 @@ def _gcc_records(countries: List[Dict]) -> List[Dict]:
                 "admin1": st_sid, "admin2": "", "admin3": "", "admin4": "",
                 "feature_class": "A", "feature_code": "ADM1", "source": "master",
             })
-            for city in st.get("cities", []) or []:
-                city_sid = city.get("id") or f"{st_sid}/{city.get('name_en') or city.get('name_ar')}"
+            cities = st.get("cities")
+            for city in cities if isinstance(cities, list) else []:
+                if not isinstance(city, dict):
+                    continue
+                if not (_s(city.get("id")) or _s(city.get("name_en")) or _s(city.get("name_ar"))):
+                    continue
+                city_sid = _s(city.get("id")) or f"{st_sid}/{_s(city.get('name_en')) or _s(city.get('name_ar'))}"
                 city_id = _id_for(f"gcc-city:{city_sid}")
-                c_ar = _strip_admin_prefix_ar(city.get("name_ar") or "")
-                c_en = (city.get("name_en") or "").strip()
+                c_ar = _strip_admin_prefix_ar(_s(city.get("name_ar")))
+                c_en = _s(city.get("name_en")).strip()
                 push({
                     "_id": city_id, "country": cc, "level": "adm2", "parent_id": st_id,
                     "name": c_en or c_ar, "names": _names(c_ar, c_en),
@@ -242,7 +272,7 @@ def parse_gulf_file(path: str) -> Tuple[List[Dict], Dict[str, int]]:
             continue
         # Saudi region block.
         if d.get("type") == "Region" and isinstance(d.get("cities"), list):
-            sid = d.get("id")
+            sid = d.get("id") if isinstance(d.get("id"), str) else None
             if sid in sa_regions_by_id:
                 # Same region encountered twice (defensive) — merge cities.
                 sa_regions_by_id[sid].setdefault("cities", []).extend(d.get("cities") or [])
