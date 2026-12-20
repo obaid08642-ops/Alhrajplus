@@ -390,3 +390,39 @@ def test_nonfinite_economy_numbers_do_not_crash():
     assert eco.milestones_due({"5": inf}, 10) == []
     assert eco.is_earn_entry({"amount": inf, "purpose": "publish_reward"}) is False
     assert eco.remaining_lots([{"amount": inf, "id": "x"}]) == []
+
+
+def test_quote_and_inventory_nonfinite_or_huge_do_not_crash():
+    # The quote/inventory path was the one economy surface the
+    # non-finite guards above missed: int(inf)/int(nan) and float
+    # math on huge stored counts raised OverflowError/ValueError
+    # instead of reading malformed pool/cost data as 0.
+    cfg = eco.normalize_economy_config(None, 0)
+    inf, nan = float("inf"), float("nan")
+    for bad in (inf, -inf, nan, "garbage", [10], {"n": 10}, True, None):
+        assert eco.inventory_allowed(bad, cfg) == 0
+        q = eco.feature_quote(bad, bad, bad, cfg)
+        assert q["base_cost"] == q["final_cost"] == 0
+        assert q["pool_total"] == q["pool_featured"] == 0
+        assert q["featured_share_pct"] == 0.0
+        assert q["cap_reached"] is False
+    # Huge ints stay exact (integer math, no float overflow):
+    # 10% featured share, no scarcity markup, 20% inventory cap.
+    q = eco.feature_quote(15, 10 ** 400, 10 ** 399, cfg)
+    assert q["featured_share_pct"] == 10.0
+    assert q["scarcity_applied"] is False and q["final_cost"] == 15
+    assert q["inventory_allowed"] == 2 * 10 ** 399
+    assert eco.inventory_allowed(10 ** 400, cfg) == 2 * 10 ** 399
+    # Huge base cost with scarcity + discount: exact integer ceil.
+    q = eco.feature_quote(10 ** 400, 100, 50, cfg, discount_pct=10)
+    assert q["discounted_cost"] == 9 * 10 ** 399
+    assert q["final_cost"] == 135 * 10 ** 398
+    # Malformed featured >> total cannot overflow the share either.
+    q = eco.feature_quote(15, 1, 10 ** 400, cfg)
+    assert q["featured_share_pct"] == 10000.0
+    assert q["cap_reached"] is True
+    # Ordinary values unchanged, incl. numeric strings and floats.
+    assert eco.inventory_allowed("100", cfg) == 20
+    assert eco.inventory_allowed(10.9, cfg) == 2
+    q = eco.feature_quote(15, 100, 16, cfg)
+    assert q["final_cost"] == 23 and q["featured_share_pct"] == 16.0
