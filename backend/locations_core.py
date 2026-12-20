@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import time
@@ -56,6 +57,25 @@ COUNTRY_SCHEMES: Dict[str, Dict[str, str]] = {
 
 LEVEL_ORDER = {"adm1": 1, "adm2": 2, "adm3": 3, "city": 4}
 
+
+def _text(value) -> str:
+    """Stored names/codes are strings; anything else (list/dict/int from a
+    malformed seed/overlay/admin row) is absent, never str()-ified into
+    user-visible output like "['الرياض']"."""
+    return value if isinstance(value, str) else ""
+
+
+def _str_list(value) -> List[str]:
+    if isinstance(value, (list, tuple)):
+        return [v for v in value if isinstance(v, str)]
+    return []
+
+
+def _coord(value, lo: float, hi: float):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if math.isfinite(value) and lo <= value <= hi and value else None
+
 _ADMIN_PREFIXES = (
     "المحافظة", "المدينة", "المنطقة", "الولاية", "البلدية", "الإمارة",
     "محافظة", "مدينة", "منطقة", "ولاية", "بلدية", "إمارة", "امارة",
@@ -67,7 +87,7 @@ def short_name_ar(name: Optional[str], level: str) -> str:
     """Display short name by level. «مدينة نصر» is a proper district name
     and must not become «نصر»; «مدينة القاهرة» the city shortens to
     «القاهرة». District/village names only lose حي/قسم/قرية."""
-    raw = re.sub(r"\s+", " ", str(name or "")).strip()
+    raw = re.sub(r"\s+", " ", _text(name)).strip()
     if level in ("adm3", "city"):
         for prefix in ("حي ", "قسم ", "قرية "):
             if raw.startswith(prefix) and len(raw) > len(prefix) + 1:
@@ -96,7 +116,7 @@ def strip_admin_prefix(name: Optional[str]) -> str:
     «محافظة القاهرة» -> «القاهرة». A name that IS only the prefix word
     (e.g. a district literally called «المدينة») keeps its last token.
     """
-    s = re.sub(r"\s+", " ", str(name or "")).strip()
+    s = re.sub(r"\s+", " ", _text(name)).strip()
     changed = True
     while changed:
         changed = False
@@ -110,7 +130,7 @@ def strip_admin_prefix(name: Optional[str]) -> str:
 
 def _alias_variants(name: Optional[str]) -> List[str]:
     """Display variants of one name: raw, prefix-stripped, ال-stripped."""
-    raw = re.sub(r"\s+", " ", str(name or "")).strip()
+    raw = re.sub(r"\s+", " ", _text(name)).strip()
     if not raw:
         return []
     out = [raw]
@@ -153,15 +173,15 @@ def alias_keys_for(*names: Optional[str]) -> List[str]:
 
 
 def slugify(text: str) -> str:
-    s = re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")
+    s = re.sub(r"[^a-z0-9]+", "-", _text(text).lower()).strip("-")
     return s or "node"
 
 
 def make_node_id(country: str, parent_id: Optional[str], name_en: str, name_ar: str) -> str:
     """Deterministic slug for admin-created / merged nodes."""
     base = slugify(name_en) if slugify(name_en) != "node" else slugify(
-        hashlib.md5((name_ar or "").encode("utf-8")).hexdigest()[:8])
-    prefix = parent_id or country.lower()
+        hashlib.md5(_text(name_ar).encode("utf-8")).hexdigest()[:8])
+    prefix = _text(parent_id) or _text(country).lower()
     return f"{prefix}-{base}"
 
 
@@ -170,8 +190,13 @@ def make_node_id(country: str, parent_id: Optional[str], name_en: str, name_ar: 
 # ---------------------------------------------------------------------------
 
 def _deepest_admin_code(record: Dict) -> str:
-    return (record.get("admin4") or record.get("admin3")
-            or record.get("admin2") or record.get("admin1") or "")
+    for field in ("admin4", "admin3", "admin2", "admin1"):
+        code = record.get(field)
+        if isinstance(code, str) and code:
+            return code
+        if isinstance(code, int) and not isinstance(code, bool):
+            return str(code)
+    return ""
 
 
 def convert_legacy_records(records: List[Dict]) -> List[Dict]:
@@ -191,37 +216,48 @@ def convert_legacy_records(records: List[Dict]) -> List[Dict]:
     id_by_legacy: Dict[object, str] = {}
     used: set = set()
     staged: List[Tuple[Dict, str]] = []
-    for r in records:
-        if r.get("_id") in id_by_legacy:
+    for r in records if isinstance(records, (list, tuple)) else []:
+        if not isinstance(r, dict):
+            continue
+        legacy_key = r.get("_id")
+        if not isinstance(legacy_key, (str, int)) or isinstance(legacy_key, bool):
+            legacy_key = None  # unhashable/malformed id: no dedupe key
+        if legacy_key is not None and legacy_key in id_by_legacy:
             continue  # duplicate row for one legacy id: first wins
-        cc = str(r.get("country") or "").upper()
+        cc = _text(r.get("country")).upper()
         if r.get("source") == "master":
             code = _deepest_admin_code(r)
-            slug = slugify(code) if code else f"{cc.lower()}-g{r.get('_id')}"
+            slug = slugify(code) if code else f"{cc.lower()}-g{legacy_key}"
         elif isinstance(r.get("_id"), int):
             slug = f"{cc.lower()}-g{r['_id']}"
         else:
-            code = _deepest_admin_code(r) or str(r.get("_id") or "")
+            code = _deepest_admin_code(r) or (str(legacy_key) if legacy_key is not None else "")
             slug = f"{cc.lower()}-{slugify(code)}"
         base, n = slug, 2
         while slug in used:
             slug = f"{base}-{n}"
             n += 1
         used.add(slug)
-        id_by_legacy[r.get("_id")] = slug
+        if legacy_key is not None:
+            id_by_legacy[legacy_key] = slug
         staged.append((r, slug))
 
     nodes: List[Dict] = []
     for sort, (r, slug) in enumerate(staged):
-        cc = str(r.get("country") or "").upper()
-        level = r.get("level") or "adm2"
-        names = r.get("names") or {}
-        name_ar = (names.get("ar") or r.get("name") or "").strip()
-        name_en = (names.get("en") or r.get("name") or name_ar).strip()
+        cc = _text(r.get("country")).upper()
+        level = _text(r.get("level")) or "adm2"
+        names = r.get("names") if isinstance(r.get("names"), dict) else {}
+        name_ar = (_text(names.get("ar")) or _text(r.get("name"))).strip()
+        name_en = (_text(names.get("en")) or _text(r.get("name")) or name_ar).strip()
         parent_legacy = r.get("parent_id")
-        parent_id = id_by_legacy.get(parent_legacy) if parent_legacy is not None else None
-        lat, lng = r.get("lat"), r.get("lng")
-        pop = r.get("population")
+        parent_id = (id_by_legacy.get(parent_legacy)
+                     if isinstance(parent_legacy, (str, int))
+                     and not isinstance(parent_legacy, bool) else None)
+        lat, lng = _coord(r.get("lat"), -90, 90), _coord(r.get("lng"), -180, 180)
+        pop_raw = r.get("population")
+        pop = (pop_raw if isinstance(pop_raw, (int, float))
+               and not isinstance(pop_raw, bool)
+               and math.isfinite(pop_raw) and pop_raw > 0 else None)
         aliases = []
         for variant in _alias_variants(name_ar) + _alias_variants(name_en):
             if variant not in (name_ar, name_en) and variant not in aliases:
@@ -229,7 +265,8 @@ def convert_legacy_records(records: List[Dict]) -> List[Dict]:
         nodes.append({
             "_id": slug,
             "id": slug,
-            "legacy_id": r.get("_id"),
+            "legacy_id": r.get("_id") if isinstance(r.get("_id"), (str, int))
+            and not isinstance(r.get("_id"), bool) else None,
             "country": cc,
             "level": level,
             "kind": COUNTRY_SCHEMES.get(cc, {}).get(level, level),
@@ -238,15 +275,17 @@ def convert_legacy_records(records: List[Dict]) -> List[Dict]:
             "name_en": name_en,
             "name_short_ar": short_name_ar(name_ar, level),
             "name_short_en": _alias_variants(name_en)[-1] if name_en else name_en,
-            "names": {k: v for k, v in names.items() if v and (k in ("ar", "en") or v != name_en)},
+            "names": {k: v for k, v in names.items()
+                      if isinstance(k, str) and isinstance(v, str) and v
+                      and (k in ("ar", "en") or v != name_en)},
             "aliases": aliases,
             "alias_keys": alias_keys_for(name_ar, name_en, *aliases),
-            "lat": lat if lat else None,
-            "lng": lng if lng else None,
-            "population": pop if pop else None,
+            "lat": lat,
+            "lng": lng,
+            "population": pop,
             "sort": sort,
             "active": True,
-            "source": r.get("source") or "master",
+            "source": _text(r.get("source")) or "master",
             "admin_edited": False,
         })
         if parent_id is None and level != "adm1":
@@ -260,13 +299,17 @@ def convert_legacy_records(records: List[Dict]) -> List[Dict]:
 
 
 def _fill_paths(nodes: List[Dict]) -> None:
-    by_id = {n["_id"]: n for n in nodes}
+    by_id = {n["_id"]: n for n in nodes
+             if isinstance(n, dict) and isinstance(n.get("_id"), str)}
     for node in nodes:
+        if not isinstance(node, dict) or not isinstance(node.get("_id"), str):
+            continue
         path, seen, cur = [], set(), node
         while cur is not None and cur["_id"] not in seen:
             seen.add(cur["_id"])
             path.append(cur["_id"])
-            cur = by_id.get(cur.get("parent_id"))
+            parent = cur.get("parent_id")
+            cur = by_id.get(parent) if isinstance(parent, str) else None
         node["path_ids"] = list(reversed(path))
         node["depth"] = len(path)
 
@@ -286,10 +329,16 @@ def merge_seed_countries(nodes: List[Dict], countries: List[Dict]) -> List[Dict]
       plus its districts.
     Existing nodes only gain aliases; nothing is renamed or removed.
     """
+    nodes = [n for n in nodes if isinstance(n, dict)] \
+        if isinstance(nodes, (list, tuple)) else []
     index = LocationIndex(nodes)
     added: List[Dict] = []
-    used = {n["_id"] for n in nodes}
-    sort_base = max((n.get("sort") or 0) for n in nodes) + 1 if nodes else 0
+    used = {n["_id"] for n in nodes if isinstance(n.get("_id"), str)}
+    sorts = [n["sort"] for n in nodes
+             if isinstance(n.get("sort"), (int, float))
+             and not isinstance(n.get("sort"), bool)
+             and math.isfinite(n["sort"])]
+    sort_base = max(sorts) + 1 if sorts else (1 if nodes else 0)
 
     def new_node(cc, level, parent_id, name_ar, name_en=""):
         nonlocal sort_base
@@ -328,16 +377,22 @@ def merge_seed_countries(nodes: List[Dict], countries: List[Dict]) -> List[Dict]
             return existing[0]
         return new_node(cc, "adm3", city_node["_id"], district_ar)
 
-    for country in countries:
-        cc = str(country.get("code") or "").upper()
+    for country in countries if isinstance(countries, (list, tuple)) else []:
+        if not isinstance(country, dict):
+            continue
+        cc = _text(country.get("code")).upper()
         if cc not in SUPPORTED_COUNTRIES:
             continue
-        for city in country.get("cities") or []:
-            name_ar = (city.get("name_ar") or "").strip()
-            name_en = (city.get("name_en") or "").strip()
+        cities = country.get("cities")
+        for city in cities if isinstance(cities, (list, tuple)) else []:
+            if not isinstance(city, dict):
+                continue
+            name_ar = _text(city.get("name_ar")).strip()
+            name_en = _text(city.get("name_en")).strip()
             if not name_ar:
                 continue
-            districts = [d.strip() for d in city.get("districts") or [] if d and d.strip()]
+            districts = [d.strip() for d in _str_list(city.get("districts"))
+                         if d.strip()]
             adm2 = index.find_by_name(cc, name_ar, levels=("adm2",)) or \
                 index.find_by_name(cc, name_en, levels=("adm2",))
             if adm2:
@@ -383,12 +438,18 @@ class LocationIndex:
             self.add(node)
 
     def add(self, node: Dict) -> None:
+        if not isinstance(node, dict) or not isinstance(node.get("_id"), str) \
+                or not isinstance(node.get("country"), str):
+            return  # malformed stored node: skip, never crash the index
         self.nodes.append(node)
         self.by_id[node["_id"]] = node
-        self.children.setdefault(node.get("parent_id"), []).append(node)
-        for key in node.get("alias_keys") or alias_keys_for(
-                node.get("name_ar"), node.get("name_en"),
-                *(node.get("aliases") or [])):
+        parent = node.get("parent_id")
+        self.children.setdefault(
+            parent if isinstance(parent, str) else None, []).append(node)
+        keys = _str_list(node.get("alias_keys")) or alias_keys_for(
+            node.get("name_ar"), node.get("name_en"),
+            *_str_list(node.get("aliases")))
+        for key in keys:
             self._alias.setdefault((node["country"], key), []).append(node)
 
     def get(self, node_id: Optional[str]) -> Optional[Dict]:
