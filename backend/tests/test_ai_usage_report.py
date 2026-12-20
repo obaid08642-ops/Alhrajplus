@@ -64,3 +64,14 @@ def test_empty_events():
     assert report["totals"]["requests"] == 0
     assert report["totals"]["success_rate"] is None
     assert report["by_operation"] == []
+
+
+def test_huge_or_infinite_configured_rates_are_dropped_not_crash():
+    import json as _json
+    huge = _json.dumps({"gemini": {"input_per_1m": 10 ** 400,
+                                   "output_per_1m": 2}})
+    assert load_prices(huge) == {}
+    assert load_prices('{"gemini": {"input_per_1m": 1e400,'
+                       ' "output_per_1m": 2}}') == {}
+    assert load_prices('{"gemini": {"input_per_1m": 0.3,'
+                       ' "output_per_1m": 2.5}}') == {"gemini": (0.3, 2.5)}

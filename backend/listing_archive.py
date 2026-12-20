@@ -34,13 +34,22 @@ DEFAULT_BATCH = 500
 _ARCHIVE_FIELDS = ("archived_at", "archive_reason")
 
 
+def _bounded_int(value, default: int, lo: int, hi: int) -> int:
+    """int() that degrades instead of crashing: a non-finite or
+    huge stored/env/worker value (inf, nan, 10**400) raised an
+    uncaught OverflowError (int(inf) / timedelta overflow) and
+    killed the archive sweep / owner list instead of falling
+    back to the bounded default."""
+    try:
+        return max(lo, min(int(value), hi))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 def grace_days(env=None) -> int:
     raw = (env if env is not None else os.environ).get(
         "LISTING_ARCHIVE_GRACE_DAYS", "")
-    try:
-        return max(0, min(int(raw), 3650))
-    except (TypeError, ValueError):
-        return DEFAULT_GRACE_DAYS
+    return _bounded_int(raw, DEFAULT_GRACE_DAYS, 0, 3650)
 
 
 def _cutoff(now: datetime, days: int) -> str:
@@ -66,8 +75,10 @@ async def archive_expired_listings(db, now: Optional[datetime] = None,
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
-    days = grace_days() if days is None else max(0, int(days))
-    batch = max(1, min(int(batch or DEFAULT_BATCH), 5000))
+    days = grace_days() if days is None else _bounded_int(
+        days, DEFAULT_GRACE_DAYS, 0, 3650)
+    batch = _bounded_int(batch or DEFAULT_BATCH, DEFAULT_BATCH,
+                         1, 5000)
     query = archive_query(now, days)
     counts = {"scanned": 0, "archived": 0, "skipped_race": 0,
               "dry_run": bool(dry_run), "grace_days": days}
@@ -157,7 +168,7 @@ async def archived_listings_for_owner(db, user_id: str,
             {"country_code": country_code},
             {"country_code": {"$exists": False}},
             {"country_code": None}, {"country_code": ""}]
-    limit = max(1, min(int(limit or 200), 500))
+    limit = _bounded_int(limit or 200, 200, 1, 500)
     rows = await getattr(db, ARCHIVE_COLLECTION).find(
         query, {"_id": 0}).sort(
         [("created_at", -1), ("id", -1)]).limit(limit).to_list(

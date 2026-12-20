@@ -122,6 +122,37 @@ def test_call_quality_thresholds():
     assert up.classify_call_quality(1, 10, 700) == "poor"
 
 
+def test_chat_upgrade_malformed_inputs_never_crash_or_widen():
+    # Future-dated message must not stay editable past the window.
+    future = {"sender_id": "a", "text": "hi",
+              "ts": (NOW + timedelta(days=3650)).isoformat()}
+    assert up.edit_allowed(future, "a", NOW)[1] == "window_expired"
+    assert up.edit_allowed({**future, "text": 123,
+                            "ts": NOW.isoformat()}, "a", NOW)[1] == "no_text"
+    # Huge / NaN WebRTC counters classify instead of raising.
+    assert up.classify_call_quality(10 ** 400, None, None) == "poor"
+    assert up.classify_call_quality(float("nan"), None, None) == "good"
+    # A stray string is not a member list (no substring mute/pin/star).
+    assert up.is_muted({"muted_for": "a2", "muted_until": {}}, "a", NOW) \
+        is False
+    assert up.convo_state_for({"pinned_for": "a2"}, "a", NOW)["pinned"] \
+        is False
+    assert up.toggle_star("a2", "a") == (["a"], True)
+    # Malformed muted_until / convo / last_ts / query never raise.
+    assert up.is_muted({"muted_for": ["a"], "muted_until": ["x"]},
+                       "a", NOW) is True
+    out = up.apply_convo_state({"muted_until": "abc"}, "a",
+                               {"muted": True}, NOW)
+    assert out["muted_for"] == ["a"] and out["muted_until"] == {}
+    assert up.apply_convo_state(None, "a", {"pinned": True}, NOW) == \
+        {"pinned_for": ["a"]}
+    ordered = up.sort_conversations(
+        [{"id": "x", "last_ts": 123}, {"id": "y", "last_ts": "2026"}],
+        "a")
+    assert [c["id"] for c in ordered] == ["y", "x"]
+    assert up.search_pattern(123) is None
+
+
 # --------------------------------------------------------- endpoints ---
 async def _seed(db):
     await db.users.insert_many([

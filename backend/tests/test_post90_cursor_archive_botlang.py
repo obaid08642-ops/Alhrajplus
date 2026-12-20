@@ -438,6 +438,25 @@ def test_archive_worker_handler_and_bulk_lane():
     assert len(_Server.db.listings_archive.docs) == 1
 
 
+def test_archive_huge_or_nonfinite_bounds_never_crash():
+    # int(inf) / timedelta(days=10**400) raised uncaught
+    # OverflowError, killing the sweep / owner list.
+    assert archive.grace_days(
+        {"LISTING_ARCHIVE_GRACE_DAYS": float("inf")}) == 90
+    assert archive.grace_days(
+        {"LISTING_ARCHIVE_GRACE_DAYS": "30"}) == 30
+    db = FakeDB([_expired("old", "2026-08-01T00:00:00+00:00")])
+    counts = run(archive.archive_expired_listings(
+        db, now=NOW, days=10 ** 400, batch=float("inf"),
+        dry_run=True))
+    assert counts["grace_days"] == 3650 and counts["scanned"] == 0
+    counts = run(archive.archive_expired_listings(
+        db, now=NOW, days=float("nan"), dry_run=True))
+    assert counts["grace_days"] == 90 and counts["scanned"] == 1
+    assert run(archive.archived_listings_for_owner(
+        db, "u1", "SA", limit=float("inf"))) == []
+
+
 # ---- 2أ-10 bot HTML languages ----
 def test_compare_all_six_languages_hreflang():
     for lang in seo_s5.COMPARE_LANGUAGES:

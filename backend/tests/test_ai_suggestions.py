@@ -78,3 +78,22 @@ def test_unhashable_model_condition_dropped_not_crash():
         {"condition": "new", "suggested_price_min": 100,
          "suggested_price_max": 200, "currency": "SAR"},
         {"SAR"})[0] == "new"
+
+
+def test_huge_int_model_numbers_dropped_not_crash():
+    huge = 10 ** 400
+    sugg, dropped = sanitize_suggestions("cars", "cars_used", [
+        {"key": "transmission", "value": "automatic",
+         "confidence": huge}])
+    assert sugg[0]["confidence"] is None and dropped == []
+    for field in ("suggested_price_min", "suggested_price_max"):
+        data = {"condition": "used", "suggested_price_min": 100,
+                "suggested_price_max": 200, "currency": "SAR"}
+        data[field] = huge
+        assert sanitize_condition_and_price(data, {"SAR"}) == \
+            ("used", 0, 0, None)
+    # Normal values unchanged.
+    assert sanitize_condition_and_price(
+        {"condition": "used", "suggested_price_min": 100,
+         "suggested_price_max": 200, "currency": "SAR"},
+        {"SAR"}) == ("used", 100.0, 200.0, "SAR")

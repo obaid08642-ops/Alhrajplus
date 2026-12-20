@@ -21,6 +21,7 @@ flagged.
 """
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 
@@ -215,7 +216,7 @@ def detect_chat_safety_warnings(text, prior_message_count: int = 0) -> list:
         codes.add("otp_code")
     if _ADVANCE_RE.search(s):
         codes.add("advance_payment")
-    if (prior_message_count or 0) <= EARLY_MESSAGE_LIMIT \
+    if _prior_count(prior_message_count) <= EARLY_MESSAGE_LIMIT \
             and _OFF_PLATFORM_RE.search(s):
         codes.add("off_platform_early")
 
@@ -238,9 +239,33 @@ def detect_chat_safety_warnings(text, prior_message_count: int = 0) -> list:
             for code in FLAG_ORDER if code in codes]
 
 
+def _prior_count(value) -> float:
+    """Sanitise a prior-message count. A malformed/non-finite count
+    (legacy/imported row) must fail closed as "early" (0) so the
+    off-platform warning still fires, never crash the send path or
+    silently suppress the flag (nan/inf compared False before)."""
+    try:
+        count = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    if not math.isfinite(count) or count < 0:
+        return 0.0
+    return count
+
+
 def warning_codes(warnings) -> list:
-    return [w["code"] for w in (warnings or [])
-            if isinstance(w, dict) and w.get("code")]
+    """String codes only. Stored conversation warnings are legacy/
+    imported data: a code stored as a list/dict is unhashable and
+    crashed merge_conversation_warnings (after the message insert,
+    so the send 500'd and the conversation flags never updated).
+    A single stored dict is read as one warning, not dropped."""
+    if isinstance(warnings, dict):
+        warnings = [warnings]
+    if not isinstance(warnings, (list, tuple)):
+        return []
+    return [w["code"] for w in warnings
+            if isinstance(w, dict)
+            and isinstance(w.get("code"), str) and w["code"]]
 
 
 def merge_conversation_warnings(existing, new_warnings) -> list:
