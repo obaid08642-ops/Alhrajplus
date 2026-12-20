@@ -148,7 +148,8 @@ def validate_rental_terms(raw, *, price, image_count):
     """
     if not isinstance(raw, dict):
         raise ValueError("rental_terms: حدّد شروط الإيجار")
-    if not _finite_positive(price) or float(price) <= 1:
+    if not _finite_positive(price) or float(price) <= 1 \
+            or float(price) > 1e12:
         raise ValueError("price: سعر اليوم يجب أن يكون أكبر من ١")
     min_days = raw.get("min_days", 1)
     max_days = raw.get("max_days", 30)
@@ -287,7 +288,8 @@ def bundle_totals(prices, discount_percent):
             or not (BUNDLE_MIN_ITEMS <= len(prices)
                     <= BUNDLE_MAX_ITEMS):
         raise ValueError("listing_ids: اختر من إعلانين إلى عشرة")
-    if any(not _finite_positive(p) or float(p) <= 1 for p in prices):
+    if any(not _finite_positive(p) or float(p) <= 1
+            or float(p) > 1e12 for p in prices):
         raise ValueError(
             "listing_ids: كل إعلان في الحزمة يحتاج سعرًا حقيقيًا")
     pct = discount_percent
@@ -464,8 +466,11 @@ def rental_quote(terms, days):
             or not isinstance(terms.get("min_days"), int) \
             or isinstance(terms.get("max_days"), bool) \
             or not isinstance(terms.get("max_days"), int) \
+            or not (1 <= terms["min_days"] <= 30) \
+            or not (terms["min_days"] <= terms["max_days"] <= 90) \
             or not _finite_positive(terms.get("price_per_day")) \
-            or float(terms["price_per_day"]) <= 1:
+            or float(terms["price_per_day"]) <= 1 \
+            or float(terms["price_per_day"]) > 1e12:
         raise ValueError("rental_terms: شروط إيجار غير صالحة")
     if days < terms["min_days"]:
         raise ValueError(
@@ -561,7 +566,8 @@ SOLD_RATIO_MAX = 1.5
 
 
 def deal_price_sane(final_price, asking_price) -> bool:
-    if not _finite_positive(final_price) or float(final_price) <= 1:
+    if not _finite_positive(final_price) or float(final_price) <= 1 \
+            or float(final_price) > 1e12:
         return False
     if _finite_positive(asking_price) and float(asking_price) > 1:
         ratio = float(final_price) / float(asking_price)
