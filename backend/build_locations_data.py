@@ -51,6 +51,12 @@ def apply_overlay(nodes: list, cc: str) -> list:
         return nodes
     by_id = {n["_id"]: n for n in nodes}
     for node in overlay.get("add", []):
+        # load_overlay only proves an _id key exists; a non-string id
+        # (list/number in the hand-authored JSON) must fail here with a
+        # clear ValueError, not TypeError on the by_id lookup or a
+        # numeric id silently entering the slug-ID node set.
+        if not isinstance(node.get("_id"), str) or not node["_id"]:
+            raise ValueError(f"{cc} overlay add entry without string _id")
         if node["_id"] in by_id:
             raise ValueError(f"{cc} overlay adds duplicate id {node['_id']}")
         nodes.append(node)
@@ -58,8 +64,17 @@ def apply_overlay(nodes: list, cc: str) -> list:
     for node_id, fields in overlay.get("update", {}).items():
         if node_id not in by_id:
             raise ValueError(f"{cc} overlay updates unknown id {node_id}")
+        if not isinstance(fields, dict):
+            raise ValueError(
+                f"{cc} overlay update for {node_id} is not an object")
+        if "_id" in fields and fields["_id"] != node_id:
+            raise ValueError(
+                f"{cc} overlay update for {node_id} changes its _id")
         by_id[node_id].update(fields)
     for node_id in overlay.get("deactivate", []):
+        if not isinstance(node_id, str):
+            raise ValueError(f"{cc} overlay deactivate entry is not a "
+                             f"string id: {node_id!r}")
         if node_id not in by_id:
             raise ValueError(f"{cc} overlay deactivates unknown id {node_id}")
         by_id[node_id]["active"] = False
