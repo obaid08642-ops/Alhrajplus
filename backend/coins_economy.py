@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
-import math
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -288,13 +287,30 @@ def concurrent_limit(cfg: dict, level) -> int:
     return max([base] + configured) if level > 1 else base
 
 
+def _count(value) -> int:
+    """Non-negative count/cost from stored or JSON input.
+
+    Malformed, boolean and non-finite values (JSON ``1e999`` parses
+    to ``inf``) read as 0 — the same fallback ``int(value or 0)``
+    intended — instead of raising OverflowError/ValueError/
+    TypeError. Huge ints stay exact; callers use integer math.
+    """
+    if isinstance(value, bool):
+        return 0
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def inventory_allowed(total: int, cfg: dict) -> int:
     """Max featured in a section x city pool of ``total`` listings.
 
     floor(total * cap%) with a minimum of one slot, so a tiny pool can
     still feature a single listing instead of being locked out.
     """
-    total = max(0, int(total or 0))
+    cfg = cfg if isinstance(cfg, dict) else {}
+    total = _count(total)
     if total == 0:
         return 0
     cap = _clamp_int(cfg.get("inventory_cap_pct"), 20, 1, 100)
@@ -330,19 +346,31 @@ def feature_quote(base_cost: int, total: int, featured: int,
     the threshold; the caller must disclose ``final_cost`` and get the
     client's confirmation before charging it.
     """
-    total = max(0, int(total or 0))
-    featured = max(0, int(featured or 0))
-    base = max(0, int(base_cost or 0))
-    share_pct = round(100.0 * featured / total, 2) if total else 0.0
+    cfg = cfg if isinstance(cfg, dict) else {}
+    total = _count(total)
+    featured = _count(featured)
+    base = _count(base_cost)
+    # Featured share in hundredths of a percent, rounded half-even
+    # with integer math only: float division overflows on huge
+    # stored counts (10**400) even though the ratio is ordinary.
+    if total:
+        scaled, rem = divmod(featured * 10_000, total)
+        if 2 * rem > total or (2 * rem == total and scaled % 2):
+            scaled += 1
+        # Cap the displayed share: featured > total is malformed
+        # pool data, and an uncapped ratio can overflow float.
+        share_pct = min(scaled, 1_000_000) / 100.0
+    else:
+        share_pct = 0.0
     threshold = _clamp_int(cfg.get("scarcity_threshold_pct"), 15, 0, 100)
     markup = _clamp_int(cfg.get("scarcity_markup_pct"), 50, 0, 500)
     scarcity = bool(total) and share_pct > threshold and markup > 0
     # Level discount first, scarcity markup on the discounted price;
     # both disclosed in the quote before any charge.
     discount = _clamp_int(discount_pct, 0, 0, 90)
-    discounted = int(math.ceil(base * (100 - discount) / 100.0)) \
-        if discount else base
-    final = int(math.ceil(discounted * (100 + markup) / 100.0)) \
+    # Integer ceil: float math overflows on a huge stored base cost.
+    discounted = -(-base * (100 - discount) // 100) if discount else base
+    final = -(-discounted * (100 + markup) // 100) \
         if scarcity else discounted
     allowed = inventory_allowed(total, cfg)
     return {

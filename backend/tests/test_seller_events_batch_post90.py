@@ -352,3 +352,43 @@ def test_from_env(monkeypatch):
     assert (b.flush_ms, b.flush_size, b.max_buffer,
             b.retention_days, b.coalesce) == (750, 250, 4000,
                                               120, False)
+
+
+def test_malformed_or_huge_config_is_bounded_not_crash(monkeypatch):
+    # Env/operator config is untrusted-shaped: non-finite or garbage
+    # values crashed construction (OverflowError/ValueError), and a
+    # huge digit-string env value silently un-bounded the buffer,
+    # parked the flush timer and minted a TTL Mongo rejects.
+    inf, nan = float("inf"), float("nan")
+    b = seb.SellerEventBatcher(
+        SimpleNamespace(seller_events=FakeColl()),
+        flush_ms=inf, flush_size=nan, max_buffer="garbage",
+        retention_days=[180], max_flush_attempts=True)
+    assert (b.flush_ms, b.flush_size, b.max_buffer,
+            b.retention_days, b.max_flush_attempts) == (
+                seb.DEFAULT_FLUSH_MS, seb.DEFAULT_FLUSH_SIZE,
+                seb.DEFAULT_MAX_BUFFER, seb.DEFAULT_RETENTION_DAYS,
+                seb.DEFAULT_MAX_FLUSH_ATTEMPTS)
+    huge = "9" * 400
+    monkeypatch.setenv("SELLER_EVENTS_BATCH_MS", huge)
+    monkeypatch.setenv("SELLER_EVENTS_FLUSH_SIZE", huge)
+    monkeypatch.setenv("SELLER_EVENTS_MAX_BUFFER", huge)
+    monkeypatch.setenv("SELLER_EVENTS_RETENTION_DAYS", huge)
+    b = seb.SellerEventBatcher.from_env(
+        SimpleNamespace(seller_events=FakeColl()))
+    assert b.flush_ms == 60_000
+    assert b.flush_size == 100_000
+    assert b.max_buffer == 1_000_000
+    assert b.retention_days == 3_650
+    assert seb.ttl_index_spec(inf)["expireAfterSeconds"] == \
+        seb.DEFAULT_RETENTION_DAYS * 86400
+    assert seb.ttl_index_spec(10 ** 400)["expireAfterSeconds"] == \
+        3_650 * 86400
+    # Ordinary config unchanged.
+    b = seb.SellerEventBatcher(
+        SimpleNamespace(seller_events=FakeColl()), flush_ms=750,
+        flush_size=250, max_buffer=4000, retention_days=120,
+        max_flush_attempts=5)
+    assert (b.flush_ms, b.flush_size, b.max_buffer,
+            b.retention_days, b.max_flush_attempts) == (
+                750, 250, 4000, 120, 5)

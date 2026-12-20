@@ -68,6 +68,27 @@ DEFAULT_MAX_BUFFER = 10000       # distinct coalesced entries
 DEFAULT_RETENTION_DAYS = 180     # analytics reads at most 90 days
 DEFAULT_MAX_FLUSH_ATTEMPTS = 3
 
+# Hard caps for operator/env config: this writer's whole point is a
+# BOUNDED buffer and a bounded flush cadence. A malformed or huge
+# env value (e.g. a 400-digit SELLER_EVENTS_MAX_BUFFER) must not
+# silently un-bound memory, park the timer for geological time, or
+# mint a TTL Mongo will reject; non-finite/garbage must not crash
+# startup construction either.
+_MAX_FLUSH_MS = 60_000
+_MAX_FLUSH_SIZE = 100_000
+_MAX_BUFFER_CAP = 1_000_000
+_MAX_RETENTION_DAYS = 3_650
+_MAX_FLUSH_ATTEMPTS_CAP = 10
+
+
+def _bounded_int(value, default, lo, hi) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        return max(lo, min(hi, int(value)))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
 
 def _as_utc(value) -> datetime:
     """Accept datetime / ISO string / None -> aware UTC datetime."""
@@ -89,7 +110,8 @@ def ttl_index_spec(retention_days: int = DEFAULT_RETENTION_DAYS) -> dict:
     """TTL index spec for seller_events (on the datetime field --
     a TTL on the legacy ISO-string ``created_at`` would be a no-op
     that looks like retention and is not)."""
-    days = max(1, int(retention_days))
+    days = _bounded_int(retention_days, DEFAULT_RETENTION_DAYS,
+                        1, _MAX_RETENTION_DAYS)
     return {
         "keys": [("created_at_dt", 1)],
         "name": "seller_events_ttl_created_at_dt",
@@ -142,11 +164,20 @@ class SellerEventBatcher:
                  DEFAULT_MAX_FLUSH_ATTEMPTS,
                  coalesce: bool = True, clock=None):
         self.db = db
-        self.flush_ms = max(0, int(flush_ms))
-        self.flush_size = max(1, int(flush_size))
-        self.max_buffer = max(10, int(max_buffer))
-        self.retention_days = max(1, int(retention_days))
-        self.max_flush_attempts = max(1, int(max_flush_attempts))
+        self.flush_ms = _bounded_int(flush_ms, DEFAULT_FLUSH_MS,
+                                     0, _MAX_FLUSH_MS)
+        self.flush_size = _bounded_int(flush_size,
+                                       DEFAULT_FLUSH_SIZE,
+                                       1, _MAX_FLUSH_SIZE)
+        self.max_buffer = _bounded_int(max_buffer,
+                                       DEFAULT_MAX_BUFFER,
+                                       10, _MAX_BUFFER_CAP)
+        self.retention_days = _bounded_int(
+            retention_days, DEFAULT_RETENTION_DAYS,
+            1, _MAX_RETENTION_DAYS)
+        self.max_flush_attempts = _bounded_int(
+            max_flush_attempts, DEFAULT_MAX_FLUSH_ATTEMPTS,
+            1, _MAX_FLUSH_ATTEMPTS_CAP)
         self.coalesce = bool(coalesce)
         self._clock = clock or time.monotonic
         # key -> entry dict {doc fields..., count, attempts, queued_at}
