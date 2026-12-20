@@ -66,6 +66,20 @@ def _finite_positive(value) -> bool:
     return math.isfinite(num) and num > 0
 
 
+def _subdoc(value) -> dict:
+    """Stored sub-document; a legacy/imported non-dict shape reads
+    as absent instead of crashing the trust surface."""
+    return value if isinstance(value, dict) else {}
+
+
+def _id_set(value) -> set:
+    """Stored id collection; only list/tuple/set shapes count — a
+    bare string would otherwise iterate into character ids."""
+    if not isinstance(value, (list, tuple, set)):
+        return set()
+    return {str(v) for v in value if v}
+
+
 def _pin_attempts(delivery: dict) -> int:
     """Stored attempt count; a present-but-unreadable count fails
     closed (locked) instead of crashing or resetting the budget."""
@@ -107,7 +121,7 @@ def secret_matches(secret_value: str, salt: str, expected_hash) -> bool:
 def delivery_pin_state(deal: dict, now=None) -> str:
     """none | active | expired | delivered | locked"""
     now = now or datetime.now(timezone.utc)
-    delivery = (deal or {}).get("delivery") or {}
+    delivery = _subdoc(_subdoc(deal).get("delivery"))
     if delivery.get("delivered_at"):
         return "delivered"
     if not delivery.get("pin_hash"):
@@ -124,7 +138,7 @@ def blind_window(deal: dict):
     """(opens_at, closes_at) datetimes or (None, None). The window
     opens at delivery confirmation, never at deal confirmation: a
     rating must describe a handover that actually happened."""
-    delivered = parse_dt(((deal or {}).get("delivery") or {})
+    delivered = parse_dt(_subdoc(_subdoc(deal).get("delivery"))
                          .get("delivered_at"))
     if not delivered:
         return None, None
@@ -138,8 +152,8 @@ def blind_reveal_due(submitted_author_ids, party_ids, deal: dict,
     closed and at least one submitted. Never reveal one side early:
     that is the whole point of blind."""
     now = now or datetime.now(timezone.utc)
-    submitted = {str(a) for a in (submitted_author_ids or []) if a}
-    parties = {str(p) for p in (party_ids or []) if p}
+    submitted = _id_set(submitted_author_ids)
+    parties = _id_set(party_ids)
     if not submitted or not parties:
         return False
     if parties <= submitted:
@@ -191,10 +205,13 @@ def seriousness_score(events, excluded_keys=(), now=None) -> dict:
     (many tiny positives) cannot max it out instantly."""
     now = now or datetime.now(timezone.utc)
     cutoff = now - timedelta(days=SERIOUSNESS_WINDOW_DAYS)
-    excluded = {str(k) for k in (excluded_keys or [])}
+    excluded = _id_set(excluded_keys)
     counted, breakdown = [], {}
-    for event in events or []:
-        kind = str((event or {}).get("kind") or "")
+    rows = events if isinstance(events, (list, tuple)) else []
+    for event in rows:
+        if not isinstance(event, dict):
+            continue
+        kind = str(event.get("kind") or "")
         if kind not in SERIOUSNESS_WEIGHTS:
             continue
         if str(event.get("key") or "") in excluded:
@@ -284,7 +301,7 @@ def verification_levels(user: dict, now=None) -> dict:
     everywhere, never upgraded by display copy.
     """
     now = now or datetime.now(timezone.utc)
-    user = user or {}
+    user = _subdoc(user)
 
     def _level(key, status, verified_at=None, expires_at=None,
                basis=None, extra=None):
@@ -320,7 +337,7 @@ def verification_levels(user: dict, now=None) -> dict:
                     if identity_expires else None),
         basis=user.get("identity_method") if identity_ok else None)
 
-    declared = user.get("licence_declared") or {}
+    declared = _subdoc(user.get("licence_declared"))
     licence_expires = parse_dt(user.get("licence_expires_at")) \
         or parse_dt(declared.get("declared_expires_at"))
     licence_expired = bool(licence_expires
@@ -384,7 +401,7 @@ def possession_public_block(listing: dict, now=None):
     against a one-time code; the platform did not OCR-verify the
     code inside the photo."""
     now = now or datetime.now(timezone.utc)
-    block = (listing or {}).get("possession") or {}
+    block = _subdoc(_subdoc(listing).get("possession"))
     completed = parse_dt(block.get("completed_at"))
     expires = parse_dt(block.get("badge_expires_at"))
     if not completed or not expires or expires <= now:
@@ -427,8 +444,15 @@ TRANSPARENCY_WINDOW_DAYS = 90
 
 def gated_metric(key, value, denominator):
     gate = TRANSPARENCY_GATES[key]
-    available = denominator is not None and denominator >= gate \
-        and value is not None
+    def _finite_number(v):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return False
+        try:
+            return math.isfinite(float(v))
+        except OverflowError:
+            return False
+    available = _finite_number(denominator) \
+        and denominator >= gate and _finite_number(value)
     return {
         "key": key,
         "available": bool(available),
@@ -472,7 +496,8 @@ def validate_min_offer(amount, visibility, *, price=None,
 def min_offer_public_block(listing: dict):
     """What buyers may see. A hidden floor reveals nothing — not
     even that one exists — until their offer is auto-rejected."""
-    amount = (listing or {}).get("min_offer_amount")
+    listing = _subdoc(listing)
+    amount = listing.get("min_offer_amount")
     if not _finite_positive(amount):
         return None
     if str(listing.get("min_offer_visibility") or "public") != "public":
@@ -482,7 +507,7 @@ def min_offer_public_block(listing: dict):
 
 
 def offer_below_min(listing: dict, amount) -> bool:
-    floor = (listing or {}).get("min_offer_amount")
+    floor = _subdoc(listing).get("min_offer_amount")
     return bool(_finite_positive(floor)
                 and _finite_positive(amount)
                 and float(amount) < float(floor))
