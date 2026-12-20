@@ -79,7 +79,9 @@ _EMPLOYER_TRADER = {"company", "recruitment_agency", "government",
 
 
 def _cf(listing) -> dict:
-    cf = (listing or {}).get("custom_fields")
+    if not isinstance(listing, dict):
+        return {}
+    cf = listing.get("custom_fields")
     return cf if isinstance(cf, dict) else {}
 
 
@@ -90,8 +92,16 @@ def _text(value) -> str:
     if isinstance(value, bool) or value is None:
         return ""
     if isinstance(value, (int, float)):
-        return str(value) if value else ""
-    return str(value).strip()
+        # Non-finite legacy numbers are not a name/licence either;
+        # "nan"/"inf" must not classify (and the Mongo clause's
+        # numeric arm must agree with the card).
+        finite = isinstance(value, int) or math.isfinite(value)
+        return str(value) if value and finite else ""
+    if isinstance(value, str):
+        return value.strip()
+    # A stored list/dict (even empty) stringifies to "[]"/"{}" —
+    # that must not read as a company/licence/store name.
+    return ""
 
 
 def declared_trader_basis(listing) -> list:
@@ -116,7 +126,7 @@ def declared_trader_basis(listing) -> list:
 
 def seller_level_trader_basis(user, active_count) -> list:
     """Trader basis from the seller account + behaviour (not listing)."""
-    user = user or {}
+    user = user if isinstance(user, dict) else {}
     basis = []
     for key in ("account_type", "seller_type", "type"):
         if _text(user.get(key)).lower() in _DECLARED_TRADER_VALUES:
@@ -137,10 +147,17 @@ def seller_level_trader_basis(user, active_count) -> list:
         or hours_set)
     if _text(user.get("store_name")) and configured:
         basis.append("storefront")
-    try:
-        count = int(active_count or 0)
-    except (TypeError, ValueError):
+    # bool/float counts are malformed (aggregation returns int);
+    # int(inf) raised OverflowError uncaught, 10.9 truncated to a
+    # trader-making 10. Fail closed to 0.
+    if isinstance(active_count, bool) or not isinstance(
+            active_count, (int, str)):
         count = 0
+    else:
+        try:
+            count = int(active_count or 0)
+        except (TypeError, ValueError, OverflowError):
+            count = 0
     if count >= TRADER_ACTIVE_LISTING_THRESHOLD:
         basis.append("active_volume")
     return basis
@@ -214,7 +231,7 @@ def _amount(value):
 
 def has_real_price(listing) -> bool:
     """Pure mirror of has_real_price_clause() for a stored listing."""
-    listing = listing or {}
+    listing = listing if isinstance(listing, dict) else {}
     cf = _cf(listing)
     category = _text(listing.get("category")).lower()
     if category == "jobs":
