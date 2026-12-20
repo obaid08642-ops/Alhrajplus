@@ -392,13 +392,22 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
     async def withdraw_kyc(user: dict = Depends(get_current_user)):
         """Consent withdrawal / erasure: purge documents now; an active
         badge that rested on this consent is revoked with it."""
-        row = await _latest(user["id"])
-        if row and not row.get("docs_purged_at"):
-            await _purge_docs(row, user["id"], "consent_withdrawn")
-        if row and row.get("status") == "pending":
-            await db.kyc_submissions.update_one(
-                {"id": row["id"]}, {"$set": {"status": "withdrawn"}})
-            row["status"] = "withdrawn"
+        # Erasure covers EVERY submission of this user, not only the
+        # latest: an older rejected/approved row still holds document
+        # images until its retention date, and consent withdrawal must
+        # purge those now too.
+        rows = await db.kyc_submissions.find(
+            {"user_id": user["id"]}).sort("created_at", -1).limit(200).to_list(200)
+        row = rows[0] if rows else None
+        for item in rows:
+            if not item.get("docs_purged_at"):
+                await _purge_docs(item, user["id"], "consent_withdrawn")
+                item["front_cipher"] = item["back_cipher"] = None
+                item["docs_purged_at"] = _now().isoformat()
+            if item.get("status") == "pending":
+                await db.kyc_submissions.update_one(
+                    {"id": item["id"]}, {"$set": {"status": "withdrawn"}})
+                item["status"] = "withdrawn"
         revoked = False
         if user.get("verified") and user.get("identity_method") == METHOD:
             await db.users.update_one(
@@ -443,6 +452,11 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
         if side not in ("front", "back"):
             raise HTTPException(404, "kyc_document_not_found")
         row = await db.kyc_submissions.find_one({"id": submission_id})
+        if row and purge_due(row):
+            # Retention is enforced at the point of access, not only by
+            # the purge sweep: a document past purge_after must never be
+            # served again even if the sweep has not run yet.
+            await _lazy_purge([row], admin["id"])
         cipher = (row or {}).get(f"{side}_cipher")
         if not row or not cipher:
             raise HTTPException(404, "kyc_document_not_found")
@@ -470,6 +484,29 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
         if body.decision == "reject" and body.reason_code not in REJECT_REASONS:
             raise HTTPException(422, "kyc_reject_reason_required")
         now = _now()
+        existing = await db.kyc_submissions.find_one({"id": submission_id})
+        purge_after = _parse_dt((existing or {}).get("purge_after"))
+        if existing and existing.get("status") == "pending" \
+                and purge_after is not None and purge_after <= now:
+            # (Not purge_due(): a prior document view may already have
+            # purged the images, which must not resurrect decidability.)
+            # Pending submissions expire after 90 days: past purge_after
+            # the documents are purged and no decision (badge/coins) may
+            # be granted on them, sweep or no sweep.
+            await db.kyc_submissions.update_one(
+                {"id": submission_id, "status": "pending"},
+                {"$set": {"status": "expired"}})
+            await _lazy_purge([existing], admin["id"])
+            raise HTTPException(409, "kyc_submission_expired")
+        if existing and body.decision == "approve" \
+                and existing.get("doc_expires_on"):
+            doc_exp = _parse_dt(existing.get("doc_expires_on"))
+            if doc_exp is None or doc_exp <= now:
+                # The document expired while pending (or its stored
+                # expiry is unreadable): approving would grant a badge
+                # already past expiry plus verified coins. Fail closed;
+                # the row stays pending so it can be rejected properly.
+                raise HTTPException(422, "kyc_document_expired")
         new_status = "approved" if body.decision == "approve" else "rejected"
         # Atomic claim: only a still-pending row can be decided, so two
         # admins (or a double tap) cannot decide twice.
