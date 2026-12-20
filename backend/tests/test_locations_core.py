@@ -547,3 +547,22 @@ def test_english_name_fields_are_english_everywhere_active():
     assert idx.get("eg-p9-1e08c498f2")["name_en"] == "Sunufar"
     assert idx.get("eg-p9-f4aaa33cae")["name_en"] == "23 July"
     assert idx.get("eg-qly-006-villages")["name_en"] == "Kafr Shukr Villages"
+
+
+def test_huge_int_coord_population_sort_are_malformed_not_crash():
+    huge = 10 ** 400
+    assert core._coord(huge, -90, 90) is None
+    assert core._coord(-huge, -180, 180) is None
+    assert core._coord(24.7, -90, 90) == 24.7
+    nodes = core.convert_legacy_records([{
+        "_id": "x", "country": "SA", "level": "adm2", "name": "Riyadh",
+        "lat": huge, "lng": -huge, "population": huge}])
+    assert nodes[0]["population"] is None
+    healthy = core.convert_legacy_records([{
+        "_id": "y", "country": "SA", "level": "adm2", "name": "Jeddah",
+        "population": 4000000}])
+    assert healthy[0]["population"] == 4000000
+    merged = core.merge_seed_countries(
+        [{"_id": "a", "country": "SA", "level": "adm1",
+          "name_ar": "x", "name_en": "x", "sort": huge}], [])
+    assert len(merged) == 1

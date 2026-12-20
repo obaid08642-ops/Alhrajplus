@@ -71,10 +71,20 @@ def _str_list(value) -> List[str]:
     return []
 
 
+def _finite(value) -> bool:
+    """math.isfinite raises OverflowError on a huge int (10**400 from a
+    malformed seed/overlay/admin row) instead of returning False; treat
+    that as the malformed value it is, like NaN/Inf."""
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _coord(value, lo: float, hi: float):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return value if math.isfinite(value) and lo <= value <= hi and value else None
+    return value if _finite(value) and lo <= value <= hi and value else None
 
 _ADMIN_PREFIXES = (
     "المحافظة", "المدينة", "المنطقة", "الولاية", "البلدية", "الإمارة",
@@ -257,7 +267,7 @@ def convert_legacy_records(records: List[Dict]) -> List[Dict]:
         pop_raw = r.get("population")
         pop = (pop_raw if isinstance(pop_raw, (int, float))
                and not isinstance(pop_raw, bool)
-               and math.isfinite(pop_raw) and pop_raw > 0 else None)
+               and _finite(pop_raw) and pop_raw > 0 else None)
         aliases = []
         for variant in _alias_variants(name_ar) + _alias_variants(name_en):
             if variant not in (name_ar, name_en) and variant not in aliases:
@@ -337,7 +347,7 @@ def merge_seed_countries(nodes: List[Dict], countries: List[Dict]) -> List[Dict]
     sorts = [n["sort"] for n in nodes
              if isinstance(n.get("sort"), (int, float))
              and not isinstance(n.get("sort"), bool)
-             and math.isfinite(n["sort"])]
+             and _finite(n["sort"])]
     sort_base = max(sorts) + 1 if sorts else (1 if nodes else 0)
 
     def new_node(cc, level, parent_id, name_ar, name_en=""):
