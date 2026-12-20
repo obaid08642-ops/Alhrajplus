@@ -248,9 +248,11 @@ def price_mode_of(listing: dict) -> str:
     price = listing.get("price")
     try:
         number = float(price) if price is not None and str(price).strip() else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # float(10**400) raises OverflowError, not ValueError: a huge
+        # stored int is not a price, never a 500 on a bot page.
         number = None
-    if number is not None and number > 0:
+    if number is not None and math.isfinite(number) and number > 0:
         return "negotiable" if fields.get("negotiable") else "fixed"
     return "on_request"
 
@@ -268,7 +270,9 @@ def _num(value):
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # Huge int (10**400) overflows float() instead of failing
+        # isfinite; treat it like inf/nan: not a usable figure.
         return None
     return number if math.isfinite(number) and number > 0 else None
 
@@ -318,7 +322,9 @@ def price_text_ar(listing: dict) -> str:
     currency = str(listing.get("currency") or "ر.س")
     try:
         number = float(price)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        return "السعر عند التواصل"
+    if not math.isfinite(number):
         return "السعر عند التواصل"
     text = f"{number:,.0f} {currency}" if number == int(number) else f"{number:,.2f} {currency}"
     return text + (" — قابل للتفاوض" if mode == "negotiable" else "")
@@ -341,9 +347,11 @@ def offer_schema(listing: dict, canonical: str,
     else:
         try:
             price = float(listing.get("price"))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
-        if price <= 0:
+        if not math.isfinite(price) or price <= 0:
+            # inf would otherwise emit invalid JSON ("price": Infinity)
+            # into structured data.
             return None
     offer = {
         "@type": "Offer",
@@ -382,7 +390,9 @@ def _num(value):
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # Huge int (10**400) overflows float() instead of failing
+        # isfinite; treat it like inf/nan: not a usable figure.
         return None
     return number if math.isfinite(number) and number > 0 else None
 
@@ -2866,7 +2876,9 @@ def price_text(listing: dict, lang: str = "ar") -> str:
     currency = _currency_code_of(listing.get("currency"), listing)
     try:
         number = float(price)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        return t["on_request"]
+    if not math.isfinite(number):
         return t["on_request"]
     text = (f"{number:,.0f} {currency}" if number == int(number)
             else f"{number:,.2f} {currency}")
@@ -3830,8 +3842,9 @@ def market_report_breakdown(groups: list) -> list:
                     seller = str(entry[1] or "").strip() if len(entry) > 1 else ""
                 else:
                     value, seller = entry, ""
-                if value and math.isfinite(float(value)):
-                    pairs.append((float(value), seller))
+                number = _num(value)
+                if number is not None:
+                    pairs.append((number, seller))
             amounts = [value for value, _seller in pairs]
             sellers = {seller for _value, seller in pairs if seller}
             if not label or int(total_n or 0) <= 0:
