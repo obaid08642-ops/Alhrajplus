@@ -420,14 +420,24 @@ def remaining_lots(entries: list) -> list:
     to expiry. Returns lots with remaining > 0, oldest first.
     """
     lots = []
-    for entry in sorted(entries or [],
+    # One poisoned legacy/imported ledger row (non-dict entry, or
+    # metadata stored as a string/list) must not crash the whole
+    # replay and take down balance/expiry reads for the user;
+    # healthy rows around it still count. Bool amounts read as
+    # malformed, matching _count.
+    rows = [e for e in entries if isinstance(e, dict)] \
+        if isinstance(entries, (list, tuple)) else []
+    for entry in sorted(rows,
                         key=lambda e: str(e.get("created_at") or "")):
+        if isinstance(entry.get("amount"), bool):
+            continue
         try:
             amount = int(entry.get("amount") or 0)
         except (TypeError, ValueError, OverflowError):
             continue
         if amount > 0:
-            meta = entry.get("metadata") or {}
+            meta = entry.get("metadata")
+            meta = meta if isinstance(meta, dict) else {}
             lots.append({
                 "lot_id": entry.get("id"),
                 "remaining": amount,
@@ -450,6 +460,7 @@ def expiring_summary(entries: list, cfg: dict,
                      now: Optional[datetime] = None) -> dict:
     """Coins expiring within the warning window + already-expired lots."""
     now = now or datetime.now(timezone.utc)
+    cfg = cfg if isinstance(cfg, dict) else {}
     warn_days = _clamp_int(cfg.get("coins_expiry_warning_days"), 14, 0, 90)
     horizon = now + timedelta(days=warn_days)
     soon_amount, soon_earliest, expired = 0, None, []
@@ -485,6 +496,9 @@ NON_EARN_TYPES = {"grant", "refund"}
 
 
 def is_earn_entry(entry: dict) -> bool:
+    if not isinstance(entry, dict) \
+            or isinstance(entry.get("amount"), bool):
+        return False
     try:
         if int(entry.get("amount") or 0) <= 0:
             return False
