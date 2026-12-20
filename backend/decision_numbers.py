@@ -460,7 +460,8 @@ def has_decision_numbers(numbers: dict) -> bool:
     or an inconsistency warning (so card/detail embeds stay absent on
     plain cash listings, but an all-invalid declaration still warns
     instead of silently vanishing)."""
-    numbers = numbers or {}
+    if not isinstance(numbers, dict):
+        return False
     if numbers.get("inconsistencies"):
         return True  # the warning itself must reach the buyer
     return any(key not in ("inconsistencies", "declared_not_verified",
@@ -478,8 +479,12 @@ def _quantile(sorted_values, q):
 
 
 def _clean(values, ceiling):
+    # A bare string/dict is one malformed stored value, not samples:
+    # iterating "12345678" minted 8 digit-prices past the honesty gate.
+    if not isinstance(values, (list, tuple)):
+        return []
     out = []
-    for raw in values or []:
+    for raw in values:
         value = _number(raw)
         if value is not None and 0 < value <= ceiling:
             out.append(value)
@@ -511,7 +516,7 @@ def expected_days_to_sell(durations_days, scope) -> dict | None:
     durations are dropped. None below 8 samples. Band: fast <= 14d,
     typical <= 45d, slow beyond."""
     clean = []
-    for raw in durations_days or []:
+    for raw in durations_days if isinstance(durations_days, (list, tuple)) else []:
         value = _number(raw)
         if value is not None and 0 <= value <= MAX_DAYS_TO_SELL:
             clean.append(value)
@@ -536,7 +541,7 @@ def response_time_summary(minutes) -> dict | None:
     Buckets: within_hour <= 60m, same_day <= 12h, within_day <= 24h,
     slower beyond. Negative/absurd (> 90 days) gaps are dropped."""
     clean = []
-    for raw in minutes or []:
+    for raw in minutes if isinstance(minutes, (list, tuple)) else []:
         value = _number(raw)
         if value is not None and 0 <= value <= 90 * 24 * 60:
             clean.append(value)
@@ -583,8 +588,10 @@ def first_response_minutes(messages, seller_id,
     third-party row in a pair conversation is not a buyer question);
     ``participants`` ({convo_id: [ids]}) further pins both sides to
     the conversation's actual parties when the caller knows them."""
+    if not isinstance(participants, dict):
+        participants = None
     by_convo: dict[str, list] = {}
-    for msg in messages or []:
+    for msg in messages if isinstance(messages, (list, tuple)) else []:
         if not isinstance(msg, dict):
             continue
         sender = msg.get("sender_id")
@@ -594,13 +601,16 @@ def first_response_minutes(messages, seller_id,
             continue
         if participants is not None:
             parties = participants.get(str(msg.get("convo_id") or ""))
-            if parties is not None and (
+            if isinstance(parties, (list, tuple, set)) and (
                     sender not in parties
                     or msg.get("receiver_id") not in parties):
                 continue
         if msg.get("deleted") is True:
             continue
-        if seller_id in (msg.get("hidden_for") or []):
+        hidden_for = msg.get("hidden_for")
+        # Only the stored list shape counts: a bare string matched by
+        # substring ("s" in "seller1") and hid real buyer questions.
+        if isinstance(hidden_for, (list, tuple, set)) and seller_id in hidden_for:
             continue
         if sender == msg.get("receiver_id"):
             continue
