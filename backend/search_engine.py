@@ -166,7 +166,8 @@ def build_search_blob(listing: dict) -> str:
     # dialect families. Reservation/vacation internals never index.
     mode = str(listing.get("listing_mode") or "standard").lower()
     if mode == "barter":
-        barter = listing.get("barter") or {}
+        barter = listing.get("barter")
+        barter = barter if isinstance(barter, dict) else {}
         fields.extend(["مقايضة", "بدل", "تبادل", "barter", "swap",
                        barter.get("want_text", ""),
                        barter.get("have_text", ""),
@@ -342,7 +343,8 @@ def _sort_pairs(sort) -> list:
     pairs = []
     for entry in sort or []:
         if isinstance(entry, (list, tuple)) and len(entry) == 2:
-            pairs.append((str(entry[0]), -1 if entry[1] and entry[1] < 0 else 1))
+            direction = entry[1]
+            pairs.append((str(entry[0]), -1 if isinstance(direction, (int, float)) and not isinstance(direction, bool) and direction < 0 else 1))
     return pairs or [("created_at", -1), ("id", -1)]
 
 
@@ -356,6 +358,7 @@ def encode_search_cursor(item: dict, source: str = "indexed") -> str:
     three match the feed cursor in server.py; source pins the page
     chain to the indexed or legacy-regex path so an exhausted indexed
     chain never leaks unindexed rows on a later page."""
+    item = item if isinstance(item, dict) else {}
     raw = json.dumps([bool(item.get("is_boosted")),
                       str(item.get("created_at") or ""),
                       str(item.get("id") or ""),
@@ -825,6 +828,9 @@ def rank_similar(base: dict, candidates: list, limit: int = 12,
     Excludes self, excluded ids, other countries, banned sellers and
     non-active/non-approved rows even if a caller fetched loosely.
     """
+    base = base if isinstance(base, dict) else {}
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        limit = 12
     excluded = {str(x) for x in exclude_ids or ()}
     base_country = str(base.get("country_code") or "").upper()
     scored = []
