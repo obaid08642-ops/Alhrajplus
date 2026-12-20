@@ -209,3 +209,39 @@ def test_category_page_301_for_legacy(monkeypatch):
     resp2 = asyncio.run(server.primary_category_page("books_courses", _Req()))
     assert resp2.status_code == 301
     assert resp2.headers["location"].startswith("/category/books")
+
+
+def test_malformed_custom_fields_kept_verbatim_not_crash():
+    # Stored custom_fields as list/str/number (corrupt/imported rows)
+    # used to crash the whole migration (ValueError/AttributeError in
+    # dict(...) / .get). Contract: kept verbatim + reported.
+    for bad in (["rooms"], "rooms=3", 42):
+        report = mig.new_report()
+        new, _changed = mig.transform_listing(
+            _listing(custom_fields=bad), report)
+        assert new["custom_fields"] == bad
+        assert report["dropped_or_transformed_field"]["custom_fields"] == 1
+    # jobs/commercial resolution paths read cf before the guard.
+    new, _ = mig.transform_listing(
+        _listing(category="jobs", subcategory="job_offer",
+                 custom_fields=["industry"]))
+    assert new["custom_fields"] == ["industry"]
+    new, _ = mig.transform_listing(
+        _listing(category="realestate", subcategory="commercial",
+                 custom_fields=42))
+    assert new["custom_fields"] == 42
+    new, _ = mig.transform_saved_search(
+        {"id": "s1", "category": "jobs", "subcategory": "job_offer",
+         "custom_fields": "x"})
+    assert new["custom_fields"] == "x"
+    # Non-string category on a follow is kept verbatim, not stringified.
+    report = mig.new_report()
+    new, changed = mig.transform_category_follow(
+        {"id": "f1", "category": ["cars"]}, report)
+    assert new["category"] == ["cars"] and changed is False
+    assert report["unmapped_category"]
+    # Valid rows still migrate (deal_type injection unchanged).
+    new, _ = mig.transform_listing(
+        _listing(category="realestate", subcategory="apt_rent",
+                 custom_fields={"rooms": "3"}))
+    assert new["custom_fields"]["deal_type"] == "rent"
