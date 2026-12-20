@@ -264,3 +264,38 @@ def test_capacity_model_math():
     assert sl.mongo_pool_per_worker(10, 1) > \
         sl.mongo_pool_per_worker(100, 1) >= 2
     assert sl.mongo_pool_per_worker(100, 1, 1500) == 7
+
+
+def test_cache_poisoned_redis_entry_is_miss_not_breaker_failure():
+    """One corrupt Redis entry must not open the circuit breaker
+    (3 reads previously tripped it, disabling the shared cache),
+    and a non-finite/far-future exp must not pin stale data."""
+    import json as _json
+    import time as _time
+
+    async def run():
+        fake = FakeRedis()
+        cache = sl.AsyncCache(cfg(redis_url="redis://x"),
+                              redis_client=fake, gen_ttl=0)
+        poisons = [
+            "not json",
+            _json.dumps({"__hp": 1, "v": 1, "exp": 10 ** 400}),
+            _json.dumps({"__hp": 1, "v": 1, "exp": "abc"}),
+            '{"__hp": 1, "v": "stale", "exp": Infinity}',
+            _json.dumps({"__hp": 1, "v": "stale",
+                         "exp": _time.time() + 10 ** 9}),
+            _json.dumps({"__hp": 1, "z": "!!!",
+                         "exp": _time.time() + 60}),
+        ]
+        for i, raw in enumerate(poisons):
+            fake.kv[f"hp:v2:c:s:0:k{i}"] = raw
+            for _ in range(3):
+                assert await cache.get("s", f"k{i}") is None
+        assert cache.stats["redis_errors"] == 0
+        assert cache._redis.breaker.allow() is True
+        # A healthy entry still round-trips after the poisoned ones.
+        await cache.set("s", "good", {"v": 2})
+        fresh = sl.AsyncCache(cfg(redis_url="redis://x"),
+                              redis_client=fake, gen_ttl=0)
+        assert await fresh.get("s", "good") == {"v": 2}
+    asyncio.run(run())

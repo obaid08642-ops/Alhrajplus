@@ -370,18 +370,44 @@ class AsyncCache:
     @staticmethod
     def _decode(raw):
         """-> (value, fresh_until_epoch, negative). Legacy plain
-        JSON decodes as fresh for the default promotion window."""
-        value = json.loads(raw)
+        JSON decodes as fresh for the default promotion window.
+
+        A malformed/poisoned Redis entry decodes as already-expired
+        (a plain miss), never raises: the caller counts any raise as
+        a Redis failure, so 3 reads of one corrupt entry opened the
+        circuit breaker and disabled the shared cache fleet-wide
+        for the cooldown. A non-finite or far-future exp likewise
+        pinned a stale value as fresh forever."""
+        try:
+            value = json.loads(raw)
+        except Exception:
+            return None, 0.0, False
         if isinstance(value, dict) and value.get("__hp") == 1:
+            exp_raw = value.get("exp")
+            if exp_raw is None:
+                exp = 0.0
+            elif isinstance(exp_raw, bool) or not isinstance(
+                    exp_raw, (int, float)):
+                return None, 0.0, False
+            else:
+                try:
+                    exp = float(exp_raw)
+                except OverflowError:
+                    return None, 0.0, False
+                if not math.isfinite(exp) or exp > \
+                        time.time() + 366 * 86400:
+                    return None, 0.0, False
             if "z" in value:
+                if not isinstance(value["z"], str):
+                    return None, 0.0, False
                 import base64
-                inner = zlib.decompress(
-                    base64.b85decode(value["z"].encode()))
-                return (json.loads(inner),
-                        float(value.get("exp") or 0),
-                        bool(value.get("neg")))
-            return (value.get("v"), float(value.get("exp") or 0),
-                    bool(value.get("neg")))
+                try:
+                    inner = zlib.decompress(
+                        base64.b85decode(value["z"].encode()))
+                    return json.loads(inner), exp, bool(value.get("neg"))
+                except Exception:
+                    return None, 0.0, False
+            return value.get("v"), exp, bool(value.get("neg"))
         return value, time.time() + 30, False
 
     def _mem_get_entry(self, full: str):
