@@ -357,3 +357,17 @@ def test_nonfinite_or_huge_views_never_crash_suggest_or_similar():
     for bad in (float("inf"), float("nan"), 10**400):
         cand = listing("cand", "toyota camry", views=bad)
         assert [c["id"] for c in rank_similar(base, [cand])] == ["cand"]
+
+
+def test_malformed_barter_sort_and_limit_never_crash_search():
+    from search_engine import build_search_blob, cursor_sort_supported, encode_search_cursor
+    for bad in ("swap", ["swap"], 42):
+        blob = build_search_blob({"title": "Toyota Camry", "listing_mode": "barter", "barter": bad})
+        assert "toyota" in blob and "barter" in blob
+    assert cursor_sort_supported([("created_at", "-1")]) is True
+    assert encode_search_cursor("junk")
+    base = listing("base", "toyota camry")
+    cand = listing("cand", "toyota camry")
+    for bad_limit in ("12", 1.5, True, None):
+        assert [c["id"] for c in rank_similar(base, [cand], limit=bad_limit)] == ["cand"]
+    assert rank_similar("junk", [cand]) == []
