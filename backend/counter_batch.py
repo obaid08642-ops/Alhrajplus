@@ -79,6 +79,23 @@ def _parse_field_key(key: str):
     return collection, doc_id, field, guard
 
 
+def _env_int(name: str, default: int, cap: int) -> int:
+    """Bounded int from env; malformed/empty falls back to default.
+
+    Bare int() on a typo'd COUNTER_BATCH_* value crashed from_env
+    (boot) with ValueError, and a huge flush_ms parked the flush
+    loop in asyncio.sleep effectively forever, so counters only
+    moved on size/shutdown. Clamp to [0, cap] instead.
+    """
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        return max(0, min(int(str(raw).strip()), cap))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 class CounterBatcher:
     """Coalescing counter writer. ``db`` is a Motor-like database;
     ``redis_client`` an async redis client or None. ``holder`` may
@@ -104,16 +121,14 @@ class CounterBatcher:
 
     @classmethod
     def from_env(cls, db, holder=None) -> "CounterBatcher":
-        default_ms = "0" if os.environ.get("APP_ENV") == "test" \
-            else "1000"
+        default_ms = 0 if os.environ.get("APP_ENV") == "test" else 1000
         return cls(
             db, holder=holder,
-            flush_ms=int(os.environ.get("COUNTER_BATCH_MS",
-                                        default_ms) or 0),
-            max_distinct=int(os.environ.get(
-                "COUNTER_BATCH_MAX_DISTINCT", "500") or 500),
-            max_events=int(os.environ.get(
-                "COUNTER_BATCH_MAX_EVENTS", "5000") or 5000))
+            flush_ms=_env_int("COUNTER_BATCH_MS", default_ms, 60_000),
+            max_distinct=_env_int(
+                "COUNTER_BATCH_MAX_DISTINCT", 500, 100_000),
+            max_events=_env_int(
+                "COUNTER_BATCH_MAX_EVENTS", 5000, 1_000_000))
 
     def _redis(self):
         if self._holder is not None:
