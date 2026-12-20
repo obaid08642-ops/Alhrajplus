@@ -242,3 +242,41 @@ def test_huge_or_nonfinite_amounts_never_crash_offer_helpers():
     for bad in (float("inf"), float("nan"), "junk"):
         deal = {"delivery": {"pin_hash": "x", "attempts": bad}}
         assert ts.delivery_pin_state(deal, NOW) == "locked"
+
+
+def test_malformed_stored_subdocs_never_crash_or_mint_trust():
+    # Legacy/imported non-dict sub-documents read as absent.
+    for bad in ("legacy", ["x"], 7):
+        assert ts.delivery_pin_state({"delivery": bad}, NOW) == "none"
+        assert ts.blind_window({"delivery": bad}) == (None, None)
+        assert ts.blind_reveal_due(
+            ["u1"], ["u1", "u2"], {"delivery": bad}, NOW) is False
+        assert ts.verification_levels(
+            {"licence_declared": bad}, NOW)["tier"] == "none"
+        assert ts.possession_public_block(
+            {"possession": bad}, NOW) is None
+    assert ts.delivery_pin_state("legacy", NOW) == "none"
+    assert ts.verification_levels("legacy", NOW)["tier"] == "none"
+    assert ts.possession_public_block("legacy", NOW) is None
+    assert ts.min_offer_public_block("legacy") is None
+    assert ts.offer_below_min("legacy", 5) is False
+    # Bare-string id collections must not iterate into character ids
+    # and reveal a blind rating early.
+    assert ts.blind_reveal_due("ab", "ab", {}, NOW) is False
+    assert ts.blind_reveal_due(["u1", "u2"], ["u1", "u2"], {}, NOW)
+    # One poisoned outcome row must not crash the seriousness score;
+    # a bare-string exclusion must not exclude single-character keys.
+    events = [{"kind": "deal_confirmed", "key": str(i)}
+              for i in range(3)] + ["legacy", None]
+    assert ts.seriousness_score(events, now=NOW)["available"] is True
+    assert ts.seriousness_score("abc", now=NOW)["available"] is False
+    assert ts.seriousness_score(
+        events[:3], excluded_keys="0", now=NOW)["events_counted"] == 3
+    # Transparency gate: malformed denominator/value never publishes.
+    for value, denom in [(4.5, "20"), (float("inf"), 20),
+                         (float("nan"), 20), (4.5, 10 ** 400),
+                         ("4.5", 20), (4.5, True)]:
+        row = ts.gated_metric("blind_rating_avg", value, denom)
+        assert row["available"] is False and row["value"] is None
+    healthy = ts.gated_metric("blind_rating_avg", 4.5, 20)
+    assert healthy["available"] is True and healthy["value"] == 4.5
