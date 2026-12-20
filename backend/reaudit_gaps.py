@@ -43,6 +43,24 @@ def _num(value):
     return out if math.isfinite(out) else None
 
 
+def _int(value, default=None):
+    """Malformed stored/user int -> default, never a crash.
+
+    bool is not an int here (True must not read as 1 month/day);
+    non-finite floats (inf/nan) and junk strings read as default
+    instead of raising OverflowError/ValueError past the callers'
+    own validation. Real ints (incl. huge) pass through for the
+    callers' range checks/clamps to judge."""
+    if isinstance(value, bool) or value is None:
+        return default
+    if isinstance(value, float):
+        return int(value) if math.isfinite(value) else default
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 def _clean_text(value, limit):
     return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
 
@@ -57,10 +75,7 @@ def finance_calculator(*, price, down_payment=0, months=12,
     the user typed, labelled as such in every response."""
     price, down = _num(price), _num(down_payment) or 0.0
     rate, fees = _num(annual_rate_pct), _num(fees) or 0.0
-    try:
-        months = int(months)
-    except (TypeError, ValueError):
-        months = 0
+    months = _int(months, 0)
     if price is None or price <= 0:
         raise ValueError("price: يجب أن يكون السعر أكبر من صفر")
     if down < 0 or down >= price:
@@ -110,7 +125,8 @@ def price_trend_series(rows, *, months=12, now=None):
     with their sample size, never as a median. Asking prices, not
     sold prices — labelled in the payload."""
     now = now or datetime.now(timezone.utc)
-    months = max(1, min(int(months or 12), TREND_MAX_MONTHS))
+    months = max(1, min(_int(months, 12) if months else 12,
+                        TREND_MAX_MONTHS))
     buckets: dict[str, dict] = {}
     for row in rows or []:
         price = _num(row.get("price"))
@@ -318,9 +334,8 @@ def validate_bundle_preset(tiers):
         raise ValueError("tiers: حدّد خصمًا واحدًا على الأقل")
     out = {}
     for key, value in tiers.items():
-        try:
-            count = int(key)
-        except (TypeError, ValueError):
+        count = _int(key)
+        if count is None:
             raise ValueError("tiers: عدد القطع يجب أن يكون رقمًا")
         pct = _num(value)
         if count not in BUNDLE_TIER_COUNTS:
@@ -336,10 +351,22 @@ def validate_bundle_preset(tiers):
 
 def bundle_preset_discount(tiers, item_count):
     """Best applicable preset % for a bundle of item_count, or None."""
+    # Stored tiers may be malformed (legacy/admin edits): junk
+    # entries are skipped fail-closed, never crash the discount
+    # read and never leak a non-finite/>90% discount.
+    if not isinstance(tiers, dict):
+        return None
+    count = _int(item_count)
+    if count is None:
+        return None
     best = None
-    for key, pct in (tiers or {}).items():
-        if item_count >= int(key):
-            best = max(best or 0, float(pct))
+    for key, pct in tiers.items():
+        threshold, value = _int(key), _num(pct)
+        if threshold is None or value is None \
+                or not (1 <= value <= 90):
+            continue
+        if count >= threshold:
+            best = max(best or 0, value)
     return best
 
 
@@ -588,7 +615,7 @@ def daily_series(events, *, days=30, now=None):
     series. Events before recording began simply do not exist — the
     series starts honest, it is never backfilled with estimates."""
     now = now or datetime.now(timezone.utc)
-    days = max(1, min(int(days or 30), 90))
+    days = max(1, min(_int(days, 30) if days else 30, 90))
     counts: dict[str, dict] = {}
     for event in events or []:
         day = str(event.get("created_at") or event.get("ts") or "")[:10]
@@ -601,11 +628,8 @@ def daily_series(events, *, days=30, now=None):
             # POST90 coalesced rows carry count>=1; legacy rows
             # have no count and weigh 1. A malformed count must
             # not zero/negate a real event.
-            try:
-                weight = int(event.get("count") or 1)
-            except (TypeError, ValueError):
-                weight = 1
-            bucket[kind] += max(1, weight)
+            weight = _int(event.get("count"), 1)
+            bucket[kind] += max(1, min(weight, 1_000_000))
     from datetime import timedelta
     series = []
     for offset in range(days - 1, -1, -1):
