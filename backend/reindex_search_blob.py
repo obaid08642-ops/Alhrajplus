@@ -61,6 +61,17 @@ def _default_update_one(filter_doc, update_doc):
     return UpdateOne(filter_doc, update_doc)
 
 
+def _safe_count(value):
+    """Bulk-write result count: malformed/negative values count as 0,
+    never crash the report after the write already landed."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    try:
+        return max(0, int(value))
+    except (OverflowError, ValueError):
+        return 0
+
+
 async def reindex_listings(db, apply=False, batch_size=DEFAULT_BATCH_SIZE,
                            limit=None, blob_builder=build_search_blob,
                            update_one=_default_update_one):
@@ -70,23 +81,28 @@ async def reindex_listings(db, apply=False, batch_size=DEFAULT_BATCH_SIZE,
     both modes; `updated`/`matched` are the bulk-write results and
     stay 0 in dry-run.
     """
-    if batch_size < 1:
+    # Malformed sizes are a caller error (ValueError), never a
+    # TypeError from comparing str/None with int; bool is not a size.
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int) \
+            or batch_size < 1:
         raise ValueError("batch_size must be >= 1")
-    if limit is not None and limit < 1:
+    if limit is not None and (isinstance(limit, bool)
+                              or not isinstance(limit, int) or limit < 1):
         raise ValueError("limit must be >= 1 when given")
     report = {
         "apply": bool(apply), "batch_size": batch_size, "limit": limit,
         "scanned": 0, "unchanged": 0, "missing_blob": 0,
         "stale_blob": 0, "would_update": 0, "updated": 0,
         "matched": 0, "batches": 0, "skipped_no_id": 0,
+        "skipped_malformed": 0,
     }
     cursor = db.listings.find({}, PROJECTION)
     # Deterministic scan order + server-side batching when the real
     # motor cursor is in use; fakes may omit either method.
     if hasattr(cursor, "sort"):
-        cursor = cursor.sort("_id", 1)
+        cursor = cursor.sort("_id", 1) or cursor
     if hasattr(cursor, "batch_size"):
-        cursor = cursor.batch_size(batch_size)
+        cursor = cursor.batch_size(batch_size) or cursor
 
     pending = []
 
@@ -98,16 +114,33 @@ async def reindex_listings(db, apply=False, batch_size=DEFAULT_BATCH_SIZE,
              for doc_id, index_fields in pending],
             ordered=False)
         report["batches"] += 1
-        report["matched"] += int(getattr(result, "matched_count", 0) or 0)
-        report["updated"] += int(getattr(result, "modified_count", 0) or 0)
+        report["matched"] += _safe_count(
+            getattr(result, "matched_count", 0))
+        report["updated"] += _safe_count(
+            getattr(result, "modified_count", 0))
         pending.clear()
 
     async for doc in cursor:
         if limit is not None and report["scanned"] >= limit:
             break
         report["scanned"] += 1
-        new_blob = blob_builder(doc)
-        new_index = build_search_index(doc, blob=new_blob)
+        # One corrupt stored row (non-dict, or fields the blob/index
+        # builders reject) is counted and skipped — it must never
+        # abort the whole catch-up pass and lose every later listing.
+        if not isinstance(doc, dict):
+            report["skipped_malformed"] += 1
+            continue
+        try:
+            new_blob = blob_builder(doc)
+            new_index = build_search_index(doc, blob=new_blob)
+        except Exception:
+            report["skipped_malformed"] += 1
+            continue
+        if not isinstance(new_index, dict) \
+                or not isinstance(new_index.get("search_tokens"), list) \
+                or not isinstance(new_index.get("search_prefixes"), list):
+            report["skipped_malformed"] += 1
+            continue
         old_blob = doc.get("search_blob")
         index_current = (
             (doc.get("search_tokens") or []) == new_index["search_tokens"]
@@ -139,8 +172,13 @@ async def reindex_listings(db, apply=False, batch_size=DEFAULT_BATCH_SIZE,
 def resolve_config(apply, environ=None):
     """(mongo_url, db_name). Apply refuses implicit defaults."""
     environ = os.environ if environ is None else environ
-    mongo_url = (environ.get("MONGO_URL") or "").strip()
-    db_name = (environ.get("DB_NAME") or "").strip()
+    get = getattr(environ, "get", None)
+    # Non-string config values are treated as unset: --apply then
+    # refuses (fail-closed) instead of crashing or guessing a DB.
+    raw_url = get("MONGO_URL") if callable(get) else None
+    raw_name = get("DB_NAME") if callable(get) else None
+    mongo_url = raw_url.strip() if isinstance(raw_url, str) else ""
+    db_name = raw_name.strip() if isinstance(raw_name, str) else ""
     if apply and not (mongo_url and db_name):
         raise ValueError(
             "--apply requires MONGO_URL and DB_NAME set explicitly; "

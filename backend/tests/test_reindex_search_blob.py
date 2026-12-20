@@ -196,3 +196,62 @@ def test_default_update_one_is_pymongo():
     op = rx._default_update_one({"_id": 1},
                                 {"$set": {"search_blob": "x"}})
     assert isinstance(op, UpdateOne)
+
+
+def test_malformed_rows_are_skipped_not_fatal(monkeypatch):
+    # A corrupt stored row (non-dict) and a row the blob builder
+    # rejects are counted and skipped; later listings still reindex.
+    docs = [{"_id": 1, "title": "كامري", "category": "cars",
+             "subcategory": "cars_used"},
+            "corrupt-row",
+            {"_id": 2, "title": "شقة", "category": "realestate",
+             "subcategory": "apartment"}]
+    real_builder = rx.build_search_blob
+
+    def flaky_builder(doc):
+        if doc.get("_id") == 2:
+            raise ValueError("malformed stored fields")
+        return real_builder(doc)
+
+    db = FakeDb(docs)
+    report = run(db, apply=True, blob_builder=flaky_builder)
+    assert report["scanned"] == 3
+    assert report["skipped_malformed"] == 2
+    assert report["updated"] == 1 and report["matched"] == 1
+    assert docs[0]["search_blob"] == real_builder(docs[0])
+
+
+def test_malformed_batch_limit_and_config_are_value_errors():
+    db = FakeDb([])
+    for kwargs in ({"batch_size": "500"}, {"batch_size": None},
+                   {"batch_size": True}, {"limit": "2"},
+                   {"limit": 1.5}):
+        with pytest.raises(ValueError):
+            run(db, **kwargs)
+    # Non-string env values are unset: --apply refuses, never crashes
+    # and never falls back to a default database.
+    with pytest.raises(ValueError):
+        rx.resolve_config(True, {"MONGO_URL": 123, "DB_NAME": "prod"})
+    with pytest.raises(ValueError):
+        rx.resolve_config(True, {"MONGO_URL": ["mongodb://x"],
+                                 "DB_NAME": "prod"})
+    with pytest.raises(ValueError):
+        rx.resolve_config(True, [])
+    assert rx.resolve_config(False, {"MONGO_URL": 123}) == (
+        "mongodb://localhost:27017", "haraj_plus_db")
+
+
+def test_malformed_bulk_counts_do_not_crash_report(monkeypatch):
+    docs = [{"_id": 1, "title": "كامري", "category": "cars",
+             "subcategory": "cars_used"}]
+    db = FakeDb(docs)
+    monkeypatch.setattr(
+        db.listings, "bulk_write",
+        lambda ops, ordered=True: _malformed_result())
+    report = run(db, apply=True)
+    assert report["batches"] == 1
+    assert report["matched"] == 0 and report["updated"] == 0
+
+
+async def _malformed_result():
+    return FakeResult("x", None)
