@@ -120,13 +120,22 @@ def evaluate(photo_url: str, expected_code: str, *,
     if isinstance(provider, NullOcrProvider):
         return {"status": "unavailable", "provider": "none",
                 "platform_ocr_verified": False}
-    text = provider.extract_text(photo_url)
-    if text is None:
+    # Provider contract: extract_text returns str or None; anything
+    # else (raise, non-str, empty) is an error outcome --
+    # "unavailable", never a crash and never a silent pass. A
+    # non-str payload must not be stringified into a match.
+    name = getattr(provider, "name", None)
+    name = name if isinstance(name, str) and name else "unknown"
+    try:
+        text = provider.extract_text(photo_url)
+    except Exception:
+        text = None
+    if not isinstance(text, str) or not text.strip():
         return {"status": "unavailable",
-                "provider": provider.name,
+                "provider": name,
                 "platform_ocr_verified": False}
     matched = _normalize(expected_code) in _normalize(text) \
         and bool(_normalize(expected_code))
     return {"status": "matched" if matched else "not_matched",
-            "provider": provider.name,
+            "provider": name,
             "platform_ocr_verified": bool(matched)}
