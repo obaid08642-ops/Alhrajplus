@@ -132,16 +132,35 @@ def load_geonames(path, cc):
     rows = []
     for line in open(path, encoding="utf-8"):
         cols = line.rstrip("\n").split("\t")
-        if len(cols) >= 19 and cols[8] == cc:
-            rows.append({
-                "geonameid": cols[0], "name": cols[1], "ascii": cols[2],
-                "alternates": cols[3].split(","),
-                "country_alternates": cols[3].split(","),
-                "alt_v2": [],
-                "lat": float(cols[4]), "lng": float(cols[5]),
-                "fclass": cols[6], "fcode": cols[7], "admin1": cols[10],
-                "population": int(cols[14]) if cols[14] else 0,
-            })
+        if len(cols) < 19 or cols[8] != cc:
+            continue
+        # The dump is operator-supplied (downloaded, possibly truncated
+        # or hand-filtered): one malformed row must refuse that row
+        # only, never crash the whole fill pass and lose every fill.
+        # A non-numeric geonameid is refused here too — it would
+        # otherwise crash int() in the provenance write, after the
+        # overlay was already written. Non-finite / out-of-range
+        # coordinates and unreadable or negative population likewise
+        # mark a corrupted row; refusing it is the conservative side.
+        try:
+            int(cols[0])
+            lat, lng = float(cols[4]), float(cols[5])
+            population = int(cols[14]) if cols[14] else 0
+        except ValueError:
+            continue
+        if not (math.isfinite(lat) and math.isfinite(lng)
+                and -90 <= lat <= 90 and -180 <= lng <= 180
+                and population >= 0):
+            continue
+        rows.append({
+            "geonameid": cols[0], "name": cols[1], "ascii": cols[2],
+            "alternates": cols[3].split(","),
+            "country_alternates": cols[3].split(","),
+            "alt_v2": [],
+            "lat": lat, "lng": lng,
+            "fclass": cols[6], "fcode": cols[7], "admin1": cols[10],
+            "population": population,
+        })
     return rows
 
 
