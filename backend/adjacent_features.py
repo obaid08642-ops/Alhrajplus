@@ -73,7 +73,10 @@ def _finite_positive(value) -> bool:
 
 
 def _clean_text(value, lo, hi, field):
-    text = " ".join(str(value or "").split()).strip()
+    # A list/dict must never stringify into user-visible text
+    # ("['hi']" as a room message); non-strings fail closed.
+    text = " ".join(value.split()).strip() \
+        if isinstance(value, str) else ""
     if len(text) < lo:
         raise ValueError(f"{field}: نص قصير جدًا")
     if len(text) > hi:
@@ -169,7 +172,9 @@ def validate_rental_terms(raw, *, price, image_count):
             or not (1 <= min_photos <= 10):
         raise ValueError(
             "rental_terms.min_condition_photos: قيمة غير صالحة")
-    if int(image_count or 0) < min_photos:
+    if not isinstance(image_count, int) \
+            or isinstance(image_count, bool) \
+            or image_count < min_photos:
         raise ValueError(
             "images: إعلان الإيجار يحتاج صور حالة كافية للتحقق "
             f"({min_photos} على الأقل)")
@@ -278,7 +283,9 @@ def bundle_totals(prices, discount_percent):
     """(subtotal, discount_amount, total) rounded to 2dp. Every item
     must carry a real price — a bundle over unpriced listings would
     invent money."""
-    if not (BUNDLE_MIN_ITEMS <= len(prices) <= BUNDLE_MAX_ITEMS):
+    if not isinstance(prices, (list, tuple)) \
+            or not (BUNDLE_MIN_ITEMS <= len(prices)
+                    <= BUNDLE_MAX_ITEMS):
         raise ValueError("listing_ids: اختر من إعلانين إلى عشرة")
     if any(not _finite_positive(p) or float(p) <= 1 for p in prices):
         raise ValueError(
@@ -298,6 +305,8 @@ def bundle_transition(status, action, *, is_buyer, is_seller,
                       expired=False):
     """(new_status, error_code). Buyer proposes/cancels; seller
     accepts/rejects/counters; buyer accepts/rejects a counter."""
+    if not isinstance(status, str) or not isinstance(action, str):
+        return None, "invalid_transition"
     if expired and status in ("pending", "countered"):
         return None, "expired"
     table = {
@@ -337,6 +346,8 @@ def validate_hold_hours(value) -> int:
 
 
 def reservation_transition(status, action, *, is_buyer, is_seller):
+    if not isinstance(status, str) or not isinstance(action, str):
+        return None, "invalid_transition"
     table = {
         ("requested", "accept"): ("reserved", is_seller),
         ("requested", "reject"): ("rejected", is_seller),
@@ -358,7 +369,8 @@ def reservation_public_block(listing, now=None):
     """What everyone may see: that it is held and until when. Never
     who holds it."""
     now = now or datetime.now(timezone.utc)
-    res = (listing or {}).get("reservation")
+    res = listing.get("reservation") \
+        if isinstance(listing, dict) else None
     if not isinstance(res, dict) or res.get("status") != "reserved":
         return None
     expires = parse_dt(res.get("expires_at"))
@@ -371,7 +383,8 @@ def reservation_public_block(listing, now=None):
 def reservation_active_for(listing, user_id, now=None) -> bool:
     """True when someone ELSE holds an unexpired reservation."""
     now = now or datetime.now(timezone.utc)
-    res = (listing or {}).get("reservation")
+    res = listing.get("reservation") \
+        if isinstance(listing, dict) else None
     if not isinstance(res, dict) or res.get("status") != "reserved":
         return False
     expires = parse_dt(res.get("expires_at"))
@@ -441,6 +454,19 @@ def rental_days(start_date, end_date):
 
 
 def rental_quote(terms, days):
+    # Stored terms can be malformed (legacy/manual rows): a non-dict
+    # terms, junk min/max days or a huge/non-finite price_per_day
+    # must be the ValueError 422, never TypeError/OverflowError 500.
+    if not isinstance(terms, dict) \
+            or isinstance(days, bool) or not isinstance(days, int) \
+            or days < 1 \
+            or isinstance(terms.get("min_days"), bool) \
+            or not isinstance(terms.get("min_days"), int) \
+            or isinstance(terms.get("max_days"), bool) \
+            or not isinstance(terms.get("max_days"), int) \
+            or not _finite_positive(terms.get("price_per_day")) \
+            or float(terms["price_per_day"]) <= 1:
+        raise ValueError("rental_terms: شروط إيجار غير صالحة")
     if days < terms["min_days"]:
         raise ValueError(
             f"days: الحد الأدنى للإيجار {terms['min_days']} يوم")
@@ -500,7 +526,8 @@ def room_public_block(listing, presence_count=0):
     # fail-closed (backend/live_infra.py, docs/LIVE-CAMERA-INFRA-AR.md).
     import live_infra as _live
     streaming = _live.public_streaming_label()
-    room = (listing or {}).get("live_room")
+    room = listing.get("live_room") \
+        if isinstance(listing, dict) else None
     if not isinstance(room, dict):
         return {"status": "idle", "presence_count": presence_count,
                 "slow_mode_seconds": 0, "pinned_message": None,
@@ -554,7 +581,9 @@ def sold_price_aggregate(deals, now=None):
     now = now or datetime.now(timezone.utc)
     cutoff = now - timedelta(days=SOLD_WINDOW_DAYS)
     sane = []
-    for deal in deals or []:
+    for deal in deals if isinstance(deals, (list, tuple)) else []:
+        if not isinstance(deal, dict):
+            continue
         confirmed = parse_dt(deal.get("confirmed_at"))
         if not confirmed or confirmed < cutoff or confirmed > now:
             continue
@@ -562,9 +591,15 @@ def sold_price_aggregate(deals, now=None):
                                deal.get("asking_price")):
             continue
         sane.append(deal)
-    sellers = {d.get("seller_id") for d in sane if d.get("seller_id")}
-    pairs = {(d.get("seller_id"), d.get("buyer_id")) for d in sane
-             if d.get("seller_id") and d.get("buyer_id")}
+    def _party(value):
+        return value if isinstance(value, (str, int)) \
+            and not isinstance(value, bool) and value else None
+    sellers = {_party(d.get("seller_id")) for d in sane
+               if _party(d.get("seller_id"))}
+    pairs = {(_party(d.get("seller_id")), _party(d.get("buyer_id")))
+             for d in sane
+             if _party(d.get("seller_id"))
+             and _party(d.get("buyer_id"))}
     if len(sane) < SOLD_GATE_MIN_DEALS \
             or len(sellers) < SOLD_GATE_MIN_SELLERS \
             or len(pairs) < SOLD_GATE_MIN_PAIRS:
