@@ -117,7 +117,8 @@ def collapse_key(ntype: str, data: dict = None):
     entity ids never ride in a push header."""
     if str(ntype or "") not in COLLAPSIBLE_TYPES:
         return None
-    data = data or {}
+    if not isinstance(data, dict):
+        return None
     entity = next((str(data[k]) for k in _COLLAPSE_ID_KEYS
                    if data.get(k)), "")
     if not entity:
@@ -141,11 +142,20 @@ def _parse_dt(value):
 
 
 def opted_out(user: dict) -> bool:
-    if not user or user.get("banned"):
+    # Malformed legacy/imported rows must never crash the gate or
+    # the whole broadcast audience filter. A non-dict user or a
+    # present-but-unreadable prefs value cannot prove consent, so
+    # marketing/broadcast fails closed (opted out); a missing
+    # prefs value keeps the old default (not opted out).
+    if not isinstance(user, dict) or not user or user.get("banned"):
         return True
     if user.get("notifications_enabled") is False:
         return True
-    prefs = user.get("notification_prefs") or {}
+    prefs = user.get("notification_prefs")
+    if prefs is None:
+        return False
+    if not isinstance(prefs, dict):
+        return True
     return prefs.get("broadcasts") is False
 
 
@@ -182,7 +192,18 @@ async def marketing_gate(db, user_id: str, ntype: str, now=None) -> str:
 async def filter_opted_out(db, user_ids) -> tuple[list, int]:
     """Broadcast audience minus opted-out/banned. Returns
     (kept_ids, skipped_count)."""
-    ids = [u for u in dict.fromkeys(user_ids or []) if u]
+    seen = set()
+    ids = []
+    for u in user_ids or []:
+        if not u:
+            continue
+        try:
+            if u in seen:
+                continue
+            seen.add(u)
+        except TypeError:
+            continue  # unhashable malformed id: skip, never crash
+        ids.append(u)
     if not ids:
         return [], 0
     rows = await db.users.find(
@@ -190,7 +211,8 @@ async def filter_opted_out(db, user_ids) -> tuple[list, int]:
         {"_id": 0, "id": 1, "banned": 1,
          "notifications_enabled": 1, "notification_prefs": 1}
     ).to_list(length=len(ids))
-    by_id = {r["id"]: r for r in rows}
+    by_id = {r["id"]: r for r in rows
+             if isinstance(r, dict) and r.get("id")}
     kept = [uid for uid in ids
             if uid in by_id and not opted_out(by_id[uid])]
     return kept, len(ids) - len(kept)

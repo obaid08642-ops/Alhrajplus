@@ -501,3 +501,51 @@ def test_server_card_lang_query_wins():
     req2 = SimpleNamespace(headers={"x-haraj-language": "en"},
                            query_params={})
     assert server._card_lang(req2) == "en"
+
+
+def test_edge_route_boundaries_and_ttl_caps():
+    # Sibling routes must not inherit shared caching.
+    assert edge.public_route_kind(
+        "/api/locations/countriesXYZ") is None
+    assert edge.public_route_kind(
+        "/api/agent/listings-admin") is None
+    assert edge.public_route_kind("/api/agent/searchXYZ") is None
+    assert edge.public_route_kind(
+        "/api/locations/countries") == "categories"
+    assert edge.public_route_kind(
+        "/api/locations/cities/eg") == "categories"
+    assert edge.public_route_kind("/api/agent/search") == "search"
+    # Categories/sitemap handler TTLs are capped like every kind,
+    # and stale-while-revalidate is clamped to the kind window.
+    out = policy(path="/api/meta/categories",
+                 response_headers={"cache-control":
+                                   "public, max-age=999999999, "
+                                   "stale-while-revalidate="
+                                   "999999999"})
+    assert "max-age=3600" in out["Cache-Control"]
+    assert "max-age=3600" in out["CDN-Cache-Control"]
+    assert "stale-while-revalidate=86400" in out["Cache-Control"]
+    out = policy(path="/api/listings",
+                 response_headers={"cache-control":
+                                   "public, max-age=60, "
+                                   "stale-while-revalidate=-5"})
+    assert "stale-while-revalidate=0" in out["CDN-Cache-Control"]
+    # Bare "public" on an authenticated reply is downgraded even
+    # without max-age/s-maxage (no heuristic shared caching).
+    out = policy(path="/api/users/me",
+                 request_headers={"authorization": "Bearer x"},
+                 response_headers={"cache-control": "public"})
+    assert out["Cache-Control"] == "private, no-cache"
+    # Malformed purge env/config never crashes or hangs the drain.
+    old = os.environ.get("CF_PURGE_COALESCE_S")
+    try:
+        for bad in ("abc", "inf", "nan"):
+            os.environ["CF_PURGE_COALESCE_S"] = bad
+            assert edge.CloudflarePurger.from_env().coalesce_s == 2.0
+    finally:
+        if old is None:
+            os.environ.pop("CF_PURGE_COALESCE_S", None)
+        else:
+            os.environ["CF_PURGE_COALESCE_S"] = old
+    assert edge.CloudflarePurger(
+        coalesce_s=float("inf")).coalesce_s == 2.0

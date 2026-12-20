@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import re
 import time
@@ -66,9 +67,12 @@ _PUBLIC_ROUTES = (
     # sets public, max-age=3600); without a kind they fell into
     # the dynamic listings cap and browser max-age was zeroed.
     (re.compile(r"^/api/static-pages/"), "categories"),
-    (re.compile(r"^/api/locations/(countries|regions|cities)"),
+    # Boundary required: sibling paths such as
+    # /api/locations/countriesXYZ or /api/agent/listings-admin are
+    # different routes and must not inherit shared caching.
+    (re.compile(r"^/api/locations/(countries|regions|cities)(/|$)"),
      "categories"),
-    (re.compile(r"^/api/agent/(search|listings)"), "search"),
+    (re.compile(r"^/api/agent/(search|listings)(/|$)"), "search"),
     (re.compile(r"^/api/discovery/"), "search"),
     (re.compile(r"^/api/ads$"), "listings"),
     (re.compile(r"^/api/sellers/[^/]+$"), "detail"),
@@ -176,12 +180,13 @@ def edge_policy(*, method: str, path: str, query_string: str,
     kind = public_route_kind(path)
     current = response_headers.get("cache-control", "")
     directives = _directives(current)
-    handler_shared = ("public" in directives
+    handler_public = ("public" in directives
                       and "no-store" not in directives
-                      and "private" not in directives
+                      and "private" not in directives)
+    handler_shared = (handler_public
                       and ("s-maxage" in directives
                            or "max-age" in directives))
-    if kind is None and not handler_shared:
+    if kind is None and not handler_public:
         return None
     if "private" in directives or "no-store" in directives:
         return None  # handler said no; never promote
@@ -205,12 +210,16 @@ def edge_policy(*, method: str, path: str, query_string: str,
                    and header_lang != "ar")
     if authenticated or lang_unsafe \
             or "set-cookie" in response_headers:
-        if handler_shared or kind is not None:
+        # Even a bare "public" (heuristic caching) must not survive
+        # on an authenticated / wrong-language / Set-Cookie reply.
+        if handler_public or kind is not None:
             return {"Cache-Control": "private, no-cache",
                     "CDN-Cache-Control": None,
                     "Cache-Tag": None}
         return None
 
+    if kind is None and not handler_shared:
+        return None  # bare public, anonymous: leave as handler set
     if kind is None:
         kind = "listings"
     cap, swr, sie = _KIND_TTLS[kind]
@@ -226,12 +235,17 @@ def edge_policy(*, method: str, path: str, query_string: str,
                    or directives.get("max-age") or cap)
     except (TypeError, ValueError):
         edge = cap
-    edge = max(0, min(edge, cap)) if kind != "categories" else \
-        max(0, edge)
+    # The kind cap binds every kind, categories included: a stray
+    # handler max-age must not pin reference data (or the browser
+    # copy below) for years past a purge.
+    edge = max(0, min(edge, cap))
     try:
         swr = int(directives.get("stale-while-revalidate") or swr)
     except (TypeError, ValueError):
         pass
+    # Negative is invalid; unbounded SWR would serve stale long
+    # past the edge TTL and defeat purge-bounded staleness.
+    swr = max(0, min(swr, _KIND_TTLS[kind][1]))
     try:
         browser = int(directives.get("max-age") or 0) \
             if "s-maxage" not in directives else 0
@@ -242,6 +256,7 @@ def edge_policy(*, method: str, path: str, query_string: str,
     # browser for its handler TTL.
     if kind not in ("categories", "sitemap"):
         browser = 0
+    browser = max(0, min(browser, cap))
     return {
         "Cache-Control": (f"public, max-age={browser}, "
                           f"stale-while-revalidate={swr}"),
@@ -254,6 +269,14 @@ def edge_policy(*, method: str, path: str, query_string: str,
 
 
 # ------------------------------------------------------------ purge
+def _env_float(name: str, default: float) -> float:
+    try:
+        value = float(os.environ.get(name) or default)
+    except (TypeError, ValueError):
+        return default
+    return value if math.isfinite(value) else default
+
+
 class CloudflarePurger:
     """Coalescing, best-effort Cloudflare cache invalidation.
 
@@ -274,7 +297,17 @@ class CloudflarePurger:
         self.zone_id = (zone_id or "").strip()
         self._token = (api_token or "").strip()
         self.site_url = (site_url or "").rstrip("/")
-        self.coalesce_s = max(0.0, coalesce_s)
+        try:
+            coalesce_s = float(coalesce_s)
+        except (TypeError, ValueError):
+            coalesce_s = 2.0
+        if not math.isfinite(coalesce_s):
+            coalesce_s = 2.0
+        self.coalesce_s = min(60.0, max(0.0, coalesce_s))
+        try:
+            max_queue = int(max_queue)
+        except (TypeError, ValueError, OverflowError):
+            max_queue = 5000
         self.max_queue = max(100, max_queue)
         self._transport = transport  # async (url, json, headers)
         # -> (status, headers dict, body dict); tests inject this.
@@ -299,8 +332,9 @@ class CloudflarePurger:
             or os.environ.get("CLOUDFLARE_API_TOKEN", ""),
             site_url=os.environ.get("PUBLIC_SITE_URL")
             or os.environ.get("SITE_URL", ""),
-            coalesce_s=float(os.environ.get(
-                "CF_PURGE_COALESCE_S", "2") or 2),
+            # __init__ guards non-finite; a non-numeric env value
+            # must not crash get_purger() on the write path.
+            coalesce_s=_env_float("CF_PURGE_COALESCE_S", 2.0),
             purge_tags_enabled=os.environ.get(
                 "CF_PURGE_TAGS") == "1",
             purge_prefixes_enabled=os.environ.get(

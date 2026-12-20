@@ -42,9 +42,17 @@ def country_code_or_default(value: Optional[str], default: str = "SA") -> str:
     explicitly supplied, unsupported country into the default market writes
     a listing into the wrong country (audit P0).
     """
-    requested = _clean(value).upper()
-    fallback = _clean(default).upper() or "SA"
-    return requested if requested in supported_country_codes() else fallback
+    supported = supported_country_codes()
+    requested = _clean(value).upper() if isinstance(value, str) else ""
+    if requested in supported:
+        return requested
+    # The fallback itself must be a supported market: an unsupported
+    # stored/configured default (e.g. "XX") must never leak through as a
+    # country scope, or read paths query a market that does not exist.
+    fallback = _clean(default).upper() if isinstance(default, str) else ""
+    if fallback in supported:
+        return fallback
+    return "SA" if "SA" in supported else sorted(supported)[0]
 
 
 def country_code_strict(value: Optional[str]) -> str:
@@ -100,7 +108,7 @@ def normalize_location(country_code: str, city: Optional[str], district: Optiona
 def city_country_codes(city: Optional[str]) -> set[str]:
     """Every supported country whose location index knows this city name."""
     from locations_core import SUPPORTED_COUNTRIES
-    if not _clean(city):
+    if not isinstance(city, str) or not _clean(city):
         return set()
     matches = set()
     for code in SUPPORTED_COUNTRIES:
@@ -110,7 +118,7 @@ def city_country_codes(city: Optional[str]) -> set[str]:
 
 
 def is_city_known_for_country(country_code: str, city: Optional[str]) -> bool:
-    if not _clean(city):
+    if not isinstance(city, str) or not _clean(city):
         return False
     try:
         return bool(_seed_location_index(country_code).find_by_name(
@@ -143,4 +151,9 @@ def known_currency_values() -> set[str]:
 
 def countries_for_city_aliases(cities: Iterable[str]) -> dict[str, set[str]]:
     """Small deterministic helper for integrity reports and pure tests."""
-    return {_clean(city): city_country_codes(city) for city in cities if _clean(city)}
+    if cities is None:
+        return {}
+    # A bare string is one city name, not an iterable of characters.
+    items = [cities] if isinstance(cities, str) else cities
+    return {_clean(city): city_country_codes(city) for city in items
+            if isinstance(city, str) and _clean(city)}

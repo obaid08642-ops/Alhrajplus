@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from country_policy import country_code_or_default, country_code_strict, normalize_currency, normalize_location
+from country_policy import countries_for_city_aliases, country_code_or_default, country_code_strict, normalize_currency, normalize_location
 from search_engine import suggest
 
 
@@ -382,3 +382,16 @@ def test_country_code_strict_accepts_supported_and_rejects_the_rest():
     for bad in (None, "", "ua", "XX", "usa"):
         with pytest.raises(ValueError, match="unsupported_country"):
             country_code_strict(bad)
+
+
+def test_or_default_never_returns_unsupported_market():
+    # An unsupported fallback must not leak through as a country scope.
+    assert country_code_or_default(None, default="XX") == "SA"
+    assert country_code_or_default("UA", default="ua") == "SA"
+    assert country_code_or_default(None, default="eg") == "EG"
+    assert country_code_or_default(["EG"]) == "SA"
+    assert country_code_or_default("eg", default="XX") == "EG"
+    # Bare string is one city, None/malformed items do not crash.
+    assert countries_for_city_aliases(None) == {}
+    assert countries_for_city_aliases([123, None, ""]) == {}
+    assert countries_for_city_aliases("القاهرة") == {"القاهرة": {"EG"}}
