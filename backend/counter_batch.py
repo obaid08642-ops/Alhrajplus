@@ -372,6 +372,21 @@ class CounterBatcher:
         await self.flush()
 
 
+def _stored_count(value):
+    """Stored counter as int, or None when unreadable.
+
+    Legacy/imported rows can hold inf/nan/garbage in favorites or
+    comment_count; bare int() raised OverflowError/ValueError and
+    one poisoned row aborted the whole reconcile batch. None never
+    equals the recomputed count, so the row is patched to truth.
+    Missing/falsy keeps the old semantics (treated as 0)."""
+    if not value:
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
 async def reconcile(db, *, limit: int = 1000) -> dict:
     """Recompute stored counters from their source rows.
 
@@ -395,11 +410,11 @@ async def reconcile(db, *, limit: int = 1000) -> dict:
         comments = await db.listing_comments.count_documents(
             {"listing_id": lid, "deleted": {"$ne": True}})
         patch = {}
-        if int(row.get("favorites") or 0) != fav:
+        if _stored_count(row.get("favorites")) != fav:
             patch["favorites"] = fav
             fixed["favorites"] += 1
         if row.get("comment_count") is None \
-                or int(row.get("comment_count") or 0) != comments:
+                or _stored_count(row.get("comment_count")) != comments:
             patch["comment_count"] = comments
             fixed["comment_count"] += 1
         if patch:

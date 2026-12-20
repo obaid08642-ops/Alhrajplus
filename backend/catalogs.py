@@ -1034,12 +1034,24 @@ def car_brands() -> list:
     return list(CAR_CATALOG.keys())
 
 
+def _models_of(catalog, brand) -> dict:
+    # Non-string brand/model (e.g. a list/dict from a malformed JSON body)
+    # is simply unknown — never an unhashable-type crash.
+    if not isinstance(brand, str):
+        return {}
+    models = catalog.get(brand)
+    return models if isinstance(models, dict) else {}
+
+
 def car_models(brand: str) -> list:
-    return list((CAR_CATALOG.get(brand) or {}).keys()) or ["Other"]
+    return list(_models_of(CAR_CATALOG, brand).keys()) or ["Other"]
 
 
 def car_trims(brand: str, model: str) -> list:
-    return (CAR_CATALOG.get(brand, {}) or {}).get(model) or ["Other"]
+    # Return a copy: the catalog is process-global, so a caller mutating
+    # the returned list must not rewrite the trims every later caller sees.
+    trims = _models_of(CAR_CATALOG, brand).get(model) if isinstance(model, str) else None
+    return list(trims) if isinstance(trims, list) and trims else ["Other"]
 
 
 def phone_brands() -> list:
@@ -1047,16 +1059,28 @@ def phone_brands() -> list:
 
 
 def phone_models(brand: str) -> list:
-    return list((PHONE_CATALOG.get(brand) or {}).keys()) or ["Other"]
+    return list(_models_of(PHONE_CATALOG, brand).keys()) or ["Other"]
 
 
 def phone_variants(brand: str, model: str) -> dict:
     """Returns {storage: [...], color: [...]} for the picked brand+model."""
-    return (PHONE_CATALOG.get(brand, {}) or {}).get(model) or {"storage": ["Other"], "color": ["Other"]}
+    variants = _models_of(PHONE_CATALOG, brand).get(model) if isinstance(model, str) else None
+    if not isinstance(variants, dict) or not variants:
+        return {"storage": ["Other"], "color": ["Other"]}
+    # Copy the dict and its lists so caller mutation cannot corrupt the
+    # process-global catalog for every later caller.
+    return {key: list(values) if isinstance(values, list) else values
+            for key, values in variants.items()}
 
 
 def years_window(span: int = 30) -> list:
     """Returns current year ... current year - span."""
     from datetime import datetime
+    import math
+    # Malformed span (string/None/NaN/bool) falls back to the default;
+    # the window is clamped so a huge span cannot build a giant list.
+    if isinstance(span, bool) or not isinstance(span, (int, float)) or not math.isfinite(span):
+        span = 30
+    span = max(0, min(100, int(span)))
     cy = datetime.now().year
     return [str(y) for y in range(cy + 1, cy - span, -1)]

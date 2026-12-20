@@ -21,6 +21,7 @@ that gap is visible instead of silently understating spend.
 from __future__ import annotations
 
 import json
+import math
 import os
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -42,12 +43,17 @@ def load_prices(raw: str | None = None) -> dict:
         if not isinstance(value, dict):
             continue
         try:
-            prices[str(key).strip().lower()] = (
+            rates = (
                 max(0.0, float(value.get("input_per_1m") or 0)),
                 max(0.0, float(value.get("output_per_1m") or 0)),
             )
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
+        # A huge JSON int overflows float() above; 1e400 parses to inf
+        # and would poison every cost total with inf (invalid JSON out).
+        if not all(math.isfinite(rate) for rate in rates):
+            continue
+        prices[str(key).strip().lower()] = rates
     return prices
 
 

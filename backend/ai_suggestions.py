@@ -36,7 +36,10 @@ def _confidence(value) -> Optional[float]:
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        num = float(value)
+        try:
+            num = float(value)
+        except OverflowError:  # huge JSON int from the model
+            return None
         if 1 < num <= 100:  # model answered in percent
             num /= 100.0
         return round(num, 3) if 0 <= num <= 1 else None
@@ -247,7 +250,7 @@ def sanitize_condition_and_price(data, acceptable_currencies):
     try:
         pmin = float(data.get("suggested_price_min") or 0)
         pmax = float(data.get("suggested_price_max") or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         pmin = pmax = 0.0
     if not (math.isfinite(pmin) and math.isfinite(pmax)
             and 0 < pmin <= pmax <= MAX_SUGGESTED_PRICE

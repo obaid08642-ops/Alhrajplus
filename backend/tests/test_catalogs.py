@@ -121,3 +121,30 @@ def test_helpers():
         "storage": ["Other"], "color": ["Other"]}
     years = years_window()
     assert len(years) == 31 and years == sorted(years, reverse=True)
+
+
+def test_helpers_return_copies_not_live_catalog():
+    trims = car_trims("Toyota", "Camry")
+    trims.append("HACKED")
+    assert "HACKED" not in car_trims("Toyota", "Camry")
+    variants = phone_variants("Apple", "iPhone 16")
+    variants["storage"].append("HACKED")
+    variants["new"] = ["x"]
+    fresh = phone_variants("Apple", "iPhone 16")
+    assert "HACKED" not in fresh["storage"] and "new" not in fresh
+
+
+def test_helpers_malformed_inputs_do_not_crash():
+    assert car_models([]) == ["Other"]
+    assert car_models(None) == ["Other"]
+    assert car_trims("Toyota", []) == ["Other"]
+    assert car_trims({}, "Camry") == ["Other"]
+    assert phone_models({}) == ["Other"]
+    assert phone_variants({}, "iPhone 16") == {"storage": ["Other"], "color": ["Other"]}
+    assert phone_variants("Apple", []) == {"storage": ["Other"], "color": ["Other"]}
+    assert len(years_window("30")) == 31
+    assert len(years_window(None)) == 31
+    assert len(years_window(float("nan"))) == 31
+    assert len(years_window(10 ** 9)) == 101
+    assert len(years_window(-5)) == 1
+    assert len(years_window(2.9)) == 3

@@ -17,6 +17,7 @@ owns persistence, auth and WS fan-out.
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -55,7 +56,8 @@ def edit_allowed(msg: dict, user_id: str, now: datetime | None = None):
         return False, "not_sender"
     if msg.get("deleted"):
         return False, "deleted"
-    if not (msg.get("text") or "").strip():
+    text = msg.get("text")
+    if not isinstance(text, str) or not text.strip():
         return False, "no_text"
     if msg.get("system_type"):
         return False, "system"
@@ -63,7 +65,8 @@ def edit_allowed(msg: dict, user_id: str, now: datetime | None = None):
     if sent is None:
         return False, "no_ts"
     now = now or datetime.now(timezone.utc)
-    if (now - sent).total_seconds() > EDIT_WINDOW_SECONDS:
+    age = (now - sent).total_seconds()
+    if age < 0 or age > EDIT_WINDOW_SECONDS:
         return False, "window_expired"
     return True, ""
 
@@ -121,8 +124,16 @@ def typing_visible(sender_privacy: dict) -> bool:
 
 
 # ------------------------------------------------- conversation state ---
+def _members(values) -> list:
+    """Stored *_for arrays only; a stray string is not a member list
+    (substring membership would mute/pin the wrong user)."""
+    if isinstance(values, (list, tuple, set)):
+        return [v for v in values if isinstance(v, str)]
+    return []
+
+
 def _toggle_member(values, user_id: str, on: bool) -> list:
-    current = [v for v in (values or []) if isinstance(v, str)]
+    current = _members(values)
     if on and user_id not in current:
         current.append(user_id)
     if not on:
@@ -140,6 +151,8 @@ def apply_convo_state(convo: dict, user_id: str, patch: dict,
     out: dict = {}
     if not isinstance(patch, dict):
         return out
+    if not isinstance(convo, dict):
+        convo = {}
     if isinstance(patch.get("pinned"), bool):
         out["pinned_for"] = _toggle_member(
             convo.get("pinned_for"), user_id, patch["pinned"])
@@ -149,7 +162,8 @@ def apply_convo_state(convo: dict, user_id: str, patch: dict,
     if isinstance(patch.get("muted"), bool):
         out["muted_for"] = _toggle_member(
             convo.get("muted_for"), user_id, patch["muted"])
-        until_map = dict(convo.get("muted_until") or {})
+        raw_until = convo.get("muted_until")
+        until_map = dict(raw_until) if isinstance(raw_until, dict) else {}
         if patch["muted"]:
             hours = patch.get("mute_hours")
             if isinstance(hours, (int, float)) and not isinstance(hours, bool) \
@@ -167,18 +181,23 @@ def apply_convo_state(convo: dict, user_id: str, patch: dict,
 def convo_state_for(convo: dict, user_id: str,
                     now: datetime | None = None) -> dict:
     """Per-user flags for list payloads (raw *_for arrays never ship)."""
+    if not isinstance(convo, dict):
+        convo = {}
     return {
-        "pinned": user_id in (convo.get("pinned_for") or []),
-        "archived": user_id in (convo.get("archived_for") or []),
+        "pinned": user_id in _members(convo.get("pinned_for")),
+        "archived": user_id in _members(convo.get("archived_for")),
         "muted": is_muted(convo, user_id, now),
     }
 
 
 def is_muted(convo: dict, user_id: str,
              now: datetime | None = None) -> bool:
-    if user_id not in (convo.get("muted_for") or []):
+    if not isinstance(convo, dict) \
+            or user_id not in _members(convo.get("muted_for")):
         return False
-    until = _parse_dt((convo.get("muted_until") or {}).get(user_id))
+    raw_until = convo.get("muted_until")
+    until = _parse_dt(raw_until.get(user_id)
+                      if isinstance(raw_until, dict) else None)
     if until is None:
         return True  # indefinite
     return until > (now or datetime.now(timezone.utc))
@@ -186,17 +205,19 @@ def is_muted(convo: dict, user_id: str,
 
 def sort_conversations(convos: list, user_id: str) -> list:
     """Pinned first, then most recent — stable for equal timestamps."""
+    rows = [c for c in (convos or []) if isinstance(c, dict)]
     return sorted(
-        convos,
-        key=lambda c: (user_id in (c.get("pinned_for") or []),
-                       c.get("last_ts") or ""),
+        rows,
+        key=lambda c: (user_id in _members(c.get("pinned_for")),
+                       c.get("last_ts") if isinstance(c.get("last_ts"), str)
+                       else ""),
         reverse=True)
 
 
 # ------------------------------------------------------------ starred ---
 def toggle_star(starred_by, user_id: str):
     """Return (new_list, starred_now)."""
-    current = [v for v in (starred_by or []) if isinstance(v, str)]
+    current = _members(starred_by)
     if user_id in current:
         return [v for v in current if v != user_id], False
     current.append(user_id)
@@ -207,7 +228,7 @@ def toggle_star(starred_by, user_id: str):
 def search_pattern(query: str):
     """Escaped case-insensitive regex for in-conversation text search,
     or None when the query is too short/long to run."""
-    q = (query or "").strip()
+    q = query.strip() if isinstance(query, str) else ""
     if not SEARCH_MIN_LEN <= len(q) <= SEARCH_MAX_LEN:
         return None
     return re.escape(q)
@@ -219,8 +240,13 @@ def classify_call_quality(loss_pct, jitter_ms, rtt_ms) -> str:
     ignored; all-missing = 'good' (no evidence of trouble, never alarm
     the user on absent data). Thresholds mirror the JS clients."""
     def num(v):
-        return float(v) if isinstance(v, (int, float)) \
-            and not isinstance(v, bool) else None
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            return None
+        try:
+            out = float(v)
+        except OverflowError:  # huge int counter: clamp by sign
+            return math.inf if v > 0 else -math.inf
+        return None if math.isnan(out) else out
     loss, jitter, rtt = num(loss_pct), num(jitter_ms), num(rtt_ms)
     if (loss is not None and loss >= 8) or (jitter is not None and jitter >= 80) \
             or (rtt is not None and rtt >= 600):
