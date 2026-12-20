@@ -127,15 +127,29 @@ class NullModeration(_NullAdapter):
     leg = "moderation"
 
 
-def flag_enabled(env=None) -> bool:
+def _env_value(env, var) -> str | None:
+    """One env value, fail-closed: only a real string counts.
+
+    A non-mapping env, a lookup that raises, or a non-string value
+    (bool/int/bytes/list/dict/object) is treated as unset — never
+    stringified into a provider name or an enabled flag, so a
+    malformed config can never claim streaming is configured.
+    """
     env = os.environ if env is None else env
-    return str(env.get(FLAG_ENV) or "").strip().lower() in (
+    try:
+        value = env.get(var)
+    except Exception:
+        return None
+    return value if isinstance(value, str) else None
+
+
+def flag_enabled(env=None) -> bool:
+    return (_env_value(env, FLAG_ENV) or "").strip().lower() in (
         "1", "true", "yes", "on")
 
 
 def configured_providers(env=None) -> dict:
-    env = os.environ if env is None else env
-    return {leg: (str(env.get(var) or "").strip() or None)
+    return {leg: ((_env_value(env, var) or "").strip() or None)
             for leg, var in PROVIDER_ENVS.items()}
 
 
