@@ -395,3 +395,27 @@ def test_default_update_one_is_pymongo():
     from pymongo import UpdateOne
     op = rc._default_update_one({"_id": 1}, {"$set": {"city": "x"}})
     assert isinstance(op, UpdateOne)
+
+
+def test_plan_malformed_parent_id_is_broken_chain_not_crash():
+    # A stored node whose parent_id is a list/dict (hand-edited seed /
+    # bad import) must be reported unresolvable/broken_parent_chain,
+    # not crash the whole recompute pass on the unhashable by_id
+    # lookup in _chain_problem.
+    for bad_parent in (["sa-new-city"], {"id": "sa-new-city"}):
+        nodes = current_nodes()
+        for n in nodes:
+            if n["_id"] == "sa-dist":
+                n["parent_id"] = bad_parent
+        plan = rc.plan_listing(stale_listing(), LocationIndex(nodes))
+        assert plan["status"] == "unresolvable"
+        assert plan["reason"] == "broken_parent_chain"
+        assert plan["update"] == {}
+    # Malformed parent on an ANCESTOR is reported the same way.
+    nodes = current_nodes()
+    for n in nodes:
+        if n["_id"] == "sa-new-city":
+            n["parent_id"] = ["sa-r2"]
+    plan = rc.plan_listing(stale_listing(), LocationIndex(nodes))
+    assert plan["status"] == "unresolvable"
+    assert plan["reason"] == "broken_parent_chain"

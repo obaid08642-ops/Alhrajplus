@@ -120,6 +120,11 @@ def _chain_problem(index: LocationIndex, node: Dict) -> Optional[str]:
         parent_id = cur.get("parent_id")
         if parent_id is None:
             return None
+        if not isinstance(parent_id, str):
+            # Malformed stored node (list/dict parent_id): report the
+            # broken chain, never crash the whole pass on the
+            # unhashable by_id lookup.
+            return "broken_parent_chain"
         cur = index.by_id.get(parent_id)
         if cur is None:
             return "broken_parent_chain"
