@@ -136,9 +136,18 @@ class AIOrchestrator:
         try:
             doc = await self.db.ai_provider_state.find_one({"id": "cooldowns"}, {"_id": 0}) or {}
             now = time.time()
-            for name, until in (doc.get("until") or {}).items():
-                if float(until or 0) > now:
-                    self._cooldown_until[str(name)] = float(until)
+            for name, until in _as_dict(_as_dict(doc).get("until")).items():
+                # Per-entry guard: one poisoned stored value must not
+                # abort the load (losing every healthy cooldown) nor
+                # pin a provider forever — inf / far-future until
+                # always reads "> now" in text(), and the success
+                # path that clears it is unreachable while skipped.
+                # Real cooldowns are capped at 86400s in text().
+                if isinstance(until, bool):
+                    continue
+                value = _safe_float(until, 0.0)
+                if now < value <= now + 86400:
+                    self._cooldown_until[str(name)] = value
         except Exception:
             pass
 
