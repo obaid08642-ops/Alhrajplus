@@ -12,7 +12,9 @@ LANGUAGES = ("ar", "en", "ur", "hi", "bn", "fr")
 
 
 def normalize_language(value) -> str:
-    lang = str(value or "").lower().strip()[:2]
+    if not isinstance(value, str):
+        return "ar"
+    lang = value.lower().strip()[:2]
     return lang if lang in LANGUAGES else "ar"
 
 
@@ -821,20 +823,25 @@ _DEFAULT_NAME = {
 def render(template_id: str, language, **params) -> tuple:
     """Return (title, body) in the recipient language; ar fallback."""
     lang = normalize_language(language)
+    if not isinstance(template_id, str):
+        return ("", "")
     entry = TEMPLATES.get(template_id) or {}
     title, body = entry.get(lang) or entry.get("ar") or (template_id, "")
-    safe = {k: ("" if v is None else str(v)) for k, v in params.items()}
+    safe = {k: (str(v) if isinstance(v, (str, int, float))
+                and not isinstance(v, bool) else "")
+            for k, v in params.items()}
     try:
         return title.format(**safe), body.format(**safe)
-    except (KeyError, IndexError):
+    except (KeyError, IndexError, ValueError):
         return title, body
 
 
 def email_strings(kind: str, language, name: str = "") -> dict:
     lang = normalize_language(language)
-    entry = (EMAIL_STRINGS.get(kind) or {})
+    entry = (EMAIL_STRINGS.get(kind) or {}) if isinstance(kind, str) else {}
     strings = dict(entry.get(lang) or entry.get("ar") or {})
-    display_name = (name or "").strip() or _DEFAULT_NAME.get(lang, "")
+    display_name = (name.strip() if isinstance(name, str) else "") \
+        or _DEFAULT_NAME.get(lang, "")
     if "greeting" in strings:
         strings["greeting"] = strings["greeting"].format(name=display_name).strip()
     strings["dir"] = "rtl" if lang in ("ar", "ur") else "ltr"
