@@ -12,6 +12,7 @@ import asyncio
 import base64
 import json
 import logging
+import math
 import os
 import time
 import uuid
@@ -32,6 +33,30 @@ def _bool(value: str, default: bool = True) -> bool:
     if value == "":
         return default
     return value.strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    """int() for stored admin-config / rollup values: a malformed value
+    (non-numeric string, inf/nan, huge int) falls back to ``default``
+    instead of crashing provider ordering, quota checks or status."""
+    try:
+        if isinstance(value, float) and not math.isfinite(value):
+            return default
+        return max(-10**12, min(int(value), 10**12))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    try:
+        out = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return out if math.isfinite(out) else default
+
+
+def _as_dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
 
 
 @dataclass(frozen=True)
@@ -130,31 +155,32 @@ class AIOrchestrator:
 
     async def _admin_config(self) -> dict:
         try:
-            return await self.db.ai_config.find_one({"id": "default"}, {"_id": 0}) or {}
+            return _as_dict(await self.db.ai_config.find_one({"id": "default"}, {"_id": 0}))
         except Exception:
             return {}
 
     async def _ordered(self) -> list[ProviderSpec]:
         configured = load_provider_specs()
         override = await self._admin_config()
-        provider_overrides = override.get("providers") or {}
+        provider_overrides = _as_dict(override.get("providers"))
         specs: list[ProviderSpec] = []
         for item in configured:
-            patch = provider_overrides.get(item.name) or {}
+            patch = _as_dict(provider_overrides.get(item.name))
             enabled = bool(patch.get("enabled", item.enabled))
             if not enabled or not item.configured:
                 continue
             specs.append(ProviderSpec(
                 name=item.name, kind=item.kind, model=item.model, api_key=item.api_key,
                 base_url=item.base_url, enabled=True,
-                weight=max(1, min(int(patch.get("weight", item.weight) or 1), 100)),
-                daily_limit=max(0, int(patch.get("daily_limit", item.daily_limit) or 0)),
-                monthly_limit=max(0, int(patch.get("monthly_limit", item.monthly_limit) or 0)),
-                rpm_limit=max(0, int(patch.get("rpm_limit", item.rpm_limit) or 0)),
-                rpd_limit=max(0, int(patch.get("rpd_limit", item.rpd_limit) or 0)),
-                tpm_limit=max(0, int(patch.get("tpm_limit", item.tpm_limit) or 0)),
+                weight=max(1, min(_safe_int(patch.get("weight", item.weight), item.weight), 100)),
+                daily_limit=max(0, _safe_int(patch.get("daily_limit", item.daily_limit), item.daily_limit)),
+                monthly_limit=max(0, _safe_int(patch.get("monthly_limit", item.monthly_limit), item.monthly_limit)),
+                rpm_limit=max(0, _safe_int(patch.get("rpm_limit", item.rpm_limit), item.rpm_limit)),
+                rpd_limit=max(0, _safe_int(patch.get("rpd_limit", item.rpd_limit), item.rpd_limit)),
+                tpm_limit=max(0, _safe_int(patch.get("tpm_limit", item.tpm_limit), item.tpm_limit)),
             ))
-        order = [str(x).strip().lower() for x in (override.get("order") or []) if str(x).strip()]
+        raw_order = override.get("order")
+        order = [str(x).strip().lower() for x in raw_order if str(x).strip()] if isinstance(raw_order, (list, tuple)) else []
         if order:
             rank = {name: idx for idx, name in enumerate(order)}
             specs.sort(key=lambda x: (rank.get(x.name, len(rank)), x.name))
@@ -229,21 +255,21 @@ class AIOrchestrator:
         restarts while allowing zero-valued limits to mean "unlimited".
         """
         now = datetime.now(timezone.utc)
-        threshold = max(0.0, min(float(threshold_pct), 100.0)) / 100.0
-        daily = await self.db.ai_provider_daily.find_one({"provider": provider.name, "day": now.date().isoformat()}, {"_id": 0}) or {}
-        daily_requests = int(daily.get("requests", 0) or 0)
+        threshold = max(0.0, min(_safe_float(threshold_pct, 100.0), 100.0)) / 100.0
+        daily = _as_dict(await self.db.ai_provider_daily.find_one({"provider": provider.name, "day": now.date().isoformat()}, {"_id": 0}))
+        daily_requests = _safe_int(daily.get("requests", 0))
         daily_limit = provider.daily_limit or provider.rpd_limit
         if daily_limit and daily_requests >= daily_limit * threshold:
             return "daily_request_quota"
-        monthly = await self.db.ai_provider_monthly.find_one({"provider": provider.name, "month": now.strftime("%Y-%m")}, {"_id": 0}) or {}
-        if provider.monthly_limit and int(monthly.get("requests", 0) or 0) >= provider.monthly_limit * threshold:
+        monthly = _as_dict(await self.db.ai_provider_monthly.find_one({"provider": provider.name, "month": now.strftime("%Y-%m")}, {"_id": 0}))
+        if provider.monthly_limit and _safe_int(monthly.get("requests", 0)) >= provider.monthly_limit * threshold:
             return "monthly_request_quota"
         if provider.rpm_limit or provider.tpm_limit:
             cutoff = (now - timedelta(minutes=1)).isoformat()
             recent = await self.db.ai_usage_events.find({"provider": provider.name, "created_at": {"$gte": cutoff}}, {"_id": 0, "total_tokens": 1}).to_list(length=max(100, provider.rpm_limit or 0, 1000))
             if provider.rpm_limit and len(recent) >= provider.rpm_limit * threshold:
                 return "minute_request_quota"
-            if provider.tpm_limit and sum(int(item.get("total_tokens", 0) or 0) for item in recent) >= provider.tpm_limit * threshold:
+            if provider.tpm_limit and sum(_safe_int(item.get("total_tokens", 0)) for item in recent if isinstance(item, dict)) >= provider.tpm_limit * threshold:
                 return "minute_token_quota"
         return None
 
@@ -280,10 +306,10 @@ class AIOrchestrator:
         providers = await self._ordered()
         if not providers:
             raise RuntimeError("No configured AI provider")
-        max_attempts = max(1, min(int(override.get("max_attempts", len(providers)) or len(providers)), len(providers)))
+        max_attempts = max(1, min(_safe_int(override.get("max_attempts", len(providers)), len(providers)) or len(providers), len(providers)))
         fallback_enabled = bool(override.get("fallback_enabled", True))
-        quota_threshold = max(0.0, min(float(override.get("quota_threshold_pct", 100) or 100), 100.0))
-        cooldown_seconds = max(0, min(int(override.get("cooldown_seconds", 60) or 60), 86400))
+        quota_threshold = max(0.0, min(_safe_float(override.get("quota_threshold_pct", 100), 100.0) or 100.0, 100.0))
+        cooldown_seconds = max(0, min(_safe_int(override.get("cooldown_seconds", 60), 60) or 60, 86400))
         await self._load_persisted_cooldowns()
         for provider in providers[:max_attempts]:
             if self._cooldown_until.get(provider.name, 0.0) > time.time():
@@ -320,20 +346,20 @@ class AIOrchestrator:
     async def status(self) -> list[dict[str, Any]]:
         specs = load_provider_specs()
         override = await self._admin_config()
-        provider_overrides = override.get("providers") or {}
+        provider_overrides = _as_dict(override.get("providers"))
         today = _now()[:10]
         rows = []
         for p in specs:
-            daily = await self.db.ai_provider_daily.find_one({"provider": p.name, "day": today}, {"_id": 0}) or {}
-            patch = provider_overrides.get(p.name) or {}
-            daily_limit = int(patch.get("daily_limit", p.daily_limit) or p.daily_limit)
-            requests = int(daily.get("requests", 0) or 0)
-            errors = int(daily.get("errors", 0) or 0)
+            daily = _as_dict(await self.db.ai_provider_daily.find_one({"provider": p.name, "day": today}, {"_id": 0}))
+            patch = _as_dict(provider_overrides.get(p.name))
+            daily_limit = _safe_int(patch.get("daily_limit", p.daily_limit), p.daily_limit) or p.daily_limit
+            requests = max(0, _safe_int(daily.get("requests", 0)))
+            errors = max(0, _safe_int(daily.get("errors", 0)))
             rows.append({"name": p.name, "kind": p.kind, "model": p.model, "enabled": bool(patch.get("enabled", p.enabled)),
-                         "configured": p.configured, "weight": int(patch.get("weight", p.weight) or p.weight),
-                         "daily_limit": daily_limit, "monthly_limit": int(patch.get("monthly_limit", p.monthly_limit) or p.monthly_limit),
-                         "rpm_limit": int(patch.get("rpm_limit", p.rpm_limit) or p.rpm_limit), "rpd_limit": int(patch.get("rpd_limit", p.rpd_limit) or p.rpd_limit),
-                         "tpm_limit": int(patch.get("tpm_limit", p.tpm_limit) or p.tpm_limit), "requests": requests,
+                         "configured": p.configured, "weight": _safe_int(patch.get("weight", p.weight), p.weight) or p.weight,
+                         "daily_limit": daily_limit, "monthly_limit": _safe_int(patch.get("monthly_limit", p.monthly_limit), p.monthly_limit) or p.monthly_limit,
+                         "rpm_limit": _safe_int(patch.get("rpm_limit", p.rpm_limit), p.rpm_limit) or p.rpm_limit, "rpd_limit": _safe_int(patch.get("rpd_limit", p.rpd_limit), p.rpd_limit) or p.rpd_limit,
+                         "tpm_limit": _safe_int(patch.get("tpm_limit", p.tpm_limit), p.tpm_limit) or p.tpm_limit, "requests": requests,
                          "remaining_requests": max(0, daily_limit - requests) if daily_limit else None,
                          "total_tokens": daily.get("total_tokens", 0), "errors": errors,
                          "failure_rate": round(errors / requests, 4) if requests else 0.0,
