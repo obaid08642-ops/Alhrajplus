@@ -78,9 +78,14 @@ def validate_stake_tier(tier) -> int:
     commitment into a wager and let rich accounts intimidate."""
     if isinstance(tier, bool):
         raise ValueError("stake_tier_invalid")
+    if isinstance(tier, float) and not tier.is_integer():
+        # 5.9 must not silently truncate into the 5-coin tier.
+        raise ValueError("stake_tier_invalid")
     try:
         value = int(tier)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # int(inf) raises OverflowError, not ValueError: a malformed
+        # tier is a 422, never a 500.
         raise ValueError("stake_tier_invalid")
     if value not in STAKE_TIERS:
         raise ValueError("stake_tier_invalid")
@@ -111,13 +116,14 @@ def stake_settlement(stake: dict, proposed_at: datetime,
     dispute_until: iso} — refunds are immediate, burns wait out the
     dispute window. Roles are "buyer"/"seller".
     """
-    stake = stake or {}
+    stake = stake if isinstance(stake, dict) else {}
     _opens, grace_end = checkin_window(proposed_at)
     if now < grace_end:
         return None
     parties = {}
     for role in ("buyer", "seller"):
-        party = stake.get(role) or {}
+        party = stake.get(role)
+        party = party if isinstance(party, dict) else {}
         if party.get("amount"):
             parties[role] = party
     held = {role: p for role, p in parties.items()
@@ -160,7 +166,12 @@ DROP_INTERVAL_MIN, DROP_INTERVAL_MAX = 1, 30
 def validate_price_drop(pct, interval_days, floor_price,
                         current_price) -> dict:
     """Normalize a seller opt-in schedule or raise ValueError(code)."""
-    if isinstance(pct, bool) or isinstance(interval_days, bool):
+    if isinstance(pct, bool) or isinstance(interval_days, bool) \
+            or isinstance(floor_price, bool) \
+            or isinstance(current_price, bool):
+        raise ValueError("price_drop_invalid")
+    if isinstance(interval_days, float) \
+            and not interval_days.is_integer():
         raise ValueError("price_drop_invalid")
     try:
         pct_v = float(pct)
@@ -209,14 +220,19 @@ def next_drop_price(current_price, pct, floor_price) -> Optional[float]:
 def public_drop_label(schedule: dict) -> Optional[dict]:
     """Honest public label for an active schedule. The floor price
     is deliberately NOT included (owner-only)."""
-    if not schedule or schedule.get("status") != "active":
+    if not isinstance(schedule, dict) \
+            or schedule.get("status") != "active":
         return None
+    drops = schedule.get("drops")
     return {
         "active": True,
         "pct": schedule.get("pct"),
         "interval_days": schedule.get("interval_days"),
         "next_drop_at": schedule.get("next_drop_at"),
-        "drops_done": len(schedule.get("drops") or []),
+        # Only a real list counts: a stored string must not report
+        # its character count, a stored int must not crash (500).
+        "drops_done": len(drops) if isinstance(drops, (list, tuple))
+        else 0,
     }
 
 
@@ -269,8 +285,10 @@ def wanted_match(wanted: dict, listing: dict, *,
     hits the listing text (when keywords are set). Subcategory is a
     hard gate only when the wanted post pins one.
     """
-    wanted = wanted or {}
-    listing = listing or {}
+    # One malformed stored row must not crash the whole dispatch
+    # loop and lose every later wanted match: no match, fail closed.
+    wanted = wanted if isinstance(wanted, dict) else {}
+    listing = listing if isinstance(listing, dict) else {}
     w_cc = str(wanted.get("country_code") or "").upper()
     l_cc = str(listing.get("country_code") or "").upper()
     if not w_cc or w_cc != l_cc:
@@ -320,8 +338,9 @@ def wanted_match(wanted: dict, listing: dict, *,
         return None
     condition = str(wanted.get("condition") or "any").lower()
     if condition in ("new", "used"):
+        custom = listing.get("custom_fields")
         listing_condition = str(
-            (listing.get("custom_fields") or {}).get("condition")
+            (custom if isinstance(custom, dict) else {}).get("condition")
             or listing.get("condition") or "").lower()
         # Unknown listing condition does not hard-fail (most
         # categories never collect it); a known opposite does.
@@ -331,7 +350,10 @@ def wanted_match(wanted: dict, listing: dict, *,
         mapped = known.get(listing_condition)
         if mapped and mapped != condition:
             return None
-    keywords = normalize_keywords(wanted.get("keywords") or [])
+    try:
+        keywords = normalize_keywords(wanted.get("keywords") or [])
+    except ValueError:
+        return None  # malformed stored keywords: never alert
     hits = []
     if keywords:
         haystack = normalize_text(" ".join(str(listing.get(k) or "")
