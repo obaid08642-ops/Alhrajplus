@@ -72,3 +72,17 @@ def test_reconcile_patches_unreadable_stored_counters_not_crash():
         assert "L3" not in patches  # normal row untouched
 
     asyncio.run(go())
+
+
+def test_from_env_malformed_counter_config_falls_back_not_crash(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("COUNTER_BATCH_MS", "abc")
+    monkeypatch.setenv("COUNTER_BATCH_MAX_DISTINCT", "1.5")
+    monkeypatch.setenv("COUNTER_BATCH_MAX_EVENTS", "")
+    b = cb.CounterBatcher.from_env(None)
+    assert (b.flush_ms, b.max_distinct, b.max_events) == (1000, 500, 5000)
+    monkeypatch.setenv("COUNTER_BATCH_MS", "999999999999999999999")
+    monkeypatch.setenv("COUNTER_BATCH_MAX_DISTINCT", "-5")
+    monkeypatch.setenv("COUNTER_BATCH_MAX_EVENTS", "250")
+    b = cb.CounterBatcher.from_env(None)
+    assert (b.flush_ms, b.max_distinct, b.max_events) == (60_000, 10, 250)
