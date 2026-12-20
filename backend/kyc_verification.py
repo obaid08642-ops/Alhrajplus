@@ -485,8 +485,11 @@ def build_kyc_router(*, db, get_current_user, require_admin, admin_log,
             raise HTTPException(422, "kyc_reject_reason_required")
         now = _now()
         existing = await db.kyc_submissions.find_one({"id": submission_id})
+        purge_after = _parse_dt((existing or {}).get("purge_after"))
         if existing and existing.get("status") == "pending" \
-                and purge_due(existing, now):
+                and purge_after is not None and purge_after <= now:
+            # (Not purge_due(): a prior document view may already have
+            # purged the images, which must not resurrect decidability.)
             # Pending submissions expire after 90 days: past purge_after
             # the documents are purged and no decision (badge/coins) may
             # be granted on them, sweep or no sweep.
