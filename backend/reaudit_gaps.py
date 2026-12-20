@@ -65,6 +65,41 @@ def _clean_text(value, limit):
     return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
 
 
+def _dict_rows(value):
+    """Stored row collections only count in list/tuple shape.
+
+    A bare string/dict iterated row-by-row mints character/key
+    rows, and one legacy non-dict row must not crash the whole
+    aggregate surface."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [row for row in value if isinstance(row, dict)]
+
+
+def _clean_ids(value, limit=80):
+    """Id collections only count in list/tuple shape.
+
+    A bare string must never mint single-character listing ids
+    (validate_collection/showcase), nor a dict its keys; nested
+    containers are not ids."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    ids = []
+    for raw in value:
+        if isinstance(raw, (dict, list, tuple, set)):
+            continue
+        cleaned = _clean_text(raw, limit)
+        if cleaned and cleaned not in ids:
+            ids.append(cleaned)
+    return ids
+
+
+def _seller_key(value):
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    return value or None
+
+
 # ------------------------------------------------- finance calculator
 
 def finance_calculator(*, price, down_payment=0, months=12,
@@ -128,15 +163,16 @@ def price_trend_series(rows, *, months=12, now=None):
     months = max(1, min(_int(months, 12) if months else 12,
                         TREND_MAX_MONTHS))
     buckets: dict[str, dict] = {}
-    for row in rows or []:
+    for row in _dict_rows(rows):
         price = _num(row.get("price"))
         stamp = str(row.get("created_at") or "")[:7]
         if price is None or price <= 0 or not re.match(r"^\d{4}-\d{2}$", stamp):
             continue
         bucket = buckets.setdefault(stamp, {"prices": [], "sellers": set()})
         bucket["prices"].append(price)
-        if row.get("user_id"):
-            bucket["sellers"].add(row["user_id"])
+        seller = _seller_key(row.get("user_id"))
+        if seller is not None:
+            bucket["sellers"].add(seller)
     series = []
     year, month = now.year, now.month
     keys = []
@@ -255,8 +291,11 @@ def validate_bulk_row(row, *, index):
     images = row.get("images") or []
     if isinstance(images, str):
         images = [u.strip() for u in re.split(r"[|,\s]+", images) if u.strip()]
+    elif not isinstance(images, (list, tuple)):
+        images = []
     images = [str(u).strip() for u in images
-              if str(u).strip().startswith(("https://", "http://"))][:30]
+              if isinstance(u, str)
+              and u.strip().startswith(("https://", "http://"))][:30]
     custom = row.get("custom_fields")
     if not isinstance(custom, dict):
         custom = {}
@@ -284,7 +323,8 @@ def validate_bulk_row(row, *, index):
 
 def bulk_preview(rows):
     validated = [validate_bulk_row(r, index=i)
-                 for i, r in enumerate(rows or [])]
+                 for i, r in enumerate(
+                     rows if isinstance(rows, (list, tuple)) else [])]
     seen, duplicates = set(), []
     for row in validated:
         if row["external_id"] and row["external_id"] in seen:
@@ -311,9 +351,16 @@ def parse_multi_locations(raw):
     the endpoint's country filter), capped and de-duplicated."""
     if raw is None:
         return []
-    parts = raw if isinstance(raw, list) else str(raw).split(",")
+    if isinstance(raw, (list, tuple)):
+        parts = raw
+    elif isinstance(raw, (str, int)) and not isinstance(raw, bool):
+        parts = str(raw).split(",")
+    else:
+        return []
     out = []
     for part in parts:
+        if isinstance(part, (dict, list, tuple, set)):
+            continue
         value = _clean_text(part, 120)
         if value and value not in out:
             out.append(value)
@@ -373,6 +420,7 @@ def bundle_preset_discount(tiers, item_count):
 # ------------------------------------------------------------ share pack
 
 def share_pack(*, url, title, price_text=""):
+    url = url if isinstance(url, str) else ""
     text = _clean_text(f"{title} {price_text}".strip(), 200)
     encoded_url, encoded_text = quote(url, safe=""), quote(text, safe="")
     return {
@@ -428,6 +476,7 @@ AUTO_REPLY_MAX = 500
 def render_auto_reply(template, listing):
     """Seller-approved template with listing facts; unknown tokens
     are stripped, never left as raw placeholders."""
+    listing = listing if isinstance(listing, dict) else {}
     values = {
         "title": _clean_text(listing.get("title"), 120),
         "price": ("" if listing.get("price") is None
@@ -460,11 +509,7 @@ def validate_collection(*, title, listing_ids=None):
     title = _clean_text(title, 80)
     if len(title) < 2:
         raise ValueError("title: اسم المجموعة قصير جدًا")
-    ids = []
-    for raw in listing_ids or []:
-        value = _clean_text(raw, 80)
-        if value and value not in ids:
-            ids.append(value)
+    ids = _clean_ids(listing_ids)
     if len(ids) > COLLECTION_MAX_ITEMS:
         raise ValueError(
             f"listing_ids: الحد الأقصى {COLLECTION_MAX_ITEMS} إعلانًا")
@@ -485,13 +530,15 @@ def entity_slug(name):
 def entity_capsule(rows):
     """Price capsule for a compound/developer page, sample-gated like
     every other aggregate: thin entities show counts, not medians."""
-    prices = [p for p in (_num(r.get("price")) for r in rows or [])
+    rows = _dict_rows(rows)
+    prices = [p for p in (_num(r.get("price")) for r in rows)
               if p is not None and p > 0]
-    sellers = {r.get("user_id") for r in rows or [] if r.get("user_id")}
-    gated = (len(rows or []) < ENTITY_MIN_LISTINGS
+    sellers = {key for key in (_seller_key(r.get("user_id"))
+                               for r in rows) if key is not None}
+    gated = (len(rows) < ENTITY_MIN_LISTINGS
              or len(sellers) < ENTITY_MIN_SELLERS or len(prices) < 3)
     return {
-        "listing_count": len(rows or []),
+        "listing_count": len(rows),
         "distinct_sellers": len(sellers),
         "priced_count": len(prices),
         "median_asking_price": (None if gated
@@ -517,7 +564,7 @@ def validate_fal_full(custom_fields, *, today=None):
     licence number, deed/plan numbers. Declared by the advertiser —
     no REGA lookup exists, so nothing here claims verification.
     Returns (cleaned_updates, warnings); raises ValueError on format."""
-    cf = custom_fields or {}
+    cf = custom_fields if isinstance(custom_fields, dict) else {}
     updates, warnings = {}, []
     fal_type = str(cf.get("fal_license_type") or "").strip().lower()
     if fal_type:
@@ -553,7 +600,7 @@ def validate_fal_full(custom_fields, *, today=None):
 
 def fal_public_view(custom_fields):
     """What buyers may see: declared numbers, honestly labelled."""
-    cf = custom_fields or {}
+    cf = custom_fields if isinstance(custom_fields, dict) else {}
     if not any(cf.get(k) for k in ("agent_license", "ad_license_number",
                                    "fal_license_type")):
         return None
@@ -579,11 +626,7 @@ SCHEDULED_RENEW_COIN_COST = 20
 
 
 def validate_showcase(listing_ids):
-    ids = []
-    for raw in listing_ids or []:
-        value = _clean_text(raw, 80)
-        if value and value not in ids:
-            ids.append(value)
+    ids = _clean_ids(listing_ids)
     if not ids:
         raise ValueError("listing_ids: اختر إعلانًا واحدًا على الأقل")
     if len(ids) > SHOWCASE_MAX_LISTINGS:
@@ -617,7 +660,7 @@ def daily_series(events, *, days=30, now=None):
     now = now or datetime.now(timezone.utc)
     days = max(1, min(_int(days, 30) if days else 30, 90))
     counts: dict[str, dict] = {}
-    for event in events or []:
+    for event in _dict_rows(events):
         day = str(event.get("created_at") or event.get("ts") or "")[:10]
         kind = str(event.get("kind") or event.get("type") or "")
         if not re.match(r"^\d{4}-\d{2}-\d{2}$", day):
