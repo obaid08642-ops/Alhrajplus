@@ -982,3 +982,47 @@ def test_orphan_sweep_execute_bounded_batch(both_env):
         fake, cfg, grace_hours=24 * 365, now=now,
         providers=_providers(cfg, up, s3), sleep=_no_sleep))
     assert out["orphans_count"] == 0 and out["scanned"] == 0
+
+
+def test_media_storage_malformed_inputs(both_env):
+    # NaN size slipped both bounds; malformed types crashed with
+    # TypeError/AttributeError instead of the 422 InvalidMedia.
+    for bad_size in (float("nan"), float("inf"), "10", None, True):
+        with pytest.raises(ms.InvalidMedia):
+            ms.validate_media(folder="listings", resource_type="image",
+                              filename="a.jpg",
+                              content_type="image/jpeg", size=bad_size,
+                              head=b"\xff\xd8\xff")
+    with pytest.raises(ms.InvalidMedia):
+        ms.validate_media(folder="listings", resource_type="image",
+                          filename=123, content_type="image/jpeg",
+                          size=10)
+    with pytest.raises(ms.InvalidMedia):
+        ms.validate_media(folder="listings", resource_type="image",
+                          filename="a.jpg", content_type="image/jpeg",
+                          size=10, head="not-bytes")
+    assert ms.validate_media(folder="listings", resource_type="image",
+                             filename="a.jpg", content_type=123,
+                             size=10, head=b"\xff\xd8\xff") == "jpg"
+    # Asset keys must stay inside the folder/extension allowlists.
+    with pytest.raises(ms.InvalidMedia):
+        ms.new_asset_key("../../etc", "u1", "jpg")
+    with pytest.raises(ms.InvalidMedia):
+        ms.new_asset_key("listings", "u1", "jpg/../../x")
+    assert ms.new_asset_key("listings", "u1", "JPG").endswith(".jpg")
+    # %2F inside one URL segment must not forge extra key components.
+    assert ms.parse_cloudinary_url(
+        "https://res.cloudinary.com/haraj-cloud/image/upload/"
+        "listings/..%2fvictim%2fa.jpg", "haraj-cloud") is None
+    assert ms.parse_cloudinary_url(
+        "https://res.cloudinary.com/haraj-cloud/image/upload/"
+        "listings%2fvictim/a.jpg", "haraj-cloud") is None
+    assert ms.url_owned_by(None, "u1") is False
+    assert ms.url_owned_by({"key": 123}, "u1") is False
+    # Corrupt usage counter / malformed size in routing.
+    cfg = ms.load_config()
+    plan = ms.plan_route(cfg, folder="listings", size=100,
+                         usage={"cloudinary": None, "r2": "x"})
+    assert plan.providers  # quota unset: usage never consulted
+    with pytest.raises(ms.InvalidMedia):
+        ms.plan_route(cfg, folder="listings", size=float("nan"))

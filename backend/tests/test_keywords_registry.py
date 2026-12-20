@@ -423,3 +423,22 @@ def test_ownership_resolution_keeps_search_synonyms():
     assert "استراحة" in tx.SEARCH_SYNONYMS_AR["sub:chalet"]
     assert "سيكل" in tx.SEARCH_SYNONYMS_AR["sub:motorcycles"]
     assert "سيكل" in tx.SEARCH_SYNONYMS_AR["sub:bicycles"]
+
+
+def test_internal_search_nonfinite_or_garbage_counts_never_crash():
+    # Legacy/imported search_terms counters: inf/nan/garbage must
+    # degrade to 0, a huge int is capped, normal counts unchanged.
+    docs = [
+        {"q": "car", "country_code": "SA", "count": float("inf"),
+         "zero_count": float("nan"), "hit_count": "abc"},
+        {"q": "bike", "country_code": "SA", "count": 10 ** 400},
+        {"q": "phone", "country_code": "SA", "count": 5,
+         "zero_count": 1, "hit_count": 4},
+    ]
+    rows = {r["keyword_ar"]: r
+            for r in kw.internal_search_evidence_rows(docs, min_count=0)}
+    assert (rows["car"]["count"], rows["car"]["zero_count"],
+            rows["car"]["hit_count"]) == (0, 0, 0)
+    assert rows["bike"]["count"] == 1_000_000_000
+    assert (rows["phone"]["count"], rows["phone"]["zero_count"],
+            rows["phone"]["hit_count"]) == (5, 1, 4)

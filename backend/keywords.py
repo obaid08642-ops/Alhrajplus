@@ -423,6 +423,21 @@ def looks_like_pii(text) -> bool:
     return False
 
 
+def _safe_count(value):
+    """Stored search-term counter as a bounded non-negative int.
+
+    Legacy/imported search_terms docs can carry non-finite or
+    non-numeric counters; int(inf) raises OverflowError and
+    int(nan)/int("abc") ValueError, which would 500 the admin
+    keyword-evidence report instead of treating the counter as 0.
+    Huge ints are capped so one corrupt doc cannot dominate demand.
+    """
+    try:
+        return max(0, min(int(value or 0), 1_000_000_000))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def internal_search_evidence_rows(search_term_docs, min_count=1):
     """Shape search_terms docs as unmapped candidate evidence rows.
 
@@ -457,10 +472,10 @@ def internal_search_evidence_rows(search_term_docs, min_count=1):
                 "last_seen": None, "needs_mapping": True,
                 "_best": -1,
             }
-        count = int(doc.get("count") or 0)
+        count = _safe_count(doc.get("count"))
         group["count"] += count
-        group["zero_count"] += int(doc.get("zero_count") or 0)
-        group["hit_count"] += int(doc.get("hit_count") or 0)
+        group["zero_count"] += _safe_count(doc.get("zero_count"))
+        group["hit_count"] += _safe_count(doc.get("hit_count"))
         if count > group["_best"]:
             group["_best"] = count
             group["keyword_ar"] = query

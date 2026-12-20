@@ -40,14 +40,29 @@ def masked_status(config: dict, country_code: Optional[str] = None) -> dict:
     """Public, honest status for clients. enabled is True only when the
     flag is on AND a provider is named AND the country is allowlisted —
     and even then no provider ships in this slice, so calls still 503."""
-    masked = (config or {}).get("masked_numbers") or {}
-    countries = masked.get("countries") or []
-    cc = str(country_code or "").upper()
-    configured = bool(masked.get("enabled") and masked.get("provider")
+    # Stored site-control config is legacy/imported data: anything that
+    # is not exactly the documented shape fails closed (disabled), never
+    # crashes the status/call path and never enables by truthiness
+    # ("false" string, countries as one string matched by substring).
+    masked = config.get("masked_numbers") if isinstance(config, dict) else None
+    if not isinstance(masked, dict):
+        masked = {}
+    raw_countries = masked.get("countries")
+    countries = []
+    if isinstance(raw_countries, (list, tuple)):
+        for item in raw_countries:
+            if isinstance(item, str) and item.strip():
+                code = item.strip().upper()
+                if code not in countries:
+                    countries.append(code)
+    provider = masked.get("provider")
+    provider_configured = isinstance(provider, str) and bool(provider.strip())
+    cc = str(country_code or "").strip().upper()
+    configured = bool(masked.get("enabled") is True and provider_configured
                       and (not cc or cc in countries))
     return {
         "enabled": configured,
-        "provider_configured": bool(masked.get("provider")),
+        "provider_configured": provider_configured,
         "countries": countries,
         # No provider implementation exists yet; clients must not render
         # a call button until this flips with a real integration.

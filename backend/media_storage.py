@@ -32,6 +32,7 @@ loaded into RAM twice; each provider rewinds before reading.
 from __future__ import annotations
 
 import asyncio
+import math
 import os
 import re
 import uuid
@@ -89,7 +90,9 @@ def _env_int(*names: str) -> int:
     raw = _env(*names)
     try:
         return max(0, int(float(raw))) if raw else 0
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # float("1e400") is inf; int(inf) raises OverflowError, and a
+        # malformed quota env must degrade to "unset", not crash boot.
         return 0
 
 
@@ -217,11 +220,24 @@ def plan_route(cfg: StorageConfig, *, folder: str, size: int,
     else:
         wanted = [cfg.mode] + [p for p in PROVIDERS if p != cfg.mode]
 
+    if isinstance(size, bool) or not isinstance(size, (int, float)) \
+            or not math.isfinite(size) or size < 0:
+        raise InvalidMedia("invalid size")
+
     def fits(provider: str) -> bool:
         if not cfg.configured(provider):
             return False
         quota = cfg.quotas.get(provider, 0)
-        return not quota or int(usage.get(provider, 0)) + size <= quota
+        if not quota:
+            return True
+        try:
+            used = int(usage.get(provider, 0))
+        except (TypeError, ValueError, OverflowError):
+            # Corrupt usage counter: quota state unknown, so this
+            # provider cannot be proven to fit -- overflow instead
+            # of crashing the upload or silently ignoring the quota.
+            return False
+        return used + size <= quota
 
     chosen = [p for p in wanted if fits(p)]
     if not want_dual and cfg.mode != "dual":
@@ -251,7 +267,9 @@ def plan_route(cfg: StorageConfig, *, folder: str, size: int,
 
 # ------------------------------------------------------------- validation
 def extension_of(filename: str) -> str:
-    name = (filename or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if not isinstance(filename, str):
+        return ""
+    name = filename.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
     return name.rsplit(".", 1)[-1].lower() if "." in name else ""
 
 
@@ -268,15 +286,21 @@ def validate_media(*, folder: str, resource_type: str, filename: str,
         raise InvalidMedia("invalid folder")
     if resource_type not in RESOURCE_TYPES:
         raise InvalidMedia("invalid resource_type")
-    if size <= 0:
+    if isinstance(size, bool) or not isinstance(size, (int, float)) \
+            or not math.isfinite(size) or size <= 0:
+        # NaN compares False against both bounds, so a bare
+        # ``size <= 0`` / ``size > cap`` pair let it through.
         raise InvalidMedia("empty file")
+    if not isinstance(head, (bytes, bytearray)):
+        raise InvalidMedia("invalid file content")
     cap = min(MAX_BYTES[resource_type],
               FOLDER_MAX_BYTES.get(folder, MAX_BYTES[resource_type]))
     if size > cap:
         raise InvalidMedia(
             f"file too large: {size} > {cap} bytes for {resource_type}")
     ext = extension_of(filename)
-    ctype = (content_type or "").split(";")[0].strip().lower()
+    ctype = (content_type.split(";")[0].strip().lower()
+             if isinstance(content_type, str) else "")
     if resource_type == "image":
         allowed = _IMAGE_EXTS
         if ctype and not (ctype.startswith("image/")
@@ -329,10 +353,15 @@ def new_asset_key(folder: str, user_id: str, ext: str) -> str:
     raw) the Cloudinary public_id, so either URL identifies the asset
     even if the registry row is lost.
     """
+    if folder not in FOLDERS:
+        raise InvalidMedia("invalid folder")
+    safe_ext = str(ext or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9]{1,10}", safe_ext):
+        raise InvalidMedia("invalid extension")
     safe_user = re.sub(r"[^A-Za-z0-9_-]", "", str(user_id or ""))[:64]
     if not safe_user:
         raise InvalidMedia("missing user id")
-    return f"{folder}/{safe_user}/{uuid.uuid4().hex}.{ext}"
+    return f"{folder}/{safe_user}/{uuid.uuid4().hex}.{safe_ext}"
 
 
 def cloudinary_public_id(key: str, resource_type: str) -> str:
@@ -368,7 +397,12 @@ def parse_cloudinary_url(url: str, cloud_name: str = "") -> Optional[dict]:
         while rest and ("," in rest[0]
                         or re.fullmatch(r"[a-z]{1,3}_[^/]+", rest[0])):
             rest = rest[1:]
-    if len(rest) < 2 or any(seg in ("", ".", "..") for seg in rest):
+    # unquote() can smuggle a separator inside one segment
+    # ("..%2fvictim%2fa.jpg" -> "../victim/a.jpg"); the joined key
+    # must never gain path components the URL did not literally
+    # carry, or ownership/delete targeting shifts to another user.
+    if len(rest) < 2 or any(seg in ("", ".", "..") or "/" in seg
+                            or "\\" in seg for seg in rest):
         return None
     public_id = "/".join(rest)
     # Cloudinary public_id carries no extension except raw; the
@@ -389,7 +423,8 @@ def parse_r2_url(url: str, cfg: StorageConfig) -> Optional[dict]:
     key = unquote(url[len(prefix):].split("?", 1)[0].split("#", 1)[0])
     parts = key.split("/")
     if len(parts) != 3 or parts[0] not in FOLDERS or \
-            any(seg in ("", ".", "..") for seg in parts):
+            any(seg in ("", ".", "..") or "\\" in seg
+                for seg in parts):
         return None
     ext = extension_of(key)
     resource_type = ("image" if ext in _IMAGE_EXTS else
@@ -404,7 +439,10 @@ def parse_media_url(url: str, cfg: StorageConfig) -> Optional[dict]:
 
 
 def url_owned_by(parsed: dict, user_id: str) -> bool:
-    parts = (parsed.get("key") or "").split("/")
+    if not isinstance(parsed, dict) \
+            or not isinstance(parsed.get("key"), str):
+        return False
+    parts = parsed["key"].split("/")
     return len(parts) >= 3 and parts[0] in FOLDERS and parts[1] == str(user_id)
 
 

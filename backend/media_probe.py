@@ -21,6 +21,7 @@ a declaration. ``SHORT_VIDEO_PROBE=off`` disables probing.
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import struct
@@ -145,18 +146,20 @@ def parse_webm_duration(data: bytes):
             if duration_ticks is not None and not is_scale:
                 break
             start = idx + 1
-    if duration_ticks is None or duration_ticks <= 0:
+    if duration_ticks is None or not math.isfinite(duration_ticks) \
+            or duration_ticks <= 0:
         return None
-    return duration_ticks * scale / 1e9
+    seconds = duration_ticks * scale / 1e9
+    return seconds if math.isfinite(seconds) and seconds > 0 else None
 
 
 def parse_container_duration(data: bytes):
     """(seconds, source) from raw bytes, or (None, None)."""
     seconds = parse_mp4_duration(data)
-    if seconds:
+    if seconds and math.isfinite(seconds):
         return seconds, "mp4_mvhd"
     seconds = parse_webm_duration(data)
-    if seconds:
+    if seconds and math.isfinite(seconds):
         return seconds, "webm_duration"
     return None, None
 
@@ -186,7 +189,7 @@ def ffprobe_duration(url, *, runner=None, which=None):
         seconds = float(payload["format"]["duration"])
     except (ValueError, KeyError, TypeError):
         return None
-    return seconds if seconds > 0 else None
+    return seconds if math.isfinite(seconds) and seconds > 0 else None
 
 
 # ------------------------------------------------------------- fetching
@@ -277,6 +280,12 @@ def enforce_measured(short_video: dict, *, videos, env=None,
                 if isinstance(v, str) and v), None)
     probe = probe or (lambda u: probe_url_duration(u, env=env))
     seconds, source, status = probe(url)
+    if status == "measured" and (seconds is None
+                                  or not math.isfinite(seconds)):
+        # A non-finite "measurement" is no measurement: never
+        # label the declaration measured, never raise the
+        # over-limit message for it.
+        seconds, source, status = None, None, "unavailable"
     if status == "measured" and seconds is not None:
         if not (1 <= seconds <= SHORT_VIDEO_MAX_SECONDS):
             raise ValueError(
