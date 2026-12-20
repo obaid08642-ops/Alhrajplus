@@ -526,3 +526,36 @@ def test_expired_seo_page_honest_noindex(fake):
     html = server._listing_seo_html(found, "due", "ar")
     assert "هذا الإعلان منتهٍ" in html
     assert 'content="noindex, follow"' in html
+
+
+
+def test_huge_or_nonfinite_stored_signals_never_crash_trust():
+    huge = 10 ** 400
+    for signals in (
+        {"rating_avg": huge, "rating_count": 1},
+        {"rating_avg": float("inf"), "rating_count": 3},
+        {"age_days": float("inf")},
+        {"sold_count": float("nan")},
+        {"sold_count": huge},
+        {"open_reports": float("inf")},
+        {"active_count": huge},
+    ):
+        out = tl.compute_trust(signals, now=NOW)
+        assert 0 <= out["score"] <= 100
+        assert out["signals"]["rating_avg"] <= 5.0
+    # Malformed lifecycle config degrades to defaults, never crashes.
+    cfg = tl.lifecycle_config({
+        "lifetimes": {"cars": float("inf"), "food": huge},
+        "default_lifetime_days": float("nan"),
+        "reminder_days": huge,
+    })
+    assert cfg["lifetimes"]["cars"] == 60
+    assert cfg["default_lifetime_days"] == tl.DEFAULT_LIFETIME_DAYS
+    assert tl.lifetime_days("cars", {"lifetimes": {"cars": huge},
+                                     "default_lifetime_days": 45}) == 365
+    # Normal paths unchanged.
+    ok = tl.compute_trust({"phone_verified": True, "age_days": 400,
+                           "sold_count": 10, "rating_avg": 4.5,
+                           "rating_count": 10}, now=NOW)
+    assert ok["signals"]["rating_avg"] == 4.5
+    assert ok["signals"]["sold_count"] == 10

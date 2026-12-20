@@ -425,8 +425,15 @@ def compute_risk(signals: dict) -> dict:
         reasons.append({"code": code})
 
     ratio = signals.get("price_ratio")
-    if isinstance(ratio, (int, float)) and not isinstance(ratio, bool) \
-            and math.isfinite(ratio) and ratio > 0:
+    try:
+        ratio_ok = isinstance(ratio, (int, float)) \
+            and not isinstance(ratio, bool) \
+            and math.isfinite(ratio) and ratio > 0
+    except OverflowError:
+        # Huge stored JSON int (10**400): isfinite() itself raises
+        # OverflowError converting int -> float. Treat as unobserved.
+        ratio_ok = False
+    if ratio_ok:
         if ratio <= PRICE_FAR_BELOW_RATIO:
             add("price_far_below_market")
         elif ratio <= PRICE_BELOW_RATIO:
@@ -471,7 +478,8 @@ def price_percentile_block(price, comparable_prices, scope,
     from price_position import compute_price_position
     try:
         price = float(price)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # OverflowError: huge stored JSON int (10**400) price.
         return None
     if not math.isfinite(price) or price <= 0:
         return None

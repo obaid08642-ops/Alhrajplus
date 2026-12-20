@@ -304,3 +304,11 @@ def test_bad_enum_422_and_country_isolation(db):
         body = json.loads(resp.body) if hasattr(resp, "body") else resp
         assert ids(body) == {"eg1"}
     run(scenario())
+
+
+def test_huge_stored_price_is_not_a_real_price_not_a_crash():
+    # Legacy/imported rows can carry a huge JSON integer price;
+    # float(10**400) raises OverflowError, which must read as "no
+    # usable amount" like other malformed amounts, not crash.
+    assert sf.has_real_price({"category": "cars", "price": 10 ** 400}) is False
+    assert sf.has_real_price({"category": "cars", "price": 5000}) is True

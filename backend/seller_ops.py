@@ -68,7 +68,9 @@ def _amount(value):
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # Huge stored JSON int (legacy/imported rows): float() raises
+        # OverflowError, not ValueError — no usable amount, not a crash.
         return None
     return number if math.isfinite(number) else None
 

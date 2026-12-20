@@ -55,9 +55,29 @@ def parse_dt(value):
 
 
 def _finite_positive(value) -> bool:
-    return (isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and math.isfinite(float(value)) and float(value) > 0)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        num = float(value)
+    except OverflowError:
+        # Huge stored/JSON int (10**400): not a usable amount, and
+        # float() raises instead of returning inf — never crash.
+        return False
+    return math.isfinite(num) and num > 0
+
+
+def _pin_attempts(delivery: dict) -> int:
+    """Stored attempt count; a present-but-unreadable count fails
+    closed (locked) instead of crashing or resetting the budget."""
+    raw = delivery.get("attempts")
+    if raw is None:
+        return 0
+    if isinstance(raw, bool):
+        return DELIVERY_PIN_MAX_ATTEMPTS
+    try:
+        return int(raw)
+    except (TypeError, ValueError, OverflowError):
+        return DELIVERY_PIN_MAX_ATTEMPTS
 
 
 # ------------------------------------------------- 1. delivery PIN + blind
@@ -92,7 +112,7 @@ def delivery_pin_state(deal: dict, now=None) -> str:
         return "delivered"
     if not delivery.get("pin_hash"):
         return "none"
-    if int(delivery.get("attempts") or 0) >= DELIVERY_PIN_MAX_ATTEMPTS:
+    if _pin_attempts(delivery) >= DELIVERY_PIN_MAX_ATTEMPTS:
         return "locked"
     expires = parse_dt(delivery.get("pin_expires_at"))
     if expires and expires <= now:

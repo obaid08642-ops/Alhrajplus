@@ -260,9 +260,19 @@ def env_errors(env=None, *, production: bool = False) -> list:
             "SITE_URL is not set in production (fail-closed: the "
             "placeholder fallback must never serve a real launch)")
     cors = str(e.get("CORS_ORIGINS") or "").strip()
-    if cors and "*" not in cors:
+    if cors:
         allowed = {o.strip().rstrip("/") for o in cors.split(",") if o.strip()}
-        if site_url(env) not in allowed:
+        if "*" in allowed:
+            # server.py turns a "*" entry into allow_origins=["*"]
+            # with allow_credentials=True. In production that must
+            # fail closed here too — including "*" mixed into a list
+            # ("https://site,*"), which the old substring skip let
+            # through unchecked. A dev-only wildcard stays usable.
+            if production:
+                errors.append(
+                    "CORS_ORIGINS contains '*' with credentialed CORS "
+                    "is forbidden in production")
+        elif site_url(env) not in allowed:
             errors.append(
                 f"CORS_ORIGINS does not include the site origin "
                 f"{site_url(env)}")

@@ -118,6 +118,18 @@ def test_production_env_check_fails_closed():
         {**TEST_ENV, "CORS_ORIGINS": "https://other.example"},
         production=True)  # CORS must include the site origin
     assert cfg.env_errors({}, production=False) == []  # dev stays usable
+    # Credentialed CORS wildcard fails closed in production, even
+    # mixed into a list; a "*" substring must not skip the check.
+    for cors in ("*", f"{SITE},*", f"*,{SITE}"):
+        assert cfg.env_errors({**TEST_ENV, "CORS_ORIGINS": cors},
+                              production=True), cors
+    assert cfg.env_errors(
+        {**TEST_ENV, "CORS_ORIGINS": "https://*.example.com"},
+        production=True)  # substring "*" no longer skips site check
+    assert cfg.env_errors({**TEST_ENV, "CORS_ORIGINS": SITE},
+                          production=True) == []
+    assert cfg.env_errors({**TEST_ENV, "CORS_ORIGINS": "*"},
+                          production=False) == []  # dev wildcard usable
 
 
 # Files allowed to name the placeholder: the plug-in definitions
