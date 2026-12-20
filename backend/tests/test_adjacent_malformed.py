@@ -71,3 +71,26 @@ def test_clean_text_never_stringifies_containers():
     with pytest.raises(ValueError):
         adj.validate_room_message({"text": "hi"})
     assert adj.validate_room_message("  hi  ") == "hi"
+
+
+def test_money_overflow_never_returns_inf_or_nan():
+    # Proven on main: bundle_totals([1e308, 1e308], 50) returned
+    # (inf, nan, inf) and rental_quote with stored price_per_day
+    # 1e308 / max_days 10**9 returned inf — money fields must stay
+    # within the 1e12 listing-price cap every other validator uses.
+    with pytest.raises(ValueError):
+        adj.bundle_totals([1e308, 1e308], 50)
+    with pytest.raises(ValueError):
+        adj.validate_rental_terms({}, price=1e308, image_count=3)
+    with pytest.raises(ValueError):
+        adj.rental_quote({"min_days": 1, "max_days": 10 ** 9,
+                          "price_per_day": 1e308}, 10 ** 6)
+    with pytest.raises(ValueError):
+        adj.rental_quote({"min_days": 1, "max_days": 30,
+                          "price_per_day": 1e308}, 3)
+    assert adj.deal_price_sane(1e308, 1e308) is False
+    # Valid money unchanged.
+    assert adj.bundle_totals([100, 200], 10) == (300.0, 30.0, 270.0)
+    assert adj.rental_quote({"min_days": 1, "max_days": 30,
+                             "price_per_day": 100}, 3) == 300.0
+    assert adj.deal_price_sane(100, 100) is True
