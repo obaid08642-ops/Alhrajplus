@@ -523,3 +523,26 @@ def test_huge_or_nonfinite_numbers_never_crash_pure_helpers():
     assert novel2.heat_index(users, [], float("inf"))[
         "active_supply"] == 0
     assert novel2.heat_index(users, [], huge)["heat_index"] == 0
+
+
+def test_malformed_collections_never_mint_gate_or_crash():
+    # A bare string / dict must not mint distinct users past the
+    # heat privacy gate by character/key iteration.
+    for bad in ("abcdefghij", {c: 1 for c in "abcdefghij"}, 123,
+                None, [True] * 10, [["x"]] * 10):
+        out = novel2.heat_index(bad, [], 0)
+        assert out["available"] is False
+        assert "heat_index" not in out
+    users = [f"u{i}" for i in range(10)]
+    assert novel2.heat_index(users, [], 0)["available"] is True
+    # Non-dict stored shapes fail closed, never crash.
+    assert novel2.vote_weight("abc", None) == 1.0
+    assert novel2.vote_weight(
+        {"available": True, "score": True}, None) == 1.0
+    assert novel2.haggle_floor("abc", 100) is None
+    assert novel2.receipt_terms_match("abc", 100, "good") is False
+    assert novel2.price_vote_aggregate(
+        [{"user_id": ["x"], "vote": "fair", "weight": 1,
+          "price_at_vote": 100}] * 6, 100)["available"] is False
+    assert novel2.price_vote_aggregate(123, 100)["available"] \
+        is False

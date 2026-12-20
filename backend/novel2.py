@@ -118,6 +118,8 @@ def receipt_terms_match(row: dict, final_price, condition) -> bool:
         terms = validate_receipt_terms(final_price, condition)
     except ValueError:
         return False
+    if not isinstance(row, dict):
+        return False  # malformed stored receipt never matches
     stored = row.get("final_price")
     if not _finite_positive(stored):
         return False
@@ -279,9 +281,11 @@ def vote_weight(seriousness_summary, account_created_at,
     a brand-new account is capped at the floor weight so a fresh
     sockpuppet ring cannot outweigh established voters."""
     now = now or datetime.now(timezone.utc)
-    summary = seriousness_summary or {}
+    summary = seriousness_summary \
+        if isinstance(seriousness_summary, dict) else {}
     if summary.get("available") \
-            and isinstance(summary.get("score"), (int, float)):
+            and isinstance(summary.get("score"), (int, float)) \
+            and not isinstance(summary.get("score"), bool):
         try:
             raw_score = float(summary["score"])
         except OverflowError:
@@ -327,13 +331,15 @@ def price_vote_aggregate(votes, current_price) -> dict:
                 "gate": gate}
     price = float(current_price)
     by_user = {}
-    for row in votes or []:
+    for row in votes if isinstance(votes, (list, tuple)) else []:
         if not isinstance(row, dict):
             continue
         uid = row.get("user_id")
         vote = str(row.get("vote") or "").lower()
         cast_price = row.get("price_at_vote")
-        if not uid or vote not in VOTE_VALUES \
+        if not isinstance(uid, (str, int)) \
+                or isinstance(uid, bool) or not uid \
+                or vote not in VOTE_VALUES \
                 or not _finite_positive(cast_price):
             continue
         if abs(float(cast_price) - price) / price \
@@ -393,8 +399,19 @@ def heat_index(saved_user_ids, wanted_user_ids, active_supply) -> dict:
     BAND — exact demand counts of private saved searches are
     never published, and a source breakdown cell under
     HEAT_MIN_SOURCE_CELL is suppressed."""
-    saved = {str(u) for u in (saved_user_ids or []) if u}
-    wanted = {str(u) for u in (wanted_user_ids or []) if u}
+    def _ids(values):
+        # Only a real collection of scalar ids counts toward the
+        # distinct-user privacy gate: a bare string "abcdefghij"
+        # must not mint 10 distinct users by character iteration,
+        # a dict must not mint its keys, and a non-iterable stored
+        # value must not crash the endpoint.
+        if not isinstance(values, (list, tuple, set, frozenset)):
+            return set()
+        return {str(u) for u in values
+                if isinstance(u, (str, int))
+                and not isinstance(u, bool) and u}
+    saved = _ids(saved_user_ids)
+    wanted = _ids(wanted_user_ids)
     distinct = saved | wanted
     gate = {"min_distinct_users": HEAT_MIN_DISTINCT_USERS,
             "window_days": HEAT_WINDOW_DAYS,
@@ -478,7 +495,8 @@ def haggle_floor(rule: dict, asking_price) -> Optional[float]:
     """Effective floor at offer time. A pct rule tracks the
     current asking price; a floor rule is fixed but never above
     the current asking price."""
-    if not rule or rule.get("active") is False:
+    if not isinstance(rule, dict) or not rule \
+            or rule.get("active") is False:
         return None
     if not _finite_positive(asking_price):
         return None
