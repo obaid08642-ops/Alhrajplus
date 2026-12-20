@@ -14,7 +14,25 @@ summary the UI bar needs.
 """
 from __future__ import annotations
 
+import math
+
 MIN_SAMPLES = 8
+
+
+def _positive_finite(value) -> float | None:
+    """Stored price as a positive finite float, else None.
+
+    Legacy/imported rows can hold a huge JSON integer (10**400), inf or
+    nan: bare float() raised uncaught OverflowError on the huge int, and
+    inf/nan slipped through into a summary that is not valid JSON.
+    """
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and number > 0 else None
 
 
 def _quantile(sorted_prices: list[float], q: float) -> float:
@@ -31,10 +49,14 @@ def compute_price_position(price: float, comparable_prices: list[float], scope: 
     below this price plus half the share equal to it, so identical prices
     land mid-pack instead of at an edge.
     """
-    prices = sorted(float(p) for p in comparable_prices if p and float(p) > 0)
-    if price is None or float(price) <= 0 or len(prices) < MIN_SAMPLES:
+    prices = sorted(
+        number
+        for number in (_positive_finite(p) for p in comparable_prices)
+        if number is not None
+    )
+    price = _positive_finite(price)
+    if price is None or len(prices) < MIN_SAMPLES:
         return None
-    price = float(price)
     below = sum(1 for p in prices if p < price)
     equal = sum(1 for p in prices if p == price)
     percentile = round(100.0 * (below + 0.5 * equal) / len(prices), 1)

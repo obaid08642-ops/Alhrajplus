@@ -118,7 +118,10 @@ def health_payload(status: str, *, uptime_s: Optional[float] = None,
     payload = {"status": status, "service": "haraj-plus-backend",
                "version": build_version(env), "time": utc_now_iso()}
     if uptime_s is not None:
-        payload["uptime"] = int(uptime_s)
+        try:
+            payload["uptime"] = int(uptime_s)
+        except (TypeError, ValueError, OverflowError):
+            pass  # non-finite/garbage uptime: omit, never crash health
     if checks is not None:
         payload["checks"] = checks
     return payload
@@ -133,7 +136,7 @@ LATENCY_BUCKETS_MS = (10, 25, 50, 100, 250, 500, 1000, 2500, 5000)
 def status_class(status: int) -> str:
     try:
         code = int(status)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return "unknown"
     return f"{code // 100}xx" if 100 <= code <= 599 else "unknown"
 

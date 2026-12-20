@@ -165,6 +165,34 @@ def test_wanted_match_pure():
     assert novel.normalize_keywords([" آيفون ", "ايفون", ""]) == ["ايفون"]
 
 
+def test_huge_or_nonfinite_numbers_never_crash_pure_helpers():
+    huge = 10 ** 400  # valid JSON int, float() raises OverflowError
+    for args in [(huge, 7, 500, 1000), (10, 7, huge, 1000),
+                 (10, 7, 500, huge)]:
+        with pytest.raises(ValueError):
+            novel.validate_price_drop(*args)
+    assert novel.next_drop_price(huge, 10, 500) is None
+    assert novel.next_drop_price(1000, 10, huge) is None
+    assert novel.next_drop_price(1000, huge, 500) is None
+    wanted = {"country_code": "EG", "category": "cars"}
+    listing = {"country_code": "EG", "category": "cars",
+               "price": 1000, "title": "car"}
+    assert novel.wanted_match(
+        {**wanted, "budget_max": huge}, listing) is None
+    assert novel.wanted_match(
+        {**wanted, "budget_min": huge}, listing) is None
+    assert novel.wanted_match(
+        {**wanted, "budget_max": float("inf")}, listing) is None
+    assert novel.wanted_match(
+        wanted, {**listing, "price": huge}) is not None
+    # normal paths unchanged
+    assert novel.validate_price_drop(10, 7, 500, 1000) == {
+        "pct": 10, "interval_days": 7, "floor_price": 500.0}
+    assert novel.next_drop_price(1000, 10, 500) == 900.0
+    assert novel.wanted_match(
+        {**wanted, "budget_max": 2000}, listing) is not None
+
+
 # ------------------------------------------------------------ stake flow
 def _accepted_viewing(db, lid="lst1"):
     seed_listing(db, lid)

@@ -47,6 +47,25 @@ def _norm(text) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _finite_float(value):
+    """float(value) or None: huge JSON ints (10**400) raise
+    OverflowError, inf/nan are not usable numbers here."""
+    try:
+        f = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _safe_int(value, default=0):
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    f = _finite_float(value)
+    return int(f) if f is not None else default
+
+
 # ------------------------------------------------ triple swap chain
 def find_swap_chains(listings, *, my_id, have_category,
                      want_category, limit=20):
@@ -108,7 +127,7 @@ def validate_moving(deadline, max_discount_pct, now=None):
         raise ValueError("moving_deadline_invalid")
     try:
         pct = float(max_discount_pct)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("moving_discount_invalid")
     if not math.isfinite(pct) or pct < 5 \
             or pct > MOVING_MAX_DISCOUNT_PCT:
@@ -130,7 +149,8 @@ def moving_discount_pct(row, now=None):
         return None
     share = max(0.0, min(1.0, (now - start).total_seconds()
                          / (dl - start).total_seconds()))
-    return round(float(row.get("max_discount_pct") or 0) * share, 1)
+    stored = _finite_float(row.get("max_discount_pct")) or 0.0
+    return round(stored * share, 1)
 
 
 def moving_public_label(row, price, now=None):
@@ -140,9 +160,10 @@ def moving_public_label(row, price, now=None):
     label = {"mode": "leaving_moving", "deadline": row["deadline"],
              "current_discount_pct": pct,
              "max_discount_pct": row.get("max_discount_pct")}
-    if price and float(price) > 0:
+    price_f = _finite_float(price)
+    if price_f and price_f > 0:
         label["effective_price"] = round(
-            float(price) * (1 - pct / 100.0), 2)
+            price_f * (1 - pct / 100.0), 2)
     return label
 
 
@@ -316,10 +337,10 @@ def agreement_summary(messages):
         text = str(msg.get("text") or "")
         n = _norm(text)
         for m in _PRICE_PAT.finditer(text):
-            try:
-                prices.append(float(m.group(1).replace(",", "")))
-            except ValueError:
-                pass
+            amount = _finite_float(
+                m.group(1).replace(",", ""))
+            if amount is not None:
+                prices.append(amount)
         places += [w for w in _PLACE_WORDS if w in n]
         if _TIME_PAT.search(n):
             times.append(text[:120])
@@ -347,7 +368,7 @@ def validate_waitlist(category, max_price, city=None,
         raise ValueError("waitlist_category_invalid")
     try:
         cap = float(max_price)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("waitlist_price_invalid")
     if not math.isfinite(cap) or cap <= 0:
         raise ValueError("waitlist_price_invalid")
@@ -361,7 +382,7 @@ def validate_waitlist(category, max_price, city=None,
 def demand_band(count):
     """Seller-facing demand: exact only once it cannot identify
     anyone (>=5); below that a band, never a small exact count."""
-    n = int(count or 0)
+    n = _safe_int(count)
     if n < 5:
         return {"band": "0-4", "exact": None}
     return {"band": None, "exact": n}
@@ -410,7 +431,7 @@ INTENT_PRIORITY = {"ready_to_meet": 0, "negotiation": 1,
 
 def inbox_sort_key(row):
     return (INTENT_PRIORITY.get(row.get("intent"), 3),
-            -int(row.get("unread") or 0),
+            -_safe_int(row.get("unread")),
             str(row.get("last_ts") or ""))
 
 
@@ -420,7 +441,9 @@ def odometer_anomalies(entries):
     rows = sorted(
         [e for e in entries or ()
          if parse_dt(e.get("date"))
-         and isinstance(e.get("odometer_km"), (int, float))],
+         and isinstance(e.get("odometer_km"), (int, float))
+         and not isinstance(e.get("odometer_km"), bool)
+         and _finite_float(e.get("odometer_km")) is not None],
         key=lambda e: parse_dt(e["date"]))
     warnings = []
     for prev, cur in zip(rows, rows[1:]):
@@ -506,10 +529,10 @@ def unit_key(listing):
     area = cf.get("area") or cf.get("area_sqm") or cf.get("size")
     if not rooms or not area:
         return None
-    try:
-        area_band = int(float(area) // 10) * 10
-    except (TypeError, ValueError):
+    area_f = _finite_float(area)
+    if area_f is None:
         return None
+    area_band = int(area_f // 10) * 10
     title_core = re.sub(r"\d+", "", _norm(listing.get("title")))
     title_core = " ".join(title_core.split()[:6])
     core = "|".join([_norm(listing.get("city") or ""),
@@ -554,7 +577,8 @@ MISSION_BY_KEY = {m["key"]: m for m in MISSIONS}
 
 def mission_award(key, done_this_week):
     m = MISSION_BY_KEY.get(key)
-    if not m or int(done_this_week or 0) >= m["weekly_cap"]:
+    if not m or _safe_int(done_this_week, 10 ** 9) \
+            >= m["weekly_cap"]:
         return 0
     return m["coins"]
 
@@ -563,7 +587,7 @@ def mission_award(key, done_this_week):
 def validate_follower_offer(discount_pct, hours):
     try:
         pct, hrs = float(discount_pct), int(hours)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("follower_offer_invalid")
     if not (1 <= pct <= 50) or not (1 <= hrs <= 168):
         raise ValueError("follower_offer_invalid")
@@ -579,11 +603,11 @@ def why_we_warn(listing, seller, median_price=None, now=None):
         reasons.append({"code": "new_account",
                         "label_ar": "حساب البائع جديد (أقل من أسبوع)",
                         "action_ar": "قابل في مكان عام وافحص قبل أي دفع"})
-    price = listing.get("price")
-    if price and median_price and float(median_price) > 0 \
-            and float(price) < 0.6 * float(median_price):
-        pct = round(100 * (1 - float(price)
-                           / float(median_price)))
+    price_f = _finite_float(listing.get("price"))
+    median_f = _finite_float(median_price)
+    if price_f and median_f and median_f > 0 \
+            and price_f < 0.6 * median_f:
+        pct = round(100 * (1 - price_f / median_f))
         reasons.append({
             "code": "price_far_below_median",
             "label_ar": f"السعر أقل بنحو {pct}% من وسيط فئته في مدينته",

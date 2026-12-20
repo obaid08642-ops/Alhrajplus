@@ -148,3 +148,15 @@ def test_perf_middleware_is_outermost():
     # (rate limit / concurrency / role) must be counted + correlated.
     names = [m.cls.__name__ for m in server.app.user_middleware]
     assert names[0] == "_PerfMiddleware", names
+
+
+def test_nonfinite_status_and_uptime_never_crash():
+    import math
+    assert obs.status_class(math.inf) == "unknown"
+    assert obs.status_class(-math.inf) == "unknown"
+    assert obs.status_class(math.nan) == "unknown"
+    assert obs.status_class(200) == "2xx"
+    for bad in (math.inf, -math.inf, math.nan):
+        payload = obs.health_payload("ok", uptime_s=bad)
+        assert "uptime" not in payload
+    assert obs.health_payload("ok", uptime_s=12.9)["uptime"] == 12
