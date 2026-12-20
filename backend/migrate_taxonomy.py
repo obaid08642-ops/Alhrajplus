@@ -42,7 +42,9 @@ from taxonomy_validation import (
 
 def _jobs_sector_from_industry(cf):
     """Stored industry (stable key or legacy Arabic) -> sector subcategory."""
-    raw = str((cf or {}).get("industry") or "").strip()
+    if not isinstance(cf, dict):
+        return None
+    raw = str(cf.get("industry") or "").strip()
     if not raw:
         return None
     key = tx.LEGACY_VALUE_ALIASES.get("industry", {}).get(raw, raw)
@@ -62,7 +64,8 @@ def _resolve_listing_taxonomy(doc, report):
         # Design §4.1: realestate.commercial -> shop/office by the legacy
         # property_type value, shop when unknown.
         if (category, subcategory) == ("realestate", "commercial"):
-            prop = (doc.get("custom_fields") or {}).get("property_type")
+            cf = doc.get("custom_fields")
+            prop = cf.get("property_type") if isinstance(cf, dict) else None
             target = tx.LEGACY_VALUE_ALIASES.get("property_type", {}).get(prop)
             if target in ("shop", "office", "warehouse"):
                 new_sub = target
@@ -91,6 +94,11 @@ def _resolve_listing_taxonomy(doc, report):
 
 def transform_custom_fields(category, subcategory, custom_fields, report):
     """Normalize one custom_fields dict; unmapped kept + reported."""
+    if custom_fields is not None and not isinstance(custom_fields, dict):
+        # Malformed stored shape (list/str/number): never crash the
+        # whole migration; callers keep the original verbatim.
+        report["dropped_or_transformed_field"]["custom_fields"] += 1
+        return {}
     cf = dict(custom_fields or {})
     if category == "jobs":
         intent = jobs_intent(subcategory, cf)
@@ -173,6 +181,14 @@ def transform_listing(doc, report=None):
         new_doc["subcategory"] = new_sub
 
     original_cf = doc.get("custom_fields") or {}
+    if not isinstance(original_cf, dict):
+        # Kept verbatim + reported (contract); category/subcategory
+        # rewrite above still applies, cf transform/injection skipped.
+        report["dropped_or_transformed_field"]["custom_fields"] += 1
+        changed = new_doc != doc
+        if changed:
+            report["changed"] += 1
+        return new_doc, changed
     cf_in = dict(original_cf)
     for key, value in extra.items():
         if _is_empty(cf_in.get(key)):
@@ -208,11 +224,15 @@ def transform_saved_search(doc, report=None):
                 sector = _jobs_sector_from_industry(doc.get("custom_fields"))
                 if sector:
                     new_sub = sector
-                if extra:
+                if extra and isinstance(
+                        new_doc.get("custom_fields") or {}, dict):
                     cf = dict(new_doc.get("custom_fields") or {})
                     for key, value in extra.items():
                         cf.setdefault(key, value)
                     new_doc["custom_fields"] = cf
+                elif extra and new_doc.get("custom_fields"):
+                    report["dropped_or_transformed_field"][
+                        "custom_fields"] += 1
             if doc.get("subcategory"):
                 new_doc["subcategory"] = new_sub
         else:
@@ -232,8 +252,10 @@ def transform_category_follow(doc, report=None):
     report = report if report is not None else new_report()
     report["scanned"] += 1
     new_doc = dict(doc)
-    if doc.get("category"):
+    if isinstance(doc.get("category"), str) and doc["category"]:
         new_doc["category"] = tx.resolve_category_key(doc["category"])
+    elif doc.get("category"):
+        report["unmapped_category"][repr(doc["category"])[:80]] += 1
     changed = new_doc != doc
     if changed:
         report["changed"] += 1
