@@ -360,3 +360,35 @@ def test_non_settlement_place_types_refused():
                                  "admin_level": "8"})
     assert osm.eligible({"place": "suburb"})
     assert osm.eligible({"boundary": "administrative", "admin_level": "8"})
+
+
+def test_malformed_features_refused_not_crash_whole_match():
+    # The --features JSON is an operator-supplied intermediate: one
+    # malformed entry must be refused, not crash the match and lose
+    # every fill. The valid village still fills exactly as before.
+    nodes = _base_nodes()
+    good = _feat(10, 29.65, 31.28, "قرية النور")
+    malformed = [
+        "oops",
+        {"type": "node", "id": 2, "lat": 29.65, "lng": 31.28},
+        _feat(3, "29.65", 31.28, "قرية النور"),
+        _feat(4, None, 31.28, "قرية النور"),
+        _feat(5, float("nan"), 31.28, "قرية النور"),
+        _feat([6], 29.65, 31.28, "قرية النور"),
+        _feat(7, 29.65, 31.28, "قرية النور", ftype="area"),
+        dict(_feat(8, 29.65, 31.28, "قرية النور"), tags=["place"]),
+        dict(_feat(9, 29.65, 31.28, "قرية النور"), area_km2="big"),
+        _boundary(11, "الجيزة", [[["x"]]]),
+        _boundary(12, "الجيزة", _gov_ring(), admin_level=["4"]),
+    ]
+    claims, _stats = osm.match_country(
+        nodes, malformed + [_boundary(1, "الجيزة", _gov_ring()), good],
+        "EG")
+    assert claims["eg-v1"]["feature"]["id"] == 10
+    # A non-list features payload fills nothing instead of crashing.
+    claims, stats = osm.match_country(nodes, "oops", "EG")
+    assert claims == {}
+    assert stats["missing_before"] == 1
+    # Unreadable population/admin_level values rank/skip, never crash.
+    ranked = _feat(13, 29.65, 31.28, "قرية النور", population=[100])
+    assert osm._feature_rank(ranked)[2] == 0
