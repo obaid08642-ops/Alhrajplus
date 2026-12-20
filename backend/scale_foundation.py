@@ -52,13 +52,76 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import time
 import uuid
+from collections.abc import Mapping as _ABCMapping
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
 logger = logging.getLogger("haraj_plus.scale_foundation")
+
+# ------------------------------------------------- malformed-config guards
+# Env mappings, tier env dicts, queue policy / lane-cap overrides and
+# job payloads are operator- or producer-supplied: a non-string env
+# value, an inf/nan/huge-int number or a container where a scalar
+# belongs must fail closed to the documented default, never crash
+# boot/admission or stringify into a key/tenant. Valid values pass
+# through unchanged.
+def _env_map(env) -> dict:
+    return env if isinstance(env, _ABCMapping) else {}
+
+
+def _env_str(env, key: str, default: str = "") -> str:
+    value = _env_map(env).get(key)
+    return value if isinstance(value, str) else default
+
+
+def _safe_int(value, default: int, lo=None, hi=None) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        if isinstance(value, float):
+            if not math.isfinite(value):
+                return default
+            value = int(value)
+        elif isinstance(value, str):
+            value = int(value.strip())
+        elif not isinstance(value, int):
+            return default
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if lo is not None:
+        value = max(lo, value)
+    if hi is not None:
+        value = min(hi, value)
+    return value
+
+
+def _safe_ratio(value, default: float) -> float:
+    if isinstance(value, bool):
+        return default
+    try:
+        value = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return value if math.isfinite(value) and 0.0 < value <= 1.0 \
+        else default
+
+
+def _safe_seconds(value, default: float, hi: float,
+                  allow_zero: bool = False) -> float:
+    if isinstance(value, bool):
+        return default
+    try:
+        value = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    floor_ok = value >= 0.0 if allow_zero else value > 0.0
+    return value if math.isfinite(value) and floor_ok \
+        and value <= hi else default
+
 
 # ------------------------------------------------------------------ tiers
 # Sizing basis (docs/SCALING-10K-100K-FOUNDATION-AR.md): Little's law,
@@ -327,7 +390,8 @@ def validate_tier(tier: Tier) -> dict:
     derived capacity numbers for the doc/runbook."""
     errors, warnings = [], []
     api = tier.api
-    inflight = int(api.env.get("MAX_INFLIGHT_PER_WORKER", "0"))
+    inflight = _safe_int(_env_map(api.env).get(
+        "MAX_INFLIGHT_PER_WORKER", "0"), 0, lo=0)
     if inflight and inflight * api.workers > api.concurrency:
         errors.append(
             f"api admitted in-flight {inflight}x{api.workers}="
@@ -354,13 +418,14 @@ def validate_tier(tier: Tier) -> dict:
                 "waitQueueTimeoutMS errors as the signal to raise "
                 "the Mongo tier, not the pool alone")
     ws_svc = tier.ws or tier.api
-    ws_cap = int(ws_svc.env.get("WS_MAX_CONNS_GLOBAL", "0"))
+    ws_cap = _safe_int(_env_map(ws_svc.env).get(
+        "WS_MAX_CONNS_GLOBAL", "0"), 0, lo=0)
     if ws_cap and ws_cap * ws_svc.workers > ws_svc.concurrency:
         errors.append(
             f"WS admitted sockets {ws_cap}x{ws_svc.workers} exceed "
             f"concurrency {ws_svc.concurrency} on the socket-"
             "holding service")
-    if tier.ws is not None and tier.api.env.get("WS_SEPARATED") != "1":
+    if tier.ws is not None and _env_str(tier.api.env, "WS_SEPARATED") != "1":
         errors.append("ws service exists but api WS_SEPARATED != 1: "
                       "sockets would still land on the API fleet")
     redis_conns = 0
@@ -368,8 +433,10 @@ def validate_tier(tier: Tier) -> dict:
                           ("worker", tier.worker)):
         if svc is None:
             continue
-        per_worker = int(svc.env.get("REDIS_MAX_CONNECTIONS", "20"))
-        chat = int(svc.env.get("REDIS_CHAT_MAX_CONNECTIONS", "10"))
+        per_worker = _safe_int(_env_map(svc.env).get(
+            "REDIS_MAX_CONNECTIONS", "20"), 20, lo=0)
+        chat = _safe_int(_env_map(svc.env).get(
+            "REDIS_CHAT_MAX_CONNECTIONS", "10"), 10, lo=0)
         # Extra pools per worker: leader lease (api, 2), chat hub
         # publish pool + pub/sub (socket services), bus pub/sub (2).
         overhead = 0
@@ -386,12 +453,12 @@ def validate_tier(tier: Tier) -> dict:
             "REDIS_MAX_CONNECTIONS per worker or raise maxclients "
             "on the managed Redis")
     if tier.name in ("growth", "large") and \
-            tier.api.env.get("MIGRATION_MODE") != "job":
+            _env_str(tier.api.env, "MIGRATION_MODE") != "job":
         errors.append(
             f"tier {tier.name} api MIGRATION_MODE != job: every "
             "instance would run index builds/backfills at boot")
     if tier.worker is not None and \
-            tier.api.env.get("JOB_QUEUE_MODE") != "redis":
+            _env_str(tier.api.env, "JOB_QUEUE_MODE") != "redis":
         errors.append("worker service exists but api JOB_QUEUE_MODE "
                       "!= redis: enqueued jobs would never be seen "
                       "by the workers")
@@ -446,11 +513,20 @@ class LeaderElector:
     def __init__(self, name: str = "background-workers",
                  redis_client=None, redis_url: str = "",
                  lease_ms: int = 30_000):
-        self.key = f"hp:v2:leader:{name}"
+        if isinstance(name, str) and name:
+            safe_name = name
+        elif isinstance(name, int) and not isinstance(name, bool):
+            safe_name = str(name)
+        else:
+            safe_name = "background-workers"
+        self.key = f"hp:v2:leader:{safe_name}"
         self.owner = uuid.uuid4().hex
-        self.lease_ms = max(5_000, int(lease_ms))
+        self.lease_ms = _safe_int(lease_ms, 30_000,
+                                  lo=5_000, hi=3_600_000)
         self._client = redis_client
-        self._url = redis_url or os.environ.get("REDIS_URL", "").strip()
+        self._url = redis_url if isinstance(redis_url, str) \
+            and redis_url else \
+            os.environ.get("REDIS_URL", "").strip()
         self._mem_owner: Optional[str] = None
         self._mem_expires = 0.0
         self.is_leader = False
@@ -535,17 +611,20 @@ def leader_election_safe(env: Optional[Mapping] = None) -> tuple:
     """(safe, reason): may this process run global workers under
     BACKGROUND_WORKER_MODE=auto? Only with Redis (fleet lease) or
     provably alone (single worker, no fleet signal)."""
-    env = os.environ if env is None else env
-    mode = (env.get("BACKGROUND_WORKER_MODE") or "auto").strip().lower()
+    env = _env_map(os.environ if env is None else env)
+    mode = (_env_str(env, "BACKGROUND_WORKER_MODE", "auto")
+            or "auto").strip().lower()
     if mode in ("off", "false", "no", "0", "disabled"):
         return False, "BACKGROUND_WORKER_MODE=off"
     if mode in ("leader", "on", "true", "yes", "1"):
         return True, "manual leader assertion (operator-owned)"
-    if (env.get("REDIS_URL") or "").strip():
+    if _env_str(env, "REDIS_URL").strip():
         return True, "auto: Redis leader lease"
-    workers = (env.get("WEB_CONCURRENCY") or "1").strip()
-    if workers.isdigit() and int(workers) <= 1 and \
-            not (env.get("K_SERVICE") or "").strip():
+    workers = (_env_str(env, "WEB_CONCURRENCY", "1")
+               or "1").strip()
+    if workers.isdigit() and len(workers) <= 10 \
+            and int(workers) <= 1 and \
+            not _env_str(env, "K_SERVICE").strip():
         return True, "auto: single local process (memory lease)"
     return False, ("auto without REDIS_URL in a fleet shape: "
                    "memory election would make every instance a "
@@ -558,8 +637,9 @@ _HEALTH_PATHS = ("/health", "/api/health", "/api/health/ready", "/")
 
 
 def service_role(env: Optional[Mapping] = None) -> str:
-    env = os.environ if env is None else env
-    role = (env.get("SERVICE_ROLE") or "all").strip().lower()
+    env = _env_map(os.environ if env is None else env)
+    role = (_env_str(env, "SERVICE_ROLE", "all")
+            or "all").strip().lower()
     return role if role in ("api", "ws", "worker", "all") else "all"
 
 
@@ -577,6 +657,7 @@ def role_allows(role: str, scope_type: str, path: str,
                 the predicate exists so a misrouted request fails
                 loudly instead of doing API work on worker CPU).
     """
+    path = path if isinstance(path, str) else ""
     is_ws = scope_type == "websocket" or path.startswith(WS_PATHS)
     if path in _HEALTH_PATHS:
         return True
@@ -586,9 +667,9 @@ def role_allows(role: str, scope_type: str, path: str,
         return not (is_ws and ws_separated)
     if role == "ws":
         return is_ws
-    if role == "worker":
-        return False
-    return True
+    # worker, and any unknown/malformed role: fail closed (health
+    # above still answers so the misroute is visible, not served).
+    return False
 
 
 # --------------------------------------------------------- stateless audit
@@ -652,19 +733,21 @@ def audit_stateless(env: Optional[Mapping] = None) -> list:
     """Fleet-unsafe env combinations, as findings with severity.
     Pure function of env so deploy tooling/tests can run it before
     a revision ships; readiness can surface the count."""
-    env = os.environ if env is None else env
+    env = _env_map(os.environ if env is None else env)
     findings = []
 
     def add(sev, code, msg):
         findings.append({"severity": sev, "code": code,
                          "message": msg})
 
-    prod = (env.get("APP_ENV") or "production").strip().lower() \
+    prod = (_env_str(env, "APP_ENV", "production")
+            or "production").strip().lower() \
         not in ("test", "dev", "development", "local")
-    fleet = bool((env.get("K_SERVICE") or "").strip()) or \
-        (env.get("WEB_CONCURRENCY") or "1").strip() not in ("", "1")
-    redis = bool((env.get("REDIS_URL") or "").strip())
-    tier = (env.get("SCALE_TIER") or "").strip().lower()
+    fleet = bool(_env_str(env, "K_SERVICE").strip()) or \
+        (_env_str(env, "WEB_CONCURRENCY", "1")
+         or "1").strip() not in ("", "1")
+    redis = bool(_env_str(env, "REDIS_URL").strip())
+    tier = _env_str(env, "SCALE_TIER").strip().lower()
     if prod and fleet and not redis:
         add("critical", "no-redis-fleet",
             "multi-instance production without REDIS_URL: cache, "
@@ -672,37 +755,41 @@ def audit_stateless(env: Optional[Mapping] = None) -> list:
             "process; limits multiply by instance count and "
             "cross-instance chat/auction events are lost")
     if tier in ("growth", "large"):
-        if (env.get("JOB_QUEUE_MODE") or "off") != "redis":
+        if (_env_str(env, "JOB_QUEUE_MODE", "off")
+                or "off") != "redis":
             add("critical", "queue-off-at-tier",
                 f"SCALE_TIER={tier} but JOB_QUEUE_MODE != redis: "
                 "fan-out runs as fire-and-forget tasks on request "
                 "instances and is lost on restart")
-        if (env.get("WS_SEPARATED") or "0") != "1" and \
+        if (_env_str(env, "WS_SEPARATED", "0") or "0") != "1" and \
                 service_role(env) == "api":
             add("warning", "ws-not-separated",
                 f"SCALE_TIER={tier} api service still accepts "
                 "sockets: each holds a concurrency slot for its "
                 "life and instance-bills the container")
-        if (env.get("MIGRATION_MODE") or "inline") != "job":
+        if (_env_str(env, "MIGRATION_MODE", "inline")
+                or "inline") != "job":
             add("warning", "migrations-inline-at-tier",
                 f"SCALE_TIER={tier} but MIGRATION_MODE != job: "
                 "every instance runs ~200 index builds + "
                 "backfills at boot; run cloudbuild-migrate.yaml "
                 "once per deploy instead")
-        if not (env.get("MONGO_READ_PREFERENCE") or "").strip() \
+        if not _env_str(env, "MONGO_READ_PREFERENCE").strip() \
                 and service_role(env) == "api":
             add("warning", "no-read-preference",
                 "public browse/search reads still hit the primary; "
                 "set MONGO_READ_PREFERENCE=secondaryPreferred "
                 "(replica set required)")
-    mode = (env.get("BACKGROUND_WORKER_MODE") or "auto").lower()
-    if mode == "leader" and (env.get("K_SERVICE") or "").strip():
+    mode = (_env_str(env, "BACKGROUND_WORKER_MODE", "auto")
+            or "auto").strip().lower()
+    if mode == "leader" and _env_str(env, "K_SERVICE").strip():
         add("warning", "manual-leader-on-autoscaled",
             "BACKGROUND_WORKER_MODE=leader on an autoscaled Cloud "
             "Run service: every instance asserts leadership; use "
             "auto (Redis lease) instead")
-    pool = (env.get("MONGO_MAX_POOL_SIZE") or "").strip()
-    if prod and fleet and pool.isdigit() and int(pool) >= 50:
+    pool = _env_str(env, "MONGO_MAX_POOL_SIZE").strip()
+    if prod and fleet and pool.isdigit() and len(pool) <= 10 \
+            and int(pool) >= 50:
         add("warning", "mongo-pool-fleet",
             f"MONGO_MAX_POOL_SIZE={pool}/worker in a fleet: total "
             "connections = instances x workers x pool (plus read "
@@ -889,12 +976,16 @@ _LANE_BUDGET_SHARE = {"critical": 0.25, "normal": 0.50, "bulk": 0.25}
 def classify_lane(job_type: str, explicit: Optional[str] = None) -> str:
     """Lane for a job type; explicit lane wins (validated)."""
     if explicit:
-        lane = str(explicit).strip().lower()
+        if not isinstance(explicit, str):
+            raise ValueError(f"unknown queue lane {explicit!r}; "
+                             f"expected one of {LANES}")
+        lane = explicit.strip().lower()
         if lane not in LANES:
             raise ValueError(f"unknown queue lane {explicit!r}; "
                              f"expected one of {LANES}")
         return lane
-    name = (job_type or "").strip().lower().replace("-", "_")
+    name = (job_type if isinstance(job_type, str) else "") \
+        .strip().lower().replace("-", "_")
     if name.startswith(_CRITICAL_PREFIXES):
         return "critical"
     if name.startswith(_BULK_PREFIXES):
@@ -906,11 +997,17 @@ def tenant_of(payload: Optional[dict], explicit: str = "") -> str:
     """Fairness tenant: explicit arg, else the first tenant-ish
     payload field (country is the platform's isolation unit),
     else the shared "global" bucket."""
-    if explicit:
+    if isinstance(explicit, str) and explicit:
+        return explicit[:64]
+    if isinstance(explicit, int) \
+            and not isinstance(explicit, bool) and explicit:
         return str(explicit)[:64]
     for key in _TENANT_PAYLOAD_KEYS:
-        value = (payload or {}).get(key)
-        if value:
+        value = _env_map(payload).get(key)
+        if isinstance(value, str) and value:
+            return value[:64]
+        if isinstance(value, int) \
+                and not isinstance(value, bool) and value:
             return str(value)[:64]
     return "global"
 
@@ -920,7 +1017,7 @@ def lane_concurrency(total: int) -> dict:
     dominance), the rest split critical-first. total>=3 sums to
     total; total<3 gives every lane 1 (oversubscribed, but no lane
     starves outright on a tiny worker)."""
-    total = int(total)
+    total = _safe_int(total, 0, hi=4096)
     if total < 3:
         return {lane: 1 for lane in LANES}
     bulk = max(1, total // 8)
@@ -948,6 +1045,26 @@ class QueuePolicy:
     fairness_window_s: float = 60.0
     fairness_pressure_ratio: float = 0.50
     depth_cache_s: float = 1.0
+
+    def __post_init__(self):
+        # Direct construction is operator config too: a nan/inf or
+        # out-of-range ratio would silently disable shedding
+        # (ratio >= nan is False) or shed everything (ratio <= 0).
+        for field_name, default in (
+                ("bulk_shed_ratio", 0.70),
+                ("normal_shed_ratio", 0.90),
+                ("warn_ratio", 0.50),
+                ("tenant_share_cap", 0.25),
+                ("fairness_pressure_ratio", 0.50)):
+            object.__setattr__(
+                self, field_name,
+                _safe_ratio(getattr(self, field_name), default))
+        object.__setattr__(self, "tenant_min_floor", _safe_int(
+            self.tenant_min_floor, 20, lo=0, hi=1_000_000))
+        object.__setattr__(self, "fairness_window_s", _safe_seconds(
+            self.fairness_window_s, 60.0, hi=86_400.0))
+        object.__setattr__(self, "depth_cache_s", _safe_seconds(
+            self.depth_cache_s, 1.0, hi=3_600.0, allow_zero=True))
 
     @classmethod
     def from_env(cls) -> "QueuePolicy":
@@ -999,21 +1116,32 @@ class PriorityJobQueue:
         import scale_layer as sl
         self._sl = sl
         self.cfg = cfg or sl.ScaleConfig.from_env()
-        self.policy = policy or QueuePolicy.from_env()
+        self.policy = policy if isinstance(policy, QueuePolicy) \
+            else QueuePolicy.from_env()
         if holder is None and (redis_client is not None
                                or self.cfg.redis_url):
             holder = sl._RedisHolder(self.cfg, redis_client)
         self._holder = holder or sl.shared_holder()
         redis_mode = bool(self.cfg.redis_url) or \
             redis_client is not None
-        budget = self.cfg.queue_maxlen if redis_mode \
-            else self.cfg.queue_memory_cap
+        budget = _safe_int(
+            self.cfg.queue_maxlen if redis_mode
+            else self.cfg.queue_memory_cap,
+            400, lo=1, hi=10_000_000)
+        caps_override = _env_map(lane_caps)
         self.lane_caps = {}
         self.lanes = {}
         for lane in LANES:
-            cap = int((lane_caps or {}).get(
-                lane, max(1, int(budget
-                                 * _LANE_BUDGET_SHARE[lane]))))
+            derived = max(1, int(budget
+                                 * _LANE_BUDGET_SHARE[lane]))
+            raw_cap = caps_override.get(lane)
+            if raw_cap is None:
+                cap = derived
+            else:
+                cap = _safe_int(raw_cap, derived)
+                # cap <= 0 would hand the lane an unbounded/zero
+                # hard bound; fall back to the reserved share.
+                cap = derived if cap < 1 else min(cap, 10_000_000)
             self.lane_caps[lane] = cap
             lane_cfg = sl.ScaleConfig(
                 **{**self.cfg.__dict__,
