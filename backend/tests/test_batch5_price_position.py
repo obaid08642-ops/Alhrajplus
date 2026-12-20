@@ -34,3 +34,20 @@ def test_invalid_inputs_return_none():
     assert compute_price_position(0, [100] * 10, "x") is None
     assert compute_price_position(None, [100] * 10, "x") is None
     assert compute_price_position(100, [0, -5, None] * 4, "x") is None
+
+
+def test_huge_or_nonfinite_stored_prices_dropped_not_crash():
+    prices = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000]
+    # Huge JSON int comparable / own price: OverflowError before the fix.
+    pos = compute_price_position(5000, prices + [10**400], "city")
+    assert pos["samples"] == 10
+    assert pos["max"] == 10000.0
+    assert compute_price_position(10**400, prices, "city") is None
+    # inf/nan must not leak into the summary (invalid JSON downstream).
+    pos = compute_price_position(5000, prices + [float("inf"), float("nan")], "city")
+    assert pos["samples"] == 10
+    assert pos["max"] == 10000.0
+    assert compute_price_position(float("inf"), prices, "city") is None
+    assert compute_price_position(float("nan"), prices, "city") is None
+    # Normal values unchanged.
+    assert compute_price_position(5000, prices, "city")["percentile"] == 45.0

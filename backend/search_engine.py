@@ -654,8 +654,12 @@ def _suggest_score(doc: dict, q_norm: str, last: str, now_ts: float) -> float:
     elif last in title_n:
         score += 20.0
     try:
-        score += math.log1p(max(0, int(doc.get("views") or 0))) * 5.0
-    except (TypeError, ValueError):
+        # Cap before log1p: a huge stored int (10**400) overflows the
+        # float conversion, and int(inf) raises OverflowError — neither
+        # may crash autocomplete ranking; degrade/cap instead.
+        views = min(max(0, int(doc.get("views") or 0)), 1_000_000_000)
+        score += math.log1p(views) * 5.0
+    except (TypeError, ValueError, OverflowError):
         pass
     age_days = max(0.0, (now_ts - _parse_ts(doc.get("created_at"))) / 86400.0)
     score += max(0.0, 20.0 - age_days / 7.0)  # recency, decays over ~5 months
@@ -844,7 +848,8 @@ def rank_similar(base: dict, candidates: list, limit: int = 12,
             continue
         try:
             views = int(cand.get("views") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
+            # int(inf) on a legacy/imported row must not crash the rail.
             views = 0
         scored.append(((tier, _geo_tier(base, cand), -views,
                         -_parse_ts(cand.get("created_at"))), cand))

@@ -167,7 +167,7 @@ def validate_price_drop(pct, interval_days, floor_price,
         interval_v = int(interval_days)
         floor_v = float(floor_price)
         price_v = float(current_price)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("price_drop_invalid")
     if not all(math.isfinite(v) for v in (pct_v, floor_v, price_v)):
         raise ValueError("price_drop_invalid")
@@ -191,7 +191,7 @@ def next_drop_price(current_price, pct, floor_price) -> Optional[float]:
         price = float(current_price)
         floor = float(floor_price)
         pct_v = float(pct)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not all(math.isfinite(v) for v in (price, floor, pct_v)):
         return None
@@ -294,10 +294,21 @@ def wanted_match(wanted: dict, listing: dict, *,
     price = listing.get("price")
     try:
         price_v = float(price) if price is not None else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        price_v = None
+    if price_v is not None and not math.isfinite(price_v):
         price_v = None
     budget_min, budget_max = wanted.get("budget_min"), \
         wanted.get("budget_max")
+    for raw_budget in (budget_min, budget_max):
+        if raw_budget is None:
+            continue
+        try:
+            budget_v = float(raw_budget)
+        except (TypeError, ValueError, OverflowError):
+            return None  # malformed stored budget: never alert
+        if not math.isfinite(budget_v):
+            return None
     if budget_max is not None:
         if price_v is None or price_v > float(budget_max):
             return None

@@ -495,3 +495,31 @@ def test_novel2_rate_buckets_and_templates():
                      "haggle_counter", "haggle_declined"):
         langs = notification_i18n.TEMPLATES[template]
         assert set(langs) == {"ar", "en", "ur", "hi", "bn", "fr"}
+
+
+def test_huge_or_nonfinite_numbers_never_crash_pure_helpers():
+    huge = 10 ** 400  # valid JSON int, float() raises OverflowError
+    with pytest.raises(ValueError):
+        novel2.validate_receipt_terms(huge, "good")
+    assert novel2.validate_receipt_terms(500, "good") == {
+        "final_price": 500.0, "condition": "good"}
+    assert novel2.receipt_terms_match(
+        {"final_price": huge, "condition": "good"}, 500, "good") \
+        is False
+    assert novel2.receipt_terms_match(
+        {"final_price": 500, "condition": "good"}, 500, "good") \
+        is True
+    assert novel2.price_vote_aggregate([], huge)["available"] \
+        is False
+    with pytest.raises(ValueError):
+        novel2.validate_haggle_rule(10, None, huge)
+    assert novel2.haggle_decision(
+        {"mode": "floor", "floor_price": 50}, 100, huge) is None
+    assert novel2.vote_weight(
+        {"available": True, "score": huge}, None) == 2.0
+    assert novel2.vote_weight(
+        {"available": True, "score": float("nan")}, None) == 0.5
+    users = [str(i) for i in range(10)]
+    assert novel2.heat_index(users, [], float("inf"))[
+        "active_supply"] == 0
+    assert novel2.heat_index(users, [], huge)["heat_index"] == 0

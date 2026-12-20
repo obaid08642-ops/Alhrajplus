@@ -341,3 +341,19 @@ def test_fetch_similar_country_isolated_and_excludes():
     # Unknown-market base gets no mixed-country rail.
     alien = dict(base, country_code="XX")
     assert asyncio.run(fetch_similar(db, alien)) == []
+
+
+def test_nonfinite_or_huge_views_never_crash_suggest_or_similar():
+    import time as _time
+    from search_engine import _suggest_score
+    for bad in (float("inf"), float("-inf"), float("nan"), 10**400, "abc"):
+        score = _suggest_score({"title": "car", "views": bad},
+                               "car", "car", _time.time())
+        assert score >= 100.0  # title-prefix points survive
+    normal = _suggest_score({"title": "car", "views": 100},
+                            "car", "car", _time.time())
+    assert normal > 100.0
+    base = listing("base", "toyota camry")
+    for bad in (float("inf"), float("nan"), 10**400):
+        cand = listing("cand", "toyota camry", views=bad)
+        assert [c["id"] for c in rank_similar(base, [cand])] == ["cand"]

@@ -356,3 +356,52 @@ def test_car_timeline_put_appends_entries(db):
             {"date": "2026-06-01", "odometer_km": 95000}]),
         resp, user=SELLER))
     assert len(out["entries"]) == 2
+
+
+def test_huge_or_nonfinite_numbers_never_crash_pure_helpers():
+    huge = 10 ** 400
+    inf = float("inf")
+    deadline = (NOW + timedelta(days=10)).isoformat()
+    start = (NOW - timedelta(days=1)).isoformat()
+    end = (NOW + timedelta(days=9)).isoformat()
+    row = {"started_at": start, "deadline": end,
+           "max_discount_pct": huge}
+    for bad in (lambda: novel3.validate_moving(deadline, huge),
+                lambda: novel3.validate_waitlist("cars", huge),
+                lambda: novel3.validate_follower_offer(huge, 24),
+                lambda: novel3.validate_follower_offer(10, inf)):
+        with pytest.raises(ValueError):
+            bad()
+    assert novel3.moving_discount_pct(row) == 0.0
+    label = novel3.moving_public_label(
+        {**row, "max_discount_pct": 20}, huge)
+    assert "effective_price" not in label
+    assert novel3.demand_band(inf) == {"band": "0-4",
+                                       "exact": None}
+    assert novel3.inbox_sort_key(
+        {"intent": "general", "unread": inf})[1] == 0
+    assert novel3.unit_key(
+        {"custom_fields": {"rooms": 3, "area": huge},
+         "title": "flat", "city": "x"}) is None
+    assert novel3.mission_award("fast_reply", inf) == 0
+    seller = {"phone_verified": True}
+    listing = {"price": huge, "images": ["a"]}
+    codes = [r["code"] for r in
+             novel3.why_we_warn(listing, seller, 1000)["reasons"]]
+    assert "price_far_below_median" not in codes
+    codes = [r["code"] for r in novel3.why_we_warn(
+        {"price": 100, "images": ["a"]}, seller,
+        huge)["reasons"]]
+    assert "price_far_below_median" not in codes
+    summary = novel3.agreement_summary(
+        [{"text": "السعر " + "9" * 400 + " ريال"}])
+    assert summary["last_price_mentioned"] is None
+    # Normal paths unchanged.
+    assert novel3.validate_moving(
+        deadline, 20)["max_discount_pct"] == 20.0
+    assert novel3.validate_waitlist(
+        "cars", 5000)["max_price"] == 5000.0
+    assert novel3.validate_follower_offer(10, 24) == {
+        "discount_pct": 10.0, "hours": 24}
+    assert novel3.demand_band(7) == {"band": None, "exact": 7}
+    assert novel3.mission_award("fast_reply", 0) == 3

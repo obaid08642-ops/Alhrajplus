@@ -65,9 +65,14 @@ def parse_dt(value) -> Optional[datetime]:
 
 
 def _finite_positive(value) -> bool:
-    return (isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and math.isfinite(float(value)) and float(value) > 0)
+    if not isinstance(value, (int, float)) \
+            or isinstance(value, bool):
+        return False
+    try:
+        number = float(value)
+    except OverflowError:
+        return False  # huge JSON int (10**400): not a usable price
+    return math.isfinite(number) and number > 0
 
 
 def validate_receipt_terms(final_price, condition) -> dict:
@@ -113,8 +118,10 @@ def receipt_terms_match(row: dict, final_price, condition) -> bool:
         terms = validate_receipt_terms(final_price, condition)
     except ValueError:
         return False
-    return (abs(terms["final_price"]
-                - float(row.get("final_price") or -1)) <= 0.01
+    stored = row.get("final_price")
+    if not _finite_positive(stored):
+        return False
+    return (abs(terms["final_price"] - float(stored)) <= 0.01
             and terms["condition"] == row.get("condition"))
 
 
@@ -275,7 +282,12 @@ def vote_weight(seriousness_summary, account_created_at,
     summary = seriousness_summary or {}
     if summary.get("available") \
             and isinstance(summary.get("score"), (int, float)):
-        score = max(0.0, min(100.0, float(summary["score"])))
+        try:
+            raw_score = float(summary["score"])
+        except OverflowError:
+            raw_score = 100.0 if summary["score"] > 0 else 0.0
+        score = max(0.0, min(100.0, raw_score)) \
+            if math.isfinite(raw_score) else 0.0
         weight = VOTE_WEIGHT_MIN + (
             (VOTE_WEIGHT_MAX - VOTE_WEIGHT_MIN) * score / 100.0)
     else:
@@ -336,7 +348,9 @@ def price_vote_aggregate(votes, current_price) -> dict:
     for row in rows:
         try:
             w = float(row.get("weight") or 1.0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
+            w = 1.0
+        if not math.isfinite(w):
             w = 1.0
         weights.append(max(VOTE_WEIGHT_MIN,
                            min(VOTE_WEIGHT_MAX, w)))
@@ -391,8 +405,11 @@ def heat_index(saved_user_ids, wanted_user_ids, active_supply) -> dict:
                 "gate": gate}
     try:
         supply = max(0, int(active_supply or 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         supply = 0
+    # A stored count beyond this is corrupt; clamping keeps the
+    # demand/(demand+supply) arithmetic from overflowing float.
+    supply = min(supply, 10 ** 12)
     demand = (HEAT_SAVED_WEIGHT * len(saved)
               + HEAT_WANTED_WEIGHT * len(wanted))
     index = round(100.0 * demand / (demand + supply)) \
