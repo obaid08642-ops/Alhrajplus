@@ -306,3 +306,58 @@ def test_public_seller_profile_never_leaks_contact(monkeypatch):
     assert profile["verified"] is True
     assert profile["business_hours"] == {
         "sat": {"open": "09:00", "close": "22:00"}}
+
+
+def test_retention_enforced_at_document_view_and_decision(env):
+    client, db, state = env
+    submit(client)
+    sid = run(db.kyc_submissions.find_one({"user_id": "u1"}))["id"]
+    # Retention date passed but the purge sweep never ran: the document
+    # must still not be served, and viewing purges it.
+    run(db.kyc_submissions.update_one(
+        {"id": sid},
+        {"$set": {"purge_after": (NOW - timedelta(days=1)).isoformat()}}))
+    assert client.get(f"/api/admin/kyc/{sid}/document/front",
+                      headers={"x-user": "admin"}).status_code == 404
+    row = run(db.kyc_submissions.find_one({"id": sid}))
+    assert row["front_cipher"] is None and row["docs_purged_at"]
+    # A pending submission past its 90-day expiry cannot be decided.
+    r = client.post(f"/api/admin/kyc/{sid}/decision",
+                    json={"decision": "approve"}, headers={"x-user": "admin"})
+    assert r.status_code == 409
+    assert run(db.kyc_submissions.find_one({"id": sid}))["status"] == "expired"
+    assert run(db.users.find_one({"id": "u1"}))["verified"] is False
+    assert state["coins"] == []
+    # A document that expired while pending cannot be approved (no badge,
+    # no coins); it stays pending so it can be rejected with a reason.
+    submit(client, "u2")
+    sid2 = run(db.kyc_submissions.find_one({"user_id": "u2"}))["id"]
+    run(db.kyc_submissions.update_one(
+        {"id": sid2},
+        {"$set": {"doc_expires_on": (NOW - timedelta(days=1)).isoformat()}}))
+    r = client.post(f"/api/admin/kyc/{sid2}/decision",
+                    json={"decision": "approve"}, headers={"x-user": "admin"})
+    assert r.status_code == 422
+    assert run(db.users.find_one({"id": "u2"}))["verified"] is False
+    assert state["coins"] == []
+    r = client.post(f"/api/admin/kyc/{sid2}/decision",
+                    json={"decision": "reject",
+                          "reason_code": "expired_document"},
+                    headers={"x-user": "admin"})
+    assert r.status_code == 200
+
+
+def test_consent_withdrawal_erases_all_submissions(env):
+    client, db, _ = env
+    submit(client)
+    sid1 = run(db.kyc_submissions.find_one({"user_id": "u1"}))["id"]
+    client.post(f"/api/admin/kyc/{sid1}/decision",
+                json={"decision": "reject", "reason_code": "unreadable"},
+                headers={"x-user": "admin"})
+    submit(client)  # second submission; the rejected one's docs remain
+    r = client.delete("/api/users/me/kyc", headers={"x-user": "u1"})
+    assert r.status_code == 200
+    rows = run(db.kyc_submissions.find({"user_id": "u1"}).to_list(10))
+    assert len(rows) == 2
+    assert all(row["front_cipher"] is None and row["docs_purged_at"]
+               for row in rows)
