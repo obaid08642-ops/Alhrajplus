@@ -148,3 +148,5 @@ def test_helpers_malformed_inputs_do_not_crash():
     assert len(years_window(10 ** 9)) == 101
     assert len(years_window(-5)) == 1
     assert len(years_window(2.9)) == 3
+    assert len(years_window(10 ** 400)) == 31
+    assert len(years_window(-(10 ** 400))) == 31

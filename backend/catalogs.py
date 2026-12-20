@@ -1079,7 +1079,13 @@ def years_window(span: int = 30) -> list:
     import math
     # Malformed span (string/None/NaN/bool) falls back to the default;
     # the window is clamped so a huge span cannot build a giant list.
-    if isinstance(span, bool) or not isinstance(span, (int, float)) or not math.isfinite(span):
+    try:
+        finite = isinstance(span, (int, float)) and not isinstance(span, bool) and math.isfinite(span)
+    except OverflowError:
+        # Huge JSON int (10**400): isfinite itself raises instead of
+        # returning False — same malformed-span fallback as NaN/str.
+        finite = False
+    if not finite:
         span = 30
     span = max(0, min(100, int(span)))
     cy = datetime.now().year
