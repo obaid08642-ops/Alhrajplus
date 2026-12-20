@@ -97,3 +97,25 @@ def test_huge_int_model_numbers_dropped_not_crash():
         {"condition": "used", "suggested_price_min": 100,
          "suggested_price_max": 200, "currency": "SAR"},
         {"SAR"}) == ("used", 100.0, 200.0, "SAR")
+
+
+def test_bool_and_non_dict_model_price_dropped_not_minted_or_crash():
+    # bool is an int subclass: float(True) minted a 1.0 price range.
+    for field in ("suggested_price_min", "suggested_price_max"):
+        data = {"condition": "used", "suggested_price_min": 100,
+                "suggested_price_max": 200, "currency": "SAR"}
+        data[field] = True
+        assert sanitize_condition_and_price(data, {"SAR"}) == \
+            ("used", 0, 0, None)
+    # Non-dict model payloads drop to unknown, never crash on .get.
+    for bad in (["x"], "x", 5, None):
+        assert sanitize_condition_and_price(bad, {"SAR"}) == \
+            (None, 0, 0, None)
+    # A bare-string currency allowlist is one code, not its letters;
+    # a missing allowlist drops the range instead of crashing.
+    data = {"suggested_price_min": 5, "suggested_price_max": 9,
+            "currency": "S"}
+    assert sanitize_condition_and_price(data, "SAR") == (None, 0, 0, None)
+    data["currency"] = "SAR"
+    assert sanitize_condition_and_price(data, None) == (None, 0, 0, None)
+    assert sanitize_condition_and_price(data, "SAR") == (None, 5.0, 9.0, "SAR")

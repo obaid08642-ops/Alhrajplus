@@ -239,17 +239,29 @@ def sanitize_condition_and_price(data, acceptable_currencies):
     ``acceptable_currencies``); anything else drops the range to
     (0, 0) — the shape's existing "unknown" — instead of showing a
     fabricated or foreign-currency price."""
-    data = data or {}
+    # Model output is untrusted JSON: a non-dict payload (list/str)
+    # crashed on .get instead of dropping to the unknown shape.
+    if not isinstance(data, dict):
+        data = {}
     cond = data.get("condition")
     # Model output is untrusted JSON: a dict/list condition is
     # unhashable and would crash the set lookup instead of dropping.
     cond = cond if isinstance(cond, str) and cond in CONDITION_VALUES else None
     currency = str(data.get("currency") or "").strip()
+    if isinstance(acceptable_currencies, str):
+        acceptable_currencies = [acceptable_currencies]
+    elif not isinstance(acceptable_currencies, (list, tuple, set, frozenset)):
+        acceptable_currencies = []
     acceptable = {str(c).strip().upper() for c in acceptable_currencies if c}
     acceptable |= {str(c).strip() for c in acceptable_currencies if c}
+    # bool is an int subclass: float(True) == 1.0 minted a fabricated
+    # 1-unit price range from a boolean model answer (confidence
+    # already excludes bool for the same reason).
+    raw_min = data.get("suggested_price_min")
+    raw_max = data.get("suggested_price_max")
     try:
-        pmin = float(data.get("suggested_price_min") or 0)
-        pmax = float(data.get("suggested_price_max") or 0)
+        pmin = 0.0 if isinstance(raw_min, bool) else float(raw_min or 0)
+        pmax = 0.0 if isinstance(raw_max, bool) else float(raw_max or 0)
     except (TypeError, ValueError, OverflowError):
         pmin = pmax = 0.0
     if not (math.isfinite(pmin) and math.isfinite(pmax)
