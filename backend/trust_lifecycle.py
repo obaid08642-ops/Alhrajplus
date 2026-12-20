@@ -317,6 +317,8 @@ def lifecycle_config(stored: Optional[dict]) -> dict:
     raw_lifetimes = stored.get("lifetimes")
     if isinstance(raw_lifetimes, dict):
         for key, value in raw_lifetimes.items():
+            if isinstance(value, bool):
+                continue
             try:
                 days = int(value)
             except (TypeError, ValueError, OverflowError):
@@ -324,6 +326,8 @@ def lifecycle_config(stored: Optional[dict]) -> dict:
             if 1 <= days <= 365:
                 lifetimes[str(key)] = days
     def _int(name, default, lo, hi):
+        if isinstance(stored.get(name), bool):
+            return default
         try:
             return max(lo, min(hi, int(stored.get(name))))
         except (TypeError, ValueError, OverflowError):
@@ -344,14 +348,25 @@ def lifecycle_config(stored: Optional[dict]) -> dict:
             # flag alone never fakes a masked call (see masked_numbers.py).
             "enabled": bool(masked.get("enabled")),
             "provider": str(masked.get("provider") or "") or None,
-            "countries": [str(c).upper() for c in (masked.get("countries") or [])
-                          if str(c).strip()],
+            # Only a real list/tuple of country-code strings counts:
+            # a stored string "SA" must not iterate into ['S', 'A']
+            # (silently enabling masked numbers nowhere/everywhere
+            # wrong), and a non-iterable stored value must not crash
+            # config loading. Malformed -> no countries (fail closed).
+            "countries": [c.strip().upper()
+                          for c in (masked.get("countries")
+                                    if isinstance(masked.get("countries"),
+                                                  (list, tuple)) else [])
+                          if isinstance(c, str) and c.strip()],
         },
     }
 
 
 def lifetime_days(category: Optional[str], config: Optional[dict] = None) -> int:
     cfg = config or lifecycle_config(None)
+    if isinstance((cfg.get("lifetimes") or {}).get(str(category or "")),
+                  bool):
+        return DEFAULT_LIFETIME_DAYS
     try:
         days = int(cfg["lifetimes"].get(str(category or ""),
                                         cfg["default_lifetime_days"]))
