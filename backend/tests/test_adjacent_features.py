@@ -302,3 +302,22 @@ def test_huge_json_int_is_value_error_not_overflow():
             videos=["https://x/v.mp4"])
     with pytest.raises(ValueError):
         adj.bundle_totals([100, 200], huge)
+
+
+def test_photo_urls_reject_protocol_relative_and_credentialed():
+    """Condition photos obey the same URL law as the short-video
+    poster: protocol-relative/backslash off-site URLs, userinfo
+    credentials, invalid ports and embedded whitespace are invalid;
+    site-relative and clean absolute URLs still pass."""
+    ok = ["/uploads/a.jpg", "https://cdn.example/a.jpg",
+          "http://cdn.example:8080/b.jpg"]
+    assert adj.validate_photo_urls(ok, 3) == ok
+    for bad in ("//evil.example/x.jpg", "/\\evil.example/x.jpg",
+                "https://user:pass@evil.example/x.jpg",
+                "https://evil.example:99999/x.jpg",
+                "https://evil.example/x y.jpg",
+                "javascript:alert(1)"):
+        with pytest.raises(ValueError):
+            adj.validate_photo_urls([bad, "/ok.jpg", "/ok2.jpg"], 3)
+    with pytest.raises(ValueError):
+        adj.validate_photo_urls("//evil.example/x.jpg", 1)

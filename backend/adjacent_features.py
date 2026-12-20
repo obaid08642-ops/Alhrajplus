@@ -456,16 +456,23 @@ def dates_overlap(a_start, a_end, b_start, b_end) -> bool:
 
 
 def validate_photo_urls(urls, min_count, field="photo_urls"):
-    cleaned = [u.strip() for u in (urls or [])
+    # Same URL law as the short-video poster (_valid_poster_url):
+    # a bare startswith("/") also admitted "//evil.example/x.jpg"
+    # (and the backslash form browsers normalise to it) — a
+    # protocol-relative off-site condition photo — plus absolute
+    # URLs with userinfo credentials, invalid ports, malformed
+    # hosts or embedded whitespace. A bare string is not a list
+    # of URLs either; iterating it would validate single chars.
+    if not isinstance(urls, (list, tuple)):
+        urls = []
+    cleaned = [u.strip() for u in urls
                if isinstance(u, str) and u.strip()]
     cleaned = list(dict.fromkeys(cleaned))
     if len(cleaned) < min_count:
         raise ValueError(
             f"{field}: أرفق {min_count} صور حالة على الأقل")
     if len(cleaned) > 10 or any(
-            len(u) > 2048
-            or not u.startswith(("https://", "http://", "/"))
-            for u in cleaned):
+            not _valid_poster_url(u) for u in cleaned):
         raise ValueError(f"{field}: روابط صور غير صالحة")
     return cleaned
 

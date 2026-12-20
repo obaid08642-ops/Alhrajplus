@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import time
 import uuid
@@ -28,6 +29,34 @@ from typing import Dict, Set, Optional
 from fastapi import WebSocket
 
 logger = logging.getLogger("haraj_plus.ws")
+
+
+def _env_positive_int(name: str, default: int) -> int:
+    """Deployment caps must never crash import or disable chat.
+
+    ``hub = ChatHub()`` runs at module load, so a malformed value
+    (``WS_MAX_CONNS_PER_USER=five``, an empty string, ``5.0``)
+    previously raised ValueError and took the whole backend import
+    down with it; ``0``/negative silently made ``at_capacity()``
+    true for every user. Garbage and non-positive values fall back
+    to the documented default instead."""
+    try:
+        value = int(str(os.environ.get(name) or "").strip())
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+def _env_positive_float(name: str, default: float) -> float:
+    """Same guard for the send timeout: garbage crashed import,
+    ``inf`` let one wedged socket stall fan-out forever, and a
+    zero/negative timeout made ``asyncio.wait_for`` drop (and
+    evict) healthy sockets on every send."""
+    try:
+        value = float(str(os.environ.get(name) or "").strip())
+    except (TypeError, ValueError):
+        return default
+    return value if math.isfinite(value) and value > 0 else default
 
 
 class ChatHub:
@@ -61,12 +90,12 @@ class ChatHub:
         # Cloud Run concurrency (80/instance today) binds long before
         # 5000; a VM tier can raise WS_MAX_CONNS_GLOBAL. See
         # docs/SCALING-100K-AR.md.
-        self.max_conns_per_user = int(os.environ.get(
-            "WS_MAX_CONNS_PER_USER", "5"))
-        self.max_conns_global = int(os.environ.get(
-            "WS_MAX_CONNS_GLOBAL", "5000"))
-        self.send_timeout = float(os.environ.get(
-            "WS_SEND_TIMEOUT_S", "5"))
+        self.max_conns_per_user = _env_positive_int(
+            "WS_MAX_CONNS_PER_USER", 5)
+        self.max_conns_global = _env_positive_int(
+            "WS_MAX_CONNS_GLOBAL", 5000)
+        self.send_timeout = _env_positive_float(
+            "WS_SEND_TIMEOUT_S", 5.0)
         self._presence = None  # lazy scale_layer PresenceRegistry
         self._presence_checked_at = {}
 
@@ -75,7 +104,7 @@ class ChatHub:
             return
         try:
             import redis.asyncio as redis_async
-            self._redis = redis_async.Redis.from_url(self._redis_url, decode_responses=True, socket_connect_timeout=1.0, socket_timeout=2.0, health_check_interval=30, max_connections=int(os.environ.get("REDIS_CHAT_MAX_CONNECTIONS", "10")))
+            self._redis = redis_async.Redis.from_url(self._redis_url, decode_responses=True, socket_connect_timeout=1.0, socket_timeout=2.0, health_check_interval=30, max_connections=_env_positive_int("REDIS_CHAT_MAX_CONNECTIONS", 10))
             await self._redis.ping()
             # Pub/sub needs its own client with NO socket timeout:
             # a 1-2s timeout kills listen() between messages.
