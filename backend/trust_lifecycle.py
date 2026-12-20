@@ -14,6 +14,7 @@ Trust honesty rules (competitor lesson: «توثيق لا يعني ضمانًا�
 """
 from __future__ import annotations
 
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -38,6 +39,28 @@ POINTS = {
 }
 REPORT_PENALTY_EACH = 10
 REPORT_PENALTY_CAP = 40
+
+def _safe_count(value) -> int:
+    """Stored counts: huge/non-finite/malformed degrade to a capped
+    non-negative int, never crash trust rendering (500)."""
+    try:
+        if isinstance(value, float) and not math.isfinite(value):
+            return 0
+        return max(0, min(int(value or 0), 1_000_000_000))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def _safe_rating_avg(value) -> float:
+    """Rating average is a 0..5 scale; huge/non-finite/malformed
+    stored values earn no rating credit instead of crashing."""
+    try:
+        avg = float(value or 0)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    if not math.isfinite(avg):
+        return 0.0
+    return max(0.0, min(avg, 5.0))
 
 
 def _age_points(age_days: int) -> int:
@@ -81,11 +104,11 @@ def compute_trust(signals: dict, now: Optional[datetime] = None) -> dict:
     age_days = signals.get("age_days")
     if age_days is None:
         age_days = account_age_days(signals.get("created_at"), now)
-    age_days = max(0, int(age_days or 0))
-    sold = max(0, int(signals.get("sold_count") or 0))
-    rating_count = max(0, int(signals.get("rating_count") or 0))
-    rating_avg = float(signals.get("rating_avg") or 0)
-    open_reports = max(0, int(signals.get("open_reports") or 0))
+    age_days = _safe_count(age_days)
+    sold = _safe_count(signals.get("sold_count"))
+    rating_count = _safe_count(signals.get("rating_count"))
+    rating_avg = _safe_rating_avg(signals.get("rating_avg"))
+    open_reports = _safe_count(signals.get("open_reports"))
     # Phase 7: identity verification expires. An expired identity earns
     # no points and no badge credit until renewed; legacy verified rows
     # without an expiry keep counting (expiry unknown, not expired).
@@ -157,7 +180,7 @@ def compute_trust(signals: dict, now: Optional[datetime] = None) -> dict:
                                     if identity_expires else None),
             "age_days": age_days,
             "sold_count": sold,
-            "active_count": max(0, int(signals.get("active_count") or 0)),
+            "active_count": _safe_count(signals.get("active_count")),
             "rating_avg": round(rating_avg, 1),
             "rating_count": rating_count,
             "open_reports": open_reports,
@@ -296,14 +319,14 @@ def lifecycle_config(stored: Optional[dict]) -> dict:
         for key, value in raw_lifetimes.items():
             try:
                 days = int(value)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 continue
             if 1 <= days <= 365:
                 lifetimes[str(key)] = days
     def _int(name, default, lo, hi):
         try:
             return max(lo, min(hi, int(stored.get(name))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return default
     masked = stored.get("masked_numbers")
     masked = masked if isinstance(masked, dict) else {}
@@ -329,8 +352,12 @@ def lifecycle_config(stored: Optional[dict]) -> dict:
 
 def lifetime_days(category: Optional[str], config: Optional[dict] = None) -> int:
     cfg = config or lifecycle_config(None)
-    return int(cfg["lifetimes"].get(str(category or ""),
-                                    cfg["default_lifetime_days"]))
+    try:
+        days = int(cfg["lifetimes"].get(str(category or ""),
+                                        cfg["default_lifetime_days"]))
+    except (TypeError, ValueError, OverflowError):
+        return DEFAULT_LIFETIME_DAYS
+    return max(1, min(days, 365))
 
 
 def expiry_for(category: Optional[str], start: datetime,

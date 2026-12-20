@@ -945,3 +945,21 @@ def test_viewing_notification_carries_actor_for_mute_gate(db):
     note = next(n for n in db.sent_notifications
                 if n.get("template") == "viewing_proposed")
     assert note["extra_data"]["sender_id"] == "buyer1"
+
+
+def test_huge_stored_int_ratio_and_price_never_crash():
+    # Huge JSON int (10**400) stored in price_ratio / price:
+    # math.isfinite() and float() raise OverflowError on it, which
+    # used to crash compute_risk / price_percentile_block (500)
+    # instead of treating the signal as unobserved / no block.
+    huge = 10 ** 400
+    risk = tc.compute_risk({"price_ratio": huge})
+    assert risk["score"] == 0 and risk["reasons"] == []
+    assert tc.price_percentile_block(
+        huge, [1000] * 10, "city") is None
+    # Normal paths unchanged.
+    assert tc.compute_risk({"price_ratio": 0.4})["score"] > 0
+    block = tc.price_percentile_block(
+        500, [1000, 1100, 1200, 1300, 1400,
+              1500, 1600, 1700, 1800, 1900], "city")
+    assert block["median"] == 1400.0 and block["warning"] is True

@@ -223,3 +223,22 @@ def test_server_contracts():
         "Final sweep Phase B: trust-core remainder")[1].split(
         "safe-meeting viewings")[0].replace(
         "NO payments/escrow/holding", "")
+
+
+def test_huge_or_nonfinite_amounts_never_crash_offer_helpers():
+    huge = 10 ** 400
+    with pytest.raises(ValueError):
+        ts.validate_min_offer(huge, "public")
+    assert ts.validate_min_offer(500, "public", price=1000) == (
+        500.0, "public")
+    assert ts.min_offer_public_block(
+        {"min_offer_amount": huge,
+         "min_offer_visibility": "public"}) is None
+    assert ts.offer_below_min({"min_offer_amount": huge}, 100) is False
+    with pytest.raises(ValueError):
+        ts.validate_seller_offer(90, None, price=huge)
+    with pytest.raises(ValueError):
+        ts.validate_seller_offer(huge, None, price=1000)
+    for bad in (float("inf"), float("nan"), "junk"):
+        deal = {"delivery": {"pin_hash": "x", "attempts": bad}}
+        assert ts.delivery_pin_state(deal, NOW) == "locked"
