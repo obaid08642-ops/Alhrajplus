@@ -26,12 +26,48 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import secrets
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Mapping, Optional
 
 logger = logging.getLogger(__name__)
+
+
+def _env_str(env, key):
+    """Env/config value as str; non-str (stored-config wrong type) -> ''."""
+    value = env.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def _bounded_int(value, default, lo, hi):
+    """int(value) clamped to [lo, hi]; bool/non-finite/malformed -> default.
+
+    Huge JSON ints (10**400), inf/nan and bool-as-int must fail closed to
+    the caller's safe default instead of raising OverflowError/TypeError
+    (uncaught 500 / dead scheduler) at int()/timedelta() call sites.
+    """
+    if isinstance(value, bool):
+        return default
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return min(hi, max(lo, number))
+
+
+def _bounded_float(value, default, lo, hi):
+    """float(value) clamped to [lo, hi]; bool/non-finite/malformed -> default."""
+    if isinstance(value, bool):
+        return default
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if not math.isfinite(number):
+        return default
+    return min(hi, max(lo, number))
 
 ASC = 1
 DESC = -1
@@ -312,7 +348,7 @@ def init_error_tracking(env: Optional[Mapping[str, str]] = None) -> dict:
     """
     global _sentry_sdk, _sentry_enabled
     env = os.environ if env is None else env
-    dsn = (env.get("SENTRY_DSN") or "").strip()
+    dsn = _env_str(env, "SENTRY_DSN").strip()
     if not dsn:
         _sentry_sdk, _sentry_enabled = None, False
         return {"enabled": False, "reason": "no_dsn"}
@@ -325,12 +361,9 @@ def init_error_tracking(env: Optional[Mapping[str, str]] = None) -> dict:
             "installed; error tracking stays disabled. Install "
             "'sentry-sdk[fastapi]' in the deployment image to enable it.")
         return {"enabled": False, "reason": "sdk_missing"}
-    try:
-        rate = float(env.get("SENTRY_TRACES_SAMPLE_RATE") or 0)
-    except (TypeError, ValueError):
-        rate = 0.0
-    rate = min(1.0, max(0.0, rate))
-    environment = (env.get("APP_ENV") or "").strip() or "production"
+    rate = _bounded_float(env.get("SENTRY_TRACES_SAMPLE_RATE") or 0,
+                          0.0, 0.0, 1.0)
+    environment = _env_str(env, "APP_ENV").strip() or "production"
     sentry_sdk.init(
         dsn=dsn,
         traces_sample_rate=rate,
@@ -378,7 +411,10 @@ def background_workers_enabled(
     Returns (enabled, human-readable reason).
     """
     env = os.environ if env is None else env
-    mode = (env.get("BACKGROUND_WORKER_MODE") or "").strip().lower()
+    if env.get("BACKGROUND_WORKER_MODE") is not None and not isinstance(
+            env.get("BACKGROUND_WORKER_MODE"), str):
+        return False, "unparsable BACKGROUND_WORKER_MODE: workers off (fail closed)"
+    mode = _env_str(env, "BACKGROUND_WORKER_MODE").strip().lower()
     if mode in ("off", "false", "no", "0", "disabled"):
         return False, "BACKGROUND_WORKER_MODE=off"
     if mode in ("leader", "on", "true", "yes", "1"):
@@ -386,7 +422,10 @@ def background_workers_enabled(
     workers = None
     source = None
     for key in ("WEB_CONCURRENCY", "UVICORN_WORKERS"):
-        raw = (env.get(key) or "").strip()
+        if env.get(key) is not None and not isinstance(env.get(key), str):
+            source, workers = key, None
+            break
+        raw = _env_str(env, key).strip()
         if raw:
             source = key
             try:
@@ -452,7 +491,8 @@ async def claim_daily_digest(db: Any, day: str,
     """
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
-    lease_iso = (now + timedelta(seconds=max(60, int(lease_seconds)))).isoformat()
+    lease_iso = (now + timedelta(seconds=_bounded_int(
+        lease_seconds, DIGEST_LEASE_SECONDS, 60, 86400))).isoformat()
     fencing_token = secrets.token_urlsafe(24)
     try:
         result = await _collection(db, "settings").update_one(
@@ -532,11 +572,14 @@ def digest_due(now_utc: datetime, hour_utc: int) -> bool:
     today's digest; claim_daily_digest prevents a second run the same day.
     Naive datetimes are treated as UTC.
     """
-    if not 0 <= int(hour_utc) <= 23:
-        raise ValueError(f"hour_utc out of range: {hour_utc!r}")
+    hour = _bounded_int(hour_utc, -1, 0, 23)
+    if hour < 0 or (isinstance(hour_utc, (int, float))
+                    and not isinstance(hour_utc, bool)
+                    and not 0 <= hour_utc <= 23):
+        raise ValueError(f"hour_utc out of range: {hour_utc!r:.60}")
     if now_utc.tzinfo is None:
         now_utc = now_utc.replace(tzinfo=timezone.utc)
-    return now_utc.astimezone(timezone.utc).hour >= int(hour_utc)
+    return now_utc.astimezone(timezone.utc).hour >= hour
 
 
 async def daily_digest_scheduler(
@@ -559,6 +602,9 @@ async def daily_digest_scheduler(
     propagates for shutdown. ``max_iterations`` exists for tests.
     """
     log = logger or globals()["logger"]
+    interval_s = _bounded_float(interval_s, 60.0, 0.0, 3600.0)
+    if max_iterations is not None:
+        max_iterations = _bounded_int(max_iterations, 0, 0, 10 ** 9)
     now_fn = now_fn or (lambda: datetime.now(timezone.utc))
     iterations = 0
     failed_days = set()
