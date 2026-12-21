@@ -1,0 +1,53 @@
+# Alhrajplus Worker — Phase 0 skeleton.
+# Every OWNER_STEP value below must be filled by the owner after creating the
+# Cloudflare account resources; nothing here is a real id or secret, and the
+# Worker must not be deployed until they are replaced. Secrets are set with
+# `wrangler secret put <NAME>` (secure vault), NEVER written into this file.
+# Domain is deferred by owner decision: no routes/custom domains yet,
+# workers.dev subdomain only until the name/domain decision lands.
+
+name = "alhrajplus-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# OWNER_STEP: account_id from the Cloudflare dashboard (right sidebar).
+# account_id = "OWNER_STEP_CLOUDFLARE_ACCOUNT_ID"
+
+[vars]
+ENVIRONMENT = "dev"
+DEFAULT_COUNTRY = "EG"
+
+# D1 — OWNER_STEP: `wrangler d1 create alhrajplus` then paste database_id,
+# then `wrangler d1 migrations apply alhrajplus` to run migrations/0001_core.sql.
+[[d1_databases]]
+binding = "DB"
+database_name = "alhrajplus"
+database_id = "OWNER_STEP_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# R2 media — OWNER_STEP: enable R2 on the account (requires a payment method
+# even on the free tier), then `wrangler r2 bucket create alhrajplus-media`.
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "alhrajplus-media"
+
+# Chat Durable Object (one instance per conversation; Phase 4).
+# SQLite-backed DO class (free-tier eligible) via new_sqlite_classes.
+[[durable_objects.bindings]]
+name = "CHAT_DO"
+class_name = "ChatDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatDO"]
+
+# Cron Triggers (free tier: 5) — enable per phase, do not enable early:
+# Phase 2/5: listing expiry + renewal reminders, counter flush from outbox.
+# Phase 6:   daily digest. Phase 7: browse snapshot rebuild to R2.
+# [triggers]
+# crons = ["*/15 * * * *", "0 3 * * *"]
+
+# Observability on the free tier; keep logs sampled, no PII in log lines.
+[observability]
+enabled = true
