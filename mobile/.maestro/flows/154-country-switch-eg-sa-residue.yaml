@@ -1,0 +1,74 @@
+appId: com.harajplus.app
+---
+# Country switch EG -> SA residue check (guest): switching country in
+# Settings must re-scope home/search with no Egyptian residue (currency
+# label, city names, cached feed). testIDs verified in source:
+# mobile-country-switcher-settings + country-opt-${code} (MoreScreens.js),
+# settings-screen/home-search-box/search-input (flows 65/38).
+# NOTE: currency/city residue has no testID yet (see README needed list);
+# text asserts below are optional until home-price-currency exists.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- openLink: harajplus://settings
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "mobile-country-switcher-settings"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: "mobile-country-switcher-settings"
+- waitForAnimationToEnd
+- tapOn:
+    id: "country-opt-EG"
+    optional: true
+- waitForAnimationToEnd
+# Switch EG -> SA
+- tapOn:
+    id: "mobile-country-switcher-settings"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "country-opt-SA"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: "country-opt-SA"
+- waitForAnimationToEnd
+- takeScreenshot: country-sa-settings
+# Home must reload scoped to SA, no crash, no guest gate
+- tapOn:
+    id: "tab-HomeTab"
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- assertNotVisible:
+    id: "post-guest-login-btn"
+# Residue checks (optional until currency testID lands; see README)
+- assertNotVisible:
+    text: ".*ج\\.م.*|.*EGP.*"
+    optional: true
+- scroll
+- assertNotVisible:
+    text: ".*القاهرة.*|.*الجيزة.*|.*الإسكندرية.*"
+    optional: true
+- takeScreenshot: country-sa-home
+# Search scope follows the new country
+- openLink: harajplus://search
+- extendedWaitUntil:
+    visible:
+      id: "search-input"
+    timeout: 60000
+- assertNotVisible:
+    text: ".*ج\\.م.*|.*EGP.*"
+    optional: true
+- takeScreenshot: country-sa-search

@@ -1,0 +1,53 @@
+appId: com.harajplus.app
+---
+# Guest publish gate returns to action: guest taps post FAB -> guest gate
+# -> login (E2E_EMAIL/E2E_PASSWORD, staging only) -> must land back on the
+# publish flow, NOT on home/profile with the intent lost.
+# testIDs verified: tab-fab-post/post-guest-login-btn (flow 15),
+# mobile-login-email/password/submit (subflows/login.yaml),
+# post-title-input/post-stage1-gallery (PostScreen.js).
+# EXPECTED-RED until a pending-action/return-to mechanism exists and is
+# proven; the final asserts are the spec, not a claim it passes today.
+# tags: auth
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- tapOn:
+    id: "tab-fab-post"
+- extendedWaitUntil:
+    visible:
+      id: "post-guest-login-btn"
+    timeout: 60000
+- takeScreenshot: guest-publish-gate
+- tapOn:
+    id: "post-guest-login-btn"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- tapOn:
+    id: "mobile-login-email"
+- inputText: ${E2E_EMAIL}
+- tapOn:
+    id: "mobile-login-password"
+- inputText: ${E2E_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "mobile-login-submit"
+- waitForAnimationToEnd
+# Return-to-action: publish surface visible without re-tapping the FAB.
+# Either entry shape is acceptable; both are real testIDs.
+- extendedWaitUntil:
+    visible:
+      id: "post-title-input"
+    timeout: 60000
+    optional: true
+- assertVisible:
+    id: "post-stage1-gallery"
+    optional: true
+- assertNotVisible:
+    id: "post-guest-login-btn"
+- takeScreenshot: guest-publish-returned

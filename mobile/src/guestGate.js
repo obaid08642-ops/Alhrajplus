@@ -1,0 +1,146 @@
+// Shared guest gate (web + mobile identical logic).
+//
+// Guests browse freely; an account is required only to publish, contact
+// a seller, comment, or reveal a phone number. When a guest attempts a
+// gated action the caller sends them to sign-in carrying a return-to
+// target, then resumes the original action after authentication
+// (return-to-action). This module returns reason codes only — all
+// user-visible copy stays in the existing i18n catalogues.
+
+export const GUEST_FREE_ACTIONS = Object.freeze([
+    "browse",
+    "search",
+    "view_listing",
+    "view_profile",
+    "view_category",
+]);
+
+export const GUEST_GATED_ACTIONS = Object.freeze([
+    "publish",
+    "contact",
+    "comment",
+    "reveal_number",
+]);
+
+// Aliases used by existing screens map onto the canonical actions.
+const ACTION_ALIASES = Object.freeze({
+    post_listing: "publish",
+    create_listing: "publish",
+    chat: "contact",
+    message_seller: "contact",
+    call: "reveal_number",
+    show_phone: "reveal_number",
+    add_comment: "comment",
+});
+
+export const PENDING_ACTION_TTL_MS = 30 * 60 * 1000;
+
+export function normalizeGuestAction(action) {
+    if (typeof action !== "string") return null;
+    const key = action.trim().toLowerCase();
+    if (GUEST_FREE_ACTIONS.includes(key) || GUEST_GATED_ACTIONS.includes(key)) return key;
+    return ACTION_ALIASES[key] || null;
+}
+
+// A user object counts as authenticated only with a real id and no
+// explicit guest flag; malformed values are treated as guests.
+export function isAuthenticated(user) {
+    if (!user || typeof user !== "object" || Array.isArray(user)) return false;
+    if (user.is_guest === true || user.guest === true) return false;
+    const id = user.id ?? user.user_id;
+    if (typeof id === "number") return Number.isFinite(id) && id !== 0;
+    return typeof id === "string" && id.trim().length > 0;
+}
+
+// Only same-app absolute paths may be return targets: no protocol-
+// relative "//host", no backslash tricks, no scheme, bounded length.
+export function sanitizeReturnTo(value) {
+    if (typeof value !== "string") return null;
+    const path = value.trim();
+    if (!path || path.length > 512) return null;
+    if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return null;
+    if (/[\s<>"']/.test(path)) return null;
+    return path;
+}
+
+function cleanContextId(value) {
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+    if (typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value.trim())) {
+        return value.trim();
+    }
+    return null;
+}
+
+// Default return target per gated action, derived from context ids.
+// An explicit sanitized context.returnTo / context.path always wins.
+export function buildReturnTo(action, context = {}) {
+    const ctx = context && typeof context === "object" ? context : {};
+    const explicit = sanitizeReturnTo(ctx.returnTo ?? ctx.path);
+    if (explicit) return explicit;
+    const listingId = cleanContextId(ctx.listingId ?? ctx.listing_id);
+    switch (normalizeGuestAction(action)) {
+        case "publish": return "/post";
+        case "contact": return listingId ? `/listing/${listingId}` : "/messages";
+        case "comment": return listingId ? `/listing/${listingId}#comments` : "/";
+        case "reveal_number": return listingId ? `/listing/${listingId}` : "/";
+        default: return "/";
+    }
+}
+
+// Decide one action for one user.
+// -> { allowed, requiresAuth, action, reason, returnTo }
+// Unknown actions fail closed (not allowed, no auth prompt loop).
+export function guestGate(action, user, context = {}) {
+    const normalized = normalizeGuestAction(action);
+    if (!normalized) {
+        return { allowed: false, requiresAuth: false, action: null, reason: "unknown_action", returnTo: null };
+    }
+    if (GUEST_FREE_ACTIONS.includes(normalized)) {
+        return { allowed: true, requiresAuth: false, action: normalized, reason: "free", returnTo: null };
+    }
+    if (isAuthenticated(user)) {
+        return { allowed: true, requiresAuth: false, action: normalized, reason: "authenticated", returnTo: null };
+    }
+    return {
+        allowed: false,
+        requiresAuth: true,
+        action: normalized,
+        reason: "account_required",
+        returnTo: buildReturnTo(normalized, context),
+    };
+}
+
+export function canGuestDo(action, user, context = {}) {
+    return guestGate(action, user, context).allowed;
+}
+
+// Stash the gated action before sending a guest to sign-in so it can
+// resume afterwards. Returns null for free/unknown actions.
+export function createPendingAction(action, context = {}, now = Date.now()) {
+    const normalized = normalizeGuestAction(action);
+    if (!normalized || !GUEST_GATED_ACTIONS.includes(normalized)) return null;
+    const ctx = context && typeof context === "object" ? context : {};
+    return {
+        action: normalized,
+        returnTo: buildReturnTo(normalized, ctx),
+        listingId: cleanContextId(ctx.listingId ?? ctx.listing_id),
+        created_at: Number.isFinite(now) ? now : Date.now(),
+    };
+}
+
+// After sign-in, resolve a stashed pending action. Returns the action
+// to resume, or null when still a guest, expired, or malformed.
+export function resolvePendingAction(pending, user, now = Date.now()) {
+    if (!pending || typeof pending !== "object" || Array.isArray(pending)) return null;
+    const normalized = normalizeGuestAction(pending.action);
+    if (!normalized || !GUEST_GATED_ACTIONS.includes(normalized)) return null;
+    if (!isAuthenticated(user)) return null;
+    const createdAt = Number.isFinite(pending.created_at) ? pending.created_at : null;
+    const at = Number.isFinite(now) ? now : Date.now();
+    if (createdAt === null || at - createdAt > PENDING_ACTION_TTL_MS || createdAt > at) return null;
+    return {
+        action: normalized,
+        returnTo: sanitizeReturnTo(pending.returnTo) || buildReturnTo(normalized, pending),
+        listingId: cleanContextId(pending.listingId ?? pending.listing_id),
+    };
+}

@@ -1,0 +1,107 @@
+import {
+  buildReturnTo,
+  canGuestDo,
+  createPendingAction,
+  guestGate,
+  isAuthenticated,
+  resolvePendingAction,
+  sanitizeReturnTo,
+  PENDING_ACTION_TTL_MS,
+} from "./guestGate";
+
+const guest = null;
+const member = { id: "user_1" };
+
+describe("guestGate matrix", () => {
+  test("guests browse freely", () => {
+    for (const action of ["browse", "search", "view_listing", "view_profile", "view_category"]) {
+      const decision = guestGate(action, guest);
+      expect(decision.allowed).toBe(true);
+      expect(decision.requiresAuth).toBe(false);
+    }
+  });
+
+  test("guests need an account to publish, contact, comment, reveal number", () => {
+    for (const action of ["publish", "contact", "comment", "reveal_number"]) {
+      const decision = guestGate(action, guest, { listingId: "lst_9" });
+      expect(decision.allowed).toBe(false);
+      expect(decision.requiresAuth).toBe(true);
+      expect(decision.reason).toBe("account_required");
+      expect(typeof decision.returnTo).toBe("string");
+    }
+  });
+
+  test("members can do every gated action", () => {
+    for (const action of ["publish", "contact", "comment", "reveal_number"]) {
+      expect(canGuestDo(action, member)).toBe(true);
+    }
+  });
+
+  test("aliases map onto canonical gated actions", () => {
+    expect(guestGate("post_listing", guest).action).toBe("publish");
+    expect(guestGate("chat", guest).action).toBe("contact");
+    expect(guestGate("show_phone", guest).action).toBe("reveal_number");
+    expect(guestGate("add_comment", guest).allowed).toBe(false);
+  });
+
+  test("unknown and malformed actions fail closed", () => {
+    for (const bad of ["delete_everything", "", null, undefined, 42, {}, []]) {
+      const decision = guestGate(bad, member);
+      expect(decision.allowed).toBe(false);
+      expect(decision.reason).toBe("unknown_action");
+    }
+  });
+});
+
+describe("guestGate authentication detection", () => {
+  test("malformed users are guests", () => {
+    for (const bad of [null, undefined, "user", 7, [], {}, { id: "" }, { id: 0 },
+      { id: "u1", is_guest: true }, { id: "u1", guest: true }]) {
+      expect(isAuthenticated(bad)).toBe(false);
+    }
+    expect(isAuthenticated({ id: "u1" })).toBe(true);
+    expect(isAuthenticated({ user_id: 12 })).toBe(true);
+  });
+});
+
+describe("guestGate return-to-action", () => {
+  test("return targets point back at the original action", () => {
+    expect(buildReturnTo("publish")).toBe("/post");
+    expect(buildReturnTo("contact", { listingId: "lst_9" })).toBe("/listing/lst_9");
+    expect(buildReturnTo("comment", { listingId: "lst_9" })).toBe("/listing/lst_9#comments");
+    expect(buildReturnTo("reveal_number", { listingId: "lst_9" })).toBe("/listing/lst_9");
+    expect(buildReturnTo("contact", { returnTo: "/messages/abc" })).toBe("/messages/abc");
+  });
+
+  test("open-redirect return targets are rejected", () => {
+    for (const bad of ["//evil.example", "https://evil.example", "/\\evil", "javascript:alert(1)",
+      "/path with space", "", null, 42, `/${"x".repeat(600)}`]) {
+      expect(sanitizeReturnTo(bad)).toBeNull();
+    }
+    expect(buildReturnTo("contact", { returnTo: "//evil.example", listingId: "lst_9" }))
+      .toBe("/listing/lst_9");
+  });
+
+  test("malformed listing ids never reach the return path", () => {
+    expect(buildReturnTo("contact", { listingId: "../admin" })).toBe("/messages");
+    expect(buildReturnTo("contact", { listingId: {} })).toBe("/messages");
+  });
+
+  test("pending action resumes after sign-in", () => {
+    const pending = createPendingAction("contact", { listingId: "lst_9" }, 1000);
+    expect(pending.action).toBe("contact");
+    const resumed = resolvePendingAction(pending, member, 2000);
+    expect(resumed).toEqual({ action: "contact", returnTo: "/listing/lst_9", listingId: "lst_9" });
+  });
+
+  test("pending action does not resume for guests, when expired, or malformed", () => {
+    const pending = createPendingAction("publish", {}, 1000);
+    expect(resolvePendingAction(pending, guest, 2000)).toBeNull();
+    expect(resolvePendingAction(pending, member, 1000 + PENDING_ACTION_TTL_MS + 1)).toBeNull();
+    expect(resolvePendingAction(null, member, 2000)).toBeNull();
+    expect(resolvePendingAction({ action: "browse", created_at: 1000 }, member, 2000)).toBeNull();
+    expect(resolvePendingAction({ action: "publish" }, member, 2000)).toBeNull();
+    expect(createPendingAction("browse")).toBeNull();
+    expect(createPendingAction("nope")).toBeNull();
+  });
+});

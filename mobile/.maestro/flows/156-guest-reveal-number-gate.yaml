@@ -1,0 +1,47 @@
+appId: com.harajplus.app
+---
+# Guest reveal-number gate: guest taps "show number" on a listing ->
+# must hit the login gate, never the raw phone number.
+# testIDs verified: listing-card/listing-back-btn (flow 03),
+# mobile-show-number-btn (ListingDetailScreen.js, onPress currently
+# setNumberShown(true) with NO user check in the inspected source).
+# EXPECTED-RED against that source: this flow is the spec for the gate;
+# it will fail at mobile-login-email until the gate is implemented.
+# Depends on feed having a listing with show_phone enabled.
+# tags: guest
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search-box"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "listing-card"
+    timeout: 60000
+- tapOn:
+    id: "listing-card"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "listing-back-btn"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "mobile-show-number-btn"
+    direction: DOWN
+    timeout: 60000
+    optional: true
+- tapOn:
+    id: "mobile-show-number-btn"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: guest-reveal-number
+# Gate: login screen, and no raw number pattern revealed to the guest
+- extendedWaitUntil:
+    visible:
+      id: "mobile-login-email"
+    timeout: 60000
+- assertNotVisible:
+    text: ".*\\+?[0-9]{10,15}.*"
+    optional: true
