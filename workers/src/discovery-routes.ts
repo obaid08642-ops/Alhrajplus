@@ -115,10 +115,11 @@ const collectionNotFound = (): Response =>
   errorJson(404, 'collection_not_found', 'collection_not_found');
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
-  const length = Number(request.headers.get('content-length') ?? 0);
-  if (Number.isFinite(length) && length > 65536) return null;
   try {
-    const parsed: unknown = await request.json();
+    // Read-then-cap: content-length alone is bypassed by chunked bodies.
+    const text = await request.text();
+    if (text.length > 65536) return null;
+    const parsed: unknown = JSON.parse(text);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>) : null;
   } catch { return null; }
@@ -371,19 +372,22 @@ async function createCollection(request: Request, env: Env): Promise<Response> {
   }
   const now = Date.now();
   const id = crypto.randomUUID();
-  await actor.db.prepare(
+  const created = await actor.db.prepare(
     'INSERT INTO shared_collections (id, country_code, owner_id, title, created_at, updated_at) ' +
-    'VALUES (?, ?, ?, ?, ?, ?)',
-  ).bind(id, country, actor.user.id, valid.title, now, now).run();
-  await actor.db.prepare(
-    'INSERT INTO collection_members (collection_id, country_code, user_id, joined_at) VALUES (?, ?, ?, ?)',
-  ).bind(id, country, actor.user.id, now).run();
-  for (const listingId of valid.listingIds) {
-    await actor.db.prepare(
+    'SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM shared_collections WHERE owner_id = ?) < 50',
+  ).bind(id, country, actor.user.id, valid.title, now, now, actor.user.id).run();
+  if ((created.meta?.changes ?? 0) === 0) {
+    return errorJson(429, 'collection_limit', 'collection_limit');
+  }
+  await actor.db.batch([
+    actor.db.prepare(
+      'INSERT INTO collection_members (collection_id, country_code, user_id, joined_at) VALUES (?, ?, ?, ?)',
+    ).bind(id, country, actor.user.id, now),
+    ...valid.listingIds.map((listingId) => actor.db.prepare(
       'INSERT INTO collection_items (collection_id, country_code, listing_id, added_by, added_at) ' +
       'VALUES (?, ?, ?, ?, ?)',
-    ).bind(id, country, listingId, actor.user.id, now).run();
-  }
+    ).bind(id, country, listingId, actor.user.id, now)),
+  ]);
   const row = await actor.db.prepare(
     'SELECT * FROM shared_collections WHERE id = ? AND country_code = ?',
   ).bind(id, country).first<CollectionRow>();
@@ -424,9 +428,13 @@ async function joinCollection(request: Request, env: Env, collectionId: string):
     if ((countRow?.n ?? 0) >= COLLECTION_MAX_MEMBERS) {
       return errorJson(409, 'collection_full', 'collection_full');
     }
-    await actor.db.prepare(
-      'INSERT INTO collection_members (collection_id, country_code, user_id, joined_at) VALUES (?, ?, ?, ?)',
-    ).bind(collectionId, country, actor.user.id, Date.now()).run();
+    const joined = await actor.db.prepare(
+      'INSERT INTO collection_members (collection_id, country_code, user_id, joined_at) ' +
+      'SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM collection_members WHERE collection_id = ? AND country_code = ?) < ?',
+    ).bind(collectionId, country, actor.user.id, Date.now(), collectionId, country, COLLECTION_MAX_MEMBERS).run();
+    if ((joined.meta?.changes ?? 0) === 0) {
+      return errorJson(409, 'collection_full', 'collection_full');
+    }
   }
   return jsonNoStore(await collectionView(actor.db, row));
 }
@@ -458,10 +466,13 @@ async function addCollectionItem(request: Request, env: Env, collectionId: strin
     if ((countRow?.n ?? 0) >= COLLECTION_MAX_ITEMS) {
       return errorJson(409, 'collection_full', 'collection_full');
     }
-    await actor.db.prepare(
+    const added = await actor.db.prepare(
       'INSERT INTO collection_items (collection_id, country_code, listing_id, added_by, added_at) ' +
-      'VALUES (?, ?, ?, ?, ?)',
-    ).bind(collectionId, country, listingId, actor.user.id, Date.now()).run();
+      'SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM collection_items WHERE collection_id = ? AND country_code = ?) < ?',
+    ).bind(collectionId, country, listingId, actor.user.id, Date.now(), collectionId, country, COLLECTION_MAX_ITEMS).run();
+    if ((added.meta?.changes ?? 0) === 0) {
+      return errorJson(409, 'collection_full', 'collection_full');
+    }
   }
   return jsonNoStore(await collectionView(actor.db, row));
 }

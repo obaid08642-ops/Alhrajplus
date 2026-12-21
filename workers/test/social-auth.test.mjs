@@ -536,7 +536,7 @@ test('callback google: full flow creates user, returns profile, no tokens leaked
   const idToken = await signIdToken(googleClaims({ nonce: started.nonce }));
   let createdPlan = null;
   const res = await handleSocialAuthCallback(
-    new Request(`https://app.example.com/api/auth/google/callback?code=c1&state=${encodeURIComponent(started.state)}`),
+    new Request(`https://app.example.com/api/auth/google/callback?code=c1&state=${encodeURIComponent(started.state)}`, { headers: { cookie: 'oauth_state=' + started.state } }),
     fullEnv,
     'google',
     {
@@ -563,7 +563,7 @@ test('callback google: existing identity in another country logs in, home fixed'
   const started = await startState('google', 'SA');
   const idToken = await signIdToken(googleClaims({ nonce: started.nonce }));
   const res = await handleSocialAuthCallback(
-    new Request(`https://app.example.com/api/auth/google/callback?code=c1&state=${encodeURIComponent(started.state)}`),
+    new Request(`https://app.example.com/api/auth/google/callback?code=c1&state=${encodeURIComponent(started.state)}`, { headers: { cookie: 'oauth_state=' + started.state } }),
     fullEnv, 'google',
     {
       nowMs: NOW,
@@ -584,7 +584,7 @@ test('callback: unverified email conflict -> 409, verified -> link', async () =>
     const idToken = await signIdToken(googleClaims({ nonce: started.nonce, email_verified: verified }));
     let linked = null;
     const res = await handleSocialAuthCallback(
-      new Request(`https://app.example.com/api/auth/google/callback?code=c1&state=${encodeURIComponent(started.state)}`),
+      new Request(`https://app.example.com/api/auth/google/callback?code=c1&state=${encodeURIComponent(started.state)}`, { headers: { cookie: 'oauth_state=' + started.state } }),
       fullEnv, 'google',
       {
         nowMs: NOW,
@@ -620,7 +620,7 @@ test('callback apple: form_post body, name from first-auth user JSON', async () 
   const res = await handleSocialAuthCallback(
     new Request('https://app.example.com/api/auth/apple/callback', {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: 'oauth_state=' + started.state },
       body: form.toString(),
     }),
     fullEnv, 'apple',
@@ -641,7 +641,7 @@ test('callback apple: form_post body, name from first-auth user JSON', async () 
 test('callback x: userinfo profile, new user in requested country', async () => {
   const started = await startState('x', 'QA');
   const res = await handleSocialAuthCallback(
-    new Request(`https://app.example.com/api/auth/x/callback?code=c1&state=${encodeURIComponent(started.state)}`),
+    new Request(`https://app.example.com/api/auth/x/callback?code=c1&state=${encodeURIComponent(started.state)}`, { headers: { cookie: 'oauth_state=' + started.state } }),
     fullEnv, 'x',
     {
       nowMs: NOW,
@@ -668,7 +668,7 @@ test('callback failures: bad state, provider error, unconfigured, no persistence
 
   const started = await startState('google');
   const providerErr = await handleSocialAuthCallback(
-    new Request(`https://a/api/auth/google/callback?error=access_denied&state=${encodeURIComponent(started.state)}`),
+    new Request(`https://a/api/auth/google/callback?error=access_denied&state=${encodeURIComponent(started.state)}`, { headers: { cookie: 'oauth_state=' + started.state } }),
     fullEnv, 'google', deps,
   );
   assert.equal(providerErr.status, 400);
@@ -684,7 +684,7 @@ test('callback failures: bad state, provider error, unconfigured, no persistence
   // Valid flow but persistence not wired -> honest 501, no fake account.
   const started2 = await startState('x', 'EG');
   const noPersist = await handleSocialAuthCallback(
-    new Request(`https://a/api/auth/x/callback?code=c&state=${encodeURIComponent(started2.state)}`),
+    new Request(`https://a/api/auth/x/callback?code=c&state=${encodeURIComponent(started2.state)}`, { headers: { cookie: 'oauth_state=' + started2.state } }),
     fullEnv, 'x', { nowMs: NOW, fetchImpl: fakeFetch({ tokenBody: { access_token: 'at' } }) },
   );
   assert.equal(noPersist.status, 501);
@@ -694,7 +694,7 @@ test('callback failures: bad state, provider error, unconfigured, no persistence
 test('callback: new user without country -> 400 country_required with allowlist', async () => {
   const started = await buildAuthorizationUrl({ env: fullEnv, provider: 'x', nowMs: NOW });
   const res = await handleSocialAuthCallback(
-    new Request(`https://a/api/auth/x/callback?code=c&state=${encodeURIComponent(started.state)}`),
+    new Request(`https://a/api/auth/x/callback?code=c&state=${encodeURIComponent(started.state)}`, { headers: { cookie: 'oauth_state=' + started.state } }),
     fullEnv, 'x',
     {
       nowMs: NOW,

@@ -259,6 +259,12 @@ export function validateListingInput(body, { partial = false } = {}) {
     if (typeof body.draft !== 'boolean') errors.push('draft_invalid');
     else value.draft = body.draft;
   }
+  if (has('client_id')) {
+    if (typeof body.client_id !== 'string' ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(body.client_id.trim())) {
+      errors.push('client_id_invalid');
+    } else value.client_id = body.client_id.trim();
+  }
   return { ok: errors.length === 0, errors, value };
 }
 
@@ -342,8 +348,10 @@ export function publicListing(row) {
     condition: row.condition ?? null,
     status: row.status,
     attrs,
-    lat: row.lat ?? null,
-    lng: row.lng ?? null,
+    // ~110m rounding on every public surface, not just the map: exact
+    // seller coordinates are a safety leak.
+    lat: row.lat === null || row.lat === undefined ? null : Math.round(row.lat * 1000) / 1000,
+    lng: row.lng === null || row.lng === undefined ? null : Math.round(row.lng * 1000) / 1000,
     view_count: row.view_count ?? 0,
     favorite_count: row.favorite_count ?? 0,
     comment_count: row.comment_count ?? 0,

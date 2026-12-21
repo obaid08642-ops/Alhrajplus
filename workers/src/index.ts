@@ -34,7 +34,54 @@ import { handleJobsRoute } from './jobs-routes.ts';
 
 export { ChatDO } from './chat-do.ts';
 
+function allowedOrigin(request: Request, env: Env): string | null {
+  const origin = request.headers.get('origin');
+  if (!origin) return null;
+  const exact = (env.CORS_ORIGINS ?? '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  if (exact.includes(origin)) return origin;
+  if (env.CORS_ORIGIN_REGEX) {
+    try {
+      if (new RegExp(env.CORS_ORIGIN_REGEX).test(origin)) return origin;
+    } catch { /* invalid owner regex: fail closed */ }
+  }
+  return null;
+}
+
+function withSecurityHeaders(request: Request, env: Env, res: Response): Response {
+  const headers = new Headers(res.headers);
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('referrer-policy', 'strict-origin-when-cross-origin');
+  headers.set('content-security-policy', "default-src 'none'; sandbox");
+  headers.set('x-frame-options', 'DENY');
+  const origin = allowedOrigin(request, env);
+  if (origin) {
+    headers.set('access-control-allow-origin', origin);
+    headers.set('access-control-allow-credentials', 'true');
+    headers.append('vary', 'Origin');
+  }
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
+  if (request.method.toUpperCase() === 'OPTIONS') {
+    const origin = allowedOrigin(request, env);
+    if (!origin) return withSecurityHeaders(request, env, errorJson(403, 'origin_not_allowed', 'origin_not_allowed'));
+    return withSecurityHeaders(request, env, new Response(null, {
+      status: 204,
+      headers: {
+        'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        'access-control-allow-headers':
+          request.headers.get('access-control-request-headers') ?? 'authorization, content-type',
+        'access-control-max-age': '600',
+        'cache-control': 'no-store',
+      },
+    }));
+  }
+  return withSecurityHeaders(request, env, await handleRequestInner(request, env));
+}
+
+async function handleRequestInner(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
   const method = request.method.toUpperCase();
@@ -97,6 +144,48 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   return notFound(pathname);
 }
 
+const COUNTRY_DB_KEYS = ['DB_SA', 'DB_AE', 'DB_KW', 'DB_QA', 'DB_BH', 'DB_OM', 'DB_EG'] as const;
+
+async function cleanupDb(db: D1Database, now: number): Promise<void> {
+  const day = 24 * 60 * 60 * 1000;
+  const statements: Array<[string, unknown[]]> = [
+    ['DELETE FROM otp_challenges WHERE id IN (SELECT id FROM otp_challenges WHERE expires_at < ? LIMIT 500)', [now - day]],
+    ['DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?) LIMIT 500)', [now, now - 30 * day]],
+    ['DELETE FROM mfa_challenges WHERE jti_hash IN (SELECT jti_hash FROM mfa_challenges WHERE expires_at < ? LIMIT 500)', [now]],
+    ['DELETE FROM native_token_replays WHERE token_hash IN (SELECT token_hash FROM native_token_replays WHERE expires_at < ? LIMIT 500)', [now]],
+    ['DELETE FROM apple_native_replays WHERE token_hash IN (SELECT token_hash FROM apple_native_replays WHERE expires_at < ? LIMIT 500)', [now]],
+    ['DELETE FROM listing_counter_events WHERE id IN (SELECT id FROM listing_counter_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
+    ['DELETE FROM search_events WHERE id IN (SELECT id FROM search_events WHERE created_at < ? LIMIT 1000)', [now - 90 * day]],
+    ["UPDATE listings SET status = 'expired', version = version + 1, updated_at = ? WHERE id IN (SELECT id FROM listings WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= ? LIMIT 500)", [now, now]],
+  ];
+  for (const [sql, binds] of statements) {
+    try {
+      // Bounded batches; a missing table in a partial deploy must not
+      // abort the rest of the retention pass.
+      for (let i = 0; i < 20; i += 1) {
+        const res = await db.prepare(sql).bind(...binds).run();
+        if ((res.meta?.changes ?? 0) === 0) break;
+      }
+    } catch { /* table not migrated yet */ }
+  }
+}
+
+export async function handleScheduled(env: Env): Promise<void> {
+  const now = Date.now();
+  const seen = new Set<D1Database>();
+  const dbs: D1Database[] = [];
+  if (env.DB) dbs.push(env.DB);
+  for (const key of COUNTRY_DB_KEYS) {
+    const db = (env as unknown as Record<string, unknown>)[key] as D1Database | undefined;
+    if (db) dbs.push(db);
+  }
+  for (const db of dbs) {
+    if (seen.has(db)) continue;
+    seen.add(db);
+    await cleanupDb(db, now);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
@@ -105,5 +194,8 @@ export default {
       // Never leak stack traces or binding errors to clients.
       return errorJson(500, 'internal_error', 'internal_error');
     }
+  },
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await handleScheduled(env);
   },
 } satisfies ExportedHandler<Env>;

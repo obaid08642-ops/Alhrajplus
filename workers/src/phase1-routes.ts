@@ -24,6 +24,8 @@ import {
   regenerateRecoveryCodes, isMfaEncryptionConfigured, type UserMfaRecord,
   type RecoveryCodeRecord,
 } from './mfa.mjs';
+import { mfaGateResponse, mfaGateBody, handleMfaLoginVerify } from './mfa-gate.ts';
+import { verifyOtpChallenge } from './auth.mjs';
 
 type Body = Record<string, unknown>;
 const present = (v: string | undefined): v is string =>
@@ -31,7 +33,9 @@ const present = (v: string | undefined): v is string =>
 
 async function readBody(request: Request): Promise<Body | null> {
   try {
-    const p: unknown = await request.json();
+    const text = await request.text();
+    if (text.length > 65536) return null;
+    const p: unknown = JSON.parse(text);
     return p && typeof p === 'object' && !Array.isArray(p) ? (p as Body) : null;
   } catch { return null; }
 }
@@ -41,13 +45,66 @@ const notConfigured = (): Response =>
 
 function deps(env: Env): SessionAccountDeps | null {
   if (!env.DB || !present(env.SESSION_SIGNING_KEY)) return null;
-  return { store: createD1Store(env.DB), signingKey: env.SESSION_SIGNING_KEY };
+  const db = env.DB;
+  return {
+    store: createD1Store(db),
+    signingKey: env.SESSION_SIGNING_KEY,
+    // Link-contact OTP consumption (purpose verify_contact), atomic
+    // single-use with the same attempt accounting as login OTP.
+    consumeOtpChallenge: async ({ channel, destination, code, purpose, nowMs }) => {
+      if (channel !== 'email') return { ok: false, reason: 'provider_not_configured' };
+      const row = await db
+        .prepare(
+          'SELECT id, channel, destination, purpose, code_hash, attempts, max_attempts, expires_at, consumed_at ' +
+            'FROM otp_challenges WHERE channel = ? AND destination = ? AND purpose = ? AND consumed_at IS NULL ' +
+            'ORDER BY created_at DESC LIMIT 1',
+        )
+        .bind(channel, destination, purpose)
+        .first<{
+          id: string; channel: string; destination: string; purpose: string;
+          code_hash: string; attempts: number; max_attempts: number;
+          expires_at: number; consumed_at: number | null;
+        }>();
+      const verdict = await verifyOtpChallenge(
+        row
+          ? {
+              channel: row.channel, destination: row.destination,
+              codeHash: row.code_hash, attempts: row.attempts,
+              maxAttempts: row.max_attempts, expiresAtMs: row.expires_at,
+              consumedAtMs: row.consumed_at,
+            }
+          : null,
+        code,
+        nowMs,
+      );
+      if (!verdict.ok || !row) {
+        if (row && verdict.attempts > row.attempts) {
+          await db
+            .prepare(
+              'UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL AND attempts < max_attempts',
+            )
+            .bind(row.id)
+            .run();
+        }
+        return { ok: false, reason: verdict.reason };
+      }
+      const consumed = await db
+        .prepare('UPDATE otp_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL')
+        .bind(nowMs, row.id)
+        .run();
+      return consumed.meta.changes === 1
+        ? { ok: true }
+        : { ok: false, reason: 'consumed' };
+    },
+  };
 }
 
 async function insertIdentity(env: Env, userId: string, profile: SocialProfile): Promise<void> {
   const now = Date.now();
+  // Plain INSERT: OR IGNORE masked an identity owned by another user
+  // (race) while the caller still issued a session for the wrong account.
   await env.DB!.prepare(
-    `INSERT OR IGNORE INTO identities
+    `INSERT INTO identities
        (id, user_id, provider, provider_subject, email, phone_e164, linked_at, last_used_at)
      VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
   ).bind(crypto.randomUUID(), userId, profile.provider, profile.subject,
@@ -94,6 +151,8 @@ function socialDeps(env: Env, d: SessionAccountDeps) {
       if (!user) return null;
       const full = await d.store.getUserById(user.id);
       if (!full || full.status !== 'active') return null;
+      const gate = await mfaGateBody(env, env.DB!, full);
+      if (gate) return gate;
       const issued = await issueSession(d, { user: full, nowMs: Date.now() });
       return { ...issued, user: { id: full.id, country_code: full.country_code,
         display_name: full.display_name, email: full.email, role: full.role } };
@@ -156,14 +215,15 @@ async function handleNative(
   if (plan.action === 'conflict' || plan.action === 'reject') {
     return errorJson(409, plan.code, plan.code);
   }
-  if (provider === 'apple') {
-    // One-time replay claim (legacy parity): hash only, conditional insert.
-    const hash = await sha256Hex('apple-native:' + tokenRaw.trim());
+  {
+    // One-time replay claim for BOTH providers: a stolen native
+    // id_token must not be replayable until its exp (~1h).
+    const hash = await sha256Hex(provider + '-native:' + tokenRaw.trim());
     try {
       await env.DB!.prepare(
-        `INSERT INTO apple_native_replays (token_hash, subject, expires_at, created_at)
-         VALUES (?, ?, ?, ?)`,
-      ).bind(hash, profile.subject, Date.now() + 24 * 60 * 60 * 1000,
+        `INSERT INTO native_token_replays (token_hash, provider, subject, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      ).bind(hash, provider, profile.subject, Date.now() + 24 * 60 * 60 * 1000,
         Date.now()).run();
     } catch { return errorJson(401, 'token_already_used', 'token_already_used'); }
   }
@@ -176,6 +236,8 @@ async function handleNative(
   if (!user || user.status !== 'active') {
     return errorJson(403, 'account_not_active', 'account_not_active');
   }
+  const gate = await mfaGateResponse(env, env.DB!, user);
+  if (gate) return gate;
   const issued = await issueSession(d, { user, nowMs: Date.now(),
     ...(provider === 'apple' ? { platform: 'ios' } : {}) });
   return jsonNoStore({ ...issued, token: issued.access_token,
@@ -215,7 +277,7 @@ async function handleMfa(
       ...(env.MFA_ISSUER ? { issuer: env.MFA_ISSUER } : {}),
       existingRecord: record });
     if (!r.ok || !r.record) return errorJson(r.status, r.reason, r.reason);
-    await db.prepare(
+    const enrolled = await db.prepare(
       `INSERT INTO user_mfa (user_id, secret_encrypted, enabled_at,
          last_counter, failed_attempts, locked_until, created_at, updated_at)
        VALUES (?, ?, NULL, NULL, 0, NULL, ?, ?)
@@ -224,6 +286,11 @@ async function handleMfa(
          locked_until = NULL, created_at = excluded.created_at,
          updated_at = excluded.updated_at WHERE user_mfa.enabled_at IS NULL`,
     ).bind(auth.user.id, r.record.secret_encrypted, now, now).run();
+    if (enrolled.meta.changes !== 1) {
+      // Lost a race with an active enrollment: the secret just shown was
+      // NOT stored; saying otherwise strands the user on a dead secret.
+      return errorJson(409, 'already_enabled', 'already_enabled');
+    }
     return jsonNoStore({ secret: r.secretBase32, otpauth_uri: r.otpauthUri });
   }
   const recovery = (await db.prepare(
@@ -233,19 +300,29 @@ async function handleMfa(
   if (action === 'enroll/verify') {
     const r = await confirmMfaEnrollment({ record, code: body.code,
       encryptionKey: env.MFA_ENCRYPTION_KEY, nowMs: now });
-    if (!r.ok) return errorJson(400, r.reason, r.reason);
+    if (!r.ok) {
+      if (r.record) {
+        await db.prepare(
+          'UPDATE user_mfa SET failed_attempts = ?, locked_until = ?, updated_at = ? WHERE user_id = ? AND enabled_at IS NULL',
+        ).bind(r.record.failed_attempts, r.record.locked_until, now, auth.user.id).run();
+      }
+      return errorJson(r.status === 423 ? 423 : 400, r.reason, r.reason);
+    }
     const upd = await db.prepare(
       `UPDATE user_mfa SET enabled_at = ?, last_counter = ?, failed_attempts = 0,
          locked_until = NULL, updated_at = ?
        WHERE user_id = ? AND enabled_at IS NULL`,
     ).bind(now, r.counter ?? null, now, auth.user.id).run();
     if (upd.meta.changes !== 1) return errorJson(409, 'already_enabled', 'already_enabled');
-    for (const c of r.recoveryRecords ?? []) {
-      await db.prepare(
-        `INSERT OR IGNORE INTO mfa_recovery_codes
+    // Replace, never accumulate: recovery codes from a previous
+    // enrollment must not survive re-enrollment.
+    await db.batch([
+      db.prepare('DELETE FROM mfa_recovery_codes WHERE user_id = ?').bind(auth.user.id),
+      ...(r.recoveryRecords ?? []).map((c) => db.prepare(
+        `INSERT INTO mfa_recovery_codes
            (id, user_id, code_hash, used_at, created_at) VALUES (?, ?, ?, NULL, ?)`,
-      ).bind(c.id, auth.user.id, c.code_hash, now).run();
-    }
+      ).bind(c.id, auth.user.id, c.code_hash, now)),
+    ]);
     return jsonNoStore({ enabled: true, recovery_codes: r.recoveryCodes ?? [] });
   }
   if (action === 'disable' || action === 'recovery-codes') {
@@ -255,10 +332,12 @@ async function handleMfa(
       : await verifyLoginMfa({ record, recoveryRecords: recovery, code: body.code,
           encryptionKey: env.MFA_ENCRYPTION_KEY, nowMs: now });
     if (!r.ok) {
-      await db.prepare(
-        'UPDATE user_mfa SET failed_attempts = failed_attempts + 1, updated_at = ? WHERE user_id = ?',
-      ).bind(now, auth.user.id).run();
-      return errorJson(400, r.reason, r.reason);
+      if (r.record) {
+        await db.prepare(
+          'UPDATE user_mfa SET failed_attempts = ?, locked_until = ?, updated_at = ? WHERE user_id = ?',
+        ).bind(r.record.failed_attempts, r.record.locked_until, now, auth.user.id).run();
+      }
+      return errorJson(r.status === 423 ? 423 : 400, r.reason, r.reason);
     }
     if (r.method === 'totp' && typeof r.counter === 'number') {
       const adv = await db.prepare(
@@ -316,6 +395,10 @@ export async function handlePhase1Request(
     deps(env) ? socialDeps(env, deps(env)!) : {});
   if (social) return social;
 
+  if (path === '/api/auth/mfa/login/verify') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return handleMfaLoginVerify(request, env);
+  }
   const d = deps(env);
   if (!d) return notConfigured();
   const now = Date.now();

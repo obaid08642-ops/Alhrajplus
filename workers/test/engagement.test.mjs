@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { handleRequest } from '../src/index.ts';
 import { normalizeArabic } from '../src/logic.mjs';
-import { signSessionJwt } from '../src/auth.mjs';
+import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 import {
   counterWindowBucket,
   moderationStateForText,
@@ -22,6 +22,19 @@ import {
 } from '../src/engagement.mjs';
 
 const KEY = 'test-signing-key-phase2-sliceA';
+
+let currentDb = null;
+async function mintSession(sub, country, role = 'user') {
+  const sid = crypto.randomUUID();
+  const now = Date.now();
+  const tok = await signSessionJwt({ sub, country, role, sid }, KEY, { nowMs: now });
+  try {
+    currentDb?.prepare(
+      'INSERT INTO sessions (id,user_id,token_hash,refresh_hash,created_at,last_used_at,expires_at) VALUES (?,?,?,?,?,?,?)',
+    ).run(sid, sub, await sha256Hex(tok), await sha256Hex(tok + ':refresh'), now, now, now + 86400000);
+  } catch { /* ghost user: no session row, auth must fail closed */ }
+  return tok;
+}
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 
 function d1Shim(db) {
@@ -45,18 +58,24 @@ function d1Shim(db) {
       });
       return wrap([]);
     },
+    async batch(stmts) {
+      const out = [];
+      for (const s of stmts) out.push(await s.run());
+      return out;
+    },
   };
 }
 
 function makeDb() {
   const db = new DatabaseSync(':memory:');
+  currentDb = db;
   db.exec('PRAGMA foreign_keys = ON');
   for (const file of [
     '0001_core.sql',
     '0002_country_isolation.sql',
     '0002_mfa.sql',
     '0004_phase2_listings.sql',
-    '0005_phase2_engagement.sql',
+    '0005_phase2_engagement.sql', '0012_gap_review.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -119,7 +138,7 @@ async function envWith(db) {
   return { DB: d1Shim(db), SESSION_SIGNING_KEY: KEY, DEFAULT_COUNTRY: 'EG' };
 }
 const auth = async (sub, country, role = 'user') => ({
-  authorization: `Bearer ${await signSessionJwt({ sub, country, role }, KEY, { nowMs: Date.now() })}`,
+  authorization: `Bearer ${await mintSession(sub, country, role)}`,
   'content-type': 'application/json',
 });
 const post = (env, path, headers, body) => handleRequest(req(path, {

@@ -178,21 +178,33 @@ export function mergeSynonymMaps(...maps) {
  * (migration not yet applied) degrades to defaults only instead of
  * breaking search; any other DB error propagates.
  */
+const synonymCache = new WeakMap();
 export async function loadSynonymMap(db, country, { includeDefaults = true } = {}) {
   const code = parseCountryCode(country);
   const defaults = includeDefaults ? defaultSynonymMap(country) : new Map();
   if (!db || code === null || !SUPPORTED_COUNTRIES.includes(code)) return defaults;
+  // Bounded + cached: loading the full per-country table on every
+  // search/suggest request burns free-tier CPU as synonyms grow.
+  let perDb = synonymCache.get(db);
+  const cacheKey = code + ':' + (includeDefaults ? '1' : '0');
+  const hit = perDb?.get(cacheKey);
+  if (hit && Date.now() - hit.atMs < 5 * 60 * 1000) return hit.map;
   let rows;
   try {
     const res = await db.prepare(
-      'SELECT country_code, term_norm, expansion_norm FROM search_synonyms WHERE country_code = ?',
+      'SELECT country_code, term_norm, expansion_norm FROM search_synonyms WHERE country_code = ? LIMIT 5000',
     ).bind(code).all();
     rows = res?.results ?? res ?? [];
   } catch (err) {
     if (/no such table/i.test(String(err?.message ?? err))) return defaults;
     throw err;
   }
-  return mergeSynonymMaps(defaults, buildSynonymMap(rows, code));
+  const map = mergeSynonymMaps(defaults, buildSynonymMap(rows, code));
+  if (rows.length > 0) {
+    if (!perDb) { perDb = new Map(); synonymCache.set(db, perDb); }
+    perDb.set(cacheKey, { atMs: Date.now(), map });
+  }
+  return map;
 }
 
 function resolveMap({ country, synonyms } = {}) {

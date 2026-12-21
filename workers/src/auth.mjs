@@ -336,7 +336,7 @@ export async function signSessionJwt(
 
 export async function verifySessionJwt(token, signingKey, { nowMs, expectedType = 'access' } = {}) {
   const fail = (reason) => ({ ok: false, reason, claims: null });
-  if (typeof token !== 'string' || !signingKey) return fail('malformed');
+  if (typeof token !== 'string' || token.length === 0 || token.length > 8192 || !signingKey) return fail('malformed');
   const parts = token.split('.');
   if (parts.length !== 3 || parts.some((p) => p.length === 0)) return fail('malformed');
   const headerBytes = b64UrlToBytes(parts[0]);
@@ -367,7 +367,15 @@ export async function verifySessionJwt(token, signingKey, { nowMs, expectedType 
   const nowSec = Math.floor(nowMs / 1000);
   if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) return fail('malformed');
   if (nowSec >= payload.exp) return fail('expired');
-  if (typeof payload.iat === 'number' && payload.iat > nowSec + 60) return fail('not_yet_valid');
+  if (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat)) return fail('malformed');
+  if (payload.iat > nowSec + 60) return fail('not_yet_valid');
+  if (payload.nbf !== undefined &&
+      (typeof payload.nbf !== 'number' || !Number.isFinite(payload.nbf) || nowSec + 60 < payload.nbf)) {
+    return fail('not_yet_valid');
+  }
+  if (payload.sid !== undefined && (typeof payload.sid !== 'string' || payload.sid.length > 128)) return fail('malformed');
+  if (payload.country !== undefined && !SUPPORTED_COUNTRIES.includes(payload.country)) return fail('malformed');
+  if (payload.role !== undefined && !['user', 'moderator', 'admin'].includes(payload.role)) return fail('malformed');
   return { ok: true, reason: 'ok', claims: payload };
 }
 

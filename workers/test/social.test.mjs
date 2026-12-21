@@ -13,13 +13,26 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleSocialRoute } from '../src/social-routes.ts';
 import { handleRequest } from '../src/index.ts';
 import { normalizeArabic } from '../src/logic.mjs';
-import { signSessionJwt } from '../src/auth.mjs';
+import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 import {
   isStoryAttrs, parseCategoryName, parseFeedLimit, parseFollowingParam,
   recommendedSplit, storyAttrs, validateCommentEditInput,
 } from '../src/social.mjs';
 
 const KEY = 'test-signing-key-phase2-social';
+
+let currentDb = null;
+async function mintSession(sub, country, role = 'user') {
+  const sid = crypto.randomUUID();
+  const now = Date.now();
+  const tok = await signSessionJwt({ sub, country, role, sid }, KEY, { nowMs: now });
+  try {
+    currentDb?.prepare(
+      'INSERT INTO sessions (id,user_id,token_hash,refresh_hash,created_at,last_used_at,expires_at) VALUES (?,?,?,?,?,?,?)',
+    ).run(sid, sub, await sha256Hex(tok), await sha256Hex(tok + ':refresh'), now, now, now + 86400000);
+  } catch { /* ghost user: no session row, auth must fail closed */ }
+  return tok;
+}
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 const call = (env, path, init) => handleSocialRoute(req(path, init), env, new URL(`https://api.invalid${path}`));
 
@@ -43,16 +56,22 @@ function d1Shim(db) {
       });
       return wrap([]);
     },
+    async batch(stmts) {
+      const out = [];
+      for (const s of stmts) out.push(await s.run());
+      return out;
+    },
   };
 }
 
 function makeDb() {
   const db = new DatabaseSync(':memory:');
+  currentDb = db;
   db.exec('PRAGMA foreign_keys = ON');
   for (const file of [
     '0001_core.sql', '0002_country_isolation.sql', '0002_mfa.sql',
     '0004_phase2_listings.sql', '0005_phase2_engagement.sql',
-    '0006_phase2_discovery.sql', '0007_phase2_social.sql',
+    '0006_phase2_discovery.sql', '0007_phase2_social.sql', '0012_gap_review.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }
@@ -109,7 +128,7 @@ function seedListing(db, over = {}) {
 
 const envWith = (db) => ({ DB: d1Shim(db), SESSION_SIGNING_KEY: KEY, DEFAULT_COUNTRY: 'EG' });
 const auth = async (sub, country) => ({
-  authorization: `Bearer ${await signSessionJwt({ sub, country }, KEY, { nowMs: Date.now() })}`,
+  authorization: `Bearer ${await mintSession(sub, country)}`,
   'content-type': 'application/json',
 });
 const post = (env, path, headers, body) => call(env, path, {

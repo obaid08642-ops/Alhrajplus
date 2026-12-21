@@ -35,18 +35,21 @@ test("planImage compresses big photos with a 400px thumb", () => {
     expect(plan.thumb.width).toBe(400);
 });
 
-test("planImage skips small WebP but re-encodes small JPEG (EXIF)", () => {
+test("planImage re-encodes small WebP too (WebP carries EXIF/XMP)", () => {
     expect(planImage({ width: 1200, height: 900, size: 200 * 1024,
-        type: "image/webp" }).action).toBe("skip");
+        type: "image/webp" }).action).toBe("compress");
     expect(planImage({ width: 1200, height: 900, size: 200 * 1024,
         type: "image/jpeg" }).action).toBe("compress");
     expect(planImage({ width: 1200, height: 900, size: 900 * 1024,
         type: "image/webp" }).action).toBe("compress");
 });
 
-test("planImage passes GIF through and rejects oversize", () => {
+test("planImage re-encodes GIF first frame, rejects SVG/oversize", () => {
     expect(planImage({ width: 500, height: 500, size: 1000,
-        type: "image/gif" }).action).toBe("skip");
+        type: "image/gif" }).action).toBe("compress");
+    expect(planImage({ width: 500, height: 500, size: 1000,
+        type: "image/svg+xml" }))
+        .toEqual({ action: "reject", reason: "svg_not_allowed" });
     expect(planImage({ width: 500, height: 500,
         size: MAX_IMAGE_BYTES + 1, type: "image/jpeg" }))
         .toEqual({ action: "reject", reason: "image_too_large" });
@@ -67,7 +70,7 @@ test("validateVideo enforces size and duration caps", () => {
         .toEqual({ ok: false, reason: "video_too_large" });
     expect(validateVideo({ size: 1000, duration: 61 }))
         .toEqual({ ok: false, reason: "video_too_long" });
-    expect(validateVideo(null).ok).toBe(true);
+    expect(validateVideo(null).ok).toBe(false);
     expect(validateVideo({ size: NaN, duration: Infinity }).ok)
-        .toBe(true);
+        .toBe(false);
 });
