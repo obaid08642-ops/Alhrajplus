@@ -39,8 +39,15 @@ def _safe_int(value: Any, default: int = 0) -> int:
     """int() for stored admin-config / rollup values: a malformed value
     (non-numeric string, inf/nan, huge int) falls back to ``default``
     instead of crashing provider ordering, quota checks or status."""
+    # bool is an int subclass: True minted a real 1/day (or 1/min)
+    # provider limit / 1s cooldown instead of the env default, and a
+    # fractional 1.9 truncated to the same throttle. Both are
+    # malformed config, not a limit of one.
+    if isinstance(value, bool):
+        return default
     try:
-        if isinstance(value, float) and not math.isfinite(value):
+        if isinstance(value, float) and (
+                not math.isfinite(value) or not value.is_integer()):
             return default
         return max(-10**12, min(int(value), 10**12))
     except (TypeError, ValueError, OverflowError):
@@ -48,6 +55,8 @@ def _safe_int(value: Any, default: int = 0) -> int:
 
 
 def _safe_float(value: Any, default: float = 0.0) -> float:
+    if isinstance(value, bool):
+        return default
     try:
         out = float(value)
     except (TypeError, ValueError, OverflowError):
@@ -228,9 +237,10 @@ class AIOrchestrator:
             "id": str(uuid.uuid4()), "request_id": request_id,
             "operation": operation, "provider": provider.name,
             "model": provider.model, "status": status,
-            "prompt_tokens": int(prompt_tokens or 0),
-            "completion_tokens": int(completion_tokens or 0),
-            "total_tokens": int((prompt_tokens or 0) + (completion_tokens or 0)),
+            "prompt_tokens": max(0, _safe_int(prompt_tokens)),
+            "completion_tokens": max(0, _safe_int(completion_tokens)),
+            "total_tokens": max(0, _safe_int(prompt_tokens))
+            + max(0, _safe_int(completion_tokens)),
             "duration_ms": duration_ms, "error": (error or "")[:500] or None,
             "created_at": _now(),
             "error_type": (error or "").split(":", 1)[0][:80] or None,
@@ -304,9 +314,16 @@ class AIOrchestrator:
             response = await client.post(provider.base_url + "/chat/completions", headers={"Authorization": f"Bearer {provider.api_key}", "Content-Type": "application/json"}, json=payload)
             response.raise_for_status()
             data = response.json()
-        choice = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-        usage = data.get("usage") or {}
-        return str(choice).strip(), int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+        # A malformed provider payload (list body, string choices,
+        # non-dict usage, "abc"/inf token counts) crashed here and
+        # discarded an otherwise usable reply / pinned cooldown.
+        data = _as_dict(data)
+        choices = data.get("choices")
+        first = choices[0] if isinstance(choices, (list, tuple)) and choices else {}
+        choice = _as_dict(_as_dict(first).get("message")).get("content") or ""
+        usage = _as_dict(data.get("usage"))
+        return (str(choice).strip(), max(0, _safe_int(usage.get("prompt_tokens"))),
+                max(0, _safe_int(usage.get("completion_tokens"))))
 
     async def text(self, operation: str, prompt: str, *, image_base64: str | None = None) -> dict[str, Any]:
         request_id = str(uuid.uuid4())

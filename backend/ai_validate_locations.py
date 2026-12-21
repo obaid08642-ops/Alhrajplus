@@ -16,9 +16,58 @@ skip — the haversine output is still production-quality.
 """
 import asyncio
 import json
+import math
 import os
 import re
 from typing import Dict, List, Optional
+
+
+def _valid_id(value) -> bool:
+    """A real record id: a non-bool int (Geonames) or a non-empty string.
+    Bool is rejected explicitly — True == 1 would collide with a real id,
+    and containers are unhashable and crashed the indexing below."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return True
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _name(record: Dict, lang: str) -> str:
+    names = record.get("names")
+    if not isinstance(names, dict):
+        return ""
+    value = names.get(lang)
+    return value if isinstance(value, str) else ""
+
+
+def _population(record: Dict):
+    """Finite, non-negative, capped population for sorting/payload; any
+    malformed value (bool/str/huge-int/non-finite) counts as 0 instead of
+    crashing the sort or the JSON payload (4300-digit str limit)."""
+    value = record.get("population")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    if isinstance(value, float) and not math.isfinite(value):
+        return 0
+    if value < 0:
+        return 0
+    return min(value, 10 ** 12)
+
+
+def _move_id(value) -> Optional[int]:
+    """An LLM-supplied move id: a real non-bool int, or a short digit
+    string. Bool must never become district 1, and a huge digit string
+    must not abort the remaining moves."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if text.isdigit() and len(text) <= 18:
+            return int(text)
+    return None
 
 
 async def ai_validate_egypt(records: List[Dict], max_gov: Optional[int] = None) -> Dict[str, int]:
@@ -26,53 +75,72 @@ async def ai_validate_egypt(records: List[Dict], max_gov: Optional[int] = None) 
     identifies as belonging to a different adm2 city in the same governorate.
 
     Returns a stats dict: `{'governorates_audited', 'moves_applied', 'skipped'}`."""
+    # This pass is optional and must never crash the caller: malformed
+    # input (non-list records, non-dict rows, missing/unhashable/bool ids,
+    # bad names/population/parent links) is skipped, not raised.
+    if not isinstance(records, (list, tuple)):
+        print("[ai-validate] records is not a list — skipping AI pass")
+        return {"governorates_audited": 0, "moves_applied": 0, "skipped": 0}
+    total = len(records)
+    rows = [r for r in records if isinstance(r, dict) and _valid_id(r.get("_id"))]
+
     api_key = os.environ.get("EMERGENT_LLM_KEY", "").strip()
     if not api_key:
         print("[ai-validate] EMERGENT_LLM_KEY not set — skipping AI pass")
-        return {"governorates_audited": 0, "moves_applied": 0, "skipped": len(records)}
+        return {"governorates_audited": 0, "moves_applied": 0, "skipped": total}
 
     try:
         from emergentintegrations.llm.chat import LlmChat, UserMessage
     except ImportError:
         print("[ai-validate] emergentintegrations not installed — skipping")
-        return {"governorates_audited": 0, "moves_applied": 0, "skipped": len(records)}
+        return {"governorates_audited": 0, "moves_applied": 0, "skipped": total}
 
-    # Index for quick id → record updates.
-    by_id = {r["_id"]: r for r in records}
+    # Index for quick id → record updates (first row wins on duplicate ids,
+    # so a later duplicate cannot hijack an LLM move).
+    by_id: Dict = {}
+    for r in rows:
+        by_id.setdefault(r["_id"], r)
 
     # Group adm2 cities + adm3 districts by governorate.
-    govs: Dict[int, Dict] = {}  # gov_id → {name, cities: [...], districts: [...]}
-    for r in records:
+    govs: Dict = {}  # gov_id → {name, cities: [...], districts: [...]}
+    for r in rows:
         if r.get("country") != "EG":
             continue
-        if r["level"] == "adm1":
-            govs.setdefault(r["_id"], {"name": r["names"]["ar"], "cities": [], "districts": []})
-    for r in records:
+        if r.get("level") == "adm1":
+            govs.setdefault(r["_id"], {"name": _name(r, "ar") or _name(r, "en"),
+                                       "cities": [], "districts": []})
+    for r in rows:
         if r.get("country") != "EG":
             continue
-        if r["level"] == "adm2":
+        if r.get("level") == "adm2":
             # adm2's parent is the governorate.
             gid = r.get("parent_id")
-            if gid in govs:
+            if _valid_id(gid) and gid in govs:
                 govs[gid]["cities"].append(r)
-        elif r["level"] == "adm3":
+        elif r.get("level") == "adm3":
             # Find the gov it sits under (climb via parent chain — adm3 parent is adm2 or adm1).
             parent_id = r.get("parent_id")
-            p = by_id.get(parent_id)
-            if p and p["level"] == "adm1":
+            p = by_id.get(parent_id) if _valid_id(parent_id) else None
+            if p and p.get("level") == "adm1":
                 gid = p["_id"]
-            elif p and p["level"] == "adm2":
+            elif p and p.get("level") == "adm2":
                 gid = p.get("parent_id")
             else:
                 continue
-            if gid in govs:
+            if _valid_id(gid) and gid in govs:
                 govs[gid]["districts"].append(r)
 
     moves = 0
     audited = 0
     gov_ids = list(govs.keys())
-    if max_gov:
-        gov_ids = gov_ids[:max_gov]
+    if max_gov is not None:
+        # Only a real positive int limits the pass; bool/str/float/negative
+        # fail closed (audit none) instead of crashing the slice or
+        # silently meaning 1 / all-but-last.
+        if isinstance(max_gov, bool) or not isinstance(max_gov, int) or max_gov <= 0:
+            gov_ids = []
+        else:
+            gov_ids = gov_ids[:min(max_gov, len(gov_ids))]
 
     for gid in gov_ids:
         g = govs[gid]
@@ -82,11 +150,12 @@ async def ai_validate_egypt(records: List[Dict], max_gov: Optional[int] = None) 
             continue  # nothing meaningful to verify
         # Build compact JSON payload (keep tokens low).
         cities_lite = [
-            {"id": c["_id"], "name": c["names"]["en"], "ar": c["names"]["ar"], "pop": c["population"]}
-            for c in sorted(g["cities"], key=lambda x: -x["population"])[:25]
+            {"id": c["_id"], "name": _name(c, "en"), "ar": _name(c, "ar"), "pop": _population(c)}
+            for c in sorted(g["cities"], key=lambda x: -_population(x))[:25]
         ]
         districts_lite = [
-            {"id": d["_id"], "name": d["names"]["en"], "ar": d["names"]["ar"], "current_parent": d.get("parent_id")}
+            {"id": d["_id"], "name": _name(d, "en"), "ar": _name(d, "ar"),
+             "current_parent": d.get("parent_id") if _valid_id(d.get("parent_id")) else None}
             for d in g["districts"][:60]
         ]
         prompt = (
@@ -117,20 +186,30 @@ async def ai_validate_egypt(records: List[Dict], max_gov: Optional[int] = None) 
             cleaned = re.sub(r"^```(?:json)?|```$", "", resp_text.strip(), flags=re.MULTILINE).strip()
             parsed = json.loads(cleaned)
             audited += 1
-            for m in parsed.get("moves", [])[:30]:
-                did, npid = int(m["district_id"]), int(m["new_parent_id"])
+            raw_moves = parsed.get("moves") if isinstance(parsed, dict) else None
+            if not isinstance(raw_moves, list):
+                raw_moves = []
+            for m in raw_moves[:30]:
+                if not isinstance(m, dict):
+                    continue
+                did, npid = _move_id(m.get("district_id")), _move_id(m.get("new_parent_id"))
+                if did is None or npid is None:
+                    continue
                 if did in by_id and npid in by_id:
                     new_parent = by_id[npid]
-                    # Only accept if new_parent is an adm2 in the SAME governorate.
-                    if new_parent["level"] == "adm2" and new_parent.get("parent_id") == gid:
+                    # Only an adm3 district may move, and only to an adm2
+                    # in the SAME governorate.
+                    if by_id[did].get("level") != "adm3":
+                        continue
+                    if new_parent.get("level") == "adm2" and new_parent.get("parent_id") == gid:
                         if by_id[did].get("parent_id") != npid:
                             by_id[did]["parent_id"] = npid
                             moves += 1
-            print(f"[ai-validate] gov={g['name'][:25]:30} cities={len(cities_lite):3} districts={len(districts_lite):3} → moves={len(parsed.get('moves', []))}")
+            print(f"[ai-validate] gov={g['name'][:25]:30} cities={len(cities_lite):3} districts={len(districts_lite):3} → moves={len(raw_moves)}")
         except Exception as e:
             print(f"[ai-validate] gov={g['name'][:25]:30} → SKIP ({type(e).__name__}: {str(e)[:60]})")
 
-    return {"governorates_audited": audited, "moves_applied": moves, "skipped": len(records) - moves}
+    return {"governorates_audited": audited, "moves_applied": moves, "skipped": total - moves}
 
 
 # ---------------------------------------------------------------------------

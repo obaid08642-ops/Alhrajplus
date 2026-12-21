@@ -24,7 +24,11 @@ class CountryRules:
 
 
 def _clean(value: object) -> str:
-    return str(value or "").strip()
+    # Only a real string is a code/name: stringifying malformed stored
+    # values crashed on huge ints (4300-digit str limit) and minted
+    # codes from bool/list shapes. Non-strings fail closed as empty;
+    # callers that must reject a supplied value check the type first.
+    return value.strip() if isinstance(value, str) else ""
 
 
 def _key(value: object) -> str:
@@ -134,6 +138,11 @@ def normalize_currency(country_code: str, currency: Optional[str], currency_code
     unknown alternative is rejected rather than stored against the wrong market.
     """
     rules = country_rules(country_code)
+    # A supplied non-string currency is malformed input, not "absent":
+    # it must be rejected, never silently replaced by the canonical one.
+    if any(value is not None and not isinstance(value, str)
+           for value in (currency, currency_code)):
+        raise ValueError("currency_not_in_country")
     supplied = {_clean(value).upper() for value in (currency, currency_code) if _clean(value)}
     expected = {rules.currency.upper(), rules.currency_code}
     if supplied and not supplied.issubset(expected):
@@ -154,6 +163,15 @@ def countries_for_city_aliases(cities: Iterable[str]) -> dict[str, set[str]]:
     if cities is None:
         return {}
     # A bare string is one city name, not an iterable of characters.
-    items = [cities] if isinstance(cities, str) else cities
+    # A non-iterable / mapping is malformed report input, not a crash.
+    if isinstance(cities, str):
+        items = [cities]
+    elif isinstance(cities, (dict, bytes, bytearray)):
+        return {}
+    else:
+        try:
+            items = list(cities)
+        except TypeError:
+            return {}
     return {_clean(city): city_country_codes(city) for city in items
             if isinstance(city, str) and _clean(city)}
