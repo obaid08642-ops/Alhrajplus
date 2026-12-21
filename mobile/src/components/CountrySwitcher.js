@@ -8,6 +8,40 @@ import { Globe2, Check, X } from "lucide-react-native";
 import { useCountry } from "../CountryContext";
 import { colors, radius } from "../theme";
 import { useI18n } from "../I18nContext";
+
+// Malformed-context guards: only real country records with a plain
+// string code may render or be picked — never an object/array code
+// handed to setCountry, an object flag crashing <Text>, duplicate
+// FlatList keys, or a rejected setCountry leaving an unhandled
+// rejection with the sheet stuck open.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const shortText = (v, max) => (typeof v === "string" && v.trim() && v.trim().length <= max
+    ? v.trim() : "");
+
+export function countryRowsOf(countries) {
+    if (!Array.isArray(countries)) return [];
+    const seen = new Set();
+    const rows = [];
+    for (const item of countries) {
+        if (!isRecord(item)) continue;
+        const code = shortText(item.code, 8);
+        if (!/^[A-Za-z0-9_-]+$/.test(code) || seen.has(code)) continue;
+        seen.add(code);
+        rows.push({ code, flag: shortText(item.flag, 16),
+            name_ar: shortText(item.name_ar, 80) || code,
+            currency_code: shortText(item.currency_code, 8) });
+    }
+    return rows;
+}
+
+export function currentCountryOf(current) {
+    if (!isRecord(current)) return null;
+    const code = shortText(current.code, 8);
+    const flag = shortText(current.flag, 16);
+    if (!flag && !code) return null;
+    return { code: /^[A-Za-z0-9_-]+$/.test(code) ? code : "", flag };
+}
+
 export default function CountrySwitcher({
   tintLight = false
 }) {
@@ -19,11 +53,15 @@ export default function CountrySwitcher({
     setCountry
   } = useCountry();
   const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const light = tintLight === true;
+  const rows = countryRowsOf(countries);
+  const cur = currentCountryOf(current);
   return <>
-            <TouchableOpacity onPress={() => setOpen(true)} style={[styles.btn, tintLight && styles.btnLight]} testID="country-switcher-btn" activeOpacity={0.85} hitSlop={6}>
-                {current ? <Text style={[styles.flag, tintLight && {
+            <TouchableOpacity onPress={() => setOpen(true)} style={[styles.btn, light && styles.btnLight]} testID="country-switcher-btn" activeOpacity={0.85} hitSlop={6}>
+                {cur?.flag ? <Text style={[styles.flag, light && {
         color: "#fff"
-      }]}>{current.flag}</Text> : <Globe2 size={18} color={tintLight ? "#fff" : colors.text} />}
+      }]}>{cur.flag}</Text> : <Globe2 size={18} color={light ? "#fff" : colors.text} />}
                 {/* Show country name only when there's room — compact pill in tight headers */}
             </TouchableOpacity>
 
@@ -36,13 +74,21 @@ export default function CountrySwitcher({
                                 <X size={20} color={colors.textMuted} />
                             </TouchableOpacity>
                         </View>
-                        <FlatList data={countries} keyExtractor={c => c.code} renderItem={({
+                        <FlatList data={rows} keyExtractor={c => c.code} renderItem={({
             item
           }) => {
-            const isCur = current?.code === item.code;
-            return <TouchableOpacity onPress={async () => {
-              await setCountry(item.code);
-              setOpen(false);
+            const isCur = !!cur?.code && cur.code === item.code;
+            return <TouchableOpacity disabled={picking} onPress={async () => {
+              if (picking || typeof setCountry !== "function") return;
+              setPicking(true);
+              try {
+                await setCountry(item.code);
+                setOpen(false);
+              } catch (_) {
+                // Keep the sheet open: the country did not change.
+              } finally {
+                setPicking(false);
+              }
             }} style={[styles.row, isCur && styles.rowActive]} testID={`country-pick-${item.code}`}>
                                         <Text style={styles.rowFlag}>{item.flag}</Text>
                                         <View style={{
