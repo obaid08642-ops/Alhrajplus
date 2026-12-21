@@ -1,0 +1,3599 @@
+{
+  "generated": "2026-12-21",
+  "source": "cloudflare-migration-plan-2026-12-21.md appendix, manually reviewed Phase 0 slice A",
+  "note": "method API_ROUTE = FastAPI api_route GET+HEAD as in plan; WEBSOCKET = websocket route. plan_phase is the appendix phase; phase is the corrected final phase.",
+  "count": 583,
+  "routes": [
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/oauth-authorization-server",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/oauth-protected-resource",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/openid-configuration",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/users/{uid}/verify",
+      "plan_phase": 1,
+      "phase": 5,
+      "correction_reason_ar": "إدارة/تحقق إداري لا دخول مستخدم"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/apple/callback",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/apple/native",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/apple/start",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/forgot-password",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/google",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/google/callback",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/google/start",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "PUT",
+      "path": "/api/auth/me",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me/stats",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/disable",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/enroll",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/enroll/verify",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/login/verify",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/mfa/recovery-codes",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/mfa/status",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/phone-verification/confirm",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/phone-verification/start",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/providers",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/refresh",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/register",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/request-account-deletion",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/resend-verification",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/reset-password",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/sessions",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sessions/logout-all",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/auth/sessions/{session_id}",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/snapchat/callback",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/snapchat/callback",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/snapchat/callback-redirect",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/snapchat/start",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/verify-email",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/x/callback",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/x/callback-redirect",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/x/start",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/register",
+      "plan_phase": 1,
+      "phase": 6,
+      "correction_reason_ar": "تسجيل جهاز/تفضيلات إشعارات"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/push/unregister",
+      "plan_phase": 1,
+      "phase": 6,
+      "correction_reason_ar": "تسجيل جهاز/تفضيلات إشعارات"
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/unregister",
+      "plan_phase": 1,
+      "phase": 6,
+      "correction_reason_ar": "تسجيل جهاز/تفضيلات إشعارات"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/cars",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/cars",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/cars/{car_id}",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/cars/{car_id}",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/cars/{car_id}",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/cars/{car_id}/records",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/cars/{car_id}/records/{record_id}",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/cars/{car_id}/sell-draft",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/cars/{car_id}/share",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/job-applicants",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/job-applications",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/licence-declaration",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/licence-declaration",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/listing-drafts",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/listing-drafts",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/listing-drafts/{draft_id}",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/listing-drafts/{draft_id}",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/listing-drafts/{draft_id}",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/listing-drafts/{draft_id}/publish",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/notifications/settings",
+      "plan_phase": 1,
+      "phase": 6,
+      "correction_reason_ar": "تسجيل جهاز/تفضيلات إشعارات"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/notifications/settings",
+      "plan_phase": 1,
+      "phase": 6,
+      "correction_reason_ar": "تسجيل جهاز/تفضيلات إشعارات"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/possession-renewals",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/price-drop-schedules",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/resume",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/resume",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/search-event",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/seriousness",
+      "plan_phase": 1,
+      "phase": 5,
+      "correction_reason_ar": "ثقة/جدية واستئنافها"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/seriousness/appeals",
+      "plan_phase": 1,
+      "phase": 5,
+      "correction_reason_ar": "ثقة/جدية واستئنافها"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/storefront",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/trust",
+      "plan_phase": 1,
+      "phase": 5,
+      "correction_reason_ar": "ثقة/جدية واستئنافها"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/vacation",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/users/me/vacation",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/vacation",
+      "plan_phase": 1,
+      "phase": 2,
+      "correction_reason_ar": "إعلانات/بائع/وظائف/بحث تحت /users/me وليست هوية أو جلسة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/verification",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/api/verify/phone",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/auth.md",
+      "plan_phase": 1,
+      "phase": 1
+    },
+    {
+      "method": "GET",
+      "path": "/",
+      "plan_phase": 2,
+      "phase": 7,
+      "correction_reason_ar": "صفحة/ملف فهرسة أو أداة سوق SEO (مفتاح IndexNow ضمنها)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/",
+      "plan_phase": 2,
+      "phase": 7,
+      "correction_reason_ar": "صفحة/ملف فهرسة أو أداة سوق SEO (مفتاح IndexNow ضمنها)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/assistant",
+      "plan_phase": 2,
+      "phase": 4,
+      "correction_reason_ar": "سطح محادثة مساعد، يخضع لحارس/قواعد الشات"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/assistant/history",
+      "plan_phase": 2,
+      "phase": 4,
+      "correction_reason_ar": "سطح محادثة مساعد، يخضع لحارس/قواعد الشات"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/ai/assistant/history",
+      "plan_phase": 2,
+      "phase": 4,
+      "correction_reason_ar": "سطح محادثة مساعد، يخضع لحارس/قواعد الشات"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/listing-autofill",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/price-badge/{listing_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/providers/status",
+      "plan_phase": 2,
+      "phase": 5,
+      "correction_reason_ar": "مخاطر/ثقة/تقييم/مراقبة مزودين"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/transcribe",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/translate",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/collections",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/collections/mine",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/collections/{collection_id}/items",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/collections/{collection_id}/join",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/employers/{employer_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/entities/{kind}/{slug}",
+      "plan_phase": 2,
+      "phase": 7,
+      "correction_reason_ar": "صفحة/ملف فهرسة أو أداة سوق SEO (مفتاح IndexNow ضمنها)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/favorites",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/favorites/check-batch",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/favorites/{listing_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/favorites/{listing_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/favorites/{listing_id}/check",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/following",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/geo/detect-country",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/geo/reverse",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/hidden-listings",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/hidden-listings/check-batch",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/hidden-listings/{listing_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/hidden-listings/{listing_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/hidden-listings/{listing_id}/check",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/job-applications/{application_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listing-comments/{comment_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listing-questions/{question_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-questions/{question_id}/hide",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-questions/{question_id}/unhide",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/by-slug/{slug}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/map/nearby",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/me/mine",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/quality-score",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/recent",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/recommended",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/reconfirm-due",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/risk-preview",
+      "plan_phase": 2,
+      "phase": 5,
+      "correction_reason_ar": "مخاطر/ثقة/تقييم/مراقبة مزودين"
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/stories",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/suggest-price",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/trending",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/applications",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/applications",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/boost",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/boost",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/boost/quote",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/car-timeline",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/car-timeline",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/click",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/comments",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/comments",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/confirm-availability",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/mark-sold",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/moving-mode",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/moving-mode",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/moving-mode",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/neighbors",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/no-fee-job",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/pause",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/possession-challenge",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/possession-challenge",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/possession-challenge/complete",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/price-drop-schedule",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/price-drop-schedule",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/price-drop-schedule",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/price-drop-schedule/pause",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/price-drop-schedule/resume",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/price-position",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/price-vote",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/price-vote",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/price-vote",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/price-vote/mine",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/questions",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/questions",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/reconfirm",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/renew",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/republish",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/reserve-request",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/resume",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/screening-questions",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/share-pack",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/similar",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/trade-in",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/translate",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/valuation",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/view",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/why-we-warn",
+      "plan_phase": 2,
+      "phase": 5,
+      "correction_reason_ar": "مخاطر/ثقة/تقييم/مراقبة مزودين"
+    },
+    {
+      "method": "GET",
+      "path": "/api/real-estate/unit-groups",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/empty",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/history",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/search/history",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/multi-location",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/save",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/saved",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/search/saved/{sid}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/saved/{sid}/run",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/suggest",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/search/trending",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "PUT",
+      "path": "/api/seller/auto-reply",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/auto-reply",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/auto-reply/preview",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/bulk-import/commit",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/bulk-import/preview",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/dashboard",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/scheduled-renew",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/showcase",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/trade-ins",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "POST",
+      "path": "/api/sellers/{seller_id}/follow",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/sellers/{seller_id}/follow",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/follow-status",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/listings",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/ratings",
+      "plan_phase": 2,
+      "phase": 5,
+      "correction_reason_ar": "مخاطر/ثقة/تقييم/مراقبة مزودين"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sellers/{seller_id}/ratings",
+      "plan_phase": 2,
+      "phase": 5,
+      "correction_reason_ar": "مخاطر/ثقة/تقييم/مراقبة مزودين"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/response-time",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/seriousness",
+      "plan_phase": 2,
+      "phase": 5,
+      "correction_reason_ar": "مخاطر/ثقة/تقييم/مراقبة مزودين"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sold-prices/history",
+      "plan_phase": 2,
+      "phase": 7,
+      "correction_reason_ar": "صفحة/ملف فهرسة أو أداة سوق SEO (مفتاح IndexNow ضمنها)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tools/finance-calculator",
+      "plan_phase": 2,
+      "phase": 7,
+      "correction_reason_ar": "صفحة/ملف فهرسة أو أداة سوق SEO (مفتاح IndexNow ضمنها)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/valuation",
+      "plan_phase": 2,
+      "phase": 2
+    },
+    {
+      "method": "GET",
+      "path": "/{key}.txt",
+      "plan_phase": 2,
+      "phase": 7,
+      "correction_reason_ar": "صفحة/ملف فهرسة أو أداة سوق SEO (مفتاح IndexNow ضمنها)"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/ai-catalog.json",
+      "plan_phase": 3,
+      "phase": 7,
+      "correction_reason_ar": "اكتشاف وكلاء/OG للفهرسة لا ميديا R2"
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/api-catalog",
+      "plan_phase": 3,
+      "phase": 7,
+      "correction_reason_ar": "اكتشاف وكلاء/OG للفهرسة لا ميديا R2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/logs",
+      "plan_phase": 3,
+      "phase": 5,
+      "correction_reason_ar": "سجلات إدارة/مراقبة"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/media-cleanup/delete",
+      "plan_phase": 3,
+      "phase": 3
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/media-cleanup/log",
+      "plan_phase": 3,
+      "phase": 3
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/media-cleanup/scan",
+      "plan_phase": 3,
+      "phase": 3
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/image-search",
+      "plan_phase": 3,
+      "phase": 2,
+      "correction_reason_ar": "بحث/تصفح إعلانات/كتالوج تصنيفات"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cloudinary/signature",
+      "plan_phase": 3,
+      "phase": 3
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/short-videos",
+      "plan_phase": 3,
+      "phase": 2,
+      "correction_reason_ar": "بحث/تصفح إعلانات/كتالوج تصنيفات"
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/storage/status",
+      "plan_phase": 3,
+      "phase": 3
+    },
+    {
+      "method": "POST",
+      "path": "/api/media/upload",
+      "plan_phase": 3,
+      "phase": 3
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/catalog/{name}",
+      "plan_phase": 3,
+      "phase": 2,
+      "correction_reason_ar": "بحث/تصفح إعلانات/كتالوج تصنيفات"
+    },
+    {
+      "method": "GET",
+      "path": "/api/og/listing/{listing_id}",
+      "plan_phase": 3,
+      "phase": 7,
+      "correction_reason_ar": "اكتشاف وكلاء/OG للفهرسة لا ميديا R2"
+    },
+    {
+      "method": "POST",
+      "path": "/api/search/log",
+      "plan_phase": 3,
+      "phase": 2,
+      "correction_reason_ar": "بحث/تصفح إعلانات/كتالوج تصنيفات"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/contact-messages",
+      "plan_phase": 4,
+      "phase": 5,
+      "correction_reason_ar": "إدارة/نزاعات إدارية/cron (قائمة النزاعات أصلًا في 5)"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/contact-messages/{message_id}",
+      "plan_phase": 4,
+      "phase": 5,
+      "correction_reason_ar": "إدارة/نزاعات إدارية/cron (قائمة النزاعات أصلًا في 5)"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/meetup-stake-disputes/{viewing_id}",
+      "plan_phase": 4,
+      "phase": 5,
+      "correction_reason_ar": "إدارة/نزاعات إدارية/cron (قائمة النزاعات أصلًا في 5)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/seo/deal-post/{listing_id}",
+      "plan_phase": 4,
+      "phase": 7,
+      "correction_reason_ar": "SEO إداري"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auctions/active",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/bid",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/auctions/{listing_id}/bids",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/buy-now",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/auctions/{listing_id}/room",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/room/live",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/room/messages",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/auctions/{listing_id}/room/presence",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/auctions/{listing_id}/state",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/barter/listings",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/barter/matches",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/barter/swap-chains",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/bundle-offers",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/bundle-offers/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/bundle-offers/{bundle_id}/respond",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/buy-requests",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/buy-requests",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/buy-requests/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/buy-requests/{request_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "PUT",
+      "path": "/api/buy-requests/{request_id}/alerts",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/buy-requests/{request_id}/close",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/buy-requests/{request_id}/matches",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/buy-requests/{request_id}/respond",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/agreement-summary",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/agreement-summary/confirm",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/conversations",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/chat/conversations/{convo_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/conversations/{convo_id}/search",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "PUT",
+      "path": "/api/chat/conversations/{convo_id}/state",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/guardian/check",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/location-share",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/location-share",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/location-share/{share_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/chat/location-share/{share_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/location-share/{share_id}/stop",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/messages/{convo_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/chat/messages/{message_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/chat/messages/{message_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages/{message_id}/delete-for-me",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages/{message_id}/react",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages/{message_id}/report",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages/{message_id}/star",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/presence/{user_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/privacy",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "PUT",
+      "path": "/api/chat/privacy",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/safety/appeal",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/send",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/starred",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/scheduled-renews",
+      "plan_phase": 4,
+      "phase": 5,
+      "correction_reason_ar": "إدارة/نزاعات إدارية/cron (قائمة النزاعات أصلًا في 5)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/deal-confirmations/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/blind-rating",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/delivery-confirm",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/delivery-pin",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/respond",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-confirmations/{deal_id}/story",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/deal-ratings/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/deal-receipts/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-receipts/{receipt_id}/cancel",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/deal-receipts/{receipt_id}/confirm",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/deal-stories",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/deals/today",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/inspections/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/inspections/{inspection_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "PUT",
+      "path": "/api/inspections/{inspection_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/inspections/{inspection_id}/respond",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/listing-offers/{offer_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/deal-confirmation",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/deal-receipt",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/follower-offer",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "PUT",
+      "path": "/api/listings/{listing_id}/haggle-rule",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/haggle-rule",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listings/{listing_id}/haggle-rule",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/inspection-template",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/inspections",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/masked-call",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/offer-to-interested",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/offers",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/offers",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/rental-requests",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/offers/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/price-alerts",
+      "plan_phase": 4,
+      "phase": 6,
+      "correction_reason_ar": "تنبيه/متابعة سعر تُسلَّم كإشعار"
+    },
+    {
+      "method": "POST",
+      "path": "/api/price-alerts/{listing_id}",
+      "plan_phase": 4,
+      "phase": 6,
+      "correction_reason_ar": "تنبيه/متابعة سعر تُسلَّم كإشعار"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/price-alerts/{listing_id}",
+      "plan_phase": 4,
+      "phase": 6,
+      "correction_reason_ar": "تنبيه/متابعة سعر تُسلَّم كإشعار"
+    },
+    {
+      "method": "GET",
+      "path": "/api/rental-requests/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/rental-requests/{rental_id}/handover",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/rental-requests/{rental_id}/respond",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/rental-requests/{rental_id}/return",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/reservations/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/reservations/{reservation_id}/respond",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller-offers/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller-offers/{offer_id}/respond",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "PUT",
+      "path": "/api/seller/bundle-preset",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/bundle-preset",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/viewings/mine",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/viewings/safety-tips",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/viewings/stake-config",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/viewings/{viewing_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/cancel",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/check-in",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/complete",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/report-no-show",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/respond",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/stake",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/stake/code",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/viewings/{viewing_id}/stake/dispute",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/voice/calls",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/voice/calls/{call_id}/signals",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/voice/ice-servers",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "POST",
+      "path": "/api/watches",
+      "plan_phase": 4,
+      "phase": 6,
+      "correction_reason_ar": "تنبيه/متابعة سعر تُسلَّم كإشعار"
+    },
+    {
+      "method": "GET",
+      "path": "/api/watches",
+      "plan_phase": 4,
+      "phase": 6,
+      "correction_reason_ar": "تنبيه/متابعة سعر تُسلَّم كإشعار"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/watches/{listing_id}",
+      "plan_phase": 4,
+      "phase": 6,
+      "correction_reason_ar": "تنبيه/متابعة سعر تُسلَّم كإشعار"
+    },
+    {
+      "method": "WEBSOCKET",
+      "path": "/api/ws/auctions/{listing_id}",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "WEBSOCKET",
+      "path": "/api/ws/chat",
+      "plan_phase": 4,
+      "phase": 4
+    },
+    {
+      "method": "GET",
+      "path": "/api/_metrics",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/ads",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/ads",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/ads/{aid}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/ads/{aid}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/ai/config",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/ai/config",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/ai/usage-report",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/analytics/breakdown",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/analytics/overview",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/analytics/visitors",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/banned-words",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/banned-words",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/banned-words",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/banned-words/{word:path}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/coins/grant",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/controls/{key}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/controls/{key}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/country-overview",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/data-integrity",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/data-integrity/fix",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/data-integrity/repair",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/data-integrity/rollback",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/demo-listings",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/economy/config",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/feature-flags",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/feature-flags",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/finance/summary",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/fraud/alerts",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/fraud/appeals/{appeal_id}/decide",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/fraud/users/{uid}/trace",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/licence-verifications",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listing-questions/pending",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listing-questions/{question_id}/approve",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listing-questions/{question_id}/reject",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listings",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listings/appeals",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listings/appeals/{appeal_id}/decide",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listings/bulk-delete",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listings/lifecycle",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/listings/pending",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/listings/{lid}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listings/{lid}/approve",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/listings/{lid}/reject",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/live-infra",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/meetup-stake-disputes",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/monitoring",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/monitoring/run",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/overview",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/referrals",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/referrals/config",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/referrals/config",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/center",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/funnel",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/keyword-evidence",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/listing-quality",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/reports/search",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/reports/{rid}/close",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/reports/{rid}/status",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/seriousness-appeals",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/seriousness-appeals/{appeal_id}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/stats",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/team",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/team/grant-by-email",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/team/{uid}/role",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/theme",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/users/{target_id}/identity-verification",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/users/{target_id}/licence-verification",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/users/{uid}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/users/{uid}/ban",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/users/{uid}/unban",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/ads",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/ads/{aid}/click",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/ads/{aid}/impression",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/analytics/events",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/blocks/{target_id}",
+      "plan_phase": 5,
+      "phase": 4,
+      "correction_reason_ar": "حظر سلامة شات (مواصفة المرحلة 4)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/blocks/{target_id}",
+      "plan_phase": 5,
+      "phase": 4,
+      "correction_reason_ar": "حظر سلامة شات (مواصفة المرحلة 4)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/blocks/{target_id}/status",
+      "plan_phase": 5,
+      "phase": 4,
+      "correction_reason_ar": "حظر سلامة شات (مواصفة المرحلة 4)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cars/{car_id}/report",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/coins/claim-welcome-bonus",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/coins/ledger",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/coins/me",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/coins/spend",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/contact",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/counters",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/indexing-layers",
+      "plan_phase": 5,
+      "phase": 7,
+      "correction_reason_ar": "cron فهرسة SEO"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/monitoring",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/monitoring",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/debug/db-check",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/debug/listings-raw",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/economy/config",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "plan_phase": 5,
+      "phase": 1,
+      "correction_reason_ar": "أساس تشغيل يلزم من أول نشر لا مرحلة إدارة متأخرة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health/ready",
+      "plan_phase": 5,
+      "phase": 1,
+      "correction_reason_ar": "أساس تشغيل يلزم من أول نشر لا مرحلة إدارة متأخرة"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-comments/{comment_id}/report",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-questions/{question_id}/report",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/appeal",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/trust-circle",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/car-models",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/car-trims",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/categories",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/client-contract",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/countries",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/feature-flags",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/lifecycle",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/phone-models",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/phone-variants",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/taxonomy-legacy-map",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/meta/theme",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/missions",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/missions/{key}/claim",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/referral/leaderboard",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/referral/me",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/referral/open",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/reports",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/mine",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/analytics",
+      "plan_phase": 5,
+      "phase": 2,
+      "correction_reason_ar": "تصنيفات/مواقع/كتالوجات/بائع (تعريف المرحلة 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sellers/{seller_id}/trust",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/site/banner",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/tickets",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/tickets",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/support/tickets/{ticket_id}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/support/tickets/{ticket_id}/replies",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/trust-circle/vouch",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/trust-circle/vouch/{vouched_id}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/trust/transparency",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/waitlist",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/waitlist",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/waitlist/demand",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/waitlist/{waitlist_id}",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/claim-welcome-bonus",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet/me",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/spend",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "POST",
+      "path": "/api/wallet/topup",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/api/wallet/transactions",
+      "plan_phase": 5,
+      "phase": 5
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "plan_phase": 5,
+      "phase": 1,
+      "correction_reason_ar": "أساس تشغيل يلزم من أول نشر لا مرحلة إدارة متأخرة"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/digest/test",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/notifications/ai-suggest",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/audience-preview",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/broadcast",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/schedule",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/notifications/schedule",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/notifications/schedule/{sid}",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/admin/notifications/schedule/{sid}",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/notifications/templates",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/templates",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/notifications/templates/{tid}",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/notifications/templates/{tid}",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notifications/test",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/daily-digest",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/daily-digest",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/inbox/intents",
+      "plan_phase": 6,
+      "phase": 4,
+      "correction_reason_ar": "صندوق وارد محادثات"
+    },
+    {
+      "method": "POST",
+      "path": "/api/notification-mutes",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/notification-mutes",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/notification-mutes/{scope}/{target_id}",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/notification-mutes/{scope}/{target_id}",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/notifications/read-all",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/notifications/unread-count",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/notifications/{nid}/read",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/push/preferences",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "PUT",
+      "path": "/api/push/preferences",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/test",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/web/subscribe",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/web/unsubscribe",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "GET",
+      "path": "/api/push/web/vapid-public-key",
+      "plan_phase": 6,
+      "phase": 6
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/agent-skills/index.json",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/agent-skills/public-listing-search/SKILL.md",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/.well-known/apple-app-site-association",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/.well-known/assetlinks.json",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/did.json",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/mcp/server-card.json",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/.well-known/public-openapi.json",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/agent/home.md",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/answer/{kind}/{slug}/{category_key}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/seo",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/seo",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/agent/search",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/suggest-category",
+      "plan_phase": 7,
+      "phase": 2,
+      "correction_reason_ar": "إنشاء/أسئلة/متابعة/مشاركة إعلان (نظائرها في 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/discovery/listings",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/feed.atom",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/feed.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "POST",
+      "path": "/api/follow/category/{name}",
+      "plan_phase": 7,
+      "phase": 2,
+      "correction_reason_ar": "إنشاء/أسئلة/متابعة/مشاركة إعلان (نظائرها في 2)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/follow/category/{name}",
+      "plan_phase": 7,
+      "phase": 2,
+      "correction_reason_ar": "إنشاء/أسئلة/متابعة/مشاركة إعلان (نظائرها في 2)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listing-questions/{question_id}/answer",
+      "plan_phase": 7,
+      "phase": 2,
+      "correction_reason_ar": "إنشاء/أسئلة/متابعة/مشاركة إعلان (نظائرها في 2)"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/listing-questions/{question_id}/answer",
+      "plan_phase": 7,
+      "phase": 2,
+      "correction_reason_ar": "إنشاء/أسئلة/متابعة/مشاركة إعلان (نظائرها في 2)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/discovery-preview",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/listings/{listing_id}/discovery-profile",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "POST",
+      "path": "/api/listings/{listing_id}/shares",
+      "plan_phase": 7,
+      "phase": 2,
+      "correction_reason_ar": "إنشاء/أسئلة/متابعة/مشاركة إعلان (نظائرها في 2)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/heat",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/heat/top",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/price-trend",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/season",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "POST",
+      "path": "/api/mcp",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/robots.txt",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/answer",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/compare",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/deep-links",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/guide",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/guides",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/indexing-layers",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/indexnow/key",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "POST",
+      "path": "/api/seo/indexnow/resubmit-all",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/landing",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/listing/{listing_id}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/market-report",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/seo/price-guides",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "POST",
+      "path": "/api/shares/{share_id}/open",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemap.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemaps/landings/{page}.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemaps/listings-index/{shard}.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemaps/listings/{page}.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/api/sitemaps/static.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/api/static-pages/{slug}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/category/{category_key}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}/jobs/{sector_key}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}/market/{category}/{make_slug}/{model_slug}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}/model/{category}/{make_slug}/{model_slug}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/city/{slug}/{category_key}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/compare",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/docs/api",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/feed.atom",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/feed.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/guides",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/guides/{slug}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/{sector_key}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/listing/{listing_ref}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/llms-full.txt",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/llms.txt",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/market/city/{slug}/{category_key}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/market/{category}/{make_slug}/{model_slug}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "GET",
+      "path": "/model/{category}/{make_slug}/{model_slug}",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/openapi.json",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/robots.txt",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemap.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemaps/landings/{page}.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemaps/listings-index/{shard}.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemaps/listings/{page}.xml",
+      "plan_phase": 7,
+      "phase": 7
+    },
+    {
+      "method": "API_ROUTE",
+      "path": "/sitemaps/static.xml",
+      "plan_phase": 7,
+      "phase": 7
+    }
+  ]
+}
