@@ -147,6 +147,23 @@ def _clamp_int(value, default: int, lo: int, hi: int) -> int:
         return default
 
 
+def _strict_int(value):
+    """Exact int from admin/stored config, else None.
+
+    bool is not 1 coin/1 hour here, and a fractional float must not
+    truncate into a cheaper product (cost 1.9 -> 1) or a shorter
+    duration; integer-valued floats and numeric strings keep the
+    shape older stored configs already use."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def normalize_level_limits(raw, fallback_limit: int) -> dict:
     """{"1": 1, ...} with int levels 1-10 and limits 1-50."""
     out = dict(ECONOMY_DEFAULTS["level_concurrent_limits"])
@@ -207,11 +224,10 @@ def normalize_products(raw) -> Optional[list]:
         if not isinstance(item, dict):
             return None
         pid = str(item.get("id") or "").strip().lower()[:80]
-        try:
-            cost = int(item.get("cost"))
-            hours = int(item.get("duration_hours"))
-            strength = int(item.get("strength", 1))
-        except (TypeError, ValueError, OverflowError):
+        cost = _strict_int(item.get("cost"))
+        hours = _strict_int(item.get("duration_hours"))
+        strength = _strict_int(item.get("strength", 1))
+        if cost is None or hours is None or strength is None:
             return None
         if (not pid or pid in seen or pid in REMOVED_PRODUCT_IDS
                 or not (1 <= cost <= 1_000_000)
@@ -267,8 +283,12 @@ def resolve_product(cfg: dict, product_id: str) -> Optional[dict]:
     pid = LEGACY_PRODUCT_ALIASES.get(pid, pid)
     if pid in REMOVED_PRODUCT_IDS:
         return None
-    return next((p for p in cfg.get("boost_products", [])
-                 if p.get("id") == pid), None)
+    cfg = cfg if isinstance(cfg, dict) else {}
+    products = cfg.get("boost_products")
+    if not isinstance(products, (list, tuple)):
+        return None
+    return next((p for p in products
+                 if isinstance(p, dict) and p.get("id") == pid), None)
 
 
 def concurrent_limit(cfg: dict, level) -> int:
@@ -277,7 +297,9 @@ def concurrent_limit(cfg: dict, level) -> int:
         level = int(level)
     except (TypeError, ValueError, OverflowError):
         level = 1
-    limits = cfg.get("level_concurrent_limits") or {}
+    cfg = cfg if isinstance(cfg, dict) else {}
+    limits = cfg.get("level_concurrent_limits")
+    limits = limits if isinstance(limits, dict) else {}
     if str(level) in limits:
         return _clamp_int(limits[str(level)], 1, 1, 50)
     # Unknown/higher level: never below the base limit, never above
@@ -322,7 +344,9 @@ def level_discount_pct(cfg: dict, level) -> int:
         level = int(level)
     except (TypeError, ValueError, OverflowError):
         level = 1
-    discounts = cfg.get("level_discounts") or {}
+    cfg = cfg if isinstance(cfg, dict) else {}
+    discounts = cfg.get("level_discounts")
+    discounts = discounts if isinstance(discounts, dict) else {}
     if str(level) in discounts:
         return _clamp_int(discounts[str(level)], 0, 0, 90)
     # A level above every configured tier keeps the best discount;
@@ -407,6 +431,7 @@ def parse_dt(value) -> Optional[datetime]:
 
 def lot_expiry(created_at, cfg: dict) -> str:
     start = parse_dt(created_at) or datetime.now(timezone.utc)
+    cfg = cfg if isinstance(cfg, dict) else {}
     days = _clamp_int(cfg.get("coins_expiry_days"), 180, 1, 3650)
     return (start + timedelta(days=days)).isoformat()
 
@@ -521,12 +546,14 @@ def month_window(now: Optional[datetime] = None) -> tuple:
 def milestones_due(milestones: dict, count: int) -> list:
     """[(threshold, coins)] reached at ``count``, ascending."""
     due = []
-    for key, coins in (milestones or {}).items():
-        try:
-            threshold, amount = int(key), int(coins)
-        except (TypeError, ValueError, OverflowError):
+    if not isinstance(milestones, dict):
+        return due
+    reached = _count(count)
+    for key, coins in milestones.items():
+        threshold, amount = _strict_int(key), _strict_int(coins)
+        if threshold is None or amount is None:
             continue
-        if count >= threshold and amount > 0:
+        if threshold >= 1 and reached >= threshold and amount > 0:
             due.append((threshold, amount))
     return sorted(due)
 
@@ -544,6 +571,20 @@ def compute_level(*, verified: bool, approved_listings: int,
     reports (no confirmed-report state exists; open is the strict
     reading). L4 ambassador: 25 qualified invites.
     """
+    qualified_invites = _count(qualified_invites)
+    approved_listings = _count(approved_listings)
+    rating_count = _count(rating_count)
+    open_reports = _count(open_reports) if not (
+        isinstance(open_reports, (int, float))
+        and not isinstance(open_reports, bool)
+        and open_reports < 0) else 0
+    try:
+        rating_avg = float(rating_avg)
+    except (TypeError, ValueError, OverflowError):
+        rating_avg = 0.0
+    if rating_avg != rating_avg or rating_avg in (
+            float("inf"), float("-inf")):
+        rating_avg = 0.0
     if qualified_invites >= 25:
         return 4
     if (approved_listings >= 50 and rating_count >= 3
@@ -583,9 +624,11 @@ def listing_fingerprint(listing: dict) -> str:
     +price+sorted image identities. Exact reposts (even with CDN
     transform/query changes or punctuation/diacritic edits) collide;
     a genuinely different listing does not."""
-    listing = listing or {}
-    images = sorted({_norm_media(u) for u in
-                     (listing.get("images") or []) if u})
+    listing = listing if isinstance(listing, dict) else {}
+    raw_images = listing.get("images")
+    # A bare string is one malformed value, not per-character images.
+    images = sorted({_norm_media(u) for u in raw_images if u}) \
+        if isinstance(raw_images, (list, tuple)) else []
     blob = "|".join([
         _norm_text(listing.get("title")),
         _norm_text(listing.get("description")),
