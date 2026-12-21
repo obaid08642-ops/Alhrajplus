@@ -1442,6 +1442,9 @@ export async function handleEngagementRoute(
     const id = safeDecode(questionItem[1]!);
     if (id === null) return errorJson(404, 'question_not_found', 'question_not_found');
     if (questionItem[3]) {
+      // DELETE .../answer is Phase 2 group C (delete answer); pass it
+      // through instead of 405ing a route this slice does not own.
+      if (questionItem[3] === 'answer' && method === 'DELETE') return null;
       if (method !== 'POST') return methodNotAllowed(['POST']);
       return questionAction(request, env, url, id, questionItem[3]);
     }

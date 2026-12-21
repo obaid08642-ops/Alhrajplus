@@ -10,7 +10,11 @@
 // engagement (favorites/hidden, comments/questions, ratings, saved
 // searches), discovery (map/nearby, seller profile, collections,
 // share-pack, geo, honest AI helpers) and jobs (employer/entities,
-// applications, screening, resume, no-fee check). Guest browse is an
+// applications, screening, resume, no-fee check), then the Phase 2
+// remainder groups A (users/me cars/drafts/vacation/storefront),
+// B (listing adjuncts: trending/quality/boost state/price-drop/
+// reserve/trade-in/translate) and C (seller/AI/meta/locations/search/
+// car report/short videos). Guest browse is an
 // honest empty stub until the DB binding is wired. Phase 1 auth routes
 // (social/native/sessions/me/MFA, phase1-routes.ts) run before Phase 2.
 // Everything else answers an honest 404 not_found (unbuilt /api/* routes
@@ -18,8 +22,11 @@
 // an Authorization header, until Phase 1 verifies sessions for real — no
 // fake data, no placeholder success. Phases land route groups per the migration
 // plan (1 auth, 2 listings/search, 3 media, 4 chat/auctions/calls,
-// 5 coins/trust/admin, 6 notifications, 7 SEO/snapshots). Phase 2 is
-// NOT complete: see ../README-RAISE.md for the exact route recount.
+// 5 coins/trust/admin, 6 notifications, 7 SEO/snapshots). All 166
+// Phase 2 contract routes are wired (see ../README-RAISE.md for the
+// recount proof); honest boundaries remain inside some routes (boost
+// purchase is Phase 5 coins, AI/translate/OCR providers answer 501
+// until configured, cron sweepers are not enabled yet).
 import type { Env } from './env.ts';
 import { jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
@@ -31,6 +38,9 @@ import { handleEngagementRoute } from './engagement-routes.ts';
 import { handleDiscoveryRoute } from './discovery-routes.ts';
 import { handleSocialRoute } from './social-routes.ts';
 import { handleJobsRoute } from './jobs-routes.ts';
+import { handleGroupARoute } from './groupa-routes.ts';
+import { handleGroupBRoute } from './groupb-routes.ts';
+import { handleGroupCRoute } from './groupc-routes.ts';
 
 export { ChatDO } from './chat-do.ts';
 
@@ -74,6 +84,26 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
   const jobsResponse = await handleJobsRoute(request, env, url);
   if (jobsResponse !== null) return jobsResponse;
+
+  // Phase 2 remainder, in group order. No dispatcher swallows another's
+  // routes: listings keeps trending/quality-score/reconfirm-due/
+  // short-videos in RESERVED_SEGMENTS and returns null for them, the
+  // listing sub-resource names are disjoint across listings/engagement/
+  // discovery/jobs/group B, A owns /api/users/me/{cars,listing-drafts,
+  // possession-renewals,price-drop-schedules,search-event,storefront,
+  // vacation} (jobs owns employer/resume/job-*), B owns the per-listing
+  // price-drop-schedule while A owns the per-user list, and C's
+  // /api/cars/{id}/report is distinct from A's /api/users/me/cars.
+  // Engagement (above) passes DELETE listing-questions/{id}/answer
+  // through to group C instead of 405ing it.
+  const groupAResponse = await handleGroupARoute(request, env, url);
+  if (groupAResponse !== null) return groupAResponse;
+
+  const groupBResponse = await handleGroupBRoute(request, env, url);
+  if (groupBResponse !== null) return groupBResponse;
+
+  const groupCResponse = await handleGroupCRoute(request, env, url);
+  if (groupCResponse !== null) return groupCResponse;
 
   // Guest-first gate: protected actions without a session get a machine-
   // readable 401 the client turns into a sign-in sheet + return-to-action.
