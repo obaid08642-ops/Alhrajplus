@@ -25,16 +25,54 @@ const FAB_SIZE = 58;
  * screen inside the Main tab navigator. Returns "" if the ref isn't ready
  * yet (mount-phase race) — caller treats that as "show the FAB".
  */
-function _getRouteName(navRef) {
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const HIDE_ROUTES = ["AIAssistant", "ReelsTab", "Login", "Register", "Chat"];
+
+export function hideOnRouteOf(routeName) {
+    return typeof routeName === "string" && HIDE_ROUTES.includes(routeName);
+}
+
+export function getRouteName(navRef) {
     try {
         const state = navRef?.current?.getRootState?.();
-        if (!state) return "";
-        let r = state.routes?.[state.index || 0];
-        while (r?.state) r = r.state.routes?.[r.state.index || 0];
-        return r?.name || "";
+        let node = isRecord(state) ? state : null;
+        const seen = new Set();
+        for (let depth = 0; node && depth < 32; depth += 1) {
+            if (seen.has(node)) return "";
+            seen.add(node);
+            if (!Array.isArray(node.routes) || !node.routes.length) return "";
+            const idx = node.index == null ? 0 : node.index;
+            if (!Number.isSafeInteger(idx) || idx < 0 || idx >= node.routes.length) return "";
+            const route = node.routes[idx];
+            if (!isRecord(route)) return "";
+            if (!isRecord(route.state)) {
+                return typeof route.name === "string" ? route.name : "";
+            }
+            node = route.state;
+        }
+        return "";
     } catch (_) {
         return "";
     }
+}
+
+const clampTo = (v, hi) => Math.max(0, Math.min(Math.max(0, hi), v));
+
+export function fabPositionOf(obj, W, H) {
+    if (!isRecord(obj) || !Number.isFinite(obj.x) || !Number.isFinite(obj.y)
+        || !Number.isFinite(W) || !Number.isFinite(H)) return null;
+    return { x: clampTo(obj.x, W - FAB_SIZE), y: clampTo(obj.y, H - FAB_SIZE) };
+}
+
+export function fabReleaseOf(g, W, H) {
+    if (!isRecord(g) || !Number.isFinite(g.moveX) || !Number.isFinite(g.moveY)
+        || !Number.isFinite(W) || !Number.isFinite(H)) return null;
+    return {
+        x: (g.moveX < W / 2) ? 16 : W - FAB_SIZE - 16,
+        y: Math.max(80, Math.min(Math.max(80, H - FAB_SIZE - 160), g.moveY - FAB_SIZE / 2)),
+        isTap: Number.isFinite(g.dx) && Number.isFinite(g.dy)
+            && Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6,
+    };
 }
 
 export default function AIAssistantFab({ navRef }) {
@@ -46,17 +84,21 @@ export default function AIAssistantFab({ navRef }) {
     const [routeName, setRouteName] = useState("");
     useEffect(() => {
         if (!navRef) return undefined;
-        const update = () => setRouteName(_getRouteName(navRef));
+        const update = () => setRouteName(getRouteName(navRef));
         // Initial read after first paint when the ref is hooked up.
         const initial = setTimeout(update, 50);
         // navigation container refs expose addListener for state changes.
-        const off = navRef.addListener?.("state", update);
+        let off;
+        try {
+            off = typeof navRef.addListener === "function"
+                ? navRef.addListener("state", update) : undefined;
+        } catch (_) { off = undefined; }
         return () => {
             clearTimeout(initial);
             if (typeof off === "function") off();
         };
     }, [navRef]);
-    const hideOnRoute = routeName === "AIAssistant" || routeName === "ReelsTab" || routeName === "Login" || routeName === "Register" || routeName === "Chat";
+    const hideOnRoute = hideOnRouteOf(routeName);
 
     const [hidden, setHidden] = useState(false);
     const pan = useRef(new Animated.ValueXY({ x: W - FAB_SIZE - 16, y: H - 200 })).current;
@@ -69,14 +111,12 @@ export default function AIAssistantFab({ navRef }) {
                 if (h === "1") setHidden(true);
                 const p = await AsyncStorage.getItem(POS_KEY);
                 if (p) {
-                    const obj = JSON.parse(p);
-                    if (typeof obj?.x === "number" && typeof obj?.y === "number") {
-                        pan.setValue({ x: obj.x, y: obj.y });
-                    }
+                    const pos = fabPositionOf(JSON.parse(p), W, H);
+                    if (pos) pan.setValue(pos);
                 }
             } catch (_) {}
         })();
-    }, [pan]);
+    }, [pan, W, H]);
 
     // PanResponder for smooth dragging.
     const panResponder = useRef(
@@ -88,16 +128,20 @@ export default function AIAssistantFab({ navRef }) {
             onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
             onPanResponderRelease: async (_, g) => {
                 pan.flattenOffset();
+                const rel = fabReleaseOf(g, W, H);
+                if (!rel) return;
                 // Snap to nearest edge horizontally.
-                const finalX = (g.moveX < W / 2) ? 16 : W - FAB_SIZE - 16;
-                const finalY = Math.max(80, Math.min(H - FAB_SIZE - 160, g.moveY - FAB_SIZE / 2));
-                Animated.spring(pan, { toValue: { x: finalX, y: finalY }, useNativeDriver: false, friction: 7 }).start();
+                Animated.spring(pan, { toValue: { x: rel.x, y: rel.y }, useNativeDriver: false, friction: 7 }).start();
                 try {
-                    await AsyncStorage.setItem(POS_KEY, JSON.stringify({ x: finalX, y: finalY }));
+                    await AsyncStorage.setItem(POS_KEY, JSON.stringify({ x: rel.x, y: rel.y }));
                 } catch (_) {}
                 // Detect a "tap" (negligible movement): open the assistant.
-                if (Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) {
-                    try { navRef?.current?.navigate?.("AIAssistant"); } catch (_) {}
+                if (rel.isTap) {
+                    try {
+                        if (typeof navRef?.current?.navigate === "function") {
+                            navRef.current.navigate("AIAssistant");
+                        }
+                    } catch (_) {}
                 }
             },
         })
