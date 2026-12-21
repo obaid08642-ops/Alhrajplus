@@ -5,6 +5,15 @@
 import { declarationError, disclosureRequired } from "./trust";
 export const PRICE_MODES = ["fixed", "negotiable", "on_request", "free"];
 
+const isRecord = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const normKey = v => (typeof v === "string" ? v.trim().toLowerCase() : "");
+const strOf = v => (typeof v === "string" ? v.trim() : "");
+const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const findCategory = (categories, categoryKey) => (Array.isArray(categories) ? categories : [])
+  .find(c => isRecord(c) && normKey(categoryKey) && normKey(c.key) === normKey(categoryKey));
+const fieldsOf = cat => (Array.isArray(cat?.fields) ? cat.fields : [])
+  .filter(f => isRecord(f) && typeof f.key === "string" && f.key);
+
 export const DIAL_CODES = {
   SA: "+966", AE: "+971", KW: "+965", QA: "+974", BH: "+973",
   OM: "+968", EG: "+20", JO: "+962", LB: "+961", IQ: "+964",
@@ -15,7 +24,9 @@ export const DIAL_CODES = {
 };
 
 export function makeClientId(prefix) {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const safe = (typeof prefix === "string" ? prefix.trim() : "")
+    .replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "id";
+  return `${safe}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export function normalizeSearchText(value) {
@@ -52,10 +63,10 @@ export function contactFormFields(source) {
 
 export function allowedPriceModes(categoryKey) {
   // "free" hidden for cars/real-estate; on_request stays (closure item 5).
-  if (["cars", "realestate"].includes(categoryKey)) {
+  if (["cars", "realestate"].includes(normKey(categoryKey))) {
     return ["fixed", "negotiable", "on_request"];
   }
-  return PRICE_MODES;
+  return [...PRICE_MODES];
 }
 
 const isEmptyValue = v => v === undefined || v === null || v === ""
@@ -69,35 +80,48 @@ export const SYSTEM_CF_KEYS = [
 ];
 
 export function fieldApplicable(field, subcategoryKey) {
-  if (!field?.subcategories?.length) return true;
+  if (field?.subcategories && !Array.isArray(field.subcategories)) return false;
+  const subs = Array.isArray(field?.subcategories) ? field.subcategories : [];
+  if (!subs.length) return true;
   if (!subcategoryKey) return true;
-  return field.subcategories.includes(subcategoryKey);
+  const wanted = normKey(subcategoryKey);
+  return Boolean(wanted) && subs.some(k => normKey(k) === wanted);
 }
 
 export function valueValidForField(field, value) {
   if (isEmptyValue(value)) return true;
-  const detail = field?.options_detail || [];
+  if (field?.options_detail && !Array.isArray(field.options_detail)) return false;
+  const detail = (Array.isArray(field?.options_detail) ? field.options_detail : [])
+    .filter(d => isRecord(d) && (typeof d.key === "string" || typeof d.key === "number"));
+  if (Array.isArray(field?.options_detail) && field.options_detail.length && !detail.length) return false;
   if (!detail.length) {
-    const type = field?.field_type || field?.type;
-    if (type === "number") return Number.isFinite(Number(value));
+    const type = normKey(field?.field_type) || normKey(field?.type);
+    if (type === "number") {
+      if (typeof value === "number") return Number.isFinite(value);
+      return typeof value === "string" && value.trim() !== ""
+        && Number.isFinite(Number(value.trim()));
+    }
     if (type === "boolean") {
-      return typeof value === "boolean" || ["true", "false"].includes(String(value));
+      return typeof value === "boolean" || ["true", "false"].includes(normKey(value));
     }
     return true;
   }
   const known = new Set(detail.map(d => String(d.key)));
-  if (Array.isArray(value)) return value.every(v => known.has(String(v)));
-  return known.has(String(value));
+  const knownValue = v => (typeof v === "string" || typeof v === "number") && known.has(String(v));
+  if (Array.isArray(value)) return value.every(knownValue);
+  return knownValue(value);
 }
 
 // Preserve typed fields still valid under the new category; report
 // dropped keys so the UI warns only when something is lost (item 1/12).
-export function preserveCompatibleFields({ categories, categoryKey, subcategoryKey, customFields }) {
-  const cat = (categories || []).find(c => c.key === categoryKey);
-  const fieldsByKey = new Map((cat?.fields || []).map(f => [f.key, f]));
+export function preserveCompatibleFields(input) {
+  const { categories, categoryKey, subcategoryKey, customFields } = isRecord(input) ? input : {};
+  const cat = findCategory(categories, categoryKey);
+  const fieldsByKey = new Map(fieldsOf(cat).map(f => [f.key, f]));
   const kept = {};
   const dropped = [];
-  for (const [key, value] of Object.entries(customFields || {})) {
+  for (const [key, value] of Object.entries(isRecord(customFields) ? customFields : {})) {
+    if (DANGEROUS_KEYS.has(key)) { if (!isEmptyValue(value)) dropped.push(key); continue; }
     if (isEmptyValue(value)) continue;
     if (SYSTEM_CF_KEYS.includes(key)) { kept[key] = value; continue; }
     if (["service_type", "animal_type", "property_type"].includes(key)) continue;
@@ -117,41 +141,46 @@ export function preserveCompatibleFields({ categories, categoryKey, subcategoryK
 
 export function droppedFieldLabels(dropped, categories) {
   const labelOf = key => {
-    for (const c of categories || []) {
-      const f = (c.fields || []).find(x => x.key === key);
-      if (f) return f.label || f.label_ar || key;
+    for (const c of Array.isArray(categories) ? categories : []) {
+      const f = fieldsOf(c).find(x => x.key === key);
+      if (f) return strOf(f.label) || strOf(f.label_ar) || key;
     }
     return key;
   };
-  return (dropped || []).map(labelOf);
+  return (Array.isArray(dropped) ? dropped : [])
+    .filter(k => typeof k === "string" && k).map(labelOf);
 }
 
-export function validateAiFieldSuggestion({ categories, categoryKey, subcategoryKey, suggestion }) {
-  if (!suggestion?.key || isEmptyValue(suggestion.value)) return false;
-  const cat = (categories || []).find(c => c.key === categoryKey);
-  const field = (cat?.fields || []).find(f => f.key === suggestion.key);
+export function validateAiFieldSuggestion(input) {
+  const { categories, categoryKey, subcategoryKey, suggestion } = isRecord(input) ? input : {};
+  if (!isRecord(suggestion) || typeof suggestion.key !== "string" || !suggestion.key
+      || isEmptyValue(suggestion.value)) return false;
+  const cat = findCategory(categories, categoryKey);
+  const field = fieldsOf(cat).find(f => f.key === suggestion.key);
   if (!field) return false;
   if (!fieldApplicable(field, subcategoryKey)) return false;
   return valueValidForField(field, suggestion.value);
 }
 
 export function priceModeOf(form) {
-  const mode = form?.custom_fields?.price_mode;
+  const cf = isRecord(form?.custom_fields) ? form.custom_fields : {};
+  const mode = normKey(cf.price_mode);
   if (PRICE_MODES.includes(mode)) return mode;
-  if (form?.custom_fields?.negotiable === true || form?.custom_fields?.negotiable === "yes") {
-    return "negotiable";
-  }
+  if (cf.negotiable === true || normKey(cf.negotiable) === "yes") return "negotiable";
   return "fixed";
 }
 
 export function isMeaningfulDraft(form) {
-  if (!form) return false;
-  const cf = form.custom_fields || {};
+  if (!isRecord(form)) return false;
+  const cf = isRecord(form.custom_fields) ? form.custom_fields : {};
+  const hasText = v => Boolean(strOf(v));
+  const hasScalar = v => hasText(v) || (typeof v === "number" && Number.isFinite(v) && v !== 0);
   return Boolean(
-    form.category || form.title?.trim() || form.description?.trim() ||
-    form.price || form.city || form.city_id ||
-    (form.images || []).length || (form.videos || []).length ||
-    Object.values(cf).some(v => v !== "" && v !== null && v !== undefined && v !== false)
+    hasScalar(form.category) || hasText(form.title) || hasText(form.description) ||
+    hasScalar(form.price) || hasScalar(form.city) || hasScalar(form.city_id) ||
+    (Array.isArray(form.images) && form.images.length) ||
+    (Array.isArray(form.videos) && form.videos.length) ||
+    Object.values(cf).some(v => !isEmptyValue(v) && v !== false)
   );
 }
 
@@ -305,38 +334,42 @@ export function formFromDraft(draft, base) {
 // the screen shows it as a tappable chip and only fills an empty title
 // or replaces after an explicit tap.
 export function suggestedTitle(form, cat, sub, labels = {}) {
-  const cf = form?.custom_fields || {};
+  const safeLabels = isRecord(labels) ? labels : {};
+  const cf = isRecord(form?.custom_fields) ? form.custom_fields : {};
+  const nameOf = node => strOf(node?.name) || strOf(node?.name_ar);
   const raw = (...keys) => {
     for (const k of keys) {
       const v = cf[k];
-      if (!isEmptyValue(v) && String(v).trim()) return String(v).trim();
+      if (typeof v === "string" && v.trim()) return v.trim();
+      if (typeof v === "number" && Number.isFinite(v)) return String(v);
     }
     return "";
   };
+  const category = normKey(form?.category);
   const parts = [];
-  if (form?.category === "realestate") {
-    parts.push(sub?.name || sub?.name_ar || "");
-    if (raw("rooms")) parts.push(`${raw("rooms")} ${labels.rooms || ""}`.trim());
-    if (raw("area_m2", "area")) parts.push(`${raw("area_m2", "area")} ${labels.areaUnit || ""}`.trim());
-  } else if (form?.category === "jobs") {
-    parts.push(raw("job_title"), sub?.name || sub?.name_ar || "");
-  } else if (["cars", "phones", "electronics", "equipment"].includes(form?.category)) {
+  if (category === "realestate") {
+    parts.push(nameOf(sub));
+    if (raw("rooms")) parts.push(`${raw("rooms")} ${strOf(safeLabels.rooms)}`.trim());
+    if (raw("area_m2", "area")) parts.push(`${raw("area_m2", "area")} ${strOf(safeLabels.areaUnit)}`.trim());
+  } else if (category === "jobs") {
+    parts.push(raw("job_title"), nameOf(sub));
+  } else if (["cars", "phones", "electronics", "equipment"].includes(category)) {
     parts.push(raw("brand"), raw("model"), raw("trim"), raw("year"), raw("storage"));
   } else {
-    parts.push(sub?.name || sub?.name_ar || "", raw("brand"), raw("model"),
+    parts.push(nameOf(sub), raw("brand"), raw("model"),
       raw("item_type", "furniture_type", "equipment_type", "sport_type"));
   }
-  const clean = parts.filter(Boolean)
+  const clean = parts.filter(p => typeof p === "string" && p)
     .filter(p => !/^[a-z][a-z0-9_]*$/.test(p) || p.length > 12 || /\d/.test(p));
   const title = clean.join(" ").replace(/\s+/g, " ").trim();
   if (title.length >= 4) return title.slice(0, 120);
-  const fallback = [sub?.name || sub?.name_ar, cat?.name || cat?.name_ar]
-    .filter(Boolean).join(" — ");
+  const fallback = [nameOf(sub), nameOf(cat)].filter(Boolean).join(" — ");
   return fallback.length >= 4 ? fallback.slice(0, 120) : "";
 }
 
 export function generatedDescription(lines) {
-  return (lines || []).filter(Boolean).join("\n").slice(0, 4000);
+  return (Array.isArray(lines) ? lines : [])
+    .filter(l => typeof l === "string" && l.trim()).join("\n").slice(0, 4000);
 }
 
 // Honest readiness: only publish-required items count. `missingTaxonomy`
@@ -380,9 +413,7 @@ export function readinessItems(form, cat, missingTaxonomy) {
 }
 
 export function sellerTypeDefault(user) {
-  const raw = String(
-    user?.account_type || user?.seller_type || user?.type || ""
-  ).toLowerCase();
+  const raw = normKey(user?.account_type) || normKey(user?.seller_type) || normKey(user?.type);
   if (["dealer", "business", "store", "showroom", "company", "معرض", "تاجر"].includes(raw)) { // i18n-data: Arabic normalization/matching literals, not UI copy
     return "dealer";
   }
