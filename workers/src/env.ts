@@ -69,6 +69,7 @@ export interface Env {
   MFA_ENCRYPTION_KEY?: string; // secret
   MFA_ISSUER?: string;
   KYC_DOC_ENCRYPTION_KEY?: string; // secret
+  KYC_ENABLED?: string; // 'true' only; badge activation owner/legal gated, default off
   ADMIN_EMAIL?: string;
   ADMIN_PASSWORD?: string; // secret, seed only
   ADMIN_MFA_REQUIRED?: string;

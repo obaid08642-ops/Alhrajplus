@@ -46,6 +46,9 @@ import { handlePhase4Route } from './chat-routes.ts';
 import { handlePhase4OffersRoute } from './phase4-offers.ts';
 import { handlePhase4TradeRoute } from './phase4-trade.ts';
 import { handlePhase4AssistRoute } from './phase4-assist.ts';
+import { handlePhase5CoinsRoute } from './phase5-coins.ts';
+import { handlePhase5TrustRoute } from './phase5-trust.ts';
+import { handlePhase5AdminRoute, runPhase5Cron } from './phase5-admin.ts';
 
 export { ChatDO, AuctionDO } from './chat-do.ts';
 
@@ -144,6 +147,17 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   const assistResponse = await handlePhase4AssistRoute(request, env, url);
   if (assistResponse !== null) return assistResponse;
 
+  // Phase 5 (137 plan routes): coins earned-only/wallet aliases/missions/
+  // referral/ads/analytics, trust/fraud/reports/support/waitlist, and
+  // admin/cron/meta. Each returns null outside its routes; already-owned
+  // meta/blocks/car-report paths fall through to their earlier owners.
+  const phase5Coins = await handlePhase5CoinsRoute(request, env, url);
+  if (phase5Coins !== null) return phase5Coins;
+  const phase5Trust = await handlePhase5TrustRoute(request, env, url);
+  if (phase5Trust !== null) return phase5Trust;
+  const phase5Admin = await handlePhase5AdminRoute(request, env, url);
+  if (phase5Admin !== null) return phase5Admin;
+
   const listingsResponse = await handleListingsRoute(request, env, url);
   if (listingsResponse !== null) return listingsResponse;
 
@@ -241,6 +255,7 @@ export async function handleScheduled(env: Env): Promise<void> {
     if (seen.has(db)) continue;
     seen.add(db);
     await cleanupDb(db, now);
+    try { await runPhase5Cron({ ...env, DB: db }, now); } catch { /* phase5 tables not migrated yet */ }
   }
 }
 
