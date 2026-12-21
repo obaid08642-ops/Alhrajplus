@@ -10,6 +10,29 @@ const STORAGE_KEY = "hp_country";
 const FALLBACK_COUNTRY_CODES = ["SA", "AE", "KW", "QA", "BH", "OM", "EG"];
 const Ctx = createContext(null);
 
+// A country code is only ever a trimmed 2-letter string. Anything else
+// (number, array, object, padded/garbage text) normalizes to "" so a
+// malformed stored/profile/detected value can never crash init, silently
+// discard a valid fallback, or overwrite the user's chosen country.
+function normalizeCountryCode(value) {
+    if (typeof value !== "string") return "";
+    const code = value.trim().toUpperCase();
+    return /^[A-Z]{2}$/.test(code) ? code : "";
+}
+
+// Keep only well-formed country rows (record with a valid code); a null or
+// malformed API row must not crash rendering or invent a supported code
+// via String() coercion (e.g. ["EG"] or 123).
+function cleanCountries(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter((item) => item && typeof item === "object" && normalizeCountryCode(item.code));
+}
+
+function supportedCodesFrom(list) {
+    const codes = [...new Set(cleanCountries(list).map((item) => normalizeCountryCode(item.code)))];
+    return codes.length ? codes : FALLBACK_COUNTRY_CODES;
+}
+
 // Try to resolve country from device GPS (no permission prompt forced — we use
 // LOW accuracy + getLastKnownPositionAsync first to avoid asking on first run).
 async function detectCountryByGPS() {
@@ -25,8 +48,7 @@ async function detectCountryByGPS() {
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
         }).catch(() => []);
-        const iso = (places?.[0]?.isoCountryCode || "").toUpperCase();
-        return iso || "";
+        return normalizeCountryCode(places?.[0]?.isoCountryCode);
     } catch (_) { return ""; }
 }
 
@@ -45,12 +67,13 @@ export function CountryProvider({ children }) {
             // 2) Load country list.
             let list = [];
             try { const r = await api.get("/meta/countries"); list = Array.isArray(r?.data) ? r.data : (Array.isArray(r?.data?.items) ? r.data.items : []); } catch (_) {}
+            list = cleanCountries(list);
             setCountries(list);
             // 3) If we have a stored value, use it only when it is a supported
             //    marketplace country. Stale/unsupported ISO codes must never
             //    reach discovery endpoints and produce a misleading empty feed.
-            const normalizedStored = (stored || "").toUpperCase();
-            const supportedCodes = list.length ? list.map((item) => String(item.code || "").toUpperCase()) : FALLBACK_COUNTRY_CODES;
+            const normalizedStored = normalizeCountryCode(stored);
+            const supportedCodes = supportedCodesFrom(list);
             if (normalizedStored && supportedCodes.includes(normalizedStored)) {
                 setCountryState(normalizedStored);
                 setHydrated(true);
@@ -64,7 +87,7 @@ export function CountryProvider({ children }) {
             if (!cc) {
                 try {
                     const me = await api.get("/auth/me");
-                    cc = (me?.data?.country_code || "").toUpperCase();
+                    cc = normalizeCountryCode(me?.data?.country_code);
                 } catch (_) {}
             }
             // 4c) IP-based fallback — try our new Geonames detector first
@@ -73,13 +96,13 @@ export function CountryProvider({ children }) {
             if (!cc) {
                 try {
                     const det = await api.get("/locations/detect-country");
-                    cc = (det?.data?.country || "").toUpperCase();
+                    cc = normalizeCountryCode(det?.data?.country);
                 } catch (_) {}
             }
             if (!cc) {
                 try {
                     const det = await api.get("/geo/detect-country");
-                    cc = (det?.data?.country || "").toUpperCase();
+                    cc = normalizeCountryCode(det?.data?.country);
                 } catch (_) {}
             }
             // Offline/device fallback: use the region embedded in the OS locale
@@ -88,10 +111,11 @@ export function CountryProvider({ children }) {
                 try {
                     const locale = Intl?.DateTimeFormat?.().resolvedOptions?.().locale || "";
                     const region = typeof Intl?.Locale === "function" ? new Intl.Locale(locale).region : locale.match(/[-_]([A-Za-z]{2})$/)?.[1];
-                    if (region && list.some((item) => item.code === region.toUpperCase())) cc = region.toUpperCase();
+                    const regionCode = normalizeCountryCode(region);
+                    if (regionCode && supportedCodes.includes(regionCode)) cc = regionCode;
                 } catch (_) {}
             }
-            cc = (cc || "").toUpperCase();
+            cc = normalizeCountryCode(cc);
             if (!supportedCodes.includes(cc)) cc = supportedCodes.includes("SA") ? "SA" : (supportedCodes[0] || "SA");
             setCountryState(cc);
             await AsyncStorage.setItem(STORAGE_KEY, cc).catch(() => {});
@@ -106,22 +130,25 @@ export function CountryProvider({ children }) {
     // setCountry(), which itself persists to both storage AND profile.
 
     const setCountry = useCallback(async (code) => {
-        const requested = (code || "").toUpperCase();
-        const supportedCodes = countries.length ? countries.map((item) => String(item.code || "").toUpperCase()) : FALLBACK_COUNTRY_CODES;
-        const c = supportedCodes.includes(requested) ? requested : "SA";
+        const requested = normalizeCountryCode(code);
+        const supportedCodes = supportedCodesFrom(countries);
+        // Strict isolation: a malformed/unsupported request is a no-op —
+        // it must never silently move the user to another country.
+        if (!supportedCodes.includes(requested)) return;
+        const c = requested;
         setCountryState(c);
         setDataVersion((v) => v + 1);
         await AsyncStorage.setItem(STORAGE_KEY, c).catch(() => {});
         try { await api.put("/users/me", { country_code: c }); } catch (_) {}
     }, [countries]);
 
-    const current = countries.find((c) => c.code === country) || null;
+    const current = countries.find((c) => normalizeCountryCode(c?.code) === country) || null;
 
     return (
-        <Ctx.Provider value={{ country, setCountry, current, countries, dataVersion }}>
+        <Ctx.Provider value={{ country, setCountry, current, countries, dataVersion, hydrated }}>
             {children}
         </Ctx.Provider>
     );
 }
 
-export const useCountry = () => useContext(Ctx) || { country: "", current: null, countries: [], setCountry: () => {}, dataVersion: 0 };
+export const useCountry = () => useContext(Ctx) || { country: "", current: null, countries: [], setCountry: () => {}, dataVersion: 0, hydrated: false };
