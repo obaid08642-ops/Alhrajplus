@@ -12,8 +12,9 @@
 // 5 coins/trust/admin, 6 notifications, 7 SEO/snapshots).
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
+import { classifyGuestGate } from './auth.mjs';
+import { handleOtpRequest, handleOtpVerify, authenticateRequest } from './auth-routes.ts';
 import {
-  classifyRoute,
   providerFlags,
   authRequiredBody,
   healthBody,
@@ -98,20 +99,31 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return jsonNoStore(providerFlags(env));
   }
 
+  if (pathname === '/api/auth/otp/request' || pathname === '/api/auth/otp/verify') {
+    if (method !== 'POST') return methodNotAllowed(['POST']);
+    return pathname.endsWith('/request')
+      ? handleOtpRequest(request, env)
+      : handleOtpVerify(request, env);
+  }
+
   if (pathname === '/api/listings' && method === 'GET') {
     return guestBrowse(url, env);
   }
 
   // Guest-first gate: protected actions without a session get a machine-
   // readable 401 the client turns into a sign-in sheet + return-to-action.
-  const gate = classifyRoute(method, pathname);
+  const gate = classifyGuestGate(method, pathname);
   if (gate.access === 'auth') {
-    const hasSession = (request.headers.get('authorization') ?? '').trim().length > 0;
-    if (!hasSession) {
+    const auth = await authenticateRequest(request, env);
+    if (auth.state === 'none' || auth.state === 'invalid') {
       return jsonNoStore(authRequiredBody(gate.action, pathname), 401);
     }
-    // Session verification itself is Phase 1; do not fake-authenticate.
-    return notImplemented(1, 'session_verification');
+    if (auth.state === 'unverifiable') {
+      // Bearer present but no signing key configured: do not fake-verify.
+      return notImplemented(1, 'session_verification');
+    }
+    // Authenticated, but the route itself lands in a later phase slice.
+    return notImplemented(1, 'route_not_migrated');
   }
 
   if (pathname.startsWith('/api/')) {
