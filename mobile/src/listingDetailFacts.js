@@ -17,9 +17,21 @@ export const DETAIL_QUICK_FACT_LIMIT = 8;
 // CATEGORY_MIGRATION): detail templates resolve them so a pets /
 // books_courses listing gets its real template, not humanized rows.
 const DETAIL_CATEGORY_ALIASES = { pets: "livestock", books_courses: "books" };
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const cleanRows = (rows) => (Array.isArray(rows) ? rows : [])
+    .filter((r) => isRecord(r) && typeof r.key === "string" && r.key !== "");
+const cleanOrder = (v) => {
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim())) {
+        return Number(v.trim());
+    }
+    return 999;
+};
 export function resolveDetailCategoryKey(key) {
-    const k = String(key || "").trim().toLowerCase();
-    return DETAIL_CATEGORY_ALIASES[k] || k || key;
+    if (typeof key !== "string") return "";
+    const k = key.trim().toLowerCase();
+    return hasOwn(DETAIL_CATEGORY_ALIASES, k) ? DETAIL_CATEGORY_ALIASES[k] : k;
 }
 
 export const DETAIL_QUICK_FACT_KEYS = {
@@ -59,26 +71,33 @@ const PROMINENCE_RANK = { primary: 0, secondary: 1, advanced: 2 };
  * number_pattern, ...) reach the strip. Capped, deduped.
  */
 export function buildQuickFacts(categoryKey, rows, limit = DETAIL_QUICK_FACT_LIMIT) {
+    const cap = (typeof limit === "number" && Number.isFinite(limit))
+        ? Math.max(0, Math.trunc(limit)) : DETAIL_QUICK_FACT_LIMIT;
+    if (cap === 0) return [];
+    const clean = cleanRows(rows);
     const byKey = new Map();
-    for (const row of rows || []) {
+    for (const row of clean) {
         if (!byKey.has(row.key)) byKey.set(row.key, row);
     }
     const facts = [];
     const seen = new Set();
-    for (const key of DETAIL_QUICK_FACT_KEYS[resolveDetailCategoryKey(categoryKey)] || []) {
+    const curatedKey = resolveDetailCategoryKey(categoryKey);
+    const curated = hasOwn(DETAIL_QUICK_FACT_KEYS, curatedKey)
+        ? DETAIL_QUICK_FACT_KEYS[curatedKey] : [];
+    for (const key of curated) {
         const row = byKey.get(key);
         if (row && !seen.has(key)) {
             facts.push(row);
             seen.add(key);
         }
-        if (facts.length >= limit) return facts;
+        if (facts.length >= cap) return facts;
     }
-    const primary = (rows || [])
+    const primary = clean
         .filter((r) => r.prominence === "primary" && !seen.has(r.key)
             && !DETAIL_QUICK_FACT_SKIP.has(r.key))
-        .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+        .sort((a, b) => cleanOrder(a.order) - cleanOrder(b.order));
     for (const row of primary) {
-        if (facts.length >= limit) break;
+        if (facts.length >= cap) break;
         facts.push(row);
         seen.add(row.key);
     }
@@ -92,7 +111,7 @@ export function buildQuickFacts(categoryKey, rows, limit = DETAIL_QUICK_FACT_LIM
  */
 export function buildSpecSections(rows) {
     const grouped = new Map();
-    for (const row of rows || []) {
+    for (const row of cleanRows(rows)) {
         const group = DETAIL_SPEC_GROUP_ORDER.includes(row.group)
             ? row.group : "other";
         if (!grouped.has(group)) grouped.set(group, []);
@@ -103,9 +122,11 @@ export function buildSpecSections(rows) {
         .map((group) => ({
             key: group,
             rows: [...grouped.get(group)].sort((a, b) =>
-                (PROMINENCE_RANK[a.prominence] ?? 1)
-                    - (PROMINENCE_RANK[b.prominence] ?? 1)
-                || (a.order ?? 999) - (b.order ?? 999)),
+                (hasOwn(PROMINENCE_RANK, a.prominence)
+                    ? PROMINENCE_RANK[a.prominence] : 1)
+                    - (hasOwn(PROMINENCE_RANK, b.prominence)
+                        ? PROMINENCE_RANK[b.prominence] : 1)
+                || cleanOrder(a.order) - cleanOrder(b.order)),
         }));
 }
 
@@ -157,13 +178,18 @@ const GROUP_TITLE_DIALECT_KEYS = {
 
 export function groupTitleKey(categoryKey, group, countryCode) {
     categoryKey = resolveDetailCategoryKey(categoryKey);
-    const dialect = GROUP_TITLE_DIALECT_KEYS[`${categoryKey}:${group}`];
-    if (dialect && countryCode && dialect[String(countryCode).toUpperCase()]) {
-        return dialect[String(countryCode).toUpperCase()];
+    const g = typeof group === "string" ? group : "";
+    const dialectKey = `${categoryKey}:${g}`;
+    const dialect = hasOwn(GROUP_TITLE_DIALECT_KEYS, dialectKey)
+        ? GROUP_TITLE_DIALECT_KEYS[dialectKey] : null;
+    if (dialect && typeof countryCode === "string") {
+        const cc = countryCode.trim().toUpperCase();
+        if (hasOwn(dialect, cc)) return dialect[cc];
     }
-    return GROUP_TITLE_KEYS_BY_CATEGORY[categoryKey]?.[group]
-        || GROUP_TITLE_KEYS[group]
-        || GROUP_TITLE_KEYS.other;
+    const perCategory = hasOwn(GROUP_TITLE_KEYS_BY_CATEGORY, categoryKey)
+        ? GROUP_TITLE_KEYS_BY_CATEGORY[categoryKey] : null;
+    if (perCategory && hasOwn(perCategory, g)) return perCategory[g];
+    return hasOwn(GROUP_TITLE_KEYS, g) ? GROUP_TITLE_KEYS[g] : GROUP_TITLE_KEYS.other;
 }
 
 /** Every title key the resolver can return (i18n coverage test). */
@@ -184,11 +210,15 @@ export function allGroupTitleKeys() {
  * the already-resolved spec value. Never invents a value.
  */
 export function formatQuickFactValue(row, lang) {
-    const value = String(row?.value ?? "");
+    const rawValue = isRecord(row) ? row.value : "";
+    const value = (typeof rawValue === "string"
+        || (typeof rawValue === "number" && Number.isFinite(rawValue)))
+        ? String(rawValue) : "";
     // Arabic-Indic / Persian digits stored by sellers still format.
     const ascii = value.replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)) // i18n-data: digit alphabet
         .replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)); // i18n-data: digit alphabet
-    const num = Number(ascii.replace(/,/g, ""));
+    const plain = ascii.trim().replace(/,/g, "");
+    const num = /^-?(\d+(\.\d+)?|\.\d+)$/.test(plain) ? Number(plain) : NaN;
     const ar = lang === "ar";
     // Out-of-range stored values stay raw rather than gaining a unit
     // that makes them look measured (battery 850%, negative km).
@@ -203,10 +233,15 @@ export function formatQuickFactValue(row, lang) {
         if (row.key === "age_years") return ar ? `${grouped} سنة` : `${grouped} yr`; // i18n-data: unit suffix
     }
     if (row?.key === "application_deadline" || row?.key === "available_from") {
-        const date = new Date(value);
-        if (!Number.isNaN(date.getTime())) {
+        const iso = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/);
+        const date = iso ? new Date(value.trim()) : new Date(NaN);
+        const validIso = iso && date.getUTCFullYear() === Number(iso[1])
+            && date.getUTCMonth() + 1 === Number(iso[2])
+            && date.getUTCDate() === Number(iso[3]);
+        if (validIso) {
             return date.toLocaleDateString(ar ? "ar" : "en");
         }
     }
     return value;
 }
+
