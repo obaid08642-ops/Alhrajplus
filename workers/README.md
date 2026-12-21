@@ -1,8 +1,7 @@
 # Alhrajplus Workers (Cloudflare free stack) — Phase 0 skeleton
 
-Local staging only (Phase 0 slice B, 2026-12-21). Not deployed, no PR yet:
-the 13 open backend PRs keep zero overlap with this tree until the owner
-merges them and this lands as its own PR.
+Merged to main via #308 (contracts) and #310 (skeleton), 2026-12-21.
+Not deployed: OWNER_STEP ids below are still placeholders.
 
 Stack: Pages (frontend) + Workers (this) + D1 + R2 + Durable Objects, all
 free tier. Direct classifieds only — no payments, escrow, shipping, or money
@@ -12,6 +11,12 @@ data. Auth: Google/Apple/Snapchat/X + email/Telegram OTP, password optional.
 
 ## Layout
 
+- `docs/country-isolation-scale.md` — country partition key everywhere,
+  total isolation (EG never sees SA), per-country D1 routing/split path,
+  scoped cache/R2/DO keys, heavy-op offload, honest free-tier caps.
+- `migrations/0002_country_isolation.sql` — isolation triggers (child rows
+  carry parent country, seeded-country check, media `<cc>/` R2 prefix) +
+  browse/outbox scale indexes.
 - `migrations/0001_core.sql` — D1 core schema (25 tables + FTS5 + triggers):
   users/identities/otp/sessions, listings + Arabic FTS5, categories,
   locations, favorites, follows, comments, questions, conversations,
@@ -38,7 +43,7 @@ data. Auth: Google/Apple/Snapchat/X + email/Telegram OTP, password optional.
 
 ```sh
 yarn install --frozen-lockfile # devDependencies only (typescript + workers-types)
-yarn test                      # node --test, 19 tests, zero runtime dependencies
+yarn test                      # node --test, zero runtime dependencies (incl. country-isolation gate)
 yarn typecheck                 # tsc --noEmit, strict + exactOptionalPropertyTypes
 ```
 

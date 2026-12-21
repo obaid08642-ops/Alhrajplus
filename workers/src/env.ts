@@ -17,6 +17,17 @@ export interface Env {
   // honest stub page while the D1 binding is unwired. Make it required and
   // delete the stub branch when Phase 2 lands.
   DB?: D1Database;
+  // Per-country D1 bindings (scale/isolation architecture): when a country
+  // outgrows the shared database it gets its own D1 (DB_<CC>) and
+  // dbForCountry() routes to it with zero handler changes. All optional:
+  // absent = shared DB. Split thresholds in docs/country-isolation-scale.md.
+  DB_SA?: D1Database;
+  DB_AE?: D1Database;
+  DB_KW?: D1Database;
+  DB_QA?: D1Database;
+  DB_BH?: D1Database;
+  DB_OM?: D1Database;
+  DB_EG?: D1Database;
   MEDIA: R2Bucket;
   CHAT_DO: DurableObjectNamespace;
   // AUCTION_DO arrives in Phase 4; declared then, not stubbed now.

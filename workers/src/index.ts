@@ -15,7 +15,9 @@ import {
   providerFlags,
   authRequiredBody,
   healthBody,
-  parseCountryCode,
+  resolveCountry,
+  dbForCountry,
+  filterCountryRows,
   clampLimit,
 } from './logic.mjs';
 
@@ -33,28 +35,50 @@ interface ListingRow {
 }
 
 async function guestBrowse(url: URL, env: Env): Promise<Response> {
-  const country =
-    parseCountryCode(url.searchParams.get('country')) ??
-    parseCountryCode(env.DEFAULT_COUNTRY) ??
-    'EG';
+  // Total country isolation: an explicit country choice is honored exactly
+  // or rejected (400) -- never silently substituted with another country.
+  // Absent choice falls back to the declared default only.
+  const resolved = resolveCountry({
+    explicit: url.searchParams.get('country'),
+    fallback: env.DEFAULT_COUNTRY ?? 'EG',
+  });
+  if (resolved.country === null) {
+    return errorJson(400, 'country_unsupported', 'country_unsupported', {
+      country: url.searchParams.get('country'),
+    });
+  }
+  const country = resolved.country;
   const limit = clampLimit(url.searchParams.get('limit'));
-  if (!env.DB) {
+  // Routing layer: per-country D1 binding when wired, shared DB otherwise.
+  const db = dbForCountry(env, country);
+  // Public browse is edge-cacheable ONLY because the country is explicit in
+  // the URL query (part of the cache key). If country ever moves to a
+  // header/cookie, this must gain Vary or lose shared caching.
+  const cacheHeaders = {
+    'cache-control': 'public, max-age=60, stale-while-revalidate=300',
+    'x-country-code': country,
+  };
+  if (!db) {
     // Binding not wired yet (OWNER_STEP): empty page, clearly marked stub.
-    return json({ items: [], country, limit, source: 'stub_no_db' });
+    return json({ items: [], country, limit, source: 'stub_no_db' }, 200, cacheHeaders);
   }
   // Country isolation: country_code is a mandatory predicate, status pinned
-  // to active, newest first — served by idx_listings_browse.
-  const { results } = await env.DB.prepare(
-    `SELECT id, country_code, title, price_minor, currency_code,
-            city_id, category_id, created_at
-       FROM listings
-      WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL
-      ORDER BY created_at DESC
-      LIMIT ?`,
-  )
+  // to active, newest first -- served by idx_listings_country_created.
+  const { results } = await db
+    .prepare(
+      `SELECT id, country_code, title, price_minor, currency_code,
+              city_id, category_id, created_at
+         FROM listings
+        WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?`,
+    )
     .bind(country, limit)
     .all<ListingRow>();
-  return json({ items: results, country, limit, source: 'd1' });
+  // Defense in depth: even if a query/cache bug returned another country's
+  // row, it is dropped here instead of shown to this country's user.
+  const items = filterCountryRows(results, country);
+  return json({ items, country, limit, source: 'd1' }, 200, cacheHeaders);
 }
 
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
