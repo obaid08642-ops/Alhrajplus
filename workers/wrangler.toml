@@ -56,8 +56,8 @@ new_sqlite_classes = ["ChatDO"]
 # Cron Triggers (free tier: 5) — enable per phase, do not enable early:
 # Phase 2/5: listing expiry + renewal reminders, counter flush from outbox.
 # Phase 6:   daily digest. Phase 7: browse snapshot rebuild to R2.
-# [triggers]
-# crons = ["*/15 * * * *", "0 3 * * *"]
+[triggers]
+crons = ["0 3 * * *"]
 
 # Observability on the free tier; keep logs sampled, no PII in log lines.
 [observability]

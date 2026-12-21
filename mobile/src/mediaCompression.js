@@ -48,9 +48,10 @@ export function pickFormat(webpSupported) {
  * Decide what to do with a picked image.
  * input: { width, height, size, type } (any may be malformed)
  * -> { action: "compress"|"skip"|"reject", reason, main, thumb }
- * Skip only an already-small WebP (no EXIF risk, nothing to gain);
- * a small JPEG still re-encodes so GPS metadata never uploads.
- * GIF passes through untouched (canvas would kill animation).
+ * EVERY raster re-encodes: WebP can carry EXIF/XMP and GIF carries
+ * metadata too, so there is no skip path. GIF re-encodes its first
+ * frame (animation is dropped deliberately, privacy over motion).
+ * SVG is rejected outright (script-bearing format).
  */
 export function planImage(input) {
     const { width, height, size, type } = input || {};
@@ -58,21 +59,25 @@ export function planImage(input) {
     if (bytes && bytes > MAX_IMAGE_BYTES) {
         return { action: "reject", reason: "image_too_large" };
     }
-    if (type === "image/gif") return { action: "skip", reason: "gif" };
+    if (type === "image/svg+xml") {
+        return { action: "reject", reason: "svg_not_allowed" };
+    }
+    if (typeof type === "string" && type !== ""
+        && !type.startsWith("image/")) {
+        return { action: "reject", reason: "unsupported_type" };
+    }
     const main = fitDimensions(width, height, MAX_IMAGE_DIM);
     const thumb = fitDimensions(width, height, THUMB_DIM);
     if (!main) {
-        // Unknown dimensions: still try encode in the browser; the
-        // encoder fail-safes to the original if decode fails.
+        // Unknown dimensions: the browser encoder decodes first and
+        // re-plans; if decode fails it rejects, never uploads raw.
         return { action: "compress", reason: "unknown_dims",
             main: null, thumb: null };
     }
-    if (!main.scaled && bytes && bytes <= SKIP_BYTES
-        && type === "image/webp") {
-        return { action: "skip", reason: "already_small", main, thumb };
-    }
-    return { action: "compress", reason: main.scaled ? "resize"
-        : "reencode", main, thumb };
+    return { action: "compress",
+        reason: type === "image/gif" ? "gif_first_frame"
+            : main.scaled ? "resize" : "reencode",
+        main, thumb };
 }
 
 /** Validate a picked video. -> { ok, reason } */
@@ -85,6 +90,10 @@ export function validateVideo(input) {
     const secs = _pos(duration);
     if (secs && secs > MAX_VIDEO_SECONDS) {
         return { ok: false, reason: "video_too_long" };
+    }
+    if (!bytes || !secs) {
+        // Unknown size/duration must not sail past the caps.
+        return { ok: false, reason: "video_metadata_unknown" };
     }
     return { ok: true, reason: null };
 }

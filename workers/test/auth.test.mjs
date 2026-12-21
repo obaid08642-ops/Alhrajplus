@@ -336,6 +336,15 @@ function fakeDb() {
           });
           return { meta: { changes: 1 } };
         }
+        if (sql.includes('UPDATE otp_challenges SET consumed_at') && sql.includes('channel = ?')) {
+          let n = 0;
+          for (const row of tables.otp) {
+            if (row.channel === v[1] && row.destination === v[2] && row.consumed_at === null) {
+              row.consumed_at = v[0]; n++;
+            }
+          }
+          return { meta: { changes: n } };
+        }
         if (sql.includes('UPDATE otp_challenges SET consumed_at') && sql.includes('consumed_at IS NULL')) {
           const row = tables.otp.find((r) => r.id === v[1] && r.consumed_at === null);
           if (!row) return { meta: { changes: 0 } };
@@ -348,18 +357,18 @@ function fakeDb() {
           return { meta: { changes: row ? 1 : 0 } };
         }
         if (sql.includes('UPDATE otp_challenges SET attempts')) {
-          const row = tables.otp.find((r) => r.id === v[1]);
-          if (row) row.attempts = v[0];
+          const row = tables.otp.find((r) => r.id === v[0]);
+          if (row && row.attempts < row.max_attempts) row.attempts += 1;
           return { meta: { changes: row ? 1 : 0 } };
         }
         if (sql.includes('INSERT INTO users')) {
           tables.users.push({
             id: v[0], country_code: v[1], display_name: v[2], email: v[3],
-            phone_e164: null, role: 'user', status: 'active', deleted_at: null,
+            phone_e164: null, role: 'user', status: 'active', deleted_at: null, email_verified_at: v[4],
           });
           return { meta: { changes: 1 } };
         }
-        if (sql.includes('INSERT OR IGNORE INTO identities')) {
+        if (sql.includes('INSERT INTO identities') || sql.includes('INSERT OR IGNORE INTO identities')) {
           if (!tables.identities.some((r) => r.provider === v[2] && r.provider_subject === v[3])) {
             tables.identities.push({ id: v[0], user_id: v[1], provider: v[2], provider_subject: v[3] });
           }
@@ -369,7 +378,7 @@ function fakeDb() {
           return { meta: { changes: 1 } };
         }
         if (sql.includes('INSERT INTO sessions')) {
-          tables.sessions.push({ id: v[0], user_id: v[1], token_hash: v[2], refresh_hash: v[3] });
+          tables.sessions.push({ id: v[0], user_id: v[1], token_hash: v[2], refresh_hash: v[3], expires_at: v[8], revoked_at: null });
           return { meta: { changes: 1 } };
         }
         throw new Error('fakeDb run: unrecognized SQL: ' + sql);
@@ -402,6 +411,10 @@ function fakeDb() {
         }
         if (sql.includes('FROM users WHERE email')) {
           return tables.users.find((r) => r.email === v[0] && r.deleted_at === null) ?? null;
+        }
+        if (sql.includes('FROM user_mfa')) return null;
+        if (sql.includes('FROM sessions WHERE id')) {
+          return tables.sessions.find((r) => r.id === v[0]) ?? null;
         }
         if (sql.includes('FROM countries')) {
           return tables.countries.find((r) => r.code === v[0] && r.is_active === 1) ?? null;

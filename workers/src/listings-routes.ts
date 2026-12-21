@@ -50,6 +50,8 @@ export interface UserRow {
 }
 interface ListingJoinRow extends ListingDbRow {
   seller_name?: string;
+  seller_status?: string;
+  seller_deleted_at?: number | null;
   seller_country?: string;
   rank?: number;
   is_boosted?: number;
@@ -67,21 +69,23 @@ export const LISTING_COLUMNS =
   'l.favorite_count, l.comment_count, l.click_count, l.contact_hidden, l.show_phone, ' +
   'l.sort_at, l.published_at, l.renewed_at, l.expires_at, l.created_at, ' +
   'l.updated_at, l.deleted_at, l.version, ' +
-  '(u.phone_e164 IS NOT NULL) AS seller_has_phone';
+  '(u.phone_e164 IS NOT NULL) AS seller_has_phone, u.status AS seller_status, u.deleted_at AS seller_deleted_at';
 const RANK_EXPR = 'bm25(listings_fts, 0, 0, 10.0, 1.0)';
 const PUBLIC_PREDICATE =
   "l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
-  'AND (l.expires_at IS NULL OR l.expires_at > ?)';
+  "AND (l.expires_at IS NULL OR l.expires_at > ?) " +
+  "AND u.status = 'active' AND u.deleted_at IS NULL";
 
 function present(v: string | undefined): v is string {
   return typeof v === 'string' && v.trim().length > 0;
 }
 
 export async function readBody(request: Request): Promise<Record<string, unknown> | null> {
-  const length = Number(request.headers.get('content-length') ?? 0);
-  if (Number.isFinite(length) && length > 65536) return null;
   try {
-    const parsed: unknown = await request.json();
+    // Read-then-cap: content-length alone is bypassed by chunked bodies.
+    const text = await request.text();
+    if (text.length > 65536) return null;
+    const parsed: unknown = JSON.parse(text);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null;
@@ -269,9 +273,11 @@ async function browseListings(
   if (offsetMode) {
     if (pageParam !== null) {
       page = Math.max(1, parseNonNegativeInt(pageParam) ?? 1);
-      skip = (page - 1) * limit; // page overrides skip (legacy)
+      skip = Math.min(10000, (page - 1) * limit); // page overrides skip (legacy)
     } else {
-      skip = Math.max(0, parseNonNegativeInt(skipParam) ?? 0);
+      // Deep OFFSET is a full-scan DoS; cap it (cursor mode is the
+      // scale path, legacy offset is parity only).
+      skip = Math.min(10000, Math.max(0, parseNonNegativeInt(skipParam) ?? 0));
       page = Math.floor(skip / limit) + 1;
     }
   }
@@ -311,6 +317,7 @@ async function browseListings(
     return errorJson(400, 'price_range_invalid', 'price_range_invalid');
   }
   const q = url.searchParams.get('q') ?? '';
+  if (q.length > 200) return errorJson(400, 'q_too_long', 'q_too_long');
   const fts = q.trim() === '' ? null
     : expandedFtsQuery(q, { country, synonyms: await loadSynonymMap(db, country) });
   const sort: BrowseSort | 'relevance' =
@@ -507,7 +514,9 @@ async function listingDetail(
     .first<ListingJoinRow>();
   if (!row || row.country_code !== country) return listingNotFound();
   const publiclyVisible =
-    row.status === 'active' && (row.expires_at === null || row.expires_at > now);
+    row.status === 'active' && (row.expires_at === null || row.expires_at > now) &&
+    row.seller_status === 'active' && (row.seller_deleted_at ?? null) === null;
+  let preview = false;
   if (!publiclyVisible) {
     const actor = await optionalActor(request, env);
     const canPreview =
@@ -516,6 +525,7 @@ async function listingDetail(
         actor.user.role === 'moderator' ||
         actor.user.role === 'admin');
     if (!canPreview) return listingNotFound();
+    preview = true;
   }
   return json(
     {
@@ -527,7 +537,11 @@ async function listingDetail(
       },
     },
     200,
-    publicCacheHeaders(country, explicit),
+    // Owner/moderator preview of a non-public listing must NEVER enter
+    // a shared cache (cache poisoning would publish pending/hidden ads).
+    preview
+      ? { 'cache-control': 'private, no-store', 'x-country-code': country }
+      : publicCacheHeaders(country, explicit),
   );
 }
 
@@ -611,6 +625,16 @@ async function createListing(request: Request, env: Env): Promise<Response> {
     actor.db, country, value.category_id!, value.city_id!,
   );
   if (taxonomyError) return taxonomyError;
+  if (value.client_id) {
+    const existing = await actor.db
+      .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND deleted_at IS NULL')
+      .bind(actor.user.id, value.client_id)
+      .first<{ id: string }>();
+    if (existing) {
+      const row = await loadListing(actor.db, existing.id);
+      return jsonNoStore({ ...publicListing(row!), deduped: true });
+    }
+  }
   const now = Date.now();
   const id = crypto.randomUUID();
   const slugTokens = tokenize(value.title!).slice(0, 8).join('-').slice(0, 60);
@@ -621,8 +645,8 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, slug, ' +
         'title, description, title_norm, desc_norm, price_minor, currency_code, ' +
         'price_type, condition, status, attrs_json, lat, lng, contact_hidden, ' +
-        'show_phone, sort_at, created_at, updated_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'show_phone, sort_at, created_at, updated_at, client_id) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .bind(
       id, country, actor.user.id, value.category_id, value.city_id, slug,
@@ -632,13 +656,34 @@ async function createListing(request: Request, env: Env): Promise<Response> {
       value.price_type ?? 'fixed', value.condition ?? null, status,
       JSON.stringify(value.attrs ?? {}), value.lat ?? null, value.lng ?? null,
       value.contact_hidden ?? 0, value.show_phone ?? 1, now, now, now,
+      value.client_id ?? null,
     )
-    .run();
+    .run()
+    .catch(async (err: unknown) => {
+      // Concurrent retry lost the unique race: replay the winner.
+      if (!value.client_id || !/unique|constraint/i.test(String((err as Error)?.message ?? err))) throw err;
+      const winner = await actor.db
+        .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ?')
+        .bind(actor.user.id, value.client_id)
+        .first<{ id: string }>();
+      if (!winner) throw err;
+      return { meta: { changes: 0 }, dedupedId: winner.id };
+    });
+  const dedupedRow = value.client_id
+    ? await actor.db
+        .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ?')
+        .bind(actor.user.id, value.client_id)
+        .first<{ id: string }>()
+    : null;
+  if (dedupedRow && dedupedRow.id !== id) {
+    const row = await loadListing(actor.db, dedupedRow.id);
+    return jsonNoStore({ ...publicListing(row!), deduped: true });
+  }
   const row = await loadListing(actor.db, id);
   return jsonNoStore(publicListing(row!), 201);
 }
 
-async function loadListing(db: D1Database, id: string): Promise<ListingJoinRow | null> {
+export async function loadListing(db: D1Database, id: string): Promise<ListingJoinRow | null> {
   return db
     .prepare(
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
@@ -752,13 +797,14 @@ async function deleteListing(request: Request, env: Env, id: string): Promise<Re
   const existing = await loadOwnedListing(actor, id);
   if ('error' in existing) return existing.error;
   const now = Date.now();
-  await actor.db
+  const deleted = await actor.db
     .prepare(
       "UPDATE listings SET status = 'deleted', deleted_at = ?, " +
-        'version = version + 1, updated_at = ? WHERE id = ? AND seller_id = ?',
+        'version = version + 1, updated_at = ? WHERE id = ? AND seller_id = ? AND deleted_at IS NULL',
     )
     .bind(now, now, id, actor.user.id)
     .run();
+  if ((deleted.meta?.changes ?? 0) === 0) return listingNotFound();
   return jsonNoStore({ success: true, id, status: 'deleted' });
 }
 
@@ -789,11 +835,11 @@ async function ownerAction(
   }
   const now = Date.now();
   const renewing = action === 'renew' || action === 'resume';
-  await actor.db
+  const acted = await actor.db
     .prepare(
       'UPDATE listings SET status = ?, expires_at = ?, renewed_at = ?, ' +
         'sort_at = ?, sold_at = ?, version = version + 1, updated_at = ? ' +
-        'WHERE id = ? AND seller_id = ?',
+        'WHERE id = ? AND seller_id = ? AND status = ? AND version = ? AND deleted_at IS NULL',
     )
     .bind(
       to,
@@ -801,9 +847,12 @@ async function ownerAction(
       action === 'renew' ? now : existing.renewed_at,
       renewing ? now : existing.sort_at,
       action === 'mark-sold' ? now : null,
-      now, id, actor.user.id,
+      now, id, actor.user.id, existing.status, existing.version,
     )
     .run();
+  if ((acted.meta?.changes ?? 0) === 0) {
+    return errorJson(409, 'version_conflict', 'version_conflict');
+  }
   const row = await loadListing(actor.db, id);
   return jsonNoStore(publicListing(row!));
 }
@@ -827,7 +876,11 @@ async function moderateListing(
   const reason =
     typeof body.reason === 'string' && body.reason.length <= 500 ? body.reason : null;
   const row = await loadListing(actor.db, id);
-  if (!row) return listingNotFound();
+  // Moderation is country-scoped and never self-service: a foreign
+  // moderator, or the seller wearing a moderator hat, gets the same
+  // 404 as a missing listing.
+  if (!row || row.country_code !== actor.user.country_code ||
+      row.seller_id === actor.user.id) return listingNotFound();
   const mismatch = clientCountryMismatch(body, row.country_code);
   if (mismatch) return listingNotFound();
   const to = moderatorTransition(row.status, decision);
@@ -838,20 +891,23 @@ async function moderateListing(
     });
   }
   const now = Date.now();
-  await actor.db
+  const moderated = await actor.db
     .prepare(
       'UPDATE listings SET status = ?, moderation_reason = ?, moderated_at = ?, ' +
         'moderated_by = ?, published_at = ?, expires_at = ?, sort_at = ?, ' +
-        'version = version + 1, updated_at = ? WHERE id = ?',
+        'version = version + 1, updated_at = ? WHERE id = ? AND status = ? AND version = ?',
     )
     .bind(
       to, reason, now, actor.user.id,
       to === 'active' ? (row.published_at ?? now) : row.published_at,
       to === 'active' ? nextExpiryMs(now) : row.expires_at,
       to === 'active' ? now : row.sort_at,
-      now, id,
+      now, id, row.status, row.version,
     )
     .run();
+  if ((moderated.meta?.changes ?? 0) === 0) {
+    return errorJson(409, 'version_conflict', 'version_conflict');
+  }
   const updated = await loadListing(actor.db, id);
   return jsonNoStore(publicListing(updated!));
 }
@@ -877,7 +933,7 @@ async function revealContact(
   const row = await db
     .prepare(
       'SELECT l.id, l.country_code, l.seller_id, l.status, l.contact_hidden, ' +
-        'l.show_phone, l.expires_at, u.phone_e164 AS seller_phone ' +
+        'l.show_phone, l.expires_at, u.phone_e164 AS seller_phone, u.status AS seller_status, u.deleted_at AS seller_deleted_at ' +
         'FROM listings l JOIN users u ON u.id = l.seller_id ' +
         'WHERE l.id = ? AND l.country_code = ? AND l.deleted_at IS NULL',
     )
@@ -885,13 +941,26 @@ async function revealContact(
     .first<{
       id: string; country_code: string; seller_id: string; status: string;
       contact_hidden: number; show_phone: number; expires_at: number | null;
-      seller_phone: string | null;
+      seller_phone: string | null; seller_status: string; seller_deleted_at: number | null;
     }>();
   if (!row || row.country_code !== country) return listingNotFound();
   const isOwner = row.seller_id === actor.user.id;
   const publiclyVisible =
     row.status === 'active' && (row.expires_at === null || row.expires_at > now);
   if (!publiclyVisible && !isOwner) return listingNotFound();
+  if (!isOwner && (row.seller_status !== 'active' || row.seller_deleted_at !== null)) {
+    return listingNotFound();
+  }
+  if (!isOwner) {
+    const blocked = await db
+      .prepare(
+        'SELECT 1 AS x FROM blocks WHERE country_code = ? AND ' +
+          '((blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))',
+      )
+      .bind(country, actor.user.id, row.seller_id, row.seller_id, actor.user.id)
+      .first<{ x: number }>();
+    if (blocked) return listingNotFound();
+  }
   if (!isOwner && (row.contact_hidden === 1 || row.show_phone === 0)) {
     return errorJson(403, 'contact_hidden', 'contact_hidden');
   }
@@ -970,6 +1039,7 @@ async function suggest(request: Request, env: Env, url: URL): Promise<Response> 
   const db = dbForCountry(env, country);
   if (!db) return dbNotConfigured();
   const q = url.searchParams.get('q') ?? '';
+  if (q.length > 200) return errorJson(400, 'q_too_long', 'q_too_long');
   const fts = suggestFtsQuery(q, country);
   if (fts === null) {
     return json({ items: [], country }, 200, publicCacheHeaders(country, explicit));
@@ -978,6 +1048,7 @@ async function suggest(request: Request, env: Env, url: URL): Promise<Response> 
     .prepare(
       'SELECT l.title AS title, MAX(l.sort_at) AS newest FROM listings_fts ' +
         'JOIN listings l ON l.id = listings_fts.listing_id ' +
+        'JOIN users u ON u.id = l.seller_id ' +
         `WHERE ${PUBLIC_PREDICATE} AND listings_fts.country_code = ? AND listings_fts MATCH ? ` +
         'GROUP BY l.title_norm ORDER BY newest DESC LIMIT 10',
     )

@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { handleJobsRoute } from '../src/jobs-routes.ts';
 import { handleRequest } from '../src/index.ts';
 import { normalizeArabic } from '../src/logic.mjs';
-import { signSessionJwt } from '../src/auth.mjs';
+import { signSessionJwt, sha256Hex } from '../src/auth.mjs';
 import {
   canTransitionStatus,
   canWithdrawStatus,
@@ -26,6 +26,19 @@ import {
 } from '../src/jobs.mjs';
 
 const KEY = 'test-signing-key-phase2-jobs';
+
+let currentDb = null;
+async function mintSession(sub, country, role = 'user') {
+  const sid = crypto.randomUUID();
+  const now = Date.now();
+  const tok = await signSessionJwt({ sub, country, role, sid }, KEY, { nowMs: now });
+  try {
+    currentDb?.prepare(
+      'INSERT INTO sessions (id,user_id,token_hash,refresh_hash,created_at,last_used_at,expires_at) VALUES (?,?,?,?,?,?,?)',
+    ).run(sid, sub, await sha256Hex(tok), await sha256Hex(tok + ':refresh'), now, now, now + 86400000);
+  } catch { /* ghost user: no session row, auth must fail closed */ }
+  return tok;
+}
 const req = (path, init) => new Request(`https://api.invalid${path}`, init);
 const call = (db, path, init) =>
   handleJobsRoute(req(path, init), envWith(db), new URL(`https://api.invalid${path}`));
@@ -50,23 +63,29 @@ function d1Shim(db) {
       });
       return wrap([]);
     },
+    async batch(stmts) {
+      const out = [];
+      for (const s of stmts) out.push(await s.run());
+      return out;
+    },
   };
 }
 const envWith = (db) => ({
   DB: d1Shim(db), SESSION_SIGNING_KEY: KEY, DEFAULT_COUNTRY: 'EG',
 });
 const auth = async (sub, country) => ({
-  authorization: `Bearer ${await signSessionJwt({ sub, country, role: 'user' }, KEY, { nowMs: Date.now() })}`,
+  authorization: `Bearer ${await mintSession(sub, country, 'user')}`,
   'content-type': 'application/json',
 });
 
 function makeDb() {
   const db = new DatabaseSync(':memory:');
+  currentDb = db;
   db.exec('PRAGMA foreign_keys = ON');
   for (const file of [
     '0001_core.sql', '0002_country_isolation.sql', '0002_mfa.sql',
-    '0004_phase2_listings.sql', '0006_phase2_discovery.sql',
-    '0008_phase2_jobs.sql',
+    '0004_phase2_listings.sql', '0005_phase2_engagement.sql', '0006_phase2_discovery.sql',
+    '0008_phase2_jobs.sql', '0012_gap_review.sql',
   ]) {
     db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   }

@@ -27,6 +27,20 @@ import {
   resolveRequestCountry,
   type Actor,
 } from './listings-routes.ts';
+async function pairBlocked(
+  db: D1Database, country: string, a: string, b: string,
+): Promise<boolean> {
+  if (a === b) return false;
+  const row = await db
+    .prepare(
+      'SELECT 1 AS x FROM blocks WHERE country_code = ? AND ' +
+        '((blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))',
+    )
+    .bind(country, a, b, b, a)
+    .first<{ x: number }>();
+  return row !== null;
+}
+
 import {
   COMMENTS_PER_HOUR,
   QUESTIONS_PER_HOUR,
@@ -42,6 +56,7 @@ import {
   validateAnswerInput,
   validateCommentInput,
   validateQuestionInput,
+  moderationStateForText,
   validateRatingInput,
   validateSavedSearchInput,
 } from './engagement.mjs';
@@ -389,6 +404,9 @@ async function createComment(
   if (mismatch) return mismatch;
   const { ok, errors, value } = validateCommentInput(body);
   if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  if (await pairBlocked(actor.db, actor.user.country_code, actor.user.id, listing.seller_id)) {
+    return listingNotFound();
+  }
   // Dedupe: a retry with the same client_id returns the original row;
   // reusing the id for different content is a conflict, never a duplicate.
   const existing = await actor.db
@@ -605,6 +623,9 @@ async function createQuestion(
   if (mismatch) return mismatch;
   const { ok, errors, value } = validateQuestionInput(body);
   if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  if (await pairBlocked(actor.db, actor.user.country_code, actor.user.id, listing.seller_id)) {
+    return listingNotFound();
+  }
   const existing = await actor.db
     .prepare('SELECT id, listing_id, question FROM listing_questions WHERE asker_id = ? AND client_id = ?')
     .bind(actor.user.id, value.client_id)
@@ -661,6 +682,9 @@ async function questionAction(
     if (!body) return errorJson(400, 'body_invalid', 'body_invalid');
     const { ok, errors, value } = validateAnswerInput(body);
     if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+    if (moderationStateForText(value.answer) === 'pending') {
+      return errorJson(400, 'contact_not_allowed', 'contact_not_allowed');
+    }
     await actor.db
       .prepare('UPDATE listing_questions SET answer = ?, answered_at = ?, updated_at = ? WHERE id = ? AND country_code = ?')
       .bind(value.answer, now, now, questionId, actor.user.country_code)
@@ -815,6 +839,12 @@ async function createRating(
   if (mismatch) return mismatch;
   const { ok, errors, value } = validateRatingInput(body);
   if (!ok || !value) return errorJson(400, 'validation_failed', 'validation_failed', { errors });
+  if (value.body && moderationStateForText(value.body) === 'pending') {
+    return errorJson(400, 'contact_not_allowed', 'contact_not_allowed');
+  }
+  if (await pairBlocked(actor.db, country, actor.user.id, sellerId)) {
+    return sellerNotFound();
+  }
   // The rated listing must be this seller's, in-country, and have been
   // publicly listable; anything else is the same 404 as missing.
   const listing = await actor.db
@@ -1075,12 +1105,14 @@ async function runSavedSearch(
     sql =
       `SELECT ${LISTING_COLUMNS} FROM listings l JOIN users u ON u.id = l.seller_id ` +
       "WHERE l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
+      "AND u.status = 'active' AND u.deleted_at IS NULL " +
       'AND (l.expires_at IS NULL OR l.expires_at > ?)';
   } else {
     sql =
       `SELECT ${LISTING_COLUMNS} FROM listings_fts JOIN listings l ON l.id = listings_fts.listing_id ` +
       'JOIN users u ON u.id = l.seller_id ' +
       "WHERE l.country_code = ? AND l.status = 'active' AND l.deleted_at IS NULL " +
+      "AND u.status = 'active' AND u.deleted_at IS NULL " +
       'AND (l.expires_at IS NULL OR l.expires_at > ?) ' +
       'AND listings_fts.country_code = ? AND listings_fts MATCH ?';
     binds.push(country, fts);
@@ -1323,10 +1355,12 @@ async function countListingEvent(
   } else if (body.client_id !== undefined && body.client_id !== null && body.client_id !== '') {
     const clientId = parseClientId(body.client_id);
     if (clientId === null) return errorJson(400, 'client_id_invalid', 'client_id_invalid');
-    actorKey = `client:${clientId}`;
+    // Guest actor is client+IP: rotating client_id alone cannot mint
+    // unlimited view actors from one address. x-forwarded-for is
+    // client-supplied and never trusted.
+    actorKey = `client:${clientId}:${request.headers.get('cf-connecting-ip') ?? 'no-ip'}`;
   } else {
-    const ip = request.headers.get('cf-connecting-ip') ??
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const ip = request.headers.get('cf-connecting-ip');
     if (!ip) return errorJson(400, 'client_id_required', 'client_id_required');
     actorKey = `ip:${ip}`;
   }

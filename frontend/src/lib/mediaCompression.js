@@ -6,7 +6,8 @@
 // a ~400px thumbnail, JPEG fallback when WebP encode is unsupported.
 // Re-encoding through canvas strips EXIF/GPS metadata. Pure
 // decision logic is exported for tests; browser encode functions
-// fail safe to the original file (existing upload flow behaviour).
+// fail CLOSED ({ file: null, error }) — the original is never
+// uploaded, so EXIF/GPS cannot leak through a decode failure.
 // Mirror: mobile/src/mediaCompression.js (pure logic identical).
 
 export const MAX_IMAGE_DIM = 1600;
@@ -42,9 +43,10 @@ export function pickFormat(webpSupported) {
  * Decide what to do with a picked image.
  * input: { width, height, size, type } (any may be malformed)
  * -> { action: "compress"|"skip"|"reject", reason, main, thumb }
- * Skip only an already-small WebP (no EXIF risk, nothing to gain);
- * a small JPEG still re-encodes so GPS metadata never uploads.
- * GIF passes through untouched (canvas would kill animation).
+ * EVERY raster re-encodes: WebP can carry EXIF/XMP and GIF carries
+ * metadata too, so there is no skip path. GIF re-encodes its first
+ * frame (animation is dropped deliberately, privacy over motion).
+ * SVG is rejected outright (script-bearing format).
  */
 export function planImage(input) {
     const { width, height, size, type } = input || {};
@@ -52,21 +54,25 @@ export function planImage(input) {
     if (bytes && bytes > MAX_IMAGE_BYTES) {
         return { action: "reject", reason: "image_too_large" };
     }
-    if (type === "image/gif") return { action: "skip", reason: "gif" };
+    if (type === "image/svg+xml") {
+        return { action: "reject", reason: "svg_not_allowed" };
+    }
+    if (typeof type === "string" && type !== ""
+        && !type.startsWith("image/")) {
+        return { action: "reject", reason: "unsupported_type" };
+    }
     const main = fitDimensions(width, height, MAX_IMAGE_DIM);
     const thumb = fitDimensions(width, height, THUMB_DIM);
     if (!main) {
-        // Unknown dimensions: still try encode in the browser; the
-        // encoder fail-safes to the original if decode fails.
+        // Unknown dimensions: the browser encoder decodes first and
+        // re-plans; if decode fails it rejects, never uploads raw.
         return { action: "compress", reason: "unknown_dims",
             main: null, thumb: null };
     }
-    if (!main.scaled && bytes && bytes <= SKIP_BYTES
-        && type === "image/webp") {
-        return { action: "skip", reason: "already_small", main, thumb };
-    }
-    return { action: "compress", reason: main.scaled ? "resize"
-        : "reencode", main, thumb };
+    return { action: "compress",
+        reason: type === "image/gif" ? "gif_first_frame"
+            : main.scaled ? "resize" : "reencode",
+        main, thumb };
 }
 
 /** Validate a picked video. -> { ok, reason } */
@@ -79,6 +85,10 @@ export function validateVideo(input) {
     const secs = _pos(duration);
     if (secs && secs > MAX_VIDEO_SECONDS) {
         return { ok: false, reason: "video_too_long" };
+    }
+    if (!bytes || !secs) {
+        // Unknown size/duration must not sail past the caps.
+        return { ok: false, reason: "video_metadata_unknown" };
     }
     return { ok: true, reason: null };
 }
@@ -132,12 +142,13 @@ async function _decode(file) {
 
 /**
  * Compress an image File in the browser.
- * -> { file, thumbFile, compressed, width, height }
- * file is the original on skip/failure (fail-safe, never throws).
+ * -> { file, thumbFile, compressed, width, height, error }
+ * On any failure file is null and error is set (fail closed, never
+ * throws, never returns the original with its metadata).
  */
 export async function compressImageFile(file) {
-    const fallback = { file, thumbFile: null, compressed: false,
-        width: null, height: null };
+    const fallback = { file: null, thumbFile: null, compressed: false,
+        width: null, height: null, error: "image_unreadable" };
     if (!file || typeof file !== "object") return fallback;
     try {
         const bitmap = await _decode(file);
@@ -146,7 +157,8 @@ export async function compressImageFile(file) {
             type: file.type });
         if (plan.action !== "compress" || !plan.main) {
             if (bitmap.close) bitmap.close();
-            return { ...fallback, width, height };
+            return { ...fallback, width, height,
+                error: plan.reason || "image_unreadable" };
         }
         const mainBlob = await _encode(bitmap, plan.main,
             IMAGE_QUALITY);
@@ -154,10 +166,11 @@ export async function compressImageFile(file) {
             ? await _encode(bitmap, plan.thumb, IMAGE_QUALITY)
             : null;
         if (bitmap.close) bitmap.close();
-        if (!mainBlob || mainBlob.size >= file.size
-            && !plan.main.scaled) {
+        if (!mainBlob || mainBlob.size > MAX_IMAGE_BYTES) {
             return { ...fallback, width, height };
         }
+        // A re-encoded blob larger than the original is still used:
+        // metadata stripping wins over a few saved bytes.
         return {
             file: _toFile(mainBlob, file.name),
             thumbFile: thumbBlob
@@ -166,6 +179,7 @@ export async function compressImageFile(file) {
             compressed: true,
             width: plan.main.width,
             height: plan.main.height,
+            error: null,
         };
     } catch (_) {
         return fallback;

@@ -40,6 +40,7 @@ import {
   dbNotConfigured,
   isActor,
   listingNotFound,
+  loadListing,
   optionalActor,
   publicCacheHeaders,
   readBody,
@@ -635,6 +636,16 @@ async function createStory(request: Request, env: Env): Promise<Response> {
     .bind(value.city_id!, country)
     .first<{ id: string }>();
   if (!city) return errorJson(400, 'city_not_in_country', 'city_not_in_country', { country });
+  if (value.client_id) {
+    const existing = await actor.db
+      .prepare('SELECT id FROM listings WHERE seller_id = ? AND client_id = ? AND deleted_at IS NULL')
+      .bind(actor.user.id, value.client_id)
+      .first<{ id: string }>();
+    if (existing) {
+      const row = await loadListing(actor.db, existing.id);
+      return jsonNoStore({ ...publicListing(row!), deduped: true });
+    }
+  }
   const now = Date.now();
   const id = crypto.randomUUID();
   const slugTokens = tokenize(value.title!).slice(0, 8).join('-').slice(0, 60);
@@ -645,8 +656,8 @@ async function createStory(request: Request, env: Env): Promise<Response> {
       'INSERT INTO listings (id, country_code, seller_id, category_id, city_id, slug, ' +
       'title, description, title_norm, desc_norm, price_minor, currency_code, ' +
       'price_type, condition, status, attrs_json, lat, lng, contact_hidden, ' +
-      'show_phone, sort_at, created_at, updated_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'show_phone, sort_at, created_at, updated_at, client_id) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     .bind(
       id, country, actor.user.id, value.category_id, value.city_id, slug,
@@ -656,7 +667,7 @@ async function createStory(request: Request, env: Env): Promise<Response> {
       value.price_type ?? 'fixed', value.condition ?? null, status,
       JSON.stringify(storyAttrs(value.attrs ?? {})), value.lat ?? null,
       value.lng ?? null, value.contact_hidden ?? 0, value.show_phone ?? 1,
-      now, now, now,
+      now, now, now, value.client_id ?? null,
     )
     .run();
   const row = await actor.db
@@ -724,8 +735,7 @@ async function viewStory(
   if (viewer && viewer.user.id === row.seller_id) {
     return jsonNoStore({ ok: true, tracked: false, view_count: row.view_count ?? 0 });
   }
-  const ip = request.headers.get('cf-connecting-ip') ??
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
   const actorKey = viewer && viewer.user.country_code === country
     ? `user:${viewer.user.id}` : `ip:${ip}`;
   const actorHash = await sha256Hex(actorKey);

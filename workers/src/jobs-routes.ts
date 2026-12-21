@@ -108,10 +108,11 @@ function resolveRequestCountry(request: Request, url: URL, env: Env): CountryRes
 }
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
-  const length = Number(request.headers.get('content-length') ?? 0);
-  if (Number.isFinite(length) && length > 65536) return null;
   try {
-    const parsed: unknown = await request.json();
+    // Read-then-cap: content-length alone is bypassed by chunked bodies.
+    const text = await request.text();
+    if (text.length > 65536) return null;
+    const parsed: unknown = JSON.parse(text);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>) : null;
   } catch { return null; }
@@ -474,18 +475,23 @@ async function applyToJob(
   const now = Date.now();
   const id = crypto.randomUUID();
   try {
-    await actor.db.prepare(
+    const applied = await actor.db.prepare(
       'INSERT INTO job_applications (id, country_code, listing_id, ' +
       'applicant_id, owner_id, resume_url, resume_file_name, cover_note, ' +
       'screening_questions_json, screening_answers_json, status, ' +
       'status_history_json, created_at, updated_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ' +
+      '(SELECT COUNT(*) FROM job_applications WHERE applicant_id = ? AND created_at > ?) < 50',
     ).bind(
       id, country, listingId, actor.user.id, listing.seller_id, resumeUrl,
       resumeName, valid.value.cover_note, JSON.stringify(questions),
       JSON.stringify(answers), 'submitted',
       JSON.stringify([{ status: 'submitted', at: now }]), now, now,
+      actor.user.id, now - 24 * 60 * 60 * 1000,
     ).run();
+    if ((applied.meta?.changes ?? 0) === 0) {
+      return errorJson(429, 'application_limit', 'application_limit');
+    }
   } catch (err) {
     // Concurrent duplicate lost the UNIQUE race: replay the winner.
     if (!/unique|constraint/i.test(String((err as Error)?.message ?? err))) throw err;

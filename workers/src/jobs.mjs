@@ -98,7 +98,7 @@ export function validateResumeUrl(raw) {
   } catch {
     return null;
   }
-  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+  if (parsed.protocol !== 'https:' ||
       !parsed.hostname || parsed.username || parsed.password) return null;
   return url;
 }

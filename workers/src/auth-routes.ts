@@ -14,6 +14,7 @@
 // goes to the Resend API and requires EMAIL_OTP_FROM as the sender.
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson } from './http.ts';
+import { mfaGateResponse } from './mfa-gate.ts';
 import {
   OTP_CHANNELS,
   OTP_TTL_MS,
@@ -48,6 +49,7 @@ interface ChallengeDbRow {
   id: string;
   channel: string;
   destination: string;
+  purpose: string;
   code_hash: string;
   attempts: number;
   max_attempts: number;
@@ -71,7 +73,9 @@ function present(v: string | undefined): v is string {
 
 async function readBody(request: Request): Promise<OtpBody | null> {
   try {
-    const parsed: unknown = await request.json();
+    const text = await request.text();
+    if (text.length > 65536) return null;
+    const parsed: unknown = JSON.parse(text);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return parsed as OtpBody;
     }
@@ -96,10 +100,9 @@ function resolveCountry(body: OtpBody, env: Env): string | null {
 }
 
 async function ipHash(request: Request, env: Env): Promise<string | null> {
-  const forwarded = request.headers.get('x-forwarded-for');
-  const ip =
-    request.headers.get('cf-connecting-ip') ??
-    (forwarded ? forwarded.split(',')[0]?.trim() : undefined);
+  // Only Cloudflare's own header is trustworthy; x-forwarded-for is
+  // client-spoofable and would let an attacker rotate rate-limit buckets.
+  const ip = request.headers.get('cf-connecting-ip') ?? undefined;
   if (!ip) return null;
   // Peppered with the signing key when present so the stored hash is not a
   // bare, dictionary-reversible hash of the raw IP.
@@ -170,7 +173,7 @@ export async function handleOtpRequest(request: Request, env: Env): Promise<Resp
     return errorJson(400, 'country_unsupported', 'country_unsupported');
   }
   const purpose = body.purpose === undefined ? 'login' : body.purpose;
-  if (purpose !== 'login' && purpose !== 'register') {
+  if (purpose !== 'login' && purpose !== 'register' && purpose !== 'verify_contact') {
     return errorJson(400, 'invalid_purpose', 'invalid_purpose');
   }
   if (!env.DB || !providerConfigured(channel, env) || !present(env.SESSION_SIGNING_KEY)) {
@@ -217,6 +220,12 @@ export async function handleOtpRequest(request: Request, env: Env): Promise<Resp
   }
 
   const challenge = await createOtpChallenge({ channel, destination, nowMs, purpose });
+  // A fresh code supersedes every earlier unconsumed code for this
+  // destination: otherwise consuming the newest resurrects an older
+  // still-valid code as a second login (replay chain).
+  await env.DB.prepare(
+    'UPDATE otp_challenges SET consumed_at = ? WHERE channel = ? AND destination = ? AND consumed_at IS NULL',
+  ).bind(nowMs, channel, destination).run();
   await env.DB.prepare(
     `INSERT INTO otp_challenges
        (id, channel, destination, code_hash, purpose, attempts, max_attempts,
@@ -260,31 +269,51 @@ export async function handleOtpRequest(request: Request, env: Env): Promise<Resp
 
 const USER_COLUMNS = 'id, country_code, display_name, email, phone_e164, role, status';
 
+type IdentityLookup =
+  | { kind: 'user'; user: UserDbRow }
+  | { kind: 'blocked'; status: string }
+  | { kind: 'unverified_email_conflict' }
+  | { kind: 'none' };
+
 async function findUserForIdentity(
   db: D1Database,
   channel: OtpChannel,
   destination: string,
-): Promise<UserDbRow | null> {
+): Promise<IdentityLookup> {
   const provider = channel === 'email' ? 'email_otp' : 'telegram_otp';
   const identity = await db
     .prepare('SELECT user_id FROM identities WHERE provider = ? AND provider_subject = ?')
     .bind(provider, destination)
     .first<{ user_id: string }>();
   if (identity) {
-    return db
-      .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ? AND deleted_at IS NULL`)
+    const user = await db
+      .prepare(`SELECT ${USER_COLUMNS}, deleted_at FROM users WHERE id = ?`)
       .bind(identity.user_id)
-      .first<UserDbRow>();
+      .first<UserDbRow & { deleted_at: number | null }>();
+    // Retained identity of a deleted/banned account must never fork a
+    // fresh account on every login, nor resurrect the old one.
+    if (!user || user.deleted_at !== null || user.status !== 'active') {
+      return { kind: 'blocked', status: user?.status ?? 'deleted' };
+    }
+    return { kind: 'user', user };
   }
   if (channel === 'email') {
-    // Link OTP sign-in to an existing account with the same verified email
-    // (e.g. created socially) instead of forking a second account.
-    return db
-      .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email = ? AND deleted_at IS NULL`)
+    // Link OTP sign-in to an existing account only when that account's
+    // email is already verified. An unverified email on an account
+    // created through another identity is a pre-hijack vector: proving
+    // mailbox ownership must not hand over (or be handed) that account.
+    const user = await db
+      .prepare(
+        `SELECT ${USER_COLUMNS}, email_verified_at FROM users WHERE email = ? AND deleted_at IS NULL`,
+      )
       .bind(destination)
-      .first<UserDbRow>();
+      .first<UserDbRow & { email_verified_at: number | null }>();
+    if (!user) return { kind: 'none' };
+    if (user.status !== 'active') return { kind: 'blocked', status: user.status };
+    if (user.email_verified_at === null) return { kind: 'unverified_email_conflict' };
+    return { kind: 'user', user };
   }
-  return null;
+  return { kind: 'none' };
 }
 
 export async function handleOtpVerify(request: Request, env: Env): Promise<Response> {
@@ -303,7 +332,7 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
 
   const row = await db
     .prepare(
-      `SELECT id, channel, destination, code_hash, attempts, max_attempts,
+      `SELECT id, channel, destination, purpose, code_hash, attempts, max_attempts,
               expires_at, consumed_at
          FROM otp_challenges
         WHERE channel = ? AND destination = ? AND consumed_at IS NULL
@@ -326,11 +355,17 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
     body.code,
     nowMs,
   );
-  if (!verdict.ok || !row) {
-    if (row && verdict.attempts > row.attempts) {
+  const purposeMismatch =
+    row !== null && body.purpose !== undefined && body.purpose !== row.purpose;
+  if (!verdict.ok || !row || purposeMismatch) {
+    if (row && !purposeMismatch && verdict.attempts > row.attempts) {
+      // Atomic increment: concurrent guesses each count, so parallel
+      // requests cannot race past max_attempts on a stale read.
       await db
-        .prepare('UPDATE otp_challenges SET attempts = ? WHERE id = ? AND consumed_at IS NULL')
-        .bind(verdict.attempts, row.id)
+        .prepare(
+          'UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL AND attempts < max_attempts',
+        )
+        .bind(row.id)
         .run();
     }
     // One generic error: expired vs locked vs wrong is not distinguishable.
@@ -339,7 +374,14 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
     });
   }
 
-  let user = await findUserForIdentity(db, channel, destination);
+  const lookup = await findUserForIdentity(db, channel, destination);
+  if (lookup.kind === 'blocked') {
+    return errorJson(403, 'account_not_active', 'account_not_active');
+  }
+  if (lookup.kind === 'unverified_email_conflict') {
+    return errorJson(409, 'email_link_requires_signin', 'email_link_requires_signin');
+  }
+  let user: UserDbRow | null = lookup.kind === 'user' ? lookup.user : null;
   if (!user) {
     // users.country_code FKs into countries; if the country is not seeded
     // yet, say so (503) BEFORE consuming the code so it stays usable.
@@ -392,7 +434,8 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
       user = newUser;
     } catch {
       // Unique-email race: another request created/linked the account first.
-      user = await findUserForIdentity(db, channel, destination);
+      const raced = await findUserForIdentity(db, channel, destination);
+      user = raced.kind === 'user' ? raced.user : null;
       if (!user) return errorJson(500, 'internal_error', 'internal_error');
     }
   }
@@ -402,28 +445,47 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
   }
 
   const provider = channel === 'email' ? 'email_otp' : 'telegram_otp';
+  const existingIdentity = await db
+    .prepare('SELECT user_id FROM identities WHERE provider = ? AND provider_subject = ?')
+    .bind(provider, destination)
+    .first<{ user_id: string }>();
+  if (existingIdentity && existingIdentity.user_id !== user.id) {
+    return errorJson(409, 'identity_already_linked', 'identity_already_linked');
+  }
+  if (!existingIdentity) {
+    try {
+      await db
+        .prepare(
+          `INSERT INTO identities
+             (id, user_id, provider, provider_subject, email, phone_e164,
+              linked_at, last_used_at)
+           VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+        )
+        .bind(
+          crypto.randomUUID(),
+          user.id,
+          provider,
+          destination,
+          channel === 'email' ? destination : null,
+          nowMs,
+          nowMs,
+        )
+        .run();
+    } catch {
+      const raced = await db
+        .prepare('SELECT user_id FROM identities WHERE provider = ? AND provider_subject = ?')
+        .bind(provider, destination)
+        .first<{ user_id: string }>();
+      if (!raced || raced.user_id !== user.id) {
+        return errorJson(409, 'identity_already_linked', 'identity_already_linked');
+      }
+    }
+  }
   await db
     .prepare(
-      `INSERT OR IGNORE INTO identities
-         (id, user_id, provider, provider_subject, email, phone_e164,
-          linked_at, last_used_at)
-       VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+      'UPDATE identities SET last_used_at = ? WHERE provider = ? AND provider_subject = ? AND user_id = ?',
     )
-    .bind(
-      crypto.randomUUID(),
-      user.id,
-      provider,
-      destination,
-      channel === 'email' ? destination : null,
-      nowMs,
-      nowMs,
-    )
-    .run();
-  await db
-    .prepare(
-      'UPDATE identities SET last_used_at = ? WHERE provider = ? AND provider_subject = ?',
-    )
-    .bind(nowMs, provider, destination)
+    .bind(nowMs, provider, destination, user.id)
     .run();
   await db
     .prepare(
@@ -435,6 +497,9 @@ export async function handleOtpVerify(request: Request, env: Env): Promise<Respo
     )
     .bind(nowMs, nowMs, channel, nowMs, user.id)
     .run();
+
+  const mfaGate = await mfaGateResponse(env, db, user);
+  if (mfaGate) return mfaGate;
 
   const sessionId = crypto.randomUUID();
   const accessToken = await signSessionJwt(
@@ -506,7 +571,35 @@ export async function authenticateRequest(request: Request, env: Env): Promise<A
     nowMs: Date.now(),
     expectedType: 'access',
   });
-  return verdict.ok && verdict.claims
-    ? { state: 'valid', claims: verdict.claims }
-    : { state: 'invalid' };
+  if (!verdict.ok || !verdict.claims) return { state: 'invalid' };
+  // A JWT alone is not a session: logout / revoke / logout-all / account
+  // deletion must kill the access token immediately, on Phase 2 routes
+  // exactly as on Phase 1 routes (session-account authenticate()).
+  const claims = verdict.claims;
+  if (typeof claims.sid !== 'string' || !claims.sid) return { state: 'invalid' };
+  const country = parseSupportedCountry(
+    typeof claims.country === 'string' ? claims.country : null,
+  );
+  const db =
+    (country ? (env as unknown as Record<string, D1Database | undefined>)[`DB_${country}`] : undefined) ??
+    env.DB;
+  if (!db) return { state: 'unverifiable' };
+  const session = await db
+    .prepare(
+      'SELECT user_id, token_hash, expires_at, revoked_at FROM sessions WHERE id = ?',
+    )
+    .bind(claims.sid)
+    .first<{
+      user_id: string; token_hash: string; expires_at: number; revoked_at: number | null;
+    }>();
+  if (
+    !session ||
+    session.user_id !== claims.sub ||
+    session.revoked_at !== null ||
+    session.expires_at <= Date.now() ||
+    session.token_hash !== (await sha256Hex(token))
+  ) {
+    return { state: 'invalid' };
+  }
+  return { state: 'valid', claims };
 }

@@ -505,7 +505,7 @@ export async function exchangeCode({
   }
   let res;
   try {
-    res = await fetchImpl(cfg.meta.tokenEndpoint, { method: 'POST', headers, body: form.toString() });
+    res = await fetchImpl(cfg.meta.tokenEndpoint, { method: 'POST', headers, body: form.toString(), signal: AbortSignal.timeout(10000) });
   } catch {
     return { ok: false, status: 502, code: 'provider_unreachable', provider: p };
   }
@@ -548,7 +548,7 @@ export async function exchangeCode({
 export function createJwksCache({ fetchImpl = fetch, ttlMs = JWKS_CACHE_TTL_MS } = {}) {
   const entries = new Map(); // uri -> { keys: Map(kid->jwk), fetchedAtMs }
   async function load(uri, nowMs) {
-    const res = await fetchImpl(uri, { headers: { accept: 'application/json' } });
+    const res = await fetchImpl(uri, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
     if (!res.ok) throw new Error('jwks_fetch_failed:' + res.status);
     const body = await res.json();
     const keys = new Map();
@@ -565,9 +565,17 @@ export function createJwksCache({ fetchImpl = fetch, ttlMs = JWKS_CACHE_TTL_MS }
         entry = { keys: await load(uri, nowMs), fetchedAtMs: nowMs };
       }
       if (!entry.keys.has(kid)) {
-        // Unknown kid: providers rotate keys; refresh exactly once.
+        // Unknown kid: providers rotate keys; refresh once, then
+        // negative-cache the miss for 60s so forged kids cannot force
+        // a JWKS fetch per request (amplification).
+        if (entry.missAtMs && nowMs - entry.missAtMs < 60000) return null;
         const keys = await load(uri, nowMs);
-        return keys.get(kid) ?? null;
+        if (!keys.has(kid)) {
+          const e = entries.get(uri);
+          if (e) e.missAtMs = nowMs;
+          return null;
+        }
+        return keys.get(kid);
       }
       return entry.keys.get(kid);
     },
@@ -597,7 +605,7 @@ export async function verifyIdToken({
   const fail = (reason) => ({ ok: false, reason, claims: null });
   const p = isSocialProvider(provider);
   if (!p || !PROVIDER_META[p].jwksUri) return fail('provider_has_no_id_token');
-  if (!present(idToken)) return fail('missing_id_token');
+  if (!present(idToken) || String(idToken).length > 16384) return fail('missing_id_token');
   const parts = String(idToken).split('.');
   if (parts.length !== 3) return fail('malformed');
   let header;
@@ -724,6 +732,7 @@ export async function fetchUserProfile({
   try {
     res = await fetchImpl(PROVIDER_META[p].userinfoEndpoint, {
       headers: { authorization: 'Bearer ' + accessToken, accept: 'application/json' },
+      signal: AbortSignal.timeout(10000),
     });
   } catch {
     return { ok: false, status: 502, code: 'provider_unreachable', provider: p };
@@ -850,22 +859,31 @@ export async function handleSocialAuthStart(request, env = {}, provider, deps = 
       ...(result.code === 'unsupported_country' ? { supported_countries: [...SUPPORTED_COUNTRIES] } : {}),
     });
   }
+  // Bind the state to THIS browser (login-CSRF guard): the callback
+  // must present the same state in an HttpOnly cookie set here. An
+  // attacker who initiates a flow cannot plant this cookie in a
+  // victim's browser, so their code+state cannot log the victim in.
+  const stateCookie =
+    'oauth_state=' + result.state +
+    '; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=600';
   if (url.searchParams.get('format') === 'json') {
     return jsonResponse({
       provider: result.provider,
       authorization_url: result.url,
       expires_at: result.expiresAtMs,
-    });
+    }, 200, { 'set-cookie': stateCookie });
   }
   return new Response(null, {
     status: 302,
-    headers: { location: result.url, 'cache-control': 'no-store' },
+    headers: { location: result.url, 'cache-control': 'no-store', 'set-cookie': stateCookie },
   });
 }
 
 async function readCallbackParams(request) {
   const url = new URL(request.url);
   const params = new Map(url.searchParams);
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declared) && declared > 65536) return null;
   if (request.method === 'POST') {
     const contentType = request.headers.get('content-type') ?? '';
     try {
@@ -897,6 +915,13 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   }
   const params = await readCallbackParams(request);
   if (!params) return errorResponse(400, 'invalid_callback', { provider: p });
+  const cookieState = /(?:^|;\s*)oauth_state=([^;]+)/.exec(
+    request.headers.get('cookie') ?? '',
+  )?.[1];
+  if (!cookieState || !params.get('state') ||
+      !timingSafeEqualBytes(encoder.encode(cookieState), encoder.encode(params.get('state')))) {
+    return errorResponse(400, 'invalid_state', { provider: p, reason: 'state_cookie_mismatch' });
+  }
   if (params.has('error')) {
     const providerError = sanitizedProviderError({ error: params.get('error') });
     return errorResponse(400, 'provider_error', { provider: p, provider_error: providerError });
@@ -993,17 +1018,35 @@ export async function handleSocialAuthCallback(request, env = {}, provider, deps
   }
 
   let user = null;
-  if (plan.action === 'login') {
-    user = identityUser;
-  } else if (plan.action === 'link_and_login') {
-    if (!deps.linkIdentity) return errorResponse(501, 'persistence_not_wired', { provider: p });
-    await deps.linkIdentity(plan.userId, profile);
-    user = emailUser;
-  } else if (plan.action === 'create_user') {
-    if (!deps.createUser) return errorResponse(501, 'persistence_not_wired', { provider: p });
-    user = await deps.createUser(plan);
+  try {
+    if (plan.action === 'login') {
+      user = identityUser;
+    } else if (plan.action === 'link_and_login') {
+      if (!deps.linkIdentity) return errorResponse(501, 'persistence_not_wired', { provider: p });
+      await deps.linkIdentity(plan.userId, profile);
+      user = emailUser;
+    } else if (plan.action === 'create_user') {
+      if (!deps.createUser) return errorResponse(501, 'persistence_not_wired', { provider: p });
+      user = await deps.createUser(plan);
+    }
+  } catch (err) {
+    // Unique-index race (concurrent first login): re-resolve once
+    // against the winner instead of 500ing or forking an account.
+    if (!/unique|constraint/i.test(String(err?.message ?? err))) throw err;
+    const winner = await deps.findIdentityUser(p, profile.subject);
+    if (!winner) return errorResponse(409, 'identity_conflict', { provider: p });
+    if (!userActive(winner)) return errorResponse(403, 'account_not_active', { provider: p });
+    user = winner;
+    plan.action = 'login';
+    plan.userId = winner.id;
+    plan.homeCountry = userCountry(winner);
   }
   const session = deps.issueSession ? await deps.issueSession(user, plan) : null;
+  if (deps.issueSession && !session) {
+    // Inactive/deleted between resolution and issuance: never 200 ok
+    // without a session.
+    return errorResponse(403, 'account_not_active', { provider: p });
+  }
   return jsonResponse({
     ok: true,
     provider: p,

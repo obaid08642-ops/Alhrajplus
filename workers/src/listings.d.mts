@@ -47,6 +47,7 @@ export interface ListingInputValue {
   contact_hidden?: number;
   show_phone?: number;
   draft?: boolean;
+  client_id?: string;
 }
 export declare function validateListingInput(
   body: unknown,

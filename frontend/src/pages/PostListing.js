@@ -560,8 +560,11 @@ export default function PostListing() {
         // by re-encode, small WebP skipped, original on failure.
         // Pre-generated sizes keep us off Cloudflare Image
         // Transformations (per-unique-image cost) on free R2.
-        const { file: compressed, thumbFile } =
+        const { file: compressed, thumbFile, error } =
             await compressImageFile(file);
+        if (!compressed) {
+            throw new Error(tr("تعذر قراءة الصورة، جرّب صورة أخرى"));
+        }
         const out = await xhrUpload(compressed, "image", onProgress);
         if (thumbFile && onThumb) {
             try {
