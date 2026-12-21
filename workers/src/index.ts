@@ -41,6 +41,7 @@ import { handleJobsRoute } from './jobs-routes.ts';
 import { handleGroupARoute } from './groupa-routes.ts';
 import { handleGroupBRoute } from './groupb-routes.ts';
 import { handleGroupCRoute } from './groupc-routes.ts';
+import { handleMediaRoute } from './media-routes.ts';
 
 export { ChatDO } from './chat-do.ts';
 
@@ -115,6 +116,12 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
 
   const phase1 = await handlePhase1Request(request, env);
   if (phase1) return phase1;
+
+  // Phase 3 media (R2): owns /api/media/*, /api/cloudinary/signature,
+  // /api/admin/media-cleanup/*, /api/og/listing/*; returns null for
+  // short-videos/image-search/meta/search-log (group C keeps them).
+  const mediaResponse = await handleMediaRoute(request, env, url);
+  if (mediaResponse !== null) return mediaResponse;
 
   const listingsResponse = await handleListingsRoute(request, env, url);
   if (listingsResponse !== null) return listingsResponse;
