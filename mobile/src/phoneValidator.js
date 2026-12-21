@@ -20,16 +20,29 @@ const RULES = {
     OM: { dial: "968", len: [8], re: /^[79]\d{7}$/, label: "+968 XXXXXXXX" },
 };
 
+function cleanCountryCode(countryCode) {
+    // "sa"/" SA " is still Saudi Arabia; a non-string/empty code falls back
+    // to the documented SA default instead of bypassing every country rule
+    // through the loose E.164 fallback. A real unknown code ("FR") keeps it.
+    if (typeof countryCode !== "string" || !countryCode.trim()) return "SA";
+    return countryCode.trim().toUpperCase();
+}
+
 export function validatePhone(rawPhone, countryCode = "SA") {
     // Arabic/Persian digits (Arabic keyboard, paste from contacts)
     // must survive: \D alone would strip them to an empty string.
-    let digits = toLatinDigits(rawPhone || "").replace(/\D/g, "");
+    let raw = rawPhone;
+    if (typeof raw === "number") raw = Number.isFinite(raw) ? String(raw) : "";
+    if (typeof raw !== "string") raw = "";
+    // Trailing extension digits are not part of the subscriber number.
+    raw = raw.replace(/(?:ext\.?|extension|\u062a\u062d\u0648\u064a\u0644\u0629|\u062f\u0627\u062e\u0644\u064a)\s*[:#]?\s*[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]+\s*$/i, "");
+    let digits = toLatinDigits(raw).replace(/\D/g, "");
     if (!digits) return { ok: false, error: "أدخل رقم الجوال" };
-    const rule = RULES[countryCode];
+    const rule = RULES[cleanCountryCode(countryCode)];
     // Pasted international form (+966…, 00966…) for the selected
     // country is the same subscriber number — strip the dial code
     // when what remains is a valid national length.
-    if (digits.startsWith("00")) digits = digits.slice(2);
+    while (digits.startsWith("00")) digits = digits.slice(2);
     if (rule && digits.startsWith(rule.dial)
         && rule.len.includes(digits.length - rule.dial.length)) {
         digits = digits.slice(rule.dial.length);
@@ -52,5 +65,5 @@ export function validatePhone(rawPhone, countryCode = "SA") {
 }
 
 export function phoneExampleFor(countryCode = "SA") {
-    return RULES[countryCode]?.label || "";
+    return RULES[cleanCountryCode(countryCode)]?.label || "";
 }
