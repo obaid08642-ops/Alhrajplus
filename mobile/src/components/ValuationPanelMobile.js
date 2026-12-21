@@ -26,6 +26,63 @@ export const DAYS_BAND_LABELS = {
     slow: "يأخذ وقتاً أطول للبيع", // i18n-data: t() key
 };
 
+
+// Malformed-payload guards: a valuation is a trust surface, so only
+// real finite numbers in a sane order may render — never coerced
+// booleans/arrays/hex strings, prototype label lookups, or a stale
+// previous listing's estimate under a new listing id.
+const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const moneyNum = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1e12 ? v : null);
+const countNum = (v) => (typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 1e9 ? v : null);
+const dayNum = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 36500 ? v : null);
+const ownLabel = (map, key) => (typeof key === "string"
+    && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null);
+
+export function valuationView(payload) {
+    const data = isRecord(payload) ? payload : null;
+    let estimate = null;
+    if (isRecord(data?.estimate)) {
+        const p25 = moneyNum(data.estimate.p25);
+        const median = moneyNum(data.estimate.median);
+        const p75 = moneyNum(data.estimate.p75);
+        const samples = countNum(data.estimate.samples);
+        if (p25 !== null && median !== null && p75 !== null && samples !== null
+            && p25 <= median && median <= p75) {
+            estimate = { p25, median, p75, samples,
+                confidenceKey: ownLabel(CONFIDENCE_LABELS, data.estimate.confidence) };
+        }
+    }
+    let days = null;
+    if (isRecord(data?.expected_days_to_sell)) {
+        const median = dayNum(data.expected_days_to_sell.median_days);
+        if (median !== null) {
+            const p25 = dayNum(data.expected_days_to_sell.p25_days);
+            const p75 = dayNum(data.expected_days_to_sell.p75_days);
+            days = { median,
+                range: (p25 !== null && p75 !== null && p25 <= median && median <= p75)
+                    ? [p25, p75] : null,
+                bandKey: ownLabel(DAYS_BAND_LABELS, data.expected_days_to_sell.band),
+                samples: countNum(data.expected_days_to_sell.samples) };
+        }
+    }
+    const band = isRecord(data?.position) && typeof data.position.band === "string"
+        && data.position.band.trim() && data.position.band.length <= 32
+        ? data.position.band.trim() : null;
+    return { data, estimate, days, band,
+        insufficient: data?.estimate_reason === "insufficient_samples"
+            || data?.reason === "insufficient_samples" };
+}
+
+export function listingIdPath(listingId) {
+    if (typeof listingId === "number" && Number.isSafeInteger(listingId) && listingId > 0) {
+        return String(listingId);
+    }
+    if (typeof listingId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(listingId.trim())) {
+        return listingId.trim();
+    }
+    return null;
+}
+
 export function allValuationLabelKeys() {
     return [
         ...Object.values(CONFIDENCE_LABELS),
@@ -37,15 +94,14 @@ export function allValuationLabelKeys() {
 export function ExpectedDaysLineMobile({ days }) {
     const { t } = useI18n();
     const fmt = useMoneyFormatter();
-    if (!days || typeof days.median_days !== "number"
-        || !Number.isFinite(days.median_days) || days.median_days < 0) return null;
-    const bandKey = DAYS_BAND_LABELS[days.band];
-    const text = `${t("مدة البيع المتوقعة")}: ${fmt(Math.round(days.median_days))} ${t("يوم")}`
-        + (Number.isFinite(Number(days.p25_days)) && Number.isFinite(Number(days.p75_days))
-            ? ` (${fmt(Math.round(days.p25_days))} – ${fmt(Math.round(days.p75_days))} ${t("يوم")})`
+    const view = valuationView({ expected_days_to_sell: days }).days;
+    if (!view) return null;
+    const text = `${t("مدة البيع المتوقعة")}: ${fmt(Math.round(view.median))} ${t("يوم")}`
+        + (view.range
+            ? ` (${fmt(Math.round(view.range[0]))} – ${fmt(Math.round(view.range[1]))} ${t("يوم")})`
             : "")
-        + (bandKey ? ` — ${t(bandKey)}` : "")
-        + (days.samples ? ` · ${fmt(days.samples)} ${t("إعلان مباع فعلياً")}` : "");
+        + (view.bandKey ? ` — ${t(view.bandKey)}` : "")
+        + (view.samples ? ` · ${fmt(view.samples)} ${t("إعلان مباع فعلياً")}` : "");
     return (
         <View testID="expected-days-to-sell" style={s.daysRow}>
             <Clock size={14} color={colors.primaryHover} />
@@ -59,27 +115,33 @@ export default function ValuationPanelMobile({ listingId, currency }) {
     const fmt = useMoneyFormatter();
     const [data, setData] = useState(null);
     const [loaded, setLoaded] = useState(false);
+    const idPath = listingIdPath(listingId);
     useEffect(() => {
-        if (!listingId) return undefined;
+        setData(null);
+        setLoaded(false);
+        if (!idPath) return undefined;
         let cancelled = false;
-        api.get(`/listings/${listingId}/valuation`)
-            .then(({ data: payload }) => {
-                if (!cancelled) { setData(payload || null); setLoaded(true); }
+        Promise.resolve()
+            .then(() => api.get(`/listings/${idPath}/valuation`))
+            .then((res) => {
+                if (!cancelled) {
+                    setData(isRecord(res?.data) ? res.data : null);
+                    setLoaded(true);
+                }
             })
             .catch(() => { if (!cancelled) setLoaded(true); });
         return () => { cancelled = true; };
-    }, [listingId]);
+    }, [idPath]);
 
-    if (!loaded) return null;
-    const estimate = data?.estimate || null;
-    const days = data?.expected_days_to_sell || null;
-    const position = data?.position || null;
+    if (!loaded || !idPath) return null;
+    const view = valuationView(data);
+    const estimate = view.estimate;
+    const days = view.days;
 
     // Honest empty state only when the backend actually answered with
     // the insufficient-samples reason; a failed/non-public fetch hides.
     if (!estimate && !days) {
-        if (data?.estimate_reason !== "insufficient_samples"
-            && data?.reason !== "insufficient_samples") return null;
+        if (!view.insufficient) return null;
         return (
             <View testID="valuation-panel-empty" style={[s.panel, s.panelRow]}>
                 <Scale size={16} color={colors.primaryHover} />
@@ -91,14 +153,14 @@ export default function ValuationPanelMobile({ listingId, currency }) {
         );
     }
 
-    const sentence = position?.band === "deal"
+    const sentence = view.band === "deal"
         ? t("أقل من أسعار إعلانات مشابهة في دولتك")
-        : position?.band === "high"
+        : view.band === "high"
             ? t("أعلى من أسعار إعلانات مشابهة في دولتك")
-            : position
+            : view.band
                 ? t("قريب من أسعار إعلانات مشابهة في دولتك")
                 : null;
-    const confidenceKey = estimate ? CONFIDENCE_LABELS[estimate.confidence] : null;
+    const confidenceKey = estimate ? estimate.confidenceKey : null;
     currency = currencySymbol(data?.currency_code, currency);
     const sep = lang === "ar" ? "، " : ", "; // i18n-data: list separator
     const estimateText = estimate
@@ -127,7 +189,7 @@ export default function ValuationPanelMobile({ listingId, currency }) {
                     {estimateText}
                 </Text>
             )}
-            {!!days && <ExpectedDaysLineMobile days={days} />}
+            {!!days && <ExpectedDaysLineMobile days={data.expected_days_to_sell} />}
         </View>
     );
 }
