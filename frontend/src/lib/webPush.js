@@ -21,35 +21,59 @@ function urlBase64ToUint8Array(base64) {
 }
 
 function subToJSON(sub) {
-    const j = sub.toJSON();
+    const j = typeof sub?.toJSON === "function" ? sub.toJSON() : null;
+    if (!j || typeof j !== "object" || Array.isArray(j) ||
+        typeof j.endpoint !== "string" || !j.endpoint ||
+        !j.keys || typeof j.keys !== "object" || Array.isArray(j.keys)) {
+        throw new Error("invalid_subscription");
+    }
     return { endpoint: j.endpoint, keys: j.keys };
 }
 
+// A thrown value is not always an Error: api layers can reject with
+// null, a string, or an object whose detail/message is not a string.
+// The documented contract is { ok: false, reason } with a string reason.
+function reasonOf(e, fallback = "error") {
+    const detail = e?.response?.data?.detail;
+    if (typeof detail === "string" && detail) return detail;
+    if (typeof e === "string" && e) return e;
+    if (typeof e?.message === "string" && e.message) return e.message;
+    return fallback;
+}
+
 export function isWebPushSupported() {
-    if (typeof window === "undefined") return false;
-    // Push API requires a Secure Context (HTTPS or localhost).
-    if (window.isSecureContext === false) return false;
-    return (
-        "serviceWorker" in navigator &&
-        "PushManager" in window &&
-        "Notification" in window
-    );
+    try {
+        if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+        // Push API requires a Secure Context (HTTPS or localhost).
+        if (window.isSecureContext === false) return false;
+        return (
+            "serviceWorker" in navigator &&
+            "PushManager" in window &&
+            "Notification" in window
+        );
+    } catch (_) {
+        return false;
+    }
 }
 
 // Detailed reason — helps users understand WHY their browser is unsupported.
 export function getWebPushUnsupportedReason() {
-    if (typeof window === "undefined") return "no-window";
+    try {
+    if (typeof window === "undefined" || typeof navigator === "undefined") return "no-window";
     if (window.isSecureContext === false) return "insecure-context";
     if (!("serviceWorker" in navigator)) return "no-service-worker";
     if (!("PushManager" in window)) return "no-push-api";
     if (!("Notification" in window)) return "no-notification-api";
     return null;
+    } catch (_) {
+        return "unsupported";
+    }
 }
 
 export async function getWebPushStatus() {
     if (!isWebPushSupported()) return "unsupported";
-    if (Notification.permission === "denied") return "denied";
     try {
+        if (Notification.permission === "denied") return "denied";
         const reg = await navigator.serviceWorker.getRegistration("/sw.js");
         if (!reg) return Notification.permission === "granted" ? "granted-unsubscribed" : "default";
         const sub = await reg.pushManager.getSubscription();
@@ -84,8 +108,12 @@ export async function subscribeWebPush() {
 
         // 4. Fetch VAPID public key
         const { data } = await api.get("/push/web/vapid-public-key");
-        const vapid = data?.public_key;
-        if (!vapid) return { ok: false, reason: "no_vapid_key" };
+        const vapid = typeof data?.public_key === "string"
+            ? data.public_key.trim() : "";
+        if (!vapid || !/^[A-Za-z0-9_-]+={0,2}$/.test(vapid) ||
+            vapid.replace(/=+$/, "").length % 4 === 1) {
+            return { ok: false, reason: "no_vapid_key" };
+        }
 
         sub = await reg.pushManager.subscribe({
             userVisibleOnly: true,
@@ -100,7 +128,7 @@ export async function subscribeWebPush() {
     } catch (e) {
         // eslint-disable-next-line no-console
         console.error("[webpush] subscribe failed", e);
-        return { ok: false, reason: e.message || "error" };
+        return { ok: false, reason: reasonOf(e) };
     }
 }
 
@@ -116,7 +144,7 @@ export async function unsubscribeWebPush() {
         }
         return { ok: true };
     } catch (e) {
-        return { ok: false, reason: e.message };
+        return { ok: false, reason: reasonOf(e) };
     }
 }
 
@@ -125,6 +153,6 @@ export async function sendTestPush() {
         await api.post("/push/test");
         return { ok: true };
     } catch (e) {
-        return { ok: false, reason: e?.response?.data?.detail || e.message };
+        return { ok: false, reason: reasonOf(e) };
     }
 }
