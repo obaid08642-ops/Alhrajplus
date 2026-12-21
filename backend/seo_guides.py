@@ -721,8 +721,17 @@ GUIDES = [
 GUIDE_SLUGS = tuple(guide["slug"] for guide in GUIDES)
 
 
+def _clean_key(value) -> str:
+    """Exact-string key only: bool/number/dict/list/bytes/huge-int
+    inputs fail closed to "" instead of being str()-minted into a
+    slug/category/path (or crashing on int->str digit limits)."""
+    return value.strip().lower() if isinstance(value, str) else ""
+
+
 def guide_by_slug(slug: str):
-    key = str(slug or "").strip().lower()
+    key = _clean_key(slug)
+    if not key:
+        return None
     for guide in GUIDES:
         if guide["slug"] == key:
             return guide
@@ -730,22 +739,48 @@ def guide_by_slug(slug: str):
 
 
 def guides_for_category(category: str) -> list:
-    key = str(category or "").strip().lower()
+    key = _clean_key(category)
+    if not key:
+        return []
     return [guide for guide in GUIDES if key in guide["categories"]]
 
 
 def guide_path(slug: str) -> str:
-    return f"/guides/{str(slug or '').strip().lower()}"
+    return f"/guides/{_clean_key(slug)}"
+
+
+def _str_items(value) -> list:
+    # A bare string is one malformed container, not its characters.
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [item for item in value if isinstance(item, str)]
+
+
+def _str_pairs(value) -> list:
+    if not isinstance(value, (list, tuple)):
+        return []
+    parts = []
+    for item in value:
+        if isinstance(item, (list, tuple)) and len(item) == 2:
+            parts.extend(part for part in item if isinstance(part, str))
+    return parts
 
 
 def guide_word_count(guide: dict) -> int:
-    parts = [guide["title_ar"], guide["description_ar"]]
-    for section in guide["sections"]:
-        parts.append(section["heading"])
-        parts.extend(section["paragraphs"])
-        parts.extend(section["bullets"])
-    for name, text in guide["steps"]:
-        parts.extend([name, text])
-    for question, answer in guide["faqs"]:
-        parts.extend([question, answer])
+    if not isinstance(guide, dict):
+        return 0
+    parts = [guide.get("title_ar"), guide.get("description_ar")]
+    parts = [part for part in parts if isinstance(part, str)]
+    sections = guide.get("sections")
+    if isinstance(sections, (list, tuple)):
+        for section in sections:
+            if not isinstance(section, dict):
+                continue
+            heading = section.get("heading")
+            if isinstance(heading, str):
+                parts.append(heading)
+            parts.extend(_str_items(section.get("paragraphs")))
+            parts.extend(_str_items(section.get("bullets")))
+    parts.extend(_str_pairs(guide.get("steps")))
+    parts.extend(_str_pairs(guide.get("faqs")))
     return len(" ".join(parts).split())

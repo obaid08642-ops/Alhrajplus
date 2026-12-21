@@ -40,15 +40,37 @@ POINTS = {
 REPORT_PENALTY_EACH = 10
 REPORT_PENALTY_CAP = 40
 
+
+def _strict_int(value):
+    """Int from a stored value, or None when malformed.
+
+    Bool and fractional floats are malformed, never a real count/day:
+    True must not mint 1 sold/rating/report, and 1.9 must not mint a
+    1-day listing lifetime. Integer floats and numeric strings keep
+    their existing meaning."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer():
+            return None
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
 def _safe_count(value) -> int:
     """Stored counts: huge/non-finite/malformed degrade to a capped
     non-negative int, never crash trust rendering (500)."""
-    try:
-        if isinstance(value, float) and not math.isfinite(value):
-            return 0
-        return max(0, min(int(value or 0), 1_000_000_000))
-    except (TypeError, ValueError, OverflowError):
+    number = _strict_int(value)
+    if number is None:
         return 0
+    return max(0, min(number, 1_000_000_000))
 
 
 def _safe_rating_avg(value) -> float:
@@ -317,21 +339,14 @@ def lifecycle_config(stored: Optional[dict]) -> dict:
     raw_lifetimes = stored.get("lifetimes")
     if isinstance(raw_lifetimes, dict):
         for key, value in raw_lifetimes.items():
-            if isinstance(value, bool):
-                continue
-            try:
-                days = int(value)
-            except (TypeError, ValueError, OverflowError):
-                continue
-            if 1 <= days <= 365:
+            days = _strict_int(value)
+            if days is not None and 1 <= days <= 365:
                 lifetimes[str(key)] = days
     def _int(name, default, lo, hi):
-        if isinstance(stored.get(name), bool):
+        number = _strict_int(stored.get(name))
+        if number is None:
             return default
-        try:
-            return max(lo, min(hi, int(stored.get(name))))
-        except (TypeError, ValueError, OverflowError):
-            return default
+        return max(lo, min(hi, number))
     masked = stored.get("masked_numbers")
     masked = masked if isinstance(masked, dict) else {}
     return {
@@ -363,15 +378,21 @@ def lifecycle_config(stored: Optional[dict]) -> dict:
 
 
 def lifetime_days(category: Optional[str], config: Optional[dict] = None) -> int:
-    cfg = config or lifecycle_config(None)
-    if isinstance((cfg.get("lifetimes") or {}).get(str(category or "")),
-                  bool):
-        return DEFAULT_LIFETIME_DAYS
-    try:
-        days = int(cfg["lifetimes"].get(str(category or ""),
-                                        cfg["default_lifetime_days"]))
-    except (TypeError, ValueError, OverflowError):
-        return DEFAULT_LIFETIME_DAYS
+    # Malformed stored config (non-dict config/lifetimes, missing or
+    # fractional default) fails closed to the defaults, never crashes
+    # expiry computation and never mints a truncated 1-day lifetime.
+    cfg = config if isinstance(config, dict) else {}
+    if not cfg and config is None:
+        cfg = lifecycle_config(None)
+    fallback = _strict_int(cfg.get("default_lifetime_days"))
+    fallback = (max(1, min(fallback, 365)) if fallback is not None
+                else DEFAULT_LIFETIME_DAYS)
+    lifetimes = cfg.get("lifetimes")
+    if not isinstance(lifetimes, dict):
+        return fallback
+    days = _strict_int(lifetimes.get(str(category or "")))
+    if days is None:
+        return fallback
     return max(1, min(days, 365))
 
 
@@ -409,13 +430,17 @@ def days_left(listing: dict, now: Optional[datetime] = None) -> Optional[int]:
 
 def needs_expiry_reminder(listing: dict, now: datetime,
                           config: Optional[dict] = None) -> bool:
-    cfg = config or lifecycle_config(None)
+    cfg = config if isinstance(config, dict) else {}
+    reminder_days = _strict_int(cfg.get("reminder_days"))
+    reminder_days = (max(0, min(reminder_days, 30))
+                     if reminder_days is not None
+                     else DEFAULT_REMINDER_DAYS)
     if str(listing.get("status") or "active").lower() != "active":
         return False
     expires = _parse_dt(listing.get("expires_at"))
     if not expires or expires <= now:
         return False
-    if expires - now > timedelta(days=cfg["reminder_days"]):
+    if expires - now > timedelta(days=reminder_days):
         return False
     # One reminder per expiry value; renew resets it.
     return listing.get("expiry_reminded_for") != listing.get("expires_at")

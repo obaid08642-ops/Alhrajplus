@@ -3675,18 +3675,35 @@ _apply_country_overrides()
 
 def ar_label(node, country=None):
     """Arabic label for a taxonomy node in `country` (fallback generic)."""
-    if country:
-        override = (node.get("label_ar_by_country") or {}).get(country)
-        if override:
+    if not isinstance(node, dict):
+        return ""
+    if isinstance(country, str) and country:
+        overrides = node.get("label_ar_by_country")
+        override = overrides.get(country) if isinstance(overrides, dict) else None
+        if isinstance(override, str) and override:
             return override
-    return (node.get("labels") or {}).get("ar", "")
+    labels = node.get("labels")
+    label = labels.get("ar", "") if isinstance(labels, dict) else ""
+    return label if isinstance(label, str) else ""
 
 
 def node_visible_in_country(node, country):
     """True when node has no country scope or includes `country`.
     country=None (generic/admin payload) sees everything."""
+    if not isinstance(node, dict):
+        return False
     countries = node.get("countries")
-    return not countries or country is None or country in countries
+    if not countries:
+        return True
+    if country is None:
+        return True
+    # A stored string scope ("EG") must match exactly, never as a
+    # substring ("G" / "EG" in "EGYPT" leaked across markets).
+    if isinstance(countries, str):
+        return country == countries
+    if isinstance(countries, (list, tuple, set, frozenset)):
+        return country in countries
+    return False
 
 
 def search_synonym_terms(category_key, subcategory_key, custom_fields):
@@ -3780,11 +3797,11 @@ def synonym_groups():
 
 
 def get_category(key):
-    return _CATEGORIES_BY_KEY.get(key)
+    return _CATEGORIES_BY_KEY.get(key) if isinstance(key, str) else None
 
 
 def subcategory_owner(sub_key):
-    return _SUBCATEGORY_OWNER.get(sub_key)
+    return _SUBCATEGORY_OWNER.get(sub_key) if isinstance(sub_key, str) else None
 
 
 # ============================================================================
@@ -4432,6 +4449,12 @@ def catalog_payload(name, lang="ar", brand=None, model=None, country=None):
     clients consume one catalog endpoint instead of the legacy
     /meta/car-* and /meta/phone-* routes.
     """
+    if not isinstance(name, str):
+        return None
+    if not isinstance(brand, str):
+        brand = None
+    if not isinstance(model, str):
+        model = None
     if lang not in LANGS:
         lang = "ar"
     if name in ("cars", "phones"):
@@ -4738,17 +4761,23 @@ SPEC_LEGACY_KEY_FALLBACKS = {
 
 def node_label(node, lang="ar", country=None):
     """Localized (+ dialect for ar) label of a taxonomy node."""
-    if not node:
+    if not isinstance(node, dict) or not node:
         return ""
+    labels = node.get("labels")
+    labels = labels if isinstance(labels, dict) else {}
     if lang == "ar":
-        return ar_label(node, country) or (node.get("labels") or {}).get("en", "")
-    labels = node.get("labels") or {}
-    return labels.get(lang) or labels.get("en") or labels.get("ar", "")
+        label = ar_label(node, country) or labels.get("en", "")
+    else:
+        label = (labels.get(lang) if isinstance(lang, str) else None) \
+            or labels.get("en") or labels.get("ar", "")
+    return label if isinstance(label, str) else ""
 
 
 def category_label(category_key, lang="ar", country=None):
     cat = get_category(resolve_category_key(category_key)) if category_key else None
-    return node_label(cat, lang, country) if cat else str(category_key or "")
+    if cat:
+        return node_label(cat, lang, country)
+    return category_key if isinstance(category_key, str) else ""
 
 
 def subcategory_label(category_key, subcategory_key, lang="ar", country=None):
@@ -4758,7 +4787,7 @@ def subcategory_label(category_key, subcategory_key, lang="ar", country=None):
         for s in (cat or {}).get("subcategories", []):
             if s["key"] == resolved[1]:
                 return node_label(s, lang, country)
-    return str(subcategory_key or "")
+    return subcategory_key if isinstance(subcategory_key, str) else ""
 
 
 def _spec_value_label(field, value, lang, country):
@@ -4767,6 +4796,12 @@ def _spec_value_label(field, value, lang, country):
         return node_label({"labels": OPTION_LABELS["yes" if value else "no"]},
                           lang, country)
     if isinstance(value, (int, float)):
+        # Huge JSON ints overflow float(); inf/nan must never render
+        # as spec text on a public listing page.
+        if isinstance(value, float) and value != value or value in (float("inf"), float("-inf")):
+            return ""
+        if abs(value) > 10 ** 15:
+            return ""
         return str(int(value)) if float(value).is_integer() else str(value)
     if not isinstance(value, str):
         return ""  # nested dict/list is not a displayable spec value
@@ -4806,9 +4841,13 @@ def listing_spec_rows(listing, lang="ar", country=None):
     into its parent row. Empty/False values are omitted (prior detail
     page behaviour); unknown legacy keys follow, humanized.
     """
+    if not isinstance(listing, dict):
+        return []
     if lang not in LANGS:
         lang = "ar"
     country = country or listing.get("country_code")
+    if not isinstance(country, str):
+        country = None
     cf = listing.get("custom_fields") or {}
     if not isinstance(cf, dict) or not cf:
         return []
@@ -5013,9 +5052,18 @@ def card_facts(listing, lang="ar", country=None, limit=4):
     Legacy Arabic stored values resolve through the same alias path as
     the spec table. Unknown categories fall back to condition/item_type.
     """
+    if not isinstance(listing, dict):
+        return []
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        limit = 4
+    if limit <= 0:
+        return []
+    limit = min(limit, 50)
     if lang not in LANGS:
         lang = "ar"
     country = country or listing.get("country_code")
+    if not isinstance(country, str):
+        country = None
     cf = listing.get("custom_fields") or {}
     if not isinstance(cf, dict) or not cf:
         return []
@@ -5237,9 +5285,13 @@ def listing_detail_sections(listing, lang="ar", country=None,
     and labels resolve exactly like listing_spec_rows (dialect follows
     the listing's country, language the viewer's).
     """
+    if not isinstance(listing, dict):
+        return {"quick_facts": [], "groups": []}
     if lang not in LANGS:
         lang = "ar"
     country = country or listing.get("country_code")
+    if not isinstance(country, str):
+        country = None
     category_key = resolve_category_key(listing.get("category")) \
         if listing.get("category") else None
     rows = listing_spec_rows(listing, lang, country)

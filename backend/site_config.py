@@ -55,16 +55,34 @@ def _env(env=None):
     return os.environ if env is None else env
 
 
+def _clean(value) -> str:
+    """Only a real string counts; anything else is unset.
+
+    Stored/imported env can carry bool/int/list/dict values: str()
+    stringifying them minted fake support emails ("True") and store
+    URLs ("['https://x']"), and str(10**5000) crashed past the
+    4300-digit limit instead of failing closed to the fallback.
+    """
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _get(env, key) -> str:
+    try:
+        return _clean(_env(env).get(key))
+    except Exception:
+        return ""
+
+
 def normalize_origin(raw) -> str:
     """Normalize an origin or raise ValueError. Bare host -> https."""
-    value = str(raw or "").strip().rstrip("/")
+    value = _clean(raw).rstrip("/")
     if not value:
         raise ValueError("empty origin")
     if "://" not in value:
         value = "https://" + value
     parsed = urlparse(value)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise ValueError(f"invalid origin: {raw!r}")
+        raise ValueError("invalid origin")
     host = parsed.hostname.lower()
     if host != "localhost" and not _HOST_RE.match(host):
         raise ValueError(f"invalid host: {host!r}")
@@ -79,9 +97,8 @@ def normalize_origin(raw) -> str:
 
 def site_url(env=None) -> str:
     """Canonical public origin. SITE_URL > FRONTEND_URL > fallback."""
-    e = _env(env)
     for key in ("SITE_URL", "FRONTEND_URL"):
-        raw = str(e.get(key) or "").strip()
+        raw = _get(env, key)
         if raw:
             try:
                 return normalize_origin(raw)
@@ -92,9 +109,8 @@ def site_url(env=None) -> str:
 
 def configured_site_url(env=None) -> str:
     """SITE_URL/FRONTEND_URL when actually set, else '' (no fallback)."""
-    e = _env(env)
     for key in ("SITE_URL", "FRONTEND_URL"):
-        raw = str(e.get(key) or "").strip()
+        raw = _get(env, key)
         if raw:
             try:
                 return normalize_origin(raw)
@@ -107,7 +123,7 @@ def site_url_or(request_base: str = "", env=None) -> str:
     """Configured origin, else the request's own base (OAuth/email
     callbacks on an unconfigured deploy), else the placeholder."""
     return (configured_site_url(env)
-            or str(request_base or "").strip().rstrip("/")
+            or _clean(request_base).rstrip("/")
             or FALLBACK_SITE_URL)
 
 
@@ -131,7 +147,7 @@ def host_variants(env=None) -> list:
 
 
 def canonical(path: str = "/", env=None) -> str:
-    p = "/" + str(path or "/").lstrip("/")
+    p = "/" + (_clean(path) or "/").lstrip("/")
     return site_url(env) + ("" if p == "/" else p)
 
 
@@ -140,37 +156,31 @@ def og_image(env=None) -> str:
 
 
 def backend_url(env=None, request_base: str = "") -> str:
-    e = _env(env)
-    raw = str(e.get("BACKEND_PUBLIC_URL") or "").strip()
+    raw = _get(env, "BACKEND_PUBLIC_URL")
     if raw:
         try:
             return normalize_origin(raw)
         except ValueError:
             pass
-    base = str(request_base or "").strip().rstrip("/")
+    base = _clean(request_base).rstrip("/")
     return base or site_url(env)
 
 
 def support_email(env=None) -> str:
-    e = _env(env)
-    return (str(e.get("SUPPORT_EMAIL") or "").strip()
-            or f"support@{apex_host(env)}")
+    return _get(env, "SUPPORT_EMAIL") or f"support@{apex_host(env)}"
 
 
 def contact_email(env=None) -> str:
-    e = _env(env)
-    return (str(e.get("CONTACT_EMAIL") or "").strip()
-            or f"contact@{apex_host(env)}")
+    return _get(env, "CONTACT_EMAIL") or f"contact@{apex_host(env)}"
 
 
 def store_urls(env=None) -> dict:
     """Empty string = not published yet (honest, never invented)."""
-    e = _env(env)
     return {
-        "app_store": str(e.get("APP_STORE_URL")
-                         or e.get("REACT_APP_APPSTORE_URL") or "").strip(),
-        "google_play": str(e.get("GOOGLE_PLAY_URL")
-                           or e.get("REACT_APP_PLAYSTORE_URL") or "").strip(),
+        "app_store": (_get(env, "APP_STORE_URL")
+                      or _get(env, "REACT_APP_APPSTORE_URL")),
+        "google_play": (_get(env, "GOOGLE_PLAY_URL")
+                        or _get(env, "REACT_APP_PLAYSTORE_URL")),
     }
 
 
@@ -196,7 +206,7 @@ def indexnow_host(env=None) -> str:
 
 
 def indexnow_key_location(key: str, env=None) -> str:
-    return f"{site_url(env)}/{key}.txt"
+    return f"{site_url(env)}/{_clean(key)}.txt"
 
 
 def surfaces(env=None) -> dict:
@@ -239,9 +249,8 @@ def env_errors(env=None, *, production: bool = False) -> list:
     must include the site origin; store URLs, when set, must be
     https. Outside production only malformed values are errors.
     """
-    e = _env(env)
     errors = []
-    raw = str(e.get("SITE_URL") or e.get("FRONTEND_URL") or "").strip()
+    raw = _get(env, "SITE_URL") or _get(env, "FRONTEND_URL")
     if raw:
         try:
             origin = normalize_origin(raw)
@@ -259,7 +268,7 @@ def env_errors(env=None, *, production: bool = False) -> list:
         errors.append(
             "SITE_URL is not set in production (fail-closed: the "
             "placeholder fallback must never serve a real launch)")
-    cors = str(e.get("CORS_ORIGINS") or "").strip()
+    cors = _get(env, "CORS_ORIGINS")
     if cors:
         allowed = {o.strip().rstrip("/") for o in cors.split(",") if o.strip()}
         if "*" in allowed:
@@ -280,7 +289,7 @@ def env_errors(env=None, *, production: bool = False) -> list:
         if url and not url.startswith("https://"):
             errors.append(f"store URL {name} must be https: {url}")
     for key in ("SUPPORT_EMAIL", "CONTACT_EMAIL"):
-        val = str(e.get(key) or "").strip()
+        val = _get(env, key)
         if val and "@" not in val:
             errors.append(f"{key} is not an email address: {val}")
     return errors
