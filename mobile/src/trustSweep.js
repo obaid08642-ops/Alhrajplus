@@ -73,14 +73,20 @@ export const TRANSPARENCY_METRIC_LABELS = {
 };
 
 export function labelOf(map, code) {
-    return (code && map[code]) || null;
+    if (!map || typeof map !== "object" || typeof code !== "string") {
+        return null;
+    }
+    return Object.prototype.hasOwnProperty.call(map, code)
+        ? map[code] : null;
 }
 
 // A possession badge is fresh only while the server block exists
 // and its expiry is ahead; stale renders nothing.
 export function possessionFresh(listing, now = Date.now()) {
     const block = listing?.possession;
-    if (!block?.badge_expires_at) return false;
+    if (!block || typeof block !== "object"
+        || typeof block.badge_expires_at !== "string"
+        || typeof now !== "number" || !Number.isFinite(now)) return false;
     const expires = new Date(block.badge_expires_at).getTime();
     return Number.isFinite(expires) && expires > now;
 }

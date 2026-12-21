@@ -23,4 +23,22 @@ describe("trust sweep helpers", () => {
             .not.toBe(labelOf(VERIFICATION_STATUS_LABELS, "verified"));
         expect(labelOf(VERIFICATION_STATUS_LABELS, "bogus")).toBeNull();
     });
+
+    test("malformed codes/expiry never invent a badge or label", () => {
+        expect(labelOf(VERIFICATION_STATUS_LABELS, "toString")).toBeNull();
+        expect(labelOf(VERIFICATION_STATUS_LABELS, "__proto__")).toBeNull();
+        expect(labelOf(null, "verified")).toBeNull();
+        expect(labelOf(VERIFICATION_STATUS_LABELS, 42)).toBeNull();
+        expect(possessionFresh({
+            possession: { badge_expires_at: true },
+        }, 0)).toBe(false);
+        expect(possessionFresh({
+            possession: { badge_expires_at: Date.now() + 3600e3 },
+        })).toBe(false);
+        expect(possessionFresh({
+            possession: {
+                badge_expires_at: new Date(Date.now() + 3600e3).toISOString(),
+            },
+        }, "garbage")).toBe(false);
+    });
 });

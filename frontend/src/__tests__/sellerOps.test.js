@@ -75,6 +75,26 @@ describe("seller ops (batch 3 slice B)", () => {
         expect(confirmedAvailableAt(
             { availability_confirmed_at: "2027-01-01T00:00:00Z" }, now)).toBeNull();
         expect(confirmedAvailableAt({}, now)).toBeNull();
+        // Malformed server stamps never badge availability.
+        expect(confirmedAvailableAt(
+            { confirmed_available_at: "garbage" }, now)).toBeNull();
+        expect(confirmedAvailableAt(
+            { confirmed_available_at: true }, now)).toBeNull();
+        expect(confirmedAvailableAt(
+            { confirmed_available_at: "2027-01-01T00:00:00Z" }, now))
+            .toBeNull();
+        expect(confirmedAvailableAt(
+            { confirmed_available_at: "2025-12-11T00:00:00Z" }, now))
+            .toBeNull();
+        expect(gradeForScore(101)).toBeNull();
+        expect(gradeForScore(-1)).toBeNull();
+        expect(reportSlaState(
+            { sla_target_hours: NaN, sla_due_at: {}, status: "pending" }))
+            .toEqual({ targetHours: null, dueAt: null,
+                overdue: false, terminal: false });
+        expect(reportSlaState(
+            { sla_target_hours: -5, status: "pending" }).targetHours)
+            .toBeNull();
     });
 
     test("every label key exists in canonical table x5", () => {
