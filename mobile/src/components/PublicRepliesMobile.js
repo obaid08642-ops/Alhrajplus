@@ -10,9 +10,72 @@ import { useI18n } from "../I18nContext";
 // PublicReplies): question to the seller, one seller answer, pending
 // rows visible only to their author, seller can hide. Distinct from
 // comments below it on the detail screen.
-export default function PublicRepliesMobile({ listing, navigation, onLayout, focusQuestionId }) {
-    const { t } = useI18n();
-    const { user } = useAuth();
+
+// __HELPERS_START__
+// Question payloads arrive from the API: only plain rows with usable
+// ids/text may render or be acted on (null/string rows crashed on
+// q.id, object author/text crashed Text, string-false verified/
+// has_more showed the check/more button, object error detail crashed
+// Text, unencoded ids and object country_code hit API paths/params).
+export function replyRecordOf(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+export function replyIdOf(v) {
+  if (typeof v === "number" && Number.isSafeInteger(v) && v > 0) return String(v);
+  if (typeof v !== "string") return null;
+  const id = v.trim();
+  return id && id.length <= 128 && !/[\s\u0000-\u001f\u007f]/.test(id) ? id : null;
+}
+export function replyTextOf(v, max = 2000) {
+  return typeof v === "string" ? v.slice(0, max) : "";
+}
+export function replyRowOf(q) {
+  const rec = replyRecordOf(q);
+  const id = replyIdOf(rec.id);
+  if (!id) return null;
+  const author = replyRecordOf(rec.author);
+  const answer = replyRecordOf(rec.answer);
+  return {
+    ...rec, id,
+    text: replyTextOf(rec.text),
+    status: typeof rec.status === "string" ? rec.status : "",
+    asker_id: replyIdOf(rec.asker_id),
+    author: { name: replyTextOf(author.name, 80), verified: author.verified === true },
+    answer: replyTextOf(answer.text) ? { text: replyTextOf(answer.text, 4000), status: typeof answer.status === "string" ? answer.status : "" } : null,
+  };
+}
+export function replyRowsOf(v) {
+  if (!Array.isArray(v)) return [];
+  const out = []; const seen = new Set();
+  for (const q of v.slice(0, 200)) {
+    const row = replyRowOf(q);
+    if (row && !seen.has(row.id)) { seen.add(row.id); out.push(row); }
+    if (out.length >= 100) break;
+  }
+  return out;
+}
+export function replyTotalOf(v) {
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(1000000, Math.max(0, Math.floor(v))) : 0;
+}
+export function replyCountryOf(v) {
+  return typeof v === "string" && /^[A-Za-z]{2,8}$/.test(v) ? v : null;
+}
+export function replyErrorOf(e, fallback) {
+  const detail = replyRecordOf(replyRecordOf(e).response).data;
+  const msg = replyTextOf(replyRecordOf(detail).detail, 300);
+  return msg || fallback;
+}
+// __HELPERS_END__
+
+export default function PublicRepliesMobile(props) {
+    const listing = replyRecordOf(props?.listing);
+    const navigation = props?.navigation;
+    const onLayout = typeof props?.onLayout === "function" ? props.onLayout : undefined;
+    const focusQuestionId = replyIdOf(props?.focusQuestionId);
+    const { t: tFn } = useI18n();
+    const t = (v) => { try { const r = typeof tFn === "function" ? tFn(v) : v; return typeof r === "string" ? r : v; } catch (_) { return v; } };
+    const auth = replyRecordOf(useAuth());
+    const user = auth.user && typeof auth.user === "object" && !Array.isArray(auth.user) ? auth.user : null;
     const [items, setItems] = useState([]);
     const [total, setTotal] = useState(0);
     const [hasMore, setHasMore] = useState(false);
@@ -23,27 +86,28 @@ export default function PublicRepliesMobile({ listing, navigation, onLayout, foc
     const [busy, setBusy] = useState(false);
     const [answerDrafts, setAnswerDrafts] = useState({});
     const [answerBusy, setAnswerBusy] = useState("");
-    const listingId = listing?.id;
-    const countryCode = listing?.country_code;
-    const isSeller = !!user && user.id === listing?.user_id;
+    const listingId = replyIdOf(listing.id);
+    const countryCode = replyCountryOf(listing.country_code);
+    const isSeller = !!user && replyIdOf(user.id) !== null && replyIdOf(user.id) === replyIdOf(listing.user_id);
 
     const load = useCallback(async (offset = 0) => {
         if (!listingId) return;
         try {
-            const { data } = await api.get(`/listings/${listingId}/questions`, {
+            const safeOffset = typeof offset === "number" && Number.isFinite(offset) ? Math.min(100000, Math.max(0, Math.floor(offset))) : 0;
+            const { data } = await api.get(`/listings/${encodeURIComponent(listingId)}/questions`, {
                 params: { ...(countryCode ? { country_code: countryCode } : {}),
-                          offset },
+                          offset: safeOffset },
             });
-            const page = Array.isArray(data?.items) ? data.items : [];
-            setItems((prev) => offset
+            const page = replyRowsOf(replyRecordOf(data).items);
+            setItems((prev) => safeOffset
                 ? [...prev, ...page.filter((q) => !prev.some((x) => x.id === q.id))]
                 : page);
-            setTotal(Number(data?.total || 0));
-            setHasMore(!!data?.has_more);
+            setTotal(replyTotalOf(replyRecordOf(data).total));
+            setHasMore(replyRecordOf(data).has_more === true);
             setError("");
             return page;
         } catch (e) {
-            setError(e?.response?.data?.detail || t("تعذر تحميل الأسئلة"));
+            setError(replyErrorOf(e, t("تعذر تحميل الأسئلة")));
             return [];
         } finally {
             setLoadingMore(false);
@@ -65,35 +129,38 @@ export default function PublicRepliesMobile({ listing, navigation, onLayout, foc
         setClientId(client_question_id);
         setBusy(true);
         try {
-            const { data } = await api.post(`/listings/${listingId}/questions`,
+            if (!listingId) return;
+            const { data } = await api.post(`/listings/${encodeURIComponent(listingId)}/questions`,
                 { text, client_question_id },
                 { params: countryCode ? { country_code: countryCode } : {} });
             setQuestionText("");
             setClientId("");
-            if (data?.status === "pending") Alert.alert(t("تم"), t("تم إرسال سؤالك وهو بانتظار المراجعة"));
+            if (replyRecordOf(data).status === "pending") Alert.alert(t("تم"), t("تم إرسال سؤالك وهو بانتظار المراجعة"));
             const page = await load();
-            if (data?.id && !page.some((q) => q.id === data.id)) {
-                setItems((prev) => prev.some((q) => q.id === data.id)
-                    ? prev : [...prev, data]);
+            const created = replyRowOf(data);
+            if (created && !page.some((q) => q.id === created.id)) {
+                setItems((prev) => prev.some((q) => q.id === created.id)
+                    ? prev : [...prev, created]);
             }
         } catch (e) {
-            setError(e?.response?.data?.detail || t("تعذر إرسال السؤال"));
+            setError(replyErrorOf(e, t("تعذر إرسال السؤال")));
         } finally {
             setBusy(false);
         }
     };
 
     const submitAnswer = async (question) => {
-        const text = (answerDrafts[question.id] || "").trim();
-        if (!text || answerBusy) return;
-        setAnswerBusy(question.id);
+        const qid = replyIdOf(replyRecordOf(question).id);
+        const text = replyTextOf(answerDrafts[qid], 1000).trim();
+        if (!qid || !text || answerBusy) return;
+        setAnswerBusy(qid);
         try {
-            const { data } = await api.post(`/listing-questions/${question.id}/answer`, { text });
-            if (data?.answer?.status === "pending") Alert.alert(t("تم"), t("تم إرسال إجابتك وهي بانتظار المراجعة"));
-            setAnswerDrafts((d) => ({ ...d, [question.id]: "" }));
+            const { data } = await api.post(`/listing-questions/${encodeURIComponent(qid)}/answer`, { text });
+            if (replyRecordOf(replyRecordOf(data).answer).status === "pending") Alert.alert(t("تم"), t("تم إرسال إجابتك وهي بانتظار المراجعة"));
+            setAnswerDrafts((d) => ({ ...d, [qid]: "" }));
             await load();
         } catch (e) {
-            setError(e?.response?.data?.detail || t("تعذر إرسال الإجابة"));
+            setError(replyErrorOf(e, t("تعذر إرسال الإجابة")));
         } finally {
             setAnswerBusy("");
         }
@@ -101,19 +168,20 @@ export default function PublicRepliesMobile({ listing, navigation, onLayout, foc
 
     const act = async (fn) => {
         try { await fn(); await load(); }
-        catch (e) { setError(e?.response?.data?.detail || t("تعذر تحميل الأسئلة")); }
+        catch (e) { setError(replyErrorOf(e, t("تعذر تحميل الأسئلة"))); }
     };
-    const hide = (q) => act(() => api.post(`/listing-questions/${q.id}/hide`));
-    const unhide = (q) => act(() => api.post(`/listing-questions/${q.id}/unhide`));
+    const hide = (q) => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.post(`/listing-questions/${encodeURIComponent(id)}/hide`)); };
+    const unhide = (q) => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.post(`/listing-questions/${encodeURIComponent(id)}/unhide`)); };
     const remove = (q) => Alert.alert(t("حذف السؤال"), t("هل تريد حذف سؤالك؟"), [
         { text: t("إلغاء"), style: "cancel" },
-        { text: t("حذف"), style: "destructive", onPress: () => act(() => api.delete(`/listing-questions/${q.id}`)) },
+        { text: t("حذف"), style: "destructive", onPress: () => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.delete(`/listing-questions/${encodeURIComponent(id)}`)); } },
     ]);
-    const removeAnswer = (q) => act(() => api.delete(`/listing-questions/${q.id}/answer`));
+    const removeAnswer = (q) => { const id = replyIdOf(replyRecordOf(q).id); if (id) act(() => api.delete(`/listing-questions/${encodeURIComponent(id)}/answer`)); };
     const report = (q, target) => Alert.alert(t("الإبلاغ عن السؤال"), t("تم استلام بلاغك"), [
         { text: t("إلغاء"), style: "cancel" },
         { text: t("إبلاغ"), style: "destructive", onPress: () => act(async () => {
-            await api.post(`/listing-questions/${q.id}/report`, { reason: "inappropriate_content", target });
+            const id = replyIdOf(replyRecordOf(q).id); if (!id) return;
+            await api.post(`/listing-questions/${encodeURIComponent(id)}/report`, { reason: "inappropriate_content", target });
             Alert.alert(t("تم"), t("تم استلام بلاغك"));
         }) },
     ]);
@@ -134,7 +202,7 @@ export default function PublicRepliesMobile({ listing, navigation, onLayout, foc
                     </TouchableOpacity>
                 </View>
             ) : (
-                <TouchableOpacity onPress={() => navigation.navigate("Login")} style={styles.login}>
+                <TouchableOpacity onPress={() => { try { navigation?.navigate?.("Login"); } catch (_) {} }} style={styles.login}>
                     <Text style={styles.loginText}>{t("سجل الدخول لطرح سؤال")}</Text>
                 </TouchableOpacity>
             ))}
@@ -149,13 +217,13 @@ export default function PublicRepliesMobile({ listing, navigation, onLayout, foc
             ) : items.map((q) => (
                 <View key={q.id} style={[styles.card, focusQuestionId === q.id && styles.focused]}>
                     <View style={styles.meta}>
-                        <Text style={styles.author}>{q.author?.name || t("مستخدم")}</Text>
-                        {q.author?.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}
+                        <Text style={styles.author}>{q.author.name || t("مستخدم")}</Text>
+                        {q.author.verified && <CheckCircle2 size={13} color={theme.colors.primary} />}
                         {q.status === "pending" && <Text style={styles.badge}>{t("بانتظار المراجعة")}</Text>}
                         {q.status === "hidden" && <Text style={styles.badge}>{t("سؤال مخفي")}</Text>}
                     </View>
                     <Text style={styles.body}>{q.text}</Text>
-                    {q.answer?.text ? (
+                    {q.answer ? (
                         <View style={styles.answer}>
                             <View style={styles.meta}>
                                 <Text style={styles.answerLabel}>{t("إجابة البائع")}</Text>
@@ -168,15 +236,15 @@ export default function PublicRepliesMobile({ listing, navigation, onLayout, foc
                     ) : null}
                     {isSeller && q.status === "approved" && (
                         <View style={styles.composer}>
-                            <TextInput value={answerDrafts[q.id] || ""}
+                            <TextInput value={replyTextOf(answerDrafts[q.id], 1000)}
                                 onChangeText={(v) => setAnswerDrafts((d) => ({ ...d, [q.id]: v }))}
                                 maxLength={1000} placeholder={t("اكتب إجابتك للجميع...")}
                                 placeholderTextColor={theme.colors.textMuted}
                                 style={[styles.input, styles.answerInput]} multiline
                                 testID={`mobile-answer-input-${q.id}`} />
                             <TouchableOpacity onPress={() => submitAnswer(q)}
-                                disabled={answerBusy === q.id || !(answerDrafts[q.id] || "").trim()}
-                                style={[styles.submit, (answerBusy === q.id || !(answerDrafts[q.id] || "").trim()) && { opacity: 0.5 }]}
+                                disabled={answerBusy === q.id || !replyTextOf(answerDrafts[q.id], 1000).trim()}
+                                style={[styles.submit, (answerBusy === q.id || !replyTextOf(answerDrafts[q.id], 1000).trim()) && { opacity: 0.5 }]}
                                 testID={`mobile-answer-submit-${q.id}`}>
                                 <Text style={styles.submitText}>{answerBusy === q.id ? t("جارٍ النشر...") : t("إرسال الإجابة")}</Text>
                             </TouchableOpacity>
@@ -194,17 +262,17 @@ export default function PublicRepliesMobile({ listing, navigation, onLayout, foc
                                     <Eye size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("إظهار السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
-                            {isSeller && q.answer?.text ? (
+                            {isSeller && q.answer ? (
                                 <TouchableOpacity onPress={() => removeAnswer(q)} style={styles.action}>
                                     <Trash2 size={14} color="#DC2626" /><Text style={[styles.actionText, { color: "#DC2626" }]}>{t("حذف")}</Text>
                                 </TouchableOpacity>
                             ) : null}
-                            {user.id === q.asker_id && (
+                            {replyIdOf(user.id) !== null && replyIdOf(user.id) === q.asker_id && (
                                 <TouchableOpacity onPress={() => remove(q)} style={styles.action}>
                                     <Trash2 size={14} color="#DC2626" /><Text style={[styles.actionText, { color: "#DC2626" }]}>{t("حذف السؤال")}</Text>
                                 </TouchableOpacity>
                             )}
-                            {user.id !== q.asker_id && q.status === "approved" && (
+                            {replyIdOf(user.id) !== q.asker_id && q.status === "approved" && (
                                 <TouchableOpacity onPress={() => report(q, "question")} style={styles.action}>
                                     <Flag size={14} color={theme.colors.textMuted} /><Text style={styles.actionText}>{t("الإبلاغ عن السؤال")}</Text>
                                 </TouchableOpacity>
