@@ -83,20 +83,41 @@ export function defectCodesFor(category) {
 
 // Client mirror of validate_defects_declaration for inline errors.
 // Returns an Arabic tr() key or null when publishable / not owed.
+// Fail closed like the backend: the only publishable statuses are
+// "none_declared" (no items) and "has_defects" (known codes only);
+// an unknown status, a malformed item or an unknown code must never
+// read as publishable, and a null item must never crash the form.
 export function declarationError(declaration, required) {
-    if (!declaration || !declaration.status) {
-        return required ? "يجب الإجابة عن سؤال العيوب قبل النشر" : null; // i18n-data: tr() key
+    const mustAnswer = "يجب الإجابة عن سؤال العيوب قبل النشر"; // i18n-data: tr() key
+    if (!declaration || typeof declaration !== "object"
+        || Array.isArray(declaration) || !declaration.status) {
+        return required ? mustAnswer : null;
     }
-    const items = Array.isArray(declaration.items)
-        ? declaration.items : [];
-    if (declaration.status === "has_defects") {
-        if (!items.length) {
-            return "اختر عيبًا واحدًا على الأقل أو غيّر إجابتك"; // i18n-data: tr() key
+    if (declaration.status !== "none_declared"
+        && declaration.status !== "has_defects") {
+        return mustAnswer;
+    }
+    if (declaration.items !== undefined
+        && !Array.isArray(declaration.items)) {
+        return mustAnswer;
+    }
+    const items = declaration.items || [];
+    if (declaration.status === "none_declared") {
+        return items.length ? mustAnswer : null;
+    }
+    if (!items.length) {
+        return "اختر عيبًا واحدًا على الأقل أو غيّر إجابتك"; // i18n-data: tr() key
+    }
+    for (const item of items) {
+        if (!item || typeof item !== "object"
+            || !Object.prototype.hasOwnProperty.call(
+                DEFECT_LABELS, item.code)) {
+            return mustAnswer;
         }
-        const other = items.find((i) => i.code === "other");
-        if (other && !String(other.note || "").trim()) {
-            return "اكتب وصف العيب الآخر"; // i18n-data: tr() key
-        }
+    }
+    const other = items.find((i) => i.code === "other");
+    if (other && (typeof other.note !== "string" || !other.note.trim())) {
+        return "اكتب وصف العيب الآخر"; // i18n-data: tr() key
     }
     return null;
 }
@@ -146,7 +167,12 @@ export const SAFETY_TIP_LABELS = {
 };
 
 export function labelOf(map, code) {
-    return (code && map[code]) || null;
+    // Own keys only: "toString"/"constructor"/"__proto__" are not
+    // codes and must resolve to null, never an inherited function
+    // or object the caller would try to render as a label.
+    if (!map || typeof code !== "string") return null;
+    if (!Object.prototype.hasOwnProperty.call(map, code)) return null;
+    return typeof map[code] === "string" ? map[code] : null;
 }
 
 // Price-percentile honesty: render only a real gated block.

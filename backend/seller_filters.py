@@ -96,7 +96,19 @@ def _text(value) -> str:
         # "nan"/"inf" must not classify (and the Mongo clause's
         # numeric arm must agree with the card).
         finite = isinstance(value, int) or math.isfinite(value)
-        return str(value) if value and finite else ""
+        if not value or not finite:
+            return ""
+        try:
+            return str(value)
+        except ValueError:
+            # Huge int (>4300 digits) from a malformed legacy/import
+            # row: str() raises on the int_max_str_digits limit.
+            # It is still a non-zero numeric value, so return a
+            # non-empty placeholder — matching declared_trader_
+            # clause()'s numeric arm ($type number, $ne 0) for
+            # company/licence/store names, and matching no enum
+            # value for seller_type/category/price_mode fields.
+            return "1"
     if isinstance(value, str):
         return value.strip()
     # A stored list/dict (even empty) stringifies to "[]"/"{}" —
