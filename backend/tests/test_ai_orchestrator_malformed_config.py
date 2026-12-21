@@ -95,3 +95,18 @@ def test_poisoned_persisted_cooldowns_do_not_pin_or_wipe_healthy():
     orch._cooldown_until.clear()
     asyncio.run(orch._load_persisted_cooldowns())
     assert orch._cooldown_until == {}
+
+
+def test_bool_and_fractional_limits_fall_back_not_throttle_to_one():
+    specs = _ordered({"providers": {"gemini": {
+        "weight": True, "daily_limit": True, "monthly_limit": 1.9,
+        "rpm_limit": True, "rpd_limit": 2.9, "tpm_limit": True}}})
+    assert specs[0].weight == 1
+    # 0 = unlimited env default; bool/1.9 must not mint a 1-unit limit.
+    assert specs[0].daily_limit == 0
+    assert specs[0].monthly_limit == 0
+    assert specs[0].rpm_limit == 0
+    assert specs[0].rpd_limit == 0
+    assert specs[0].tpm_limit == 0
+    assert m._safe_float(True, 100.0) == 100.0
+    assert m._safe_int(10.0, 7) == 10  # integer float still honoured

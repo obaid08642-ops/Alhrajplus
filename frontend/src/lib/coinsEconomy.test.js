@@ -55,3 +55,34 @@ test("purposeLabelKey maps earn/spend purposes, unknown falls back", () => {
     expect(purposeLabelKey({ purpose: "mystery" })).toBeNull();
     expect(fill("كسبت {earned} من {cap}", { earned: 5, cap: 600 })).toBe("كسبت 5 من 600"); // i18n-data
 });
+
+test("malformed config/quote/ledger shapes fail closed, never truncate", () => {
+    // bool is not a 1-coin/1h product; fractional/negative cost unusable.
+    expect(featureProducts([
+        { id: "x", cost: true, duration_hours: true },
+        { id: "y", cost: 1.9, duration_hours: 2 },
+        { id: "z", cost: -5, duration_hours: 24 },
+        { id: "ok", cost: 15, duration_hours: 1 },
+    ]).map((p) => p.id)).toEqual(["ok"]);
+    // NaN/bool/negative quote numbers must not open the confirm gate.
+    expect(quoteBlock({ balance: "abc", final_cost: 100 })).toBe("insufficient");
+    expect(quoteBlock({ balance: 0, final_cost: "abc" })).toBe("insufficient");
+    expect(quoteBlock({ balance: true, final_cost: true })).toBe("insufficient");
+    expect(quoteBlock({ balance: 0, final_cost: -100 })).toBe("insufficient");
+    expect(quoteBlock({ balance: 100, final_cost: 100 })).toBeNull();
+    // Fractional level/counts do not invent progress.
+    expect(levelProgress({ level: 2.5, approved_listings: 25, qualified_invites: 5 }))
+        .toMatchObject({ level: 1, nextLevel: 2 });
+    expect(levelProgress({ level: 1, approved_listings: Infinity, qualified_invites: 1.9 }))
+        .toMatchObject({ approved: 0, invites: 0, percent: 0, needInvites: 5 });
+    expect(pendingSummary({
+        pending_coins: "abc",
+        pending_publish: [{ amount: 1.9, release_at: "2027-01-01T00:00:00Z" }],
+    })).toEqual({ total: 0, earliestRelease: "2027-01-01T00:00:00Z", count: 1 });
+    // Inherited Object members are not ledger purposes.
+    expect(purposeLabelKey({ purpose: "toString" })).toBeNull();
+    expect(purposeLabelKey({ purpose: "constructor" })).toBeNull();
+    expect(purposeLabelKey({ purpose: "__proto__" })).toBeNull();
+    expect(purposeLabelKey({ purpose: "toString", type: "listing_boost" }))
+        .toBe("تمييز إعلان"); // i18n-data
+});

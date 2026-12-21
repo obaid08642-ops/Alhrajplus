@@ -99,15 +99,19 @@ _CC_RE = re.compile(r"^[A-Za-z]{2}$")
 
 
 def public_route_kind(path: str) -> Optional[str]:
+    if not isinstance(path, str):
+        return None
     for pattern, kind in _PUBLIC_ROUTES:
-        if pattern.match(path or ""):
+        if pattern.match(path):
             return kind
     return None
 
 
 def _query_params(query_string: str) -> dict:
+    if not isinstance(query_string, str):
+        return {}
     try:
-        return dict(parse_qsl(query_string or "",
+        return dict(parse_qsl(query_string,
                               keep_blank_values=True))
     except Exception:
         return {}
@@ -150,7 +154,9 @@ def cache_tags(path: str, query_string: str, kind: str) -> list:
 
 def _directives(cache_control: str) -> dict:
     out = {}
-    for part in (cache_control or "").split(","):
+    if not isinstance(cache_control, str):
+        return out
+    for part in cache_control.split(","):
         part = part.strip()
         if "=" in part:
             k, v = part.split("=", 1)
@@ -177,6 +183,10 @@ def edge_policy(*, method: str, path: str, query_string: str,
     """
     if method not in ("GET", "HEAD") or status != 200:
         return None
+    if not isinstance(request_headers, dict):
+        request_headers = {}
+    if not isinstance(response_headers, dict):
+        response_headers = {}
     kind = public_route_kind(path)
     current = response_headers.get("cache-control", "")
     directives = _directives(current)
@@ -194,7 +204,7 @@ def edge_policy(*, method: str, path: str, query_string: str,
     # --- personalisation guards -----------------------------------
     cookie_names = {
         part.split("=", 1)[0].strip()
-        for part in request_headers.get("cookie", "").split(";")
+        for part in str(request_headers.get("cookie") or "").split(";")
         if "=" in part}
     authenticated = ("authorization" in request_headers
                      or bool(cookie_names & _AUTH_COOKIES))
@@ -294,17 +304,26 @@ class CloudflarePurger:
                  max_queue: int = 5000, transport=None,
                  purge_tags_enabled: bool = False,
                  purge_prefixes_enabled: bool = False):
-        self.zone_id = (zone_id or "").strip()
-        self._token = (api_token or "").strip()
-        self.site_url = (site_url or "").rstrip("/")
+        self.zone_id = zone_id.strip() \
+            if isinstance(zone_id, str) else ""
+        self._token = api_token.strip() \
+            if isinstance(api_token, str) else ""
+        self.site_url = site_url.rstrip("/") \
+            if isinstance(site_url, str) else ""
         try:
+            if isinstance(coalesce_s, bool):
+                raise TypeError("bool is not a duration")
             coalesce_s = float(coalesce_s)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             coalesce_s = 2.0
         if not math.isfinite(coalesce_s):
             coalesce_s = 2.0
         self.coalesce_s = min(60.0, max(0.0, coalesce_s))
         try:
+            if isinstance(max_queue, bool) or (
+                    isinstance(max_queue, float)
+                    and not max_queue.is_integer()):
+                raise TypeError("bool/fractional is not a cap")
             max_queue = int(max_queue)
         except (TypeError, ValueError, OverflowError):
             max_queue = 5000
@@ -347,7 +366,13 @@ class CloudflarePurger:
 
     # -- scheduling (sync; safe from sync invalidation sites) -----
     def _enqueue(self, bucket: dict, values, stat: str) -> None:
-        for v in values or ():
+        # A bare string is ONE url/tag/prefix, never its letters;
+        # any other non-collection schedules nothing.
+        if isinstance(values, str):
+            values = (values,)
+        elif not isinstance(values, (list, tuple, set, frozenset)):
+            values = ()
+        for v in values:
             v = str(v or "").strip()
             if not v:
                 continue
@@ -374,8 +399,9 @@ class CloudflarePurger:
         list covers the canonical feed URLs on lower plans. Other
         query variants expire by their short edge TTL -- stated in
         the doc, not hidden."""
-        codes = [str(country_code).upper()] if country_code \
-            else []
+        cc_in = country_code.strip().upper() \
+            if isinstance(country_code, str) else ""
+        codes = [cc_in] if _CC_RE.match(cc_in) else []
         if not codes:
             # All-market invalidation: tag per known market is the
             # caller's job (it knows the list); here purge the
@@ -489,9 +515,12 @@ class CloudflarePurger:
                 retry_after = 0.0
                 try:
                     retry_after = float(
-                        resp_headers.get("retry-after") or 0)
-                except (TypeError, ValueError):
+                        resp_headers.get("retry-after") or 0) \
+                        if isinstance(resp_headers, dict) else 0.0
+                except (TypeError, ValueError, OverflowError):
                     pass
+                if not math.isfinite(retry_after):
+                    retry_after = 0.0
                 await asyncio.sleep(
                     min(30.0, max(delay, retry_after)))
                 delay *= 2

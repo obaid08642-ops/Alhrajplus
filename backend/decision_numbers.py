@@ -98,8 +98,14 @@ _CONDITION_ORDER = (
 )
 
 
+def _listing_dict(listing) -> dict:
+    # A malformed stored/imported row (str/list/int/bool) is not a
+    # listing: fail closed to empty instead of crashing .get().
+    return listing if isinstance(listing, dict) else {}
+
+
 def _cf(listing) -> dict:
-    cf = (listing or {}).get("custom_fields")
+    cf = _listing_dict(listing).get("custom_fields")
     return cf if isinstance(cf, dict) else {}
 
 # ---------------------------------------------------------------------------
@@ -150,7 +156,7 @@ def _taxonomy_maps():
 def _resolved_category(listing):
     """Canonical category key, or None when missing/unknown (legacy
     rows keep the unscoped behaviour rather than losing every signal)."""
-    raw = (listing or {}).get("category")
+    raw = _listing_dict(listing).get("category")
     if not isinstance(raw, str) or not raw.strip():
         return None
     _aliases, _fields, categories, resolve = _taxonomy_maps()
@@ -379,7 +385,7 @@ def decision_numbers(listing) -> dict:
     flagged numbers still show — the buyer sees the contradiction
     instead of a silently cleaned-up figure.
     """
-    listing = listing or {}
+    listing = _listing_dict(listing)
     cf = _cf(listing)
     inconsistencies: list[str] = []
     out: dict = {}
@@ -571,7 +577,26 @@ def parse_dt(raw):
         return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+    try:
+        return dt.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        # Stored edge dates (9999-12-31-12:00 / 0001-01-01+12:00)
+        # overflow UTC conversion: unusable, not a crash.
+        return None
+
+
+def _convo_key(raw):
+    """Conversation id as text, or None when unusable. A stored huge
+    int id must not crash str() (4300-digit limit); non-scalar ids
+    (list/dict) are not conversation keys."""
+    if isinstance(raw, str):
+        return raw or None
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    try:
+        return str(raw)
+    except ValueError:
+        return None
 
 
 def first_response_minutes(messages, seller_id,
@@ -595,12 +620,18 @@ def first_response_minutes(messages, seller_id,
         if not isinstance(msg, dict):
             continue
         sender = msg.get("sender_id")
-        if not sender or str(sender).strip().lower() == "system" \
+        msg_type = msg.get("type")
+        # Only exact strings can be system markers; str() on a stored
+        # huge int sender/type raises ValueError (4300-digit limit).
+        if not sender or (isinstance(sender, str)
+                          and sender.strip().lower() == "system") \
                 or msg.get("is_system") in (True, 1, "true", "yes") \
-                or "system" in str(msg.get("type") or "").lower():
+                or (isinstance(msg_type, str)
+                    and "system" in msg_type.lower()):
             continue
+        convo_key = _convo_key(msg.get("convo_id"))
         if participants is not None:
-            parties = participants.get(str(msg.get("convo_id") or ""))
+            parties = participants.get(convo_key or "")
             if isinstance(parties, (list, tuple, set)) and (
                     sender not in parties
                     or msg.get("receiver_id") not in parties):
@@ -610,14 +641,15 @@ def first_response_minutes(messages, seller_id,
         hidden_for = msg.get("hidden_for")
         # Only the stored list shape counts: a bare string matched by
         # substring ("s" in "seller1") and hid real buyer questions.
-        if isinstance(hidden_for, (list, tuple, set)) and seller_id in hidden_for:
+        if isinstance(hidden_for, (list, tuple, set)) and any(
+                seller_id == hidden for hidden in hidden_for):
             continue
         if sender == msg.get("receiver_id"):
             continue
         ts = parse_dt(msg.get("ts") or msg.get("created_at"))
         if ts is None:
             continue
-        convo = str(msg.get("convo_id") or "")
+        convo = convo_key
         if not convo:
             continue
         by_convo.setdefault(convo, []).append(

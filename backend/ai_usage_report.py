@@ -27,6 +27,10 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 MAX_EVENTS = 50_000
+# Stored token/duration counts beyond this are malformed legacy data,
+# not real usage: a huge int would OverflowError the cost/avg math
+# (int too large to convert to float) and poison the whole report.
+MAX_COUNT = 10 ** 15
 
 
 def load_prices(raw: str | None = None) -> dict:
@@ -42,6 +46,9 @@ def load_prices(raw: str | None = None) -> dict:
     for key, value in data.items():
         if not isinstance(value, dict):
             continue
+        if isinstance(value.get("input_per_1m"), bool) or isinstance(
+                value.get("output_per_1m"), bool):
+            continue  # bool is an int subclass; true is not a 1.0 rate
         try:
             rates = (
                 max(0.0, float(value.get("input_per_1m") or 0)),
@@ -69,9 +76,52 @@ def _safe_count(value) -> tuple:
         number = int(float(value)) if isinstance(value, str) else int(value)
     except (TypeError, ValueError, OverflowError):
         return 0, True
-    if number < 0:
+    if number < 0 or number > MAX_COUNT:
         return 0, True
     return number, False
+
+
+def _label(value, default: str = "unknown") -> str:
+    """Stored label fields are legacy data: a huge int crashes str()
+    (4300-digit limit) and a giant blob must not become a bucket key."""
+    if not value:
+        return default
+    try:
+        text = str(value)
+    except ValueError:
+        return default
+    return text[:500] or default
+
+
+def _clean_prices(prices) -> dict:
+    """Directly-passed prices get the same fail-closed shape load_prices
+    guarantees: {key: (finite, non-negative input, output)} only."""
+    if not isinstance(prices, dict):
+        return {}
+    clean = {}
+    for key, rate in prices.items():
+        if not isinstance(key, str) or not isinstance(rate, (list, tuple)) \
+                or len(rate) < 2:
+            continue
+        if isinstance(rate[0], bool) or isinstance(rate[1], bool):
+            continue
+        try:
+            pair = (max(0.0, float(rate[0])), max(0.0, float(rate[1])))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if all(math.isfinite(item) for item in pair):
+            clean[key.strip().lower()] = pair
+    return clean
+
+
+def _clean_days(days) -> int:
+    if isinstance(days, bool):
+        return 30
+    try:
+        value = int(days)
+    except (TypeError, ValueError, OverflowError):
+        return 30
+    return max(1, min(value, 365))
 
 
 def _bucket() -> dict:
@@ -103,7 +153,8 @@ def _finish(bucket: dict) -> dict:
 def aggregate_events(events, *, days: int, prices: dict | None = None,
                      truncated: bool = False) -> dict:
     """Pure aggregation over ai_usage_events rows (testable, no DB)."""
-    prices = load_prices() if prices is None else prices
+    prices = load_prices() if prices is None else _clean_prices(prices)
+    days = _clean_days(days)
     totals = _bucket()
     by_operation: dict[str, dict] = defaultdict(_bucket)
     by_day: dict[str, dict] = defaultdict(_bucket)
@@ -117,10 +168,10 @@ def aggregate_events(events, *, days: int, prices: dict | None = None,
     for event in events or []:
         if not isinstance(event, dict):
             continue
-        operation = str(event.get("operation") or "unknown")
-        provider = str(event.get("provider") or "unknown")
-        model = str(event.get("model") or "unknown")
-        day = str(event.get("created_at") or "")[:10] or "unknown"
+        operation = _label(event.get("operation"))
+        provider = _label(event.get("provider"))
+        model = _label(event.get("model"))
+        day = _label(event.get("created_at"), "")[:10] or "unknown"
         success = event.get("status") == "success"
         prompt_tokens, _bad1 = _safe_count(event.get("prompt_tokens"))
         completion_tokens, _bad2 = _safe_count(event.get("completion_tokens"))
@@ -134,10 +185,12 @@ def aggregate_events(events, *, days: int, prices: dict | None = None,
         if rate is not None:
             cost = (prompt_tokens * rate[0] + completion_tokens * rate[1]) / 1_000_000
         if event.get("request_id"):
-            request_ids.add(str(event["request_id"]))
+            request_id = _label(event["request_id"], "")
+            if request_id:
+                request_ids.add(request_id)
         durations.append(duration)
         if not success and event.get("error_type"):
-            error_types[str(event["error_type"])] += 1
+            error_types[_label(event["error_type"])] += 1
         for bucket in (totals, by_operation[operation], by_day[day],
                        by_model[f"{provider}/{model}"]):
             bucket["requests"] += 1
@@ -183,7 +236,7 @@ def aggregate_events(events, *, days: int, prices: dict | None = None,
 
 
 async def usage_report(db, days: int = 30) -> dict:
-    days = max(1, min(int(days or 30), 365))
+    days = _clean_days(days or 30)
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     cursor = db.ai_usage_events.find(
         {"created_at": {"$gte": cutoff}},
