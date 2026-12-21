@@ -1,0 +1,285 @@
+// Phase 2 slice B pure logic: map bounds, collections input, share-pack,
+// honest-unconfigured AI helpers, honest geo, seed-pack validation.
+// No invented data anywhere: unconfigured providers return nulls, geo
+// answers only from Cloudflare cf.country, reverse geocoding is null
+// until a real provider is wired.
+import { isSupportedCountry, normalizeArabic } from './logic.mjs';
+
+export const COLLECTION_MAX_ITEMS = 100;
+export const COLLECTION_MAX_MEMBERS = 50;
+export const MAP_MAX_LIMIT = 200;
+
+function parseCoord(raw, bound) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || Math.abs(n) > bound) return 'invalid';
+  return n;
+}
+
+/** Validate a map viewport as a whole. Half-supplied pairs, NaN/inf,
+ *  out-of-range and swapped bounds are errors, never silently ignored
+ *  (ignoring would widen the query). Bounds may cross a border; the
+ *  country predicate in SQL is what isolates, not the bbox. */
+export function parseMapBounds(params) {
+  const get = (k) => (typeof params.get === 'function' ? params.get(k) : params[k] ?? null);
+  const out = {};
+  for (const [name, bound] of [['lat', 90], ['lng', 180]]) {
+    const lo = parseCoord(get(`min_${name}`), bound);
+    const hi = parseCoord(get(`max_${name}`), bound);
+    if ((lo === null) !== (hi === null)) {
+      return { error: `min_${name}_and_max_${name}_must_be_given_together` };
+    }
+    if (lo === 'invalid' || hi === 'invalid') return { error: `${name}_bounds_out_of_range` };
+    if (lo !== null && lo > hi) return { error: `min_${name}_must_not_exceed_max_${name}` };
+    out[`min_${name}`] = lo;
+    out[`max_${name}`] = hi;
+  }
+  return { bounds: out };
+}
+
+export function parseMapLimit(raw) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return 200;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) return null;
+  return Math.min(n, MAP_MAX_LIMIT);
+}
+
+/** Map pins are rounded to ~110m: exact seller coordinates never leave
+ *  through the map surface. */
+export function roundCoord(n) {
+  return n === null || n === undefined ? null : Math.round(n * 1000) / 1000;
+}
+
+export function validateCollectionInput(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'body_invalid' };
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  if (title.length < 2 || title.length > 80) return { error: 'title_invalid' };
+  let listingIds = [];
+  if (body.listing_ids !== undefined) {
+    if (!Array.isArray(body.listing_ids) || body.listing_ids.length > COLLECTION_MAX_ITEMS) {
+      return { error: 'listing_ids_invalid' };
+    }
+    for (const id of body.listing_ids) {
+      if (typeof id !== 'string' || id.trim() === '' || id.length > 128) {
+        return { error: 'listing_ids_invalid' };
+      }
+      if (!listingIds.includes(id)) listingIds.push(id);
+    }
+  }
+  return { title, listingIds };
+}
+
+export function validateListingIdInput(body) {
+  const id = body && typeof body === 'object' ? body.listing_id : null;
+  if (typeof id !== 'string' || id.trim() === '' || id.length > 128) return null;
+  return id;
+}
+
+/** Canonical share URL always carries the listing country in the path
+ *  (/<cc>/listings/<slug|id>) so a shared link can never resolve in a
+ *  different market. OG image is null until media (Phase 3) exists. */
+export function sharePack({ siteUrl, listing }) {
+  const base = String(siteUrl || '').replace(/\/+$/, '');
+  const cc = String(listing.country_code).toLowerCase();
+  const key = listing.slug || listing.id;
+  const url = `${base}/${cc}/listings/${encodeURIComponent(key)}`;
+  const priceText = listing.price_minor === null || listing.price_minor === undefined
+    ? ''
+    : `${formatMinor(listing.price_minor)} ${listing.currency_code}`.trim();
+  const description = [priceText, listing.city_name_ar, listing.category_name_ar]
+    .filter(Boolean).join(' · ');
+  return {
+    url,
+    canonical_url: url,
+    country_code: listing.country_code,
+    title: listing.title,
+    price_text: priceText,
+    text: [listing.title, priceText, url].filter(Boolean).join('\n'),
+    og: {
+      'og:type': 'product',
+      'og:title': listing.title,
+      'og:description': description || listing.title,
+      'og:url': url,
+      'og:image': null,
+      'og:locale': 'ar',
+      'product:price:amount': listing.price_minor == null ? null : formatMinor(listing.price_minor),
+      'product:price:currency': listing.currency_code,
+    },
+  };
+}
+
+export function formatMinor(minor) {
+  const major = minor / 100;
+  return Number.isInteger(major) ? String(major) : major.toFixed(2);
+}
+
+// --- Honest AI helpers: provider not wired in this slice. -------------
+const AI_REASON = 'ai_provider_not_wired';
+export function aiPriceSuggestBody(country, currencyCode) {
+  return {
+    configured: false, reason: AI_REASON, country_code: country,
+    currency_code: currencyCode ?? null, suggested: null, p25: null,
+    median: null, p75: null, sample_size: null, confidence: null,
+    method: null,
+  };
+}
+export function aiValuationBody(country, currencyCode, listingId = null) {
+  return {
+    configured: false, reason: AI_REASON, country_code: country,
+    currency_code: currencyCode ?? null, listing_id: listingId,
+    estimate: null, estimate_reason: AI_REASON, reason_detail: null,
+    expected_days_to_sell: null, position: null, sample_size: null,
+    confidence: null,
+  };
+}
+export function aiDescriptionBody(country) {
+  return {
+    configured: false, reason: AI_REASON, country_code: country,
+    title: null, description: null, category_id: null, subcategory_id: null,
+    attributes: null, price_suggestion: null,
+  };
+}
+
+/** Bounded AI-helper input: country/category/city ids and free text are
+ *  shape-checked even though no provider runs, so wiring one later
+ *  cannot inherit an unbounded surface. */
+export function validateAiInput(body) {
+  if (body === null || body === undefined) return { value: {} };
+  if (typeof body !== 'object' || Array.isArray(body)) return { error: 'body_invalid' };
+  const value = {};
+  for (const key of ['category', 'category_id', 'subcategory', 'subcategory_id', 'city', 'city_id']) {
+    if (body[key] !== undefined && body[key] !== null) {
+      if (typeof body[key] !== 'string' || body[key].trim() === '' || body[key].length > 128) {
+        return { error: `${key}_invalid` };
+      }
+      value[key] = body[key].trim();
+    }
+  }
+  for (const key of ['title', 'description', 'text']) {
+    if (body[key] !== undefined && body[key] !== null) {
+      if (typeof body[key] !== 'string' || body[key].length > 4000) {
+        return { error: `${key}_invalid` };
+      }
+      value[key] = body[key];
+    }
+  }
+  if (body.price !== undefined && body.price !== null) {
+    if (typeof body.price !== 'number' || !Number.isFinite(body.price) || body.price < 0) {
+      return { error: 'price_invalid' };
+    }
+    value.price = body.price;
+  }
+  return { value };
+}
+
+// --- Honest geo --------------------------------------------------------
+/** Country detection from Cloudflare cf.country ONLY. No external IP
+ *  lookup, no silent default substitution: absent cf = detected:false
+ *  with country null (the client then asks / uses its stored choice). */
+export function geoDetectBody(cfCountry) {
+  const raw = typeof cfCountry === 'string' ? cfCountry.trim().toUpperCase() : '';
+  if (!raw) {
+    return { country: null, detected: false, raw_country: null, reason: 'cf_country_unavailable', source: 'cloudflare_cf' };
+  }
+  if (!isSupportedCountry(raw)) {
+    return { country: null, detected: false, raw_country: raw, reason: 'outside_supported_area', source: 'cloudflare_cf' };
+  }
+  return { country: raw, detected: true, raw_country: raw, reason: null, source: 'cloudflare_cf' };
+}
+
+export function parseReverseParams(params) {
+  const lat = parseCoord(params.get('lat'), 90);
+  const lng = parseCoord(params.get('lng'), 180);
+  if (lat === null || lng === null || lat === 'invalid' || lng === 'invalid') {
+    return { error: 'lat_lng_invalid' };
+  }
+  const lang = params.get('lang') ?? 'ar';
+  if (lang !== 'ar' && lang !== 'en') return { error: 'lang_invalid' };
+  return { lat, lng, lang };
+}
+
+/** No reverse geocoder is wired: nulls, never a guessed city. */
+export function geoReverseBody() {
+  return {
+    configured: false, reason: 'reverse_geocoder_not_configured',
+    country: null, country_name: null, city: null, district: null,
+    display_name: null,
+  };
+}
+
+// --- Seed pack validation (mirrors scripts/generate_seed.py) ----------
+const LOCATION_LEVELS = new Set(['adm1', 'adm2', 'adm3', 'city', 'district']);
+const SLUG_RE = /^[a-z0-9][a-z0-9_-]*$/;
+
+/** Validate one per-country seed pack (import format v1). Returns a
+ *  list of error strings; empty = valid. Enforces: supported country,
+ *  unique ids/slugs per country, parents exist in the same pack (hence
+ *  same country), acyclic category/location trees, coordinate ranges,
+ *  Arabic labels present (dialect label already resolved per country
+ *  by the generator, e.g. bicycles = سياكل Gulf / دراجة (عجلة) EG). */
+export function validateSeedPack(pack) {
+  const errors = [];
+  if (!pack || typeof pack !== 'object' || Array.isArray(pack)) return ['pack_not_object'];
+  if (pack.schema_version !== 1) errors.push('schema_version_must_be_1');
+  if (!isSupportedCountry(pack.country)) errors.push('country_unsupported');
+  for (const key of ['categories', 'locations']) {
+    if (!Array.isArray(pack[key])) errors.push(`${key}_must_be_array`);
+  }
+  if (errors.length) return errors;
+
+  const checkTree = (rows, kind) => {
+    const ids = new Set();
+    const slugs = new Set();
+    for (const row of rows) {
+      if (!row || typeof row.id !== 'string' || row.id === '') { errors.push(`${kind}_id_missing`); continue; }
+      if (ids.has(row.id)) errors.push(`${kind}_duplicate_id:${row.id}`);
+      ids.add(row.id);
+      if (typeof row.slug !== 'string' || !SLUG_RE.test(row.slug)) errors.push(`${kind}_slug_invalid:${row.id}`);
+      else if (slugs.has(row.slug)) errors.push(`${kind}_duplicate_slug:${row.slug}`);
+      else slugs.add(row.slug);
+      if (typeof row.name_ar !== 'string' || row.name_ar.trim() === '') errors.push(`${kind}_name_ar_missing:${row.id}`);
+      if (row.country_code !== undefined && row.country_code !== pack.country) {
+        errors.push(`${kind}_country_mismatch:${row.id}`);
+      }
+    }
+    for (const row of rows) {
+      if (row.parent_id !== null && row.parent_id !== undefined && !ids.has(row.parent_id)) {
+        errors.push(`${kind}_parent_missing:${row.id}->${row.parent_id}`);
+      }
+    }
+    // Cycle check via visited walk.
+    const parentOf = new Map(rows.map((r) => [r.id, r.parent_id ?? null]));
+    for (const row of rows) {
+      const seen = new Set();
+      let cur = row.id;
+      while (cur !== null && cur !== undefined) {
+        if (seen.has(cur)) { errors.push(`${kind}_cycle:${row.id}`); break; }
+        seen.add(cur);
+        cur = parentOf.get(cur);
+      }
+    }
+  };
+  checkTree(pack.categories, 'category');
+  checkTree(pack.locations, 'location');
+  for (const loc of pack.locations) {
+    if (!LOCATION_LEVELS.has(loc.level)) errors.push(`location_level_invalid:${loc.id}`);
+    for (const [key, bound] of [['lat', 90], ['lng', 180]]) {
+      const v = loc[key];
+      if (v !== null && v !== undefined && (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > bound)) {
+        errors.push(`location_${key}_invalid:${loc.id}`);
+      }
+    }
+  }
+  if (pack.synonyms !== undefined) {
+    if (!Array.isArray(pack.synonyms)) errors.push('synonyms_must_be_array');
+    else {
+      for (const s of pack.synonyms) {
+        if (!s || typeof s.term !== 'string' || normalizeArabic(s.term) === '' ||
+            !Array.isArray(s.expansions) || s.expansions.some((e) => typeof e !== 'string' || e.trim() === '')) {
+          errors.push('synonym_invalid');
+        }
+      }
+    }
+  }
+  return errors;
+}

@@ -521,7 +521,8 @@ test('OTP email end-to-end: request, wrong code, verify, replay refused, session
     );
     assert.equal(replay.status, 400);
 
-    // The issued session passes the guest gate (route itself is a later slice).
+    // The issued session passes the guest gate into the real Phase 2
+    // create route, which then validates the (empty) body: 400, not 501.
     const gated = await handleRequest(
       new Request('https://api.invalid/api/listings', {
         method: 'POST',
@@ -529,8 +530,8 @@ test('OTP email end-to-end: request, wrong code, verify, replay refused, session
       }),
       env,
     );
-    assert.equal(gated.status, 501);
-    assert.equal((await gated.json()).feature, 'route_not_migrated');
+    assert.equal(gated.status, 400);
+    assert.equal((await gated.json()).code, 'body_invalid');
     const badGate = await handleRequest(
       new Request('https://api.invalid/api/listings', {
         method: 'POST',

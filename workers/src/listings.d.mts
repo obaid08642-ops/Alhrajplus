@@ -1,0 +1,131 @@
+// Type declarations for the Phase 2 listings logic module (src/listings.mjs).
+export declare const LISTING_TTL_MS: number;
+export declare const REVEAL_LIMIT_PER_HOUR: number;
+export declare const LISTING_STATUSES: readonly string[];
+export declare const SYNONYM_GROUPS: readonly {
+  countries: 'all' | readonly string[];
+  terms: readonly string[];
+}[];
+export declare function expandTokenForCountry(token: string, country: unknown): string[];
+export declare function searchFtsQuery(query: unknown, country: unknown): string | null;
+export declare function suggestFtsQuery(query: unknown, country: unknown): string | null;
+export declare function encodeCursor(input: {
+  kind: string;
+  country: string;
+  sig: string;
+  key: number;
+  id: string;
+  sort?: number;
+  boost?: 0 | 1;
+}): string;
+export interface ListingCursor {
+  v: 1;
+  kind: string;
+  country: string;
+  sig: string;
+  key: number;
+  id: string;
+  sort?: number;
+  boost?: 0 | 1;
+}
+export declare function decodeCursor(
+  raw: unknown,
+  expected: { kind: string; country: string; sig: string },
+): ListingCursor | null;
+export declare function filterSignature(parts: unknown[]): string;
+export interface ListingInputValue {
+  title?: string;
+  description?: string;
+  category_id?: string;
+  city_id?: string;
+  price_type?: string;
+  price_minor?: number | null;
+  condition?: string | null;
+  attrs?: Record<string, unknown>;
+  lat?: number | null;
+  lng?: number | null;
+  contact_hidden?: number;
+  show_phone?: number;
+  draft?: boolean;
+}
+export declare function validateListingInput(
+  body: unknown,
+  options?: { partial?: boolean },
+): { ok: boolean; errors: string[]; value: ListingInputValue };
+export declare function ownerTransition(status: string, action: string): string | null;
+export declare function moderatorTransition(status: string, decision: string): string | null;
+export declare function isEditableStatus(status: string): boolean;
+export declare function statusAfterEdit(status: string, changedFields: string[]): string;
+export declare function nextExpiryMs(nowMs: number): number;
+export declare function isExpiredAt(
+  row: { expires_at?: number | null },
+  nowMs: number,
+): boolean;
+export declare function isPubliclyVisible(
+  row: { status: string; deleted_at?: number | null; expires_at?: number | null },
+  nowMs: number,
+): boolean;
+export interface ListingDbRow {
+  id: string;
+  country_code: string;
+  seller_id: string;
+  category_id: string;
+  city_id: string;
+  slug: string | null;
+  title: string;
+  description: string;
+  price_minor: number | null;
+  currency_code: string;
+  price_type: string;
+  condition: string | null;
+  status: string;
+  attrs_json: string;
+  lat: number | null;
+  lng: number | null;
+  view_count: number;
+  favorite_count: number;
+  comment_count: number;
+  click_count: number;
+  contact_hidden: number;
+  show_phone: number;
+  seller_has_phone?: number;
+  sort_at: number;
+  published_at: number | null;
+  renewed_at: number | null;
+  expires_at: number | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  version: number;
+}
+export interface PublicListing {
+  id: string;
+  country_code: string;
+  seller_id: string;
+  category_id: string;
+  city_id: string;
+  slug: string | null;
+  title: string;
+  description: string;
+  price_minor: number | null;
+  currency_code: string;
+  price_type: string;
+  condition: string | null;
+  status: string;
+  attrs: Record<string, unknown>;
+  lat: number | null;
+  lng: number | null;
+  view_count: number;
+  favorite_count: number;
+  comment_count: number;
+  click_count: number;
+  contact_hidden: boolean;
+  has_phone: boolean;
+  published_at: number | null;
+  renewed_at: number | null;
+  expires_at: number | null;
+  created_at: number;
+  updated_at: number;
+  version: number;
+}
+export declare function publicListing(row: ListingDbRow): PublicListing;

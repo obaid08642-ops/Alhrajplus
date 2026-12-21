@@ -1,92 +1,38 @@
-// Alhrajplus Workers entry point.
+// Alhrajplus Workers entry point — Phase 0 skeleton + Phase 2 batch.
 //
 // Live now: health, auth provider flags (all false until the owner wires
-// credentials), OTP, Phase 1 routes (social start/callback, native
-// google/apple, sessions/me/profile/link-contact/identities/unlink/delete,
-// MFA — see phase1-routes.ts), guest browse stub (real D1 query when DB is
-// bound, empty page when it is not), and the guest-first gate (401
-// auth_required for publish/message/comment/reveal-contact/personal routes
-// without a session). Everything else answers an honest 404 not_found
-// (unbuilt /api/* routes included); the only 501s are session_verification
-// for gated routes carrying an Authorization header while no signing key is
-// configured, and route_not_migrated for authenticated later-phase routes —
-// no fake data, no placeholder success. Phases land route groups per the
-// migration plan (1 auth, 2 listings/search, 3 media, 4 chat/auctions/calls,
-// 5 coins/trust/admin, 6 notifications, 7 SEO/snapshots).
+// credentials), OTP request/verify, and the Phase 2 route groups wired
+// below in order: listings (CRUD, Arabic FTS5 search with per-country
+// synonym/stem expansion, country-isolated browse/detail, sort +
+// cursor/offset paging, reveal-number, moderation), social (seller/
+// category follows, following, recommended/stories, comment edit —
+// registered BEFORE engagement, which 405s comment PUT/PATCH),
+// engagement (favorites/hidden, comments/questions, ratings, saved
+// searches), discovery (map/nearby, seller profile, collections,
+// share-pack, geo, honest AI helpers) and jobs (employer/entities,
+// applications, screening, resume, no-fee check). Guest browse is an
+// honest empty stub until the DB binding is wired. Phase 1 auth routes
+// (social/native/sessions/me/MFA, phase1-routes.ts) run before Phase 2.
+// Everything else answers an honest 404 not_found (unbuilt /api/* routes
+// included); the only 501 is session_verification for gated routes carrying
+// an Authorization header, until Phase 1 verifies sessions for real — no
+// fake data, no placeholder success. Phases land route groups per the migration
+// plan (1 auth, 2 listings/search, 3 media, 4 chat/auctions/calls,
+// 5 coins/trust/admin, 6 notifications, 7 SEO/snapshots). Phase 2 is
+// NOT complete: see ../README-RAISE.md for the exact route recount.
 import type { Env } from './env.ts';
-import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
+import { jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
 import { handleOtpRequest, handleOtpVerify, authenticateRequest } from './auth-routes.ts';
+import { providerFlags, authRequiredBody, healthBody } from './logic.mjs';
 import { handlePhase1Request } from './phase1-routes.ts';
-import {
-  providerFlags,
-  authRequiredBody,
-  healthBody,
-  resolveCountry,
-  dbForCountry,
-  filterCountryRows,
-  clampLimit,
-} from './logic.mjs';
+import { handleListingsRoute } from './listings-routes.ts';
+import { handleEngagementRoute } from './engagement-routes.ts';
+import { handleDiscoveryRoute } from './discovery-routes.ts';
+import { handleSocialRoute } from './social-routes.ts';
+import { handleJobsRoute } from './jobs-routes.ts';
 
 export { ChatDO } from './chat-do.ts';
-
-interface ListingRow {
-  id: string;
-  country_code: string;
-  title: string;
-  price_minor: number | null;
-  currency_code: string;
-  city_id: string;
-  category_id: string;
-  created_at: number;
-}
-
-async function guestBrowse(url: URL, env: Env): Promise<Response> {
-  // Total country isolation: an explicit country choice is honored exactly
-  // or rejected (400) -- never silently substituted with another country.
-  // Absent choice falls back to the declared default only.
-  const resolved = resolveCountry({
-    explicit: url.searchParams.get('country'),
-    fallback: env.DEFAULT_COUNTRY ?? 'EG',
-  });
-  if (resolved.country === null) {
-    return errorJson(400, 'country_unsupported', 'country_unsupported', {
-      country: url.searchParams.get('country'),
-    });
-  }
-  const country = resolved.country;
-  const limit = clampLimit(url.searchParams.get('limit'));
-  // Routing layer: per-country D1 binding when wired, shared DB otherwise.
-  const db = dbForCountry(env, country);
-  // Public browse is edge-cacheable ONLY because the country is explicit in
-  // the URL query (part of the cache key). If country ever moves to a
-  // header/cookie, this must gain Vary or lose shared caching.
-  const cacheHeaders = {
-    'cache-control': 'public, max-age=60, stale-while-revalidate=300',
-    'x-country-code': country,
-  };
-  if (!db) {
-    // Binding not wired yet (OWNER_STEP): empty page, clearly marked stub.
-    return json({ items: [], country, limit, source: 'stub_no_db' }, 200, cacheHeaders);
-  }
-  // Country isolation: country_code is a mandatory predicate, status pinned
-  // to active, newest first -- served by idx_listings_country_created.
-  const { results } = await db
-    .prepare(
-      `SELECT id, country_code, title, price_minor, currency_code,
-              city_id, category_id, created_at
-         FROM listings
-        WHERE country_code = ? AND status = 'active' AND deleted_at IS NULL
-        ORDER BY created_at DESC, id DESC
-        LIMIT ?`,
-    )
-    .bind(country, limit)
-    .all<ListingRow>();
-  // Defense in depth: even if a query/cache bug returned another country's
-  // row, it is dropped here instead of shown to this country's user.
-  const items = filterCountryRows(results, country);
-  return json({ items, country, limit, source: 'd1' }, 200, cacheHeaders);
-}
 
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -113,9 +59,21 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   const phase1 = await handlePhase1Request(request, env);
   if (phase1) return phase1;
 
-  if (pathname === '/api/listings' && method === 'GET') {
-    return guestBrowse(url, env);
-  }
+  const listingsResponse = await handleListingsRoute(request, env, url);
+  if (listingsResponse !== null) return listingsResponse;
+
+  // Social before engagement: engagement 405s PUT/PATCH on
+  // /api/listing-comments/{id}, which social owns (comment edit).
+  const socialResponse = await handleSocialRoute(request, env, url);
+  if (socialResponse !== null) return socialResponse;
+
+  const engagementResponse = await handleEngagementRoute(request, env, url);
+  if (engagementResponse !== null) return engagementResponse;
+  const discoveryResponse = await handleDiscoveryRoute(request, env, url);
+  if (discoveryResponse !== null) return discoveryResponse;
+
+  const jobsResponse = await handleJobsRoute(request, env, url);
+  if (jobsResponse !== null) return jobsResponse;
 
   // Guest-first gate: protected actions without a session get a machine-
   // readable 401 the client turns into a sign-in sheet + return-to-action.
