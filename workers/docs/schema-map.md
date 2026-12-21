@@ -162,4 +162,4 @@ Conventions: TEXT ids (ULID new, ObjectId hex preserved), INTEGER epoch-ms times
 - Analytics/search-event collections are sampled + pruned by design: D1 free tier is 5M reads / 100k writes per day and 500MB per database, so unbounded event logs are the first thing that would break it.
 - Coins have no purchase/topup path anywhere in this schema (earned-only CHECK list); `wallet_transactions` folds into `coins_ledger`. No payments, escrow, or shipping tables exist, by product rule.
 - Categories have no legacy collection (taxonomy lives in code/seed today); `categories` is seeded in Phase 2, same for `countries`.
-- Field-level Mongo->D1 mapping per table is Phase 0 gate work alongside the manual 583-route review; this file is the collection-level contract.
+- Field-level Mongo->D1 mapping for core tables (users/listings/conversations/messages/categories/locations) is in `field-map-core.md` (gate fix 2026-12-21); remaining collections' field maps are deferred to their owning phases per that file. This file is the collection-level contract.

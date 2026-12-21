@@ -1,0 +1,197 @@
+{
+ "count": 6,
+ "entries": [
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/media-cleanup/delete",
+   "phase": 3,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": 0,
+      "type": "number"
+     },
+     "details": {
+      "length": 0,
+      "type": "array"
+     },
+     "failed": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/media-cleanup/log",
+   "phase": 3,
+   "response_shape": {
+    "keys": {
+     "count": {
+      "sample": 0,
+      "type": "number"
+     },
+     "has_more": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "offset": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/media-cleanup/scan",
+   "phase": 3,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "cloudinary is not configured",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/cloudinary/signature",
+   "phase": 3,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Cloudinary is not configured",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/media/storage/status",
+   "phase": 3,
+   "response_shape": {
+    "keys": {
+     "dual_folders": {
+      "items": {
+       "sample": "ads",
+       "type": "string"
+      },
+      "length": 4,
+      "type": "array"
+     },
+     "mode": {
+      "sample": "cloudinary",
+      "type": "string"
+     },
+     "primary_provider": {
+      "sample": "cloudinary",
+      "type": "string"
+     },
+     "providers": {
+      "keys": {
+       "cloudinary": {
+        "keys": {
+         "configured": {
+          "sample": false,
+          "type": "boolean"
+         },
+         "quota_bytes": {
+          "type": "null"
+         },
+         "remaining_bytes": {
+          "type": "null"
+         },
+         "used_bytes": {
+          "sample": 0,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "r2": {
+        "keys": {
+         "configured": {
+          "sample": false,
+          "type": "boolean"
+         },
+         "quota_bytes": {
+          "type": "null"
+         },
+         "remaining_bytes": {
+          "type": "null"
+         },
+         "used_bytes": {
+          "sample": 0,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "upload_multipart",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/media/upload",
+   "phase": 3,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "content_type is not an image",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 422
+  }
+ ],
+ "phase": 3
+}

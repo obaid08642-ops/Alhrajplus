@@ -1,4 +1,35 @@
-# Route → phase map — Phase 0 manual review (slice A)
+# Route → phase map — Phase 0 manual review (slice A) + gate fix
+
+> **Gate fix (2026-12-21, supersedes the 583 counts below):** independent
+> review (`phase0-gate-review-2026-12-21.md`) proved the appendix's 583 was
+> server.py alone minus HEAD. AST extraction of the backend decorators
+> (prefixes: `api`=/api, `admin_router`=/admin included under `api` ⇒
+> /api/admin, locations router=/api/locations, KYC router included under
+> `api` ⇒ /api) gives **609 routes: server.py 586 + locations.py 14 +
+> kyc_verification.py 9; methods GET 280, POST 210, DELETE 42, PUT 33,
+> PATCH 7, HEAD 3, API_ROUTE 32, WEBSOCKET 2**. The 26 missing routes are
+> now mapped, each with `correction_reason_ar` and no `plan_phase` (they
+> were never in the appendix):
+>
+> - locations public browse/cascade → **phase 2** (6): `GET
+>   /api/locations/{countries,children,get/{loc_id},path/{loc_id},locate,
+>   detect-country}` — phase 2's own definition includes locations.
+> - locations admin/import + admin-only `cache/stats` → **phase 5** (8):
+>   `GET admin/{overview,nodes}`, `POST admin/{nodes,import,import-seed}`,
+>   `PATCH|DELETE admin/nodes/{loc_id}`, `GET cache/stats` (`_admin_dep`).
+> - KYC user → **phase 1** (3): `GET|POST|DELETE /api/users/me/kyc`
+>   (identity/account, flag-locked like licence declaration).
+> - KYC admin → **phase 5** (6): queue, detail, document, decision,
+>   revoke, purge-expired under `/api/admin/kyc/*`.
+> - Explicit HEAD → **phase 7, included not excluded** (3): `HEAD /`,
+>   `HEAD /health`, `HEAD /api/health`. Total stated plainly: **609 =
+>   606 non-HEAD + 3 HEAD**.
+>
+> Final per-phase counts: **1=52, 2=166, 3=6, 4=114, 5=149, 6=40, 7=82**
+> (was 49/160/6/114/135/40/79 at 583). The checker no longer hardcodes a
+> count: it diffs `routes.json` against the committed AST extraction
+> `contracts/backend-routes.json` in both directions, so backend drift
+> fails. The slice-A review below remains the record for the original 583.
 
 Date: 2026-12-21. Source: appendix of
 `cloudflare-migration-plan-2026-12-21.md` (583 routes, keyword-mapped).
@@ -28,16 +59,16 @@ Output: `../contracts/routes.json` (machine-readable, corrected) +
 
 ## Final counts
 
-| Phase | Plan | Corrected | Δ |
+| Phase | Plan (appendix) | Slice-A corrected | Gate-fix final (609) |
 |---|---|---|---|
-| 1 auth/account | 81 | 49 | −32 |
-| 2 listings/search/categories/locations | 129 | 160 | +31 |
-| 3 media R2 | 14 | 6 | −8 |
-| 4 chat/auctions/calls/deals | 118 | 114 | −4 |
-| 5 coins/trust/fraud/admin | 137 | 135 | −2 |
-| 6 notifications | 30 | 40 | +10 |
-| 7 SEO/snapshots/cache | 74 | 79 | +5 |
-| **Total** | **583** | **583** | 0 |
+| 1 auth/account | 81 | 49 | **52** (+3 KYC user) |
+| 2 listings/search/categories/locations | 129 | 160 | **166** (+6 locations browse) |
+| 3 media R2 | 14 | 6 | **6** |
+| 4 chat/auctions/calls/deals | 118 | 114 | **114** |
+| 5 coins/trust/fraud/admin | 137 | 135 | **149** (+8 locations admin, +6 KYC admin) |
+| 6 notifications | 30 | 40 | **40** |
+| 7 SEO/snapshots/cache | 74 | 79 | **82** (+3 explicit HEAD) |
+| **Total** | **583** | **583** | **609** |
 
 Move matrix (from→to: count): 1→2:26, 1→5:4, 1→6:5, 2→4:3, 2→5:6,
 2→7:6, 3→2:4, 3→5:1, 3→7:3, 4→5:4, 4→6:6, 4→7:1, 5→1:3, 5→2:10,
@@ -216,7 +247,12 @@ Move matrix (from→to: count): 1→2:26, 1→5:4, 1→6:5, 2→4:3, 2→5:6,
 | `POST /api/listings/{listing_id}/shares` | 7 → 2 | إنشاء/أسئلة/متابعة/مشاركة إعلان (نظائرها في 2) |
 ## Validation
 
-`node scripts/check-route-map.mjs` (from `workers/`): count = 583,
-no duplicate `method + path`, every phase an integer 1–7, all
-phases 1–7 non-empty; exits non-zero listing violations otherwise.
-Actual run output is recorded in the Phase 0 slice A report.
+`node scripts/check-route-map.mjs` (from `workers/`): no hardcoded count;
+validates uniqueness, methods (incl. HEAD/API_ROUTE/WEBSOCKET), phases
+1–7 non-empty, and exact set equality with
+`contracts/backend-routes.json` (AST-extracted backend routes) in both
+directions. Gate-fix run: `OK: 609 routes, 0 duplicates, 0 unmapped,
+exact match with backend-routes.json (609)`; per phase
+1=52 2=166 3=6 4=114 5=149 6=40 7=82. Negative-tested: missing route,
+extra route, duplicate, bad phase, bad method, and backend-side drift
+each exit 1 naming the offending route.

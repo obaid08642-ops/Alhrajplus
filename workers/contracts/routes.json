@@ -1,8 +1,8 @@
 {
   "generated": "2026-12-21",
-  "source": "cloudflare-migration-plan-2026-12-21.md appendix, manually reviewed Phase 0 slice A",
-  "note": "method API_ROUTE = FastAPI api_route GET+HEAD as in plan; WEBSOCKET = websocket route. plan_phase is the appendix phase; phase is the corrected final phase.",
-  "count": 583,
+  "source": "AST extraction from backend/server.py + backend/locations.py + backend/kyc_verification.py (router prefixes api=/api, admin_router=/api/admin via api.include_router, locations=/api/locations, kyc under /api); phases manually reviewed Phase 0 slice A + gate-fix additions 2026-12-21",
+  "note": "609 total decorated routes = 606 non-HEAD + 3 explicit HEAD (HEAD /, HEAD /health, HEAD /api/health), all included — no HEAD exclusion. method API_ROUTE = FastAPI api_route GET+HEAD (32); WEBSOCKET = websocket route (2). plan_phase is the appendix phase where present; phase is the corrected final phase. 26 routes added in gate fix (14 locations + 9 KYC + 3 HEAD) have no plan_phase (absent from plan appendix) and carry correction_reason_ar. Drift guard: scripts/check-route-map.mjs diffs this file against contracts/backend-routes.json.",
+  "count": 609,
   "routes": [
     {
       "method": "API_ROUTE",
@@ -3594,6 +3594,162 @@
       "path": "/sitemaps/static.xml",
       "plan_phase": 7,
       "phase": 7
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/health",
+      "phase": 7,
+      "correction_reason_ar": "HEAD صريح لصحة API — أُدرج صراحةً ضمن مرحلة 7"
+    },
+    {
+      "method": "HEAD",
+      "path": "/health",
+      "phase": 7,
+      "correction_reason_ar": "HEAD صريح للصحة — أُدرج صراحةً ضمن مرحلة 7"
+    },
+    {
+      "method": "HEAD",
+      "path": "/",
+      "phase": 7,
+      "correction_reason_ar": "HEAD صريح للجذر — أُدرج صراحةً (قرار: لا استبعاد) ضمن مرحلة 7 صحة/جذر"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/countries",
+      "phase": 2,
+      "correction_reason_ar": "تصفح مواقع/دول ضمن تعريف المرحلة 2 (categories/locations) — كان مفقودًا من خريطة الخطة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/children",
+      "phase": 2,
+      "correction_reason_ar": "سلسلة تصفح المواقع (cascade) ضمن المرحلة 2 — كان مفقودًا من خريطة الخطة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/get/{loc_id}",
+      "phase": 2,
+      "correction_reason_ar": "تصفح موقع ضمن المرحلة 2 — كان مفقودًا من خريطة الخطة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/path/{loc_id}",
+      "phase": 2,
+      "correction_reason_ar": "مسار موقع للتصفح ضمن المرحلة 2 — كان مفقودًا من خريطة الخطة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/locate",
+      "phase": 2,
+      "correction_reason_ar": "تحديد موقع للتصفح ضمن المرحلة 2 — كان مفقودًا من خريطة الخطة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/detect-country",
+      "phase": 2,
+      "correction_reason_ar": "كشف دولة الزائر لعزل التصفح ضمن المرحلة 2 — كان مفقودًا من خريطة الخطة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/admin/overview",
+      "phase": 5,
+      "correction_reason_ar": "إدارة مواقع — مرحلة الإدارة 5 لا تصفح 2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/admin/nodes",
+      "phase": 5,
+      "correction_reason_ar": "إدارة مواقع — مرحلة الإدارة 5"
+    },
+    {
+      "method": "POST",
+      "path": "/api/locations/admin/nodes",
+      "phase": 5,
+      "correction_reason_ar": "إنشاء عقدة موقع إداريًا — مرحلة الإدارة 5"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/locations/admin/nodes/{loc_id}",
+      "phase": 5,
+      "correction_reason_ar": "تعديل عقدة موقع إداريًا — مرحلة الإدارة 5"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/locations/admin/nodes/{loc_id}",
+      "phase": 5,
+      "correction_reason_ar": "تعطيل عقدة موقع إداريًا — مرحلة الإدارة 5"
+    },
+    {
+      "method": "POST",
+      "path": "/api/locations/admin/import-seed",
+      "phase": 5,
+      "correction_reason_ar": "استيراد بذرة مواقع إداري — مرحلة الإدارة 5"
+    },
+    {
+      "method": "POST",
+      "path": "/api/locations/admin/import",
+      "phase": 5,
+      "correction_reason_ar": "استيراد مواقع إداري — مرحلة الإدارة 5"
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations/cache/stats",
+      "phase": 5,
+      "correction_reason_ar": "إحصاء كاش للمشرف فقط (_admin_dep) — إدارة/مراقبة مرحلة 5"
+    },
+    {
+      "method": "GET",
+      "path": "/api/users/me/kyc",
+      "phase": 1,
+      "correction_reason_ar": "KYC المستخدم ضمن الهوية/الحساب مرحلة 1 (مقفل بعلم) — كان مفقودًا من خريطة الخطة"
+    },
+    {
+      "method": "POST",
+      "path": "/api/users/me/kyc",
+      "phase": 1,
+      "correction_reason_ar": "تقديم KYC المستخدم ضمن الهوية/الحساب مرحلة 1 — كان مفقودًا من خريطة الخطة"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/users/me/kyc",
+      "phase": 1,
+      "correction_reason_ar": "سحب KYC المستخدم ضمن الهوية/الحساب مرحلة 1 — كان مفقودًا من خريطة الخطة"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/kyc/queue",
+      "phase": 5,
+      "correction_reason_ar": "طابور مراجعة KYC إداري — مرحلة الإدارة/الثقة 5"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/kyc/{submission_id}",
+      "phase": 5,
+      "correction_reason_ar": "تفاصيل KYC إدارية — مرحلة 5"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/kyc/{submission_id}/document/{side}",
+      "phase": 5,
+      "correction_reason_ar": "وثيقة KYC للمشرف — مرحلة 5"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/kyc/{submission_id}/decision",
+      "phase": 5,
+      "correction_reason_ar": "قرار KYC إداري — مرحلة 5"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/kyc/users/{target_id}/revoke",
+      "phase": 5,
+      "correction_reason_ar": "إلغاء تحقق KYC إداريًا — مرحلة 5"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/kyc/purge-expired",
+      "phase": 5,
+      "correction_reason_ar": "تطهير وثائق KYC منتهية إداريًا — مرحلة 5"
     }
   ]
 }

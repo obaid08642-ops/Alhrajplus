@@ -1,0 +1,125 @@
+{
+ "capture_classes": {
+  "captured": 508,
+  "cron": 7,
+  "destructive": 51,
+  "external_provider": 12,
+  "external_provider_ai": 11,
+  "external_provider_oauth": 13,
+  "upload_multipart": 5,
+  "websocket": 2
+ },
+ "generated_by": "workers/scripts/capture_snapshots.py",
+ "phases": {
+  "1": {
+   "capture_classes": {
+    "captured": 29,
+    "destructive": 5,
+    "external_provider": 2,
+    "external_provider_oauth": 13,
+    "upload_multipart": 3
+   },
+   "count": 52,
+   "status_classes": {
+    "2xx": 27,
+    "3xx": 5,
+    "4xx": 11,
+    "5xx": 9
+   }
+  },
+  "2": {
+   "capture_classes": {
+    "captured": 138,
+    "destructive": 19,
+    "external_provider": 2,
+    "external_provider_ai": 7
+   },
+   "count": 166,
+   "status_classes": {
+    "2xx": 153,
+    "4xx": 11,
+    "5xx": 2
+   }
+  },
+  "3": {
+   "capture_classes": {
+    "captured": 1,
+    "destructive": 1,
+    "external_provider": 3,
+    "upload_multipart": 1
+   },
+   "count": 6,
+   "status_classes": {
+    "2xx": 3,
+    "4xx": 1,
+    "5xx": 2
+   }
+  },
+  "4": {
+   "capture_classes": {
+    "captured": 103,
+    "destructive": 5,
+    "external_provider": 1,
+    "external_provider_ai": 3,
+    "websocket": 2
+   },
+   "count": 114,
+   "status_classes": {
+    "1xx": 2,
+    "2xx": 87,
+    "4xx": 24,
+    "5xx": 1
+   }
+  },
+  "5": {
+   "capture_classes": {
+    "captured": 128,
+    "cron": 4,
+    "destructive": 15,
+    "external_provider_ai": 1,
+    "upload_multipart": 1
+   },
+   "count": 149,
+   "status_classes": {
+    "2xx": 116,
+    "4xx": 29,
+    "5xx": 4
+   }
+  },
+  "6": {
+   "capture_classes": {
+    "captured": 29,
+    "cron": 2,
+    "destructive": 6,
+    "external_provider": 3
+   },
+   "count": 40,
+   "status_classes": {
+    "2xx": 39,
+    "5xx": 1
+   }
+  },
+  "7": {
+   "capture_classes": {
+    "captured": 80,
+    "cron": 1,
+    "external_provider": 1
+   },
+   "count": 82,
+   "status_classes": {
+    "2xx": 67,
+    "4xx": 14,
+    "5xx": 1
+   }
+  }
+ },
+ "source_routes": "workers/contracts/routes.json",
+ "status_classes": {
+  "1xx": 2,
+  "2xx": 492,
+  "3xx": 5,
+  "4xx": 90,
+  "5xx": 20
+ },
+ "total": 609
+}

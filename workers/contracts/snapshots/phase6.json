@@ -1,0 +1,1614 @@
+{
+ "count": 40,
+ "entries": [
+  {
+   "actor": "admin",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/digest/test",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "sent": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/notifications/ai-suggest",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "configured": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "status": {
+      "sample": "not_configured",
+      "type": "string"
+     },
+     "suggestions": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/notifications/audience-preview",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "audience": {
+      "sample": 9,
+      "type": "number"
+     },
+     "by_country": {
+      "keys": {
+       "SA": {
+        "sample": 9,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "push_devices": {
+      "sample": 2,
+      "type": "number"
+     },
+     "skipped_optout": {
+      "sample": 0,
+      "type": "number"
+     },
+     "will_receive": {
+      "sample": 9,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/notifications/broadcast",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "image": {
+      "type": "null"
+     },
+     "push_devices": {
+      "sample": 2,
+      "type": "number"
+     },
+     "sent": {
+      "sample": 9,
+      "type": "number"
+     },
+     "skipped_optout": {
+      "sample": 0,
+      "type": "number"
+     },
+     "target": {
+      "sample": "all",
+      "type": "string"
+     },
+     "url": {
+      "sample": "/",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/notifications/schedule",
+   "phase": 6,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "body": {
+       "sample": "نص مجدول للقطة",
+       "type": "string"
+      },
+      "category": {
+       "type": "null"
+      },
+      "country_code": {
+       "type": "null"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "created_by": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "image": {
+       "type": "null"
+      },
+      "inactive_days": {
+       "type": "null"
+      },
+      "recurrence": {
+       "sample": "none",
+       "type": "string"
+      },
+      "send_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "status": {
+       "sample": "pending",
+       "type": "string"
+      },
+      "target": {
+       "sample": "all",
+       "type": "string"
+      },
+      "title": {
+       "sample": "مجدول لقطة",
+       "type": "string"
+      },
+      "url": {
+       "sample": "/",
+       "type": "string"
+      },
+      "user_id": {
+       "type": "null"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/notifications/schedule",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "body": {
+      "sample": "نص تجريبي للقطة العقد المحلية بحالة ممتازة",
+      "type": "string"
+     },
+     "category": {
+      "type": "null"
+     },
+     "country_code": {
+      "type": "null"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "created_by": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "idempotency_scope": {
+      "type": "null"
+     },
+     "image": {
+      "type": "null"
+     },
+     "inactive_days": {
+      "type": "null"
+     },
+     "recurrence": {
+      "sample": "none",
+      "type": "string"
+     },
+     "send_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "pending",
+      "type": "string"
+     },
+     "target": {
+      "sample": "all",
+      "type": "string"
+     },
+     "title": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     },
+     "url": {
+      "sample": "/",
+      "type": "string"
+     },
+     "user_id": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/admin/notifications/schedule/{sid}",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "status": {
+      "sample": "cancelled",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PATCH",
+   "path": "/api/admin/notifications/schedule/{sid}",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "body": {
+      "sample": "نص مجدول للقطة",
+      "type": "string"
+     },
+     "category": {
+      "type": "null"
+     },
+     "country_code": {
+      "type": "null"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "image": {
+      "type": "null"
+     },
+     "inactive_days": {
+      "type": "null"
+     },
+     "recurrence": {
+      "sample": "none",
+      "type": "string"
+     },
+     "send_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "pending",
+      "type": "string"
+     },
+     "target": {
+      "sample": "all",
+      "type": "string"
+     },
+     "title": {
+      "sample": "مجدول لقطة",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "updated_by": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "url": {
+      "sample": "/",
+      "type": "string"
+     },
+     "user_id": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/notifications/templates",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "templates": {
+      "redacted": true,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/notifications/templates",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "body": {
+      "sample": "نص تجريبي للقطة العقد المحلية بحالة ممتازة",
+      "type": "string"
+     },
+     "builtin": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "category": {
+      "type": "null"
+     },
+     "country_code": {
+      "type": "null"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "created_by": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "image": {
+      "type": "null"
+     },
+     "inactive_days": {
+      "type": "null"
+     },
+     "name": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     },
+     "recurrence": {
+      "sample": "none",
+      "type": "string"
+     },
+     "target": {
+      "sample": "all",
+      "type": "string"
+     },
+     "title": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     },
+     "url": {
+      "sample": "/",
+      "type": "string"
+     },
+     "user_id": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/admin/notifications/templates/{tid}",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/notifications/templates/{tid}",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "body": {
+      "sample": "نص تجريبي للقطة العقد المحلية بحالة ممتازة",
+      "type": "string"
+     },
+     "builtin": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "category": {
+      "type": "null"
+     },
+     "country_code": {
+      "type": "null"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "image": {
+      "type": "null"
+     },
+     "inactive_days": {
+      "type": "null"
+     },
+     "name": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     },
+     "recurrence": {
+      "sample": "none",
+      "type": "string"
+     },
+     "target": {
+      "sample": "all",
+      "type": "string"
+     },
+     "title": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "url": {
+      "sample": "/",
+      "type": "string"
+     },
+     "user_id": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/notifications/test",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "notification_id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "push": {
+      "keys": {
+       "expo": {
+        "sample": 0,
+        "type": "number"
+       },
+       "expo_dead_tokens_removed": {
+        "redacted": true,
+        "type": "number"
+       },
+       "lane": {
+        "sample": "normal",
+        "type": "string"
+       },
+       "web": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "sent": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "cron",
+   "capture_class": "cron",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/cron/daily-digest",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "already_sent": {
+      "sample": 0,
+      "type": "number"
+     },
+     "failed": {
+      "sample": 0,
+      "type": "number"
+     },
+     "sent": {
+      "sample": 0,
+      "type": "number"
+     },
+     "skipped": {
+      "sample": 2,
+      "type": "number"
+     },
+     "total_sellers": {
+      "sample": 2,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "cron",
+   "capture_class": "cron",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/cron/daily-digest",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "already_sent_today": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "failed": {
+      "sample": 0,
+      "type": "number"
+     },
+     "sent": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total_sellers": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/notification-mutes",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/notification-mutes",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "muted": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "scope": {
+      "sample": "listing",
+      "type": "string"
+     },
+     "target_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/notification-mutes/{scope}/{target_id}",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "muted": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "scope": {
+      "sample": "listing",
+      "type": "string"
+     },
+     "target_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/notification-mutes/{scope}/{target_id}",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "muted": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "scope": {
+      "sample": "listing",
+      "type": "string"
+     },
+     "target_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/notifications",
+   "phase": 6,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "body": {
+       "sample": "نعم متاح، أهلًا بك",
+       "type": "string"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "data": {
+       "keys": {
+        "collapse_key": {
+         "sample": "<hex>",
+         "type": "string"
+        },
+        "conversation_id": {
+         "sample": "<cursor-or-opaque>",
+         "type": "string"
+        },
+        "convo_id": {
+         "sample": "<cursor-or-opaque>",
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "entity": {
+         "sample": "conversation",
+         "type": "string"
+        },
+        "entity_id": {
+         "sample": "<cursor-or-opaque>",
+         "type": "string"
+        },
+        "entity_type": {
+         "sample": "conversation",
+         "type": "string"
+        },
+        "lane": {
+         "sample": "critical",
+         "type": "string"
+        },
+        "language": {
+         "sample": "ar",
+         "type": "string"
+        },
+        "listing_id": {
+         "type": "null"
+        },
+        "message_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "route": {
+         "sample": "/chat?to=<seeded>&convo=<seeded>_<seeded>",
+         "type": "string"
+        },
+        "schema_version": {
+         "sample": 1,
+         "type": "number"
+        },
+        "sender_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "type": {
+         "sample": "new_message",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "dedupe_key": {
+       "type": "null"
+      },
+      "entity_id": {
+       "sample": "<cursor-or-opaque>",
+       "type": "string"
+      },
+      "entity_type": {
+       "sample": "conversation",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<uuid>",
+       "type": "string"
+      },
+      "lane": {
+       "sample": "critical",
+       "type": "string"
+      },
+      "language": {
+       "sample": "ar",
+       "type": "string"
+      },
+      "read": {
+       "sample": false,
+       "type": "boolean"
+      },
+      "schema_version": {
+       "sample": 1,
+       "type": "number"
+      },
+      "template": {
+       "redacted": true,
+       "type": "string"
+      },
+      "title": {
+       "sample": "رسالة جديدة من Snap Seller",
+       "type": "string"
+      },
+      "ts": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "type": {
+       "sample": "new_message",
+       "type": "string"
+      },
+      "url": {
+       "sample": "/chat?to=<seeded>&convo=<seeded>_<seeded>",
+       "type": "string"
+      },
+      "user_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/notifications/read-all",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "matched": {
+      "sample": 7,
+      "type": "number"
+     },
+     "modified": {
+      "sample": 7,
+      "type": "number"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/notifications/unread-count",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "count": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/notifications/{nid}/read",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "already_read": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "found": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "matched": {
+      "sample": 0,
+      "type": "number"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/price-alerts",
+   "phase": 6,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "currency": {
+       "sample": "ر.س",
+       "type": "string"
+      },
+      "currency_code": {
+       "sample": "SAR",
+       "type": "string"
+      },
+      "current_price": {
+       "sample": 75000.0,
+       "type": "number"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "listing_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "target_price": {
+       "sample": 70000.0,
+       "type": "number"
+      },
+      "title": {
+       "sample": "SNAP تويوتا كامري 2020",
+       "type": "string"
+      },
+      "user_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/price-alerts/{listing_id}",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/price-alerts/{listing_id}",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "alert": {
+      "keys": {
+       "country_code": {
+        "sample": "SA",
+        "type": "string"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "currency": {
+        "sample": "ر.س",
+        "type": "string"
+       },
+       "currency_code": {
+        "sample": "SAR",
+        "type": "string"
+       },
+       "current_price": {
+        "sample": 73000.0,
+        "type": "number"
+       },
+       "id": {
+        "sample": "<hex>",
+        "type": "string"
+       },
+       "listing_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "target_price": {
+        "sample": 70000.0,
+        "type": "number"
+       },
+       "title": {
+        "sample": "SNAP تويوتا كامري محدثة",
+        "type": "string"
+       },
+       "user_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "stored": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "triggered": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/push/preferences",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "broadcasts": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "category_alerts": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "comments": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "deals": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "jobs": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "listing_questions": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "listing_status": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "messages": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "price_alerts": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "watchlist": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/push/preferences",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "prefs": {
+      "keys": {},
+      "type": "object"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/push/register",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/push/test",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "delivered": {
+      "keys": {
+       "expo": {
+        "sample": 0,
+        "type": "number"
+       },
+       "expo_dead_tokens_removed": {
+        "redacted": true,
+        "type": "number"
+       },
+       "lane": {
+        "sample": "normal",
+        "type": "string"
+       },
+       "web": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/push/unregister",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/push/unregister",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/push/web/subscribe",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/push/web/unsubscribe",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "external_provider",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/push/web/vapid-public-key",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "Web Push غير مُعد على الخادم",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 503
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/users/me/notifications/settings",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "broadcasts": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "category_alerts": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "comments": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "deals": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "jobs": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "listing_questions": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "listing_status": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "messages": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "price_alerts": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "watchlist": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/users/me/notifications/settings",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/watches",
+   "phase": 6,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "active": {
+       "sample": true,
+       "type": "boolean"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "last_price": {
+       "sample": 75000.0,
+       "type": "number"
+      },
+      "listing": {
+       "keys": {
+        "city": {
+         "sample": "الرياض",
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "currency": {
+         "sample": "ر.س",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "images": {
+         "length": 0,
+         "type": "array"
+        },
+        "price": {
+         "sample": 75000.0,
+         "type": "number"
+        },
+        "status": {
+         "sample": "active",
+         "type": "string"
+        },
+        "title": {
+         "sample": "SNAP تويوتا كامري 2020",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "listing_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "target_price": {
+       "type": "null"
+      },
+      "updated_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "user_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/watches",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "watch": {
+      "keys": {
+       "active": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "country_code": {
+        "sample": "SA",
+        "type": "string"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "id": {
+        "sample": "<uuid>",
+        "type": "string"
+       },
+       "last_price": {
+        "sample": 41000.0,
+        "type": "number"
+       },
+       "listing_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "target_price": {
+        "type": "null"
+       },
+       "updated_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "user_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/watches/{listing_id}",
+   "phase": 6,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": 1,
+      "type": "number"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  }
+ ],
+ "phase": 6
+}

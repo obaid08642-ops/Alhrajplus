@@ -1,0 +1,9211 @@
+{
+ "count": 149,
+ "entries": [
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/_metrics",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "avg_ms": {
+      "sample": "<timing>",
+      "type": "number"
+     },
+     "cache": {
+      "keys": {
+       "async_cache": {
+        "keys": {
+         "compressed": {
+          "sample": 0,
+          "type": "number"
+         },
+         "flight_waits": {
+          "sample": 0,
+          "type": "number"
+         },
+         "hits": {
+          "sample": 0,
+          "type": "number"
+         },
+         "lease_waits": {
+          "sample": 0,
+          "type": "number"
+         },
+         "loads": {
+          "sample": 0,
+          "type": "number"
+         },
+         "mem_entries": {
+          "sample": 0,
+          "type": "number"
+         },
+         "misses": {
+          "sample": 0,
+          "type": "number"
+         },
+         "negative_hits": {
+          "sample": 0,
+          "type": "number"
+         },
+         "redis": {
+          "sample": "missing",
+          "type": "string"
+         },
+         "redis_errors": {
+          "sample": 0,
+          "type": "number"
+         },
+         "stale_hits": {
+          "sample": 0,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "cache_layer": {
+        "sample": "memory",
+        "type": "string"
+       },
+       "counters": {
+        "keys": {
+         "added": {
+          "sample": 2,
+          "type": "number"
+         },
+         "applied_events": {
+          "sample": 2,
+          "type": "number"
+         },
+         "applied_ops": {
+          "sample": 2,
+          "type": "number"
+         },
+         "flush_errors": {
+          "sample": 0,
+          "type": "number"
+         },
+         "flushes": {
+          "sample": 2,
+          "type": "number"
+         },
+         "redis_errors": {
+          "sample": 0,
+          "type": "number"
+         },
+         "replayed_batches": {
+          "sample": 0,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "dedupe": {
+        "keys": {},
+        "type": "object"
+       },
+       "edge_purge": {
+        "keys": {
+         "calls": {
+          "sample": 0,
+          "type": "number"
+         },
+         "configured": {
+          "sample": false,
+          "type": "boolean"
+         },
+         "dropped": {
+          "sample": 0,
+          "type": "number"
+         },
+         "errors": {
+          "sample": 0,
+          "type": "number"
+         },
+         "purged_tags": {
+          "sample": 0,
+          "type": "number"
+         },
+         "purged_urls": {
+          "sample": 0,
+          "type": "number"
+         },
+         "scheduled_tags": {
+          "sample": 85,
+          "type": "number"
+         },
+         "scheduled_urls": {
+          "sample": 231,
+          "type": "number"
+         },
+         "unconfigured": {
+          "sample": 0,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "hit_rate": {
+        "sample": 0.0,
+        "type": "number"
+       },
+       "hits": {
+        "sample": 0,
+        "type": "number"
+       },
+       "listings_entries": {
+        "sample": 0,
+        "type": "number"
+       },
+       "misses": {
+        "sample": 0,
+        "type": "number"
+       },
+       "redis": {
+        "sample": "missing",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "error_rate": {
+      "sample": 0.0,
+      "type": "number"
+     },
+     "errors_total": {
+      "sample": 0,
+      "type": "number"
+     },
+     "in_flight": {
+      "sample": 1,
+      "type": "number"
+     },
+     "latency_histogram_ms": {
+      "keys": {
+       "gt_5000": {
+        "sample": 0,
+        "type": "number"
+       },
+       "le_10": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "le_100": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "le_1000": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "le_25": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "le_250": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "le_2500": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "le_50": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "le_500": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "le_5000": {
+        "sample": "<timing>",
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "latency_ms": {
+      "keys": {
+       "p50": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "p90": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "p95": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "p99": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "samples": {
+        "sample": 99,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "memory_mb": {
+      "sample": "<timing>",
+      "type": "number"
+     },
+     "methods": {
+      "keys": {
+       "GET": {
+        "sample": 29,
+        "type": "number"
+       },
+       "HEAD": {
+        "sample": 1,
+        "type": "number"
+       },
+       "POST": {
+        "sample": 68,
+        "type": "number"
+       },
+       "PUT": {
+        "sample": 1,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "rate_limit": {
+      "keys": {
+       "active_buckets": {
+        "sample": 19,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "requests_per_min": {
+      "sample": "<timing>",
+      "type": "number"
+     },
+     "requests_total": {
+      "sample": 99,
+      "type": "number"
+     },
+     "security_indexes": {
+      "keys": {
+       "attempted": {
+        "sample": 56,
+        "type": "number"
+       },
+       "checked_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "collections": {
+        "sample": 27,
+        "type": "number"
+       },
+       "failed": {
+        "sample": 0,
+        "type": "number"
+       },
+       "failures": {
+        "length": 0,
+        "type": "array"
+       },
+       "ok": {
+        "sample": 56,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "slow_threshold_ms": {
+      "sample": "<timing>",
+      "type": "number"
+     },
+     "slow_total": {
+      "sample": "<timing>",
+      "type": "number"
+     },
+     "slow_total_gt_500ms": {
+      "sample": "<timing>",
+      "type": "number"
+     },
+     "started_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "status_classes": {
+      "keys": {
+       "2xx": {
+        "sample": 96,
+        "type": "number"
+       },
+       "4xx": {
+        "sample": 3,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "top_paths": {
+      "items": {
+       "keys": {
+        "avg_ms": {
+         "sample": "<timing>",
+         "type": "number"
+        },
+        "errs": {
+         "sample": 0,
+         "type": "number"
+        },
+        "max_ms": {
+         "sample": "<timing>",
+         "type": "number"
+        },
+        "n": {
+         "sample": 21,
+         "type": "number"
+        },
+        "path": {
+         "sample": "/api/listings",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 20,
+      "type": "array"
+     },
+     "uptime_s": {
+      "sample": "<timing>",
+      "type": "number"
+     },
+     "version": {
+      "sample": "unknown",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/ads",
+   "phase": 5,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "active": {
+       "sample": true,
+       "type": "boolean"
+      },
+      "ad_type": {
+       "sample": "image",
+       "type": "string"
+      },
+      "clicks": {
+       "sample": 0,
+       "type": "number"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "ctr": {
+       "sample": 0.0,
+       "type": "number"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "iframe_height": {
+       "sample": 250,
+       "type": "number"
+      },
+      "iframe_url": {
+       "sample": "",
+       "type": "string"
+      },
+      "iframe_width": {
+       "sample": 300,
+       "type": "number"
+      },
+      "image_url": {
+       "sample": "https://example.com/ad.jpg",
+       "type": "string"
+      },
+      "impressions": {
+       "sample": 0,
+       "type": "number"
+      },
+      "link_url": {
+       "sample": "https://example.com",
+       "type": "string"
+      },
+      "placement": {
+       "sample": "home",
+       "type": "string"
+      },
+      "title": {
+       "sample": "إعلان لقطة",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/ads",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "active": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ad_type": {
+      "sample": "image",
+      "type": "string"
+     },
+     "country_code": {
+      "type": "null"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "iframe_height": {
+      "sample": 250,
+      "type": "number"
+     },
+     "iframe_url": {
+      "sample": "",
+      "type": "string"
+     },
+     "iframe_width": {
+      "sample": 300,
+      "type": "number"
+     },
+     "image_url": {
+      "sample": "",
+      "type": "string"
+     },
+     "link_url": {
+      "sample": "",
+      "type": "string"
+     },
+     "placement": {
+      "sample": "snap",
+      "type": "string"
+     },
+     "title": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/admin/ads/{aid}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/ads/{aid}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "changed": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "updated": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/ai/config",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "cooldown_seconds": {
+      "sample": 60,
+      "type": "number"
+     },
+     "fallback_enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "max_attempts": {
+      "sample": 3,
+      "type": "number"
+     },
+     "mode": {
+      "sample": "automatic",
+      "type": "string"
+     },
+     "order": {
+      "items": {
+       "sample": "gemini",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "primary": {
+      "sample": "",
+      "type": "string"
+     },
+     "providers": {
+      "keys": {},
+      "type": "object"
+     },
+     "quota_threshold_pct": {
+      "sample": 90.0,
+      "type": "number"
+     },
+     "rotation_enabled": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/ai/config",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "cooldown_seconds": {
+      "sample": 60,
+      "type": "number"
+     },
+     "fallback_enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "max_attempts": {
+      "sample": 3,
+      "type": "number"
+     },
+     "mode": {
+      "sample": "automatic",
+      "type": "string"
+     },
+     "order": {
+      "length": 0,
+      "type": "array"
+     },
+     "primary": {
+      "sample": "",
+      "type": "string"
+     },
+     "providers": {
+      "keys": {},
+      "type": "object"
+     },
+     "quota_threshold_pct": {
+      "sample": 90.0,
+      "type": "number"
+     },
+     "rotation_enabled": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/ai/usage-report",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "by_day": {
+      "length": 0,
+      "type": "array"
+     },
+     "by_model": {
+      "length": 0,
+      "type": "array"
+     },
+     "by_operation": {
+      "length": 0,
+      "type": "array"
+     },
+     "days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "error_types": {
+      "length": 0,
+      "type": "array"
+     },
+     "events_scanned": {
+      "sample": 0,
+      "type": "number"
+     },
+     "generated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "pricing_configured": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "totals": {
+      "keys": {
+       "avg_duration_ms": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "completion_tokens": {
+        "redacted": true,
+        "type": "number"
+       },
+       "cost_usd": {
+        "type": "null"
+       },
+       "errors": {
+        "sample": 0,
+        "type": "number"
+       },
+       "malformed_events": {
+        "sample": 0,
+        "type": "number"
+       },
+       "p95_duration_ms": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "partial_pricing": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "priced_requests": {
+        "sample": 0,
+        "type": "number"
+       },
+       "pricing_coverage": {
+        "type": "null"
+       },
+       "prompt_tokens": {
+        "redacted": true,
+        "type": "number"
+       },
+       "requests": {
+        "sample": 0,
+        "type": "number"
+       },
+       "success": {
+        "sample": 0,
+        "type": "number"
+       },
+       "success_rate": {
+        "type": "null"
+       },
+       "total_tokens": {
+        "redacted": true,
+        "type": "number"
+       },
+       "unique_requests": {
+        "sample": 0,
+        "type": "number"
+       },
+       "unpriced_requests": {
+        "sample": 0,
+        "type": "number"
+       },
+       "zero_token_events": {
+        "redacted": true,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "truncated": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/analytics/breakdown",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "dimension": {
+      "sample": "device_type",
+      "type": "string"
+     },
+     "rows": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/analytics/overview",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "daily": {
+      "items": {
+       "keys": {
+        "count": {
+         "sample": 1,
+         "type": "number"
+        },
+        "date": {
+         "sample": "<date>",
+         "type": "string"
+        },
+        "event": {
+         "sample": "contact_seller",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 8,
+      "type": "array"
+     },
+     "days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "event_counts": {
+      "items": {
+       "keys": {
+        "count": {
+         "sample": 21,
+         "type": "number"
+        },
+        "event": {
+         "sample": "listing_created",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 8,
+      "type": "array"
+     },
+     "events_total": {
+      "sample": 54,
+      "type": "number"
+     },
+     "funnel": {
+      "keys": {
+       "chat_started": {
+        "sample": 0,
+        "type": "number"
+       },
+       "contact_seller": {
+        "sample": 1,
+        "type": "number"
+       },
+       "listing_created": {
+        "sample": 21,
+        "type": "number"
+       },
+       "listing_published": {
+        "sample": 21,
+        "type": "number"
+       },
+       "listing_view": {
+        "sample": 0,
+        "type": "number"
+       },
+       "page_view": {
+        "sample": 0,
+        "type": "number"
+       },
+       "search": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "since": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "top_categories": {
+      "length": 0,
+      "type": "array"
+     },
+     "top_countries": {
+      "items": {
+       "keys": {
+        "count": {
+         "sample": 54,
+         "type": "number"
+        },
+        "key": {
+         "sample": "SA",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "top_listings": {
+      "length": 0,
+      "type": "array"
+     },
+     "unique_sessions": {
+      "sample": 0,
+      "type": "number"
+     },
+     "unique_visitors": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/analytics/visitors",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "sessions": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/admin/banned-words",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "count": {
+      "sample": 45,
+      "type": "number"
+     },
+     "removed": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/banned-words",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "active": {
+      "items": {
+       "sample": "adult only",
+       "type": "string"
+      },
+      "length": 45,
+      "type": "array"
+     },
+     "count": {
+      "sample": 45,
+      "type": "number"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "source": {
+         "sample": "seed",
+         "type": "string"
+        },
+        "ts": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "word": {
+         "sample": "adult only",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 5,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "offset": {
+      "sample": 0,
+      "type": "number"
+     },
+     "truncated": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/banned-words",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "added": {
+      "sample": "snapbannedcapture",
+      "type": "string"
+     },
+     "changed": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "count": {
+      "sample": 46,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/admin/banned-words/{word:path}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "count": {
+      "sample": 44,
+      "type": "number"
+     },
+     "removed": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/coins/grant",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "balance": {
+      "sample": 100,
+      "type": "number"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "transaction": {
+      "keys": {
+       "after_balance": {
+        "type": "null"
+       },
+       "amount": {
+        "sample": 100,
+        "type": "number"
+       },
+       "before_balance": {
+        "type": "null"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "id": {
+        "sample": "<uuid>",
+        "type": "string"
+       },
+       "idempotency_key": {
+        "sample": "snap-grant-capture",
+        "type": "string"
+       },
+       "metadata": {
+        "keys": {
+         "expires_at": {
+          "sample": "<datetime>",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "purpose": {
+        "sample": "admin_grant",
+        "type": "string"
+       },
+       "ref_id": {
+        "type": "null"
+       },
+       "status": {
+        "sample": "completed",
+        "type": "string"
+       },
+       "type": {
+        "sample": "grant",
+        "type": "string"
+       },
+       "user_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/contact-messages",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "counts": {
+      "keys": {
+       "closed": {
+        "sample": 0,
+        "type": "number"
+       },
+       "open": {
+        "sample": 1,
+        "type": "number"
+       },
+       "read": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "author_email": {
+         "redacted": true,
+         "type": "string"
+        },
+        "author_name": {
+         "sample": "Snap",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "message": {
+         "sample": "رسالة تواصل تجريبية",
+         "type": "string"
+        },
+        "status": {
+         "sample": "open",
+         "type": "string"
+        },
+        "subject": {
+         "sample": "لقطة",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "offset": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PATCH",
+   "path": "/api/admin/contact-messages/{message_id}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "changed": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "status": {
+      "sample": "read",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/controls/{key}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "key": {
+      "sample": "banner",
+      "type": "string"
+     },
+     "updated_at": {
+      "type": "null"
+     },
+     "value": {
+      "keys": {},
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/controls/{key}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "key": {
+      "sample": "banner",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "value": {
+      "keys": {
+       "enabled": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "level": {
+        "sample": "info",
+        "type": "string"
+       },
+       "text_ar": {
+        "sample": "",
+        "type": "string"
+       },
+       "text_en": {
+        "sample": "",
+        "type": "string"
+       },
+       "url": {
+        "sample": "",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/country-overview",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "buy_requests": {
+      "keys": {
+       "by_status": {
+        "keys": {
+         "open": {
+          "sample": 1,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "total": {
+        "sample": 1,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "currency": {
+      "sample": "SAR",
+      "type": "string"
+     },
+     "events": {
+      "keys": {
+       "by_event": {
+        "keys": {
+         "contact_seller": {
+          "sample": 1,
+          "type": "number"
+         },
+         "favorite_added": {
+          "sample": 1,
+          "type": "number"
+         },
+         "listing_created": {
+          "sample": 21,
+          "type": "number"
+         },
+         "listing_published": {
+          "sample": 21,
+          "type": "number"
+         },
+         "login_completed": {
+          "sample": 1,
+          "type": "number"
+         },
+         "report_submitted": {
+          "sample": 1,
+          "type": "number"
+         },
+         "share_created": {
+          "sample": 1,
+          "type": "number"
+         },
+         "signup_completed": {
+          "sample": 7,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "last_7d": {
+        "sample": 54,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "listings": {
+      "keys": {
+       "active": {
+        "sample": 21,
+        "type": "number"
+       },
+       "auctions_active": {
+        "sample": 1,
+        "type": "number"
+       },
+       "created_7d": {
+        "sample": 21,
+        "type": "number"
+       },
+       "pending_moderation": {
+        "sample": 0,
+        "type": "number"
+       },
+       "sold": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total": {
+        "sample": 21,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "users": {
+      "keys": {
+       "new_7d": {
+        "sample": 8,
+        "type": "number"
+       },
+       "total": {
+        "sample": 8,
+        "type": "number"
+       },
+       "verified": {
+        "sample": 1,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/data-integrity",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "issues_total": {
+      "sample": 0,
+      "type": "number"
+     },
+     "listings_without_country": {
+      "sample": 0,
+      "type": "number"
+     },
+     "sample_issues": {
+      "length": 0,
+      "type": "array"
+     },
+     "scanned_listings": {
+      "sample": 5,
+      "type": "number"
+     },
+     "summary": {
+      "keys": {
+       "city_country_mismatch": {
+        "sample": 0,
+        "type": "number"
+       },
+       "city_not_in_reference": {
+        "sample": 0,
+        "type": "number"
+       },
+       "country_code_missing": {
+        "sample": 0,
+        "type": "number"
+       },
+       "country_code_unsupported": {
+        "sample": 0,
+        "type": "number"
+       },
+       "currency_country_mismatch": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "truncated": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "users_without_country": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/data-integrity/fix",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "استخدم فحص وإصلاح سلامة البيانات الجديد مع dry-run وتأكيد وrollback",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 410
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/data-integrity/repair",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "apply_required": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "confirmation_required": {
+      "sample": "REPAIR_COUNTRY_INTEGRITY",
+      "type": "string"
+     },
+     "dry_run": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "plan": {
+      "keys": {
+       "issues_total": {
+        "sample": 0,
+        "type": "number"
+       },
+       "listings_without_country": {
+        "sample": 0,
+        "type": "number"
+       },
+       "sample_issues": {
+        "length": 0,
+        "type": "array"
+       },
+       "scanned_listings": {
+        "sample": 21,
+        "type": "number"
+       },
+       "summary": {
+        "keys": {
+         "city_country_mismatch": {
+          "sample": 0,
+          "type": "number"
+         },
+         "city_not_in_reference": {
+          "sample": 0,
+          "type": "number"
+         },
+         "country_code_missing": {
+          "sample": 0,
+          "type": "number"
+         },
+         "country_code_unsupported": {
+          "sample": 0,
+          "type": "number"
+         },
+         "currency_country_mismatch": {
+          "sample": 0,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "truncated": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "users_without_country": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/data-integrity/rollback",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "batch_id must be a string",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 422
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/admin/demo-listings",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "يلزم تأكيد DELETE_DEMO",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 400
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/economy/config",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "boost_products": {
+      "items": {
+       "keys": {
+        "cost": {
+         "sample": 15,
+         "type": "number"
+        },
+        "duration_hours": {
+         "sample": 1,
+         "type": "number"
+        },
+        "id": {
+         "sample": "feature_1h",
+         "type": "string"
+        },
+        "strength": {
+         "sample": 1,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "coins_expiry_days": {
+      "sample": 180,
+      "type": "number"
+     },
+     "coins_expiry_warning_days": {
+      "sample": 14,
+      "type": "number"
+     },
+     "concurrent_featured_limit": {
+      "sample": 1,
+      "type": "number"
+     },
+     "inventory_cap_pct": {
+      "sample": 20,
+      "type": "number"
+     },
+     "level_concurrent_limits": {
+      "keys": {
+       "1": {
+        "sample": 1,
+        "type": "number"
+       },
+       "2": {
+        "sample": 2,
+        "type": "number"
+       },
+       "3": {
+        "sample": 3,
+        "type": "number"
+       },
+       "4": {
+        "sample": 3,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "level_discounts": {
+      "keys": {
+       "3": {
+        "sample": 10,
+        "type": "number"
+       },
+       "4": {
+        "sample": 15,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "monthly_earn_cap": {
+      "sample": 600,
+      "type": "number"
+     },
+     "publish_clawback_days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "publish_coins": {
+      "sample": 5,
+      "type": "number"
+     },
+     "publish_daily_cap": {
+      "sample": 30,
+      "type": "number"
+     },
+     "publish_hold_hours": {
+      "sample": 48,
+      "type": "number"
+     },
+     "publish_milestones": {
+      "keys": {
+       "10": {
+        "sample": 50,
+        "type": "number"
+       },
+       "100": {
+        "sample": 400,
+        "type": "number"
+       },
+       "25": {
+        "sample": 100,
+        "type": "number"
+       },
+       "250": {
+        "sample": 800,
+        "type": "number"
+       },
+       "5": {
+        "sample": 25,
+        "type": "number"
+       },
+       "50": {
+        "sample": 200,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "publish_network_daily_cap": {
+      "sample": 90,
+      "type": "number"
+     },
+     "referral_coins": {
+      "sample": 20,
+      "type": "number"
+     },
+     "referral_enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "referral_invitee_coins": {
+      "sample": 20,
+      "type": "number"
+     },
+     "referral_milestones": {
+      "keys": {
+       "10": {
+        "sample": 120,
+        "type": "number"
+       },
+       "25": {
+        "sample": 300,
+        "type": "number"
+       },
+       "5": {
+        "sample": 50,
+        "type": "number"
+       },
+       "50": {
+        "sample": 700,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "referral_monthly_cap": {
+      "sample": 200,
+      "type": "number"
+     },
+     "referral_network_monthly_cap": {
+      "sample": 200,
+      "type": "number"
+     },
+     "referral_qualify_days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "scarcity_markup_pct": {
+      "sample": 50,
+      "type": "number"
+     },
+     "scarcity_threshold_pct": {
+      "sample": 15,
+      "type": "number"
+     },
+     "share_daily_cap": {
+      "sample": 10,
+      "type": "number"
+     },
+     "share_network_daily_cap": {
+      "sample": 20,
+      "type": "number"
+     },
+     "share_open_coins": {
+      "sample": 1,
+      "type": "number"
+     },
+     "share_rewards_enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "share_visitor_daily_cap": {
+      "sample": 3,
+      "type": "number"
+     },
+     "welcome_coins": {
+      "sample": 30,
+      "type": "number"
+     },
+     "welcome_network_daily_cap": {
+      "sample": 300,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/feature-flags",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "env_overrides": {
+      "length": 0,
+      "type": "array"
+     },
+     "flags": {
+      "keys": {
+       "image_search": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "kyc_identity_verification": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "premium_navigation": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "pwa_install": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "voice_search": {
+        "sample": true,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "updated_at": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/feature-flags",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "changed": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "env_overrides": {
+      "length": 0,
+      "type": "array"
+     },
+     "flags": {
+      "keys": {
+       "image_search": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "kyc_identity_verification": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "premium_navigation": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "pwa_install": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "voice_search": {
+        "sample": true,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "updated_at": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/finance/summary",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "currency": {
+      "sample": "SAR",
+      "type": "string"
+     },
+     "money_holding": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "paid_listings_total": {
+      "sample": 0,
+      "type": "number"
+     },
+     "pending_withdrawals": {
+      "sample": 0,
+      "type": "number"
+     },
+     "this_month_count": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total_commission": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total_listings": {
+      "sample": 21,
+      "type": "number"
+     },
+     "total_wallets": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/fraud/alerts",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "min_score": {
+      "sample": 25,
+      "type": "number"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/fraud/appeals/{appeal_id}/decide",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "طلب المراجعة غير موجود أو محسوم",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/fraud/users/{uid}/trace",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "activity": {
+      "keys": {
+       "conversations": {
+        "sample": 0,
+        "type": "number"
+       },
+       "last_seen": {
+        "type": "null"
+       },
+       "listings_total": {
+        "sample": 0,
+        "type": "number"
+       },
+       "messages_received": {
+        "sample": 0,
+        "type": "number"
+       },
+       "messages_sent": {
+        "sample": 0,
+        "type": "number"
+       },
+       "reports_against": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "appeals": {
+      "length": 0,
+      "type": "array"
+     },
+     "block_events": {
+      "length": 0,
+      "type": "array"
+     },
+     "chat_metadata": {
+      "length": 0,
+      "type": "array"
+     },
+     "listings": {
+      "length": 0,
+      "type": "array"
+     },
+     "privacy": {
+      "sample": "<cursor-or-opaque>",
+      "type": "string"
+     },
+     "score": {
+      "keys": {
+       "breakdown": {
+        "length": 0,
+        "type": "array"
+       },
+       "level": {
+        "sample": "none",
+        "type": "string"
+       },
+       "score": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "signals": {
+      "keys": {
+       "active_listings": {
+        "sample": 0,
+        "type": "number"
+       },
+       "appeals_open": {
+        "sample": 0,
+        "type": "number"
+       },
+       "chat_block_attempts": {
+        "sample": 0,
+        "type": "number"
+       },
+       "chat_safety_warnings": {
+        "sample": 0,
+        "type": "number"
+       },
+       "duplicate_listings": {
+        "sample": 0,
+        "type": "number"
+       },
+       "listings_first_day": {
+        "sample": 0,
+        "type": "number"
+       },
+       "new_account_burst": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "price_anomaly_listings": {
+        "sample": 0,
+        "type": "number"
+       },
+       "rejected_listings": {
+        "sample": 0,
+        "type": "number"
+       },
+       "reports_against": {
+        "sample": 0,
+        "type": "number"
+       },
+       "unverified_high_volume": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "user": {
+      "keys": {
+       "banned": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "country_code": {
+        "sample": "SA",
+        "type": "string"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "name": {
+        "sample": "Snap Sac3",
+        "type": "string"
+       },
+       "verified": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/kyc/purge-expired",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "purged": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/kyc/queue",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "enabled": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/kyc/users/{target_id}/revoke",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "badge_active": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/kyc/{submission_id}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "kyc_submission_not_found",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/kyc/{submission_id}/decision",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "kyc_feature_disabled",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 403
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/kyc/{submission_id}/document/{side}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "kyc_document_not_found",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/licence-verifications",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "items": {
+      "items": {
+       "keys": {
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "declared_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "declared_expires_at": {
+         "type": "null"
+        },
+        "expires_at": {
+         "type": "null"
+        },
+        "licence_type": {
+         "sample": "commercial",
+         "type": "string"
+        },
+        "name": {
+         "sample": "Snap Third",
+         "type": "string"
+        },
+        "number_masked": {
+         "sample": "***321",
+         "type": "string"
+        },
+        "review": {
+         "type": "null"
+        },
+        "status": {
+         "sample": "pending",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "verified_at": {
+         "type": "null"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "skip": {
+      "sample": 0,
+      "type": "number"
+     },
+     "status": {
+      "sample": "pending",
+      "type": "string"
+     },
+     "total": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/listing-questions/pending",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "has_more": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "offset": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/listing-questions/{question_id}/approve",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "لا يوجد سؤال بانتظار المراجعة",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/listing-questions/{question_id}/reject",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "لا يوجد سؤال بانتظار المراجعة",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/listings",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "items": {
+      "items": {
+       "keys": {
+        "auction_end_at": {
+         "type": "null"
+        },
+        "availability_confirmed_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "barter": {
+         "type": "null"
+        },
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "city": {
+         "sample": "الرياض",
+         "type": "string"
+        },
+        "city_id": {
+         "sample": "sa-ruh",
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "currency": {
+         "sample": "ر.س",
+         "type": "string"
+        },
+        "currency_code": {
+         "sample": "SAR",
+         "type": "string"
+        },
+        "custom_fields": {
+         "keys": {
+          "brand": {
+           "sample": "Toyota",
+           "type": "string"
+          },
+          "condition": {
+           "sample": "excellent",
+           "type": "string"
+          },
+          "fuel_type": {
+           "sample": "petrol",
+           "type": "string"
+          },
+          "model": {
+           "sample": "كامري",
+           "type": "string"
+          },
+          "seller_type": {
+           "sample": "individual",
+           "type": "string"
+          },
+          "transmission": {
+           "sample": "automatic",
+           "type": "string"
+          },
+          "year": {
+           "sample": 2020,
+           "type": "number"
+          }
+         },
+         "type": "object"
+        },
+        "defects_declaration": {
+         "keys": {
+          "items": {
+           "length": 0,
+           "type": "array"
+          },
+          "status": {
+           "sample": "none_declared",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "defects_declared_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "description": {
+         "sample": "سيارة تويوتا كامري ممتازة بحالة جيدة جداً للقطة المحلية",
+         "type": "string"
+        },
+        "disclosure_incomplete": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "district": {
+         "type": "null"
+        },
+        "district_id": {
+         "type": "null"
+        },
+        "duplicate_photo_of": {
+         "length": 0,
+         "type": "array"
+        },
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "expiry_reminded_for": {
+         "type": "null"
+        },
+        "favorites": {
+         "sample": 0,
+         "type": "number"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "image_count": {
+         "sample": 0,
+         "type": "number"
+        },
+        "images": {
+         "length": 0,
+         "type": "array"
+        },
+        "lat": {
+         "type": "null"
+        },
+        "listing_format": {
+         "sample": "standard",
+         "type": "string"
+        },
+        "listing_mode": {
+         "sample": "standard",
+         "type": "string"
+        },
+        "lng": {
+         "type": "null"
+        },
+        "location_id": {
+         "sample": "sa-ruh",
+         "type": "string"
+        },
+        "location_path": {
+         "items": {
+          "keys": {
+           "id": {
+            "sample": "sa-central",
+            "type": "string"
+           },
+           "kind": {
+            "sample": "region",
+            "type": "string"
+           },
+           "level": {
+            "sample": "adm1",
+            "type": "string"
+           },
+           "name_ar": {
+            "sample": "المنطقة الوسطى",
+            "type": "string"
+           },
+           "name_en": {
+            "sample": "Central Region",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 2,
+         "type": "array"
+        },
+        "location_path_ids": {
+         "items": {
+          "sample": "sa-central",
+          "type": "string"
+         },
+         "length": 2,
+         "type": "array"
+        },
+        "min_offer_amount": {
+         "type": "null"
+        },
+        "min_offer_visibility": {
+         "sample": "public",
+         "type": "string"
+        },
+        "moderation": {
+         "sample": "approved",
+         "type": "string"
+        },
+        "moderation_flags": {
+         "length": 0,
+         "type": "array"
+        },
+        "post_type": {
+         "type": "null"
+        },
+        "price": {
+         "sample": 60000.0,
+         "type": "number"
+        },
+        "price_percentile_snapshot": {
+         "type": "null"
+        },
+        "price_updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "quality_breakdown": {
+         "items": {
+          "keys": {
+           "count": {
+            "sample": 0,
+            "type": "number"
+           },
+           "key": {
+            "sample": "photos",
+            "type": "string"
+           },
+           "length": {
+            "sample": 18,
+            "type": "number"
+           },
+           "max_points": {
+            "sample": 20,
+            "type": "number"
+           },
+           "points": {
+            "sample": 0,
+            "type": "number"
+           },
+           "status": {
+            "sample": "missing",
+            "type": "string"
+           },
+           "tip_key": {
+            "sample": "add_first_photo",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 7,
+         "type": "array"
+        },
+        "quality_computed_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "quality_grade": {
+         "sample": "fair",
+         "type": "string"
+        },
+        "quality_score": {
+         "sample": 60,
+         "type": "number"
+        },
+        "quality_tips": {
+         "items": {
+          "sample": "add_first_photo",
+          "type": "string"
+         },
+         "length": 5,
+         "type": "array"
+        },
+        "region": {
+         "sample": "الوسطى",
+         "type": "string"
+        },
+        "region_id": {
+         "sample": "sa-central",
+         "type": "string"
+        },
+        "renew_count": {
+         "sample": 0,
+         "type": "number"
+        },
+        "renewed_at": {
+         "type": "null"
+        },
+        "rental_terms": {
+         "type": "null"
+        },
+        "risk_computed_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "risk_level": {
+         "sample": "low",
+         "type": "string"
+        },
+        "risk_reasons": {
+         "items": {
+          "sample": "new_account_high_value",
+          "type": "string"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "risk_score": {
+         "sample": 20,
+         "type": "number"
+        },
+        "saved_search_alerts_dispatched_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "short_video": {
+         "type": "null"
+        },
+        "show_phone": {
+         "redacted": true,
+         "type": "boolean"
+        },
+        "slug": {
+         "sample": "snap-syarh-almshtry-<hex>",
+         "type": "string"
+        },
+        "status": {
+         "sample": "active",
+         "type": "string"
+        },
+        "subcategory": {
+         "sample": "cars_used",
+         "type": "string"
+        },
+        "title": {
+         "sample": "SNAP سيارة المشتري",
+         "type": "string"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "videos": {
+         "length": 0,
+         "type": "array"
+        },
+        "views": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 5,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "skip": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 17,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/listings/appeals",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "skip": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/listings/appeals/{appeal_id}/decide",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "الاستئناف غير موجود",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/listings/bulk-delete",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "dry_run": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ids": {
+      "items": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "matched": {
+      "sample": 1,
+      "type": "number"
+     },
+     "truncated": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/listings/lifecycle",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "age_days": {
+      "sample": 0,
+      "type": "number"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "images": {
+         "length": 0,
+         "type": "array"
+        },
+        "moderation": {
+         "sample": "approved",
+         "type": "string"
+        },
+        "status": {
+         "sample": "active",
+         "type": "string"
+        },
+        "title": {
+         "sample": "SNAP تويوتا كامري 2020",
+         "type": "string"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "videos": {
+         "length": 0,
+         "type": "array"
+        }
+       },
+       "type": "object"
+      },
+      "length": 5,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "skip": {
+      "sample": 0,
+      "type": "number"
+     },
+     "status": {
+      "sample": "",
+      "type": "string"
+     },
+     "total": {
+      "sample": 21,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/listings/pending",
+   "phase": 5,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/admin/listings/{lid}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": 1,
+      "type": "number"
+     },
+     "media_queued": {
+      "sample": 0,
+      "type": "number"
+     },
+     "related_deleted": {
+      "keys": {
+       "bids": {
+        "sample": 0,
+        "type": "number"
+       },
+       "buy_request_matches": {
+        "sample": 0,
+        "type": "number"
+       },
+       "favorites": {
+        "sample": 0,
+        "type": "number"
+       },
+       "hidden_listings": {
+        "sample": 0,
+        "type": "number"
+       },
+       "job_applications": {
+        "sample": 0,
+        "type": "number"
+       },
+       "listing_comments": {
+        "sample": 0,
+        "type": "number"
+       },
+       "listing_drafts": {
+        "sample": 0,
+        "type": "number"
+       },
+       "listing_likes": {
+        "sample": 0,
+        "type": "number"
+       },
+       "listing_offers": {
+        "sample": 0,
+        "type": "number"
+       },
+       "listing_questions": {
+        "sample": 0,
+        "type": "number"
+       },
+       "listing_shares": {
+        "sample": 0,
+        "type": "number"
+       },
+       "notification_mutes": {
+        "sample": 0,
+        "type": "number"
+       },
+       "price_alerts": {
+        "sample": 0,
+        "type": "number"
+       },
+       "recently_viewed": {
+        "sample": 0,
+        "type": "number"
+       },
+       "reports": {
+        "sample": 0,
+        "type": "number"
+       },
+       "watches": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/listings/{lid}/approve",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "already_approved": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "updated": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/listings/{lid}/reject",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "items": {
+       "keys": {
+        "input": {
+         "keys": {
+          "note": {
+           "sample": "رفض لقطة تجريبي",
+           "type": "string"
+          },
+          "reason_code": {
+           "sample": "misleading_info",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "loc": {
+         "items": {
+          "sample": "body",
+          "type": "string"
+         },
+         "length": 2,
+         "type": "array"
+        },
+        "msg": {
+         "sample": "Field required",
+         "type": "string"
+        },
+        "type": {
+         "sample": "missing",
+         "type": "string"
+        },
+        "url": {
+         "sample": "https://errors.pydantic.dev/2.12/v/missing",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 422
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/live-infra",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "camera_live": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "flag_enabled": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "missing_required_legs": {
+      "items": {
+       "sample": "ingest",
+       "type": "string"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "providers": {
+      "keys": {
+       "cdn": {
+        "type": "null"
+       },
+       "ingest": {
+        "type": "null"
+       },
+       "moderation": {
+        "type": "null"
+       },
+       "transcode": {
+        "type": "null"
+       }
+      },
+      "type": "object"
+     },
+     "state": {
+      "sample": "disabled",
+      "type": "string"
+     },
+     "streaming": {
+      "sample": "not_configured",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/logs",
+   "phase": 5,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "action": {
+       "sample": "fraud_trace_view",
+       "type": "string"
+      },
+      "admin_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<uuid>",
+       "type": "string"
+      },
+      "ip": {
+       "sample": "testclient",
+       "type": "string"
+      },
+      "meta": {
+       "keys": {
+        "reason": {
+         "sample": "فحص لقطة العقد المحلية",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "target_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "ts": {
+       "sample": "<datetime>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 5,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/meetup-stake-disputes",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "offset": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/meetup-stake-disputes/{viewing_id}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "الاعتراض غير موجود أو حُسم",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/monitoring",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "email_alerts_configured": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "history": {
+      "length": 0,
+      "type": "array"
+     },
+     "indexnow": {
+      "keys": {
+       "failed": {
+        "sample": 0,
+        "type": "number"
+       },
+       "pending": {
+        "sample": 0,
+        "type": "number"
+       },
+       "processing": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "latest": {
+      "type": "null"
+     },
+     "metrics": {
+      "keys": {
+       "avg_ms": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "cache": {
+        "keys": {
+         "async_cache": {
+          "keys": {
+           "compressed": {
+            "sample": 0,
+            "type": "number"
+           },
+           "flight_waits": {
+            "sample": 0,
+            "type": "number"
+           },
+           "hits": {
+            "sample": 0,
+            "type": "number"
+           },
+           "lease_waits": {
+            "sample": 0,
+            "type": "number"
+           },
+           "loads": {
+            "sample": 0,
+            "type": "number"
+           },
+           "mem_entries": {
+            "sample": 0,
+            "type": "number"
+           },
+           "misses": {
+            "sample": 0,
+            "type": "number"
+           },
+           "negative_hits": {
+            "sample": 0,
+            "type": "number"
+           },
+           "redis": {
+            "sample": "missing",
+            "type": "string"
+           },
+           "redis_errors": {
+            "sample": 0,
+            "type": "number"
+           },
+           "stale_hits": {
+            "sample": 0,
+            "type": "number"
+           }
+          },
+          "type": "object"
+         },
+         "cache_layer": {
+          "sample": "memory",
+          "type": "string"
+         },
+         "counters": {
+          "keys": {
+           "added": {
+            "sample": 2,
+            "type": "number"
+           },
+           "applied_events": {
+            "sample": 2,
+            "type": "number"
+           },
+           "applied_ops": {
+            "sample": 2,
+            "type": "number"
+           },
+           "flush_errors": {
+            "sample": 0,
+            "type": "number"
+           },
+           "flushes": {
+            "sample": 2,
+            "type": "number"
+           },
+           "redis_errors": {
+            "sample": 0,
+            "type": "number"
+           },
+           "replayed_batches": {
+            "sample": 0,
+            "type": "number"
+           }
+          },
+          "type": "object"
+         },
+         "dedupe": {
+          "keys": {},
+          "type": "object"
+         },
+         "edge_purge": {
+          "keys": {
+           "calls": {
+            "sample": 0,
+            "type": "number"
+           },
+           "configured": {
+            "sample": false,
+            "type": "boolean"
+           },
+           "dropped": {
+            "sample": 0,
+            "type": "number"
+           },
+           "errors": {
+            "sample": 0,
+            "type": "number"
+           },
+           "purged_tags": {
+            "sample": 0,
+            "type": "number"
+           },
+           "purged_urls": {
+            "sample": 0,
+            "type": "number"
+           },
+           "scheduled_tags": {
+            "sample": 85,
+            "type": "number"
+           },
+           "scheduled_urls": {
+            "sample": 231,
+            "type": "number"
+           },
+           "unconfigured": {
+            "sample": 0,
+            "type": "number"
+           }
+          },
+          "type": "object"
+         },
+         "hit_rate": {
+          "sample": 0.0,
+          "type": "number"
+         },
+         "hits": {
+          "sample": 0,
+          "type": "number"
+         },
+         "listings_entries": {
+          "sample": 0,
+          "type": "number"
+         },
+         "misses": {
+          "sample": 0,
+          "type": "number"
+         },
+         "redis": {
+          "sample": "missing",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "error_rate": {
+        "sample": 0.0,
+        "type": "number"
+       },
+       "errors_total": {
+        "sample": 0,
+        "type": "number"
+       },
+       "in_flight": {
+        "sample": 1,
+        "type": "number"
+       },
+       "latency_histogram_ms": {
+        "keys": {
+         "gt_5000": {
+          "sample": 0,
+          "type": "number"
+         },
+         "le_10": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "le_100": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "le_1000": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "le_25": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "le_250": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "le_2500": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "le_50": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "le_500": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "le_5000": {
+          "sample": "<timing>",
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "latency_ms": {
+        "keys": {
+         "p50": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "p90": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "p95": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "p99": {
+          "sample": "<timing>",
+          "type": "number"
+         },
+         "samples": {
+          "sample": 128,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "memory_mb": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "methods": {
+        "keys": {
+         "GET": {
+          "sample": 58,
+          "type": "number"
+         },
+         "HEAD": {
+          "sample": 1,
+          "type": "number"
+         },
+         "POST": {
+          "sample": 68,
+          "type": "number"
+         },
+         "PUT": {
+          "sample": 1,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "rate_limit": {
+        "keys": {
+         "active_buckets": {
+          "sample": 19,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "requests_per_min": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "requests_total": {
+        "sample": 128,
+        "type": "number"
+       },
+       "security_indexes": {
+        "keys": {
+         "attempted": {
+          "sample": 56,
+          "type": "number"
+         },
+         "checked_at": {
+          "sample": "<datetime>",
+          "type": "string"
+         },
+         "collections": {
+          "sample": 27,
+          "type": "number"
+         },
+         "failed": {
+          "sample": 0,
+          "type": "number"
+         },
+         "failures": {
+          "length": 0,
+          "type": "array"
+         },
+         "ok": {
+          "sample": 56,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "slow_threshold_ms": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "slow_total": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "slow_total_gt_500ms": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "started_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "status_classes": {
+        "keys": {
+         "2xx": {
+          "sample": 123,
+          "type": "number"
+         },
+         "4xx": {
+          "sample": 5,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "top_paths": {
+        "items": {
+         "keys": {
+          "avg_ms": {
+           "sample": "<timing>",
+           "type": "number"
+          },
+          "errs": {
+           "sample": 0,
+           "type": "number"
+          },
+          "max_ms": {
+           "sample": "<timing>",
+           "type": "number"
+          },
+          "n": {
+           "sample": 21,
+           "type": "number"
+          },
+          "path": {
+           "sample": "/api/listings",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "length": 20,
+        "type": "array"
+       },
+       "uptime_s": {
+        "sample": "<timing>",
+        "type": "number"
+       },
+       "version": {
+        "sample": "unknown",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/monitoring/run",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "monitoring run failed",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 502
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/overview",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "daily_7d": {
+      "items": {
+       "keys": {
+        "date": {
+         "sample": "<date>",
+         "type": "string"
+        },
+        "listings": {
+         "sample": 0,
+         "type": "number"
+        },
+        "users": {
+         "sample": 0,
+         "type": "number"
+        },
+        "views": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 7,
+      "type": "array"
+     },
+     "kpis": {
+      "keys": {
+       "active_listings": {
+        "sample": 21,
+        "type": "number"
+       },
+       "coins_issued_7d": {
+        "sample": 500,
+        "type": "number"
+       },
+       "coins_spent_7d": {
+        "sample": 0,
+        "type": "number"
+       },
+       "messages_24h": {
+        "sample": 3,
+        "type": "number"
+       },
+       "new_users_24h": {
+        "sample": 8,
+        "type": "number"
+       },
+       "open_reports": {
+        "sample": 1,
+        "type": "number"
+       },
+       "pending_moderation": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total_clicks": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total_views": {
+        "sample": 0,
+        "type": "number"
+       },
+       "users": {
+        "sample": 8,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "queues": {
+      "keys": {
+       "open_reports": {
+        "items": {
+         "keys": {
+          "country_code": {
+           "sample": "SA",
+           "type": "string"
+          },
+          "created_at": {
+           "sample": "<datetime>",
+           "type": "string"
+          },
+          "id": {
+           "sample": "<seeded>",
+           "type": "string"
+          },
+          "listing_id": {
+           "sample": "<seeded>",
+           "type": "string"
+          },
+          "reason": {
+           "sample": "محتوى مخالف للفحص",
+           "type": "string"
+          },
+          "reported_user_id": {
+           "sample": "<seeded>",
+           "type": "string"
+          },
+          "reporter_id": {
+           "sample": "<seeded>",
+           "type": "string"
+          },
+          "status": {
+           "sample": "open",
+           "type": "string"
+          },
+          "target_id": {
+           "sample": "<seeded>",
+           "type": "string"
+          },
+          "target_type": {
+           "sample": "listing",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "length": 1,
+        "type": "array"
+       },
+       "pending_listings": {
+        "length": 0,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     },
+     "recent_actions": {
+      "items": {
+       "keys": {
+        "action": {
+         "sample": "fraud_trace_view",
+         "type": "string"
+        },
+        "admin_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<uuid>",
+         "type": "string"
+        },
+        "ip": {
+         "sample": "testclient",
+         "type": "string"
+        },
+        "meta": {
+         "keys": {
+          "reason": {
+           "sample": "فحص لقطة العقد المحلية",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "target_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "ts": {
+         "sample": "<datetime>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 7,
+      "type": "array"
+     },
+     "security_indexes": {
+      "keys": {
+       "attempted": {
+        "sample": 56,
+        "type": "number"
+       },
+       "checked_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "collections": {
+        "sample": 27,
+        "type": "number"
+       },
+       "failed": {
+        "sample": 0,
+        "type": "number"
+       },
+       "failures": {
+        "length": 0,
+        "type": "array"
+       },
+       "ok": {
+        "sample": 56,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "top_categories": {
+      "items": {
+       "keys": {
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "count": {
+         "sample": 17,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "top_keywords": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/referrals",
+   "phase": 5,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/referrals/config",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "id": {
+      "sample": "default",
+      "type": "string"
+     },
+     "qualification": {
+      "sample": "email_verified",
+      "type": "string"
+     },
+     "reward_points": {
+      "sample": 100,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/referrals/config",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "changed": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "id": {
+      "sample": "default",
+      "type": "string"
+     },
+     "qualification": {
+      "sample": "email_verified",
+      "type": "string"
+     },
+     "reward_points": {
+      "sample": 100,
+      "type": "number"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/reports",
+   "phase": 5,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "category": {
+       "type": "null"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "listing_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "outcome_code": {
+       "type": "null"
+      },
+      "reason": {
+       "sample": "محتوى مخالف للفحص",
+       "type": "string"
+      },
+      "reported_user_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "reporter_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "review_status": {
+       "sample": "received",
+       "type": "string"
+      },
+      "severity": {
+       "sample": "medium",
+       "type": "string"
+      },
+      "sla_due_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "status": {
+       "sample": "open",
+       "type": "string"
+      },
+      "target_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "target_type": {
+       "sample": "listing",
+       "type": "string"
+      },
+      "timeline": {
+       "items": {
+        "keys": {
+         "at": {
+          "sample": "<datetime>",
+          "type": "string"
+         },
+         "status": {
+          "sample": "received",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "length": 1,
+       "type": "array"
+      },
+      "updated_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/reports/center",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "activity": {
+      "keys": {
+       "by_event": {
+        "keys": {
+         "contact_seller": {
+          "sample": 1,
+          "type": "number"
+         },
+         "favorite_added": {
+          "sample": 1,
+          "type": "number"
+         },
+         "listing_created": {
+          "sample": 21,
+          "type": "number"
+         },
+         "listing_published": {
+          "sample": 21,
+          "type": "number"
+         },
+         "login_completed": {
+          "sample": 1,
+          "type": "number"
+         },
+         "report_submitted": {
+          "sample": 1,
+          "type": "number"
+         },
+         "share_created": {
+          "sample": 1,
+          "type": "number"
+         },
+         "signup_completed": {
+          "sample": 7,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "daily": {
+        "items": {
+         "keys": {
+          "date": {
+           "sample": "<date>",
+           "type": "string"
+          },
+          "events": {
+           "sample": 54,
+           "type": "number"
+          }
+         },
+         "type": "object"
+        },
+        "length": 1,
+        "type": "array"
+       },
+       "total_events": {
+        "sample": 54,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "buy_requests": {
+      "keys": {
+       "by_status": {
+        "keys": {
+         "open": {
+          "sample": 1,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "total": {
+        "sample": 1,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "messaging": {
+      "keys": {
+       "conversations_total": {
+        "sample": 1,
+        "type": "number"
+       },
+       "messages_in_period": {
+        "sample": 3,
+        "type": "number"
+       },
+       "messages_total": {
+        "sample": 3,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "moderation": {
+      "keys": {
+       "approvals_in_period": {
+        "sample": 0,
+        "type": "number"
+       },
+       "by_status": {
+        "keys": {
+         "approved": {
+          "sample": 21,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "rejections_in_period": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "notifications": {
+      "keys": {
+       "read": {
+        "sample": 0,
+        "type": "number"
+       },
+       "read_rate": {
+        "sample": 0.0,
+        "type": "number"
+       },
+       "sent": {
+        "sample": 14,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "public_replies": {
+      "keys": {
+       "open_reports": {
+        "sample": 0,
+        "type": "number"
+       },
+       "pending_answers": {
+        "sample": 0,
+        "type": "number"
+       },
+       "pending_questions": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "reports": {
+      "keys": {
+       "by_status": {
+        "keys": {
+         "open": {
+          "sample": 1,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "by_target_type": {
+        "keys": {
+         "listing": {
+          "sample": 1,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "open": {
+        "sample": 1,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "support": {
+      "keys": {
+       "by_status": {
+        "keys": {
+         "open": {
+          "sample": 1,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "total": {
+        "sample": 1,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "users": {
+      "keys": {
+       "new_in_period": {
+        "sample": 8,
+        "type": "number"
+       },
+       "verified": {
+        "sample": 1,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/reports/funnel",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "steps": {
+      "items": {
+       "keys": {
+        "count": {
+         "sample": 0,
+         "type": "number"
+        },
+        "key": {
+         "sample": "searches",
+         "type": "string"
+        },
+        "pct_of_previous": {
+         "type": "null"
+        },
+        "pct_of_searches": {
+         "type": "null"
+        }
+       },
+       "type": "object"
+      },
+      "length": 6,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/reports/keyword-evidence",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "distinct_terms": {
+      "sample": 0,
+      "type": "number"
+     },
+     "distinct_terms_scope": {
+      "sample": "returned_page",
+      "type": "string"
+     },
+     "evidence_class": {
+      "sample": "internal-search",
+      "type": "string"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "sample_truncated": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "terms": {
+      "length": 0,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/reports/listing-quality",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "active_listings": {
+      "sample": 21,
+      "type": "number"
+     },
+     "avg_images": {
+      "sample": 0.14,
+      "type": "number"
+     },
+     "avg_images_sample_size": {
+      "sample": 21,
+      "type": "number"
+     },
+     "avg_images_sample_truncated": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "avg_images_scope": {
+      "sample": "newest_1000_sample",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "never_viewed": {
+      "sample": 21,
+      "type": "number"
+     },
+     "never_viewed_pct": {
+      "sample": 100.0,
+      "type": "number"
+     },
+     "no_images": {
+      "sample": 20,
+      "type": "number"
+     },
+     "no_images_pct": {
+      "sample": 95.2,
+      "type": "number"
+     },
+     "no_price": {
+      "sample": 0,
+      "type": "number"
+     },
+     "no_price_pct": {
+      "sample": 0.0,
+      "type": "number"
+     },
+     "stale_60d_low_views": {
+      "sample": 0,
+      "type": "number"
+     },
+     "stale_pct": {
+      "sample": 0.0,
+      "type": "number"
+     },
+     "with_video": {
+      "sample": 0,
+      "type": "number"
+     },
+     "with_video_pct": {
+      "sample": 0.0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/reports/search",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "distinct_terms": {
+      "sample": 0,
+      "type": "number"
+     },
+     "sample_limit": {
+      "sample": 500,
+      "type": "number"
+     },
+     "sample_truncated": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "sampled_terms": {
+      "sample": 0,
+      "type": "number"
+     },
+     "top_terms": {
+      "length": 0,
+      "type": "array"
+     },
+     "top_terms_scope": {
+      "sample": "top_500_by_count_sample",
+      "type": "string"
+     },
+     "total_searches": {
+      "sample": 0,
+      "type": "number"
+     },
+     "zero_result_searches": {
+      "sample": 0,
+      "type": "number"
+     },
+     "zero_share_pct": {
+      "type": "null"
+     },
+     "zero_terms": {
+      "length": 0,
+      "type": "array"
+     },
+     "zero_terms_scope": {
+      "sample": "top_500_by_count_sample",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/reports/{rid}/close",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "status": {
+      "sample": "closed",
+      "type": "string"
+     },
+     "updated": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/reports/{rid}/status",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "already_closed": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "status": {
+      "sample": "closed",
+      "type": "string"
+     },
+     "updated": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/seriousness-appeals",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "offset": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/seriousness-appeals/{appeal_id}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "الاعتراض غير موجود أو حُسم",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/stats",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "active_listings": {
+      "sample": 21,
+      "type": "number"
+     },
+     "ads": {
+      "sample": 1,
+      "type": "number"
+     },
+     "daily_7d": {
+      "items": {
+       "keys": {
+        "date": {
+         "sample": "<date>",
+         "type": "string"
+        },
+        "listings": {
+         "sample": 0,
+         "type": "number"
+        },
+        "users": {
+         "sample": 0,
+         "type": "number"
+        },
+        "views": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 7,
+      "type": "array"
+     },
+     "listings": {
+      "sample": 21,
+      "type": "number"
+     },
+     "messages_24h": {
+      "sample": 3,
+      "type": "number"
+     },
+     "new_users_24h": {
+      "sample": 8,
+      "type": "number"
+     },
+     "open_reports": {
+      "sample": 1,
+      "type": "number"
+     },
+     "pending_moderation": {
+      "sample": 0,
+      "type": "number"
+     },
+     "top_categories": {
+      "items": {
+       "keys": {
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "count": {
+         "sample": 17,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "top_keywords": {
+      "length": 0,
+      "type": "array"
+     },
+     "total_clicks": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total_views": {
+      "sample": 0,
+      "type": "number"
+     },
+     "users": {
+      "sample": 8,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/team",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "admins": {
+      "items": {
+       "keys": {
+        "banned": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "email": {
+         "redacted": true,
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "name": {
+         "sample": "مدير الموقع",
+         "type": "string"
+        },
+        "role": {
+         "sample": "admin",
+         "type": "string"
+        },
+        "verified": {
+         "sample": true,
+         "type": "boolean"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "count": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/team/grant-by-email",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "يجب تأكيد البريد الإلكتروني للحساب قبل منح صلاحية الأدمن",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 400
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/team/{uid}/role",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "changed": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "role": {
+      "sample": "admin",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/theme",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "accent_color": {
+      "sample": "#D4AF37",
+      "type": "string"
+     },
+     "font_arabic_body": {
+      "sample": "Tajawal",
+      "type": "string"
+     },
+     "font_arabic_heading": {
+      "sample": "Alexandria",
+      "type": "string"
+     },
+     "font_latin_body": {
+      "sample": "Plus Jakarta Sans",
+      "type": "string"
+     },
+     "font_latin_heading": {
+      "sample": "Outfit",
+      "type": "string"
+     },
+     "logo_suffix": {
+      "sample": "بلس",
+      "type": "string"
+     },
+     "logo_text": {
+      "sample": "الحراج",
+      "type": "string"
+     },
+     "primary_color": {
+      "sample": "#0a7d4f",
+      "type": "string"
+     },
+     "primary_hover": {
+      "sample": "#6DAEE0",
+      "type": "string"
+     },
+     "secondary_color": {
+      "sample": "#0A1128",
+      "type": "string"
+     },
+     "site_name": {
+      "sample": "الحراج بلس",
+      "type": "string"
+     },
+     "tagline_ar": {
+      "sample": "بيع و اشتري | جديد أو مستعمل",
+      "type": "string"
+     },
+     "tagline_en": {
+      "sample": "Buy & Sell | New or Used",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/users",
+   "phase": 5,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/users/{target_id}/identity-verification",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "email_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "identity_expired": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "identity_expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "identity_method": {
+      "sample": "admin_review",
+      "type": "string"
+     },
+     "identity_verified": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "identity_verified_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "levels": {
+      "items": {
+       "keys": {
+        "basis": {
+         "type": "null"
+        },
+        "expires_at": {
+         "type": "null"
+        },
+        "key": {
+         "sample": "phone",
+         "type": "string"
+        },
+        "status": {
+         "sample": "missing",
+         "type": "string"
+        },
+        "verified_at": {
+         "type": "null"
+        }
+       },
+       "type": "object"
+      },
+      "length": 4,
+      "type": "array"
+     },
+     "phone_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "tier": {
+      "sample": "identity",
+      "type": "string"
+     },
+     "tier_level": {
+      "sample": 2,
+      "type": "number"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PUT",
+   "path": "/api/admin/users/{target_id}/licence-verification",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "email_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "identity_expired": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "identity_expires_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "identity_method": {
+      "sample": "admin_review",
+      "type": "string"
+     },
+     "identity_verified": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "identity_verified_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "levels": {
+      "items": {
+       "keys": {
+        "basis": {
+         "type": "null"
+        },
+        "expires_at": {
+         "type": "null"
+        },
+        "key": {
+         "sample": "phone",
+         "type": "string"
+        },
+        "status": {
+         "sample": "missing",
+         "type": "string"
+        },
+        "verified_at": {
+         "type": "null"
+        }
+       },
+       "type": "object"
+      },
+      "length": 4,
+      "type": "array"
+     },
+     "phone_verified": {
+      "redacted": true,
+      "type": "boolean"
+     },
+     "tier": {
+      "sample": "licence",
+      "type": "string"
+     },
+     "tier_level": {
+      "sample": 3,
+      "type": "number"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/admin/users/{uid}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "listings": {
+      "length": 0,
+      "type": "array"
+     },
+     "recent_sessions": {
+      "length": 0,
+      "type": "array"
+     },
+     "stats": {
+      "keys": {
+       "favorites_total": {
+        "sample": 0,
+        "type": "number"
+       },
+       "last_message_at": {
+        "type": "null"
+       },
+       "listings_total": {
+        "sample": 0,
+        "type": "number"
+       },
+       "offers_received": {
+        "sample": 0,
+        "type": "number"
+       },
+       "offers_sent": {
+        "sample": 0,
+        "type": "number"
+       },
+       "referral_points": {
+        "sample": 0,
+        "type": "number"
+       },
+       "referrals_count": {
+        "sample": 0,
+        "type": "number"
+       },
+       "referrals_qualified": {
+        "sample": 0,
+        "type": "number"
+       },
+       "reports_against": {
+        "sample": 0,
+        "type": "number"
+       },
+       "sessions_total": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "trust": {
+      "keys": {
+       "badge": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "criteria": {
+        "items": {
+         "keys": {
+          "earned": {
+           "sample": false,
+           "type": "boolean"
+          },
+          "key": {
+           "sample": "phone_verified",
+           "type": "string"
+          },
+          "max_points": {
+           "sample": 20,
+           "type": "number"
+          },
+          "points": {
+           "sample": 0,
+           "type": "number"
+          }
+         },
+         "type": "object"
+        },
+        "length": 6,
+        "type": "array"
+       },
+       "next_steps": {
+        "items": {
+         "sample": "phone_verified",
+         "type": "string"
+        },
+        "length": 6,
+        "type": "array"
+       },
+       "score": {
+        "sample": 0,
+        "type": "number"
+       },
+       "signals": {
+        "keys": {
+         "active_count": {
+          "sample": 0,
+          "type": "number"
+         },
+         "age_days": {
+          "sample": 0,
+          "type": "number"
+         },
+         "email_verified": {
+          "redacted": true,
+          "type": "boolean"
+         },
+         "identity_expired": {
+          "sample": false,
+          "type": "boolean"
+         },
+         "identity_expires_at": {
+          "type": "null"
+         },
+         "identity_verified": {
+          "sample": false,
+          "type": "boolean"
+         },
+         "open_reports": {
+          "sample": 0,
+          "type": "number"
+         },
+         "phone_verified": {
+          "redacted": true,
+          "type": "boolean"
+         },
+         "rating_avg": {
+          "sample": 0.0,
+          "type": "number"
+         },
+         "rating_count": {
+          "sample": 0,
+          "type": "number"
+         },
+         "sold_count": {
+          "sample": 0,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "tier": {
+        "sample": "new",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "user": {
+      "keys": {
+       "avatar_url": {
+        "type": "null"
+       },
+       "banned": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "bio": {
+        "sample": "",
+        "type": "string"
+       },
+       "city": {
+        "type": "null"
+       },
+       "country_code": {
+        "sample": "SA",
+        "type": "string"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "email": {
+        "redacted": true,
+        "type": "string"
+       },
+       "email_verified": {
+        "redacted": true,
+        "type": "boolean"
+       },
+       "id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "language": {
+        "sample": "ar",
+        "type": "string"
+       },
+       "name": {
+        "sample": "Snap Sac3",
+        "type": "string"
+       },
+       "phone": {
+        "redacted": true,
+        "type": "string"
+       },
+       "phone_full": {
+        "redacted": true,
+        "type": "string"
+       },
+       "referral_code": {
+        "redacted": true,
+        "type": "string"
+       },
+       "role": {
+        "sample": "user",
+        "type": "string"
+       },
+       "trust_score": {
+        "sample": 50,
+        "type": "number"
+       },
+       "verified": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/users/{uid}/ban",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "لا يمكن حظر أدمن — أزل صلاحيته أولاً",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 400
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/users/{uid}/unban",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "already_unbanned": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "listings_updated": {
+      "sample": 0,
+      "type": "number"
+     },
+     "updated": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/admin/users/{uid}/verify",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "updated": {
+      "sample": 1,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/ads",
+   "phase": 5,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "ad_type": {
+       "sample": "image",
+       "type": "string"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "iframe_height": {
+       "sample": 250,
+       "type": "number"
+      },
+      "iframe_url": {
+       "sample": "",
+       "type": "string"
+      },
+      "iframe_width": {
+       "sample": 300,
+       "type": "number"
+      },
+      "image_url": {
+       "sample": "https://example.com/ad.jpg",
+       "type": "string"
+      },
+      "link_url": {
+       "sample": "https://example.com",
+       "type": "string"
+      },
+      "placement": {
+       "sample": "home",
+       "type": "string"
+      },
+      "title": {
+       "sample": "إعلان لقطة",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/ads/{aid}/click",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "counted": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/ads/{aid}/impression",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "counted": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "external_provider_ai",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/ai/providers/status",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "providers": {
+      "items": {
+       "keys": {
+        "configured": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "daily_limit": {
+         "sample": 0,
+         "type": "number"
+        },
+        "enabled": {
+         "sample": true,
+         "type": "boolean"
+        },
+        "errors": {
+         "sample": 0,
+         "type": "number"
+        },
+        "failure_rate": {
+         "sample": 0.0,
+         "type": "number"
+        },
+        "health": {
+         "sample": "unknown",
+         "type": "string"
+        },
+        "kind": {
+         "sample": "gemini",
+         "type": "string"
+        },
+        "last_error": {
+         "type": "null"
+        },
+        "last_status": {
+         "type": "null"
+        },
+        "model": {
+         "sample": "gemini-2.5-flash",
+         "type": "string"
+        },
+        "monthly_limit": {
+         "sample": 0,
+         "type": "number"
+        },
+        "name": {
+         "sample": "gemini",
+         "type": "string"
+        },
+        "remaining_requests": {
+         "type": "null"
+        },
+        "requests": {
+         "sample": 0,
+         "type": "number"
+        },
+        "rpd_limit": {
+         "sample": 0,
+         "type": "number"
+        },
+        "rpm_limit": {
+         "sample": 0,
+         "type": "number"
+        },
+        "total_tokens": {
+         "redacted": true,
+         "type": "number"
+        },
+        "tpm_limit": {
+         "sample": 0,
+         "type": "number"
+        },
+        "weight": {
+         "sample": 1,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "rotation": {
+      "sample": "gemini",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/analytics/events",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/coins/claim-welcome-bonus",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "يلزم توثيق الحساب قبل استلام مكافأة الـCoins",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 403
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/coins/ledger",
+   "phase": 5,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "after_balance": {
+       "type": "null"
+      },
+      "amount": {
+       "sample": 500,
+       "type": "number"
+      },
+      "before_balance": {
+       "type": "null"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "idempotency_key": {
+       "sample": "snap-grant-1",
+       "type": "string"
+      },
+      "metadata": {
+       "keys": {
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "purpose": {
+       "sample": "admin_grant",
+       "type": "string"
+      },
+      "ref_id": {
+       "type": "null"
+      },
+      "status": {
+       "sample": "completed",
+       "type": "string"
+      },
+      "type": {
+       "sample": "grant",
+       "type": "string"
+      },
+      "user_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/coins/me",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "balance": {
+      "sample": 500,
+      "type": "number"
+     },
+     "concurrent_featured_current": {
+      "sample": 0,
+      "type": "number"
+     },
+     "concurrent_featured_limit": {
+      "sample": 1,
+      "type": "number"
+     },
+     "expiring_soon_amount": {
+      "sample": 0,
+      "type": "number"
+     },
+     "expiring_soon_earliest_at": {
+      "type": "null"
+     },
+     "expiry_days": {
+      "sample": 180,
+      "type": "number"
+     },
+     "ledger": {
+      "items": {
+       "keys": {
+        "after_balance": {
+         "type": "null"
+        },
+        "amount": {
+         "sample": 500,
+         "type": "number"
+        },
+        "before_balance": {
+         "type": "null"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "idempotency_key": {
+         "sample": "snap-grant-1",
+         "type": "string"
+        },
+        "metadata": {
+         "keys": {
+          "expires_at": {
+           "sample": "<datetime>",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "purpose": {
+         "sample": "admin_grant",
+         "type": "string"
+        },
+        "ref_id": {
+         "type": "null"
+        },
+        "status": {
+         "sample": "completed",
+         "type": "string"
+        },
+        "type": {
+         "sample": "grant",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "level": {
+      "sample": 1,
+      "type": "number"
+     },
+     "level_discount_pct": {
+      "sample": 0,
+      "type": "number"
+     },
+     "level_state": {
+      "keys": {
+       "approved_listings": {
+        "sample": 2,
+        "type": "number"
+       },
+       "level": {
+        "sample": 1,
+        "type": "number"
+       },
+       "open_reports": {
+        "sample": 0,
+        "type": "number"
+       },
+       "qualified_invites": {
+        "sample": 0,
+        "type": "number"
+       },
+       "rating_avg": {
+        "sample": 0,
+        "type": "number"
+       },
+       "rating_count": {
+        "sample": 0,
+        "type": "number"
+       },
+       "verified": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "monthly_earn_cap": {
+      "sample": 600,
+      "type": "number"
+     },
+     "monthly_earn_remaining": {
+      "sample": 600,
+      "type": "number"
+     },
+     "monthly_earned": {
+      "sample": 0,
+      "type": "number"
+     },
+     "pending_coins": {
+      "sample": 10,
+      "type": "number"
+     },
+     "pending_publish": {
+      "items": {
+       "keys": {
+        "amount": {
+         "sample": 5,
+         "type": "number"
+        },
+        "release_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 2,
+      "type": "array"
+     },
+     "pending_rollover": {
+      "length": 0,
+      "type": "array"
+     },
+     "spend_gate": {
+      "keys": {
+       "allowed": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "approved_listings": {
+        "sample": 2,
+        "type": "number"
+       },
+       "reasons": {
+        "items": {
+         "sample": "not_verified",
+         "type": "string"
+        },
+        "length": 1,
+        "type": "array"
+       },
+       "verified": {
+        "sample": false,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "warning_days": {
+      "sample": 14,
+      "type": "number"
+     },
+     "welcome_claimed": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/coins/spend",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "keys": {
+       "code": {
+        "redacted": true,
+        "type": "string"
+       },
+       "message": {
+        "sample": "لا يمكن صرف الـCoins قبل توثيق الحساب ونشر إعلان معتمد",
+        "type": "string"
+       },
+       "reasons": {
+        "items": {
+         "sample": "not_verified",
+         "type": "string"
+        },
+        "length": 1,
+        "type": "array"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 403
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/contact",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "cron",
+   "capture_class": "cron",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/cron/counters",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "flushed": {
+      "keys": {
+       "matched": {
+        "sample": 0,
+        "type": "number"
+       },
+       "ops": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "purged": {
+      "keys": {
+       "calls": {
+        "sample": 0,
+        "type": "number"
+       },
+       "tags": {
+        "sample": 0,
+        "type": "number"
+       },
+       "unconfigured": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "urls": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "reconciled": {
+      "keys": {
+       "checked": {
+        "sample": 21,
+        "type": "number"
+       },
+       "comment_count": {
+        "sample": 20,
+        "type": "number"
+       },
+       "favorites": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "recovered": {
+      "keys": {
+       "dropped_done": {
+        "sample": 0,
+        "type": "number"
+       },
+       "replayed": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "cron",
+   "capture_class": "cron",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/cron/monitoring",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "حدث خطأ داخلي، حاول مرة أخرى لاحقًا",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 500
+  },
+  {
+   "actor": "cron",
+   "capture_class": "cron",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/cron/monitoring",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "حدث خطأ داخلي، حاول مرة أخرى لاحقًا",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 500
+  },
+  {
+   "actor": "cron",
+   "capture_class": "cron",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/cron/scheduled-renews",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "done": {
+      "sample": 0,
+      "type": "number"
+     },
+     "due": {
+      "sample": 0,
+      "type": "number"
+     },
+     "failed": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/debug/db-check",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "collections": {
+      "items": {
+       "sample": "account_deletion_requests",
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "counts": {
+      "keys": {
+       "ads": {
+        "sample": 1,
+        "type": "number"
+       },
+       "categories": {
+        "sample": 0,
+        "type": "number"
+       },
+       "cities": {
+        "sample": 0,
+        "type": "number"
+       },
+       "conversations": {
+        "sample": 1,
+        "type": "number"
+       },
+       "listings": {
+        "sample": 21,
+        "type": "number"
+       },
+       "messages": {
+        "sample": 3,
+        "type": "number"
+       },
+       "meta_categories": {
+        "sample": 0,
+        "type": "number"
+       },
+       "users": {
+        "sample": 8,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "db_name": {
+      "sample": "haraj_snapshot_capture",
+      "type": "string"
+     },
+     "distinct_moderation_values": {
+      "items": {
+       "sample": "approved",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "distinct_status_values": {
+      "items": {
+       "sample": "active",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "filters": {
+      "keys": {
+       "listings_active": {
+        "sample": 21,
+        "type": "number"
+       },
+       "listings_approved": {
+        "sample": 21,
+        "type": "number"
+       },
+       "listings_total": {
+        "sample": 21,
+        "type": "number"
+       },
+       "listings_visible": {
+        "sample": 21,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "mongo_url_masked": {
+      "sample": "mongodb://localhost:27017",
+      "type": "string"
+     },
+     "note": {
+      "sample": "categories & cities are SERVED FROM CODE (i18n_data.py), not from DB collections — empty DB collecti",
+      "type": "string"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ping": {
+      "keys": {
+       "ok": {
+        "sample": 1.0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "sample_listing": {
+      "keys": {
+       "category": {
+        "sample": "cars",
+        "type": "string"
+       },
+       "country_code": {
+        "sample": "SA",
+        "type": "string"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "moderation": {
+        "sample": "approved",
+        "type": "string"
+       },
+       "status": {
+        "sample": "active",
+        "type": "string"
+       },
+       "title": {
+        "sample": "SNAP تويوتا كامري 2020",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/debug/listings-raw",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "count": {
+      "sample": 5,
+      "type": "number"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "auction_end_at": {
+         "type": "null"
+        },
+        "availability_confirmed_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "barter": {
+         "type": "null"
+        },
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "city": {
+         "sample": "الرياض",
+         "type": "string"
+        },
+        "city_id": {
+         "sample": "sa-ruh",
+         "type": "string"
+        },
+        "comment_count": {
+         "sample": 1,
+         "type": "number"
+        },
+        "contact_phone": {
+         "redacted": true,
+         "type": "null"
+        },
+        "contact_phone_source": {
+         "redacted": true,
+         "type": "null"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "currency": {
+         "sample": "ر.س",
+         "type": "string"
+        },
+        "currency_code": {
+         "sample": "SAR",
+         "type": "string"
+        },
+        "custom_fields": {
+         "keys": {
+          "brand": {
+           "sample": "Toyota",
+           "type": "string"
+          },
+          "condition": {
+           "sample": "excellent",
+           "type": "string"
+          },
+          "fuel_type": {
+           "sample": "petrol",
+           "type": "string"
+          },
+          "model": {
+           "sample": "كامري",
+           "type": "string"
+          },
+          "seller_type": {
+           "sample": "individual",
+           "type": "string"
+          },
+          "transmission": {
+           "sample": "automatic",
+           "type": "string"
+          },
+          "year": {
+           "sample": 2020,
+           "type": "number"
+          }
+         },
+         "type": "object"
+        },
+        "defects_declaration": {
+         "keys": {
+          "items": {
+           "length": 0,
+           "type": "array"
+          },
+          "status": {
+           "sample": "none_declared",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "defects_declared_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "description": {
+         "sample": "سيارة تويوتا كامري ممتازة بحالة جيدة جداً للقطة المحلية",
+         "type": "string"
+        },
+        "disclosure_incomplete": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "district": {
+         "type": "null"
+        },
+        "district_id": {
+         "type": "null"
+        },
+        "duplicate_photo_of": {
+         "length": 0,
+         "type": "array"
+        },
+        "expires_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "expiry_reminded_for": {
+         "type": "null"
+        },
+        "favorites": {
+         "sample": 1,
+         "type": "number"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "image_count": {
+         "sample": 0,
+         "type": "number"
+        },
+        "images": {
+         "length": 0,
+         "type": "array"
+        },
+        "lat": {
+         "type": "null"
+        },
+        "listing_format": {
+         "sample": "standard",
+         "type": "string"
+        },
+        "listing_mode": {
+         "sample": "standard",
+         "type": "string"
+        },
+        "lng": {
+         "type": "null"
+        },
+        "location_id": {
+         "sample": "sa-ruh",
+         "type": "string"
+        },
+        "location_path": {
+         "items": {
+          "keys": {
+           "id": {
+            "sample": "sa-central",
+            "type": "string"
+           },
+           "kind": {
+            "sample": "region",
+            "type": "string"
+           },
+           "level": {
+            "sample": "adm1",
+            "type": "string"
+           },
+           "name_ar": {
+            "sample": "المنطقة الوسطى",
+            "type": "string"
+           },
+           "name_en": {
+            "sample": "Central Region",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 2,
+         "type": "array"
+        },
+        "location_path_ids": {
+         "items": {
+          "sample": "sa-central",
+          "type": "string"
+         },
+         "length": 2,
+         "type": "array"
+        },
+        "media_hash_bands": {
+         "redacted": true,
+         "type": "array"
+        },
+        "media_hashes": {
+         "redacted": true,
+         "type": "array"
+        },
+        "min_offer_amount": {
+         "type": "null"
+        },
+        "min_offer_visibility": {
+         "sample": "public",
+         "type": "string"
+        },
+        "moderation": {
+         "sample": "approved",
+         "type": "string"
+        },
+        "moderation_flags": {
+         "length": 0,
+         "type": "array"
+        },
+        "post_type": {
+         "type": "null"
+        },
+        "price": {
+         "sample": 75000.0,
+         "type": "number"
+        },
+        "price_percentile_snapshot": {
+         "type": "null"
+        },
+        "price_updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "quality_breakdown": {
+         "items": {
+          "keys": {
+           "count": {
+            "sample": 0,
+            "type": "number"
+           },
+           "key": {
+            "sample": "photos",
+            "type": "string"
+           },
+           "length": {
+            "sample": 22,
+            "type": "number"
+           },
+           "max_points": {
+            "sample": 20,
+            "type": "number"
+           },
+           "points": {
+            "sample": 0,
+            "type": "number"
+           },
+           "status": {
+            "sample": "missing",
+            "type": "string"
+           },
+           "tip_key": {
+            "sample": "add_first_photo",
+            "type": "string"
+           }
+          },
+          "type": "object"
+         },
+         "length": 7,
+         "type": "array"
+        },
+        "quality_computed_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "quality_grade": {
+         "sample": "fair",
+         "type": "string"
+        },
+        "quality_score": {
+         "sample": 63,
+         "type": "number"
+        },
+        "quality_tips": {
+         "items": {
+          "sample": "add_first_photo",
+          "type": "string"
+         },
+         "length": 4,
+         "type": "array"
+        },
+        "region": {
+         "sample": "الوسطى",
+         "type": "string"
+        },
+        "region_id": {
+         "sample": "sa-central",
+         "type": "string"
+        },
+        "renew_count": {
+         "sample": 0,
+         "type": "number"
+        },
+        "renewed_at": {
+         "type": "null"
+        },
+        "rental_terms": {
+         "type": "null"
+        },
+        "risk_computed_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "risk_level": {
+         "sample": "low",
+         "type": "string"
+        },
+        "risk_reasons": {
+         "items": {
+          "sample": "new_account_high_value",
+          "type": "string"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "risk_score": {
+         "sample": 20,
+         "type": "number"
+        },
+        "saved_search_alerts_dispatched_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "search_blob": {
+         "sample": "[redacted]",
+         "type": "string"
+        },
+        "search_prefixes": {
+         "sample": "[redacted]",
+         "type": "string"
+        },
+        "search_tokens": {
+         "redacted": true,
+         "type": "string"
+        },
+        "seller_type_declared_trader": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "short_video": {
+         "type": "null"
+        },
+        "show_phone": {
+         "redacted": true,
+         "type": "boolean"
+        },
+        "slug": {
+         "sample": "snap-twywta-kamry-2020-<hex>",
+         "type": "string"
+        },
+        "status": {
+         "sample": "active",
+         "type": "string"
+        },
+        "subcategory": {
+         "sample": "cars_used",
+         "type": "string"
+        },
+        "title": {
+         "sample": "SNAP تويوتا كامري 2020",
+         "type": "string"
+        },
+        "updated_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "videos": {
+         "length": 0,
+         "type": "array"
+        },
+        "views": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 5,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/economy/config",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "boost_products": {
+      "items": {
+       "keys": {
+        "cost": {
+         "sample": 15,
+         "type": "number"
+        },
+        "duration_hours": {
+         "sample": 1,
+         "type": "number"
+        },
+        "id": {
+         "sample": "feature_1h",
+         "type": "string"
+        },
+        "strength": {
+         "sample": 1,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 3,
+      "type": "array"
+     },
+     "coins_expiry_days": {
+      "sample": 180,
+      "type": "number"
+     },
+     "coins_expiry_warning_days": {
+      "sample": 14,
+      "type": "number"
+     },
+     "concurrent_featured_limit": {
+      "sample": 1,
+      "type": "number"
+     },
+     "inventory_cap_pct": {
+      "sample": 20,
+      "type": "number"
+     },
+     "level_concurrent_limits": {
+      "keys": {
+       "1": {
+        "sample": 1,
+        "type": "number"
+       },
+       "2": {
+        "sample": 2,
+        "type": "number"
+       },
+       "3": {
+        "sample": 3,
+        "type": "number"
+       },
+       "4": {
+        "sample": 3,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "level_discounts": {
+      "keys": {
+       "3": {
+        "sample": 10,
+        "type": "number"
+       },
+       "4": {
+        "sample": 15,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "monthly_earn_cap": {
+      "sample": 600,
+      "type": "number"
+     },
+     "publish_clawback_days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "publish_coins": {
+      "sample": 5,
+      "type": "number"
+     },
+     "publish_daily_cap": {
+      "sample": 30,
+      "type": "number"
+     },
+     "publish_hold_hours": {
+      "sample": 48,
+      "type": "number"
+     },
+     "publish_milestones": {
+      "keys": {
+       "10": {
+        "sample": 50,
+        "type": "number"
+       },
+       "100": {
+        "sample": 400,
+        "type": "number"
+       },
+       "25": {
+        "sample": 100,
+        "type": "number"
+       },
+       "250": {
+        "sample": 800,
+        "type": "number"
+       },
+       "5": {
+        "sample": 25,
+        "type": "number"
+       },
+       "50": {
+        "sample": 200,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "publish_network_daily_cap": {
+      "sample": 90,
+      "type": "number"
+     },
+     "referral_coins": {
+      "sample": 20,
+      "type": "number"
+     },
+     "referral_enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "referral_invitee_coins": {
+      "sample": 20,
+      "type": "number"
+     },
+     "referral_milestones": {
+      "keys": {
+       "10": {
+        "sample": 120,
+        "type": "number"
+       },
+       "25": {
+        "sample": 300,
+        "type": "number"
+       },
+       "5": {
+        "sample": 50,
+        "type": "number"
+       },
+       "50": {
+        "sample": 700,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "referral_monthly_cap": {
+      "sample": 200,
+      "type": "number"
+     },
+     "referral_network_monthly_cap": {
+      "sample": 200,
+      "type": "number"
+     },
+     "referral_qualify_days": {
+      "sample": 7,
+      "type": "number"
+     },
+     "scarcity_markup_pct": {
+      "sample": 50,
+      "type": "number"
+     },
+     "scarcity_threshold_pct": {
+      "sample": 15,
+      "type": "number"
+     },
+     "share_daily_cap": {
+      "sample": 10,
+      "type": "number"
+     },
+     "share_network_daily_cap": {
+      "sample": 20,
+      "type": "number"
+     },
+     "share_open_coins": {
+      "sample": 1,
+      "type": "number"
+     },
+     "share_rewards_enabled": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "share_visitor_daily_cap": {
+      "sample": 3,
+      "type": "number"
+     },
+     "welcome_coins": {
+      "sample": 30,
+      "type": "number"
+     },
+     "welcome_network_daily_cap": {
+      "sample": 300,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "third",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listing-comments/{comment_id}/report",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "third",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listing-questions/{question_id}/report",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "لا يمكنك الإبلاغ عن محتواك",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 400
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/risk-preview",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "category": {
+      "type": "null"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "disclosure": {
+      "keys": {
+       "answered": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "required": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "status": {
+        "type": "null"
+       }
+      },
+      "type": "object"
+     },
+     "level": {
+      "sample": "low",
+      "type": "string"
+     },
+     "price_percentile": {
+      "type": "null"
+     },
+     "reasons": {
+      "length": 0,
+      "type": "array"
+     },
+     "routes_to_review": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "same_seller_photo_reuse": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "score": {
+      "sample": 0,
+      "type": "number"
+     },
+     "subcategory": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "seller",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/listings/{listing_id}/appeal",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "الإعلان ليس مرفوضًا",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 409
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/listings/{listing_id}/trust-circle",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "in_your_circle": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "mutual_vouches": {
+      "sample": 0,
+      "type": "number"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "seller_seriousness": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/listings/{listing_id}/why-we-warn",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "listing_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "note": {
+      "sample": "تحذير وتوثيق فقط — لا اتهام لشخص ولا ضمان لأحد",
+      "type": "string"
+     },
+     "reasons": {
+      "items": {
+       "keys": {
+        "action_ar": {
+         "sample": "قابل في مكان عام وافحص قبل أي دفع",
+         "type": "string"
+        },
+        "code": {
+         "redacted": true,
+         "type": "string"
+        },
+        "label_ar": {
+         "sample": "حساب البائع جديد (أقل من أسبوع)",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 3,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "upload_multipart",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/locations/admin/import",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "no records matched — wrong country file?",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 400
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/locations/admin/import-seed",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "inserted": {
+      "sample": 0,
+      "type": "number"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "skipped_admin_edited": {
+      "sample": 0,
+      "type": "number"
+     },
+     "skipped_merged": {
+      "sample": 1,
+      "type": "number"
+     },
+     "updated": {
+      "sample": 79,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/locations/admin/nodes",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "country": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/locations/admin/nodes",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "active": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "aliases": {
+      "length": 0,
+      "type": "array"
+     },
+     "country": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "id": {
+      "sample": "sa-2e58c098",
+      "type": "string"
+     },
+     "kind": {
+      "sample": "region",
+      "type": "string"
+     },
+     "lat": {
+      "type": "null"
+     },
+     "level": {
+      "sample": "adm1",
+      "type": "string"
+     },
+     "lng": {
+      "type": "null"
+     },
+     "name": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     },
+     "name_ar": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     },
+     "name_en": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     },
+     "name_short_ar": {
+      "sample": "عنوان لقطة تجريبي",
+      "type": "string"
+     },
+     "needs_parent": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "parent_id": {
+      "type": "null"
+     },
+     "path_ids": {
+      "items": {
+       "sample": "sa-2e58c098",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "population": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/locations/admin/nodes/{loc_id}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "location not found",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "PATCH",
+   "path": "/api/locations/admin/nodes/{loc_id}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "location not found",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/locations/admin/overview",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "AE": {
+      "keys": {
+       "inactive": {
+        "sample": 3,
+        "type": "number"
+       },
+       "levels": {
+        "keys": {
+         "adm1": {
+          "sample": 7,
+          "type": "number"
+         },
+         "adm2": {
+          "sample": 38,
+          "type": "number"
+         },
+         "adm3": {
+          "sample": 170,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "needs_parent": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total": {
+        "sample": 215,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "BH": {
+      "keys": {
+       "inactive": {
+        "sample": 4,
+        "type": "number"
+       },
+       "levels": {
+        "keys": {
+         "adm1": {
+          "sample": 4,
+          "type": "number"
+         },
+         "adm2": {
+          "sample": 60,
+          "type": "number"
+         },
+         "adm3": {
+          "sample": 16,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "needs_parent": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total": {
+        "sample": 80,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "EG": {
+      "keys": {
+       "inactive": {
+        "sample": 733,
+        "type": "number"
+       },
+       "levels": {
+        "keys": {
+         "adm1": {
+          "sample": 27,
+          "type": "number"
+         },
+         "adm2": {
+          "sample": 300,
+          "type": "number"
+         },
+         "adm3": {
+          "sample": 710,
+          "type": "number"
+         },
+         "city": {
+          "sample": 6149,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "needs_parent": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total": {
+        "sample": 7186,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "KW": {
+      "keys": {
+       "inactive": {
+        "sample": 16,
+        "type": "number"
+       },
+       "levels": {
+        "keys": {
+         "adm1": {
+          "sample": 6,
+          "type": "number"
+         },
+         "adm2": {
+          "sample": 124,
+          "type": "number"
+         },
+         "adm3": {
+          "sample": 24,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "needs_parent": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total": {
+        "sample": 154,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "OM": {
+      "keys": {
+       "inactive": {
+        "sample": 4,
+        "type": "number"
+       },
+       "levels": {
+        "keys": {
+         "adm1": {
+          "sample": 11,
+          "type": "number"
+         },
+         "adm2": {
+          "sample": 63,
+          "type": "number"
+         },
+         "adm3": {
+          "sample": 45,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "needs_parent": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total": {
+        "sample": 119,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "QA": {
+      "keys": {
+       "inactive": {
+        "sample": 11,
+        "type": "number"
+       },
+       "levels": {
+        "keys": {
+         "adm1": {
+          "sample": 8,
+          "type": "number"
+         },
+         "adm2": {
+          "sample": 77,
+          "type": "number"
+         },
+         "adm3": {
+          "sample": 30,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "needs_parent": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total": {
+        "sample": 115,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "SA": {
+      "keys": {
+       "inactive": {
+        "sample": 49,
+        "type": "number"
+       },
+       "levels": {
+        "keys": {
+         "adm1": {
+          "sample": 5,
+          "type": "number"
+         },
+         "adm2": {
+          "sample": 183,
+          "type": "number"
+         },
+         "adm3": {
+          "sample": 2835,
+          "type": "number"
+         }
+        },
+        "type": "object"
+       },
+       "needs_parent": {
+        "sample": 0,
+        "type": "number"
+       },
+       "total": {
+        "sample": 3023,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/locations/cache/stats",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "entries": {
+      "sample": 0,
+      "type": "number"
+     },
+     "max": {
+      "sample": 4096,
+      "type": "number"
+     },
+     "ttl_seconds": {
+      "sample": 300,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/meta/client-contract",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "capabilities": {
+      "keys": {
+       "admin_monitoring": {
+        "keys": {
+         "admin_only": {
+          "sample": true,
+          "type": "boolean"
+         },
+         "method": {
+          "sample": "GET",
+          "type": "string"
+         },
+         "path": {
+          "sample": "/admin/monitoring/summary",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "listing_detail": {
+        "keys": {
+         "localized_fields": {
+          "items": {
+           "sample": "title",
+           "type": "string"
+          },
+          "length": 3,
+          "type": "array"
+         },
+         "method": {
+          "sample": "GET",
+          "type": "string"
+         },
+         "path": {
+          "sample": "/listings/{id}",
+          "type": "string"
+         },
+         "query": {
+          "items": {
+           "sample": "lang",
+           "type": "string"
+          },
+          "length": 1,
+          "type": "array"
+         }
+        },
+        "type": "object"
+       },
+       "public_discovery": {
+        "keys": {
+         "method": {
+          "sample": "GET",
+          "type": "string"
+         },
+         "path": {
+          "sample": "/discovery/listings",
+          "type": "string"
+         },
+         "read_only": {
+          "sample": true,
+          "type": "boolean"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
+     "defaults": {
+      "keys": {
+       "calendar": {
+        "sample": "gregory",
+        "type": "string"
+       },
+       "country_code": {
+        "sample": "SA",
+        "type": "string"
+       },
+       "language": {
+        "sample": "ar",
+        "type": "string"
+       },
+       "numbering_system": {
+        "sample": "latn",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "request_context": {
+      "keys": {
+       "client_header": {
+        "sample": "X-Haraj-Client",
+        "type": "string"
+       },
+       "contract_header": {
+        "sample": "X-Haraj-Contract-Version",
+        "type": "string"
+       },
+       "country_query": {
+        "sample": "country_code",
+        "type": "string"
+       },
+       "language_header": {
+        "sample": "X-Haraj-Language",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "supported_languages": {
+      "items": {
+       "sample": "ar",
+       "type": "string"
+      },
+      "length": 6,
+      "type": "array"
+     },
+     "version": {
+      "sample": "2026.08.19.1",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/meta/feature-flags",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "flags": {
+      "keys": {
+       "image_search": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "kyc_identity_verification": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "premium_navigation": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "pwa_install": {
+        "sample": true,
+        "type": "boolean"
+       },
+       "voice_search": {
+        "sample": true,
+        "type": "boolean"
+       }
+      },
+      "type": "object"
+     },
+     "updated_at": {
+      "type": "null"
+     },
+     "version": {
+      "sample": "2026.08.19.1",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/meta/theme",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "accent_color": {
+      "sample": "#D4AF37",
+      "type": "string"
+     },
+     "font_arabic_body": {
+      "sample": "Tajawal",
+      "type": "string"
+     },
+     "font_arabic_heading": {
+      "sample": "Alexandria",
+      "type": "string"
+     },
+     "font_latin_body": {
+      "sample": "Plus Jakarta Sans",
+      "type": "string"
+     },
+     "font_latin_heading": {
+      "sample": "Outfit",
+      "type": "string"
+     },
+     "logo_suffix": {
+      "sample": "بلس",
+      "type": "string"
+     },
+     "logo_text": {
+      "sample": "الحراج",
+      "type": "string"
+     },
+     "primary_color": {
+      "sample": "#89CFF0",
+      "type": "string"
+     },
+     "primary_hover": {
+      "sample": "#6DAEE0",
+      "type": "string"
+     },
+     "secondary_color": {
+      "sample": "#0A1128",
+      "type": "string"
+     },
+     "site_name": {
+      "sample": "الحراج بلس",
+      "type": "string"
+     },
+     "tagline_ar": {
+      "sample": "بيع و اشتري | جديد أو مستعمل",
+      "type": "string"
+     },
+     "tagline_en": {
+      "sample": "Buy & Sell | New or Used",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/missions",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "coins": {
+      "sample": "earned_only_never_money",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "keys": {
+        "available": {
+         "sample": true,
+         "type": "boolean"
+        },
+        "coins": {
+         "sample": 5,
+         "type": "number"
+        },
+        "done_this_week": {
+         "sample": 0,
+         "type": "number"
+        },
+        "key": {
+         "sample": "disclose_defect",
+         "type": "string"
+        },
+        "label_ar": {
+         "sample": "افصح عن عيب في إعلانك",
+         "type": "string"
+        },
+        "weekly_cap": {
+         "sample": 2,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 5,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/missions/{key}/claim",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "دليل المهمة غير قابل للتحقق على المنصة",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 422
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/referral/leaderboard",
+   "phase": 5,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/referral/me",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "badge": {
+      "type": "null"
+     },
+     "code": {
+      "redacted": true,
+      "type": "string"
+     },
+     "events": {
+      "length": 0,
+      "type": "array"
+     },
+     "invited_count": {
+      "sample": 0,
+      "type": "number"
+     },
+     "next_milestone": {
+      "sample": 5,
+      "type": "number"
+     },
+     "qualified_count": {
+      "sample": 0,
+      "type": "number"
+     },
+     "reward_points": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/referral/open",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "code": {
+      "redacted": true,
+      "type": "string"
+     },
+     "ok": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/reports",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "severity": {
+      "sample": "medium",
+      "type": "string"
+     },
+     "sla_due_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "status": {
+      "sample": "received",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/reports/mine",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "items": {
+      "length": 0,
+      "type": "array"
+     },
+     "limit": {
+      "sample": 5,
+      "type": "number"
+     },
+     "offset": {
+      "sample": 0,
+      "type": "number"
+     },
+     "total": {
+      "sample": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/sellers/{seller_id}/ratings",
+   "phase": 5,
+   "response_shape": {
+    "length": 0,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/sellers/{seller_id}/ratings",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/sellers/{seller_id}/seriousness",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "available": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "basis": {
+      "sample": "recorded_outcomes_only",
+      "type": "string"
+     },
+     "breakdown": {
+      "length": 0,
+      "type": "array"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "events_counted": {
+      "sample": 0,
+      "type": "number"
+     },
+     "level": {
+      "type": "null"
+     },
+     "min_events": {
+      "sample": 3,
+      "type": "number"
+     },
+     "negative_events": {
+      "sample": 0,
+      "type": "number"
+     },
+     "positive_events": {
+      "sample": 0,
+      "type": "number"
+     },
+     "reason": {
+      "sample": "insufficient_outcomes",
+      "type": "string"
+     },
+     "score": {
+      "type": "null"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "window_days": {
+      "sample": 365,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/sellers/{seller_id}/trust",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "active_count": {
+      "sample": 19,
+      "type": "number"
+     },
+     "badge": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "earned": {
+      "length": 0,
+      "type": "array"
+     },
+     "factors": {
+      "items": {
+       "keys": {
+        "impact": {
+         "sample": -10,
+         "type": "number"
+        },
+        "key": {
+         "sample": "open_reports",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "rating_avg": {
+      "sample": 0.0,
+      "type": "number"
+     },
+     "rating_count": {
+      "sample": 0,
+      "type": "number"
+     },
+     "score": {
+      "sample": 0,
+      "type": "number"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "signals_available": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "sold_count": {
+      "sample": 0,
+      "type": "number"
+     },
+     "tier": {
+      "sample": "new",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/site/banner",
+   "phase": 5,
+   "response_shape": {
+    "keys": {},
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/support/tickets",
+   "phase": 5,
+   "response_shape": {
+    "items": {
+     "keys": {
+      "category": {
+       "sample": "general",
+       "type": "string"
+      },
+      "country_code": {
+       "sample": "SA",
+       "type": "string"
+      },
+      "created_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "id": {
+       "sample": "<seeded>",
+       "type": "string"
+      },
+      "listing_id": {
+       "type": "null"
+      },
+      "message": {
+       "sample": "رسالة دعم تجريبية",
+       "type": "string"
+      },
+      "messages": {
+       "items": {
+        "keys": {
+         "author_id": {
+          "sample": "<seeded>",
+          "type": "string"
+         },
+         "author_role": {
+          "sample": "user",
+          "type": "string"
+         },
+         "created_at": {
+          "sample": "<datetime>",
+          "type": "string"
+         },
+         "id": {
+          "sample": "<uuid>",
+          "type": "string"
+         },
+         "message": {
+          "sample": "رسالة دعم تجريبية",
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "length": 1,
+       "type": "array"
+      },
+      "priority": {
+       "sample": "normal",
+       "type": "string"
+      },
+      "status": {
+       "sample": "open",
+       "type": "string"
+      },
+      "subject": {
+       "sample": "استفسار لقطة",
+       "type": "string"
+      },
+      "updated_at": {
+       "sample": "<datetime>",
+       "type": "string"
+      },
+      "user_id": {
+       "sample": "<seeded>",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "length": 1,
+    "type": "array"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/support/tickets",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "category": {
+      "sample": "general",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "listing_id": {
+      "type": "null"
+     },
+     "message": {
+      "sample": "نص تذكرة التقاط",
+      "type": "string"
+     },
+     "messages": {
+      "items": {
+       "keys": {
+        "author_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "author_role": {
+         "sample": "user",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<uuid>",
+         "type": "string"
+        },
+        "message": {
+         "sample": "نص تذكرة التقاط",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "priority": {
+      "sample": "normal",
+      "type": "string"
+     },
+     "status": {
+      "sample": "open",
+      "type": "string"
+     },
+     "subject": {
+      "sample": "تذكرة التقاط",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/support/tickets/{ticket_id}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "category": {
+      "sample": "general",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "listing_id": {
+      "type": "null"
+     },
+     "message": {
+      "sample": "رسالة دعم تجريبية",
+      "type": "string"
+     },
+     "messages": {
+      "items": {
+       "keys": {
+        "author_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "author_role": {
+         "sample": "user",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<uuid>",
+         "type": "string"
+        },
+        "message": {
+         "sample": "رسالة دعم تجريبية",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "priority": {
+      "sample": "normal",
+      "type": "string"
+     },
+     "status": {
+      "sample": "open",
+      "type": "string"
+     },
+     "subject": {
+      "sample": "استفسار لقطة",
+      "type": "string"
+     },
+     "updated_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/support/tickets/{ticket_id}/replies",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "message": {
+      "keys": {
+       "author_id": {
+        "sample": "<seeded>",
+        "type": "string"
+       },
+       "author_role": {
+        "sample": "user",
+        "type": "string"
+       },
+       "created_at": {
+        "sample": "<datetime>",
+        "type": "string"
+       },
+       "id": {
+        "sample": "<uuid>",
+        "type": "string"
+       },
+       "message": {
+        "sample": "نص تجريبي للقطة العقد المحلية بحالة ممتازة",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "status": {
+      "sample": "open",
+      "type": "string"
+     },
+     "success": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "ticket_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/trust-circle/vouch",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "vouched": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/trust-circle/vouch/{vouched_id}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "vouched": {
+      "sample": false,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "guest",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/trust/transparency",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "حدث خطأ داخلي، حاول مرة أخرى لاحقًا",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 500
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/users/me/seriousness",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "appeals": {
+      "length": 0,
+      "type": "array"
+     },
+     "available": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "basis": {
+      "sample": "recorded_outcomes_only",
+      "type": "string"
+     },
+     "breakdown": {
+      "length": 0,
+      "type": "array"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "events": {
+      "length": 0,
+      "type": "array"
+     },
+     "events_counted": {
+      "sample": 0,
+      "type": "number"
+     },
+     "level": {
+      "type": "null"
+     },
+     "min_events": {
+      "sample": 3,
+      "type": "number"
+     },
+     "negative_events": {
+      "sample": 0,
+      "type": "number"
+     },
+     "positive_events": {
+      "sample": 0,
+      "type": "number"
+     },
+     "reason": {
+      "sample": "insufficient_outcomes",
+      "type": "string"
+     },
+     "score": {
+      "type": "null"
+     },
+     "window_days": {
+      "sample": 365,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/users/me/seriousness/appeals",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "الحدث غير موجود في سجلك",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 404
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/users/me/trust",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "badge": {
+      "sample": false,
+      "type": "boolean"
+     },
+     "criteria": {
+      "items": {
+       "keys": {
+        "earned": {
+         "sample": false,
+         "type": "boolean"
+        },
+        "key": {
+         "sample": "phone_verified",
+         "type": "string"
+        },
+        "max_points": {
+         "sample": 20,
+         "type": "number"
+        },
+        "points": {
+         "sample": 0,
+         "type": "number"
+        }
+       },
+       "type": "object"
+      },
+      "length": 6,
+      "type": "array"
+     },
+     "next_steps": {
+      "items": {
+       "sample": "phone_verified",
+       "type": "string"
+      },
+      "length": 6,
+      "type": "array"
+     },
+     "score": {
+      "sample": 0,
+      "type": "number"
+     },
+     "seller_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     },
+     "signals": {
+      "keys": {
+       "active_count": {
+        "sample": 0,
+        "type": "number"
+       },
+       "age_days": {
+        "sample": 0,
+        "type": "number"
+       },
+       "email_verified": {
+        "redacted": true,
+        "type": "boolean"
+       },
+       "identity_expired": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "identity_expires_at": {
+        "type": "null"
+       },
+       "identity_verified": {
+        "sample": false,
+        "type": "boolean"
+       },
+       "open_reports": {
+        "sample": 0,
+        "type": "number"
+       },
+       "phone_verified": {
+        "redacted": true,
+        "type": "boolean"
+       },
+       "rating_avg": {
+        "sample": 0.0,
+        "type": "number"
+       },
+       "rating_count": {
+        "sample": 0,
+        "type": "number"
+       },
+       "sold_count": {
+        "sample": 0,
+        "type": "number"
+       }
+      },
+      "type": "object"
+     },
+     "signals_available": {
+      "sample": true,
+      "type": "boolean"
+     },
+     "tier": {
+      "sample": "new",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/waitlist",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "items": {
+      "items": {
+       "keys": {
+        "category": {
+         "sample": "cars",
+         "type": "string"
+        },
+        "city": {
+         "sample": "الرياض",
+         "type": "string"
+        },
+        "country_code": {
+         "sample": "SA",
+         "type": "string"
+        },
+        "created_at": {
+         "sample": "<datetime>",
+         "type": "string"
+        },
+        "id": {
+         "sample": "<seeded>",
+         "type": "string"
+        },
+        "keywords": {
+         "items": {
+          "sample": "كامري",
+          "type": "string"
+         },
+         "length": 1,
+         "type": "array"
+        },
+        "max_price": {
+         "sample": 80000.0,
+         "type": "number"
+        },
+        "status": {
+         "sample": "open",
+         "type": "string"
+        },
+        "user_id": {
+         "sample": "<seeded>",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "length": 1,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/waitlist",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "country_code": {
+      "sample": "SA",
+      "type": "string"
+     },
+     "created_at": {
+      "sample": "<datetime>",
+      "type": "string"
+     },
+     "id": {
+      "sample": "<uuid>",
+      "type": "string"
+     },
+     "keywords": {
+      "items": {
+       "sample": "هيونداي",
+       "type": "string"
+      },
+      "length": 1,
+      "type": "array"
+     },
+     "max_price": {
+      "sample": 90000.0,
+      "type": "number"
+     },
+     "status": {
+      "sample": "open",
+      "type": "string"
+     },
+     "user_id": {
+      "sample": "<seeded>",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/waitlist/demand",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "band": {
+      "sample": "0-4",
+      "type": "string"
+     },
+     "category": {
+      "sample": "cars",
+      "type": "string"
+     },
+     "city": {
+      "sample": "الرياض",
+      "type": "string"
+     },
+     "exact": {
+      "type": "null"
+     },
+     "median_max_price": {
+      "type": "null"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "destructive",
+   "content_type": "application/json",
+   "method": "DELETE",
+   "path": "/api/waitlist/{waitlist_id}",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "deleted": {
+      "sample": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "status": 200
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/wallet/claim-welcome-bonus",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "تم إيقاف مكافأة الرصيد النقدي؛ استخدم مكافأة الـCoins إن كانت مفعلة",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 410
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/wallet/me",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "تم إيقاف المحفظة النقدية نهائياً؛ المنصة تعمل بالنقاط فقط — رصيدك وحركاتك في /coins/me",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 410
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/wallet/spend",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "تم إيقاف الإنفاق النقدي نهائياً؛ الإنفاق بالنقاط فقط عبر /coins/spend وزر الترويج",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 410
+  },
+  {
+   "actor": "admin",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "POST",
+   "path": "/api/wallet/topup",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "تم إيقاف الرصيد النقدي نهائياً؛ المنصة لا تحتفظ بأموال — منح النقاط يتم من أدوات الإدارة الخاصة بالن",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 410
+  },
+  {
+   "actor": "buyer",
+   "capture_class": "captured",
+   "content_type": "application/json",
+   "method": "GET",
+   "path": "/api/wallet/transactions",
+   "phase": 5,
+   "response_shape": {
+    "keys": {
+     "detail": {
+      "sample": "تم إيقاف المحفظة النقدية نهائياً؛ المنصة تعمل بالنقاط فقط — سجل حركاتك في /coins/ledger",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "status": 410
+  }
+ ],
+ "phase": 5
+}
