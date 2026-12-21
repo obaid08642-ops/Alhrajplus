@@ -1,0 +1,14 @@
+{
+  "description": "Alhrajplus Cloudflare Workers backend (Phase 0 skeleton). No external dependencies.",
+  "engines": {
+    "node": ">=22"
+  },
+  "name": "alhrajplus-workers",
+  "private": true,
+  "scripts": {
+    "test": "node --test 'test/*.test.mjs'",
+    "typecheck": "sh -c 'if command -v tsc >/dev/null 2>&1; then tsc --noEmit; else echo \"tsc not installed: falling back to node --check on JS + type-stripped TS import in tests\"; node --check src/logic.mjs && node --check test/logic.test.mjs && node --check test/router.test.mjs; fi'"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
