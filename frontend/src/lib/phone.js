@@ -58,7 +58,7 @@ function cleanRawPhone(raw) {
     if (typeof raw !== "string") return "";
     // A trailing extension ("... ext 123", "... <arabic-ext> 123") is not part of
     // the subscriber number; concatenating its digits dials a wrong number.
-    const main = raw.replace(/(?:ext\.?|extension|\u062a\u062d\u0648\u064a\u0644\u0629|\u062f\u0627\u062e\u0644\u064a)\s*[:#]?\s*[0-9٠-٩۰-۹０-９]+\s*$/i, "");
+    const main = raw.replace(/(?:ext\.?|extension|\u062a\u062d\u0648\u064a\u0644\u0629|\u062f\u0627\u062e\u0644\u064a)\s*[:#]?\s*[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]+\s*$/i, "");
     // Any remaining letter means this is not a plain phone number
     // (vanity text, pasted labels); never silently harvest its digits.
     if (/[A-Za-z\u0621-\u064A\u066E-\u06D3]/.test(main)) return "";

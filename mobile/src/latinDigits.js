@@ -5,7 +5,7 @@ export function toLatinDigits(value) {
   // Presentation helper for text/numbers only: booleans/objects must not
   // render as "true"/"[object Object]" in numeric UI slots.
   if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") return "";
-  return String(value).replace(/[٠-٩۰-۹０-９]/g, (digit) => {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (digit) => {
     const arabicIndex = EASTERN_ARABIC_DIGITS.indexOf(digit);
     if (arabicIndex >= 0) return String(arabicIndex);
     const persianIndex = PERSIAN_DIGITS.indexOf(digit);

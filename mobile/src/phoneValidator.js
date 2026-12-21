@@ -35,7 +35,7 @@ export function validatePhone(rawPhone, countryCode = "SA") {
     if (typeof raw === "number") raw = Number.isFinite(raw) ? String(raw) : "";
     if (typeof raw !== "string") raw = "";
     // Trailing extension digits are not part of the subscriber number.
-    raw = raw.replace(/(?:ext\.?|extension|\u062a\u062d\u0648\u064a\u0644\u0629|\u062f\u0627\u062e\u0644\u064a)\s*[:#]?\s*[0-9٠-٩۰-۹０-９]+\s*$/i, "");
+    raw = raw.replace(/(?:ext\.?|extension|\u062a\u062d\u0648\u064a\u0644\u0629|\u062f\u0627\u062e\u0644\u064a)\s*[:#]?\s*[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]+\s*$/i, "");
     let digits = toLatinDigits(raw).replace(/\D/g, "");
     if (!digits) return { ok: false, error: "أدخل رقم الجوال" };
     const rule = RULES[cleanCountryCode(countryCode)];
