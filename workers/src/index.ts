@@ -1,19 +1,23 @@
-// Alhrajplus Workers entry point — Phase 0 skeleton.
+// Alhrajplus Workers entry point.
 //
 // Live now: health, auth provider flags (all false until the owner wires
-// credentials), guest browse stub (real D1 query when DB is bound, empty
-// page when it is not), and the guest-first gate (401 auth_required for
-// publish/message/comment/reveal-contact/personal routes without a session).
-// Everything else answers an honest 404 not_found (unbuilt /api/* routes
-// included); the only 501 is session_verification for gated routes carrying
-// an Authorization header, until Phase 1 verifies sessions for real — no
-// fake data, no placeholder success. Phases land route groups per the migration
-// plan (1 auth, 2 listings/search, 3 media, 4 chat/auctions/calls,
+// credentials), OTP, Phase 1 routes (social start/callback, native
+// google/apple, sessions/me/profile/link-contact/identities/unlink/delete,
+// MFA — see phase1-routes.ts), guest browse stub (real D1 query when DB is
+// bound, empty page when it is not), and the guest-first gate (401
+// auth_required for publish/message/comment/reveal-contact/personal routes
+// without a session). Everything else answers an honest 404 not_found
+// (unbuilt /api/* routes included); the only 501s are session_verification
+// for gated routes carrying an Authorization header while no signing key is
+// configured, and route_not_migrated for authenticated later-phase routes —
+// no fake data, no placeholder success. Phases land route groups per the
+// migration plan (1 auth, 2 listings/search, 3 media, 4 chat/auctions/calls,
 // 5 coins/trust/admin, 6 notifications, 7 SEO/snapshots).
 import type { Env } from './env.ts';
 import { json, jsonNoStore, errorJson, notFound, methodNotAllowed, notImplemented } from './http.ts';
 import { classifyGuestGate } from './auth.mjs';
 import { handleOtpRequest, handleOtpVerify, authenticateRequest } from './auth-routes.ts';
+import { handlePhase1Request } from './phase1-routes.ts';
 import {
   providerFlags,
   authRequiredBody,
@@ -105,6 +109,9 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
       ? handleOtpRequest(request, env)
       : handleOtpVerify(request, env);
   }
+
+  const phase1 = await handlePhase1Request(request, env);
+  if (phase1) return phase1;
 
   if (pathname === '/api/listings' && method === 'GET') {
     return guestBrowse(url, env);
