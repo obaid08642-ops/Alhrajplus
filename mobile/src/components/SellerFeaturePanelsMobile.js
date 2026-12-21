@@ -63,7 +63,7 @@ export function sfProfileOf(v) {
   const missing = sfMissingOf(r.missing);
   return score === null && missing.length === 0 ? null : { quality_score: score, missing };
 }
-export function sfTranslateOf(t, key) {
+export function tr(key) {
   if (typeof t !== "function") return key;
   try { const v = t(key); return typeof v === "string" && v ? v : key; } catch (_) { return key; }
 }
@@ -76,6 +76,7 @@ export default function SellerFeaturePanelsMobile(props) {
     const { country, userId, navigation } = props && typeof props === "object" ? props : {};
     const i18n = useI18n();
     const t = i18n && typeof i18n === "object" ? i18n.t : null;
+    const tr = (key) => sfTranslateOf(t, key);
     const cleanUserId = sfIdOf(userId);
     const cleanCountry = sfCountryOf(country);
     const [drops, setDrops] = useState(null);
@@ -131,41 +132,41 @@ export default function SellerFeaturePanelsMobile(props) {
     return (
         <View style={{ gap: 16 }}>
             <View testID="dashboard-price-drops" style={[s.section, shadow.card]}>
-                <Text style={s.title}>{sfTranslateOf(t, "جدولة تخفيض السعر تلقائيًا")}</Text>
-                {drops === null ? <Text style={s.muted}>{sfTranslateOf(t, "جاري التحميل...")}</Text>
-                    : drops.length === 0 ? <Text style={s.muted}>{sfTranslateOf(t, "لا جدولة تخفيض نشطة أو متوقفة")}</Text>
+                <Text style={s.title}>{tr("جدولة تخفيض السعر تلقائيًا")}</Text>
+                {drops === null ? <Text style={s.muted}>{tr("جاري التحميل...")}</Text>
+                    : drops.length === 0 ? <Text style={s.muted}>{tr("لا جدولة تخفيض نشطة أو متوقفة")}</Text>
                     : drops.map((d) => (
                         <TouchableOpacity key={d.id} accessibilityRole="button"
-                            accessibilityLabel={sfTranslateOf(t, "إعلان")}
+                            accessibilityLabel={tr("إعلان")}
                             onPress={() => openListing(d.listing_id)}>
                             <Text style={s.line}>
-                                {sfNumberOf(d.pct) === null ? "" : sfNumberOf(d.pct)}% · {sfNumberOf(d.interval_days) === null ? "" : sfNumberOf(d.interval_days)} {sfTranslateOf(t, "يوم")} · {sfTranslateOf(t, "الحالة")}: {sfTextOf(d.status, 60)}
-                                {sfDateOf(d.next_drop_at, 10) ? ` · ${sfTranslateOf(t, "التخفيض القادم")}: ${sfDateOf(d.next_drop_at, 10)}` : ""}
+                                {sfNumberOf(d.pct) === null ? "" : sfNumberOf(d.pct)}% · {sfNumberOf(d.interval_days) === null ? "" : sfNumberOf(d.interval_days)} {tr("يوم")} · {tr("الحالة")}: {sfTextOf(d.status, 60)}
+                                {sfDateOf(d.next_drop_at, 10) ? ` · ${tr("التخفيض القادم")}: ${sfDateOf(d.next_drop_at, 10)}` : ""}
                             </Text>
                         </TouchableOpacity>
                     ))}
             </View>
 
             <View testID="dashboard-listing-offers" style={[s.section, shadow.card]}>
-                <Text style={s.title}>{sfTranslateOf(t, "عروض إعلان محدد")}</Text>
+                <Text style={s.title}>{tr("عروض إعلان محدد")}</Text>
                 <MyListingPickerMobile value={listingId} onChange={setListingId} />
                 {!!cleanListingId && Array.isArray(offers) && offers.length === 0 && (
-                    <Text style={s.muted}>{sfTranslateOf(t, "لا عروض على هذا الإعلان بعد")}</Text>
+                    <Text style={s.muted}>{tr("لا عروض على هذا الإعلان بعد")}</Text>
                 )}
                 {sfRowsOf(offers).map((o) => (
                     <Text key={sfIdOf(o.id)} style={s.line}>
-                        {(sfNumberOf(o.amount) === null ? 0 : sfNumberOf(o.amount)).toLocaleString()} · {sfTranslateOf(t, "الحالة")}: {sfTextOf(o.status, 60)}
+                        {(sfNumberOf(o.amount) === null ? 0 : sfNumberOf(o.amount)).toLocaleString()} · {tr("الحالة")}: {sfTextOf(o.status, 60)}
                         {sfTextOf(o.message, 500) ? ` · ${sfTextOf(o.message, 500)}` : ""}
                     </Text>
                 ))}
                 {!!profile && (
                     <View testID="dashboard-discovery-profile">
                         <Text style={s.line}>
-                            {sfTranslateOf(t, "جاهزية الظهور والاكتشاف")} · {sfTranslateOf(t, "درجة الجاهزية")}: {profile.quality_score === null ? "" : profile.quality_score}/100
+                            {tr("جاهزية الظهور والاكتشاف")} · {tr("درجة الجاهزية")}: {profile.quality_score === null ? "" : profile.quality_score}/100
                         </Text>
                         {sfMissingOf(profile.missing).length > 0 && (
                             <Text style={s.muted}>
-                                {sfTranslateOf(t, "نقاط تحتاج تحسينًا")}: {sfMissingOf(profile.missing).join(", ")}
+                                {tr("نقاط تحتاج تحسينًا")}: {sfMissingOf(profile.missing).join(", ")}
                             </Text>
                         )}
                     </View>
@@ -173,21 +174,21 @@ export default function SellerFeaturePanelsMobile(props) {
             </View>
 
             <View testID="dashboard-location-shares" style={[s.section, shadow.card]}>
-                <Text style={s.title}>{sfTranslateOf(t, "مشاركة الموقع (بعد إتمام الصفقة)")}</Text>
-                {shares === null ? <Text style={s.muted}>{sfTranslateOf(t, "جاري التحميل...")}</Text>
-                    : shares.length === 0 ? <Text style={s.muted}>{sfTranslateOf(t, "لا مشاركات موقع")}</Text>
+                <Text style={s.title}>{tr("مشاركة الموقع (بعد إتمام الصفقة)")}</Text>
+                {shares === null ? <Text style={s.muted}>{tr("جاري التحميل...")}</Text>
+                    : shares.length === 0 ? <Text style={s.muted}>{tr("لا مشاركات موقع")}</Text>
                     : shares.map((sh) => (
                         <View key={sh.id} style={s.row}>
                             <Text style={s.line}>
-                                {sh.active === true ? sfTranslateOf(t, "مشاركة نشطة") : sfTranslateOf(t, "انتهت المشاركة")}
+                                {sh.active === true ? tr("مشاركة نشطة") : tr("انتهت المشاركة")}
                                 {sfDateOf(sh.expires_at, 16) ? ` · ${sfDateOf(sh.expires_at, 16).replace("T", " ")}` : ""}
                             </Text>
                             {sh.active === true && cleanUserId && sfIdOf(sh.sender_id) === cleanUserId && (
                                 <TouchableOpacity accessibilityRole="button"
-                                    accessibilityLabel={sfTranslateOf(t, "إيقاف المشاركة")}
+                                    accessibilityLabel={tr("إيقاف المشاركة")}
                                     testID={`stop-share-${sfIdOf(sh.id)}`}
                                     onPress={() => stopShare(sh.id)} style={s.stopBtn}>
-                                    <Text style={s.stopText}>{sfTranslateOf(t, "إيقاف المشاركة")}</Text>
+                                    <Text style={s.stopText}>{tr("إيقاف المشاركة")}</Text>
                                 </TouchableOpacity>
                             )}
                         </View>
