@@ -6,8 +6,31 @@ import { useI18n } from "../I18nContext";
 import { useThemeMode } from "../ThemeContext";
 
 function isGlb(url) {
-  return /\.glb(?:[?#]|$)/i.test(String(url || ""));
+  return typeof url === "string" && /\.glb(?:[?#]|$)/i.test(url);
 }
+export function tr(key) {
+  if (typeof t !== "function") return key;
+  try { const v = t(key); return typeof v === "string" && v ? v : key; } catch (_) { return key; }
+}
+export function modelCloseOf(onClose) {
+  return typeof onClose === "function" ? onClose : undefined;
+}
+export function modelBgOf(palette) {
+  const bg = palette && typeof palette === "object" && !Array.isArray(palette) ? palette.bg : null;
+  return typeof bg === "string" && bg.length <= 64 && /^[#a-zA-Z0-9(),. %]+$/.test(bg) ? bg : "#111827";
+}
+export function modelUrlOf(url) {
+  if (typeof url !== "string") return null;
+  const u = url.trim();
+  if (!u || u.length > 2048 || /[\s\u0000-\u001f\u007f\\]/.test(u)) return null;
+  if (/^https?:\/\//i.test(u)) return u;
+  if (u.startsWith("//")) return null;
+  const colon = u.indexOf(":");
+  const slash = u.search(/[/?#]/);
+  if (colon !== -1 && (slash === -1 || colon < slash)) return null;
+  return u;
+}
+
 
 function NativeModelScene({ url, rotation, cameraDistance }) {
   return <FilamentView style={styles.viewer}>
@@ -17,24 +40,29 @@ function NativeModelScene({ url, rotation, cameraDistance }) {
   </FilamentView>;
 }
 
-export default function Model3DViewerMobile({ url, onClose }) {
-  const { t } = useI18n();
-  const { palette } = useThemeMode();
+export default function Model3DViewerMobile(props) {
+  const { url, onClose } = props && typeof props === "object" ? props : {};
+  const i18n = useI18n();
+  const t = i18n && typeof i18n === "object" ? i18n.t : null;
+  const tr = (key) => modelTextOf(t, key);
+  const theme = useThemeMode();
+  const palette = theme && typeof theme === "object" ? theme.palette : null;
   const [rotation, setRotation] = useState(0);
   const [cameraDistance, setCameraDistance] = useState(4);
-  if (!url) return null;
+  const cleanUrl = modelUrlOf(url);
+  if (!cleanUrl) return null;
 
-  const supported = isGlb(url);
-  return <View style={[styles.root, { backgroundColor: palette?.bg || "#111827" }]}>
-    {supported ? <FilamentScene fallback={<View style={styles.center}><ActivityIndicator size="large" color="#FFFFFF" /></View>}><NativeModelScene url={url} rotation={rotation} cameraDistance={cameraDistance} /></FilamentScene> : <View style={styles.center}><Text style={styles.unsupportedTitle}>{t("صيغة نموذج ثلاثي الأبعاد غير مدعومة")}</Text><Text style={styles.unsupportedText}>{t("العارض الأصلي يدعم ملفات GLB فقط. أعد رفع النموذج بصيغة GLB.")}</Text></View>}
+  const supported = isGlb(cleanUrl);
+  return <View style={[styles.root, { backgroundColor: modelBgOf(palette) }]}>
+    {supported ? <FilamentScene fallback={<View style={styles.center}><ActivityIndicator size="large" color="#FFFFFF" /></View>}><NativeModelScene url={cleanUrl} rotation={rotation} cameraDistance={cameraDistance} /></FilamentScene> : <View style={styles.center}><Text style={styles.unsupportedTitle}>{tr("صيغة نموذج ثلاثي الأبعاد غير مدعومة")}</Text><Text style={styles.unsupportedText}>{tr("العارض الأصلي يدعم ملفات GLB فقط. أعد رفع النموذج بصيغة GLB.")}</Text></View>}
     {supported && <View style={styles.controls}>
-      <TouchableOpacity onPress={() => setRotation(value => value - Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={t("تدوير النموذج لليسار")}><RotateCcw size={18} color="#FFFFFF" /></TouchableOpacity>
-      <TouchableOpacity onPress={() => setRotation(value => value + Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={t("تدوير النموذج لليمين")}><RotateCw size={18} color="#FFFFFF" /></TouchableOpacity>
-      <TouchableOpacity onPress={() => setCameraDistance(value => Math.max(1.5, value - 0.5))} style={styles.control} accessibilityRole="button" accessibilityLabel={t("تكبير النموذج")}><ZoomIn size={18} color="#FFFFFF" /></TouchableOpacity>
-      <TouchableOpacity onPress={() => setCameraDistance(value => Math.min(10, value + 0.5))} style={styles.control} accessibilityRole="button" accessibilityLabel={t("تصغير النموذج")}><ZoomOut size={18} color="#FFFFFF" /></TouchableOpacity>
+      <TouchableOpacity onPress={() => setRotation(value => value - Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليسار")}><RotateCcw size={18} color="#FFFFFF" /></TouchableOpacity>
+      <TouchableOpacity onPress={() => setRotation(value => value + Math.PI / 8)} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تدوير النموذج لليمين")}><RotateCw size={18} color="#FFFFFF" /></TouchableOpacity>
+      <TouchableOpacity onPress={() => setCameraDistance(value => Math.max(1.5, value - 0.5))} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تكبير النموذج")}><ZoomIn size={18} color="#FFFFFF" /></TouchableOpacity>
+      <TouchableOpacity onPress={() => setCameraDistance(value => Math.min(10, value + 0.5))} style={styles.control} accessibilityRole="button" accessibilityLabel={tr("تصغير النموذج")}><ZoomOut size={18} color="#FFFFFF" /></TouchableOpacity>
     </View>}
-    <TouchableOpacity onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel={t("إغلاق")}> <X size={20} color="#FFFFFF" /> </TouchableOpacity>
-    <View style={styles.hint}><Text style={styles.hintText}>{supported ? t("استخدم أزرار التدوير والتكبير للتحكم بالنموذج") : t("استخدم ملف GLB للعرض الأصلي")}</Text></View>
+    <TouchableOpacity onPress={modelCloseOf(onClose)} style={styles.close} accessibilityRole="button" accessibilityLabel={tr("إغلاق")}> <X size={20} color="#FFFFFF" /> </TouchableOpacity>
+    <View style={styles.hint}><Text style={styles.hintText}>{supported ? tr("استخدم أزرار التدوير والتكبير للتحكم بالنموذج") : tr("استخدم ملف GLB للعرض الأصلي")}</Text></View>
   </View>;
 }
 
