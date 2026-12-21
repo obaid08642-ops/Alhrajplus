@@ -24,14 +24,21 @@ export const PHONE_EXEMPT_SUBCATEGORIES = new Set([
     "phone_accessories", "phone_numbers",
 ]);
 
+// Only a real string is a code: String() coercion let arrays/objects
+// mint valid-looking codes (["request"] bypassed the disclosure duty,
+// ["cars"] matched a category), so malformed values normalise to "".
+function normCode(value) {
+    return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
 // Mirror of trust_core.disclosure_required: request posts never owe
 // the declaration; electronics always does.
 export function disclosureRequired(category, subcategory, postType) {
-    if (String(postType || "").trim().toLowerCase() === "request") {
+    if (normCode(postType) === "request") {
         return false;
     }
-    const cat = String(category || "").trim().toLowerCase();
-    const sub = String(subcategory || "").trim().toLowerCase();
+    const cat = normCode(category);
+    const sub = normCode(subcategory);
     if (cat === "cars") return !VEHICLE_EXEMPT_SUBCATEGORIES.has(sub);
     if (cat === "phones") return !PHONE_EXEMPT_SUBCATEGORIES.has(sub);
     return cat === "electronics";
@@ -41,7 +48,7 @@ export function disclosureRequired(category, subcategory, postType) {
 // seller-declared). VIN rides the cars taxonomy field too; the
 // top-level publish-time field is the canonical write path.
 export function identifierKindFor(category) {
-    const cat = String(category || "").trim().toLowerCase();
+    const cat = normCode(category);
     if (cat === "phones") return "imei";
     if (cat === "cars") return "vin";
     return null;
@@ -67,7 +74,7 @@ export const DEFECT_CODES = Object.keys(DEFECT_LABELS);
 // Defect chips relevant per category family, most useful first; the
 // full coded list stays available (backend accepts any code).
 export function defectCodesFor(category) {
-    const cat = String(category || "").toLowerCase();
+    const cat = normCode(category);
     if (cat === "cars") {
         return ["accident_damage", "engine_issue", "gearbox_issue",
             "mechanical_issue", "electrical_issue", "body_damage",
@@ -85,18 +92,45 @@ export function defectCodesFor(category) {
 // Client mirror of validate_defects_declaration for inline errors.
 // Returns an Arabic tr() key or null when publishable / not owed.
 export function declarationError(declaration, required) {
-    if (!declaration || !declaration.status) {
-        return required ? "يجب الإجابة عن سؤال العيوب قبل النشر" : null; // i18n-data: tr() key
+    const mustAnswer = "يجب الإجابة عن سؤال العيوب قبل النشر"; // i18n-data: tr() key
+    const chooseOne = "اختر عيبًا واحدًا على الأقل أو غيّر إجابتك"; // i18n-data: tr() key
+    const writeNote = "اكتب وصف العيب الآخر"; // i18n-data: tr() key
+    if (!declaration || typeof declaration !== "object"
+            || Array.isArray(declaration)) {
+        return required ? mustAnswer : null;
     }
-    const items = Array.isArray(declaration.items)
-        ? declaration.items : [];
-    if (declaration.status === "has_defects") {
-        if (!items.length) {
-            return "اختر عيبًا واحدًا على الأقل أو غيّر إجابتك"; // i18n-data: tr() key
+    // Mirror validate_defects_declaration: only the two real statuses
+    // publish; any other truthy status used to fall through to null
+    // here and only fail at the backend (or worse, read as answered).
+    const status = normCode(declaration.status);
+    if (status !== "none_declared" && status !== "has_defects") {
+        return mustAnswer;
+    }
+    const items = declaration.items;
+    if (items !== undefined && !Array.isArray(items)) {
+        return status === "has_defects"
+            ? chooseOne
+            : mustAnswer;
+    }
+    const list = items || [];
+    if (list.length > 10) return mustAnswer; // backend MAX_DEFECT_ITEMS
+    if (status === "none_declared") {
+        return list.length ? mustAnswer : null;
+    }
+    if (!list.length) {
+        return chooseOne;
+    }
+    for (const item of list) {
+        if (!item || typeof item !== "object" || Array.isArray(item)
+                || !DEFECT_CODES.includes(normCode(item.code))) {
+            return chooseOne;
         }
-        const other = items.find((i) => i.code === "other");
-        if (other && !String(other.note || "").trim()) {
-            return "اكتب وصف العيب الآخر"; // i18n-data: tr() key
+        if (normCode(item.code) === "other") {
+            const note = typeof item.note === "string"
+                ? item.note.trim() : "";
+            if (!note || note.length > 300) { // backend MAX_DEFECT_NOTE
+                return writeNote;
+            }
         }
     }
     return null;
@@ -147,11 +181,21 @@ export const SAFETY_TIP_LABELS = {
 };
 
 export function labelOf(map, code) {
-    return (code && map[code]) || null;
+    // Own string values only: inherited members ("constructor",
+    // "__proto__", "toString") are not labels, and a non-string value
+    // must never reach a <Text> child.
+    if (!map || typeof map !== "object" || typeof code !== "string") {
+        return null;
+    }
+    if (!Object.prototype.hasOwnProperty.call(map, code)) return null;
+    const value = map[code];
+    return typeof value === "string" && value ? value : null;
 }
 
 // Price-percentile honesty: render only a real gated block.
 export function percentileScopeKey(scope) {
-    return String(scope || "").startsWith("city")
+    const norm = normCode(scope);
+    return norm === "city" || norm.startsWith("city_")
+        || norm.startsWith("city-")
         ? "مدينتك" : "دولتك"; // i18n-data: tr() key
 }
