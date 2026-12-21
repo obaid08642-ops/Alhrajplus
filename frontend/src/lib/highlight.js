@@ -21,7 +21,7 @@ const DIGITS = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹"; // i18n-data: Arabic 
 
 export function normalizeForHighlight(text) {
     let out = "";
-    for (const ch of String(text || "")) {
+    for (const ch of (typeof text === "string" ? text : "")) {
         const code = ch.codePointAt(0);
         if ((code >= 0x064b && code <= 0x0652) || code === 0x0670 || code === 0x0640) continue;
         const digit = DIGITS.indexOf(ch);
@@ -35,20 +35,23 @@ function normalizedWithMap(text) {
     let norm = "";
     const map = [];
     let i = 0;
-    for (const ch of String(text || "")) {
+    for (const ch of (typeof text === "string" ? text : "")) {
         const folded = normalizeForHighlight(ch);
         for (const f of folded) {
             norm += f;
-            map.push(i);
+            // One map entry per UTF-16 code unit of the folded output,
+            // so surrogate pairs (emoji) and expanding lowercase forms
+            // keep norm indexes aligned with the original string.
+            for (let k = 0; k < f.length; k += 1) map.push(i);
         }
         i += ch.length;
     }
-    map.push(String(text || "").length);
+    map.push((typeof text === "string" ? text : "").length);
     return { norm, map };
 }
 
 export function highlightParts(text, query) {
-    const original = String(text || "");
+    const original = typeof text === "string" ? text : "";
     const tokens = normalizeForHighlight(query).split(/\s+/).filter((t) => t.length >= 2);
     if (!original || tokens.length === 0) return [{ text: original, match: false }];
     const { norm, map } = normalizedWithMap(original);
@@ -63,11 +66,16 @@ export function highlightParts(text, query) {
         }
     }
     if (spans.length === 0) return [{ text: original, match: false }];
-    spans.sort((a, b) => a[0] - b[0]);
+    spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged = [];
+    for (const span of spans) {
+        const last = merged[merged.length - 1];
+        if (last && span[0] < last[1]) last[1] = Math.max(last[1], span[1]);
+        else merged.push([...span]);
+    }
     const parts = [];
     let cursor = 0;
-    for (const [start, end] of spans) {
-        if (start < cursor) continue; // overlapping token match
+    for (const [start, end] of merged) {
         if (start > cursor) parts.push({ text: original.slice(cursor, start), match: false });
         parts.push({ text: original.slice(start, end), match: true });
         cursor = end;
