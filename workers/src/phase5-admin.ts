@@ -664,10 +664,10 @@ async function coinsGrant(ctx: Ctx, request: Request): Promise<Response> {
   // concurrent grant cannot fork the ledger.
   const res = await ctx.db.prepare(
     'INSERT INTO coins_ledger (id, user_id, country_code, delta, balance_after, reason, ref_type, ref_id, idempotency_key, created_at) ' +
-    'SELECT ?, ?, ?, ?, COALESCE((SELECT balance_after FROM coins_ledger WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1), 0) + ?, ' +
+    'SELECT ?, ?, ?, ?, COALESCE((SELECT SUM(delta) FROM coins_ledger WHERE user_id = ? AND country_code = ?), 0) + ?, ' +
     "'admin_grant', 'admin', ?, ?, ? " +
     'WHERE NOT EXISTS (SELECT 1 FROM coins_ledger WHERE idempotency_key = ?)',
-  ).bind(id, userId, ctx.country, amount, userId, amount, ctx.actor.user.id,
+  ).bind(id, userId, ctx.country, amount, userId, ctx.country, amount, ctx.actor.user.id,
     `admin_grant:${idem}`, now, `admin_grant:${idem}`).run();
   if ((res.meta?.changes ?? 0) === 0) {
     const replay = await ctx.db.prepare(
@@ -1202,7 +1202,7 @@ async function fraudTrace(ctx: Ctx, url: URL, uid: string): Promise<Response> {
       count(ctx.db, 'SELECT COUNT(*) n FROM blocks WHERE blocker_id = ? AND country_code = ?', uid, ctx.country),
       count(ctx.db, 'SELECT COUNT(*) n FROM blocks WHERE blocked_id = ? AND country_code = ?', uid, ctx.country),
       count(ctx.db, 'SELECT COUNT(*) n FROM sessions WHERE user_id = ? AND revoked_at IS NULL', uid),
-      count(ctx.db, 'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id = ?', uid),
+      count(ctx.db, 'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id = ? AND country_code = ?', uid, ctx.country),
       count(ctx.db, 'SELECT COUNT(*) n FROM fraud_alerts WHERE user_id = ? AND country_code = ?', uid, ctx.country),
     ]);
   const { results: recentAudit } = await ctx.db.prepare(
@@ -1249,7 +1249,7 @@ async function integrityFindings(db: D1Database, country: string, now: number): 
         'l.favorite_count != (SELECT COUNT(*) FROM favorites f WHERE f.listing_id = l.id) OR ' +
         "l.comment_count != (SELECT COUNT(*) FROM listing_comments c WHERE c.listing_id = l.id AND c.status = 'visible' AND c.deleted_at IS NULL))", country),
       count(db, 'SELECT COUNT(*) n FROM (SELECT user_id FROM coins_ledger WHERE country_code = ? GROUP BY user_id ' +
-        'HAVING SUM(delta) != (SELECT balance_after FROM coins_ledger c2 WHERE c2.user_id = coins_ledger.user_id ORDER BY created_at DESC, rowid DESC LIMIT 1))', country),
+        'HAVING SUM(delta) != (SELECT balance_after FROM coins_ledger c2 WHERE c2.user_id = coins_ledger.user_id AND c2.country_code = coins_ledger.country_code ORDER BY created_at DESC, rowid DESC LIMIT 1))', country),
       count(db, "SELECT COUNT(*) n FROM reports WHERE country_code = ? AND status = 'open' AND created_at < ?", country, now - 30 * DAY),
     ]);
   return {
@@ -1320,13 +1320,13 @@ async function integrityRoute(ctx: Ctx, request: Request, kind: 'fix' | 'repair'
       // Rebuild balance_after chains for mismatched users (bounded).
       const { results: users } = await ctx.db.prepare(
         'SELECT user_id FROM coins_ledger WHERE country_code = ? GROUP BY user_id ' +
-        'HAVING SUM(delta) != (SELECT balance_after FROM coins_ledger c2 WHERE c2.user_id = coins_ledger.user_id ORDER BY created_at DESC, rowid DESC LIMIT 1) LIMIT 50',
+        'HAVING SUM(delta) != (SELECT balance_after FROM coins_ledger c2 WHERE c2.user_id = coins_ledger.user_id AND c2.country_code = coins_ledger.country_code ORDER BY created_at DESC, rowid DESC LIMIT 1) LIMIT 50',
       ).bind(ctx.country).all<Row>();
       let repaired = 0;
       for (const u of users) {
         const { results: entries } = await ctx.db.prepare(
-          'SELECT id, delta FROM coins_ledger WHERE user_id = ? ORDER BY created_at ASC, rowid ASC LIMIT 5000',
-        ).bind(u.user_id).all<Row>();
+          'SELECT id, delta FROM coins_ledger WHERE user_id = ? AND country_code = ? ORDER BY created_at ASC, rowid ASC LIMIT 5000',
+        ).bind(u.user_id, ctx.country).all<Row>();
         let balance = 0;
         for (const e of entries) {
           balance += Number(e.delta);
@@ -1383,15 +1383,16 @@ async function expireCoins(db: D1Database, country: string, now: number): Promis
   let expired = 0;
   for (const grant of candidates) {
     const balance = await count(db,
-      'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id = ?', grant.user_id);
+      'SELECT COALESCE(SUM(delta),0) n FROM coins_ledger WHERE user_id = ? AND country_code = ?',
+      grant.user_id, country);
     const amount = Math.min(Number(grant.delta), balance);
     if (amount <= 0) continue;
     const res = await db.prepare(
       'INSERT INTO coins_ledger (id, user_id, country_code, delta, balance_after, reason, ref_type, ref_id, idempotency_key, created_at) ' +
-      'SELECT ?, ?, ?, ?, COALESCE((SELECT balance_after FROM coins_ledger WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1), 0) - ?, ' +
+      'SELECT ?, ?, ?, ?, COALESCE((SELECT SUM(delta) FROM coins_ledger WHERE user_id = ? AND country_code = ?), 0) - ?, ' +
       "'expiry', 'coins_ledger', ?, ?, ? " +
       'WHERE NOT EXISTS (SELECT 1 FROM coins_ledger WHERE idempotency_key = ?)',
-    ).bind(crypto.randomUUID(), grant.user_id, country, -amount, grant.user_id, amount,
+    ).bind(crypto.randomUUID(), grant.user_id, country, -amount, grant.user_id, country, amount,
       grant.id, `expiry:${grant.id}`, now, `expiry:${grant.id}`).run();
     expired += res.meta?.changes ?? 0;
   }
