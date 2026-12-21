@@ -43,15 +43,24 @@ migrations_dir = "migrations"
 binding = "MEDIA"
 bucket_name = "alhrajplus-media"
 
-# Chat Durable Object (one instance per conversation; Phase 4).
-# SQLite-backed DO class (free-tier eligible) via new_sqlite_classes.
+# Chat + auction Durable Objects (Phase 4): one instance per
+# conversation ('<cc>:chat:<id>') and per auction ('<cc>:auction:<id>').
+# SQLite-backed DO classes (free-tier eligible) via new_sqlite_classes.
 [[durable_objects.bindings]]
 name = "CHAT_DO"
 class_name = "ChatDO"
 
+[[durable_objects.bindings]]
+name = "AUCTION_DO"
+class_name = "AuctionDO"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ChatDO"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["AuctionDO"]
 
 # Cron Triggers (free tier: 5) — enable per phase, do not enable early:
 # Phase 2/5: listing expiry + renewal reminders, counter flush from outbox.

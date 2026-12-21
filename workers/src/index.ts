@@ -42,8 +42,12 @@ import { handleGroupARoute } from './groupa-routes.ts';
 import { handleGroupBRoute } from './groupb-routes.ts';
 import { handleGroupCRoute } from './groupc-routes.ts';
 import { handleMediaRoute } from './media-routes.ts';
+import { handlePhase4Route } from './chat-routes.ts';
+import { handlePhase4OffersRoute } from './phase4-offers.ts';
+import { handlePhase4TradeRoute } from './phase4-trade.ts';
+import { handlePhase4AssistRoute } from './phase4-assist.ts';
 
-export { ChatDO } from './chat-do.ts';
+export { ChatDO, AuctionDO } from './chat-do.ts';
 
 function allowedOrigin(request: Request, env: Env): string | null {
   const origin = request.headers.get('origin');
@@ -122,6 +126,23 @@ async function handleRequestInner(request: Request, env: Env): Promise<Response>
   // short-videos/image-search/meta/search-log (group C keeps them).
   const mediaResponse = await handleMediaRoute(request, env, url);
   if (mediaResponse !== null) return mediaResponse;
+
+  // Phase 4 (114/114 contract routes) before listings: chat/auctions/
+  // calls (44), offers/viewings/deals (36, single owner of
+  // follower-offer/offer-to-interested/deal-confirmation/deal-receipt),
+  // trade (31, single owner of inspection-template + bundle-preset x2),
+  // assist (AI only, 3). Per-listing sub-resources listings does not know.
+  const phase4Response = await handlePhase4Route(request, env, url);
+  if (phase4Response !== null) return phase4Response;
+
+  const offersResponse = await handlePhase4OffersRoute(request, env, url);
+  if (offersResponse !== null) return offersResponse;
+
+  const tradeResponse = await handlePhase4TradeRoute(request, env, url);
+  if (tradeResponse !== null) return tradeResponse;
+
+  const assistResponse = await handlePhase4AssistRoute(request, env, url);
+  if (assistResponse !== null) return assistResponse;
 
   const listingsResponse = await handleListingsRoute(request, env, url);
   if (listingsResponse !== null) return listingsResponse;
