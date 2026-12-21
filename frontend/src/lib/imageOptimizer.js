@@ -5,17 +5,63 @@
 
 const CLOUDINARY_HOST = "res.cloudinary.com";
 
-function _splice(url, transform) {
+// Mirror mobile/src/imageUrl.js: only the exact https Cloudinary host
+// is transformed. A substring host check also matched spoofed hosts
+// (res.cloudinary.com.evil.example, notres.cloudinary.com) and plain
+// http, rewriting URLs this module does not own. Malformed option
+// values (bool/string/NaN/Infinity/negative/huge dims, free-form
+// crop/dpr) must never reach the transform segment: w_Infinity,
+// w_-5, w_1 (from true) and c_fill/w_9999 (slash injection) all
+// produced broken or attacker-shaped Cloudinary URLs.
+const _TRANSFORM_SEG = /^[a-z]{1,3}_[^/]+$/;
+const _CROP_MODES = new Set([
+    "fill", "fit", "limit", "scale", "crop", "thumb", "pad",
+    "lfill", "lpad", "mfit", "mpad", "fill_pad",
+    "imagga_crop", "imagga_scale",
+]);
+const _MAX_DIM = 4000;
+
+function _cloudinaryUrl(url) {
     try {
         const u = new URL(url);
-        if (!u.hostname.includes(CLOUDINARY_HOST)) return url;
-        if (u.pathname.includes("/upload/")) {
-            u.pathname = u.pathname.replace(/\/upload\//, `/upload/${transform}/`);
-        }
-        return u.toString();
+        return u.protocol === "https:" && u.hostname === CLOUDINARY_HOST
+            ? u : null;
     } catch {
-        return url;
+        return null;
     }
+}
+
+function _uploadSegment(u) {
+    const parts = u.pathname.split("/").filter(Boolean);
+    const at = parts.indexOf("upload");
+    return at >= 0 && at + 1 < parts.length ? parts[at + 1] : null;
+}
+
+function _alreadyTransformed(u) {
+    const next = _uploadSegment(u);
+    return Boolean(next && (next.includes(",")
+        || _TRANSFORM_SEG.test(next)));
+}
+
+function _cleanDim(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
+    const dim = Math.round(value);
+    return dim >= 1 ? Math.min(_MAX_DIM, dim) : null;
+}
+
+function _cleanDpr(value) {
+    if (typeof value === "number" && Number.isFinite(value)
+        && value > 0 && value <= 4) return `dpr_${value}`;
+    return "dpr_auto";
+}
+
+function _splice(url, transform) {
+    const u = _cloudinaryUrl(url);
+    if (!u) return url;
+    if (u.pathname.includes("/upload/")) {
+        u.pathname = u.pathname.replace(/\/upload\//, `/upload/${transform}/`);
+    }
+    return u.toString();
 }
 
 /**
@@ -25,23 +71,23 @@ function _splice(url, transform) {
  */
 export function optimizeImage(url, opts = {}) {
     if (!url || typeof url !== "string") return url;
-    try {
-        const u = new URL(url);
-        if (!u.hostname.includes(CLOUDINARY_HOST)) return url;
-        // Avoid double-transforming if already optimized.
-        if (u.pathname.includes("/f_auto") || u.pathname.includes("/q_auto")) return url;
-
-        const parts = ["f_auto", "q_auto"];
-        // dpr_auto lets Cloudinary pick the right resolution for retina/2x/3x displays.
-        parts.push(opts.dpr ? `dpr_${opts.dpr}` : "dpr_auto");
-        if (opts.w) parts.push(`w_${Math.round(opts.w)}`);
-        if (opts.h) parts.push(`h_${Math.round(opts.h)}`);
-        if (opts.crop) parts.push(`c_${opts.crop}`);
-        else if (opts.w || opts.h) parts.push("c_fill");
-        return _splice(url, parts.join(","));
-    } catch {
-        return url;
-    }
+    const u = _cloudinaryUrl(url);
+    if (!u) return url;
+    // Avoid double-transforming any already-transformed delivery URL,
+    // not only f_auto/q_auto ones (w_100/... was transformed twice).
+    if (_alreadyTransformed(u)) return url;
+    const options = opts && typeof opts === "object" ? opts : {};
+    const w = _cleanDim(options.w);
+    const h = _cleanDim(options.h);
+    const parts = ["f_auto", "q_auto"];
+    // dpr_auto lets Cloudinary pick the right resolution for retina/2x/3x displays.
+    parts.push(_cleanDpr(options.dpr));
+    if (w) parts.push(`w_${w}`);
+    if (h) parts.push(`h_${h}`);
+    if (typeof options.crop === "string" && _CROP_MODES.has(options.crop)) {
+        parts.push(`c_${options.crop}`);
+    } else if (w || h) parts.push("c_fill");
+    return _splice(url, parts.join(","));
 }
 
 /**
@@ -51,14 +97,10 @@ export function optimizeImage(url, opts = {}) {
  */
 export function lqipUrl(url) {
     if (!url || typeof url !== "string") return url;
-    try {
-        const u = new URL(url);
-        if (!u.hostname.includes(CLOUDINARY_HOST)) return url;
-        if (u.pathname.includes("/e_blur")) return url;
-        return _splice(url, "f_auto,q_10,w_24,e_blur:800");
-    } catch {
-        return url;
-    }
+    const u = _cloudinaryUrl(url);
+    if (!u) return url;
+    if ((_uploadSegment(u) || "").includes("e_blur")) return url;
+    return _splice(url, "f_auto,q_10,w_24,e_blur:800");
 }
 
 /**
@@ -74,12 +116,15 @@ export function lqipUrl(url) {
  */
 export function buildSrcSet(url, widths = [320, 480, 768, 1024]) {
     if (!url || typeof url !== "string") return undefined;
-    try {
-        if (!new URL(url).hostname.includes(CLOUDINARY_HOST)) return undefined;
-    } catch {
-        return undefined;
-    }
-    return widths
+    const u = _cloudinaryUrl(url);
+    // Without an /upload/ segment optimizeImage cannot resize, so a
+    // srcset would repeat one URL under fake width descriptors.
+    if (!u || !_uploadSegment(u)) return undefined;
+    const list = Array.isArray(widths) ? widths : [320, 480, 768, 1024];
+    const clean = [...new Set(list.map(_cleanDim).filter(Boolean))]
+        .slice(0, 12);
+    if (!clean.length) return undefined;
+    return clean
         .map((w) => `${optimizeImage(url, { w }).replace(/ /g, "%20")} ${w}w`)
         .join(", ");
 }
