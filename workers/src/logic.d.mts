@@ -66,3 +66,36 @@ export declare function healthBody(now?: Date): {
 };
 export declare function parseCountryCode(raw: unknown): string | null;
 export declare function clampLimit(raw: unknown, fallback?: number, max?: number): number;
+export declare const SUPPORTED_COUNTRIES: readonly string[];
+export declare function isSupportedCountry(raw: unknown): boolean;
+export type CountryResolution =
+  | { country: string; source: 'explicit' | 'stored' | 'detected' | 'default' }
+  | { country: null; source: 'rejected' | 'none' };
+export declare function resolveCountry(input?: {
+  explicit?: unknown;
+  stored?: unknown;
+  detected?: unknown;
+  fallback?: unknown;
+}): CountryResolution;
+export declare function scopedKey(country: unknown, kind: string, ...parts: unknown[]): string;
+export declare function browseCacheKey(
+  country: unknown,
+  category?: unknown,
+  city?: unknown,
+  page?: unknown,
+): string;
+export declare function snapshotKey(country: unknown, name: unknown): string;
+export declare function searchCacheKey(country: unknown, queryHash: unknown): string;
+export declare function mediaKey(
+  country: unknown,
+  scope: unknown,
+  ownerId: unknown,
+  fileName: unknown,
+): string;
+export declare function doName(country: unknown, kind: 'chat' | 'auction', id: unknown): string;
+export declare function dbBindingName(country: unknown): string;
+export declare function dbForCountry(env: object, country: unknown): D1Database | undefined;
+export declare function filterCountryRows<T extends { country_code?: unknown }>(
+  rows: T[] | unknown,
+  country: unknown,
+): T[];

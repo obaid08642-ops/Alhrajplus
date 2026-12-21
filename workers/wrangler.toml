@@ -26,6 +26,17 @@ database_name = "alhrajplus"
 database_id = "OWNER_STEP_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
+# Per-country D1 split (scale/isolation): when a country outgrows the shared
+# DB (~60% of storage or daily read/write caps), create its own database and
+# uncomment its binding; dbForCountry() routes DB_<CC> automatically, no
+# handler changes. Apply the same migrations to the new database.
+# [[d1_databases]]
+# binding = "DB_EG"
+# database_name = "alhrajplus-eg"
+# database_id = "OWNER_STEP_D1_EG_DATABASE_ID"
+# migrations_dir = "migrations"
+# (same pattern for DB_SA, DB_AE, DB_KW, DB_QA, DB_BH, DB_OM)
+
 # R2 media — OWNER_STEP: enable R2 on the account (requires a payment method
 # even on the free tier), then `wrangler r2 bucket create alhrajplus-media`.
 [[r2_buckets]]

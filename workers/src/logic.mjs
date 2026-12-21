@@ -134,3 +134,124 @@ export function clampLimit(raw, fallback = 24, max = 60) {
   if (!Number.isFinite(n) || n <= 0) return fallback;
   return Math.min(n, max);
 }
+
+// ---------------------------------------------------------------------------
+// Country partition + total isolation (owner order 2026-12-21 ~15:28 Riyadh).
+// Country is THE partition key in every layer from day one: DB rows/indexes,
+// search, cache/snapshot keys, R2 prefixes, Durable Object names, queues.
+// A user who chose Egypt (EG) must never see a Saudi (SA) listing on any
+// surface; any cross-country leak fails the phase gate. Rules enforced here:
+//   * closed allowlist matching production (backend locations_core
+//     SUPPORTED_COUNTRIES) and the seeded countries table (is_active=1);
+//   * an explicit but unsupported/malformed country is REJECTED, never
+//     silently substituted with another country (substitution is a leak of
+//     the user's choice);
+//   * every scoped key is built by scopedKey() and starts with the country;
+//     hand-built keys without the country prefix are a gate failure;
+//   * DB access goes through dbForCountry(): per-country D1 binding
+//     DB_<CC> when present, shared DB otherwise, so splitting one country
+//     onto its own D1 database later is a binding change, not a rewrite.
+// ---------------------------------------------------------------------------
+export const SUPPORTED_COUNTRIES = Object.freeze(['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'EG']);
+
+export function isSupportedCountry(raw) {
+  const code = parseCountryCode(raw);
+  return code !== null && SUPPORTED_COUNTRIES.includes(code);
+}
+
+/**
+ * Resolve the one country for a request. Precedence: explicit user choice >
+ * stored account/device choice > IP-detected (guest first visit) > declared
+ * default. Returns { country, source } or { country: null, source: 'rejected' }
+ * when an explicit choice is present but unsupported/malformed (fail closed,
+ * HTTP 400 country_unsupported), or source 'none' when nothing resolves.
+ * Non-explicit hints that are unsupported are ignored, never substituted
+ * into a different explicit choice.
+ */
+export function resolveCountry({ explicit, stored, detected, fallback } = {}) {
+  if (explicit !== undefined && explicit !== null && String(explicit).trim() !== '') {
+    const code = parseCountryCode(explicit);
+    if (code === null || !SUPPORTED_COUNTRIES.includes(code)) {
+      return { country: null, source: 'rejected' };
+    }
+    return { country: code, source: 'explicit' };
+  }
+  for (const [value, source] of [[stored, 'stored'], [detected, 'detected'], [fallback, 'default']]) {
+    const code = parseCountryCode(value);
+    if (code !== null && SUPPORTED_COUNTRIES.includes(code)) {
+      return { country: code, source };
+    }
+  }
+  return { country: null, source: 'none' };
+}
+
+const KEY_KINDS = new Set(['browse', 'search', 'snapshot', 'cache', 'media', 'chat', 'auction', 'queue', 'seo']);
+
+/**
+ * The only sanctioned scoped-key builder. Shape: '<cc>/<kind>/<part>/...'
+ * (lowercase country prefix). Parts must be non-empty and contain no '/',
+ * '\\', '..', whitespace or control chars, so a part can never escape its
+ * country prefix. Throws on unsupported country/kind/part: a key that
+ * cannot be proven country-scoped must not be built at all.
+ */
+export function scopedKey(country, kind, ...parts) {
+  const code = parseCountryCode(country);
+  if (code === null || !SUPPORTED_COUNTRIES.includes(code)) {
+    throw new Error(`scopedKey: unsupported country ${JSON.stringify(country)}`);
+  }
+  if (!KEY_KINDS.has(kind)) throw new Error(`scopedKey: unknown kind ${JSON.stringify(kind)}`);
+  for (const part of parts) {
+    const p = String(part ?? '');
+    if (!p || /[/\\\s\u0000-\u001f]/.test(p) || p === '.' || p === '..') {
+      throw new Error(`scopedKey: unsafe part ${JSON.stringify(part)}`);
+    }
+  }
+  return [code.toLowerCase(), kind, ...parts.map(String)].join('/');
+}
+
+export const browseCacheKey = (country, category, city, page) =>
+  scopedKey(country, 'browse', category ?? 'all', city ?? 'all', page ?? 1);
+export const snapshotKey = (country, name) => scopedKey(country, 'snapshot', name);
+export const searchCacheKey = (country, queryHash) => scopedKey(country, 'search', queryHash);
+export const mediaKey = (country, scope, ownerId, fileName) =>
+  scopedKey(country, 'media', scope, ownerId, fileName);
+
+/** Durable Object instance name: '<cc>:chat:<id>' / '<cc>:auction:<id>'. */
+export function doName(country, kind, id) {
+  if (kind !== 'chat' && kind !== 'auction') throw new Error(`doName: unknown kind ${JSON.stringify(kind)}`);
+  const key = scopedKey(country, kind, id); // validates country + id
+  const [cc, , ...rest] = key.split('/');
+  return `${cc}:${kind}:${rest.join('/')}`;
+}
+
+/** Per-country D1 binding name, e.g. DB_EG. Split threshold: see docs. */
+export function dbBindingName(country) {
+  const code = parseCountryCode(country);
+  if (code === null || !SUPPORTED_COUNTRIES.includes(code)) {
+    throw new Error(`dbBindingName: unsupported country ${JSON.stringify(country)}`);
+  }
+  return `DB_${code}`;
+}
+
+/**
+ * Routing layer: the ONLY way handlers get a database. Returns the
+ * per-country D1 binding when wired (DB_<CC>), else the shared DB, else
+ * undefined (Phase 0 stub). Handlers must never read env.DB directly, so a
+ * country can move to its own D1 database by adding one binding.
+ */
+export function dbForCountry(env, country) {
+  if (!env || typeof env !== 'object') return undefined;
+  return env[dbBindingName(country)] ?? env.DB;
+}
+
+/**
+ * Defense in depth for list responses: drop any row whose country_code is
+ * not exactly the resolved country. The SQL predicate is the primary
+ * isolation; this guarantees a query/cache bug can never surface another
+ * country's listing to the user (it becomes an empty/short page instead).
+ */
+export function filterCountryRows(rows, country) {
+  const code = parseCountryCode(country);
+  if (!Array.isArray(rows) || code === null) return [];
+  return rows.filter((r) => r && r.country_code === code);
+}
